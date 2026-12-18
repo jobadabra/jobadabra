@@ -246,12 +246,12 @@ export async function opening(button, work, {held = false} = {}) {
 // Plain "Open in Chrome": one attempt. Chrome comes forward on that job's form tab; when no tab is it, the form opens again.
 export async function openForm(item, button) {
   const result = await opening(button, () => window.pilot.showBrowser(item.url, sessionCompany(item), item.id), {held: !!item.background});
-  showHeldResult(item, result);
+  await showHeldResult(item, result);
   return result?.went === 'none' ? reopenClosedTab(item, button) : result;
 }
 
-// Why (18 Dec 2026, QA N04 and #4894 review): reveal the owned preview, and report an unavailable tab without reopening the posting.
-function showHeldResult(item, result, label = '') {
+// Why (18 Dec 2026, QA N04 and #4894 review): reveal the owned preview, or bring the recovery controls into view when the held tab is gone.
+async function showHeldResult(item, result, label = '') {
   if (result?.went === 'window') {
     toastMessage(t('helperFlow.inWindowTitle'), '', sessionPlace(item), 'info');
     return true;
@@ -260,7 +260,10 @@ function showHeldResult(item, result, label = '') {
   if (result.taken) {
     shared.revealHeldPreview?.(item.id);
     if (label && result.found !== true) toastMessage(t('pagesSession.notField'), t('pagesDynamicSessionReports.m353', {label}), sessionPlace(item), 'warn');
-  } else toastMessage(t(result.unavailable ? 'pagesSession.formTabMissing' : 'pagesSession.openFormFailed'), '', sessionPlace(item), 'warn');
+  } else {
+    toastMessage(t(result.unavailable ? 'pagesSession.formTabMissing' : 'pagesSession.openFormFailed'), '', sessionPlace(item), 'warn');
+    if (result.unavailable) await shared.showHeldRecovery?.(item.id);
+  }
   return true;
 }
 // What this page holds from the session's form tab: rows you handled, the form's progress, the stuck flag, Claude's question.
@@ -288,7 +291,7 @@ export async function reopenClosedTab(item, button) {
 // Chrome comes forward on the form tab and the page scrolls to the field. When no page picked the request up, say why.
 export async function showInForm(item, label, button) {
   const result = await opening(button, () => window.pilot.reviewFocus(item.id, label, item.url, sessionCompany(item)), {held: !!item.background});
-  if (showHeldResult(item, result, label)) return;
+  if (await showHeldResult(item, result, label)) return;
   if (result?.taken) {
     if (result.found === false) toastMessage(t('pagesSession.notField'), t('pagesDynamicSessionReports.m353', {"label": label}), sessionPlace(item), 'warn');
     return;

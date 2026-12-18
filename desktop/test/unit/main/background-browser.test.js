@@ -134,15 +134,21 @@ test('the same verified owned target drives the preview and slot count after a r
     {id: 'worker', type: 'service_worker', url: 'chrome-extension://id/background-owned.js', webSocketDebuggerUrl: 'ws://127.0.0.1:4242/devtools/page/worker'},
   ]};
   const fetchImpl = async url => ({ok: true, json: async () => answers[new URL(url).pathname]});
+  let workerAnswers = true;
   const command = async (_socket, method, params) => {
     if (method === 'Browser.getBrowserCommandLine') return {arguments: [`--user-data-dir=${profile}`]};
     assert.match(params.expression, /\.targetsFor\(/);
-    return {result: {value: [['s1', 'held'], ['s2', 'worker']]}};
+    return workerAnswers ? {result: {value: [['s1', 'held'], ['s2', 'worker']]}} : {result: {type: 'undefined'}};
   };
   const browser = createBackgroundBrowser({path: name => path.join(folder, name)}, {find: () => '/x', fetchImpl, command});
   assert.equal(await browser.pageSocket('s1'), socket);
   assert.equal(await browser.pageSocket('s2'), null);
   assert.deepEqual(await browser.sessionsWithPage(['s1', 's2']), new Set(['s1']));
+  delete answers['/json/list'][0].webSocketDebuggerUrl;
+  await assert.rejects(browser.pageSocket('s1'), /no debugging address/);
+  workerAnswers = false;
+  await assert.rejects(browser.pageSocket('s1'), /could not verify/);
+  await assert.rejects(browser.sessionsWithPage(['s1']), /could not verify/);
 });
 
 test('lazy reveal attaches to the running owned browser without launching or closing a process', async t => {

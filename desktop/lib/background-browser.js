@@ -213,7 +213,8 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
     const missing = ids.filter(id => !found.has(id));
     if (pages.length && missing.length) {
       const bindings = await workerAction(targets, 'targetsFor', [missing]);
-      for (const [id, targetId] of Array.isArray(bindings) ? bindings : []) {
+      if (!Array.isArray(bindings)) throw new Error('The owned browser could not verify its held tabs.');
+      for (const [id, targetId] of bindings) {
         const page = pages.find(target => target.id === targetId);
         if (page && missing.includes(id)) found.set(id, page);
       }
@@ -223,7 +224,9 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
   // The exact held tab's CDP address. A missing browser or tab is null; an unresponsive browser still throws (see live-view-handlers.js).
   async function pageSocket(session) {
     const id = String(session || '');
-    return (await pagesFor([id])).get(id)?.webSocketDebuggerUrl || null;
+    const page = (await pagesFor([id])).get(id);
+    if (page && !page.webSocketDebuggerUrl) throw new Error('The held tab has no debugging address.');
+    return page?.webSocketDebuggerUrl || null;
   }
   /** Which session IDs still own live pages, using the same ownership proof as the preview. */
   async function sessionsWithPage(sessions) { return new Set((await pagesFor(sessions)).keys()); }

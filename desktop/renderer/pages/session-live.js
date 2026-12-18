@@ -42,6 +42,18 @@ function revealPreview(id, expand = false) {
 }
 shared.revealHeldPreview = revealPreview;
 
+// Why (#4894): a field shortcut reaches the closed form's existing recovery controls only after a fresh read confirms the held page is gone.
+async function showHeldRecovery(id) {
+  const current = view;
+  if (current?.id !== id || !(current.card?.input || current.card?.kind === 'closed')) return;
+  const open = await readLivePage(current).catch(() => null);
+  if (open !== false || view !== current || current.card?.kind !== 'closed') return;
+  const recovery = $('ss-actions').querySelector('button.primary');
+  recovery?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  recovery?.focus({preventScroll: true});
+}
+shared.showHeldRecovery = showHeldRecovery;
+
 function viewFor(item) {
   if (view?.id === item.id) return view;
   closeLive();
@@ -121,12 +133,18 @@ function checkPage(v, kind) {
   if (v.checked === kind) return;
   v.checked = kind;
   if (kind === 'filling') { dispatch(v, {type: 'filling'}); return; }
-  window.pilot.livePage(v.id).then(result => {
-    if (view !== v) return;
-    updateSaved(v, result?.savedAt);
-    dispatch(v, {type: 'page', open: result?.open ?? null, error: result?.error || '', filling: v.card?.kind === 'filling'});
-  },
-    error => window.pilot.uiLog('live view: the page check failed', {error: String(error?.message || error)}).catch(() => {}));   // Watch live is still offered; its own answer says why
+  readLivePage(v).catch(error => window.pilot.uiLog('live view: the page check failed', {error: String(error?.message || error)}).catch(() => {}));   // Watch live is still offered; its own answer says why
+}
+// A fresh field check supersedes the card's earlier page check if they overlap.
+async function readLivePage(v) {
+  const check = Symbol();
+  v.pageCheck = check;
+  const result = await window.pilot.livePage(v.id);
+  if (view !== v || v.pageCheck !== check) return null;
+  updateSaved(v, result?.savedAt);
+  const open = result?.open ?? null;
+  dispatch(v, {type: 'page', open, error: result?.error || '', filling: v.card?.kind === 'filling'});
+  return open;
 }
 function setZoom(step) {
   if (!view) return;

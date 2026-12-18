@@ -97,9 +97,9 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     return label ? {ok: true, found: await focusField(tab.id, session, label)} : !!shown;
   }
 
-  /** Bind a redirected tab to its CDP page target only while the tab still belongs to the named application. */
+  /** Bind a redirected tab to its CDP target. Null means ownership could not be checked. */
   async function targetsFor(sessions) {
-    if (!chrome.debugger?.getTargets) return [];
+    if (!chrome.debugger?.getTargets) return null;
     const rows = await all(), targets = await chrome.debugger.getTargets();
     const owned = [];
     for (const id of sessions) {
