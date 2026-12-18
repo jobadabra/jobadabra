@@ -8,6 +8,7 @@ import {allowed} from './mail-choices.js';
 import {log as appLog} from './log.js';
 import {isScheduled} from './scheduled-sessions.js';
 import {createBatchWindow, defaultTimer, perStorage} from './mail-batch.js';
+import {groupWaiting, waitingHtml, waitingPlain} from './waiting-groups.js';
 
 export const HOUR_MS = 60 * 60 * 1000;
 export const WINDOW_MS = 60 * 1000;   // Why (2 Nov 2026): the first waiting application opens a window so the ones handed over together go out as one message
@@ -16,12 +17,12 @@ export const WINDOW_MS = 60 * 1000;   // Why (2 Nov 2026): the first waiting app
 export const waitingMessageFor = perStorage(storage => createWaitingMessage(storage));
 
 /**
- * -> {add({id, title, company, note, open?})}. `add` queues an application that needs the person; the window (WINDOW_MS) and the hour since `settings.waitingMessageAt` (the only persisted state,
+ * -> {add({id, title, company, reason, note, open?})} (`reason`: the hand-over's reason id, which decides the group the job is listed under, lib/waiting-groups.js). `add` queues an application that needs the person; the window (WINDOW_MS) and the hour since `settings.waitingMessageAt` (the only persisted state,
  * so a restart keeps the cap) decide when the one message goes. Invariants: at most one message an hour; an application the person handled meanwhile (`item.open`) is left out; with no
  * working channel nothing is sent and the hour is not used up; a failed send is logged and dropped (the app's own notification already showed it). Everything else is injectable for tests.
  */
 export function createWaitingMessage(storage, {now = Date.now, setTimer = defaultTimer, channels = () => notifyChannel.channelsOf(storage),
-  sendEmail = mail => allowed(storage, 'app-needs-you') && notifyChannel.sendEmail(storage, {...mail, urgent: true, mail: 'app-needs-you'}), sendTelegram = text => sendBot(storage, text), log = appLog} = {}) {
+  sendEmail = mail => allowed(storage, 'app-needs-you') && notifyChannel.sendEmail(storage, {...mail, urgent: true, mail: 'app-needs-you'}), sendTelegram = (html, plain, buttons) => sendBotHtml(storage, html, plain, buttons), log = appLog} = {}) {
   const handed = new Map();   // `handed`: every application handed over and when (in memory), whether or not a message went: the pop-up "waited N hours" (waitedFor)
   const lastAt = () => Date.parse(storage.settings().waitingMessageAt) || 0;
   async function send(queued) {
@@ -31,10 +32,11 @@ export function createWaitingMessage(storage, {now = Date.now, setTimer = defaul
     if (!mail && !bot) { log('apply', 'waiting application not sent: no e-mail or Telegram works', {count: items.length}); return; }
     const locale = notificationLanguage(storage), textOf = (key, variables) => notificationText(locale, key, variables);
     const subject = textOf('waiting', {count: items.length});
-    const lines = items.map(item => `${item.title && item.company ? textOf('atCompany', {title: item.title, company: item.company}) : item.title || item.company || textOf('application')}: ${item.note}`);
-    const text = lines.join('\n');
+    // Why (owner, 18 Dec 2026, via coordinator 27: "too hard to read this message", "this email the same"): grouped by what to do, the same for Telegram and the e-mail (lib/waiting-groups.js).
+    const groups = groupWaiting(items), count = items.length, body = {title: false};   // the e-mail's card has the subject as its title
     const buttons = [{text: textOf('open'), url: 'https://www.jobadabra.top/open?view=sessions'}];
-    const done = await Promise.all([mail && sendEmail({subject, text, buttons}), bot && sendTelegram(`${subject}\n${text}\n\n${textOf('finish')}`)].map(sent => Promise.resolve(sent).catch(() => false)));
+    const done = await Promise.all([mail && sendEmail({subject, text: waitingPlain(groups, textOf, count, body), html: waitingHtml(groups, textOf, count, body), buttons}),
+      bot && sendTelegram(waitingHtml(groups, textOf, count), waitingPlain(groups, textOf, count), buttons)].map(sent => Promise.resolve(sent).catch(() => false)));
     if (done.some(Boolean)) storage.saveSettings({waitingMessageAt: new Date(now()).toISOString()});
     log('apply', 'waiting application message', {count: items.length, email: !!done[0], telegram: !!done[1]});
   }
@@ -59,6 +61,11 @@ export function createWaitingMessage(storage, {now = Date.now, setTimer = defaul
 let botApi = null;
 /** Registers the Telegram sender (`telegram.api`: token, method, body -> a promise); null clears it. Takes effect at the next send; without one a send to Telegram is skipped, never thrown. */
 export const useBotApi = fn => { botApi = fn; };
+/** The waiting message to the person's own bot: its HTML with the buttons under it, or, when Telegram refuses the HTML (an entity it cannot read), the same message as plain text. */
+export async function sendBotHtml(storage, html, plain, buttons = []) {
+  const reply_markup = buttons.length ? {inline_keyboard: buttons.map(button => [{text: button.text, url: button.url}])} : undefined;
+  try { return await sendBot(storage, html, {parse_mode: 'HTML', ...(reply_markup ? {reply_markup} : {})}); } catch { return sendBot(storage, plain, reply_markup ? {reply_markup} : {}); }
+}
 /** Sends one text to the person's own bot; false with no bot or no sender. `extra`: more of Telegram's own fields. Shared with lib/scheduled-report.js and lib/daily-wire.js. */
 export async function sendBot(storage, text, extra = {}) {
   const token = storage.secret('TELEGRAM_BOT_TOKEN'), chat = storage.settings().telegramChatId;

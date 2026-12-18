@@ -11,7 +11,7 @@ function world({channels = ['email', 'telegram', 'app'], settings = {}, hold = n
   const message = createWaitingMessage(storage, {
     now: () => clock.t, setTimer: (fn, ms) => { const timer = {at: clock.t + ms, fn}; timers.push(timer); return timer; },
     channels: () => channels,
-    sendEmail: async mail => { if (hold) await hold.promise; sent.email.push(mail); return true; }, sendTelegram: async text => { sent.telegram.push(text); return true; }, log: () => {}});
+    sendEmail: async mail => { if (hold) await hold.promise; sent.email.push(mail); return true; }, sendTelegram: async (html, text, buttons) => { sent.telegram.push({html, text, buttons}); return true; }, log: () => {}});
   const advance = async ms => {
     const end = clock.t + ms;
     for (;;) {
@@ -24,7 +24,7 @@ function world({channels = ['email', 'telegram', 'app'], settings = {}, hold = n
   };
   return {message, advance, sent, saved, clock, timers, runs};
 }
-const job = (id, extra = {}) => ({id, title: `Role ${id}`, company: `Acme ${id}`, note: 'Solve the check and press Submit yourself.', ...extra});
+const job = (id, extra = {}) => ({id, title: `Role ${id}`, company: `Acme ${id}`, reason: 'captcha_runtime', note: 'Solve the check and press Submit yourself.', ...extra});
 
 test('one waiting application: after the short window one message goes to every working channel, with the job and what it needs', async () => {
   const {message, advance, sent} = world();
@@ -35,10 +35,14 @@ test('one waiting application: after the short window one message goes to every 
   assert.equal(sent.email.length, 1);
   assert.equal(sent.telegram.length, 1);
   assert.equal(sent.email[0].subject, '1 application is waiting for you');
-  assert.match(sent.email[0].text, /Role a at Acme a: Solve the check and press Submit yourself\./);
+  // Why (owner, 18 Dec 2026, via coordinator 27: "too hard to read this message", "this email the same"): grouped by what to do, company then title (lib/waiting-groups.js).
+  assert.match(sent.email[0].text, /Solve the CAPTCHA, then Submit \(1\)\n• Acme a · Role a/);
+  assert.match(sent.email[0].html, /<b>Solve the CAPTCHA, then Submit \(1\)<\/b>\n• <b>Acme a<\/b> · Role a/);
   assert.equal(sent.email[0].buttons[0].text, 'Open in Jobadabra');
-  assert.match(sent.telegram[0], /Open Jobadabra to finish it\./);
-  assert.match(sent.telegram[0], /1 application is waiting for you/);
+  assert.match(sent.telegram[0].html, /^<b>1 application is waiting for you<\/b>/);
+  assert.equal(sent.telegram[0].text, `1 application is waiting for you\n\n${sent.email[0].text}`, 'one message for both channels; the e-mail\'s card shows the title');
+  assert.doesNotMatch(sent.email[0].html, /waiting for you/, 'not said twice in the e-mail');
+  assert.equal(sent.telegram[0].buttons[0].text, 'Open in Jobadabra', 'Telegram has the button too');
 });
 
 test('a burst (the jobs an earlier run held, handed over at start) is one message listing all of them', async () => {
@@ -184,4 +188,18 @@ test('waiting email replaces the closing instruction with the shared app button'
   await advance(WINDOW_MS + 1);
   assert.deepEqual(sent.email[0].buttons, [{text: 'Open in Jobadabra', url: 'https://www.jobadabra.top/open?view=sessions'}]);
   assert.doesNotMatch(sent.email[0].text, /Open Jobadabra to finish/);
+});
+
+// Why (owner, 18 Dec 2026, via coordinator 27): the grouped message goes to Telegram as HTML with an "Open in Jobadabra" button; a send Telegram refuses (an entity it cannot read)
+// goes again as the same message in plain text, so the person still hears it.
+test('Telegram gets the HTML with its button; when it refuses the HTML, the plain message goes with the button', async () => {
+  const {sendBotHtml, useBotApi} = await import('../../../lib/waiting-message.js');
+  const storage = {secret: () => 'bot-token', settings: () => ({telegramChatId: 7})};
+  const calls = [];
+  const buttons = [{text: 'Open in Jobadabra', url: 'https://www.jobadabra.top/open?view=sessions'}];
+  try {
+    useBotApi(async (_token, method, body) => { calls.push(body); if (body.parse_mode === 'HTML') throw new Error("Bad Request: can't parse entities"); return {ok: true}; });
+    assert.equal(await sendBotHtml(storage, '<b>1 application</b>', '1 application', buttons), true);
+    assert.deepEqual(calls.map(call => [call.parse_mode || 'plain', call.text, call.reply_markup.inline_keyboard[0][0].text]), [['HTML', '<b>1 application</b>', 'Open in Jobadabra'], ['plain', '1 application', 'Open in Jobadabra']]);
+  } finally { useBotApi(null); }
 });

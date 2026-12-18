@@ -8,6 +8,14 @@ export default {
   "atCompany": "{title} bei {company}",
   "open": "In Jobadabra öffnen",
   "finish": "Öffnen Sie Jobadabra, um sie abzuschließen.",
+  "waitUnsure": "Prüfen, ob sie gesendet wurde ({shown})",
+  "waitCaptcha": "CAPTCHA lösen, dann absenden ({shown})",
+  "waitReview": "Formular prüfen, dann absenden ({shown})",
+  "waitRestarted": "Durch einen Neustart geschlossen: erneut ausfüllen ({shown})",
+  "waitLinkedin": "Selbst auf LinkedIn bewerben ({shown})",
+  "waitOnSite": "Selbst auf der Website bewerben ({shown})",
+  "waitGone": "Stelle entfernt, nichts gesendet ({shown})",
+  "waitNoForm": "Kein Formular gefunden:",
   "applied": {
     "one": "Für Sie beworben: {shown} Bewerbung gesendet",
     "other": "Für Sie beworben: {shown} Bewerbungen gesendet"

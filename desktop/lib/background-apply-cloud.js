@@ -8,7 +8,7 @@ const RETRY = Object.freeze({ok: false, retry: true});   // take(): the store wr
 const BEFORE_PRESS = new Set(['queued', 'preflight', 'filling', 'ready_for_review', 'waiting_to_submit']);   // the store's states before a press (background-apply-store.js)
 
 /**
- * deps: {store, terminals, serial, cache(item, state), closeSession(id), itemFor(session), notify, tellAway(item, note), applied() -> the applied-mail sender, log, now}.
+ * deps: {store, terminals, serial, cache(item, state), closeSession(id), itemFor(session), notify, tellAway(item, note, reason), applied() -> the applied-mail sender, log, now}.
  * -> {candidates(), send(session), unsend(session), take(session, outcome)}, and for a scheduled run {adopt(job, config), adoptFilled(job, config), release(job), letGo(session, reasons)}; each never throws.
  */
 export function createCloudSide({store, terminals, serial, cache, closeSession, itemFor, notify, tellAway, applied, log, now}) {
@@ -98,7 +98,7 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
         try { applied().add({id: item.id, title: item.title, company: item.company, at: now()}); } catch (error) { log('apply', `applied message not queued: ${error.message}`); }
       } else {
         notify(activityText('needsYou'), activityHandoff(state.reason, state.reason === 'submission_outcome_unknown' ? 'outcomeUnknown' : 'reviewSelf'), {view: 'sessions', session: item.id}, 'warn');
-        tellAway(item, activityHandoff(state.reason, state.reason === 'submission_outcome_unknown' ? 'outcomeUnknown' : 'reviewSelf'));
+        tellAway(item, activityHandoff(state.reason, state.reason === 'submission_outcome_unknown' ? 'outcomeUnknown' : 'reviewSelf'), state.reason);
       }
       log('apply', 'cloud outcome written', {session: item.id, state: state.state, reason: state.reason || ''});
       return state;

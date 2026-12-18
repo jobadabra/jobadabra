@@ -127,10 +127,11 @@ function followConsent(storage, by, wasOn, {consentVia, consentGiven, consentWor
 
 // One message the app itself sends (not an engine run): by the chosen channels' e-mail form. Plain text in, never throws. It joins the digest (kind 'activity'), never a mail of its own,
 // unless `urgent` (an application waits for the person: lib/waiting-message.js): then it goes at once. `mail` names its row (lib/mail-choices.js ROWS). -> true when the site took it.
-export async function sendEmail(storage, {subject, text, urgent = false, buttons, mail = ''}, fetcher = globalThis.fetch) {
+// `html`: the message already as Telegram HTML (b, i, links; lib/waiting-groups.js), sent as it is; without it the plain `text` is escaped.
+export async function sendEmail(storage, {subject, text, html = '', urgent = false, buttons, mail = ''}, fetcher = globalThis.fetch) {
   if (!channelsOf(storage).includes('email')) return false;
   const escape = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const answer = await call(storage, 'POST', '/api/notify/email', {subject, language: notificationLanguage(storage), html: buttons?.length ? escape(text) : `<b>${escape(subject)}</b>\n${escape(text)}`, ...(buttons ? {buttons} : {}), kind: urgent ? 'urgent' : 'activity', ...(mail ? {mail} : {})}, fetcher);   // `mail`: the row the person's switch holds it by (lib/mail-choices.js; the site refuses a row they turned off)
+  const answer = await call(storage, 'POST', '/api/notify/email', {subject, language: notificationLanguage(storage), html: html || (buttons?.length ? escape(text) : `<b>${escape(subject)}</b>\n${escape(text)}`), ...(buttons ? {buttons} : {}), kind: urgent ? 'urgent' : 'activity', ...(mail ? {mail} : {})}, fetcher);   // `mail`: the row the person's switch holds it by (lib/mail-choices.js; the site refuses a row they turned off)
   void refreshLanguage(storage, fetcher);
   return answer.ok === true;
 }
