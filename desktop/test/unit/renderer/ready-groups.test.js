@@ -1,7 +1,7 @@
 // Applying → Ready to send: which group a job stands in, from its one stored check and the forms the hidden browser holds (renderer/ready-groups.js).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {readyCount, readyGroups} from '../../../renderer/ready-groups.js';
+import {readyCount, readyGroups, readyUnsure} from '../../../renderer/ready-groups.js';
 
 const url = n => `https://jobs.example.test/${n}`;
 const job = (n, more = {}) => ({url: url(n), title: `Role ${n}`, company: 'Birch', status: 'unreviewed', fit: 80, ...more});
@@ -79,4 +79,16 @@ test('Ready to send counts only saved, filled forms, never a job the check only 
     () => READY);
   assert.deepEqual([groups.auto.length, groups.submit.map(({session}) => session.id)], [2, ['s3', 's4']], 'the read jobs are still known; a form from Ready that got a question stays in submit');
   assert.equal(readyCount(groups), 2, 'only the two saved forms');
+});
+
+// Codex review on #4917: the scheduled report's alert and the daily message read `unsure`; a press with no confirmation on a form from Ready to send stays there for them, and only the
+// screens place it on Ready to send's own row (readyUnsure), counted once.
+test('an unconfirmed press from Ready to send stays in unsure for the reports, is drawn on Ready to send, and is counted once', () => {
+  const background = {mode: 'fill', state: 'needs_user_handoff', reason: 'submission_outcome_unknown', readyToSendAt: 5};
+  const groups = readyGroups([], [{id: 's1', url: url(1), background}, held(2, 'ready_for_review')], () => null);
+  assert.deepEqual([groups.unsure.map(({session}) => session.id), groups.submit.map(({session}) => session.id)], [['s1'], ['s2']]);
+  assert.deepEqual(readyUnsure(groups).map(({session}) => session.id), ['s1']);
+  assert.equal(readyCount(groups), 2);
+  const elsewhere = readyGroups([], [{id: 's3', url: url(3), background: {...background, readyToSendAt: 0}}], () => null);
+  assert.deepEqual([readyUnsure(elsewhere).length, readyCount(elsewhere)], [0, 0], 'one that never reached Ready to send is Needs you\'s "Did you submit these?"');
 });

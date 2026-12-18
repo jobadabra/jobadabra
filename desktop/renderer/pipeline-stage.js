@@ -37,17 +37,18 @@ export function pipelineStage(item, gone = () => false, formReady = false) {
 }
 const REOPENING = new Set(['queued', 'preflight', 'filling']);   // a form from Ready to send in these states is its kept copy being reopened (lib/kept-forms.js)
 /**
- * What a Ready to send row waits on, as its words, or '' when it is filled and only Submit is left (the row's Review says that). `sending`: its Submit was just pressed in the drawer.
+ * What a Ready to send row waits on, as its words, or '' when it is filled and only Submit is left (the row's Review says that). `sending`: its Submit was just pressed in the drawer;
+ * `form`: the form's own state (pages/session-needs.js reviewStates: pending, missing), where its questions are (Codex review on #4917: the background object carries none).
  * Why (owner, 18 Dec 2026, via coordinator 27, "Only forward"): a form from Ready to send never moves back to Needs you or Filling; its row says what it waits on instead.
  */
-export function readyLine(item, {sending = false} = {}) {
+export function readyLine(item, {sending = false, form = null} = {}) {
   const held = item?.background || {};
   if (!wasReady(held)) return '';
   if (pressedUnsure(held)) return t('pagesPipeline.readyConfirm');
   if (appClosedForm(held)) return t('pagesPipeline.readyGone');
   if (REOPENING.has(held.state)) return t('pagesPipeline.readyReopening');
   if (held.state === 'ready_for_review') return sending ? t('pagesPipeline.readySending') : '';
-  const named = closedQuestions(held).length;
+  const named = closedQuestions(form || held).length;
   return named ? t('pagesPipeline.readyAnswer', {count: named}) : t('pagesPipeline.readyFinish');
 }
 /** "Answer N questions" when there are any, else `otherwise`'s line. */

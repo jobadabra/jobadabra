@@ -7,7 +7,7 @@ import {emptyState, reviewList} from '../page-parts.js';
 import {chipOf} from '../apply-triage-pick.js';
 import {fixAllOf, readinessOf} from '../apply-readiness-view.js';
 import {handedWords} from '../handed-words.js';
-import {readyCount, readyGroups} from '../ready-groups.js';
+import {readyCount, readyGroups, readyUnsure} from '../ready-groups.js';
 import {$, show} from './core.js';
 import {shared} from './shared.js';
 import {readOf} from './jobs-triage.js';
@@ -15,6 +15,7 @@ import {toastMessage} from './startup.js';
 import {readyPress} from '../ready-action.js';
 import {readyLine} from '../pipeline-stage.js';
 import {sending} from '../ready-sending.js';
+import {reviewStates} from './session-needs.js';
 
 const WORDS = {unsure: 'warn', submit: 'good', auto: 'info', needs: 'warn', waiting: 'neutral'};   // each group's tone; its words are pagesReadyTab.<name>Title and <name>Lead
 const word = (key, values) => t(`pagesReadyTab.${key}`, values);
@@ -25,7 +26,7 @@ const whoOf = ({title, company, fit}) => ({title: title || '', why: [company, Nu
 const failed = reason => toastMessage(word('actionFailed'), reason, null, 'bad');
 // A saved form's row says what it waits on once it left Ready (pipeline-stage.js readyLine: Sending…, its kept copy reopening, a question, a gone page); Needs you's says its hand-over.
 function statusOf(name, session) {
-  const line = name === 'submit' ? readyLine(session, {sending: sending(session.id)}) : name === 'needs' ? handedWords(session.background) : '';
+  const line = name === 'submit' ? readyLine(session, {sending: sending(session.id), form: reviewStates.get(session.id)}) : name === 'needs' ? handedWords(session.background) : '';
   return line ? {text: line, tone: name === 'submit' ? 'info' : 'neutral'} : null;
 }
 function rowsOf(name, entries, lead) {
@@ -66,6 +67,7 @@ export function paintReady() {
   if (shared.readyNeeds !== needsJobs.length) { shared.readyNeeds = needsJobs.length; document.dispatchEvent(new Event('applying-stage')); }
   $('ap-needs-jobs').replaceChildren(...(needsJobs.length ? [groupCard('needs', needsJobs, true)] : []));
   if (tab !== 'ready') return;
+  groups.submit = [...groups.submit, ...readyUnsure(groups)];   // a press with no confirmation from Ready to send asks its question on its own row here (only forward)
   const names = READY_HERE.filter(name => groups[name].length);
   $('ready-groups').replaceChildren(...(names.length ? names.map((name, at) => groupCard(name, groups[name], at === 0))
     : [emptyState({icon: 'send', chip: word('emptyChip'), title: word('emptyTitle'), text: word('emptyText'), actions: [{label: word('checkJobs'), run: () => deps.open.check()}]})]));

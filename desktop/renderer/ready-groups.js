@@ -17,8 +17,6 @@ const filledAway = held => HANDED.has(held.state) && held.reason === 'filled_on_
  * Why (13 Dec 2026, the end-to-end run): three of them stood under "Needs you first" as "its filled form waits for you", which asks for the same application twice.
  */
 export const pressedUnsure = held => HANDED.has(held?.state) && held.reason === 'submission_outcome_unknown';
-/** A press with no confirmation on a form that never reached Ready to send: Needs you's "Did you submit these?". One from Ready to send asks it on its own row there (wasReady). */
-const unsureElsewhere = held => pressedUnsure(held) && !wasReady(held);
 
 /**
  * -> {unsure: [{session}], submit: [{session}], auto: [{job, read}], needs: [{session} | {job, read}], waiting: [{job, read}]}, best score first; in `needs` the forms already filled come before the jobs only checked.
@@ -36,7 +34,8 @@ export const filledAhead = held => !!held && (filledAway(held) || (held.mode ===
 export function readyGroups(jobs = [], sessions = [], readOf = () => null) {
   const open = sessions.filter(item => !item.outcome), going = new Set(open.map(item => item.url));
   const inState = fits => open.filter(item => item.background && fits(item.background)).map(session => ({session}));
-  const groups = {unsure: inState(unsureElsewhere), submit: inState(filledAhead), auto: [], needs: [], waiting: []};
+  // Every unconfirmed press stays in `unsure` (the scheduled report's alert and the daily message read it; Codex review on #4917); only the screens place one from Ready to send there.
+  const groups = {unsure: inState(pressedUnsure), submit: inState(held => filledAhead(held) && !pressedUnsure(held)), auto: [], needs: [], waiting: []};
   for (const job of jobs) {
     const read = openToApply(job) && !going.has(job.url) ? readOf(job.url) : null;
     if (!read || read.unreadable === true) continue;
@@ -51,4 +50,6 @@ export function readyGroups(jobs = [], sessions = [], readOf = () => null) {
 }
 /** Count jobs with a send or start action. The comparison and verification groups have their own totals. */
 // Why (owner, 18 Dec 2026, via coordinator 27, "Yes, build it (Recommended)"): Ready to send holds saved, filled forms only; a job the check only read waits on Jobs, not here.
-export const readyCount = groups => groups.submit.length;
+export const readyCount = groups => groups.submit.length + readyUnsure(groups).length;
+/** The unconfirmed presses of forms that reached Ready to send: drawn on Ready to send's own list, with "Say whether it was sent" (pipeline-stage.js readyLine). */
+export const readyUnsure = groups => groups.unsure.filter(({session}) => wasReady(session.background));

@@ -6,7 +6,7 @@ import {t} from '../../i18n/index.js';
 import {date as displayDate} from '../../i18n/format.js';
 import {el, pill} from '../components.js';
 import {emptyState, reviewList} from '../page-parts.js';
-import {pressedUnsure} from '../ready-groups.js';
+import {pressedUnsure, wasReady} from '../ready-groups.js';
 import {isSent} from '../jobs-view.js';
 import {stageTone} from '../jobs-board-rules.js';
 import {stageName} from './page-labels.js';
@@ -22,7 +22,7 @@ let deps = {open: () => {}, applied: () => {}};
 let unsureAll = false;
 
 /** Submit was pressed and no confirmation came back (ready-groups.js pressedUnsure): the person says whether it went. -> those sessions of the Applying list (none for a missing list). */
-export const unsureOf = list => (list || []).filter(item => pressedUnsure(item.background));
+export const unsureOf = list => (list || []).filter(item => pressedUnsure(item.background) && !wasReady(item.background));   // one from Ready to send asks it on Ready to send's own row (only forward)
 /** The Applying list's other sessions, drawn under Applying now (none for a missing list). */
 export const nowOf = list => (list || []).filter(item => !pressedUnsure(item.background));
 /**

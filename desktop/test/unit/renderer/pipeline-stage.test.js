@@ -133,7 +133,8 @@ test('a Ready to send row says what its form waits on, and nothing while it only
   assert.equal(readyLine(at('queued', {restored: true})), 'Reopening the saved form…');
   assert.equal(readyLine(at('needs_user_handoff', {reason: 'app_closed', readyAt: 1})), 'The saved form is gone: open it in your browser to send it');
   assert.equal(readyLine(at('needs_user_handoff', {reason: 'submission_outcome_unknown'})), 'Say whether it was sent');
-  assert.equal(readyLine(at('needs_user_handoff', {reason: 'incomplete_or_uncertain', pending: ['Notice period?', 'Visa?']})), 'Answer 2 questions to send it');
+  // Codex review on #4917: the controller's background carries no questions; they are the form's own state (session-needs.js reviewStates), handed in as `form`.
+  assert.equal(readyLine(at('needs_user_handoff', {reason: 'incomplete_or_uncertain'}), {form: {pending: ['Notice period?', 'Visa?']}}), 'Answer 2 questions to send it');
   assert.equal(readyLine(at('needs_user_handoff', {reason: 'incomplete_or_uncertain'})), 'Finish the form to send it');
   assert.equal(readyLine({id: 's', kind: 'form', status: 'done', background: held('needs_user_handoff', {reason: 'filled_on_server'})}), '', 'a form our server filled: its Open in my browser says it');
 });
