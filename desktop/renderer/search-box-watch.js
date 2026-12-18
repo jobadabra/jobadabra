@@ -7,15 +7,15 @@ const typing = event => event.key?.length === 1 && !event.metaKey && !event.ctrl
 
 /**
  * The watch's state machine, without the DOM. deps: {now() -> ms, log(what, fields)}.
- * -> {focus(value), boxKey(event), otherKey(event, where), input(value)}: focus starts a count; a key that edits (Backspace, a shortcut, a paste) stops it.
+ * -> {focus(value), boxKey(event, selected), otherKey(event, where), input(value)}: focus starts a count; a key that edits (Backspace, a shortcut, a paste, typing over a selection) stops it.
  */
 export function searchBoxWatch({now, log}) {
   let state = null;
   return {
     focus(value) { state = {at: now(), start: value.length, pressed: 0, missed: 0, missedOn: '', done: false}; },
-    boxKey(event) {
+    boxKey(event, selected = false) {   // selected: text is selected, so this key replaces it and the length can shrink with nothing lost
       if (!state || state.done) return;
-      if (typing(event)) state.pressed++; else if (event.key !== 'Shift') state.done = true;
+      if (typing(event) && !selected) state.pressed++; else if (event.key !== 'Shift') state.done = true;
     },
     otherKey(event, where) {
       if (!state || state.done || !typing(event) || now() - state.at > EARLY_MS) return;
@@ -37,7 +37,7 @@ export function watchSearchBox(box, uiLog) {
   const watch = searchBoxWatch({now: () => performance.now(), log: (what, fields) => uiLog(what, fields)?.catch?.(() => {})});
   const where = node => node ? `${node.tagName}${node.id ? `#${node.id}` : ''}${typeof node.className === 'string' && node.className ? `.${node.className.split(/\s+/)[0]}` : ''}` : '';
   box.addEventListener('focus', () => watch.focus(box.value));
-  box.addEventListener('keydown', event => watch.boxKey(event));
+  box.addEventListener('keydown', event => watch.boxKey(event, box.selectionStart !== box.selectionEnd));
   box.addEventListener('input', () => watch.input(box.value));
   document.addEventListener('keydown', event => { if (event.target !== box) watch.otherKey(event, where(event.target)); }, true);
 }

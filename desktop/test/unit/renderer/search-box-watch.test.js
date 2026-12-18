@@ -40,3 +40,12 @@ test('editing keys, shortcuts and late keys never report', () => {
   watch.boxKey(key('x')); watch.input('x');
   assert.deepEqual(lines, []);
 });
+
+// Review of #4857: typing over selected text shortens the value with nothing lost (select-all of "engineer", then "a").
+test('typing over a selection never reports', () => {
+  const lines = [], watch = searchBoxWatch({now: () => 0, log: (...all) => lines.push(all)});
+  watch.focus('engineer');
+  watch.boxKey(key('a'), true);
+  watch.input('a');
+  assert.deepEqual(lines, []);
+});
