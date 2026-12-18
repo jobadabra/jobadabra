@@ -12,6 +12,7 @@ import {captureQuery} from './e2e-hidden.js';
 import {guardUnsaved} from './unsaved-guard.js';
 import {whenBooted} from './smoke-boot.js';
 import {createWindowSeen} from './window-seen.js';
+import {openOutside} from './open-outside.js';
 
 // The narrowest window: about half of a 14-inch MacBook's screen (1352–1512 px), so Jobadabra and Chrome fit side by side (owner, 9 Oct 2026).
 export const MIN_WIDTH = 640;
@@ -22,13 +23,13 @@ export function createMainWindow(ctx) {
   // (partition persist:notion), so the user signs in to Notion once; links to other sites open in the browser.
   let notionWindow = null;
   function openNotion(url) {
-    if (!/^https:\/\/(www\.)?notion\.(so|site)\//.test(url)) return shell.openExternal(url);
+    if (!/^https:\/\/(www\.)?notion\.(so|site)\//.test(url)) return openOutside(shell, url);
     if (!notionWindow || notionWindow.isDestroyed()) {
       notionWindow = new BrowserWindow({width: 1280, height: 860, title: 'Notion · Jobadabra', show: !HIDDEN,   // about Notion
         webPreferences: {partition: 'persist:notion', contextIsolation: true, sandbox: true}});
       const outside = target => !/^https:\/\/([a-z0-9-]+\.)*notion\.(so|site|com)\//.test(target);
       notionWindow.webContents.setWindowOpenHandler(({url: target}) => {
-        if (outside(target)) { shell.openExternal(target); return {action: 'deny'}; }
+        if (outside(target)) { openOutside(shell, target); return {action: 'deny'}; }
         notionWindow.loadURL(target);
         return {action: 'deny'};
       });
@@ -143,7 +144,7 @@ export function createMainWindow(ctx) {
       });
     }
     // Links open in the user's browser, never inside the app.
-    win.window.webContents.setWindowOpenHandler(({url}) => { shell.openExternal(url); return {action: 'deny'}; });
+    win.window.webContents.setWindowOpenHandler(({url}) => { openOutside(shell, url); return {action: 'deny'}; });
   }
   return {notionWindow, openNotion, applyTheme, windowBackground, createWindow};
 }

@@ -111,7 +111,7 @@ import {registerBackgroundHandlers} from './lib/background-handlers.js';
 import {createAppNotify} from './lib/app-notify.js'; import {quietNotifier} from './lib/scheduled-sessions.js';
 import {retrySave, watchSaves} from './lib/save-notice.js';
 import {createAppUpdates} from './lib/app-updates.js'; import {createZoom} from './lib/zoom-handlers.js';
-import {createMainWindow} from './lib/main-window.js';
+import {createMainWindow} from './lib/main-window.js'; import {openOutside} from './lib/open-outside.js';
 import {createAppReminders} from './lib/app-reminders.js';
 import {createCvWindows} from './lib/cv-windows.js';
 import {createAppAllowance, keyHealth} from './lib/app-allowance.js';
@@ -130,7 +130,7 @@ let license = null;  // the free allowance and license keys (lib/license.js), ma
 const {dialog, show: showPopup} = createOwnPopup({ipcMain, system: systemDialog, app, getWindow: () => window, toWindow: (...args) => toWindow(...args), log: appLog});   // questions as our own pop-up
 const zoom = createZoom({screen, getWindow: () => window, getStorage: () => storage, toWindow});   // the window's size, remembered (lib/zoom-handlers.js)
 const {getUpdateOffer, setUpdateOffer, getUpdateCheckedAt, FROM_SOURCE, FROM_STORE, betaOn, testerOn, testerLogsOn, checkForUpdate, buildMenu, trackSetup, installUpdate, channels} =
-  createAppUpdates({zoom, Menu, app, dialog, isDemo: () => DEMO, getStorage: () => storage, getTelemetry: () => telemetry, toWindow, track, getWindow: () => window, openExternal: url => shell.openExternal(url)});   // lib/app-updates.js
+  createAppUpdates({zoom, Menu, app, dialog, isDemo: () => DEMO, getStorage: () => storage, getTelemetry: () => telemetry, toWindow, track, getWindow: () => window, openExternal: url => openOutside(shell, url)});   // lib/app-updates.js
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Demo mode (JOBADABRA_DEMO=1, with JOBADABRA_USER_DATA pointing at a copy of demo/): fictional
 // profile and jobs for screenshots (scripts/screenshots.mjs). Nothing is contacted: no Python, Telegram,

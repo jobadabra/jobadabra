@@ -41,6 +41,7 @@ import * as terminals from './terminals.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {isDocx, setDocxCv} from './cv-docx.js';
 import {keepPrevious} from './ai-needed.js';
+import {openOrThrow} from './open-outside.js';
 export {aiNeed, planTrouble} from './ai-needed.js';   // main.js hands aiNeed to Apply and planTrouble to state() (one import line there: main.js is at its size limit)
 
 // Stop on one session: its own mark (a visible session) and, for a hidden-browser job, the hand-over to the person at once, before its next fill report can clear the mark (review of [ap] 6/7).
@@ -68,7 +69,7 @@ export function registerSetupHandlers(ctx) {
   // "Connect with Notion": Notion's consent page in the browser, then the same connect as above.
   handleImportant('notionOAuth', 'Connecting Notion', async (_, options = {}) => {   // about Notion
     setNotionFrom(typeof options?.from === 'string' ? options.from.slice(0, 40) : 'unknown');  // for the log: wizard, gate:<reason>, settings
-    const signedIn = await notionOAuth.connect(url => shell.openExternal(url));
+    const signedIn = await notionOAuth.connect(url => openOrThrow(shell, url));
     if (!signedIn.ok) return {...signedIn, error: displayText(signedIn, signedIn.error)};
     getWindow()?.show();
     getWindow()?.focus();

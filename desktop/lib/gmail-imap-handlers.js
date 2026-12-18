@@ -9,6 +9,7 @@ import * as hostedGmail from './hosted-gmail.js';
 import {googleSecrets} from './google-keys.js';
 import {trackFlow} from './flow-health.js';
 import {GMAIL_THROUGH_TRUTO, READ_CALENDAR, TRUTO_REPO_SECRETS, cancel as cancelTruto, connectGmail, postJson, trutoSecrets, trutoState} from './gmail-truto.js';
+import {openOrThrow} from './open-outside.js';
 
 export const GMAIL_KEYCHAIN = {GMAIL_ADDRESS: 'jobadabra.gmail.address', GMAIL_APP_PASSWORD: 'jobadabra.gmail.app-password'};
 const keychain = service => read(service, {exec: execFileSync}) || '';   // a test run or a twin reads none of the owner's (lib/keychain.js)
@@ -52,7 +53,7 @@ export async function gmailConnect({address = '', password = ''} = {}, run) {
 }
 
 // The person's own browser (Electron's shell, loaded on first use so this file's tests run without Electron).
-const openInBrowser = async url => (await import('electron')).shell.openExternal(url);
+const openInBrowser = async url => openOrThrow((await import('electron')).shell, url);
 
 /** The IPC of Settings → Gmail (registered by lib/apply-handlers.js beside Google's): gmailStatus, gmailConnect, gmailConnectCancel, gmailDisconnect.
  * Through Truto while GMAIL_THROUGH_TRUTO (lib/gmail-truto.js); the app password's handlers below stay, switched off. */

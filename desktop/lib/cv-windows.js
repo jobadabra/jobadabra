@@ -4,6 +4,7 @@ import * as cvLook from './cv-look.js';
 import * as cvlib from './cv.js';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {openOutside} from './open-outside.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -60,7 +61,7 @@ export function createCvWindows(ctx) {
     const review = new BrowserWindow({width: 1280, height: 920, title: `Tailored CV · ${record.job.company}`, show: !HIDDEN,
       webPreferences: {sandbox: true, contextIsolation: true}});
     review.webContents.setWindowOpenHandler(({url}) => {
-      if (url.startsWith('file:')) shell.openPath(fileURLToPath(url)); else shell.openExternal(url);
+      if (url.startsWith('file:')) shell.openPath(fileURLToPath(url)); else openOutside(shell, url);
       return {action: 'deny'};
     });
     review.webContents.on('will-navigate', (event, url) => {
@@ -69,7 +70,7 @@ export function createCvWindows(ctx) {
       if (url.startsWith('jobadabra-cv:')) {
         const final = cvlib.finalCopy(getStorage(), record);
         if (url === 'jobadabra-cv:reveal') shell.showItemInFolder(final); else if (url === 'jobadabra-cv:copy') clipboard.writeText(final);
-      } else if (!url.startsWith('file:')) shell.openExternal(url);
+      } else if (!url.startsWith('file:')) openOutside(shell, url);
     });
     review.loadFile(cvlib.reviewPage(getStorage(), record));
     return true;
