@@ -62,7 +62,6 @@ const rows = {
   noLink: ["No link","Kein Link","Aucun lien","Nessun link","Sin enlace","Niciun link","Нет ссылки"],
   openJobFailed: ["Could not open the job","Stelle konnte nicht geöffnet werden","Impossible d’ouvrir l’offre","Impossibile aprire l’offerta","No se pudo abrir el empleo","Jobul nu a putut fi deschis","Не удалось открыть вакансию"],
   hasNoLink: ["It has no link.","Es gibt keinen Link.","Aucun lien disponible.","Non ha un link.","No tiene enlace.","Nu are link.","Ссылки нет."],
-  viewSession: ["View session","Sitzung ansehen","Voir la session","Vedi sessione","Ver sesión","Vezi sesiunea","Посмотреть сеанс"],
   openSession: ["Open this application session","Diese Bewerbungssitzung öffnen","Ouvrir cette session de candidature","Apri questa sessione di candidatura","Abrir esta sesión de solicitud","Deschide această sesiune de aplicare","Открыть этот сеанс отклика"],
   reviewSubmit: ["Review & submit","Prüfen und absenden","Vérifier et envoyer","Rivedi e invia","Revisar y enviar","Verifică și trimite","Проверить и отправить"],
   opened: ["Opened ↻","Geöffnet ↻","Ouvert ↻","Aperto ↻","Abierto ↻","Deschis ↻","Открыто ↻"],

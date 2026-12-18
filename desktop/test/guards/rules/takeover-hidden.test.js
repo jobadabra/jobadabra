@@ -19,7 +19,7 @@ test('no renderer file gates a Claude surface with claudeHelp() alone', () => {
   for (const file of files) assert.doesNotMatch(code(file).replace(/\/\/.*$/gm, ''), /(?<![\w.])claudeHelp\(\)/, `${file} calls claudeHelp(): ask resumeOffered() (claude-help.js)`);
 });
 
-// View session on Jobs opens any existing application; the terminal inside remains gated below.
+// Open on Jobs opens any existing application; the terminal inside remains gated below.
 // Every Claude surface, where it lives, and the gate it asks (the screen, the Jobs list, Activity, the session page, Settings; the palette and tray read the same functions).
 const SURFACES = [
   ['Read with Claude, per site (Activity)', 'pages/activity-visits.js', /const claude = resumeOffered\(\)/],

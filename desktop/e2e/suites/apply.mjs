@@ -162,7 +162,7 @@ export async function runApply(ctx, parts) {
     for (const tab of ctx.browser.context.pages()) { const onLoad = () => reloaded.add(tab); listeners.set(tab, onLoad); tab.on('load', onLoad); }
     try {
       await page.click('.nav[data-view="jobs"]');
-      // viaApi: the same call the button makes ("Fill in Chrome" in the ⋯ menu), for a job whose button now says "View session".
+      // viaApi: the same call the button makes ("Fill in Chrome" in the ⋯ menu), for a job whose button now says "Open".
       if (viaApi) await page.evaluate(job => window.pilot.applyOne(job.url, {title: job.title, company: job.company, location: 'Zurich, Switzerland', workMode: ''}), form);
       else {
         await showFilter(page, 'saved');   // a prepared job is a Saved job, not a New match (src/desktop_jobs.py stage_status)

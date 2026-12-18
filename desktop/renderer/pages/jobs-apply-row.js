@@ -21,6 +21,10 @@ const MENU_ORDER = ['fill', 'check', 'auto'];
 let wired = {startedApplying: () => {}, confirm: async () => false, toastMessage: () => {}, sayRefused: () => false};
 const STARTING = new Set();   // job links whose Apply (the row's button, a ⋯ menu pick) is getting ready or starting: the rows are redrawn often, so this outlives one row
 
+const QUEUING = new Set();   // job links past their readiness whose start (a hidden-browser queue writes the store first, ~30 s in the owner's log of 18 Dec 2026) has no session yet
+/** True while this job link's start is being made and its session is not in the list yet: its Jobs row reads Filling and its Open waits, busy (renderer/job-row-session.js). */
+export const applyStarting = url => QUEUING.has(url);
+
 const rowButton = job => [...document.querySelectorAll('.job-row')].find(row => row.dataset.url === job.url)?.querySelector('.row-main') || null;   // the list was drawn again while the CV was tailored
 
 /**
@@ -56,7 +60,7 @@ async function tailoredFirst(job) {
  * caller just did), then starts it in the saved mode or the `pick` ({mode, autoConfirmedAt, linkedinConfirmedAt}); `track('local'|'failed'|null)` tells a kitless row that the draft runs, was refused or is done;
  * `modeItems` are the ⋯ menu's rows, under one heading, the saved mode marked current.
  */
-export function createRowApply(job, {rerender}) {
+export function createRowApply(job, {rerender, refresh = async () => {}}) {
   const details = {title: job.title, company: job.company, location: job.location, workMode: job.work_mode};
   // Same words as the batch's toast (applyDialogOutcome); a refusal (browser missing, not confirmed) is said, never "No link".
   const sayChecking = () => wired.toastMessage(t('pagesJobs.checkingReadiness'), [job.title, job.company].filter(Boolean).join(' · '), jobPlace(job), 'info');
@@ -92,6 +96,13 @@ export function createRowApply(job, {rerender}) {
   };
   const startNow = async (button, {pick, ready, track}) => {
     if (!ready && !(await getReady(button, track))) return;
+    // Why (18 Dec 2026, owner's screenshot): after a ⋯ Full automation pick the row still read "Saved" with "Apply automatically" while the queue was made: from here it reads Filling, its Open busy,
+    // until the session is in the list (refresh), so it never flips back to Apply in between.
+    QUEUING.add(job.url); rerender();
+    try { await launch(button, pick); } finally { await refresh(); QUEUING.delete(job.url); rerender(); }
+  };
+  /** applyOne and what its answer says on the row and in a pop-up. */
+  const launch = async (button, pick) => {
     const result = await window.pilot.applyOne(job.url, details, pick);
     if (result.background) return queuedInBackground(result);   // a hidden-browser mode queued the job: no tab opened, so the row does not read "Opened"
     if (result.ok) { shared.openedInChrome.add(pageKey(job.url)); wired.startedApplying(job); rerender(); if (result.extensionNote) wired.toastMessage(t('pagesFinalCopy.olderExtension'), result.extensionNote, jobPlace(job), 'warn'); } else if (result.needsExtension || result.cancelled) { /* the install dialog is open (extension-needed.js), or Not now in the first-Apply dialog */ }
