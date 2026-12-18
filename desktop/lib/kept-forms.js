@@ -27,6 +27,7 @@ function restoreKey(url) {
     return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : '';
   } catch { return ''; }
 }
+const sameJob = (kept, jobUrl) => !!restoreKey(jobUrl) && restoreKey(kept?.jobUrl) === restoreKey(jobUrl);
 
 /**
  * Pure: the next kept form from the last one (or null) and a fresh read of its tab (live.mjs handoffOf). The answers add up across a form's steps, a newer value for
@@ -67,7 +68,9 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const sessions = () => { try { return fs.readdirSync(folder).filter(name => name.endsWith('.json')).map(name => name.slice(0, -5)); } catch { return []; } };
   function save(session, jobUrl, handoff) {
     if (!file(session) || !handoff?.url) return null;
-    const next = merged(read(session), {session, jobUrl, handoff}, now());
+    const old = read(session);
+    const previous = old?.session === session && sameJob(old, jobUrl) ? old : null;
+    const next = merged(previous, {session, jobUrl, handoff}, now());
     write(session, {...next, cookies: undefined, sealed: next.cookies.length && seal ? seal(JSON.stringify(next.cookies)) : ''});
     return seal ? next : {...next, cookies: []};
   }
@@ -101,25 +104,26 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     const [newest, previous] = candidates;
     return fresh(newest) && Number.isFinite(newest.since) && (!previous || newest.since > previous.since) ? newest : null;
   }
-  /** Match from the named session on its own page, or the newest session for an exact role URL. Return null when the identity or answer is missing. */
-  function keptOf(url) {
+  /** Match a named session on its own page and known job, or take the newest session for an exact role URL. */
+  function keptOf(url, jobUrl) {
     const key = restoreKey(url), session = markedSession(url);
     if (!key) return null;
     const kept = session ? load(session) : byJob(key);
     if (!fresh(kept)) return null;
+    if (session && jobUrl && !sameJob(kept, jobUrl)) return null;
     // Legacy path-only addresses cannot prove page identity. The full start and job URL on those files still can.
     if (session && (kept.session !== session || ![kept.jobUrl, formUrl(kept.jobUrl), kept.start, ...(kept.pages || [])].some(page => restoreKey(page) === key))) return null;
     return Array.isArray(kept.answers) && kept.answers.length ? kept : null;
   }
   // Why (owner, 19 Dec 2026, 0.9.71 retest A06: "Re-check dates/numbers" + "Check once, then trust"): an answer read off the page was never judged for what its
   // field means; it goes out marked `recheck` (its own key, so the verdict comes back to it exactly) until the answer call has checked it once (markChecked).
-  function answersFor(url, fields) {
-    const kept = keptOf(url);
+  function answersFor(url, fields, jobUrl) {
+    const kept = keptOf(url, jobUrl);
     return kept ? matchAnswers(kept.answers.map(each => (each.checked ? each : {...each, answer: {...each.answer, recheck: keyOf(each)}})), fields) : null;
   }
   /** Keeps the answer call's verdicts [{key, answer}] (key: the `recheck` answersFor gave) on those kept answers, marked checked. -> how many were kept. */
-  function markChecked(url, checked) {
-    const kept = keptOf(url);
+  function markChecked(url, checked, jobUrl) {
+    const kept = keptOf(url, jobUrl);
     if (!kept) return 0;
     let count = 0;
     const answers = kept.answers.map(each => {

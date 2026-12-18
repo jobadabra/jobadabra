@@ -37,16 +37,20 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
   let tail = Promise.resolve();
   const serial = work => { const result = tail.then(work); tail = result.catch(() => {}); return result; };
   async function start(command) { const result = await serial(() => startOne(command)); if (result.manualRequired && result.reason === 'captcha_runtime' && !result.revealedAt) await reveal(command.session); return result; }
-  async function startOne({session, url, mode, restored = false}) {
+  async function startOne({session, url, mode, restored = false, resumed = false}) {
     const id = String(session || ''), target = String(url || '');
     if (!id || !target || !MODES.has(mode) || typeof parseMark !== 'function' || parseMark(target) !== id) return {ok: false, error: 'invalid background session'};
     const rows = await all(), old = rows[id];
+    // The browser may have persisted a gate before its report reached the app. An update must honor that evidence even after its tab is gone.
+    if (resumed === true && old?.attempt) return {ok: false, reason: 'submission_outcome_unknown'};
+    if (resumed === true && old?.manualRequired) return {ok: false, reason: old.manualReason || 'needs_user'};
     const live = old && Number.isInteger(old.tab) ? await chrome.tabs.get(old.tab).catch(() => null) : null;
     // A form the app reopened after a restart (desktop/lib/kept-forms.js): its tab died with the old browser, and this profile still holds its row. Only then is the row
     // dropped and the form opened afresh; any other session whose tab is gone still goes back to the person.
     if (old && !live && restored === true) delete rows[id];
     else if (old) {
       if (!live || !(await owns(live, id))) return {ok: false, error: 'The owned application tab is no longer open.'};
+      if (resumed === true && old.resumed !== true) { rows[id] = {...old, resumed: true}; await save(rows); }
       // A runtime challenge must remain visible across worker/app restarts; preflight challenges stay queued for manual review.
       return {ok: true, reused: true, manualRequired: old.manualRequired === true, reason: old.manualReason || '', revealedAt: old.revealedAt || 0, window: old.window, tab: old.tab};
     }
@@ -54,14 +58,14 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     let tab = tabs.find(each => parseMark(each.url) === id) || null;
     let win = tab ? await chrome.windows.get(tab.windowId).catch(() => null) : null;
     if (!tab) {
-      rows[id] = {session: id, mode, url: target, manualRequired: false, state: 'starting', startedAt: Date.now()};
+      rows[id] = {session: id, mode, url: target, ...(resumed === true ? {resumed: true} : {}), manualRequired: false, state: 'starting', startedAt: Date.now()};
       await save(rows);
       // Why (2026-10-28, measured): a minimized headless tab repainted 2 of 5 page changes, a normal unfocused one all 5; the live view needs every frame.
       win = await chrome.windows.create({url: target, focused: false}).catch(() => null);
       tab = win?.tabs?.[0] || null;
     }
     if (!win || !tab) return {ok: false, error: 'hidden browser window could not be opened'};
-    rows[id] = {session: id, mode, window: win.id, tab: tab.id, url: target, manualRequired: false, startedAt: Date.now()};
+    rows[id] = {session: id, mode, window: win.id, tab: tab.id, url: target, ...(resumed === true ? {resumed: true} : {}), manualRequired: false, startedAt: Date.now()};
     await save(rows);
     return {ok: true, reused: !!tabs.find(each => parseMark(each.url) === id), window: win.id, tab: tab.id};
   }

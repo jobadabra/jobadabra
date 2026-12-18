@@ -1,0 +1,166 @@
+// Reproduce an update interrupting a partial fill with no ready judgment or saved form.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createBackgroundApplyController} from '../lib/background-apply-controller.js';
+import {createBackgroundApplyStore} from '../lib/background-apply-store.js';
+import {createKeptForms} from '../lib/kept-forms.js';
+import {createFormKeeper} from '../lib/kept-forms-keeper.js';
+import {KIT_SECTION} from '../lib/store/kit-section.js';
+
+const url = 'https://jobs.example.test/role', session = 'original-session', owner = 'restarted-browser';
+const beforeUpdate = Date.parse('2026-12-18T08:15:00Z'), restart = beforeUpdate + 8 * 3600000;
+const original = {mode: 'auto', chosenAt: 'original-choice', autoConfirmedAt: 'original-confirmation'};
+const current = {mode: 'fill', chosenAt: 'later-choice', autoConfirmedAt: 'later-confirmation', auto: {waitMin: 10}};
+const final = {answer: 'ready', step: 'final', submitControl: 'Submit', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, confidence: 1};
+
+async function world({mode = 'auto', phase = 'filling', configure = async () => {}, batch = original, keeper = null} = {}) {
+  let time = beforeUpdate, proofId = 0;
+  const app = {id: 'fictional-app', url, stage: 'Kit ready'};
+  const sections = new Map([[KIT_SECTION, '```json\n{"eligible":true,"answers":[]}\n```']]), events = [];
+  const call = async (_storage, entity, method, args) => {
+    if (entity === 'applications' && method === 'get') return args.url === url ? app : null;
+    if (entity === 'applications' && method === 'section') return sections.get(args.name) || '';
+    if (entity === 'applications' && method === 'set_section') { sections.set(args.name, args.markdown); return; }
+    if (entity === 'events' && method === 'list') return events.filter(event => event.kind === args.kind);
+    if (entity === 'events' && method === 'add') { events.push(args); return; }
+    throw new Error(`unexpected ${entity}.${method}`);
+  };
+  const makeStore = () => createBackgroundApplyStore({}, {call, now: () => time, realNow: () => time, uuid: () => 'fixture-attempt'});
+  const old = makeStore();
+  await old.queue(url, session, mode, {...batch, mode});
+  if (phase !== 'queued') await old.claim(url, session, 'old-browser');
+  if (phase === 'filling') await old.checkpoint(url, session, 'old-browser', {...final, step: 'middle'});
+  await configure({old, events, sections, app});
+  const saved = await old.read(url);
+  const record = {id: session, url, startedAt: new Date(beforeUpdate).toISOString(), background: {...saved}};
+  const logs = [];
+  const terminals = {list: () => [record], record: id => id === session ? record : null, report: () => {}};
+  time = restart;
+  const store = makeStore();
+  const controller = createBackgroundApplyController({}, {store, terminals, keeper, started: restart, now: () => time, stop: () => false,
+    config: () => current, token: () => 'fictional', uuid: () => `fresh-proof-${++proofId}`, notify: () => {}, waiting: {add: () => {}},
+    log: (...args) => logs.push(args), browser: {start: async () => ({owner}), wake: () => {}},
+    reader: {busy: () => false, take: () => null, takeEnded: () => []}});
+  return {store, controller, record, events, logs, advance: ms => { time += ms; }};
+}
+
+const poll = controller => controller.handle({action: 'poll', owner});
+const proofPayload = {action: 'ready', session, owner, requiredComplete: true, factsOnly: true, pageCurrent: true, safe: true};
+
+test('an update resumes a partial fill with its own confirmation and starts the full wait on fresh proof', async () => {
+  const {store, controller, record, events, advance} = await world();
+  controller.markUpdatedStart();
+
+  const launched = await poll(controller);
+  assert.deepEqual(launched.jobs.map(({session, mode, restored, resumed}) => [session, mode, restored, resumed]), [[session, 'auto', true, true]]);
+  assert.equal(record.background.restored, false, 'a partial fill uses the normal progress card, which makes no promise about lost edits or sending');
+  assert.deepEqual(launched.checks, []);
+  assert.deepEqual(launched.handoffs, []);
+  const state = await store.read(url);
+  assert.deepEqual([state.session, state.owner, state.chosenAt, state.autoConfirmedAt, state.readyAt], [session, owner, original.chosenAt, original.autoConfirmedAt, 0]);
+  assert.equal((await controller.handle({...proofPayload, proof: 'pre-restart-proof'})).recheck, true);
+  assert.deepEqual(await controller.sweepInterrupted(), [], 'the startup sweep leaves the claimed recovery alone');
+  assert.deepEqual((await poll(controller)).checks, []);
+
+  const check = async () => {
+    const {proof} = await controller.judgment({background: {session, owner}, sketch: {url}}, final);
+    return controller.handle({...proofPayload, proof});
+  };
+  const waiting = await check();
+  assert.equal(waiting.submit, false);
+  assert.equal(waiting.dueAt, restart + 10 * 60000);
+  advance(10 * 60000 - 1);
+  assert.deepEqual((await poll(controller)).checks, []);
+  assert.equal((await check()).submit, false);
+  assert.equal(events.length, 0);
+  advance(1);
+  assert.deepEqual((await poll(controller)).checks, [{session}]);
+  assert.equal((await check()).submit, true, 'returns a one-shot permit to this fixture, with no browser or click');
+  assert.equal(events.length, 1);
+});
+
+test('the startup sweep resumes a queued Background fill, and records one privacy-safe reason if it stalls', async () => {
+  const {store, controller, logs, advance} = await world({phase: 'queued', mode: 'fill'});
+  controller.markUpdatedStart();
+  assert.deepEqual(await controller.sweepInterrupted(), []);
+  const results = await poll(controller);
+  assert.deepEqual(results.jobs.map(({session, mode}) => [session, mode]), [[session, 'fill']]);
+  for (let minute = 0; minute < 10; minute++) {
+    assert.deepEqual(await controller.sweepStalled(), []);
+    advance(60000);
+  }
+  assert.deepEqual(await controller.sweepStalled(), [session]);
+  assert.deepEqual(await controller.sweepStalled(), []);
+  assert.equal((await store.read(url)).reason, 'no_progress');
+  assert.deepEqual(logs.filter(([, , data]) => data?.reason === 'no_progress').map(([, , data]) => data), [{session, mode: 'fill', reason: 'no_progress'}]);
+});
+
+test('an update never resumes work with a Stop, a manual gate or a possible prior press', async t => {
+  const handoff = reason => ({old}) => old.handoff(url, session, 'old-browser', reason);
+  const ready = ({old}) => old.ready(url, session, 'old-browser', {...final, signature: 'old-page'});
+  const press = async ({old}) => {
+    await ready({old});
+    return old.reserve(url, session, 'old-browser', {...final, signature: 'old-page'}, {auto: {waitMin: 0}});
+  };
+  const cases = [
+    ['Stop', {configure: handoff('stopped')}, 'stopped'],
+    ['Cancel', {configure: handoff('cancelled')}, 'cancelled'],
+    ['manual gate', {configure: handoff('captcha_runtime')}, 'captcha_runtime'],
+    ['original wait', {configure: ready}, 'app_updated'],
+    ['missing confirmation', {batch: {...original, autoConfirmedAt: ''}}, 'app_updated'],
+    ['already applied', {configure: ({app}) => { app.stage = 'Applied'; }}, 'app_updated'],
+    ['unknown receipt', {configure: press}, 'submission_outcome_unknown'],
+    ['prior reservation on a stale filling record', {configure: ({events}) => events.push({app_id: 'fictional-app', kind: 'Background submit reserved'})}, 'submission_outcome_unknown'],
+    ['previous submit', {configure: async ({old}) => {
+      const {attempt} = await press({old});
+      await old.receipt(url, session, attempt, true);
+    }}, undefined],
+  ];
+  for (const [label, options, reason] of cases) await t.test(label, async () => {
+    const {store, controller} = await world(options);
+    controller.markUpdatedStart();
+    const result = await poll(controller);
+    assert.deepEqual(result.jobs, []);
+    assert.deepEqual(result.checks, []);
+    assert.equal((await store.read(url)).reason, reason);
+  });
+  const ordinaryQuit = await world();
+  assert.deepEqual((await poll(ordinaryQuit.controller)).jobs, []);
+  assert.equal((await ordinaryQuit.store.read(url)).reason, 'app_closed');
+  const stopped = await world();
+  stopped.record.stuck = 'stopped';
+  stopped.controller.markUpdatedStart();
+  assert.deepEqual((await poll(stopped.controller)).jobs, []);
+  assert.equal((await stopped.store.read(url)).reason, 'stopped');
+  const otherSession = await world({configure: async ({old, sections}) => {
+    const existing = await old.read(url);
+    sections.set('Background Apply', JSON.stringify({...existing, session: 'different-session'}));
+  }});
+  otherSession.controller.markUpdatedStart();
+  assert.deepEqual((await poll(otherSession.controller)).jobs, []);
+  assert.equal((await otherSession.store.read(url)).session, 'different-session');
+});
+
+test('only saved answers from the same session, job and checkpoint can refill a resumed form', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'cx-midfill-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const kept = createKeptForms(dir, {now: () => restart});
+  const keeper = createFormKeeper({kept, page: async () => null, send: async () => { throw new Error('fixture never sends browser commands'); }});
+  const checkpoint = 'https://jobs.example.test/form?role=1', otherJob = 'https://jobs.example.test/other';
+  const field = {field: 'favorite', label: 'Favorite color', type: 'text'};
+  const capture = value => ({url: checkpoint, snapshot: {fields: [{...field, id: field.field, value}]}});
+  const marked = address => address + '#jobpilotto-fill=' + session;
+  kept.save(session, otherJob, capture('Other role'));
+  assert.equal(keeper.has(session, url), false);
+  assert.equal(kept.answersFor(marked(checkpoint), [field], url), null);
+  kept.save(session, url, capture('Blue'));
+  const {controller} = await world({keeper});
+  controller.markUpdatedStart();
+  assert.deepEqual((await poll(controller)).jobs.map(({mode, restored}) => [mode, restored]), [['auto', true]]);
+  assert.equal(kept.answersFor(marked(checkpoint.replace('role=1', 'role=2')), [field], url), null);
+  assert.equal(kept.answersFor(marked(checkpoint) + '-other', [field], url), null);
+  assert.deepEqual(kept.answersFor(marked(checkpoint), [field], url).answers.map(answer => answer.value), ['Blue']);
+});

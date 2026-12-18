@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
-import {readFillSettings, withValues, OLD_KEYS} from '../../../../extension/fill-settings.js';
+import * as fill from '../../../../extension/fill-settings.js';
+const {readFillSettings, withValues, OLD_KEYS} = fill;
 
 const source = name => readFileSync(new URL(`../../../../extension/${name}`, import.meta.url), 'utf8');
 const store = initial => {
@@ -41,4 +42,10 @@ test('the filling code gets each value from the app: settings() carries none of 
   // No extension file reads one of the four from chrome.storage but the one that hands them over.
   const files = ['flow.js', 'fill-flow.js', 'fill-tab-inputs.js', 'fill-tab-finish.js', 'background.js', 'popup.js', 'options.js', 'background-apply.js'];
   for (const file of files) for (const key of OLD_KEYS) assert.doesNotMatch(source(file), new RegExp(`storage\\.local\\.get\\([^)]*${key}`), `${file} reads ${key} from chrome.storage`);
+});
+
+test('an update-resumed fill cannot agree to consent even if both settings allow it', () => {
+  const saved = {acceptConsents: true};
+  assert.equal(fill.mayAcceptConsents({...saved, resumed: true}, saved), false);
+  assert.equal(fill.mayAcceptConsents(saved, saved), true);
 });

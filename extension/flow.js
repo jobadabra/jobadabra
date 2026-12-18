@@ -20,7 +20,7 @@ import {decide, span} from './log.js';
 import {guarded} from './read-gen.js';   // the one guard for every AI answer applied to a page (a newer judgment of the same page, a page left)
 import './popup-guard.js';   // the worker's answer to the page's gate (page/guard-gate.js)
 import {readReply} from './ai-reply.js';   // the AI's reply checked in one place; error texts a person sees
-import {readFillSettings, withValues} from './fill-settings.js';   // the fill switches, asked from the app (Settings → Apply → Filling)
+import {mayAcceptConsents, readFillSettings, withValues} from './fill-settings.js';   // the fill switches, asked from the app (Settings → Apply → Filling)
 import {verdictFields} from './eligibility-verdict.js';   // a cycle (log.js reads settings from here) that ES modules allow: both use the other only at run time
 export const JOB_SITES = [
   'https://*.greenhouse.io/*', 'https://jobs.lever.co/*', 'https://jobs.ashbyhq.com/*',
@@ -132,7 +132,12 @@ export async function settings() {
 }
 /** A copy of config with the app's four fill switches (checkEligibility, clickDropdowns, acceptConsents, testMode: fill-settings.js); every fill path starts from it. tabId: the tab whose silent clock stands still meanwhile. */
 export async function withFillSettings(config, tabId = null) {
-  return withValues(config, await readFillSettings({storage: chrome.storage.local, ask: (path, init) => apiFor(tabId, config, path, init)}));
+  const session = await sessionOf(tabId);
+  const [values, row] = await Promise.all([
+    readFillSettings({storage: chrome.storage.local, ask: (path, init) => apiFor(tabId, config, path, init)}),
+    session && createBackgroundSession({chrome}).inspect(session),
+  ]);
+  return withValues(row?.resumed === true ? {...config, resumed: true} : config, values);
 }
 
 // The Jobadabra Mac app gives its connection to this extension only (it checks the extension's ID).
@@ -232,7 +237,7 @@ export const answerFieldType = ({type, custom}) => custom ? 'combobox' : type;
 // What goes to Claude is only what nothing else answers: not a field the kit covers (answered, or left empty on purpose: an optional question it
 // chose to skip), not your contact details and CV (the app's, filled by the fill itself), not a file. A form the kit was drafted from needs no call.
 async function openQuestions(tab, form, kitAnswers, me, config) {
-  const consentsOn = (me?.acceptConsents ?? config.acceptConsents) !== false;
+  const consentsOn = mayAcceptConsents(config, me);
   const fromKit = new Set(kitAnswers.filter(a => !consentsOn || a.category !== 'legal').map(a => a.field).filter(Boolean));
   const contact = new Set((await inPage(tab.id, (rows, profile) => window.__jobadabraProfileEntries(rows, profile).map(e => e.field),
     [form || [], me?.contact || config.profile || {}]).catch(() => [])) || []);

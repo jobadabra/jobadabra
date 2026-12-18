@@ -14,6 +14,7 @@ import {fillCard, markCardId} from './fill-card.js';
 import {markCauses} from './ladder/control-marks.js';
 import {addressNow, stillOnPage} from './one-fill.js';
 import {armRecordUpdate, runUpdateBody} from './ladder/record-update.js';
+import {mayAcceptConsents} from './fill-settings.js';
 
 // Why a field was left that is the extension's fault, not missing data (desktop/lib/reports.js reports these).
 const WRITTEN = 'written';   // page/fill.js's reason for an open question the AI read as the person's own words (category written)
@@ -151,7 +152,7 @@ async function fillExtraAnswers(run, ai, extra) {
   const {tab, config, withKit, coverLetter, me, inPage, debug, summary, notClicked, step} = run;
   // Only Claude's answers this time: no contact details or CV again (they're in already).
   const more = await inPage(tab.id, (list, letter, consents) => window.__jobadabraExtensionFill(list, {}, null, letter, consents),
-    [extra, withKit ? '' : coverLetter || ai?.cover_letter || '', (me?.acceptConsents ?? config.acceptConsents) !== false]);
+    [extra, withKit ? '' : coverLetter || ai?.cover_letter || '', mayAcceptConsents(config, me)]);
   if (more?.held) return {held: true, layer: await layerOnTop(tab.id), note: HELD, usd: 0};   // the same, in the later pass
   const reach = more?.reach; if (reach) decide('fill', 'answers reached rows', reach).catch(() => {});   // counts only: asked, matched an id, matched by question, none (a page that re-created its controls)
   let clickError = '';

@@ -11,6 +11,7 @@ import {HELD, clearBeforeFill, layerOnTop} from './dialog-after-fill.js';
 import {closePopupOrLayer} from './consent.js';   // a cycle again (consent.js uses api and settings from here at run time)
 import {pageStarted, isStopped} from './stop-state.js';
 import {verdictFields} from './eligibility-verdict.js';
+import {mayAcceptConsents} from './fill-settings.js';
 
 // -> a held result, or undefined after opening sections and injecting the page files.
 export async function prepareFillPage({tab, config}) {
@@ -149,7 +150,7 @@ export async function fillKnownFields({tab, config, answers, ai, me, coverLetter
   if (me?.contactError) debug.errors.push(`your details: ${me.contactError}`);
   const letter = coverLetter || ai?.cover_letter || me?.coverLetterText || '';
   const summary = await pageStarted(tab.id).then(() => inPage(tab.id, (list, profile, resume, letter, consents) => window.__jobadabraExtensionFill(list, profile, resume, letter, consents),   // pageStarted: a start just now cleared the page's own Stop first (stop.js startTab)
-    [answers, me?.contact || config.profile || {}, withLetterFile(me?.resume || config.resume || null, me?.coverLetterFile, me?.coverLetterStatus), letter, (me?.acceptConsents ?? config.acceptConsents) !== false]));
+    [answers, me?.contact || config.profile || {}, withLetterFile(me?.resume || config.resume || null, me?.coverLetterFile, me?.coverLetterStatus), letter, mayAcceptConsents(config, me)]));
   // The page fill threw or returned nothing (a control it did not expect, or the page went away): said as it is, never read as a result (page/fill.js reports the error and where).
   if (!summary || summary.error) {
     const why = summary?.error || 'the fill failed on this page: the page returned nothing';
