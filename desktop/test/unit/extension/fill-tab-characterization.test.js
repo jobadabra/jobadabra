@@ -272,3 +272,15 @@ test('a pending contact correction reaches the page ownership check without rais
   assert.equal(got.steps[2], "AI is answering 1 required question and checking you're eligible…");
   assert.deepEqual(got.fills[1][0].map(({field, value}) => [field, value]), [['q', 'Soon'], ['contact-name', 'Ada Tester']]);
 });
+
+test('a pending custom dropdown answer follows the regenerated custom control', async () => {
+  const custom = {...QUESTION, type: 'select', custom: true, options: ['Soon', 'Later']};
+  const native = {...custom, field: 'q-native', custom: false};
+  const got = await run({}, {form: [custom], afterFirst: [{...custom, field: 'q-custom'}, native]});
+  assert.ifError(got.error);
+  const asks = got.requests.filter(item => item.path === '/extension/answer');
+  assert.equal(asks.length, 1);
+  assert.equal(asks[0].body.fields[0].type, 'combobox');
+  assert.equal(got.steps[2], "AI is answering 1 required question and checking you're eligible…");
+  assert.deepEqual(got.fills[1][0].map(({field, value}) => [field, value]), [['q-custom', 'Soon']]);
+});

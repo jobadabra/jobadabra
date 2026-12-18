@@ -1,6 +1,6 @@
 // Completes one tab's fill passes, verifies the settled controls and records the original run report.
 // Invariants: see extension/fill-flow.js.
-import {apiFor, answersOrDropped, clickCombos, debuggerTurn} from './flow.js';
+import {answerFieldType, apiFor, answersOrDropped, clickCombos, debuggerTurn} from './flow.js';
 import {MENU_REASONS, OLD_MENU_REASON, applyCombos} from './menu-reason.js';
 import {HELD, layerOnTop} from './dialog-after-fill.js';
 import {decide} from './log.js';
@@ -87,7 +87,7 @@ function pendingQuestions(before, form) {
   return new Map(before.flatMap(field => {
     const read = current.get(field.field);
     if (read) return [[field.field, read]];
-    const sameQuestion = row => row.label === field.label && row.type === field.type;
+    const sameQuestion = row => row.label === field.label && answerFieldType(row) === field.type;
     if (!field.label || before.filter(sameQuestion).length !== 1) return [];
     const matches = form.filter(sameQuestion);
     return matches.length === 1 && !before.some(row => row.field === matches[0].field) ? [[field.field, matches[0]]] : [];
