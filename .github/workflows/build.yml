@@ -1,11 +1,8 @@
 name: CI · Tests
 
-# Every test suite on every push to main (the backstop: red main, tools/red-main.sh; the release gates read this workflow's verdict on a commit). On main we need neither
-# readability nor speed, only as few runners as possible (owner, 15 Oct 2026: a push started ~10 jobs, PRs waited for runners): ONE Linux job runs every Linux suite in sequence,
-# each its own named step that fails alone (continue-on-error), and a last step fails the job listing every red suite, so one red suite never hides another. The Windows desktop
-# tests stay a job of their own (another OS). A pull request keeps the split into fast parallel workflows, started by their `on: paths:` (tests-python.yml, tests-worker.yml,
-# tests-desktop.yml, page-cases.yml, control-tests.yml): speed matters there. The steps repeat what those workflows run: tests/test_main_one_job.py fails when one
-# suite is on a PR and not here. Page cases and the ops overview no longer start by themselves on a push: the ops overview is a step below, the page cases the `pages` job.
+# Every push to main runs all suites. A failed job blocks the beta through the workflow verdict (tools/release-checks.sh).
+# Why (19 Dec 2026, owner): run the fill check alongside the other Linux suites. It added over eight minutes
+# to the beta wait in run 50369818765. Keep Python, worker and desktop together to limit competition with PRs.
 # Why (1 Nov 2026, owner: "Split anyway", replacing the one-job rule for page cases only): as one step the page cases took 15 of the Linux job's ~30 min; as page-cases.yml's
 # 3 balanced parts main ends ~20 min sooner for +2 jobs a push (PRs waited 0.0 min for runners that day).
 on:
@@ -25,7 +22,7 @@ jobs:
   linux:
     name: Linux suites
     runs-on: ubuntu-24.04
-    timeout-minutes: 60   # the PR workflows' timeouts add up to ~75; the suites took ~25 min in sequence with the page cases, ~15 without
+    timeout-minutes: 60
     env:
       JOBADABRA_PY_JOBS: 6
       JOBADABRA_HEAVY: 0   # the heavy lock is a Mac's machine-wide queue; this runner is its own machine
@@ -69,24 +66,36 @@ jobs:
           (cd desktop && npm ci)
           (cd desktop && node node_modules/electron/install.js)   # version 44 has no install script; without it the rendering tests would wait for a first launch
           xvfb-run -a --server-args='-screen 0 1440x900x24 -noreset' bash tools/check.sh --area desktop || { echo "::error title=Suite failed::desktop: the job fails at \"Every suite passed\""; exit 1; }
+      - name: Every suite passed
+        if: always()
+        env:
+          RESULTS: python=${{ steps.python.outcome }} worker=${{ steps.worker.outcome }} desktop=${{ steps.desktop.outcome }}
+        run: |
+          red=""
+          for pair in $RESULTS; do case "${pair#*=}" in success|skipped) ;; *) red="$red ${pair%%=*}(${pair#*=})" ;; esac; done
+          if [ -n "$red" ]; then echo "::error::red suites:$red"; echo "Red suites:$red"; exit 1; fi
+          echo "every Linux suite passed"
+
+  fill:
+    name: Fill check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
       # The recorded pages and the widget zoo need the replay's own install (the app's runtime packages only, the generated shared files, the full Chromium).
       - name: Install the replays' packages and browser
-        id: replay-install
-        continue-on-error: true
         run: |
           (cd desktop/e2e && (npm ci || npm install))
           (cd desktop && (npm ci --omit=dev --ignore-scripts || npm install --omit=dev --ignore-scripts) && node scripts/stage.mjs --files-only)
       - name: Chromium for the replays (cached)
-        id: replay-chromium
-        if: ${{ !cancelled() }}
-        continue-on-error: true
         uses: ./.github/actions/playwright-browser
         with: {working-directory: desktop/e2e}
       # Why (owner, 27 Oct 2026: "Main, red on regression"): the widget zoo and every non-slow recorded page, each right / wrong / empty / not reached, against the
       # baseline main's last green run wrote (artifact check-fill-baseline); red when a case that was right is not. Replaces the zoo's warning-only step. No baseline yet: it only counts.
       - name: Suite · fill check (widget zoo + recorded pages vs main)
-        id: fillcheck
-        continue-on-error: true
         working-directory: desktop/e2e
         env:
           JP_REPLAY: 1
@@ -95,9 +104,8 @@ jobs:
         run: |
           run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=check-fill-baseline&per_page=20" --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main")][0].workflow_run.id // empty' || true)
           [ -z "$run_id" ] || gh run download "$run_id" -R "$GITHUB_REPOSITORY" -n check-fill-baseline -D last-green || true
-          node check-fill.mjs --all --baseline last-green/check-fill-baseline.json --write check-fill-baseline.json --json check-fill.json || { echo "::error title=Suite failed::fill check: the job fails at \"Every suite passed\""; exit 1; }
+          node check-fill.mjs --all --baseline last-green/check-fill-baseline.json --write check-fill-baseline.json --json check-fill.json
       - uses: actions/upload-artifact@v6
-        if: steps.fillcheck.outcome == 'success'
         with:
           name: check-fill-baseline
           path: desktop/e2e/check-fill-baseline.json
@@ -110,15 +118,6 @@ jobs:
           path: desktop/e2e/check-fill.json
           if-no-files-found: ignore
           retention-days: 7
-      - name: Every suite passed
-        if: always()
-        env:
-          RESULTS: python=${{ steps.python.outcome }} worker=${{ steps.worker.outcome }} desktop=${{ steps.desktop.outcome }} replay-install=${{ steps.replay-install.outcome }} replay-chromium=${{ steps.replay-chromium.outcome }} fill-check=${{ steps.fillcheck.outcome }}
-        run: |
-          red=""
-          for pair in $RESULTS; do case "${pair#*=}" in success|skipped) ;; *) red="$red ${pair%%=*}(${pair#*=})" ;; esac; done
-          if [ -n "$red" ]; then echo "::error::red suites:$red"; echo "Red suites:$red"; exit 1; fi
-          echo "every Linux suite passed"
 
   windows:
     permissions:   # what tests-desktop-windows.yml asks for, or GitHub refuses to start this whole run (tests/tooling/ci/test_workflow_call_permissions.py)
