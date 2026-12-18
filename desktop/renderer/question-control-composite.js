@@ -31,7 +31,7 @@ function salary(format, raw, onChange, label) {
   const keys = ['currency', 'period', 'basis'];
   const explicit = Object.values(requested).some(Boolean) || format.requireSalaryUnits;
   const defaults = explicit ? requested : {currency: format.options?.[0] || 'CHF', period: 'year', basis: 'gross'};
-  const state = saved.number || (raw && !explicit) ? saved : {number: '', ...defaults};
+  const state = saved.number ? saved : {number: '', ...defaults};
   const currencies = [...new Set([...(format.options?.length ? format.options : CURRENCIES_ALL), requested.currency, state.currency].filter(Boolean))];
   const ambiguities = [requested.ambiguousCurrency, requested.ambiguousPeriod, requested.ambiguousBasis];
   const unconfirmed = new Set(keys.filter((_, at) => ambiguities[at]));
