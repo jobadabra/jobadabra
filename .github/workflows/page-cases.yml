@@ -123,6 +123,7 @@ on:
       - 'desktop/renderer/apply-triage-mode.js'
       - 'desktop/renderer/changelog-url.js'
       - 'desktop/renderer/countries.js'
+      - 'desktop/renderer/cv-files.js'
       - 'desktop/renderer/email-consent-words.js'
       - 'desktop/renderer/errors.js'
       - 'desktop/renderer/fill-outcome.js'

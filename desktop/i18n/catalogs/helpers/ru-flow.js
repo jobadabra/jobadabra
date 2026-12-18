@@ -338,6 +338,8 @@ export const messages = {
   "liveHiddenBrowser": "скрытый браузер Jobadabra",
   "waitingTurn": "Ожидает очереди",
   "waitingTen": "Jobadabra заполняет до 10 заявок одновременно. Эта начнётся, как только одна завершится.",
+  "reopeningTitle": "Открываем заполненную форму снова",
+  "reopeningNote": "Jobadabra перезапустился. Он снова открывает эту форму и возвращает те же ответы, без ИИ. Ничего не отправляется.",
   "submittingIn": "Отправка через {left}",
   "submittingNow": "Отправка…",
   "everyCheckPassed": "· все проверки пройдены",
