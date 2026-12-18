@@ -282,6 +282,10 @@ function takeCommands(id, payload, tab, boot, now) {
   if (due.length) { for (const done of waiting.get(id) || []) done(); waiting.delete(id); }
   return due;
 }
+// An empty choice field's own options, cleaned: a detail proposed for it must be one of them (renderer/proposal-pick.js; owner's 0.9.71 retest A07).
+const cleanChoices = choices => (Array.isArray(choices) ? choices : []).slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120),
+  options: (Array.isArray(item?.options) ? item.options : []).slice(0, 60).map(option => String(option).trim().slice(0, 80)).filter(Boolean)}))
+  .filter(item => item.label && item.options.length > 1);
 export function report(sessions, payload, now = Date.now()) {
   const page = {url: String(payload?.url || ''), title: String(payload?.title || ''), job: String(payload?.job || ''), session: String(payload?.session || '')};
   const tab = Number(payload?.tab), boot = String(payload?.boot || bootId || '');   // the run that tab id belongs to
@@ -318,10 +322,7 @@ export function report(sessions, payload, now = Date.now()) {
     value: String(item?.value || '').slice(0, 200), key: CONTACT_KEYS.includes(item?.key) ? item.key : '', guess: item?.guess === true,   // the AI's likely answer, not a stated fact
     options: (Array.isArray(item?.options) ? item.options : []).slice(0, 60).map(option => String(option).slice(0, 80)).filter(Boolean)}))
     .filter(item => item.label && (item.value || item.key));
-  // An empty choice field's own options: a detail proposed for it must be one of them (renderer/proposal-pick.js; owner's 0.9.71 retest A07).
-  if (Array.isArray(payload.choices)) state.choices = payload.choices.slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120),
-    options: (Array.isArray(item?.options) ? item.options : []).slice(0, 60).map(option => String(option).trim().slice(0, 80)).filter(Boolean)}))
-    .filter(item => item.label && item.options.length > 1);
+  state.choices = cleanChoices(payload.choices);
   // A sign-in or sign-up page (the extension's page rule, or the panel saw a password box): its fields are the account's, never the
   // application's progress: no "ready to submit", no Form completion, no empty-field rows (the session page reads `account`).
   if (payload.role ? payload.role === 'account' : payload.account) state.account = true;   // the rule's word wins: a combined page (CV + password) is the form
