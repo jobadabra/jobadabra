@@ -9,3 +9,10 @@ export const sandboxArgs = (platform = process.platform) => (platform === 'linux
 
 /** -> the env entries that give the hidden browser the fixture host map for the forms server on `port`. */
 export const hiddenBrowserEnv = port => ({JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS: JSON.stringify([`--host-resolver-rules=${hostRules(port)}`, '--ignore-certificate-errors', ...sandboxArgs()])});
+
+/**
+ * -> the env entries for a suite with no fixture server: the hidden browser resolves no site at all (only this computer's own addresses), so a background fill started without
+ * the forms can never reach a real employer. Why (19 Dec 2026, the journey's first local runs): without `browser = true` the hidden browser got no host map and loaded the real
+ * recruitee.com home page (GETs only, nothing filled or sent).
+ */
+export const noSitesEnv = () => ({JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS: JSON.stringify(['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost', ...sandboxArgs()])});

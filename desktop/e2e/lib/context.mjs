@@ -19,7 +19,7 @@ import {useNotionAt} from './notion.mjs';
 import {appModelEnv, DUMMY_KEY, familySecret, isCi, judgeFamily, pickEngine, pickFamily, testKey} from './engine.mjs';
 import {checkRelay} from './free-ai-check.mjs';
 import {startForms} from './forms.mjs';
-import {hiddenBrowserEnv} from './hidden-browser-env.mjs';
+import {hiddenBrowserEnv, noSitesEnv} from './hidden-browser-env.mjs';
 import {createVariation, placeOf} from './variation.mjs';
 import {ARTIFACTS, E2E, launch, pickFile, step} from './app.mjs';
 import {clearRoot, testRoot, workspaceReady} from './notion.mjs';
@@ -183,7 +183,7 @@ export async function openContext(suite, {fresh = false, env: suiteEnv = {}, bro
     ctx.forms = await startForms({vary: ctx.vary});
     browserEnv.JOBADABRA_PORT = String(ctx.appPort);
     Object.assign(browserEnv, hiddenBrowserEnv(ctx.forms.port));   // the app's hidden browser reaches the fixture sites only (lib/background-proof.mjs)
-  }
+  } else Object.assign(browserEnv, noSitesEnv());   // no forms server: the hidden browser reaches no site at all (lib/hidden-browser-env.mjs)
   const env = {...appModelEnv(), JOBADABRA_FIXTURE_DIR: ctx.feeds, JOBADABRA_E2E_AI_BASE_URL: ctx.proxy.url, ...(family === 'free' ? {JOBADABRA_E2E_FREE_AI_KEY: FREE_AI_ALIAS} : {}), ...(ctx.openaiProxy ? {JOBADABRA_E2E_OPENAI_BASE_URL: `${ctx.openaiProxy.url}/v1`} : {}), ...(ctx.notion ? {JOBADABRA_E2E_NOTION_BASE_URL: ctx.notion.url} : ctx.standIn ? {JOBADABRA_E2E_NOTION_BASE_URL: ctx.standIn.url} : store && store !== 'notion' ? {JOBADABRA_E2E_NOTION_BASE_URL: notionFarSide({store})} : {}), ...(ctx.telegram ? {JOBADABRA_E2E_TELEGRAM_BASE_URL: ctx.telegram.url} : {}),
     ...(ctx.releases ? {JOBADABRA_E2E_UPDATES_URL: ctx.releases.url} : {}), ...(ctx.google ? {JOBADABRA_E2E_GOOGLE_BASE_URL: ctx.google.url, GOOGLE_CLIENT_ID: 'e2e-client', GOOGLE_CLIENT_SECRET: 'e2e-secret', GOOGLE_REFRESH_TOKEN: 'e2e-refresh'} : {}), ...browserEnv, ...suiteEnv};
   // The owner's browser data is never read by a test run: the app's browser-data root is this run's own folder (lib/browser-profile.js browserData).
