@@ -16,6 +16,8 @@ import {openSetting} from './settings.js';
 import {prepareChannel} from './auto-confirm-channel.js';
 
 let current = {};   // the saved settings, as the app last answered them
+/** The saved apply settings (apply-settings-model.js applyOf), as the app last answered them: Ready to send reads its "Apply to jobs marked not eligible". */
+export const savedApply = () => applyOf(current);
 let ready = Promise.resolve();
 export const settingsNow = () => current;
 
@@ -112,7 +114,8 @@ function closeBar(chosen) {
 
 export async function init() {
   if (!$('apply-modes')) return;
-  ready = window.pilot.state().catch(() => null).then(state => { current = state?.settings || {}; });
+  // 'apply-settings-read': the saved settings have arrived, so a page that drew from the defaults (savedApply) draws again (ready-tab.js; review of #4925).
+  ready = window.pilot.state().catch(() => null).then(state => { current = state?.settings || {}; document.dispatchEvent(new CustomEvent('apply-settings-read')); });
   await ready;
   const box = $('apply-auto-checks');
   box.replaceChildren(...CHECKS.map(checkRow));

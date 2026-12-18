@@ -16,6 +16,7 @@ import {readyPress} from '../ready-action.js';
 import {readyLine} from '../pipeline-stage.js';
 import {sending} from '../ready-sending.js';
 import {reviewStates} from './session-needs.js';
+import {savedApply} from './apply-settings.js';
 
 const WORDS = {unsure: 'warn', submit: 'good', auto: 'info', needs: 'warn', waiting: 'neutral'};   // each group's tone; its words are pagesReadyTab.<name>Title and <name>Lead
 const word = (key, values) => t(`pagesReadyTab.${key}`, values);
@@ -58,7 +59,7 @@ const READY_HERE = ['submit'];
 /** Draws the tab's count, the Needs you jobs, and the tab when it is the one shown. */
 export function paintReady() {
   const checks = new Map((shared.allJobs || []).map(job => [job.url, job.check]));   // the row's stored check, for a row the Jobs page has not drawn yet
-  const groups = readyGroups(shared.allJobs || [], deps.sessions(), url => readOf(url) || checks.get(url) || null);
+  const groups = readyGroups(shared.allJobs || [], deps.sessions(), url => readOf(url) || checks.get(url) || null, {allowIneligible: savedApply().allowIneligible});
   const count = readyCount(groups);
   $('ss-ready-count').textContent = count || '';
   show($('ss-ready-count'), count > 0);
@@ -101,5 +102,8 @@ export function init(given) {
   document.addEventListener('sessions-loaded', paintSoon);
   document.addEventListener('readiness-changed', paintSoon);
   document.addEventListener('ready-sending', paintSoon);   // a Submit pressed in a drawer: its row says Sending…
+  // "Apply to jobs marked not eligible" decides who is in the groups (savedApply): its first read and every save draw them again (review of #4925).
+  document.addEventListener('apply-settings-read', paintSoon);
+  document.addEventListener('apply-saved', paintSoon);
   paintReady();
 }
