@@ -50,3 +50,60 @@ for (const [shape,enabled] of [['native',true],['custom',true],['native',false]]
     if(shape==='custom') assert.equal(requests.find(request=>request.path==='/extension/pick-choice').body.consent,true);
   } finally {dom.close();Object.assign(globalThis,before);}
 });
+
+test('the panel reports a manual agreement before the last answer and never claims completion over a judge-only agreement', {skip: !JSDOM, timeout: 5000}, async t => {
+  const fs = await import('node:fs');
+  const {evalPanel} = await import('./helpers/panel.js');
+  const w = openPage(JSDOM, '<form><label for="pay">Expected pay</label><input id="pay" required><label for="agree">I agree</label><input id="agree" type="checkbox" required></form>');
+  t.after(() => w.close());
+  const reports = [];
+  let nextReport;
+  w.chrome = {runtime: {id: 'test', getManifest: () => ({version: 'test'}), onMessage: {addListener() {}},
+    sendMessage: async message => {
+      if (message.type === 'panelAllowed') return {ok: true};
+      if (message.type !== 'review') return {};
+      reports.push(message.payload);
+      nextReport?.();
+      return {session: {id: 'manual-consent', kind: 'form', status: 'done'}};
+    }}};
+  const afterReport = () => new Promise(resolve => { nextReport = resolve; });
+  try {
+    w.eval(fs.readFileSync(new URL('../../extension/page/review-payload.js', import.meta.url), 'utf8'));
+    w.document.documentElement.setAttribute('data-jobadabra-page', 'form');
+    const first = afterReport();
+    evalPanel(w);
+    await first;
+    const root = w.document.getElementById('jobadabra-review-host').shadowRoot;
+    root.querySelector('.pill').click();
+    assert.deepEqual(Array.from(reports.at(-1).manual), ['I agree']);
+    assert.equal(reports.at(-1).left, 2);
+    assert.match(root.querySelector('.pill b').textContent, /Needs you: I agree/);
+
+    const next = afterReport();
+    const agree = w.document.getElementById('agree'), pay = w.document.getElementById('pay');
+    agree.parentElement.removeChild(agree);
+    w.document.documentElement.setAttribute('data-jobadabra-needs', 'I agree');
+    pay.value = '68000';
+    pay.dispatchEvent(new w.Event('input', {bubbles: true}));
+    await next;
+    assert.equal(reports.at(-1).left, 0);
+    assert.equal(reports.at(-1).needs, 'I agree');
+    assert.match(root.querySelector('.progress-line b').textContent, /Needs you: I agree/);
+    assert.doesNotMatch(root.querySelector('.progress-line').textContent, /every required field is filled/i);
+    assert.equal(agree.checked, false);
+
+    const cleared = afterReport();
+    w.document.documentElement.removeAttribute('data-jobadabra-needs');
+    pay.dispatchEvent(new w.Event('input', {bubbles: true}));
+    await cleared;
+    assert.equal(reports.at(-1).left, 0);
+    assert.equal(reports.at(-1).needs, '');
+    assert.match(root.querySelector('.pill b').textContent, /Ready to submit/);
+
+    // A route change to another small page (a new address, one field, no agreement) lets the panel go: the agreement it once showed does not keep it up.
+    w.history.pushState({}, '', '/next-page');
+    w.document.querySelector('form').innerHTML = '<label for="city">City</label><input id="city">';
+    for (let i = 0; i < 40 && w.document.getElementById('jobadabra-review-host'); i++) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(w.document.getElementById('jobadabra-review-host'), null);
+  } finally { w.close(); }
+});

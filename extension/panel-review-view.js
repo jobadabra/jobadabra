@@ -32,7 +32,7 @@
       const {moved, pageMark, ready, needsYou, total, left, done, account} = state;
       jp.classList.toggle('ready', ready && !needsYou);
       $('.ring').style.setProperty('--done', done);
-      $('.ring span').textContent = moved ? '↗' : pageMark ? '…' : ready && !needsYou ? '✓' : total ? window.__jobadabraPanelI18n.number(left) : '–';
+      $('.ring span').textContent = moved ? '↗' : pageMark ? '…' : ready && !needsYou ? '✓' : needsYou && !left ? '!' : total ? window.__jobadabraPanelI18n.number(left) : '–';
       const readyWords = readyLabel(needsYou, account);
       // A tab the application has moved on from (the app bound another tab of it) never says Ready or counts: only the tab with the form does.
       $('.pill b').textContent = pillTitle({...state, readyWords});
@@ -102,8 +102,8 @@
     }
 
     // Return the open card's heading for a moved, working, marked, ready or counted page.
-    function progressTitle({pageMark, ready, readyWords, total, left, moved, markStepWords}, {title, company}) {
-      return moved ? t("panel.moved", 'Continues in another tab') : markStepWords ? (title || company || 'Jobadabra') : pageMark ? (window.__jobadabraPanelI18n.step(MARK_WORDS[pageMark]) || t("panel.redirect", 'Apply button detected. Redirecting…')) : ready ? readyWords : total ? t('panel.of', '{done} of {total}', {done:total-left,total}) : t("panel.noRequired", 'No required fields');
+    function progressTitle({pageMark, ready, needsYou, readyWords, total, left, moved, markStepWords}, {title, company}) {
+      return moved ? t("panel.moved", 'Continues in another tab') : markStepWords ? (title || company || 'Jobadabra') : pageMark ? (window.__jobadabraPanelI18n.step(MARK_WORDS[pageMark]) || t("panel.redirect", 'Apply button detected. Redirecting…')) : ready || needsYou ? readyWords : total ? t('panel.of', '{done} of {total}', {done:total-left,total}) : t("panel.noRequired", 'No required fields');
     }
 
     // Name the required-field count and the remaining actions separately, using the panel's existing field classifications.
@@ -115,11 +115,11 @@
     }
 
     // Draw the open card's count and bar for required fields. The compact ring still counts every blocker.
-    function renderProgress({pageMark, ready, readyWords, moved, markStepWords, tally, shown}, heading) {
+    function renderProgress({pageMark, ready, needsYou, readyWords, moved, markStepWords, tally, shown}, heading) {
       const {required: total, filled} = tally;
       const done = total ? Math.round(100 * filled / total) : 0;
-      $('.progress-line b').textContent = progressTitle({pageMark, ready, readyWords, total, left: total - filled, moved, markStepWords}, heading);
-      $('.progress-line span').textContent = moved || pageMark ? '' : ready ? t('panel.allFilled', 'every required field is filled') : total ? t('panel.requiredFilled', 'required fields filled') : '';
+      $('.progress-line b').textContent = progressTitle({pageMark, ready, needsYou, readyWords, total, left: total - filled, moved, markStepWords}, heading);
+      $('.progress-line span').textContent = moved || pageMark || needsYou ? '' : ready ? t('panel.allFilled', 'every required field is filled') : total ? t('panel.requiredFilled', 'required fields filled') : '';
       $('.bar i').style.width = `${moved || pageMark ? 0 : ready ? 100 : done}%`;
       const breakdown = $('.progress-breakdown');
       breakdown.textContent = moved || pageMark ? '' : progressDetails(tally, shown);

@@ -38,3 +38,15 @@ test('an account page has no application counts', () => {
   assert.equal(formCounts({...acme, account: true}).hasForm, false);
   assert.equal(formCounts(null).total, 0);
 });
+
+test('manual consent and judge-only blockers keep the checklist in review even after the last answer', () => {
+  const withAnswer = listWords({open: 2, manual: 1, needs: 'I agree'});
+  assert.match(withAnswer.title, /Answer this 1/);
+  assert.match(withAnswer.title, /1 in the form/);
+  const consentOnly = listWords({open: 1, manual: 1, needs: 'I agree'});
+  assert.doesNotMatch(consentOnly.status, /submit/i);
+  assert.match(consentOnly.title, /1 in the form/);
+  const outsideCount = listWords({open: 0, needs: 'I agree'});
+  assert.equal(outsideCount.status, 'Needs you: I agree');
+  assert.doesNotMatch(outsideCount.title, /Nothing left/i);
+});
