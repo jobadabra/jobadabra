@@ -11,11 +11,12 @@ test('a check of one job keeps each step with its own seconds, the kit draft as 
   assert.equal(moveStep(log, 'drafting', 1_000), true);
   assert.equal(moveStep(log, 'opening', 42_000), true);
   assert.equal(moveStep(log, 'looking', 45_000), true);
-  assert.equal(moveStep(log, 'judging', 48_000), false, 'judging reads as "Reading the form": no second line');
+  assert.equal(moveStep(log, 'judging', 48_000), true, 'assessment is distinct from the initial form read');
+  assert.equal(moveStep(log, 'planning', 50_000), false, 'planning shares the assessment line');
   endSteps(log, 53_000);
   addStep(URL_A, 'matching', 4_000);
-  assert.deepEqual(stepsOf(URL_A).map(({seconds}) => seconds), [1, 41, 3, 8, 4]);
-  assert.equal(stepsOf(URL_A).length, 5);
+  assert.deepEqual(stepsOf(URL_A).map(({seconds}) => seconds), [1, 41, 3, 3, 5, 4]);
+  assert.equal(stepsOf(URL_A).length, 6);
 });
 
 test('an unknown step changes nothing, and a job never checked has no steps', () => {

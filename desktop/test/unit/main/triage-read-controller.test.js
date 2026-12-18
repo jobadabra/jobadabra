@@ -195,7 +195,7 @@ test('a step report reaches the window, and the finished read writes one app.log
   assert.deepEqual(await controller.handle({action: 'triage-step', owner: 'o1', session: jobs[0].session, step: 'bogus'}), {ok: false});
   await controller.handle({action: 'triage-read', owner: 'o1', session: jobs[0].session, botCheck: false, loginWall: false, accountCreation: false});
   await pending;
-  assert.deepEqual(windowEvents.map(([channel, payload]) => [channel, payload.step]), [['triageStep', 'opening'], ['triageStep', 'judging']]);
+  assert.deepEqual(windowEvents.map(([channel, payload]) => [channel, payload.step]), [['triageStep', 'browser'], ['triageStep', 'queued'], ['triageStep', 'opening'], ['triageStep', 'judging']]);
   const summary = lines.find(line => line[1] === 'triage: read finished')?.[2];
   assert.equal(summary?.url, 'https://jobs.example.test/steps');
   assert.equal(summary?.outcome, 'read');
@@ -287,6 +287,6 @@ test('the opened tab and the second try are in app.log, not in the dialog\'s ste
     controller.cancelTriage();
     await pending;
     assert.deepEqual(lines.filter(line => line[1] === 'triage: read step').map(line => line[2].step), ['opening', 'opened', 'again']);
-    assert.deepEqual(windowEvents, ['opening']);
+    assert.deepEqual(windowEvents, ['browser', 'queued', 'opening']);
   } finally { setWindowSignal(() => {}); }
 });

@@ -25,11 +25,9 @@ import * as journal from './session-journal.js';
 import {easyApplyBatch} from './easy-apply-batch.js';
 import {batchSettings, decisionForPoll, dueAtOf} from './background-apply-batch.js';
 import {BROWSER_MISSING, HANDOFF, HELD, NOTICES, OUTCOME_STATUS, OWN_STEPS, SKIPS, nothingStarted, refusedFor, skippedWords, stateWords} from './background-apply-words.js';
-
 export {watchStalled} from './background-apply-batch.js';   // its old home: background-handlers.js and the wiring test import it from here
 const instances = new WeakMap();
 const READ_NEWS = new Set(['triage-step', 'triage-read']);
-
 /** Return this app profile's single serialized controller; settings and store are rechecked for each proposed submit. */
 const APP_STARTED = Date.now() - process.uptime() * 1000;   // when this run of the app began
 const STALL_MS = 3 * 60000;   // a press with no receipt this long after it was sent is handed to the person (sweepStalled)
@@ -282,10 +280,12 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const why = cannotRead();
     if (why) return {unreadable: true, why};
     // Why (30 Oct 2026, g2's G4 step, #2636): `owner` outlives the browser it came from; a read after the hidden browser closed queued for a poll that never came and ended at the 90 s timeout. start() connects to a live browser or launches one, so every read asks.
-    const generation = triageCancels;
+    const generation = triageCancels, url = job?.url;
+    tellWindow('triageStep', {url, step: 'browser'});
     ({owner} = await browserOf().start({port, token: token()}));
     if (generation !== triageCancels) return null;   // Cancel came while the browser was starting: the read is never queued behind it (Gitar on #2636)
-    return reader.read(job?.url);
+    tellWindow('triageStep', {url, step: 'queued'});
+    return reader.read(url);
   }
   const unsaved = new Set();   // jobs an earlier run held whose quit hand-over write threw: the poll leaves them out until one saves (Gitar on #2598)
   // Hands one background job to the person through the store's interrupted check (`options`: afterMs, quit) with its own words; -> the saved state, or null when it was not handed over.
