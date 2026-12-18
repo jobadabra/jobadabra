@@ -48,11 +48,23 @@ const counted = new Set();
 const noteUse = (id, source, act) => { if (source) window.pilot.sessionProposalUse?.(id, source, act)?.catch?.(() => {}); };
 const picks = rowPicks();   // a redraw builds a new box: what the person chose lives here, not in the box
 
+function lastAttempt(item, label, key) {
+  const tried = used.get(key);
+  if (tried?.state !== 'filled') return tried;
+  const reported = reviewStates.get(item.id);
+  const empty = [...(reported?.pending || reported?.missing || []), ...(reported?.optional || [])];
+  // A fresh report that the field is empty wins over an earlier receipt.
+  if (reported === tried.report || !empty.includes(label)) return tried;
+  const failed = {...tried, state: 'failed', error: t('pagesSession.fillFailed')};
+  used.set(key, failed);
+  return failed;
+}
+
 /** Render a proposed answer and reflect the current readback after Use. */
 export function proposedRow(item, label, proposal) {
   const li = el('li', 'ss-need is-ask'), body = el('div', 'ss-need-body'), actions = el('span', 'ss-need-actions'), line = el('div', 'ss-ask-line');   // askRow's layout
   li.dataset.empty = label;
-  const key = `${item.id}|${label}`, tried = used.get(key);
+  const key = `${item.id}|${label}`, tried = lastAttempt(item, label, key);
   if (!counted.has(key)) { counted.add(key); noteUse(item.id, proposal.source, 'shown'); }
   // A menu: the form's own choices, the one that means the same picked (proposal-pick.js onChoices); otherwise a text box.
   const input = proposal.options?.length ? el('select', 'ss-ask-input') : el('input', 'ss-ask-input');
@@ -67,7 +79,7 @@ export function proposedRow(item, label, proposal) {
   if (tried?.state === 'waiting' || tried?.state === 'filled') {
     input.disabled = true;
     note.textContent = tried.state === 'waiting' ? t('pagesCommon.checking')
-      : tried.kept ? t('pagesStrategy.filledRemembered') : t('pagesSession.onlyApplication');
+      : tried.kept ? t('pagesStrategy.filledRemembered') : `${t('pagesFinalLabels.filledForm')} · ${t('pagesSession.onlyApplication')}`;
     if (tried.state === 'filled') li.classList.add('is-done');
     return li;
   }
@@ -86,6 +98,7 @@ export function proposedRow(item, label, proposal) {
       renderSessionPage();
       return;
     }
+    const report = reviewStates.get(item.id);
     noteUse(item.id, proposal.source, proposal.value && value === String(proposal.value).trim() ? 'used' : 'edited');
     let kept = filled.remembered === true;
     if (proposal.key) {
@@ -97,7 +110,7 @@ export function proposedRow(item, label, proposal) {
         if (kept) contact = {...contact, [proposal.key]: value};
       }
     }
-    used.set(key, {state: 'filled', value, kept});
+    used.set(key, {state: 'filled', value, kept, report});
     picks.forget(key);
     renderSessionPage();
   });

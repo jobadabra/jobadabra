@@ -38,9 +38,19 @@
     return rows.length === 1 && !rows[0].legal ? rows[0] : null;
   };
   const normalized = text => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
-  const accepts = (el, value) => {
+  const ariaOps = () => window.__jobadabraFillKit?.radioOps;
+  const fieldElement = ({field}) => String(field).startsWith('radio:')
+    ? D.one(`input[name="${CSS.escape(String(field).slice(6))}"]:checked`)
+    : String(field).startsWith('aria:') ? ariaOps()?.groupOf(String(field).slice(5)) : elOf(field);
+  const accepts = (row, el, value) => {
+    if (!el?.isConnected || el.validity?.valid === false || el.getAttribute('aria-invalid') === 'true') return false;
+    // The group element carries no value. Use the same named option and selection reader as the fill operator.
+    if (String(row.field).startsWith('aria:')) {
+      const radios = ariaOps(), option = radios?.optionOf(el, value);
+      return !!option && radios.isOn(option);
+    }
     const read = window.__jobadabraReadBack;
-    if (!el?.isConnected || el.validity?.valid === false || el.getAttribute('aria-invalid') === 'true' || !read?.answered(el)) return false;
+    if (!read?.answered(el)) return false;
     const expected = normalized(value);
     if (el.tagName === 'SELECT') return [el.value, el.options[el.selectedIndex]?.text].some(item => normalized(item) === expected);
     if (el.type === 'radio') return [el.value, ...Array.from(el.labels || [], label => label.textContent)].some(item => normalized(item) === expected);
@@ -49,12 +59,10 @@
     }
     return normalized(el.value) === expected;
   };
-  const fieldElement = row => String(row.field).startsWith('radio:')
-    ? D.one(`input[name="${CSS.escape(String(row.field).slice(6))}"]:checked`) : elOf(row.field);
   // A dropdown clicked by the worker is checked on the page again before its answer can be learned.
   window.__jobadabraOneKept = async (label, value) => {
     const row = await find(label);
-    return !!row && accepts(fieldElement(row), value);
+    return !!row && accepts(row, fieldElement(row), value);
   };
   // A write count alone is only an attempt. Verify that the same control still holds the requested value.
   window.__jobadabraFillOne = async (label, value) => {
@@ -64,7 +72,7 @@
       const result = await window.__jobadabraExtensionFill([{field: row.field, value: String(value), source: 'you, from Jobadabra'}], {}, null, '', false);
       const el = fieldElement(row);
       const current = await find(label);
-      const ok = !result?.error && !result?.held && current?.field === row.field && accepts(el, value);
+      const ok = !result?.error && !result?.held && current?.field === row.field && accepts(row, el, value);
       if (ok) delete el.dataset.jobadabraSuggested;
       // Chrome's page translation rewrites the form's words, but not the answers.
       return {ok, armed: !!el?.closest('[data-jobadabra-armed]'),

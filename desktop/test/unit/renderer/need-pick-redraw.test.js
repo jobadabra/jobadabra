@@ -10,6 +10,7 @@ for (const id of ['job-drawer-backdrop', 'ss-loading', 'ss-empty', 'ss-grid', 's
 for (const name of ['setInterval', 'setTimeout']) { const real = globalThis[name]; globalThis[name] = (...args) => real(...args).unref(); }   // timers the page starts (usage-signals.js on import, Use's 5 s check) must not hold the test open
 const filled = [];
 globalThis.window.pilot = new Proxy({sessionFillField: async (id, label, value, contact) => { filled.push([id, label, value, contact]); return {ok: true}; }}, {get: (all, key) => all[key] || (async () => ({ok: true}))});
+const {reviewStates} = await import('../../../renderer/pages/session-needs.js');
 const {proposedRow} = await import('../../../renderer/pages/need-proposal.js');
 
 const item = {id: 's1'}, label = 'Notice period';
@@ -40,4 +41,17 @@ test('rowPicks: start from the fallback until the person picks; forget returns t
   assert.equal(picks.start('k', 'a'), 'a');
   picks.note('k', 'b'); assert.equal(picks.start('k', 'a'), 'b');
   picks.forget('k'); assert.equal(picks.start('k', 'a'), 'a');
+});
+
+test('Use and Open in form return when a later report says the answer disappeared', async () => {
+  const job = {id: 'cleared'};
+  const row = proposedRow(job, label, {...proposal, value: '2 months'});
+  useOf(row).click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(proposedRow(job, label, proposal).classList.contains('is-done'), true);
+  reviewStates.set(job.id, {pending: [label]});
+  const reopened = proposedRow(job, label, proposal);
+  assert.equal(reopened.querySelector('select').disabled, false);
+  assert.equal(useOf(reopened)?.disabled, false);
+  assert.ok(reopened.querySelectorAll('button').some(button => button.textContent === 'Open in form'));
 });

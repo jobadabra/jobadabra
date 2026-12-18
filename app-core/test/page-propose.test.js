@@ -46,8 +46,27 @@ test('propose.js is loaded with the page scripts, before fill.js, as the extensi
   assert.deepEqual(PAGE_SCRIPTS, PAGE_FILES.map(file => `extension/${file}`), 'the tests load the page scripts the extension injects');
   const panel = readPanel();
   assert.match(fs.readFileSync(new URL('../../extension/page/review-payload.js', import.meta.url), 'utf8'), /proposals: state\.list\.filter/);   // the report moved out of review.js
-  assert.match(panel, /if \(command\.fill\) \{ send\(\{type: 'panelFillOne', \.\.\.command\.fill\}\)/);
+  assert.match(panel, /if \(command\.fill\) \{ sendFill\(command\.fill\)/);
+  assert.match(panel, /send\(\{type: 'panelFillOne', \.\.\.fill\}\)/);
+  assert.match(panel, /payload\.fillResults = sentResults/);
   const worker = fs.readFileSync(new URL('../../extension/fill-flow.js', import.meta.url), 'utf8');
   assert.match(worker, /message\?\.type !== 'panelFillOne'/);
   assert.match(worker, /files: PAGE_FILES/);
+});
+
+test('Use verifies the selected accessible option in a radio or pressable choice group', { skip }, async () => {
+  const groups = [
+    '<div id="term" role="radiogroup" aria-label="Notice period"><div role="radio" aria-label="1 month" aria-checked="false">A</div><div role="radio" aria-label="2 months" aria-checked="false">B</div></div>',
+    '<label>Notice period</label><div id="term"><button type="button" aria-label="1 month" aria-pressed="false">A</button><button type="button" aria-label="2 months" aria-pressed="false">B</button></div>',
+  ];
+  for (const html of groups) {
+    const window = openPage(JSDOM, `<form>${html}</form>`);
+    const [first, second] = window.document.getElementById('term').children;
+    const attr = first.getAttribute('role') ? 'aria-checked' : 'aria-pressed';
+    second.addEventListener('click', () => { first.setAttribute(attr, 'false'); second.setAttribute(attr, 'true'); });
+    assert.equal((await window.__jobadabraFillOne('Notice period', '2 months')).ok, true);
+    assert.equal(second.getAttribute(attr), 'true');
+    second.setAttribute(attr, 'false'); first.setAttribute(attr, 'true');
+    assert.equal(await window.__jobadabraOneKept('Notice period', '2 months'), false);
+  }
 });

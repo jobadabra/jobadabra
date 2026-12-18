@@ -264,6 +264,22 @@ export function notePage(id, page, now = Date.now()) {
   last.set(id, state); save(); reporter({...state, at: now});
   return true;
 }
+// A receipt and the command only meet on the session and the recipient frame recorded at delivery.
+function takeCommands(id, payload, tab, boot, now) {
+  const recipient = JSON.stringify([tab, boot, payload.frame ?? 0]);
+  for (const result of Array.isArray(payload.fillResults) ? payload.fillResults.slice(0, 30) : []) {
+    const ask = fills.get(result?.request);
+    if (ask?.id === id && ask.recipient === recipient) ask.finish(now < ask.expiresAt && result.ok === true);
+  }
+  const due = (commands.get(id) || []).filter(c => now - c.at < COMMAND_SECONDS * 1000 && (!c.fill?.request || now < c.fill.expiresAt));
+  commands.delete(id);
+  for (const {fill} of due) {
+    const ask = fills.get(fill?.request);
+    if (ask) ask.recipient = recipient;
+  }
+  if (due.length) { for (const done of waiting.get(id) || []) done(); waiting.delete(id); }
+  return due;
+}
 export function report(sessions, payload, now = Date.now()) {
   const page = {url: String(payload?.url || ''), title: String(payload?.title || ''), job: String(payload?.job || ''), session: String(payload?.session || '')};
   const tab = Number(payload?.tab), boot = String(payload?.boot || bootId || '');   // the run that tab id belongs to
@@ -313,18 +329,7 @@ export function report(sessions, payload, now = Date.now()) {
   // A page the AI judged to have no form (posting; its Apply was pressed): no counts, no ready, no attention items: the card says what is happening (owner, 15 Oct 2026).
   if (LINE_PAGES.includes(payload.page)) Object.assign(state, {...EMPTY, page: payload.page});
   if (JSON.stringify(last.get(session.id)) !== JSON.stringify(state)) { last.set(session.id, state); save(); reporter({...state, at: now}); for (const fn of stateListeners) { try { fn(state); } catch {} } }
-  const recipient = JSON.stringify([tab, boot, payload.frame ?? 0]);
-  for (const result of Array.isArray(payload.fillResults) ? payload.fillResults.slice(0, 30) : []) {
-    const ask = fills.get(result?.request);
-    if (ask?.id === session.id && ask.recipient === recipient) ask.finish(now < ask.expiresAt && result.ok === true);
-  }
-  const due = (commands.get(session.id) || []).filter(c => now - c.at < COMMAND_SECONDS * 1000 && (!c.fill?.request || now < c.fill.expiresAt));
-  commands.delete(session.id);
-  for (const {fill} of due) {
-    const ask = fills.get(fill?.request);
-    if (ask) ask.recipient = recipient;
-  }
-  if (due.length) { for (const done of waiting.get(session.id) || []) done(); waiting.delete(session.id); }
+  const due = takeCommands(session.id, payload, tab, boot, now);
   // The panel's header: which job this is and what Claude is doing on it (no answers, no personal data).
   const about = {id: session.id, url: session.url, title: session.title || '', company: session.company || '', status: session.status,
     note: session.note || '', live: session.live ?? !session.endedAt, kind: session.kind || 'claude', stuck: session.stuck || ''};   // kind + stuck: the panel's Take over shows only when stuck (claude-help.js)
