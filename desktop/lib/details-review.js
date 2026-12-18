@@ -83,9 +83,9 @@ const item = (kind, ref, fields) => ({key: keyFor(kind, ref), company: '', hint:
 
 /** Saved salary rows available to a job-scoped review, each with an exact Profile save key. */
 export function salaryReviewRows(facts) {
-  return facts.filter(line => line.kind === 'salary' && splitSalary(line.value).number).map(line => ({
-    ...item('check', {home: 'availability', label: line.label, kind: 'salary', was: line.value}, {
-      value: line.value, details: {where: HOME_NAMES.availability, fact: line.label, line: line.label},
+  return facts.filter(line => line.kind === 'salary' && Object.hasOwn(HOME_NAMES, line.home) && splitSalary(line.value).number).map(line => ({
+    ...item('check', {home: line.home, label: line.label, kind: 'salary', was: line.value}, {
+      value: line.value, details: {where: HOME_NAMES[line.home], fact: line.label, line: line.label},
     }),
     label: line.label,
   }));

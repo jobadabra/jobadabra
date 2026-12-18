@@ -211,7 +211,7 @@ async function answer(q, value) {
   document.dispatchEvent(new Event('question-answered'));   // the answer may have gone to a Your details line: that page reads its lines again (details-facts.js)
   state.saved = value ? t('pagesDynamicProfileReady.m307', {"value1": result.homeName || t('pagesCommon.learned')}) : '✓ Done';
   if (state.aside) { state.setAside = state.setAside.filter(each => each !== q); state.aside = null; }
-  else { state.queue = state.queue.filter(each => each !== q); state.at = Math.min(state.at, Math.max(state.queue.length - 1, 0)); }
+  else { state.queue = state.queue.filter(each => each.key !== q.key); state.at = Math.min(state.at, Math.max(state.queue.length - 1, 0)); }
   // The finish card counts the other open questions: read them without this answer. Why (15 Nov 2026, #4424/#4425 Gitar): a failed read is logged and named on the card,
   // which then offers only Back (it reads the job's check again), never Continue from a list that still holds the answered question.
   // The store unreachable does not reject: the read resolves with questionsNow().error set (jobs-questions.js readQuestions), so that is a failed read too (#4426 Gitar).

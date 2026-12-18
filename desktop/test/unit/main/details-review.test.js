@@ -231,7 +231,9 @@ test('confirming Berlin salary units edits only the selected Profile line on eac
     const {storage, fetcher} = await make();
     const berlin = {label: 'Salary expectation, Berlin', kind: 'salary', value: '105000 EUR/year'};
     const generic = {label: 'Salary expectation', kind: 'salary', value: '140000 CHF/year gross'};
+    const tokyo = {label: 'Salary expectation, Tokyo', kind: 'salary', value: '10000000 JPY/year'};
     await sections.save(storage, 'availability', [generic, berlin], fetcher);
+    await sections.save(storage, 'languages', [tokyo], fetcher);
     const {salaryFacts} = await openShown(storage, {fetcher, rows: [], details: [], groups: [], ai});
     const wanted = salaryFacts.find(row => row.label === berlin.label);
     assert.equal(wanted.value, berlin.value);
@@ -239,5 +241,8 @@ test('confirming Berlin salary units edits only the selected Profile line on eac
     assert.equal((await review.answer(storage, wanted.key, '105000 EUR/year gross', {fetcher})).ok, true);
     assert.deepEqual((await sections.read(storage, fetcher)).availability, [generic, {...berlin, value: '105000 EUR/year gross'}]);
     assert.equal((await review.answer(storage, wanted.key, '115000 EUR/year gross', {fetcher})).ok, false, 'the reviewed value has changed');
+    const elsewhere = salaryFacts.find(row => row.label === tokyo.label);
+    assert.equal((await review.answer(storage, elsewhere.key, '10000000 JPY/year gross', {fetcher})).ok, true, 'save uses the section that holds the fact');
+    assert.deepEqual((await sections.read(storage, fetcher)).languages, [{...tokyo, value: '10000000 JPY/year gross'}]);
   }
 });

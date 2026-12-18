@@ -18,7 +18,7 @@ test('scenario: Apply readiness opens the Berlin salary and confirms it through 
   const calls = [];
   window.pilot = new Proxy({
     state: async () => ({}),
-    openQuestions: async () => ({details: [], learned: [question], salaryFacts: [generic, germany, berlin]}),
+    openQuestions: async () => ({details: [], learned: calls.length ? [] : [question], salaryFacts: [generic, germany, berlin]}),
     answerQuestion: async (...args) => { calls.push(args); return {ok: true}; },
   }, {get: (all, key) => all[key] || (() => null)});
   for (const id of ['review-drawer-layer', 'review-panel']) {
@@ -42,6 +42,7 @@ test('scenario: Apply readiness opens the Berlin salary and confirms it through 
     confirm.click();
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(calls.map(([key, value]) => [key, value]), [[berlin.key, '105000 EUR/year gross']]);
+    assert.equal(document.getElementById('qr-control'), null, 'the answered editor closes');
   } finally {
     closeQuestionReview({away: true});
   }
