@@ -100,5 +100,14 @@ export function groupDots(entries) {
   ].filter(dot => dot.count > 0).map(({key, word, ...dot}) => ({...dot, text: t(`pagesDynamicJobs.${key}`, {count: dot.count}), word: t(`pagesDynamicJobs.${word}`, {count: dot.count})}));
 }
 
+/** The items the folded summary names (QA #21): optional suggestions are left to their own counter, unless they are all there is. */
+export const namedEntries = entries => {
+  const list = entries || [];
+  return list.some(entry => entry.kind !== 'suggestions') ? list.filter(entry => entry.kind !== 'suggestions') : list;
+};
+
+/** A counter's visible parts (QA #21): its coloured number, then the word of what it counts, so the number never relies on colour alone. */
+export const counterParts = ({tone, count, word}) => [{className: `nav-badge tone-${tone}`, text: String(count)}, ...(word ? [{className: 'attention-word', text: word}] : [])];
+
 /** The toggle's words, in the bar's own row: "Show all ▾" folded, "Show less ▴" open. */
 export const toggleWords = open => (open ? `${t('pagesStatus.showLess')} ▴` : `${t('pagesDynamicJobs.showAll')} ▾`);   // the same place in both states: the bar's own row

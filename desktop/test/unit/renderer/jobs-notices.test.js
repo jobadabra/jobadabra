@@ -3,7 +3,7 @@
 import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {NOTICE_DOES, barEntries, byUrgency, groupDots, groupOf, noticeEntries, summaryWords, toggleWords} from '../../../renderer/jobs-notices.js';
+import {NOTICE_DOES, barEntries, byUrgency, counterParts, groupDots, groupOf, namedEntries, noticeEntries, summaryWords, toggleWords} from '../../../renderer/jobs-notices.js';
 import {LOOK, jobsEntries} from '../../../renderer/suggestions.js';
 
 const read = file => readScreenSource(new URL(`../../../${file}`, import.meta.url), 'utf8');
@@ -67,8 +67,12 @@ test('the folded row: one line of short words, most urgent first, cut with "+N m
   // QA #21: each counter says what it counts beside its number, not only by its colour.
   assert.deepEqual(groupDots(entries).map(dot => dot.word), ['blocking', 'to improve', 'suggestions']);
   assert.deepEqual(groupDots(barEntries([row('details')])).map(dot => dot.word), ['to improve']);
-  assert.match(read('renderer/pages/focus-suggestions.js'), /el\('span', 'attention-word', word\)/, 'the word is drawn in the counter');
-  assert.match(read('renderer/pages/focus-suggestions.js'), /entries\.some\(entry => entry\.kind !== 'suggestions'\) \? entries\.filter\(entry => entry\.kind !== 'suggestions'\)/, 'the summary leaves the optional suggestions to their counter');
+  // Behaviour, not source text: the summary names what blocks or improves, and the counter draws its number then its word.
+  assert.deepEqual(namedEntries(entries).map(entry => entry.kind), entries.filter(entry => entry.kind !== 'suggestions').map(entry => entry.kind));
+  const only = barEntries([row('tune'), row('week')]);
+  assert.deepEqual(namedEntries(only), only, 'suggestions alone are still named');
+  assert.deepEqual(counterParts({tone: 'bad', count: 2, word: 'blocking'}), [{className: 'nav-badge tone-bad', text: '2'}, {className: 'attention-word', text: 'blocking'}]);
+  assert.deepEqual(counterParts({tone: 'info', count: 9}), [{className: 'nav-badge tone-info', text: '9'}], 'a kept counter without a word still shows its number');
   assert.deepEqual([toggleWords(false), toggleWords(true)], ['Show all ▾', 'Show less ▴']);
 });
 

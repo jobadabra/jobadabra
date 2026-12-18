@@ -8,7 +8,7 @@ import {copyField} from '../../i18n/display-copy.js';
 import {el, moreButton, pill} from '../components.js';
 import {icon} from '../icons.js';
 import {SHOWN, barView, bySeverity, countWords, entryParts, focusRows, homeEntries, jobsEntries} from '../suggestions.js';
-import {barEntries, groupDots, groupOf, groupTitle, noticeEntries, pausedEntries, summaryWords, toggleWords} from '../jobs-notices.js';
+import {barEntries, counterParts, groupDots, groupOf, groupTitle, namedEntries, noticeEntries, pausedEntries, summaryWords, toggleWords} from '../jobs-notices.js';
 import {rescoreEntries} from '../rescore-entry.js';
 import {knownOutdated, rescoring} from './rescore-run.js';
 import {askRescore} from './score-first.js';
@@ -286,9 +286,7 @@ export function renderJobsSuggestions() {
   const entries = barEntries(!lastArgs && focusUnavailable ? found.filter(entry => LOCAL.has(entry.kind)) : found);
   const view = barView({focusRead: Boolean(lastArgs) || (focusUnavailable && entries.length > 0), unavailable: focusUnavailable, kept: keptBlock('jobs-suggestions'), entries});
   const open = barOpen && view.rest > 0;
-  // QA #21: optional suggestions are folded into their own counter; the line names them only when nothing else is there.
-  const named = entries.some(entry => entry.kind !== 'suggestions') ? entries.filter(entry => entry.kind !== 'suggestions') : entries;
-  const shorts = view.rows ? named.map(entry => entry.short || copyField(entry, 'title')) : view.shorts;
+  const shorts = view.rows ? namedEntries(entries).map(entry => entry.short || copyField(entry, 'title')) : view.shorts;
   const dots = view.rows ? groupDots(entries) : view.dots;
   show(bar, view.shown);
   // Owner, 8 Dec 2026: "clicking anywhere on this bar it should expand/collapse" and "make `show less` better": the row stays as the bar's header in both
@@ -330,7 +328,7 @@ function fitSummary(shorts) {
 let openAt = '';
 function groupDot({group, tone, count, text, word}) {
   const dot = el('button', 'attention-dot');
-  dot.append(el('span', `nav-badge tone-${tone}`, String(count)), ...(word ? [el('span', 'attention-word', word)] : []));   // QA #21: the number says what it counts, not only by its colour
+  dot.append(...counterParts({tone, count, word}).map(part => el('span', part.className, part.text)));   // QA #21: the number says what it counts, not only by its colour
   dot.type = 'button';
   dot.title = text;
   dot.setAttribute('aria-label', text);
