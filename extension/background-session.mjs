@@ -25,6 +25,11 @@ function namedFieldWhole(label) {
   return {count: matches.length, label: matches.length === 1 ? String(matches[0].label || '') : ''};
 }
 
+/** A held Background form's question hand-over, which the person's answer in the app may lift (resumeAfterAnswer): never a bot check, a press (attempt), Full automation or a read. */
+// Our own hand-off reason ids that are never a question (a Stop, a Cancel, a sign-in, a press not confirmed, a page that could not be read); the app lifts only incomplete_or_uncertain.
+const NOT_A_QUESTION = new Set(['stopped', 'cancelled', 'sign_in_required', 'submission_outcome_unknown', 'judgment_unavailable', 'page_unavailable']);   // words-ok: our own hand-off reason ids, not page knowledge
+const answerable = row => !!row && row.mode === 'fill' && !row.attempt && !!row.manualRequired && !String(row.manualReason || '').startsWith('captcha_') && !NOT_A_QUESTION.has(String(row.manualReason || ''));   // words-ok: our own hand-off reason prefix, not page knowledge
+
 /** Whether a session id is a triage read: a tab opened only to look at a form, which is no application (the row is kept before its tab opens). */
 export async function isRead(session, {chrome = globalThis.chrome} = {}) {
   if (!session || !chrome?.storage?.local?.get) return false;
@@ -122,7 +127,7 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
   async function resumeAfterAnswer(session) {
     return serial(async () => {
       const id = String(session || ''), rows = await all(), row = rows[id];
-      if (!row || row.mode !== 'fill' || row.attempt || !row.manualRequired || String(row.manualReason || '').startsWith('captcha_')) return false;   // words-ok: our own hand-off reason prefix, not page knowledge
+      if (!answerable(row)) return false;
       rows[id] = {...row, manualRequired: false, manualReason: '', resumedAt: Date.now()};
       await save(rows);
       return true;
@@ -180,5 +185,8 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     if (!(await owns(tab, session))) return false;
     await chrome.tabs.remove(row.tab); return true;
   }
-  return {start, requireManual, reveal, fieldIn, resumeAfterAnswer, targetsFor, mayContinue, inspect, observe, patch, closeSession, all};
+  /** Whether this session's hand-over is one the person's answer may lift (answerable), read without changing it: answerHeld asks before it lets the page take an answer. */
+  const mayAnswer = async session => answerable((await all())[String(session || '')]);
+
+  return {start, requireManual, reveal, fieldIn, mayAnswer, resumeAfterAnswer, targetsFor, mayContinue, inspect, observe, patch, closeSession, all};
 }

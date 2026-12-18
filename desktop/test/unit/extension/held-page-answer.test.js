@@ -1,0 +1,66 @@
+// Continue filling on a held Background form (owner, 18 Dec 2026, via coordinator 27; Codex on #4935): the hand-over stopped the page (backgroundChallenge sets its stop flag, and the
+// page's fill refuses while it is set). Only a question hand-over lets the field's own document take the person's answer; a bot check stays stopped and nothing is written there, and a
+// page that did not take every answer is stopped again. extension/background-apply.js answerHeld over a fictional chrome and page; no browser, no AI call.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import vm from 'node:vm';
+
+const SESSION = 'hp12345678';
+let current = null;
+const pick = (store, keys) => { const names = typeof keys === 'string' ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys || {}); return Object.fromEntries(names.filter(name => name in store).map(name => [name, store[name]])); };
+// One page (one document): its own window, kept between calls, so the stop flag a call sets is what the next call sees.
+function page({takes = () => true} = {}) {
+  const ctx = {written: []};
+  ctx.window = ctx;
+  ctx.__jobadabraStopped = true;   // as backgroundChallenge left it
+  ctx.__jobadabraPanelForm = {clean: text => String(text).replace(/\s+/g, ' ').trim(), fields: () => [{label: 'Notice period'}, {label: 'Salary'}], flash() {}};
+  ctx.__jobadabraFillOne = (label, value) => {   // page/propose.js over page/fill.js: refused while the page is stopped
+    if (ctx.__jobadabraStopped) return {ok: false, error: 'Stopped by you.', stopped: true};
+    if (!takes(label)) return {ok: false};
+    ctx.written.push([label, value]);
+    return {ok: true};
+  };
+  return vm.createContext(ctx);
+}
+globalThis.chrome = {
+  storage: {local: {get: async keys => pick(current.local, keys), set: async value => { Object.assign(current.local, value); }},
+    session: {get: async keys => pick(current.session, keys), set: async value => { Object.assign(current.session, value); }, remove: async () => {}}},
+  tabs: {get: async id => (id === 7 ? {id: 7, url: current.local.backgroundApplySessions[SESSION].url, windowId: 3} : null)},
+  scripting: {executeScript: async ({files, func, args = []}) => {
+    if (files) return [];
+    current.page.args = args;
+    return [{result: vm.runInContext(`(${func.toString()})(...args)`, current.page), documentId: 'doc-1', frameId: 0}];
+  }},
+};
+
+function install(t, {reason = 'incomplete_or_uncertain', takes} = {}) {
+  current = {page: page({takes}), session: {'session:7': SESSION},
+    local: {backgroundOwner: 'o1', workerUrl: 'http://127.0.0.1:47111', token: 'fictional',
+      backgroundApplySessions: {[SESSION]: {session: SESSION, mode: 'fill', tab: 7, window: 3, url: `https://jobs.example.test/a#jobpilotto-fill=${SESSION}`, manualRequired: true, manualReason: reason}}}};
+  t.mock.method(globalThis, 'fetch', async () => ({ok: true, status: 200, json: async () => ({ok: true})}));
+  return current;
+}
+const sessions = async () => { await import('../../../../extension/background-apply.js'); return globalThis.__jobPilottoBackgroundSessions; };
+
+test('a question hand-over: the answer goes into its field of the stopped page', async t => {
+  const {page: held} = install(t);
+  const done = await (await sessions()).answer(SESSION, [{label: 'Notice period', value: 'One month'}]);
+  assert.deepEqual(done.map(each => [each.label, each.found, each.ok]), [['Notice period', true, true]]);
+  assert.deepEqual(held.written, [['Notice period', 'One month']]);
+});
+
+test('a bot check, a Stop or a sign-in stays stopped: nothing is written and the page keeps its stop', async t => {
+  for (const reason of ['captcha_runtime', 'stopped', 'sign_in_required']) {
+    const {page: held} = install(t, {reason});
+    const done = await (await sessions()).answer(SESSION, [{label: 'Notice period', value: 'One month'}]);
+    assert.deepEqual(done.map(each => each.ok), [false], reason);
+    assert.deepEqual([held.written, held.__jobadabraStopped], [[], true], reason);
+  }
+});
+
+test('a page that did not take every answer is stopped again, as the hand-over left it', async t => {
+  const {page: held} = install(t, {takes: label => label !== 'Salary'});
+  const done = await (await sessions()).answer(SESSION, [{label: 'Notice period', value: 'One month'}, {label: 'Salary', value: '90000'}]);
+  assert.deepEqual(done.map(each => [each.label, each.ok]), [['Notice period', true], ['Salary', false]]);
+  assert.equal(held.__jobadabraStopped, true);
+});
