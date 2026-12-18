@@ -1,7 +1,7 @@
 // Jobs list selection (owner, 4 Dec 2026: "Build list selection now"; rework 7 Dec 2026: "The checkboxes should not appear by default. There should be a mode
 // that turns into selection mode. And once selected, there should be 2 actions"; asked via AskUserQuestion: "Select button"): the Select button beside
 // List/Board turns the mode on; then each row shows a box and the shared sticky bar (.foldbar) under the list reads "Selected: N · Tailor CV + cover letter ·
-// Apply to jobs… · Cancel". Tailor runs the tracked Tailor task on exactly those jobs (lib/kit-handlers.js tailorTop(count, codes)); Apply opens the Apply to
+// Apply to selected jobs… · Cancel". Tailor runs the tracked Tailor task on exactly those jobs (lib/kit-handlers.js tailorTop(count, codes)); Apply opens the Apply to
 // jobs dialog for exactly those jobs (pages/jobs-apply.js, through the 'apply-picked' event). Rules: renderer/job-pick.js. Guard: test/unit/renderer/jobs-pick.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';

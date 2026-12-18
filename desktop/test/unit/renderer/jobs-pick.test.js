@@ -8,6 +8,11 @@ import {MAX_PICK, pickable, togglePick} from '../../../renderer/job-pick.js';
 
 const read = file => readScreenSource(new URL(`../../../renderer/${file}`, import.meta.url), 'utf8');
 
+test('the Jobs header and selection bar name the jobs each action applies to', () => {
+  assert.match(read('index.html'), /id="apply-open"[^\n]*Apply to top matches…/);
+  assert.match(read('pages/jobs-pick.js'), /Apply to selected jobs…[^\n]*id: 'jobs-pick-apply'/);
+});
+
 test('only a job with a code can be picked (tailoring needs it), and at most 10 at once', () => {
   assert.equal(pickable({code: 'a1', url: 'u'}), true);
   assert.equal(pickable({code: '', url: 'u'}), false);
