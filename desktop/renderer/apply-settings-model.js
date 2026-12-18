@@ -56,9 +56,18 @@ export function applyOf(settings) {
 // Same three modes, same order as MODES; `tip` is the button's tooltip.
 // Why (#3437): the words are read when called, not at load: this model is loaded without the pages catalog (page-case replays), and the Jobs page that draws the button has loaded it.
 const ROW_APPLY_WORDS = Object.freeze({check: ['applyInChrome', 'extensionHelp'], fill: ['applyInBackground', 'backgroundApplyHelp'], auto: ['applyAutomatically', 'autoApplyHelp']});
-/** The Apply button of one job for the saved mode: {label, tip}. Call after the pages catalog is loaded (pages/jobs-render.js does). */
-export function rowApply(settings) {
-  const [label, tip] = ROW_APPLY_WORDS[applyOf(settings).mode];
+/**
+ * The mode one job's Apply runs in: the saved one, except a job marked not eligible under Full automation (with not-eligible jobs not allowed), which runs as Background:
+ * Full automation would fill it and stop at Submit (lib/background-apply-store.js kitAllows), so "Apply automatically" promised a send that never comes.
+ * Why (owner, 18 Dec 2026, a screenshot: "Not eligible" with the yellow "Apply automatically"; "Apply in the background (Recommended)").
+ */
+export function rowMode(settings, job = null) {
+  const saved = applyOf(settings);
+  return saved.mode === 'auto' && !!job?.ineligible && !saved.allowIneligible ? 'fill' : saved.mode;
+}
+/** The Apply button of one job (`job`, else the saved mode alone): {label, tip}. Call after the pages catalog is loaded (pages/jobs-render.js does). */
+export function rowApply(settings, job = null) {
+  const [label, tip] = ROW_APPLY_WORDS[rowMode(settings, job)];
   return {label: t(`pagesJobsHelp.${label}`), tip: t(`pagesJobsHelp.${tip}`)};
 }
 export const applyChosen = settings => !!settings?.apply?.chosenAt;

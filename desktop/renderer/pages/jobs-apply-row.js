@@ -5,7 +5,7 @@
 import {t} from '../../i18n/index.js';
 import {kitThroughStep} from '../apply-readiness-read.js';
 import {applyDialogOutcome, applyDialogPick} from '../apply-dialog-model.js';
-import {applyChosen, applyOf, MODES, modeBuilt, modeRunner} from '../apply-settings-model.js';
+import {applyChosen, applyOf, MODES, modeBuilt, modeRunner, rowMode} from '../apply-settings-model.js';
 import {jobPlace} from '../targets.js';
 import {openPopup} from '../own-popup.js';
 import {offerAfter, offerFor, offerOn} from '../tailor-offer.js';
@@ -89,6 +89,8 @@ export function createRowApply(job, {rerender, refresh = async () => {}}) {
   // Why (#3638, 12 Nov 2026): the kitless row's press used to run readiness (which drafts the kit) before taking this lock, so a ⋯ pick still running drafted it a second time; it now comes in here with `track`.
   const start = async (button, {pick = null, ready = false, track = null} = {}) => {
     if (STARTING.has(job.url)) { sayChecking(); return; }
+    const own = rowMode(shared.state?.settings, job);   // a not-eligible job under Full automation runs as Background, as its button says (apply-settings-model.js rowMode)
+    if (!pick && own !== applyOf(shared.state?.settings).mode) pick = {mode: own};
     STARTING.add(job.url);
     try {
       // Why (13 Dec 2026): a hidden-browser mode with no browser drafted the kit first (about 40 s, AI credit) and was then refused; the browser comes first, before the tailoring too, then this same press goes on (14 Dec 2026).

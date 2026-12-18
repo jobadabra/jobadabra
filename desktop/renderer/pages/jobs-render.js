@@ -1,7 +1,7 @@
 // Jobs page, the list: renderJobs (rows, filters, row actions), the stuck banner, loading state, kit label. Guarded by: test/unit/renderer/count-flash.test.js.
 import {counted as countedLabel} from './page-counts.js';
 import '../../i18n/screens-pages.js';
-import {confirmPopup} from '../own-popup.js';
+import {confirmPopup, openPopup} from '../own-popup.js';
 import {t} from '../../i18n/index.js';
 import {applyStarting, createRowApply} from './jobs-apply-row.js';
 import '../../i18n/focus-cards.js';
@@ -223,6 +223,13 @@ export function renderJobs() {
       renderJobs();
       if (next === 'dismissed') askWhy(job);   // one optional tap: why (counted with the score band only)
     };
+    // A job still Applying with no session open (its session ended some other way): "I submitted it" or "Not submitted", from the row's button and its ⋯ menu.
+    const notSent = async () => {
+      const result = await onEveryCopy(job, url => window.pilot.unapplyJob(url));
+      if (!result.ok) { toastMessage(t('pagesJobs.statusNotChanged'), result.error || t('pagesCommon.wrong'), jobPlace(job), 'bad'); return; }
+      jobsChanged(job, {stage: 'Kit ready', status: 'saved'});
+      renderJobs();
+    };
     // The row's Apply and the ⋯ menu's per-job modes, through Apply readiness (pages/jobs-apply-row.js); `modes` are listed after the job's own pages.
     const applier = createRowApply(job, {rerender: renderJobs, refresh: refreshSessions}), modes = [];
     // Why (2026-11-05, owner screenshots; 18 Dec 2026, owner's screenshot: a ⋯ Full automation pick still offered "Apply automatically" while it was queued): an application at work, from
@@ -233,6 +240,14 @@ export function renderJobs() {
       if (atWork.ready) open.addEventListener('click', () => openSession(live.id));
       else { open.disabled = true; open.setAttribute('aria-busy', 'true'); }   // the shared spinner (components.css button[aria-busy="true"])
       box.append(open);
+    } else if (job.stage === 'Applying' && job.url) {
+      // Why (owner, 18 Dec 2026: "8 jobs stuck in Applying", hidden from All matches with no button; "Ask 'Was it sent?' (Recommended)"): the row asks, and its answer settles the stage.
+      const ask = el('button', 'row-main state-apply', t('pagesJobs.wasItSent'));
+      ask.addEventListener('click', async () => {
+        const said = await openPopup({title: t('pagesJobs.wasItSentTitle'), text: t('pagesJobs.wasItSentText'), buttons: [t('pagesSession.iSubmitted'), t('pagesJobs.notSubmitted'), t('helpers.cancel')], popup: 'was-it-sent'}).answer;
+        if (said === 0) await setStatus('applied')(); else if (said === 1) await notSent();
+      });
+      box.append(ask);
     } else if (job.status !== 'applied' && job.url && !job.ready && job.status !== 'dismissed' && postingGone(readOf(job.url))) {
       // Why (17 Dec 2026, owner's batch): a posting its check found closed offered Apply and was prepared; its chip says "Not open any more", and no Apply is offered.
       const dismiss = el('button', 'row-main secondary', t('pagesCommon.dismiss'));
@@ -245,8 +260,8 @@ export function renderJobs() {
       // Apply with Claude (a session that drives Chrome through the employer's site, sign-up and every page) is in the
       // ⋯ menu, for pages the extension can't reach on its own.
       // Filled on the server: the main button opens that filled form (the night's hand-off) to check and submit, not a new fill.
-      const fill = Object.assign(el('button', `row-main ${opened && !job.ready ? 'state-opened' : 'state-apply'}`, job.ready ? t('pagesJobs.reviewSubmit') : opened ? t('pagesJobs.opened') : rowApply(shared.state?.settings).label), {
-        title: job.ready ? t('pagesJobsHelp.serverFilled') : opened ? t('pagesJobsHelp.openedChromeHelp') : rowApply(shared.state?.settings).tip});
+      const fill = Object.assign(el('button', `row-main ${opened && !job.ready ? 'state-opened' : 'state-apply'}`, job.ready ? t('pagesJobs.reviewSubmit') : opened ? t('pagesJobs.opened') : rowApply(shared.state?.settings, job).label), {
+        title: job.ready ? t('pagesJobsHelp.serverFilled') : opened ? t('pagesJobsHelp.openedChromeHelp') : rowApply(shared.state?.settings, job).tip});
       fill.dataset.feature = 'apply';   // feature-signals.js
       fill.addEventListener('click', async () => {
         if (!job.ready) return applier.start(fill);
@@ -275,7 +290,7 @@ export function renderJobs() {
       // the form in Chrome as it does for a job with a kit. "Prepare only" is in the ⋯ menu.
       const state = prepareState(job);
       const busy = state === 'local';
-      const prepare = Object.assign(el('button', busy ? 'row-main state-prepare' : 'row-main state-apply', state === 'failed' ? t('pagesJobs.retryApply') : state ? t('pagesJobs.preparing') : rowApply(shared.state?.settings).label), {
+      const prepare = Object.assign(el('button', busy ? 'row-main state-prepare' : 'row-main state-apply', state === 'failed' ? t('pagesJobs.retryApply') : state ? t('pagesJobs.preparing') : rowApply(shared.state?.settings, job).label), {
         title: state === 'local' ? t('pagesJobsHelp.preparingHelp')
           : t('pagesJobsHelp.prepareFillHelp')});
       prepare.dataset.feature = 'apply';
@@ -343,12 +358,7 @@ export function renderJobs() {
     if (job.status !== 'saved') menu.push({icon: 'bookmark', label: t('pagesCommon.save'), run: setStatus('saved'), title: t('pagesJobsHelp.keepList')});
     if (job.stage === 'Applying') {  // the session is over or was closed: say what happened, instead of staying Applying
       menu.push({icon: 'tick', label: t('pagesSession.iSubmitted'), run: setStatus('applied'), title: t('pagesDynamicJobs.m234', {"storeName": storeName()})});
-      menu.push({icon: 'undo', label: t('pagesJobs.notSubmitted'), title: t('pagesJobsHelp.markNotSubmitted'), run: async () => {
-        const result = await onEveryCopy(job, url => window.pilot.unapplyJob(url));
-        if (!result.ok) { toastMessage(t('pagesJobs.statusNotChanged'), result.error || t('pagesCommon.wrong'), jobPlace(job), 'bad'); return; }
-        jobsChanged(job, {stage: 'Kit ready', status: 'saved'});
-        renderJobs();
-      }});
+      menu.push({icon: 'undo', label: t('pagesJobs.notSubmitted'), title: t('pagesJobsHelp.markNotSubmitted'), run: notSent});
     } else if (job.status !== 'applied') menu.push({icon: 'tick', label: t('pagesJobs.markApplied'), run: setStatus('applied'), title: t('pagesJobsHelp.trackApplied')});
     if (job.stage === 'Applied') menu.push({icon: 'undo', label: t('pagesJobsHelp.wasNotSubmitted'), title: t('pagesJobsHelp.removeApplied'),
       run: async () => {

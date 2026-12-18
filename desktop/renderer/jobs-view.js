@@ -79,7 +79,8 @@ export const inProcess = jobs => ({screening: jobs.filter(job => SCREENING.has(j
 export const matchesOnly = jobs => jobs.filter(job => !isInbound(job));
 // The matches still to decide on: an applied job is an application (the Applied counters and menu list it), so Total
 // matches, High fit, New this week, Companies and All matches leave it out.
-export const openMatches = jobs => matchesOnly(jobs).filter(job => job.status !== 'applied');
+// Why (owner, 18 Dec 2026: "8 jobs stuck in Applying", hidden from All matches): a job still Applying was not sent; it stays a match (with its "Was it sent?" or Open) until it is.
+export const openMatches = jobs => matchesOnly(jobs).filter(job => job.status !== 'applied' || job.stage === 'Applying');
 // The list's "Show" menu: New matches (value open), Saved, Applied, Dismissed = job matches with that status; All
 // matches (value all) = every job match, whatever its status; Inbound = every opportunity that found you, whatever
 // its stage (they are not matches, so no match list shows them); Everything (value everything) = the two sets together,

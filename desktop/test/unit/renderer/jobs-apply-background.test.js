@@ -25,6 +25,7 @@ globalThis.window.pilot = new Proxy({
   applyOne: async (...args) => { calls.push(args); return reply; },
   jobs: async () => { reads++; return null; },
   pageView: async view => { views.push(view); },
+  unapplyJob: async url => { calls.push(['unapplyJob', url]); return {ok: true}; },
 }, {get: (all, key) => all[key] || (async () => null)});
 const {shared} = await import('../../../renderer/pages/shared.js');
 const {jobsState} = await import('../../../renderer/pages/jobs-state.js');
@@ -216,6 +217,41 @@ test('a start that does not go straight to the hidden browser is not marked Fill
   assert.equal(queuesNow(null, chosen('check')), false, 'Chrome: the extension may be offered first');
   assert.equal(queuesNow(null, chosen('fill')), true);
   assert.equal(queuesNow({mode: 'auto'}, {}), true, 'a ⋯ pick carries its mode');
+});
+
+// Owner's screenshot, 18 Dec 2026: a "Not eligible" job with Full automation saved showed the yellow "Apply automatically", which fills and never sends such a job.
+// Its row says "Apply in background" and its press starts that mode (owner: "Apply in the background (Recommended)").
+test('a not-eligible job under Full automation offers Apply in background and starts in that mode', async () => {
+  const was = shared.state;
+  shared.state = {settings: {apply: {mode: 'auto', chosenAt: '2026-12-18T08:00:00Z', autoConfirmedAt: '2026-12-18T08:00:00Z'}}};
+  const {job} = draw({background: true, ok: true, message: '1 application queued in the background.'});
+  job.ineligible = 'Needs a work permit for Switzerland';
+  renderJobs();
+  const button = $('jobs-body').querySelector('button.row-main');
+  assert.equal(button.textContent, 'Apply in background');
+  await button.listeners.click[0]({});
+  assert.deepEqual(calls.at(-1)[2], {mode: 'fill'}, 'started as Background, never Full automation');
+  shared.state = was;
+});
+
+// Owner, 18 Dec 2026: "8 jobs stuck in Applying" had no button; "Ask 'Was it sent?' (Recommended)". The row asks, and Not submitted puts the job back (unapplyJob).
+test('a job still Applying with no session asks "Was it sent?"; Not submitted puts it back to Kit ready', async () => {
+  const {job} = draw({ok: true});
+  Object.assign(job, {stage: 'Applying', status: 'applied'});
+  jobsState.filters = ['all'];
+  renderJobs();
+  const button = $('jobs-body').querySelector('button.row-main');
+  assert.equal(button?.textContent, 'Was it sent?');
+  const pressed = button.listeners.click[0]({});
+  for (let turn = 0; turn < 50 && !doc.querySelector('.own-popup button, dialog button'); turn++) await Promise.resolve();
+  const notSent = [...doc.querySelectorAll('button')].find(node => node.textContent === 'Not submitted');
+  assert.ok(notSent, 'the question offers Not submitted');
+  notSent.listeners.click[0]({});
+  await pressed;
+  for (let turn = 0; turn < 50 && job.stage === 'Applying'; turn++) await Promise.resolve();
+  assert.deepEqual(calls.at(-1), ['unapplyJob', job.url], 'the store is asked to put it back');
+  assert.equal(job.stage, 'Kit ready');
+  assert.equal(job.status, 'saved');
 });
 
 // Code review of R2 (8 Nov 2026): a form filled on the server opens its hand-off (Review and submit); the ⋯ menu's per-job modes would start it afresh and skip those answers.
