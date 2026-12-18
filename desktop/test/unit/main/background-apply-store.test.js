@@ -371,7 +371,7 @@ test('a kept form a quit or a browser restart closed is queued again to be refil
 });
 
 // Coordinator 27, 18 Dec 2026 (live, Doctolib): a filled form handed to the person (one question left) read "This form was closed" after a restart, though its form was kept.
-test('a kept hand-off before the press comes back queued to be refilled; a bot check, a press or nothing kept stays as it was', async () => {
+test('a kept hand-off before the press comes back queued to be refilled; a bot check stays with the person', async () => {
   const r = rig(), unsure = {...ready, answer: 'not_ready', requiredComplete: false};
   const handed = async (suffix, mode, proof = unsure) => { const one = await prepared(r, r.add(suffix, `Employer ${suffix}`), mode, mode === 'fill' ? {...config, mode} : config); return {...one, state: await one.store.ready(one.job.url, one.session, 'owned-browser', proof)}; };
   const fill = await handed('h', 'fill');
@@ -385,7 +385,11 @@ test('a kept hand-off before the press comes back queued to be refilled; a bot c
   assert.equal(bot.state.reason, 'captcha_runtime');
   assert.equal(await r.make().interrupted(bot.job.url, bot.session, {quit: true, kept: true}), null, 'a bot check stays the person\'s');
   const bare = await handed('n', 'fill');
-  assert.equal(await r.make().interrupted(bare.job.url, bare.session, {quit: true}), null, 'nothing kept: it stays handed over');
+  const closed = await r.make().interrupted(bare.job.url, bare.session, {quit: true});
+  assert.equal(closed?.state, 'needs_user_handoff', 'the same application stays on the list');
+  assert.equal(closed?.reason, 'app_closed', 'nothing kept: show recovery instead of a promise that the form still waits');
+  assert.equal(closed?.manualOverride, true);
+  assert.equal(await r.make().interrupted(bare.job.url, bare.session, {quit: true}), null, 'the next restart does not reannounce it');
 });
 // Same card, 09:40:21Z: "Fill it again" said nothing and started nothing, because a held hand-off kept its run (queue answered the old one).
 test('"Fill it again" ends a held hand-off before the press, so a new run starts; a bot check is never ended', async () => {

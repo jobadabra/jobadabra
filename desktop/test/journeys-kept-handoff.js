@@ -5,7 +5,7 @@ import {test} from 'node:test';
 import {createBackgroundApplyController} from '../lib/background-apply-controller.js';
 import {createBackgroundApplyStore} from '../lib/background-apply-store.js';
 import {fillAgain} from '../lib/fill-again.js';
-import {liveCard} from '../renderer/live-card.js';
+import {liveButtons, liveCard} from '../renderer/live-card.js';
 
 const url = 'https://jobs.example.test/doctor-desk', NOW = Date.parse('2026-12-18T10:00:00Z');
 function world() {
@@ -36,8 +36,11 @@ test('scenario: a form left with one question comes back after a restart, and Fi
   const back = await w.store.read(url);
   assert.deepEqual([back.state, back.mode, back.manualOverride], ['queued', 'fill', false], 'queued again, to be refilled from its kept answers');
   assert.notEqual(liveCard(back, null).kind, 'closed', 'the card does not say the form was closed');
-  // Fill it again on a form still held as handed over (another one, nothing kept): a new run starts.
   const v = world(); v.kept.clear();
+  assert.deepEqual(await v.controller.sweepInterrupted(), ['old']);
+  const card = liveCard(await v.store.read(url), null);
+  assert.equal(card.kind, 'closed', 'a hand-off without a kept page says it closed');
+  assert.equal(liveButtons(card).row[0], 'fillAgain', 'the recovery action leads the card');
   const result = await fillAgain(v.records.get('old'), {controller: v.controller, read: next => v.store.read(next)});
   assert.equal(result.ok, true, result.error);
   assert.notEqual((await v.store.read(url)).session, 'old', 'a new run');
