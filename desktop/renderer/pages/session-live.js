@@ -16,7 +16,6 @@ import {START, step, streaming} from '../live-view-state.js';
 import {createLagMeter, createPictureSink, stageState} from '../live-frames.js';
 import {plainError} from '../run-warnings.js';
 import {closedQuestionsBlock} from './closed-questions.js';
-import {reviewStates} from './session-needs.js';
 import {sessionPlace} from '../targets.js';
 
 const ZOOMS = [50, 75, 100, 125, 150];
@@ -211,14 +210,14 @@ function drawCard(item, on = view?.on) {
   const busy = opening === item.id ? [el('p', 'muted small live-busy')] : [];
   busy[0]?.append(el('span', 'spinner'), el('span', '', t('helperFlow.windowBusy')));
   // A closed form keeps what it still asked the person, with a box to answer each (closed-questions.js): the row's "answer 1 question" has its answer here.
-  const asks = card.kind === 'closed' ? closedQuestionsBlock(reviewStates.get(item.id), {place: sessionPlace(item), toast: on?.toast}) : null;
+  const asks = card.kind === 'closed' ? closedQuestionsBlock(on?.formState?.(item.id), {place: sessionPlace(item), toast: on?.toast}) : null;
   $('ss-question').replaceChildren(...busy, ...(card.live ? [v.root] : []), el('p', 'rich-p muted small', card.note), ...(asks ? [asks] : []));
   clearInterval(clock);
   if (card.kind === 'countdown') clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') $('ss-next-title').textContent = liveCard(item.background, v.facts).title; }, 1000);
   return card;
 }
 /**
- * Draw a hidden-browser session's card (renderNextStep hands background sessions here) -> the card drawn. on: {open, again, skip, unsure() (the buttons of a pressed Submit without a confirmation), problem(title, text), redraw()} the session's own actions.
+ * Draw a hidden-browser session's card (renderNextStep hands background sessions here) -> the card drawn. on: {open, again, skip, unsure() (the buttons of a pressed Submit without a confirmation), problem(title, text), redraw(), toast(title, text, place, tone), formState(id)} the session's own actions; the last two feed a closed card's questions (passed in: importing them here closes an import cycle).
  * Submit presses the page's own sending button through main (liveSubmit), which reads the page again first.
  */
 export function renderLive(item, on) {
