@@ -2,11 +2,12 @@
 import '../../i18n/screens-pages.js';
 import {batchView} from '../batch-card.js';
 import {t} from '../../i18n/index.js';
+import {number} from '../../i18n/format.js';
 import {badgeLabel} from '../badge-label.js';
 import {el, pill} from '../components.js';
 import {icon} from '../icons.js';
 import {avatar} from '../jobs-view.js';
-import {applyingBadge, dockEmptyView, dockCounts, dockOrder, firstLine, isLive, isSubmitted, sessionDuration, tickSessionClocks, sessionLabel, sessionReview, sessionUrgency, sessionsFoot} from '../session-state.js';
+import {dockEmptyView, dockCounts, dockOrder, firstLine, isLive, isSubmitted, sessionDuration, tickSessionClocks, sessionLabel, sessionReview, sessionUrgency, sessionsFoot} from '../session-state.js';
 import {shared} from './shared.js';
 import {resumeOffered} from '../claude-help.js';
 import {hasSessionCache, rememberSessions, rememberedSessions} from '../sessions-cache.js';
@@ -14,6 +15,7 @@ import {$, show} from './core.js';
 import {pageKey} from './jobs.js';
 import {attachTerminal, fitTerminal, openSession, renderSessionPage} from './session-log.js';
 import {formGone, formReady, tabStatus} from './session-needs.js';
+import {stageCounts} from '../pipeline-stage.js';
 import {cancelSession, closeSession, pauseSession, removeSession, restartSession, resumeSession, skipSession} from './session-actions.js';
 export {renderNextStep} from './session-next-step.js';   // the next-step card, moved out as a pure move (13 Oct 2026)
 export {cancelSession, removeSession, restartSession, resumeSession, skipSession};
@@ -86,10 +88,12 @@ export const applyingNow = () => fillingNow() || sessionList.some(item => !item.
 // The menu's foot: "1 session needs you" (amber), "2 sessions open" (blue), "1 session filled" (green), else how many there are.
 function renderNavBadge() {
   const open = sessionList.filter(item => !item.endedAt || sessionReview(item, formReady(item)));
-  const needs = open.filter(item => urgency(item) <= 1).length, working = open.filter(item => urgency(item) === 2).length;
+  const working = open.filter(item => urgency(item) === 2).length;
   const ready = open.filter(item => urgency(item) === 3).length;
-  const {text, tone} = sessionsFoot(needs, working, ready, sessionList.length);
-  const {count, tone: countTone} = applyingBadge(sessionList, urgency);
+  // The menu's number is what needs the person (owner via 27, 17 Dec 2026: "The 'Needs you' count shows in the sidebar badge, not the total"), amber; with none, it is hidden.
+  const count = stageCounts(sessionList, closedForm, formReady).needs + (shared.readyNeeds || 0), countTone = 'warn';
+  // The foot says the badge's number (owner via 27, 17 Dec 2026: "one number everywhere ('6 need you')"); with nothing waiting, what runs, is filled, or how many there are.
+  const {text, tone} = count ? {text: t('pagesPipeline.footNeeds', {count, shown: number(count)}), tone: 'warn'} : sessionsFoot(0, working, ready, sessionList.length);
   Object.assign($('nav-applying-badge'), {hidden: !count, textContent: badgeLabel(count), className: `nav-badge tone-${countTone}`, title: text});
   $('nav-sessions').hidden = !sessionList.length;
   $('nav-sessions').className = `nav-sessions tone-${tone}`;

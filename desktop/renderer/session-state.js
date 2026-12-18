@@ -107,9 +107,6 @@ export const dockCounts = (items, gone = () => false) => {
   for (const item of items) { const bucket = dockBucket(item, gone); if (bucket) count[bucket]++; }
   return count;
 };
-// Applying in the menu: the number is every card the Applying list shows, whatever its state (owner, 8 Oct 2026: it said 2
-// with 4 cards, counting only the ones that needed you). The colour is the most urgent: amber needs you, blue working,
-// green all ready to submit, else grey. `urgency`: 0-1 needs you, 2 working, 3 ready to submit.
 /** Which sessions matter first: 0-1 needs you, 2 working, 3 ready to submit, 4 the rest. `ready` is the Chrome form's judged-ready flag. */
 export function sessionUrgency(item, ready = false) {
   // Why (2026-10-28, #2392 review): a queued hidden job only waits its turn, so the nav badge does not count it as working; the state decides, never its label.
@@ -120,12 +117,6 @@ export function sessionUrgency(item, ready = false) {
   if (sessionReview(item, ready) && !ready) return 1;
   if (isLive(item) && item.status === 'running') return 2;
   return sessionReview(item, ready) ? 3 : 4;
-}
-export function applyingBadge(items, urgency) {
-  const levels = items.map(urgency);
-  const tone = levels.some(level => level <= 1) ? 'warn' : levels.includes(2) ? 'info'
-    : items.length && levels.every(level => level === 3) ? 'good' : 'neutral';
-  return {count: items.length || '', tone};
 }
 // The menu foot's line for local sessions (#1676): "session" words only; "Applying" and "Ready to submit" are the Jobs list's server rule (pages/ready-rows.js).
 /** What the sessions tray says before any session exists (owner, 5 Nov 2026: "it should show something, even an empty state, but they should be present, so that the user knows about them"). */

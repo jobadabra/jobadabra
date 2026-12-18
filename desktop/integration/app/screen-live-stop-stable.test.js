@@ -26,7 +26,7 @@ before(() => {
     script: async kit => {
       await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
       await kit.go('sessions');
-      const rowOf = company => [...document.querySelectorAll('#ss-list .ss-row')].find(one => one.textContent.includes(company));
+      const rowOf = company => [...document.querySelectorAll('#ss-grid .ss-row')].find(one => one.textContent.includes(company));
       const stopOf = () => [...document.querySelectorAll('#ss-actions button')].find(button => button.innerText.trim() === 'Stop');
       const out = {};
       const firstOf = () => document.querySelector('#ss-actions button:not([disabled])');

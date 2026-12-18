@@ -26,7 +26,7 @@ const cardKit = base => {
   const open = async () => {
     await base.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
     await base.go('sessions');
-    const row = await base.until(() => [...document.querySelectorAll('#ss-list .ss-row')].find(one => one.textContent.includes('E2E One-page Retail')), 'the form session');
+    const row = await base.until(() => [...document.querySelectorAll('#ss-grid .ss-row')].find(one => one.textContent.includes('E2E One-page Retail')), 'the form session');
     row.click();
     return row;
   };

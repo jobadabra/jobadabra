@@ -171,6 +171,12 @@ function addSessionExits(addNode) {
   // Cancel all is pressed from the session ⋯, which sits in the drawer's footer: the entry opens the drawer too (pages/applying-page.js).
   if ($('ss-cancel-all').dataset.offered) addNode($('ss-cancel-all'), 'Sessions', finalText('nav3'), finalText('nav4'), 'cancel all clear every applications sessions stop end close', () => { openView('sessions'); document.dispatchEvent(new Event('session-drawer-open')); }, {target: $('ss-more').querySelector('button') || $('ss-more')});   // the button lives in the header's ⋯ (owner, 9 Dec 2026): Enter brings you to ⋯, never presses
 }
+/** Applying's other stages (the pipeline, owner 17 Dec 2026): each tab is a palette entry, like Ready to send. */
+function addApplyingStages(add) {
+  for (const [stage, words] of [['needs', 'needs you my turn waiting action answer sign in confirm applying'], ['filling', 'filling working in progress queued applying'], ['sent', 'sent applied submitted this week applying']]) {
+    add('Jobs', t(`pagesPipeline.${stage}`), t(`pagesPipeline.${stage}Lead`), words, () => document.dispatchEvent(new CustomEvent('open-applying-stage', {detail: stage})));
+  }
+}
 /** ⌘K "Score found jobs": listed only while found jobs have no score and no scoring queue runs; the same press as a row's "Score" (an event, as Re-score's: jobs.js answers it). */
 function addScoreFoundCommand(add) {
   if (queueRuns() || !shared.allJobs.some(job => job.fit == null && job.status === 'unreviewed' && !job.place_unclear)) return;
@@ -323,6 +329,7 @@ export function paletteCommands() {
    ['lead-open', finalText('addMessage'), finalText('addMessageHint'), 'log activity recruiter message email screenshot update']]
     .forEach(([id, label, hint, keywords]) => add('Jobs', label, hint, keywords, () => { openView('jobs'); $(id).click(); }));
   add('Jobs', t('pagesReadyTab.title'), t('pagesReadyTab.lead'), 'ready to send submit review forms filled applying', () => document.dispatchEvent(new Event('open-ready-tab')));
+  addApplyingStages(add);
   button('interviews', 'iv-add', 'upload audio video transcript file');
   button('interviews', 'iv-record', 'start call audio', finalText('nav58'));
   button('interviews', 'iv-recordings', 'files folder finder');

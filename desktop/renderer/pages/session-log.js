@@ -27,14 +27,21 @@ import {storeName} from '../store-words.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 import {offerBrowser, startBrowserProgress} from './browser-progress.js';
 import {needsBrowser} from '../apply-settings-model.js';
-import {drawerOpen, nowOf, openDrawer, paintApplying} from './applying-page.js';
+import {drawerOpen, openDrawer, paintApplying, rowsOf as stageRows} from './applying-page.js';
+import {nextLine, pipelineStage} from '../pipeline-stage.js';
+import {formCounts} from '../session-summary.js';
+
+/** The pipeline stage of a session (pipeline-stage.js), with this page's knowledge of its Chrome tab; Applying's rows and counts use it. */
+const stageOf = item => pipelineStage(item, formGone, formReady(item));
+const rowsOf = (list, stage) => stageRows(list, stage, stageOf);
 
 export async function openSession(id) {
   if (!id) return;
   if (id !== shared.openSessionId) shared.termShownFor = null;  // the log shows this session's output once it's open
   shared.openSessionId = id;
   shared.openWanted = {id, at: Date.now()};   // asked for now: a render with a list from before it existed must not swap it for another
-  document.dispatchEvent(new Event('session-opened'));   // Applying shows its Applications tab (pages/ready-tab.js)
+  const opened = sessionList.find(each => each.id === id);
+  document.dispatchEvent(new CustomEvent('session-opened', {detail: {stage: opened ? stageOf(opened) : null}}));   // Applying shows the stage it is in (pages/ready-tab.js)
   openView('sessions');  // the list we already have, before the log is read (that read is what made the page feel stuck)
   openDrawer();   // the session's detail is Applying's drawer (owner, 17 Dec 2026, mockup state 3)
   if (!sessionTail[id]) {
@@ -122,22 +129,26 @@ export function renderSessionPage() {
   paintCancelAll($('ss-cancel-all'), sessionList);
   $('ss-stop').hidden = !stopShown(shared.stopPinnedUntil);   // shown for 30 s by its ⌘K entry only (nav.js)
   if (panels.loading) { clearHeader(); return; }  // nothing to describe yet
-  paintApplying(sessionList, {titleOf: sessionTitle, companyOf: sessionCompany});   // the count line, Did you submit these?, Just sent (pages/applying-page.js)
-  // Applying now: every session but those whose Submit was pressed unconfirmed (they are under Did you submit these?). The row shown in the drawer is marked while it is open.
-  $('ss-list').replaceChildren(...nowOf(sessionList).reverse().map(entry => {
-    const [label, tone] = stateOf(entry);
+  paintApplying(sessionList, {titleOf: sessionTitle, companyOf: sessionCompany, stageOf});   // the count line, Did you submit these?, Just sent (pages/applying-page.js)
+  // The Filling and Needs you stages (owner, 17 Dec 2026: "which is working by itself … which needs his action"): the same rows, each with one line saying who acts next
+  // instead of the state's pill (the stage is the tab). A Submit pressed unconfirmed is under Did you submit these?. The row shown in the drawer is marked while it is open.
+  const rowFacts = entry => ({gone: formGone(entry), ready: formReady(entry), left: formCounts(reviewStates.get(entry.id)).hasForm ? formCounts(reviewStates.get(entry.id)).left : 0});   // the drawer's own count of what is left
+  const row = entry => {
+    const [label, tone] = stateOf(entry), stage = stageOf(entry);
     const li = el('li', `ss-row tone-${tone}${entry.id === item?.id && drawerOpen() ? ' is-current' : ''}`);
-    // The mockup's row: the role, then company · when it started; the mode and the state as two chips in one column (the status the only filled one: owner, 5 Nov 2026); › opens it.
+    li.dataset.stage = stage;
     const words = el('div', 'ss-row-words'), role = el('b', 'ss-row-role', sessionTitle(entry));
     role.title = sessionTitle(entry);  // one line in the list; the whole title on hover
     const tell = rowTell(entry, sessionList);   // two postings of one role at one company: the place or the posting number tells them apart
-    words.append(role, el('span', 'muted small ss-row-top', [sessionCompany(entry), tell, clockTime(entry.startedAt)].filter(Boolean).join(' · ')));
+    words.append(role, el('span', 'muted small ss-row-top', [sessionCompany(entry), tell, clockTime(entry.startedAt)].filter(Boolean).join(' · ')), el('span', `small ss-row-next is-${stage}`, nextLine(stage, label, entry, rowFacts(entry))));
     const chips = el('div', 'ss-row-state');
-    chips.append(modeChip(entry), pill(label, tone, {dot: true}));
+    chips.append(modeChip(entry));
     li.append(sessionLogo(entry), words, chips, icon('chevron'));
     li.addEventListener('click', () => openSession(entry.id));
     return li;
-  }));
+  };
+  $('ss-list').replaceChildren(...rowsOf(sessionList, 'filling').reverse().map(row));
+  $('ss-needs-list').replaceChildren(...rowsOf(sessionList, 'needs').reverse().map(row));
   if (!item) { clearHeader(); return; }
   const [label, tone] = stateOf(item);
   // "Acme Robotics · Cloud Engineering Manager", then one status line (renderNextStep writes it): the list row beside it already shows the state's pill and mode.
@@ -317,6 +328,7 @@ export async function init() {
     refreshSessions().then(() => { if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs(); });
   });
   if (!sessionList.length) renderSessionPage();  // nothing remembered: the spinner, not an empty workspace
+  document.addEventListener('applying-stage', () => renderSessionPage());   // a stage tab pressed, or Needs you's job count changed (pages/ready-tab.js)
   refreshSessions();
   // Background automation chosen and its browser not there yet: the Applying page offers the download (the person's press starts it).
   startBrowserProgress().then(async () => offerBrowser($('ss-browser'), needsBrowser((await window.pilot.state().catch(() => null))?.settings))).catch(() => {});

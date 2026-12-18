@@ -23,10 +23,12 @@ export const pressedUnsure = held => HANDED.has(held?.state) && held.reason === 
  * A job with an application going on is only its session; a job never checked, not eligible or not readable is in none.
  * `readOf(url)` gives a job's check or null; `sessions` is the Applying list.
  */
+/** A form filled ahead with only Submit left (our server's, or the hidden browser's review): Ready to send's "submit" group, and the pipeline's Ready to send stage. */
+export const filledAhead = held => !!held && (filledAway(held) || (held.mode === 'fill' && held.state === 'ready_for_review'));
 export function readyGroups(jobs = [], sessions = [], readOf = () => null) {
   const open = sessions.filter(item => !item.outcome), going = new Set(open.map(item => item.url));
   const inState = fits => open.filter(item => item.background && fits(item.background)).map(session => ({session}));
-  const groups = {unsure: inState(pressedUnsure), submit: inState(held => filledAway(held) || (held.mode === 'fill' && held.state === 'ready_for_review')), auto: [], needs: [], waiting: []};
+  const groups = {unsure: inState(pressedUnsure), submit: inState(filledAhead), auto: [], needs: [], waiting: []};
   for (const job of jobs) {
     const read = openToApply(job) && !going.has(job.url) ? readOf(job.url) : null;
     if (!read || read.unreadable === true) continue;

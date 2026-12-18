@@ -1,0 +1,64 @@
+// Applying as a pipeline (owner, 17 Dec 2026: "different tabs … kind of a pipeline. The ones that needs my action should be a separate column/tab"; "make it clear for the
+// users which is working by itself, which is applied, which needs his action"): every application is in exactly one stage, read from the state the list already shows.
+import '../i18n/screens-pages.js';
+import {t} from '../i18n/index.js';
+import {dockBucket, isLive, isSubmitted, sessionReview, sessionState} from './session-state.js';
+import {readSessionMessage} from './session-message.js';
+import {filledAhead, pressedUnsure} from './ready-groups.js';
+
+/** The stages in their order: the app at work, the person's turn, filled ahead and waiting to go, sent. Each has its own name, icon and tone (owner via 27, 17 Dec 2026). */
+export const STAGES = [
+  {name: 'filling', icon: 'pulse', tone: 'info'},
+  {name: 'needs', icon: 'bell', tone: 'warn'},
+  {name: 'ready', icon: 'send', tone: 'neutral'},
+  {name: 'sent', icon: 'check-circle', tone: 'good'},
+];
+/**
+ * Which stage a session of the Applying list is in: 'ready' (filled ahead, only Submit left: Ready to send's own row), 'filling' (the app works or waits its turn: nothing for the person), 'needs' (the person acts: a question, a review, a
+ * hand-over, a sign-in, a closed form tab, a Stop, a form ready for Submit, a Submit pressed and not confirmed) or 'sent' (submitted). Never null: an ended session left in the
+ * list is the person's to restart or close, so it is in 'needs'.
+ * @param {object} item a session of the list
+ * @param {(item: object) => boolean} gone whether the item's Chrome tab was closed
+ * @param {boolean} formReady whether its form is judged ready to submit
+ * @returns {'filling'|'needs'|'ready'|'sent'}
+ */
+export function pipelineStage(item, gone = () => false, formReady = false) {
+  if (pressedUnsure(item?.background)) return 'needs';   // "Did you send this application?" is the person's answer
+  if (isSubmitted(item) || item?.background?.state === 'receipt_confirmed') return 'sent';
+  if (filledAhead(item?.background)) return 'ready';
+  if (item?.background?.state === 'queued') return 'filling';   // waits its turn in the batch: still the app's
+  const bucket = dockBucket(item, gone);
+  if (bucket === 'active' && sessionState(item, formReady)[1] !== 'good') return 'filling';   // green = ready to submit: the person's press
+  return 'needs';
+}
+/**
+ * What the person does next on a Needs you row, as an action (owner, 17 Dec 2026: "use action verbs … 'Your turn: answer 1 question', 'Your turn: review and submit'"): [key, values]
+ * of pagesPipeline.do<Key>, read from the session's facts in one order, the first that holds wins. `facts` = {gone: its Chrome tab was closed, ready: its form judged ready to
+ * submit, left: required fields the form still has empty (session-summary.js formCounts, the drawer's own count)}.
+ * @returns {[string, object]}
+ */
+export function turnAction(item, {gone = false, ready = false, left = 0} = {}) {
+  const held = item?.background || {};
+  if (pressedUnsure(held)) return ['ConfirmSent', {}];
+  if (gone) return ['ReopenForm', {}];
+  if (['stopped', 'ai_stopped'].includes(item.stuck) || (!isLive(item) && !['done', 'input'].includes(item.status))) return ['StartAgain', {}];
+  if (item.stuck === 'account' || item.accountState === 'refused') return [item.accountStep === 'sign_in' || item.accountState === 'refused' ? 'SignIn' : item.accountNeeds ? 'FinishForm' : 'MakeAccount', {}];
+  if (item.stuck === 'email') return ['ConfirmEmail', {}];
+  if (item.stuck === 'told') return ['ReadPage', {}];
+  if (ready || held.state === 'ready_for_review' || sessionReview(item, ready)) return ['ReviewSubmit', {}];
+  if (left > 0) return ['Answer', {count: left}];
+  if (item.status === 'input') { const needs = item.question ? readSessionMessage(item.question).needs.length : 0; return needs ? ['Answer', {count: needs}] : ['AnswerIt', {}]; }
+  return ['FinishForm', {}];
+}
+/** The row's one line that says who acts next (owner via 27: "Working on it — nothing to do", "Your turn: <action>"); `label` is the row's state words (sessionLabel), `facts` as turnAction. */
+export function nextLine(stage, label, item = {}, facts = {}) {
+  if (stage === 'filling') return t('pagesPipeline.working', {state: label});
+  const [key, values] = turnAction(item, facts);
+  return t('pagesPipeline.yourTurn', {action: t(`pagesPipeline.do${key}`, values)});
+}
+/** How many are in each stage of a list of sessions: {filling, needs, ready, sent}. */
+export function stageCounts(items, gone = () => false, formReady = () => false) {
+  const count = {filling: 0, needs: 0, ready: 0, sent: 0};
+  for (const item of items || []) count[pipelineStage(item, gone, formReady(item))]++;
+  return count;
+}

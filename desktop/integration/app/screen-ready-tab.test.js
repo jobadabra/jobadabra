@@ -34,8 +34,10 @@ before(() => {
     const {heardStored} = await import('./pages/jobs-triage.js');
     const LONG = ['What was your degree result, or the result you expect if you have not graduated?', 'How did you perform in mathematics at high school?', 'Please share your rationale or evidence for the performance you selected above'];
     heardStored({url: 'https://jobs.ready-tab.example/roles/2', read: {...later.read, match: {missing: LONG.map(label => ({kind: 'answer', label})), unjudged: 0, unnamed: 0}}});   // real questions are long
+    document.querySelector('[data-applying-tab="needs"]').click();   // the Needs-you-first jobs sit under the pipeline's Needs you tab (17 Dec 2026), hidden while Ready to send shows
     seen.wide = await kit.until(() => { const row = document.querySelector('.ready-group[data-group=needs] .review-item[data-key$="/roles/2"]'), label = row?.querySelector('.ui-pill');
       return label?.title.includes('rationale') && {window: document.documentElement.clientWidth, cards: Math.max(...[...document.querySelectorAll('.ready-group')].map(card => card.getBoundingClientRect().right)), button: row.querySelector('.review-actions button').getBoundingClientRect().right, cut: label.scrollWidth > label.clientWidth}; }, 'the long questions on the row');
+    document.querySelector('[data-applying-tab="ready"]').click();   // back to Ready to send, where the waiting form moves up
     heardStored({url: later.url, read: later.read});   // what the app sends when its own next try worked
     seen.moved = await kit.until(() => document.querySelector(`.ready-group[data-group=auto] .review-item[data-key="${later.url}"]`) && !document.querySelector('.ready-group[data-group=waiting]'), 'the waiting form to move up alone');
     await kit.go('sessions');

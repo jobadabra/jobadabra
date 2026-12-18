@@ -65,7 +65,8 @@ for (const locale of ['de', 'ru']) test(`${locale} pages render localized sessio
   assert.equal(seen.lang, locale);
   for (const [page, view] of Object.entries(seen.pages)) {
     assert.doesNotMatch(`${view.session} ${view.accessible}`, /sessions? (?:needs? you|open|filled)/, page);
-    assert.match(view.session, locale === 'de' ? /Sitzungen/ : /сеанса/);
+    // The menu foot says the badge's number in the person's words (owner via 27, 17 Dec 2026: "one number everywhere ('6 need you')").
+    assert.match(view.session, locale === 'de' ? /brauchen dich/ : /ждут вас/);
     assert.equal(view.accessible, view.session, `${page}: the badge and visible counter agree`);
     assert.doesNotMatch(view.suggestions, /\d+ suggestions?\b/, `${page}: the shared count is translated`);
     assert.doesNotMatch(view.tune, /changes your results support|Leave out|drop Paris/, `${page}: producer display recipes reach the tuning card`);

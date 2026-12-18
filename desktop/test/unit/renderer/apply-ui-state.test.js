@@ -42,7 +42,7 @@ test('Jobs uses each background state, opens the existing session, and labels it
     };
     dialog.close();
     document.querySelector('.row-main').click();
-    window.__uiSessions = document.getElementById('ss-list').textContent;
+    window.__uiSessions = ['ss-list', 'ss-needs-list'].map(id => document.getElementById(id).textContent).join('');   // Filling and Needs you (the pipeline, 17 Dec 2026): a review is the person's
   } catch (error) { window.__uiError = error.stack; }`;
   const probe = `JSON.stringify({error: window.__uiError, progress: window.__uiProgress, jobs: window.__uiJobs, sessions: window.__uiSessions, view: document.querySelector('.view[data-view="sessions"]').hidden})`;
   const run = spawnSync(process.execPath, ['scripts/shot.mjs', 'jobs', '--js', setup, '--no-picture', '--eval', probe], {cwd: desktop, encoding: 'utf8', timeout: 60000});

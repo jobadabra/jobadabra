@@ -176,17 +176,6 @@ test('every view of the tab state (list, dock, session title, next-step card) dr
   }
 });
 
-test('Applying in the menu counts every card in the list, whatever its state; the colour is the most urgent one', async () => {
-  const {applyingBadge} = await import('../../../renderer/session-state.js');
-  const level = item => item.level;
-  // 8 Oct 2026: four "Form closed" cards, the badge said 2 (only the two still flagged as questions were counted).
-  assert.deepEqual(applyingBadge([{level: 0}, {level: 0}, {level: 4}, {level: 4}], level), {count: 4, tone: 'warn'});
-  assert.deepEqual(applyingBadge([{level: 2}, {level: 3}, {level: 4}], level), {count: 3, tone: 'info'});
-  assert.deepEqual(applyingBadge([{level: 3}, {level: 3}], level), {count: 2, tone: 'good'});
-  assert.deepEqual(applyingBadge([{level: 4}], level), {count: 1, tone: 'neutral'});
-  assert.deepEqual(applyingBadge([], level), {count: '', tone: 'neutral'});
-});
-
 test("a session's Chrome tab on its card: host and path, no query or www, long paths cut in the middle", async () => {
   const {tabAddress} = await import('../../../renderer/session-state.js');
   assert.equal(tabAddress('https://www.apply.refline.ch/845721/0412/pub/1/index.html?lang=fr'), 'apply.refline.ch/845721/0412/pub/1/index.html');
