@@ -9,7 +9,7 @@ export default {
   "overnightTitle": "Bereit zum Absenden ✓",
   "needsYou": "Bewerbung benötigt dich",
   "readyTitle": "Bewerbung bereit zur Prüfung",
-  "readyBody": "Öffne das ausgefüllte Formular unter Sitzungen, prüfe es und klicke selbst auf Submit (Absenden).",
+  "readyBody": "Öffne das ausgefüllte Formular unter Bewerben, prüfe es und klicke selbst auf Submit (Absenden).",
   "captchaPreflight": "Diese Bewerbung erfordert eine CAPTCHA-Prüfung. Öffne sie, löse die Prüfung und klicke selbst auf Submit (Absenden).",
   "captchaRuntime": "Diese Bewerbung wurde bei einem CAPTCHA angehalten. Dasselbe Formular ist für dich geöffnet. Löse die Prüfung und klicke selbst auf Submit (Absenden).",
   "stopped": "Die Bewerbung im Hintergrund wurde gestoppt. Prüfe dieses Formular und sende es selbst ab.",

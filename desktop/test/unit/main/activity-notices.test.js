@@ -49,3 +49,12 @@ test('native handoff reasons map only to display templates and preserve both fal
     assert.equal(activityHandoff('fictional_unknown', 'outcomeUnknown'), activityText('outcomeUnknown'));
   }
 });
+
+// QA report 18 Dec 2026 (#10's sibling): the navigation says Applying, so "the filled form is ready" names that page, in each language's own word for it.
+test('"ready" sends the person to the Applying page by its own name in every language', async () => {
+  const {messages: applying} = await import('../../../i18n/catalogs/pages/applying-page.js');
+  for (const locale of SUPPORTED_LOCALES) {
+    const {default: messages} = await import(`../../../i18n/catalogs/activity-notices/${locale}.js`);
+    assert.ok(messages.readyBody.includes(applying[locale].title), `${locale}: ${messages.readyBody}`);
+  }
+});

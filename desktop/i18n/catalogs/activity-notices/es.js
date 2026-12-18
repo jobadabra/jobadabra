@@ -9,7 +9,7 @@ export default {
   "overnightTitle": "Listo para enviar ✓",
   "needsYou": "La solicitud necesita tu intervención",
   "readyTitle": "Solicitud lista para revisar",
-  "readyBody": "Abre el formulario rellenado en Sesiones, revísalo y pulsa Submit (Enviar) tú mismo.",
+  "readyBody": "Abre el formulario rellenado en Postulaciones, revísalo y pulsa Submit (Enviar) tú mismo.",
   "captchaPreflight": "Esta solicitud requiere una verificación CAPTCHA. Ábrela, resuelve la verificación y pulsa Submit (Enviar) tú mismo.",
   "captchaRuntime": "Esta solicitud se ha detenido ante un CAPTCHA. El mismo formulario está abierto para ti. Resuelve la verificación y pulsa Submit (Enviar) tú mismo.",
   "stopped": "La solicitud en segundo plano se ha detenido. Revisa y envía este formulario tú mismo.",

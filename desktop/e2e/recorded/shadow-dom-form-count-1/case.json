@@ -1,0 +1,54 @@
+{
+ "origin": "hand-cut",
+ "shape": "an application form drawn by web components: every field sits in open shadow roots (one nested), none in the page itself; the AI calls it a form",
+ "why": "18 Dec 2026, owner's app (a one-click application page, shape oneclick-ui/\u2026|ft8+): rung 2 said form, then 'page kind forgotten: a form with no fields' because the page's counts (page-reads.js shapeOfPage) read the light DOM only; the digest then called it a posting with a third-party press and the form was never filled; the fill reading fields inside shadow roots is a separate step: this case proves the page stays a form",
+ "sample": "invented page (host and text); the shape (fields only in open shadow roots) from the owner's run",
+ "rung": 2,
+ "pages": [
+  {
+   "url": "https://jobs.example.com/shadow-dom-form-count-1/apply",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": [
+    {
+     "field": "why",
+     "question": "Why do you want this role?",
+     "value": "I run reliable platforms.",
+     "confidence": "high",
+     "note": "",
+     "category": "written",
+     "use": "fill"
+    }
+   ]
+  }
+ },
+ "expect": {
+  "told": [
+   "page kind: form"
+  ],
+  "notTold": [
+   "a form with no fields",
+   "page kind: posting",
+   "pressed the submit"
+  ],
+  "seconds": 30
+ },
+ "start": "panel",
+ "control": {
+  "build": "main 0b594aaa (extension 0.9.817)",
+  "failed": "notTold: a form with no fields (the count read the light DOM only; the AI's form was forgotten)"
+ }
+}

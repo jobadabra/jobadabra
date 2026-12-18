@@ -57,3 +57,13 @@ test('the folded dock says preparing only while the batch prepares; a batch held
   const sessions = fs.readFileSync(new URL('../../../renderer/pages/sessions.js', import.meta.url), 'utf8');
   assert.match(sessions, /pill\(batch\.dock, batch\.pill\.tone\)/, 'the dock header draws the card\'s own words');
 });
+
+// QA report 18 Dec 2026 (0.9.65, #04): three prepared jobs became "Ready for your check (0)". The app ends the batch (its state cleared) before the check reaches the card, so the card
+// spread an empty state and had no count. The held state takes its count from the check's own jobs, whatever order the two events come in.
+test('the owner\'s QA #04: a batch held for the check counts the check\'s jobs, also when the batch state was cleared first', async () => {
+  const {heldForCheck} = await import('../../../renderer/batch-card.js');
+  const check = {check: {jobs: [{url: 'a'}, {url: 'b'}, {url: 'c'}]}};
+  assert.equal(batchView(heldForCheck(null, check)).title, 'Ready for your check (3)', 'the state was cleared first');
+  assert.equal(batchView(heldForCheck({state: 'preparing', asked: 3, kept: 3, count: 3}, check)).title, 'Ready for your check (3)', 'positive control: the state was still there');
+  assert.equal(heldForCheck({state: 'preparing', asked: 5, kept: 5}, {check: {jobs: [{url: 'a'}]}}).kept, 1, 'the check\'s own count, not the batch\'s');
+});

@@ -9,7 +9,7 @@ export default {
   "overnightTitle": "Gata de trimis ✓",
   "needsYou": "Candidatura are nevoie de tine",
   "readyTitle": "Candidatură gata de verificat",
-  "readyBody": "Deschide formularul completat în Sesiuni, verifică-l și apasă personal Submit (Trimite).",
+  "readyBody": "Deschide formularul completat în Aplicări, verifică-l și apasă personal Submit (Trimite).",
   "captchaPreflight": "Această candidatură necesită o verificare CAPTCHA. Deschide-o, rezolvă verificarea și apasă personal Submit (Trimite).",
   "captchaRuntime": "Această candidatură s-a oprit la un CAPTCHA. Același formular este deschis pentru tine. Rezolvă verificarea și apasă personal Submit (Trimite).",
   "stopped": "Candidatura în fundal a fost oprită. Verifică și trimite personal acest formular.",

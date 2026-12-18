@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply · Site Reliability Engineer</title></head>
+<body>
+<h1>Site Reliability Engineer</h1>
+<p>Fill in the form below to apply.</p>
+<apply-form></apply-form>
+<script>
+  // A one-click application page drawn by web components: every field lives in an open shadow root (nested once), none in the page itself.
+  customElements.define('apply-field', class extends HTMLElement {
+    connectedCallback() {
+      const root = this.attachShadow({mode: 'open'});
+      root.innerHTML = '<label for="why">Why do you want this role?</label><textarea id="why" name="why"></textarea>';
+    }
+  });
+  customElements.define('apply-form', class extends HTMLElement {
+    connectedCallback() {
+      const root = this.attachShadow({mode: 'open'});
+      root.innerHTML = '<form><label for="first">First name</label><input id="first" name="first" required>'
+        + '<label for="last">Last name</label><input id="last" name="last" required>'
+        + '<label for="email">Email</label><input id="email" name="email" type="email" required>'
+        + '<apply-field></apply-field>'
+        + '<label for="cv">Resume</label><input id="cv" name="cv" type="file">'
+        + '<button type="submit">Submit application</button></form>';
+    }
+  });
+</script>
+</body></html>

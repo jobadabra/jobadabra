@@ -9,7 +9,7 @@ export default {
   "overnightTitle": "Ready to send ✓",
   "needsYou": "Application needs you",
   "readyTitle": "Application ready for review",
-  "readyBody": "Open the filled form in Sessions, review it and press Submit yourself.",
+  "readyBody": "Open the filled form in Applying, review it and press Submit yourself.",
   "captchaPreflight": "This application needs a CAPTCHA check. Open it, solve the check and press Submit yourself.",
   "captchaRuntime": "This application stopped at a CAPTCHA. The same form is open for you. Solve the check and press Submit yourself.",
   "stopped": "Background application stopped. Review and submit this form yourself.",
