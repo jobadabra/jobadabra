@@ -32,7 +32,7 @@ const LET_GO = new Set(['stopped', 'cancelled', 'mode_changed', 'no_form', 'post
  * a restart's restore, a page found closed, a press with no confirmation) keep it in Ready to send, said on its row, until it is sent.
  * held: a session's background (null-safe) -> true while its run keeps the stamp and has not ended for good (LET_GO).
  */
-export const wasReady = held => Number(held?.readyToSendAt) > 0 && !(held.state === 'needs_user_handoff' && !held.attempt && LET_GO.has(held.reason));
+export const wasReady = held => Number(held?.readyToSendAt) > 0 && !(held.state === 'needs_user_handoff' && LET_GO.has(held.reason));   // the renderer's background has no `attempt`: a Stop after a Submit press lets go too (review on #4917)
 /** A form filled ahead with only Submit left (our server's, or the hidden browser's review): Ready to send's "submit" group, as the reports read it. One that reached Ready and was handed back
  * keeps its real group (needs, unsure) for the reports; the screens place it on Ready to send (readyHeld; Codex review on #4917). */
 export const filledAhead = held => !!held && (filledAway(held) || (held.mode === 'fill' && held.state === 'ready_for_review'));
@@ -41,6 +41,8 @@ export function readyGroups(jobs = [], sessions = [], readOf = () => null) {
   const inState = fits => open.filter(item => item.background && fits(item.background)).map(session => ({session}));
   // The groups say each form's real state (the scheduled report and the daily message read them; Codex review on #4917); only the screens place one from Ready to send there (readyHeld).
   const groups = {unsure: inState(pressedUnsure), submit: inState(held => filledAhead(held) && !pressedUnsure(held)), auto: [], needs: [], waiting: []};
+  // Screens only (readyHeld): every other state of a Ready form, reopening included; not enumerable, so the reports' groups keep their shape.
+  Object.defineProperty(groups, 'held', {value: inState(held => wasReady(held) && !(filledAhead(held) && !pressedUnsure(held)))});
   for (const job of jobs) {
     const read = openToApply(job) && !going.has(job.url) ? readOf(job.url) : null;
     if (!read || read.unreadable === true) continue;
@@ -56,6 +58,6 @@ export function readyGroups(jobs = [], sessions = [], readOf = () => null) {
 /** Count jobs with a send or start action. The comparison and verification groups have their own totals. */
 // Why (owner, 18 Dec 2026, via coordinator 27, "Yes, build it (Recommended)"): Ready to send holds saved, filled forms only; a job the check only read waits on Jobs, not here.
 export const readyCount = groups => groups.submit.length + readyHeld(groups).length;
-/** The forms that reached Ready to send and were handed back since (a question, a check, a press with no confirmation): drawn on Ready to send's own list, their row saying what
- * each waits on (pipeline-stage.js readyLine). -> [{session}] */
-export const readyHeld = groups => [...groups.unsure, ...groups.needs].filter(({session}) => session && wasReady(session.background));
+/** The forms that reached Ready to send and are in any other state since (reopening, a question, a check, a press with no confirmation): drawn on Ready to send's own list, their
+ * row saying what each waits on (pipeline-stage.js readyLine); the reports read the other groups, never this one (Codex review on #4917). -> [{session}] */
+export const readyHeld = groups => groups.held || [];

@@ -113,3 +113,12 @@ test('a Ready form handed back with a question is in needs for the reports, neve
     assert.equal(readyCount(groups), 1);
   }
 });
+
+// Codex review on #4917: a Ready form reopening (Continue filling, a restart's restore) is in no report group but stays drawn and counted on Ready to send.
+test('a Ready form reopening its saved copy stays on Ready to send', () => {
+  for (const state of ['queued', 'preflight', 'filling']) {
+    const groups = readyGroups([], [{id: 's1', url: url(1), background: {mode: 'fill', state, readyToSendAt: 5}}], () => null);
+    assert.deepEqual([groups.submit.length, groups.needs.length, groups.unsure.length], [0, 0, 0], state);
+    assert.deepEqual([readyHeld(groups).map(({session}) => session.id), readyCount(groups)], [['s1'], 1], state);
+  }
+});
