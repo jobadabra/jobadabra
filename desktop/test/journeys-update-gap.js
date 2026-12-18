@@ -13,6 +13,7 @@ async function withApp(answers, run) {
     seen.push(String(url));
     const next = answers.length > 1 ? answers.shift() : answers[0];
     if (next === 'down') throw new TypeError('Failed to fetch');
+    if (next === 'timeout') throw new Error('the ask timed out');
     return new Response(JSON.stringify({ok: true}), {status: 200});
   };
   Object.assign(APP_BACK, {waitMs: 200, every: 10});
@@ -32,4 +33,16 @@ test('an app that stays away is still the error it was', async () => {
     await assert.rejects(api({workerUrl: APP, token: 't'}, '/extension/kit?url=x', {}, true, 7), error => !error.status && /fetch|reach/i.test(error.message));
   });
   assert.match(NO_APP, /is it open/);
+});
+
+// Review of #4873: only a refused connection waits. An error while the app is up (a timeout, an abort) is never asked again: the ask may cost AI credit (/extension/review).
+test('an error while the app is up is not asked again', async () => {
+  await withApp(['timeout', 'up'], async seen => {
+    await assert.rejects(api({workerUrl: APP, token: 't'}, '/extension/review', {method: 'POST'}, true, 7), /timed out/);
+    assert.equal(seen.length, 1, 'asked once');
+  });
+  await withApp(['down', 'up'], async seen => {
+    await assert.rejects(api({workerUrl: APP, token: 't'}, '/extension/review', {method: 'POST'}, true, 7), TypeError);   // refused, yet the app answers at once: it never went away
+    assert.equal(seen.filter(url => url.endsWith('/extension/review')).length, 1, 'asked once');
+  });
 });

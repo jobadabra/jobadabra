@@ -163,8 +163,9 @@ export async function api(config, path, init = {}, retry = true, tabId = null) {
     return await once();
   } catch (error) {
     // Why (Sentry JOBADABRA-APP-40, 18 Dec 2026): an update quits the app and opens the new version ~20 s later; a fill's ask in that gap was a fill error (Sentry, Telegram).
-    // A fill's ask (one with its tab) waits for the app to answer again and goes on; only an app that stays away past APP_BACK is the error it was.
-    if (tabId === null || error?.status || !usesApp(config) || !(await appBack())) throw error;
+    // A fill's ask (one with its tab) whose connection was refused (fetch's TypeError: the request never reached the app, so asking again repeats nothing) waits for the app to answer
+    // again and goes on. Any other error, or an app that answers at once (it never went away: a timeout, an abort), is the error it was; so is an app away past APP_BACK (review of #4873).
+    if (tabId === null || error?.status || !usesApp(config) || !(error instanceof TypeError) || await appAnswers() || !(await appBack())) throw error;
     decide('fill', 'the app was away (a restart): it answers again, the fill goes on', {tab: tabId, path});
     return await once();
   } finally { askEnded(ask); }
@@ -176,10 +177,12 @@ export async function appBack() {
   const until = Date.now() + APP_BACK.waitMs;
   while (Date.now() < until) {
     await new Promise(resolve => { setTimeout(resolve, APP_BACK.every); });
-    if (await fetch(`${APP}/extension/pair`).then(() => true, () => false)) return true;
+    if (await appAnswers()) return true;
   }
   return false;
 }
+// -> whether the app answers now (any HTTP answer).
+const appAnswers = () => fetch(`${APP}/extension/pair`).then(() => true, () => false);
 export const apiFor = (tabId, config, path, init = {}) => api(config, path, init, true, tabId);
 async function apiCall(config, path, init, retry, trace) {
   if (usesApp(config) && !config.token) Object.assign(config, await pair());
