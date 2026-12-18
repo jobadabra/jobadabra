@@ -194,9 +194,15 @@ test('the dialog: count, the shared mode cards, a native Close, one primary butt
   const panelAt = dialog.indexOf('id="apply-check"'), panel = dialog.slice(panelAt, dialog.indexOf('id="apply-start-banner"'));
   assert.equal((dialog.replace(panel, '').match(/class="primary"/g) || []).length, 1);
   assert.equal((panel.match(/class="primary"/g) || []).length, 1, 'the check panel: Cancel and one "Apply to N jobs"');
+  assert.match(panel, /id="apply-check-cancel">Cancel<\/button>/, 'the cancel action has a translated fallback before the panel paints');
   assert.ok(dialog.indexOf('id="apply-n"') < dialog.indexOf('id="apply-mode-cards"'), 'how many jobs first: the dialog is about applying');
   assert.doesNotMatch(dialog + read('renderer/components.css'), /apply-mode-description|is-apply-saved-badge|apply-mode-summary/);
   assert.match(read('renderer/pages/jobs-apply.js'), /modeCards\(picked, pick/, 'the preselected card is this batch\'s pick (it opens on the last batch\'s, owner 3 Dec 2026)');
+});
+
+test('the tailoring choice is removed from the split confirmation while the held batch is active', () => {
+  const check = read('renderer/pages/apply-check.js');
+  assert.match(check, /\$\('apply-tailor-row'\)\.hidden = on/, 'active check and split states hide the original editable choice');
 });
 
 test('the window cannot start the hidden browser by naming its runner: only the saved mode reaches it', async () => {

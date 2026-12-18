@@ -53,6 +53,7 @@ function paint() {
   if (!panel) return;
   const on = !!state.phase;
   panel.hidden = !on;
+  $('apply-tailor-row').hidden = on;
   $('apply-form')?.classList.toggle('is-checking', on);
   if (!on) return;
   const view = checkView(state.check, state.reads), matching = state.phase === 'matching', split = state.phase === 'split' || state.phase === 'sending';

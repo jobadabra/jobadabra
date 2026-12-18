@@ -299,7 +299,7 @@
     <p class="nav-group" data-i18n="screenStaticMain.text17">Work</p>
     <button class="nav" data-view="focus"><i data-icon="target"></i><span data-i18n="screenCommon.focus" data-i18n-slot>Focus</span></button>
     <button class="nav active" data-view="jobs"><i data-icon="briefcase"></i><span data-i18n="screenCommon.jobs" data-i18n-slot>Jobs</span><span class="nav-badge nav-count" id="nav-jobs-badge" hidden></span></button>
-    <button class="nav" data-view="sessions"><i data-icon="send"></i><span data-i18n="screenCommon.applying" data-i18n-slot>Applying</span><span class="nav-badge" id="nav-applying-badge" hidden></span></button>
+    <button class="nav" data-view="sessions" id="nav-applying"><i data-icon="send"></i><span data-i18n="screenCommon.applying" data-i18n-slot>Applying</span><span class="nav-badge" id="nav-applying-badge" hidden></span></button>
     <button class="nav" data-view="actions" hidden data-retired><i data-icon="check"></i><span data-i18n="screenCommon.actions" data-i18n-slot>Actions</span><span class="spinner nav-running" id="nav-actions-running" role="status" hidden></span></button>
     <!-- Interviews and Reports appear when they have something (renderer/menu-reveal.js); Calendar comes with Interviews. All stay in ⌘K. -->
     <button class="nav" data-view="interviews" id="nav-interviews" hidden><i data-icon="mic"></i><span data-i18n="screenCommon.interviews" data-i18n-slot>Interviews</span><span class="nav-dot" hidden></span></button>
@@ -2914,7 +2914,7 @@
       <div class="triage-progress" id="apply-check-progress"><div class="bar is-sliding" id="apply-check-track"><span id="apply-check-bar"></span></div><p class="triage-now"><span id="apply-check-now"></span> <span class="muted" id="apply-check-elapsed"></span></p></div>
       <div class="apply-check-mix" id="apply-check-mix" role="img" hidden></div>
       <div class="apply-check-list" id="apply-check-list" role="status" aria-live="polite"></div>
-      <div class="actions"><button type="button" class="secondary" id="apply-check-cancel"></button><button type="button" class="primary" id="apply-check-go" hidden></button></div>
+      <div class="actions"><button type="button" class="secondary" id="apply-check-cancel" data-i18n="pagesApplyCheck.cancel">Cancel</button><button type="button" class="primary" id="apply-check-go" hidden></button></div>
     </div>
     <div class="alert tone-info" id="apply-start-banner" hidden>
       <i data-icon="layers"></i>

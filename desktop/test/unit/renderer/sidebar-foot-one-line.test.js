@@ -47,3 +47,13 @@ test('the main sidebar foot lines (build, plan chip, search hint, update, sessio
   const sessions = readScreenSource(path.join(root, 'pages', 'sessions.js'), 'utf8');
   assert.match(sessions, /\$\('nav-sessions'\)\.title = text/, 'the full text is in the tooltip');
 });
+
+test('the Applying badge and its accessible label use the same count', () => {
+  const sessions = readScreenSource(path.join(root, 'pages', 'sessions.js'), 'utf8');
+  const html = readScreenSource(path.join(root, 'index.html'), 'utf8');
+  assert.match(sessions, /const shown = badgeLabel\(count\)/, 'one formatted count feeds both views');
+  assert.match(sessions, /textContent: shown/, 'the visible badge shows that count');
+  assert.match(sessions, /applyingLabel = count \? `\$\{t\('screenCommon\.applying'\)\} \$\{shown\}` : t\('screenCommon\.applying'\)/, 'the accessible label includes the same visible count');
+  assert.match(sessions, /setAttribute\('aria-label', applyingLabel\)[\s\S]*?applying\.title = applyingLabel/, 'the accessible name and help are updated together');
+  assert.match(html, /<button class="nav" data-view="sessions" id="nav-applying">/, 'the Applying button is the accessible-label target');
+});

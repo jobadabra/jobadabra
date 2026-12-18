@@ -95,7 +95,11 @@ function renderNavBadge() {
   const count = stageCounts(sessionList, closedForm, formReady).needs + (shared.readyNeeds || 0), countTone = 'warn';
   // The foot says the badge's number (owner via 27, 17 Dec 2026: "one number everywhere ('6 need you')"); with nothing waiting, what runs, is filled, or how many there are.
   const {text, tone} = count ? {text: t('pagesPipeline.footNeeds', {count, shown: number(count)}), tone: 'warn'} : sessionsFoot(0, working, ready, sessionList.length);
-  Object.assign($('nav-applying-badge'), {hidden: !count, textContent: badgeLabel(count), className: `nav-badge tone-${countTone}`, title: text});
+  const shown = badgeLabel(count), applyingLabel = count ? `${t('screenCommon.applying')} ${shown}` : t('screenCommon.applying');
+  Object.assign($('nav-applying-badge'), {hidden: !count, textContent: shown, className: `nav-badge tone-${countTone}`});
+  const applying = $('nav-applying');
+  applying.setAttribute('aria-label', applyingLabel);
+  applying.title = applyingLabel;
   $('nav-sessions').hidden = !sessionList.length;
   $('nav-sessions').className = `nav-sessions tone-${tone}`;
   $('nav-sessions-text').textContent = text;
