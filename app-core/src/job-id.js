@@ -20,3 +20,16 @@ export function byQueryId(items, url, urlOf = item => item?.url) {
   }
   return named.size === 1 ? [...named][0] : null;
 }
+/**
+ * The store's answers to one query per query id of `url` (`answers[n]`: {results, has_more} for queryIdsOf(url)[n], asked with page size 2) -> the one row they name, else null.
+ * An id names a row when the answer holds exactly that row and the row carries the id whole; two rows or more means a shared value. All naming ids must name the same row.
+ * Why (Claude's review on #4931): one capped query over every id let rows sharing a campaign id crowd the job's own row out of the answer.
+ */
+export function oneNamedRow(answers, url, urlOf = row => row?.url) {
+  const named = new Map();
+  queryIdsOf(url).slice(0, answers.length).forEach((id, n) => {
+    const rows = answers[n]?.results || [];
+    if (rows.length === 1 && !answers[n].has_more && partsOf(urlOf(rows[0])).includes(id)) named.set(rows[0].id ?? rows[0], rows[0]);
+  });
+  return named.size === 1 ? [...named.values()][0] : null;
+}

@@ -1,7 +1,7 @@
 // The job id in a form's query string (app-core/src/job-id.js): a whole-value match finds the tracked job on any host; a tracking value matches no job, never a wrong one.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {byQueryId, queryIdsOf, sameQueryId} from '../src/job-id.js';
+import {byQueryId, oneNamedRow, queryIdsOf, sameQueryId} from '../src/job-id.js';
 
 const jobs = [{url: 'https://careers.example.org/?job=7712345', title: 'SRE'}, {url: 'https://jobs.example.com/acme/17345678901', title: 'Data'}];
 
@@ -28,4 +28,14 @@ test('a query value two tracked jobs share is no identity; the value one job alo
   assert.equal(byQueryId(jobs, 'https://apply.example.org/form?ts=1734567890&job=7712345').title, 'SRE', 'a leading tracking value does not hide the id');
   const two = [{url: 'https://a.example/?job=1111111'}, {url: 'https://b.example/?job=2222222'}];
   assert.equal(byQueryId(two, 'https://c.example/?a=1111111&b=2222222'), null, 'two values naming two different jobs: no job');
+});
+
+// The store's answers, one query per id with page size 2 (Claude's review on #4931: one capped query let rows sharing a campaign id crowd the job's row out).
+test('one answer per id: a single row carrying the id whole names it; two rows, a cut answer or a substring holder name none', () => {
+  const job = {id: 'j', url: 'https://careers.example.org/?job=7712345&campaign=123456'}, other = {id: 'o', url: 'https://careers.example.org/?job=6600001&campaign=123456'};
+  const form = 'https://apply.example.org/form?campaign=123456&job=7712345';
+  assert.equal(oneNamedRow([{results: [job, other], has_more: true}, {results: [job], has_more: false}], form), job);
+  assert.equal(oneNamedRow([{results: [job, other], has_more: true}], 'https://apply.example.org/form?campaign=123456'), null, 'a shared value only');
+  assert.equal(oneNamedRow([{results: [job], has_more: true}], 'https://apply.example.org/form?job=7712345'), null, 'a cut answer is no proof the row is alone');
+  assert.equal(oneNamedRow([{results: [{id: 'x', url: 'https://a.example/jobs/77123456'}], has_more: false}], 'https://apply.example.org/form?job=7712345'), null, 'a substring holder');
 });

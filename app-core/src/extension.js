@@ -11,7 +11,7 @@
 
 import { anthropicClient, priceOf } from './ai.js';
 import { cleanEntries } from './extension-log.js';
-import { byQueryId, queryIdsOf } from './job-id.js';
+import { oneNamedRow, queryIdsOf } from './job-id.js';
 import { githubFetch } from './github-fetch.js';
 import { askAgainForGaps, unanswered } from './answer-missing.js';
 import { withholdOwner } from './owner-guard.js';
@@ -81,13 +81,13 @@ export function jobKey(url) {
 // One answer per route either way: test/unit/extension/extension-store.test.js feeds each route from both.
 async function findRow(env, url) {
   if (!env.NOTION_TOKEN || !env.NOTION_APPLICATIONS_DB) return null; // desktop app without Notion
-  const query = (filter) => notion(env, `databases/${env.NOTION_APPLICATIONS_DB}/query`, 'POST', { filter, page_size: 5 });
+  const query = (filter, size = 5) => notion(env, `databases/${env.NOTION_APPLICATIONS_DB}/query`, 'POST', { filter, page_size: size });
   const exact = await query({ property: 'Job URL', url: { equals: url } });
   if (exact.results.length) return exact.results[0];
-  const key = jobKey(url), ids = key ? [] : queryIdsOf(url);   // no key: the job id in the query string, kept only as a whole value (job-id.js)
-  if (!key && !ids.length) return null;
-  const loose = await query(key ? { property: 'Job URL', url: { contains: key } } : { or: ids.slice(0, 5).map(id => ({ property: 'Job URL', url: { contains: id } })) });
-  return (key ? loose.results[0] : byQueryId(loose.results, url, row => row.properties?.['Job URL']?.url)) || null;
+  const key = jobKey(url), ids = key ? [] : queryIdsOf(url).slice(0, 5);   // no key: the job ids in the query string, one query each (job-id.js)
+  if (!key) return ids.length ? oneNamedRow(await Promise.all(ids.map(id => query({ property: 'Job URL', url: { contains: id } }, 2))), url, row => row.properties?.['Job URL']?.url) : null;
+  const loose = await query({ property: 'Job URL', url: { contains: key } });
+  return loose.results[0] || null;
 }
 
 async function children(env, id) {
