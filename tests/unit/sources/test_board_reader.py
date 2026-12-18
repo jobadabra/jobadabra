@@ -3,15 +3,20 @@ boards' first pages come as Listed jobs in today's order, and the reader keeps, 
 Half 1 of the proof (cr): the same boards in the same order give the same Listed jobs, and keeping them (aggregators.kept, as the run does)
 gives the jobs the boards' lane keeps today (boards_first.Beside). Half 2 (sf's cutover: kept()/triage() called from src/daily_search.py) reuses the setUp of
 test_boards_first.OldState and listed_then_kept below. Offline: the fixture of tests/unit/sources/test_boards_first.py (fake web search, fixture boards, fake jobs only)."""
+import http.client
 import io
 import unittest
 from contextlib import redirect_stdout
+from types import SimpleNamespace
 from unittest import mock
 
 from src.ai import slots
-from src.sources import aggregators, board_reader, board_web, boards_ahead, boards_first, read_budget
+from src.sources import aggregators, board_reader, board_web, boards_ahead, boards_first, careers, found_boards, read_budget
 from tests.unit.sources import test_boards_first as fixture   # the module, not its OldState class: its own tests run in their own file
 from tests.unit.sources.test_boards_first import SEARCH, FakeClient, fetch, setUpModule, tearDownModule  # noqa: F401 (the page reader stays off)
+
+
+_GET_TEXT = careers.get_text
 
 
 def listed(where='before'):
@@ -70,6 +75,32 @@ class BoardReaderTest(unittest.TestCase):
         again += aggregators.kept(self.db, boards_ahead.NAME, [job for more in went_on for job in more if job['url'] not in seen])
         self.assertEqual([job['url'] for job in again], [job['url'] for job in today])
         self.assertEqual(len(today), 17, "the two boards' 14 first-page jobs and the 3 more cv-board gives once its read goes on")
+
+    def test_a_truncated_board_leaves_the_next_group_readable(self):
+        broken = {'host': 'cut-board.test', 'name': 'Cut board', 'search_url': 'https://cut-board.test/jobs?q={role}', 'source_kind': 'sector'}
+        healthy = {**fixture.ANSWER['boards'][1], 'host': 'cv-board.test'}
+        raw = b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10\r\n<html>'
+
+        def open_truncated(*args, **kwargs):
+            response = http.client.HTTPResponse(SimpleNamespace(makefile=lambda *_: io.BytesIO(raw)))
+            response.begin()
+            return response
+
+        def fetch_page(url):
+            return _GET_TEXT(url) if url == 'https://cut-board.test/jobs?q=first+officer' else fetch(url)
+
+        with mock.patch('src.sources.board_yield.working', return_value=[broken]), \
+                mock.patch.object(board_web, 'found_first', return_value=[healthy]), \
+                mock.patch.object(careers, 'get_text', fetch_page), mock.patch.object(careers, '_public', return_value=True), \
+                mock.patch.object(careers.host_pace, 'open', side_effect=open_truncated) as requested, \
+                redirect_stdout(io.StringIO()) as out:
+            matched = fixture.OldState.lane(self, lambda jobs: None)
+            log = out.getvalue()
+            self.assertEqual(len(matched), 6, log)
+            self.assertTrue(all(job['url'].startswith('https://cv-board.test/') for job in matched), log)
+            self.assertIn("Cut board round 'first officer': page not read (IncompleteRead", log)
+            found_boards.read(SEARCH, [broken], dead=set(), web=False)
+        requested.assert_called_once()
 
     def test_the_full_read_is_one_group_of_the_found_boards(self):
         calls = []

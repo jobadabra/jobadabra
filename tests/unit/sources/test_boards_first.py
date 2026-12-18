@@ -3,7 +3,6 @@ before any employer site (src/sources/boards_first.py; owner, 26 Oct 2026: "STAR
 boards rested less than 6 h ago, an old board list read for another search. Offline: the web search's answer is a fixed fake, the boards are
 fixture pages in two shapes seen on real boards (job links by id, job cards by slug), fake jobs only; no model, no network.
 The role kind on old state ("First Officer" -> aviation_transport): tests/unit/ai/test_kind_seed_floor.py AnInstallWithStateTests."""
-import http.client
 import io
 import json
 import sqlite3
@@ -23,7 +22,6 @@ from src.sources import aggregators, board_web, boards_ahead, boards_first, care
 SEARCH = {'role_keywords': ['first officer'], 'jobs_board_search_queries': ['first officer'], 'locations': {'top_tier': ['europe']}}
 ASKED = ('k-pilot', ['Austria', 'Germany'], ['first officer'], ['any'], ['europe'])
 _READER = careers.READER
-_GET_TEXT = careers.get_text
 
 
 def setUpModule():   # no test here reaches a real model through a page read (guard: tests/unit/sources/test_found_boards_ai.py)
@@ -285,32 +283,6 @@ class OldState(unittest.TestCase):
         self.assertIn('Job boards first: reading the 3 the web search found, beside the employer sites', out.getvalue())
         self.assertEqual(read_budget.over(at=10**9, index=read_budget.READ_FLOOR, now=0.0), True,
                          'they gave enough: from now no employer site past the floor, though the read took its deadline before')
-
-    def test_a_truncated_board_leaves_the_next_group_readable(self):
-        broken = {'host': 'cut-board.test', 'name': 'Cut board', 'search_url': 'https://cut-board.test/jobs?q={role}', 'source_kind': 'sector'}
-        healthy = {**ANSWER['boards'][1], 'host': 'cv-board.test'}
-        raw = b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10\r\n<html>'
-
-        def open_truncated(*args, **kwargs):
-            response = http.client.HTTPResponse(SimpleNamespace(makefile=lambda *_: io.BytesIO(raw)))
-            response.begin()
-            return response
-
-        def fixture(url):
-            return _GET_TEXT(url) if url == 'https://cut-board.test/jobs?q=first+officer' else fetch(url)
-
-        with mock.patch('src.sources.board_yield.working', return_value=[broken]), \
-                mock.patch.object(board_web, 'found_first', return_value=[healthy]), \
-                mock.patch.object(careers, 'get_text', fixture), mock.patch.object(careers, '_public', return_value=True), \
-                mock.patch.object(careers.host_pace, 'open', side_effect=open_truncated) as requested, \
-                redirect_stdout(io.StringIO()) as out:
-            matched = self.lane(lambda jobs: None)
-            log = out.getvalue()
-            self.assertEqual(len(matched), 6, log)
-            self.assertTrue(all(job['url'].startswith('https://cv-board.test/') for job in matched), log)
-            self.assertIn("Cut board round 'first officer': page not read (IncompleteRead", log)
-            found_boards.read(SEARCH, [broken], dead=set(), web=False)
-        requested.assert_called_once()
 
     def test_a_failure_keeping_the_boards_never_stops_the_employer_read(self):
         # Gitar on #3606: deliver runs inside the employer read (feeds.scan on_read); before, a failing board read before the slice only warned.
