@@ -116,10 +116,10 @@ export function wireApplyDialog({startedApplying, openJob}) {
   const dialog = $('apply-dialog');
   // codes: the jobs ticked in Select mode, or null: the best N matches with their count field. The same dialog either way (mode cards, confirmation, results).
   const openDialog = async (codes = null, restart = null) => {
-    // Why (18 Dec 2026, QA N06): each pending or held batch owns the picker until its outcome, so another entry point cannot restore an active launch button.
-    if (gate.isStarting() || held || dialog.open) return;
+    // Why (#4916, QA N06): an in-flight request owns the picker through acknowledgement. A held batch can wait on its card while a new picker opens.
+    if (gate.isStarting() || dialog.open) return;
     const latest = (await window.pilot.state().catch(() => null))?.settings || {};
-    if (gate.isStarting() || held || dialog.open) return;
+    if (gate.isStarting() || dialog.open) return;
     chosen = codes?.length ? [...codes] : null;
     $('apply-intro').hidden = $('apply-n-row').hidden = !!chosen;   // the ticked jobs say how many: no count to type (owner, 7 Dec 2026: "take as many decisions as possible for the user")
     $('apply-picked-intro').hidden = !chosen;

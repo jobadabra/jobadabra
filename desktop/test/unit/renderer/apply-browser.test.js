@@ -250,3 +250,17 @@ test('a partially accepted batch shows its result without another launch action'
   await click('apply-go');
   assert.deepEqual(calls, ['apply']);
 });
+
+test('an unopened hold cannot block a fresh picker after its card is removed', async () => {
+  rememberPick('check');
+  applyReply = async () => ({ok: true, check: {plan: 'expired-fixture', jobs: [job]}});
+  await click('apply-open');
+  await click('apply-go');
+  assert.equal($('apply-dialog').open, false);
+  globalThis.window.dispatchEvent(new CustomEvent('apply-batch', {detail: null}));
+
+  await click('apply-open');
+  assert.equal($('apply-dialog').open, true);
+  assert.equal($('apply-go').disabled, false);
+  assert.deepEqual(calls, ['apply'], 'opening the new picker does not dispatch a batch');
+});
