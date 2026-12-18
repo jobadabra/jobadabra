@@ -158,8 +158,8 @@
       @media (prefers-reduced-motion: reduce) { .jobadabra-review, .jobadabra-flash { animation: none; } }`;
     document.head.append(style);
   };
-  function flash(el) {
-    el.scrollIntoView({behavior: 'smooth', block: 'center'});
+  function flash(el, {nearest = false} = {}) {
+    el.scrollIntoView(nearest ? {behavior: 'instant', block: 'nearest', inline: 'nearest'} : {behavior: 'smooth', block: 'center'});
     const target = el.closest('fieldset') || el;
     glowStyle();
     target.classList.remove('jobadabra-flash');

@@ -229,12 +229,12 @@ export async function explainExtension(row) {
   row.append(el('div', 'small ss-check-more', t('pagesDynamicSessionReports.m352', {"note": seen.note})));
 }
 // While Chrome is being brought to the form: the button says so at once, then what's taking time.
-export async function opening(button, work) {
+export async function opening(button, work, {held = false} = {}) {
   const words = button?.querySelector('span') || button;
   const before = words?.textContent;
   if (button) button.disabled = true;
   if (words) words.textContent = t('pagesSession.opening');
-  const slow = setTimeout(() => { if (words) words.textContent = t('pagesSession.lookingTab'); }, 2000);
+  const slow = held ? null : setTimeout(() => { if (words) words.textContent = t('pagesSession.lookingTab'); }, 2000);
   try { return await work(); } finally {
     clearTimeout(slow);
     if (words) words.textContent = before;
@@ -243,8 +243,26 @@ export async function opening(button, work) {
 }
 // Plain "Open in Chrome": one attempt. Chrome comes forward on that job's form tab; when no tab is it, the form opens again.
 export async function openForm(item, button) {
-  const result = await opening(button, () => window.pilot.showBrowser(item.url, sessionCompany(item), item.id));
+  const result = await opening(button, () => window.pilot.showBrowser(item.url, sessionCompany(item), item.id), {held: !!item.background});
+  await showHeldResult(item, result);
   return result?.went === 'none' ? reopenClosedTab(item, button) : result;
+}
+
+// Why (18 Dec 2026, QA N04 and #4894 review): reveal the owned preview, or bring the recovery controls into view when the held tab is gone.
+async function showHeldResult(item, result, label = '') {
+  if (result?.went === 'window') {
+    toastMessage(t('helperFlow.inWindowTitle'), '', sessionPlace(item), 'info');
+    return true;
+  }
+  if (result?.went !== 'live') return false;
+  if (result.taken) {
+    shared.revealHeldPreview?.(item.id);
+    if (label && result.found !== true) toastMessage(t('pagesSession.notField'), t('pagesDynamicSessionReports.m353', {label}), sessionPlace(item), 'warn');
+  } else {
+    const closed = await shared.showHeldRecovery?.(item.id);
+    toastMessage(t(result.unavailable || closed ? 'pagesSession.formTabMissing' : 'pagesSession.openFormFailed'), '', sessionPlace(item), 'warn');
+  }
+  return true;
 }
 // What this page holds from the session's form tab: rows you handled, the form's progress, the stuck flag, Claude's question.
 const rowsOf = id => [...handled.keys(), ...syncedDone].filter(key => key.startsWith(`${id}|`));
@@ -270,7 +288,8 @@ export async function reopenClosedTab(item, button) {
 }
 // Chrome comes forward on the form tab and the page scrolls to the field. When no page picked the request up, say why.
 export async function showInForm(item, label, button) {
-  const result = await opening(button, () => window.pilot.reviewFocus(item.id, label, item.url, sessionCompany(item)));
+  const result = await opening(button, () => window.pilot.reviewFocus(item.id, label, item.url, sessionCompany(item)), {held: !!item.background});
+  if (await showHeldResult(item, result, label)) return;
   if (result?.taken) {
     if (result.found === false) toastMessage(t('pagesSession.notField'), t('pagesDynamicSessionReports.m353', {"label": label}), sessionPlace(item), 'warn');
     return;

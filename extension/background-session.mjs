@@ -2,6 +2,17 @@
 const KEY = 'backgroundApplySessions';
 const MODES = new Set(['fill', 'auto', 'read']);   // read: a triage read, which looks at the form and never fills it (lib/triage-reader.js)
 
+// Why (18 Dec 2026, QA N04): the checklist label is the panel's own label. Probe every document before focusing so a repeated question cannot target the wrong control.
+function namedField(label, focus) {
+  const panel = globalThis.__jobadabraPanelForm;
+  if (!panel) return 0;
+  const identity = text => panel.clean(text).slice(0, 120).toLowerCase();
+  const wanted = identity(label);
+  const matches = wanted ? panel.fields().filter(field => identity(field.label) === wanted) : [];
+  if (focus && matches.length === 1) panel.flash(matches[0].el, {nearest: true});
+  return matches.length;
+}
+
 /** Whether a session id is a triage read: a tab opened only to look at a form, which is no application (the row is kept before its tab opens). */
 export async function isRead(session, {chrome = globalThis.chrome} = {}) {
   if (!session || !chrome?.storage?.local?.get) return false;
@@ -65,15 +76,41 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     return true;
   }
 
-  async function reveal(session) {
+  async function focusField(tabId, session, label) {
+    if (!chrome.scripting?.executeScript) return false;
+    const frames = await chrome.scripting.executeScript({target: {tabId, allFrames: true}, func: namedField, args: [label, false]}).catch(() => []);
+    const matches = frames.filter(frame => frame.result > 0);
+    const documentId = matches.length === 1 && matches[0].result === 1 ? matches[0].documentId : '';
+    if (!documentId || !(await owns(await chrome.tabs.get(tabId).catch(() => null), session))) return false;
+    const focused = await chrome.scripting.executeScript({target: {tabId, documentIds: [documentId]}, func: namedField, args: [label, true]}).catch(() => []);
+    return focused[0]?.result === 1;
+  }
+
+  /** Reveal the verified owned tab. A named field also returns whether it was located and shown. */
+  async function reveal(session, label = '') {
     const row = (await all())[String(session || '')];
-    if (!row) return false;
-    const tab = await chrome.tabs.get(row.tab).catch(() => null);
-    if (!tab || typeof parseMark !== 'function' || !(await owns(tab, session))) return false;
-    const winId = tab.windowId;
-    const shown = await chrome.windows.update(winId, {state: 'normal', focused: true}).catch(() => null);
+    const tab = row ? await chrome.tabs.get(row.tab).catch(() => null) : null;
+    const missing = label ? {ok: false, found: null} : false;
+    if (!tab || typeof parseMark !== 'function' || !(await owns(tab, session))) return missing;
+    const shown = await chrome.windows.update(tab.windowId, {state: 'normal', focused: true}).catch(() => null);
     if (shown) await patch(session, {revealedAt: Date.now()});
-    return !!shown;
+    return label ? {ok: true, found: await focusField(tab.id, session, label)} : !!shown;
+  }
+
+  /** Bind a redirected tab to its CDP target. Null means ownership could not be checked. */
+  async function targetsFor(sessions) {
+    if (!chrome.debugger?.getTargets) return null;
+    const rows = await all(), targets = await chrome.debugger.getTargets();
+    const owned = [];
+    for (const id of sessions) {
+      const tabId = rows[id]?.tab;
+      if (!Number.isInteger(tabId)) continue;
+      const target = targets.find(entry => entry.type === 'page' && entry.tabId === tabId);
+      if (!target) continue;
+      const tab = await chrome.tabs.get(tabId).catch(() => null);
+      if (await owns(tab, id)) owned.push([id, target.id]);
+    }
+    return owned;
   }
 
   async function mayContinue(session) {
@@ -100,5 +137,5 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     if (!(await owns(tab, session))) return false;
     await chrome.tabs.remove(row.tab); return true;
   }
-  return {start, requireManual, reveal, mayContinue, inspect, observe, patch, closeSession, all};
+  return {start, requireManual, reveal, targetsFor, mayContinue, inspect, observe, patch, closeSession, all};
 }

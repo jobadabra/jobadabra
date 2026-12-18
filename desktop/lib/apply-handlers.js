@@ -79,6 +79,14 @@ const KIT_NOTICES = {all: {}, failures: {quiet: true}, none: {quiet: true, silen
 /** A failed Connect Google's trace for the app log: takes the engine's output lines, returns the last 3 with the home folder written as ~ (never fails; [] for none). */
 export const googleFailLines = (lines, home = os.homedir()) => lines.slice(-3).map(line => line.split(home).join('~'));
 
+// Why (18 Dec 2026, QA N04): a held field belongs to this session's owned browser even when ordinary Chrome has the same posting open.
+async function showHeldForm(item, label, background, demo) {
+  if (item.stage === 'window') return {taken: false, went: 'window'};
+  if (demo || item.outcome || item.background.state === 'submitting' || pressedUnsure(item.background)) return {taken: false, went: 'live'};
+  const result = await background.reveal(item.id, label).catch(() => null);
+  return {...result, taken: result?.ok === true, went: 'live'};
+}
+
 export function registerApplyHandlers(ctx) {
   const {DEMO, applyRunner = apply, background: givenBackground = null, storedCheck: givenStoredCheck = null, clock = Date.now, extensionGate = () => null, aiNeeded = () => null, allowanceBlock, claudeConsent, cloud, here, ipcMain, log, nativeTheme = {shouldUseDarkColors: false}, needsNotion, prepareKitFor, tailorCv = null, finishJob = null, getRecipeReporter, startClaude, storage, toWindow, track, staleNote = () => staleExtensionNote(server.extensionSeen(), server.latestExtension())} = ctx;
   // Why (7 Nov 2026, owner's 0.9.13 retest): old extension code filled the forms and nothing said so; a press that opens Chrome says it ('' when the copy is current or unknown). Not for the hidden browser: it carries its own copy.
@@ -232,7 +240,6 @@ export function registerApplyHandlers(ctx) {
   // macOS permission needed, never the wrong tab). Only when no page answers does the app look for the tab itself.
   const showForm = async (id, label, url, company) => {
     const key = String(id), name = String(label || '');
-    if (terminals.record(key)?.background) return background.reveal(key);
     // On a Mac the form tab is found and brought forward first, through Chrome's own tab list: at once, whatever the page is
     // doing (a background tab's timers are slow). One attempt: it worked, or it says no tab is this job's form.
     if (process.platform === 'darwin' && !isTwin()) {   // a twin finds its tab through its own extension (lib/twin.js)
@@ -272,8 +279,12 @@ export function registerApplyHandlers(ctx) {
     const found = taken && name ? await review.focusFound(key, 3000) : null;
     return {taken, went, found};
   };
+  const showForSession = (id, label, url, company) => {
+    const item = terminals.record(String(id));
+    return item?.background ? showHeldForm(item, String(label || ''), background, DEMO) : showForm(id, label, url, company);
+  };
   ipcMain.handle('reviewFocus', async (_, id, label, url, company) => {
-    const result = await showForm(id, label, url, company);
+    const result = await showForSession(id, label, url, company);
     const seen = server.extensionSeen(), latest = server.latestExtension();
     return {...result, extension: seen?.version || '', latest, outdated: !!(seen?.version && latest && seen.version !== latest)};
   });
@@ -442,5 +453,5 @@ export function registerApplyHandlers(ctx) {
     const blocked = aiNeeded() || await allowanceBlock();
     return blocked ? {...blocked, ok: false, refused: true} : finishJob(job, named(job));
   };
-  return {showForm, applyBatch, tailorFor};   // showForm: the browser handlers (lib/browser-handlers.js) show a job's form tab through it; applyBatch: the schedule (lib/background-handlers.js)
+  return {showForm: showForSession, applyBatch, tailorFor};   // showForm: the browser handlers (lib/browser-handlers.js) show a job's form tab through it; applyBatch: the schedule (lib/background-handlers.js)
 }

@@ -154,10 +154,12 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
     while (Date.now() < until) { if (!(await connect().catch(() => null))) return; await pause(100); }
     throw new Error('The background browser runs an old copy of the extension and did not close.');
   }
-  async function start({port: appPort, token}) {
+  async function start({port: appPort, token, reuseOnly = false}) {
     if (!Number.isInteger(appPort) || !token) throw new Error('The app server is not ready.');
-    pending ||= (async () => {
+    const begin = async () => {
       await startsWait;
+      let live = await connect().catch(() => null);
+      if (!live && reuseOnly) return null;
       fs.mkdirSync(folder, {recursive: true, mode: 0o700});
       let owner; try { owner = JSON.parse(fs.readFileSync(ownerFile, 'utf8')).owner; } catch { /* first use */ }
       if (!owner) { owner = randomUUID(); writePrivate(ownerFile, JSON.stringify({owner})); }
@@ -165,7 +167,7 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
       // extension this app ships (its stamp: extension-copy.mjs extensionStamp). Any other (a kept worker, a browser an older app left running) is closed and the
       // browser launched once more; a worker that never shows counts the same; a second miss is refused with its code. Test: integration/extension/hidden-browser-runs-new-copy.test.mjs.
       const expected = (await copyModule()).extensionStamp(path.join(root, 'extension'), appPort);
-      let live = await connect().catch(() => null), worker = null, running = '';
+      let worker = null, running = '';
       for (let misses = 0; ; ) {
         live ||= await launch(appPort);
         worker = await workerOf(live);
@@ -175,6 +177,7 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
           await setExtensionStorage({evaluate: evaluator(worker)}, {workerUrl: `http://127.0.0.1:${appPort}`, token, ...(claims ? {backgroundOwner: owner} : {backgroundReadsOnly: true})});
           return {owner, port: live.port};
         }
+        if (reuseOnly) return null;
         misses += 1;
         if (misses >= 2) break;
         await end(live);
@@ -182,33 +185,51 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
       }
       if (!worker) throw Object.assign(new Error('The owned browser extension did not start, also after a relaunch.'), {code: 'BACKGROUND_EXTENSION_NOT_STARTED'});
       throw Object.assign(new Error(`The background browser still runs another copy of the extension after a relaunch (running ${running || 'none'}, expected ${expected}).`), {code: 'BACKGROUND_EXTENSION_STALE'});
-    })().finally(() => { pending = null; });
+    };
+    // Why (#4894, QA N04): a field shortcut may reconnect but cannot replace a browser holding forms. A normal start already underway can supply the same owner.
+    if (reuseOnly) return pending || begin();
+    pending ||= begin().finally(() => { pending = null; });
     return pending;
   }
-  async function sessionAction(session, action, options = {}) {
-    const live = await connect();
-    const worker = (await get(live.port, '/json/list')).find(target => target.type === 'service_worker' && target.url.endsWith('/background-owned.js'));
+  async function workerAction(targets, action, args, options = {}) {
+    const worker = targets.find(target => target.type === 'service_worker' && target.url?.endsWith('/background-owned.js'));
     if (!worker) return false;
-    const expression = `globalThis.__jobPilottoBackgroundSessions?.${action}(${JSON.stringify(session)})`;
+    const parameters = JSON.stringify(args).slice(1, -1);
+    const expression = `globalThis.__jobPilottoBackgroundSessions?.${action}(${parameters})`;
     const result = await command(worker.webSocketDebuggerUrl, 'Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true}, options);
-    return result.result?.value === true;
+    return result.result?.value;
   }
-  // The held tab of one application session, by the ONE rule that says which tab is a session's (lib/session-tab.js): its loopback CDP address, or null.
-  // Why (5 Nov 2026, review of [ap] 7/7): after a restart no hidden browser runs, so the live view must say "closed", not "cannot tell" for ever; only a browser
-  // that does not answer in time (or is not ours) still throws.
+  async function sessionAction(action, args, options) {
+    const live = await connect();
+    return workerAction(await get(live.port, '/json/list'), action, args, options);
+  }
+  // Why (18 Dec 2026, QA N04): redirects can drop the fill mark. Only the owned extension can bind the existing browser tab to the session after that.
+  async function pagesFor(sessions) {
+    const live = await connect().catch(error => { if (notRunning(error)) return null; throw error; });
+    if (!live) return new Map();
+    const targets = await get(live.port, '/json/list'), pages = targets.filter(target => target.type === 'page');
+    const ids = sessions.map(id => String(id || ''));
+    const found = new Map(ids.map(id => [id, tabOfSession(id, pages)]).filter(([, target]) => target));
+    const missing = ids.filter(id => !found.has(id));
+    if (pages.length && missing.length) {
+      const bindings = await workerAction(targets, 'targetsFor', [missing]);
+      if (!Array.isArray(bindings)) throw new Error('The owned browser could not verify its held tabs.');
+      for (const [id, targetId] of bindings) {
+        const page = pages.find(target => target.id === targetId);
+        if (page && missing.includes(id)) found.set(id, page);
+      }
+    }
+    return found;
+  }
+  // The exact held tab's CDP address. A missing browser or tab is null; an unresponsive browser still throws (see live-view-handlers.js).
   async function pageSocket(session) {
-    const live = await connect().catch(error => { if (notRunning(error)) return null; throw error; });
-    if (!live) return null;
-    const pages = (await get(live.port, '/json/list')).filter(target => target.type === 'page');
-    return tabOfSession(String(session || ''), pages)?.webSocketDebuggerUrl || null;
+    const id = String(session || '');
+    const page = (await pagesFor([id])).get(id);
+    if (page && !page.webSocketDebuggerUrl) throw new Error('The held tab has no debugging address.');
+    return page?.webSocketDebuggerUrl || null;
   }
-  /** Which of `sessions` (ids) hold a page in the hidden browser now, by the same tab rule as pageSocket: a Set, empty when no hidden browser runs. Throws when it does not answer (lib/background-slots.js counts every form then). */
-  async function sessionsWithPage(sessions) {
-    const live = await connect().catch(error => { if (notRunning(error)) return null; throw error; });
-    if (!live) return new Set();
-    const pages = (await get(live.port, '/json/list')).filter(target => target.type === 'page');
-    return new Set(sessions.filter(id => tabOfSession(String(id), pages)));
-  }
+  /** Which session IDs still own live pages, using the same ownership proof as the preview. */
+  async function sessionsWithPage(sessions) { return new Set((await pagesFor(sessions)).keys()); }
   /** One CDP command on the verified browser (cookies, a new tab, closing one) -> its result. Throws when the browser is not ours or not running; nothing is sent then. */
   async function send(method, params = {}) { const live = await connect(); return command(live.socket, method, params); }
   /** The loopback CDP address of one open tab by its target id, or null (a worker or a closed tab is not one). */
@@ -246,9 +267,9 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
     return within(5000, exited);
   }
   // wake(): the owned worker polls the app now (extension/background-apply.js poll), for a queued Jobs-check read or queued applications; true when the app acknowledged that poll.
-  // Why (10 Nov 2026, hw review): wake's poll opens a window for each claimed job (up to 10) before it answers and can pass the 5 s command limit: a wake that worked would be logged as failed. 30 s is a hang guard.
-  const wake = () => sessionAction(null, 'poll', {timeout: 30000});
+  // Why (10 Nov 2026, hw review; QA N04): keep the wake poll's 30 s hang guard separate from the reveal and focus arguments. A poll can open ten claimed windows before replying.
+  const wake = async () => (await sessionAction('poll', [null], {timeout: 30000})) === true;
   /** Whether a browser of this profile still runs: true when it answers or is there but silent (hung), false only when none runs (lib/browser-unanswered.js restarts a dead one without a kill). */
   const running = () => connect().then(() => true, error => !notRunning(error));
-  return {folder, ready: () => !!find(storage.path('background-browser-runtime')), start, quit, kill, running, pageSocket, sessionsWithPage, send, targetSocket, reveal: session => sessionAction(session, 'reveal'), closeSession: session => sessionAction(session, 'closeSession'), wake, close};
+  return {folder, ready: () => !!find(storage.path('background-browser-runtime')), start, quit, kill, running, pageSocket, sessionsWithPage, send, targetSocket, reveal: (session, label = '') => sessionAction('reveal', [session, label]), closeSession: async session => (await sessionAction('closeSession', [session])) === true, wake, close};
 }

@@ -240,3 +240,30 @@ test('the app hears when a read\'s tab exists, and when its window could not be 
     assert.deepEqual(state.posted.filter(body => body.action !== 'poll'), [{owner: 'o1', session, ...expected}]);
   }
 });
+
+test('the desktop worker bridge reveals a named field and binds the same owned tab after a redirect', async t => {
+  const {chrome} = globalThis;
+  const state = install(t, {mode: 'fill'});
+  const address = 'https://forms.example.test/resolved#careers';
+  state.session['armed:7'] = true;
+  t.mock.method(chrome.tabs, 'get', async id => ({id, url: address, windowId: 3}));
+  chrome.windows = {update: async id => ({id})};
+  chrome.debugger = {getTargets: async () => [{tabId: 7, id: 'owned-page', type: 'page'}]};
+  t.after(() => { delete chrome.windows; delete chrome.debugger; });
+  const calls = [];
+  t.mock.method(chrome.scripting, 'executeScript', async ({target, args}) => {
+    calls.push([target, args]);
+    return [{documentId: 'owned-document', result: 1}];
+  });
+  await import('../../../../extension/background-apply.js');
+  const bridge = globalThis.__jobPilottoBackgroundSessions;
+  assert.equal(await bridge.reveal(SESSION), true, 'legacy window reveal still returns a boolean');
+  assert.deepEqual(await bridge.reveal(SESSION, 'Work location'), {ok: true, found: true});
+  assert.deepEqual(calls, [
+    [{tabId: 7, allFrames: true}, ['Work location', false]],
+    [{tabId: 7, documentIds: ['owned-document']}, ['Work location', true]],
+  ]);
+  assert.deepEqual(await bridge.targetsFor([SESSION, 'missing']), [[SESSION, 'owned-page']]);
+  delete state.session['armed:7'];
+  assert.deepEqual(await bridge.targetsFor([SESSION]), [], 'without a session mark or armed binding the tab is no longer trusted');
+});

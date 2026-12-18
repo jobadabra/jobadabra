@@ -31,6 +31,30 @@ function setExpanded(v, on) {
   v.root.classList.toggle('is-expanded', on);
   v.expand.replaceChildren(icon(on ? 'collapse' : 'maximize'));
 }
+// Why (18 Dec 2026, QA N04): a checklist shortcut and Show it both reveal the current picture, keeping the same page and its input state.
+function revealPreview(id, expand = false) {
+  const current = view;
+  if (current?.id !== id || !current.card?.live || current.state.kind === 'closed') return;
+  dispatch(current, {type: 'watch'});
+  if (expand) setExpanded(current, true);
+  current.root.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  current.screen.focus({preventScroll: true});
+}
+shared.revealHeldPreview = revealPreview;
+
+// Why (#4894): a field shortcut reaches the closed form's existing recovery controls only after a fresh read confirms the held page is gone.
+async function showHeldRecovery(id) {
+  const current = view;
+  if (current?.id !== id || !(current.card?.input || current.card?.kind === 'closed')) return false;
+  const open = await readLivePage(current).catch(() => null);
+  if (open !== false || view !== current || current.card?.kind !== 'closed') return false;
+  const recovery = $('ss-actions').querySelector('button.primary');
+  recovery?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  recovery?.focus({preventScroll: true});
+  return true;
+}
+shared.showHeldRecovery = showHeldRecovery;
+
 function viewFor(item) {
   if (view?.id === item.id) return view;
   closeLive();
@@ -110,12 +134,18 @@ function checkPage(v, kind) {
   if (v.checked === kind) return;
   v.checked = kind;
   if (kind === 'filling') { dispatch(v, {type: 'filling'}); return; }
-  window.pilot.livePage(v.id).then(result => {
-    if (view !== v) return;
-    updateSaved(v, result?.savedAt);
-    dispatch(v, {type: 'page', open: result?.open ?? null, error: result?.error || '', filling: v.card?.kind === 'filling'});
-  },
-    error => window.pilot.uiLog('live view: the page check failed', {error: String(error?.message || error)}).catch(() => {}));   // Watch live is still offered; its own answer says why
+  readLivePage(v).catch(error => window.pilot.uiLog('live view: the page check failed', {error: String(error?.message || error)}).catch(() => {}));   // Watch live is still offered; its own answer says why
+}
+// A fresh field check supersedes the card's earlier page check if they overlap.
+async function readLivePage(v) {
+  const check = Symbol();
+  v.pageCheck = check;
+  const result = await window.pilot.livePage(v.id);
+  if (view !== v || v.pageCheck !== check) return null;
+  updateSaved(v, result?.savedAt);
+  const open = result?.open ?? null;
+  dispatch(v, {type: 'page', open, error: result?.error || '', filling: v.card?.kind === 'filling'});
+  return open;
 }
 function setZoom(step) {
   if (!view) return;
@@ -260,7 +290,7 @@ export function renderLive(item, on) {
   // Fill it again (a closed form): the press turns it off until main answers; a refusal says why and the card stays as it was.
   const again = () => button(t('pagesReadyTab.fillAgain'), 'primary', async event => { event.currentTarget.disabled = true; await on.again?.(); });
   // Show it: the same held page, large, the fields left numbered and named (owner, 16 Dec 2026, approved as rendered); the person clicks and types on it as in the small view.
-  const showIt = () => button(t('helperFlow.showIt'), 'primary', () => { setExpanded(view, true); view.screen.focus(); });
+  const showIt = () => button(t('helperFlow.showIt'), 'primary', () => revealPreview(item.id, true));
   // No Submit to press: what to do instead stays said ("Use the page's own Submit", "After the check, use the page's own Submit", "Reading the page…"; Claude review on #4832).
   const hint = () => el('span', 'muted small live-hint', card.submit.hint);
   // In the row, Open in my browser is the one way on of a form our servers filled (primary), and the second way of a closed one (secondary).

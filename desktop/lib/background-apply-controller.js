@@ -411,12 +411,13 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       return {ok: true, ...permit, manual: HANDOFF.has(permit.state)};
     });
   }
-  async function reveal(id) {
+  async function reveal(id, label = '') {
     return serial(async () => {
-      if (!owner) ({owner} = await browserOf().start({port, token: token()}));
       const item = itemFor(id); if (!item) return {ok: false};
-      await markManual(item, 'review_requested');
-      return {ok: await browserOf().reveal(id), taken: true, went: 'tab', found: null};
+      if (!owner) owner = (await browserOf().start({port, token: token(), reuseOnly: true}))?.owner || '';
+      if (!owner || (!isTheirs(item) && (await markManual(item, 'review_requested')).ok === false)) return {ok: false, unavailable: !owner};
+      const shown = await browserOf().reveal(id, label);
+      return {ok: shown === true || shown?.ok === true, found: shown?.found ?? null};
     });
   }
   async function outcome(context, confirmed) {
@@ -440,7 +441,6 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   /** The person's "It was not sent" on a pressed job (store.notSent), and its tab closes. -> whether the job held such a press. Called only by the window's own handlers. */
   const notSent = url => serial(async () => { const item = terminals.byUrl(url); return !!await store.notSent(url) && (item?.background && await browserOf().closeSession(item.id).catch(() => false), true); });
-  // The held tab's CDP address for the live view, only for a hidden-browser session, never another tab.
   /**
    * The person's Stop on one hidden-browser application (the card, ⌘K): handed to them in the store at once. -> the saved state, or null (unknown, already theirs, being sent or sent).
    * Why (5 Nov 2026, review of [ap] 6/7): the Stop was only a mark on the session that the next poll read, and the job's own fill report cleared it first
@@ -472,7 +472,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (!event?.session || event.why !== 'no-form' || event.needs) return null;
     return handOverIf(String(event.session), beforeForm, 'no_form');   // filling: a form was reached, its steps stay the person's
   }
-  async function page(id) { return itemFor(id) ? browserOf().pageSocket(id) : null; }
+  async function page(id) { return itemFor(id) ? browserOf().pageSocket(id) : null; }   // The live view reads only this hidden session's own tab.
   // The page's own sending button for the app's Submit (the person's press): only while the form judge's ready stands, never after a hand-off.
   async function submitControl(id) {
     const item = itemFor(id); if (!item) return '';
