@@ -11,10 +11,11 @@ const text = (id, label, value) => ({id, name: id, type: 'text', label, value});
 const read = (url, fields, cookies = [{name: 'sid', value: 'fictional', domain: 'jobs.example.test', path: '/', secure: true, httpOnly: true, expires: -1, size: 9, session: true}]) =>
   ({url, storage: {cookies, origins: []}, snapshot: {fields, files: []}});
 const JOB = 'https://jobs.example.test/role-1';
+const lock = {seal: text => `sealed:${Buffer.from(text).toString('base64')}`, unseal: sealed => Buffer.from(sealed.slice(7), 'base64').toString()};   // stands in for the Keychain-held key (lib/storage.js seal)
 
 test('the answers of every step add up, the first address is where the form reopens, and a newer value replaces the older', () => {
   let time = 1000;
-  const kept = createKeptForms(folder(), {now: () => time});
+  const kept = createKeptForms(folder(), {now: () => time, ...lock});
   kept.save('s1', JOB, read('https://jobs.example.test/apply/1?x=1#step', [text('first', 'First name', 'Ada'), text('email', 'Email', 'ada@example.test')]));
   time += 1000;
   kept.save('s1', JOB, read('https://jobs.example.test/apply/2', [text('why', 'Why us?', 'Because'), text('email', 'Email', 'ada.l@example.test')]));
@@ -46,16 +47,20 @@ test('a LinkedIn form keeps its answers but never its cookies', () => {
 });
 
 // Review of #4853: a page's cookies are a sign-in (form-window.js keeps them a day), so a kept form keeps them a day at most; its answers stay.
-test('a kept form keeps its cookies a day at most, then they leave the file and the answers stay', () => {
+test('a kept form keeps its cookies sealed and a day at most, then they leave the file and the answers stay; with nothing to seal them none is kept', () => {
   let time = 0;
-  const where = folder(), kept = createKeptForms(where, {now: () => time});
+  const where = folder(), kept = createKeptForms(where, {now: () => time, ...lock});
   kept.save('s1', JOB, read('https://jobs.example.test/apply/1', [text('first', 'First name', 'Ada')]));
   assert.equal(kept.read('s1').cookies.length, 1, 'positive control: a fresh form keeps its sign-in');
+  assert.equal(fs.readFileSync(path.join(where, 's1.json'), 'utf8').includes('fictional'), false, 'never in the clear on disk');
+  const open = folder(), bare = createKeptForms(open);
+  bare.save('s2', JOB, read('https://jobs.example.test/apply/1', [text('first', 'First name', 'Ada')]));
+  assert.deepEqual(bare.read('s2').cookies, [], 'nothing to seal with: no cookie kept');
+  assert.equal(fs.readFileSync(path.join(open, 's2.json'), 'utf8').includes('fictional'), false);
   time += 24 * 60 * 60 * 1000;
   assert.deepEqual(kept.read('s1').cookies, [], 'a day later it is not handed out');
   assert.equal(kept.sweep(), 0);
-  const file = fs.readFileSync(path.join(where, 's1.json'), 'utf8');
-  assert.equal(file.includes('fictional'), false, 'and the sweep removed it from the disk');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(where, 's1.json'), 'utf8')).sealed, '', 'and the sweep removed it from the disk');
   assert.equal(kept.read('s1').answers.length, 1, 'the answers stay');
 });
 

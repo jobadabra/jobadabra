@@ -32,7 +32,8 @@ test('a filled two-step form comes back after its browser ended: its session coo
   onHang(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`, job = `${base}/jobs/1`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-kept-forms-')), profile = path.join(dir, 'profile');
-  const kept = createKeptForms(path.join(dir, 'kept-forms'));
+  const lock = {seal: text => Buffer.from(text).toString('base64'), unseal: sealed => Buffer.from(sealed, 'base64').toString()};   // stands in for the Keychain-held key
+  const kept = createKeptForms(path.join(dir, 'kept-forms'), lock);
   const open = async () => { const context = await chromium.launchPersistentContext(profile, {headless: true}); onHang(() => context.close()); const page = context.pages()[0] || await context.newPage(); return {context, page, cdp: await context.newCDPSession(page)}; };
   at('filling two steps');
   const first = await open();

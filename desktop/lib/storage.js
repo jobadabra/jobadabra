@@ -34,6 +34,9 @@ export function createStorage(dir, crypto) {
   return {
     dir,
     path: file,
+    // Seals a short-lived sign-in kept beside the secrets (lib/kept-forms.js's cookies) with the same Keychain-held key; unseal throws when this computer cannot open it.
+    seal: value => crypto.encrypt(value),
+    unseal: sealed => crypto.decrypt(sealed),
     settings: () => readJson('settings.json', {}),
     saveSettings: patch => {
       const before = readJson('settings.json', {}), next = {...before, ...patch};

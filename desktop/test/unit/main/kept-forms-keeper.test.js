@@ -11,7 +11,8 @@ import {createFormKeeper} from '../../../lib/kept-forms-keeper.js';
 const JOB = 'https://jobs.example.test/role-1';
 const handoff = {url: 'https://jobs.example.test/apply/1', storage: {cookies: [{name: 'sid', value: 'fictional', domain: 'jobs.example.test', path: '/', secure: true, httpOnly: true, expires: -1}], origins: []},
   snapshot: {fields: [{id: 'first', name: 'first', type: 'text', label: 'First name', value: 'Ada'}], files: []}};
-const keptIn = () => createKeptForms(fs.mkdtempSync(path.join(os.tmpdir(), 'kept-keeper-')));
+const lock = {seal: text => `sealed:${Buffer.from(text).toString('base64')}`, unseal: sealed => Buffer.from(sealed.slice(7), 'base64').toString()};   // stands in for the Keychain-held key (lib/storage.js seal)
+const keptIn = () => createKeptForms(fs.mkdtempSync(path.join(os.tmpdir(), 'kept-keeper-')), lock);
 
 test('a held tab is read into its kept form; no tab, a hang or a failure keeps nothing and never throws', async () => {
   const kept = keptIn(), logged = [];
