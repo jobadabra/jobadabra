@@ -19,7 +19,7 @@ import {checkingTab, tabLost, formGone, formReady, reviewStates, silentChrome, w
 import {nudgeMissingDetails} from './contact-proposals.js';
 import {sessionPanels} from '../sessions-cache.js';
 import {pressedUnsure} from '../ready-groups.js';
-import {cancelSession, isLive, logChoice, openLog, refreshSessions, renderNextStep, restartSession, resumeSession, sessionCompany, sessionDuration, sessionJob, sessionList, sessionLogo, sessionMenu, sessionReview, sessionState, sessionTail, sessionTitle, sessionsFromCache, sessionsLoaded, ticking} from './sessions.js';
+import {cancelSession, fillAgainSession, isLive, logChoice, openLog, refreshSessions, renderNextStep, restartSession, resumeSession, sessionCompany, sessionDuration, sessionJob, sessionList, sessionLogo, sessionMenu, sessionReview, sessionState, sessionTail, sessionTitle, sessionsFromCache, sessionsLoaded, ticking} from './sessions.js';
 import {richText} from './rich-text.js';
 import {renderSteps, terminalShown, toggleTechnicalLog} from './session-steps.js';
 import {toastMessage} from './startup.js';
@@ -29,6 +29,8 @@ import {offerBrowser, startBrowserProgress} from './browser-progress.js';
 import {needsBrowser} from '../apply-settings-model.js';
 import {drawerOpen, openDrawer, paintApplying, rowsOf as stageRows} from './applying-page.js';
 import {nextLine, pipelineStage} from '../pipeline-stage.js';
+import {formGone as appClosedForm} from '../handed-words.js';
+import {actionButton} from './action-row.js';
 import {formCounts} from '../session-summary.js';
 
 /** The pipeline stage of a session (pipeline-stage.js), with this page's knowledge of its Chrome tab; Applying's rows and counts use it. */
@@ -142,8 +144,10 @@ export function renderSessionPage() {
     const tell = rowTell(entry, sessionList);   // two postings of one role at one company: the place or the posting number tells them apart
     words.append(role, el('span', 'muted small ss-row-top', [sessionCompany(entry), tell, clockTime(entry.startedAt)].filter(Boolean).join(' · ')), el('span', `small ss-row-next is-${stage}`, nextLine(stage, label, entry, rowFacts(entry))));
     const chips = el('div', 'ss-row-state');
+    // A form the app closed under (sa's card, owner 18 Dec 2026) has its one action on the row: Fill it again, the drawer's own primary (session-actions.js).
+    const again = appClosedForm(entry.background) && actionButton(t('pagesReadyTab.fillAgain'), 'primary', async event => { event.stopPropagation(); event.currentTarget.disabled = true; await fillAgainSession(entry); });
     chips.append(modeChip(entry));
-    li.append(sessionLogo(entry), words, chips, icon('chevron'));
+    li.append(...[sessionLogo(entry), words, again, chips, icon('chevron')].filter(Boolean));
     li.addEventListener('click', () => openSession(entry.id));
     return li;
   };
