@@ -135,6 +135,7 @@ test('a saved queue score is a result even without a summary, and separate warni
   const {unsavedRun, runWarned, queueScoreResult} = await import('../../../renderer/run-status.js');
   const queue = {kind: 'today', scoreQueue: true, ok: true};
   assert.equal(unsavedRun({...queue, scored: 32}), false);
+  assert.equal(queueScoreResult({...queue, scored: 32}), 'Scored 32');
   const partial = {...queue, warned: true, log: ['Scored 32 of 60 job(s)', SCORE_QUEUE_END]};
   assert.equal(unsavedRun(partial), false);
   assert.equal(queueScoreResult(partial), 'Scored 32 of 60');

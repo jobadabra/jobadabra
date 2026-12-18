@@ -1,6 +1,5 @@
 // How a run ended, in one word and a tone: the Actions page and Recent activity both use this, so they cannot disagree.
 import '../i18n/screens-helpers.js';
-import {completionText} from '../i18n/completion-notices.js';
 import '../i18n/ai-engines.js';
 import {getLocale, t} from '../i18n/index.js';
 import {stopText, stopTitle} from '../i18n/ai-stop-words.js';
@@ -255,7 +254,7 @@ export function queueScoreResult(run) {
   if (match && Number(match[1]) === count && Number(match[2]) >= count) {
     return t('helperGuide.log29', {v0: count, v1: match[2]}).replace(/^🎯\s*/, '');
   }
-  return completionText(getLocale(), 'scores', {count});
+  return `${t('helperRest.scored')} ${count}`;
 }
 
 // A run's status pill: running, queued, failed, completed with warnings, completed. [label, tone, options]
