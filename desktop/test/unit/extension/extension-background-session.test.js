@@ -146,3 +146,44 @@ test('a reopened form opens afresh over its dead tab\'s row; without restored a 
   assert.notEqual(again.tab, first.tab, 'a new tab');
   assert.equal(fake.windows.size, 2);
 });
+
+test('revealing a held field focuses its unique document in the same owned tab', async () => {
+  const fake = browser(), run = createBackgroundSession({chrome: fake.chrome, parseMark}), asked = [];
+  const {tab} = await run.start({session: 'held', url: 'https://jobs.example.test/app#jobpilotto-fill=held', mode: 'fill'});
+  const other = await run.start({session: 'other', url: 'https://jobs.example.test/app#jobpilotto-fill=other', mode: 'fill'});
+  const field = {label: 'Work location', el: {}}, flashes = [];
+  let matches = [{documentId: 'outer', result: 0}, {documentId: 'held-frame', result: 1}];
+  fake.chrome.scripting = {executeScript: async ({target, func, args}) => {
+    asked.push({target, args});
+    if (target.allFrames) return matches;
+    globalThis.__jobadabraPanelForm = {clean: label => label.trim(), fields: () => [field], flash: (...parts) => flashes.push(parts)};
+    try { return [{result: func(...args)}]; } finally { delete globalThis.__jobadabraPanelForm; }
+  }};
+
+  assert.deepEqual(await run.reveal('held', 'Work location'), {ok: true, found: true});
+  assert.deepEqual(asked, [
+    {target: {tabId: tab, allFrames: true}, args: ['Work location', false]},
+    {target: {tabId: tab, documentIds: ['held-frame']}, args: ['Work location', true]},
+  ]);
+  assert.equal(flashes.length, 1);
+  assert.deepEqual(flashes[0], [field.el, {nearest: true}]);
+  assert.notEqual(tab, other.tab);
+
+  matches = [{documentId: 'outer', result: 1}, {documentId: 'held-frame', result: 1}];
+  assert.deepEqual(await run.reveal('held', 'Work location'), {ok: true, found: false});
+  assert.equal(flashes.length, 1, 'an ambiguous label never focuses either control');
+  fake.tabs.get(tab).url = 'https://jobs.example.test/other#jobpilotto-fill=other';
+  assert.deepEqual(await run.reveal('held', 'Work location'), {ok: false, found: null});
+  assert.equal(asked.length, 3, 'the recycled tab is never sent a focus request');
+});
+
+test('a redirected held tab can still supply its live-view target, but a lost binding cannot', async () => {
+  const fake = browser(), run = createBackgroundSession({chrome: fake.chrome, parseMark});
+  const {tab} = await run.start({session: 'held', url: 'https://jobs.example.test/app#jobpilotto-fill=held', mode: 'fill'});
+  fake.tabs.get(tab).url = 'https://jobs.example.test/form#question';
+  fake.chrome.debugger = {getTargets: async () => [{tabId: tab, type: 'page', id: 'live-target'}]};
+  fake.chrome.storage.session = {get: async () => ({[`session:${tab}`]: 'held', [`armed:${tab}`]: true})};
+  assert.deepEqual(await run.targetsFor(['held', 'other']), [['held', 'live-target']]);
+  fake.chrome.storage.session.get = async () => ({[`session:${tab}`]: 'other', [`armed:${tab}`]: true});
+  assert.deepEqual(await run.targetsFor(['held']), []);
+});

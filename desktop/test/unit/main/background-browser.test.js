@@ -122,3 +122,25 @@ test('no hidden browser starts before the start-up hold is released; the same st
   await assert.rejects(started, /Download the optional background browser first/);
   assert.equal(asked, 1, 'once released, the same start runs');
 });
+
+test('the same verified owned target drives the preview and slot count after a redirect drops the mark', async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-bound-tab-')), profile = path.join(folder, 'background-browser', 'profile');
+  t.after(() => fs.rmSync(folder, {recursive: true, force: true}));
+  fs.mkdirSync(profile, {recursive: true});
+  fs.writeFileSync(path.join(profile, 'DevToolsActivePort'), '4242\n/devtools/browser/x');
+  const socket = 'ws://127.0.0.1:4242/devtools/page/held';
+  const answers = {'/json/version': {webSocketDebuggerUrl: 'ws://127.0.0.1:4242/devtools/browser/x'}, '/json/list': [
+    {id: 'held', type: 'page', url: 'https://jobs.example.test/apply#form', webSocketDebuggerUrl: socket},
+    {id: 'worker', type: 'service_worker', url: 'chrome-extension://id/background-owned.js', webSocketDebuggerUrl: 'ws://127.0.0.1:4242/devtools/page/worker'},
+  ]};
+  const fetchImpl = async url => ({ok: true, json: async () => answers[new URL(url).pathname]});
+  const command = async (_socket, method, params) => {
+    if (method === 'Browser.getBrowserCommandLine') return {arguments: [`--user-data-dir=${profile}`]};
+    assert.match(params.expression, /\.targetsFor\(/);
+    return {result: {value: [['s1', 'held'], ['s2', 'worker']]}};
+  };
+  const browser = createBackgroundBrowser({path: name => path.join(folder, name)}, {find: () => '/x', fetchImpl, command});
+  assert.equal(await browser.pageSocket('s1'), socket);
+  assert.equal(await browser.pageSocket('s2'), null);
+  assert.deepEqual(await browser.sessionsWithPage(['s1', 's2']), new Set(['s1']));
+});

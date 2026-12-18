@@ -411,12 +411,12 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       return {ok: true, ...permit, manual: HANDOFF.has(permit.state)};
     });
   }
-  async function reveal(id) {
+  async function reveal(id, label = '') {
     return serial(async () => {
-      if (!owner) ({owner} = await browserOf().start({port, token: token()}));
       const item = itemFor(id); if (!item) return {ok: false};
-      await markManual(item, 'review_requested');
-      return {ok: await browserOf().reveal(id), taken: true, went: 'tab', found: null};
+      if (!isTheirs(item) && (!owner || (await markManual(item, 'review_requested')).ok === false)) return {ok: false};
+      const shown = await browserOf().reveal(id, label);
+      return {ok: shown === true || shown?.ok === true, found: shown?.found ?? null};
     });
   }
   async function outcome(context, confirmed) {

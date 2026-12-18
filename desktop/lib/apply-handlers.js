@@ -232,7 +232,14 @@ export function registerApplyHandlers(ctx) {
   // macOS permission needed, never the wrong tab). Only when no page answers does the app look for the tab itself.
   const showForm = async (id, label, url, company) => {
     const key = String(id), name = String(label || '');
-    if (terminals.record(key)?.background) return background.reveal(key);
+    const item = terminals.record(key);
+    // Why (18 Dec 2026, QA N04): a held field belongs to this session's owned browser even when ordinary Chrome has the same posting open.
+    if (item?.background) {
+      if (item.stage === 'window') return {taken: false, went: 'window'};
+      if (DEMO || item.outcome || item.background.state === 'submitting' || pressedUnsure(item.background)) return {taken: false, went: 'live'};
+      const result = await background.reveal(key, name).catch(() => null);
+      return {...result, taken: result?.ok === true, went: 'live'};
+    }
     // On a Mac the form tab is found and brought forward first, through Chrome's own tab list: at once, whatever the page is
     // doing (a background tab's timers are slow). One attempt: it worked, or it says no tab is this job's form.
     if (process.platform === 'darwin' && !isTwin()) {   // a twin finds its tab through its own extension (lib/twin.js)

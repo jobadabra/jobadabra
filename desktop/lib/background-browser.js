@@ -185,30 +185,42 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
     })().finally(() => { pending = null; });
     return pending;
   }
-  async function sessionAction(session, action, options = {}) {
-    const live = await connect();
-    const worker = (await get(live.port, '/json/list')).find(target => target.type === 'service_worker' && target.url.endsWith('/background-owned.js'));
+  async function workerAction(targets, action, args, options = {}) {
+    const worker = targets.find(target => target.type === 'service_worker' && target.url?.endsWith('/background-owned.js'));
     if (!worker) return false;
-    const expression = `globalThis.__jobPilottoBackgroundSessions?.${action}(${JSON.stringify(session)})`;
+    const parameters = JSON.stringify(args).slice(1, -1);
+    const expression = `globalThis.__jobPilottoBackgroundSessions?.${action}(${parameters})`;
     const result = await command(worker.webSocketDebuggerUrl, 'Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true}, options);
-    return result.result?.value === true;
+    return result.result?.value;
   }
-  // The held tab of one application session, by the ONE rule that says which tab is a session's (lib/session-tab.js): its loopback CDP address, or null.
-  // Why (5 Nov 2026, review of [ap] 7/7): after a restart no hidden browser runs, so the live view must say "closed", not "cannot tell" for ever; only a browser
-  // that does not answer in time (or is not ours) still throws.
+  async function sessionAction(action, args, options) {
+    const live = await connect();
+    return workerAction(await get(live.port, '/json/list'), action, args, options);
+  }
+  // Why (18 Dec 2026, QA N04): redirects can drop the fill mark. Only the owned extension can bind the existing browser tab to the session after that.
+  async function pagesFor(sessions) {
+    const live = await connect().catch(error => { if (notRunning(error)) return null; throw error; });
+    if (!live) return new Map();
+    const targets = await get(live.port, '/json/list'), pages = targets.filter(target => target.type === 'page');
+    const ids = sessions.map(id => String(id || ''));
+    const found = new Map(ids.map(id => [id, tabOfSession(id, pages)]).filter(([, target]) => target));
+    const missing = ids.filter(id => !found.has(id));
+    if (pages.length && missing.length) {
+      const bindings = await workerAction(targets, 'targetsFor', [missing]);
+      for (const [id, targetId] of Array.isArray(bindings) ? bindings : []) {
+        const page = pages.find(target => target.id === targetId);
+        if (page && missing.includes(id)) found.set(id, page);
+      }
+    }
+    return found;
+  }
+  // The exact held tab's CDP address. A missing browser or tab is null; an unresponsive browser still throws (see live-view-handlers.js).
   async function pageSocket(session) {
-    const live = await connect().catch(error => { if (notRunning(error)) return null; throw error; });
-    if (!live) return null;
-    const pages = (await get(live.port, '/json/list')).filter(target => target.type === 'page');
-    return tabOfSession(String(session || ''), pages)?.webSocketDebuggerUrl || null;
+    const id = String(session || '');
+    return (await pagesFor([id])).get(id)?.webSocketDebuggerUrl || null;
   }
-  /** Which of `sessions` (ids) hold a page in the hidden browser now, by the same tab rule as pageSocket: a Set, empty when no hidden browser runs. Throws when it does not answer (lib/background-slots.js counts every form then). */
-  async function sessionsWithPage(sessions) {
-    const live = await connect().catch(error => { if (notRunning(error)) return null; throw error; });
-    if (!live) return new Set();
-    const pages = (await get(live.port, '/json/list')).filter(target => target.type === 'page');
-    return new Set(sessions.filter(id => tabOfSession(String(id), pages)));
-  }
+  /** Which session IDs still own live pages, using the same ownership proof as the preview. */
+  async function sessionsWithPage(sessions) { return new Set((await pagesFor(sessions)).keys()); }
   /** One CDP command on the verified browser (cookies, a new tab, closing one) -> its result. Throws when the browser is not ours or not running; nothing is sent then. */
   async function send(method, params = {}) { const live = await connect(); return command(live.socket, method, params); }
   /** The loopback CDP address of one open tab by its target id, or null (a worker or a closed tab is not one). */
@@ -247,8 +259,8 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
   }
   // wake(): the owned worker polls the app now (extension/background-apply.js poll), for a queued Jobs-check read or queued applications; true when the app acknowledged that poll.
   // Why (10 Nov 2026, hw review): wake's poll opens a window for each claimed job (up to 10) before it answers and can pass the 5 s command limit: a wake that worked would be logged as failed. 30 s is a hang guard.
-  const wake = () => sessionAction(null, 'poll', {timeout: 30000});
+  const wake = async () => (await sessionAction('poll', [null], {timeout: 30000})) === true;
   /** Whether a browser of this profile still runs: true when it answers or is there but silent (hung), false only when none runs (lib/browser-unanswered.js restarts a dead one without a kill). */
   const running = () => connect().then(() => true, error => !notRunning(error));
-  return {folder, ready: () => !!find(storage.path('background-browser-runtime')), start, quit, kill, running, pageSocket, sessionsWithPage, send, targetSocket, reveal: session => sessionAction(session, 'reveal'), closeSession: session => sessionAction(session, 'closeSession'), wake, close};
+  return {folder, ready: () => !!find(storage.path('background-browser-runtime')), start, quit, kill, running, pageSocket, sessionsWithPage, send, targetSocket, reveal: (session, label = '') => sessionAction('reveal', [session, label]), closeSession: async session => (await sessionAction('closeSession', [session])) === true, wake, close};
 }
