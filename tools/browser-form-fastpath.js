@@ -1,6 +1,8 @@
 // Deterministic helpers injected into application pages. No network calls, submit actions,
 // checkbox clicks, or legal attestations. Return labels/status only, never applicant values.
 (() => {
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
+  const reference = (owner, id) => owner?.getRootNode?.().getElementById?.(id) || null;
   const forbidden = /submit|apply now|send application|privacy|terms|consent|acknowledg|i agree|i accept/i;
   const label = element => {
     const texts = [element.getAttribute('aria-label'), element.name, element.id,
@@ -19,8 +21,11 @@
     return element.matches('input:not([type]), input[type="text"], input[type="email"], input[type="tel"], input[type="url"], input[type="number"]');
   };
   const byField = field => {
-    const elements = Array.from(document.querySelectorAll('input, textarea, select'));
-    return elements.find(el => el.id === field || el.name === field);
+    const elements = Array.from(D.all('input, textarea, select'));
+    const matches = elements.filter(el => el.id === field || el.name === field);
+    // Why (#4879): separate web components can reuse an id. A bare field key cannot choose between their answers.
+    if (matches.some(el => el.getRootNode?.() !== matches[0].getRootNode?.())) return null;
+    return matches[0];
   };
   // react-select (every Greenhouse dropdown) renders a text input that is only its search box:
   // setting its value selects nothing, and the chosen option lives in the container instead.
@@ -75,7 +80,7 @@
   const labelNow = element => { try { return String(window.__jobadabraFillKit?.labelOf?.(element) || '').trim(); } catch { return ''; } };
   const byLabel = (record, was) => {
     if (!record.label) return null;
-    const found = [...document.querySelectorAll('input:not([type=hidden]), textarea')].filter(box => box.isConnected && box.tagName === was.tagName && box.type === was.type && !typedHere.has(box) && labelNow(box) === record.label);
+    const found = [...D.all('input:not([type=hidden]), textarea')].filter(box => box.isConnected && box.tagName === was.tagName && box.type === was.type && !typedHere.has(box) && labelNow(box) === record.label);
     return found.length === 1 ? found[0] : null;
   };
   const stillThere = (element, record) => {
@@ -197,7 +202,7 @@
   const redText = el => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle?.(el).color); return !!m && +m[1] >= 150 && +m[2] <= 100 && +m[3] <= 100; };
   const errorText = element => {
     const ids = `${element.getAttribute('aria-errormessage') || ''} ${element.getAttribute('aria-describedby') || ''}`.split(/\s+/).filter(Boolean);
-    for (const id of ids) { const text = (document.getElementById(id)?.textContent || '').trim(); if (text && text.length <= 200) return text; }
+    for (const id of ids) { const text = (reference(element, id)?.textContent || '').trim(); if (text && text.length <= 200) return text; }
     for (let box = element.parentElement, i = 0; box && i < 3 && box.querySelectorAll('input:not([type=hidden]), select, textarea').length <= 1; box = box.parentElement, i++) {
       for (const el of box.querySelectorAll('*')) {
         if (el.children.length || el.closest('label, legend, button, input, select, textarea, [id^=jobadabra]') || !visible(el)) continue;
@@ -251,10 +256,10 @@
     return false;
   };
   const resumeRow = () => {
-    const heading = Array.from(document.querySelectorAll('label, legend, h2, h3, h4, span, div'))
+    const heading = Array.from(D.all('label, legend, h2, h3, h4, span, div'))
       .find(el => !el.children?.length && /^\s*(resume|cv|resume\s*\/\s*cv)\b/i.test(el.textContent || ''))
       // An upload box that names the CV in a few words ("Upload a CV", "Charger un CV"): SuccessFactors draws it as a + button, no input yet.
-      || Array.from(document.querySelectorAll('span, div, label')).find(el => !el.children?.length && el.getClientRects().length &&
+      || Array.from(D.all('span, div, label')).find(el => !el.children?.length && el.getClientRects().length &&
         (el.textContent || '').trim().length < 40 && /\b(resume|cv|lebenslauf)\b/i.test(el.textContent) && !/cover/i.test(el.textContent));
     if (!heading) return null;
     let box = heading;
@@ -271,7 +276,7 @@
   window.__jobadabraAtPageDefault = el => { const first = [...el.options].findIndex(option => option.defaultSelected); return el.selectedIndex === (first >= 0 ? first : 0); };
   window.__jobPilottoAuditVisibleFields = () => {
     window.__jobPilottoStep('audit');
-    const rows = Array.from(document.querySelectorAll('input, textarea, select'))
+    const rows = Array.from(D.all('input, textarea, select'))
       // aria-hidden inputs are react-select's hidden "required" helpers, not fields.
       .filter(el => visible(el) && !el.disabled && !window.__jobadabraReadBack.hiddenAway(el)
         && !['hidden', 'submit', 'button', 'reset', 'search'].includes(el.type))
@@ -292,7 +297,7 @@
   };
   // Read-only: text and viewport centre of every option in the currently open dropdown menu, so a
   // click lands on live coordinates instead of a position eyeballed from an older screenshot.
-  window.__jobadabraOptionPositions = () => Array.from(document.querySelectorAll('[class*="option"]'))
+  window.__jobadabraOptionPositions = () => Array.from(D.all('[class*="option"]'))
     .filter(el => el.offsetParent !== null && el.children.length === 0)
     .map(el => {
       const box = el.getBoundingClientRect();
@@ -305,7 +310,7 @@
   // a JS click; verify with the audit afterwards.
   window.__jobPilottoClickOption = wanted => {
     const norm = t => (window.__jobadabraFold || (x => String(x ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()))(t);   // accents and case ignored, as page/fold-text.js (this file also runs alone in the agents' pages)
-    const options = Array.from(document.querySelectorAll('[class*="option"]'))
+    const options = Array.from(D.all('[class*="option"]'))
       .filter(el => el.offsetParent !== null && !el.children?.length);
     const exact = options.filter(el => norm(el.textContent) === norm(wanted));
     if (exact.length !== 1) {

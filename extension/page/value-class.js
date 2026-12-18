@@ -6,6 +6,7 @@
 // The list is the desktop's VALUE_CLASSES too (desktop/lib/ladder/fill-repair.js; desktop/test/unit/main/fill-repair.test.js fails when they differ). Guard: app-core/test/value-class.test.js.
 (() => {
   if (window.__jobadabraValueClass) return;
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const CLASSES = ['dial_code', 'country_name', 'email_shaped', 'phone', 'date', 'number', 'url', 'free_text', 'none'];
   const fold = window.__jobadabraFold;   // page/fold-text.js, loaded first
   let countries = null;
@@ -50,7 +51,7 @@
     for (const item of answers || []) {
       const field = String(item?.field || '');
       if (!field || /^(radio|group):/.test(field)) continue;
-      const el = document.getElementById(field) || document.querySelector(`[name="${CSS.escape(field)}"]`);
+      const el = D.byId(field) || D.one(`[name="${CSS.escape(field)}"]`);
       if (!el || !el.matches('input, select, textarea') || ['checkbox', 'radio', 'file', 'password'].includes(el.type)) continue;
       el.setAttribute('data-jobadabra-class', of(item.value));
       answerOf.set(el, String(item.value ?? ''));

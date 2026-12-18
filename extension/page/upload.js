@@ -7,6 +7,7 @@
 // It never presses anything that looks like a submit control. Loaded in the page before fill.js (PAGE_FILES in extension/flow.js); guarded by
 // desktop/e2e/test/upload-slot.test.mjs (the shapes of slots; JP_LIVE=1 also the real Coop form) and app-core/test/upload.test.js.
 (() => {
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const visible = el => !!(el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
   const clean = text => String(text || '').replace(/\s+/g, ' ').trim();
@@ -71,7 +72,7 @@
     // What the page itself says labels the slot, by reference (aria-labelledby / aria-describedby of its input or trigger, a <label for>): the label block can sit where no climb reaches.
     const control = slot.input || slot.trigger, named = new Set();
     const ids = [control?.getAttribute('aria-labelledby'), control?.getAttribute('aria-describedby')].join(' ').split(/\s+/).filter(Boolean);
-    const refs = [...ids.map(id => document.getElementById(id)), ...(control?.labels ? [...control.labels] : [])].filter(Boolean);
+    const refs = [...ids.map(id => window.__jobadabraRequired?.reference(control, id)), ...(control?.labels ? [...control.labels] : [])].filter(Boolean);
     const said = refs.map(ref => clean(textOf(ref)).slice(0, 80)).filter(text => text && !named.has(text) && named.add(text));
     return clean([...said, textOf(el)].join(' ')).slice(0, 160);
   };
@@ -111,7 +112,7 @@
   // the page's slots and every form, used with no press. Exactly one: with two, nothing says which is this slot's. Else null.
   function detachedInput(slot, all) {
     if (!slot.trigger || all.filter(item => item.trigger && !item.input).length !== 1) return null;
-    const free = [...document.querySelectorAll('input[type=file]')].filter(input => !input.files?.length && !input.closest('form, fieldset') && !all.some(item => item.el.contains(input)));
+    const free = [...D.all('input[type=file]')].filter(input => !input.files?.length && !input.closest('form, fieldset') && !all.some(item => item.el.contains(input)));
     return free.length === 1 && free[0].parentElement === document.body ? free[0] : null;
   }
 
@@ -120,13 +121,13 @@
     let trigger = slot.trigger;
     if (params.trigger) { try { trigger = slot.el.querySelector(params.trigger) || trigger; } catch { /* a recipe's selector is data: ignore a bad one */ } }
     if (!trigger || trigger.type === 'submit') return null;
-    const before = new Set(document.querySelectorAll('input[type=file]'));
+    const before = new Set(D.all('input[type=file]'));
     (globalThis.__jobadabraPress?.(trigger) || trigger.click());
     for (let tries = 0; tries < 10; tries++) {
       await sleep(150);
       // The input the page creates, or one it already had and SHOWS now, empty and not another slot's (a choice among ways to give the CV: Upload / Paste / Later
       // reveals its own part, and an earlier press may have shown it already).
-      const fresh = Array.from(document.querySelectorAll('input[type=file]')).find(el => !before.has(el) || (!owned.has(el) && !el.files?.length && el.getClientRects().length));
+      const fresh = Array.from(D.all('input[type=file]')).find(el => !before.has(el) || (!owned.has(el) && !el.files?.length && el.getClientRects().length));
       if (fresh) return fresh;
     }
     return null;

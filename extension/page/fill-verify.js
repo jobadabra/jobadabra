@@ -5,6 +5,7 @@
 (() => {
   if (window.__jobadabraFillVerifyLoaded) { window.__jobadabraRealTypingNew?.(); return; }   // injected again: a new fill starts (extension/fill-tab-inputs.js), its own passes are to come
   window.__jobadabraFillVerifyLoaded = true;
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const notTaken = new Map();   // field (id or name) -> the answer the fill gave it
   const notedAt = new Map();    // field -> when it was noted (the wait for real typing ends, see __jobadabraWaitsRealTyping)
   const WAIT_MS = 60000;        // the fill's real-typing passes (extension/fill-tab-finish.js retryFill, ladder/fill-climb.js) come well within a minute of a note
@@ -12,7 +13,21 @@
   const TEXT = 'input:not([type]), input[type=text], input[type=email], input[type=tel], input[type=url], input[type=number], input[type=search], textarea';
   const alnum = text => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const holds = (el, value) => { const want = alnum(value), now = alnum(el?.value); return !!want && (now === want || now.includes(want)); };
-  const byField = field => Array.from(document.querySelectorAll('input, textarea')).find(el => el.id === field || el.name === field);
+  const byField = field => {
+    // The same registry feeds press-real.js. ARIA groups use a prefixed key and menu triggers use their id.
+    const group = field.startsWith('aria:');
+    const key = group ? field.slice(5) : field;
+    const controls = 'input, textarea, select, div[role=combobox], button[role=combobox], button[aria-haspopup=listbox], [role=button][aria-haspopup=listbox]';
+    const matches = D.all(group ? '[id], [data-jobadabra-group]' : controls).filter(el =>
+      el.id === key || (group ? el.getAttribute('data-jobadabra-group') === key : el.name === key));
+    // Why (#4879): typing recovery must never choose between components that reuse an answer key.
+    if (matches.length !== 1) {
+      notTaken.delete(field);
+      notedAt.delete(field);
+      return null;
+    }
+    return matches[0];
+  };
   const typable = el => !!el && el.matches(TEXT) && !el.disabled && !el.readOnly && el.getAttribute('role') !== 'combobox'
     && !!el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
   // The fill gave this box an answer and the page did not take it: a bare mark (no value) so the judges' sketch says match "no" (extension/account-fill.js matchOf), a box the fill's own
@@ -20,7 +35,7 @@
   window.__jobadabraNoteNotTaken = (field, value) => {
     const el = byField(String(field));
     if (el && !el.hasAttribute('data-jobadabra-typed')) el.setAttribute('data-jobadabra-nottaken', '');
-    if (field && typeof value === 'string' && value.trim()) { notTaken.set(String(field), value); notedAt.set(String(field), Date.now()); }
+    if (el && field && typeof value === 'string' && value.trim()) { notTaken.set(String(field), value); notedAt.set(String(field), Date.now()); }
   };
   // A box a suggest-only widget was handled in (page/fill-menus.js suggestPick: a suggestion chosen, or the box left empty on purpose) is no longer one that "did not take its answer": typing the first text
   // over a chosen place, or into a box the page empties again, would undo or repeat what was just decided.
@@ -30,7 +45,7 @@
     el?.removeAttribute('data-jobadabra-nottaken');
   };
   // Every noted control with the fill's answer, whatever its kind: the presses for real read it (page/press-real.js). -> [[field, answer]]
-  window.__jobadabraNotTakenAll = () => [...notTaken];
+  window.__jobadabraNotTakenAll = () => [...notTaken].filter(([field]) => byField(field));
   // Whether this box waits for real typing: noted, real typing has not run on it yet (no data-jobadabra-real, kept or lost) and it was noted less than WAIT_MS ago. The retype watch
   // and the repair leave such a box to rung 0 (page/browser-form-fastpath.js, page/repair-act.js); once real typing ran, or never came in time (a debugger turn that failed, a wipe
   // after the last pass), they type it by script again as before (Claude review on #4862: without an end, a box real typing never reached was left empty for good).

@@ -7,6 +7,7 @@
 // the apply run's init scripts). Guard: app-core/test/attempts.test.js, the widget zoo's menu-never-takes page.
 (() => {
   if (window.__jobadabraAttempts) return;
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const CAP = 3;
   const own = el => !!el && typeof el.setAttribute === 'function';
   // The control's state, never its value: the one reader's state (page/read-back.js), how many options it lists, shown or not.
@@ -51,7 +52,7 @@
   const summary = () => {
     const byTries = {}, worked = {};
     let gaveUp = 0;
-    for (const el of document.querySelectorAll('[data-jobadabra-tried]')) {
+    for (const el of D.all('[data-jobadabra-tried]')) {
       const tried = read(el), n = tried.length;
       byTries[n] = (byTries[n] || 0) + 1;
       if (tried.some(entry => entry.ok)) worked[n] = (worked[n] || 0) + 1;

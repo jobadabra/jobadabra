@@ -14,10 +14,11 @@
 // Injected before page/fill.js (extension/flow.js), which passes its helpers in. Never picks a legal option (LEGAL, the fill's own floor).
 // Shape test: desktop/test/page-radios.test.js.
 (() => {
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   window.__jobadabraRadios = ({clean, norm, labelOf, questionOf, LEGAL, visible}) => {
     const words = node => (window.__jobadabraRequired?.read || (n => n?.textContent || ''))(node);   // the one words reader (page/required-mark.js): no icon text
     const nameOf = el => clean(el.getAttribute('aria-label') || (el.getAttribute('aria-labelledby') || '').split(/\s+/)
-      .map(id => (id && words(document.getElementById(id))) || '').join(' ') || words(el) || '');
+      .map(id => (id && words(window.__jobadabraRequired?.reference(el, id))) || '').join(' ') || words(el) || '');
     // The one option whose name is the answer: the same words, else the only one that starts with or contains them.
     const optionFor = (options, answer, name) => {
       const want = norm(answer);
@@ -26,12 +27,18 @@
       return named.find(item => item.n === want)?.option || one(named.filter(item => item.n.startsWith(want))) || one(named.filter(item => item.n.includes(want)));
     };
     const pickRadio = (name, answer) => {
-      const match = optionFor(Array.from(document.querySelectorAll(`input[type=radio][name="${CSS.escape(name)}"]`)), answer, labelOf);
+      const options = Array.from(D.all(`input[type=radio][name="${CSS.escape(name)}"]`));
+      // Why (#4879): a name shared across trees or forms identifies more than one question.
+      if (options.some(el => el.form !== options[0].form || el.getRootNode?.() !== options[0].getRootNode?.())) return false;
+      const match = optionFor(options, answer, labelOf);
       if (!match || LEGAL.test(`${questionOf(match)} ${labelOf(match)}`)) return false;
       if (!match.checked) (globalThis.__jobadabraPress?.(match) || match.click());
       return match.checked;
     };
-    const groupOf = key => document.getElementById(key) || document.querySelector(`[data-jobadabra-group="${CSS.escape(key)}"]`);
+    const groupOf = key => {
+      const groups = D.all(`[id="${CSS.escape(key)}"], [data-jobadabra-group="${CSS.escape(key)}"]`);
+      return groups.length === 1 ? groups[0] : null;
+    };
     // The options of a group: its role=radio elements, else (a pressable-button group) its aria-pressed buttons.
     const pressables = group => (group?.dataset?.jobadabraPlainGroup ? plainButtons(group) : group?.dataset?.jobadabraNamedGroup ? Array.from(group.children)
       : Array.from(group?.querySelectorAll('button[aria-pressed]') || []).filter(button => button.getAttribute('role') !== 'radio'));
@@ -84,7 +91,7 @@
     // Parents of two or more pressable buttons that are a question: not a toolbar, a few named options.
     const pressableGroups = () => {
       const parents = new Map();
-      for (const button of document.querySelectorAll('button[aria-pressed]')) {
+      for (const button of D.all('button[aria-pressed]')) {
         if (button.getAttribute('role') === 'radio' || !button.parentElement || button.closest('[role=radiogroup], [role=toolbar]')) continue;
         parents.set(button.parentElement, [...(parents.get(button.parentElement) || []), button]);
       }
@@ -101,8 +108,8 @@
     // Groups named only by a label link (see the head of this file): structure only, no words.
     const CHOICE = 'button, [role=button], [role=option], [tabindex]:not([tabindex="-1"])';
     const namedGroups = () => {
-      const named = new Set(document.querySelectorAll('[aria-labelledby]:not([role]), [aria-labelledby][role=group]'));
-      for (const label of document.querySelectorAll('label[for]')) { const el = document.getElementById(label.htmlFor); if (el && !label.control && (!el.getAttribute('role') || el.getAttribute('role') === 'group')) named.add(el); }
+      const named = new Set(D.all('[aria-labelledby]:not([role]), [aria-labelledby][role=group]'));
+      for (const label of D.all('label[for]')) { const el = window.__jobadabraRequired?.reference(label, label.htmlFor); if (el && !label.control && (!el.getAttribute('role') || el.getAttribute('role') === 'group')) named.add(el); }
       return [...named].filter(group => {
         if (group.closest('nav, header, footer, dialog, [role=navigation], [role=menu], [role=menubar], [role=listbox], [role=tablist], [role=toolbar], [role=radiogroup]')) return false;
         if (group.querySelector('input, select, textarea, a[href], [role=radio], [role=checkbox], [role=combobox], button[aria-pressed]')) return false;
@@ -111,12 +118,12 @@
       });
     };
     // Every visible ARIA radio group, and pressable-button group, as a field (a group gets a key it keeps for the fill that follows).
-    const ariaFields = () => [...document.querySelectorAll('[role=radiogroup]'), ...pressableGroups()].flatMap(group => {
+    const ariaFields = () => [...D.all('[role=radiogroup]'), ...pressableGroups()].flatMap(group => {
       const radios = radiosOf(group).filter(visible);
       if (radios.length < 2) return [];
       const raw = groupName(group, radios);
       if (!clean(raw)) return [];
-      if (!group.id && !group.dataset.jobadabraGroup) group.dataset.jobadabraGroup = `g${document.querySelectorAll('[data-jobadabra-group]').length + 1}`;
+      if (!group.id && !group.dataset.jobadabraGroup) group.dataset.jobadabraGroup = `g${D.all('[data-jobadabra-group]').length + 1}`;
       const question = clean(window.__jobadabraRequired.clean(raw));
       const title = group.getAttribute('role') === 'radiogroup' ? null : titleAbove(group);
       return [{field: `aria:${group.id || group.dataset.jobadabraGroup}`, label: question, type: 'radio',
@@ -128,6 +135,6 @@
       .map(row => ({...row, filled: checked(radiosOf(groupOf(row.field.slice(5))))}));
     // The option of a group (its element) whose name is the answer, for a press for real (page/press-real.js); null for a legal question or no such option.
     const optionOf = (group, answer) => { const match = group && optionFor(radiosOf(group), answer, nameOf); return match && !LEGAL.test(`${groupName(group, radiosOf(group))} ${nameOf(match)}`) ? match : null; };
-    return {nameOf, pickRadio, pickAriaRadio, ariaFields, ariaRows, optionOf, isOn};
+    return {nameOf, groupOf, pickRadio, pickAriaRadio, ariaFields, ariaRows, optionOf, isOn};
   };
 })();

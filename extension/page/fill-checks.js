@@ -4,11 +4,12 @@
 (() => {
   if (window.__jobadabraFillChecksLoaded) return;
   window.__jobadabraFillChecksLoaded = true;
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const {LEGAL, clean, norm, visible, labelOf, questionOf} = window.__jobadabraFillKit;
 
   // A group of checkboxes that is one question ("How did you hear about us?": LinkedIn / Careers website / …): tick the option whose label best matches the answer (exact, then contained either way, then shared words).
   const pickCheckboxOption = (question, answer) => {
-    const boxes = Array.from(document.querySelectorAll('input[type=checkbox]')).filter(b => questionOf(b) === question);
+    const boxes = Array.from(D.all('input[type=checkbox]')).filter(b => questionOf(b) === question);
     if (!boxes.length || LEGAL.test(question)) return null;
     const want = norm(answer), words = want.split(/\W+/).filter(w => w.length > 3);
     const score = b => { const l = norm(labelOf(b)); return l === want ? 3 : (l.includes(want) || want.includes(l)) ? 2 : words.some(w => l.includes(w)) ? 1 : 0; };
@@ -22,7 +23,12 @@
   // Anything else (empty, another language) is neither: it is never read as "no".
   const wantsChecked = answer => /^(checked|yes|true)$/i.test(answer);
   const wantsUnchecked = answer => /^(unchecked|no|false)$/i.test(answer);
-  const boxOf = field => document.getElementById(field) || document.querySelector(`input[type=checkbox][name="${CSS.escape(field)}"]`);
+  // Why (#4879): a repeated id or name in another component cannot identify which box to change.
+  const boxOf = field => {
+    if (!field) return null;
+    const matches = D.all('input[type=checkbox]').filter(box => box.id === field || box.name === field);
+    return matches.length === 1 ? matches[0] : null;
+  };
   const setCheckbox = (field, answer) => {
     const box = boxOf(field);
     if (!box || LEGAL.test(`${questionOf(box)} ${labelOf(box)}`)) return false;
@@ -36,7 +42,7 @@
   const tickConsents = () => {
     window.__jobadabraHandOver?.();
     const ticked = [];
-    for (const box of document.querySelectorAll('input[type=checkbox]')) {
+    for (const box of D.all('input[type=checkbox]')) {
       const text = `${questionOf(box)} ${labelOf(box)}`;
       // Sites often hide the real checkbox behind a drawn one: then its label is what's on screen.
       const label = box.labels?.[0] || box.closest('label');
@@ -54,12 +60,12 @@
   // Consent choices use the same saved authorization as tickConsents. Meaning comes only from the validated AI kind, never option count or words.
   const fillConsentChoices = (all, form, enabled) => {
     const result = {filled: [], armed: []};
-    for (const control of document.querySelectorAll('[data-jobadabra-consent]')) if (!enabled) control.__jobadabraDisarm?.();
+    for (const control of D.all('[data-jobadabra-consent]')) if (!enabled) control.__jobadabraDisarm?.();
     if (!enabled) return result;
     for (const item of all || []) {
       const row = form.find(row => row.field === item.field);
       if (!row || row.filled || item.category !== 'legal' || item.use !== 'kind' || item.consent !== true || !item.value || ATTESTS.test(row.label || '') || row.multiple) continue;
-      const el = document.getElementById(item.field) || document.querySelector(`[name="${CSS.escape(item.field)}"]`);
+      const el = D.byId(item.field) || D.one(`[name="${CSS.escape(item.field)}"]`);
       if (!el || !visible(el) || el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
       if (row.type === 'combobox' || row.custom) {
         if (window.__jobadabraFillKit.armCombo(item.field, 'Accept this privacy notice or application terms', {consent: true})) result.armed.push(row.field);

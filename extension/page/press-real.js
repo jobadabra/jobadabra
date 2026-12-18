@@ -7,15 +7,16 @@
 // each point against the press floor too. Values stay in the page. Guard: app-core/test/hybrid-moves.test.js; the widget zoo's radio-trusted-only-1 and custom-select-1.
 (() => {
   if (window.__jobadabraPressSpots) return;
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const norm = text => window.__jobadabraFold(text).replace(/[^\p{L}\p{N}]/gu, '');   // the shared accent-blind fold (page/fold-text.js): "Zurich" finds "Zürich"
   const shown = el => !!el && !!el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
   const TRIGGER = 'div[role=combobox], button[role=combobox], button[aria-haspopup=listbox], [role=button][aria-haspopup=listbox]';
   const ops = () => window.__jobadabraFillKit?.radioOps;
-  const groupOf = key => document.getElementById(key) || document.querySelector(`[data-jobadabra-group="${CSS.escape(key)}"]`);
+  const groupOf = key => ops()?.groupOf(key);
   // field -> {kind: 'group' | 'menu', el}, or null for any other control (a text box, a native choice: not this move's).
   const controlOf = field => {
     if (String(field).startsWith('aria:')) { const group = groupOf(String(field).slice(5)); return group ? {kind: 'group', el: group} : null; }
-    const el = document.getElementById(String(field));
+    const el = D.byId(String(field));
     return el && el.matches(TRIGGER) && !el.matches('input, select, textarea') ? {kind: 'menu', el} : null;
   };
   const answerOf = field => (window.__jobadabraNotTakenAll?.() || []).find(([noted]) => noted === field)?.[1];
@@ -52,7 +53,7 @@
   window.__jobadabraPressOptionSpot = field => {
     const control = controlOf(field), answer = answerOf(field);
     if (control?.kind !== 'menu' || !norm(answer)) return null;
-    const list = (id => (id ? document.getElementById(id) : null))(control.el.getAttribute('aria-controls'));
+    const list = (id => id ? window.__jobadabraRequired?.reference(control.el, id) : null)(control.el.getAttribute('aria-controls'));
     const options = [...(list || document).querySelectorAll('[role=option]')].filter(shown), option = optionFor(options, answer);
     if (!holds(control, answer) && window.__jobadabraReadBack?.choiceThere(control.el, options)) { window.__jobadabraForgetNotTaken?.(field); return spotOf(control.el); }   // the site's or the person's choice: the same press closes the list
     return option ? spotOf(option) : null;

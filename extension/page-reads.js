@@ -37,13 +37,13 @@ export function pageShape(tabId) {
 async function choiceGroups(tabId) {
   const look = () => chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', func: () => window.__jobadabraChoiceStep?.groups().length}).then(rows => rows?.[0]?.result).catch(() => undefined);
   let found = await look();
-  if (found == null) { await chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', files: ['page/choice-step.js']}).catch(() => {}); found = await look(); }   // null: executeScript gives no result for an undefined one
+  if (found == null) { await chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', files: ['page/deep-dom.js', 'page/choice-step.js']}).catch(() => {}); found = await look(); }   // null: executeScript gives no result for an undefined one
   return Number(found) || 0;
 }
 // A sketch of the page for the AI that decides its kind (desktop/lib/page-kind.js): headings, every visible control's type and label
 // (never its value), and the buttons and short links a person could press. In the page's own language: nothing here matches words.
 // The label right before a box (page/label-before.js) and the required mark (page/required-mark.js) must be in this world when the sketch asks for them.
-export const labelReaderIn = tabId => chrome.scripting.executeScript({target: {tabId}, files: ['page/required-mark.js', 'page/label-before.js']}).catch(() => {});
+export const labelReaderIn = tabId => chrome.scripting.executeScript({target: {tabId}, files: ['page/deep-dom.js', 'page/required-mark.js', 'page/label-before.js']}).catch(() => {});
 export function pageSketchOf(tabId) {
   return chrome.scripting.executeScript({target: {tabId}, func: () => {   // a closed script: desktop/e2e/ladder-capture.mjs runs its body on its own (no arguments)
     // Never the extension's own UI (the panel's shadow root, the step box, the note, the Submit guard: ids jobadabra-*, jobadabra-*): what the AI is shown is the page,

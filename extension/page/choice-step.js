@@ -3,16 +3,17 @@
 // A FLOOR, never the words Yes/No: a group exists ONLY while a control waits for an answer (a visible, disabled button), and is 2-4 enabled <button type=button> children of one parent, none of them
 // disabled or carrying an aria state, outside a form, dialog, radiogroup or toolbar. The same buttons with nothing waiting are not a group (a card's two buttons). Guard: app-core/test/yes-no-step.test.js.
 (() => {
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const visible = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   const nameOf = el => String(el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim();
   // The controls that wait for an answer: visible and switched off.
-  const waiting = () => Array.from(document.querySelectorAll('button, [role=button], input[type=submit], input[type=button]')).filter(control => visible(control) && (control.disabled || control.getAttribute('aria-disabled') === 'true'));
+  const waiting = () => Array.from(D.all('button, [role=button], input[type=submit], input[type=button]')).filter(control => visible(control) && (control.disabled || control.getAttribute('aria-disabled') === 'true'));
   const optionsOf = group => Array.from(group.children).filter(child => child.tagName === 'BUTTON' && child.type === 'button' && !child.hasAttribute('aria-pressed'));
   // -> the parents of such options (document order).
   function groups({isVisible = visible, named = nameOf} = {}) {
     if (!waiting().length) return [];
     const parents = new Map();
-    for (const button of document.querySelectorAll('button[type=button]:not([aria-pressed]):not([disabled])')) {
+    for (const button of D.all('button[type=button]:not([aria-pressed]):not([disabled])')) {
       if (!button.parentElement || button.closest('form, [role=radiogroup], [role=toolbar], dialog, [role=dialog]')) continue;
       parents.set(button.parentElement, [...(parents.get(button.parentElement) || []), button]);
     }

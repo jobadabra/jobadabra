@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply · Platform Engineer</title></head>
+<body>
+<h1>Platform Engineer</h1>
+<p>Fill in the form below to apply.</p>
+<apply-form></apply-form>
+<p id="sent" hidden>Thank you, your application was sent.</p>
+<script>
+  // An application form drawn by web components: every field, label and the Submit button live in open shadow roots (one nested), none in the page itself.
+  customElements.define('apply-question', class extends HTMLElement {
+    connectedCallback() {
+      const root = this.attachShadow({mode: 'open'});
+      root.innerHTML = '<label for="why">Why do you want this role?</label><textarea id="why" name="why" required></textarea>'
+        + '<label for="permit">Do you have the right to work in Switzerland?</label><select id="permit" name="permit"><option value="">Select…</option><option>Yes</option><option>No</option></select>';
+    }
+  });
+  customElements.define('apply-form', class extends HTMLElement {
+    connectedCallback() {
+      const root = this.attachShadow({mode: 'open'});
+      root.innerHTML = '<form><label for="first">First name *</label><input id="first" name="first" required>'
+        + '<label for="last">Last name *</label><input id="last" name="last" required>'
+        + '<label for="email">Email *</label><input id="email" name="email" type="email" required>'
+        + '<apply-question></apply-question>'
+        + '<button type="submit">Submit application</button></form>';
+      root.querySelector('form').addEventListener('submit', event => { event.preventDefault(); document.getElementById('sent').hidden = false; });
+    }
+  });
+</script>
+</body></html>

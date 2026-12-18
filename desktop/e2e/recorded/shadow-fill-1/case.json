@@ -1,0 +1,69 @@
+{
+ "origin": "hand-cut",
+ "shape": "an application form drawn by web components: every field, its label and the Submit button live in open shadow roots (one nested); the fill reads, asks and types them like any form, and never presses Submit",
+ "why": "18 Dec 2026, owner's QA report #01 (SmartRecruiters' one-click page): after the count saw shadow-root fields (shadow-dom-form-count-1), the fill itself still read none of them: its page scripts looked fields up in the light DOM only",
+ "sample": "invented page (host and text); the shape (fields only in open shadow roots) from the owner's run",
+ "rung": 2,
+ "pages": [
+  {
+   "url": "https://jobs.example.com/shadow-fill-1/apply",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": [
+    {
+     "field": "why",
+     "question": "Why do you want this role?",
+     "value": "I build reliable platforms.",
+     "confidence": "high",
+     "note": "",
+     "category": "written",
+     "use": "fill"
+    },
+    {
+     "field": "permit",
+     "question": "Do you have the right to work in Switzerland?",
+     "value": "Yes",
+     "confidence": "high",
+     "note": "",
+     "category": "normal",
+     "use": "fill"
+    }
+   ]
+  }
+ },
+ "expect": {
+  "asked": [
+   "Why do you want this role?",
+   "Do you have the right to work in Switzerland?"
+  ],
+  "filled": [
+   "#first",
+   "#email",
+   "#why",
+   "#permit"
+  ],
+  "notTold": [
+   "a form with no fields",
+   "pressed the submit"
+  ],
+  "seconds": 40
+ },
+ "start": "panel",
+ "control": {
+  "build": "0.9.817",
+  "failed": "asked: Why do you want this role?; filled: #first, #email, #why, #permit (the page scripts read the light DOM only: nothing in the shadow roots was asked or typed)"
+ }
+}

@@ -3,6 +3,7 @@
 (() => {
   if (window.__jobadabraFillPlanLoaded) return;
   window.__jobadabraFillPlanLoaded = true;
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const {LEGAL, norm, asksQuestion, PROFILE_LABELS, DIAL, dialOf, phoneParts, armCombo, radioOps, setCheckbox, pickCheckboxOption} = window.__jobadabraFillKit;
 
   // Strip reminder lines before choosing answers that may be typed.
@@ -66,7 +67,7 @@
     const disagrees = (field, value) => byAI[field] !== undefined && !sameReading(alnum(value), alnum(byAI[field]));
     const contact = window.__jobadabraProfileEntries(form, profile || {}).filter(entry => !disagrees(entry.field, entry.value));
     for (const row of form) {
-      const el = row.filled && document.getElementById(row.field), typed = el?.getAttribute?.('data-jobadabra-typed');
+      const el = row.filled && D.byId(row.field), typed = el?.getAttribute?.('data-jobadabra-typed');
       if (typed && el.hasAttribute('data-jobadabra-contact') && disagrees(row.field, typed)) row.filled = false;
     }
     const contactFields = new Set(contact.map(entry => entry.field)), fromCvFields = new Set(contact.filter(entry => entry.fromCv).map(entry => entry.field));
@@ -87,7 +88,7 @@
 
   // Mark contact writes and ask for review when replacing a page guess.
   const markContact = (contact, typed, rowOf, review) => {
-    for (const entry of contact) if ((typed.filled || []).includes(entry.field)) (document.getElementById(entry.field) || document.querySelector(`[name="${CSS.escape(entry.field)}"]`))?.setAttribute('data-jobadabra-contact', '');   // typed by the quick step: the AI's reading may replace it
+    for (const entry of contact) if ((typed.filled || []).includes(entry.field)) (D.byId(entry.field) || D.one(`[name="${CSS.escape(entry.field)}"]`))?.setAttribute('data-jobadabra-contact', '');   // typed by the quick step: the AI's reading may replace it
     // A place the page had guessed, now the saved one: the person checks it (page/fill-read.js pageGuess). The page's old text never leaves the page.
     for (const entry of contact) if (entry.pageGuess && (typed.filled || []).includes(entry.field)) review.push(`Check: ${rowOf[entry.field]?.label || entry.field} (it held the page's own text before the fill; your saved one is in now)`);
   };

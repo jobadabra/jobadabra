@@ -12,6 +12,12 @@
   const GLUED = new RegExp(`\\p{L}${STAR}+\\s*\\(?\\s*[^\\s*()]+(?:\\s+[^\\s*()]+){0,2}\\s*\\)?\\s*[:\\uFF1A.]?\\s*$`, 'u');
   const glued = t => GLUED.test(t) && t.slice(t.search(new RegExp(`\\p{L}${STAR}`, 'u'))).length <= 32;
   const text = value => String(value || '').replace(/\s+/g, ' ').trim();
+  /** Resolve an ARIA or label ID reference in the same tree as its control or label. */
+  const reference = (owner, id) => {
+    if (!owner || !id) return null;
+    const root = owner.getRootNode?.();
+    return root?.getElementById?.(id) || null;
+  };
   // Does this label text carry the mark?
   const textHas = value => { const t = text(value); return TRAILING.test(t) || LEADING.test(t) || glued(t); };
   // A label or title ELEMENT can draw the mark as an element of its own: a leaf that holds only the star, and (when the star is aria-hidden) a visually hidden element right after
@@ -99,7 +105,7 @@
   };
   // The page marks the box itself: the `required` attribute, aria-required, or a class that names it (a validator's "validate[required,custom[email]]", "is-required").
   // A control whose label (or aria-labelledby element) carries the mark, with no required attribute on the control itself (a page that checks in its script).
-  const labelMarked = el => [...(el.labels || []), ...String(el.getAttribute?.('aria-labelledby') || '').split(/\s+/).map(id => el.ownerDocument.getElementById(id))].some(label => !!label && has(label));
+  const labelMarked = el => [...(el.labels || []), ...String(el.getAttribute?.('aria-labelledby') || '').split(/\s+/).map(id => reference(el, id))].some(label => !!label && has(label));
   const marked = el => !!el && (labelMarked(el) || el.required || el.getAttribute('aria-required') === 'true' || /(^|[\s_\[,-])required([\s_\],-]|$)/i.test(String(el.className?.baseVal ?? el.className ?? '')));
-  window.__jobadabraRequired = {has, clean, read, rowTitle, starred, marked, hiddenIn};
+  window.__jobadabraRequired = {has, clean, read, rowTitle, starred, marked, hiddenIn, reference};
 })();

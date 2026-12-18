@@ -14,7 +14,7 @@ const profile = {first_name: 'Ada', last_name: 'T', full_name: 'Ada T', email: '
   github: 'https://github.com/ada', website: 'https://ada.dev', location: 'Zurich'};
 
 const entriesFor = rows => {
-  const window = {}, context = vm.createContext({window, document: {}});
+  const window = {}, context = vm.createContext({window, document: {getElementById: () => null, querySelector: () => null}, CSS: {escape: String}});
   vm.runInContext(read('extension/page/radios.js'), context);
   for (const file of FILL_FILES) vm.runInContext(read(`extension/${file}`), context);
   return JSON.parse(JSON.stringify(window.__jobadabraProfileEntries(rows, profile)));

@@ -4,6 +4,7 @@
 (() => {
   if (window.__jobadabraFillReadLoaded) return;
   window.__jobadabraFillReadLoaded = true;
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const {LEGAL, asksQuestion, clean, labelOf, questionOf, questionBox, fieldsetTitle, titleRequired, visible, isCombo, radioOps} = window.__jobadabraFillKit;
   // Every ARIA group from the radio up to the question's own box (page/option-groups.js), middle ones too; never a wrapper beyond it (Gitar on #4583).
   const between = el => { const top = questionBox(el), out = []; for (let g = el.closest('[role=radiogroup], [role=group]'); g && top && top.contains(g); g = g.parentElement?.closest('[role=radiogroup], [role=group]')) out.push(g); return out; };
@@ -43,7 +44,7 @@
   // -> Map field -> 'code' | 'number' | 'extension' for the phone-labelled boxes of the rows.
   const phoneParts = rows => {
     const boxes = rows.filter(row => TEXT_TYPES.includes(row.type) && PROFILE_LABELS[4][1].test(row.label || '') && !asksQuestion(row.label))
-      .map(row => ({row, el: document.getElementById?.(row.field) || document.querySelector?.(`[name="${CSS.escape(row.field)}"]`)})).filter(item => item.el);
+      .map(row => ({row, el: D.byId(row.field) || D.one(`[name="${CSS.escape(row.field)}"]`)})).filter(item => item.el);
     const parts = new Map();
     const split = boxes.length > 1 && boxes.some(item => isPicker(item.el));   // one box with its country list in its own wrapper (intl-tel-input) is the whole phone, not a code box
     let numbers = 0;
@@ -78,7 +79,7 @@
   const pageGuess = (row, profile) => {
     const key = (PROFILE_LABELS.find(([name, pattern]) => profile[name] && pattern.test(row.label || row.field)) || [])[0];
     if (!PLACE_KEYS.includes(key) || asksQuestion(row.label)) return false;
-    const el = document.getElementById?.(row.field) || document.querySelector?.(`[name="${CSS.escape(row.field)}"]`);
+    const el = D.byId(row.field) || D.one(`[name="${CSS.escape(row.field)}"]`);
     if (!el || el.tagName === 'SELECT' || window.__jobadabraTypedHere?.(el)) return false;
     const forms = typeof profile.location_forms === 'string' ? profile.location_forms.split(',') : profile.location_forms || [];
     const saved = [profile[key], ...(key === 'location' ? [String(profile.location).split(',')[0], ...forms] : [])].filter(Boolean);
@@ -119,7 +120,7 @@
   // clean-code-ok: Why (1 Nov 2026, rename to Jobadabra): only the old name in this function was renamed; its complexity is unchanged
   window.__jobadabraDescribeForm = async (settled = false) => {
     const fields = [];
-    const controls = Array.from(document.querySelectorAll('input, textarea, select')).filter(el => visible(el) &&
+    const controls = Array.from(D.all('input, textarea, select')).filter(el => visible(el) &&
       !el.disabled && !window.__jobadabraReadBack.hiddenAway(el) &&
       !['hidden', 'submit', 'button', 'reset', 'search', 'file', 'image'].includes(el.type));
     const groups = new Set();
@@ -169,7 +170,7 @@
 
   window.__jobadabraCheckboxQuestions = () => {
     const groups = {};
-    for (const b of document.querySelectorAll('input[type=checkbox]')) {
+    for (const b of D.all('input[type=checkbox]')) {
       const q = questionOf(b);
       if (q && visible(b)) (groups[q] ||= []).push(labelOf(b));
     }

@@ -3,6 +3,7 @@
 (() => {
   if (window.__jobadabraFillReportLoaded) return;
   window.__jobadabraFillReportLoaded = true;
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const {clean, norm, PROFILE_LABELS, aliasFor, questionOf, wantsUnchecked, boxOf, markAttention, markDraft} = window.__jobadabraFillKit;
 
   // What a control that "did not take" its answer is, in fixed words, never a value (17 Dec 2026, Nebius: two selects did not take theirs and the log said only "select"):
@@ -24,7 +25,7 @@
 
   // Watch the first trusted edit, keeping only the question label.
   const watchCorrection = (field, label) => {
-    const el = document.getElementById(field) || document.querySelector(`[name="${CSS.escape(field)}"]`);
+    const el = D.byId(field) || D.one(`[name="${CSS.escape(field)}"]`);
     if (!el || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
     const once = event => {
       if (!event.isTrusted) return;
@@ -37,9 +38,9 @@
   // Every field the fill set carries a mark, so the panel tells at Submit what you answered yourself (extension/review.js).
   const markFilled = (field, grounded) => {
     const name = String(field);
-    const els = name.startsWith('radio:') ? document.querySelectorAll(`input[type=radio][name="${CSS.escape(name.slice(6))}"]`)
-      : name.startsWith('group:') ? Array.from(document.querySelectorAll('input[type=checkbox]')).filter(b => questionOf(b) === name.slice(6))
-      : [document.getElementById(name) || document.querySelector(`[name="${CSS.escape(name)}"]`)];
+    const els = name.startsWith('radio:') ? D.all(`input[type=radio][name="${CSS.escape(name.slice(6))}"]`)
+      : name.startsWith('group:') ? Array.from(D.all('input[type=checkbox]')).filter(b => questionOf(b) === name.slice(6))
+      : [D.byId(name) || D.one(`[name="${CSS.escape(name)}"]`)];
     for (const el of els) if (el) { el.setAttribute('data-jobadabra-filled', ''); el.dataset.jobadabraGrounding = grounded ? 'known' : 'unknown'; }
   };
 
@@ -68,7 +69,7 @@
     let reason;
     // A menu left on the page's own preselected choice that nobody answered (easytemp: Nationalité "Suisse"): the page will send it, so it reads as
     // filled, but the person must check it (browser-form-fastpath.js __jobadabraAtPageDefault).
-    if (row.filled && !source && (el => el?.tagName === 'SELECT' && window.__jobadabraAtPageDefault?.(el))(document.getElementById(row.field) || document.querySelector(`select[name="${CSS.escape(row.field)}"]`))) reason = 'preselected by the page: check it';
+    if (row.filled && !source && (el => el?.tagName === 'SELECT' && window.__jobadabraAtPageDefault?.(el))(D.byId(row.field) || D.one(`select[name="${CSS.escape(row.field)}"]`))) reason = 'preselected by the page: check it';
     else if (row.unread && !row.filled) reason = 'question on the page not read';
     // A two-state control (checkbox, switch, toggle) answered "no" that holds its state already: the answer is kept, nothing to type (it stays "left" for a required one: the page may still want it ticked).
     else if (!row.filled && row.type === 'checkbox' && answer && wantsUnchecked(answer.value) && boxOf(row.field)?.checked === false) { reason = 'answered no: left unchecked'; }
@@ -116,7 +117,7 @@
   // Return the form choices, excluding empty placeholders and applicant values.
   const traceChoices = (row, rowOf) => {
     // The form's own choices (never a value): the app keeps the question's kind (desktop/lib/question-formats.js). A menu's placeholder (an option with an empty value) is not a choice.
-    const menu = (el => (el?.tagName === 'SELECT' ? el : null))(document.getElementById(row.field) || document.querySelector(`select[name="${CSS.escape(row.field)}"]`));
+    const menu = (el => (el?.tagName === 'SELECT' ? el : null))(D.byId(row.field) || D.one(`select[name="${CSS.escape(row.field)}"]`));
     const choices = (menu ? Array.from(menu.options).filter(o => o.value !== '').map(o => o.text.replace(/\s+/g, ' ').trim()) : rowOf[row.field]?.options || row.options || []).filter(Boolean).slice(0, 60).map(option => String(option).slice(0, 120));
     return choices;
   };
@@ -139,7 +140,7 @@
       alias: (window.__jobadabraAliasUsed || {})[row.field] || '',
       fact: (answer || proposedOf[row.field])?.fact || '', category: (answer || proposedOf[row.field])?.category || '', known: knownKey(row),   // fixed words for the fill card's meaning (fill-meaning.js)
       low: answer && answer.confidence && answer.confidence !== 'high' ? (answer.note || 'low confidence') : '',
-      ...(reason === NOT_TAKEN ? {control: window.__jobadabraControlShape(document.getElementById(row.field) || document.querySelector(`[name="${CSS.escape(row.field)}"]`), answer?.value)} : {})};
+      ...(reason === NOT_TAKEN ? {control: window.__jobadabraControlShape(D.byId(row.field) || D.one(`[name="${CSS.escape(row.field)}"]`), answer?.value)} : {})};
   };
 
   // Build the field trace and append the CV result without applicant values.
@@ -160,7 +161,7 @@
   // Mark a drafted or uncertain answer and append its review action.
   const markReviewAnswer = (item, row, summary) => {
     const long = row.type === 'textarea' || String(item.value || '').length > 80;
-    const grounded = document.getElementById(item.field) || document.querySelector(`[name="${CSS.escape(item.field)}"]`);
+    const grounded = D.byId(item.field) || D.one(`[name="${CSS.escape(item.field)}"]`);
     if (grounded && (item.guess || item.fact === 'none' || item.confidence && item.confidence !== 'high')) grounded.dataset.jobadabraGrounding = 'unknown';
     const unsure = item.guess || (item.confidence && item.confidence !== 'high');   // a typed guess at any confidence (worker typeGuess, 14 Oct 2026)
     if (item.draft) summary.todo.push(`${item.draft === 'outline' ? 'Complete' : 'Review'}: ${row.label} (drafted for you)`);

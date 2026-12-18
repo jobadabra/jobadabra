@@ -52,7 +52,7 @@
   // Every required-marked question with a control near it, each with read: true/false. The share read is the reader's coverage
   // (the form lab reports it per board, day by day: the number that shows whether reading gets better).
   function audit(doc, read, shown = () => true) {
-    const view = doc.defaultView || globalThis;
+    const view = doc.defaultView || doc.ownerDocument?.defaultView || globalThis;
     const labels = (read || []).map(norm).filter(Boolean);
     const claimed = q => labels.some(l => l === q || (q.length >= 8 && l.length >= 8 && (l.includes(q) || q.includes(l))));
     const out = [], areas = new Set(), seen = new Set(), titles = [];

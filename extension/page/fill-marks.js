@@ -3,13 +3,14 @@
 (() => {
   if (window.__jobadabraFillMarksLoaded) return;
   window.__jobadabraFillMarksLoaded = true;
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const {clean, isCombo, comboControl} = window.__jobadabraFillKit;
 
   // The page's highlight for fields (one stylesheet, added once, shared by fill.js and review.js): a soft amber ring
   // and glow instead of a hard border or outline. "review": an answer the AI wrote (pulses 3 times, then stays soft);
   // "flash": the field the panel or the app pointed at (pulses, removed after a few seconds).
   const glowStyle = () => {
-    if (document.getElementById('jobadabra-glow-style')) return;
+    if (D.byId('jobadabra-glow-style')) return;
     const style = document.createElement('style');
     style.id = 'jobadabra-glow-style';
     style.textContent = `
@@ -27,7 +28,7 @@
   const attention = new Map();  // field id -> label: AI-written answers the user should read
   // Orange border + tag on answers the AI wrote (long text, cover letter, low confidence); cleared when the user edits.
   const markAttention = (field, label) => {
-    const el = document.getElementById(field) || document.querySelector(`[name="${CSS.escape(field)}"]`);
+    const el = D.byId(field) || D.one(`[name="${CSS.escape(field)}"]`);
     if (!el || attention.has(field)) return;
     const target = isCombo(el) ? comboControl(el) : el;
     // A soft amber glow on the field's own box (no caption): the box is the first of the field and its wrappers that
@@ -53,7 +54,7 @@
   // never as filled. An outline (kind "outline": "• Add: ..." lines) stays marked while any such line is left, so an unfinished outline never counts as an answer. Guarded by desktop/test/unit/extension/written-draft.test.js.
   const ADD_LINE = /^\s*•\s*Add:/m;
   const markDraft = (field, kind) => {
-    const el = document.getElementById(field) || document.querySelector(`[name="${CSS.escape(field)}"]`);
+    const el = D.byId(field) || D.one(`[name="${CSS.escape(field)}"]`);
     if (!el || !String(el.value || '').trim()) return;
     el.dataset.jobadabraDraft = kind === 'outline' ? 'outline' : 'draft';
     const check = event => {

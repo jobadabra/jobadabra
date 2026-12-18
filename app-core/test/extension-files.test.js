@@ -40,7 +40,7 @@ test('manifest asks for activeTab, alarms, debugger, scripting and storage, and 
 
 test('contact details go into matching empty text fields, never over kit answers or filled fields', () => {
   const window = {};
-  const context = vm.createContext({window, document: {}});
+  const context = vm.createContext({window, document: {getElementById: () => null, querySelector: () => null}, CSS: {escape: String}});
   vm.runInContext(read('extension/page/radios.js'), context);   // injected before fill.js (extension/flow.js)
   for (const file of FILL_FILES) vm.runInContext(read(`extension/${file}`), context);   // the filler, in its injection order
   const rows = [
@@ -127,7 +127,7 @@ test('an out-of-date extension in Chrome loads the new copy by itself, and only 
   // Once per version: no reload loop. The rule moved to extension/self-reload.js (the hidden browser's copy never reloads); the report still passes what it last reloaded for.
   assert.match(read('extension/self-reload.js'), /reloadedFor !== latest/);
   assert.match(read('extension/tab-report.js'), /: \{latest: answer\?\.latest, running, reloadedFor\};\s*if \(mayReloadSelf\(\{\.\.\.target, busy/);
-  assert.match(background, /executeScript\(\{target: \{tabId, allFrames: true\}, files: \['page\/skeleton\.js', 'page\/required-mark\.js', 'page\/typed-check\.js', 'page\/read-back\.js', 'page\/label-before\.js', 'page\/coverage\.js', 'page\/option-groups\.js', 'page\/review-payload\.js', 'hook\.js', 'panel-claude\.js', 'page\/submit-press\.js', \.\.\.PANEL_FILES\], injectImmediately: true\}\)/);
+  assert.match(background, /executeScript\(\{target: \{tabId, allFrames: true\}, files: \['page\/deep-dom\.js', 'page\/skeleton\.js', 'page\/required-mark\.js', 'page\/typed-check\.js', 'page\/read-back\.js', 'page\/label-before\.js', 'page\/coverage\.js', 'page\/option-groups\.js', 'page\/review-payload\.js', 'hook\.js', 'panel-claude\.js', 'page\/submit-press\.js', \.\.\.PANEL_FILES\], injectImmediately: true\}\)/);
   assert.match(background, /jobadabra-review-host/);
   assert.match(readPanel(), /send\(\{type: 'panelAllowed'\}\)/);
   // A copy left behind by a reload gives way to the fresh one instead of blocking it.
