@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {runInNewContext} from 'node:vm';
-import {attachLive, handoffOf, pageFacts, pressText} from '../../../ready-fill/live.mjs';
+import {attachLive, handoff, handoffOf, pageFacts, pressText} from '../../../ready-fill/live.mjs';
 
 function fakes({nodeAt = () => null, evaluate = () => ({}), cookies = []} = {}) {
   const sent = [], calls = [], handlers = new Map();
@@ -169,6 +169,22 @@ test('Open in my browser from a hidden tab: the shape ready-handoff keeps, with 
   assert.deepEqual(made, {url: page.url, storage: {cookies: [cookie], origins: [{origin: page.origin, localStorage: page.local}]}, sessionStorage: {step: '2'}, snapshot: {fields: page.fields, files: page.files}});
   assert.deepEqual(f.calls.find(([method]) => method === 'Network.getCookies')[1], {urls: [page.url]});
   assert.equal(await handoffOf(fakes().cdp), null, 'a page that cannot be read hands nothing off');
+});
+
+test('the cloud handoff evaluates the snapshot in the held page and retains its field, file and session data', async () => {
+  const url = 'https://jobs.example.test/apply/1', storage = {cookies: [], origins: []};
+  const field = {id: 'amount', type: 'number', value: '82', getAttribute: () => 'Amount'};
+  const file = {id: 'resume', files: [{name: 'fictional.pdf', size: 5}]};
+  const sessionStorage = {stage: 'two'};
+  const page = {url: () => url, context: () => ({storageState: async () => storage}),
+    evaluate: async expression => runInNewContext(typeof expression === 'function' ? `(${expression})()` : expression, {
+      document: {querySelectorAll: selector => selector === 'input[type=file]' ? [file] : [field]},
+      location: {href: url, origin: new URL(url).origin}, localStorage: {}, sessionStorage,
+    })};
+  const kept = await handoff(page);
+  assert.deepEqual(JSON.parse(JSON.stringify(kept)), {url, storage, sessionStorage, snapshot: {
+    fields: [{id: 'amount', type: 'number', value: '82', label: 'Amount', shown: ''}], files: [{slot: 'resume', name: 'fictional.pdf', size: 5}],
+  }});
 });
 
 test('the edit read keeps an actual required clear and filters rejected or hidden values without reading storage', async () => {

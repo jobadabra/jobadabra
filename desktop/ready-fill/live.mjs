@@ -118,7 +118,7 @@ export async function pressText(cdp, text) {
 }
 
 // The fields and file slots by identity, the same for both hand-offs (Playwright's below and the app's own CDP one). Never a password.
-const SNAPSHOT = (edits) => `(() => {
+const snapshotExpression = edits => `(() => {
   const safe = (read, none) => { try { return read(); } catch { return none; } };   // an opaque origin throws on its storage
   // label and shown (16 Dec 2026, owner: Open in my browser "starts a new session from scratch"): the question and the words a person sees, so the person's browser types the
   // same answers back with no AI (desktop/lib/ready-handoff.js answersFromSnapshot); a dropdown shows its option's text, a radio its own label.
@@ -135,9 +135,11 @@ const SNAPSHOT = (edits) => `(() => {
     url: location.href, origin: location.origin,
     local: safe(() => Object.entries(localStorage).map(([name, value]) => ({name, value})), []), session: safe(() => Object.fromEntries(Object.entries(sessionStorage)), {})};
 })()`;
+const SNAPSHOT = snapshotExpression(false), EDIT_SNAPSHOT = snapshotExpression(true);
+
 /** Read a hidden tab for hand-off. With edits enabled, return only visible, editable field readings, without files or browser storage. */
 export async function handoffOf(cdp, {edits = false} = {}) {
-  const {result} = await cdp.send('Runtime.evaluate', {expression: SNAPSHOT(edits), returnByValue: true});
+  const {result} = await cdp.send('Runtime.evaluate', {expression: edits ? EDIT_SNAPSHOT : SNAPSHOT, returnByValue: true});
   const page = result?.value;
   if (!page?.url) return null;
   if (edits) return {url: page.url, snapshot: {fields: page.fields}};
