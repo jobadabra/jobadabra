@@ -199,9 +199,10 @@
       const question = questionOf(boxes[0]);
       if (!question || boxes.length < 2 || boxes.some(option => option.dataset.jobadabraCategory === 'legal' || LEGAL.test(`${question} ${labelOf(option)}`))) continue;
       fields.push({field: checkboxGroupField(anchor, question), question, label: question, type: 'checkbox-group',
-        options: [...new Set(boxes.map(labelOf))], boxes, members: boxes.map(option => option.id || option.name),
+        options: [...new Set(boxes.map(labelOf))], multiple: true, boxes, members: boxes.map(option => option.id || option.name),
         filled: boxes.some(option => option.checked), legal: false,
-        required: box?.getAttribute('aria-required') === 'true' || required.has(question) || boxes.some(required.marked)});
+        required: box?.getAttribute('aria-required') === 'true' || titleRequired(fieldsetTitle(box)) ||
+          titleRequired(box && window.__jobadabraOwnName(box)?.el) || titleRequired(required.rowTitle(boxes[0])) || boxes.some(required.marked)});
     }
     return fields;
   };

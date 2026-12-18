@@ -16,7 +16,7 @@ const FORM = [
 ];
 const KIT = [{field: 'question_15024092008', answer: 'Yes'}, {field: 'question_15024095008', answer: ''}, {field: 'question_15024101008', answer: ''}];
 
-async function run({page, kit = KIT, onFill, acceptConsents = true} = {}) {
+async function run({page, kit = KIT, onFill, answersFor, acceptConsents = true} = {}) {
   const calls = [], steps = [];
   globalThis.navigator ??= {userAgent: 'node-test'};  // Node 20 (CI) has no navigator; flow.js logs the user agent
   globalThis.chrome = {
@@ -26,14 +26,21 @@ async function run({page, kit = KIT, onFill, acceptConsents = true} = {}) {
       if (!func) return [{}];
       const window = {__jobadabraDescribeForm: settled => page ? page.__jobadabraDescribeForm(settled) : FORM, __jobadabraCheckboxQuestions: () => page?.__jobadabraCheckboxQuestions() || [], __jobadabraPageText: () => '',
         __jobadabraProfileEntries: rows => rows.filter(r => ['first_name', 'last_name', 'email', 'phone'].includes(r.field)).map(r => ({field: r.field})),
-        __jobadabraExtensionFill: list => { calls.push({path: 'page fill', fields: list.map(a => a.field)}); onFill?.(); return {filled: 5, todo: []}; }, __jobadabraArmedCount: () => 0};
+        __jobadabraExtensionFill: (list, ...args) => {
+          calls.push({path: 'page fill', fields: list.map(a => a.field)});
+          if (page && list.length) return page.__jobadabraExtensionFill(list, ...args);
+          onFill?.();
+          return {filled: 5, todo: []};
+        }, __jobadabraArmedCount: () => 0};
       globalThis.window = window;
       return [{result: await func(...(args || []))}];
     }},
   };
   globalThis.fetch = async (url, init) => {
-    calls.push({path: new URL(url).pathname, body: init?.body ? JSON.parse(init.body) : null});
-    const body = new URL(url).pathname === '/extension/me' ? {contact: {first_name: 'Ada'}, acceptConsents} : {answers: [], eligible: true, usd: 0.03};
+    const path = new URL(url).pathname, request = init?.body ? JSON.parse(init.body) : null;
+    calls.push({path, body: request});
+    const answers = path === '/extension/answer' ? answersFor?.(request.fields) || [] : [];
+    const body = path === '/extension/me' ? {contact: {first_name: 'Ada'}, acceptConsents} : {answers, eligible: true, usd: 0.03};
     return new Response(JSON.stringify(body), {status: 200});
   };
   const {fillTab} = await import(`../../extension/flow.js?${Math.random()}`);
@@ -61,7 +68,7 @@ const ashbyForm = `<form>
   <fieldset><legend>Can you work here?</legend>
     <label><input type="radio" name="work" value="yes" required> Yes</label>
     <label><input type="radio" name="work" value="no"> No</label></fieldset>
-  <fieldset aria-required="true"><legend>Which tools do you use?</legend>
+  <fieldset><legend>Which tools do you use? *</legend>
     <label><input type="checkbox" id="tools-a"> Linux</label>
     <label><input type="checkbox" id="tools-b"> Git</label>
     <label hidden><input type="checkbox" id="tools-hidden" checked> Hidden tool</label></fieldset>
@@ -82,17 +89,20 @@ const ashbyForm = `<form>
 test('Ashby-shaped kit pass asks once per visible open question and counts required and optional separately', {skip: !JSDOM}, async () => {
   const page = openPage(JSDOM, ashbyForm, {url: 'https://jobs.ashbyhq.com/fixture/application'});
   const {calls, steps} = await run({page, kit: [], acceptConsents: false,
-    onFill: () => { page.document.getElementById('location').value = 'Fixture city'; }});
+    onFill: () => { page.document.getElementById('location').value = 'Fixture city'; },
+    answersFor: fields => [{field: fields.find(row => row.options?.includes('Python')).field, value: 'Python && SQL', use: 'fill'}]});
   const asks = calls.filter(item => item.path === '/extension/answer').map(item => item.body.fields);
   assert.equal(asks.length, 1);
   const groups = asks[0].filter(row => row.type === 'checkbox-group');
   assert.deepEqual(groups.map(row => [row.options, !!row.required]), [[['Linux', 'Git'], true], [['Python', 'SQL'], false]]);
   assert.equal(new Set(groups.map(row => row.field)).size, 2, 'separate groups with the same question label');
+  assert.ok(groups.every(row => row.multiple), 'each checkbox group can accept several choices');
   assert.deepEqual(asks[0].filter(row => row.type !== 'checkbox-group').map(row => row.field), ['radio:work', 'newsletter', 'current', 'preferred']);
   assert.equal(steps[2], 'AI is answering 3 required and 3 optional questions…');
 
-  await page.__jobadabraExtensionFill([{field: groups[1].field, value: 'Python'}], {}, null, '', false);
   assert.equal(page.document.getElementById('extra-a').checked, true);
+  assert.equal(page.document.getElementById('extra-b').checked, true);
   assert.equal(page.document.getElementById('tools-a').checked, false);
+  assert.equal(page.document.getElementById('tools-b').checked, false);
   assert.equal(page.document.getElementById('agree').checked, false);
 });
