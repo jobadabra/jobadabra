@@ -6,10 +6,11 @@
 (() => {
   if (window.__jobadabraDeep) return;
   const ours = el => /^jobadabra/.test(el.id || '');
-  // The open shadow roots of the page, nested ones too, in document order; kept for a moment, as one fill asks many times in a row.
+  // The open shadow roots of the page, nested ones too, in document order; kept for a moment, as one fill asks many times in a row. A kept list whose host left the page
+  // (a component drawn again) is read again at once (Claude review on #4879: else a read-back looked at the old, detached fields).
   let roots = null, at = 0;
   const shadowRoots = () => {
-    if (roots && Date.now() - at < 250) return roots;
+    if (roots && Date.now() - at < 100 && roots.every(root => root.host?.isConnected)) return roots;
     const found = [];
     const walk = root => { for (const el of root.querySelectorAll('*')) if (el.shadowRoot && !ours(el)) { found.push(el.shadowRoot); walk(el.shadowRoot); } };
     walk(document);

@@ -1,0 +1,34 @@
+// page/deep-dom.js: the page scripts' lookups see fields in open shadow roots, never our own panel's, and a component drawn again right after a lookup is read afresh, not from the kept list.
+// Why (Claude review on #4879): a 250 ms kept list served detached roots after a re-render, so a read-back saw the old field. Real headless Chrome.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {after, before, test} from 'node:test';
+import {chromium} from '../../e2e/lib/visit-page.mjs';
+
+const DEEP = fs.readFileSync(new URL('../../../extension/page/deep-dom.js', import.meta.url), 'utf8');
+let browser, page;
+before(async () => {
+  browser = await chromium.launch(); page = await browser.newPage();
+  await page.setContent(`<body><input id="light"><div id="host"></div><div id="jobadabra-panel"></div><script>
+    document.getElementById('host').attachShadow({mode: 'open'}).innerHTML = '<input id="deep" value="old">';
+    document.getElementById('jobadabra-panel').attachShadow({mode: 'open'}).innerHTML = '<input id="ours">';
+  </script></body>`);
+  await page.addScriptTag({content: DEEP});
+});
+after(async () => { await browser?.close(); });
+
+test('fields in the page and in open shadow roots are found; our own panel\'s are not', async () => {
+  assert.deepEqual(await page.evaluate(() => window.__jobadabraDeep.all('input').map(el => el.id)), ['light', 'deep']);
+  assert.equal(await page.evaluate(() => window.__jobadabraDeep.byId('ours')), null);
+});
+
+test('a component drawn again right after a lookup is read afresh, not from the kept list', async () => {
+  const values = await page.evaluate(() => {
+    const before = window.__jobadabraDeep.byId('deep').value;
+    const fresh = document.createElement('div');
+    fresh.attachShadow({mode: 'open'}).innerHTML = '<input id="deep" value="new">';
+    document.getElementById('host').replaceWith(fresh);
+    return [before, window.__jobadabraDeep.byId('deep')?.value];
+  });
+  assert.deepEqual(values, ['old', 'new']);
+});
