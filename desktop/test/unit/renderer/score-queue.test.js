@@ -132,11 +132,14 @@ test('the queue\'s command scores and nothing else, and its end sends no second 
 });
 
 test('a saved queue score is a result even without a summary, and separate warnings survive', async () => {
-  const {unsavedRun, runWarned} = await import('../../../renderer/run-status.js');
+  const {unsavedRun, runWarned, queueScoreResult} = await import('../../../renderer/run-status.js');
   const queue = {kind: 'today', scoreQueue: true, ok: true};
   assert.equal(unsavedRun({...queue, scored: 32}), false);
   const partial = {...queue, warned: true, log: ['Scored 32 of 60 job(s)', SCORE_QUEUE_END]};
   assert.equal(unsavedRun(partial), false);
+  assert.equal(queueScoreResult(partial), 'Scored 32 of 60');
+  assert.equal(queueScoreResult({...partial, scoreQueue: false}), '');
+  assert.equal(queueScoreResult({...partial, log: ['Scored 0 of 60 job(s)']}), '');
   assert.equal(runWarned(partial), true);
   assert.equal(unsavedRun({...queue, scored: 0, log: ['Scored 0 of 60 job(s)']}), true);
   assert.equal(unsavedRun({...queue, log: ['Scoring now: a,b']}), true);
