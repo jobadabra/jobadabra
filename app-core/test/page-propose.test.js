@@ -175,3 +175,13 @@ test('Use verifies native radio options by the same accessible names as the fill
   assert.equal(await window.__jobadabraOneKept('Notice period', '2 months'), false);
   assert.equal(await window.__jobadabraOneKept('Notice period', '1 month'), true);
 });
+
+// Why (18 Dec 2026, Codex on #4907): inputmode="numeric" only asks for a digit keyboard, and phone fields use it too; a phone answer is not a salary amount.
+test('Use keeps phone handling on a text phone control with a numeric keyboard', { skip }, async () => {
+  const window = openPage(JSDOM, '<form><label for="phone">Phone</label><input id="phone" type="text" inputmode="numeric" autocomplete="tel-national" required></form>');
+  const phone = window.document.getElementById('phone');
+  assert.equal((await window.__jobadabraFillOne('Phone', '+41 79 555 01 23')).ok, true);
+  assert.equal(phone.value, '+41 79 555 01 23', 'the phone answer is filled as written, not as an amount');
+  phone.value = '+41 (79) 555-01-23';
+  assert.equal(await window.__jobadabraOneKept('Phone', '+41 79 555 01 23'), true, 'a mask on the same number is still acknowledged');
+});

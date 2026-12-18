@@ -37,7 +37,9 @@
     const rows = ((await window.__jobadabraDescribeForm?.()) || []).filter(item => clean(item.label) === clean(label));
     return rows.length === 1 && !rows[0].legal ? rows[0] : null;
   };
-  const numeric = el => el?.type === 'number' || (el?.type === 'text' && ['numeric', 'decimal'].includes(el.inputMode));
+  // A phone field by its type or autocomplete token; inputmode only picks the keyboard, so a phone field may ask for digits too (Codex on #4907).
+  const phoneControl = el => el?.type === 'tel' || !!el?.autocomplete?.split(/\s+/).some(token => token === 'tel' || token.startsWith('tel-'));
+  const numeric = el => el?.type === 'number' || (el?.type === 'text' && ['numeric', 'decimal'].includes(el.inputMode) && !phoneControl(el));
   const NUMBER = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i;
   const GROUPED = /^([+-]?\d{1,3})([, '’\u00a0\u202f])\d{3}(?:\2\d{3})*(?:\.\d+)?$/;
   const AMOUNT = String.raw`([+-]?(?:\d[\d,.'’ \u00a0\u202f]*|\.\d+))`;
@@ -76,7 +78,7 @@
   // A phone mask may insert separators. Preserve digit order, country prefixes, and all other characters.
   const compactPhone = text => /^\+?[\d\s().-]+$/.test(text) ? text.replace(/[\s().-]/g, '') : '';
   const samePhone = (el, expected) => {
-    if (el.type !== 'tel' && !el.autocomplete?.split(/\s+/).some(token => token === 'tel' || token.startsWith('tel-'))) return false;
+    if (!phoneControl(el)) return false;
     const kept = compactPhone(el.value);
     return /\d/.test(kept) && kept === compactPhone(expected);
   };
