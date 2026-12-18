@@ -29,6 +29,8 @@ export const FORMS = [
   ['notice', [['What is your current notice period?', 'textarea', null, {m: '2 months|two months|8 weeks'}]]],
   ['start-de', [['Verfügbar ab', 'text', null, {m: '2 monat|zwei monat|2 months|8 woch'}]]],
   // 18 Dec 2026 (QA #06): every start question goes through start_asks; with the saved notice the code counts the date, so the box gets a date (YYYY-MM-DD), never a past one.
+  ['availability-unclear', [['Notice period / earliest start', 'text', null, OWN]]],
+  ['office-commitment', [['Can you work from our Cambridge office five days a week?', 'text', null, OWN]]],
   ['start-date-en', [['Your earliest start date', 'text', null, {m: '^20\\d\\d-\\d\\d-\\d\\d$'}]]],
   // Why (27 Oct 2026, consent proof): demo Profile says 2 months, Answers says 3; retain the French inputs but require a proposal instead of choosing a conflicting fact.
   ['available-fr', [['Disponibilité', 'select', ['Immédiate', 'Dans 1 mois', 'Dans 2 mois', 'Dans 3 mois', 'Plus de 3 mois'], {v: ['Dans 2 mois', 'Dans 3 mois'], use: 'propose', single: true}]]],

@@ -102,3 +102,33 @@ test('a multiple-choice field is flagged to the AI and the rule says to list eve
   assert.match(seen[0].system[0].text, /multiple: true[^\n]*joined by " && "/);
   assert.match(JSON.stringify(seen[0].messages), /\\"multiple\\":true/);
 });
+
+test('an office commitment cannot be answered by a saved home address', async () => {
+  const { answerForm } = await import('../src/extension.js');
+  const office = { field: 'office', label: 'Can you work five days a week from our Cambridge office?', type: 'text', required: true };
+  const address = { field: 'town', label: 'Where do you live?', type: 'text', required: true };
+  const town = 'Cambridge';
+  const answer = { value: town, category: 'contact', use: 'fill', fact: 'home_location', confidence: 'high' };
+  const result = await answerForm({ ...env, PROFILE_TEXT: 'Home address: Cambridge' }, { url: 'https://example.test/job/1', fields: [office, address] }, fakeClient([
+    { ...answer, field: 'office', category: 'office_commitment' },
+    { ...answer, field: 'town' },
+  ]));
+  assert.deepEqual(result.answers.map(({ field, value, use }) => [field, value, use]), [
+    ['town', town, 'fill'],
+    ['office', '', 'kind'],
+  ]);
+});
+
+test('an explicit saved office commitment uses only an option the employer offered', async () => {
+  const { answerForm } = await import('../src/extension.js');
+  const fields = ['matching', 'wrong'].map(field => ({ field, label: 'Can you attend our Cambridge office five days a week?', type: 'radio', options: ['Yes', 'No'] }));
+  const base = { category: 'office_commitment', use: 'fill', fact: 'office_commitment', confidence: 'high' };
+  const result = await answerForm({ ...env, ANSWERS_TEXT: 'I can attend the Cambridge office five days a week.' }, { url: 'https://example.test/job/1', fields }, fakeClient([
+    { ...base, field: 'matching', value: 'Yes' },
+    { ...base, field: 'wrong', value: 'Cambridge' },
+  ]));
+  assert.deepEqual(result.answers.map(({ field, value, use }) => [field, value, use]), [
+    ['matching', 'Yes', 'fill'],
+    ['wrong', '', 'kind'],
+  ]);
+});

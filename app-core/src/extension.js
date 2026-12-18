@@ -17,7 +17,7 @@ import { withholdOwner } from './owner-guard.js';
 import { BILLED, billedTo, learnings, runBlocks, runData, runRecord } from './extension-run-record.js';
 export { BILLED, billedTo, learnings, runData, runRecord };
 import { cvFactsBlock, CV_FACTS_RULE } from './cv-facts.js';
-import { FACT_KEYS, FACT_RULE, LINK_RULE, floorBoxGuess, floorInventedFigure, floorLinkKind, floorUngrounded, typeGuess } from './answer-facts.js';
+import { FACT_KEYS, FACT_RULE, LINK_RULE, floorBoxGuess, floorInventedFigure, floorLinkKind, floorOfficeCommitment, floorUngrounded, typeGuess } from './answer-facts.js';
 import { applyPay, payPathOf } from './pay-convert.js';
 import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
 import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js';
@@ -167,7 +167,7 @@ const ANSWER_SCHEMA = {
           value: { type: 'string' },
           confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
           note: { type: 'string' },
-          category: { type: 'string', enum: ['knockout', 'legal', 'consent', 'demographic', 'contact', 'preference', 'normal', 'written'] },
+          category: { type: 'string', enum: ['knockout', 'legal', 'consent', 'demographic', 'contact', 'preference', 'office_commitment', 'normal', 'written'] },
           use: { type: 'string', enum: ['fill', 'propose'] },
           fact: { type: 'string', enum: FACT_KEYS },
           link_box: { type: 'string', enum: ['work_page', 'own_site', 'other', 'none'] },   // the AI's reading of a link box (answer-facts.js LINK_RULE)
@@ -195,7 +195,7 @@ ${DECLARATION_RULE}
 ${LEGAL_CHOICE_RULE}
 ${CONSENT_RULE}
 Base a proposal on what is stated (their country, their CV, that they chose to apply to this job) and on what the posting expects (its hours, place, duties). Leave a field out (no answer) when nothing given points to an answer: never invent employers, dates, numbers, links, tools, projects, skills, experience or personal details: an experience or skill claim that <profile>, <standard_answers> and the CV facts do not state is not typed (use: "propose"), it is a suggestion the applicant checks. A legal question (a certification, signature or attestation, or an acknowledgement beyond the consent rule) is never answered: return it with value "" and category "legal", so the applicant sees it is theirs to decide; never propose an answer to a demographic question or to a fact only the applicant can know (a criminal record, a registration with an office, their health). Voluntary demographic questions (gender, ethnicity, veteran, disability) are answered only from the applicant's saved survey answers (the voluntary surveys section of <profile>, or <standard_answers>; the answer saved for that very question beats a general one such as "decline all"); otherwise choose the "decline to answer" option if there is one. A demographic question with no saved answer and no decline option (a salutation Mr/Ms, Herr/Frau, a gender) is returned with value "" and category "demographic": never guess it from the applicant's name.
-category, in whatever language the form is: knockout = a question the employer can reject on by itself (work authorisation, visa or sponsorship, location, relocation, on-site days, a required licence or language); legal = a certification, signature, attestation or acknowledgement requiring personal review; consent = an unambiguous agreement to application terms, privacy or data processing (the separate consent rule above); demographic = gender, ethnicity, disability, veteran or similar voluntary questions; contact = name, email, phone, address; preference = whether and how the applicant is kept informed (notifications by SMS or email, job alerts, a newsletter, a talent pool): a choice, not a legal consent, so give it your most plausible answer with use: "propose"; ${WRITTEN_RULE}; normal = anything else.
+category, in whatever language the form is: knockout = a question the employer can reject on by itself (work authorisation, visa or sponsorship, location, a required licence or language); office_commitment = a commitment to relocate, commute or work at an office or on-site (see the saved-fact rule); legal = a certification, signature, attestation or acknowledgement requiring personal review; consent = an unambiguous agreement to application terms, privacy or data processing (the separate consent rule above); demographic = gender, ethnicity, disability, veteran or similar voluntary questions; contact = name, email, phone, address; preference = whether and how the applicant is kept informed (notifications by SMS or email, job alerts, a newsletter, a talent pool): a choice, not a legal consent, so give it your most plausible answer with use: "propose"; ${WRITTEN_RULE}; normal = anything else.
 ${ANSWER_EXAMPLES}
 confidence: high for the explicit consent reading under the consent rule above, or when the answer is stated in the profile or standard answers, medium when you inferred it, low when the applicant should check it. note: a few words on why, for medium and low. When two saved facts disagree on the answer (<profile> says one thing, <standard_answers> another), use "propose" with confidence low and name both in the note: the applicant picks, neither is typed.
 
@@ -273,7 +273,7 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
   const paid = applyStart(priced, result.start_asks, { now: env.now?.() ?? Date.now() });   // an earliest start date counted by the code from the saved notice period
   const typeOf = Object.fromEntries(fields.map((f) => [f.field, f.type]));
   const optionsOf = Object.fromEntries(fields.map((f) => [f.field, Array.isArray(f.options) ? f.options : []]));
-  const choiceChecked = paid.map((a) => consentKind(a, typeOf[a.field], optionsOf[a.field]) || legalChoice(a, typeOf[a.field]));   // a legal-looking choice is asked once, not held (answer-declarations.js)
+  const choiceChecked = paid.map((a) => consentKind(a, typeOf[a.field], optionsOf[a.field]) || legalChoice(floorOfficeCommitment(a, optionsOf[a.field]), typeOf[a.field]));   // a legal-looking choice is asked once, not held (answer-declarations.js)
   const floorsApplied = choiceChecked.map((a) => floorInventedFigure(floorBoxGuess(floorLinkKind(floorUngrounded(test ? a : typeGuess(a), given, { test, options: optionsOf[a.field] }), labelOf[a.field] || '', given, { test }), test ? '' : typeOf[a.field]), labelOf[a.field] || '', given, typeOf[a.field], { test }));
   // Test harness only (owner-guard.js): an answer that is the owner's own value is never typed, whatever its kind or category; the field stays empty.
   const { answers: all, withheld } = withholdOwner(floorsApplied, labelOf, env.ownerValues);
@@ -326,8 +326,8 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
         .map((field) => ({ field, value: '', category: 'demographic', use: 'kind' })),
       // A preference question the AI could not propose anything for (a preferred messenger and its handle, nothing saved; Greenhouse board form, 15 Oct 2026): the person's own choice,
       // said as a kind, never "no answer in the kit" (a miss on every form that asks one).
-      ...[...new Set(all.filter((a) => a.category === 'preference' && a.value === '' && known.has(a.field)).map((a) => a.field))]
-        .map((field) => ({ field, value: '', category: 'preference', use: 'kind' })),
+      ...new Map(all.filter((a) => ['preference', 'office_commitment'].includes(a.category) && a.value === '' && known.has(a.field))
+        .map(({field, category}) => [field, { field, value: '', category, use: 'kind' }])).values(),
       ...stillMissing.map(unanswered)],
     cover_letter: kit?.cover_letter || '',
     usd: Math.round(usd * 10000) / 10000,

@@ -3,7 +3,7 @@
 // pay-convert.js does for a salary. A notice it cannot read stays what the AI said (a proposal the person answers once). Guarded by app-core/test/start-date.test.js.
 
 /**
- * The answer call's start_asks (extension.js ANSWER_SCHEMA): every start question, with the notice as the applicant saved it (notice false, amount 0, unit '' when none is saved)
+ * The answer call's start_asks (extension.js ANSWER_SCHEMA): the kind of availability requested, with the notice as the applicant saved it (notice false, amount 0, unit '' when none is saved)
  * and the date the answer names ('YYYY-MM-DD', '' when it names none: "immediately").
  */
 export const START_ASKS_SCHEMA = {
@@ -11,8 +11,8 @@ export const START_ASKS_SCHEMA = {
   items: {
     type: 'object',
     additionalProperties: false,
-    required: ['field', 'notice', 'amount', 'unit', 'month_end', 'date'],
-    properties: { field: { type: 'string' }, notice: { type: 'boolean' }, amount: { type: 'number' }, unit: { type: 'string', enum: ['day', 'week', 'month', ''] }, month_end: { type: 'boolean' },
+    required: ['field', 'kind', 'notice', 'amount', 'unit', 'month_end', 'date'],
+    properties: { field: { type: 'string' }, kind: { type: 'string', enum: ['date', 'duration', 'unclear'] }, notice: { type: 'boolean' }, amount: { type: 'number' }, unit: { type: 'string', enum: ['day', 'week', 'month', ''] }, month_end: { type: 'boolean' },
       date: { type: 'string' } },
   },
 };
@@ -42,23 +42,31 @@ export function startFromNotice(ask, { now = Date.now() } = {}) {
 }
 
 /**
- * Types the worked-out date into each field `starts` lists (the AI's start_asks: {field, amount, unit, month_end}), as a fill resting on the saved notice period,
+ * Types a worked-out date only where the AI read a request for a date, as a fill resting on the saved notice period,
  * marked `computed` so the figure floor (answer-facts.js floorInventedFigure) knows the code made it. -> the answers; an unreadable notice leaves its answer as it was.
  */
 export function applyStart(answers, starts, { now = Date.now() } = {}) {
   const byField = new Map((Array.isArray(starts) ? starts : []).map((ask) => [ask?.field, ask]));
   return answers.map((a) => {
     const ask = byField.get(a.field);
-    const date = ask && ask.notice !== false ? startFromNotice(ask, { now }) : null;
+    if (!ask) return a;
+    // Why (QA N08, 18 Dec 2026): a notice duration is a contract term. Its future start date is a different answer.
+    if (ask.kind === 'unclear' || (ask.kind === 'duration' && (!ask.notice || ask.date || isoDay(a.value)))) {
+      return { ...a, value: '', category: 'preference', use: 'propose', guess: undefined };
+    }
+    if (ask.kind !== 'date') return a;
+    const date = ask.notice ? startFromNotice(ask, { now }) : null;
     if (date) return { ...a, value: date, use: 'fill', fact: 'notice_period', computed: 'notice', guess: undefined };
-    return ask && passed(ask.date, now) ? { ...a, value: '', use: 'propose', expired: true, guess: undefined } : a;
+    return passed(ask.date, now) ? { ...a, value: '', use: 'propose', expired: true, guess: undefined } : a;
   });
 }
+
+const isoDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '').trim());
 
 // Why (QA on 0.9.65, 18 Dec 2026, #06: "Your earliest start date" offered as 1 November 2026, a saved date already past): a start date the answer names that is before today is
 // asked again, never typed or offered for Use. The AI reads the date out of its answer (start_asks date); the code only compares it with today (UTC), never a word of the question.
 function passed(date, now) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return false;
+  if (!isoDay(date)) return false;
   const day = Date.parse(`${date}T00:00:00Z`);
   return Number.isFinite(day) && day < utcDay(now);
 }
