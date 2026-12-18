@@ -32,7 +32,7 @@
 .ss-drawer:has(#ss-needs-card.is-ready) .ss-needs-bar span { background: var(--good); }   /* ready to submit: green, as it was inside the list card */
 #ss-needs-card[data-status="list"]:has(> .ss-fact-head #ss-form-pill:empty) { border: 0; padding: 0; background: none; }   /* only the rows: no box around boxes */
 .ss-details > .ss-fact-card:not(.is-open) > .ss-fact-head .icon { transform: none; }   /* a fold inside an open Details keeps its own arrow */
-.ss-drawer:has(#ss-needs-card[hidden]) .ss-needs-bar { display: none; }   /* the bar belongs to the list: hidden with it (checking Chrome, waiting, sent) */
+.ss-drawer:has(#ss-needs-card[hidden]) :is(.ss-needs-bar, .ss-needs-count) { display: none; }   /* both belong to the list: hidden with it (checking Chrome, waiting, sent) */
 /* 3/6: a "Did you submit these?" row opens its drawer; the drawer's answer row has the day it was sent (mockup state 5) */
 #ap-unsure .review-item.ap-opens { cursor: pointer; }
 #ap-unsure .review-item.ap-opens:hover, #ap-unsure .review-item.ap-opens:focus-visible { background: var(--surface-2); }

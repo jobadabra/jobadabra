@@ -100,7 +100,7 @@
     const progress = renderSummary(list, account);
     if (!open) return progress.state;
     const heading = view.renderHeader({...progress, job, session, moved, movedTab, filling});
-    view.renderProgress({...progress, moved, markStepWords}, heading);
+    view.renderProgress({...progress, moved, markStepWords, shown}, heading);
     const canTailor = view.renderFill({...progress, session, connection, cv, moved, filling});
     const knockouts = view.renderRemaining({...progress, moved, shown});
     renderTip(knockouts, canTailor);
@@ -177,7 +177,7 @@
     const busy = filling || (session?.live && session.status === 'running') || $('.fill').classList.contains('is-busy');
     jp.classList.toggle('busy', busy);   // the Stop beside the minimised pill shows while a fill runs
     const over = filledOnce || ['done', 'input'].includes(session?.status);
-    return {state: {list, left, total, busy, over, account}, total: tally.total, left: tally.left, pageMark,   // `state` is the app's report (review-payload.js), unchanged; total/left beside it are what the panel draws
+    return {state: {list, left, total, busy, over, account}, tally, total: tally.total, left: tally.left, pageMark,   // `state` is the app's report (review-payload.js), unchanged; total/left beside it are what the panel draws
        ready, needsYou, done, readyWords};
   }
 

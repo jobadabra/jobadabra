@@ -106,12 +106,24 @@
       return moved ? t("panel.moved", 'Continues in another tab') : markStepWords ? (title || company || 'Jobadabra') : pageMark ? (window.__jobadabraPanelI18n.step(MARK_WORDS[pageMark]) || t("panel.redirect", 'Apply button detected. Redirecting…')) : ready ? readyWords : total ? t('panel.of', '{done} of {total}', {done:total-left,total}) : t("panel.noRequired", 'No required fields');
     }
 
-    // Draw the open card's progress line and completion bar.
-    function renderProgress({pageMark, ready, readyWords, done, moved, markStepWords, total, left}, heading) {
-      // progress
-      $('.progress-line b').textContent = progressTitle({pageMark, ready, readyWords, total, left, moved, markStepWords}, heading);
-      $('.progress-line span').textContent = moved || pageMark ? '' : ready ? t("panel.allFilled", 'every required field is filled') : total ? t("panel.requiredFilled", 'required fields filled') : '';
+    // Name the required-field count and the remaining actions separately, using the panel's existing field classifications.
+    function progressDetails({slots, pending}, shown) {
+      const consent = shown.filter(field => field.required && field.el?.type !== 'file' && (AGREE.test(field.label) || field.category === 'legal')).length;
+      return [slots && t('panel.attachmentsLeft', 'Attachments left: {count}', {count: slots}),
+        consent && t('panel.consentLeft', 'Consent fields left: {count}', {count: consent}),
+        pending && t('panel.answersToReview', 'Other answers left: {count}', {count: pending})].filter(Boolean).join(' · ');
+    }
+
+    // Draw the open card's count and bar for required fields. The compact ring still counts every blocker.
+    function renderProgress({pageMark, ready, readyWords, moved, markStepWords, tally, shown}, heading) {
+      const {required: total, filled} = tally;
+      const done = total ? Math.round(100 * filled / total) : 0;
+      $('.progress-line b').textContent = progressTitle({pageMark, ready, readyWords, total, left: total - filled, moved, markStepWords}, heading);
+      $('.progress-line span').textContent = moved || pageMark ? '' : ready ? t('panel.allFilled', 'every required field is filled') : total ? t('panel.requiredFilled', 'required fields filled') : '';
       $('.bar i').style.width = `${moved || pageMark ? 0 : ready ? 100 : done}%`;
+      const breakdown = $('.progress-breakdown');
+      breakdown.textContent = moved || pageMark ? '' : progressDetails(tally, shown);
+      breakdown.hidden = !breakdown.textContent;
     }
 
     // Draw whether the fill control is available for this form state.

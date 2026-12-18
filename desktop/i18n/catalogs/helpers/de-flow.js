@@ -406,7 +406,7 @@ export const messages = {
     "other": "{count} Tage übrig"
   },
   "youFinish": {"one": "Du machst den Rest: {count} Feld offen", "other": "Du machst den Rest: {count} Felder offen"},
-  "filledOf": "Jobadabra hat {done} von {of} ausgefüllt",
+  "filledOf": "{done} von insgesamt {of} Feldern ausgefüllt",
   "showIt": "Anzeigen",
   "showWindow": "In einem Fenster zeigen",
   "windowOpening": "Fenster wird geöffnet…",

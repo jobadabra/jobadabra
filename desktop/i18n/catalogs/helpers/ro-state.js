@@ -283,7 +283,7 @@ export const messages = {
   "inCloud": "Se trimite din cloud-ul nostru",
   "submitting": "Se trimite…",
   "connectionOff": "Conexiune oprită",
-  "fillingFields": "Se completează · {done} din {total} câmpuri",
+  "fillingFields": "Se completează · {done} din {total} câmpuri în total",
   "seePageAsks": "Vezi ce cere pagina",
   "accountPage": "Pagina contului",
   "countFieldsFilled": " din {total} câmpuri completate",

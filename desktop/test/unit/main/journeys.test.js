@@ -10,7 +10,7 @@ import './journeys-email-buttons.test.js';
 import '../../journeys-profile.js'; import '../../journeys-salary-market.js'; import '../../journeys-use.js';
 import '../../journeys-cover-letter-notice.js';
 import '../../journeys-eligibility.js';
-import '../../journeys-popup.js';
+import '../../journeys-popup.js'; import '../../journeys-form-counts.js';
 import '../../journeys-linkedin-refresh.js';
 import '../../journeys-no-browser.js';
 import '../../journeys-reopen.js';

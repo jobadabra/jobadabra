@@ -16,7 +16,7 @@ test('recovery time is shown only when there is a disk checkpoint, with enough p
 
 test('Filling: watch only, the count from the page, the field being filled, Stop and no Submit', () => {
   const card = liveCard({state: 'filling'}, facts(3, {active: 'Bachelor\'s degree result'}), {at});
-  assert.deepEqual([card.kind, card.title, card.pill[0], card.pill[1], card.input, card.filling, card.submit], ['filling', 'Filling the application', 'Filling · 9 of 12 fields', 'info', false, 'Bachelor\'s degree result', null]);
+  assert.deepEqual([card.kind, card.title, card.pill[0], card.pill[1], card.input, card.filling, card.submit], ['filling', 'Filling the application', 'Filling · 9 of 12 total fields', 'info', false, 'Bachelor\'s degree result', null]);
   assert.equal(liveCard({state: 'preflight'}, null, {at}).pill[0], 'Filling', 'no count before the page is read');
 });
 
@@ -36,7 +36,7 @@ test('Review: the required fields left are framed and counted; Submit off until 
 // Why (16 Dec 2026, owner: "there are 2 fields left … can I just switch … and have the exact session?"; the render approved as shown).
 test('Fields left are yours: the card says how many and what was filled, and offers Show it; none left or not read yet: no Show it', () => {
   const card = liveCard({state: 'ready_for_review', readyAt: 1}, facts(2), {at});
-  assert.deepEqual([card.title, card.meta, card.show], ['You finish: 2 fields left', 'Jobadabra filled 10 of 12', true]);
+  assert.deepEqual([card.title, card.meta, card.show], ['You finish: 2 fields left', '10 of 12 total fields filled', true]);
   assert.equal(liveCard({state: 'needs_user_handoff', reason: 'stopped'}, facts(1), {at}).title, 'You finish: 1 field left', 'a hand-over with a field left too');
   assert.equal(liveCard({state: 'ready_for_review'}, null, {at}).show, false, 'the page not read yet: no count to say');
   assert.equal(liveCard({state: 'needs_user_handoff', reason: 'stopped'}, facts(0), {at}).show, false);

@@ -1,6 +1,6 @@
 /* global document */
 // Guard: release — the session drawer shows only what is left (owner via coordinator 27, 17 Dec 2026: "too much content/details shown at the same time. We should
-// show only what's the most important/relevant to the user, and the rest of it to collapse/hide it"): one primary button, the count said once, the rest under a closed Details.
+// show only what's the most important/relevant to the user, and the rest of it to collapse/hide it"): one primary button, each count labeled once, the rest under a closed Details.
 // Layer 2: the app's demo window, the demo's Acme Robotics session (2 answers left of a 9-field form).
 import assert from 'node:assert/strict';
 import {before, test} from 'node:test';
@@ -32,12 +32,15 @@ before(() => {
     const card = document.getElementById('ss-needs-card');
     card.hidden = true;   // as renderChecking/renderWaiting do: the bar, now up by the title, goes with the list
     const barWithoutList = seen(document.getElementById('ss-needs-bar'));
+    const countWithoutList = seen(document.getElementById('ss-needs-count'));
     card.hidden = false;
     const acme = {
       barWithoutList,
+      countWithoutList,
       primaries: [...drawer.querySelectorAll('button.primary')].filter(seen).filter(button => !button.closest('.ss-need')).map(button => button.innerText.trim()),
       counts: (text.match(/\b\d+\s*\/\s*\d+\b|\b\d+ (?:of \d+ |remaining|actions? remaining|fields? left|answers?\b)/g) || []),
       status: document.getElementById('ss-next-title').innerText.trim(),
+      completion: document.getElementById('ss-needs-count').innerText.trim(),
       folded: ['ss-form-card', 'ss-optional-card', 'ss-job', 'ss-steps-card'].filter(id => seen(document.getElementById(id))),
       detailsOpen: document.getElementById('ss-details-card').classList.contains('is-open'),
       viewJob: seen(document.getElementById('ss-view-job')),
@@ -68,9 +71,10 @@ test('an unconfirmed attempt opens for verification before the person records an
   assert.ok(day <= max, `${day} after ${max}`);
 });
 
-test('what is left is counted once: the status line, nowhere else', live, () => {
+test('the drawer shows the remaining answers and the labeled completion count once each', live, () => {
   assert.match(probe.result.status, /2 answers/);
-  assert.equal(probe.result.counts.length, 1, probe.result.counts.join(' | '));
+  assert.equal(probe.result.completion, '7 of 9 form items complete');
+  assert.deepEqual(probe.result.counts, ['2 answers', '7 of 9 ']);
 });
 
 test('the rest waits under a closed Details; View job and the bar sit by the title', live, () => {
@@ -79,4 +83,5 @@ test('the rest waits under a closed Details; View job and the bar sit by the tit
   assert.ok(probe.result.viewJob, 'View job beside the title');
   assert.ok(probe.result.bar, 'the bar under the status line');
   assert.equal(probe.result.barWithoutList, false, 'no bar while the list is hidden');
+  assert.equal(probe.result.countWithoutList, false, 'no count while the list is hidden');
 });

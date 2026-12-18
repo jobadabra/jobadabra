@@ -4,6 +4,32 @@ import fs from 'node:fs';
 import {test} from 'node:test';
 import {loadJsdom} from './helpers/page.js';
 const read=file=>fs.readFileSync(new URL('../../extension/'+file,import.meta.url),'utf8');
+
+test('form progress separates required fields from attachments, consent and additional answers', async () => {
+  const JSDOM = await loadJsdom();
+  const {window} = new JSDOM('<div class="progress-line"><b></b><span></span></div><div class="bar"><i></i></div><p class="progress-breakdown" hidden></p>', {runScripts: 'outside-only'});
+  try {
+    window.__jobadabraPanelI18n = {t: (_key, words, values = {}) => words.replace(/\{(\w+)\}/g, (_, key) => values[key])};
+    window.eval(read('required-count.js'));
+    window.eval(read('panel-review-view.js'));
+    const $ = selector => window.document.querySelector(selector);
+    const view = window.__jobadabraPanelView({$, AGREE: /consent/i});
+    const shown = [
+      {label: 'Terms consent', required: true, filled: false},
+      {label: 'CV', required: true, filled: false, el: {type: 'file'}},
+      {label: 'Draft to review', blocks: true, filled: false},
+    ];
+    const reviewed = Array.from({length: 5}, () => ({required: true, filled: true}));
+    const tally = window.__jobadabraRequiredCount([...reviewed, ...shown].map(field => ({...field, type: field.el?.type})));
+    view.renderProgress({tally, shown, total: tally.total, left: tally.left}, {});
+    assert.equal($('.progress-line b').textContent, '5 of 6');
+    assert.equal($('.progress-line span').textContent, 'required fields filled');
+    assert.equal($('.progress-breakdown').textContent, 'Attachments left: 1 · Consent fields left: 1 · Other answers left: 1');
+    assert.equal($('.progress-breakdown').hidden, false);
+    assert.equal($('.bar i').style.width, '83%');
+  } finally { window.close(); }
+});
+
 test('countdown locale refresh repaints static copy without resetting timer or action',async()=>{
   const JSDOM=await loadJsdom();assert.ok(JSDOM);
   const dom=new JSDOM('<div id="root"><div class="claude-offer"></div></div>',{url:'https://fictional.example',runScripts:'outside-only'});

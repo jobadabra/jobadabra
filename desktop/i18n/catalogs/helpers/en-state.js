@@ -283,7 +283,7 @@ export const messages = {
   "inCloud": "Sending from our cloud",
   "submitting": "Submitting…",
   "connectionOff": "Connection off",
-  "fillingFields": "Filling · {done} of {total} fields",
+  "fillingFields": "Filling · {done} of {total} total fields",
   "seePageAsks": "See what the page asks",
   "accountPage": "Account page",
   "countFieldsFilled": " of {total} fields filled",

@@ -422,7 +422,7 @@ export const messages = {
     "other": "Осталось {count} дня"
   },
   "youFinish": {"one": "Осталось за вами: {count} поле", "few": "Осталось за вами: {count} поля", "many": "Осталось за вами: {count} полей", "other": "Осталось за вами: {count} поля"},
-  "filledOf": "Jobadabra заполнил {done} из {of}",
+  "filledOf": "Заполнено {done} из {of} полей всего",
   "showIt": "Показать",
   "showWindow": "Показать в окне",
   "windowOpening": "Открываем окно…",

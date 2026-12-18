@@ -283,7 +283,7 @@ export const messages = {
   "inCloud": "Envoi depuis notre cloud",
   "submitting": "Envoi…",
   "connectionOff": "Connexion désactivée",
-  "fillingFields": "Remplissage · {done} sur {total} champs",
+  "fillingFields": "Remplissage · {done} champs sur {total} au total",
   "seePageAsks": "Voir ce que demande la page",
   "accountPage": "Page du compte",
   "countFieldsFilled": " sur {total} champs remplis",
