@@ -163,6 +163,11 @@ test('the Send goes through the held press (A13): a form already pressed or hand
   assert.equal(refused.ok, false); assert.match(refused.error, /already sent/);
   assert.deepEqual(again.presses, [], 'never pressed twice');
 });
+test('the app passes the Send through to the controller (Codex on #4938: the wiring dropped it, so no Send pressed anything)', async () => {
+  const source = fs.readFileSync(new URL('../../../lib/setup-handlers.js', import.meta.url), 'utf8');
+  assert.match(source, /submitControl: \(id, press\) => backgroundApplyFor\(storage\)\.submitControl\(id, press\)/);
+  assert.match(source, /^\s*submitControl: [^\n]*, stop: id => stopSession\(storage, id\),/m, 'the live view\'s Stop stays wired on the same line, outside any comment');
+});
 test('a covered or vanished button is said in words the person can act on', async () => {
   assert.match((await submitRig({pressed: {ok: false, why: 'covered'}}).submit('s1')).error, /covers/);
   assert.match((await submitRig({pressed: {ok: false, why: 'not_found'}}).submit('s1')).error, /page's own/);

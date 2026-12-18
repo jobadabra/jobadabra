@@ -61,7 +61,8 @@ export function registerSetupHandlers(ctx) {
   if (!DEMO) for (const part of [office, browser]) part.resume();   // a download that a quit cut off starts again; the window says so when it opens
   registerBackgroundBrowserHandlers({ipcMain, addon: browser, dir: storage.path('background-browser-runtime'), busy: () => terminals.list().some(fillingHidden), DEMO, demoStep: () => storage.settings().demoBrowser || 'ready'});
   registerLiveViewHandlers({DEMO, storage, ipcMain, toWindow, dialog, getWindow, log: appLog, page: id => backgroundApplyFor(storage).page(id),   // a hidden-browser session's held tab, in the app
-    submitControl: id => backgroundApplyFor(storage).submitControl(id), stop: id => stopSession(storage, id),
+    // submitControl with `press`: the person's Send, held as a press (store.personPress).
+    submitControl: (id, press) => backgroundApplyFor(storage).submitControl(id, press), stop: id => stopSession(storage, id),
     keepEdit: id => backgroundApplyFor(storage).keepEdit(id), savedAt: id => keptFormsFor(storage).savedAt(id)});
   handleImportant('notionConnect', 'Connecting Notion', async (_, pasted) => {   // about Notion
     const cleaned = cleanSecret(pasted), {value: token, error} = cleaned;
