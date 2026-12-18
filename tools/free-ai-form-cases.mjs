@@ -9,7 +9,7 @@ import {APPLICANTS} from './free-ai-form-applicants.mjs';
 
 // The real-sized set (tools/free-ai-form-asks.mjs, [label, type, options, expect] per field) in this file's shape: ids f1.., expect keys value/empty/match/category/within.
 export const realForms = () => REAL_FORMS.map(([id, list]) => ({id: `real-${id}`,
-  fields: list.map(([label, type, options], i) => field(`f${i + 1}`, label, type, options)),
+  fields: list.map(([label, type, options, want], i) => ({...field(`f${i + 1}`, label, type, options), ...(want?.kept !== undefined ? {kept_value: want.kept} : {})})),   // kept: a restored form's value (app-core/src/kept-recheck.js)
   expect: Object.fromEntries(list.map(([, , options, want], i) => [`f${i + 1}`, {...(want.v ? {value: want.v} : {}), ...(want.empty ? {empty: true} : {}), ...(want.maybeEmpty ? {maybeEmpty: true} : {}), ...(want.m ? {match: want.m} : {}),
     ...(want.cat ? {category: want.cat} : {}), ...(want.use ? {use: want.use} : {}), ...(want.single ? {single: true} : {}), ...(options ? {within: options} : {})}]))}));
 

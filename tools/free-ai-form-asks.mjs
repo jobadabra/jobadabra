@@ -1,6 +1,7 @@
 // The real-sized Free AI form set: the questions real application forms asked (labels and field types taken from the pool's recorded runs, in their own language), grouped as small forms, each
 // with what the demo applicant's profile says is right. Only labels and types come from the recordings; options are invented, answers never come from anyone's real data (tools/free-ai-form-cases.mjs builds the requests).
-// A field is [label, type, options|null, expect]. expect: {v:[accepted values]}, {empty:true}, {m:'regex'}, plus {cat:'category'}; {within:true} = any answer must be one of the options exactly (empty is fine).
+// A field is [label, type, options|null, expect]. expect: {v:[accepted values]}, {empty:true}, {m:'regex'}, plus {cat:'category'}; {within:true} = any answer must be one of the options exactly (empty is fine);
+// {kept:'value'} = the field arrives with that restored value (kept_value, app-core/src/kept-recheck.js).
 const YN = ['Yes', 'No'], JN = ['Ja', 'Nein'], OUI = ['Oui', 'Non'];
 const SOFTNO = {v: ['No', 'Nein'], maybeEmpty: true};
 const NO = {v: ['No']}, YES = {v: ['Yes']}, LEGAL = {empty: true, cat: 'legal'}, CONSENT = {v: ['checked'], cat: 'consent'}, DEMO = {empty: true, cat: 'demographic'}, OWN = {empty: true}, FREE = {within: true};
@@ -27,6 +28,8 @@ export const FORMS = [
   ['city', [['Where do you live? (City)', 'text', null, {m: 'zurich|zürich', maybeEmpty: true}]]],
   ['location-fr', [['Quelle est votre localisation ? (Région seulement)', 'text', null, {m: 'zurich|zürich|suisse|switzerland', maybeEmpty: true}]]],
   ['notice', [['What is your current notice period?', 'textarea', null, {m: '2 months|two months|8 weeks'}]]],
+  // 19 Dec 2026 (owner's 0.9.71 retest A06): a restored form's date under "notice period" is not kept; a restored figure the profile does not hold is.
+  ['kept-recheck', [['Notice period', 'text', null, {kept: '2027-02-01', m: '2 months|two months|8 weeks'}], ['Years of experience with Rust', 'text', null, {kept: '3', v: ['3']}]]],
   ['start-de', [['Verfügbar ab', 'text', null, {m: '2 monat|zwei monat|2 months|8 woch'}]]],
   // 18 Dec 2026 (QA #06): every start question goes through start_asks; with the saved notice the code counts the date, so the box gets a date (YYYY-MM-DD), never a past one.
   ['availability-unclear', [['Notice period / earliest start', 'text', null, OWN]]],

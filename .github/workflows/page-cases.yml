@@ -31,6 +31,7 @@ on:
       - 'app-core/src/owner-guard.js'
       - 'app-core/src/pay-convert.js'
       - 'app-core/src/start-date.js'
+      - 'app-core/src/kept-recheck.js'
       - 'app-core/src/writing-rules.js'
       - 'app-core/src/written-answer.js'
       - 'desktop/cv/template.js'

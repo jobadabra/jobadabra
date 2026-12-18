@@ -20,6 +20,7 @@ import { cvFactsBlock, CV_FACTS_RULE } from './cv-facts.js';
 import { FACT_KEYS, FACT_RULE, LINK_RULE, floorBoxGuess, floorInventedFigure, floorLinkKind, floorOfficeCommitment, floorUngrounded, typeGuess } from './answer-facts.js';
 import { applyPay, payPathOf } from './pay-convert.js';
 import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
+import { keptOnly, recheckKept, settleKept } from './kept-recheck.js';
 import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js';
 import { ANSWER_EXAMPLES } from './answer-examples.js';
 import { DECLARATION_RULE, LEGAL_CHOICE_RULE, CONSENT_RULE, consentKind, legalChoice } from './answer-declarations.js';
@@ -267,7 +268,7 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
   // (residence, hours, availability) gets its most plausible answer, shown as "check it" and never typed: the owner confirms each (9 Oct 2026). Proposals are shown in the app, never typed (extension/flow.js).
   // Any other guess is typed and marked guess: true (owner, 14 Oct 2026); a guessed contact detail, link or preference stays a proposal (answer-facts.js typeGuess).
   // A typed name, e-mail, phone, address or home place must be in what this ask was given, never the signed-in account's (answer-facts.js floorUngrounded).
-  const given = [profile, standard, search, cvFacts, kit ? JSON.stringify(kit) : ''].join('\n');
+  const given = [profile, standard, search, cvFacts, kit ? JSON.stringify(kit) : '', ...fields.map((f) => f.kept_value || '')].join('\n');   // a restored value is given (kept-recheck.js)
   const labelOf = Object.fromEntries(fields.map((f) => [f.field, f.label || '']));
   const priced = await applyPay(Array.isArray(result.answers) ? result.answers : [], result.pay_asks, fields, { fetchFn: env.fetchFn || globalThis.fetch });   // a salary in another currency or period, converted by the code
   const paid = applyStart(priced, result.start_asks, { now: env.now?.() ?? Date.now() });   // an earliest start date counted by the code from the saved notice period
@@ -433,17 +434,18 @@ export async function handleExtension(request, env) {
         ...(Array.isArray(f.options) && f.options.length ? { options: f.options.slice(0, 60).map((o) => String(o).slice(0, 150)) } : {}),
       }));
       // A form the night filled (the desktop app's Ready to send, Open in Chrome): its answers come back as the night gave them, no AI; only a question it did not see is asked.
-      const night = env.nightAnswers?.(body.url, all) || null;
+      const night = recheckKept(env.nightAnswers?.(body.url, all) || null, all, !!(env.aiClient || anthropicKey(env)));   // a restored date or number is asked once (kept-recheck.js)
       const fields = night ? night.rest : all;
       if (night) await env.onNightAnswers?.({ fields: all.length, fromNight: night.answers.length, asked: fields.length });
       if (night && !fields.length) return json({ answers: night.answers, eligible: true, usd: 0, night: true });
       // The desktop app can answer with the user's own Claude Code (env.aiClient); the Worker needs its key.
-      const aiClient = env.aiClient || null;
-      if (!aiClient && !anthropicKey(env)) return json({ error: 'AI is not set up on this Worker (ANTHROPIC_API_KEY)' }, 503);
+      const aiClient = env.aiClient || null; if (!aiClient && !anthropicKey(env)) return json({ error: 'AI is not set up on this Worker (ANTHROPIC_API_KEY)' }, 503);
       try {
         const done = await answerForm(env, { url: body.url, fields, page_text: body.page_text, test: !!body.test }, aiClient);
-        return json(night ? { ...done, answers: [...night.answers, ...(done.answers || [])], night: true } : done);
+        const settled = settleKept(night, done.answers); if (settled.checked.length) await env.onKeptChecked?.(body.url, settled.checked);   // the restored value judged, never replaced
+        return json(night ? { ...done, answers: [...night.answers, ...settled.answers], night: true } : done);
       } catch (error) {
+        if (keptOnly(night, fields)) return json(keptOnly(night, fields));   // a failed check of restored answers leaves the restore as it was
         // The app's injected client throws the contract's AiLimit (any engine: a plan's or a key's limit); the Worker's own SDK says it in words.
         const limit = !!error.aiLimit || /credit|spend|limit|billing/i.test(error.message);
         const said = error.aiLimit ? `${error.message} Fill without AI for now.` : 'The Anthropic spend limit is reached; fill without AI for now.';
