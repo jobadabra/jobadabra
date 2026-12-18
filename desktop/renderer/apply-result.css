@@ -2,9 +2,12 @@
 /* Why (8 Nov 2026, owner: "bad UI", twice): one state at a time: while the results show, the form (count, modes, Apply) is hidden. */
 #apply-dialog.apply-result #apply-form > :is(.inline-field, .check-row, fieldset, p.muted),
 #apply-dialog.apply-result #apply-go { display: none; }
+/* Why (owner's QA, 18 Dec 2026, finding 07): the shared .check-row is display: flex !important (components.css), so "Tailor each CV first" stayed above the result and its error read as part of it. */
+#apply-dialog.apply-result #apply-form > .check-row { display: none !important; }
 .apply-summary { display: grid; gap: var(--sp-1); margin: var(--sp-2) 0 var(--sp-1); }
 .apply-summary p { margin: 0; }
 .apply-counts { font-size: var(--fs-lg); font-weight: 600; }
+.apply-blocker.error { color: var(--bad); }   /* the batch's own error, under the counts (pages/apply-result.js) */
 .apply-outcomes { display: grid; margin: var(--sp-2) 0 var(--sp-3); }
 /* Why (8 Nov 2026, owner: "bad Looking UI"): the chip had moved (beside a short title, under a long one); it now has its own column, so every row reads the same. */
 .apply-outcome { display: grid; grid-template-columns: minmax(0, 1fr) 9.5rem; align-items: center; column-gap: var(--sp-3); row-gap: var(--sp-1); padding: var(--sp-2) 0; border-top: 1px solid var(--line); }

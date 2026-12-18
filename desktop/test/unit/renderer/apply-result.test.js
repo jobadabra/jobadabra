@@ -108,3 +108,13 @@ test('the jobs a batch left to their open forms are said: waiting for you in App
 test('every language has the words for the jobs a batch left', () => {
   for (const locale of SUPPORTED_LOCALES) for (const key of ['waitingForYou', 'alreadyApplying', 'leftOut']) assert.ok(messages[locale]?.[key], `${locale}.${key}`);
 });
+
+// Why (owner's QA, 18 Dec 2026, finding 07): a full queue refused 3 jobs; the title said "3 skipped", each row "Not started", and the error sat above the result as if part of the last option.
+test('jobs a refusal never started have their own count, and the shared reason is one note the rows point to', () => {
+  const FULL = 'At most 10 background forms can stay open. Finish or cancel one first.';
+  const view = resultView({ok: false, error: FULL, outcomes: [1, 2, 3].map(n => job(n, 'not-started', FULL))});
+  assert.equal(view.counts.map(item => item.text).join(' · '), '3 not started');
+  assert.deepEqual(view.note, {text: FULL, tone: 'error'});
+  assert.deepEqual(view.rows.map(row => [row.reason, row.blocked]), [['', true], ['', true], ['', true]], 'said once, never on a row; each row is tied to it');
+  for (const locale of SUPPORTED_LOCALES) assert.ok(messages[locale].notStartedCount, `${locale}: the count has its words`);
+});
