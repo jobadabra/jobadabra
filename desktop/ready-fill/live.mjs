@@ -153,7 +153,9 @@ export function wsChannel(ws) {
     onClose: fn => ws.on('close', fn)};
 }
 
-const canEdit = message => (message.t === 'key' && !message.up && (message.text || ['Backspace', 'Delete'].includes(message.key))) ||
+// Why (18 Dec 2026, #4892): native number and choice controls also change with keys that carry no text.
+const EDIT_KEYS = new Set(['Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
+const canEdit = message => (message.t === 'key' && !message.up && (message.text || EDIT_KEYS.has(message.key))) ||
   (message.t === 'mouse' && message.type === 'mouseReleased' && message.button === 'left');
 
 /**

@@ -66,16 +66,20 @@ test('a live key updates cold recovery through its own session and publishes onl
   const keeper = createFormKeeper({kept, page, readEdit: async () => snapshot(), send: async () => {}, editMs: 0, readMs: 50});
   registerLiveViewHandlers({ipcMain: {handle: (name, fn) => handles.set(name, fn)}, toWindow: (channel, event) => sent.push(event), page, attach: attachLive,
     openCdp: async () => ({on() {}, detach: async () => {}, send: async (method, params) => {
-      if (method === 'Input.dispatchKeyEvent') value = params.key === 'Backspace' ? '' : params.text;
+      if (method === 'Input.dispatchKeyEvent') {
+        if (params.key === 'Backspace') value = '';
+        else if (params.key === 'ArrowUp') value = String(Number(value) + 1);
+        else value = params.text;
+      }
       return {};
     }}),
     keepEdit: id => { checkpoint = keeper.keepEdit(id, () => item); return checkpoint; }, savedAt: kept.savedAt});
   const call = (name, ...args) => handles.get(name)(null, ...args);
   assert.deepEqual(await call('livePage', 's1'), {open: true, savedAt: 100});
   assert.deepEqual(await call('liveOpen', 's1'), {ok: true});
-  for (const [key, expected] of [['8', '8'], ['Backspace', undefined]]) {
+  for (const [key, expected] of [['8', '8'], ['ArrowUp', '9'], ['Backspace', undefined]]) {
     time += 10;
-    await call('liveInput', 's1', {t: 'key', key, text: expected});
+    await call('liveInput', 's1', {t: 'key', key, text: key === '8' ? key : undefined});
     await checkpoint;
     const cold = createKeptForms(dir, {now: () => time});
     assert.equal(cold.answersFor(url, [{field: 'amount', label: 'Amount'}])?.answers[0]?.value, expected);
