@@ -20,6 +20,8 @@ const CASES = [
   ['the site refused the sign-in', {kind: 'form', status: 'running', accountState: 'refused'}, 'needs'],
   ['Claude stopped with an error', {status: 'failed', live: false, endedAt: '2026-12-17T08:00:00Z'}, 'needs'],
   ['Submit pressed and no confirmation came back', {kind: 'form', status: 'input', live: false, background: held('needs_user_handoff', {reason: 'submission_outcome_unknown'})}, 'needs'],
+  ['the app closed under its filled form', {kind: 'form', status: 'running', background: held('needs_user_handoff', {reason: 'app_closed', readyAt: 1})}, 'needs'],
+  ['an update restarted the app under its form', {kind: 'form', status: 'running', background: held('needs_user_handoff', {reason: 'app_updated'})}, 'needs'],
   ['a form our server filled, only Submit left', {kind: 'form', status: 'done', background: held('needs_user_handoff', {reason: 'filled_on_server'})}, 'ready'],
   ['a form filled ahead, waiting for review', {kind: 'form', status: 'done', background: held('ready_for_review')}, 'ready'],
   ['submitted', {status: 'done', outcome: 'submitted', live: false}, 'sent'],
@@ -64,6 +66,8 @@ const ACTIONS = {
   'the site refused the sign-in': 'sign in on the site',
   'Claude stopped with an error': 'start it again or close it',
   'Submit pressed and no confirmation came back': 'say whether it was sent',
+  'the app closed under its filled form': 'fill it again',
+  'an update restarted the app under its form': 'fill it again',
 };
 test('every Needs you case has its action verb', () => {
   const needs = CASES.filter(([, , stage]) => stage === 'needs').map(([what]) => what);
@@ -86,4 +90,17 @@ test('the stages keep their order, and each has its own icon and tone', () => {
   assert.deepEqual(STAGES.map(stage => stage.name), ['filling', 'needs', 'ready', 'sent']);
   assert.equal(new Set(STAGES.map(stage => stage.icon)).size, 4);
   assert.deepEqual(STAGES.map(stage => stage.tone), ['info', 'warn', 'neutral', 'good']);
+});
+
+// The closed form (owner, 18 Dec 2026, sa's card: "Fill it again waits at Ready"): the app closed with its hidden browser, so no page is left to review or submit.
+test('a form the app closed under never offers review or submit words, whatever the window judged', () => {
+  for (const reason of ['app_closed', 'app_updated']) {
+    const item = {id: reason, kind: 'form', status: 'running', live: true, background: {mode: 'fill', state: 'ready_for_review', reason, readyAt: 1}};
+    for (const facts of [{}, {ready: true}, {left: 3}, {ready: true, left: 2}]) {
+      const line = nextLine('needs', 'Ready for review', item, facts);
+      assert.equal(line, 'Your turn: fill it again', `${reason} ${JSON.stringify(facts)}`);
+      assert.doesNotMatch(line, /review|submit|answer/i);
+    }
+    assert.equal(pipelineStage(item), 'needs', `${reason}: a closed form is not Ready to send`);
+  }
 });
