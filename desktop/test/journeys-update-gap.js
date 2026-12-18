@@ -3,6 +3,7 @@
 // a fill tried in that gap failed with "can't reach the Jobadabra app: is it open?", which went to Sentry and to Telegram as a fill error.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {BUSY_MS, createBrowserHealth, HELD_MS, MISS_GAP_MS, createHeldWatch} from '../lib/browser-unanswered.js';
 import {APP, APP_BACK, NO_APP, api} from '../../extension/flow.js';
 
 async function withApp(answers, run) {
@@ -45,4 +46,19 @@ test('an error while the app is up is not asked again', async () => {
     await assert.rejects(api({workerUrl: APP, token: 't'}, '/extension/review', {method: 'POST'}, true, 7), TypeError);   // refused, yet the app answers at once: it never went away
     assert.equal(seen.filter(url => url.endsWith('/extension/review')).length, 1, 'asked once');
   });
+});
+
+test('scenario: a refused wake cannot restart a busy browser and an idle held form is handed back', async () => {
+  let at = 0, busy = true;
+  const health = createBrowserHealth({wake: async () => false, restart: async () => false, held: () => false, busy: () => busy, now: () => at});
+  const held = createHeldWatch({now: () => at, terminals: {list: () => [{id: 'job', background: {state: 'preflight'}}]},
+    check: health.check, handOver: async () => true});
+  await held.sweep();
+  at += HELD_MS;
+  assert.deepEqual(await held.sweep(), []);
+  at += MISS_GAP_MS;
+  assert.deepEqual(await held.sweep(), []);
+  busy = false;
+  at += BUSY_MS;
+  assert.deepEqual(await held.sweep(), ['job']);
 });
