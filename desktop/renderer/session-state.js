@@ -246,6 +246,8 @@ export function tabPhase(item, formsOpen, sinceStart, now = Date.now()) {
  * Why (30 Oct 2026, beta 41078746088): one timer at CHECK_MS redrew the cards once, so "Waiting for Chrome…" stayed up past WAIT_MS until something else redrew them.
  */
 export const tabPhases = (items, formsOpen, sinceStart, now = Date.now()) => (items || []).map(item => `${item.id}:${tabPhase(item, formsOpen, sinceStart, now)}`).join(' ');
+/** -> whether Chrome paused this application's tab while its fill or a Use runs: the app lists it in `formsOpen.paused` (lib/review.js pausedTabs). Reads only its arguments. */
+export const chromePaused = (item, formsOpen) => !!item && !isSubmitted(item) && !item.outcome && !!formsOpen?.paused?.includes(item.id);
 /** The pill of a card whose tab can't be seen: the connection, or Chrome. */
 /** Explain missing browser reports without changing the connection status flags. */
 export const silentPill = formsOpen => (formsOpen?.linkOff ? t('helperState.connectionOff') : t('helperTail.chromeSilent'));

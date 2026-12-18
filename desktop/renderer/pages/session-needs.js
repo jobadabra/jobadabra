@@ -6,7 +6,7 @@ import {el} from '../components.js';
 import {resumeOffered} from '../claude-help.js';
 import {renderSteps} from './session-steps.js';
 import {replyOf, splitLabel, unbold} from '../session-message.js';
-import {checkingTabs, chromeSilent, chromeWaiting, dockLinkSession, pageLine, silentPill, tabClosed, tabNotFound, stepShown} from '../session-state.js';
+import {checkingTabs, chromePaused, chromeSilent, chromeWaiting, dockLinkSession, pageLine, silentPill, tabClosed, tabNotFound, stepShown} from '../session-state.js';
 import {icon} from '../icons.js';
 import {sameQuestion} from '../labels.js';
 import {answerOptions} from '../answer-options.js'; import {clearAnswers, queue, sendAnswer} from './need-send.js'; import {choiceButtons, choiceChips} from './need-choice.js'; import {proposalFor, proposedRow} from './need-proposal.js'; import {markKnockout} from './need-knockout.js';
@@ -100,6 +100,7 @@ export const formGone = item => tabClosed(item, shared.formsOpen, !!reviewStates
 /** -> [text, tone] for the tab part of a session's status pill (checking, waiting, redirecting, unseen, lost); null when the tab says nothing and the caller goes on to the session's own state. One ladder for the Sessions list and the log header. */
 export function tabStatus(item) {
   if (checkingTab(item)) return [t('pagesCommon.checking'), 'neutral'];
+  if (chromePaused(item, shared.formsOpen)) return [t('pagesSession.chromePaused'), 'warn'];   // its page went silent while a fill or a Use runs (lib/review.js pausedTabs)
   if (redirecting(item)) return [pageLine(reviewStates.get(item.id)?.page, true), 'neutral'];
   if (waitingChrome(item)) return [t('pagesSession.waitingChrome'), 'neutral'];
   if (silentChrome(item)) return [silentPill(shared.formsOpen), 'warn'];

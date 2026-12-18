@@ -102,7 +102,7 @@ export const SKIP = {
   // Not settings: the scan reads `settings.json` in a comment or a string.
   fileNames: ['js', 'json', 'mjs'],
   // The demo, tests and dev builds only.
-  demoAndTests: ['anthropicKeyTest', 'claudeReadyTest', 'demoBrowser', 'demoDetailsReview', 'demoExtensionUpdate', 'demoFacts', 'demoLetterSetup', 'demoLinkOff', 'demoLinkSilent',
+  demoAndTests: ['anthropicKeyTest', 'claudeReadyTest', 'demoBrowser', 'demoDetailsReview', 'demoExtensionUpdate', 'demoFacts', 'demoLetterSetup', 'demoLinkOff', 'demoLinkSilent', 'demoPaused',
     'demoListMeanings', 'demoNotLearned', 'demoOlder', 'demoSetAside', 'demoTriageMatch', 'demoTriageReads', 'demoWhich', 'test', 'testChannel', 'testMode'],
   // Technical reports itself: a snapshot is only ever sent while it is on.
   reports: ['firstSearchTracked', 'telemetry', 'telemetryHealthAt', 'telemetryId', 'telemetryRuns'],

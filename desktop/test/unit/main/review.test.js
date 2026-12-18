@@ -421,3 +421,24 @@ test('an unclaimed or closed command cannot complete a used answer', async t => 
   review.report(sessions, form({fillResults: [{request: fill.request, ok: true}]}));
   assert.equal(await closing, 'failed');
 });
+
+// Why (19 Dec 2026, owner's retest of 0.9.71 via 27): Chrome froze the 9fin form's background tab. Its page's reports (every 2 s) stopped at 16:29:06 while its fill ran, and a Use
+// asked at 16:31:59 waited until the page came back at 16:32:17. Said on the row only while a fill or a Use runs, the tab is open and its page has said nothing for 20 s.
+test('a form whose page stops reporting while its fill runs is paused by Chrome; not when idle, closed, or reporting again', async () => {
+  review._reset();
+  const t0 = Date.now();
+  review.report(sessions, form({tab: 7, boot: 'run1', busy: true}), t0);
+  review.noteTabs({ids: [7], boot: 'run1'});
+  assert.deepEqual(review.pausedTabs(['s1'], t0 + 19000), [], 'a moment of quiet is no pause');
+  assert.deepEqual(review.pausedTabs(['s1'], t0 + 20000), ['s1'], 'a fill runs and its page has said nothing for 20 s');
+  review.report(sessions, form({tab: 7, boot: 'run1', busy: true}), t0 + 30000);
+  assert.deepEqual(review.pausedTabs(['s1'], t0 + 31000), [], 'the page reports again: the line goes');
+  review.report(sessions, form({tab: 7, boot: 'run1', busy: false}), t0 + 40000);
+  assert.deepEqual(review.pausedTabs(['s1'], t0 + 90000), [], 'no fill running: a quiet page is not paused');
+  const use = review.waitForFill('s1', 'Salary Expectations', '90000', 60000);
+  assert.deepEqual(review.pausedTabs(['s1'], t0 + 90000), ['s1'], 'a Use waits on a page that says nothing');
+  review.noteTabs({ids: [], boot: 'run1'});
+  assert.deepEqual(review.pausedTabs(['s1'], t0 + 90000), [], 'a closed tab is "closed", not paused');
+  review._reset();
+  assert.equal(await use, 'failed');
+});

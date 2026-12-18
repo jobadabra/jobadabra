@@ -75,9 +75,12 @@ export const cloudRuns = (settings, demo) => !demo && !!settings?.cloud?.repo;
 // the Applying card said "Checking Chrome for this application…" and then "Chrome isn't reporting" on every demo screen (owner, 24 Oct 2026: "Let it
 // show a more real/relevant status as form opened"). Guard: desktop/test/unit/main/demo-forms-open.test.js.
 // settings.demoLinkOff: a shot of the "connection off" card (npm run shot --settings '{"demoLinkOff":true}').
+// settings.demoPaused: [session ids] whose tab Chrome paused while its fill runs (lib/review.js pausedTabs): the "Chrome paused this tab" pill.
 // settings.demoLinkSilent: the app's socket is open and Chrome reports nothing (Chrome closed, or its extension off): the "Chrome isn't reporting" card, once the window's clock is past WAIT_MS.
-// Why (1 Nov 2026, R3): the e2e step "a silent Chrome in Standard automation" moved to integration/app/screen-apply-silent.test.js, which needs this state without a real Chrome.
-export const demoFormsOpen = (states, settings = {}) => settings.demoLinkOff ? {known: false, ids: [], linkOff: {port: DEFAULT_PORT, code: 'EADDRINUSE'}} : settings.demoLinkSilent ? {known: false, ids: []} : ({known: true, ids: (Array.isArray(states) ? states : []).map(state => String(state.id)), unsure: []});
+// Why (1 Nov 2026, R3; 19 Dec 2026): the e2e step "a silent Chrome in Standard automation" moved to integration/app/screen-apply-silent.test.js, which needs this state without a real Chrome;
+// the "Chrome paused this tab" row (demoPaused) is drawn the same way, with no real Chrome to freeze a tab.
+export const demoFormsOpen = (states, settings = {}) => settings.demoLinkOff ? {known: false, ids: [], linkOff: {port: DEFAULT_PORT, code: 'EADDRINUSE'}} : settings.demoLinkSilent ? {known: false, ids: []}
+  : ({known: true, ids: (Array.isArray(states) ? states : []).map(state => String(state.id)), unsure: [], ...(Array.isArray(settings.demoPaused) ? {paused: settings.demoPaused.map(String)} : {})});
 
 // settings.demoTriageReads: {jobUrl: read} -- what the demo's "See which jobs can apply automatically" reads for a job (the mode table's flags, lib/triage-read.js readFromJudge); a job not listed reads nothing.
 // Why (1 Nov 2026, R3): the e2e step "each read verdict gives its own chip" moved to integration/app/screen-apply-triage.test.js, which draws every verdict without a hidden browser. Only the triageRead handler in lib/apply-handlers.js asks.

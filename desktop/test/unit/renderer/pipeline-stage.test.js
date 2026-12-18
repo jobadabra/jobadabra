@@ -138,3 +138,14 @@ test('a Ready to send row says what its form waits on, and nothing while it only
   assert.equal(readyLine(at('needs_user_handoff', {reason: 'incomplete_or_uncertain'})), 'Finish the form to send it');
   assert.equal(readyLine({id: 's', kind: 'form', status: 'done', background: held('needs_user_handoff', {reason: 'filled_on_server'})}), '', 'a form our server filled: its Open in my browser says it');
 });
+
+// Why (19 Dec 2026, owner's retest via 27): Chrome froze a form's background tab while its fill ran. The row asks the person to bring the tab to the front, under Needs you, not "nothing to do".
+test('a form whose tab Chrome paused is the person\'s: Needs you, "bring its Chrome tab to the front"', () => {
+  const filling = {id: 's1', status: 'running', live: true};
+  assert.equal(pipelineStage(filling), 'filling');
+  assert.equal(pipelineStage(filling, () => false, false, true), 'needs');
+  assert.deepEqual(turnAction(filling, {paused: true}), ['FrontTab', {}]);
+  assert.match(nextLine('needs', '', filling, {paused: true}), /bring its Chrome tab to the front/);
+  assert.equal(stageCounts([filling], () => false, () => false, item => item.id === 's1').needs, 1);
+  assert.equal(pipelineStage({...filling, live: false, status: 'done', outcome: 'submitted'}, () => false, false, true), 'sent', 'a submitted application stays sent');
+});

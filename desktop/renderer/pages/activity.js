@@ -177,7 +177,11 @@ export async function init() {
     const tabs = new Set(await window.pilot.openTabs());
     if (tabs.size !== shared.openedInChrome.size || [...tabs].some(url => !shared.openedInChrome.has(url))) { shared.openedInChrome = tabs; renderJobs(); }
     const forms = await window.pilot.formsOpen().catch(() => null);
-    if (forms && JSON.stringify(forms) !== JSON.stringify(shared.formsOpen)) { shared.formsOpen = forms; renderSessionPage(); }
+    if (forms && JSON.stringify(forms) !== JSON.stringify(shared.formsOpen)) {
+      const pausedMoved = String(forms.paused || '') !== String(shared.formsOpen?.paused || '');
+      shared.formsOpen = forms; renderSessionPage();
+      if (pausedMoved) renderDock();   // a paused tab moves its row to Needs you: the sidebar's count too (Codex review on #4937)
+    }
     // Why (30 Oct 2026, beta 41078746088): a card's checking, waiting and silent phases change with the clock alone; one timer at CHECK_MS redrew them once and left "Waiting for Chrome…" up past WAIT_MS.
     const phases = tabPhases(sessionList, shared.formsOpen, performance.now());
     if (phases !== lastPhases) { lastPhases = phases; renderSessionPage(); renderDock(); }

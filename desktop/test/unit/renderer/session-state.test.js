@@ -477,3 +477,15 @@ test('two rows of the same role at the same company say what tells them apart: t
   assert.equal(rowTell(a, [a, {...c, title: 'Data Engineer'}]), '', 'no other row like it: nothing added');
   assert.equal(rowTell(a, [a]), '');
 });
+
+// Why (19 Dec 2026, owner's retest via 27): Chrome froze a form's background tab while its fill ran; the row now says so, only while the app lists that session as paused (lib/review.js pausedTabs).
+test('a row says Chrome paused its tab only while the app lists it paused', async () => {
+  const {chromePaused} = await import('../../../renderer/session-state.js');
+  const item = {id: 's1', kind: 'form', live: true};
+  assert.equal(chromePaused(item, {known: true, ids: ['s1'], unsure: [], paused: ['s1']}), true);
+  assert.equal(chromePaused(item, {known: true, ids: ['s1'], unsure: []}), false, 'reports came back: no line');
+  assert.equal(chromePaused({...item, outcome: 'submitted', live: false}, {known: true, paused: ['s1']}), false, 'a submitted application is never paused');
+  assert.equal(chromePaused(item, null), false);
+  assert.match(readScreenSource(new URL('../../../renderer/pages/session-needs.js', import.meta.url), 'utf8'), /if \(chromePaused\(item, shared\.formsOpen\)\) return \[/, 'the row\'s pill says it');
+  assert.match(readScreenSource(new URL('../../../renderer/pages/activity.js', import.meta.url), 'utf8'), /if \(pausedMoved\) renderDock\(\)/, 'the sidebar\'s Needs you count follows a paused tab (Codex review on #4937)');
+});

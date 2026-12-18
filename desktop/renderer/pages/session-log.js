@@ -13,7 +13,7 @@ import {clockTime} from './activity.js';
 import {$, show} from './core.js';
 import {renderJobs} from './jobs.js';
 import {openView, remembered} from './nav.js';
-import {cancelAllButton, isSubmitted, rowTell, stopShown, tabAddress} from '../session-state.js';
+import {cancelAllButton, chromePaused, isSubmitted, rowTell, stopShown, tabAddress} from '../session-state.js';
 import {sessionModeChip} from '../background-status.js';
 import {checkingTab, tabLost, formGone, formReady, reviewStates, silentChrome, waitingChrome} from './session-needs.js';
 import {nudgeMissingDetails} from './contact-proposals.js';
@@ -34,7 +34,8 @@ import {actionButton} from './action-row.js';
 import {formCounts} from '../session-summary.js';
 
 /** The pipeline stage of a session (pipeline-stage.js), with this page's knowledge of its Chrome tab; Applying's rows and counts use it. */
-const stageOf = item => pipelineStage(item, formGone, formReady(item));
+const pausedNow = item => chromePaused(item, shared.formsOpen);
+const stageOf = item => pipelineStage(item, formGone, formReady(item), pausedNow(item));
 const rowsOf = (list, stage) => stageRows(list, stage, stageOf);
 
 export async function openSession(id) {
@@ -135,7 +136,7 @@ export function renderSessionPage() {
   paintApplying(sessionList, {titleOf: sessionTitle, companyOf: sessionCompany, stageOf});   // the count line, Did you submit these?, Just sent (pages/applying-page.js)
   // The Filling and Needs you stages (owner, 17 Dec 2026: "which is working by itself … which needs his action"): the same rows, each with one line saying who acts next
   // instead of the state's pill (the stage is the tab). A Submit pressed unconfirmed is under Did you submit these?. The row shown in the drawer is marked while it is open.
-  const rowFacts = entry => ({gone: formGone(entry), ready: formReady(entry), left: formCounts(reviewStates.get(entry.id)).hasForm ? formCounts(reviewStates.get(entry.id)).left : 0});   // the drawer's own count of what is left
+  const rowFacts = entry => ({gone: formGone(entry), paused: pausedNow(entry), ready: formReady(entry), left: formCounts(reviewStates.get(entry.id)).hasForm ? formCounts(reviewStates.get(entry.id)).left : 0});   // the drawer's own count of what is left
   const row = entry => {
     const [label, tone] = stateOf(entry), stage = stageOf(entry);
     const li = el('li', `ss-row tone-${tone}${entry.id === item?.id && drawerOpen() ? ' is-current' : ''}`);

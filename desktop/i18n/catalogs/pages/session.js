@@ -45,6 +45,7 @@ const rows = {
   openChrome: ["Open Chrome","Chrome öffnen","Ouvrir Chrome","Apri Chrome","Abrir Chrome","Deschide Chrome","Открыть Chrome"],
   chromeFailed: ["Chrome didn't open","Chrome wurde nicht geöffnet","Chrome ne s’est pas ouvert","Chrome non si è aperto","Chrome no se abrió","Chrome nu s-a deschis","Chrome не открылся"],
   openAgain: ["Open it again","Erneut öffnen","Ouvrir à nouveau","Apri di nuovo","Abrir de nuevo","Deschide din nou","Открыть снова"],
+  chromePaused: ["Chrome paused this tab: bring it to the front","Chrome hat diesen Tab pausiert: hol ihn nach vorne","Chrome a mis cet onglet en pause : affichez-le","Chrome ha messo in pausa questa scheda: portala in primo piano","Chrome pausó esta pestaña: tráela al frente","Chrome a pus această filă pe pauză: adu-o în față","Chrome приостановил эту вкладку: откройте её"],
   tabMissing: ["Tab not found","Tab nicht gefunden","Onglet introuvable","Scheda non trovata","Pestaña no encontrada","Fila nu a fost găsită","Вкладка не найдена"],
   submitted: ["Submitted","Abgesendet","Envoyé","Inviato","Enviado","Trimis","Отправлено"],
   siteAccount: ["This site needs an account","Diese Website benötigt ein Konto","Ce site nécessite un compte","Questo sito richiede un account","Este sitio necesita una cuenta","Acest site necesită un cont","Для этого сайта нужна учётная запись"],
