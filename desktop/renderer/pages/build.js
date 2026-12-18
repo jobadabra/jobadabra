@@ -6,6 +6,7 @@ import {t} from '../../i18n/index.js';
 import {$, show} from './core.js';
 import {toastMessage} from './startup.js';
 import {NO_PLACE} from '../targets.js';
+import {restartOutcome} from '../build-restart.js';
 
 let state = {ahead: 0, label: '', restart: ''};
 
@@ -14,9 +15,11 @@ async function restart() {
   button.disabled = true;
   $('nav-restart-text').textContent = t('pagesCommon.restarting');
   const result = await window.pilot.restartApp().catch(error => ({ok: false, text: error.message}));
-  if (result.ok) return;   // the app quits and opens again on the new code
+  const outcome = restartOutcome(result);
+  if (outcome === 'leaving') return;   // the app quits and opens again on the new code
   button.disabled = false;
   $('nav-restart-text').textContent = state.restart;
+  if (outcome === 'back') return;   // the person chose to keep working at the quit guard: nothing went wrong
   toastMessage(t('pagesLettersData.restartFailed'), result.text || t('pagesLettersData.quitOpen'), NO_PLACE.app, 'bad');
 }
 

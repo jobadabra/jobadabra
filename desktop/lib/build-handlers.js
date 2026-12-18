@@ -22,5 +22,6 @@ export function registerBuildHandlers({app, ipcMain, restartApp, FROM_SOURCE, re
     return {...state, ...shown, ahead, restart: ahead ? restartLabel(ahead) : '', fromSource: !!FROM_SOURCE};
   });
   // The app's own quit guard still asks when a job is running (before-quit); the relaunch happens after it, once (lib/restart.js).
-  ipcMain.handle('restartApp', () => { restartApp('restart to get fixes'); return {ok: true}; });
+  // Why (owner's screenshot, 18 Dec 2026, via coordinator 27): it answered at once, so Keep working at the quit guard left the window on "Restarting…" for good; it now waits for that answer.
+  ipcMain.handle('restartApp', async () => ((await restartApp('restart to get fixes'))?.declined ? {ok: false, cancelled: true} : {ok: true}));
 }

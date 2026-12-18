@@ -137,3 +137,14 @@ test('a rejecting async beforeExit is logged and the restart still happens', asy
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(calls, ['relaunch', 'exit']); assert.ok(logs.some(line => /slow/.test(line)));
 });
+
+// Owner's screenshot, 18 Dec 2026 (via coordinator 27): "Restart to get 1 fix", then Keep working at the quit guard, and the button stayed on "Restarting…" for good.
+test('a restart the person declines at the quit guard says so, and arms nothing', async () => {
+  const {app, restarter, calls} = make();
+  const answer = restarter.askRestart('restart to get fixes');
+  restarter.cancel();
+  assert.deepEqual(await answer, {declined: true});
+  app.emit('will-quit');
+  assert.equal(relaunches(calls).length, 0, 'a later ordinary quit relaunches nothing');
+  assert.equal(restarter.restart('again'), true, 'the next restart is not refused');
+});
