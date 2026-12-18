@@ -310,3 +310,9 @@ test('applyDialogStart passes the ticked jobs only when there are some', async (
   assert.deepEqual(sent[0].jobCodes, ['a', 'b']);
   assert.equal('jobCodes' in sent[1], false);
 });
+
+test('a single started application links to its exact application in Applying', () => {
+  const result = {ok: true, sessions: ['owned-sre'], outcomes: [{status: 'started', session: 'owned-sre'}]};
+  assert.deepEqual(applyDialogOutcome(result).toast.target, {view: 'sessions', session: 'owned-sre'});
+  assert.deepEqual(applyDialogOutcome({...result, sessions: ['a', 'b'], outcomes: [{status: 'started', session: 'a'}, {status: 'started', session: 'b'}]}).toast.target, {view: 'sessions'});
+});

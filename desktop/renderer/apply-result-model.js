@@ -31,7 +31,7 @@ export function resultView(result) {
     const [label, tone, glyph] = STATES[item.status] || STATES.skipped;
     const own = item.reason && !SELF_EXPLAINING.has(item.status) && !said.has(item.reason) ? item.reason : '';
     const blocked = !!item.reason && said.has(item.reason);   // the note under the counts says this row's reason: the row points to it (pages/apply-result.js aria-describedby)
-    return {url: item.url, job: {url: item.url, title: item.title || '', company: item.company || ''}, title: item.title || item.company || t('pagesApplyResult.job'), company: item.title ? item.company || '' : '', label: t(`pagesApplyResult.${label}`), tone, icon: glyph, reason: own, detail: item.reason || '', blocked};
+    return {url: item.url, ...(item.status === 'started' && item.session ? {session: item.session} : {}), job: {url: item.url, title: item.title || '', company: item.company || ''}, title: item.title || item.company || t('pagesApplyResult.job'), company: item.title ? item.company || '' : '', label: t(`pagesApplyResult.${label}`), tone, icon: glyph, reason: own, detail: item.reason || '', blocked};
   });
   const tally = {};
   for (const item of outcomes) { const group = (STATES[item.status] || STATES.skipped)[3]; tally[group] = (tally[group] || 0) + 1; }
@@ -41,7 +41,7 @@ export function resultView(result) {
   const note = said.size ? {text: [...said].join(' '), tone: error ? 'error' : 'muted'} : null;
   // Under the counts, above the next step (owner, 18 Dec 2026: "Yes, with both touches").
   const leftOut = left.length ? t('pagesApplyResult.leftOut', {list: left.join(', ')}) : '';
-  // Why ([ad] code review): Chrome's answer (it carries `jobs`) says "Review every tab and submit yourself"; "Follow them in Sessions" would be wrong for tabs, so the app's own sentence is the next step there.
+  // Why ([ad] code review): Chrome's answer (it carries `jobs`) says "Review every tab and submit yourself"; "Follow them in Applying" would be wrong for tabs, so the app's own sentence is the next step there.
   const inChrome = Array.isArray(result?.jobs);
   const hint = !tally.started ? '' : inChrome ? String(result.message || '') : t('pagesApplyResult.sessionsHint');
   return {rows, counts, leftOut, hint, note};

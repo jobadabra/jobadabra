@@ -1,4 +1,6 @@
 /* Applying (pages/applying-page.js, owner 17 Dec 2026, mockup "Applying screen states"): the sections are Ready to send's group cards (ready-tab.css), the drawer is the job drawer's frame (job-drawer.css). Only what those lack is here. */
+.apply-progress-cards { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-3); }
+.apply-progress-cards[hidden] { display: none; }
 .ap-now .ss-list { margin: 0 calc(-1 * var(--sp-2)); }
 .ap-now .ss-row + .ss-row { border-top-color: var(--line); border-radius: 0; }
 .ap-now .ss-row + .ss-row:hover, .ap-now .ss-row + .ss-row.is-current { border-radius: var(--r-md); }

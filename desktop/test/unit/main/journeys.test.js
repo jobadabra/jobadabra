@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import './journeys-letter-fallback.test.js';
-import './journeys-apply-batch.test.js';
+import './journeys-apply-batch.test.js'; import '../../journeys-apply-destination.js';
 import './journeys-fill-twice.test.js';
 import './journeys-email-buttons.test.js';
 import '../../journeys-profile.js';

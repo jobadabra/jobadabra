@@ -1,6 +1,6 @@
 // Application sessions: the dock, the list, the next step.
 import '../../i18n/screens-pages.js';
-import {batchView} from '../batch-card.js';
+import {batchView, singleStartView} from '../batch-card.js';
 import {t} from '../../i18n/index.js';
 import {badgeLabel} from '../badge-label.js';
 import {el, pill} from '../components.js';
@@ -109,6 +109,7 @@ function renderNavBadge() {
 export function renderDock() {
   renderNavBadge();
   const batch = batchView(shared.applyBatch);   // the Apply batch while it prepares: its own card first (renderer/batch-card.js)
+  paintApplyProgress(batch);
   const live = sessionList.filter(item => !item.endedAt || item.status === 'done');
   // Not on the sessions page itself (it lists them all): the tray would only repeat what's on screen.
   const onSessionsPage = !document.querySelector('.view[data-view="sessions"]')?.hidden;
@@ -147,6 +148,14 @@ export function renderDock() {
     return card;
   }));
 }
+function paintApplyProgress(batch) {
+  const progress = $('ap-progress');
+  if (progress) {
+    const cards = [...(batch && ['stop', 'check'].includes(batch.action) ? [batch] : []), ...[...shared.applyStarts.values()].map(start => singleStartView(start))];
+    show(progress, !!cards.length);
+    progress.replaceChildren(...cards.map(batchCard));
+  }
+}
 // The batch's card: its words, a thin bar when the count is known, and Stop (or AI settings when the AI stopped it).
 function batchCard(view) {
   const card = el('div', `sd-card sd-batch tone-${view.pill.tone}`), words = el('div', 'sd-words'), state = el('div', 'sd-state');
@@ -154,6 +163,7 @@ function batchCard(view) {
   note.title = note.textContent;
   state.append(pill(view.pill.label, view.pill.tone, {dot: view.pill.dot}), note);
   words.append(title, state);
+  if (view.timing) words.append(el('span', 'muted small', view.timing));
   if (view.more) words.append(el('span', 'muted small sd-more', view.more));   // why fewer go on than were asked, on its own line
   if (view.share !== null) { const bar = el('div', 'sd-bar'); bar.style.setProperty('--share', `${Math.round(view.share * 100)}%`); words.append(bar); }
   const logo = el('span', 'sd-batch-logo');

@@ -67,3 +67,14 @@ test('the owner\'s QA #04: a batch held for the check counts the check\'s jobs, 
   assert.equal(batchView(heldForCheck({state: 'preparing', asked: 3, kept: 3, count: 3}, check)).title, 'Ready for your check (3)', 'positive control: the state was still there');
   assert.equal(heldForCheck({state: 'preparing', asked: 5, kept: 5}, {check: {jobs: [{url: 'a'}]}}).kept, 1, 'the check\'s own count, not the batch\'s');
 });
+
+test('batch elapsed time keeps growing while the current step clock resets for the next job', () => {
+  const began = Date.parse('2026-12-18T10:00:00Z');
+  const first = {state: 'preparing', step: 'kit', at: 1, total: 3, job: 'Glacier Labs', began, since: began + 5_000};
+  const second = {...first, at: 2, job: 'Fictional Air', since: began + 82_000};
+  assert.match(batchView(first, began + 81_000).timing, /Batch 1 min 21 s.*Step 1 min 16 s/);
+  const view = batchView(second, began + 89_000);
+  assert.match(view.timing, /Batch 1 min 29 s.*Step 7 s/);
+  assert.match(view.note, /2 of 3.*Fictional Air/);
+  assert.equal(view.share, 1 / 3);
+});

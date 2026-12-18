@@ -209,6 +209,25 @@ test('while a start is being queued the row reads Filling with a busy Open, neve
   shared.state = was;
 });
 
+test('one hidden application is visible during readiness and dispatch, then its pending card goes away', async t => {
+  const old = shared.state;
+  let ready, dispatched;
+  shared.state = {settings: {apply: {mode: 'fill', chosenAt: '2026-12-18T08:00:00Z'}}};
+  held = new Promise(done => { ready = done; });
+  const {job, button} = draw(new Promise(done => { dispatched = done; }));
+  t.after(() => { ready(); dispatched({background: true, ok: false}); held = Promise.resolve(); shared.state = old; });
+  const press = button.listeners.click[0]({});
+  for (let turn = 0; turn < 50 && !calls.length; turn++) await Promise.resolve();
+  assert.equal(shared.applyStarts.get(job.url)?.phase, 'readiness');
+  assert.equal(shared.applyStarts.get(job.url)?.company, 'Acme');
+  ready();
+  for (let turn = 0; turn < 50 && calls.length < 2; turn++) await Promise.resolve();
+  assert.equal(shared.applyStarts.get(job.url)?.phase, 'queue');
+  dispatched({background: true, ok: false, error: 'Fictional refusal'});
+  await press;
+  assert.equal(shared.applyStarts.has(job.url), false);
+});
+
 // #4855 review: with no mode chosen yet the first-Apply question opens before anything is queued, and Chrome's mode may offer the extension: the row is not marked Filling then.
 test('a start that does not go straight to the hidden browser is not marked Filling', async () => {
   const {queuesNow} = await import('../../../renderer/pages/jobs-apply-row.js');

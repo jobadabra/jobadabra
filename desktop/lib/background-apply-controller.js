@@ -176,7 +176,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
         }
         await dropFinished(old, state);
         const item = terminals.startForm({id: state.session, url: job.url, title: job.title || '', company: job.company || '', location: job.location || '', workMode: job.workMode || ''});
-        begin(item, state); enrolled.push(item.id); outcomes.push({...details, status: 'started', reason: ''});
+        begin(item, state); enrolled.push(item.id); outcomes.push({...details, status: 'started', reason: '', session: item.id});
       }
       if (!enrolled.length) return {ok: false, error: nothingStarted(tally), outcomes};   // nothing queued: no browser starts
       ({owner} = await browserOf().start({port, token: token()}));
@@ -184,7 +184,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       // so a queued job was claimed only by the 30 s tab report: up to 30 s before its form opened. Test: test/unit/main/background-apply-wake.test.js.
       wakeBrowser('queued jobs');
       log('apply', 'queued owned background browser sessions', {mode, sessions: enrolled.length, ...tally});
-      return {ok: true, mode, sessions: enrolled, outcomes, message: `${enrolled.length} application${enrolled.length === 1 ? '' : 's'} queued in the background. Review filled forms in Sessions.${skippedWords(tally)}`};
+      return {ok: true, mode, sessions: enrolled, outcomes, message: `${enrolled.length} application${enrolled.length === 1 ? '' : 's'} queued in the background. Review filled forms in Applying.${skippedWords(tally)}`};
     });
   }
   /**

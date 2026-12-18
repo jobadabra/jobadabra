@@ -237,10 +237,14 @@ export function renderActivity(fresh) {
   $('activity-recent').replaceChildren(...groupRuns(recent).flatMap(group => [
     Object.assign(document.createElement('li'), {className: 'recent-group', textContent: group.label}),
     ...group.runs.map(run => { const item = document.createElement('li'); item.append(recentRow(run)); return item; })]));
-  placeBatch($('activity-recent'), {open: () => openView('sessions')});   // the Apply batch is no run: its row is drawn beside them (owner, 18 Dec 2026)
+  const applyRows = placeBatch($('activity-recent'), {open: () => openView('sessions')});   // the Apply batch is no run: its row is drawn beside them (owner, 18 Dec 2026)
   if (keepFocus) $('activity-recent').querySelector('.recent-row.current')?.focus({preventScroll: true});
-  if (!recent.length) $('activity-recent').append(Object.assign(document.createElement('li'), {className: 'muted',
-    textContent: runs.length && anyFilter(listFilter) ? t('pagesStatus.noMatchingRuns') : t('pagesStatus.nothingRun')}));
+  if (!recent.length) {
+    const empty = el('li', 'muted', runs.length && anyFilter(listFilter) ? t('pagesStatus.noMatchingRuns') : t('pagesStatus.nothingRun'));
+    empty.hidden = !!applyRows;
+    empty.dataset.emptyRuns = '';
+    $('activity-recent').append(empty);
+  }
   // "View more": the runs the filter keeps that the list hasn't shown yet (they scroll in below).
   show($('activity-all'), kept.length > shownRuns);
 

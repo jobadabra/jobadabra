@@ -1,6 +1,7 @@
 // Applying's sections and drawer (owner, 17 Dec 2026, mockup "Applying screen states" 1-7): the count line, Did you submit these?, Just sent, and the session drawer.
 // Applying now's rows (#ss-list) stay session-log.js's; this file draws what is around them. Its buttons are the app's own (deps from app.js): nothing here submits.
 import '../../i18n/screens-pages.js';
+import {applyingProgress} from '../batch-card.js';
 import {t} from '../../i18n/index.js';
 import {date as displayDate} from '../../i18n/format.js';
 import {el, pill} from '../components.js';
@@ -109,7 +110,7 @@ export function paintApplying(list, words) {
   $('ap-count').textContent = pword(`${stage}Lead`);
   const filling = stage === 'filling', needs = stage === 'needs';
   show($('ss-grid'), true);
-  show($('ss-empty'), filling && !counts.filling);   // Nothing in progress (mockup state 7) is the Filling stage's empty page
+  show($('ss-empty'), filling && !counts.filling && !applyingProgress(shared) && shared.applyBatch?.state !== 'check');   // Nothing in progress (mockup state 7) is the Filling stage's empty page
   show($('ap-now'), filling && counts.filling > 0);
   show($('ap-needs'), needs && rowsOf(list, 'needs', words.stageOf).length > 0);
   show($('ap-needs-jobs'), needs);

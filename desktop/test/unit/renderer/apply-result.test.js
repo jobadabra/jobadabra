@@ -118,3 +118,13 @@ test('jobs a refusal never started have their own count, and the shared reason i
   assert.deepEqual(view.rows.map(row => [row.reason, row.blocked]), [['', true], ['', true], ['', true]], 'said once, never on a row; each row is tied to it');
   for (const locale of SUPPORTED_LOCALES) assert.ok(messages[locale].notStartedCount, `${locale}: the count has its words`);
 });
+
+test('started rows link to their own applications without assigning a session to skipped jobs', () => {
+  const view = resultView({ok: true, outcomes: [
+    {url: 'https://jobs.example.test/started', title: 'SRE', status: 'started', session: 'owned-sre'},
+    {url: 'https://jobs.example.test/skipped', title: 'DBA', status: 'skipped'},
+  ]});
+  assert.equal(view.rows[0].session, 'owned-sre');
+  assert.equal(view.rows[1].session, undefined);
+  assert.equal(view.hint, 'Follow them in Applying.');
+});

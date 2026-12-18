@@ -8,6 +8,7 @@ export const shared = {
   state: await window.pilot.state(),
   outdatedShown: false,
   openSessionId: null,
+  applyStarts: new Map(),   // pending one-job Apply presses, until a session appears or the start ends
   xterm: null,
   xtermFit: null,
   dockOpen: false,  // "Application sessions" starts collapsed: the summary pills say what needs you, the head expands it

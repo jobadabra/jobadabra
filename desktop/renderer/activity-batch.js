@@ -3,7 +3,7 @@
 // beside them (pages/activity-batch-row.js). Pure. Guard: test/unit/renderer/activity-batch.test.js.
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
-import {batchView} from './batch-card.js';
+import {batchView, singleStartView} from './batch-card.js';
 import {resultView} from './apply-result-model.js';
 
 const w = (key, values) => t(`pagesApplyBatch.${key}`, values);
@@ -25,8 +25,14 @@ export function doneOf(result, asked, at = Date.now()) {
  */
 export function batchRowView(batch, done, now = Date.now()) {
   const view = batchView(batch, now);
-  if (view) return {live: view.action === 'stop', name: w('rowName'), what: [view.title, view.note].filter(Boolean).join(' · '), pill: [view.pill.label, view.pill.tone], stop: view.action === 'stop', at: 0};
+  if (view) return {live: view.action === 'stop', name: w('rowName'), what: [view.title, view.note, view.timing].filter(Boolean).join(' · '), pill: [view.pill.label, view.pill.tone], stop: view.action === 'stop', at: 0};
   if (!done || now - done.at > DAY_MS) return null;
   const head = done.started === done.asked ? w('done', {count: done.started}) : w('partly', {started: done.started, asked: done.asked});
   return {live: false, name: w('rowName'), what: [head, done.leftOut].filter(Boolean).join(' · '), pill: [w('finishedPill'), done.started ? 'good' : 'warn'], stop: false, at: done.at};
+}
+
+/** One pending single-job start in Recent activity, with the same progress as Applying. */
+export function singleStartRow(start, now = Date.now()) {
+  const view = singleStartView(start, now);
+  return {live: true, name: view.title, what: [view.note, view.timing].join(' · '), pill: [view.pill.label, view.pill.tone], stop: false, at: 0};
 }
