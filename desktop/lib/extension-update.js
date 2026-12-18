@@ -43,13 +43,16 @@ export function updateOf({seen, latest, store}) {
   return olderThan(version, store) ? is('update', store) : is('on-way');
 }
 
-/** The window's question, answered from the last check-in. newest: the store's version, '' when it did not answer; the card names it in every state (owner, 13 Dec 2026), so the store is asked whatever copy runs. */
-export function createExtensionUpdate({tell = server.noteStoreNewest, seen = server.extensionSeen, latest = server.latestExtension, readStore = storeReader(), now = Date.now} = {}) {
+/** The window's question, answered from the last check-in. newest: the store's version, '' when it did not answer; the card names it in every state (owner, 13 Dec 2026), so the store is asked whatever copy runs.
+ * channel(): the app's update channel (lib/update-channel.js channelOf). On beta or test, 'on-way' is 'next-stable' with `ahead` (the version this app ships): the store gets it only with the next stable
+ * release. Why (owner, 18 Dec 2026, via coordinator 27, "All three"): a beta app's card said "on its way" for days, though betas never go to the store. */
+export function createExtensionUpdate({tell = server.noteStoreNewest, seen = server.extensionSeen, latest = server.latestExtension, readStore = storeReader(), now = Date.now, channel = () => 'stable'} = {}) {
   let first = {key: '', at: 0};
   return async () => {
     const copy = seen(), ships = latest(), newest = await readStore(now());
     tell(newest);   // an old store copy is asked to load it (lib/old-store-reload.js)
-    const found = {...updateOf({seen: copy, latest: ships, store: newest}), newest};
+    const known = updateOf({seen: copy, latest: ships, store: newest});
+    const found = {...(known.state === 'on-way' && channel() !== 'stable' ? {...known, state: 'next-stable', standing: 'next-stable', ahead: ships} : known), newest};
     const key = found.target && `${found.version} ${found.target}`;
     if (key !== first.key) first = {key, at: now()};
     return key && now() - first.at < GRACE_MS ? {...found, state: ''} : found;

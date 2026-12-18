@@ -108,3 +108,17 @@ test('the settings row: the version, and whether it is the newest when that is k
   assert.equal(versionWords('0.9.700', ''), 'v0.9.700');
   assert.equal(versionWords('', 'current'), '');
 });
+
+// Why (owner, 18 Dec 2026, via coordinator 27, "All three"): a beta app ships an extension the store gets only with the next stable release; "on its way" promised it for days.
+test('on a beta (or test) channel, a newer extension than the store\'s is said to come with the next stable release, and filling works with the one you have', async () => {
+  const ask = channel => createExtensionUpdate({seen: () => store('0.9.810'), latest: () => '0.9.815', readStore: async () => '0.9.810', now: () => 0, channel: () => channel})();
+  assert.deepEqual(await ask('beta'), {state: 'next-stable', version: '0.9.810', target: '', standing: 'next-stable', ahead: '0.9.815', newest: '0.9.810'});
+  assert.equal((await ask('test')).state, 'next-stable');
+  assert.equal((await ask('stable')).state, 'on-way', 'a stable app ahead of the store: the store is reviewing it, so it is on its way');
+  const view = updateView(await ask('beta'));
+  assert.equal(view.title, '0.9.815 comes with the next stable release');
+  assert.equal(view.step, 'You have 0.9.810, the newest in the Chrome Web Store. Chrome updates it by itself then.');
+  assert.match(view.still, /^Filling forms still works with your version\./);
+  assert.deepEqual([view.button, view.short], ['', ''], 'nothing to press');
+  assert.equal(versionWords('0.9.810', 'next-stable'), 'v0.9.810 · newer one with the next stable');
+});

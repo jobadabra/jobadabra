@@ -27,6 +27,7 @@ function paint() {
   $('ext-update-title').textContent = words(view.title);
   $('ext-update-step').textContent = words(view.step);
   $('ext-update-still').textContent = words(view.still);
+  show($('ext-update-still'), !!view.still);   // a beta's card says it in its step (next-stable): no empty line
   $('ext-update-open').textContent = view.button;
   show($('ext-update-open'), !!view.button);
   popUp();

@@ -8,6 +8,8 @@ name: Extension · Chrome Web Store publish
 # A change to either takes Google up to ~7 min: a run 2 min after it was refused ("iam.serviceAccounts.getAccessToken denied"), one 8 min after passed.
 # A PR that edits this file, or a by-hand run without a tag, only reads
 # the store's versions (proves the access). By hand: gh workflow run extension-store-publish.yml --ref main [-f tag=desktop-vX.Y.Z]
+# watch: the daily check (owner, 18 Dec 2026, via coordinator 27; started by the Worker, app-core/src/scheduler.js CHROME_STORE_WATCH): the store against the latest stable's
+# extension; resubmits once (it starts this workflow's publish for that tag) and tells the owner when the store is still behind after the review time (tools/webstore-watch.mjs).
 on:
   pull_request:
     paths:
@@ -19,6 +21,10 @@ on:
         description: 'A STABLE release tag to publish (desktop-vX.Y.Z); empty = only read the store'
         required: false
         default: ''
+      watch:
+        description: 'The daily check: is the store behind the latest stable? Resubmit once, else tell the owner after the review time'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,7 +33,7 @@ permissions:
   pull-requests: read
 
 concurrency:   # publishes run one at a time and finish (a second lane's run then finds the version submitted and skips); a PR's newest push wins
-  group: extension-store-publish-${{ github.event_name == 'pull_request' && github.head_ref || (inputs.tag != '' && 'publish' || github.run_id) }}
+  group: extension-store-publish-${{ github.event_name == 'pull_request' && github.head_ref || (inputs.tag != '' && 'publish' || (inputs.watch && 'watch' || github.run_id)) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -37,7 +43,7 @@ env:
 jobs:
   check:
     name: Read the store's versions
-    if: inputs.tag == ''
+    if: inputs.tag == '' && !inputs.watch
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -91,13 +97,62 @@ jobs:
           CWS_TOKEN: ${{ steps.google.outputs.access_token }}
         run: node tools/webstore-publish.mjs publish
 
+  watch:
+    name: Is the store behind the latest stable
+    if: inputs.watch && inputs.tag == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write     # the cws-watch-* step tags (tools/webstore-watch.mjs)
+      actions: write      # a resubmit starts this workflow's publish for the stable tag
+      id-token: write     # GitHub OIDC → Google, no stored key
+    outputs:
+      act: ${{ steps.watch.outputs.act }}
+      why: ${{ steps.watch.outputs.why }}
+      tag: ${{ steps.stable.outputs.tag }}
+    steps:
+      - id: stable
+        name: The latest stable and when it was promoted
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)   # the release marked Latest: the newest stable, never a beta
+          at=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/stable-promoted-${tag#desktop-v}" --jq .object.sha 2>/dev/null | xargs -r -I{} gh api "repos/$GITHUB_REPOSITORY/git/tags/{}" --jq .tagger.date 2>/dev/null || true)
+          [ -n "$at" ] || at=$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json publishedAt --jq .publishedAt)
+          { echo "tag=$tag"; echo "at=$at"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5   # main's tools
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.stable.outputs.tag }}   # the extension exactly as that stable ships it
+          path: stable
+          fetch-depth: 0   # the version counts the extension's commits
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - id: google
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+      - id: watch
+        name: Compare, resubmit once, or say it
+        env:
+          CWS_TOKEN: ${{ steps.google.outputs.access_token }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.stable.outputs.tag }}
+          PROMOTED_AT: ${{ steps.stable.outputs.at }}
+          STABLE_REPO: stable
+        run: node tools/webstore-watch.mjs
+
   # Why (2 Nov 2026, owner: "I didn't get a telegram notification about that failure" … "so it was silent to me"): run 41463002482 (0.8.86) failed after it started, and only a
   # refused start alerted (tools/release-stable.sh). A publish that fails now sends one message with its run and the command that runs it again (desktop/e2e/ci-alert.mjs).
   # Guard: tests/tooling/release/test_webstore_publish_pipeline.py
   alert:
     name: Tell the owner the Chrome Web Store publish failed
-    needs: [publish]
-    if: ${{ failure() && inputs.tag != '' }}
+    needs: [publish, watch]
+    if: ${{ !cancelled() && ((failure() && (inputs.tag != '' || inputs.watch)) || needs.watch.outputs.act == 'alert') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -106,10 +161,12 @@ jobs:
           sparse-checkout: desktop/e2e   # main's alert path, whatever the tag holds
       - name: One message to the CI alerts chat
         env:
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag || needs.watch.outputs.tag }}
+          WHY: ${{ needs.watch.outputs.why }}
+          KIND: ${{ inputs.watch && 'chrome-store-behind' || 'chrome-store-publish' }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           CI_ALERTS_TELEGRAM_BOT_TOKEN: ${{ secrets.CI_ALERTS_TELEGRAM_BOT_TOKEN }}
           CI_ALERTS_TELEGRAM_CHAT_ID: ${{ secrets.CI_ALERTS_TELEGRAM_CHAT_ID }}
           SELFHEAL_PUBLISH_KEY: ${{ secrets.SELFHEAL_PUBLISH_KEY }}
         run: |
-          node desktop/e2e/store-alert.mjs chrome-store-publish
+          node desktop/e2e/store-alert.mjs "$KIND"

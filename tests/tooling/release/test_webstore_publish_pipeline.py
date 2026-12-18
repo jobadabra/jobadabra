@@ -163,7 +163,9 @@ class MicrosoftStoreOnStable(unittest.TestCase):
 class StorePublishFailureReachesTheOwner(unittest.TestCase):
     """Owner, 2 Nov 2026: "I didn't get a telegram notification about that failure" … "so it was silent to me". Run 41463002482 (0.8.86, Chrome Web Store) failed after it
     started; only a refused start alerted. The class: every store workflow a promotion starts sends one message with its run when it fails."""
-    STORES = {'extension-store-publish.yml': ('Chrome Web Store', {'publish'})}
+    # watch: the daily check that resubmits once or says the store is behind (owner, 18 Dec 2026, via coordinator 27; tools/webstore-watch.mjs): its failure and its "behind" verdict reach the owner too.
+    STORES = {'extension-store-publish.yml': ('Chrome Web Store', {'publish', 'watch'})}
+    WHEN = {'extension-store-publish.yml': "if: ${{ !cancelled() && ((failure() && (inputs.tag != '' || inputs.watch)) || needs.watch.outputs.act == 'alert') }}"}
     WEEKLY = {'msix-store.yml': ('Microsoft Store', {'msix', 'submit'})}   # started by msix-store-weekly.yml since 7 Nov 2026, not by release-stable.sh
 
     def test_every_store_workflow_tells_the_owner_when_its_publish_fails(self):
@@ -176,7 +178,7 @@ class StorePublishFailureReachesTheOwner(unittest.TestCase):
                 alert = flow[flow.index('\n  alert:'):]
                 needs = set(re.search(r'needs: \[([^\]]+)\]', alert).group(1).replace(' ', '').split(','))
                 self.assertEqual(needs, jobs, 'it waits for every job that publishes, so a failure in any of them reaches it')
-                self.assertIn("if: ${{ failure() && inputs.tag != '' }}", alert, 'only a real publish (a tag), never the PR check')
+                self.assertIn(self.WHEN.get(name, "if: ${{ failure() && inputs.tag != '' }}"), alert, 'only a real publish (a tag) or the daily watch, never the PR check')
                 self.assertIn('node desktop/e2e/store-alert.mjs', alert, 'the one alert path: the shared notice shape (lib/notice.mjs), not a plain string')
                 self.assertIn('actions/runs/${{ github.run_id }}', alert, 'the message links the run')
                 self.assertIn(store, (ROOT / 'desktop/e2e/lib/store-notices.mjs').read_text())

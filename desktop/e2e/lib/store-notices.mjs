@@ -7,6 +7,9 @@ import {notice} from './notice.mjs';
 const KINDS = {
   'chrome-store-publish': {event: 'chrome-store-failed', level: 'problem', title: 'Chrome Web Store publish failed', workflow: 'extension-store-publish.yml', tagged: true,
     verdict: tag => `${tag} is stable, but its Chrome Web Store publish failed`},
+  // Why (owner, 18 Dec 2026, via coordinator 27): the daily check (tools/webstore-watch.mjs) says when the store is still behind the latest stable after the review time, or refused it.
+  'chrome-store-behind': {event: 'chrome-store-failed', level: 'problem', title: 'Chrome Web Store is behind the stable', workflow: 'extension-store-publish.yml', tagged: true,
+    verdict: tag => `${tag} is stable, but the Chrome Web Store does not have its extension yet`},
   'msix-store': {event: 'msstore-status', title: 'Microsoft Store publish failed', workflow: 'msix-store.yml', tagged: true,
     verdict: tag => `${tag} is stable, but its Microsoft Store publish failed`},
   'msix-store-weekly': {event: 'msstore-status', title: 'Microsoft Store submission did not start', workflow: 'msix-store-weekly.yml', tagged: false,
@@ -20,5 +23,5 @@ export function storeNotice(kind, env = process.env) {
   if (!one || !env.GITHUB_REPOSITORY || (one.tagged && !env.TAG)) return null;   // a fix command with "undefined" in it is worse than no notice (the CLI says so in the log)
   const fix = `gh workflow run ${one.workflow} -R ${env.GITHUB_REPOSITORY} --ref main${one.tagged ? ` -f tag=${env.TAG}` : ''}`;
   return {event: one.event, ...(one.level ? {level: one.level} : {}),
-    message: notice({title: one.title, verdict: one.verdict(env.TAG), bullets: [`${one.tagged ? 'Once its cause is fixed' : 'By hand'}: ${fix}`], run: env.RUN})};
+    message: notice({title: one.title, verdict: one.verdict(env.TAG), bullets: [...(env.WHY ? [String(env.WHY)] : []), `${one.tagged ? 'Once its cause is fixed' : 'By hand'}: ${fix}`], run: env.RUN})};
 }
