@@ -243,7 +243,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   async function poll(givenOwner, via = 'app') {
     if (!owner) ({owner} = await browserOf().start({port, token: token()}));
     if (!givenOwner || givenOwner !== owner) return {ok: false, jobs: [], checks: []};
-    await handOverAll(heldOpen, {quit: true});   // a poll before the start-up sweep never continues a job an earlier run held (owner, 30 Oct 2026: "A quit is a Stop")
+    await handOverAll(heldOpen, {quit: true});   // a poll before the start-up sweep checks the persisted restart state before it can issue a command
     const open = terminals.list().filter(item => item.background && !item.outcome && !unsaved.has(item.id));   // a held job whose hand-over write threw is never continued (Gitar on #2598); the next poll tries again
     const found = [];
     for (const item of open) found.push([item, await alone(item, () => stateForPoll(item))]);
@@ -291,9 +291,10 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   // Hands one background job to the person through the store's interrupted check (`options`: afterMs, quit) with its own words; -> the saved state, or null when it was not handed over.
   async function handOverInterrupted(item, options) {
     let threw = false;
-    const state = await store.interrupted(item.url, item.id, options.quit && keeper.has(item.id) ? {...options, kept: true} : options).catch(() => { threw = true; return null; });
+    const restart = options.quit ? {...options, ...(keeper.has(item.id, item.url) ? {kept: true} : {}), ...(item.stuck === 'stopped' ? {wasStopped: true} : {}), ...(updateInterrupted.has(item.id) ? {resumeOnUpdate: true} : {})} : options;
+    const state = await store.interrupted(item.url, item.id, restart).catch(() => { threw = true; return null; });
     if (options.quit) unsaved[threw ? 'add' : 'delete'](item.id);
-    if (state?.state === 'queued') return restored(item, state);   // a kept filled form: refilled, not handed over
+    if (state?.state === 'queued') return restored(item, state);
     if (!state) return null;
     cache(item, state);
     const note = NOTICES[state.reason] || NOTICES.submission_outcome_unknown;
@@ -302,16 +303,16 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     log('apply', 'background application cut off handed to the person', {session: item.id, mode: state.mode, reason: state.reason, afterMs: options.afterMs || 0});
     return state;
   }
-  // A filled form a restart closed, queued again (store.restore, lib/kept-forms.js): this run refills it from its kept answers and never hands it over as closed.
+  // A restart closed this form; it is queued again with any matching answers (lib/kept-forms.js).
   const reopened = new Set();
   function restored(item, state) {
     reopened.add(item.id); cache(item, state);
-    log('apply', 'filled background form reopened from its kept answers', {session: item.id, mode: state.mode});
+    log('apply', 'background application reopened after interruption', {session: item.id, mode: state.mode});
     return null;
   }
   // After the hidden browser restarted under them (lib/browser-unanswered.js): every filled form it held is queued again (Full automation as Background: it waits at Ready). -> true, for the health check.
   async function restoreOpen() {
-    for (const item of terminals.list().filter(entry => entry.background && !entry.outcome && keeper.has(entry.id))) {
+    for (const item of terminals.list().filter(entry => entry.background && !entry.outcome && keeper.has(entry.id, entry.url))) {
       const state = await store.restore(item.url, item.id).catch(() => null);
       if (state) restored(item, state);
     }
@@ -325,25 +326,24 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     for (const item of terminals.list().filter(entry => entry.background && !entry.outcome && fits(entry))) if (await handOverInterrupted(item, told)) handed.push(item.id);
     return handed;
   }
-  let updatedStart = false;
-  /** Marks this start as the first of a new version: every hand-over of a job an earlier run held then says `app_updated`, whichever (poll or sweep) reaches it first. */
-  const markUpdatedStart = () => { updatedStart = true; };
+  let updatedStart = false, updateInterrupted = new Set();
+  /** Mark a version change and its proven interrupted sessions before the poll or startup sweep can run. */
+  const markUpdatedStart = (sessions = []) => { updatedStart = true; updateInterrupted = new Set(sessions); };
   const heldBefore = (item, startedBefore = started) => Date.parse(item.startedAt) < startedBefore;   // a job an earlier run of the app held: its quit cut it off
   const heldOpen = item => heldBefore(item) && !item.background?.manualOverride && !reopened.has(item.id);   // one not handed over yet (the cached state, so a poll asks the store only for those)
   /**
-   * At start: every background job an earlier run held is handed to the person and never pressed: mid-press as "check whether it went through", before the press as `app_closed`.
+   * At start: interrupted presses are handed to the person. An update may requeue pre-ready work, with any new press requiring a fresh proof and wait.
    * Why (2026-10-29, owner: "Yes, go" to the crash rule): the hidden browser dies with the app (lib/browser-reaper.js), so no watcher will ever read the site's reply; without this the card said
    * "Submission attempted" for ever. Why (2026-10-29, Gitar on the PR): the sweep waits for the start-up moves, so a press this run started meanwhile is still in flight; only sessions older than this run were cut off by a quit.
    * Why (30 Oct 2026, owner: "A quit is a Stop"): a job before its press was continued after a restart, and Full automation pressed on the wait the quit cut off (#2598).
-   * After `markUpdatedStart()` (the first start of a new version) the quit was the update's restart: the card says so (`app_updated`), not "closed".
    * Returns the session ids it handed over.
    */
-  async function sweepInterrupted(startedBefore = started) {
+  const sweepInterrupted = (startedBefore = started) => serial(async () => {
     keeper.sweep();   // kept forms past their days
     const handed = await handOverAll(entry => heldBefore(entry, startedBefore) && !reopened.has(entry.id), {quit: true});
     if (reopened.size) { ({owner} = await browserOf().start({port, token: token()})); wakeBrowser('reopened forms'); }   // the reopened forms fill now, not at the next Apply
     return handed;
-  }
+  });
   /**
    * While the app runs: a press with no receipt `afterMs` after it was sent is handed to the person too, because a reply that never arrives (the extension closed, the tab gone) has no other reader.
    * Why (2026-10-29, owner: "Hand-off PR first, then the switch"): the extension's watcher hands off after its own two reads, but with the extension closed nothing runs; this is the app's own timer. 3 minutes

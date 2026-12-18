@@ -32,7 +32,7 @@ test('the switch is on unless the person turned it off, in the app and in the ex
   assert.equal(consentOn({acceptConsents: false}), false);
   const flow = ['../../../../extension/flow.js', '../../../../extension/fill-tab-inputs.js', '../../../../extension/fill-tab-finish.js']
     .map(file => readScreenSource(new URL(file, import.meta.url), 'utf8')).join('\n');
-  assert.equal(flow.match(/\(me\?\.acceptConsents \?\? config\.acceptConsents\) !== false/g).length, 3);
+  assert.equal(flow.match(/mayAcceptConsents\(config, me\)/g).length, 3);
   assert.match(readScreenSource(new URL('../../../lib/server-contact.js', import.meta.url), 'utf8'), /acceptConsents: storage\.settings\(\)\.acceptConsents !== false/);
   assert.match(readScreenSource(new URL('../../../renderer/index.html', import.meta.url), 'utf8'), /id="consent-tick"/);
 });

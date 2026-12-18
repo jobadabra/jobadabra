@@ -2,6 +2,7 @@
 // puts the page's cookies back before a restored form loads, and drops the form when its job ends. A read that fails or hangs never holds up the fill.
 // Guard: test/unit/main/kept-forms-keeper.test.js.
 import {readFormEdit, readHandoff} from './live-view-handlers.js';
+import {sessionTabUrl} from './session-tab.js';
 
 const READ_MS = 3000;   // one read of a held tab (its address, then the page): a busy browser is skipped, the next step reads again
 // The hand-overs after which nothing of the form is wanted again: the person ended it, or the page or posting is gone. Any other (the app closed, a check, "Open in my browser") keeps it for "Fill it again".
@@ -55,19 +56,24 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
   }
   /** At each state the controller keeps: a job that ended drops its form. */
   const settle = (id, state) => { if (state?.state === 'receipt_confirmed' || (state?.manualOverride && ENDS.has(state.reason))) kept.forget(id); };
+  const matching = (id, url) => {
+    const form = kept.read(id);
+    return form?.session === id && (!url || sessionTabUrl(form.jobUrl, id) === sessionTabUrl(url, id)) ? form : null;
+  };
   /** Before a restored form loads in the hidden browser: its page's cookies back (a session cookie dies with the browser). */
-  async function reseed(id) {
-    const cookies = kept.read(id)?.cookies || [];
+  async function reseed(id, url) {
+    const cookies = matching(id, url)?.cookies || [];
     if (cookies.length) await send('Storage.setCookies', {cookies}).catch(error => log('apply', 'kept cookies not put back', {session: id, error: String(error?.message || error)}));
   }
   /**
-   * The extension's start `job` of one claimed job (`claimed`: its state after the claim, `from`: its state before). A restored form claimed from queued gets its cookies back
-   * before its tab loads, and says `restored` so the extension drops its dead tab's row (extension/background-session.mjs). -> the start to send.
+   * The extension's start `job` of one claimed job (`claimed`: its state after the claim, `from`: its state before). A requeued job gets any matching cookies back
+   * before its tab loads and says `restored` so the extension drops a dead tab's row. `resumed` keeps consent manual across an update recovery. -> the start to send.
    */
   async function launch(job, claimed, from) {
-    if (!claimed?.restoredAt || from !== 'queued') return job;
-    await reseed(job.session);
-    return {...job, restored: true};
+    const command = claimed?.resumedAt ? {...job, resumed: true} : job;
+    if ((!claimed?.restoredAt && !claimed?.resumedAt) || from !== 'queued') return command;
+    await reseed(job.session, job.url);
+    return {...command, restored: true};
   }
   /**
    * When the computer goes away (quit, sleep, lock): every form of `items` (the sessions) that a tab holds is read in. -> how many were kept.
@@ -77,5 +83,5 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
     try { kept.sweep(); } catch (error) { log('apply', 'kept forms not swept', {error: String(error?.message || error)}); }
     return (await Promise.all(items.filter(item => item.background && !item.outcome && HELD_OPEN.has(item.background.state)).map(snap))).filter(Boolean).length;
   }
-  return {snap, snapAll, keepEdit, settle, reseed, launch, has: id => !!kept.read(id), sweep: () => kept.sweep()};
+  return {snap, snapAll, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url), sweep: () => kept.sweep()};
 }

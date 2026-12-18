@@ -10,6 +10,7 @@ import {alwaysOnHelps} from './quit-kinds.js';
 import {rowsOf} from './quit-popup-handlers.js';
 import {t} from '../i18n/quit-popup.js';
 import {watchLeaving} from './system-leaving.js';
+import {prepareUpdateRecovery} from './update-apply-recovery.js';
 
 /**
  * One copy per data folder. The later copy quits at once (onDuplicate: it runs before start(), so its line cannot reach app.log);
@@ -72,7 +73,7 @@ const NO_POPUP = {ask: () => false, tell: () => false, close: () => {}, open: ()
 
 export function installQuitHandling({app, platform, state, pipeline, terminals, critical = {labels: () => [], whenDone: () => Promise.resolve()}, stopDataJob = () => Promise.resolve(), dataRunning = () => false, shouldAskOnQuit,
   askWhyLeaving, showDialog, icon, getWindows, toWindow, notify, later = setTimeout, now = Date.now, log = () => {}, onCancel = () => {}, cloudQuit = {offerFor, chooseCloud}, popup = NO_POPUP, createWindow = null, askBox = null, powerMonitor, slowMs = SLOW_MS}) {   // cloudQuit: a test's own (lib/cloud-quit.js); askBox(options): the app's own pop-up for a question (lib/own-popup-handlers.js)
-  let passed = 0;   // when a quit last went through this check without a question: under way for UNDER_WAY_MS (a guard after this one may still cancel it)
+  let passed = 0, updateRecovery = null;   // the accepted update evidence is saved only when the quit finishes
   let quitting = false, asking = false, waiting = null;   // waiting: "Quit when done" was pressed in the pop-up and can still be taken back
   const leaving = watchLeaving({app, powerMonitor});
   app.on('window-all-closed', () => { if (platform !== 'darwin') app.quit(); });
@@ -93,6 +94,10 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
     if (!dataStopped && dataRunning()) { event.preventDefault(); stopDataThenQuit(); return; }   // the quit comes back here once the job is gone
     if (!enginesStopped && pipeline.hasChildren()) { event.preventDefault(); stopEnginesThenQuit(); return; }
     terminals.shutdown();
+    if (updateRecovery) {
+      try { state().storage.saveSettings({updateRecovery}); }
+      catch { log('apply', 'update recovery evidence unavailable', {reason: 'save_failed'}); }
+    }
   });
   // The quit dialog's Always on button (lib/cloud-quit.js): quit, or stay open on Always on's own card when nothing could be turned on.
   const thirdButton = (storage, cloud, window) => cloudQuit.chooseCloud(storage, cloud).then(next => {
@@ -145,8 +150,10 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
   };
   const beforeQuit = event => {
     const {storage, window, telemetry, demo, smoke} = state();
-    // Why (17 Dec 2026, coordinator 27): the owner's app quit mid-batch on 16 Dec and nothing said who asked. One line per quit: ours name themselves (lib/quit-asker.js).
-    log('window', 'quit asked', {by: takeAsker() || (quitting ? 'the quit under way' : 'outside the app: the Dock, a signal, another program or the system')});
+    const who = takeAsker();
+    if (who !== 'the quit under way') updateRecovery = null;
+    // Why (17 Dec 2026, coordinator 27; 19 Dec 2026, owner): log who asked and keep that same signal for one-use update recovery. A version change alone cannot identify the quit.
+    log('window', 'quit asked', {by: who || (quitting ? 'the quit under way' : 'outside the app: the Dock, a signal, another program or the system')});
     if (quitting || demo || smoke) { passed = now(); return; }
     if (leaving()) {   // the computer shuts down or logs out: nobody is asked, and what runs is offered again at the next start
       log('window', 'quit without asking: the system is leaving');
@@ -165,7 +172,14 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
     const busy = pipeline.running(), queue = pipeline.queued();
     const sessions = [...terminals.running().filter(session => session.status === 'running'), ...(terminals.list?.() || []).filter(fillingHidden)];
     const important = critical.labels();   // an export, a Notion workspace being built…: never cut off without asking
-    if (!busy && !queue.length && !sessions.length && !important.length) { passed = now(); return; }
+    if (!busy && !queue.length && !important.length) {
+      // An update can close these fills without stopping them. Any other active work still goes through the quit question.
+      if (who === 'update' && storage) updateRecovery = prepareUpdateRecovery(storage, sessions);
+      const sameWork = updateRecovery && sessions.every(item => updateRecovery.sessions.includes(item.id));
+      if (sameWork) cloudAutoOf(storage)?.declineQuit();
+      if (!sessions.length || sameWork) { passed = now(); return; }
+    }
+    updateRecovery = null;
     event.preventDefault();
     askQuit({storage, window, busy, queue, sessions, important});
   };

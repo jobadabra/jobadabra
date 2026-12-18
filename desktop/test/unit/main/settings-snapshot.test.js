@@ -39,10 +39,11 @@ test('every setting the app reads is in the snapshot or on the skip list with it
 });
 
 test('only flags, small numbers and fixed short words leave, whatever the person typed into their settings', () => {
-  const personal = ['anna.muller@example.com', 'Anna Müller', 'https://jobs.example/apply?id=7', 'sk-ant-secret', 'Müller AG', 'call me after 6'];
+  const personal = ['anna.muller@example.com', 'Anna Müller', 'https://jobs.example/apply?id=7', 'sk-ant-secret', 'Müller AG', 'call me after 6', 'fictional-recovery-session'];
   const {storage} = install({cloud: {repo: personal[2]}, hostedSearch: {on: true, email: personal[0]}, aiEngine: personal[3], displayLanguage: personal[1], notifyCadence: personal[5],
     notifyEmail: personal[0], telegramChatId: '12345', theme: personal[4], store: personal[2], accountAutomation: personal[1], siteAccounts: {[personal[2]]: {email: personal[0]}},
-    linkedin: {name: personal[1]}, mailRows: [{id: 'x', choice: 'on'}], zoom: 1.1, firstRunAt: '2026-12-01T00:00:00Z', openrouterModel: {id: personal[4]}, plan: {status: {plan: personal[1]}}},
+    linkedin: {name: personal[1]}, mailRows: [{id: 'x', choice: 'on'}], zoom: 1.1, firstRunAt: '2026-12-01T00:00:00Z', openrouterModel: {id: personal[4]}, plan: {status: {plan: personal[1]}},
+    updateRecovery: {sessions: [personal[6]]}},
   {'data/added_boards.json': JSON.stringify({[personal[2]]: {state: 'ok'}})});
   const snapshot = snapshotOf({storage, now: Date.parse('2026-12-15T00:00:00Z')});
   const text = JSON.stringify(snapshot);

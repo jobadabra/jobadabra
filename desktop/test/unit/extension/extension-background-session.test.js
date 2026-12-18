@@ -147,6 +147,28 @@ test('a reopened form opens afresh over its dead tab\'s row; without restored a 
   assert.equal(fake.windows.size, 2);
 });
 
+test('an update-resumed row keeps its consent restriction even when a later poll reuses the tab', async () => {
+  const fake = browser(), run = createBackgroundSession({chrome: fake.chrome, parseMark});
+  const command = {session: 's1', url: 'https://jobs.example.test/apply#jobpilotto-fill=s1', mode: 'auto'};
+  await run.start(command);
+  assert.equal((await run.start({...command, restored: true, resumed: true})).reused, true);
+  await run.start(command);
+  assert.deepEqual([(await run.inspect('s1')).mode, (await run.inspect('s1')).resumed], ['auto', true]);
+});
+
+test('an update preserves a possible press or manual gate saved only in the browser row', async () => {
+  for (const reason of ['submission_outcome_unknown', 'captcha_runtime']) {
+    const fake = browser(), run = createBackgroundSession({chrome: fake.chrome, parseMark});
+    const command = {session: 's1', url: 'https://jobs.example.test/apply#jobpilotto-fill=s1', mode: 'auto'};
+    const {tab} = await run.start(command);
+    if (reason === 'submission_outcome_unknown') await run.patch('s1', {attempt: 'earlier-permit'});
+    else await run.requireManual('s1', reason);
+    fake.tabs.delete(tab);
+    assert.deepEqual(await run.start({...command, restored: true, resumed: true}), {ok: false, reason});
+    assert.equal(fake.windows.size, 1);
+  }
+});
+
 test('revealing a held field focuses its unique document in the same owned tab', async () => {
   const fake = browser(), run = createBackgroundSession({chrome: fake.chrome, parseMark}), asked = [];
   const {tab} = await run.start({session: 'held', url: 'https://jobs.example.test/app#jobpilotto-fill=held', mode: 'fill'});

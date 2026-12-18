@@ -26,3 +26,6 @@ export async function readFillSettings({storage, ask}) {
 
 /** config + the app's values; with no answer, the defaults under what the caller passed (a test's or a harness's fixed config; settings() itself carries none of the four). */
 export const withValues = (config, fromApp) => (fromApp ? {...config, ...fromApp} : {...FILL_DEFAULTS, ...config});
+
+/** Evaluate the normal consent setting. An application resumed after an update always leaves consent to the person. */
+export const mayAcceptConsents = (config, me) => config.resumed !== true && (me?.acceptConsents ?? config.acceptConsents) !== false;

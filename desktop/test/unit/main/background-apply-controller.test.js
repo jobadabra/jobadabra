@@ -175,7 +175,7 @@ test('a press with no reply after 3 minutes is handed to the person by the app i
   assert.deepEqual([launched, touched], [[], []]);
 });
 
-// A quit is a Stop (owner, 30 Oct 2026, after #2598's restart step saw Full automation press 80 s after a restart on the wait the quit cut off).
+// An ordinary quit is a Stop (owner, 30 Oct 2026, after #2598's restart step saw Full automation press on the wait the quit cut off). Installer recovery has its own journey.
 test('after a restart a job an earlier run held goes to the person, at start and on the first poll, and its run-out wait asks no press', async () => {
   const now = Date.parse('2026-10-30T16:30:00Z'), started = now - 5000, asked = [], notices = [];
   const waiting = {session: 's1', mode: 'auto', chosenAt: 'c1', state: 'waiting_to_submit', readyAt: now - 2 * 60000, manualOverride: false};
