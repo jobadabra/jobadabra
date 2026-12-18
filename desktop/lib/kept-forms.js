@@ -115,8 +115,8 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     if (session && (kept.session !== session || ![kept.jobUrl, formUrl(kept.jobUrl), kept.start, ...(kept.pages || [])].some(page => restoreKey(page) === key))) return null;
     return Array.isArray(kept.answers) && kept.answers.length ? kept : null;
   }
-  // Why (owner, 19 Dec 2026, 0.9.71 retest A06: "Re-check dates/numbers" + "Check once, then trust"): an answer read off the page was never judged for what its
-  // field means; it goes out marked `recheck` (its own key, so the verdict comes back to it exactly) until the answer call has checked it once (markChecked).
+  // Why (#4933, owner: "Re-check dates/numbers" and "Check once, then trust"): a captured value needs one meaning check. Its `recheck` key returns the verdict to that answer,
+  // and both the read and verdict use the same session, page and known job identity so one form cannot update a different job's saved answer.
   function answersFor(url, fields, jobUrl) {
     const kept = keptOf(url, jobUrl);
     return kept ? matchAnswers(kept.answers.map(each => (each.checked ? each : {...each, answer: {...each.answer, recheck: keyOf(each)}})), fields) : null;

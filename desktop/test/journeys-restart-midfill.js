@@ -162,5 +162,12 @@ test('only saved answers from the same session, job and checkpoint can refill a 
   assert.deepEqual((await poll(controller)).jobs.map(({mode, restored}) => [mode, restored]), [['auto', true]]);
   assert.equal(kept.answersFor(marked(checkpoint.replace('role=1', 'role=2')), [field], url), null);
   assert.equal(kept.answersFor(marked(checkpoint) + '-other', [field], url), null);
-  assert.deepEqual(kept.answersFor(marked(checkpoint), [field], url).answers.map(answer => answer.value), ['Blue']);
+  const [answer] = kept.answersFor(marked(checkpoint), [field], url).answers;
+  assert.equal(answer.value, 'Blue');
+  assert.ok(answer.recheck, 'the saved answer still goes through its one-time check');
+  const verdict = [{key: answer.recheck, answer: {...answer, value: 'Checked blue'}}];
+  assert.equal(kept.markChecked(marked(checkpoint), verdict, otherJob), 0, 'a different job cannot update the kept answer');
+  assert.equal(kept.markChecked(marked(checkpoint), verdict, url), 1);
+  const [checked] = kept.answersFor(marked(checkpoint), [field], url).answers;
+  assert.deepEqual([checked.value, checked.recheck], ['Checked blue', undefined]);
 });
