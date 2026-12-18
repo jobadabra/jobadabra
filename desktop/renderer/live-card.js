@@ -45,7 +45,7 @@ function serverCard(background, cancelling) {
 
 // Why (13 Dec 2026, the end-to-end run): Submit was pressed and no confirmation came, so nothing here offers to fill, type or submit: the page can only be looked at, when it is still open in this app.
 function unsureCard(background, cancelling) {
-  return {kind: 'unsure', live: !background.cloudAt, title: t('pagesReadyTab.unsureTitle'), meta: '', pill: cancelling ? pillOf(background, cancelling) : null, tone: 'warn', frame: '', note: t('activityNotice.outcomeUnknown'), input: false, filling: '', submit: null, marks: false};
+  return {kind: 'unsure', live: !background.cloudAt, title: t('pagesApplying.verifyOutcome'), meta: '', pill: cancelling ? pillOf(background, cancelling) : null, tone: 'warn', frame: '', note: t('pagesApplying.verifyHelp'), input: false, filling: '', submit: null, marks: false};
 }
 
 /** The card of an application nothing here may fill or send: its Submit was pressed without a confirmation, or our servers have it or gave it back; else null. Pure. */

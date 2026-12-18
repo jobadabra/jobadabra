@@ -15,6 +15,7 @@ import {pageKey} from './jobs.js';
 import {attachTerminal, fitTerminal, openSession, renderSessionPage} from './session-log.js';
 import {formGone, formReady, tabStatus} from './session-needs.js';
 import {stageCounts} from '../pipeline-stage.js';
+import {pressedUnsure} from '../ready-groups.js';
 import {cancelSession, closeSession, fillAgainSession, pauseSession, removeSession, restartSession, resumeSession, skipSession} from './session-actions.js';
 export {renderNextStep} from './session-next-step.js';   // the next-step card, moved out as a pure move (13 Oct 2026)
 export {cancelSession, fillAgainSession, removeSession, restartSession, resumeSession, skipSession};
@@ -169,6 +170,7 @@ function batchCard(view) {
 }
 export function sessionMenu(item) {
   const menu = [{icon: 'external', label: t('pagesCommon.openPosting'), run: () => window.pilot.openExternal(item.url)}];
+  if (pressedUnsure(item.background)) return menu;  // Why (18 Dec 2026, QA N07): the unconfirmed attempt stays available for verification.
   if (isLive(item)) menu.push({label: t('pagesSessionStates.pauseClaude'), run: () => pauseSession(), icon: 'clock'});
   if (item.resumable && !isSubmitted(item) && resumeOffered()) menu.push({label: t('pagesSessionStates.resumeClaude'), run: () => resumeSession(item), icon: 'refresh'});
   if (isLive(item)) menu.push({label: t('pagesSessionStates.stopClaude'), run: () => window.pilot.sessionStop(item.id), icon: 'bot'});

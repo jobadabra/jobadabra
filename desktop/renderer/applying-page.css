@@ -3,7 +3,6 @@
 .ap-now .ss-row + .ss-row { border-top-color: var(--line); border-radius: 0; }
 .ap-now .ss-row + .ss-row:hover, .ap-now .ss-row + .ss-row.is-current { border-radius: var(--r-md); }
 .ap-lead { margin: calc(-1 * var(--sp-2)) 0 var(--sp-3); }
-.ready-group-head .ap-mark-all { margin-inline-start: auto; }
 .ap-more, .ap-see-all { margin-top: var(--sp-2); }
 #ss-empty + #ss-grid[hidden] + .ap-sent, .ap-sections + .ap-sent { margin-top: var(--sp-4); }
 .ss-empty-actions { display: flex; gap: var(--sp-2); justify-content: center; flex-wrap: wrap; }

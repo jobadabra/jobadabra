@@ -89,6 +89,7 @@ const stillOpen = item => !isSubmitted(item) && !pressedUnsure(item.background);
 // The drawer's visible row (owner, 17 Dec 2026: "the menu actions button is too hidden … We have a lot of space"): the common actions of this session,
 // with their icons: Cancel application, then Check match and Tailor my CV (or Add job to my list). -> [{icon, label, run}]
 function quickActions(item) {
+  if (pressedUnsure(item.background)) return [];
   const quick = stillOpen(item) ? [{icon: 'undo', label: t('pagesSessionStates.cancelApplication'), run: () => cancelSession(item)}] : [];
   return [...quick, ...(shared.cvMenu?.(item, {done: () => renderSessionPage(), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')}) || [])];
 }

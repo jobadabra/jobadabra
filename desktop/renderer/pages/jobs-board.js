@@ -14,6 +14,8 @@ import {toastMessage} from './startup.js';
 import {jobsChanged} from './jobs.js';
 import {readOf, triageChip} from './jobs-triage.js';
 import {sessionFor} from './sessions.js';
+import {openSession} from './session-log.js';
+import {pressedUnsure} from '../ready-groups.js';
 import {accountChip, euRightsChip} from '../account-chip.js';
 import {openFromBoard} from './jobs-views.js';
 import {jobPlace} from '../targets.js';
@@ -21,6 +23,8 @@ import {jobPlace} from '../targets.js';
 let dragged = null;   // the job being dragged (dataTransfer is unreadable during dragover)
 
 export async function moveJob(job, stage) {
+  const live = sessionFor(job.url);
+  if (pressedUnsure(live?.background)) return openSession(live.id);
   const move = dropFor(job, stage);
   if (move.none) return;
   if (move.refused) { toastMessage(t('pagesJobs.notMoved'), move.refused, jobPlace(job), 'warn'); return; }
@@ -36,7 +40,8 @@ export async function moveJob(job, stage) {
 }
 
 function card(job) {
-  const item = Object.assign(el('li', 'focus-item board-card'), {tabIndex: 0, draggable: true, title: t('pagesJobsHelp.dragStage')});
+  const live = sessionFor(job.url), verify = pressedUnsure(live?.background);
+  const item = Object.assign(el('li', 'focus-item board-card'), {tabIndex: 0, draggable: !verify, title: t(verify ? 'pagesApplying.verifyOutcome' : 'pagesJobsHelp.dragStage')});
   Object.assign(item.dataset, {code: job.code || '', url: job.url || ''});   // a pop-up's click finds it (pages/open-target.js focusJob)
   const body = el('div', 'focus-body'), parts = rowModel(job);
   body.append(el('span', 'focus-headline', job.title || t('pagesJobs.role')), el('div', `focus-meta muted small${parts.who.blank ? ' is-na' : ''}`, parts.who.name));
@@ -47,18 +52,26 @@ function card(job) {
   // tooltip, the list and the job's page (an applied or inbound card has no apply read).
   if (parts.triage) {
     const chips = el('div', 'chip-row');
-    chips.append(triageChip(job, {detail: false, live: sessionFor(job.url)}));   // a session wins over the earlier check (QA report item 13, 18 Dec 2026)
+    chips.append(triageChip(job, {detail: false, live}));   // a session wins over the earlier check (QA report item 13, 18 Dec 2026)
     const account = accountChip(readOf(job.url), job.apply_route);
     if (account) chips.append(account);
     const rights = euRightsChip(job);
     if (rights) chips.append(rights);
     body.append(chips);
   }
-  const moves = STAGES.filter(stage => stage !== columnOf(job) && takesDrop(stage))
-    .map(stage => ({label: stageName(stageLabel(stage)), run: () => moveJob(job, stage)}));
-  item.append(body, moreButton([{label: t('pagesJobs.moveTo'), disabled: true}, ...moves], t('pagesJobs.moveStage')));
-  item.addEventListener('dragstart', event => { dragged = job; event.dataTransfer.setData('text/plain', job.url || ''); item.classList.add('is-dragging'); });
-  item.addEventListener('dragend', () => { dragged = null; item.classList.remove('is-dragging'); });
+  item.append(body);
+  // Why (18 Dec 2026, QA N07): moving the job to another stage would resolve an unconfirmed send without checking it.
+  if (verify) {
+    const button = el('button', 'primary small-btn', t('pagesApplying.verifyOutcome'));
+    button.addEventListener('click', () => openSession(live.id));
+    body.append(button);
+  } else {
+    const moves = STAGES.filter(stage => stage !== columnOf(job) && takesDrop(stage))
+      .map(stage => ({label: stageName(stageLabel(stage)), run: () => moveJob(job, stage)}));
+    item.append(moreButton([{label: t('pagesJobs.moveTo'), disabled: true}, ...moves], t('pagesJobs.moveStage')));
+    item.addEventListener('dragstart', event => { dragged = job; event.dataTransfer.setData('text/plain', job.url || ''); item.classList.add('is-dragging'); });
+    item.addEventListener('dragend', () => { dragged = null; item.classList.remove('is-dragging'); });
+  }
   const open = event => { if (!event.target.closest('button, .ui-menu')) openFromBoard(() => openJobPanel(job)); };
   item.addEventListener('click', open);
   item.addEventListener('keydown', event => { if (event.key === 'Enter') open(event); });

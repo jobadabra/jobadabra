@@ -254,6 +254,32 @@ test('a job still Applying with no session asks "Was it sent?"; Not submitted pu
   assert.equal(job.status, 'saved');
 });
 
+test('an unconfirmed send opens its existing session for verification and cannot be reset or marked from the Jobs menu', async () => {
+  const {job} = draw({ok: true});
+  Object.assign(job, {stage: 'Applying', status: 'applied'});
+  jobsState.filters = ['all'];
+  const {sessionList} = await import('../../../renderer/pages/sessions.js');
+  const {closeMenu} = await import('../../../renderer/components.js');
+  const attempt = {id: 'unknown-receipt', kind: 'form', url: job.url, background: {state: 'needs_user_handoff', reason: 'submission_outcome_unknown', attempt: 'reserved-1'}};
+  sessionList.push(attempt);
+  try {
+    renderJobs();
+    const row = $('jobs-body').querySelector('article.job-row');
+    assert.equal(row.querySelector('button.row-main').textContent, 'Verify outcome');
+    row.querySelector('.ui-more').click();
+    assert.doesNotMatch(doc.querySelector('.ui-menu').textContent, /I submitted|Not submitted|Mark applied|Dismiss|Apply to this job/i);
+    const {renderBoard} = await import('../../../renderer/pages/jobs-board.js');
+    renderBoard([job]);
+    const card = $('jobs-board').querySelector('.board-card');
+    assert.equal(card.draggable, false, 'dragging cannot bypass verification');
+    assert.equal(card.querySelector('button').textContent, 'Verify outcome');
+    assert.deepEqual(calls, []);
+  } finally {
+    closeMenu();
+    sessionList.length = 0;
+  }
+});
+
 // Code review of R2 (8 Nov 2026): a form filled on the server opens its hand-off (Review and submit); the ⋯ menu's per-job modes would start it afresh and skip those answers.
 test("a job filled on the server offers no per-job Apply modes; a job with a kit does", async () => {
   const menuOf = more => {

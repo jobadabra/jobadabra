@@ -6,6 +6,7 @@ import path from 'node:path';
 import {test} from 'node:test';
 import * as terminals from '../lib/terminals.js';
 import {registerSessionHandlers} from '../lib/session-handlers.js';
+import {registerApplyHandlers} from '../lib/apply-handlers.js';
 import {liveButtons, liveCard} from '../renderer/live-card.js';
 
 test('scenario: a form closed by a restart says so, and Fill it again queues it to wait at Ready', async () => {
@@ -25,4 +26,23 @@ test('scenario: a form closed by a restart says so, and Fill it again queues it 
   terminals.record('nebula').background = background;
   assert.equal((await handles.get('sessionFillAgain')({}, 'nebula')).ok, true);
   assert.deepEqual(queued, [{urls: [url], mode: 'fill', batch: {chosenAt: 'c1'}}], 'queued once, as Background automation: it waits at Ready, never sends by itself');
+});
+
+test('scenario: an unconfirmed send keeps its attempt when stale Jobs and drawer controls ask to reset it', async t => {
+  terminals._reset();
+  t.after(() => terminals._reset());
+  const handles = new Map(), url = 'https://jobs.example.test/unknown-receipt', id = 'held';
+  const ipcMain = {handle: (name, fn) => handles.set(name, fn)}, storage = {settings: () => ({})};
+  const noWrite = () => assert.fail('an unresolved attempt cannot be discarded');
+  registerSessionHandlers({ipcMain, storage, appLog() {}, DEMO: true, review: {queueClose: noWrite}, background: () => ({cancel: noWrite})});
+  registerApplyHandlers({ipcMain, storage, DEMO: true});
+  terminals.startForm({id, url, company: 'Northwind'});
+  const background = {mode: 'auto', state: 'needs_user_handoff', reason: 'submission_outcome_unknown', attempt: 'reserved-1'};
+  terminals.record(id).background = background;
+
+  assert.equal(liveCard(background, null, {closed: true}).kind, 'unsure');
+  assert.match((await handles.get('unapplyJob')({}, url)).error, /verify the outcome/i);
+  assert.match((await handles.get('sessionSkip')({}, id)).error, /check whether it went through/i);
+  await assert.rejects(handles.get('sessionRemove')({}, id), /check whether it went through/i);
+  assert.deepEqual(terminals.byUrl(url).background, background);
 });
