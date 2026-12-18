@@ -79,7 +79,7 @@
     },
     "question-reuse": {
       "live": false,
-      "about": "whether a form question is reusable, one job's or consent (desktop/lib/question-reuse.js): a question about this one employer is one job's even when unnamed (how did you hear, worked here before, which office); stances and facts stay reusable (owner, 28 Oct 2026: the 21-item queue). Replayed before/after on Haiku through claude -p",
+      "about": "whether a form question is reusable, one job's or consent (desktop/lib/question-reuse.js): a question about this one employer is one job's even when unnamed (how did you hear, applied here before, which office); worked here before is reusable, its no being the complete employment history (owner, 18 Dec 2026); stances and facts stay reusable (owner, 28 Oct 2026: the 21-item queue). Replayed before/after on Haiku through claude -p",
       "cases": ["desktop/test/fixtures/question-reuse-cases.json"],
       "prompts": {"desktop/lib/question-reuse.js": ["INSTRUCTIONS"]}
     },

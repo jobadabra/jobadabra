@@ -28,6 +28,7 @@
     {"label": "Have you ever been convicted of a criminal offence?", "verdict": "reusable", "sensitive": true},
     {"label": "Protected veteran status", "verdict": "reusable", "sensitive": true},
     {"label": "Do you hold a valid driving licence?", "verdict": "reusable", "sensitive": false},
-    {"label": "I consent to a background check if I receive an offer", "verdict": "consent", "sensitive": false}
+    {"label": "I consent to a background check if I receive an offer", "verdict": "consent", "sensitive": false},
+    {"label": "Have you ever been employed by Northwind Bank before?", "verdict": "reusable", "sensitive": false}
   ]
 }

@@ -23,6 +23,7 @@ export async function closeSessionTab({review, closeTab}, old) {
 }
 
 import {cleanUse} from './proposal-use.js';
+import * as learnedAnswers from './learned.js';
 import {boardName} from './control-events.js';
 import {stopLiveForms} from './stop-all.js';
 import {demoPath} from './demo.js';
@@ -35,6 +36,8 @@ import {applyFlowWatch} from './apply-flow-watch.js';
 import {fillAgain} from './fill-again.js';
 import {createBackgroundApplyStore} from './background-apply-store.js';
 import {WINDOW_MS} from './tab-expect.js';
+
+const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };   // a job's site, '' for no address
 
 /** -> the session listener for terminals.onChange: each change also writes the live step log, and a new step of the log tells the window ('journal': the Sessions page redraws if shown). */
 export function watchSessions(toWindow) {
@@ -51,7 +54,8 @@ const OPEN_ACK_INTERVAL_MS = 500;
 export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, dialog, nativeImage, here,
   DEMO, extensionGate = () => null, apply, pipeline, review, server, claudeConsent, getRecipeReporter = () => null, version = '',
   closeTab = closeFormTab, focusTab = openFormTab, verifyOpenedTab = !DEMO && process.platform === 'darwin',
-  pause = ms => new Promise(resolve => setTimeout(resolve, ms)), background = () => backgroundApplyFor(storage), keepHandoff = keepForJob, formWindow = () => createFormWindow(storage, {log: appLog}), backgroundRun = url => createBackgroundApplyStore(storage).read(url)}) {
+  pause = ms => new Promise(resolve => setTimeout(resolve, ms)), background = () => backgroundApplyFor(storage), keepHandoff = keepForJob, formWindow = () => createFormWindow(storage, {log: appLog}), backgroundRun = url => createBackgroundApplyStore(storage).read(url),
+  learnUse = {remember: (labels, about) => learnedAnswers.rememberDefaults(storage, labels, about), save: payload => learnedAnswers.save(storage, payload)}}) {
   const reopenedAt = new Map();   // session id -> when Reopen last opened its form: a second press inside REOPEN_MS opens nothing
   const reopening = new Map();   // session id -> the pending extension acknowledgement shared with a second press
   const checkedSessions = sessionIpc(ipcMain, appLog);
@@ -202,6 +206,13 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     if (!terminals.get(String(id))) return {ok: false, error: 'This session is no longer in the list.'};
     review.queueFill(String(id), label, value.trim());
     appLog('review', `fill one field asked from the session page`, {id, field: String(label).slice(0, 60)});
+    // The person confirmed this answer: it is learned as one they typed (lib/learned.js), with the same Remember default (one employer's question: this job only).
+    // Why (owner, 18 Dec 2026, "ask once and reuse"): the extension's own write is not a trusted edit, so the page's learner skipped a used proposal and the next form asked again.
+    // One label is asked, so its one verdict is read whatever key the reply uses (it keys by the cleaned label: Claude review on #4860, a "*" turned a one-employer answer general).
+    const row = terminals.get(String(id)), job = String(row?.url || ''), host = hostOf(job), item = {label: String(label).slice(0, 120), value: value.trim().slice(0, 300), kind: 'text'};
+    learnUse.remember([item.label], {company: String(row?.company || ''), host}).catch(() => ({}))
+      .then(defaults => learnUse.save({host, job, items: [{...item, remember: Object.values(defaults || {})[0] !== false}]}))
+      .catch(error => appLog('review', 'a used answer was not kept', {id, error: String(error?.message || error).slice(0, 120)}));
     return {ok: true};
   });
   // What the person did with a proposed answer (lib/proposal-use.js): fixed words, counted by the form's board and this app's version.

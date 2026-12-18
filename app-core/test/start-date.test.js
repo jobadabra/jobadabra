@@ -1,0 +1,48 @@
+// An earliest start date is worked out by the code from the saved notice period, never typed as the AI's own date (owner, 18 Dec 2026, via coordinator 27: "start date
+// from notice period, or ask once and reuse"). The owner's case: lyceum's "Your earliest start date" was held as a proposal, because the AI's computed date had no saved digits.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { answerForm } from '../src/extension.js';
+import { startFromNotice, applyStart } from '../src/start-date.js';
+
+const DEC_18 = Date.parse('2026-12-18T10:00:00Z');
+
+test('a notice period becomes the first free day after it, as a date; a notice ending at a month end runs to the end of that month', () => {
+  assert.equal(startFromNotice({ amount: 1, unit: 'month', month_end: false }, { now: DEC_18 }), '2027-01-19');
+  assert.equal(startFromNotice({ amount: 2, unit: 'month', month_end: true }, { now: DEC_18 }), '2027-03-01', 'two months end 18 Feb, then run to the end of February');
+  assert.equal(startFromNotice({ amount: 2, unit: 'week', month_end: false }, { now: DEC_18 }), '2027-01-02');
+  assert.equal(startFromNotice({ amount: 0, unit: 'day', month_end: false }, { now: DEC_18 }), '2026-12-19', 'free now: tomorrow');
+  assert.equal(startFromNotice({ amount: 3, unit: 'month', month_end: false }, { now: Date.parse('2026-11-30T10:00:00Z') }), '2027-03-01', 'a short month: no 30 February');
+});
+
+test('an unreadable notice is never turned into a date', () => {
+  for (const bad of [{ amount: -1, unit: 'month' }, { amount: 1.5, unit: 'month' }, { amount: 1, unit: 'year' }, { amount: 13, unit: 'month' }, { amount: 400, unit: 'day' }, null]) {
+    assert.equal(startFromNotice(bad, { now: DEC_18 }), null, JSON.stringify(bad));
+  }
+});
+
+test('applyStart types the date for each listed field and leaves every other answer alone', () => {
+  const answers = [{ field: 'start', value: '', use: 'propose', fact: 'notice_period' }, { field: 'other', value: '8', use: 'fill', fact: 'years_experience' }];
+  const out = applyStart(answers, [{ field: 'start', amount: 3, unit: 'month', month_end: false }], { now: DEC_18 });
+  assert.deepEqual([out[0].value, out[0].use, out[0].fact, out[0].computed], ['2027-03-19', 'fill', 'notice_period', 'notice']);
+  assert.deepEqual(out[1], answers[1]);
+  assert.deepEqual(applyStart(answers, [{ field: 'start', amount: 1, unit: 'year' }], { now: DEC_18 })[0], answers[0], 'unreadable: it stays what the AI said');
+});
+
+const ask = async (fields, answers, start_asks, profile = '# Alex\nNotice period: three months') => {
+  const client = { messages: { create: async () => ({ stop_reason: 'end_turn', usage: {}, content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', pay_asks: [], start_asks, answers }) }] }) } };
+  const env = { PROFILE_TEXT: profile, ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', SEARCH_TEXT: '', CV_FACTS_TEXT: '', now: () => DEC_18, store: { findJob: async () => null, kit: async () => null } };
+  return (await answerForm(env, { url: 'https://example.com/j', fields, page_text: 'x' }, client)).answers;
+};
+const field = { field: 'start', label: 'Your earliest start date', type: 'text', required: true };
+
+test('the owner\'s case: a start date from the saved notice period is typed, not held for the person to confirm', async () => {
+  const got = await ask([field], [{ field: 'start', value: '2027-01-31', confidence: 'high', note: '', category: 'normal', use: 'fill', fact: 'start_date', link_box: 'none' }],
+    [{ field: 'start', amount: 3, unit: 'month', month_end: false }]);
+  assert.deepEqual([got[0].value, got[0].use], ['2027-03-19', 'fill']);
+});
+
+test('positive control: a date the AI worked out with no notice listed is still only proposed (never invented), so the person answers it once', async () => {
+  const got = await ask([field], [{ field: 'start', value: '2027-01-31', confidence: 'high', note: '', category: 'normal', use: 'fill', fact: 'start_date', link_box: 'none' }], []);
+  assert.equal(got[0].use, 'propose');
+});
