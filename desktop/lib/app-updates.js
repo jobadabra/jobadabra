@@ -115,7 +115,7 @@ export function createAppUpdates(ctx) {
       await up.install(updateOffer, {exe: app.getPath('exe'), logFile: logFile(),
         onStep: (text, key) => { appLog('update', `install ${updateOffer.version}: ${text}`); toWindow('updateStep', updateStepText(text, key)); },
         quit: () => { appLog('update', `install ${updateOffer.version}: quitting so the new version can be put in place`); askedBy('update'); app.quit(); },
-        explain: async update => { await dialog.showMessageBox(parentWindow(), up.windowsExplanation(update)); }});  // the quit dialog still asks if a job runs; the swap waits for the app to close
+        explain: async update => { await dialog.showMessageBox(parentWindow(), updater.windowsExplanation(update)); }});  // the quit dialog still asks if a job runs; the swap waits for the app to close
       return {ok: true};
     } catch (error) {
       appLog('update', `install failed: ${error.message}`);
