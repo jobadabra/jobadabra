@@ -63,6 +63,24 @@ class HandedPerRound(unittest.TestCase):
         self.assertEqual(sorted(n for group in handed for n in group), ['1', '2', '3'], 'each job is handed once, by its round or by its board')
         self.assertEqual([j['url'][-1] for j in jobs], ['1', '2', '3'], 'the read returns each job once')
 
+    def test_first_page_is_handed_before_pagination(self):
+        handed = []
+
+        def fetch(_url):
+            return '<html>first page</html>'
+
+        def more(*args, **kwargs):
+            self.assertEqual(handed, [[job(1)['url']]])
+            return [dict(job(2), id='2', location='Vienna')]
+
+        fetch.on_round = lambda jobs: handed.append([item['url'] for item in jobs])
+        with mock.patch.object(found_boards.board_layout.Layout, 'read', return_value=[dict(job(1), id='1', location='Vienna')]), \
+                mock.patch.object(found_boards.board_pages, 'more', side_effect=more):
+            found, state, _ = found_boards.read_board(BOARD, SEARCH, fetch)
+        self.assertEqual(state, 'ok')
+        self.assertEqual(handed, [[job(1)['url']], [job(2)['url']]])
+        self.assertEqual([item['url'] for item in found], [job(1)['url'], job(2)['url']])
+
     def test_a_rounds_jobs_are_placed_before_they_are_handed(self):
         """Run 43420915768: a round handed unplaced had 3 of its 8 titles asked; the other 5 jobs stayed never asked."""
         said = []

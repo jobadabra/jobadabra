@@ -13,8 +13,7 @@ import queue
 
 
 def ended(fetch, jobs):
-    """A round of the board read through `fetch` ended with these jobs (found_boards._read): told to whoever listens on that fetch (Rounds.listen),
-    nobody outside a search's own read."""
+    """Tell the listener on this fetch about jobs ready from a first page or a finished round."""
     listener = getattr(fetch, 'on_round', None)
     if listener is not None and jobs:
         listener(list(jobs))

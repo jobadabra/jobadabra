@@ -155,13 +155,16 @@ def _read(board, search, fetch, route, early, show=None, ai=None):  # noqa: C901
                     found, how = layout.learn(page, url, careers._asked(url, page, [], fetch)), 'the AI read the page'   # An empty answer (no jobs for these words) asks again on the next words' page
                 ai['asks'] = AI_ASKS if found else ai['asks']          # (19 Oct 2026: Arbeitsagentur, 0 for "audio producer", 5 for "sound engineer")
             on_page, why = len(found or []), []   # the round line counts the first page apart from its next pages (Gitar, #3952)
+            first = _shaped(board, found)
+            board_rounds.ended(told, first)   # Why (#4255): a slow next page must not hold jobs the board already returned.
+            more = []
             if found and not early:   # the next pages of these results, while they still give relevant jobs (board_pages.py)
-                found = found + board_pages.more(url, page, found, fetch, lambda markup, link, fetch=fetch: layout.read(markup, link, fetch),
-                                                 lambda some: board_yield.is_relevant(some), why=why)
-            shaped = _shaped(board, found)
+                more = _shaped(board, board_pages.more(url, page, found, fetch, lambda markup, link, fetch=fetch: layout.read(markup, link, fetch),
+                                                      lambda some: board_yield.is_relevant(some), why=why))
+            shaped = first + more
             board_round_log.said(board, term, place, started, jobs, shaped, how, on_page=on_page, parts=parts, link=url, rest=''.join(why))
             jobs.extend(shaped)
-            board_rounds.ended(told, shaped)   # the search takes a round's jobs as the round ends, not when the board's last round does (board_rounds.py)
+            board_rounds.ended(told, more)   # the search takes later pages as the round ends, even when the board's last round has not ended.
             state = 'ok' if jobs else state
         new = {job['url'] for job in jobs} - seen
         seen |= new
