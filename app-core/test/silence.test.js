@@ -121,7 +121,8 @@ test('two tabs of one application share its pause: the time with any ask out cou
 test('class: every call to the app is bracketed as an ask of its tab (flow.js apiFor) or is explicitly tab-less (api); the fill path never uses the tab-less one', () => {
   const read = file => fs.readFileSync(new URL(`../../extension/${file}`, import.meta.url), 'utf8');
   const flow = read('flow.js');
-  assert.match(flow, /export async function api\(config, path, init = \{\}, retry = true, tabId = null\) \{\s*const ask = askStarted\(tabId\);[^\n]*\n(?:\s*(?:\/\/|const trace = )[^\n]*\n)*\s*try \{ return await guarded\(tabId, path, init, \(\) => apiCall\(config, path, init, retry, trace\)[^\n]*\} finally \{ askEnded\(ask\); \}/);
+  // Why (Sentry JOBADABRA-APP-40, 18 Dec 2026): api() asks once and, for a fill's ask the app refused while restarting, once more (flow.js once()); both are inside the same bracket.
+  assert.match(flow, /export async function api\(config, path, init = \{\}, retry = true, tabId = null\) \{\s*const ask = askStarted\(tabId\);[^\n]*\n(?:\s*(?:\/\/|const trace = )[^\n]*\n)*\s*const once = \(\) => guarded\(tabId, path, init, \(\) => apiCall\(config, path, init, retry, trace\)[^\n]*\n\s*try \{\n\s*return await once\(\);\n[\s\S]*?\breturn await once\(\);\n\s*\} finally \{ askEnded\(ask\); \}/);
   assert.match(flow, /export const apiFor = \(tabId, config, path, init = \{\}\) => api\(config, path, init, true, tabId\);/);
   assert.match(flow, /return apiCall\(Object\.assign\(config, fresh\), path, init, false, trace\)/, 'the retry after a 401 is inside the same bracket');
   // The fill path: files that work on a tab. A plain api( in them is a new ask that would not pause its own tab's clock.

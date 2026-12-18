@@ -1,0 +1,48 @@
+// Registered by journeys.test.js. A fill's ask to the app while the app restarts (an update quits it and opens the new version ~20 s later) waits for it and carries on; only an app that stays away is an error.
+// Why (Sentry JOBADABRA-APP-40 and the owner's Telegram, 18 Dec 2026, 11:16 UTC, via coordinator 27): the 0.9.63→0.9.65 update quit the app at 11:16:06 and it was up at 11:16:26;
+// a fill tried in that gap failed with "can't reach the Jobadabra app: is it open?", which went to Sentry and to Telegram as a fill error.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {APP, APP_BACK, NO_APP, api} from '../../extension/flow.js';
+
+async function withApp(answers, run) {
+  const saved = {chrome: globalThis.chrome, fetch: globalThis.fetch, wait: {...APP_BACK}};
+  const seen = [];
+  globalThis.chrome = {storage: {local: {get: async () => ({}), set: async () => {}, remove: async () => {}}, session: {get: async () => ({}), set: async () => {}}}};
+  globalThis.fetch = async url => {
+    seen.push(String(url));
+    const next = answers.length > 1 ? answers.shift() : answers[0];
+    if (next === 'down') throw new TypeError('Failed to fetch');
+    if (next === 'timeout') throw new Error('the ask timed out');
+    return new Response(JSON.stringify({ok: true}), {status: 200});
+  };
+  Object.assign(APP_BACK, {waitMs: 200, every: 10});
+  try { return await run(seen); } finally { Object.assign(globalThis, {chrome: saved.chrome, fetch: saved.fetch}); Object.assign(APP_BACK, saved.wait); }
+}
+
+test('a fill ask while the app restarts waits for it, then carries on', async () => {
+  await withApp(['down', 'down', 'up'], async seen => {
+    const data = await api({workerUrl: APP, token: 't'}, '/extension/kit?url=x', {}, true, 7);
+    assert.deepEqual(data, {ok: true});
+    assert.ok(seen.length >= 3, 'asked again once the app answered');
+  });
+});
+
+test('an app that stays away is still the error it was', async () => {
+  await withApp(['down'], async () => {
+    await assert.rejects(api({workerUrl: APP, token: 't'}, '/extension/kit?url=x', {}, true, 7), error => !error.status && /fetch|reach/i.test(error.message));
+  });
+  assert.match(NO_APP, /is it open/);
+});
+
+// Review of #4873: only a refused connection waits. An error while the app is up (a timeout, an abort) is never asked again: the ask may cost AI credit (/extension/review).
+test('an error while the app is up is not asked again', async () => {
+  await withApp(['timeout', 'up'], async seen => {
+    await assert.rejects(api({workerUrl: APP, token: 't'}, '/extension/review', {method: 'POST'}, true, 7), /timed out/);
+    assert.equal(seen.length, 1, 'asked once');
+  });
+  await withApp(['down', 'up'], async seen => {
+    await assert.rejects(api({workerUrl: APP, token: 't'}, '/extension/review', {method: 'POST'}, true, 7), TypeError);   // refused, yet the app answers at once: it never went away
+    assert.equal(seen.filter(url => url.endsWith('/extension/review')).length, 1, 'asked once');
+  });
+});
