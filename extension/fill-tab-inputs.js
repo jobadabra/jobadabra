@@ -86,7 +86,7 @@ export async function resolveFillAnswers(run) {
     step('read the form');
     debug.form = (form || []).map(({field, label, type, required, filled, legal, options}) =>
       ({field, label, type, required, filled, legal, options: (options || []).slice(0, 30)}));
-    const {fromKit, open} = await openQuestions(tab, form, kitAnswers, me, config);
+    const {fromKit, contact, open} = await openQuestions(tab, form, kitAnswers, me, config);
     // With a kit, applying was the user's decision (they prepared it): no eligibility stop, and no waiting: everything
     // known fills at once, and Claude answers what's left afterwards (below), while you already see the form filled.
     kitSkips = kitStance({kitAnswers, hasKit, matched: fromKit.size}).skipEligibility;
@@ -100,6 +100,7 @@ export async function resolveFillAnswers(run) {
       const byAI = new Set(ai.answers.map(a => a.field));
       answers = [...ai.answers.map(a => ({...a, source: 'Claude (on the page)'})), ...answers.filter(a => !byAI.has(a.field))];
     } else if (open.length) {
+      run.contactFields = contact;
       debug.sentToClaude = open.map(f => f.field);
       // The fields your details and CV answer are filled at once; Claude's answers fill a second pass when they come, as after a kit (owner, 11 Oct 2026:
       // "fill them at once and let the AI fill the rest"; a "not eligible" answer then keeps what is filled and says so).

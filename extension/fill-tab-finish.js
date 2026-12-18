@@ -81,34 +81,63 @@ function questionStep(fields, {withKit, known}) {
   return `AI is answering ${counts} ${questions}${withKit ? '…' : " and checking you're eligible…"}`;
 }
 
+// Pair the earlier ask with the current form. A regenerated id needs one matching question on each read.
+function pendingQuestions(before, form) {
+  const current = new Map(form.map(field => [field.field, field]));
+  return new Map(before.flatMap(field => {
+    const read = current.get(field.field);
+    if (read) return [[field.field, read]];
+    const sameQuestion = row => row.label === field.label && row.type === field.type;
+    if (!field.label || before.filter(sameQuestion).length !== 1) return [];
+    const matches = form.filter(sameQuestion);
+    return matches.length === 1 && !before.some(row => row.field === matches[0].field) ? [[field.field, matches[0]]] : [];
+  }));
+}
+
+// Send contact corrections to the page planner, which owns the check for user edits.
+function applicableAnswers(answers, questions, contactFields) {
+  return answers.flatMap(answer => {
+    const field = questions.get(answer.field);
+    if (!field || (field.filled && !contactFields?.has(answer.field))) return [];
+    return [{...answer, field: field.field, question: answer.question || field.label, source: 'Claude (on the page)'}];
+  });
+}
+
+// Store answers only after a readable form confirms where they belong, and keep the first fill on an eligibility stop.
+async function finishEligibility({tab, config, cacheKey, summary, force, later}, ai, form) {
+  if (form) await chrome.storage.session.set({[cacheKey(tab)]: {url: tab.url.split('#')[0], ai, test: !!config.testMode, asked: later.map(field => field.field)}});
+  // Settings → "Check eligibility before filling" off (for testing): fill regardless. Not eligible: what is filled stays (owner, 11 Oct 2026), the rest waits;
+  // the first pass's rows go with the stop, so its fields are logged as on every other end (the smoke counted them as none, 11 Oct 2026).
+  if (!ai.eligible && !force && config.checkEligibility !== false) return {...summary, ineligible: true, partly: true, note: ai.eligibility_note || '', usd: ai.usd, ...verdictFields({ai})};
+}
+
 // Awaits the later answer and applies it; errors leave the first pass in place.
 export async function fillLaterAnswers(run) {
-  const {tab, config, useAI, withKit, pendingAI, force, summary, onStep, step, debug, askAnswers, cacheKey, useRemembered,
+  const {tab, config, useAI, withKit, pendingAI, onStep, step, debug, askAnswers, useRemembered,
     readForm, openQuestions, kitAnswers, me} = run;
   let {ai, aiError} = run;
   const before = run.later;
   if (!(before.length && useAI)) return;
   try {
     const form = await readForm(tab).catch(() => null);
-    if (!form) debug.errors.push('could not reread the form after the first fill');
-    if (!form && !pendingAI) return;
+    if (!form) {
+      aiError = 'the form could not be read after the first fill';
+      debug.errors.push(aiError);
+      if (!pendingAI) return;
+    }
     const byField = new Map((form || []).map(field => [field.field, field]));
-    // The kit has had its go. For an ask already in flight, only use its answers for fields still visible and empty.
-    const later = withKit ? (await openQuestions(tab, form, kitAnswers, me, config)).open
-      : before.filter(field => byField.has(field.field) && !byField.get(field.field).filled);
+    // The kit has had its go. An in-flight ask uses the current fields to count and apply its answers.
+    const later = withKit ? (await openQuestions(tab, form, kitAnswers, me, config)).open : [];
     if (withKit && !later.length) return;
     if (withKit) debug.sentToClaude = later.map(field => field.field);
-    const counted = later.map(field => byField.get(field.field)).filter(field => field && !field.legal);
+    const questions = withKit ? new Map(later.map(field => [field.field, byField.get(field.field)])) : pendingQuestions(before, form || []);
+    const counted = [...questions.values()].filter(field => field && !field.filled && !field.legal);
     onStep(questionStep(counted, {withKit, known: !!form}));
     ai = answersOrDropped(pendingAI ? await pendingAI : await askAnswers(tab, config, later));
     step('AI answered (after the fill)');
-    if (!withKit) {
-      await chrome.storage.session.set({[cacheKey(tab)]: {url: tab.url.split('#')[0], ai, test: !!config.testMode, asked: before.map(f => f.field)}});
-      // Settings → "Check eligibility before filling" off (for testing): fill regardless. Not eligible: what is filled stays (owner, 11 Oct 2026), the rest waits;
-      // the first pass's rows go with the stop, so its fields are logged as on every other end (the smoke counted them as none, 11 Oct 2026).
-      if (!ai.eligible && !force && config.checkEligibility !== false) return {...summary, ineligible: true, partly: true, note: ai.eligibility_note || '', usd: ai.usd, ...verdictFields({ai})};
-    }
-    const extra = useRemembered(ai.answers.filter(a => later.some(f => f.field === a.field)).map(a => ({...a, question: a.question || later.find(f => f.field === a.field)?.label, source: 'Claude (on the page)'})));
+    const stopped = withKit ? null : await finishEligibility(run, ai, form);
+    if (stopped) return stopped;
+    const extra = useRemembered(applicableAnswers(ai.answers, questions, run.contactFields));
     if (extra.length) return await fillExtraAnswers(run, ai, extra);
   } catch (error) {
     if (error.dropped) debug.errors.push(`Claude (after the fill): ${error.message}`);   // not an AI failure: nothing to tell the person
