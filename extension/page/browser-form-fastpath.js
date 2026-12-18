@@ -134,13 +134,13 @@
   // Why (17 Dec 2026, the owner's Grafana and GitLab forms: "The site did not keep the answer after 3 tries"): a page that empties the very box a script set keeps real key presses.
   // The first time it empties a box we typed, in place, the box goes to real typing (rung 0, page/fill-verify.js; extension/fill-verify.js types it) instead of another script set,
   // and while it waits for it (page/fill-verify.js __jobadabraWaitsRealTyping: until real typing ran on it, at most a minute) no script set spends its tries. After that, kept or
-  // not, or when real typing never came, a wipe is typed here as before.
+  // not, or when real typing never came, a wipe is typed here as before; so is a wipe after the fill's last real-typing pass (18 Dec 2026: none would come, the box stayed empty).
   // A box the page drew anew (a re-render) is typed here at once, as is any box when rung 0 is not on the page or the box has no id or name to be found by.
   // -> true when the box is left to real typing (handed(): it was handed over just now).
   const leftToRealTyping = (element, was, record, handed) => {
     if (window.__jobadabraWaitsRealTyping?.(element)) return true;
     const name = element === was ? element.id || element.name || '' : '';
-    if (record.real || !name || !window.__jobadabraNoteNotTaken) return false;
+    if (record.real || !name || !window.__jobadabraNoteNotTaken || window.__jobadabraRealTypingOpen?.() === false) return false;   // no real-typing pass is coming any more (page/fill-verify.js)
     record.real = true;
     window.__jobadabraNoteNotTaken(name, record.value);
     handed();
