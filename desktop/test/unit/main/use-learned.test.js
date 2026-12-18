@@ -8,14 +8,17 @@ import {registerSessionHandlers} from '../../../lib/session-handlers.js';
 import * as terminals from '../../../lib/terminals.js';
 
 const here = path.resolve(import.meta.dirname, '../../..');
+// As lib/learned.js rememberDefaults keys its reply: by the cleaned label (a trailing star, colons and quotes gone).
+const cleaned = label => String(label).replace(/\s*\*+\s*$/, '').replace(/[:"\n]+/g, ' ').replace(/\s+/g, ' ').trim();
 function rig(defaults = {}) {
-  const handlers = new Map(), filled = [], saved = [];
+  const handlers = new Map(), filled = [], saved = [], asked = [];
   registerSessionHandlers({ipcMain: {handle: (name, fn) => handlers.set(name, fn)}, appLog() {}, here, getWindow: () => null, nativeImage: {createFromPath: () => ({})}, extensionGate: () => null, DEMO: false,
     storage: {settings: () => ({}), saveSettings() {}}, dialog: {}, server: {}, claudeConsent: async () => true, apply: {}, pipeline: {},
     review: {queueFill: (...args) => filled.push(args), queueClose() {}, forget() {}, allStates: () => []},
-    learnUse: {remember: async labels => Object.fromEntries(labels.map(label => [label, defaults[label] ?? true])), save: async payload => { saved.push(payload); return {ok: true}; }}});
+    learnUse: {remember: async (labels, about) => { asked.push(about); return Object.fromEntries(labels.map(label => [cleaned(label), defaults[cleaned(label)] ?? true])); },
+      save: async payload => { saved.push(payload); return {ok: true}; }}});
   terminals.startForm({id: 'u1', url: 'https://jobs.example.test/apply/1', company: 'Northwind'});
-  return {use: (label, value) => handlers.get('sessionFillField')({}, 'u1', label, value), filled, saved};
+  return {use: (label, value) => handlers.get('sessionFillField')({}, 'u1', label, value), filled, saved, asked};
 }
 
 test('the owner\'s case: a start date confirmed with Use is filled and kept for the next form', async () => {
@@ -26,11 +29,13 @@ test('the owner\'s case: a start date confirmed with Use is filled and kept for 
   assert.deepEqual(r.saved.map(each => [each.job, each.items]), [['https://jobs.example.test/apply/1', [{label: 'Your earliest start date', value: '2027-02-01', kind: 'text', remember: true}]]]);
 });
 
-test('a question of one employer is kept for that job only, as a typed answer would be', async () => {
-  const r = rig({'Why Northwind?': false});
-  await r.use('Why Northwind?', 'Its payments team');
+test('a question of one employer is kept for that job only, as a typed answer would be, whatever marks its label carries', async () => {
+  const r = rig({'Why Northwind?': false, 'Have you worked for Northwind before Details': false});
+  await r.use('Why Northwind? *', 'Its payments team');
+  await r.use('Have you worked for Northwind before: Details', 'Yes, 2019');
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(r.saved[0].items[0].remember, false);
+  assert.deepEqual(r.saved.map(each => each.items[0].remember), [false, false], 'a star or a colon never turns a one-employer answer into a general one');
+  assert.deepEqual(r.asked[0], {company: 'Northwind', host: 'jobs.example.test'}, 'the verdict is asked with the job\'s company and site');
 });
 
 test('positive control: an empty answer is refused and nothing is kept', async () => {
