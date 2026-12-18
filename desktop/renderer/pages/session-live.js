@@ -45,12 +45,13 @@ shared.revealHeldPreview = revealPreview;
 // Why (#4894): a field shortcut reaches the closed form's existing recovery controls only after a fresh read confirms the held page is gone.
 async function showHeldRecovery(id) {
   const current = view;
-  if (current?.id !== id || !(current.card?.input || current.card?.kind === 'closed')) return;
+  if (current?.id !== id || !(current.card?.input || current.card?.kind === 'closed')) return false;
   const open = await readLivePage(current).catch(() => null);
-  if (open !== false || view !== current || current.card?.kind !== 'closed') return;
+  if (open !== false || view !== current || current.card?.kind !== 'closed') return false;
   const recovery = $('ss-actions').querySelector('button.primary');
   recovery?.scrollIntoView({block: 'nearest', inline: 'nearest'});
   recovery?.focus({preventScroll: true});
+  return true;
 }
 shared.showHeldRecovery = showHeldRecovery;
 

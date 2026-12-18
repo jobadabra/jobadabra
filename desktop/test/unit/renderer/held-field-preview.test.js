@@ -85,6 +85,21 @@ test('an absent held tab brings the recovery controls into view without reopenin
   assert.equal(doc.getElementById('ss-actions').querySelector('button.primary').textContent, 'Fill it again', 'the older check cannot undo the more recent absence');
 });
 
+test('a tab closed in a running browser is rechecked after a failed reveal', async t => {
+  t.after(() => { closeLive(); pageResult = {open: true}; focusResult = {taken: true, went: 'live', found: true}; });
+  renderLive(item, {});
+  await Promise.resolve();
+  calls.length = 0;
+  focusResult = {taken: false, went: 'live'};
+  pageResult = {open: false};
+
+  await showInForm(item, 'Work location');
+  assert.deepEqual(calls, [['focus', 'held', 'Work location'], ['page', 'held']]);
+  assert.match(doc.getElementById('toasts').textContent, /Form tab not found/);
+  assert.equal(doc.getElementById('ss-actions').querySelector('button.primary').textContent, 'Fill it again');
+  assert.match(focused.at(-1).name, /primary/);
+});
+
 test('an inconclusive tab check preserves the live card and does not offer recovery', async t => {
   t.after(() => { closeLive(); pageResult = {open: true}; focusResult = {taken: true, went: 'live', found: true}; });
   renderLive(item, {});

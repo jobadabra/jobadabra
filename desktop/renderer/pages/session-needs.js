@@ -261,8 +261,8 @@ async function showHeldResult(item, result, label = '') {
     shared.revealHeldPreview?.(item.id);
     if (label && result.found !== true) toastMessage(t('pagesSession.notField'), t('pagesDynamicSessionReports.m353', {label}), sessionPlace(item), 'warn');
   } else {
-    toastMessage(t(result.unavailable ? 'pagesSession.formTabMissing' : 'pagesSession.openFormFailed'), '', sessionPlace(item), 'warn');
-    if (result.unavailable) await shared.showHeldRecovery?.(item.id);
+    const closed = await shared.showHeldRecovery?.(item.id);
+    toastMessage(t(result.unavailable || closed ? 'pagesSession.formTabMissing' : 'pagesSession.openFormFailed'), '', sessionPlace(item), 'warn');
   }
   return true;
 }
