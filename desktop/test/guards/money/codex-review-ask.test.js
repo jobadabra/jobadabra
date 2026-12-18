@@ -1,0 +1,32 @@
+// Guard: money — each "@codex review" spends the owner's Codex allowance, so the PR-labels workflow asks for a re-review at most once per new head commit, and never where Codex reviews by itself.
+// Why (18 Dec 2026, owner: "Ask after every push (Recommended)"): Codex's connector reviews a PR by itself only when it is opened; after a push it reviews only when asked, so every push left
+// "Codex: not re-reviewed" (#4896, #4899, #4903 got no re-review; #4891 got one after each of its 4 asks). Pure: tools/codex-label.mjs askFor.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {ASK, askFor} from '../../../../tools/codex-label.mjs';
+
+const OLD = 'a'.repeat(40), HEAD = 'b'.repeat(40), PUSHED = '2026-12-18T10:00:00Z';
+const summary = sha => ({user: {login: 'chatgpt-codex-connector[bot]'}, created_at: '2026-12-18T09:00:00Z',
+  body: `Review <!-- codex-review-state:v1 ${JSON.stringify({code_review: {commit_sha: sha, status: 'completed', has_any_findings: false}})} -->`});
+const pull = (over = {}) => ({state: 'open', draft: false, user: {type: 'User', login: 'GarryOne'}, head: {sha: HEAD}, ...over});
+const ask = (sha, at = '2026-12-18T10:05:00Z', login = 'github-actions[bot]') => ({user: {login}, created_at: at, body: `@codex review\n\n<!-- codex-ask: ${sha} -->`});
+
+test('the owner\'s case: a push past a reviewed commit asks once for the new head', () => {
+  assert.equal(askFor(pull(), [summary(OLD)], PUSHED), true);
+  assert.ok(ASK(HEAD).startsWith('@codex review') && ASK(HEAD).includes(HEAD), 'the ask names its head, so a rerun can see it');
+});
+
+test('never twice for the same head: our own ask, or anyone\'s "@codex review" after the push, is enough', () => {
+  assert.equal(askFor(pull(), [summary(OLD), ask(HEAD)], PUSHED), false, 'a rerun of the same push');
+  assert.equal(askFor(pull(), [summary(OLD), {user: {login: 'GarryOne'}, created_at: '2026-12-18T10:01:00Z', body: '@codex review please'}], PUSHED), false, 'the person asked already');
+  assert.equal(askFor(pull(), [summary(OLD), {user: {login: 'GarryOne'}, created_at: '2026-12-18T09:30:00Z', body: '@codex review'}], PUSHED), true, 'an ask before this push was for an older head');
+  assert.equal(askFor(pull(), [summary(OLD), ask(OLD, '2026-12-18T09:10:00Z')], PUSHED), true, 'our ask for the older head does not cover this one');
+});
+
+test('no ask where Codex reviews by itself, already reviewed this head, or should not be asked at all', () => {
+  assert.equal(askFor(pull(), [], PUSHED), false, 'never reviewed: the connector reviews a PR when it opens');
+  assert.equal(askFor(pull(), [summary(HEAD)], PUSHED), false, 'this head is reviewed');
+  assert.equal(askFor(pull({draft: true}), [summary(OLD)], PUSHED), false, 'a draft');
+  assert.equal(askFor(pull({state: 'closed'}), [summary(OLD)], PUSHED), false, 'a closed PR');
+  assert.equal(askFor(pull({user: {type: 'Bot', login: 'dependabot[bot]'}}), [summary(OLD)], PUSHED), false, 'a bot\'s PR');
+});

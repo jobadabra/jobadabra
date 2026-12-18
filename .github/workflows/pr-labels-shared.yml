@@ -95,6 +95,17 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           CLAUDE_REVIEW_ENABLED: ${{ vars.CLAUDE_REVIEW_ENABLED }}
         run: node tools/claude-label.mjs notes
+      # Why (18 Dec 2026, owner, asked via AskUserQuestion: "Ask after every push (Recommended)"): Codex's connector reviews a PR by itself only when it opens, later only when asked, so every
+      #   push left "Codex: not re-reviewed". One "@codex review" per new head, only on the PR's own push (never the sweep, so two runs cannot both ask); each ask spends the owner's Codex
+      #   allowance, so tools/codex-label.mjs askFor never asks twice for a head (guard: desktop/test/guards/money/codex-review-ask.test.js). A failed ask never fails the labels.
+      - name: Ask Codex to review the new head
+        if: ${{ !cancelled() && github.event_name == 'pull_request_target' && (github.event.action == 'synchronize' || github.event.action == 'reopened') }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: node tools/codex-label.mjs ask "$PR"
       - name: Show Codex review status for the current commit
         if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request_target' || github.event.comment.user.login == 'chatgpt-codex-connector[bot]') }}
         env:
