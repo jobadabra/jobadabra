@@ -20,7 +20,7 @@ import { cvFactsBlock, CV_FACTS_RULE } from './cv-facts.js';
 import { FACT_KEYS, FACT_RULE, LINK_RULE, floorBoxGuess, floorInventedFigure, floorLinkKind, floorOfficeCommitment, floorUngrounded, typeGuess } from './answer-facts.js';
 import { applyPay, payPathOf } from './pay-convert.js';
 import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
-import { checkedOf, keptOnly, recheckKept } from './kept-recheck.js';
+import { keptOnly, recheckKept, settleKept } from './kept-recheck.js';
 import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js';
 import { ANSWER_EXAMPLES } from './answer-examples.js';
 import { DECLARATION_RULE, LEGAL_CHOICE_RULE, CONSENT_RULE, consentKind, legalChoice } from './answer-declarations.js';
@@ -442,8 +442,8 @@ export async function handleExtension(request, env) {
       const aiClient = env.aiClient || null; if (!aiClient && !anthropicKey(env)) return json({ error: 'AI is not set up on this Worker (ANTHROPIC_API_KEY)' }, 503);
       try {
         const done = await answerForm(env, { url: body.url, fields, page_text: body.page_text, test: !!body.test }, aiClient);
-        if (night?.rechecked.length) await env.onKeptChecked?.(body.url, checkedOf(night, done.answers));
-        return json(night ? { ...done, answers: [...night.answers, ...(done.answers || [])], night: true } : done);
+        const settled = settleKept(night, done.answers); if (settled.checked.length) await env.onKeptChecked?.(body.url, settled.checked);   // the restored value judged, never replaced
+        return json(night ? { ...done, answers: [...night.answers, ...settled.answers], night: true } : done);
       } catch (error) {
         if (keptOnly(night, fields)) return json(keptOnly(night, fields));   // a failed check of restored answers leaves the restore as it was
         // The app's injected client throws the contract's AiLimit (any engine: a plan's or a key's limit); the Worker's own SDK says it in words.

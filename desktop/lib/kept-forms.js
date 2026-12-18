@@ -7,7 +7,7 @@
 // removed from the file. The answers and the address stay 30 days, and a form reopened later may ask its site's sign-in again. Guard: test/unit/main/kept-forms.test.js.
 import fs from 'node:fs';
 import path from 'node:path';
-import {answersFromSnapshot, matchAnswers, pageKey, words} from './ready-handoff.js';
+import {answersFromSnapshot, matchAnswers, pageKey} from './ready-handoff.js';
 import {formUrl} from './form-address.js';
 import {markedSession} from './session-tab.js';
 import {linkedinAddress} from './submit-proof.js';
@@ -36,9 +36,9 @@ export function merged(old, {session, jobUrl, handoff}, at) {
   const page = String(handoff?.url || '');
   const answers = new Map((old?.answers || []).map(each => [keyOf(each), each]));
   for (const each of answersFromSnapshot(handoff?.snapshot?.fields, {includeClears: true})) {
-    // A checked question left for the person reads blank on the page: the blank keeps the verdict, so the next restore asks no AI (markChecked).
+    // A checked answer read again with the same value (a blank one left for the person reads blank) keeps its verdict: the next restore asks no AI (markChecked).
     const before = answers.get(keyOf(each));
-    if (each.answer.value === '' && before?.checked && before.answer.value === '') continue;
+    if (before?.checked && each.answer.value === before.answer.value) continue;
     answers.delete(keyOf(each));
     if (each.answer.value !== '') answers.set(keyOf(each), each);
   }
@@ -112,19 +112,18 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     return Array.isArray(kept.answers) && kept.answers.length ? kept : null;
   }
   // Why (owner, 19 Dec 2026, 0.9.71 retest A06: "Re-check dates/numbers" + "Check once, then trust"): an answer read off the page was never judged for what its
-  // field means; it goes out marked `recheck` until the answer call has checked it once (markChecked), so a date kept under "notice period" is asked again, once.
+  // field means; it goes out marked `recheck` (its own key, so the verdict comes back to it exactly) until the answer call has checked it once (markChecked).
   function answersFor(url, fields) {
     const kept = keptOf(url);
-    return kept ? matchAnswers(kept.answers.map(each => (each.checked ? each : {...each, answer: {...each.answer, recheck: true}})), fields) : null;
+    return kept ? matchAnswers(kept.answers.map(each => (each.checked ? each : {...each, answer: {...each.answer, recheck: keyOf(each)}})), fields) : null;
   }
-  /** Keeps the answer call's verdicts [{field, label, answer}] on the kept form's answers of the same field and question, marked checked. -> how many were kept. */
+  /** Keeps the answer call's verdicts [{key, answer}] (key: the `recheck` answersFor gave) on those kept answers, marked checked. -> how many were kept. */
   function markChecked(url, checked) {
     const kept = keptOf(url);
     if (!kept) return 0;
     let count = 0;
     const answers = kept.answers.map(each => {
-      const verdict = (checked || []).find(item => item.field === each.field && words(item.label) === words(each.label))
-        || (checked || []).find(item => words(item.label) && words(item.label) === words(each.label));
+      const verdict = (checked || []).find(item => item.key === keyOf(each));
       if (!verdict?.answer) return each;
       count += 1;
       return {...each, answer: {...verdict.answer, field: each.field, recheck: undefined}, checked: true};

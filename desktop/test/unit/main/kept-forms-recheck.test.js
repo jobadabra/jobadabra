@@ -17,15 +17,26 @@ test('a kept answer goes out marked until its verdict is kept; then it is truste
   const kept = createKeptForms(fs.mkdtempSync(path.join(os.tmpdir(), 'kept-recheck-')));
   kept.save('s1', JOB, read(PAGE, [text('notice', 'Notice period', '2027-02-01'), text('first', 'First name', 'Ada')]));
   const before = kept.answersFor(PAGE, fields);
-  assert.deepEqual(before.answers.map(a => [a.field, a.value, a.recheck]), [['notice', '2027-02-01', true], ['first', 'Ada', true]]);
-  assert.equal(kept.markChecked(PAGE, [{field: 'notice', label: 'Notice period', answer: {field: 'notice', value: '', use: 'kind', category: 'unanswered'}}]), 1);
+  assert.deepEqual(before.answers.map(a => [a.field, a.value, Boolean(a.recheck)]), [['notice', '2027-02-01', true], ['first', 'Ada', true]]);
+  const key = before.answers[0].recheck;
+  assert.equal(kept.markChecked(PAGE, [{field: 'notice', label: 'Notice period (changed wording)', key, answer: {field: 'notice', value: '', use: 'kind', category: 'unanswered'}}]), 1, 'the verdict finds its answer by key, whatever the label says now');
   const after = kept.answersFor(PAGE, fields);
   const notice = after.answers.find(a => a.field === 'notice');
   assert.equal(notice.value, '');
   assert.equal(notice.recheck, undefined, 'checked once: trusted');
-  assert.equal(after.answers.find(a => a.field === 'first').recheck, true, 'an answer not checked stays marked');
+  assert.ok(after.answers.find(a => a.field === 'first').recheck, 'an answer not checked stays marked');
   kept.save('s1', JOB, read(PAGE, [text('notice', 'Notice period', ''), text('first', 'First name', 'Ada')]));
   assert.equal(kept.answersFor(PAGE, fields).answers.find(a => a.field === 'notice')?.recheck, undefined, 'the blank on the page keeps the verdict: no second check');
   kept.save('s1', JOB, read(PAGE, [text('notice', 'Notice period', '3 months'), text('first', 'First name', 'Ada')]));
-  assert.equal(kept.answersFor(PAGE, fields).answers.find(a => a.field === 'notice').recheck, true, 'a new value typed by the person is read anew');
+  assert.ok(kept.answersFor(PAGE, fields).answers.find(a => a.field === 'notice').recheck, 'a new value typed by the person is read anew');
+});
+
+test('a checked answer read again with the same value keeps its verdict: no second check (Codex review on #4933)', () => {
+  const kept = createKeptForms(fs.mkdtempSync(path.join(os.tmpdir(), 'kept-recheck-')));
+  kept.save('s1', JOB, read(PAGE, [text('years', 'Years of Python', '6')]));
+  const asked = [{field: 'years', label: 'Years of Python'}];
+  const key = kept.answersFor(PAGE, asked).answers[0].recheck;
+  kept.markChecked(PAGE, [{key, answer: {field: 'years', value: '6', use: 'fill'}}]);
+  kept.save('s1', JOB, read(PAGE, [text('years', 'Years of Python', '6')]));
+  assert.equal(kept.answersFor(PAGE, asked).answers[0].recheck, undefined);
 });

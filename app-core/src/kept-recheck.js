@@ -18,7 +18,7 @@ export function recheckKept(kept, all, canAsk) {
   // The restored value goes with its question (kept_value, answer-facts.js FACT_RULE): the check judges it, a value typed by hand and saved nowhere is not lost (Codex review on #4933).
   const fields = again.map((a) => { const f = all.find((each) => each.field === a.field); return f && { ...f, kept_value: String(a.value) }; }).filter(Boolean);
   const asked = new Set(fields.map((f) => f.field));
-  return { answers: kept.answers.filter((a) => !asked.has(a.field)).map(plain), rest: [...kept.rest, ...fields], rechecked: fields.map((f) => ({ field: f.field, label: f.label })),
+  return { answers: kept.answers.filter((a) => !asked.has(a.field)).map(plain), rest: [...kept.rest, ...fields], rechecked: fields.map((f) => ({ field: f.field, label: f.label, key: kept.answers.find((a) => a.field === f.field)?.recheck })),
     held: kept.answers.filter((a) => asked.has(a.field)).map(plain) };
 }
 
@@ -28,6 +28,21 @@ export function recheckKept(kept, all, canAsk) {
  */
 export const keptOnly = (kept, asked) => (kept?.held?.length && asked.length === kept.held.length ? { answers: [...kept.answers, ...kept.held], eligible: true, usd: 0, night: true } : null);
 
-/** The verdicts for the rechecked questions, for env.onKeptChecked: [{field, label, answer}]; a question the AI left out is the person's to answer. */
-export const checkedOf = (kept, answers) => (kept?.rechecked || []).map(({ field, label }) => ({ field, label,
-  answer: (answers || []).find((a) => a.field === field) || { field, value: '', use: 'propose', confidence: 'low', note: '' } }));
+/**
+ * The check's answers settled against what was restored -> {answers (for this page), checked: [{field, label, key, answer}] for env.onKeptChecked}.
+ * The AI only judges whether the restored value fits (review on #4933: never replace the person's own value): the same value keeps the restored one; an empty
+ * answer makes it a question; another value is only proposed, never typed. A restored question the AI left out keeps its value and stays unchecked.
+ */
+export function settleKept(kept, answers) {
+  const list = answers || [], checked = [];
+  if (!kept?.rechecked?.length) return { answers: list, checked };
+  const settled = list.map((a) => {
+    const asked = kept.rechecked.find((r) => r.field === a.field), held = kept.held.find((h) => h.field === a.field);
+    if (!asked || !held) return a;
+    if (a.category === 'unanswered') return held;   // the AI left it out (answer-missing.js unanswered): no verdict, the restored value stays unchecked
+    const verdict = a.value === '' ? a : String(a.value).trim() === String(held.value).trim() ? held : { ...a, use: 'propose', guess: undefined };
+    checked.push({ ...asked, answer: verdict });
+    return verdict;
+  });
+  return { answers: [...settled, ...kept.held.filter((h) => !list.some((a) => a.field === h.field))], checked };
+}

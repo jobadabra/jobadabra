@@ -21,13 +21,13 @@ function keptStore() {
     markChecked: (url, checked) => { for (const each of checked) kept[each.field] = { ...each.answer, field: each.field }; },
   };
 }
-function envWith(store, { ai = true } = {}) {
+function envWith(store, { ai = true, said = null } = {}) {
   const seen = [];
   const aiClient = { messages: { create: async (request) => {
     seen.push(request);
     return { stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5, billing: 'subscription' }, content: [{ type: 'text', text: JSON.stringify({
       eligible: true, eligibility_note: '', pay_asks: [],
-      answers: [{ field: 'notice', value: '2027-02-01', confidence: 'high', note: '', use: 'fill' }, { field: 'years', value: '6', confidence: 'high', note: '', use: 'fill' }],
+      answers: said || [{ field: 'notice', value: '2027-02-01', confidence: 'high', note: '', use: 'fill' }, { field: 'years', value: '6', confidence: 'high', note: '', use: 'fill' }],
       start_asks: [{ field: 'notice', kind: 'duration', notice: true, amount: 3, unit: 'month', month_end: false, date: '2027-02-01' }] }) }] };
   } } };
   return { seen, env: { EXTENSION_TOKEN: 'ext-secret', ...(ai ? { aiClient } : {}), PROFILE_TEXT: 'SRE', ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', store: { findJob: async () => null },
@@ -59,7 +59,8 @@ test('a restored date under "notice period" is checked once and becomes a questi
   const noticeAgain = again.answers.find((a) => a.field === 'notice');
   assert.equal(noticeAgain.value, '', 'still a question for the person');
   assert.notEqual(noticeAgain.use, 'fill');
-  assert.equal(again.answers.find((a) => a.field === 'years').value, '6');
+  assert.equal(again.answers.find((a) => a.field === 'years').value, '6', 'the same figure: the restored one kept, typed');
+  assert.equal(again.answers.find((a) => a.field === 'years').use, 'fill');
 });
 
 test('with no AI the restored answers come back as kept, as before', async () => {
@@ -80,4 +81,16 @@ test('a failed check (a limit, a timeout) gives the restore back as it was, ever
   const body = await response.json();
   assert.deepEqual(body.answers.map((a) => [a.field, a.value]).sort(), [['first', 'Ada'], ['notice', '2027-02-01'], ['years', '6']]);
   assert.equal(store.kept.notice.recheck, true, 'not checked: asked again on the next restore');
+});
+
+test('the check judges the restored value, never replaces it: another value is only proposed; a question it left out keeps its value, unchecked (review on #4933)', async () => {
+  const store = keptStore();
+  const { env } = envWith(store, { said: [{ field: 'years', value: '5', confidence: 'high', note: '', use: 'fill' }] });
+  const body = await (await ask(env)).json();
+  const years = body.answers.find((a) => a.field === 'years');
+  assert.equal(years.use, 'propose', 'the AI\'s other figure is a proposal for the person, never typed over theirs');
+  assert.equal(store.kept.years.use, 'propose');
+  const notice = body.answers.find((a) => a.field === 'notice');
+  assert.equal(notice.value, '2027-02-01', 'left out by the AI: the restored value stays for this restore');
+  assert.equal(store.kept.notice.recheck, true, 'and it is checked again next time');
 });
