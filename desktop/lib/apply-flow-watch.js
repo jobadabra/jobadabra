@@ -5,7 +5,8 @@
 // What counts:
 //   - Chrome: worked = the form was reached and something was filled in. Nobody took the tab = abandoned at "open" (lib/flow-health.js limit).
 //   - Background: starts when Jobadabra's browser takes the job from the queue; a job still queued after 10 minutes in which none was taken failed at "queue". Worked = ready for the person's review, or in Full automation the site's receipt.
-//   - the person's turn (an account, a bot check, an e-mail application) is a hand-off; Stop and Cancel are cancelled; neither is a failure.
+//   - the person's turn (an account, a bot check, an e-mail application, a filled form with fields only the person can answer) is a hand-off; Stop and Cancel are cancelled; neither is a failure.
+//     A form handed back by the check (incomplete_or_uncertain) is the person's turn once its form report shows something filled; with nothing filled a minute later it failed.
 // Invariants: it never throws into its caller; no address, job, company or page text is read, only our own fixed codes (a code outside the flow's list is sent as "other").
 // Guard: test/unit/main/apply-flow-watch.test.js.
 import {startAttempt} from './flow-health.js';
@@ -13,6 +14,7 @@ import {startAttempt} from './flow-health.js';
 const FRESH_MS = 60_000;       // a session older than this came back from an earlier run: no attempt of this one
 const QUEUE_MS = 10 * 60_000;  // a job waits in the queue only while another one starts: none started in this time = Jobadabra's browser takes nothing
 const SETTLE_MS = 3 * 60_000;  // "can't reach the form" is often said of the posting just before its form opens: it counts when nothing better came in this time
+const REPORT_MS = 60_000;      // a filled form's report may come a few seconds after its hand-off (4 s on the owner's Mac, 18 Dec 2026): it is waited for this long
 // The session's stuck reasons (lib/application-journey.js STUCK), as this flow's codes.
 const TURN = {account: 'account', email: 'by-email', told: 'told'};
 const DEAD_END = {'no-form': 'no-form', incomplete: 'nothing-filled', other: 'unclear', site_broken: 'site-broken'};
@@ -21,6 +23,7 @@ const ENDED_BY_PERSON = new Set(['stopped', 'cancelled', 'mode_changed', 'mode_c
 const FAILED = new Set(['no_form', 'no_progress', 'incomplete_or_uncertain', 'page_changed_or_incomplete', 'submission_outcome_unknown', 'attempt_already_reserved', 'browser_session_unavailable',
   'judgment_unavailable', 'page_unavailable', 'page_moved', 'submit_not_pressed']);   // words-ok: our own hand-off reason ids, not page knowledge
 const HANDED = new Set(['manual_submit_required', 'needs_user_handoff']);
+const CHECKED = 'incomplete_or_uncertain';   // words-ok: our own hand-off reason id: the form check found the form not ready for Submit
 const code = reason => String(reason || '').replace(/_/g, '-');
 
 /** The watcher of one app run. `start(flow, route)` is lib/flow-health.js startAttempt; now, setTimer, clearTimer and soon are a test's clock. -> {session(event, view), form(state)} */
@@ -78,7 +81,26 @@ export function createApplyFlowWatch({start = startAttempt, now = Date.now, setT
     if (state === 'submitting') item.attempt.step('send');
     if (state === 'receipt_confirmed') { item.attempt.step('send'); return end(item, 'ok'); }
     if (state === 'cloud') return end(item, 'handoff', 'cloud');
-    if (HANDED.has(state)) return ENDED_BY_PERSON.has(reason) ? end(item, 'cancelled') : end(item, FAILED.has(reason) ? 'failed' : 'handoff', code(reason));
+    if (HANDED.has(state)) return handedOver(item, reason);
+    return undefined;
+  }
+
+  // How a run handed to the person ends: their Stop or Cancel is cancelled, the form check's hand-back waits for its form report, our own dead ends failed, the rest is their turn.
+  function handedOver(item, reason) {
+    if (ENDED_BY_PERSON.has(reason)) return end(item, 'cancelled');
+    if (reason === CHECKED) return handedBack(item);
+    return end(item, FAILED.has(reason) ? 'failed' : 'handoff', code(reason));
+  }
+
+  // Why (18 Dec 2026, Flow health "Apply in the background is broken in 0.9.63", one Windows install, "fill: incomplete-or-uncertain ×2"): the form check hands back a filled form with fields
+  // only the person can answer under this code, the same as on the owner's Mac; counted as failed, two of them read as "broken". #4619's rule stands: a fill that puts nothing in fails.
+  function handedBack(item) {
+    if (item.filled) return end(item, 'handoff', code(CHECKED));
+    if (item.awaiting) return undefined;
+    item.awaiting = true;
+    clearTimer(item.settle);
+    item.settle = setTimer(() => quietly(() => { if (!item.over) end(item, 'failed', code(CHECKED)); }), REPORT_MS);
+    item.settle?.unref?.();
     return undefined;
   }
 
@@ -116,7 +138,12 @@ export function createApplyFlowWatch({start = startAttempt, now = Date.now, setT
     const item = items.get(state?.id);
     if (!item?.attempt) return;
     const fields = !state.account && state.total > 0;   // an account page's fields are not the application's
-    if (item.kind === 'background') { if (fields) item.attempt.step('fill'); return; }
+    if (item.kind === 'background') {
+      if (fields) item.attempt.step('fill');
+      if (fields && state.left < state.total) item.filled = true;   // the card's own rule of "something was filled"
+      if (item.awaiting && item.filled) end(item, 'handoff', code(CHECKED));
+      return;
+    }
     item.attempt.step(fields ? 'fill' : 'take');
     if (fields && state.left < state.total) end(item, 'ok');   // the card's own rule of "something was filled" (lib/session-flow.js reported)
   }

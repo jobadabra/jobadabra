@@ -7,15 +7,16 @@
 import {log as appLog} from './log.js';
 
 const SCHEME = /^([a-z][a-z0-9+.-]+):/i;   // two letters at least: "C:\\…" is a Windows drive, a file path, never a scheme
+const HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?([/?#]|$)/i;   // a bare host: a dot between names, an optional port, then a path or the end
 const NEVER = new Set(['file', 'javascript', 'data', 'about', 'blob', 'vbscript']);   // a file opens with shell.openPath; the rest are not places
 
 /** Pure: the address to hand the shell, or '' when it can never open. A bare host ("www.example.com/x") gets https://. */
 export function outsideAddress(url) {
   const text = String(url ?? '').trim();
+  if (HOST.test(text)) return `https://${text}`;   // "jobs.example.com:8080/x" is a host and a port, not a scheme
   const scheme = SCHEME.exec(text)?.[1]?.toLowerCase();
   if (scheme) return NEVER.has(scheme) ? '' : text;
-  if (/^[a-z]:[\\/]/i.test(text)) return '';
-  return /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?([/?#]|$)/i.test(text) ? `https://${text}` : '';
+  return '';   // no scheme and no host: a path ("C:\\…", "jobs/1") or nothing
 }
 // What the log may say about an address: its scheme and host, never its path or query (they can hold a name or a token).
 const placeOf = url => { const text = String(url ?? '').trim(); try { const address = new URL(text); return `${address.protocol}${address.host ? `//${address.host}` : ''}`; } catch { return text ? 'unreadable' : 'empty'; } };
