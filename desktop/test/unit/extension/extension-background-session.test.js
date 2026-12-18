@@ -133,3 +133,16 @@ test('an application whose Apply button redirects and drops the mark goes on whe
     assert.deepEqual([again.ok, again.reused, again.tab, fake.windows.size], [true, true, tab, 1], mode);
   }
 });
+
+// Owner, 18 Dec 2026 (kept forms): a form the app reopened after a restart opens afresh, though this profile still holds the row of its dead tab; any other session whose tab is gone still fails closed.
+test('a reopened form opens afresh over its dead tab\'s row; without restored a dead tab still fails closed', async () => {
+  const fake = browser(), url = 'https://jobs.example.test/apply#jobpilotto-fill=s1';
+  const first = await createBackgroundSession({chrome: fake.chrome, parseMark}).start({session: 's1', url, mode: 'fill'});
+  fake.tabs.delete(first.tab);   // the browser ended with the app
+  const run = createBackgroundSession({chrome: fake.chrome, parseMark});
+  assert.equal((await run.start({session: 's1', url, mode: 'fill'})).ok, false, 'positive control: a dead tab is not reopened by itself');
+  const again = await run.start({session: 's1', url, mode: 'fill', restored: true});
+  assert.equal(again.ok, true);
+  assert.notEqual(again.tab, first.tab, 'a new tab');
+  assert.equal(fake.windows.size, 2);
+});

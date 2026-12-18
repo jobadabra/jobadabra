@@ -67,7 +67,7 @@
     {"suite": "apply", "step": "Full automation presses each of several queued jobs once, together, in queue order"},
     {"suite": "apply", "step": "Full automation asks once in Settings → Apply: Not now keeps the old mode and saves no confirmation, Turn on Full automation saves it"},
     {"suite": "apply", "step": "Full automation saved without its confirmation: the app refuses to start, and nothing is filled or sent"},
-    {"suite": "apply", "step": "the app quits in Full automation's wait: after it starts again the job is handed to you, and nothing is pressed when the wait runs out"},
+    {"suite": "apply", "step": "the app quits in Full automation's wait: after it starts again the form is reopened filled and waits at Ready, and nothing is pressed when the old wait runs out"},
     {"suite": "apply", "step": "Stop on the card in Full automation: the wait says when it will submit, Stop hands it to you, and nothing is posted past the due time"}
    ],
    "tier": 1
@@ -552,7 +552,7 @@
   {"suite": "apply", "step": "Background automation hands a bot check to the person: the card says so with Submit off, and nothing is sent"},
   {"suite": "apply", "step": "Background automation fills several queued jobs together, in queue order, and a Stop on one while they fill hands only that one to you; nothing is sent"},
   {"suite": "apply", "step": "a real posting, watched live: the page kinds, stages and fills as they happen (nothing is pressed on the page)"},
-  {"suite": "apply", "step": "the app quits while Background automation holds a filled form: after it starts again the job is handed to you, and nothing is posted"},
+  {"suite": "apply", "step": "the app quits while Background automation holds a filled form: after it starts again the form is reopened filled and waits at Ready, and nothing is posted"},
   {"suite": "apply", "step": "a silent Chrome in Full automation: a queued hidden-browser job says why it waits when the app's link is off, and never talks of the person's Chrome; nothing is submitted"},
   {"suite": "apply", "step": "Stop on the card in Background automation: while the form is filling, Stop hands it to you and nothing is posted"},
   {"suite": "apply", "step": "the triage bar moves per real read and Cancel during a held read stops before the next job, closes its page, and fills or sends nothing"},

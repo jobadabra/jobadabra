@@ -228,8 +228,9 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       const claim = await store.claim(item.url, item.id, owner);
       if (claim.ok) {
         if (state.state === 'queued') commands.active++;
-        if (claim.state.restoredAt && state.state === 'queued') await keeper.reseed(item.id);   // a restored form's cookies, before its tab loads
-        commands.filling = true; state = claim.state; commands.jobs.push({session: item.id, url: sessionTabUrl(item.url, item.id), mode: state.mode});
+        const restored = !!claim.state.restoredAt && state.state === 'queued';   // a restored form: its cookies back before its tab loads, and the extension drops its dead tab's row
+        if (restored) await keeper.reseed(item.id);
+        commands.filling = true; state = claim.state; commands.jobs.push({session: item.id, url: sessionTabUrl(item.url, item.id), mode: state.mode, ...(restored ? {restored: true} : {})});
       }
     }
     cache(item, state, decision);

@@ -26,12 +26,15 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
   let tail = Promise.resolve();
   const serial = work => { const result = tail.then(work); tail = result.catch(() => {}); return result; };
   async function start(command) { const result = await serial(() => startOne(command)); if (result.manualRequired && result.reason === 'captcha_runtime' && !result.revealedAt) await reveal(command.session); return result; }
-  async function startOne({session, url, mode}) {
+  async function startOne({session, url, mode, restored = false}) {
     const id = String(session || ''), target = String(url || '');
     if (!id || !target || !MODES.has(mode) || typeof parseMark !== 'function' || parseMark(target) !== id) return {ok: false, error: 'invalid background session'};
     const rows = await all(), old = rows[id];
-    if (old) {
-      const live = Number.isInteger(old.tab) ? await chrome.tabs.get(old.tab).catch(() => null) : null;
+    const live = old && Number.isInteger(old.tab) ? await chrome.tabs.get(old.tab).catch(() => null) : null;
+    // A form the app reopened after a restart (desktop/lib/kept-forms.js): its tab died with the old browser, and this profile still holds its row. Only then is the row
+    // dropped and the form opened afresh; any other session whose tab is gone still goes back to the person.
+    if (old && !live && restored === true) delete rows[id];
+    else if (old) {
       if (!live || !(await owns(live, id))) return {ok: false, error: 'The owned application tab is no longer open.'};
       // A runtime challenge must remain visible across worker/app restarts; preflight challenges stay queued for manual review.
       return {ok: true, reused: true, manualRequired: old.manualRequired === true, reason: old.manualReason || '', revealedAt: old.revealedAt || 0, window: old.window, tab: old.tab};
