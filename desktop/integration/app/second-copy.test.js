@@ -13,7 +13,9 @@ import {needsElectron} from '../../test/needs-electron.js';
 
 const desktop = fileURLToPath(new URL('../..', import.meta.url));
 const main = fileURLToPath(new URL('./second-copy-main.js', import.meta.url));
-const electron = createRequire(import.meta.url)('electron');   // the program itself, not its npm wrapper: a copy that hangs is then really stopped
+// The program itself, not its npm wrapper (a copy that hangs is then really stopped), resolved only inside a test that runs: requiring electron downloads its
+// binary when it is missing, and on a machine without one that half-installed binary made other app tests run and fail (#4861, app (Windows)).
+const electron = () => createRequire(import.meta.url)('electron');
 
 const events = folder => { try { return fs.readFileSync(path.join(folder, 'events.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)); } catch { return []; } };
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -22,7 +24,7 @@ const has = (list, pid, event) => list.some(each => each.pid === pid && each.eve
 
 function copies(folder, holdMs = 0) {
   const {ELECTRON_RUN_AS_NODE: _, ...env} = process.env;
-  const start = () => spawn(electron, [main], {cwd: desktop, stdio: 'ignore', env: {...env, SECOND_PROBE_DIR: folder, SECOND_PROBE_HOLD_MS: String(holdMs)}});
+  const start = () => spawn(electron(), [main], {cwd: desktop, stdio: 'ignore', env: {...env, SECOND_PROBE_DIR: folder, SECOND_PROBE_HOLD_MS: String(holdMs)}});
   const end = () => { for (const pid of new Set(events(folder).map(each => each.pid))) if (alive(pid)) process.kill(pid, 'SIGKILL'); };
   return {start, end};
 }

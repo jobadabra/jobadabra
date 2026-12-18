@@ -57,6 +57,19 @@ test('a reopen after a quit relaunches once at will-quit, never itself quits, an
   cancelled.restarter.reopenAfterQuit('a second copy'); cancelled.restarter.cancel(); cancelled.app.emit('will-quit');
   assert.equal(relaunches(cancelled.calls).length, 0);
 });
+// Review of #4861: a quit a later guard cancels (Ready's last send) says nothing; the reopen it armed must not reopen a later quit, nor refuse a restart.
+test('a reopen lapses after a minute and never blocks a restart', () => {
+  let clock = 0;
+  const app = new EventEmitter(), calls = [];
+  app.relaunch = options => calls.push(['relaunch', options]); app.quit = () => calls.push(['quit']); app.exit = code => calls.push(['exit', code]);
+  const restarter = createRestarter({app, now: () => clock});
+  restarter.reopenAfterQuit('a second copy');
+  assert.equal(restarter.restart('fixes'), true, 'a restart is not refused by an armed reopen');
+  app.emit('will-quit');
+  assert.equal(relaunches(calls).length, 1, 'one new copy for both');
+  restarter.reopenAfterQuit('a second copy'); clock += 61000; app.emit('will-quit');
+  assert.equal(relaunches(calls).length, 1, 'a reopen a minute old is dropped');
+});
 
 test('an exit restart (reset, import, demo) relaunches with its options and exits at once, once', () => {
   const {calls, restarter} = make();
