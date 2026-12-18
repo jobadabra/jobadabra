@@ -1,6 +1,7 @@
 // A filled form survives its browser's end: a real Chromium (headless, never a window on a developer's screen) fills two steps of a fictional local form, each step is
 // read into its kept form (live.mjs handoffOf, lib/kept-forms.js), the browser ends and a fresh one starts on the same profile. The session cookie comes back
 // (lib/kept-forms-keeper.js reseed), the form reopens at its first step, and every question of both steps is answered from the kept answers with none left for the AI.
+/* global document */
 // Stood in: the fill (the extension's) and the page. Nothing here reaches the owner's app, profile or a real site.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
