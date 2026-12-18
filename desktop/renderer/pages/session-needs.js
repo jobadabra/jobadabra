@@ -207,13 +207,17 @@ export function emptyFields(item, needs) {
 // Text we drafted from the person's facts and they have not read yet: its own words, in place of a reason it was left (extension/panel-written.js).
 const draftNote = (state, label) => { const draft = (state?.drafts || []).find(one => sameQuestion(one.label, label)); return draft ? (draft.outline ? t('pagesAuditThird.a184') : t('pagesAuditThird.a185')) : ''; };
 export function emptyRow(label, item) {
-  const proposal = proposalFor(item, label); if (proposal) return markKnockout(proposedRow(item, label, proposal), item, label);   // its answer, back (need-proposal.js)
+  const state = reviewStates.get(item.id);
+  // Why (QA N13, 18 Dec 2026): the form already identified a personal commitment, so a late contact lookup must not suggest the person's address.
+  const choice = state?.personalChoices?.some(asked => sameQuestion(asked, label));
+  const proposal = choice ? null : proposalFor(item, label);
+  if (proposal) return markKnockout(proposedRow(item, label, proposal), item, label);   // its answer, back (need-proposal.js)
   const li = el('li', 'ss-need is-empty'), body = el('div', 'ss-need-body'), actions = el('div', 'ss-need-actions');
   li.dataset.empty = label;
   const more = /^\d+ more fields?$/.test(label), name = label.replace(/^\s*\*\s*|\s*\*\s*$/g, '');
   body.append(titleLine(more ? t('pagesDynamicSessionReports.m350', {unnamed: Number.parseInt(label, 10), count: Number.parseInt(label, 10)}) : name), el('span', 'ss-need-desc small', more
     ? t('pagesDynamicSessionReports.stillEmpty')
-    : draftNote(reviewStates.get(item.id), label) || reasonFor(reviewStates.get(item.id), label, sameQuestion) || t('pagesSession.sectionEmpty')));   // why the fill left it (reason-words.js)
+    : draftNote(state, label) || reasonFor(state, label, sameQuestion) || t('pagesSession.sectionEmpty')));   // why the fill left it (reason-words.js)
   actions.append(more ? smallButton(t('pagesSession.openForm'), 'secondary is-review', event => openForm(item, event.currentTarget))
     : smallButton(t('pagesSession.openInForm'), 'secondary is-review', event => showInForm(item, label, event.currentTarget)));
   li.append(badge(), body, actions);

@@ -9,7 +9,7 @@
   window.__jobadabraMarkCategories = (answers, rowOf) => {
     for (const item of answers || []) {
       const row = rowOf[item.field];
-      if (!row || !['knockout', 'legal', 'demographic', 'preference', 'written', 'unanswered'].includes(item.category)) continue;
+      if (!row || !['knockout', 'legal', 'demographic', 'preference', 'office_commitment', 'written', 'unanswered'].includes(item.category)) continue;
       if (item.category === 'preference' && item.use !== 'kind') continue;   // a proposed or typed preference is an ordinary answer; only the empty kind row is the person's own choice
       if (item.category === 'legal') row.legal = true;
       if (item.category === 'written') row.written = true;   // an open question in the person's own words that nothing given answers: left to them, never "no answer"

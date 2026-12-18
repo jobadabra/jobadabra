@@ -57,7 +57,7 @@ test('Claude reads which detail a label asks for, once per label, in any languag
 test('every way the card is fed shows proposals: Claude\'s message (askRow) and the form\'s report (emptyRow)', () => {
   const needs = fs.readFileSync(new URL('../../../renderer/pages/session-needs.js', import.meta.url), 'utf8');
   assert.match(needs, /export function askRow[\s\S]*?input\.value = saved \|\| need\.suggested/);
-  assert.match(needs, /export function emptyRow\(label, item\) \{\n  const proposal = proposalFor\(item, label\); if \(proposal\) return markKnockout\(proposedRow/);
+  assert.match(needs, /export function emptyRow[\s\S]*?if \(proposal\) return markKnockout\(proposedRow/);
 });
 
 test('Enter in an answer box presses its button, for every row with one (Use, Fill it in, Send)', () => {

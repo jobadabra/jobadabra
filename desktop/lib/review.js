@@ -231,7 +231,7 @@ const behindBound = (id, tab, boot, payload) => {
 };
 // The steps a card shows as one line, with no counts (extension/page-mark.js): being read, a posting, Apply pressed, a sign-in or sign-up form, its button pressed.
 export const LINE_PAGES = ['reading', 'posting', 'opening', 'other', 'account', 'sign-up', 'signing-in', 'signing-up'];
-const EMPTY = {letterFailed: false, letterAsked: false, letterGiven: false, total: 0, left: 0, ready: false, needs: '', missing: [], pending: [], reasons: [], optional: [], knockouts: [], proposals: [], filled: []};
+const EMPTY = {letterFailed: false, letterAsked: false, letterGiven: false, total: 0, left: 0, ready: false, needs: '', missing: [], pending: [], reasons: [], optional: [], knockouts: [], proposals: [], personalChoices: [], filled: []};
 // The extension's word for a session's page, as it happens (the worker sends it, so a page with no panel moves the card too). 'form': the line goes, the panel's report brings the counts.
 export function notePage(id, page, now = Date.now()) {
   if (!id || ![...LINE_PAGES, 'form'].includes(page)) return false;
@@ -274,6 +274,7 @@ export function report(sessions, payload, now = Date.now()) {
   // Optional questions the form still has empty (never a consent): the session page's "Optional questions" card; never counted as left (owner, 9 Oct 2026).
   if (Array.isArray(payload.optional)) state.optional = payload.optional.slice(0, 30).map(label => String(label).slice(0, 120)).filter(Boolean);
   if (Array.isArray(payload.knockouts)) state.knockouts = payload.knockouts.slice(0, 30).map(label => String(label).slice(0, 120)).filter(Boolean);
+  if (Array.isArray(payload.personalChoices)) state.personalChoices = payload.personalChoices.slice(0, 30).map(label => String(label).slice(0, 120)).filter(Boolean);
   // What the fill proposed for a field it left (a value), or the contact detail it asks for (a key): the session page's rows offer it.
   if (Array.isArray(payload.proposals)) state.proposals = payload.proposals.slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120),
     value: String(item?.value || '').slice(0, 200), key: CONTACT_KEYS.includes(item?.key) ? item.key : '', guess: item?.guess === true,   // the AI's likely answer, not a stated fact

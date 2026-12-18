@@ -23,10 +23,10 @@ test('an unreadable notice is never turned into a date', () => {
 
 test('applyStart types the date for each listed field and leaves every other answer alone', () => {
   const answers = [{ field: 'start', value: '', use: 'propose', fact: 'notice_period' }, { field: 'other', value: '8', use: 'fill', fact: 'years_experience' }];
-  const out = applyStart(answers, [{ field: 'start', amount: 3, unit: 'month', month_end: false }], { now: DEC_18 });
+  const out = applyStart(answers, [{ field: 'start', kind: 'date', notice: true, amount: 3, unit: 'month', month_end: false }], { now: DEC_18 });
   assert.deepEqual([out[0].value, out[0].use, out[0].fact, out[0].computed], ['2027-03-19', 'fill', 'notice_period', 'notice']);
   assert.deepEqual(out[1], answers[1]);
-  assert.deepEqual(applyStart(answers, [{ field: 'start', amount: 1, unit: 'year' }], { now: DEC_18 })[0], answers[0], 'unreadable: it stays what the AI said');
+  assert.deepEqual(applyStart(answers, [{ field: 'start', kind: 'date', notice: true, amount: 1, unit: 'year' }], { now: DEC_18 })[0], answers[0], 'unreadable: it stays what the AI said');
 });
 
 const ask = async (fields, answers, start_asks, profile = '# Alex\nNotice period: three months', seen = []) => {
@@ -38,7 +38,7 @@ const field = { field: 'start', label: 'Your earliest start date', type: 'text',
 
 test('the owner\'s case: a start date from the saved notice period is typed, not held for the person to confirm', async () => {
   const got = await ask([field], [{ field: 'start', value: '2027-01-31', confidence: 'high', note: '', category: 'normal', use: 'fill', fact: 'start_date', link_box: 'none' }],
-    [{ field: 'start', amount: 3, unit: 'month', month_end: false }]);
+    [{ field: 'start', kind: 'date', notice: true, amount: 3, unit: 'month', month_end: false }]);
   assert.deepEqual([got[0].value, got[0].use], ['2027-03-19', 'fill']);
 });
 
@@ -49,7 +49,7 @@ test('positive control: a date the AI worked out with no notice listed is still 
 
 // QA on 0.9.65 (owner's report, 18 Dec 2026, #06): "Your earliest start date" was offered as 1 November 2026, a saved date already past, with a Use button. The AI now lists every
 // start question in start_asks with the date its answer names (notice false when no notice is saved); the code compares that date with today, never a word in the question.
-const SAVED_DATE = { field: 'start', notice: false, amount: 0, unit: '', month_end: false };
+const SAVED_DATE = { field: 'start', kind: 'date', notice: false, amount: 0, unit: '', month_end: false };
 const answered = (value, use = 'fill') => [{ field: 'start', value, confidence: 'high', note: '', category: 'normal', use, fact: 'start_date', link_box: 'none' }];
 
 test('a saved start date already past is never typed or offered: the field is left for the person, and the log names it expired', async () => {
@@ -66,6 +66,24 @@ test('a saved start date still ahead is typed as saved; today counts as ahead', 
 
 test('a start answer that names no date ("immediately") is left as the AI gave it; a notice still wins over a past date', async () => {
   assert.deepEqual((await ask([field], answered('Immediately'), [{ ...SAVED_DATE, date: '' }]))[0].value, 'Immediately');
-  const got = await ask([field], answered('2026-11-01'), [{ field: 'start', notice: true, amount: 3, unit: 'month', month_end: false, date: '2026-11-01' }]);
+  const got = await ask([field], answered('2026-11-01'), [{ field: 'start', kind: 'date', notice: true, amount: 3, unit: 'month', month_end: false, date: '2026-11-01' }]);
   assert.deepEqual([got[0].value, got[0].use], ['2027-03-19', 'fill']);
+});
+
+test('notice duration stays a duration, while ambiguous availability waits for the person', async () => {
+  const notice = { field: 'notice', label: 'What is your notice period?', type: 'text', required: true };
+  const ambiguous = { field: 'ambiguous', label: 'Notice period / earliest start', type: 'text', required: true };
+  const saved = { notice: true, amount: 1, unit: 'month', month_end: true, date: '' };
+  const [answer] = answered('1 month, ending at month-end');
+  const got = await ask([notice, ambiguous], [
+    { ...answer, field: notice.field, fact: 'notice_period' },
+    { ...answer, field: ambiguous.field, value: '2027-02-01' },
+  ], [
+    { ...saved, field: notice.field, kind: 'duration' },
+    { ...saved, field: ambiguous.field, kind: 'unclear', date: '2027-02-01' },
+  ], 'Notice period: 1 month, ending at month-end');
+  assert.deepEqual(got.map(({ field, value, use }) => [field, value, use]), [
+    ['notice', '1 month, ending at month-end', 'fill'],
+    ['ambiguous', '', 'kind'],
+  ]);
 });
