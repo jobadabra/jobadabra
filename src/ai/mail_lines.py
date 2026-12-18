@@ -1,5 +1,6 @@
 """How the check names and reports a job: ask() for an email it cannot place, the run's short update lines and Telegram headings.
 Guarded by tests/test_mail_ask.py."""
+from collections import namedtuple
 from html import escape
 import re
 
@@ -29,9 +30,7 @@ def ask(stores, email, result, suggested, index, lines, stats):
     index[0].add(email['id'])
     company = result.get('company') or ''
     guess = cards.words('mail.maybe', {'job': _label(suggested)}) if suggested is not None else cards.words('mail.noneThere', {'company': escape(company)}) if company else ''
-    lines.append(cards.block(cards.words('mail.whichJob'), cards.join('', [escape(result.get('company') or email['subject'][:60]), ': ',
-                              escape(result.get('summary') or kind), guess]),
-                              cards.fact(cards.words('notice.nextStep'), cards.words('mail.answerFocus'))))
+    lines.append(question(company or email['subject'][:60], result.get('summary') or kind, guess))
     if stats is not None:
         stats.setdefault('updates', []).append(f"{kind} · {result.get('company') or subject[:60]} — which job?"[:140])
 
@@ -63,14 +62,53 @@ def _who(row):
     return _field(row, 'company') or _field(row, 'via') or _field(row, 'contact').split(' · ')[0] or '?'
 
 
-def _head(row, kind=''):
-    """Bold heading of a Telegram block: 'Company · Role · Kind'."""
-    keys = {'Confirmation received': 'mail.kind.confirmation', YOU_REPLIED: 'mail.kind.youReplied', REPLY: 'mail.kind.reply',
-            OUTREACH: 'mail.kind.outreach', 'Interview scheduled': 'mail.kind.scheduled', 'Rejected': 'mail.kind.rejected',
-            'Offer': 'mail.kind.offer', 'Other': 'mail.kind.other', employer_feedback.RECEIVED: 'mail.kind.feedback',
-            'Interview': 'mail.kind.interview', 'Applied': 'mail.kind.applied', 'Transcript': 'mail.kind.transcript'}
-    caption = cards.safe(cards.words(keys[kind])) if kind in keys else escape(SHORT_KIND.get(kind, kind))
-    return cards.dot(escape(_who(row)), escape(_role(row))[:60], caption)
+# ---- One line an update, grouped under one heading a kind ----
+# Why (19 Dec 2026, owner's yes to the Telegram proposal via coordinator 27): each update had its own bold heading, so "Which job is this
+# for?" was said 3-4 times in one message and a lead's sender twice ("Acme · Reply from Acme"). Now a producer gives an Item (its group and
+# one line, "• <b>Who</b> · role: what"), and blocks() says each group once with its count: "Interviews (1)", "Which job is this for? (2)".
+Item = namedtuple('Item', 'group line step', defaults=('',))
+GROUP = {'Offer': 'offer', 'Interview scheduled': 'interview', 'Interview': 'interview', REPLY: 'reply', YOU_REPLIED: 'reply', OUTREACH: 'reply',
+         employer_feedback.RECEIVED: 'reply', 'Rejected': 'rejected', 'Confirmation received': 'received', 'Applied': 'applied', 'Transcript': 'transcript'}
+ORDER = ('offer', 'interview', 'reply', 'rejected', 'received', 'applied', 'transcript', 'other', 'which')
+QUIET = ('interview', 'received', 'applied')   # the group heading already says what happened: no summary under it (a transcript keeps its subject: how the person finds that e-mail)
+NEXT = {'which': 'mail.answerFocus', 'transcript': 'mail.downloadTranscript'}
+BRIEF = 90
+
+
+def _brief(text, most=BRIEF):
+    """A summary as a short clause: its end period dropped, cut at a word with "…" past `most` characters."""
+    text = re.sub(r'\s+', ' ', str(text or '')).strip().rstrip('.')
+    return text if len(text) <= most else text[:most].rsplit(' ', 1)[0].rstrip(',;:') + '…'
+
+
+def item(row, kind, summary='', when=''):
+    """One recorded update as one line: "• <b>Who</b> · role: summary · when". The role always stays, even when it names the
+    sender again ("Reply from Acme"): a real role can hold its company too ("Engineer at Acme"), and the app's parser reads
+    every line the same way (review, 19 Dec 2026). An interview, a confirmation or a marked application says no summary."""
+    who, role, group = _who(row), escape(_role(row)[:60]), GROUP.get(kind, 'other')
+    said = '' if group in QUIET else escape(_brief(summary))
+    tail = f'{role}: {said}' if role and said else role or said
+    return Item(group, cards.raw(' · '.join(part for part in (f'• <b>{escape(who)}</b>', tail, escape(when)) if part)))
+
+
+def question(who, summary, guess='', step=''):
+    """An e-mail the check could not place: "• <b>Who</b> · what it said", and its guess when there is one. `step`: a catalog key
+    for a more exact next step than "answer in Focus" (a lead's e-mail: "Add details, paste the job link")."""
+    said = escape(_brief(summary, 70))
+    return Item('which', cards.join('', [f'• <b>{escape(who)}</b> · {said}{"." if guess and not said.endswith("…") else ""}', guess]), step)   # the guess is its own sentence
+
+
+def blocks(lines):
+    """The card's blocks: each group once, "<heading> (n)" with its lines and its next step, then any other line as it is
+    (a rejection's review line)."""
+    items, out = [line for line in lines if isinstance(line, Item)], []
+    for group in ORDER:
+        some = [each for each in items if each.group == group]
+        if some:
+            key = next((each.step for each in some if each.step), NEXT.get(group))   # the most exact step any line asks for
+            step = [cards.fact(cards.words('notice.nextStep'), cards.words(key))] if key else []
+            out.append(cards.block(cards.join('', [cards.words(f'mail.group.{group}'), f' ({len(some)})']), *[each.line for each in some], *step))
+    return out + [line for line in lines if not isinstance(line, Item)]
 
 
 def _label(row):

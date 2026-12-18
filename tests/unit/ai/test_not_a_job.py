@@ -78,7 +78,7 @@ class DeliveryTests(Case):
                      now=NOW, state_path=self.state, stats={}, stores=self.s)
         self.assertEqual((len(plain), len(items)), (1, 1))
         self.assertIn('Transcript of your call', plain[0])
-        self.assertIn('Application received', items[0])
+        self.assertIn('Applications received (1)', items[0])   # one heading a kind (19 Dec 2026)
 
 
 class NotAJobTests(Case):

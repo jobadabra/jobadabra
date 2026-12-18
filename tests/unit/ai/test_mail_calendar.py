@@ -88,10 +88,11 @@ class MailCalendarTests(MailCase):
     def test_after_the_interview_does_not_ask_when_a_review_is_already_saved(self):
         self.assertFalse([m for m in self.reviewed_run('p1') if 'How did' in m])
 
-    def test_a_review_of_another_job_does_not_stop_the_nudge_and_the_caption_names_the_employer(self):
+    def test_a_review_of_another_job_does_not_stop_the_nudge_and_it_names_the_employer(self):
         asked = [m for m in self.reviewed_run('other') if 'How did' in m]
         self.assertEqual(len(asked), 1)
-        self.assertIn('Caption:</b> AG Talent, AG Talent role', asked[0])
+        self.assertIn('\n<b>AG Talent</b> · ', asked[0])   # the job as one line; no raw calendar subject under "Caption:" (19 Dec 2026)
+        self.assertNotIn('Caption', asked[0])
 
 
 if __name__ == '__main__':

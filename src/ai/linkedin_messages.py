@@ -20,6 +20,7 @@ from ..stores import open_stores
 from . import linkedin_ledger as ledgers
 from .mail_config import DEFAULT_MODEL
 from .mail_inbox import handle
+from .mail_lines import blocks
 from .mail_read import applications
 from .mail_record import _events_index
 from .mail_sent import review_rejections
@@ -117,7 +118,7 @@ def main(argv=None):
     from ..features import disabled
     if args.send and lines and not disabled('telegram'):
         token, chat_id = telegram.credentials()
-        text = cards.card(cards.words('mail.title'), cards.words('mail.updates', count=len(lines)), lines, emoji='💬')
+        text = cards.card(cards.words('mail.title'), cards.words('mail.updates', count=len(lines)), blocks(lines), emoji='💬')
         telegram.deliver(text, token, chat_id, kind='mail', **cards.delivery(text))   # kind mail: held for the app's daily message (src/notify.py IN_DAILY)
     if stats.get('updates') and not args.dry_run:   # one short line each, for the app's activity panel (as the Gmail check prints them)
         print('Updates:')
