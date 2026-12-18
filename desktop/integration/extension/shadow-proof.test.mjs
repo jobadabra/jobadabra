@@ -21,14 +21,21 @@ let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
-async function check(filled) {
+async function check(filled, radios = false) {
   const page = await browser.newPage();
   try {
     await page.route('**/*', route => route.fulfill({contentType: 'text/html; charset=utf-8', body: FORM(filled)}));
     await page.goto('https://jobs.example.com/apply');
     for (const file of PAGE_FILES) await page.addScriptTag({content: fs.readFileSync(new URL(`../../../extension/${file}`, import.meta.url), 'utf8')});
+    if (radios) await page.evaluate(() => {
+      for (const attrs of ['checked', 'aria-required="true"']) {
+        const host = window.document.createElement('div');
+        host.attachShadow({mode: 'open'}).innerHTML = '<input type="radio" name="answer" ' + attrs + '>';
+        window.document.body.append(host);
+      }
+    });
     const seen = await page.evaluate(`(${submissionPage})('inspect', {control: 'Send application'})`);
-    if (!filled) return {seen};
+    if (!filled || radios) return {seen};
     const ready = await page.evaluate(`(${submissionPage})('press', {control: 'Send application', seal: ${JSON.stringify(seen.seal)}, mode: 'auto'})`);
     const press = ready.ready ? await page.evaluate(`(${automaticPress})(${JSON.stringify(ready.token)})`) : null;
     return {seen, ready, press, sent: await page.evaluate(() => window.__sent === true)};
@@ -46,4 +53,10 @@ test('a filled shadow-root form is complete, its one Submit button is found on t
   assert.deepEqual([seen.requiredComplete, seen.safe], [true, true]);
   assert.equal(ready.ready, true, 'the button inside the shadow root was tagged');
   assert.deepEqual(press, {pressed: false, why: 'no_floor'}, 'the tag was found again; without the press floor (page/submit-press.js) nothing is pressed');
+});
+
+test('an answer in another shadow tree cannot satisfy a required radio group of the same name', async () => {
+  const {seen} = await check(true, true);
+  assert.equal(seen.snapshot.inputs, 4);
+  assert.equal(seen.requiredComplete, false);
 });

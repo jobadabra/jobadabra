@@ -12,7 +12,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const asked = globalThis.__jobadabraAsked, nothingOpen = asked?.open().length === 0 && asked.unproven().length === 0;
   const requiredComplete = nothingOpen && fields.length > 0 && fields.every(el => typeof el.checkValidity !== 'function' || el.checkValidity()) &&
     fields.filter(el => el.required || el.getAttribute?.('aria-required') === 'true').every(el => {
-      if (el.type === 'checkbox' || el.type === 'radio') return el.checked || el.type === 'radio' && fields.some(other => other.name === el.name && other.checked);
+      if (el.type === 'checkbox' || el.type === 'radio') return el.checked || el.type === 'radio' && !!el.name && fields.some(other => other.type === 'radio' && other.name === el.name && other.form === el.form && other.getRootNode?.() === el.getRootNode?.() && other.checked);
       if (el.type === 'file') return !!el.files?.length || el.hasAttribute?.('data-jobadabra-filled');
       // A menu that is no input: the one proof of page/asked-fields.js menus, never its words, which may be a placeholder.
       if (globalThis.__jobadabraReadBack && el.matches?.(globalThis.__jobadabraReadBack.MENU)) return asked.menus().some(menu => menu.el === el && menu.proven);

@@ -40,7 +40,7 @@
   // One starred control that is empty for sure. A choice is judged with its siblings (one of a group is enough) unless its own label carries the star; a file stays the check's own rule.
   const emptyControl = el => {
     if (el.type === 'file' || back.stateOf(el) !== 'empty' || ![...(el.labels || [])].some(starred)) return false;
-    return el.type !== 'radio' || !el.name || ![...D.all('input[type=radio]')].some(other => other.name === el.name && other.form === el.form && other.checked);
+    return el.type !== 'radio' || !el.name || ![...D.all('input[type=radio]')].some(other => other.name === el.name && other.form === el.form && other.getRootNode?.() === el.getRootNode?.() && other.checked);
   };
   // The starred questions the page shows that are known to be unanswered, by their words: [label]. Empty: nothing known is missing.
   const open = () => [...new Set(openRows().map(row => row.label))];
