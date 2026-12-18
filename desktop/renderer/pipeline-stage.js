@@ -22,15 +22,17 @@ export const STAGES = [
  * @param {object} item a session of the list
  * @param {(item: object) => boolean} gone whether the item's Chrome tab was closed
  * @param {boolean} formReady whether its form is judged ready to submit
+ * @param {boolean} paused whether Chrome paused its tab while its fill or a Use runs (session-state.js chromePaused): the person brings it to the front
  * @returns {'filling'|'needs'|'ready'|'sent'}
  */
-export function pipelineStage(item, gone = () => false, formReady = false) {
+export function pipelineStage(item, gone = () => false, formReady = false, paused = false) {
   if (isSubmitted(item) || item?.background?.state === 'receipt_confirmed') return 'sent';
   if (wasReady(item?.background)) return 'ready';   // reached Ready to send: only forward from there (owner, 18 Dec 2026, "Only forward"); its row says what it waits on (readyAction)
   if (pressedUnsure(item?.background)) return 'needs';   // "Did you send this application?" is the person's answer
   if (appClosedForm(item?.background)) return 'needs';   // the app closed with its hidden browser: no page waits at Ready, the person fills it again
   if (filledAhead(item?.background)) return 'ready';
   if (item?.background?.state === 'queued') return 'filling';   // waits its turn in the batch: still the app's
+  if (paused) return 'needs';   // Chrome paused its tab: the fill waits for the person to bring it to the front (19 Dec 2026)
   const bucket = dockBucket(item, gone);
   if (bucket === 'active' && sessionState(item, formReady)[1] !== 'good') return 'filling';   // green = ready to submit: the person's press
   return 'needs';
@@ -61,13 +63,14 @@ const askedCount = item => (item.question ? readSessionMessage(item.question).ne
  * submit, left: required fields the form still has empty (session-summary.js formCounts, the drawer's own count)}.
  * @returns {[string, object]}
  */
-export function turnAction(item, {gone = false, ready = false, left = 0} = {}) {
+export function turnAction(item, {gone = false, ready = false, left = 0, paused = false} = {}) {
   const held = item?.background || {};
   if (pressedUnsure(held)) return ['ConfirmSent', {}];
   // Why (owner, 18 Dec 2026, "Yes, ship it" on the Continue filling render): the questions a background form still names are counted, as the drawer asks each one.
   const named = closedQuestions(held).length;
   if (appClosedForm(held)) return answerOr(named, 'FillAgain');   // sa's closed form (owner, 18 Dec 2026): no page is left to review or submit
   if (gone) return ['ReopenForm', {}];
+  if (paused) return ['FrontTab', {}];   // Chrome paused the tab while its fill or a Use runs
   if (['stopped', 'ai_stopped'].includes(item.stuck) || (!isLive(item) && !['done', 'input'].includes(item.status))) return ['StartAgain', {}];
   if (item.stuck === 'account' || item.accountState === 'refused') return [item.accountStep === 'sign_in' || item.accountState === 'refused' ? 'SignIn' : item.accountNeeds ? 'FinishForm' : 'MakeAccount', {}];
   if (item.stuck === 'email') return ['ConfirmEmail', {}];
@@ -84,8 +87,8 @@ export function nextLine(stage, label, item = {}, facts = {}) {
   return t('pagesPipeline.yourTurn', {action: t(`pagesPipeline.do${key}`, values)});
 }
 /** How many are in each stage of a list of sessions: {filling, needs, ready, sent}. */
-export function stageCounts(items, gone = () => false, formReady = () => false) {
+export function stageCounts(items, gone = () => false, formReady = () => false, paused = () => false) {
   const count = {filling: 0, needs: 0, ready: 0, sent: 0};
-  for (const item of items || []) count[pipelineStage(item, gone, formReady(item))]++;
+  for (const item of items || []) count[pipelineStage(item, gone, formReady(item), paused(item))]++;
   return count;
 }

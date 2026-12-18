@@ -301,6 +301,7 @@ export function report(sessions, payload, now = Date.now()) {
   // The session's tab, and when it first reported (Chrome gives no tab's creation time; its first report comes as its page
   // loads): a different tab starts the clock again, a restarted app does not (owner, 8 Oct 2026: show each session's tab).
   reportAt.set(session.id, now);   // every report, a changed state or not (lib/fill-notice.js: is the last state from after the fill?)
+  noteBusy(session.id, payload);   // a fill runs on the page (pausedTabs)
   const before = last.get(session.id);
   const tabId = Number.isInteger(tab) ? tab : before?.tab ?? null;
   const tabAt = before?.tabAt && before.tab === tabId ? before.tabAt : now;
@@ -345,11 +346,23 @@ export function report(sessions, payload, now = Date.now()) {
 }
 // The form's tab is gone and the page can't report (the extension can't reach the app): its cached "18 of 18, ready"
 // describes a form that no longer exists. Forget it, here and on disk.
-export function forget(id) { for (const ask of fills.values()) if (ask.id === id) ask.finish('failed'); last.delete(id); bound.delete(id); runOf.delete(id); save(); }
+export function forget(id) { for (const ask of fills.values()) if (ask.id === id) ask.finish('failed'); last.delete(id); bound.delete(id); runOf.delete(id); busy.delete(id); save(); }
 // Every form's last state, for a window that just loaded (⌘R) and missed them: they're passed on only when they change.
 export const allStates = () => [...last.values()];
 const reportAt = new Map();   // session id -> when its panel last reported (ms)
 /** When the session's panel last reported, changed or not (ms; 0 when never since the app started). */
 export const reportedAt = id => reportAt.get(id) || 0;
+const busy = new Set();   // sessions whose page last said a fill runs on it (the panel's `busy`)
+const noteBusy = (id, payload) => (payload?.busy === true ? busy.add(id) : busy.delete(id));
+/** How long a page with a fill or a Use running may say nothing before the row says Chrome paused its tab (it reports every 2 s). */
+export const PAUSED_AFTER_MS = 20000;
+/**
+ * The sessions of `ids` whose tab Chrome paused: a fill runs on the page (its last report said so) or a Use waits for it, its tab is open, and its page has said nothing for
+ * PAUSED_AFTER_MS. Why (19 Dec 2026, owner's retest via 27): Chrome froze the 9fin form's background tab for 3 min 11 s; its fill and a Use waited, and nothing said why.
+ */
+export function pausedTabs(ids, now = Date.now()) {
+  const waiting = new Set([...fills.values()].map(ask => ask.id));
+  return ids.filter(id => (busy.has(id) || waiting.has(id)) && reportAt.has(id) && now - reportAt.get(id) >= PAUSED_AFTER_MS && tabOpen(id) === true);
+}
 export const _clock = fn => { clock = fn; };   // tests
-export const _reset = () => { for (const ask of fills.values()) ask.finish('failed'); keptFile = ''; watches.clear(); commands.clear(); bound.clear(); pageAt.clear(); boundAt.clear(); byReport.clear(); runOf.clear(); runs.clear(); bootId = ''; clock = () => Date.now(); last.clear(); reportAt.clear(); waiting.clear(); focusAnswers.clear(); focusWaiters.clear(); reporter = () => {}; bindLog = () => {}; };  // tests
+export const _reset = () => { for (const ask of fills.values()) ask.finish('failed'); keptFile = ''; busy.clear(); watches.clear(); commands.clear(); bound.clear(); pageAt.clear(); boundAt.clear(); byReport.clear(); runOf.clear(); runs.clear(); bootId = ''; clock = () => Date.now(); last.clear(); reportAt.clear(); waiting.clear(); focusAnswers.clear(); focusWaiters.clear(); reporter = () => {}; bindLog = () => {}; };  // tests
