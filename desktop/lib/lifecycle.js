@@ -32,13 +32,22 @@ function bringForward(getWindow, createWindow) {
 /** Resolves when the window is on the screen: a restore from the Dock is an animation (one second at most). */
 const onScreen = window => (window.isVisible?.() && !window.isMinimized?.() ? Promise.resolve() : new Promise(resolve => { const timer = setTimeout(resolve, 1000); for (const name of ['show', 'restore']) window.once?.(name, () => { clearTimeout(timer); resolve(); }); }));
 
-export function claimInstance({app, onDuplicate = () => {}, onSecondCopy = () => {}, getWindow, createWindow}) {
+/**
+ * One copy per data folder. -> true in the first copy. A second copy quits at once; the first brings its window forward, or, when its own quit is
+ * under way (`quitting()`), opens again once it has ended, so the person who opened the app gets one.
+ * Why (18 Dec 2026, coordinator 27, the owner's dev app): a copy refused the lock waited for Electron's ready to quit, and on a Mac it never gets ready: it stayed
+ * without a window until killed. A copy opened during a 15 s quit was told "this window is brought forward" by a window about to close (integration/app/second-copy.test.js).
+ */
+export function claimInstance({app, onDuplicate = () => {}, onSecondCopy = () => {}, getWindow, createWindow, quitting = () => false}) {
   const firstCopy = app.requestSingleInstanceLock();
-  if (!firstCopy) app.whenReady().then(() => { onDuplicate(); app.quit(); });
+  if (!firstCopy) { onDuplicate(); app.quit(); }
+  let again = false;
   app.on('second-instance', () => {
     if (!app.isReady()) return;
-    onSecondCopy();
-    bringForward(getWindow, createWindow);
+    const duringQuit = !!quitting();
+    onSecondCopy(duringQuit);
+    if (!duringQuit) { bringForward(getWindow, createWindow); return; }
+    if (!again) { again = true; app.relaunch(); }
   });
   return firstCopy;
 }
@@ -62,7 +71,7 @@ const NO_POPUP = {ask: () => false, tell: () => false, close: () => {}, open: ()
 
 export function installQuitHandling({app, platform, state, pipeline, terminals, critical = {labels: () => [], whenDone: () => Promise.resolve()}, stopDataJob = () => Promise.resolve(), dataRunning = () => false, shouldAskOnQuit,
   askWhyLeaving, showDialog, icon, getWindows, toWindow, notify, later = setTimeout, log = () => {}, onCancel = () => {}, cloudQuit = {offerFor, chooseCloud}, popup = NO_POPUP, createWindow = null, askBox = null, powerMonitor, slowMs = SLOW_MS}) {   // cloudQuit: a test's own (lib/cloud-quit.js); askBox(options): the app's own pop-up for a question (lib/own-popup-handlers.js)
-  let quitting = false, asking = false, waiting = null;   // waiting: "Quit when done" was pressed in the pop-up and can still be taken back
+  let quitting = false, asking = false, waiting = null, passed = false;   // passed: a quit went through this check without a question, so it is under way   // waiting: "Quit when done" was pressed in the pop-up and can still be taken back
   const leaving = watchLeaving({app, powerMonitor});
   app.on('window-all-closed', () => { if (platform !== 'darwin') app.quit(); });
   // Any quit, asked or not (update install, last window): an export, import or backup still running is stopped and its tar awaited first, then the quit goes on.
@@ -136,7 +145,7 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
     const {storage, window, telemetry, demo, smoke} = state();
     // Why (17 Dec 2026, coordinator 27): the owner's app quit mid-batch on 16 Dec and nothing said who asked. One line per quit: ours name themselves (lib/quit-asker.js).
     log('window', 'quit asked', {by: takeAsker() || (quitting ? 'the quit under way' : 'outside the app: the Dock, a signal, another program or the system')});
-    if (quitting || demo || smoke) return;
+    if (quitting || demo || smoke) { passed = true; return; }
     if (leaving()) {   // the computer shuts down or logs out: nobody is asked, and what runs is offered again at the next start
       log('window', 'quit without asking: the system is leaving');
       if (pipeline.running() || pipeline.queued().length) { pipeline.freezeQueue(storage); pipeline.stopRunning(); }
@@ -154,7 +163,7 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
     const busy = pipeline.running(), queue = pipeline.queued();
     const sessions = [...terminals.running().filter(session => session.status === 'running'), ...(terminals.list?.() || []).filter(fillingHidden)];
     const important = critical.labels();   // an export, a Notion workspace being built…: never cut off without asking
-    if (!busy && !queue.length && !sessions.length && !important.length) return;
+    if (!busy && !queue.length && !sessions.length && !important.length) { passed = true; return; }
     event.preventDefault();
     askQuit({storage, window, busy, queue, sessions, important});
   };
@@ -194,5 +203,8 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
   // Why (cs 4/4, 10 Nov 2026): the Ready send and the cloud hand-over (lib/ready-auto.js startAutoSend) also listen to before-quit and skip a quit that is already held; this one goes FIRST, so
   // "Keep working" never finds its applications already handed to the cloud, and "Stop and quit" can say so before anything is sent.
   (app.prependListener || app.on).call(app, 'before-quit', beforeQuit);
+  // Whether a quit is under way: one this check let through, or one the person chose (Quit now, Quit when done once its work ended). claimInstance opens the
+  // app again after such a quit when someone opened it meanwhile; a quit held on a question is not under way (its window is there, brought forward).
+  beforeQuit.underWay = () => passed || quitting;
   return beforeQuit;
 }
