@@ -82,7 +82,7 @@ test('a live key updates cold recovery through its own session and publishes onl
     await call('liveInput', 's1', {t: 'key', key, text: key === '8' ? key : undefined});
     await checkpoint;
     const cold = createKeptForms(dir, {now: () => time});
-    assert.equal(cold.answersFor(url, [{field: 'amount', label: 'Amount'}])?.answers[0]?.value, expected);
+    assert.equal(cold.answersFor(`${url}#jobpilotto-fill=s1`, [{field: 'amount', label: 'Amount'}], url)?.answers[0]?.value, expected);
     assert.deepEqual(sent.at(-1), {session: 's1', message: {kind: 'saved', savedAt: time}});
   }
   await call('liveClose', 's1');
