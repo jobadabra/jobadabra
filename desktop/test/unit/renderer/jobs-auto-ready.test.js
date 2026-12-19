@@ -35,3 +35,12 @@ test('the Jobs button reads "Apply to these N" with the rows\' codes only under 
   paintApplyButton(button, [], true, words);
   assert.equal(label.textContent, 'Apply to top matches…', 'an empty filter keeps the usual button');
 });
+
+test('a Settings save of "Apply to jobs marked not eligible" counts at once, without a new read of the app state', () => {
+  shared.state = {settings: {}};
+  shared.allJobs = [job('x', read()), job('a', read())];   // x: its kit marked it not eligible (job.ineligible), its form needs nothing
+  shared.allJobs[0].ineligible = true;
+  assert.deepEqual([...autoReadyUrls()], ['https://example.com/jobs/a']);
+  doc.dispatchEvent(new CustomEvent('apply-saved', {detail: {apply: {allowIneligible: true}, allowIneligible: true}}));
+  assert.ok(autoReadyUrls().has('https://example.com/jobs/x'), 'the saved switch lets the not-eligible job in');
+});
