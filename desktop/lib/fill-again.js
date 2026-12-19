@@ -1,12 +1,29 @@
 // "Fill it again" for a background application whose filled form page is gone (the app restarted, the hidden browser closed it): the same job, filled again to wait for the person's Submit.
 // Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost … there is no way to restore in the exact state"; asked via AskUserQuestion: "Save + Restore (Recommended)"):
 // reopening a form kept across a restart by itself is PR #4853 (not merged yet). Until then this button is the way on for every closed form; after it, for one with nothing kept.
-// Invariant: nothing is pressed, here or after. The job is queued again in Background automation ('fill'), whatever its mode was, so its form is filled and waits at Ready for the person's own
-// Submit: no countdown, no press, no Full automation stamp carried. Owner, 18 Dec 2026, via coordinator 27: a Full automation job filled again "stops at Ready for the person's Submit and never sends
-// by itself", the rule #4853 gives a restored job. A job whose Submit was pressed without a confirmation is refused before anything changes. Guard: test/unit/main/fill-again.test.js.
+// Invariant: Fill it again presses nothing itself. The job keeps its own mode (owner, 19 Dec 2026, via coordinator 27, "Yes, as written": "Fill it again keeps the job's mode unless its max is
+// background"): a Full automation item is queued again in Full automation with ITS OWN confirmation stamp, never Settings', and any press still goes through the one Submit gate. It goes
+// Background ('fill': waits at Ready for the person's Submit) when its form showed a captcha or bot check (the held reason), or when it has no stamp: a refill never sends without one.
+// This replaces the 18 Dec rule (every refill in Background). A job whose Submit was pressed without a confirmation is refused before anything changes. Guard: test/unit/main/fill-again.test.js.
 import {pressedUnsure} from '../renderer/ready-groups.js';
+import {BACKGROUND, maxOfReason} from '../renderer/max-automation.js';
+import {NOTICES} from './background-apply-words.js';
 
 const UNSURE = 'Submit was already pressed for this application. Check whether it went through, and do not send it again until you know.';
+// The judge's bot check has no limit of its own in the store, so its held reason is read here; a captcha or a sign-in wall is the job's own limit (renderer/max-automation.js).
+const BOT_CHECK = 'bot_check_unknown';   // words-ok: our own hand-off reason id
+const asksCheck = reason => String(reason || '').startsWith('captcha_') || reason === BOT_CHECK;   // words-ok: our own hand-off reason ids, not page knowledge
+/**
+ * Pure: the mode a job is filled again in, and why it is Background when it was Full automation: {mode, capped: '' | 'captcha' | 'limit' | 'unconfirmed'}.
+ * 'captcha': its form asked a captcha or a bot check; 'limit': the job is kept at Background (`maxAutomation`) and the held reason does not say why; 'unconfirmed': no confirmation stamp.
+ */
+export function refillMode(kept) {
+  if (kept?.mode !== 'auto') return {mode: 'fill', capped: ''};
+  if (asksCheck(kept.reason)) return {mode: 'fill', capped: 'captcha'};   // words-ok: our own hand-off reason ids, not page knowledge
+  if (kept.maxAutomation === BACKGROUND || maxOfReason(kept.reason) === BACKGROUND) return {mode: 'fill', capped: 'limit'};
+  if (!kept.autoConfirmedAt) return {mode: 'fill', capped: 'unconfirmed'};
+  return {mode: 'auto', capped: ''};
+}
 
 /**
  * `item`: the Applying list's session ({id, url, title, company, location, workMode, background}). `controller`: the background controller (stopOne, enqueue). `read(url)`: the stored run of the job.
@@ -22,8 +39,16 @@ export async function fillAgain(item, {controller, read, log = () => {}}) {
   // Why (coordinator 27, 18 Dec 2026, live): one the check already handed over (a question left) is not stopped again, and it kept answering as the live run: nothing started and nothing was said. It ends here.
   await controller.endHandoff?.(item.id).catch(() => null);
   const job = {url: item.url, title: item.title || '', company: item.company || '', location: item.location || '', workMode: item.workMode || ''};
-  // Why (owner, 18 Dec 2026, via coordinator 27, "Only forward"): a form from Ready to send filled again (Continue filling) stays in Ready to send: the new run carries its stamp.
-  const result = await controller.enqueue([job], 'fill', {chosenAt: kept.chosenAt || ''}, {allowIneligible: kept.allowIneligible === true, ...(kept.readyToSendAt ? {readyToSendAt: kept.readyToSendAt} : {})});
-  log('apply', 'background application filled again by the person', {session: item.id, was: kept.mode, ok: !!result?.ok, next: result?.sessions?.[0] || ''});
-  return result;
+  const {mode, capped: known} = refillMode(kept);
+  const batch = mode === 'auto' ? {chosenAt: kept.chosenAt || '', autoConfirmedAt: kept.autoConfirmedAt, linkedinConfirmedAt: kept.linkedinConfirmedAt || ''} : {chosenAt: kept.chosenAt || ''};
+  // Why (owner, 18 Dec 2026, via coordinator 27, "Only forward"): a form from Ready to send filled again (Continue filling) stays in Ready to send: the new run carries its readyToSendAt, in the job's own mode since 19 Dec.
+  const result = await controller.enqueue([job], mode, batch, {allowIneligible: kept.allowIneligible === true, ...(kept.readyToSendAt ? {readyToSendAt: kept.readyToSendAt} : {})});
+  // The store lowers a Full automation refill whose limit is only on the job's check (lib/background-apply-store.js queue): the run it saved says the mode, so the person is told.
+  const run = result?.ok && mode === 'auto' ? await read(item.url).catch(() => null) : null, capped = known || (run?.mode === 'fill' ? 'limit' : '');
+  log('apply', 'background application filled again by the person', {session: item.id, was: kept.mode, mode: run?.mode || mode, capped, ok: !!result?.ok, next: result?.sessions?.[0] || ''});
+  if (result?.ok) return {...result, capped};
+  // Why (owner's live test on 0.9.72, via coordinator 27, 19 Dec 2026): a refusal said "This job already has an application session", a dead end. It says what holds the job and what to do: a captcha still
+  // open on its page in its own words, any other hold as the batch reads it (lib/background-apply-words.js HELD).
+  const held = kept.reason === 'captcha_runtime' ? NOTICES.captcha_runtime : result?.outcomes?.find(one => one.status === 'busy')?.reason;   // words-ok: our own hand-off reason id
+  return held ? {...result, error: held} : result;
 }
