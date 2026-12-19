@@ -35,6 +35,9 @@ const searchSummary = storage => (record, log) => {
 const afterSearch = new Set();
 /** Adds `fn` to run once each Find jobs and its score queue end (not after a stopped search); a throwing `fn` is ignored. Returns the function that removes it. */
 export const whenSearchEnds = fn => { afterSearch.add(fn); return () => afterSearch.delete(fn); };
+/** Runs `hooks` once a search's run `done` and its score `queue` end: nothing after a stopped search or one with no run; a throwing hook is ignored. Resolves when all ended (false when none ran). Guard: test/unit/main/auto-check.test.js. */
+export const runAfterSearch = (done, queue, hooks = afterSearch) => (done?.run && !done.run.stopped
+  ? Promise.resolve(queue).catch(() => null).then(() => Promise.all([...hooks].map(fn => Promise.resolve().then(fn).catch(() => null)))).then(() => true) : Promise.resolve(false));
 // note: what this search is for beyond a refresh ("Search wider"), shown on its row from queued to finished.
 export function refresh(storage, onLine, mode = 'run', trigger = 'you', {note = '', employers = false} = {}) {
   const send = deliveryReady(storage);   // Why (2 Dec 2026, owner): the queue inherits the search's channel choice captured when that search starts.
@@ -48,7 +51,7 @@ export function refresh(storage, onLine, mode = 'run', trigger = 'you', {note = 
       const max = done?.run ? queueMax({left, waits, scored: Number(done.run.scored) || 0, stopped: !!done.run.stopped || unusable, ai: aiReadyOf(storage)}) : 0;
       const queue = max ? scoreQueue(storage, onLine, trigger, {max, send}).catch(() => null) : null;
       void health.end(done?.run, queue);
-      if (done?.run && !done.run.stopped) void Promise.resolve(queue).then(() => Promise.all([...afterSearch].map(fn => Promise.resolve().then(fn).catch(() => null))));   // a stopped search starts nothing after it
+      void runAfterSearch(done, queue);   // a stopped search starts nothing after it
       return done;
     });
 }

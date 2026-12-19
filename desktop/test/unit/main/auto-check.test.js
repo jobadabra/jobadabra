@@ -57,3 +57,19 @@ test('never while the person\'s own check runs, and never two at once', async ()
   release();
   assert.deepEqual(await first, ['https://example.com/jobs/a']);
 });
+
+test('the check starts only after a search that ended and its score queue, never after a stopped one; a failing hook is ignored', async () => {
+  const {runAfterSearch} = await import('../../../lib/pipeline-tasks.js');
+  const order = [], hooks = [() => order.push('check'), () => { throw new Error('boom'); }];
+  let endQueue;
+  const queue = new Promise(resolve => { endQueue = () => { order.push('queue'); resolve(); }; });
+  const ran = runAfterSearch({run: {scored: 3}}, queue, hooks);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(order, [], 'nothing before the score queue ends');
+  endQueue();
+  assert.equal(await ran, true);
+  assert.deepEqual(order, ['queue', 'check']);
+  assert.equal(await runAfterSearch({run: {stopped: true}}, null, hooks), false, 'a stopped search starts nothing');
+  assert.equal(await runAfterSearch(null, null, hooks), false, 'no run, nothing');
+  assert.deepEqual(order, ['queue', 'check']);
+});
