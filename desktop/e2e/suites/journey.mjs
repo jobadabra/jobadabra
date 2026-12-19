@@ -29,9 +29,8 @@ export const store = 'sqlite';
 const AMOUNT = '85000';   // the fictional applicant's salary, typed by the test as the person
 const MODES = [{mode: 'fill', label: 'Background', relaunch: false}, {mode: 'auto', label: 'Full automation', relaunch: true}];
 const HANDED = /^(needs_user_handoff|manual_submit_required|ready_for_review|waiting_to_submit)$/;
-// The use step names A01 first: on main the held form's drawer has no per-field Use at all; once ar 2/3 adds it, a red there is A02's (#4926), and the mark moves with it.
 const applyingWords = applyingPage.en, pipelineWords = pipelinePage.en;
-const KNOWN = {row: {finding: 'A01', pr: 'ar 2/3'}, use: {finding: 'A01', pr: 'ar 2/3'}, relaunch: {finding: 'A09', pr: '#4923'}};
+const KNOWN = {relaunch: {finding: 'A09', pr: '#4923'}};
 const kitOf = (form, extra = []) => ({answers: [...form.kit, ...extra], cover_letter: '', check_before_sending: [], eligible: true});
 
 /**
@@ -86,6 +85,9 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
   }, {needs: ctx.needs});
 
   const answerRow = async row => {
+    // The first Sent (the other mode's Send step) opens "Your first application is in" with Connect Gmail: the person says Not now, as nothing here reads mail.
+    const notNow = ctx.page.getByRole('button', {name: 'Not now'});
+    if (await notNow.isVisible().catch(() => false)) await notNow.click();   // Why: shown only after a first Sent; its absence is the usual case, not an error
     await ctx.page.getByRole('button', {name: 'Applying'}).first().click();
     row.clicks++;
     await watchCounts(ctx.page);
@@ -94,7 +96,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     if (missing.length) throw new Error(`the row does not name ${missing.join(' and ')}: "${seen.text}"`);
     if (!(seen.buttons.length === 1 && /answer.*salary/i.test(seen.buttons[0]))) throw new Error(`the row's one action is not "Answer salary": [${seen.buttons.join(', ')}]`);
   };
-  await step('Applying shows the employer, the role, the salary question and one action "Answer salary"', answerRow, {needs: ctx.needs, expectedRed: KNOWN.row});
+  await step('Applying shows the employer, the role, the salary question and one action "Answer salary"', answerRow, {needs: ctx.needs});
 
   if (relaunch) await step('after a relaunch the held application still offers its salary question', async row => {
     await closeHiddenBrowser(ctx.profile);
@@ -114,11 +116,11 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     row.ms.editable = Date.now() - began;
     const changed = changedBesides(state.values, await hiddenForm(ctx.profile, first.url), SALARY.field);
     if (changed.length) throw new Error(`the press changed what was already filled: ${changed.join(', ')}`);
-  }, {needs: ctx.needs, expectedRed: KNOWN.row});
+  }, {needs: ctx.needs});
 
   await step('the amount and "Use for this job" write one field, settle at once and touch nothing else', async row => {
     await openSessionCard(ctx.page, first);
-    const line = ctx.page.getByRole('listitem').filter({hasText: SALARY.question});
+    const line = ctx.page.getByRole('listitem').filter({hasText: SALARY.question}).filter({has: ctx.page.getByRole('textbox')});   // the asked question, not Before you submit's list of empty fields
     await line.getByRole('textbox').fill(AMOUNT);
     const use = line.getByRole('button', {name: 'Use'});
     // On a held background form the drawer offers only "Continue filling" for the whole form (the retest's A01): no per-field Use to press, said at once.
@@ -129,7 +131,13 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     await until('the press was not acknowledged', () => use.isDisabled().catch(() => true));
     row.ms.acknowledged = Date.now() - began;
     const {value: after} = await until('the form never held the amount', () => hiddenForm(ctx.profile, first.url), values => values[SALARY.field] === AMOUNT);
-    await until('the row never settled after the form held the amount', () => line.textContent().then(text => /filled/i.test(text || '')));
+    // #4935 asks after the write whether to keep the answer for later applications: the person keeps it for this one only, so the saved answers stay as they were.
+    const only = ctx.page.getByRole('button', {name: 'Only this application'});
+    await until('the app never asked whether to keep the answer', () => only.isVisible().catch(() => false));
+    await only.click();
+    row.clicks++;
+    // Settled: the line says it is filled, or the drawer no longer asks it (a quick check already moved the form to Ready, whose card says nothing is left to answer).
+    await until('the row never settled after the form held the amount', async () => (await line.count()) === 0 || /filled/i.test(await line.first().textContent() || ''));
     row.ms.validated = Date.now() - began;
     const changed = changedBesides(state.values, after, SALARY.field);
     if (changed.length) throw new Error(`"Use for this job" refilled other fields: ${changed.join(', ')}`);
@@ -137,12 +145,16 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     if (await sessionOf(ctx.page, second.url)) throw new Error('the second job at the same employer was started');
     if (JSON.stringify((await ctx.data('applications', 'get', {url: second.url}))?.kit || null) !== JSON.stringify(state.secondKit)) throw new Error('the second job\'s answers changed');
     state.written = true;
-  }, {needs: ctx.needs, expectedRed: KNOWN.use});
+  }, {needs: ctx.needs});
 
   await step('the drawer, the row and the counts agree without a reload', async () => {
     const ready = mode === 'auto' ? 'waiting_to_submit' : 'ready_for_review';
     await until(`the application never became ${ready}`, () => backgroundStateOf(ctx.page, first.url), value => value === ready);
-    await until('the row still says the job needs the person', () => applyingRow(ctx.page, first), seen => !!seen && seen.list !== 'ss-needs-list');
+    // Spec step 4: the row has left Needs you. A ready form's row is under Ready to send (#ready-groups), which applyingRow does not read, so not listed there counts as moved.
+    // Read with the state: in Full automation a row that leaves only because the countdown ran out has not agreed (fa's run, 19 Dec 2026: green after 315 s).
+    const moved = await until('the row still says the job needs the person', async () => ({row: await applyingRow(ctx.page, first), state: await backgroundStateOf(ctx.page, first.url)}),
+      seen => seen.state !== ready || !seen.row || seen.row.list !== 'ss-needs-list');
+    if (moved.value.state !== ready) throw new Error(`the row said "needs you" until the application left ${ready} (now ${moved.value.state})`);
     const {value: counts} = await until('the Applying counts never arrived', () => applyingCounts(ctx.page), Boolean);
     if (counts.needs !== 0) throw new Error(`the counts still say ${counts.needs} need you`);
   }, {needs: [...ctx.needs, written]});
