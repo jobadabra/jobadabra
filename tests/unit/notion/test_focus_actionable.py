@@ -32,6 +32,15 @@ class Actionable(unittest.TestCase):
         self.assertNotIn('which_job', kinds([], [unplaced('Interview scheduled', '2026-09-27T22:30:00+00:00')]))
         self.assertIn('which_job', kinds([], [unplaced('Interview scheduled', '2026-09-30T08:30:00+00:00')]))
 
+    def test_a_rejection_is_never_a_to_do(self):
+        self.assertNotIn('which_job', kinds([], [unplaced('Rejected')]))
+
+    def test_the_owners_daily_mail_rows_leave_nothing_to_do(self):
+        # Owner's daily mail, 19 Dec 2026, its shape with made-up names: under "To do today" an agency's interview whose time had passed, then one
+        # company's "Application received" and "Rejected". Only "Did the interview happen?" may stay, for a job the interview is on.
+        rows = [unplaced('Interview scheduled', '2026-09-01T13:00:00+00:00', 'p1'), unplaced('Confirmation received', name='p2'), unplaced('Rejected', name='p3')]
+        self.assertEqual([kind for kind in kinds([], rows) if kind in ('which_job', 'details')], [])
+
     def test_a_reply_that_waits_for_the_person_still_asks_which_job(self):
         self.assertIn('which_job', kinds([], [unplaced('Reply received')]))
 
