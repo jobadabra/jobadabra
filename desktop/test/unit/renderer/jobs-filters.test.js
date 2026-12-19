@@ -13,7 +13,7 @@ const shows = (job, ...ids) => inFilters(job, ids, NOW);
 test('every old menu entry and every chip is an option once (Saved and Dismissed merged)', () => {
   const ids = FILTER_OPTIONS.map(option => option.id);
   assert.equal(new Set(ids).size, ids.length, 'no id twice');
-  assert.deepEqual(ids.filter(id => !id.startsWith('view:')), ['open', 'applied', 'saved', 'dismissed', 'all', 'inbound', 'everything']);
+  assert.deepEqual(ids.filter(id => !id.startsWith('view:')), ['open', 'ready', 'applied', 'saved', 'dismissed', 'all', 'inbound', 'everything']);
   const views = VIEWS.map(view => view.id).filter(id => !['saved', 'dismissed'].includes(id));
   assert.deepEqual(ids.filter(id => id.startsWith('view:')), views.map(id => `view:${id}`));
   const labels = FILTER_OPTIONS.map(option => option.label);
@@ -69,4 +69,14 @@ test('the board keeps every application unless a stage filter is ticked', () => 
   assert.deepEqual(boardIds(['open', 'saved', 'view:active']), ['saved', 'view:active']);
   assert.ok(hasViewOption(['view:active']) && !hasViewOption(['saved']));
   for (const id of BOARD_FILTERS) assert.ok(FILTER_OPTIONS.some(option => option.id === id), id);
+});
+
+// Plan 3/3, the Jobs check (owner, 19 Dec 2026): "Ready to auto-apply" holds exactly the jobs the one Apply rule hands it (ready-groups.js `auto`, as ctx.ready), and none without it.
+test('Ready to auto-apply holds the jobs the Apply rule gives it, counted the same way', () => {
+  const jobs = [{url: 'a', status: 'unreviewed'}, {url: 'b', status: 'unreviewed'}, {url: 'c', status: 'applied'}];
+  const ctx = {ready: new Set(['a', 'c'])};
+  assert.deepEqual(jobs.filter(job => inFilters(job, ['ready'], NOW, ctx)).map(job => job.url), ['a', 'c']);
+  assert.equal(countFor(jobs, 'ready', NOW, ctx), 2);
+  assert.equal(countFor(jobs, 'ready', NOW), 0, 'no context: nothing is ready (not judged = not read on a guess)');
+  assert.equal(soleFilter(['ready']), 'ready');
 });

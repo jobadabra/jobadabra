@@ -6,6 +6,7 @@ import {multiSelect} from '../multi-select.js';
 import {$} from './core.js';
 import {shared} from './shared.js';
 import {jobsState} from './jobs-state.js';
+import {filterContext} from './jobs-auto-ready.js';
 import {DEFAULT_FILTERS, FILTER_GROUPS, FILTER_OPTIONS, countFor, normalize, summary, toggled} from '../jobs-filters.js';
 
 let control = null;
@@ -13,9 +14,9 @@ let control = null;
 export function setFilters(ids) {
   jobsState.filters = normalize(ids);
 }
-export function renderFilterMenu() {
+export function renderFilterMenu(ctx = filterContext()) {   // ctx: the draw's own (pages/jobs-render.js), so Ready to auto-apply is read once a draw
   const now = Date.now();
-  const counts = Object.fromEntries(FILTER_OPTIONS.map(option => [option.id, countFor(shared.allJobs, option.id, now)]));
+  const counts = Object.fromEntries(FILTER_OPTIONS.map(option => [option.id, countFor(shared.allJobs, option.id, now, ctx)]));
   control?.render({groups: FILTER_GROUPS, selected: jobsState.filters, counts, face: summary(jobsState.filters),
     canClear: jobsState.filters.join() !== DEFAULT_FILTERS.join()});
 }

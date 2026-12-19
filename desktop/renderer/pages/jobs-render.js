@@ -46,6 +46,7 @@ import {renderFilterMenu} from './jobs-filter-menu.js';
 import {canRescore, NA, rowModel} from '../job-row-model.js';
 import {companyCell, placeCell} from './jobs-row-cells.js';
 import {alsoOnTags, holdsAny, linksOf, onEveryCopy, setStatusOnCopies} from './jobs-copies.js';
+import {filterContext, paintApplyButton} from './jobs-auto-ready.js';
 import {boardIds, findsMore, inFilters, inFiltersLoose, soleFilter} from '../jobs-filters.js';
 import {paintScoreCall} from './jobs-score-call.js';
 import {setNoticeCount} from '../jobs-notices.js';
@@ -109,8 +110,8 @@ export function renderJobs() {
   const restoreMenu = holdMenu(document.querySelector('.view[data-view="jobs"]'), 'url');   // Why (31 Oct 2026, owner): an open ⋯ menu survives the redraw a sessions update causes; only a menu on this page
   const filters = jobsState.filters;
   const filter = soleFilter(filters);   // '' when several are ticked
-  const now = Date.now();
-  renderFilterMenu();
+  const now = Date.now(), ctx = filterContext();   // Ready to auto-apply's jobs (pages/jobs-auto-ready.js), once a draw
+  renderFilterMenu(ctx);
   followFilter(findsMore(filters, jobsState.statFilter));   // the Find more jobs card follows the list (jobs-filters.js findsMore)
   const text = $('filter-text').value.trim();
   // A pasted link finds that job whatever its status; words filter within the chosen status.
@@ -122,10 +123,11 @@ export function renderJobs() {
     : jobsState.statFilter ? byStat(COUNTS_ALL.has(jobsState.statFilter) ? shared.allJobs : openMatches(shared.allJobs), jobsState.statFilter, Date.now(), lastSearchStart(jobsState.lastRuns)) : null;
   const by = $('sort-by').value;
   const rows = heldOrder(sorted((counted || shared.allJobs)
-    .filter(job => (anyStatus && !counted) || (counted ? inFiltersLoose(job, filters, now) : inFilters(job, filters, now)))
+    .filter(job => (anyStatus && !counted) || (counted ? inFiltersLoose(job, filters, now, ctx) : inFilters(job, filters, now, ctx)))
     .filter(job => matches(job, text)),
   filter === 'inbound' && !counted && by === 'best' ? 'activity' : by));   // heldOrder: rows keep their place while the scoring queue's scores land (pages/score-queue.js)
   jobsState.visible = rows;   // pages/jobs-export.js saves these
+  paintApplyButton($('apply-open'), rows, !counted && soleFilter(filters) === 'ready', {these: count => t('helperFlow.applyThese', {count})});
   renderExport();
   // Jobs found but never scored: the AI step did not run (it is not answering, a limit, no engine). Say so, once, above the list: the
   // rows show "Not scored" and a friend took that for a bug (2 Oct 2026, a search whose AI calls had stalled).

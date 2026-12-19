@@ -137,7 +137,8 @@ export function wireApplyDialog({startedApplying, openJob}) {
     draw();
     dialog.showModal();
   };
-  $('apply-open').addEventListener('click', () => openDialog());
+  // "Apply to these N" while Ready to auto-apply is the only filter (pages/jobs-auto-ready.js paintApplyButton): those jobs, as Select mode's picked ones; else the best N matches.
+  $('apply-open').addEventListener('click', event => openDialog(event.currentTarget.dataset.codes?.split(',').filter(Boolean) || null));
   document.addEventListener('apply-picked', event => openDialog(event.detail));   // Apply to jobs… in the Jobs list's Select bar (pages/jobs-pick.js)
   $('apply-n').addEventListener('input', () => { rememberBatch({count: Number($('apply-n').value)}); draw(); });
   $('apply-tailor').addEventListener('change', () => rememberBatch({tailor: $('apply-tailor').checked}));
