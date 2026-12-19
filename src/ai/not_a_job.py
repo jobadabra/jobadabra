@@ -47,8 +47,10 @@ def find(stores, item_id):
 
 
 def _untouched(stores, job, events):
-    """True when the mail check made this job from an e-mail and only e-mails are on it: no application the person sent, no interview they saved, no kit."""
-    made = any(event['kind'] in (opportunity.LEAD_STAGE, 'Applied') and event.get('source') == 'Gmail' and event.get('source_id') for event in events)
+    """True if Gmail created this job and its original identity and existing activity guards still permit deletion."""
+    identity = opportunity.mail_job_identity(job)
+    made = any(event['kind'] in (opportunity.LEAD_STAGE, 'Applied') and event.get('source') == 'Gmail'
+               and event.get('source_id') and (event.get('changes') or {}).get('created_job') == identity for event in events)
     theirs = any(event['kind'] == 'Applied' and event.get('source') not in FROM_MAIL for event in events)
     return made and not theirs and not job.get('kit_inputs') and not job.get('cover_letter') and not stores.interviews.list(app_id=job['id'])
 
