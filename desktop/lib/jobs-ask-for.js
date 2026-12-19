@@ -68,7 +68,8 @@ export function asked(storage, jobs, person, options) {
 }
 async function read(storage, jobs, person, {client = null, apiKey = '', now = new Date(), log = () => {}} = {}) {
   const wordings = wordingsOf(jobs), kept = state(storage), day = now.toISOString().slice(0, 10), total = Math.min(jobs.length, MAX_JOBS);
-  const sig = crypto.createHash('sha256').update(JSON.stringify(wordings.map(each => [each.text, each.jobs.size]))).digest('hex').slice(0, 16);
+  // Why (#4640): synonyms can keep their own counts while changing which jobs the combined group covers.
+  const sig = crypto.createHash('sha256').update(JSON.stringify([total, wordings.map(each => [each.text, [...each.jobs]])])).digest('hex').slice(0, 16);
   const last = open(storage, kept);
   const ai = client || (apiKey ? anthropicApi(apiKey) : null);
   if (kept.day === day || kept.sig === sig || !ai || !wordings.some(each => each.jobs.size) || total < OFTEN) return last;

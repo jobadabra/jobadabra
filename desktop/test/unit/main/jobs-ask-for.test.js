@@ -33,6 +33,15 @@ test('one reading a day; the same jobs are never read again; new jobs are read t
   assert.equal(calls.length, 2);
 });
 
+test('the next day recounts synonyms when the jobs using them change', async () => {
+  const storage = store(), {client, calls} = ai([{name: 'Go', wordings: [1, 2]}]);
+  const both = [['Go', 'Golang'], ['Go', 'Golang']];
+  const split = [['Go'], ['Go'], ['Golang'], ['Golang']];
+  assert.deepEqual(await asked(storage, both, person, {client, now: at(12)}), {total: 2, items: [{name: 'Go', jobs: 2}]});
+  assert.deepEqual(await asked(storage, split, person, {client, now: at(13)}), {total: 4, items: [{name: 'Go', jobs: 4}]});
+  assert.equal(calls.length, 2);
+});
+
 test('the tab opened twice asks the AI once', async () => {
   const storage = store(), {calls, client} = ai([]);
   await Promise.all([asked(storage, JOBS, person, {client, now: at(12)}), asked(storage, JOBS, person, {client, now: at(12)})]);
