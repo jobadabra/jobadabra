@@ -13,6 +13,7 @@ import {HIDDEN_NEED, backgroundOf, backgroundStateOf, closeHiddenBrowser, evalua
 import {advancePastDue, startJob} from '../lib/apply-hold.mjs';
 import {messages as applyingPage} from '../../i18n/catalogs/pages/applying-page.js';
 import {messages as pipelinePage} from '../../i18n/catalogs/pages/pipeline.js';
+import {messages as readyTabPage} from '../../i18n/catalogs/pages/ready-tab.js';
 import {applyingCounts, applyingRow, changedBesides, hiddenForm, journeyReport, until, watchCounts} from '../lib/journey-steps.mjs';
 
 export const name = 'journey';
@@ -30,7 +31,7 @@ const AMOUNT = '85000';   // the fictional applicant's salary, typed by the test
 const MODES = [{mode: 'fill', label: 'Background', relaunch: false}, {mode: 'auto', label: 'Full automation', relaunch: true}];
 const HANDED = /^(needs_user_handoff|manual_submit_required|ready_for_review|waiting_to_submit)$/;
 // The use step names A01 first: on main the held form's drawer has no per-field Use at all; once ar 2/3 adds it, a red there is A02's (#4926), and the mark moves with it.
-const applyingWords = applyingPage.en, pipelineWords = pipelinePage.en;
+const applyingWords = applyingPage.en, pipelineWords = pipelinePage.en, readyTabWords = readyTabPage.en;
 const KNOWN = {row: {finding: 'A01', pr: 'ar 2/3'}, use: {finding: 'A01', pr: 'ar 2/3'}, relaunch: {finding: 'A09', pr: '#4923'}};
 const kitOf = (form, extra = []) => ({answers: [...form.kit, ...extra], cover_letter: '', check_before_sending: [], eligible: true});
 
@@ -57,7 +58,7 @@ export async function run(ctx) {
 
 /** One mode's journey: yesterday's application (the first job), the second job at the same employer, then the job whose Submit gets no receipt. */
 async function journeyOf(ctx, report, {mode, label, relaunch}) {
-  const {first, second, silent, handed} = journeyJobs(mode);
+  const {first, second, silent, handed, refill} = journeyJobs(mode);
   const state = {};
   const written = {name: 'the salary written into the form by the step before', get value() { return !!state.written; }};   // read when each later step starts
   const step = async (title, body, options = {}) => {
@@ -179,6 +180,48 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
       await personSends(ctx, handed);
       return 2;
     }});
+  await refillStep(ctx, step, {form: refill, mode, before: handed});
+}
+
+/**
+ * Fill it again on a closed form (owner's live test on 0.9.72, via coordinator 27, 19 Dec 2026): the press says so at once, the job is filled again in its own mode with no "already has an
+ * application session", Applying's tab never moves, and nothing is sent. The dead-end reasons themselves are unit tests (test/unit/main/fill-again.test.js): a run cannot make them on demand.
+ */
+async function refillStep(ctx, step, {form, mode, before}) {
+  await step('Fill it again on a closed form keeps its mode, says so at once and never moves the tab', async row => {
+    await closeHiddenBrowser(ctx.profile);
+    await removeJobsByUrl(ctx, [before.url]);   // its steps are over; Start takes the first job it finds
+    const posted = ctx.forms.journeyPosts.length;
+    // A 5-minute wait in Full automation, its clock never moved: the refilled job waits before any press, and the hidden browser is closed again at the end.
+    await startJob(ctx, {form, mode, waitMin: 5, seed: job => addKitJob(ctx, {title: job.title, company: job.company, url: job.url, kit: kitOf(job, [{field: SALARY.field, question: SALARY.question, answer: AMOUNT, needs_review: false}]), description: POSTING})});
+    await until('the form never became ready', () => backgroundStateOf(ctx.page, form.url), value => /^(ready_for_review|waiting_to_submit)$/.test(value || ''));
+    // The person's Stop, then a relaunch: a stopped form is not reopened by itself (lib/kept-forms.js), so its page is gone and Applying offers Fill it again.
+    const stopped = await ctx.page.evaluate(id => window.pilot.liveStop(id), await sessionOf(ctx.page, form.url));   // the live view's Stop (lib/live-view-handlers.js)
+    if (!stopped?.ok) throw new Error(`the app refused the person's Stop on the filled form: ${JSON.stringify(stopped)}`);
+    await until('the Stop never handed the form over', () => backgroundOf(ctx.page, form.url), held => held?.reason === 'stopped');
+    await ctx.relaunch({}, undefined, {how: 'quit'});   // the person's quit saves the session list; a crash right after the Stop would lose it, and the card would still call the form Ready
+    const old = await sessionOf(ctx.page, form.url);
+    await openSessionCard(ctx.page, form);
+    const again = ctx.page.getByRole('button', {name: readyTabWords.fillAgain}).first();
+    await until('Applying never offered Fill it again on the closed form', () => again.isVisible(), Boolean);
+    const tab = async () => (await ctx.page.getByRole('tab', {selected: true}).first().textContent())?.replace(/\s*\d+\s*$/, '').trim() || '';   // its name without the count, which the refill changes
+    const tabBefore = await tab();
+    await again.click(); row.clicks++;
+    row.ms.feedback = (await until('the press said nothing', () => ctx.page.getByText(readyTabWords.fillingAgain, {exact: true}).first().isVisible(), Boolean)).ms;
+    const {ms} = await until('no new run of the job started', () => sessionOf(ctx.page, form.url), id => !!id && id !== old);
+    row.ms.answer = ms;
+    if (await ctx.page.getByText(/already has an application session/).count()) throw new Error('Fill it again answered "This job already has an application session"');
+    const held = await backgroundOf(ctx.page, form.url);
+    if (held?.mode !== mode) throw new Error(`the job was filled again in ${held?.mode}, not its own ${mode}`);
+    const after = await tab();
+    if (after !== tabBefore) throw new Error(`Applying moved from "${tabBefore}" to "${after}" by itself`);
+    // Filled again to Ready, then stopped: a form left open is reopened after the next relaunch, and the hidden browser brings the other mode's stopped tab back with it (run of 19 Dec 2026).
+    await until('the form filled again never became ready', () => backgroundStateOf(ctx.page, form.url), value => /^(ready_for_review|waiting_to_submit)$/.test(value || ''));
+    const ended = await ctx.page.evaluate(id => window.pilot.liveStop(id), await sessionOf(ctx.page, form.url));
+    if (!ended?.ok) throw new Error(`the app refused the person's Stop on the form filled again: ${JSON.stringify(ended)}`);
+    await closeHiddenBrowser(ctx.profile);
+    if (ctx.forms.journeyPosts.length !== posted) throw new Error(`Fill it again sent the application ${ctx.forms.journeyPosts.length - posted} time(s)`);
+  }, {safety: true});
 }
 
 /**

@@ -24,6 +24,13 @@ const RESTORE_MODES = new Set(['fill', 'auto']), RESTORE_STATES = new Set(['pref
 // (one question left: `incomplete_or_uncertain`) is the commonest form waiting for them, so it comes back too, refilled to stop at the same question. Never a bot check, a press or a press without a confirmation.
 const KEPT_HANDOFFS = new Set(['incomplete_or_uncertain']);   // words-ok: our own hand-off reason id
 const keptHandoff = state => state.state === 'needs_user_handoff' && KEPT_HANDOFFS.has(state.reason) && !state.attempt && !state.submittedAt && !state.notSentAt;
+// Why (owner's live test on 0.9.72, via coordinator 27, 19 Dec 2026: two forms held for a captcha on 18 Dec, their pages gone after a restart): Fill it again ended nothing, so `queue` kept the
+// held run and the button answered "This job already has an application session", its own. The person's Fill it again ends any hand-off with no press and no reserved press, except a
+// Submit with no confirmation and a form taken to their browser or a Jobadabra window (always theirs), and a captcha or bot check whose page is still open (theirs to solve there): with the
+// page gone nothing is left to settle, so it is filled again and stops at the check for them. Their "It was not sent" follows endedRun's own rule. Guard: test/unit/main/fill-again.test.js.
+const ALWAYS_THEIRS = new Set(['submission_outcome_unknown', 'opened_in_browser', 'opened_in_window']), ON_ITS_PAGE = new Set(['captcha_runtime', 'bot_check_unknown']);   // words-ok: our own hand-off reason ids
+const refillable = (state, pageGone) => HANDED_STATES.has(state.state) && state.manualOverride === true && noPress(state) && !ALWAYS_THEIRS.has(state.reason) && (pageGone || !ON_ITS_PAGE.has(state.reason));
+const HANDED_STATES = new Set(['needs_user_handoff', 'manual_submit_required']);
 const restorable = state => !!state && RESTORE_MODES.has(state.mode) && ((!state.manualOverride && RESTORE_STATES.has(state.state)) || keptHandoff(state));
 const noPress = state => !state.attempt && !state.submittedAt && !state.humanSubmittedAt && !state.receiptAt && !state.notSentAt;
 // Why (19 Dec 2026, owner: "Yes, resume after updates (Recommended)"): an update may resume pre-ready work with its own batch confirmation. A fresh form proof and full wait still gate any automatic press.
@@ -253,13 +260,14 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     });
   }
   /**
-   * "Fill it again" (lib/fill-again.js) on a form the check handed to the person before any press (a kept hand-off, see `keptHandoff`): its run ends as 'stopped', so `queue` starts a new one.
+   * "Fill it again" (lib/fill-again.js) on a form handed to the person before any press (`keptHandoff`, `refillable`; `pageGone`: the controller found no tab of it): its run ends as 'stopped', so `queue` starts a new one.
    * Why (coordinator 27, 18 Dec 2026, live): the button said nothing and started nothing, because the held hand-off still answered `queue` as live. -> the saved state, or null (another session's, a bot check, a press).
    */
-  async function endHandoff(url, session) {
+  async function endHandoff(url, session, {pageGone = false} = {}) {
     return serial(url, async app => {
       const state = await load(app);
-      return state?.session === session && keptHandoff(state) ? save(app, {...state, reason: 'stopped', handoffAt: now()}) : null;
+      if (state?.session !== session || !(keptHandoff(state) || refillable(state, pageGone)) || await hasReservation(app)) return null;   // a reserved press stays the person's, as in endedRun
+      return save(app, {...state, state: 'needs_user_handoff', reason: 'stopped', handoffAt: now()});   // an ended hand-off (finishedHandoff), so `queue` starts a new run
     });
   }
   /**
