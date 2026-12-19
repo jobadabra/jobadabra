@@ -1,8 +1,9 @@
 // Continue filling on a held Background form: the person's answers go into the page the hidden browser still holds, then the run goes on there (no new tab, no refill).
 // Why (owner, 18 Dec 2026, via coordinator 27: "we have the session stored/saved and we just finish/continue it"; Continue filling on a held page "must fill only the newly answered fields
 // into that same page and then go on"; the 0.9.71 retest, A01). A page that is gone keeps lib/fill-again.js (its kept copy). Plan docs/superpowers/plans/2026-12-19-held-page-answer.md.
-// Invariants: nothing is pressed here, never Next or Submit (the extension's own judge decides a middle step's Next, as after any fill, and a Background run never submits); only a 'fill'
-// run's question hand-over goes on (store.resume); an answer is written only into its one named field of the session's own tab (extension/background-session.mjs fieldIn).
+// Invariants: nothing is pressed here, never Next or Submit (the extension's own judge decides a middle step's Next, as after any fill; a Full automation item submits only through
+// store.reserve with its own stamp, after a fresh judgment); only a question hand-over of a 'fill' or Full automation run goes on (store.resume; owner, 19 Dec 2026: "Yes, carry on");
+// an answer is written only into its one named field of the session's own tab (extension/background-session.mjs fieldIn).
 import {answersInPage} from '../renderer/answers-in-page.js';
 
 const GOES_ON = 'incomplete_or_uncertain';   // words-ok: our own hand-off reason id, not page knowledge
