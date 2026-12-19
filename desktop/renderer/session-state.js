@@ -77,6 +77,11 @@ const WORKING = [t('helpers.stageApplying'), t('helperState.formOpen'), t('helpe
 // A hidden-browser job in one of these states is the person's to act on: its label is the amber "Ready for review" / "Needs you", though its session status is not 'input'
 // (lib/terminals.js sets 'input' only for an asked question; background-apply-controller.js reports "Form filled…" as done and a hand-over as a plain note).
 const HANDED_OVER = new Set(['needs_user_handoff', 'manual_submit_required']);
+/**
+ * Whether Full automation counts down to its own Submit or presses it: the app at work, whatever the session's process status says.
+ * Why (A01's journey, 19 Dec 2026): a job answered in place keeps the 'input' or 'done' of its first hand-over, so the list, the dock and the menu said "Your turn" while it was about to send.
+ */
+export const aboutToSend = item => ['waiting_to_submit', 'submitting'].includes(item?.background?.state);
 const BACKGROUND_NEEDS_YOU = new Set(['ready_for_review', ...HANDED_OVER]);
 /**
  * The one dock bucket of a session: 'needs' (the person acts: a question, a form to review, a hand-over), 'waiting' (nothing runs now: a hidden job queued for its turn, a form whose Chrome tab
@@ -90,6 +95,7 @@ const BACKGROUND_NEEDS_YOU = new Set(['ready_for_review', ...HANDED_OVER]);
 export function dockBucket(item, gone = () => false) {
   if (isSubmitted(item) || item.background?.state === 'receipt_confirmed' || (item.endedAt && !['done', 'input'].includes(item.status))) return null;
   if (gone(item) && !sessionEnded(item)) return 'waiting';   // an ending is the person's whatever the tab did (sessionLabel)
+  if (aboutToSend(item)) return 'active';
   if (item.status === 'input' || BACKGROUND_NEEDS_YOU.has(item.background?.state)) return 'needs';
   if (item.background?.state === 'queued') return 'waiting';
   // What is left reads its own label's tone, the one the list shows (a session's state, never a word list): amber is the person's, blue or a working word is in progress, the rest (ended, closed) is in none.
@@ -113,6 +119,7 @@ export function sessionUrgency(item, ready = false) {
   if (item.background?.state === 'queued') return 4;
   // Why (13 Dec 2026, practice run): a hidden job handed to the person has no 'input' status, so the menu said "1 session filled" beside six that waited for them; the dock counted them already.
   if (HANDED_OVER.has(item.background?.state)) return 0;
+  if (aboutToSend(item)) return 2;
   if (item.status === 'input' && !sessionReview(item, ready)) return 0;
   if (sessionReview(item, ready) && !ready) return 1;
   if (isLive(item) && item.status === 'running') return 2;

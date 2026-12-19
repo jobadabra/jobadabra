@@ -2,7 +2,7 @@
 // users which is working by itself, which is applied, which needs his action"): every application is in exactly one stage, read from the state the list already shows.
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
-import {dockBucket, isLive, isSubmitted, sessionReview, sessionState} from './session-state.js';
+import {aboutToSend, dockBucket, isLive, isSubmitted, sessionReview, sessionState} from './session-state.js';
 import {readSessionMessage} from './session-message.js';
 import {formGone as appClosedForm} from './handed-words.js';
 import {filledAhead, pressedUnsure, wasReady} from './ready-groups.js';
@@ -33,6 +33,7 @@ export function pipelineStage(item, gone = () => false, formReady = false, pause
   if (appClosedForm(item?.background)) return 'needs';   // the app closed with its hidden browser: no page waits at Ready, the person fills it again
   if (filledAhead(item?.background)) return 'ready';
   if (item?.background?.state === 'queued') return 'filling';   // waits its turn in the batch: still the app's
+  if (aboutToSend(item)) return 'filling';   // Full automation counting down to its own Submit, or pressing it: nothing for the person (its drawer has Stop)
   if (paused) return 'needs';   // Chrome paused its tab: the fill waits for the person to bring it to the front (19 Dec 2026)
   const bucket = dockBucket(item, gone);
   // Why (the owner's 0.9.71 retest, A03, via coordinator 27: 9fin "stayed under Filling with 'nothing to do'" while its drawer asked one answer, then said "Ready: submit in Chrome"; "Row, badge

@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+const {dockBucket, sessionUrgency} = await import('../../../renderer/session-state.js');
 const {pipelineStage, stageCounts, nextLine, turnAction, STAGES} = await import('../../../renderer/pipeline-stage.js');
 const held = (state, extra = {}) => ({mode: 'fill', state, reason: '', ...extra});
 
@@ -165,4 +166,16 @@ test('the badge counts a finished Chrome form under Needs you, as its row does (
   const chrome = {id: 'c1', kind: 'form', status: 'done', url: 'https://jobs.example.test/9', stage: 'form'};
   assert.equal(stageCounts([chrome], () => false, () => false, () => false, () => true).needs, 1);
   assert.equal(stageCounts([chrome], () => false, () => false).filling, 1, 'no form reported yet');
+});
+
+// Why (A01's journey, 19 Dec 2026): a Full automation job counting down to its own Submit stayed in Needs you as "Your turn: review and submit", while its drawer said "Submitting in 1:10".
+// Its process had handed over once (status 'input') or ended ('done'); the run's own state says the app is at work.
+test('a job counting down to its own Submit, or submitting, is the app at work, whatever its process status', () => {
+  for (const status of ['running', 'input', 'done']) for (const state of ['waiting_to_submit', 'submitting']) {
+    const item = {id: 'a', kind: 'form', status, background: {mode: 'auto', state, reason: '', readyAt: 1, dueAt: 9e15}};
+    assert.equal(pipelineStage(item, () => false, true, false, true), 'filling', `${status} ${state}`);
+    assert.equal(dockBucket(item), 'active', `the dock says the same: ${status} ${state}`);
+    assert.equal(sessionUrgency(item, true), 2, `and the menu counts it as working: ${status} ${state}`);
+    assert.equal(pipelineStage({...item, background: {...item.background, state: 'needs_user_handoff', reason: 'stopped'}}), 'needs', 'stopped, it is the person\'s again');
+  }
 });
