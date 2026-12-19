@@ -32,22 +32,15 @@ export async function startJob(ctx, {form, seed, mode, waitMin, canned = withFor
   if (started?.ok === false) throw new Error(`the app refused to start ${mode}: ${started.error}`);
 }
 
-/** Move the running app's own wait clock past `dueAt`, in the main process; a missing clock, or a clock that did not move, fails here instead of waiting the real time. */
-// Why (#4956's first CI run, 50436226684): requiring the module by path loaded a second copy in the packaged app, so the move reached a clock the app never read and the step
-// waited the real 5 minutes. The app's own instance is the one its module puts on the main process's global (e2e only); `module` is read only to say whether a copy by path differs.
-export async function moveAppWaitClock(electron, {module, dueAt}) {
-  const own = globalThis.__jobadabraBackgroundWaitClock;
-  if (!own) throw new Error("the app's wait clock is not on its main process's global: is this app launched with JOBADABRA_E2E=1, and does it hold lib/background-apply-clock.js?");
-  const at = await own.move(Math.max(own.now(), dueAt) + 1);
-  if (!(own.now() > dueAt)) throw new Error(`the app's wait clock did not move past ${dueAt}: it reads ${own.now()}`);
-  let byPath;
-  try {
-    const {join} = process.getBuiltinModule('path'), {pathToFileURL, fileURLToPath} = process.getBuiltinModule('url');
-    const file = electron?.app?.getAppPath?.() ? pathToFileURL(join(electron.app.getAppPath(), 'lib', 'background-apply-clock.js')).href : module;
-    const copy = process.getBuiltinModule('module').createRequire(file)(fileURLToPath(file));
-    byPath = copy.backgroundWaitNow === own.now ? 'the same instance' : 'a second copy';
-  } catch (error) { byPath = `unreadable (${error.message})`; }   // evidence only: the move above already succeeded
-  return {at, byPath};
+/** The main-process clock bridge: Node's inspector cannot use dynamic import, so require the app's already loaded synchronous ESM module. */
+// Why (Codex on #4956): the module is the running app's own copy (Electron's app path: app.asar in a packaged app, desktop/ in dev), never the harness checkout's, which a
+// packaged app never loads; `module` is only the fallback when no app path is known.
+export function moveAppWaitClock(electron, {module, dueAt}) {
+  const {join} = process.getBuiltinModule('path'), {pathToFileURL, fileURLToPath} = process.getBuiltinModule('url');
+  const own = electron?.app?.getAppPath?.() ? pathToFileURL(join(electron.app.getAppPath(), 'lib', 'background-apply-clock.js')).href : module;
+  const require = process.getBuiltinModule('module').createRequire(own);
+  const clock = require(fileURLToPath(own));
+  return clock.moveBackgroundWaitClock(Math.max(clock.backgroundWaitNow(), dueAt) + 1);
 }
 
 /** Ask the owned service worker to complete a fresh poll; a missing worker or missing acknowledgement is failed evidence. */
@@ -72,8 +65,7 @@ export async function pollOwnedBackground(profile, {targets = hiddenTargets, eva
 export async function advancePastDue(ctx, form, seen, {state, reason}) {
   const held = await backgroundOf(ctx.page, form.url);
   if (!held?.dueAt) throw new Error('the held job has no due time to advance past');
-  const {at, byPath} = await ctx.app.evaluate(moveAppWaitClock, {module: new URL('../../lib/background-apply-clock.js', import.meta.url).href, dueAt: held.dueAt});
-  console.log(`  (clock) moved the app's own wait clock past the due time; the module loaded by path is ${byPath}`);
+  const at = await ctx.app.evaluate(moveAppWaitClock, {module: new URL('../../lib/background-apply-clock.js', import.meta.url).href, dueAt: held.dueAt});
   seen.what = `the app never decided ${state}/${reason} after the moved due time`;
   return waitOn(ctx, seen, async () => {
     // The alarm normally invokes this same poll. Trigger it directly in the owned worker so Chrome's 30-second heartbeat is not a second test clock.
