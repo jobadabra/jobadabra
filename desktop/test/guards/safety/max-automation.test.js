@@ -33,10 +33,11 @@ test('a Full automation batch never puts a Background job, or a captcha form, in
 });
 
 function rig() {
-  const apps = new Map(), sections = new Map(), events = [];
+  const apps = new Map(), sections = new Map(), events = [], logs = [], broken = {update: false, get: false};
   let id = 0;
   const call = async (_storage, entity, method, args) => {
     if (entity === 'applications') {
+      if (broken[method]) throw new Error('the store is busy');
       if (method === 'get') return apps.get(args.url) || null;
       if (method === 'list') return [...apps.values()];
       if (method === 'section') return sections.get(`${args.app_id}:${args.name}`) || '';
@@ -55,7 +56,7 @@ function rig() {
     return job;
   };
   const time = Date.parse('2026-12-19T12:00:00Z');
-  return {add, apps, store: createBackgroundApplyStore({}, {call, now: () => time, realNow: () => time, uuid: () => `attempt-${++id}`, stopped: () => false})};
+  return {add, apps, broken, logs, store: createBackgroundApplyStore({}, {log: (...line) => logs.push(line), call, now: () => time, realNow: () => time, uuid: () => `attempt-${++id}`, stopped: () => false})};
 }
 
 test('the queue runs a Background job at Background under a Full automation pick, and the store never lets it submit', async () => {
@@ -75,7 +76,24 @@ test('a CAPTCHA met during a fill keeps the job at Background for good, when it 
   const handed = await store.ready(job.url, 's1', 'o1', {...proof, answer: 'blocked', botCheck: true});
   assert.equal(handed.reason, 'captcha_runtime', JSON.stringify(handed));
   assert.equal(storedMax(apps.get(job.url).apply_readiness), BACKGROUND, 'set at the moment the CAPTCHA was seen');
-  await store.cancel?.(job.url, 's1', 'o1').catch?.(() => null);
+});
+
+test('a failed write of the limit is logged and never lets the job send itself later: the hand-off keeps it and the next queue stores it', async () => {
+  const {add, apps, broken, logs, store} = rig(), job = add('busy');
+  await store.queue(job.url, 's1', 'auto', config);
+  await store.claim(job.url, 's1', 'o1');
+  broken.update = true;
+  const handed = await store.ready(job.url, 's1', 'o1', {...proof, answer: 'blocked', botCheck: true});
+  assert.equal(handed.reason, 'captcha_runtime', 'the person still gets the form');
+  assert.equal(storedMax(apps.get(job.url).apply_readiness), FULL, 'the check was not written');
+  assert.equal(logs.length, 1, 'and the failure is said');
+  await store.handoff(job.url, 's1', 'o1', 'cancelled');   // the person ends that run, then picks the job again for Full automation
+  broken.update = false;
+  const again = await store.queue(job.url, 's2', 'auto', config);
+  assert.equal(again.session, 's2', 'a new run');
+  assert.equal(again.mode, 'fill');
+  assert.equal(again.maxAutomation, BACKGROUND);
+  assert.equal(storedMax(apps.get(job.url).apply_readiness), BACKGROUND, 'the check says it now');
 });
 
 test('a check that finds the captcha keeps the job at Background; a later clean check never takes it back', async () => {
