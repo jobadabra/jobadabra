@@ -258,7 +258,7 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
   const text = response.content.find((block) => block.type === 'text')?.text;
   const result = JSON.parse(text);
   // A field the AI left out of its answer is asked once more (11 Oct 2026: a required salutation radio came back unmentioned on 4 Umantis rows); still missing: marked, never silent.
-  const { retried, stillMissing } = await askAgainForGaps(fields, result, ask);
+  const { retried, stillMissing, reread, settled } = await askAgainForGaps(fields, result, ask);   // also: a weak answer (fact "none", not sure) is asked once more (answer-missing.js)
   const usage = response.usage || {};
   // Answered on the user's Claude plan (Claude Code): no per-token cost.
   const price = priceOf(usage, PRICE);   // an OpenAI call (the app's client) at its own model's price
@@ -311,7 +311,7 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
     // A proposal the floor took out, by category (9 Oct 2026: a Coop SMS opt-in got no proposal, and the log could not say whether the AI left it or the floor did).
     floored: all.filter(floored).map((a) => a.category),
     ...(withheld.length ? { withheld } : {}),   // the owner's own values the guard kept out (field + kind, never the value; test harness only)
-    retried, stillMissing: stillMissing.slice(0, 10).map((f) => String(f).slice(0, 60)),
+    retried, stillMissing: stillMissing.slice(0, 10).map((f) => String(f).slice(0, 60)), reread, settled,
     categories: Object.fromEntries(['knockout', 'legal', 'consent', 'demographic', 'contact', 'preference', 'normal', 'written'].map((c) => [c, all.filter((a) => a.category === c).length]).filter(([, n]) => n)) });
   return {
     job: found,
