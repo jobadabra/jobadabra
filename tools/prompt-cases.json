@@ -28,7 +28,7 @@
     "question-words": {
       "live": false,
       "about": "The queue's question writer for bare field labels (lib/open-wording.js): 'Workload', 'Summary' and a CV heading never reach a drawer as their own label; offline schema, echo and unworded-label checks with a stub client",
-      "cases": ["desktop/test/unit/main/details-review-sense.test.js", "desktop/test/unit/renderer/question-sense.test.js"],
+      "cases": ["desktop/test/unit/main/details-review-sense.test.js", "desktop/test/unit/renderer/question-sense.test.js", "desktop/test/unit/main/profile-meaning.test.js"],
       "prompts": {"desktop/lib/open-wording.js": ["INSTRUCTIONS"]}
     },
     "contact-asks": {
@@ -40,7 +40,7 @@
     "profile-lines": {
       "live": false,
       "about": "The judge of saved Profile lines (lib/profile-move.js): a letter's lines are prose, never unclear and never moved (a Windows tester, 3 Nov 2026: judged 82, unclear 81); offline schema and stub-client checks, both prompts",
-      "cases": ["desktop/test/unit/main/details-review-letter.test.js"],
+      "cases": ["desktop/test/unit/main/details-review-letter.test.js", "desktop/test/unit/main/profile-meaning.test.js"],
       "prompts": {"desktop/lib/profile-move.js": ["INSTRUCTIONS", "ORGANIZE_INSTRUCTIONS"]}
     },
     "consent-choice": {
