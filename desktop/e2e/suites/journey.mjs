@@ -29,9 +29,8 @@ export const store = 'sqlite';
 const AMOUNT = '85000';   // the fictional applicant's salary, typed by the test as the person
 const MODES = [{mode: 'fill', label: 'Background', relaunch: false}, {mode: 'auto', label: 'Full automation', relaunch: true}];
 const HANDED = /^(needs_user_handoff|manual_submit_required|ready_for_review|waiting_to_submit)$/;
-// The use step names A01 first: on main the held form's drawer has no per-field Use at all; once ar 2/3 adds it, a red there is A02's (#4926), and the mark moves with it.
 const applyingWords = applyingPage.en, pipelineWords = pipelinePage.en;
-const KNOWN = {use: {finding: 'A01', pr: 'sa A01 2/2'}, relaunch: {finding: 'A09', pr: '#4923'}};   // A01 2/2: Full automation's in-place answer lets the run go on (the extension's answerable, fa)
+const KNOWN = {relaunch: {finding: 'A09', pr: '#4923'}};
 const kitOf = (form, extra = []) => ({answers: [...form.kit, ...extra], cover_letter: '', check_before_sending: [], eligible: true});
 
 /**
@@ -146,7 +145,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     if (await sessionOf(ctx.page, second.url)) throw new Error('the second job at the same employer was started');
     if (JSON.stringify((await ctx.data('applications', 'get', {url: second.url}))?.kit || null) !== JSON.stringify(state.secondKit)) throw new Error('the second job\'s answers changed');
     state.written = true;
-  }, {needs: ctx.needs, ...(mode === 'auto' ? {expectedRed: KNOWN.use} : {})});
+  }, {needs: ctx.needs});
 
   await step('the drawer, the row and the counts agree without a reload', async () => {
     const ready = mode === 'auto' ? 'waiting_to_submit' : 'ready_for_review';
