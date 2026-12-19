@@ -5,53 +5,56 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {clear, forgetNightKind, keep, nightAnswers, nightKind, nightOf, take} from '../../../lib/ready-handoff.js';
+import {clear, forgetNightKind, keepForJob, nightAnswers, nightKind, nightOf, take} from '../../../lib/ready-handoff.js';
 import {decidePageKind} from '../../../lib/server-pages.js';
+import * as terminals from '../../../lib/terminals.js';
 
 const PAGE = 'https://boards.example.com/acme/jobs/1';
+const JOB = 'https://boards.example.com/acme/jobs/1';
 const said = (field, label, value) => ({field, label, answer: {field, value, use: 'fill'}});
 const HANDOFF = {url: PAGE, storage: {cookies: [], origins: []}, sessionStorage: {}, snapshot: {fields: [], files: []},
   night: {role: 'form', answers: [said('q_why', 'Why us?', 'Because'), said('q_country', 'Country', 'Switzerland'), said('q_a', 'Start date', 'May'), said('q_b', 'Start date', 'June')]}};
 
 test('the night\'s answers stay in the app; the tab only learns the night filled it', () => {
   clear();
-  assert.equal(keep(HANDOFF, ['https://boards.example.com/acme/jobs/1?src=x']), true);
-  const given = take(`${PAGE}#jobpilotto-fill=s1`);
+  assert.equal(keepForJob(HANDOFF, JOB), true);
+  const given = take(`${PAGE}#jobpilotto-fill=s1`, JOB);
   assert.equal(given.fromNight, true);
   assert.ok(!JSON.stringify(given).includes('Because'), 'no answer goes to the tab');
-  assert.equal(nightKind(PAGE), 'form', 'kept after the one take: the fill asks after the tab loaded');
+  assert.equal(nightKind(PAGE, JOB), 'form', 'kept after the one take: the fill asks after the tab loaded');
 });
 
 test('each question is answered by its id and question, else by its question when one night answer has it; the rest go to the AI', () => {
-  clear(); keep(HANDOFF, []);
-  const found = nightAnswers(PAGE, [{field: 'q_why', label: 'Why us?'}, {field: 'q_country_2', label: 'Country'}, {field: 'q_c', label: 'Start date'}, {field: 'q_new', label: 'Relocate?'}]);
+  clear(); keepForJob(HANDOFF, JOB);
+  const found = nightAnswers(PAGE, [{field: 'q_why', label: 'Why us?'}, {field: 'q_country_2', label: 'Country'}, {field: 'q_c', label: 'Start date'}, {field: 'q_new', label: 'Relocate?'}], JOB);
   assert.deepEqual(found.answers.map(a => [a.field, a.value]), [['q_why', 'Because'], ['q_country_2', 'Switzerland']], 'a menu under today\'s id');
   assert.deepEqual(found.rest.map(f => f.field), ['q_c', 'q_new'], 'a question two night answers share is not guessed; a new one is asked');
-  assert.equal(nightAnswers('https://boards.example.com/other', [{field: 'q_why', label: 'Why us?'}]), null, 'another page: nothing from the night');
+  assert.equal(nightAnswers('https://boards.example.com/other', [{field: 'q_why', label: 'Why us?'}], JOB), null, 'another page: nothing from the night');
 });
 
 test('the night\'s page kind: kept 2 hours, dropped when the page says otherwise; only a form is replayed', () => {
   clear(); const at = Date.parse('2026-10-18T05:00:00Z');
-  keep(HANDOFF, [], at);
-  assert.equal(nightKind(PAGE, at + 119 * 60000), 'form');
-  assert.equal(nightKind(PAGE, at + 121 * 60000), '', 'stale after 2 h');
-  forgetNightKind(PAGE);
-  assert.equal(nightKind(PAGE, at), '');
-  assert.equal(nightAnswers(PAGE, [{field: 'q_why', label: 'Why us?'}], at).answers.length, 1, 'its answers stay');
-  clear(); keep({...HANDOFF, night: {role: 'account', answers: []}}, []);
-  assert.equal(nightKind(PAGE), '', 'an account page is judged as any page');
+  keepForJob(HANDOFF, JOB, at);
+  assert.equal(nightKind(PAGE, JOB, at + 119 * 60000), 'form');
+  assert.equal(nightKind(PAGE, JOB, at + 121 * 60000), '', 'stale after 2 h');
+  forgetNightKind(PAGE, JOB);
+  assert.equal(nightKind(PAGE, JOB, at), '');
+  assert.equal(nightAnswers(PAGE, [{field: 'q_why', label: 'Why us?'}], JOB, at).answers.length, 1, 'its answers stay');
+  clear(); keepForJob({...HANDOFF, night: {role: 'account', answers: []}}, JOB);
+  assert.equal(nightKind(PAGE, JOB), '', 'an account page is judged as any page');
   assert.deepEqual(nightOf({role: 'boss', answers: [{field: 'x', answer: {value: ''}}, 'junk'], extra: 1}), {role: '', answers: []}, 'only a role word and answers with a value pass');
 });
 
 test('the app\'s page kind for the night\'s page: form at once, no AI; a fresh read still asks', async () => {
-  clear(); keep(HANDOFF, []);
+  clear(); keepForJob(HANDOFF, JOB); terminals._reset(); terminals.startForm({id: 's1', url: JOB});   // the tab's own session says which job it is for (session-job.js)
   const storage = {path: name => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-night-kind-')), name)};
   let asked = 0;
   const decide = async () => { asked++; return {kind: 'posting', role: 'no-form', confidence: 0.9, by: 'ai', rung: 2}; };
   const answer = await decidePageKind(storage, {url: `${PAGE}#jobpilotto-fill=s1`, controls: []}, {decide, client: null});
   assert.equal(answer.role, 'form'); assert.equal(answer.by, 'night'); assert.equal(asked, 0, 'no AI');
-  await decidePageKind(storage, {url: PAGE, controls: [], fresh: true}, {decide, client: null});
+  await decidePageKind(storage, {url: `${PAGE}#jobpilotto-fill=s1`, controls: [], fresh: true}, {decide, client: null});
   assert.equal(asked, 1, 'a fresh read (the page still drawing) is the AI\'s');
+  terminals._reset();
 });
 
 test('the night\'s stand-in keeps each answer it gave with its question, never an empty one; a new fill of the form forgets them', async () => {
