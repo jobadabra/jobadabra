@@ -71,16 +71,14 @@
   };
 
   // Collapse native radio options into their described question row.
-  const auditRadio = (row, rowOf, seenGroups) => {
-    // The audit lists each radio option on its own: one row per group instead, named and required as the form described it.
-    const el = D.byId(row.field) || D.one(`input[type=radio][name="${CSS.escape(row.field)}"]`);
-    if (!el?.name) return [row];
-    const key = `radio:${el.name}`;
-    if (seenGroups.has(key)) return [];
-    seenGroups.add(key);
-    const radios = Array.from(D.all(`input[type=radio][name="${CSS.escape(el.name)}"]`));
-    return [{...row, field: key, label: rowOf[key]?.label || questionOf(el) || row.label, filled: radios.some(r => r.checked),
-      required: row.required || !!rowOf[key]?.required}];
+  const auditRadio = (row, rowOf, seenGroups, groups) => {
+    const options = groups.get(row.field.slice(6));
+    if (!row.field.startsWith('radio:') || !options) return [row];
+    if (seenGroups.has(row.field)) return [];
+    seenGroups.add(row.field);
+    const described = rowOf[row.field];
+    return [{...row, label: described?.label || questionOf(options[0]) || row.label, filled: options.some(radio => radio.checked),
+      required: row.required || !!described?.required}];
   };
 
   // Collapse checkbox options while keeping a single checkbox question label.
@@ -102,9 +100,9 @@
       const q = questionOf(b);
       if (q) groupOf.set(b.id || b.name, q);
     }
-    const seenGroups = new Set();
-    const after = window.__jobPilottoAuditVisibleFields().flatMap(row => row.type === 'radio'
-      ? auditRadio(row, rowOf, seenGroups) : auditCheckbox(row, groupOf, seenGroups));
+    const seenGroups = new Set(), nativeGroups = radioOps.nativeGroups();
+    const after = window.__jobPilottoAuditVisibleFields(radioOps.nativeKeys(nativeGroups)).flatMap(row => row.type === 'radio'
+      ? auditRadio(row, rowOf, seenGroups, nativeGroups) : auditCheckbox(row, groupOf, seenGroups));
     // Required questions the page shows that nothing above read (page/coverage.js): a layout the reader doesn't know. Each is
     // listed for you, counted as required, and traced as a reading failure, so it is reported (with its HTML) and learned.
     after.push(...radioOps.ariaRows(form));   // not in the audit (no <input>): listed, and counted when picked

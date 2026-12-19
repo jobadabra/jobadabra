@@ -274,13 +274,13 @@
   // A menu still on the page's own initial choice (the option its HTML marks selected, else the first): a page default nobody answered.
   // easytemp (9 Oct 2026) preselects Nationalité "Suisse" and Langue maternelle "Suisse-allemand": read as answered, never asked, wrong for the person.
   window.__jobadabraAtPageDefault = el => { const first = [...el.options].findIndex(option => option.defaultSelected); return el.selectedIndex === (first >= 0 ? first : 0); };
-  window.__jobPilottoAuditVisibleFields = () => {
+  window.__jobPilottoAuditVisibleFields = radioKeys => {
     window.__jobPilottoStep('audit');
     const rows = Array.from(D.all('input, textarea, select'))
       // aria-hidden inputs are react-select's hidden "required" helpers, not fields.
       .filter(el => visible(el) && !el.disabled && !window.__jobadabraReadBack.hiddenAway(el)
         && !['hidden', 'submit', 'button', 'reset', 'search'].includes(el.type))
-      .map(el => ({field: el.id || el.name || label(el), label: label(el),
+      .map(el => ({field: radioKeys?.get(el) || el.id || el.name || label(el), label: label(el),
         type: isCombo(el) ? 'combobox' : el.type || el.tagName.toLowerCase(),
         required: window.__jobadabraRequired?.marked ? window.__jobadabraRequired.marked(el) : !!(el.required || el.getAttribute('aria-required') === 'true'),   // page/required-mark.js: the attribute, aria-required or a class that says required
         legal: forbidden.test(label(el)) || el.dataset?.jobadabraCategory === 'legal',   // the AI's reading too, any language (page/categories.js)

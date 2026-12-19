@@ -123,17 +123,19 @@
     const controls = Array.from(D.all('input, textarea, select')).filter(el => visible(el) &&
       !el.disabled && !window.__jobadabraReadBack.hiddenAway(el) &&
       !['hidden', 'submit', 'button', 'reset', 'search', 'file', 'image'].includes(el.type));
-    const groups = new Set();
+    const radiosByGroup = radioOps.nativeGroups(), keyOf = radioOps.nativeKeys(radiosByGroup);
+    const groups = new Set(), visibleControls = new Set(controls);
     let unnamed = 0;
     for (const el of controls) {
       // A field with neither id nor name (Ashby's location box) gets one, so it can be answered and filled like any other.
       if (!el.id && !el.name && el.type !== 'radio' && el.type !== 'checkbox') el.id = `jp-field-${++unnamed}`;
       if (el.type === 'radio') {
-        if (!el.name || groups.has(el.name)) continue;
-        groups.add(el.name);
-        const radios = controls.filter(r => r.type === 'radio' && r.name === el.name);
+        const key = keyOf.get(el);
+        if (!key || groups.has(key)) continue;
+        groups.add(key);
+        const radios = radiosByGroup.get(key.slice(6)).filter(radio => visibleControls.has(radio));
         const question = questionOf(el) || labelOf(el);
-        fields.push({field: `radio:${el.name}`, label: question, type: 'radio',
+        fields.push({field: key, label: question, type: 'radio',
           required: radios.some(r => r.required || r.getAttribute('aria-required') === 'true') || titleRequired(fieldsetTitle(el.closest('fieldset')) || window.__jobadabraRequired.rowTitle(el))
             || [el.closest('[role=radiogroup], [role=group]'), questionBox(el), ...between(el)].some(group => !!group && (group.getAttribute('aria-required') === 'true' || window.__jobadabraRequired.has(window.__jobadabraOwnName(group)?.el))),   // its nearest group, or the question's own group (page/option-groups.js, as the panel reads it; #4576)
           options: radios.map(labelOf), filled: radios.some(r => r.checked), legal: LEGAL.test(question)});

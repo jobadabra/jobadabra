@@ -54,12 +54,15 @@ test('field keys reused in separate components cannot route an answer to the fir
       document.body.append(host);
     }
     window.__jobadabraNoGuard = true;
-    const ops = window.__jobadabraRadios({norm: s => s, labelOf: el => el.getAttribute('aria-label'), questionOf: () => '', LEGAL: /consent/});
+    const ops = window.__jobadabraRadios({norm: s => s, labelOf: el => el.getAttribute('aria-label'), questionOf: () => '', LEGAL: /consent/, visible: () => true});
     const picked = ops.pickRadio('choice', 'Yes');
     const {skipped} = window.__jobPilottoFillKnownFields([{field: 'answer', value: 'Test'}]);
-    return {picked, skipped, values: window.__jobadabraDeep.all('#answer').map(el => el.value)};
+    const [, secondKey] = ops.nativeGroups().keys();
+    const scopedPick = ops.pickRadio(secondKey, 'No');
+    return {picked, scopedPick, checked: window.__jobadabraDeep.all('input[type=radio][name="choice"]').map(el => el.checked),
+      skipped, values: window.__jobadabraDeep.all('#answer').map(el => el.value)};
   });
-  assert.deepEqual(result, {picked: false, skipped: ['answer'], values: ['', '']});
+  assert.deepEqual(result, {picked: false, scopedPick: true, checked: [false, true], skipped: ['answer'], values: ['', '']});
 });
 
 test('a checkbox key must identify a single box across components', async () => {

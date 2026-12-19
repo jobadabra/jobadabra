@@ -160,3 +160,28 @@ test('an unanswered pressable-button question is listed as left, by its question
   assert.notEqual(row.outcome, 'filled');
   assert.notEqual(row.reason, 'question on the page not read');
 });
+
+test('same-name radio questions in separate shadow roots are counted and filled independently', {skip: !JSDOM}, async () => {
+  const window = openPage(JSDOM, '<div id="experience"></div><div id="availability"></div>');
+  const add = (id, question, checked) => {
+    const root = window.document.getElementById(id).attachShadow({mode: 'open'});
+    root.innerHTML = `<fieldset><legend>${question}</legend>
+      <label><input type="radio" name="answer" required ${checked ? 'checked' : ''}>Yes</label>
+      <label><input type="radio" name="answer">No</label></fieldset>`;
+    return root;
+  };
+  const first = add('experience', 'Prior experience', true);
+  const second = add('availability', 'Available in January', false);
+  const before = await window.__jobadabraExtensionFill([], {}, null, '', false);
+  assert.deepEqual(Array.from(before.trace).filter(row => row.type === 'radio').map(row => [row.label, row.outcome]), [['Prior experience', 'filled'], ['Available in January', 'left']]);
+  const questions = await window.__jobadabraDescribeForm();
+  assert.deepEqual(Array.from(questions, row => [row.label, row.filled]), [['Prior experience', true], ['Available in January', false]]);
+  assert.equal(new Set(questions.map(row => row.field)).size, 2);
+
+  const result = await window.__jobadabraExtensionFill([{field: questions[1].field, value: 'No'}], {}, null, '', false);
+  assert.equal(first.querySelector('input').checked, true);
+  assert.equal(second.querySelector('input').checked, false);
+  assert.equal(second.querySelectorAll('input')[1].checked, true);
+  assert.equal(result.trace.find(row => row.label === 'Available in January')?.outcome, 'filled');
+  window.close();
+});

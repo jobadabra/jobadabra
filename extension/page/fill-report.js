@@ -38,7 +38,7 @@
   // Every field the fill set carries a mark, so the panel tells at Submit what you answered yourself (extension/review.js).
   const markFilled = (field, grounded) => {
     const name = String(field);
-    const els = name.startsWith('radio:') ? D.all(`input[type=radio][name="${CSS.escape(name.slice(6))}"]`)
+    const els = name.startsWith('radio:') ? window.__jobadabraFillKit.radioOps.nativeOptions(name.slice(6))
       : name.startsWith('group:') ? Array.from(D.all('input[type=checkbox]')).filter(b => questionOf(b) === name.slice(6))
       : [D.byId(name) || D.one(`[name="${CSS.escape(name)}"]`)];
     for (const el of els) if (el) { el.setAttribute('data-jobadabra-filled', ''); el.dataset.jobadabraGrounding = grounded ? 'known' : 'unknown'; }
