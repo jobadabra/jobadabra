@@ -23,7 +23,7 @@ test('only a checked job that needs nothing from the person is ready to auto-app
 });
 
 test('the Jobs button reads "Apply to these N" with the rows\' codes only under that filter, and goes back after', () => {
-  const button = document.createElement('button'), label = document.createElement('span');
+  const button = doc.createElement('button'), label = doc.createElement('span');
   label.textContent = 'Apply to top matches…'; button.append(label);
   const words = {these: count => `Apply to these ${count}`};
   paintApplyButton(button, [job('a'), job('e')], true, words);
