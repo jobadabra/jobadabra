@@ -3,27 +3,17 @@
 import '../i18n/screens-helpers.js';
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
-import {MODES} from './apply-settings-model.js';
+import {sessionOutcome} from './outcome-tag.js';
 import {pressedUnsure} from './ready-groups.js';
 
-// Why (5 Nov 2026, owner: "we need to have a distinguish about what session and mode does it have? Are they fully automated? are they manually triggered"; the
-// sketch's chips, owner's yes): each session says at a glance where it runs and who presses Submit, in its Settings mode's own icon (MODES). [words, tone]
-// Why (5 Nov 2026, owner, Sessions list; localized 7 Nov 2026): the mode chip describes execution in one line; only its neighboring status chip says Needs you, avoiding two yellow status chips.
-const MODE_CHIPS = {auto: [t('helperState.fullAutoSends'), 'violet'], fill: [t('helperState.backgroundSubmit'), 'info'], check: [t('helperState.chromeSubmit'), 'neutral']};
-// Why (5 Nov 2026, review of [ap] 4/7): a bot check, Stop, a mode change or a quit hands a Full automation job to the person and the store keeps mode 'auto'
-// (lib/background-apply-store.js manual()), so its chip said "sends by itself" beside "Needs you".
+// Why (5 Nov 2026, owner: "we need to have a distinguish about what session and mode does it have?"; 19 Dec 2026, owner: rows show the outcome, never the mode's name): the row's one
+// outlined chip says what will happen (renderer/outcome-tag.js); only its neighbouring status line says Needs you, avoiding two yellow status chips.
 const HANDED = new Set(['needs_user_handoff', 'manual_submit_required']);
 
-// The mode saved on this session (check, fill, auto), independent of later settings changes. Anything without a hidden-browser record runs in the person's Chrome (check),
-// a session from before modes and an assistant-run one too: the person submits it.
-const sessionMode = item => item?.background?.mode || (item?.background ? 'fill' : 'check');
-
-/** -> the session's mode chip: {glyph, text, tone, title}; title is the Settings mode's name and what it does (apply-settings-model.js MODES). */
+/** -> the session's outcome chip: {glyph, text, tone, title}, or null when a pressed Submit is unconfirmed (the row says to check it). */
 export function sessionModeChip(item) {
-  const id = sessionMode(item);
-  const mode = MODES.find(entry => entry.id === id) || MODES.find(entry => entry.id === 'fill'), [text, tone] = MODE_CHIPS[mode.id];
-  if (mode.id === 'auto' && HANDED.has(item?.background?.state) && !pressedUnsure(item.background)) return {glyph: mode.icon, text: t('helperState.fullAutoYou'), tone, title: t('helperState.fullAutoHandoff')};
-  return {glyph: mode.icon, text, tone, title: `${mode.title}: ${mode.text}`};
+  const tag = sessionOutcome(item, {unsure: !!item?.background && pressedUnsure(item.background)});
+  return tag && {glyph: tag.glyph, text: tag.why ? `${tag.text} · ${tag.why}` : tag.text, tone: tag.tone, title: tag.help};
 }
 
 const WORDS = {

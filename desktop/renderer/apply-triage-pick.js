@@ -5,6 +5,7 @@ import {t} from '../i18n/index.js';
 // Apply triage's pure parts (spec 2026-10-30-apply-triage, PR B): which jobs the popup picks (the best N not checked before), and the chip each read shows. No window, no I/O.
 import {awaitsMatch, modeOfRead} from './apply-triage-mode.js';
 import {postingGone, startable} from './open-to-apply.js';
+import {jobOutcome} from './outcome-tag.js';
 
 /**
  * The jobs the popup checks: the best `n` by fit among the jobs not checked before (owner, 30 Oct 2026: "the one that were not triaged before").
@@ -66,10 +67,17 @@ export function chipOf(read) {
 }
 
 /**
- * The readiness chip a job row shows: its session's word when it has one (`live`, the job's session or null), else chipOf(read). Pure.
+ * The chip a job row shows: its session's word when it has one (`live`, the job's session or null), else what will happen to it (renderer/outcome-tag.js) with the short reason, else
+ * chipOf(read) for a check that found no way to apply. null before any check: no tag (owner, 19 Dec 2026). `job` carries the automation limit. Pure.
  * Why (owner's QA report, 18 Dec 2026, item 13): "nothing needed from you" from an earlier check sat beside the session's "Needs you"; the session is the newer evidence.
  */
-export const rowChipOf = (read, live) => (live && isLive(live) ? {label: t('pagesJobsHelp.inSession'), tone: 'neutral', short: t('pagesJobsHelp.inSessionShort'), detail: t('pagesJobsHelp.inSessionHelp')} : chipOf(read));
+export function rowChipOf(read, live, job = null) {
+  if (live && isLive(live)) return {label: t('pagesJobsHelp.inSession'), tone: 'neutral', short: t('pagesJobsHelp.inSessionShort'), detail: t('pagesJobsHelp.inSessionHelp')};
+  if (!read || notTried(read)) return null;
+  const chip = chipOf(read), tag = read.unreadable === true || postingGone(read) ? null : jobOutcome(read, job);
+  if (!tag) return chip;
+  return {label: tag.text, tone: tag.tone, short: tag.why || (tag.mode === 'can' ? '' : chip.short || chip.detail), detail: [tag.help, chip.detail].filter(Boolean).join(' ')};
+}
 
 // Why (30 Oct 2026, owner's "go" on the measured read): one real form-judge call on the Claude plan took 49 s wall; a first check has no timings yet, so the guess is a minute a job and says so.
 const FIRST_GUESS_SECONDS = 60;

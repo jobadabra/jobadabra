@@ -6,10 +6,10 @@ Rule: each job carries `maxAutomation` full | background. A captcha the person m
 
 ## PRs
 1. **[ar] 1/3 the limit**: `desktop/renderer/max-automation.js`, kept on the stored check; the store's queue lowers Full automation; a CAPTCHA met mid-fill sets it; the Full automation split puts captcha and sign-in forms under Background. Guard `desktop/test/guards/safety/max-automation.test.js`.
-2. **[ar] 2/3 the outcome tags**: Jobs and Applying rows show "Sends itself", "Waits for your Submit · <reason>", "In your Chrome" (no tag before a check), replacing "Full auto · you submit"; a job added to a batch is checked ahead.
+2. **[ar] 2/3 the outcome tags**: Jobs and Applying rows show "Sends itself", "Waits for your Submit · <reason>", "In your Chrome" (no tag before a check), replacing "Full auto · you submit". Full automation batches already check each form before queueing; Background batches stay unchecked (owner, 19 Dec 2026: "No, leave it (Recommended)"). Jobs rows say "Can send itself".
 3. **[ar] 3/3 the Applying fixes**: one need-you count; rows say what the drawer holds; "Submission needs verification" first; the session menu leads with its own actions; one click switches rows; Fill your details layout and wording.
 
 ## Progress
-- [ ] 1/3 the limit
+- [x] 1/3 the limit (#4966)
 - [ ] 2/3 the outcome tags
 - [ ] 3/3 the Applying fixes
