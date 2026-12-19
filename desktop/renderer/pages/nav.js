@@ -271,6 +271,9 @@ export function paletteCommands() {
     () => { if (exporting === 'locked') return openProGate(); openView('jobs'); setTimeout(() => openExportMenu($('find-more')), 150); }, exporting === 'locked' ? {badge: ['Pro']} : {});   // under the ••• where Export lives
   FILTER_OPTIONS.forEach(option => add('Jobs', finalText('jobsFilter', {label: option.label}), option.title,
     'show menu filter saved views applications active applying in progress rejected this week', () => { openView('jobs'); setFilters([option.id]); document.dispatchEvent(new CustomEvent('jobs-rerender')); }));
+  // Plan 3/3 (owner, 19 Dec 2026): the jobs ready to auto-apply, straight to Apply on them (the Jobs button reads "Apply to these N" under that filter, pages/jobs-auto-ready.js).
+  add('Jobs', t('helperFlow.applyReadyCmd'), t('helperFlow.applyReadyCmdHint'), 'apply ready auto automatic full automation checked nothing needed batch',
+    () => { openView('jobs'); setFilters(['ready']); document.dispatchEvent(new CustomEvent('jobs-rerender')); if ($('apply-open').dataset.codes) $('apply-open').click(); });
   // Each Reports tab (pages/reports.js), by what it holds.
   for (const [tab, label, words] of REPORT_TABS) add('Reports', finalText('openReports', {label}), '', words, () => { openView('reports'); loadReports(tab); });
   aiCommands(add);

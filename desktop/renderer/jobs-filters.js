@@ -14,6 +14,8 @@ export const DEFAULT_FILTERS = ['all'];
 // (columnOf folds the status into the stage), so neither old list loses a job.
 const STATUS_OPTIONS = [
   {id: 'open', label: t('helperFlow.newMatches'), title: t('helperFlow.undecidedJobs'), test: job => !isInbound(job) && job.status === 'unreviewed'},
+  // Plan 3/3, the Jobs check (owner, 19 Dec 2026): the jobs Full automation can take now. The rule is ready-groups.js readyGroups' `auto` group, handed in as `ctx.ready` (pages/jobs-auto-ready.js).
+  {id: 'ready', label: t('helperFlow.readyAuto'), title: t('helperFlow.readyAutoTitle'), test: (job, _now, ctx) => !!ctx?.ready?.has(job.url)},
   {id: 'applied', label: t('helpers.stageApplied'), title: t('helperFlow.appliedMatches'), test: isSent},   // Why (df 2/2, owner 13 Nov 2026: "Sent only"): the same rule as the Applied card (jobs-view.js isSent)
   {id: 'saved', label: t('helpers.savedPlain'), title: t('helperFlow.savedJobs'), test: (job, now) => (!isInbound(job) && job.status === 'saved') || VIEW_TEST.saved(job, now)},
   {id: 'dismissed', label: t('helpers.stageDismissed'), title: t('helperFlow.setAsideJobs'), test: (job, now) => (!isInbound(job) && job.status === 'dismissed') || VIEW_TEST.dismissed(job, now)},
@@ -38,13 +40,13 @@ export const normalize = ids => {
   const known = [...new Set(ids || [])].filter(isFilter);
   return known.length ? known : [...DEFAULT_FILTERS];
 };
-// The jobs the ticked filters hold: any of them.
-export const inFilters = (job, ids, now = Date.now()) => ids.some(id => BY_ID.get(id)?.test(job, now));
+// The jobs the ticked filters hold: any of them. `ctx`: what a filter needs beyond the row ({ready}: pages/jobs-auto-ready.js filterContext).
+export const inFilters = (job, ids, now = Date.now(), ctx = {}) => ids.some(id => BY_ID.get(id)?.test(job, now, ctx));
 // Inside a list a counter chose (its own jobs, applied ones too), the match lists' own narrowing steps aside: All matches / Everything let every one through.
-export const inFiltersLoose = (job, ids, now = Date.now()) => ids.some(id => id === 'all' || id === 'everything') || inFilters(job, ids, now);
+export const inFiltersLoose = (job, ids, now = Date.now(), ctx = {}) => ids.some(id => id === 'all' || id === 'everything') || inFilters(job, ids, now, ctx);
 // The one menu value an old caller or a counter means, when exactly one filter is ticked; '' when several are.
 export const soleFilter = ids => (ids.length === 1 ? ids[0] : '');
-export const countFor = (jobs, id, now = Date.now()) => jobs.filter(job => BY_ID.get(id).test(job, now)).length;
+export const countFor = (jobs, id, now = Date.now(), ctx = {}) => jobs.filter(job => BY_ID.get(id).test(job, now, ctx)).length;
 // Ticking toggles one filter; unticking the last one goes back to the default (All matches).
 export const toggled = (ids, id) => normalize(ids.includes(id) ? ids.filter(one => one !== id) : [...ids, id]);
 // The words on the button: one name, or the first with "+ n".
