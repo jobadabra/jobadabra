@@ -22,13 +22,17 @@ export const WEAK_NOTE = 'Your first answer said nothing saved settles these fie
 // A weak answer: a knockout the AI said nothing saved settles and was not sure of, so it waits for the person (answer-facts.js typeGuess); any other guess is typed already. A restored value is the form's own.
 // Why (owner's 0.9.72 fill, 19 Dec 2026): the Free engine answered "What is your notice period?" with fact "none", confidence medium, while the profile said "Notice period / earliest start: 1 month";
 // a knockout guess is only proposed (answer-facts.js typeGuess), so it waited for the person. The AI judges it again; the code only asks (CLAUDE.md: a weak AI answer is asked again).
-// Measured on the owner's app log (25 answer calls, Nov-Dec 2026): 7 held such a knockout; a re-ask is about $0.01 on a person's own key at most, ~$0.0005 on Free AI, $0 on a Claude plan.
-export const weakAnswer = (answer, field) => answer?.category === 'knockout' && answer.fact === 'none' && answer.confidence !== 'high' && !field?.kept_value;
+// An empty answer is not asked again: there is no guess to settle, and a declaration nothing saved states is rightly empty (answer-examples.js).
+export const weakAnswer = (answer, field) => answer?.category === 'knockout' && answer.fact === 'none' && answer.confidence !== 'high' && String(answer.value ?? '').trim() !== '' && !field?.kept_value;
 
 // The second answer is taken only when the saved words it quotes are in what the ask was given (the model's own fact key is not enough): a guess re-labelled with a fact stays a proposal.
 const plain = (text) => String(text || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/["'“”«»]/g, '').replace(/\s+/g, ' ').trim();
-/** answer: the second ask's answer (its note holds the quote); given: the saved text the ask was sent. -> true when the quote, 8+ characters, is in it (case, accents, spaces and quote marks aside); false for no note. */
-export const quotesSaved = (answer, given) => { const quote = plain(answer?.note); return quote.length >= 8 && plain(given).includes(quote); };
+/** answer: the second ask's answer (its note holds the quote); given: the saved text the ask was sent. -> true when the quote, 8+ characters, is in it (case, accents, spaces and quote marks aside)
+ * and holds every number of the answer's value ("2 weeks" cannot rest on the name line); whether words without a number follow from the quote is the AI's judgment. False for no note. */
+export const quotesSaved = (answer, given) => {
+  const quote = plain(answer?.note), figures = new Set(quote.match(/\d+/g) || []);
+  return quote.length >= 8 && plain(given).includes(quote) && (String(answer.value ?? '').match(/\d+/g) || []).every((run) => figures.has(run));
+};
 
 // Asks once more for the skipped fields (ask(list, note) -> the AI's response) and adds what comes back to result.answers; then once for the weak answers,
 // taking a second answer only where it now rests on a saved fact it quotes from `given` (what the ask was given). -> {retried: how many were asked again, stillMissing: the field ids still unanswered, reread: weak answers asked again, settled: of them, now on a fact}.

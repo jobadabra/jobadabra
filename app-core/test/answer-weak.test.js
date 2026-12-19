@@ -31,7 +31,7 @@ test('still "none", or a fact it cannot quote from the saved text: the first ans
   const [first] = (await fill(client)).answers;
   assert.deepEqual([first.value, first.use], ['2 weeks', 'propose']);
   // a guess re-labelled with a fact key, quoting words that are not saved, is not typed (Claude review, #4963)
-  for (const note of ['stated in the profile', 'Notice period: 2 weeks']) {
+  for (const note of ['stated in the profile', 'Notice period: 2 weeks', 'Name: Alex Doe']) {
     const relabelled = model([{ ...guess, confidence: 'high', use: 'fill', fact: 'notice_period', note }]);
     const traces = [];
     const [held] = (await fill(relabelled.client, traces)).answers;
@@ -48,6 +48,7 @@ test('only a weak knockout is asked again (any other guess is typed already); a 
   assert.equal(weakAnswer({ ...guess, confidence: 'high' }, notice), false);
   for (const category of ['normal', 'contact', 'preference', 'legal', 'demographic', 'consent', 'written']) assert.equal(weakAnswer({ ...guess, category }, notice), false, category);
   assert.equal(weakAnswer(guess, { ...notice, kept_value: '1 month' }), false);
+  assert.equal(weakAnswer({ ...guess, value: '' }, notice), false);   // nothing guessed, nothing to settle
   assert.equal(quotesSaved({ note: '"notice period / EARLIEST start:  1 month"' }, PROFILE), true);   // case, spaces and quote marks aside
   assert.equal(quotesSaved({ note: '1 month' }, PROFILE), false);   // too short to show where it came from
 });
