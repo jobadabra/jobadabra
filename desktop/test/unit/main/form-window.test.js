@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {answered, createFormWindow, settable, typeBack, windowArguments} from '../../../lib/form-window.js';
+import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
 import {registerSessionHandlers} from '../../../lib/session-handlers.js';
 import * as terminals from '../../../lib/terminals.js';
 import {liveCard} from '../../../renderer/live-card.js';
@@ -58,7 +59,14 @@ function rig({open = {ok: true}, handed = {ok: true, handoff: {url: 'https://job
   registerSessionHandlers({ipcMain: {handle: (name, fn) => handlers.set(name, fn)}, appLog() {}, here: '.', getWindow: () => null, nativeImage: {createFromPath: () => ({})}, DEMO: false,
     storage: {settings: () => ({}), path: name => name}, dialog: {}, review: {}, server: {}, claudeConsent: async () => true, apply: {}, pipeline: {},
     formWindow: () => ({open: async () => { calls.push('window opened'); return opened; }}),
-    background: () => ({handOver: async (id, read, options) => { calls.push(`hand over ${options.reason} ${options.needed}`); if (handed instanceof Error) throw handed; return handed; }})});
+    background: () => ({handOver: async (id, read, options) => {
+      calls.push(`hand over ${options.reason} ${options.needed}`);
+      if (handed instanceof Error) throw handed;
+      if (!handed.ok) return handed;
+      const ok = await options.prepare(handed.handoff);
+      if (ok) calls.push('original closed');
+      return {ok};
+    }})});
   terminals.startForm({id: 'a', url: 'https://jobs.example.test/1', company: 'Northwind'});
   terminals.record('a').background = {mode: 'fill', state: 'ready_for_review'};
   return {act: id => handlers.get('sessionShowWindow')({}, id), calls};
@@ -67,7 +75,7 @@ function rig({open = {ok: true}, handed = {ok: true, handoff: {url: 'https://job
 test('the window opens before the hand-over; the session then says it is in a window', async () => {
   const r = rig();
   assert.deepEqual(await r.act('a'), {ok: true, kept: 3, of: 3});
-  assert.deepEqual(r.calls, ['window opened', 'hand over opened_in_window true', 'moved']);
+  assert.deepEqual(r.calls, ['window opened', 'hand over opened_in_window true', 'moved', 'original closed']);
   assert.equal(terminals.get('a').stage, 'window');
 });
 
@@ -102,6 +110,57 @@ test('a browser whose debugging list cannot be read is stopped, not left on scre
   const opened = await createFormWindow({path: name => path.join(dir, name)}, {find: () => '/bin/stand-in', spawn, wait: async () => {}, fetchImpl: async () => { throw new Error('refused'); }}).open();
   assert.equal(opened.ok, false);
   assert.equal(killed.length, 1);
+});
+
+test('a destination navigation failure leaves the original held form open', async () => {
+  const initial = {session: 'bg', owner: 'o1', state: 'ready_for_review'};
+  const handoff = {url: 'https://jobs.example.test/h/apply', snapshot: {fields: [{id: 'name', value: 'Fixture'}]}};
+  const actions = [];
+  const record = {id: 'bg', url: handoff.url, background: {}};
+  const controller = createBackgroundApplyController({}, {
+    terminals: {record: () => record, report() {}}, config: () => ({}), log() {}, token: () => 'fixture', port: 1,
+    store: {read: async () => initial, handoff: async (url, session, owner, reason, prepare) => {
+      if (prepare && !await prepare()) return {ok: false};
+      actions.push('manual');
+      return {...initial, state: 'needs_user_handoff', manualOverride: true};
+    }},
+    browser: {start: async () => ({owner: 'o1'}), pageSocket: async () => 'ws://127.0.0.1:9/devtools/page/bg',
+      closeSession: async () => { actions.push('original closed'); return true; }},
+  });
+  const read = async () => handoff;
+  await assert.rejects(controller.handOver('bg', read, {reason: 'opened_in_window', needed: true, prepare: async snapshot => {
+    assert.equal(snapshot, handoff);
+    actions.push('navigation rejected');
+    throw new Error('Page.navigate refused');
+  }}), /Page.navigate refused/);
+  assert.deepEqual(actions, ['navigation rejected']);
+
+  const retried = await controller.handOver('bg', read, {reason: 'opened_in_window', needed: true, prepare: async () => {
+    actions.push('destination ready');
+    return true;
+  }});
+  assert.deepEqual(retried, {ok: true, handoff});
+  assert.deepEqual(actions, ['navigation rejected', 'destination ready', 'manual', 'original closed']);
+});
+
+test('a navigation that returns an error never tries to restore answers into the destination', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fw-')), called = [];
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const spawn = (exe, [profile]) => {
+    fs.writeFileSync(path.join(profile.slice('--user-data-dir='.length), 'DevToolsActivePort'), '9\n');
+    return {on() {}, kill() {}};
+  };
+  const cdp = {on() {}, send: async method => {
+    called.push(method);
+    return method === 'Page.navigate' ? {errorText: 'fixture navigation refused'} : {};
+  }};
+  const window = await createFormWindow({path: name => path.join(dir, name)}, {find: () => '/bin/stand-in', spawn,
+    wait: async () => {}, openCdp: async () => cdp,
+    fetchImpl: async () => ({json: async () => [{type: 'page', webSocketDebuggerUrl: 'ws://127.0.0.1:9/page'}]})}).open();
+  assert.equal(window.ok, true);
+  assert.deepEqual(await window.move({url: 'https://jobs.example.test/a', snapshot: {fields: [{id: 'name', type: 'text', value: 'Fixture'}]}}), {ok: false});
+  assert.equal(called.at(-1), 'Page.navigate');
+  window.close();
 });
 
 test('a pressed Submit with no confirmation is never moved', async () => {

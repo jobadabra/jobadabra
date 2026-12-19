@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createApplyFlowWatch} from '../lib/apply-flow-watch.js';
+import {createBackgroundApplyStore} from '../lib/background-apply-store.js';
 import {startFlowHealth} from '../lib/flow-health.js';
 import * as terminals from '../lib/terminals.js';
 
@@ -26,4 +27,32 @@ test('scenario: a Background batch whose forms are handed back with fields left 
     const ends = sent.filter(item => item.flow === 'background' && item.act === 'end').map(item => item.outcome);
     assert.deepEqual(ends, ['handoff', 'handoff'], 'both are the person\'s turn: nothing for the alert to call broken');
   } finally { startFlowHealth(null); terminals.onChange(() => {}); terminals._reset(); }
+});
+
+
+test('scenario: a failed Show in a window leaves the filled form ready to retry', async () => {
+  const url = 'https://jobs.example.test/window';
+  const initial = {version: 1, session: 'held', owner: 'browser', mode: 'fill', state: 'ready_for_review'};
+  let saved = initial, writes = 0;
+  const store = createBackgroundApplyStore({}, {call: async (storage, entity, method, args) => {
+    if (method === 'get') return {id: 'job', url};
+    if (method === 'section') return JSON.stringify(saved);
+    if (method === 'set_section') { saved = JSON.parse(args.markdown); writes++; return; }
+    assert.fail(`unexpected store action ${method}`);
+  }});
+  const args = [url, 'held', 'browser', 'opened_in_window'];
+  const failed = await store.handoff(...args, async () => false);
+  assert.equal(failed.ok, false);
+  assert.deepEqual(await store.read(url), initial);
+  assert.equal(writes, 0);
+
+  await store.handoff(...args, async () => true);
+  assert.equal((await store.read(url)).reason, 'opened_in_window');
+  assert.equal(writes, 1);
+
+  saved = {...initial, state: 'submitting', attempt: 'fixture'};
+  const pressed = await store.handoff(...args, async () => assert.fail('a pending submit cannot be transferred'));
+  assert.equal(pressed.ok, false);
+  assert.equal((await store.read(url)).attempt, 'fixture');
+  assert.equal(writes, 1);
 });

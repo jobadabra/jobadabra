@@ -14,6 +14,14 @@ import {openCdpSession} from './cdp-session.js';
 /** The visible window's size, in CSS pixels: a laptop's, so sites draw their desktop layout. */
 export const FORM_WINDOW = Object.freeze({width: 1280, height: 860});
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const MOVE_MS = 30000;
+
+// The caller keeps the original form when the destination stops responding, and closes only this window.
+function boundedMove(work) {
+  let timer;
+  const expired = new Promise(resolve => { timer = setTimeout(() => resolve({ok: false}), MOVE_MS); });
+  return Promise.race([work(), expired]).finally(() => clearTimeout(timer));
+}
 
 /** Launch flags of a form window: its own fresh profile, a loopback debugging port, honest (the automation flag on, no stealth), no extension. `headless`: tests only. */
 export function windowArguments(profile, {headless = false} = {}) {
@@ -122,7 +130,7 @@ export function createFormWindow(storage, {find = findBackgroundBrowser, spawn =
       return tab?.webSocketDebuggerUrl ? openCdp(tab.webSocketDebuggerUrl) : null;
     })().catch(() => null);
     if (!cdp) { child.kill(); return failed; }
-    return {ok: true, close: () => { cdp.detach?.().catch?.(() => {}); child.kill(); }, move: (handoff, fileFor) => move(cdp, profile, handoff, fileFor)};
+    return {ok: true, close: () => { cdp.detach?.().catch?.(() => {}); child.kill(); }, move: (handoff, fileFor) => boundedMove(() => move(cdp, profile, handoff, fileFor))};
   }
   async function move(cdp, profile, handoff, fileFor = () => null) {
     const origin = handoff.storage?.origins?.[0] || {};
@@ -132,9 +140,15 @@ export function createFormWindow(storage, {find = findBackgroundBrowser, spawn =
     const local = Object.fromEntries((origin.localStorage || []).map(({name, value}) => [name, value]));
     await cdp.send('Page.enable').catch(() => {});
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', {source: `${STORAGE}(${JSON.stringify({origin: origin.origin || '', local, session: handoff.sessionStorage || {}})})`}).catch(() => {});
-    const loaded = new Promise(resolve => { cdp.on('Page.loadEventFired', resolve); setTimeout(resolve, 20000); });
-    await cdp.send('Page.navigate', {url: handoff.url});
-    await loaded;
+    let loadTimer;
+    const loaded = new Promise(resolve => {
+      cdp.on('Page.loadEventFired', () => resolve(true));
+      loadTimer = setTimeout(() => resolve(false), 20000);
+    });
+    try {
+      const navigation = await cdp.send('Page.navigate', {url: handoff.url});
+      if (navigation?.errorText || !await loaded) return {ok: false};
+    } finally { clearTimeout(loadTimer); }
     const {kept, of} = await typeBack(cdp, handoff.snapshot?.fields, {wait});
     let files = 0;
     for (const slot of (handoff.snapshot?.files || []).filter(f => f.name && f.slot)) {
