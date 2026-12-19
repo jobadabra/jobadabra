@@ -41,3 +41,8 @@ test('a sign-in page, an empty report and no report ask nothing', () => {
   assert.deepEqual(askedItems({}), []);
   assert.deepEqual(askedItems(null), []);
 });
+
+test('two different fields with one label are both listed, answered in the form: their label cannot say which is meant', () => {
+  const items = askedItems({pending: ['Start date', 'City', 'Start date *'], missing: ['Start date'], manual: ['City']});
+  assert.deepEqual(items.map(item => [item.label, item.kind]), [['Start date', 'page'], ['City', 'tick'], ['Start date', 'page']]);
+});

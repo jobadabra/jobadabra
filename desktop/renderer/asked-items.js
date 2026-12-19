@@ -22,14 +22,15 @@ function kindOf(label, {agreed, options}) {
  */
 export function askedItems(state) {
   if (!state || state.account) return [];
-  const manual = keysOf(state.manual), personal = keysOf(state.personalChoices), knockouts = keysOf(state.knockouts), seen = new Set();
-  return [...(state.pending || state.missing || []), ...(state.manual || [])].map(clean).filter(label => {
-    const key = keyOf(label);
-    return label && !seen.has(key) && seen.add(key);
-  }).map(label => {
-    const key = keyOf(label), mine = personal.has(key), proposal = mine ? null : named(state.proposals, key);
+  const manual = keysOf(state.manual), personal = keysOf(state.personalChoices), knockouts = keysOf(state.knockouts);
+  const open = (state.pending || state.missing || []).map(clean).filter(Boolean), times = new Map();
+  for (const label of open) times.set(keyOf(label), (times.get(keyOf(label)) || 0) + 1);
+  // One label in two lists is one question; one label twice in the same list is two fields (27, 19 Dec 2026). Their label cannot say which is meant, so both are answered in the form.
+  const agreements = (state.manual || []).map(clean).filter((label, i, all) => label && !times.has(keyOf(label)) && all.findIndex(one => keyOf(one) === keyOf(label)) === i);
+  return [...open, ...agreements].map(label => {
+    const key = keyOf(label), twin = times.get(key) > 1, mine = personal.has(key), proposal = mine ? null : named(state.proposals, key);
     const options = named(state.choices, key)?.options || proposal?.options || [];
-    return {label, kind: kindOf(label, {agreed: manual.has(key), options}), options, suggested: proposal?.value || '', guess: proposal?.guess === true,
+    return {label, kind: twin ? 'page' : kindOf(label, {agreed: manual.has(key), options}), options, suggested: proposal?.value || '', guess: proposal?.guess === true,
       agreement: named(state.agreements, key) || null, knockout: knockouts.has(key), personal: mine, unnamed: Number(label.match(UNNAMED)?.[1]) || 0};
   });
 }

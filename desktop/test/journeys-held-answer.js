@@ -7,6 +7,7 @@ import {answerHeld} from '../lib/held-answer.js';
 import {createBackgroundApplyController} from '../lib/background-apply-controller.js';
 import {createBackgroundApplyStore} from '../lib/background-apply-store.js';
 import {pipelineStage} from '../renderer/pipeline-stage.js';
+import {askedItems} from '../renderer/asked-items.js';
 
 const url = 'https://jobs.example.test/lakeside', NOW = Date.parse('2026-12-18T10:00:00Z');
 const proof = {answer: 'ready', step: 'final', requiredComplete: true, safe: true, submitControl: 'Send', signature: 'page-1', botCheck: false};
@@ -159,4 +160,16 @@ test('scenario: two answers pressed at once go into the page one after the other
     order.push(`start ${one.label}`); await new Promise(resolve => setImmediate(resolve)); order.push(`end ${one.label}`); return [{label: one.label, found: true, ok: true}]; }})};
   await Promise.all([answerHeld(item, ANSWER, parts, {more: true}), answerHeld(item, [{label: 'Salary', value: '85000'}], parts)]);
   assert.deepEqual(order, ['start Notice period', 'end Notice period', 'start Salary', 'end Salary']);
+});
+
+// 27, 19 Dec 2026: "an answer that makes a new required question appear -> it joins the list, nothing counts down". The last answer is the drawer's; whether anything is left is the page's fresh judge's.
+test('scenario: the last answer opens a new required question: it is asked next, and Full automation counts nothing down', async () => {
+  const w = world({mode: 'auto'}), item = await askedOne(w, 'auto');
+  assert.equal((await answerHeld(item, ANSWER, w.controller.heldParts)).judged, true);
+  await w.store.ready(url, item.id, 'o1', {...proof, answer: 'needs_person', requiredComplete: false, safe: false, signature: 'page-2'});   // the fresh judge: the answer opened another field
+  const held = await w.store.read(url);
+  assert.deepEqual([held.state, held.reason, held.dueAt || 0], ['needs_user_handoff', 'incomplete_or_uncertain', 0]);
+  assert.equal(pipelineStage(await w.row()), 'needs');
+  assert.deepEqual(askedItems({pending: ['When does your visa end?']}).map(one => one.label), ['When does your visa end?'], 'the page\'s new report is the whole list');
+  assert.equal((await answerHeld(await w.row(), [{label: 'When does your visa end?', value: '2027'}], w.controller.heldParts)).judged, true, 'and it is answered in place too');
 });
