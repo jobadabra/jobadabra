@@ -79,7 +79,7 @@ const askedCount = item => (item.question ? readSessionMessage(item.question).ne
 export function turnAction(item, {gone = false, ready = false, left = 0, paused = false, form = null} = {}) {
   const held = item?.background || {};
   if (pressedUnsure(held)) return ['ConfirmSent', {}];
-  // Why (owner, 18 Dec 2026, "Yes, ship it" on the Continue filling render): the questions a background form still names are counted, as the drawer asks each one.
+  // Why (A01, the 0.9.71 retest; owner, 19 Dec 2026, "Ship it (Recommended)" on the row render): the questions a background form still names lead its row, by name, as the drawer asks each one.
   const questions = closedQuestions(form || held), named = questions.length;   // the drawer's own form report first (session-live.js asksBlock reads the same), else the stored state
   if (appClosedForm(held)) return answerOr(named, 'FillAgain');   // sa's closed form (owner, 18 Dec 2026): no page is left to review or submit
   if (gone) return ['ReopenForm', {}];

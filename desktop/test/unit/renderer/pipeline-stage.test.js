@@ -113,8 +113,8 @@ test('a form the app closed under never offers review or submit words, whatever 
   }
 });
 
-// Why (owner, 18 Dec 2026, "Yes, ship it" on the Continue filling render): the row said "answer its question" for a background form that named 2; it counts what the drawer asks.
-// A01 (via coordinator 27; owner: "Build it, show me first"): a held form names its first question and how many more; a closed one still counts them (Fill it again asks each).
+// Why (A01, the 0.9.71 retest; owner, 19 Dec 2026, "Ship it (Recommended)" on the row render): a held form names its first question and how many more, where the row only gave a number; a closed
+// one still counts them (Fill it again asks each).
 test('a background form that names its questions says them on its row: by name while held, by count once closed', () => {
   const asks = ['Do you require visa sponsorship?', 'What is your notice period?', '3 more fields'];
   const closed = {id: 'c', kind: 'form', status: 'input', background: {state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1, missing: asks}};
