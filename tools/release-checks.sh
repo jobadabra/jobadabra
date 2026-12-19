@@ -18,14 +18,30 @@ gh() { python3 "$(dirname "${BASH_SOURCE[0]}")/gh_retry.py" "$@"; }
 if [ "$mode" != after-ci ]; then
   # A beta cut right after a push to main meets main's own build.yml still running on the same commit (beta 17, 24 Oct 2026: "build.yml on b5c13d0: none", the run was 35 min in):
   # wait for it, bounded, and decide on its result; only red, cancelled (see below) or a run still going after the wait stop the release.
-  wait_max=${RELEASE_CI_WAIT:-3600}; poll=${RELEASE_CI_POLL:-30}; waited=0; said=-60; seen=""
+  wait_max=${RELEASE_CI_WAIT:-3600}; poll=${RELEASE_CI_POLL:-30}; waited=0; said=-60; seen=""; shown=""
+  # Why (19 Dec 2026, owner, via coordinator 27: "can we show here in the logs the url of the job we're waiting?"): each awaited run's address once (and in the step summary),
+  # and every waiting line names the jobs still running in it (at most 3, then "+N more").
+  show_runs() {
+    local id
+    for id in $1; do
+      case " $shown " in *" $id "*) continue;; esac
+      shown="$shown $id"
+      echo "Waiting for build.yml on ${ref:0:7}: https://github.com/$repo/actions/runs/$id"
+      if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "Waiting for main's [build.yml run $id](https://github.com/$repo/actions/runs/$id) on \`${ref:0:7}\`." >> "$GITHUB_STEP_SUMMARY"; fi
+    done
+  }
+  running_jobs() {
+    local id names=""
+    for id in $1; do names="$names$(gh run view "$id" -R "$repo" --json jobs --jq '.jobs[] | select(.status != "completed") | .name' 2>/dev/null || true)"$'\n'; done
+    printf '%s' "$names" | awk 'NF && !seen[$0]++ {n++; if (n <= 3) list = list (n > 1 ? ", " : "") $0} END {if (n) printf "; still running: %s%s", list, (n > 3 ? " +" (n - 3) " more" : "")}'
+  }
   while :; do
     # One read per poll: the count of open runs and their ids come from the same response, so a run that ends between two reads cannot be counted open and then lost (Gitar on #2896).
     ids=$(gh run list -R "$repo" --workflow build.yml --commit "$ref" --json databaseId,status --jq '[.[] | select(.status != "completed") | .databaseId | tostring] | join(" ")' 2>/dev/null) || ids=""
     [ -n "$ids" ] || break
-    seen="$seen $ids"
+    seen="$seen $ids"; show_runs "$ids"
     if [ "$waited" -ge "$wait_max" ]; then echo "build.yml on ${ref:0:7} is still running after ${waited} s: not waiting any longer."; break; fi
-    if [ $((waited - said)) -ge 60 ]; then echo "build.yml on ${ref:0:7} is still running; waiting (${waited} s of ${wait_max} s)"; said=$waited; fi
+    if [ $((waited - said)) -ge 60 ]; then echo "build.yml on ${ref:0:7} is still running; waiting (${waited} s of ${wait_max} s)$(running_jobs "$ids")"; said=$waited; fi
     sleep "$poll"; waited=$((waited + poll))
   done
   # Why (1 Nov 2026, a8; beta 9 "build.yml on c0d23bb: none", mac-07): a run seen open is read by its id until it is completed, bounded by the same wait; the completed list only finds runs and never gives
@@ -36,7 +52,7 @@ if [ "$mode" != after-ci ]; then
       verdict=$(python3 "$(dirname "${BASH_SOURCE[0]}")/e2e_gate.py" run-verdict "$repo" $seen)
       [ "$verdict" = pending ] || break
       if [ "$waited" -ge "$wait_max" ]; then echo "build.yml on ${ref:0:7} is still running after ${waited} s: not waiting any longer."; verdict=none; break; fi
-      if [ $((waited - said)) -ge 60 ]; then echo "build.yml on ${ref:0:7} is still running; waiting (${waited} s of ${wait_max} s)"; said=$waited; fi
+      if [ $((waited - said)) -ge 60 ]; then echo "build.yml on ${ref:0:7} is still running; waiting (${waited} s of ${wait_max} s)$(running_jobs "$seen")"; said=$waited; fi
       sleep "$poll"; waited=$((waited + poll))
     done
   else
