@@ -18,6 +18,7 @@ import {demoPath} from './demo.js';
 import {hideJobsUntilSearched} from './demo-search.js';
 import {searchTrigger} from './search-steps.js';
 import {rowCheck} from './apply-readiness.js';
+import {storedMax} from '../renderer/max-automation.js';
 import {pendingCheck} from './pending-match.js';
 import {registerDiscoveryHandlers} from './discovery-handlers.js';
 import {featureSignal} from './feature-steps.js';
@@ -26,6 +27,7 @@ import {featureSignal} from './feature-steps.js';
 function withChecks(result, storage) {
   for (const job of result?.jobs || []) {
     job.check = rowCheck(job) || pendingCheck(storage, job);
+    job.maxAutomation = storedMax(job.apply_readiness);   // kept for good, whatever posting the check was made for (renderer/max-automation.js)
     delete job.apply_readiness;
   }
   return result;
