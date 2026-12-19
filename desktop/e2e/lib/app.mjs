@@ -28,6 +28,9 @@ const electronPath = () => {
   if (process.platform !== 'win32') return path.join(DESKTOP, 'node_modules', '.bin', 'electron');
   return createRequire(path.join(DESKTOP, 'package.json'))('electron');
 };
+// E2E_APP_EXECUTABLE: a packaged build of this commit (its binary) in place of Electron with the source folder; the application journey drives the built app (suites/journey.mjs,
+// owner, 18 Dec 2026: "Let's add it to master CI or scheduled workflows... or manually CI/local jobs"). Its host stand-ins are checked like a source run's (below): it is built from this code.
+const packagedApp = () => process.env.E2E_APP_EXECUTABLE || '';
 export const ARTIFACTS = process.env.E2E_ARTIFACTS || path.join(E2E, 'artifacts', process.env.E2E_SUITE || 'default');
 
 // -> {app, page, profile, shot(name), close()}. `env` adds to the app's environment (models, test hooks).
@@ -52,8 +55,8 @@ export async function launch({env = {}, executablePath, args, profile: again, la
   // Linux (CI runners, 6 Oct 2026): no keyring there, so Chromium's basic password store keeps the app's keys (test keys only, a throwaway profile).
   const port = await ownPortEnv(env);   // Why (29 Oct 2026, owner): a test app without its own port took 47111 and, left running, kept the owner's app from ever hearing Chrome
   const app = await electron.launch({
-    executablePath: executablePath || electronPath(),
-    args: args || [DESKTOP, ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : []), ...(lang ? [`--lang=${lang}`] : [])],
+    executablePath: executablePath || packagedApp() || electronPath(),
+    args: args || [...(packagedApp() ? [] : [DESKTOP]), ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : []), ...(lang ? [`--lang=${lang}`] : [])],
     // The app counts days in the computer's own zone; the suites check it against Europe/Zurich (lib/focus-data.mjs). On a CI runner in UTC the two disagreed
     // about "today" from 0:00 to 2:00 Zurich time, and Focus's 14-day count failed only then (4 Oct 2026). A suite that tests another zone sets TZ, and the engine follows it
     // (it reads JOBADABRA_TZ first: the calendar suite's Tokyo and Honolulu must reach both the window and the engine).

@@ -113,6 +113,16 @@ export const hangLimitMs = (hangCaps, name, suite = '', cadence = '') => {
 const ownedHang = (error, stopOnHang) => stopOnHang && error.stepHang;
 
 /** Run state checks with named hang caps; owned steps may stop progression on a hang. */
+/**
+ * An expected-red mark ({finding, pr}): a step the current product is known to fail (a finding of the owner's retest), switched on by the PR named. Its red never fails the job; its pass does,
+ * until the mark is removed. A safety step can never carry one. Why (owner, 18 Dec 2026, the application journey: "Steps the current code fails stay in, marked expected-red with their
+ * finding id"). Guard: test/harness/expected-red.test.mjs.
+ */
+function markProblem(mark, safety) {
+  if (safety) throw new Error('a safety step can never be expected-red: it blocks until it passes');
+  if (!mark?.finding || !mark?.pr) throw new Error('an expectedRed mark names its finding and the PR that turns it on: {finding, pr}');
+}
+
 export function createRunner(getSession, {suite = '', cadence = '', keepGoing = false, budgetMs = SUITE_BUDGET_MS, hangCaps = {}, stepNeeds = null, faultTally = null, report = null, suspended = {}} = {}) {
   const results = [], suiteStarted = Date.now(), picked = pickedNames(), found = new Set();
   if (process.env.CI) console.log(providerLine(process.env, 'judges'));   // Why (#2416, Gitar): who decided the judges' provider is never a guess
@@ -124,7 +134,8 @@ export function createRunner(getSession, {suite = '', cadence = '', keepGoing = 
   // it is never suspended, even when lanes.json lists it: it fails the suite and blocks the beta, and its result carries safety: true.
   // data: the step proves a data-integrity rule (a store write, export/import/move, backup; marked like safety, read by lib/safety-steps.mjs): it gets no beta retry (lib/beta-retry.mjs).
   // clean-code-ok: Why (#2501; 30 Oct 2026, owner redesign): old function; reuse its cap and opt-in stopOnHang while preserving other suites' retry and keep-going defaults.
-  async function run(name, rawFn, {needs = [], faults = false, critical = false, stopOnHang = false, limitMs, hangError, elsewhere = false, safety = false, data = false} = {}) {
+  async function run(name, rawFn, {needs = [], faults = false, critical = false, stopOnHang = false, limitMs, hangError, elsewhere = false, safety = false, data = false, expectedRed = null} = {}) {
+    if (expectedRed) markProblem(expectedRed, safety);
     if (elsewhere) { if (picked.includes(name.toLowerCase())) found.add(name.toLowerCase()); return; }
     const left = budgetMs - (Date.now() - suiteStarted);
     if (left <= 0) {
@@ -177,6 +188,12 @@ export function createRunner(getSession, {suite = '', cadence = '', keepGoing = 
       await (report ? report.step(name, attempt) : attempt());
       const seconds = ((Date.now() - started) / 1000).toFixed(1);
       const vacuous = unfired();
+      if (expectedRed) {   // the fix landed: the job fails until the mark comes off, so the step guards the journey again
+        const note = `${expectedRed.finding} passes now: remove its expectedRed mark (${expectedRed.pr})`;
+        results.push({name, status: 'failed', note, finding: expectedRed.finding, pr: expectedRed.pr, seconds});
+        console.log(`✗ ${name}: ${note}`);
+        return;
+      }
       results.push({name, status: 'passed', seconds, ...(held ? {suspended: true} : {}), ...(safety ? {safety: true} : {}), ...(data ? {data: true} : {}), ...(retried ? {retried} : {}), ...(vacuous ? {faultNeverFired: true} : {})});
       console.log(`✓ ${name} (${seconds}s)${retried ? ' after one retry' : ''}${vacuous ? ` ⚠ passed, but ${NEVER_FIRED}: it may test nothing` : ''}`);
     } catch (error) {
@@ -196,6 +213,13 @@ export function createRunner(getSession, {suite = '', cadence = '', keepGoing = 
       const where = codeLine(error);
       // Why (31 Oct 2026, owner: "Means its flaky"; spec row 33): a step the lane registry suspended (flaky: red on code unchanged since it passed) runs and shows its result, but never fails the job; a safety step is never suspended (31 Oct 2026, owner: "Never suspend safety steps"), so `held` is empty for it.
       // An owned step cut off by its hang cap leaves work running that the next steps cannot trust, so it ends the suite quietly instead (suite-main.mjs reads suspendedStop).
+      if (expectedRed) {
+        results.push({name, status: 'expected-red', note, finding: expectedRed.finding, pr: expectedRed.pr, ...(where ? {where} : {})});
+        console.log(`◌ ${name}: expected red (${expectedRed.finding}, turned on by ${expectedRed.pr}): ${note}`);
+        if (ownedHang(error, stopOnHang)) throw Object.assign(error, {suspendedStop: true, stoppedBecause: 'hung'});
+        if (getSession()?.page?.isClosed?.()) throw Object.assign(error, {suspendedStop: true, stoppedBecause: 'left the app closed'});
+        return;
+      }
       if (held) {
         results.push({name, status: 'suspended', note, cause: causeOf(note), issue: held.issue, ...(where ? {where} : {})});
         console.log(`⚠ ${name}: suspended step (flaky, ${held.issue || 'owner issue'}), not blocking: ${note}${where ? ` (at ${where})` : ''}`);
@@ -223,7 +247,7 @@ export function createRunner(getSession, {suite = '', cadence = '', keepGoing = 
   const summary = () => {
     if (!recordLostPicks().length && picked.length) console.log(`(ran only the ${picked.filter(name => name !== PICK_SETUP).length} step(s) this PR's changes reach, their needs and the setup: E2E_STEP_NAMES)`);
     const count = status => results.filter(result => result.status === status).length;
-    console.log(`\n${count('passed')} passed, ${count('failed')} failed, ${count('skipped')} skipped${count('suspended') ? `, ${count('suspended')} suspended (flaky, not blocking)` : ''}`);
+    console.log(`\n${count('passed')} passed, ${count('failed')} failed, ${count('skipped')} skipped${count('suspended') ? `, ${count('suspended')} suspended (flaky, not blocking)` : ''}${count('expected-red') ? `, ${count('expected-red')} expected red (known findings, each turned on by its PR)` : ''}`);
     const unsafe = results.filter(result => result.status === 'failed' && result.safety);
     if (unsafe.length) console.log(`⚠ ${unsafe.length} safety step(s) failed (never suspended: they block the beta and are fixed the same day): ${unsafe.map(result => result.name.slice(0, 70)).join('; ')}`);   // Why (31 Oct 2026, owner; Gitar on #2723): the one reader of a result's safety mark
     for (const line of sharedCauseLines(results)) console.log(line);   // gate G3: six reds on one locator read as one cause, not six bugs
