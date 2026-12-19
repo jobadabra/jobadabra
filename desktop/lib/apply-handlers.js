@@ -30,6 +30,7 @@ import {leaveOut} from './scheduled-apply.js';
 import * as terminals from './terminals.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {createCheckFirst} from './apply-check-first.js';
+import {createAutoCheck} from './auto-check.js';
 import fs from 'node:fs';
 import {GOOGLE_KEYCHAIN, GOOGLE_SCOPES_KEYCHAIN} from './google-keys.js';
 import {registerGmailHandlers} from './gmail-imap-handlers.js';
@@ -100,6 +101,8 @@ export function registerApplyHandlers(ctx) {
     match: asked => matchLogged(asked), compare: withinLimit(asked => compareReads(storage, asked)), underWay: job => underWay(storage, job), onStep: step => toWindow('triageStep', step), onStored: (url, read) => toWindow('readinessStored', {url, read})}));
   if (!DEMO) setInterval(() => { readiness.retry().catch(error => appLog('apply', 'readiness: the next try of a match failed', {error: String(error?.message || error).slice(0, 200)})); }, RETRY_LOOK_MS).unref?.();   // the forms a busy AI left unmatched (lib/pending-match.js)
   if (!DEMO) onAnswerSaved(storage, readiness.compareAgain);
+  // Plan 3/3 (owner, 19 Dec 2026): after each Find jobs, up to 5 new Strong matches are checked in the background, shown as Check jobs' own progress (renderer/pages/jobs-triage.js heardAuto).
+  if (!DEMO) pipeline.whenSearchEnds(createAutoCheck({storage, readiness, list: store => pipeline.jobs(store, 5000), open: url => !!terminals.byUrl(url), progress: state => toWindow('autoCheck', state), log: appLog}));
   const storedCheck = givenStoredCheck || (DEMO ? async () => null : readiness.storedCheck);
   const named = job => [job?.title, job?.company].filter(Boolean).join(' · ');   // the kit's notices name the job as "Role · Employer", as the old draft did
   const jobOf = job => ({url: String(job?.url || ''), code: String(job?.code || ''), title: String(job?.title || ''), kit: job?.kit === true, posted_at: String(job?.posted_at || '')});

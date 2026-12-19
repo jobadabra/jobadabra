@@ -66,6 +66,29 @@ export function heardStep({url, step} = {}) {
 /** A check the app stored ({url, read}), also one the schedule made with nobody pressing, or a form whose answers the app matched later by itself (lib/pending-match.js): the pages that show checks follow at once (Ready to send, the job's row). */
 export function heardStored({url, read} = {}) { if (url && read) { setRead(url, read); if (!state.running) wired?.rerender?.(); } }
 let cancelled = false, ticker = null;   // one run at a time: a second Start while one runs does nothing
+let auto = false;   // the progress drawn is the app's own check after a search (heardAuto)
+/**
+ * The app's own check after a Find jobs (lib/auto-check.js, plan 3/3; owner, 19 Dec 2026: "Up to 5 new 70+", Stop cancels): drawn as Check jobs' own progress, so the
+ * dialog's Stop ends it (triageCancel) and a press of Check jobs meanwhile shows it. A person's check running here is never drawn over. Takes {running, total, seen, url}.
+ */
+export function heardAuto({running = false, total = 0, seen = 0, url = ''} = {}) {
+  if (running && state.running && !auto) return;
+  const now = Date.now();
+  if (running) {
+    if (!auto) { auto = true; cancelled = false; beginCheck(); ticker = setInterval(paint, 1000); }
+    if (state.job?.url !== url) {
+      if (state.log) endSteps(state.log, now);
+      const job = (shared.allJobs || []).find(one => one.url === url) || {url};
+      Object.assign(state, {running: true, ended: '', total, seen, job, startedAt: now, log: startSteps(url, now)});
+    }
+  } else if (auto) {
+    auto = false; clearInterval(ticker);
+    if (state.log) endSteps(state.log, now);
+    Object.assign(state, {running: false, stopping: false, job: null, log: null});
+    wired.rerender();
+  }
+  paint();
+}
 
 // The popup's one choice: the first N best matching jobs not checked before (owner, 30 Oct 2026), N from the one field.
 // A job whose read gave "Couldn't read" is offered again; any other read, a closed posting too, counts as checked.
@@ -238,8 +261,9 @@ export async function checkJob(job) {
 }
 
 /** Wires the popup once: `read(job)` is the form read in the hidden browser (null = nothing read), `cancel()` ends the read in flight, `rerender` redraws the list after a run, `toast(title, body, place, tone)` says how it ended, `onStep(fn)` hands the read's steps to the dialog, `onStored(fn)` every check the app stored, `browser(box, waits)` has Jobadabra's browser there first (pages/browser-progress.js needBrowser), `browserPress` is the footer button of that download, `leaveBrowser()` ends the wait for a failed download. Takes the callbacks; a missing dialog wires nothing. */
-export function wireTriage({read = notYetRead, match = null, cancel = () => {}, rerender = () => {}, toast = () => {}, onStep = () => {}, onStored = () => {}, browser = async () => true, browserPress = {now: () => 'cancel', press: () => {}}, leaveBrowser = () => {}} = {}) {
+export function wireTriage({read = notYetRead, match = null, cancel = () => {}, rerender = () => {}, toast = () => {}, onStep = () => {}, onStored = () => {}, onAuto = () => {}, browser = async () => true, browserPress = {now: () => 'cancel', press: () => {}}, leaveBrowser = () => {}} = {}) {
   onStored(heardStored);
+  onAuto(heardAuto);   // the app's own check after a search (lib/auto-check.js)
   const dialog = $('triage-dialog');
   if (!dialog) return;
   wired = {read, match, rerender, toast, browser, browserPress};

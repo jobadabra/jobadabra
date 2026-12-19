@@ -424,7 +424,7 @@ export async function init() {
   shared.sayRefused = sayRefused;   // the job's panel says its refusals through it: importing startup.js there closed an import cycle
   shared.scoreFound = startScoreQueue;   // a row's "Score" press (pages/score-queue-draw.js)
   wireApplyDialog({startedApplying, openJob: openJobPanel});
-  wireTriage({read: job => readThroughStep(window.pilot, job), match: reads => window.pilot.applyReadinessMatch(reads), cancel: () => window.pilot.triageCancel(), rerender: () => renderJobs(), toast: toastMessage, onStep: fn => window.pilot.onTriageStep?.(fn), onStored: fn => window.pilot.onReadinessStored?.(fn),
+  wireTriage({read: job => readThroughStep(window.pilot, job), match: reads => window.pilot.applyReadinessMatch(reads), cancel: () => window.pilot.triageCancel(), rerender: () => renderJobs(), toast: toastMessage, onStep: fn => window.pilot.onTriageStep?.(fn), onStored: fn => window.pilot.onReadinessStored?.(fn), onAuto: fn => window.pilot.onAutoCheck?.(fn),
     browser: (box, waits) => needBrowser(box, {waits}), browserPress, leaveBrowser});
 }
 
