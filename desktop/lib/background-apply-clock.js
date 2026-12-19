@@ -25,3 +25,7 @@ export async function moveBackgroundWaitClock(at) {
   for (const wake of listeners) await wake();
   return moved;
 }
+// Why (#4956's first CI run, 50436226684): a test reaching this module by path loaded a second copy in the packaged app (app.asar), so its move never reached the app's
+// clock and Full automation waited its real 5 minutes. In an isolated e2e app only, the main process's global names the instance the app loaded first, the one it reads;
+// a later copy never replaces it.
+if (process.env.JOBADABRA_E2E === '1') globalThis.__jobadabraBackgroundWaitClock ??= {now: backgroundWaitNow, move: moveBackgroundWaitClock};
