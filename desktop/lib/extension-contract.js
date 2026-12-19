@@ -93,7 +93,7 @@ export const events = {
   'take-over': {url: 'string', page: 'string?', host: 'string?', consent: 'boolean?'},
   'claude-auto': {on: 'boolean'},
   'page': {page: 'string', session: 'string?', tab: 'number'},
-  'stopped': {reason: 'string', source: 'string?'},
+  'stopped': {reason: 'string', source: 'string?', browser: 'string?', owned: 'boolean?'},
   'started': {tab: 'number', who: 'string?'},
 };
 

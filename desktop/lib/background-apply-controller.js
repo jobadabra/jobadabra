@@ -15,7 +15,7 @@ import {keptFormsFor} from './kept-forms.js';
 import {createFormKeeper} from './kept-forms-keeper.js';
 import {MAX_BACKGROUND_SESSIONS, WITH_PERSON, roomRefusal} from './background-slots.js';
 import {extensionToken} from './server-env.js';
-import {notify as notifyDefault, stopAsked, tellWindow} from './server-hooks.js';
+import {notify as notifyDefault, hiddenStopAsked, tellWindow} from './server-hooks.js';
 import {log as appLog} from './log.js';
 import {appliedMessageFor} from './applied-message.js';
 import {createCloudSide} from './background-apply-cloud.js';
@@ -23,6 +23,7 @@ import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as journal from './session-journal.js';
 import {easyApplyBatch} from './easy-apply-batch.js';
+import {stopBackground} from './background-stop.js';
 import {batchSettings, decisionForPoll, dueAtOf, chosenWith} from './background-apply-batch.js';
 import {BROWSER_MISSING, HANDOFF, HELD, NOTICES, OUTCOME_STATUS, OWN_STEPS, SKIPS, nothingStarted, refusedFor, skippedWords, stateWords} from './background-apply-words.js';
 export {watchStalled} from './background-apply-batch.js';   // its old home: background-handlers.js and the wiring test import it from here
@@ -37,7 +38,7 @@ export function backgroundApplyFor(storage) {
 }
 /** Create the controller with injectable store/browser boundaries for deterministic fictional browser proofs; no alternative filler exists here. */
 export function createBackgroundApplyController(storage, {store = null, browser = null, terminals = terminalsDefault,
-  config = () => applyOf(storage.settings()), now = backgroundWaitNow, uuid = randomUUID, stop = stopAsked, notify = (...args) => notifyDefault(...args),   // Why (2026-10-28, bot review #2324; 31 Oct 2026, owner): read the late-wired notifier live; share the gated wait clock with the store so moving it wakes the same due job
+  config = () => applyOf(storage.settings()), now = backgroundWaitNow, uuid = randomUUID, stop = hiddenStopAsked, notify = (...args) => notifyDefault(...args),   // Why (2026-10-28, bot review #2324; 31 Oct 2026, owner; 19 Dec 2026): `stop` is the hidden browser's own, so a Stop another browser still has to hear never ends a job started since; read the late-wired notifier live; share the gated wait clock with the store so moving it wakes the same due job
  waiting = null,   // the waiting-application message sender, injectable for tests (lib/waiting-message.js)
  applied = null,   // the applied-application mail sender, injectable for tests (lib/applied-message.js)
  log = appLog, started = APP_STARTED,   // `started`: when this run of the app began; a job held before it was cut off by a quit
@@ -70,7 +71,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const previous = record.background?.waitDecision, before = record.background?.state;
     const verdict = previous?.reason === 'authorized' ? previous : decision || previous;
     const testClock = process.env.JOBADABRA_E2E === '1' ? {waitClockOffset: now() - Date.now(), ...(verdict ? {waitDecision: verdict} : {})} : {};
-    record.background = {...testClock, mode: state.mode, state: state.state, reason: state.reason || '', readyAt: state.readyAt || 0,
+    record.background = {...testClock, mode: state.mode, state: state.state, reason: state.reason || '', stopSource: state.reason === 'stopped' ? state.stopSource || 'unknown' : '', readyAt: state.readyAt || 0,
       dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, restored: !!state.restoredAt, readyToSendAt: state.readyToSendAt || 0};
     const words = stateWords(state);
     if (state.state !== before) { progress.sign(item.id); held.sign(item.id); }
@@ -95,9 +96,9 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   const isTheirs = item => (latest.get(item.id) || item.background)?.manualOverride === true;
   // The filled form waits for the person's Submit: said when it becomes so, not at each judgment of the same page (`before`: its state until now).
   const tellFilled = (item, before) => { if (before !== 'ready_for_review') notify(activityText('readyTitle'), activityText('readyBody'), {view: 'sessions', session: item.id}, 'warn'); };
-  async function markManual(item, reason, prepare) {
+  async function markManual(item, reason, prepare, by = item.stuck === 'stopped' ? item.stopSource : '') {
     const known = isTheirs(item);
-    const state = await store.handoff(item.url, item.id, owner, reason, prepare);
+    const state = await store.handoff(item.url, item.id, owner, reason, prepare, reason === 'stopped' ? by || 'unknown' : '');
     if (state.ok === false) return state;
     cloudAutoOf(storage)?.stopFor(item.id);   // the person's Stop or Cancel reaches the cloud too: it stops that job (cs 4/4). Asked of the persisted list, not of this run's cache: after a restart nothing is cached
     cache(item, state);
@@ -446,17 +447,17 @@ export function createBackgroundApplyController(storage, {store = null, browser 
    */
   // The one guarded hand-over of a hidden run (Stop, a dead end): this item's own run, not already handed over, in a state `allowed` accepts. -> the saved state, or null.
   const held = createHeldWatch({now, terminals, check: () => health.check(), handOver: id => handOverIf(id, state => ['queued', 'preflight'].includes(state), 'browser_session_unavailable')});
-  const handOverIf = (id, allowed, reason) => serial(async () => {
+  const handOverIf = (id, allowed, reason, by) => serial(async () => {
     const item = itemFor(id);
     if (!item) return null;
     const state = latest.get(item.id) || await store.read(item.url).catch(() => null);   // an unreadable store hands nothing over
     if (!state || state.session !== item.id || state.manualOverride || !allowed(state.state)) return null;
-    const handed = await markManual(item, reason);
+    const handed = await markManual(item, reason, undefined, by);
     if (handed?.ok === false) return null;
     wakeBrowser('hand-over');   // the hidden tab hears it from the poll's hand-offs now, not at the 30 s report (hw, 10 Nov 2026)
     return handed;
   });
-  async function stopOne(id) { return handOverIf(id, state => !['submitting', 'receipt_confirmed'].includes(state), 'stopped'); }
+  async function stopOne(id, by = 'user') { return handOverIf(id, state => !['submitting', 'receipt_confirmed'].includes(state), 'stopped', by); }
   /** "Fill it again" on a form already handed to the person before any press (store.endHandoff): its run ends as 'stopped', so a new one starts. -> the saved state, or null (nothing to end). */
   const endHandoff = id => serial(async () => { const item = itemFor(id), state = item ? await store.endHandoff(item.url, item.id) : null; if (state) cache(item, state); return state; });
   /** The extension's dead end on a hidden application before its form (the stuck event, lib/session-flow.js stuck) hands the run over as 'no_form', or 'posting_gone'. -> the saved state, or null.
@@ -495,5 +496,5 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   // cs 4/4 (lib/background-apply-cloud.js): which items the cloud may hold, the move of one, the site's outcome written back.
   const cloud = createCloudSide({store, terminals, serial, cache, itemFor, closeSession: id => browserOf().closeSession(id), notify, tellAway, applied: () => (applied ||= appliedMessageFor(storage)), log, now});
-  return {heldParts: {store, owner: () => owner, browser: browserOf, cache, serial}, cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => { progress.sign(id); held.sign(id); }, keepForms, keepEdit, cancel, notSent, stopOne, endHandoff, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, cannotRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
+  return {heldParts: {store, owner: () => owner, browser: browserOf, cache, serial}, cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => { progress.sign(id); held.sign(id); }, keepForms, keepEdit, cancel, notSent, stopOne, stopMany: ids => stopBackground(ids, {itemFor, browser: browserOf, stopOne}), endHandoff, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, cannotRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
 }

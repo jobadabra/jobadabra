@@ -34,7 +34,24 @@ test('the extension hears the app\'s Stop in its next report, until it says it s
     await new Promise(resolve => setTimeout(resolve, 50));
     assert.deepEqual(heard, ['Stop pressed in the app']);
     assert.equal((await post('/extension/review')).stop, undefined, 'heard: not asked again');
-    assert.notEqual(server.requestStop(), request, 'a second Stop is a new request');
+    // Two browsers (19 Dec 2026): the hidden one hears the Stop whichever reports first, and a Cancel names the browser it was pressed in.
+    const chrome = {urls: [], ids: [], browser: 'chrome-1', owned: false}, hidden = {urls: [], ids: [], browser: 'hidden-1', owned: true};
+    await post('/extension/tabs', chrome); await post('/extension/tabs', hidden);
+    const second = server.requestStop();
+    assert.notEqual(second, request, 'a second Stop is a new request');
+    assert.equal((await post('/extension/tabs', chrome)).stop, second);
+    await post('/extension/event', {type: 'stopped', reason: 'Stop pressed in the app', browser: 'chrome-1', owned: false});
+    assert.equal((await post('/extension/tabs', chrome)).stop, undefined, 'it heard it');
+    assert.equal((await post('/extension/tabs', hidden)).stop, second, 'the hidden browser is still asked');
+    await post('/extension/event', {type: 'stopped', reason: 'Stop pressed in the app', browser: 'hidden-1', owned: true});
+    assert.equal((await post('/extension/tabs', hidden)).stop, undefined, 'both heard it');
+    // A Stop button in one browser: only the others are asked, and nobody when there is no other.
+    const others = server.requestStop({browser: 'chrome-1', owned: false});
+    assert.equal((await post('/extension/tabs', chrome)).stop, undefined);
+    assert.equal((await post('/extension/tabs', hidden)).stop, others);
+    const unnamed = server.requestStop({});
+    assert.equal((await post('/extension/tabs', chrome)).stop, undefined, 'an older extension names no browser: the person\'s are not stopped a second time');
+    assert.equal((await post('/extension/tabs', hidden)).stop, unnamed);
   } finally { running?.close?.(); }
 });
 

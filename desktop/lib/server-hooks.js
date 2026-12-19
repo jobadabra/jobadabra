@@ -1,6 +1,7 @@
 // The app's side of the extension server: what main.js plugs in (notifier, window signal, and one handler per extension message), kept as
 // live bindings so the routes in server.js and the helpers in server-env.js always call the current one. Setters keep their names (re-exported
 // by server.js). Guarded by desktop/test/unit/extension/local-server.test.js, extension-cors.test.js and targets.test.js.
+import {createStopAsk} from './stop-all.js';
 
 // Desktop notifications for what happens in Chrome (set by main.js): the fill starting and finishing,
 // and the application being marked Applied.
@@ -62,11 +63,15 @@ export function setAccountPressedHandler(fn) { accountPressedHandler = fn; }
 export let stuckHandler = () => {};  // the extension can't get to a form (no form / needs an account): the app's session offers Apply with Claude
 export function setStuckHandler(fn) { stuckHandler = fn; }
 // The person's Stop in the app: the request's id rides on every answer to the extension's reports (review, tabs) until the extension says it stopped; the app then marks the sessions (lib/stop-all.js).
-let stopId = '', stopAt = 0;
-export const STOP_ASK_MS = 2 * 60 * 1000;   // asked for two minutes: an extension that was not running then must not stop a fill the person starts later
-export function requestStop() { stopId = `stop-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`; stopAt = Date.now(); return stopId; }
-export const stopAsked = () => (stopId && Date.now() - stopAt < STOP_ASK_MS ? stopId : '');
-export function stopHeard() { stopId = ''; }
+const stopAsk = createStopAsk();
+/** `browsers`: the ones connected now ([{browser, owned}]); each is asked until it says it stopped (lib/stop-all.js createStopAsk). */
+export const askStop = browsers => stopAsk.request(browsers);
+/** The Stop request `who` ({browser, owned}) still has to hear, or with no `who` the one any browser still has to hear; '' when none. */
+export const stopAsked = who => (who ? stopAsk.askedOf(who) : stopAsk.asked());
+/** Whether the app's own hidden browser still has to hear a Stop: until then nothing it reports goes on (lib/background-apply-controller.js). */
+export const hiddenStopAsked = () => stopAsk.askedOf({owned: true});
+/** `who` ({browser, owned}; {} from an older extension) says it stopped. -> whether that answers the app's Stop. */
+export const stopHeard = who => stopAsk.heard(who);
 export let stoppedHandler = () => {};   // the extension stopped (its Stop, the app's, Chrome's Cancel on the debugging bar): set by ext-server-handlers.js
 export function setStoppedHandler(fn) { stoppedHandler = fn; }
 export let startedHandler = () => {};   // the person started the extension again on a tab (its Fill, Check form again, the popup's Apply on this page): set by ext-server-handlers.js
