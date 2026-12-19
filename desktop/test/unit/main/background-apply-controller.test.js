@@ -175,8 +175,8 @@ test('a press with no reply after 3 minutes is handed to the person by the app i
   assert.deepEqual([launched, touched], [[], []]);
 });
 
-// An ordinary quit is a Stop (owner, 30 Oct 2026, after #2598's restart step saw Full automation press on the wait the quit cut off). Installer recovery has its own journey.
-test('after a restart a job an earlier run held goes to the person, at start and on the first poll, and its run-out wait asks no press', async () => {
+// A job the store hands over at a restart (one that cannot continue by itself, lib/background-continue.js). Why (#2598): the wait the quit cut off never presses.
+test('after a restart a job the store hands over goes to the person, at start and on the first poll, and its run-out wait asks no press', async () => {
   const now = Date.parse('2026-10-30T16:30:00Z'), started = now - 5000, asked = [], notices = [];
   const waiting = {session: 's1', mode: 'auto', chosenAt: 'c1', state: 'waiting_to_submit', readyAt: now - 2 * 60000, manualOverride: false};
   const handed = {...waiting, state: 'needs_user_handoff', reason: 'app_closed', manualOverride: true};
@@ -238,12 +238,13 @@ test('an open session whose job record is gone does not stop the poll: the queue
   assert.deepEqual(polled.jobs.map(job => job.session), ['new'], 'the removed job is skipped, the queued one starts');
 });
 
-test('one moved clock drives the store reservation and poll; Stop and quit still refuse after due', async t => {
+// A quit no longer ends the run (owner, 19 Dec 2026): journeys-restart-midfill.js plays it.
+test('one moved clock drives the store reservation and poll; a Stop still refuses after due', async t => {
   const previous = process.env.JOBADABRA_E2E; process.env.JOBADABRA_E2E = '1';
   t.after(() => { if (previous === undefined) delete process.env.JOBADABRA_E2E; else process.env.JOBADABRA_E2E = previous; });
   const {createBackgroundApplyStore} = await import('../../../lib/background-apply-store.js');
   const {createBackgroundWaitClock} = await import('../../../lib/background-apply-clock.js');
-  for (const handoff of ['', 'stopped', 'app_closed']) {
+  for (const handoff of ['', 'stopped']) {
     const clock = createBackgroundWaitClock({env: {JOBADABRA_E2E: '1'}, wallNow: () => 1000});
     const app = {id: 'app', url: 'https://jobs.example.test/clock', stage: 'Kit ready'}, sections = new Map(), events = [], records = new Map();
     const call = async (_storage, entity, method, args) => {
@@ -274,7 +275,6 @@ test('one moved clock drives the store reservation and poll; Stop and quit still
     assert.deepEqual(held.waitDecision, {via: 'extension', at: 1000, dueAt: 61000, state: 'waiting_to_submit', reason: 'waiting'});
     assert.deepEqual((await controller.handle({action: 'poll', owner: 'owner'})).checks, []);
     if (handoff === 'stopped') await controller.handle({action: 'manual', owner: 'owner', session: 'session1', reason: 'stopped'});
-    if (handoff === 'app_closed') await controller.sweepInterrupted(2000);
     const at = clock.moveTo(held.dueAt + 1);
     const poll = await controller.handle({action: 'poll', owner: 'owner'});
     const decision = records.get('session1').background.waitDecision;
@@ -290,7 +290,7 @@ test('one moved clock drives the store reservation and poll; Stop and quit still
       assert.equal(events.length, 1);
     } else {
       assert.equal((await controller.handle(await readyPayload())).submit, undefined);
-      assert.equal(events.length, 0, 'no attempt is reserved after Stop or quit');
+      assert.equal(events.length, 0, 'no attempt is reserved after Stop');
     }
   }
 });

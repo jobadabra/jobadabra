@@ -23,7 +23,7 @@ import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as journal from './session-journal.js';
 import {easyApplyBatch, wallReason} from './easy-apply-batch.js';
-import {stopBackground} from './background-stop.js';
+import {stopBackground} from './background-stop.js'; import {mayContinue} from './background-continue.js';
 import {batchSettings, decisionForPoll, dueAtOf, chosenWith, formSignature} from './background-apply-batch.js';
 import {BROWSER_MISSING, HANDOFF, HELD, NOTICES, OUTCOME_STATUS, OWN_STEPS, SKIPS, nothingStarted, refusedFor, skippedWords, stateWords, heldWords} from './background-apply-words.js';
 export {watchStalled} from './background-apply-batch.js';   // its old home: background-handlers.js and the wiring test import it from here
@@ -295,7 +295,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const state = await store.interrupted(item.url, item.id, restart).catch(() => { threw = true; return null; });
     if (options.quit) unsaved[threw ? 'add' : 'delete'](item.id);
     if (state?.state === 'queued') return restored(item, state);
-    if (!state) return null;
+    // Why (19 Dec 2026, ae via coordinator 27): a Stop saved just before the app was killed was missing from the list (saved 1.5 s later), whose card still said Ready. Nothing to hand over on a card that looks live: the store's record wins.
+    if (!state) { if (options.quit && !threw && item.background?.state && !item.background.manualOverride) cache(item, await store.read(item.url).then(found => (found?.session === item.id ? found : null), () => null)); return null; }
     cache(item, state);
     const note = NOTICES[state.reason] || NOTICES.submission_outcome_unknown;
     notify(activityText('needsYou'), activityHandoff(state.reason, 'outcomeUnknown'), {view: 'sessions', session: item.id}, 'warn');
@@ -310,10 +311,10 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     log('apply', 'background application reopened after interruption', {session: item.id, mode: state.mode});
     return null;
   }
-  // After the hidden browser restarted under them (lib/browser-unanswered.js): every filled form it held is queued again (Full automation as Background: it waits at Ready). -> true, for the health check.
+  // After the hidden browser restarted under them (lib/browser-unanswered.js): every unfinished form it held is queued again in its own mode (lib/background-continue.js). -> true, for the health check.
   async function restoreOpen() {
     // Side by side: each job's own store chain keeps its steps in order (lib/background-apply-store.js); 7 forms took 56 s one after another (owner's app.log, 18 Dec 2026).
-    await Promise.all(terminals.list().filter(entry => entry.background && !entry.outcome && keeper.has(entry.id, entry.url)).map(async item => { const state = await store.restore(item.url, item.id).catch(() => null); if (state) restored(item, state); }));
+    await Promise.all(terminals.list().filter(entry => !entry.outcome && entry.stuck !== 'stopped' && mayContinue(entry.background)).map(async item => { const state = await store.restore(item.url, item.id, {kept: keeper.has(item.id, item.url)}).catch(() => null); if (state) restored(item, state); }));
     return true;
   }
   /** When the computer goes away (quit, sleep, lock): every form the hidden browser holds is read into its kept form. -> how many were kept. */
@@ -331,11 +332,10 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   const heldBefore = (item, startedBefore = started) => Date.parse(item.startedAt) < startedBefore;   // a job an earlier run of the app held: its quit cut it off
   const heldOpen = item => heldBefore(item) && !item.background?.manualOverride && !reopened.has(item.id);   // one not handed over yet (the cached state, so a poll asks the store only for those)
   /**
-   * At start: interrupted presses are handed to the person. An update may requeue pre-ready work, with any new press requiring a fresh proof and wait.
+   * At start: interrupted presses are handed to the person; unfinished work goes on by itself (lib/background-continue.js), any new press needing a fresh proof and a whole new wait.
    * Why (2026-10-29, owner: "Yes, go" to the crash rule): the hidden browser dies with the app (lib/browser-reaper.js), so no watcher will ever read the site's reply; without this the card said
    * "Submission attempted" for ever. Why (2026-10-29, Gitar on the PR): the sweep waits for the start-up moves, so a press this run started meanwhile is still in flight; only sessions older than this run were cut off by a quit.
-   * Why (30 Oct 2026, owner: "A quit is a Stop"): a job before its press was continued after a restart, and Full automation pressed on the wait the quit cut off (#2598).
-   * Returns the session ids it handed over.
+   * Why (30 Oct 2026, #2598; 19 Dec 2026, owner: "Yes, always continue (Recommended)"): the wait a quit cut off never presses: the form is filled, judged and waited for again. Returns the session ids it handed over.
    */
   const sweepInterrupted = (startedBefore = started) => serial(async () => {
     keeper.sweep();   // kept forms past their days

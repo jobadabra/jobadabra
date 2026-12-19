@@ -1,0 +1,164 @@
+// Guard: safety — an unfinished application continues by itself after any restart in its own mode, and nothing that was stopped, or may already have been pressed, is ever filled or sent again.
+// Owner, 19 Dec 2026, asked via AskUserQuestion: "Yes, always continue (Recommended)". One row per hold reason, played for an update, a crash, the person's own quit and a closed page, in Background and Full automation.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
+import {BACKGROUND, withMax} from '../../../renderer/max-automation.js';
+
+const T0 = Date.parse('2026-12-19T09:00:00Z'), config = {chosenAt: 'chosen-1', autoConfirmedAt: 'confirmed-1', auto: {waitMin: 0}};
+const final = {answer: 'ready', step: 'final', submitControl: 'Send', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'page-1'};
+const url = 'https://jobs.example.test/role', session = 'session-1';
+
+/** One job queued by this version, then `change(state)` made by hand: the state a restart finds. */
+async function world(mode, change = {}, {stage = 'Kit ready', reserved = false, readiness = '', stopped = () => false} = {}) {
+  const app = {id: 'app-1', url, stage, company: 'Fictional Cloud'}, sections = new Map([['📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [];
+  let time = T0, id = 0;
+  const call = async (_storage, entity, method, args) => {
+    if (entity === 'applications' && method === 'get') return args.url === url ? app : null;
+    if (entity === 'applications' && method === 'list') return [app];
+    if (entity === 'applications' && method === 'section') return sections.get(args.name) || '';
+    if (entity === 'applications' && method === 'update') { Object.assign(app, args.fields); return app; }
+    if (entity === 'applications' && method === 'set_section') { sections.set(args.name, args.markdown); return null; }
+    if (entity === 'events' && method === 'list') return events.filter(event => !args.kind || event.kind === args.kind);
+    if (entity === 'events' && method === 'add') { events.push(args); return args; }
+    if (entity === 'matches') return null;
+    throw new Error(`unexpected ${entity}.${method}`);
+  };
+  const make = () => createBackgroundApplyStore({}, {call, now: () => time, realNow: () => time, uuid: () => `attempt-${++id}`, stopped});
+  const queued = await make().queue(url, session, mode, {...config, mode});
+  if (reserved) events.push({app_id: app.id, kind: 'Background submit reserved'});
+  app.apply_readiness = readiness;   // set after the job was queued
+  sections.set('Background Apply', JSON.stringify({...queued, owner: 'old-browser', ...change}));
+  time += 8 * 3600000;
+  return {store: make(), app};
+}
+const handed = (reason, more = {}) => ({state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, ...more});
+const pressed = {attempt: 'a1', submittedAt: T0};
+
+const CONTINUES = {
+  'not started yet': {state: 'queued', owner: ''},
+  'opening the page': {state: 'preflight'},
+  filling: {state: 'filling'},
+  'filled, waits for the person': {state: 'ready_for_review', readyAt: T0, signature: 'page-1'},
+  'one question left': handed('incomplete_or_uncertain', {readyAt: T0}),
+  'the page wants the person': handed('needs_user'),
+  'the hidden browser was gone': handed('browser_session_unavailable'),
+  'the judge did not answer': handed('judgment_unavailable'),
+  'the page was gone': handed('page_unavailable'),
+};
+const STAYS = {
+  stopped: handed('stopped'),
+  cancelled: handed('cancelled'),
+  'opened in their own browser': handed('opened_in_browser'),
+  'a bot check': handed('captcha_runtime'),
+  'a bot check not ruled out': handed('bot_check_unknown'),
+  'the posting is gone': handed('posting_gone'),
+  'no form': handed('no_form'),
+  'stood still': handed('no_progress'),
+  'an older version ended it (closed)': handed('app_closed'),
+  'an older version ended it (update)': handed('app_updated'),
+  'pressed, no confirmation': handed('submission_outcome_unknown', pressed),
+  'a question, after a press': handed('incomplete_or_uncertain', pressed),
+  'the person said it was not sent': handed('not_sent', {notSentAt: T0}),
+  'not sent, then a question': handed('incomplete_or_uncertain', {notSentAt: T0}),
+  'the person pressed': handed('needs_user', {humanSubmittedAt: T0}),
+  'came back from our servers': handed('needs_user', {cloudAt: T0}),
+  confirmed: {state: 'receipt_confirmed', ...pressed, receiptAt: T0},
+  'held by our servers': {state: 'cloud', was: 'filling', cloudAt: T0},
+};
+const RESTARTS = {
+  'an update': store => store.interrupted(url, session, {quit: true, updated: true}),
+  'an update the installer proved': store => store.interrupted(url, session, {quit: true, updated: true, resumeOnUpdate: true}),
+  'a crash or the person\'s own quit': store => store.interrupted(url, session, {quit: true}),
+  'a quit with the form kept': store => store.interrupted(url, session, {quit: true, kept: true}),
+  'the page closed under it': store => store.restore(url, session),
+};
+
+for (const [restart, play] of Object.entries(RESTARTS)) for (const mode of ['fill', 'auto']) {
+  const rows = mode === 'auto' ? {...CONTINUES, 'counting down to its Submit': {state: 'waiting_to_submit', readyAt: T0, signature: 'page-1'}} : CONTINUES;
+  test(`${restart}, ${mode}: unfinished work goes on in its own mode, judged and confirmed afresh`, async t => {
+    for (const [name, state] of Object.entries(rows)) await t.test(name, async () => {
+      const {store} = await world(mode, state), back = await play(store);
+      assert.deepEqual([back?.state, back?.mode, back?.manualOverride, back?.reason, back?.owner, back?.readyAt, back?.signature], ['queued', mode, false, '', '', 0, '']);
+      assert.deepEqual([back.session, back.chosenAt, back.autoConfirmedAt || ''], [session, 'chosen-1', mode === 'auto' ? 'confirmed-1' : ''], 'its own confirmation, nobody else\'s');
+      assert.equal((await store.reserve(url, session, 'new-browser', final, config)).submit, false, 'no Submit before the form is filled and judged again');
+      assert.equal((await store.claim(url, session, 'new-browser')).ok, true);
+      const judged = await store.ready(url, session, 'new-browser', final);
+      assert.equal(judged.state, mode === 'auto' ? 'waiting_to_submit' : 'ready_for_review');
+      assert.equal((await store.reserve(url, session, 'new-browser', final, config)).submit, mode === 'auto', 'then only Full automation sends, through the one gate');
+      if (mode === 'auto') assert.equal((await store.reserve(url, session, 'new-browser', final, config)).submit, false, 'once');
+    });
+  });
+  test(`${restart}, ${mode}: a stopped, settled or possibly sent job is never filled or sent again`, async t => {
+    for (const [name, state] of Object.entries(STAYS)) await t.test(name, async () => {
+      const {store} = await world(mode, state);
+      await play(store);
+      const after = await store.read(url);
+      assert.equal(after.state, state.state);
+      assert.equal(after.reason || '', state.reason || '', 'it keeps its real next step');
+      assert.equal((await store.claim(url, session, 'new-browser')).ok, false);
+      assert.equal((await store.reserve(url, session, 'old-browser', final, config)).submit, false);
+    });
+    await t.test('mid-press', async () => {
+      const {store} = await world(mode, {state: 'submitting', ...pressed});
+      await play(store);
+      const after = await store.read(url);
+      assert.ok(after.state === 'submitting' || after.reason === 'submission_outcome_unknown', 'it asks whether it went');
+      assert.equal((await store.claim(url, session, 'new-browser')).ok, false);
+    });
+    await t.test('a reservation the saved state does not show', async () => {
+      const {store} = await world(mode, {state: 'filling'}, {reserved: true});
+      assert.equal((await play(store))?.reason, 'submission_outcome_unknown');
+    });
+    await t.test('applied meanwhile', async () => {
+      const {store} = await world(mode, {state: 'filling'});
+      (await world(mode)).app.stage = 'Applied';
+      const moved = await world(mode, {state: 'filling'});
+      moved.app.stage = 'Applied';
+      assert.notEqual((await play(moved.store))?.state, 'queued');
+      assert.equal((await play(store))?.state, 'queued', 'positive control');
+    });
+  });
+}
+
+test('a job an older version queued keeps the old rule: closed, or back in Background when its form was kept, never sending by itself', async () => {
+  for (const mode of ['fill', 'auto']) {
+    const bare = await world(mode, {state: 'filling', continues: undefined});
+    assert.equal((await bare.store.interrupted(url, session, {quit: true})).reason, 'app_closed');
+    const kept = await world(mode, {state: 'ready_for_review', continues: undefined});
+    const back = await kept.store.interrupted(url, session, {quit: true, kept: true});
+    assert.deepEqual([back.state, back.mode, back.autoConfirmedAt || ''], ['queued', 'fill', '']);
+  }
+});
+
+test('Full automation without its confirmation never continues as Full automation', async () => {
+  const {store} = await world('auto', {state: 'filling', autoConfirmedAt: ''});
+  assert.equal((await store.interrupted(url, session, {quit: true})).reason, 'app_closed');
+});
+
+test('a job limited to Background comes back in Background, and so does one whose limit cannot be read', async () => {
+  for (const maxAutomation of ['background', 'something new', 7, null]) {
+    const {store} = await world('auto', {state: 'filling', maxAutomation}), back = await store.interrupted(url, session, {quit: true});
+    assert.deepEqual([back.state, back.mode, back.autoConfirmedAt], ['queued', 'fill', ''], String(maxAutomation));
+    await store.claim(url, session, 'new-browser');
+    assert.equal((await store.ready(url, session, 'new-browser', final)).state, 'ready_for_review');
+    assert.equal((await store.reserve(url, session, 'new-browser', final, config)).submit, false);
+  }
+  // #4966: the limit may be only in the job's stored check, or that check may be cut off.
+  for (const readiness of [withMax('', BACKGROUND), '{"v":2,"read":{"simp']) for (const play of [store => store.interrupted(url, session, {quit: true}), store => store.restore(url, session)]) {
+    const {store} = await world('auto', {state: 'filling'}, {readiness}), back = await play(store);
+    assert.deepEqual([back.state, back.mode, back.autoConfirmedAt, back.maxAutomation], ['queued', 'fill', '', BACKGROUND], readiness);
+    assert.equal((await store.reserve(url, session, 'new-browser', final, config)).submit, false);
+  }
+  const {store} = await world('auto', {state: 'filling', maxAutomation: 'full'});
+  assert.equal((await store.interrupted(url, session, {quit: true})).mode, 'auto', 'positive control');
+});
+
+test('a Stop wins over the restart', async () => {
+  const card = await world('auto', {state: 'filling'});
+  assert.equal((await card.store.interrupted(url, session, {quit: true, wasStopped: true})).reason, 'stopped');
+  const now = await world('auto', {state: 'filling'}, {stopped: () => true});
+  assert.equal((await now.store.interrupted(url, session, {quit: true})).reason, 'stopped');
+  const other = await world('auto', {state: 'filling'});
+  assert.equal(await other.store.interrupted(url, 'someone-else', {quit: true}), null);
+});

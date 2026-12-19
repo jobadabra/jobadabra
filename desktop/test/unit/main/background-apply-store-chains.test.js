@@ -30,7 +30,7 @@ test('7 kept forms reopen side by side, at most 3 store calls at once, not one j
   const rounds = [];
   for (let n = await rig.release(); n; n = await rig.release()) rounds.push(n);
   assert.equal(Math.max(...rounds), 3, 'at most 3 store calls at once (a Notion store paces every process together), never one job after another');
-  assert.ok(rounds.length <= 8, `21 calls in ${rounds.length} rounds of up to 3, not 21 in a row`);
+  assert.ok(rounds.length <= 10, `28 calls (one asks for an earlier press) in ${rounds.length} rounds of up to 3, not 28 in a row`);
   const restored = await all;
   assert.deepEqual(restored.map(state => state.state), Array(7).fill('queued'));
 });
