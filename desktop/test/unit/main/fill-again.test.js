@@ -165,3 +165,17 @@ for (const reason of ['captcha_runtime', 'bot_check_unknown']) {
     assert.deepEqual([after.session, after.reason, after.state, after.manualOverride], [was.session, was.reason, was.state, true]);
   });
 }
+
+// Owner, 19 Dec 2026: "A job runs at the lower of the batch's pick and its own max" (#4966): a refill of a job kept at Background never goes on in Full automation, and says so.
+test('a Full automation job kept at Background is filled again in Background: a held reason that does not say why is "limit", a captcha says captcha', () => {
+  const auto = {mode: 'auto', autoConfirmedAt: 'a1'};
+  assert.deepEqual(refillMode({...auto, reason: 'stopped', maxAutomation: 'background'}), {mode: 'fill', capped: 'limit'});
+  assert.deepEqual(refillMode({...auto, reason: 'sign_in_required'}), {mode: 'fill', capped: 'limit'});
+  assert.deepEqual(refillMode({...auto, reason: 'captcha_runtime', maxAutomation: 'background'}), {mode: 'fill', capped: 'captcha'});
+});
+test('a limit only the store knows still reaches the person: the run it saved says the mode', async () => {
+  const kept = {mode: 'auto', chosenAt: 'c1', autoConfirmedAt: 'a1', state: 'needs_user_handoff', reason: 'stopped'}, reads = [kept, {mode: 'fill'}];
+  const controller = {stopOne: async () => null, endHandoff: async () => null, enqueue: async () => ({ok: true, sessions: ['next']})};
+  const result = await fillAgain({id: 'old', url: 'https://jobs.example.test/1', background: kept}, {controller, read: async () => reads.shift()});
+  assert.equal(result.capped, 'limit');
+});
