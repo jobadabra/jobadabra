@@ -9,12 +9,23 @@ export const FULL = 'full', BACKGROUND = 'background';
 /** What one form check says about the limit: 'background' for a bot check covering the page (the AI saw it) or a sign-in wall, else 'full'. Not judged = not lowered. */
 export const maxOfRead = read => (read?.captcha === true && read.why !== 'check') || read?.login === true ? BACKGROUND : FULL;
 
-/** What a fill's hand-over reason says: 'background' for a CAPTCHA met before or at Submit (lib/background-apply-store.js manual), else null (nothing learned). */
-export const maxOfReason = reason => (String(reason || '').startsWith('captcha_') ? BACKGROUND : null);
+/** What a fill's hand-over reason says: 'background' for a CAPTCHA or a sign-in wall met during it (lib/background-apply-store.js manual), else null (nothing learned). */
+export const maxOfReason = reason => (String(reason || '').startsWith('captcha_') || reason === 'sign_in_required' ? BACKGROUND : null);   // words-ok: our own hand-off reason ids, not page knowledge
 
-/** The limit kept in a job's stored check text (its `apply_readiness`), whatever posting date or version the text has: 'background' once set, else 'full'. Never throws. */
+/** Whether a stored text is there but cannot be read (cut off, or not our JSON), so what it said about the limit is unknown. An empty text is readable: nothing was ever kept. */
+export function unreadable(text) {
+  if (!String(text || '').trim()) return false;
+  try { const found = JSON.parse(String(text)); return !found || typeof found !== 'object'; } catch { return true; }
+}
+
+/**
+ * The limit kept in a job's stored check text (its `apply_readiness`), whatever posting date or version the text has: 'background' once set, else 'full'. Never throws.
+ * Why (19 Dec 2026, coordinator 27 on #4966): a text or a value that cannot be read is 'background', never "no limit": the job waits for the person's Submit.
+ */
 export function storedMax(text) {
-  try { return JSON.parse(String(text || ''))?.maxAutomation === BACKGROUND ? BACKGROUND : FULL; } catch { return FULL; }
+  if (unreadable(text)) return BACKGROUND;
+  const kept = String(text || '').trim() ? JSON.parse(String(text)).maxAutomation : undefined;
+  return kept === undefined || kept === FULL ? FULL : BACKGROUND;
 }
 
 /** The stored check text with the limit `max` kept on it: 'background' is added (an empty or unreadable text becomes just the limit); 'full' changes nothing. Never throws. */

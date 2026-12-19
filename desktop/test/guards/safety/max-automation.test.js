@@ -3,7 +3,7 @@
 // seen on its form sets background for good; a job runs at the lower of the batch's pick and its own max. Code: renderer/max-automation.js and its four users.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {BACKGROUND, FULL, lowerMode, maxOfRead, storedMax, withMax} from '../../../renderer/max-automation.js';
+import {BACKGROUND, FULL, lowerMode, maxOfRead, maxOfReason, storedMax, withMax} from '../../../renderer/max-automation.js';
 import {splitBatch} from '../../../renderer/apply-split.js';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
 import {createReadiness} from '../../../lib/apply-readiness.js';
@@ -33,7 +33,7 @@ test('a Full automation batch never puts a Background job, or a captcha form, in
 });
 
 function rig() {
-  const apps = new Map(), sections = new Map(), events = [], logs = [], broken = {update: false, get: false};
+  const apps = new Map(), sections = new Map(), events = [], logs = [], broken = {update: false, get: false, set_section: false};
   let id = 0;
   const call = async (_storage, entity, method, args) => {
     if (entity === 'applications') {
@@ -56,7 +56,8 @@ function rig() {
     return job;
   };
   const time = Date.parse('2026-12-19T12:00:00Z');
-  return {add, apps, broken, logs, store: createBackgroundApplyStore({}, {log: (...line) => logs.push(line), call, now: () => time, realNow: () => time, uuid: () => `attempt-${++id}`, stopped: () => false})};
+  const state = job => JSON.parse(sections.get(`${job.id}:Background Apply`)), write = (job, text) => sections.set(`${job.id}:Background Apply`, text);
+  return {add, apps, broken, events, logs, state, write, store: createBackgroundApplyStore({}, {log: (...line) => logs.push(line), call, now: () => time, realNow: () => time, uuid: () => `attempt-${++id}`, stopped: () => false})};
 }
 
 test('the queue runs a Background job at Background under a Full automation pick, and the store never lets it submit', async () => {
@@ -94,6 +95,74 @@ test('a failed write of the limit is logged and never lets the job send itself l
   assert.equal(again.mode, 'fill');
   assert.equal(again.maxAutomation, BACKGROUND);
   assert.equal(storedMax(apps.get(job.url).apply_readiness), BACKGROUND, 'the check says it now');
+});
+
+const filling = async (r, suffix, extra) => { const job = r.add(suffix, extra); await r.store.queue(job.url, 's1', 'auto', config); await r.store.claim(job.url, 's1', 'o1'); return job; };
+// What the controller does with a judged, ready page: ready, then the Submit permit.
+const press = async (r, job, session = 's1', owner = 'o1') => { await r.store.ready(job.url, session, owner, proof); return r.store.reserve(job.url, session, owner, proof, config); };
+
+test('the rig can send: a job with no limit gets its permit', async () => {
+  const r = rig(), job = await filling(r, 'free');
+  assert.equal((await press(r, job)).submit, true);
+});
+
+test('when the hand-off and the check both fail to save ("database is locked"), the job in hand still never sends itself in this run', async () => {
+  const r = rig(), job = await filling(r, 'locked');
+  Object.assign(r.broken, {update: true, set_section: true});
+  await assert.rejects(r.store.ready(job.url, 's1', 'o1', {...proof, answer: 'blocked', botCheck: true}), /busy/);
+  assert.equal(r.state(job).mode, 'auto', 'the store still holds it as Full automation');
+  Object.assign(r.broken, {update: false, set_section: false});
+  assert.equal((await r.store.reserve(job.url, 's1', 'o1', proof, config)).submit, false, 'the gate alone refuses it');
+  assert.equal((await press(r, job)).submit, false);
+  assert.deepEqual([r.state(job).mode, r.state(job).state, r.state(job).maxAutomation], ['fill', 'ready_for_review', BACKGROUND], 'it waits for the person, and the limit is stored now');
+  assert.equal(r.events.length, 0, 'no press was reserved');
+});
+
+test('a limit that cannot be read is never "no limit": the check cut off, an unknown value, a broken hand-off record', async () => {
+  for (const text of ['{"v":2,"read":{"simp', 'null', '{"maxAutomation":"something new"}']) assert.equal(storedMax(text), BACKGROUND, text);
+  for (const text of ['', null, '{}', '{"v":2,"read":{}}', '{"maxAutomation":"full"}']) assert.equal(storedMax(text), FULL, String(text));
+  const r = rig(), cut = await filling(r, 'cut', {apply_readiness: '{"v":2,"read":{"simp'});
+  assert.equal(r.state(cut).mode, 'fill');
+  assert.equal((await press(r, cut)).submit, false);
+  const job = r.add('record');
+  r.write(job, '{"version":1,"state":"manual_sub');
+  assert.equal((await r.store.queue(job.url, 's1', 'auto', config)).mode, 'fill');
+});
+
+test('a check that meets the captcha after the job was queued: it is filled for the person, and never handed to our servers', async () => {
+  const r = rig(), job = await filling(r, 'later');
+  r.apps.get(job.url).apply_readiness = withMax('', BACKGROUND);
+  assert.equal(await r.store.sendToCloud(job.url, 's1'), null);
+  assert.equal((await press(r, job)).submit, false);
+  assert.equal(r.state(job).mode, 'fill');
+});
+
+test('a sign-in wall met during a fill lowers the job as a CAPTCHA does; a question or a Stop does not', async () => {
+  for (const reason of ['captcha_preflight', 'captcha_runtime', 'sign_in_required']) assert.equal(maxOfReason(reason), BACKGROUND, reason);
+  for (const reason of ['incomplete_or_uncertain', 'stopped', 'cancelled', '']) assert.equal(maxOfReason(reason), null, reason);
+  const r = rig(), job = await filling(r, 'wall');
+  await r.store.handoff(job.url, 's1', 'o1', 'sign_in_required');
+  assert.equal(storedMax(r.apps.get(job.url).apply_readiness), BACKGROUND);
+});
+
+test('ending or requeueing a hand-off keeps the limit when only the hand-off has it: Fill it again, an answer, a restart', async () => {
+  const held = {version: 1, session: 's1', owner: 'o1', mode: 'auto', state: 'needs_user_handoff', manualOverride: true, reason: 'incomplete_or_uncertain', maxAutomation: BACKGROUND,
+    chosenAt: config.chosenAt, autoConfirmedAt: config.autoConfirmedAt, queuedAt: 1};
+  const start = suffix => { const r = rig(), job = r.add(suffix); r.write(job, JSON.stringify(held)); return {r, job}; };
+  const again = start('again');   // Fill it again (lib/fill-again.js): the hand-off ends, then the job is queued
+  await again.r.store.endHandoff(again.job.url, 's1');
+  assert.equal(again.r.state(again.job).maxAutomation, BACKGROUND);
+  const row = await again.r.store.queue(again.job.url, 's2', 'auto', config);
+  assert.deepEqual([row.session, row.mode, row.maxAutomation], ['s2', 'fill', BACKGROUND]);
+  assert.equal(storedMax(again.r.apps.get(again.job.url).apply_readiness), BACKGROUND, 'and the check has it');
+  const answer = start('answer');
+  await answer.r.store.resume(answer.job.url, 's1', 'o1');
+  assert.equal((await press(answer.r, answer.job)).submit, false);
+  assert.equal(answer.r.state(answer.job).mode, 'fill');
+  const restart = start('restart');
+  await restart.r.store.interrupted(restart.job.url, 's1', {quit: true, kept: true});
+  assert.equal(restart.r.state(restart.job).state, 'queued', 'the kept form comes back');
+  assert.equal(restart.r.state(restart.job).maxAutomation, BACKGROUND);
 });
 
 test('a check that finds the captcha keeps the job at Background; a later clean check never takes it back', async () => {
