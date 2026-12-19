@@ -139,3 +139,19 @@ test('the watched field forwards clipboard text once and leaves native paste sho
     ["Couldn't paste", 'Paste a plain number without currency or grouping separators.'],
   ]);
 });
+
+test('a row\'s Answer takes the focus once: used up by its drawer\'s first draw, also when that draw asks nothing', async t => {
+  t.after(closeLive);
+  const {shared} = await import('../../../renderer/pages/shared.js');
+  const asking = {...item, id: 'asking', background: {...item.background, reason: 'incomplete_or_uncertain', pending: ['Salary']}};
+  const press = () => { shared.focusAsk = {id: asking.id, question: 'Salary'}; focused.length = 0; };
+  press();
+  renderLive(asking, {});
+  assert.equal(focused.length > 0, true, 'the drawer that asks it focuses its box');
+  closeLive();
+  press();
+  renderLive({...asking, background: {...asking.background, pending: []}}, {});   // answered meanwhile: the drawer asks nothing
+  closeLive();
+  renderLive(asking, {});   // opened again later, not from Answer
+  assert.deepEqual(focused, [], 'a later open never takes the focus');
+});

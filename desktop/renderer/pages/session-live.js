@@ -249,11 +249,12 @@ function asksBlock(v, item, card, on) {
   const use = answersInPage(item) && card.kind !== 'closed' ? (question, value) => answerInPage(item, [{question, value}], on) : null;   // a held page takes one field at a time (A01); a closed one keeps Continue filling
   return closedQuestionsBlock(state, {place: sessionPlace(item), toast: on?.toast, together: true, closed: card.kind === 'closed', use, typed});
 }
-/** The row's "Answer <question>" (session-log.js) opens the drawer on that field: scrolled to it and focused, once. */
+/** The row's "Answer <question>" (session-log.js) opens the drawer on that field: scrolled to it and focused, once. The drawer's first draw uses it up, questions or not: kept, it would take the focus on a later open. */
 function focusAsked(item, asks) {
   const wanted = shared.focusAsk;
-  if (!asks || wanted?.id !== item.id) return;
+  if (wanted?.id !== item.id) return;
   shared.focusAsk = null;
+  if (!asks) return;
   const field = asks.answers().find(one => one.question === wanted.question)?.input || asks.answers()[0]?.input;
   // The drawer may still be opening: a box not shown yet cannot take focus, so it is tried again for up to ~1 s until it does (or the drawer is redrawn without it).
   const take = left => {
