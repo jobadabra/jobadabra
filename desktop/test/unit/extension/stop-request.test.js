@@ -9,7 +9,7 @@ import {test} from 'node:test';
 import {createStorage} from '../../../lib/storage.js';
 import * as terminals from '../../../lib/terminals.js';
 import {journeyStep} from '../../../lib/application-journey.js';
-import {startForm, stopLiveForms} from '../../../lib/stop-all.js';
+import {startForm, stopFrom} from '../../../lib/stop-all.js';
 
 const freePort = () => new Promise(resolve => { const probe = net.createServer().listen(0, '127.0.0.1', () => { const {port} = probe.address(); probe.close(() => resolve(port)); }); });
 
@@ -43,6 +43,9 @@ test('the extension hears the app\'s Stop in its next report, until it says it s
     await post('/extension/event', {type: 'stopped', reason: 'Stop pressed in the app', browser: 'chrome-1', owned: false});
     assert.equal((await post('/extension/tabs', chrome)).stop, undefined, 'it heard it');
     assert.equal((await post('/extension/tabs', hidden)).stop, second, 'the hidden browser is still asked');
+    // Claude's review of #4969: a panel's report got the Stop still meant for another browser, so Chrome stopped again and again while the hidden browser had not answered.
+    assert.equal((await post('/extension/review', {browser: chrome.browser, owned: false})).stop, undefined, 'a panel in the browser that heard it');
+    assert.equal((await post('/extension/review', {browser: hidden.browser, owned: true})).stop, second, 'a panel in the one still asked');
     await post('/extension/event', {type: 'stopped', reason: 'Stop pressed in the app', browser: 'hidden-1', owned: true});
     assert.equal((await post('/extension/tabs', hidden)).stop, undefined, 'both heard it');
     // A Stop button in one browser: only the others are asked, and nobody when there is no other.
@@ -51,6 +54,7 @@ test('the extension hears the app\'s Stop in its next report, until it says it s
     assert.equal((await post('/extension/tabs', hidden)).stop, others);
     const unnamed = server.requestStop({});
     assert.equal((await post('/extension/tabs', chrome)).stop, undefined, 'an older extension names no browser: the person\'s are not stopped a second time');
+    assert.equal((await post('/extension/review')).stop, undefined, 'nor by its panel, which names none either');
     assert.equal((await post('/extension/tabs', hidden)).stop, unnamed);
   } finally { running?.close?.(); }
 });
@@ -61,12 +65,12 @@ test('a stopped extension marks every live application "Stopped", whatever step 
   terminals.startForm({id: 'a2', url: 'https://jobs.example.test/b', company: 'B'});
   terminals.setStage('a2', 'account', 'auth.example.test');
   terminals.noteStuck('a2', 'account', 'auth.example.test', 'Choose a password');
-  assert.equal(stopLiveForms(terminals), 2);
+  assert.equal(stopFrom(terminals, {source: 'user'}).marked.length, 2);
   for (const id of ['a1', 'a2']) {
     assert.equal(terminals.get(id).stuck, 'stopped', id);
     assert.match(journeyStep(terminals.get(id)).needs, /Stopped.*Reopen form/s, id);
   }
-  assert.equal(stopLiveForms(terminals), 0, 'already said');
+  assert.equal(stopFrom(terminals, {source: 'user'}).marked.length, 0, 'already said');
   terminals.clearStuck('a1');   // the person pressed Apply again: the fill's first report clears it (session-flow reported)
   assert.equal(terminals.get('a1').stuck, '');
 });
@@ -76,7 +80,7 @@ test('the person\'s start on a tab takes that tab\'s session out of "Stopped"; o
   terminals._reset();
   terminals.startForm({id: 'b1', url: 'https://jobs.example.test/a', company: 'A'});
   terminals.startForm({id: 'b2', url: 'https://jobs.example.test/b', company: 'B'});
-  assert.equal(stopLiveForms(terminals), 2);
+  assert.equal(stopFrom(terminals, {source: 'user'}).marked.length, 2);
   const tabs = {11: 'b1', 12: 'b2'}, sessionOfTab = tab => tabs[tab] || '';
   assert.equal(startForm(terminals, sessionOfTab, 11), 'b1');
   assert.equal(terminals.get('b1').stuck, '', 'started again');
@@ -91,7 +95,7 @@ test('the person\'s start on a tab takes that tab\'s session out of "Stopped"; o
 test('fresh sessions preserve browser stop provenance and retain all stop protections (#3410)', () => {
   terminals._reset();
   for (const id of ['fresh-a', 'fresh-b']) terminals.startForm({id, url: `https://jobs.example.test/${id}`, company: 'Fictional'});
-  assert.equal(stopLiveForms(terminals, 'browser'), 2);
+  assert.equal(stopFrom(terminals, {source: 'browser'}).marked.length, 2);
   for (const id of ['fresh-a', 'fresh-b']) {
     const session = terminals.get(id);
     assert.equal(session.stuck, 'stopped');

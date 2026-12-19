@@ -17,10 +17,19 @@ test('the pages stop first, then each job is handed over with who stopped it', a
 });
 
 test('no hidden browser runs: the jobs are still handed over; nothing of ours marked: nothing is asked', async () => {
-  const {did, deps} = rig(async () => { throw new Error('not running'); });
-  assert.equal(await stopBackground(['a'], deps), 1);
+  const said = [], {did, deps} = rig(async () => { throw Object.assign(new Error('no browser'), {code: 'ENOENT'}); });
+  assert.equal(await stopBackground(['a'], {...deps, log: (...line) => said.push(line)}), 1);
+  assert.deepEqual(said, [], 'no page to stop: nothing to say');
   assert.equal(await stopBackground(['mine'], deps), 0);
   assert.deepEqual(did, [['a', 'browser']]);
+});
+
+test('pages that could not be held are said in the log, and the jobs are still handed over', async () => {
+  const said = [], {deps} = rig(async () => { throw new Error('the worker did not answer'); });
+  assert.equal(await stopBackground(['a', 'b'], {...deps, log: (...line) => said.push(line)}), 2);
+  assert.equal(said.length, 1);
+  assert.match(said[0][1], /could not be held.*did not answer/);
+  assert.deepEqual(said[0][2], {forms: 2});
 });
 
 test('who stopped it reaches the job\'s own record: the app\'s Stop, Chrome\'s Cancel, Fill it again; a job on its way to the employer is left alone', async () => {

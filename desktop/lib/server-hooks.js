@@ -66,8 +66,8 @@ export function setStuckHandler(fn) { stuckHandler = fn; }
 const stopAsk = createStopAsk();
 /** `browsers`: the ones connected now ([{browser, owned}]); each is asked until it says it stopped (lib/stop-all.js createStopAsk). */
 export const askStop = browsers => stopAsk.request(browsers);
-/** The Stop request `who` ({browser, owned}) still has to hear, or with no `who` the one any browser still has to hear; '' when none. */
-export const stopAsked = who => (who ? stopAsk.askedOf(who) : stopAsk.asked());
+/** The Stop request `who` ({browser, owned}; nothing when the report could not be read) still has to hear; '' when none. */
+export const stopAsked = who => stopAsk.askedOf(who || {});
 /** Whether the app's own hidden browser still has to hear a Stop: until then nothing it reports goes on (lib/background-apply-controller.js). */
 export const hiddenStopAsked = () => stopAsk.askedOf({owned: true});
 /** `who` ({browser, owned}; {} from an older extension) says it stopped. -> whether that answers the app's Stop. */
