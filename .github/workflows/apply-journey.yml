@@ -23,8 +23,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: apply-journey-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}   # a newer merge replaces a run still going; a night or by-hand run finishes
+  # Why (27, 19 Dec 2026, after the first run on main 50436226684 was cancelled 3 s after its suite ended and lost its report): every merge's run finishes and writes its
+  # report, so each push has its own group (its commit); only a by-hand run of the same branch replaces its own duplicate. A group keeps one waiting run, so a queue would drop.
+  group: apply-journey-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 jobs:
   journey:
