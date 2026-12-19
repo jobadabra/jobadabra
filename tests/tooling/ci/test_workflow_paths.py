@@ -200,8 +200,21 @@ class TheClass(unittest.TestCase):
         # With one required check, a "green" that read only them would hand the owner a PR whose suites still run.
         self.assertNotIn('--required', (ROOT / 'tools/ship-pr.sh').read_text())
 
+    def test_main_fill_runs_in_parallel_and_can_fail_the_build(self):
+        jobs = (WORKFLOWS / 'build.yml').read_text().split('\njobs:\n')[1]
+        blocks = dict(re.findall(r'(?ms)^  ([\w-]+):\n(.*?)(?=^  [\w-]+:|\Z)', jobs))
+        self.assertIn('fill', blocks)
+        fill = blocks['fill']
+        for key in ('fill', 'linux'):
+            self.assertNotRegex(blocks[key], r'(?m)^    needs:')
+        self.assertNotIn('continue-on-error:', fill)
+        self.assertIn('node check-fill.mjs --all --baseline', fill)
+        self.assertIn('name: check-fill-baseline', fill)
+        self.assertIn('name: check-fill\n', fill)
+        self.assertNotIn('steps.fillcheck', blocks['linux'])
+        self.assertEqual(jobs.count('node check-fill.mjs --all'), 1)
+
     def test_main_runs_every_suite_on_each_push(self):
-        # one Linux job with a step per suite and the Windows job (tests/test_main_one_job.py has the full list)
         build = (WORKFLOWS / 'build.yml').read_text()
         self.assertNotIn('pull_request', on_block('build.yml'), 'a pull request runs each area by itself')
         for area in ('python', 'worker', 'desktop'):

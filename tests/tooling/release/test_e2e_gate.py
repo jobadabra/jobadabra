@@ -125,6 +125,8 @@ class CiVerdictTests(unittest.TestCase):
             self.assertEqual(e2e_gate.ci_verdict([run], 'o/r'), 'green')
             names[7] = ['harness / harness tests (2/3)', 'Linux suites']
             self.assertEqual(e2e_gate.ci_verdict([run], 'o/r'), 'red')
+            names[7] = ['Fill check']
+            self.assertEqual(e2e_gate.ci_verdict([run], 'o/r'), 'red', 'the parallel fill check still blocks a beta')
             names[7] = ['integration / app (windows-latest)']
             self.assertEqual(e2e_gate.ci_verdict([run], 'o/r'), 'red', 'integration tests run the app: they block')
             names[7] = None
