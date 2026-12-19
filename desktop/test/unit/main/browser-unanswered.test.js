@@ -151,3 +151,20 @@ test('a wake whose poll the app is still serving is no miss: the browser answere
   serving = false;
   assert.equal(await health.check(), 'missed', 'with no poll of its being served, a timeout is a miss as before');
 });
+
+test('unacknowledged wakes advance a held job through recovery instead of reporting a healthy browser', async () => {
+  let at = 0;
+  const handed = [], restarted = [];
+  const health = createBrowserHealth({wake: async () => false, restart: async () => { restarted.push(at); return false; },
+    held: () => false, now: () => at});
+  const held = createHeldWatch({now: () => at, terminals: {list: () => [{id: 'held', background: {state: 'queued'}}]},
+    check: health.check, handOver: async id => { handed.push(id); return true; }});
+  assert.deepEqual(await held.sweep(), []);
+  at += HELD_MS;
+  assert.deepEqual(await held.sweep(), []);
+  assert.deepEqual(restarted, []);
+  at += MISS_GAP_MS;
+  assert.deepEqual(await held.sweep(), ['held']);
+  assert.deepEqual(restarted, [at]);
+  assert.deepEqual(handed, ['held']);
+});

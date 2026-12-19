@@ -21,7 +21,7 @@ export const MISS_GAP_MS = 20000;
 export const BUSY_MS = 2 * 60000;
 
 /**
- * The browser's health from its wakes. wake() -> true/false (it answered) or rejects (it did not answer in time); restart() -> true when a verified browser runs again
+ * The browser's health from its wakes. wake() -> true when the poll is acknowledged, false when it is refused, or rejects when it times out; restart() -> true when a verified browser runs again
  * (the hung one stopped, lib/background-browser.js start), false when it could not be (not ours, or it did not start).
  * wake(what): the controller's own wake, logged as before, counted. check() -> 'ok' | 'missed' | 'restarted' | 'down'.
  * busy() -> true while the browser must not be stopped: a Submit in flight, or a fill that moved within BUSY_MS (Claude review on #4842: a kill there loses the fill and the receipt).
@@ -33,19 +33,23 @@ export function createBrowserHealth({wake, restart, busy = () => false, held = (
   const again = () => (restarting ||= Promise.resolve().then(restart).catch(error => { log('apply', 'the hidden browser could not be restarted', {error: String(error?.message || error).slice(0, 120)}); return false; })
     .then(ok => { misses = 0; log('apply', ok ? 'the hidden browser did not answer: restarted it' : 'the hidden browser did not answer and could not be restarted', {}); return ok; })
     .finally(() => { restarting = null; }));
-  async function ask(what) {
-    try {
-      const ok = await wake();
-      if (ok === false && what) log('apply', `${what}: the hidden browser did not take the wake`, {});
-      misses = 0;
+  async function missed(what, error) {
+    if (held()) {
+      if (what) log('apply', `${what}: the hidden browser answered; the app is still serving its poll`, {});
       return 'ok';
-    } catch (error) {
-      if (held()) { if (what) log('apply', `${what}: the hidden browser answered; the app is still serving its poll`, {}); return 'ok'; }
-      if (what) log('apply', `${what}: the hidden browser could not be woken`, {error: String(error?.message || error).slice(0, 120)});
-      if (now() - lastMiss >= MISS_GAP_MS) { misses += 1; lastMiss = now(); }
-      if (misses < limit || busy()) return 'missed';
-      return (await again()) ? 'restarted' : 'down';
     }
+    if (what && error) log('apply', `${what}: the hidden browser could not be woken`, {error: String(error?.message || error).slice(0, 120)});
+    if (what && !error) log('apply', `${what}: the hidden browser did not take the wake`, {});
+    if (now() - lastMiss >= MISS_GAP_MS) { misses += 1; lastMiss = now(); }
+    if (misses < limit || busy()) return 'missed';
+    return (await again()) ? 'restarted' : 'down';
+  }
+  async function ask(what) {
+    let acknowledged;
+    try { acknowledged = await wake(); } catch (error) { return missed(what, error); }
+    if (acknowledged === false) return missed(what);
+    misses = 0;
+    return 'ok';
   }
   return {wake: what => ask(what), check: () => ask('')};
 }
