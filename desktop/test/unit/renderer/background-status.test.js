@@ -9,7 +9,8 @@ import {dockBucket} from '../../../renderer/session-state.js';
 const status = state => backgroundStatus({background: {state}});
 
 test('each background state has its own words and tone; a session that is not a hidden-browser one has none', () => {
-  assert.deepEqual(status('queued'), ['Queued', 'neutral']);
+  assert.deepEqual(status('queued'), ['Starting…', 'neutral'], 'not yet claimed, with a slot free: it is starting');
+  assert.deepEqual(backgroundStatus({background: {state: 'queued', waitsForSlot: true}}), ['Queued', 'neutral'], 'behind the slots that are all taken');
   assert.deepEqual(status('preflight'), ['Filling', 'info']);
   assert.deepEqual(status('filling'), ['Filling', 'info']);
   assert.deepEqual(status('ready_for_review'), ['Ready for review', 'warn']);
@@ -22,8 +23,11 @@ test('each background state has its own words and tone; a session that is not a 
 });
 
 test('a queued job waits for its turn: no live picture, no Filling, Stop only; only the job that is filling gets the live view', () => {
-  const queued = liveCard({state: 'queued'}, null);
+  const queued = liveCard({state: 'queued', waitsForSlot: true}, null);
   assert.deepEqual([queued.kind, queued.title, queued.pill, queued.live], ['waiting', 'Waiting for its turn', ['Queued', 'neutral'], false]);
+  const starting = liveCard({state: 'queued'}, null);   // owner's live test on 0.9.72: a job filled again read "Queued" with nothing else filling
+  assert.deepEqual([starting.kind, starting.title, starting.pill, starting.live], ['waiting', 'Starting…', ['Starting…', 'neutral'], false]);
+  assert.match(starting.note, /opening the form now\. Nothing is sent/);
   assert.match(queued.note, /up to 10 applications at once/);
   const reopening = liveCard({state: 'queued', restored: true}, null);   // a filled form a restart closed, coming back by itself (lib/kept-forms.js)
   assert.deepEqual([reopening.kind, reopening.title, reopening.tone, reopening.live], ['waiting', 'Reopening your filled form', 'info', false]);

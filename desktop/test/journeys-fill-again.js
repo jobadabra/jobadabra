@@ -1,6 +1,6 @@
 // The owner's run of 18 Dec 2026 (via coordinator 27), registered by journeys.test.js: eight Background applications were filled, then the app restarted and closed their forms.
 // Applying → the drawer said "The page is closed … Open in my browser" with no such button. Now the card says the form was closed and its row offers Fill it again, which queues
-// the job again in Background automation (a Full automation one too), so it waits at Ready for the person's Submit.
+// the job again in its own mode (owner, 19 Dec 2026: "Fill it again keeps the job's mode unless its max is background"): a Full automation one goes on with its own confirmation stamp.
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {test} from 'node:test';
@@ -9,7 +9,7 @@ import {registerSessionHandlers} from '../lib/session-handlers.js';
 import {registerApplyHandlers} from '../lib/apply-handlers.js';
 import {liveButtons, liveCard} from '../renderer/live-card.js';
 
-test('scenario: a form closed by a restart says so, and Fill it again queues it to wait at Ready', async () => {
+test('scenario: a form closed by a restart says so, and Fill it again queues it in its own mode', async () => {
   terminals._reset();
   const handles = new Map(), queued = [];
   const url = 'https://jobs.example.test/nebula';
@@ -25,7 +25,7 @@ test('scenario: a form closed by a restart says so, and Fill it again queues it 
   assert.deepEqual(liveButtons(card).row, ['fillAgain', 'openBrowser'], 'Fill it again is the first button, Open in my browser beside it');
   terminals.record('nebula').background = background;
   assert.equal((await handles.get('sessionFillAgain')({}, 'nebula')).ok, true);
-  assert.deepEqual(queued, [{urls: [url], mode: 'fill', batch: {chosenAt: 'c1'}}], 'queued once, as Background automation: it waits at Ready, never sends by itself');
+  assert.deepEqual(queued, [{urls: [url], mode: 'auto', batch: {chosenAt: 'c1', autoConfirmedAt: 'a1', linkedinConfirmedAt: ''}}], 'queued once, in Full automation with the job\'s own confirmation, never Settings\'');
 });
 
 test('scenario: an unconfirmed send keeps its attempt when stale Jobs and drawer controls ask to reset it', async t => {
