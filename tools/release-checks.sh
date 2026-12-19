@@ -32,7 +32,7 @@ if [ "$mode" != after-ci ]; then
   }
   running_jobs() {
     local id names=""
-    for id in $1; do names="$names$(gh run view "$id" -R "$repo" --json jobs --jq '.jobs[] | select(.status != "completed") | .name' 2>/dev/null || true)"$'\n'; done
+    for id in $(printf '%s\n' $1 | sort -u); do names="$names$(gh run view "$id" -R "$repo" --json jobs --jq '.jobs[] | select(.status != "completed") | .name' 2>/dev/null || true)"$'\n'; done
     printf '%s' "$names" | awk 'NF && !seen[$0]++ {n++; if (n <= 3) list = list (n > 1 ? ", " : "") $0} END {if (n) printf "; still running: %s%s", list, (n > 3 ? " +" (n - 3) " more" : "")}'
   }
   while :; do
