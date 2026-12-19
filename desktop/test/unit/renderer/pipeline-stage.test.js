@@ -113,14 +113,15 @@ test('a form the app closed under never offers review or submit words, whatever 
 });
 
 // Why (owner, 18 Dec 2026, "Yes, ship it" on the Continue filling render): the row said "answer its question" for a background form that named 2; it counts what the drawer asks.
-test('a background form that names its questions says how many on its row, closed or still held', () => {
+// A01 (via coordinator 27; owner: "Build it, show me first"): a held form names its first question and how many more; a closed one still counts them (Fill it again asks each).
+test('a background form that names its questions says them on its row: by name while held, by count once closed', () => {
   const asks = ['Do you require visa sponsorship?', 'What is your notice period?', '3 more fields'];
   const closed = {id: 'c', kind: 'form', status: 'input', background: {state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1, missing: asks}};
   assert.equal(nextLine('needs', '', closed), 'Your turn: answer 2 questions');
   const held = {id: 'h', kind: 'form', status: 'input', background: {state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1, pending: asks}};
-  assert.equal(nextLine('needs', '', held), 'Your turn: answer 2 questions');
+  assert.equal(nextLine('needs', '', held), 'Your turn: answer “Do you require visa sponsorship?” and 1 more');
   assert.equal(nextLine('needs', '', {...closed, background: {...closed.background, missing: ['3 more fields']}}), 'Your turn: fill it again', 'nothing named: Fill it again, as before');
-  assert.equal(nextLine('needs', '', {...held, status: 'running'}), 'Your turn: answer 2 questions', 'a held form whose session still runs counts them too');
+  assert.equal(nextLine('needs', '', {...held, status: 'running'}), 'Your turn: answer “Do you require visa sponsorship?” and 1 more', 'a held form whose session still runs names them too');
 });
 
 // Owner, 18 Dec 2026 (via coordinator 27, "Only forward"): a form from Ready to send stays there, and its row says what it waits on: sending, its kept copy reopening, a page that is gone,
