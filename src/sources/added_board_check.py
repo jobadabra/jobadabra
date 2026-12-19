@@ -41,7 +41,9 @@ def address(raw):
         return None, 'address'
     if parts.username or parts.password or port not in (None, 80, 443) or careers._address(host) == 'private':
         return None, 'private'
-    url = urllib.parse.urlunsplit(('https', host, urllib.parse.quote(parts.path or '/', safe="/%:@!$&'()*+,;=~-._"), parts.query.replace('{', '%7B').replace('}', '%7D'), ''))
+    # Why (#4768): some boards put their search filters in a client-side route.
+    fragment = urllib.parse.quote(parts.fragment, safe="/?:@!$&'()*+,;=%~-._")
+    url = urllib.parse.urlunsplit(('https', host, urllib.parse.quote(parts.path or '/', safe="/%:@!$&'()*+,;=~-._"), parts.query.replace('{', '%7B').replace('}', '%7D'), fragment))
     return (url, None) if refused_reads.allowed(url) else (None, 'login')
 
 
@@ -107,7 +109,7 @@ def _employer(name, url, system, slug, jobs, judge):
 
 def _home(url):
     parts = urllib.parse.urlsplit(url)
-    return not parts.query and parts.path.strip('/') == ''
+    return not (parts.query or parts.fragment) and parts.path.strip('/') == ''
 
 
 def check(raw, search, fetch=None, show=None, decide=None, judge=None, listing=None):

@@ -48,6 +48,14 @@ class Check(unittest.TestCase):
         self.assertEqual((said['ok'], said['kind'], said['partly'], said['jobs'], said['fit']), (True, 'board', False, 3, 2))
         self.assertEqual((said['row']['feed'], said['row']['careers_url'], said['row']['kind'], said['row']['origin']), (PASTED, PASTED, 'Job board', 'Your list'))
 
+    def test_a_fragment_filter_is_read_and_kept_on_the_added_row(self):
+        url = 'https://harbourjobs.example/#/search?role=nurse'
+        home = '<html><form action="/find"><input name="q" placeholder="Job title"></form></html>'
+        said = self.check(url, {url: page('Night Nurse'), 'https://harbourjobs.example/': home})
+        self.assertTrue(said['ok'])
+        self.assertEqual((said['row']['careers_url'], said['row']['feed']), (url, url))
+        self.assertEqual(self.asked, [url])
+
     def test_many_jobs_that_ignore_the_search_are_partly_never_the_raw_number(self):
         said = self.check(PASTED, {PASTED: page('Night Nurse', *(f'Crane Driver {n}' for n in range(30)))})
         self.assertEqual((said['ok'], said['partly'], said['jobs']), (True, True, 1))
