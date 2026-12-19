@@ -25,10 +25,11 @@ function namedFieldWhole(label) {
   return {count: matches.length, label: matches.length === 1 ? String(matches[0].label || '') : ''};
 }
 
-/** A held Background form's question hand-over, which the person's answer in the app may lift (resumeAfterAnswer): never a bot check, a press (attempt), Full automation or a read. */
+/** A held Background or Full automation form's question hand-over, which the person's answer in the app may lift (resumeAfterAnswer): never a bot check, a press (attempt) or a read.
+ * Why (owner, 19 Dec 2026, asked in session fa: "Yes, carry on (Recommended)"): Full automation goes on after the answer; its Submit stays the Mac's one gate (background-apply-store.js reserve). */
 // Our own hand-off reason ids that are never a question (a Stop, a Cancel, a sign-in, a press not confirmed, a page that could not be read); the app lifts only incomplete_or_uncertain.
 const NOT_A_QUESTION = new Set(['stopped', 'cancelled', 'sign_in_required', 'submission_outcome_unknown', 'judgment_unavailable', 'page_unavailable']);   // words-ok: our own hand-off reason ids, not page knowledge
-const answerable = row => !!row && row.mode === 'fill' && !row.attempt && !!row.manualRequired && !String(row.manualReason || '').startsWith('captcha_') && !NOT_A_QUESTION.has(String(row.manualReason || ''));   // words-ok: our own hand-off reason prefix, not page knowledge
+const answerable = row => !!row && (row.mode === 'fill' || row.mode === 'auto') && !row.attempt && !!row.manualRequired && !String(row.manualReason || '').startsWith('captcha_') && !NOT_A_QUESTION.has(String(row.manualReason || ''));   // words-ok: our own hand-off reason prefix, not page knowledge
 
 /** Whether a session id is a triage read: a tab opened only to look at a form, which is no application (the row is kept before its tab opens). */
 export async function isRead(session, {chrome = globalThis.chrome} = {}) {
@@ -122,7 +123,7 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
   /**
    * After the person answered a held Background form's question in the app (Continue filling), lift that hand-over so the page is judged again and the run goes on.
    * Why (owner, 18 Dec 2026, via coordinator 27: Continue filling on a held page "must fill only the newly answered fields into that same page and then go on"): the one exception to the
-   * sticky hand-over (patch). Never a bot check, never after a Submit press (attempt), never a Full automation or read session: those stay the person's. -> true when lifted.
+   * sticky hand-over (patch). Never a bot check, never after a Submit press (attempt), never a read session: those stay the person's. -> true when lifted.
    */
   async function resumeAfterAnswer(session) {
     return serial(async () => {

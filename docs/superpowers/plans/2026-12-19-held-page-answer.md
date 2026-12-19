@@ -16,7 +16,7 @@ The row, the tab badge and the drawer read one function of the session's state (
 
 ## Progress
 - [x] extension: `answer(session, answers)` on the owned session (fill-one.js, the one-field writer moved from fill-flow.js; owned tab, one frame), and `goOn(session)` (proof: desktop/test/unit/extension/extension-background-session.test.js)
-- [x] background-browser.js + controller: `answerHeld(id, answers)` → write each, then judge again; refused for a gone page, a pressed Submit, Full automation's own run (proof: desktop/test/journeys-held-answer.js)
+- [x] background-browser.js + controller: `answerHeld(id, answers)` → write each, then judge again; refused for a gone page or a pressed Submit; a Full automation run's question goes on too, with its own stamp, and submits only through store.reserve (owner, 19 Dec 2026: "Yes, carry on (Recommended)"; the journey test desktop/test/journeys-held-answer.js) (proof: desktop/test/guards/safety/held-answer-no-press.test.js)
 - [x] IPC + drawer: Continue filling calls it for a held page; a gone page keeps fill-again (proof: desktop/test/unit/renderer/held-answer-press.test.js)
 - [x] one-off answer + "Use what you typed for your next applications too?" asked separately (rendered; owner, 19 Dec 2026: "Yes, ship it (Recommended)") (proof: desktop/test/unit/renderer/held-answer-press.test.js)
 - [x] A03: one state function for row, badge, drawer; test that plays 9fin's case (proof: desktop/test/unit/renderer/pipeline-stage.test.js)

@@ -1,5 +1,5 @@
-// Background modes use the real extension fill/judge/submit watcher in an owned browser; manual handoff is permanent for this application, except a Background form's question
-// the person answered in the app (answerHeld below, background-session.mjs resumeAfterAnswer).
+// Background modes use the real extension fill/judge/submit watcher in an owned browser; manual handoff is permanent for this application, except a Background or Full automation form's question
+// the person answered in the app (a Full automation item then submits only on the Mac's permit, pressOnce) (answerHeld below, background-session.mjs resumeAfterAnswer).
 import {createBackgroundSession} from './background-session.mjs';
 import {parseMark, pageFingerprint, pageKey} from './tab-pages.js';
 import {sessionOf} from './tab-identity.js';
@@ -36,7 +36,7 @@ const own = (tabId, frameId, func, args = []) => chrome.scripting.executeScript(
 async function answerHeld(session, answers) {
   const list = Array.isArray(answers) ? answers : [], refused = () => list.map(each => ({label: String(each?.label || ''), found: false, ok: false, armed: false}));
   // Codex on #4935: the hand-over stopped the page (backgroundChallenge sets its stop flag, so the page's fill refuses). Only a question hand-over the answer may lift lets the field's own
-  // document take it; a Stop, a bot check, a press or Full automation stays stopped. If any answer did not go in, every frame is stopped again, as the hand-over left it.
+  // document take it; a Stop, a bot check or a press stays stopped (a Full automation question goes on: owner, 19 Dec 2026). If any answer did not go in, every frame is stopped again, as the hand-over left it.
   if (isStopped() || !(await owned().mayAnswer(session))) return refused();
   const done = [], opened = new Set();
   let tabId = 0;

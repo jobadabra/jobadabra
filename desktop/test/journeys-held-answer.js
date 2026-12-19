@@ -12,7 +12,7 @@ const url = 'https://jobs.example.test/lakeside', NOW = Date.parse('2026-12-18T1
 const proof = {answer: 'ready', step: 'final', requiredComplete: true, safe: true, submitControl: 'Send', signature: 'page-1', botCheck: false};
 const ANSWER = [{label: 'Notice period', value: 'One month'}];
 
-function world({held = true, takes = true, goesOn = true, answers = true, refuses = ''} = {}) {
+function world({held = true, takes = true, goesOn = true, answers = true, refuses = '', mode = 'fill'} = {}) {
   const app = {id: 'app', url, stage: 'Kit ready'}, sections = new Map();
   const call = async (_storage, entity, method, args) => {
     if (entity === 'applications' && method === 'get') return app;
@@ -34,7 +34,7 @@ function world({held = true, takes = true, goesOn = true, answers = true, refuse
   let ids = 0;
   const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => 'attempt'});
   const controller = createBackgroundApplyController({}, {store, uuid: () => `run${++ids}-xyz`, terminals, started: NOW - 1000, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {},
-    config: () => ({mode: 'fill', chosenAt: 'c1'}), browser,
+    config: () => ({mode, chosenAt: 'c1', ...(mode === 'auto' ? {autoConfirmedAt: 'confirmed-1'} : {})}), browser,
     reader: {busy: () => false, take: () => null, takeEnded: () => []}});
   // The window's view of a run: its record with the store's state as the controller words it (background-apply-controller.js cache).
   const row = async () => {
@@ -45,8 +45,8 @@ function world({held = true, takes = true, goesOn = true, answers = true, refuse
 }
 
 /** A Background form filled up to one question it could not answer: handed to the person on the page it holds. */
-async function askedOne(w) {
-  const first = await w.controller.enqueue([{url, title: 'Analyst', company: 'Lakeside Payments'}], 'fill');
+async function askedOne(w, mode = 'fill') {
+  const first = await w.controller.enqueue([{url, title: 'Analyst', company: 'Lakeside Payments'}], mode);
   assert.equal(first.ok, true, first.error);
   const session = first.sessions[0];
   assert.equal((await w.store.claim(url, session, 'o1')).ok, true);
@@ -68,12 +68,12 @@ test('scenario: Continue filling on a held form writes its one answer into the s
   assert.equal(pipelineStage(await w.row()), 'ready', 'Ready to send, on the same session');
 });
 
-test('only a Background question goes on in its page: a gone page, a bot check, Full automation or an unconfirmed press is refused before anything is written', async () => {
+test('only a question goes on in its page: a gone page, a bot check or an unconfirmed press is refused before anything is written', async () => {
   const gone = world({held: false}), item = await askedOne(gone);
   assert.deepEqual(await answerHeld(item, ANSWER, gone.controller.heldParts), {ok: false, gone: true}, 'a page that is gone: Fill it again, from its kept copy');
   assert.deepEqual(gone.calls, []);
   const w = world();
-  for (const background of [{...item.background, state: 'manual_submit_required', reason: 'captcha_runtime'}, {...item.background, mode: 'auto'},
+  for (const background of [{...item.background, state: 'manual_submit_required', reason: 'captcha_runtime'},
     {...item.background, reason: 'submission_outcome_unknown'}, {...item.background, reason: 'stopped'}]) {
     assert.deepEqual(await answerHeld({...item, background}, ANSWER, w.controller.heldParts), {ok: false, gone: true}, JSON.stringify(background));
   }
@@ -124,4 +124,18 @@ test('twelve answers all go in, and more than thirty are refused whole before an
   const many = world(), held = await askedOne(many);
   assert.deepEqual(await answerHeld(held, Array.from({length: 31}, (_, i) => ({label: `Q${i}`, value: 'x'})), many.controller.heldParts), {ok: false, tooMany: true});
   assert.deepEqual(many.calls, []);
+});
+
+// Owner, 19 Dec 2026 (asked in session fa: "Yes, carry on (Recommended)"): a Full automation question answered in place goes on with the item's own stamp; its Submit stays behind
+// the one gate (store.reserve), never pressed by the answer itself. Guard: safety: without it an answer could send a form outside the Submit gate.
+test('Full automation: an answer in place goes on with the item\'s own stamp, and the answer itself presses nothing', async () => {
+  const w = world({mode: 'auto'}), item = await askedOne(w, 'auto');
+  assert.equal(item.background.mode, 'auto');
+  const result = await answerHeld(item, ANSWER, w.controller.heldParts);
+  assert.deepEqual([result.ok, result.judged], [true, true]);
+  assert.deepEqual(w.calls.map(([name]) => name), ['answer', 'goOn'], 'written and judged again: no press, no reservation');
+  const going = await w.store.read(url);
+  assert.deepEqual([going.mode, going.autoConfirmedAt, going.state, going.attempt || ''], ['auto', 'confirmed-1', 'filling', ''], 'the item keeps its own stamp; no attempt');
+  const refused = await w.store.reserve(url, item.id, 'o1', {...proof, signature: going.signature || 'page-1'}, {auto: {waitMin: 0}});
+  assert.equal(refused.submit, false, 'still filling: the gate refuses until a fresh judgment says ready');
 });
