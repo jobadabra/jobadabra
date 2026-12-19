@@ -123,6 +123,18 @@ test('a Profile fact two forms asked for: named once, with its own limits; not w
   assert.doesNotMatch(JSON.stringify(me.sent), /otice|ationality/);
 });
 
+test('a fact that used both displays leaves room for another eligible fact', t => {
+  const noticeOnly = job(3, {check: {match: {missing: [{kind: 'detail', label: 'Notice period'}]}}});
+  const me = person(t, {jobs: [lacking(1), lacking(2), noticeOnly]});
+  const hint = () => me.hints.at('jobs', {held: []})?.label;
+  assert.equal(hint(), 'Notice period');
+  me.now += 7 * DAY;
+  assert.equal(hint(), 'Notice period');
+  me.now += 7 * DAY;
+  assert.equal(hint(), 'Nationality');
+  assert.equal(hint(), 'Nationality', 'the day redraws the same eligible fact');
+});
+
 test('a mini-tour: once, not on the first day, and it takes the day', t => {
   const me = person(t, {day: 0, jobs: [lacking(1), lacking(2)]});
   assert.equal(me.hints.tour('interviews'), false, 'the first day has the first tour');
