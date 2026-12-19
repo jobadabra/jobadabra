@@ -11,6 +11,8 @@ import {PRE_READY} from './update-apply-recovery.js';
 
 export const BACKGROUND_SECTION = 'Background Apply';
 const RESERVED = 'Background submit reserved';
+const UNKNOWN = 'submission_outcome_unknown';   // words-ok: our own hand-off reason id, not page knowledge
+const LET_GO_REASONS = new Set(['stopped', 'cancelled', 'not_sent']);   // the person let the form go: a later press report never turns it into a press
 const TERMINAL = new Set(['manual_submit_required', 'needs_user_handoff', 'receipt_confirmed', 'submitting']);
 // Why (10 Nov 2026, cs 4/4, owner: "Phased: A now"): an item the cloud holds can still press, so it is not TERMINAL (queue() still refuses another mode over it), but the Mac's own claim, ready, checkpoint and reserve never act on it.
 const HELD = new Set([...TERMINAL, 'cloud']);
@@ -62,6 +64,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   const save = async (app, state) => { await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); return state; };
   const own = (state, session, owner) => !!state && state.session === session && state.owner === owner;
   const manual = (app, state, reason) => save(app, {...state, state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now()});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+  // The person's own press, held like Full automation's: one reserved attempt (personPress, and handoff's page Submit).
+  const reserveFor = (app, session, attempt, source) => ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source, source_id: `background:${session}:${attempt}`, changes: {session, attempt}});
   const hasReservation = async app => (await ask('events', 'list', {kind: RESERVED})).some(event => event.app_id === app.id);
 
   async function read(url) { return load(await appOf(url)); }
@@ -119,6 +123,13 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       // Why (2026-10-28, bot review #2324): a queued job has no owner yet, and Stop or a mode change must still hand it over, or a later poll fills what the person stopped. Another browser's job is not ours to hand over, except at the person's own Cancel.
       if (state.owner && state.owner !== owner && !ends) return {ok: false};
       if (prepare && (!noPress(state) || state.state === 'submitting' || state.state === 'cloud' || state.reason === 'submission_outcome_unknown' || !await prepare())) return {ok: false};
+      // Why (19 Dec 2026, ae's journey run 14, via 27): on a form the check handed back, the person's press of the page's own Submit in the live view with no receipt came as
+      // submission_outcome_unknown and was dropped here, so it read "incomplete" and could be filled again. Only that reason upgrades a held form, never a stopped or cancelled one or one already pressed.
+      if (reason === UNKNOWN && state.manualOverride && !state.attempt && !LET_GO_REASONS.has(state.reason) && state.reason !== UNKNOWN) {
+        const attempt = uuid();
+        await reserveFor(app, session, attempt, 'Your Submit on the page');
+        return manual(app, {...state, attempt, submittedAt: now(), humanPressAt: realNow()}, UNKNOWN);
+      }
       return state.manualOverride && !ends ? state : manual(app, state, String(reason).slice(0, 80));
     });
   }
@@ -285,7 +296,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     return serial(url, async app => {
       const state = await load(app);
       if (state?.session !== session || state.state !== 'ready_for_review' || state.manualOverride) return {ok: false, why: 'not_ready'};
-      const attempt = uuid(), reserve = () => ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source: 'Your Send', source_id: `background:${session}:${attempt}`, changes: {session, attempt}});
+      const attempt = uuid(), reserve = () => reserveFor(app, session, attempt, 'Your Send');
       await save(app, {...state, state: 'submitting', attempt, submittedAt: now(), humanPressAt: realNow()});
       let pressed;
       try { pressed = await press(); } catch (error) { await reserve(); throw error; }   // it may have clicked: held as pressed

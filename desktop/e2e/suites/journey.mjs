@@ -31,7 +31,7 @@ const MODES = [{mode: 'fill', label: 'Background', relaunch: false}, {mode: 'aut
 const HANDED = /^(needs_user_handoff|manual_submit_required|ready_for_review|waiting_to_submit)$/;
 // The use step names A01 first: on main the held form's drawer has no per-field Use at all; once ar 2/3 adds it, a red there is A02's (#4926), and the mark moves with it.
 const applyingWords = applyingPage.en, pipelineWords = pipelinePage.en;
-const KNOWN = {row: {finding: 'A01', pr: 'ar 2/3'}, use: {finding: 'A01', pr: 'ar 2/3'}, relaunch: {finding: 'A09', pr: '#4923'}, receipt: {finding: 'A13', pr: 'sa (next)'}};   // A13 (found by this suite, 19 Dec 2026): after a hand-back, the page's own Submit pressed in the live view with no receipt is never held as an unknown outcome (#4938 holds the app's Send only)
+const KNOWN = {row: {finding: 'A01', pr: 'ar 2/3'}, use: {finding: 'A01', pr: 'ar 2/3'}, relaunch: {finding: 'A09', pr: '#4923'}};
 const kitOf = (form, extra = []) => ({answers: [...form.kit, ...extra], cover_letter: '', check_before_sending: [], eligible: true});
 
 /**
@@ -170,7 +170,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
       return mode === 'fill' ? 1 : 0;
     }});
   // A13's order (the owner's 9fin case, 19 Dec 2026): the form check hands the job back first, the person finishes it in the page and presses Send, no receipt comes.
-  await noReceiptSteps(ctx, step, state, {label: 'handed back first, with no receipt', form: handed, mode, mark: {expectedRed: KNOWN.receipt}, where: 'needs',
+  await noReceiptSteps(ctx, step, state, {label: 'handed back first, with no receipt', form: handed, mode, mark: {}, where: 'needs',
     start: async () => {
       await closeHiddenBrowser(ctx.profile);
       await removeJobsByUrl(ctx, [silent.url]);   // its steps are over; Start takes the first job it finds
@@ -218,10 +218,10 @@ async function noReceiptSteps(ctx, step, state, {label, form, mode, mark, where,
 }
 
 /**
- * The first reason the app holds the job for is final: anything but an unknown outcome is A13 at once, never a wait to the hang cap (a step cut off by its cap leaves the app closed and ends the suite: lib/runner.mjs).
+ * Waits for the unknown outcome itself: a handed-back form already holds its hand-back reason before the press, so the first reason seen is not the press's (sa's run, 19 Dec 2026: A13 read red at once on the fixed store).
  */
 async function heldUnknown(ctx, form) {
-  const {value: held} = await until('the app never held the Submit with no receipt for the person', () => backgroundOf(ctx.page, form.url), seen => !!seen?.reason);   // about 20 s after the press (sa's trace, 19 Dec 2026)
+  const {value: held} = await until('the app never held the Submit with no receipt for the person', () => backgroundOf(ctx.page, form.url), seen => seen?.reason === 'submission_outcome_unknown');   // about 20 s after the press (sa's trace, 19 Dec 2026)
   if (held?.reason !== 'submission_outcome_unknown') throw new Error(`the app holds the Submit with no receipt as ${JSON.stringify(held?.reason || '')} (state ${JSON.stringify(held?.state || '')}), not as an unknown outcome`);
 }
 
