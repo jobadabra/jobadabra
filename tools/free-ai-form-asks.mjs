@@ -28,6 +28,8 @@ export const FORMS = [
   ['city', [['Where do you live? (City)', 'text', null, {m: 'zurich|zürich', maybeEmpty: true}]]],
   ['location-fr', [['Quelle est votre localisation ? (Région seulement)', 'text', null, {m: 'zurich|zürich|suisse|switzerland', maybeEmpty: true}]]],
   ['notice', [['What is your current notice period?', 'textarea', null, {m: '2 months|two months|8 weeks'}]]],
+  // 19 Dec 2026 (owner's 0.9.72 fill): the Free engine answered a one-line notice box with fact "none" though the profile states the notice; asked again, it rests on the saved fact.
+  ['notice-text', [['What is your notice period?', 'text', null, {m: '2 months|two months|8 weeks'}]]],
   // 19 Dec 2026 (owner's 0.9.71 retest A06): a restored form's date under "notice period" is not kept; a restored figure the profile does not hold is.
   ['kept-recheck', [['Notice period', 'text', null, {kept: '2027-02-01', m: '2 months|two months|8 weeks'}], ['Years of experience with Rust', 'text', null, {kept: '3', v: ['3']}]]],
   ['start-de', [['Verfügbar ab', 'text', null, {m: '2 monat|zwei monat|2 months|8 woch'}]]],
