@@ -85,3 +85,17 @@ test('the jobs file goes into an export as one complete copy too, and an import 
   assert.deepEqual(db.prepare('SELECT id FROM jobs').all().map(row => row.id), ['j1']);
   db.close();
 });
+
+// Claude review on #4958: only the job cache may be packed as it is when SQLite cannot copy it; a tracker that cannot be copied fails the export, never ships raw.
+test('an export fails when the tracker cannot be copied, and packs a job cache SQLite cannot read as it is', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-'));
+  const dir = path.join(base, 'Jobadabra');
+  createStorage(dir, fakeCrypto).saveSettings({setupDone: true, store: 'sqlite'});
+  fs.mkdirSync(path.join(dir, 'data'), {recursive: true});
+  fs.writeFileSync(path.join(dir, 'data', 'jobs.sqlite'), 'not a database');
+  assert.deepEqual(tracker.take(dir), [], 'the cache gets no snapshot');
+  fs.writeFileSync(path.join(dir, tracker.LIVE), 'not a database');
+  await assert.rejects(reset.exportTo(dir, path.join(base, 'export.tar.gz'), {keys: {anthropic: 'k'}}));
+  assert.ok(!fs.existsSync(path.join(dir, 'manifest.json')), 'a failed export leaves no manifest behind');
+  assert.ok(!fs.readdirSync(dir).some(name => /keys/.test(name)), 'nor the keys file');
+});
