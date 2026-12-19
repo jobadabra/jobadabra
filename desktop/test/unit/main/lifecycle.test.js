@@ -51,10 +51,10 @@ test('quit now, and any other quit (will-quit), stop a running data job and wait
   assert.ok(other.calls.includes('shutdown'));
   const idle = fixture({busy: null}); idle.handlers['will-quit']({preventDefault: () => assert.fail('no job, no hold')});
 });
-test('sessions-only keep opens the running session; stop quits; waiting sessions do not block', () => {
+test('sessions-only keep opens the running session; stop quits; waiting sessions do not block', async () => {
   const sessions = [{id: 's1', status: 'running'}];
   const keep = fixture({busy: null, sessions}); keep.quit(); assert.deepEqual(keep.calls.at(-1), ['session', 'open', {id: 's1'}]);
-  const stop = fixture({busy: null, sessions, choice: 1}); stop.quit(); assert.equal(stop.calls.at(-1), 'quit');
+  const stop = fixture({busy: null, sessions, choice: 1}); stop.quit(); await new Promise(setImmediate); assert.equal(stop.calls.at(-1), 'quit', 'once the stop is recorded');
   const waiting = fixture({busy: null, sessions: [{id: 's1', status: 'input'}]}); waiting.quit(); assert.deepEqual(waiting.calls, []);
 });
 test('setup feedback is asked before quit and the timeout quits; demo and smoke bypass prompts', () => {
@@ -126,7 +126,7 @@ test('quit with only an application filling in the hidden browser asks first; a 
   }
 });
 
-test('only an accepted installer quit records the partial fills it interrupted', () => {
+test('only an accepted installer quit records the partial fills it interrupted', async () => {
   const job = {id: 'partial', kind: 'form', background: {state: 'filling', mode: 'auto'}};
   const updateTried = {from: '0.9.70', to: '0.9.71'};
   const settings = {lastStartedVersion: updateTried.from, updateTried};
@@ -148,7 +148,7 @@ test('only an accepted installer quit records the partial fills it interrupted',
     const otherSettings = {lastStartedVersion: updateTried.from, updateTried};
     const stopped = fixture({busy: by === 'update' ? {kind: 'search'} : null, listed: [job], choice: 1, settings: otherSettings});
     askedBy(by);
-    stopped.quit();
+    stopped.quit(); await new Promise(setImmediate);
     assert.ok(stopped.calls.includes('prevent'), 'the person gets the ordinary quit question');
     assert.ok(stopped.calls.includes('quit'), 'the person chose to stop and quit');
     stopped.handlers['will-quit']();

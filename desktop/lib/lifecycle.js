@@ -72,7 +72,7 @@ const SLOW_MS = 10 * 60 * 1000;   // "Quit when done" says so when the work take
 const NO_POPUP = {ask: () => false, tell: () => false, close: () => {}, open: () => false};
 
 export function installQuitHandling({app, platform, state, pipeline, terminals, critical = {labels: () => [], whenDone: () => Promise.resolve()}, stopDataJob = () => Promise.resolve(), dataRunning = () => false, shouldAskOnQuit,
-  askWhyLeaving, showDialog, icon, getWindows, toWindow, notify, later = setTimeout, now = Date.now, log = () => {}, onCancel = () => {}, cloudQuit = {offerFor, chooseCloud}, popup = NO_POPUP, createWindow = null, askBox = null, powerMonitor, slowMs = SLOW_MS}) {   // cloudQuit: a test's own (lib/cloud-quit.js); askBox(options): the app's own pop-up for a question (lib/own-popup-handlers.js)
+  askWhyLeaving, showDialog, icon, getWindows, toWindow, notify, later = setTimeout, now = Date.now, log = () => {}, onCancel = () => {}, cloudQuit = {offerFor, chooseCloud}, popup = NO_POPUP, stopApplications = async () => {}, createWindow = null, askBox = null, powerMonitor, slowMs = SLOW_MS}) {   // cloudQuit: a test's own (lib/cloud-quit.js); askBox(options): the app's own pop-up for a question (lib/own-popup-handlers.js)
   let passed = 0, updateRecovery = null;   // the accepted update evidence is saved only when the quit finishes
   let quitting = false, asking = false, waiting = null;   // waiting: "Quit when done" was pressed in the pop-up and can still be taken back
   const leaving = watchLeaving({app, powerMonitor});
@@ -110,9 +110,10 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
     if (choice === 0) { onCancel(); window?.show(); toWindow('session', 'open', {id: sessions[0].id}); return; }
     if (choice === 2 && cloud) return thirdButton(storage, cloud, window);
     if (cloud === 'on') cloudAutoOf(storage)?.declineQuit();   // "Stop and quit" there stops them as before: this quit hands nothing over
-    quitting = true;
-    app.quit();
+    stopThen(storage, () => app.quit());
   };
+  // The choices that say they stop the applications end them for good before the app goes (lib/stop-before-quit.js); a plain quit continues them at the next start.
+  const stopThen = (storage, go) => { quitting = true; Promise.resolve().then(() => stopApplications(storage)).catch(error => log('window', `stopping the applications failed: ${error.message}`)).then(go); };
   // What "Quit now" does, from the system box and from the pop-up: the list said these stop, so this quit hands nothing over either (code review of cs 4/4).
   const quitNow = storage => {
     quitting = true;
@@ -145,6 +146,7 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
     waiting = null;
     if (answer === 'native') { native(); return; }
     if (answer === 'quit') { quitNow(storage); return; }
+    if (answer === 'stop') { stopThen(storage, () => quitNow(storage)); return; }
     onCancel();
     if (onlySessions) { window?.show(); toWindow('session', 'open', {id: sessions[0].id}); }
   };
@@ -200,7 +202,7 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
       const choice = show(dialog, 2);
       log('window', 'quit decision', {choice: ['when idle', 'now', 'cancel'][choice], queued: queue.length, sessions: sessions.length, important: important.join(', ')});
       if (choice === 2) { onCancel(); return; }
-      if (choice === 1) { quitNow(storage); return; }
+      if (choice === 1) { if (sessions.length) stopThen(storage, () => quitNow(storage)); else quitNow(storage); return; }   // its words say that it stops them
       quitting = true;
       notify(activityText('quitTitle'), dialog.detail, NO_PLACE.app, 'info');
       Promise.all([pipeline.whenIdle(), critical.whenDone()]).then(() => app.quit());

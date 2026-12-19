@@ -1,5 +1,6 @@
 // Start-up: what the window opens on.
 import {settingsText} from '../../i18n/settings-native.js';
+import {t} from '../../i18n/quit-popup.js';
 import {showMode, wireMode} from '../assistant-mode.js';
 import {wireClaudeAuto} from '../claude-auto.js';
 import {refreshClaudeHelp} from '../claude-help.js';
@@ -135,7 +136,8 @@ export async function init() {
 
   // In-window notifications (when macOS blocks system ones).
 window.pilot.onToast(toast => {
-  const shown = toast.retrySave ? {...toast, action: {label: settingsText('retry'), run: () => window.pilot.retrySave(toast.retrySave)}} : toast;   // a save Windows held too long: its words retry (lib/save-notice.js)
+  const shown = !toast.retrySave ? (typeof toast === 'string' ? toast : {...toast}) : {...toast, action: {label: settingsText('retry'), run: () => window.pilot.retrySave(toast.retrySave)}};   // a save Windows held too long: its words retry (lib/save-notice.js)
+  if (toast.stopAll) shown.action = {label: t('quitPopup.stopThem'), run: () => window.pilot.sessionsStopExtension()};   // "Continuing N applications" (lib/background-continue-notice.js)
   toastMessage(shown);
 });
   window.pilot.onOpenTarget(openTarget);   // a clicked system notification

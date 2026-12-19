@@ -63,6 +63,7 @@ export function openQuitPopup(view, {pilot = window.pilot, limit = LIMIT_MS, ask
     const node = el('div', 'task-row'), words = el('span'); words.append(el('b', '', row.title)); node.append(words);
     if (!state.waiting || !row.waits || row.names) words.append(el('small', '', row.note));   // while the app waits for it, nothing is stopped: only its name
     if (row === first) node.append(button('secondary small-button', word('quitDone'), whenDone));
+    if (row.goesOn) node.append(button('secondary small-button', word('stopAll'), () => leave('stop')));
     return node;
   });
 
@@ -80,9 +81,10 @@ export function openQuitPopup(view, {pilot = window.pilot, limit = LIMIT_MS, ask
   const work = () => {
     const lead = key => el('p', 'dialog-lead', word(key));
     if (!rows.length) return [];
-    if (!state.waiting) return [lead('stops'), ...list(rows, rows.find(row => row.waits))];
-    const stops = rows.filter(row => !row.waits);
-    return [lead('waitsFor'), ...list(rows.filter(row => row.waits)), ...(stops.length ? [lead('waitStops'), ...list(stops)] : [])];
+    const goOn = rows.filter(row => row.goesOn), goingOn = goOn.length ? [lead('goesOn'), ...list(goOn)] : [], ends = rows.filter(row => !row.goesOn);
+    if (!state.waiting) return [...(ends.length ? [lead('stops'), ...list(ends, ends.find(row => row.waits))] : []), ...goingOn];
+    const stops = ends.filter(row => !row.waits);
+    return [lead('waitsFor'), ...list(rows.filter(row => row.waits)), ...(stops.length ? [lead('waitStops'), ...list(stops)] : []), ...goingOn];
   };
   const onRow = () => {
     const node = el('div', 'task-row'), words = el('span'); words.append(el('b', '', word('onTitle')), el('small', '', word(state.always === 'github' ? 'onRowGithub' : 'onRow'))); node.append(words, pill(word('on'), 'good'));
