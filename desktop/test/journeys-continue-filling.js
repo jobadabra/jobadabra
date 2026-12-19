@@ -30,10 +30,10 @@ test('scenario: a form stopped at two questions is answered in its drawer, and C
   terminals.startForm({id: 'lakeside', url, company: 'Lakeside Payments'});
   const background = {state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', mode: 'fill', readyAt: 1, pending: [SPONSOR, NOTICE, '1 more field']};
   const page = {address: 'jobs.example.test/lakeside', fields: 14, filled: 12, left: [{label: SPONSOR, x: 0, y: 0, w: 1, h: 0.1}, {label: NOTICE, x: 0, y: 0.2, w: 1, h: 0.1}]};
-  // The row and the drawer: two named questions (the unnamed field is not asked), Continue filling and Later, Show it in the ⋯.
+  // The row and the drawer: two named questions (the unnamed field is not asked), one button to the next question, Show it in the ⋯; a closed form has Fill it again.
   assert.deepEqual(turnAction({id: 'lakeside', status: 'input', background}), ['AnswerNamed', {question: SPONSOR, count: 1}]);   // A01: the first question by name, plus how many more
   const card = liveCard(background, page, {asks: closedQuestions(background).length});
-  assert.deepEqual(liveButtons(card, {window: true}), {row: ['continueFilling', 'later'], menu: ['showIt', 'showWindow', 'openBrowser', 'skip']});
+  assert.deepEqual(liveButtons(card, {window: true}), {row: ['answerNext'], menu: ['showIt', 'showWindow', 'openBrowser', 'skip']});
   // Continue filling: each answer is kept as the Needs-you queue keeps it, so this and every later answer call reads it.
   for (const [question, value] of [[SPONSOR, 'No'], [NOTICE, '1 month']]) assert.equal((await questions.remember(storage, question, value)).ok, true, question);
   const {standard} = await answerContext(localEnv(storage), url);

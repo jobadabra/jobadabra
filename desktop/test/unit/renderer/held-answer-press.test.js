@@ -39,3 +39,14 @@ test('one of two answers refused: one notice names that field, nothing is saved,
   assert.match(toasts[0][1], /Salary/);
   assert.doesNotMatch(toasts[0][1], /Notice period/);
 });
+
+test('several questions: the keep question comes once, after the last answer, about all of them', async () => {
+  calls.length = 0; reply = {ok: true, written: [], judged: true};
+  let asked = 0;
+  const ask = async () => { asked += 1; return true; }, salary = {question: 'Salary', value: '90000'};
+  assert.equal(await answerInPage(item, given, on, ask, {more: true}), 'done');
+  assert.equal(asked, 0);
+  assert.equal(await answerInPage(item, [salary], on, ask, {earlier: given}), 'done');
+  assert.equal(asked, 1);
+  assert.deepEqual(calls.filter(([name]) => name === 'saved').map(([, question]) => question), ['Notice period', 'Salary']);
+});

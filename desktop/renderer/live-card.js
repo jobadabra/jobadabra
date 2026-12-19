@@ -106,11 +106,13 @@ function cardOf(background, facts, options) {
     const closed = closedCard(card, background, !!options.cancelling);
     // Why (owner, 18 Dec 2026, via coordinator 27, "Only forward": a form from Ready to send "never falls back to Needs you or a re-fill"): its page and kept copy gone, Open in my browser is the way on.
     if (wasReady(background)) return {...closed, keep: true, note: t('pagesReadyTab.closedNoteReady')};
-    return asks && card.kind !== 'check' ? {...closed, asks, note: t('pagesReadyTab.closedNoteAsks')} : closed;
+    return asks && card.kind !== 'check' ? {...closed, asks, title: t('pagesPipeline.asksClosedTitle', {count: asks}), note: t('pagesPipeline.asksNoteClosed')} : closed;
   }
   // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): a held page with fields left and named questions asks them in the drawer; Show it waits in the ⋯.
   // Codex review on #4903: the page's facts come only once the live preview opens, so a held form asks its named questions before them (card.show waits on the facts).
-  return asks && card.kind === 'review' ? {...card, asks, note: t('pagesReadyTab.reviewNoteAsks')} : card;
+  // Why (27, 19 Dec 2026): Full automation sends by itself once nothing is left, so the panel says it before the last answer.
+  const auto = background.mode === 'auto';
+  return asks && card.kind === 'review' ? {...card, asks, title: t(auto ? 'pagesPipeline.asksThenAuto' : 'pagesPipeline.asksThenSend', {count: asks}), note: t(auto ? 'pagesPipeline.asksNoteAuto' : 'pagesPipeline.asksNote')} : card;
 }
 function openCard(background, facts, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false, inWindow = false} = {}) {
   const left = facts ? facts.left.length : null, filled = at(background.readyAt);
@@ -142,22 +144,21 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
   return reviewCard(background, facts, {left, filled, note, cancelling});
 }
 
-/** A card with named questions to answer (liveCard `asks`): Continue filling and Later; Show it (a held page) and Open in my browser wait in the ⋯. */
+/** A card that asks something (liveCard `asks`): one main button, to the next thing asked on a held page or Fill it again on a closed one; the rest waits in the ⋯ (owner, 19 Dec 2026, "Build it (Recommended)" on the render). */
 const askButtons = (card, window) => {
   const held = card.kind === 'review';   // the page is still open: Show it (and Show in a window) can open it
-  return {row: ['continueFilling', 'later'], menu: [...(held ? ['showIt'] : []), ...(held && window ? ['showWindow'] : []), 'openBrowser', 'skip']};
+  return {row: [held ? 'answerNext' : 'continueFilling'], menu: [...(held ? ['showIt'] : []), ...(held && window ? ['showWindow'] : []), 'openBrowser', 'skip']};
 };
 
 /**
  * Pure: the drawer's buttons for a card, by name, where each one goes: `row` (the action row, the first one primary) or `menu` (the drawer's ⋯). `window`: Show in a window is offered here.
- * Names: stop, submit, hint, showIt, sent, unsure, fillAgain, continueFilling, later, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
+ * Names: stop, submit, hint, showIt, sent, unsure, fillAgain, answerNext, continueFilling, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
  * Why (27, 18 Dec 2026: "every drawer state the text names a button for actually renders that button"): one pure list, so a test reads each card's words against its buttons.
  */
 export function liveButtons(card, {window = false} = {}) {
   if (card.kind === 'waiting') return {row: ['stop'], menu: []};
   if (card.kind === 'unsure') return {row: ['unsure'], menu: []};
   if (card.kind === 'window') return {row: ['sent'], menu: ['skip']};
-  // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): questions to answer lead with Continue filling and Later; Show it stays in the ⋯ for a field no question can take.
   if (card.asks) return askButtons(card, window);
   if (card.kind === 'closed') return {row: card.keep ? ['openBrowser'] : ['fillAgain', 'openBrowser'], menu: ['skip']};   // keep: a form from Ready to send is never filled again
   const row = card.kind === 'filling' || card.stop ? ['stop'] : card.submit?.on ? ['submit'] : card.submit?.hint && !card.show ? ['hint'] : [];

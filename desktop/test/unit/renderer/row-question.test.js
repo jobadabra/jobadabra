@@ -8,6 +8,7 @@ install();
 const used = [];
 globalThis.window.pilot = {sessionAnswerHeld: async (id, answers) => { used.push([id, answers]); return {ok: true, written: answers.map(one => ({label: one.label, found: true, ok: true})), judged: true}; }, rememberAnswer: async () => ({ok: true})};
 const {turnAction, nextLine, rowAnswer, shortQuestion} = await import('../../../renderer/pipeline-stage.js');
+const {askedItems} = await import('../../../renderer/asked-items.js');
 const {closedQuestionsBlock} = await import('../../../renderer/pages/closed-questions.js');
 const held = pending => ({id: 'h1', kind: 'form', status: 'running', background: {mode: 'fill', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', pending}});
 
@@ -93,4 +94,11 @@ test('a form open in the person\'s Chrome names its questions too, but has no ro
 test('a block drawn again for the same form keeps what the person typed', () => {
   const block = closedQuestionsBlock({pending: ['Notice period', 'Salary']}, {together: true, typed: {'Notice period': 'One month'}});
   assert.deepEqual(block.answers().map(one => [one.question, one.value]), [['Notice period', 'One month'], ['Salary', '']]);
+});
+
+test('the row counts what the drawer lists, agreements too; an agreement alone is ticked, not answered', () => {
+  const item = held(['Salary']), both = {pending: ['Salary'], manual: ['I agree']};
+  assert.equal(nextLine('needs', '', item, {form: both}), 'Your turn: answer “Salary” and 1 more');
+  assert.equal(askedItems(both).length, rowAnswer(item, {form: both}).label.match(/\d+/)[0] * 1);
+  assert.equal(nextLine('needs', '', item, {form: {pending: [], manual: ['I agree']}}), 'Your turn: tick “I agree”');
 });

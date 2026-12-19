@@ -117,7 +117,7 @@ test('a form whose page is gone says so, with Fill it again first and Open in my
 // Why (27, 18 Dec 2026: "A test that every drawer state the text names a button for actually renders that button, as a class guard"): the drawer once said "Open in my browser opens
 // the job" while that button sat hidden in ⋯ for a closed page. Every card the drawer draws is read here: a button its words name is in its own row, never only in the menu or missing.
 test('every drawer card that names a button in its words shows that button in its row', () => {
-  const BUTTONS = {fillAgain: 'Fill it again', continueFilling: 'Continue filling', openBrowser: 'Open in my browser', showIt: 'Show it', showWindow: 'Show in a window', stop: 'Stop'};
+  const BUTTONS = {fillAgain: 'Fill it again', openBrowser: 'Open in my browser', showIt: 'Show it', showWindow: 'Show in a window', stop: 'Stop'};
   const until = new Date(2026, 11, 16, 3, 42).getTime();
   const cards = [
     [{state: 'queued'}, null], [{state: 'cloud', mode: 'auto'}, null], [{state: 'filling'}, facts(3)], [{state: 'waiting_to_submit', mode: 'auto', readyAt: 1, dueAt: 9e15}, facts(0)],
@@ -131,7 +131,7 @@ test('every drawer card that names a button in its words shows that button in it
     liveCard({state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1, readyToSendAt: 5}, facts(1), {at, asks: 2}));
   assert.ok(new Set(cards.map(card => card.kind)).size >= 10, 'every kind of card is read');
   for (const card of cards) {
-    const {row} = liveButtons(card, {window: true}), words = [card.title, card.meta, card.note, card.submit?.hint].join(' ');
+    const row = liveButtons(card, {window: true}).row.map(name => (name === 'continueFilling' ? 'fillAgain' : name)), words = [card.title, card.meta, card.note, card.submit?.hint].join(' ');
     for (const [name, label] of Object.entries(BUTTONS)) {
       if (new RegExp(`\\b${label}\\b`).test(words)) assert.ok(row.includes(name), `${card.kind}: its words name "${label}", its row is [${row}]`);
     }
@@ -139,20 +139,23 @@ test('every drawer card that names a button in its words shows that button in it
 });
 
 // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling", then "Yes, ship it" on the render; mockup board 4): questions the form still asks are answered in the drawer;
-// Continue filling and Later are the row, and what no question can take (a file, a special picker) keeps its way in the ⋯: Show it on a held page, Open in my browser on a closed one.
-test('a form that still asks named questions offers Continue filling and Later; Show it and Open in my browser wait in the ⋯', () => {
+// one main button is the row (owner, 19 Dec 2026, the drawer render), and what no question can take (a file, a special picker) keeps its way in the ⋯: Show it on a held page, Open in my browser on a closed one.
+test('a form that still asks named questions has one main button, to the next question or Fill it again; Show it and Open in my browser wait in the ⋯', () => {
   const closed = liveCard({state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1}, facts(1), {at, asks: 2});
   assert.deepEqual([closed.kind, closed.asks], ['closed', 2]);
-  assert.match(closed.note, /Continue filling/);
-  assert.deepEqual(liveButtons(closed, {window: true}), {row: ['continueFilling', 'later'], menu: ['openBrowser', 'skip']});
+  assert.equal(closed.title, 'The form closed · 2 left');
+  assert.match(closed.note, /Fill it again puts them in and stops before Send/);
+  assert.deepEqual(liveButtons(closed, {window: true}), {row: ['continueFilling'], menu: ['openBrowser', 'skip']});
   const held = liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1}, facts(2), {at, asks: 2});
-  assert.deepEqual([held.kind, held.show, held.asks], ['review', true, 2]);
-  assert.deepEqual(liveButtons(held, {window: true}), {row: ['continueFilling', 'later'], menu: ['showIt', 'showWindow', 'openBrowser', 'skip']});
+  assert.deepEqual([held.kind, held.show, held.asks, held.title], ['review', true, 2, '2 left · then Send']);
+  const auto = liveCard({mode: 'auto', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1}, facts(2), {at, asks: 1});
+  assert.match(`${auto.title} ${auto.note}`, /sends itself.*After your last answer.*sends it by itself/, 'Full automation says so before the last answer');
+  assert.deepEqual(liveButtons(held, {window: true}), {row: ['answerNext'], menu: ['showIt', 'showWindow', 'openBrowser', 'skip']});
   assert.deepEqual(liveButtons(held, {window: false}).menu, ['showIt', 'openBrowser', 'skip']);
   // Codex review on #4903: before the live preview opens the page's facts are not read yet; the named questions are asked all the same.
   const early = liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1}, null, {at, asks: 2});
   assert.deepEqual([early.kind, early.asks], ['review', 2]);
-  assert.deepEqual(liveButtons(early, {window: true}), {row: ['continueFilling', 'later'], menu: ['showIt', 'showWindow', 'openBrowser', 'skip']});
+  assert.deepEqual(liveButtons(early, {window: true}), {row: ['answerNext'], menu: ['showIt', 'showWindow', 'openBrowser', 'skip']});
   // Nothing named: today's cards stay as they were.
   assert.deepEqual(liveButtons(liveCard({state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1}, facts(1), {at, asks: 0})).row, ['fillAgain', 'openBrowser']);
   assert.deepEqual(liveButtons(liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1}, facts(2), {at})).row, ['showIt']);
@@ -184,5 +187,5 @@ test('a form from Ready to send whose page is gone offers Open in my browser onl
     assert.deepEqual(card.pill, ['Ready to send', 'neutral'], 'its pill says its stage, never Needs you');
   }
   const held = liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1, readyToSendAt: 5}, facts(2), {at, asks: 2});
-  assert.deepEqual(liveButtons(held, {window: false}).row, ['continueFilling', 'later'], 'a page still held keeps Continue filling: its new run stays in Ready to send (lib/fill-again.js)');
+  assert.deepEqual(liveButtons(held, {window: false}).row, ['answerNext'], 'a page still held is answered in place: its new run stays in Ready to send (lib/fill-again.js)');
 });

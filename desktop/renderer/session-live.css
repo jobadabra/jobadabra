@@ -58,3 +58,17 @@
 /* Continue filling's questions (mockup board 4): one titled card, one way on in the footer. */
 .live-closed-questions > .live-asks-title { margin: 0; font-size: var(--fs-md, 15px); font-weight: 700; }
 .live-closed-questions > p.muted { margin: 0; }
+/* The drawer's one list of what a form still asks (pages/asked-list.js; owner, 19 Dec 2026, the drawer render): a whole question above its control, never cut to one line. */
+.ss-question:has(> .ss-asked) { max-height: none; overflow: visible; }
+.ss-asked { list-style: none; margin: var(--sp-3) 0 0; padding: 0; display: grid; gap: var(--sp-3); }
+.ss-asked > .ss-need { align-items: flex-start; border-left: 4px solid var(--warn); }
+.ss-asked > .ss-need.is-used { border-left-color: var(--good); }
+.ss-asked .ss-need-body { flex: 1; min-width: 0; display: grid; gap: var(--sp-2); }
+.ss-asked .ss-need-title { white-space: normal; overflow: visible; }
+.ss-asked .ss-ask-line { gap: var(--sp-2); }
+.ss-asked .ss-ask-input:is(input, select) { flex: 1 1 160px; min-width: 0; max-width: none; }
+.ss-agree { display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3); background: var(--surface-2); border-radius: var(--r-md); font-size: var(--fs-sm); color: var(--ink-2); }
+.ss-agree > input { flex: none; width: 18px; height: 18px; margin: 0; }
+.ss-next:has(.ss-asked) { border: 0; padding: 0; background: none; box-shadow: none; }   /* the rows are the cards: no box around boxes */
+.ss-asked > .ss-need.is-knockout { padding-left: var(--sp-3); }
+.ss-asked .segmented { flex: 0 1 280px; width: 280px; }

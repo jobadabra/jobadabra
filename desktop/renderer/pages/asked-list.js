@@ -1,0 +1,101 @@
+// The drawer's one list of what a held or closed form still asks: each question once, numbered, with the control its kind needs (asked-items.js decides the kind).
+// Why (A01, the 0.9.71 retest, via coordinator 27; owner, 19 Dec 2026: "Build it (Recommended)" on the render, and "Tick in the drawer" for agreements): an answer goes into the
+// page as it is given, so a choice writes when picked, a text when Use is pressed, an agreement when the person ticks it here. Never a tick or an answer nobody gave.
+import '../../i18n/screens-pages.js';
+import {t} from '../../i18n/index.js';
+import {el} from '../components.js';
+import {actionButton} from './action-row.js';
+import {answerControl} from '../question-control.js';
+import {askedItems} from '../asked-items.js';
+
+const CONTROL = {choice: 'single', text: 'text'};
+
+// One row's way of writing: off while the page answers, then "Filled in the page", or on again when the page refused it. `last`: nothing else is left, so the run may go on.
+function writer(row, write, isLast) {
+  return async (value, parts) => {
+    if (row.busy || row.done) return;
+    row.busy = true;
+    parts.forEach(part => { part.disabled = true; });
+    const result = await Promise.resolve(write(row.item, {value}, {last: isLast(row)})).catch(() => 'refused');
+    row.busy = false;
+    if (result !== 'done') { parts.forEach(part => { part.disabled = false; }); return; }
+    row.done = true;
+    row.node.classList.add('is-used');
+    row.node.querySelector('.ss-need-num').textContent = '✓';
+    row.body.append(el('span', 'muted small ss-ask-used', t('pagesReadyTab.usedOne')));
+  };
+}
+
+// An agreement: the person reads the page's whole text, then ticks. The tick carries that text, so a page that says something else by then refuses it; unticking here unticks the page.
+// Why (owner, 19 Dec 2026, asked via AskUserQuestion: "Tick in the drawer"): the person's own tick is copied; nothing else ever ticks one. The box shows only what the page confirmed.
+function tickPart(row, write, isLast) {
+  const {agreement, label} = row.item, box = Object.assign(el('input', ''), {type: 'checkbox', ariaLabel: label}), words = el('span', '', agreement.text), line = el('label', 'ss-agree');
+  box.addEventListener('change', async () => {
+    const wanted = !!box.checked;
+    box.disabled = true;
+    const result = await Promise.resolve(write(row.item, {tick: wanted, text: agreement.text}, {last: wanted && isLast(row)})).catch(() => 'refused');
+    box.disabled = false;
+    if (result !== 'done') { box.checked = !wanted; return; }
+    row.done = wanted;
+    row.node.classList.toggle('is-used', wanted);
+  });
+  row.input = box;
+  line.append(box, words);
+  const links = (agreement.links || []).map(link => {
+    const node = Object.assign(el('a', 'link', link.text), {href: '#', title: link.url});
+    node.addEventListener('click', event => { event.preventDefault(); window.pilot.openExternal(link.url); });
+    return node;
+  });
+  return [line, ...links];
+}
+
+function answerPart(row, send, typed) {
+  const {item} = row, choice = item.kind === 'choice';
+  row.value = String(typed[item.label] ?? item.suggested ?? '');
+  const parts = [];
+  const input = answerControl({control: CONTROL[item.kind], options: item.options}, row.value, next => { row.value = next; if (choice && next && send) send(next, parts); },
+    {ariaLabel: item.label, placeholder: t('pagesCommon.yourAnswer')});
+  input.classList.add('ss-ask-input');
+  row.input = input;
+  parts.push(...(input.tagName === 'INPUT' || input.tagName === 'SELECT' ? [input] : [...input.querySelectorAll('button')]));
+  if (!send || (choice && !row.value)) return [input];
+  // A typed answer, and a suggested choice nobody has picked yet, wait for the person's Use.
+  const use = actionButton(t('pagesStrategy.use'), 'secondary', () => {
+    const value = String(row.value || '').trim();
+    if (!value) { input.focus(); return; }
+    send(value, [...parts, use]);
+  });
+  input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) use.click(); });
+  return [input, use];
+}
+
+/**
+ * `state`: the form's report. `write(item, {value} | {tick, text}, {last})` -> 'done' | 'gone' | 'refused': puts one answer, or the person's tick of exactly that text, into the held page; null on a closed form, whose answers go
+ * in with Fill it again. `showInPage(label)`: opens the page at a field only it can take. `typed`: {label: text} kept from an earlier drawing.
+ * -> the list, or null when nothing is asked. `.answers()`: [{question, value, input}] of the rows not written yet; `.next()`: the first row still open, {question, kind, input} or null; `.used()`: whether one was written; `.left()`: how many rows are still open.
+ */
+export function askedList(state, {write = null, showInPage = () => {}, typed = {}} = {}) {
+  const items = askedItems(state);
+  if (!items.length) return null;
+  const rows = [], isLast = row => rows.every(other => other === row || other.done), list = el('ol', 'ss-asked');
+  for (const item of items) {
+    const row = {item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')};
+    const send = write && writer(row, write, isLast), line = el('div', 'ss-ask-line');
+    const page = () => [actionButton(t('pagesSession.openInForm'), 'secondary', () => showInPage(item.label))];
+    const here = item.kind === 'tick' ? write && item.agreement?.text : item.kind !== 'page';   // an agreement whose whole text is not known here is read and ticked on the page
+    const pageOnly = here || !write ? [] : page();
+    if (pageOnly.length) row.input = pageOnly[0];
+    line.append(...(!here ? pageOnly : item.kind === 'tick' ? tickPart(row, write, isLast) : answerPart(row, send, typed)));
+    row.body.append(el('b', 'ss-need-title', item.unnamed ? t('pagesDynamicSessionReports.m350', {unnamed: item.unnamed, count: item.unnamed}) : item.label),
+      ...(item.knockout ? [el('b', 'ss-need-knock', t('pagesDetails.knockout'))] : []), line);
+    if (item.kind === 'tick' && !write) row.body.append(el('span', 'muted small', t('pagesPipeline.tickLater')));
+    row.node.append(el('span', 'ss-need-num', String(rows.length + 1)), row.body);
+    rows.push(row);
+    list.append(row.node);
+  }
+  list.answers = () => rows.filter(row => !row.done && CONTROL[row.item.kind]).map(row => ({question: row.item.label, value: String(row.value || '').trim(), input: row.input}));
+  list.next = () => { const row = rows.find(one => !one.done); return row ? {question: row.item.label, kind: row.item.kind, input: row.input} : null; };
+  list.used = () => rows.some(row => row.done);
+  list.left = () => rows.filter(row => !row.done).length;
+  return list;
+}

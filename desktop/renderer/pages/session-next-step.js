@@ -19,7 +19,7 @@ import {shared} from './shared.js';
 import {initOptional, showOptional} from './session-optional.js';
 import {richText} from './rich-text.js';
 import {openSession, renderSessionPage, say} from './session-log.js';
-import {applyFormStates, askRow, reviewStates, opening, openForm, reopenClosedTab, checkingTab, redirecting, silentChrome, waitingChrome, tabLost, formGone, formReady, emptyFields, emptyRow, explainExtension, needRow, showFormState, updateNeedsCount, watchAgreements} from './session-needs.js'; import {showSendBar} from './need-send.js';
+import {applyFormStates, askRow, reviewStates, opening, openForm, showInForm, reopenClosedTab, checkingTab, redirecting, silentChrome, waitingChrome, tabLost, formGone, formReady, emptyFields, emptyRow, explainExtension, needRow, showFormState, updateNeedsCount, watchAgreements} from './session-needs.js'; import {showSendBar} from './need-send.js';
 import {toastMessage} from './startup.js';
 import {sentQuestion} from './session-sent-question.js';
 import {fillAgainSession, markSubmitted, pauseSession, removeSession, restartSession, resumeSession, skipSession} from './session-actions.js';
@@ -141,12 +141,13 @@ export function renderNextStep(item) {
   // A hidden-browser session (spec 2026-10-27-background-apply-execution, step B) has no Chrome tab of the person's: its card is the live page.
   if (item.background && !isSubmitted(item)) {
     shared.stepMenu = [];
-    const card = renderLive(item, {toast: toastMessage, formState: id => reviewStates.get(id), redraw: () => renderNextStep(item), open: () => restartSession(item), again: () => fillAgainSession(item), skip: () => skipSession(item), window: () => window.pilot.sessionShowWindow(item.id), sent: () => submittedButton(item, t('pagesSession.iSubmitted'), 'primary'), unsure: () => sentQuestion(item, {sent: day => markSubmitted(item, day), notSent: () => removeSession(item, 'notSent')}), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
+    const card = renderLive(item, {toast: toastMessage, showInPage: label => showInForm(item, label), formState: id => reviewStates.get(id), redraw: () => renderNextStep(item), open: () => restartSession(item), again: () => fillAgainSession(item), skip: () => skipSession(item), window: () => window.pilot.sessionShowWindow(item.id), sent: () => submittedButton(item, t('pagesSession.iSubmitted'), 'primary'), unsure: () => sentQuestion(item, {sent: day => markSubmitted(item, day), notSent: () => removeSession(item, 'notSent')}), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
     show($('ss-full-toggle'), false); $('ss-full').hidden = true;
     const {checks, needs: forYou, audit, done} = readSessionMessage(item.question);
     // A closed form has no page for the list's Use or Open in form (owner, 18 Dec 2026: "Ship + hide list (Recommended)"): only Fill it again and Open in my browser are left.
     // Why (18 Dec 2026, QA N07): an unresolved send stays in verification even if old field actions are still cached.
-    renderCards(item, {checks, forYou, audit, done, review: true, asking: false, gone: card.kind === 'closed' || card.kind === 'unsure'});
+    // With questions left the card above asks them all (asked-list.js): the needs list under it would ask each one a second time (A01, the 0.9.71 retest).
+    renderCards(item, {checks, forYou, audit, done, review: true, asking: false, gone: card.kind === 'closed' || card.kind === 'unsure' || !!card.asks});
     return;
   }
   closeLive();

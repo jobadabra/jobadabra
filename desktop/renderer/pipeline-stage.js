@@ -7,6 +7,7 @@ import {readSessionMessage} from './session-message.js';
 import {formGone as appClosedForm} from './handed-words.js';
 import {filledAhead, pressedUnsure, wasReady} from './ready-groups.js';
 import {closedQuestions} from './live-card.js';
+import {askedItems} from './asked-items.js';
 
 /** The stages in their order: the app at work, the person's turn, filled ahead and waiting to go, sent. Each has its own name, icon and tone (owner via 27, 17 Dec 2026). */
 export const STAGES = [
@@ -80,7 +81,9 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
   const held = item?.background || {};
   if (pressedUnsure(held)) return ['ConfirmSent', {}];
   // Why (A01, the 0.9.71 retest; owner, 19 Dec 2026, "Ship it (Recommended)" on the row render): the questions a background form still names lead its row, by name, as the drawer asks each one.
-  const questions = closedQuestions(form || held), named = questions.length;   // the drawer's own form report first (session-live.js asksBlock reads the same), else the stored state
+  // A hidden-browser form's row counts the drawer's own list (asked-items.js), agreements too: the row once said 4 where the drawer asked 5 (A01). The drawer's report first, else the stored state.
+  const asked = item?.background ? askedItems(form || held).filter(one => !one.unnamed) : closedQuestions(form || held).map(label => ({label, kind: 'text'}));
+  const questions = asked.map(one => one.label), named = questions.length;
   if (appClosedForm(held)) return answerOr(named, 'FillAgain');   // sa's closed form (owner, 18 Dec 2026): no page is left to review or submit
   if (gone) return ['ReopenForm', {}];
   if (paused) return ['FrontTab', {}];   // Chrome paused the tab while its fill or a Use runs
@@ -89,6 +92,7 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
   if (item.stuck === 'email') return ['ConfirmEmail', {}];
   if (item.stuck === 'told') return ['ReadPage', {}];
   if (ready || held.state === 'ready_for_review' || sessionReview(item, ready)) return ['ReviewSubmit', {}];
+  if (named === 1 && asked[0].kind === 'tick') return ['TickNamed', {question: questions[0]}];
   if (named) return namedOr(questions, 'FinishForm');   // the questions the drawer asks, by name (A01), before the form's own count of empty fields
   if (left > 0) return ['Answer', {count: left}];
   if (item.status === 'input') return answerOr(askedCount(item), 'AnswerIt');
@@ -101,6 +105,7 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
 export function rowAnswer(item, facts = {}) {
   if (!item?.background) return null;   // only a held form's drawer has the answer boxes to open on; a form in the person's Chrome is answered there
   const [key, values] = turnAction(item, facts);
+  if (key === 'TickNamed') return {label: t('pagesPipeline.tickOne', {name: shortQuestion(values.question)}), question: values.question};
   if (key !== 'AnswerNamed') return null;
   return {label: values.count ? t('pagesPipeline.answerMany', {count: values.count + 1}) : t('pagesPipeline.answerOne', {name: shortQuestion(values.question)}), question: values.question};
 }

@@ -1,0 +1,84 @@
+// A01 2/2 (owner, 19 Dec 2026: "Build it (Recommended)" on the drawer render; "Tick in the drawer" for agreements): one list, each question once, each answer written as it is given.
+// Fictional labels, no page, no AI call.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {install} from '../../tiny-dom.js';
+
+install();
+const {askedList} = await import('../../../renderer/pages/asked-list.js');
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+const button = (node, words) => [...node.querySelectorAll('button')].find(one => words.test(one.textContent));
+const recorder = (answer = 'done') => { const calls = []; return {calls, write: async (item, value, {last}) => { calls.push([item.label, value, last]); return answer; }}; };
+const TERMS = 'I certify that everything here is accurate, as the privacy notice asks.';
+const agreements = [{label: 'I certify this is accurate', text: TERMS, links: [{text: 'privacy notice', url: 'https://jobs.example/privacy'}]}];
+const change = (node, set, type) => { Object.assign(node, set); for (const run of node.listeners?.[type] || []) run({target: node}); };
+const FORM = {agreements, pending: ['City', 'Do you need a visa?'], manual: ['I certify this is accurate'], choices: [{label: 'Do you need a visa?', options: ['Yes', 'No']}]};
+
+test('every question has one row, and the number left is the number of rows', () => {
+  const list = askedList(FORM, recorder());
+  assert.deepEqual([...list.querySelectorAll('.ss-need-title')].map(node => node.textContent), ['City', 'Do you need a visa?', 'I certify this is accurate']);
+  assert.equal(list.left(), 3);
+  assert.equal(askedList({}), null);
+});
+
+test('answers go in one at a time, and only the last one lets the run go on', async () => {
+  const {calls, write} = recorder(), list = askedList(FORM, {write}), [city, visa, agree] = [...list.querySelectorAll('li')];
+  const input = city.querySelector('input');
+  change(input, {value: 'Berlin'}, 'input');
+  button(city, /^Use$/).click(); await settle();
+  button(visa, /^No$/).click(); await settle();
+  const box = agree.querySelector('input');
+  change(box, {checked: true}, 'change'); await settle();
+  assert.deepEqual(calls, [['City', {value: 'Berlin'}, false], ['Do you need a visa?', {value: 'No'}, false], ['I certify this is accurate', {tick: true, text: TERMS}, true]]);
+  assert.equal(list.left(), 0);
+  assert.equal(list.used(), true);
+});
+
+test('drawing the list writes nothing: a suggested answer waits for Use, an agreement starts unticked', async () => {
+  const {calls, write} = recorder();
+  const list = askedList({...FORM, proposals: [{label: 'City', value: 'Berlin'}, {label: 'Do you need a visa?', value: 'No'}, {label: 'I certify this is accurate', value: 'Yes'}]}, {write});
+  await settle();
+  assert.deepEqual(calls, []);
+  assert.ok(!list.querySelectorAll('li')[2].querySelector('input').checked);
+  button(list.querySelectorAll('li')[1], /^Use$/).click(); await settle();
+  assert.deepEqual(calls, [['Do you need a visa?', {value: 'No'}, false]]);
+});
+
+test('a tick the page refused is taken off again, so the drawer never says more than the page', async () => {
+  const list = askedList({manual: ['I certify this is accurate'], agreements}, recorder('refused')), box = list.querySelector('input');
+  change(box, {checked: true}, 'change'); await settle();
+  assert.equal(box.checked, false);
+  assert.equal(box.disabled, false);
+  assert.equal(list.left(), 1);
+});
+
+test('a closed form keeps the answer boxes, writes nothing and offers no tick or page button', () => {
+  const list = askedList({...FORM, pending: [...FORM.pending, 'Password']}, {typed: {City: 'Berlin'}});
+  assert.deepEqual(list.answers().map(one => [one.question, one.value]), [['City', 'Berlin'], ['Do you need a visa?', '']]);
+  assert.equal(button(list, /^Use$/), undefined);
+  assert.equal(list.querySelectorAll('li')[3].querySelector('input'), null);
+});
+
+test('what only the page can take opens the page at that field', () => {
+  const shown = [], list = askedList({pending: ['Password']}, {...recorder(), showInPage: label => shown.push(label)});
+  list.querySelector('button').click();
+  assert.deepEqual(shown, ['Password']);
+});
+
+test('the agreement shows the page\'s whole text and its links before it can be ticked; without that text it is ticked on the page', () => {
+  const row = askedList(FORM, recorder()).querySelectorAll('li')[2];
+  assert.match(row.textContent, /everything here is accurate, as the privacy notice asks/);
+  assert.equal(row.querySelector('a').title, 'https://jobs.example/privacy');
+  const unknown = askedList({manual: ['I agree']}, recorder());
+  assert.equal(unknown.querySelector('input'), null);
+  assert.match(unknown.querySelector('button').textContent, /Open in form/);
+});
+
+test('unticking here unticks the page, and the row is open again', async () => {
+  const {calls, write} = recorder(), list = askedList({manual: ['I certify this is accurate'], agreements}, {write}), box = list.querySelector('input');
+  change(box, {checked: true}, 'change'); await settle();
+  assert.equal(list.left(), 0);
+  change(box, {checked: false}, 'change'); await settle();
+  assert.deepEqual(calls.at(-1), ['I certify this is accurate', {tick: false, text: TERMS}, false]);
+  assert.equal(list.left(), 1);
+});
