@@ -54,3 +54,14 @@ test('a "same meaning" verdict never removes a line: each wording still moves as
   assert.deepEqual(plan.conflicts, []);
   assert.deepEqual(plan.moves.map(each => each.value).sort(), ['2 months', 'two months']);
 });
+
+// Claude review on #4962: the same words are never a conflict, whatever meanings the AI gave them (batches, or one line without a meaning).
+test('identical values are never a conflict, even when their meanings are worded apart or one has none', () => {
+  const lines = [line('profile:1', '2 months'), {...line('answers:1', '2 months'), page: 'answers'}];
+  const apart = new Map([['profile:1', {home: 'availability', topic: 'notice period', meaning: '2 months'}], ['answers:1', {home: 'availability', topic: 'notice period', meaning: 'two months notice'}]]);
+  assert.deepEqual(planOf(lines, apart).conflicts, []);
+  const one = new Map([['profile:1', {home: 'availability', topic: 'notice period', meaning: '2 months'}]]);
+  assert.deepEqual(planOf(lines, one).conflicts, []);
+  const mixed = [line('profile:1', '1 month'), line('profile:2', '3 months')];
+  assert.equal(planOf(mixed, new Map([['profile:1', {home: 'availability', topic: 'notice period', meaning: '1 month'}]])).conflicts.length, 1, 'a line without a meaning: its words decide');
+});

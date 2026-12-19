@@ -146,11 +146,12 @@ export function planOf(items, judged) {
   }
   const moves = [], conflicts = [];
   // The AI's meaning of a value decides only whether there is anything to choose; a line moves or merges only on its exact words, so a wrong "same" loses nothing.
-  const sense = item => judged.get(item.id)?.meaning || same(item.value);
+  // Different words are a conflict unless every line has the AI's meaning and they all mean one thing (Claude review on #4962: the same words never conflict).
+  const differ = group => { const meanings = group.map(item => judged.get(item.id)?.meaning); return meanings.some(each => !each) || new Set(meanings).size > 1; };
   for (const {home, topic, items: group} of groups.values()) {
     const values = [...new Set(group.map(item => same(item.value)))];
     // Amounts that differ (amount, period or basis) are different facts, each its own line: nothing to choose between, nothing to lose.
-    if (new Set(group.map(sense)).size > 1 && !group.every(item => isMoney(item.value))) {
+    if (values.length > 1 && differ(group) && !group.every(item => isMoney(item.value))) {
       conflicts.push({home, topic, choices: group.map(({label, value, page}) => ({label, value, page}))});
       continue;
     }
