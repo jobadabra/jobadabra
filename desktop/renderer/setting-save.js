@@ -48,10 +48,22 @@ export async function saveSetting(write, {body = '', target = null, back = () =>
   return result ?? {};
 }
 
-/** Saves a checkbox at each change; a refusal unticks or ticks it back. `write(on)`: the bridge call; `done(answer)`: what follows a save. */
+/** Saves checkbox changes in order. A final refusal restores the last saved value, and `done(answer)` refreshes related controls after the writes settle. */
 export function bindSwitch(box, write, {target = null, done = () => {}} = {}) {
+  let queue = Promise.resolve(), pending = 0, saved, lastAnswer;
   box.addEventListener('change', async () => {
-    const on = box.checked, answer = await saveSetting(() => write(on), {target, back: () => { box.checked = !on; }});
+    const on = box.checked;
+    if (pending === 0) saved = !on;   // the first change starts from the value the switch was showing
+    pending++;
+    queue = queue.then(async () => {
+      const result = await saveSetting(() => write(on), {target, back: () => { if (pending === 1) box.checked = saved; }});
+      if (result) { saved = on; lastAnswer = result; }
+      if (--pending) return null;
+      const settled = lastAnswer;
+      lastAnswer = null;
+      return settled;
+    });
+    const answer = await queue;
     if (answer) done(answer);
   });
 }
