@@ -10,10 +10,16 @@ export const KINDS = ['open', 'unclear', 'taught', 'conflict'];   // the kinds o
 export const INSTRUCTIONS = `Each line of <fields> is "id: label", the name of a field of a job seeker's profile or of an application form, in any language, sometimes followed by — and a hint of what it holds.
 For each id write the one question to ask the person to fill that field in: a full sentence in the label's language, naming what is asked and, when the hint tells, the options or format
 ("Workload — 100% only, or a range" → "What workload do you want: 100% only, or a range like 80–100%?"). Never answer with the label alone. A label that is already a full question keeps its words.
+A line may also name the profile section the field is in and what is saved there now ("— section: …; saved: …"): ask for what the field means there, never a different
+fact its bare label could also name ("Target — section: Availability & compensation; saved: ~EUR 6,000 net per month" asks the target salary, not a job title).
 Also write hint: a few words of help, or "". A label that is not something a person can answer (a section title, the name of a part of a document, a heading) gets question "".`;
 
 const SETTING = 'questionWords';
-const idOf = item => `${String(item.details?.fact || item.question).trim().toLowerCase()}|${String(item.hint || '').trim().toLowerCase()}`;
+// Why (19 Dec 2026, owner's live test via coordinator 27): "Target" alone was worded "What is your target job title?" for a monthly salary line; the section and the
+// saved value go with the label, and the section is part of the key, so a wording made without them is not reused.
+const idOf = item => [item.details?.fact || item.question, item.hint || '', item.details?.where || ''].map(part => String(part).trim().toLowerCase()).join('|').replace(/\|$/, '');
+const contextOf = item => [item.details?.where && `section: ${item.details.where}`, item.value && `saved: ${String(item.value).slice(0, 160)}`].filter(Boolean).join('; ');
+const labelOf = item => [item.details.fact, item.hint, contextOf(item)].filter(Boolean).join(' — ');
 // A label that already asks (a question mark of any script) keeps its words: no call, no loss without an AI.
 const wordable = item => KINDS.includes(item.details?.kind) && isBareLabel(item.question, item.details.fact);
 
@@ -27,7 +33,7 @@ export async function worded(storage, items, {client = null} = {}) {
   const kept = {...(storage.settings()[SETTING] || {})};
   const missing = [...new Map(todo.filter(item => !(idOf(item) in kept)).map(item => [idOf(item), item])).values()];
   if (missing.length && client) {
-    const fields = missing.map((item, index) => ({key: `f${index + 1}`, label: `${item.details.fact}${item.hint ? ` — ${item.hint}` : ''}`}));
+    const fields = missing.map((item, index) => ({key: `f${index + 1}`, label: labelOf(item)}));
     const list = await written(storage, {cache: 'questionWordsRun', sig: fields.map(each => each.label).sort().join('~'), system: INSTRUCTIONS, tag: 'fields', fields, client, action: 'question_words'});
     if (list) {   // a failed call is tried again at the next list; an answered one is final, a label the AI left out stays unworded (never shown as its label)
       for (const item of missing) kept[idOf(item)] = {question: ''};
