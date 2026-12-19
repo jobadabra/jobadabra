@@ -8,6 +8,7 @@ import {begin, cancel as cancelFlow, fail} from './oauth-handoff.js';
 
 export const SITE = process.env.JOBADABRA_SITE || 'https://www.jobadabra.top';
 const FLOW = 'gmail-connect';
+let active;   // Cancel is available before the OAuth handoff starts.
 // The route the app offers (the engine's src/sources/gmail_route.py GMAIL_THROUGH_TRUTO: the same switch). Off brings back the app-password card, kept in the
 // code (owner, 10 Dec 2026: "leave the Google App Password implementation commented/disabled. Don't delete the code").
 export const GMAIL_THROUGH_TRUTO = true;
@@ -41,7 +42,11 @@ export const WAIT_MS = 10 * 60 * 1000;   // choosing an account and reading Goog
 const answerOf = stdout => { try { return JSON.parse(String(stdout || '').trim().split('\n').pop()); } catch { return null; } };
 
 /** Ends a waiting Connect Gmail (the Cancel button): connectGmail then answers {ok: false, code: "cancelled"}; nothing to cancel is a no-op. */
-export const cancel = () => cancelFlow(FLOW);
+export function cancel() {
+  active?.resolve();
+  active = undefined;
+  cancelFlow(FLOW);
+}
 
 /**
  * Connect Gmail: `run(args, input)` runs `python -m <args>` (input on stdin) and resolves {code, stdout}; `openExternal(url)` opens the person's browser;
@@ -49,21 +54,47 @@ export const cancel = () => cancelFlow(FLOW);
  * @returns {Promise<{ok: true, email: string} | {ok: false, code: string, said?: string}>} code: site (no link), browser, cancelled, timeout, account, or the engine's own
  */
 export async function connectGmail({run, openExternal, post, site = SITE, timeout = WAIT_MS, step = () => {}}) {
+  cancel();
+  const attempt = Promise.withResolvers();
+  active = attempt;
+  try {
+    return await openConnection({run, openExternal, post, site, timeout, step}, attempt);
+  } finally {
+    if (active === attempt) active = undefined;
+  }
+}
+
+async function openConnection({run, openExternal, post, site, timeout, step}, attempt) {
+  const cancelled = {ok: false, code: 'cancelled'};
   step('prepare');
-  const tenant = answerOf((await run(['src.sources.gmail_truto', 'tenant'])).stdout)?.tenant;
+  const prepared = await Promise.race([run(['src.sources.gmail_truto', 'tenant']), attempt.promise]);
+  if (active !== attempt) return cancelled;
+  const tenant = answerOf(prepared?.stdout)?.tenant;
   if (!tenant) return {ok: false, code: 'failed'};
   step('link');
   const {state, result} = begin(FLOW, {timeout, timeoutError: 'timeout'});
-  const linked = await post(`${site}/api/gmail/link`, {tenant, state}).catch(error => ({ok: false, error: error.message}));
+  const linked = await Promise.race([
+    post(`${site}/api/gmail/link`, {tenant, state}).catch(error => ({ok: false, error: error.message})),
+    attempt.promise,
+  ]);
+  if (active !== attempt) return cancelled;
   if (!linked?.ok || !/^https:\/\//.test(linked.url || '')) {
     fail(FLOW, 'site');
     await result;
     return {ok: false, code: 'site', said: linked?.error || ''};
   }
   step('browser');
-  try { await openExternal(linked.url); step('consent'); } catch { fail(FLOW, 'browser'); }
+  try {
+    await Promise.race([openExternal(linked.url), attempt.promise]);
+    if (active !== attempt) return cancelled;
+    step('consent');
+  } catch {
+    if (active !== attempt) return cancelled;
+    fail(FLOW, 'browser');
+  }
   const answer = await result;
-  if (!answer.ok) return {ok: false, code: {'Cancelled.': 'cancelled', timeout: 'timeout', browser: 'browser'}[answer.error] || 'failed'};
+  if (active !== attempt) return cancelled;
+  if (!answer.ok) return {ok: false, code: {timeout: 'timeout', browser: 'browser'}[answer.error] || 'failed'};
   const account = answer.fields.integrated_account_id;
   if (!account) return {ok: false, code: 'account'};
   step('save');

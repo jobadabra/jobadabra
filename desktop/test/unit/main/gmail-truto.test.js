@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import fs from 'node:fs';
-import {GMAIL_THROUGH_TRUTO, READ_CALENDAR, connectGmail, trutoSecrets, trutoState, TRUTO_KEYCHAIN} from '../../../lib/gmail-truto.js';
+import {GMAIL_THROUGH_TRUTO, READ_CALENDAR, cancel, connectGmail, trutoSecrets, trutoState, TRUTO_KEYCHAIN} from '../../../lib/gmail-truto.js';
 import {receive} from '../../../lib/oauth-handoff.js';
 import {alwaysOnMailSecrets, registerGmailHandlers} from '../../../lib/gmail-imap-handlers.js';
 
@@ -40,6 +40,20 @@ test('a hand-off for another state is dropped; the wait ends only by the right o
   assert.equal(JSON.parse(calls.at(-1).input).account, 'acc-2');
   const slow = await connectGmail({run, openExternal: async () => {}, post, timeout: 20});
   assert.deepEqual(slow, {ok: false, code: 'timeout'});
+});
+
+test('cancelling while the website prepares a link ignores the late reply', async () => {
+  const {run} = engine();
+  const posted = Promise.withResolvers(), link = Promise.withResolvers();
+  const opened = [];
+  const connecting = connectGmail({run, post: () => { posted.resolve(); return link.promise; },
+    openExternal: async url => opened.push(url), timeout: 100});
+  await posted.promise;
+  cancel();
+  assert.deepEqual(await connecting, {ok: false, code: 'cancelled'});
+  link.resolve({ok: true, url: 'https://site.test/connect'});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(opened, []);
 });
 
 test('a connection that failed in the browser ends the wait at once with its own words (code account), nothing kept', async () => {

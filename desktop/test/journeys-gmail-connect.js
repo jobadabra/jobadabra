@@ -2,6 +2,7 @@
 import * as terminals from '../lib/terminals.js';
 import {journeyStep} from '../lib/application-journey.js';
 import {createCodeOffer, gmailConnected} from '../lib/gmail-offer.js';
+import {registerGmailHandlers} from '../lib/gmail-imap-handlers.js';
 import {TRUTO_KEYCHAIN} from '../lib/gmail-truto.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -24,6 +25,22 @@ test('scenario: Connect Gmail fails in the browser: the app stops waiting, the p
   assert.deepEqual(await connectGmail({run, post, openExternal: browser({integrated_account_id: 'acc-1'}), timeout: 2000}), {ok: true, email: 'sam@example.com'});
   assert.match(pages[1], /Connected ✓/);
   assert.deepEqual(saved, ['acc-1']);
+});
+
+test('scenario: Gmail Cancel during tenant setup ends the connection before opening the browser', async () => {
+  const handlers = {}, links = [], opened = [];
+  const tenant = Promise.withResolvers();
+  registerGmailHandlers({truto: true, DEMO: false, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }},
+    pipeline: {run: () => tenant.promise}, storage: {}, appLog: () => {},
+    post: async url => { links.push(url); return {ok: true, url: 'https://site.test/connect'}; },
+    openExternal: async url => { opened.push(url); await handlers.gmailConnectCancel(); }});
+  const connecting = handlers.gmailConnect();
+  assert.deepEqual(await handlers.gmailConnectCancel(), {ok: true});
+  assert.deepEqual(await connecting, {ok: false, code: 'cancelled'});
+  tenant.resolve({code: 0, stdout: JSON.stringify({tenant: 't'.repeat(43)})});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(links, []);
+  assert.deepEqual(opened, []);
 });
 
 // Why (13 Dec 2026, #4664): the code offer read only the switched-off app password, so the job of a person connected through Truto waited with "connect Gmail".
