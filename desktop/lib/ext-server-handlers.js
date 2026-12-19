@@ -45,7 +45,7 @@ import {createAccountCheck} from './account-check.js';
 import {identityServices, resolveSession} from './journey-identity.js';
 import {automationOf, modeOf, record} from './site-accounts.js';
 import {resultOf} from './application-result.js';
-import {startForm, stopLiveForms} from './stop-all.js';
+import {startForm, stopFrom} from './stop-all.js';
 import {registerReportHandlers} from './report-handlers.js';
 import {createUploader} from './report-upload.js';
 // A test run never counts; a live-test twin does: its fills are real use (owner, 9 Oct 2026; lib/telemetry.js learningOff).
@@ -268,7 +268,13 @@ export function registerExtServerHandlers(ctx) {
     else toWindow('session', 'open', {id});
     return true;
   });
-  server.setStoppedHandler(event => appLog('extension', 'the extension stopped', {reason: String(event?.reason || '').slice(0, 80), marked: stopLiveForms(terminals, event?.source || 'unknown')}));   // stop still holds globally; only an explicit user trigger attributes it to the person (#3410)
+  // Chrome's own Cancel ends that browser's forms only; any other stop, or a browser the app cannot tell, ends every form and the other browsers are asked too (lib/stop-all.js stopFrom).
+  server.setStoppedHandler((event, answered) => {
+    const {marked, everywhere} = stopFrom(terminals, event, answered);
+    if (everywhere) server.requestStop(event || {});
+    appLog('extension', 'the extension stopped', {reason: String(event?.reason || '').slice(0, 80), marked: marked.length, everywhere, hidden: event?.owned === true});
+    void backgroundApplyFor(storage).stopMany(marked).catch(error => appLog('apply', `stopped forms not handed over: ${error.message}`));
+  });
   server.setStartedHandler(event => { const id = startForm(terminals, review.sessionOfTab, event?.tab); if (id) appLog('extension', 'started again on its tab: the session is no longer stopped', {id, who: String(event?.who || '').slice(0, 40)}); });
   server.setStuckHandler(event => {   // tier 3: the extension can't reach a form (lib/session-flow.js)
     // Why (8 Nov 2026, owner: "please debug all the applying sessions, find the bugs"): a hidden application's own run is handed over too, or its card kept "Filling" with Stop.
