@@ -258,7 +258,8 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
   const text = response.content.find((block) => block.type === 'text')?.text;
   const result = JSON.parse(text);
   // A field the AI left out of its answer is asked once more (11 Oct 2026: a required salutation radio came back unmentioned on 4 Umantis rows); still missing: marked, never silent.
-  const { retried, stillMissing, reread, settled } = await askAgainForGaps(fields, result, ask);   // also: a weak answer (fact "none", not sure) is asked once more (answer-missing.js)
+  const given = [profile, standard, search, cvFacts, kit ? JSON.stringify(kit) : '', ...fields.map((f) => f.kept_value || '')].join('\n');   // a restored value is given (kept-recheck.js)
+  const { retried, stillMissing, reread, settled } = await askAgainForGaps(fields, result, ask, given);   // also: a weak answer (fact "none", not sure) is asked once more (answer-missing.js)
   const usage = response.usage || {};
   // Answered on the user's Claude plan (Claude Code): no per-token cost.
   const price = priceOf(usage, PRICE);   // an OpenAI call (the app's client) at its own model's price
@@ -269,7 +270,6 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
   // (residence, hours, availability) gets its most plausible answer, shown as "check it" and never typed: the owner confirms each (9 Oct 2026). Proposals are shown in the app, never typed (extension/flow.js).
   // Any other guess is typed and marked guess: true (owner, 14 Oct 2026); a guessed contact detail, link or preference stays a proposal (answer-facts.js typeGuess).
   // A typed name, e-mail, phone, address or home place must be in what this ask was given, never the signed-in account's (answer-facts.js floorUngrounded).
-  const given = [profile, standard, search, cvFacts, kit ? JSON.stringify(kit) : '', ...fields.map((f) => f.kept_value || '')].join('\n');   // a restored value is given (kept-recheck.js)
   const labelOf = Object.fromEntries(fields.map((f) => [f.field, f.label || '']));
   const priced = await applyPay(Array.isArray(result.answers) ? result.answers : [], result.pay_asks, fields, { fetchFn: env.fetchFn || globalThis.fetch });   // a salary in another currency or period, converted by the code
   const paid = applyStart(priced, result.start_asks, { now: env.now?.() ?? Date.now() });   // an earliest start date counted by the code from the saved notice period
