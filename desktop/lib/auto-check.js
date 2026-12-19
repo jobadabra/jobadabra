@@ -36,6 +36,7 @@ export function createAutoCheck({storage, readiness, list, open = () => false, p
       if (!picks.length) return checked;
       log('apply', 'auto-check: checking new strong matches', {count: picks.length});
       for (const [index, job] of picks.entries()) {
+        if (index && readiness.askedNow?.()) break;   // the person started their own check meanwhile: theirs goes first, the rest wait for the next search
         progress({running: true, total: picks.length, seen: index, url: job.url});
         const done = await readiness.checkOne({url: job.url, code: job.code, title: job.title, kit: job.kit === true, posted_at: job.posted_at || ''}, {schedule: true, form: true}).catch(() => null);
         if (!done || done.cancelled) break;   // a Stop

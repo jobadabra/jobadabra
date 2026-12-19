@@ -2,14 +2,17 @@
 // One rule: ready-groups.js readyGroups' `auto` group, fed as Ready to send feeds it (pages/ready-tab.js): each row's check, the Applying list and Settings → Apply's not-eligible switch.
 import {readyGroups} from '../ready-groups.js';
 import {shared} from './shared.js';
-import {readOf} from './jobs-triage.js';
-import {savedApply} from './apply-settings.js';
-import {sessionList} from './sessions.js';
+import {applyOf} from '../apply-settings-model.js';
+
+// The Applying list and the window's checks, handed in by pages/jobs.js (wireAutoReady): importing their pages here would close import cycles (arch-check no-circular).
+let from = {sessions: () => [], readOf: () => null};
+/** Hands in `sessions()` (the Applying list) and `readOf(url)` (the window's check of a job); called once by pages/jobs.js. */
+export const wireAutoReady = ({sessions, readOf}) => { from = {sessions, readOf}; };
 
 /** The job links Full automation can take now (a fresh check that needs nothing from the person, no application going on). */
 export function autoReadyUrls(jobs = shared.allJobs || []) {
   const checks = new Map(jobs.map(job => [job.url, job.check]));   // the row's stored check, for a row the Jobs page has not drawn yet
-  const groups = readyGroups(jobs, sessionList, url => readOf(url) || checks.get(url) || null, {allowIneligible: savedApply().allowIneligible});
+  const groups = readyGroups(jobs, from.sessions(), url => from.readOf(url) || checks.get(url) || null, {allowIneligible: applyOf(shared.state?.settings || {}).allowIneligible});
   return new Set(groups.auto.map(({job}) => job.url));
 }
 

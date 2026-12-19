@@ -73,3 +73,14 @@ test('the check starts only after a search that ended and its score queue, never
   assert.equal(await runAfterSearch(null, null, hooks), false, 'no run, nothing');
   assert.deepEqual(order, ['queue', 'check']);
 });
+
+test('a check the person starts meanwhile goes first: the next job waits for the next search', async () => {
+  const storage = storeOf(), readiness = readinessOf(() => ({kit: {ok: true}, check: {simple: true}}));
+  let pressed = false;
+  readiness.askedNow = () => pressed;
+  const original = readiness.checkOne;
+  readiness.checkOne = async (...args) => { const done = await original(...args); pressed = true; return done; };
+  const check = createAutoCheck({storage, readiness, list: async () => ({jobs: [job('a'), job('b')]})});
+  assert.deepEqual(await check(), ['https://example.com/jobs/a']);
+  assert.equal(readiness.asked.length, 1);
+});
