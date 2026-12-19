@@ -1,6 +1,6 @@
 /* global document, getComputedStyle */
 // Apply to jobs → a held Full automation batch ([fa] 2/2, spec docs/superpowers/specs/2026-11-07-full-automation-check-first.md), layer 2: the app's demo window shows the real panel
-// (renderer/pages/apply-check.js, its markup and CSS) for five fictional jobs: the forms checked live, then the split, then Confirm sends only the automatic jobs; Cancel ends the batch.
+// (renderer/pages/apply-check.js, its markup and CSS) for six fictional jobs: the forms checked live, then the split, then Confirm sends only the automatic jobs; Cancel ends the batch.
 // The app's calls are stand-ins handed to runCheck (the demo blocks 'apply', so a demo window never holds a batch); what the app does with the answer, with the real handlers, controller
 // and store over a fake hidden browser, is test/unit/main/apply-check-first.test.js. Nothing opens, fills or sends.
 // Guard: safety — the panel sends Confirm only with the jobs its split shows under Full automation, and Cancel or closing the dialog ends the batch with nothing confirmed.
@@ -12,11 +12,11 @@ import {probeWindow} from './window-probe.js';
 const live = {skip: needsElectron.skip};
 let confirmed, cancelled;
 
-// The five jobs, their reads and the app's match, and stand-ins for the app's calls that record what the panel sends. Serialised into the window with the script.
+// The six jobs, their reads and the app's match, and stand-ins for the app's calls that record what the panel sends. Serialised into the window with the script.
 const kitOf = () => ({stage(release) {
   const simple = {eligible: true, captcha: false, login: false, accountCreation: false, simple: true, why: '', questions: ['Full name']};
-  const jobs = ['Northwind Labs', 'Bluefin Health', 'Corvid Systems', 'Helio Freight', 'Larkspur Bank'].map((company, i) => ({url: `https://jobs.check-first.example/${i + 1}`, company, title: `Fictional Engineer ${i + 1}`, read: null}));
-  const reads = [simple, simple, simple, {...simple, simple: false, captcha: true, why: 'captcha'}, {unreadable: true, why: 'timeout'}];
+  const jobs = ['Northwind Labs', 'Bluefin Health', 'Corvid Systems', 'Helio Freight', 'Larkspur Bank', 'Juniper Rail'].map((company, i) => ({url: `https://jobs.check-first.example/${i + 1}`, company, title: `Fictional Engineer ${i + 1}`, read: null}));
+  const reads = [simple, simple, simple, {...simple, simple: false, captcha: true, why: 'captcha'}, {unreadable: true, why: 'timeout'}, {...simple, simple: false, accountCreation: true, why: 'account'}];
   const matched = [{missing: [], unjudged: 0}, {missing: [], unjudged: 0}, {missing: [{kind: 'detail', label: 'Phone number'}], unjudged: 0}];
   const sent = {reads: [], confirm: null, cancel: []};
   const calls = {
@@ -73,16 +73,17 @@ before(() => {
   }});
 });
 
-test('the check runs live, then the split: 2 automatic, 1 Background, 1 in Chrome, 1 not applied; Confirm sends only the automatic jobs', live, () => {
+test('the check runs live, then the split: 2 automatic, 2 Background (one a captcha), 1 in Chrome, 1 not applied; Confirm sends only the automatic jobs', live, () => {
   const {busy, split, sent, result, panelHidden} = confirmed.result;
-  assert.equal(busy.now, 'Checking 3 of 5 · Corvid Systems');
-  assert.deepEqual(busy.rows.map(row => row.replace(/Fictional Engineer \d · /, '').replace(/^.*?(Can auto-apply|Simple form|Checking…|Waiting)$/, '$1')), ['Can auto-apply', 'Simple form', 'Checking…', 'Waiting', 'Waiting']);
+  assert.equal(busy.now, 'Checking 3 of 6 · Corvid Systems');
+  assert.deepEqual(busy.rows.map(row => row.replace(/Fictional Engineer \d · /, '').replace(/^.*?(Can auto-apply|Simple form|Checking…|Waiting)$/, '$1')), ['Can auto-apply', 'Simple form', 'Checking…', 'Waiting', 'Waiting', 'Waiting']);
   assert.equal(busy.formHidden, true, 'the panel replaces the form while it shows');
   assert.equal(busy.goHidden, true, 'no Apply before the split');
-  assert.deepEqual(sent.reads, ['https://jobs.check-first.example/2', 'https://jobs.check-first.example/3', 'https://jobs.check-first.example/4', 'https://jobs.check-first.example/5'], 'the job with a check from its kit is not read again');
+  assert.deepEqual(sent.reads, ['https://jobs.check-first.example/2', 'https://jobs.check-first.example/3', 'https://jobs.check-first.example/4', 'https://jobs.check-first.example/5', 'https://jobs.check-first.example/6'], 'the job with a check from its kit is not read again');
   assert.equal(split.title, 'We can apply to 2 jobs automatically');
-  assert.deepEqual(split.groups, [['good', 2], ['info', 1], ['warn', 1], ['neutral', 1]]);
-  assert.equal(split.go, 'Apply to 4 jobs');
+  // Why (19 Dec 2026, owner: "Yes, ship it" on the confirmation's render): a captcha form is Background, filled for the person's Submit; only a form that asks for an account stays in Chrome.
+  assert.deepEqual(split.groups, [['good', 2], ['info', 2], ['warn', 1], ['neutral', 1]]);
+  assert.equal(split.go, 'Apply to 5 jobs');
   assert.equal(split.mix, 4);
   assert.deepEqual(sent.confirm, {plan: 'p1', autoUrls: ['https://jobs.check-first.example/1', 'https://jobs.check-first.example/2']}, 'only the jobs shown under Full automation');
   assert.equal(result.ok, true);
