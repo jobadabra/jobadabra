@@ -9,6 +9,7 @@ import {KEEP_MS as WAIT_MS, createPendingMatch} from './pending-match.js';
 import {compareReads, matchReads} from './triage-match.js';
 import {askedOf, needsMatch, readsQuestions} from '../renderer/apply-triage-mode.js';
 import {postingGone} from '../renderer/open-to-apply.js';
+import {BACKGROUND, FULL, maxOfRead, storedMax, withMax} from '../renderer/max-automation.js';
 
 import {VERSION, isFresh, rowCheck, unpack} from '../renderer/row-check.js';
 export {VERSION, isFresh, rowCheck, unpack};   // the stored check's reading is pure and shared with the one Apply rule (renderer/row-check.js)
@@ -127,8 +128,10 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
   }
 
   async function save(job, read) {
-    const text = pack(read, {posted: job.posted_at, now: clock()});
-    const record = text ? await recordOf(job.url) : null;
+    const packed = pack(read, {posted: job.posted_at, now: clock()});
+    const record = packed ? await recordOf(job.url) : null;
+    // The job's automation limit (renderer/max-automation.js) is kept for good: a new check never takes back a 'background' an earlier check or fill set.
+    const text = packed && withMax(packed, storedMax(record?.apply_readiness) === BACKGROUND || maxOfRead(read) === BACKGROUND ? BACKGROUND : FULL);
     const unsaved = error => { log('apply', 'readiness: the check was not stored', {error: String(error?.message || error).slice(0, 200)}); return false; };
     const close = await closes(job, read, record);
     // No Applications row yet: the kit step makes it, the next check stores. A posting that is gone gets no kit, so its check waits in this Mac's list, and its match is closed when the site itself said so.
