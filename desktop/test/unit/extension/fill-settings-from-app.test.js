@@ -1,4 +1,4 @@
-// Guard: data — the extension's fill switches come from the app (Settings → Apply → Filling; owner, 8 Dec 2026), never from chrome.storage; a person's old values move once.
+// Guard: data — the extension's fill switches come from the app (Settings → Apply → Filling; owner, 8 Dec 2026), with a Chrome fallback until the app accepts the handoff.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
@@ -21,13 +21,24 @@ test('the app answers the four values; the old Chrome values ride along once and
   assert.deepEqual(asked[1], ['/extension/fill-settings', {}], 'nothing left to carry');
 });
 
-test('no answer from the app: nothing is removed, and the fill uses the defaults (a Chrome value is never read in its place)', async () => {
-  const storage = store({clickDropdowns: false});
-  const none = await readFillSettings({storage, ask: async () => { throw new Error('closed'); }});
+test('an unavailable settings endpoint preserves legacy preferences for this fill and the next migration', async () => {
+  const storage = store({acceptConsents: false, clickDropdowns: false, testMode: 'invalid', token: 'fake'});
+  for (const ask of [async () => { throw new Error('closed'); }, async () => ({ok: false})]) {
+    const legacy = await readFillSettings({storage, ask});
+    const resolved = withValues({workerUrl: 'x', checkEligibility: false}, legacy);
+    assert.deepEqual(resolved, {checkEligibility: false, clickDropdowns: false, acceptConsents: false, testMode: false, workerUrl: 'x'});
+    assert.equal(fill.mayAcceptConsents(resolved, {acceptConsents: true}), false, 'an older contact reply cannot override the saved opt-out');
+    assert.deepEqual(storage.data, {acceptConsents: false, clickDropdowns: false, testMode: 'invalid', token: 'fake'});
+  }
+  const accepted = await readFillSettings({storage, ask: async () => ({ok: true, acceptConsents: true, clickDropdowns: true})});
+  assert.equal(withValues({}, accepted).acceptConsents, true, 'once the app answers, its saved values take over');
+  assert.deepEqual(storage.data, {token: 'fake'});
+});
+
+test('no app answer and no legacy preferences use the fill defaults', async () => {
+  const none = await readFillSettings({storage: store({}), ask: async () => null});
   assert.equal(none, null);
-  assert.deepEqual(storage.data, {clickDropdowns: false}, 'kept for the next answer');
   assert.deepEqual(withValues({workerUrl: 'x'}, none), {checkEligibility: true, clickDropdowns: true, acceptConsents: true, testMode: false, workerUrl: 'x'});
-  assert.equal(withValues({clickDropdowns: false}, {clickDropdowns: true}).clickDropdowns, true, 'the app wins over a passed value');
 });
 
 test('the filling code gets each value from the app: settings() carries none of them and every fill path starts from withFillSettings', () => {
