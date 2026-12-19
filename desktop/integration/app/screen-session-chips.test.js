@@ -13,7 +13,7 @@ const NOW = new Date().toISOString();
 const session = (id, company, background) => ({id, kind: 'form', url: `https://jobs.e2e.test/apply/${id}`, title: 'Platform Engineer', company, location: '', workMode: '', stage: '', stuck: '',
   inChrome: true, claudeId: '', asked: false, transcript: '', events: [], outcome: '', status: 'running', note: 'Filling started', question: '', answered: false, startedAt: NOW, endedAt: null,
   exitCode: null, needsYouSince: NOW, ...(background ? {background: {reason: '', readyAt: 0, dueAt: 0, manualOverride: false, ...background}} : {})});
-const STATES = [['chip-handed', 'Handed Co', {mode: 'auto', state: 'needs_user_handoff', reason: 'stopped'}], ['chip-auto', 'Auto Co', {mode: 'auto', state: 'filling'}],
+const STATES = [['chip-handed', 'Handed Co', {mode: 'auto', state: 'needs_user_handoff', reason: 'stopped'}], ['chip-captcha', 'Captcha Co', {mode: 'auto', state: 'manual_submit_required', reason: 'captcha_runtime'}], ['chip-auto', 'Auto Co', {mode: 'auto', state: 'filling'}],
   ['chip-needs', 'Needs Co', {mode: 'fill', state: 'needs_user_handoff', reason: 'stopped'}], ['chip-fill', 'Fill Co', {mode: 'fill', state: 'filling'}], ['chip-queued', 'Queued Co', {mode: 'fill', state: 'queued'}],
   ['chip-chrome', 'Chrome Co', null]];
 let probe;
@@ -24,7 +24,7 @@ before(() => {
     script: async kit => {
       await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
       await kit.go('sessions');
-      const rows = await kit.until(() => { const all = [...document.querySelectorAll('#ss-grid .ss-row')]; return all.length === 6 && all.every(row => row.querySelectorAll('.ui-pill').length === 1) ? all : null; }, 'the six sessions');
+      const rows = await kit.until(() => { const all = [...document.querySelectorAll('#ss-grid .ss-row')]; return all.length === 7 && all.every(row => row.querySelectorAll('.ui-pill').length === 1) ? all : null; }, 'the seven sessions');
       const words = chip => { const range = document.createRange(); range.selectNodeContents([...chip.childNodes].find(node => node.nodeType === 3)); return range.getBoundingClientRect(); };
       const read = chip => ({text: chip.textContent, left: words(chip).left, height: words(chip).height, filled: getComputedStyle(chip).backgroundColor !== 'rgba(0, 0, 0, 0)'});
       return rows.map(row => { const [mode] = [...row.querySelectorAll('.ui-pill')]; return {mode: read(mode), next: row.querySelector('.ss-row-next')?.textContent || '', stage: row.dataset.stage, line: parseFloat(getComputedStyle(mode).lineHeight)}; });
@@ -35,8 +35,8 @@ test('a row never stacks filled chips: its one chip is the mode\'s outline, and 
   assert.equal(probe.result.length, STATES.length);
   for (const {mode} of probe.result) assert.equal(mode.filled, false, mode.text);
   const rows = probe.result.map(({mode, next, stage}) => `${mode.text} / ${next} / ${stage}`);
-  assert.ok(rows.includes('Full auto · you submit / Your turn: finish the form / needs'), `the owner's handed-over row: ${rows.join(' | ')}`);
-  assert.ok(rows.some(row => row.startsWith('In Chrome · you submit / ')), `a session with no hidden browser: ${rows.join(' | ')}`);
+  assert.ok(rows.includes('Waits for your Submit / Your turn: finish the form / needs'), `the owner's handed-over row: ${rows.join(' | ')}`);
+  assert.ok(rows.some(row => row.startsWith('In your Chrome / ')), `a session with no hidden browser: ${rows.join(' | ')}`);
   assert.ok(rows.some(row => /working on it, nothing to do \/ filling$/.test(row)), `a row the app works on says so: ${rows.join(' | ')}`);
 });
 

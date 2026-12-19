@@ -58,6 +58,6 @@ test('Jobs uses each background state, opens the existing session, and labels it
   }
   assert.deepEqual(result.progress, {fits: true, barHeight: 8, barBelowButtons: true, buttonsInside: true});
   assert.equal(result.view, false, 'the action opens Sessions');
-  assert.match(result.sessions, /Background · you submit/);   // the mode chip ([ap] 4/7, #3257)
-  assert.match(result.sessions, /Full auto · /);
+  assert.match(result.sessions, /Waits for your Submit/);   // the outcome chip (renderer/outcome-tag.js)
+  assert.match(result.sessions, /Sends itself/);
 });
