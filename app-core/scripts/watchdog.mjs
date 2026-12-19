@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {dueStarts, issueBody, keyOf, LABEL, missingStarts, recoveredComment, roundFromIssue, staleRound, TITLE} from '../src/watchdog.js';
+import {dueStarts, issueBody, keyOf, LABEL, missingStarts, recoveredComment, roundFromIssue, runsBySlot, staleRound, TITLE} from '../src/watchdog.js';
 
 const dry = process.argv.includes('--dry');
 const gh = args => execFileSync('gh', args, {encoding: 'utf8'});
@@ -14,8 +14,8 @@ const now = new Date();
 const runUrl = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : '';
 
 const due = dueStarts(now);
-const runsOf = Object.fromEntries(due.map(item => [item.workflow,
-  JSON.parse(gh(['run', 'list', '--workflow', item.workflow, '--limit', '100', '--json', 'createdAt,displayTitle,event,url']))]));
+const runsOf = runsBySlot(due, (workflow, created) =>
+  JSON.parse(gh(['run', 'list', '--workflow', workflow, '--created', created, '--limit', '1000', '--json', 'createdAt,displayTitle,event,url'])));
 // The site Worker's newest probe round, asked from outside Cloudflare (nm, rs, 1 Nov 2026): a failed read is not judged, never a missing round.
 const last = await fetch('https://www.jobadabra.top/api/synthetic/last', {signal: AbortSignal.timeout(15000)}).then(response => (response.ok ? response.json() : null)).catch(() => null);
 const [open] = JSON.parse(gh(['issue', 'list', '--label', LABEL, '--state', 'open', '--limit', '1', '--json', 'number,body']));
