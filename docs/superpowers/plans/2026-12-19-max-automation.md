@@ -10,6 +10,6 @@ Rule: each job carries `maxAutomation` full | background. A captcha the person m
 3. **[ar] 3/3 the Applying fixes**: one need-you count; rows say what the drawer holds; "Submission needs verification" first; the session menu leads with its own actions; one click switches rows; Fill your details layout and wording.
 
 ## Progress
-- [x] 1/3 the limit (#4966)
+- [x] 1/3 the limit (#4966) (proof: desktop/test/guards/safety/max-automation.test.js @1217c24c)
 - [ ] 2/3 the outcome tags
 - [ ] 3/3 the Applying fixes

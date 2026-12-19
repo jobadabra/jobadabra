@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import {before, test} from 'node:test';
 import {needsElectron} from '../../test/needs-electron.js';
+import {pack} from '../../lib/apply-readiness.js';
 import {probeWindow} from './window-probe.js';
 
 const live = {skip: needsElectron.skip};
@@ -17,7 +18,7 @@ const JOBS = [
   {...row, id: 2, code: 'r2', title: 'Audit Manager', company: 'PwC', location: 'Luxembourg', origin: 'Inbound', stage: 'Rejected', status: 'applied', fit: null,
     rejection: 'Unclear', url: 'https://mail.example/inbound/2', rank: 2},
   {...row, id: 3, code: 'r3', title: 'Site Reliability Engineer', company: 'Acme', location: 'Zurich', work_mode: 'Hybrid', origin: 'Outbound', stage: null, status: 'unreviewed', fit: 82,
-    skills: ['Kubernetes', 'Go'], url: 'https://jobs.inbound-list.example/3', rank: 3},
+    apply_readiness: pack({eligible: true, captcha: false, login: true, accountCreation: false, allFactsSaved: null, simple: false, why: 'login'}, {posted: '2099-01-01'}), skills: ['Kubernetes', 'Go'], url: 'https://jobs.inbound-list.example/3', rank: 3},
 ];
 const screens = {};
 
@@ -108,9 +109,9 @@ test('Board: the two cards carry no apply chip', live, () => {
   for (const card of board) assert.equal(card.chips, 0, card.text);
 });
 
-test('All matches: the new match keeps its apply chip and score; the idle Find more jobs card stays hidden', live, () => {
+test('All matches: the checked match keeps its tag and score; the idle Find more jobs card stays hidden', live, () => {
   const {rows, findCardShown} = screens[1280].result.matches;
-  assert.deepEqual(rows[0].roleChips, ['Not checked']);
+  assert.deepEqual(rows[0].roleChips, ['Waits for your Submitsign-in']);
   assert.equal(rows[0].ring, '82');
   assert.equal(findCardShown, false, 'idle: hidden (owner, 8 Dec 2026: "Hide the Find more jobs card while idle: it shows only during a search")');
 });

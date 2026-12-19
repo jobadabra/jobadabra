@@ -40,19 +40,20 @@ function watchHiddenForm(profile, host) {
 /** The chip text of the Jobs row titled `title` (ac's chip selector, lib/apply-triage-steps.mjs), or ''. */
 const chipOfRow = (page, title) => page.evaluate(({text, selector}) => [...document.querySelectorAll(selector)].find(chip => chip.closest('.role')?.textContent.includes(text))?.textContent.trim() || '', {text: title, selector: CHIP_VALUE});
 
-/** The fixture job as the Jobs page holds it now: {stage: its stage in the page's list, chip: its row's chip}, '' for what is not there. */
+/** The fixture job as the Jobs page holds it now: {stage: its stage in the page's list, drawn: its row is on the page, chip: its row's tag}, '' for what is not there. */
 const rowOf = (page, {url, title}) => page.evaluate(({link, text, selector}) => ({
   stage: (window.__jp?.shared?.allJobs || []).find(job => job.url === link)?.stage || '',
+  drawn: [...document.querySelectorAll('article.job-row .role')].some(role => role.textContent.includes(text)),
   chip: [...document.querySelectorAll(selector)].find(chip => chip.closest('.role')?.textContent.includes(text))?.textContent.trim() || ''}), {link: url, text: title, selector: CHIP_VALUE});
 
 /**
- * Waits until the Jobs page shows the store's fresh copy of the fixture job (Saved, its row drawn), then holds that nothing read it yet. `read` -> {stage, chip}.
+ * Waits until the Jobs page shows the store's fresh copy of the fixture job (Saved, its row drawn), then holds that nothing read it yet. `read` -> {stage, drawn, chip}.
  * Why (3 Nov 2026, apply-1of3 red on main run 41558018005, green on the next run with the same step code): after a reload the page paints the last saved list
  * first (renderer/pages/jobs.js), where this form's job is still Applied from the submit step; since #3026 an Applied row's chip says N/A, which "any chip" took.
  * `wait`: as readState's.
  */
 export async function chipBeforeRead(read, wait = {}) {
-  const row = await readState('the Jobs list never showed the fixture job as Saved', read, seen => seen.stage === 'Saved' && seen.chip !== '', wait);
+  const row = await readState('the Jobs list never showed the fixture job as Saved', read, seen => seen.stage === 'Saved' && seen.drawn, wait);
   if (row.chip !== CHIP_WORDS.notChecked) throw new Error(`the job already had a chip before any read: "${row.chip}"`);
 }
 
@@ -78,7 +79,7 @@ export async function readState(why, read, accepts, wait = {}) {
 export async function runReadSteps(ctx) {
   const {page, proxy, forms} = ctx;
   // Why (7 Nov 2026, owner, #3519: "we don't need to go through normal flow of applying… just to understand if it's a simple form and can be submitted automatically"): a read only looks at the form, so it makes no answer plan and the
-  // "answers not saved" variant ("You review and submit") has no producer any more; the one step left proves a simple form reads the catalog's "Simple form" chip (sub-status: answers not checked, since the step cans no answer for the question judgment; "Can auto-apply" needs that judgment) without the form judge.
+  // "answers not saved" variant ("You review and submit") has no producer any more; the one step left proves a simple form reads the catalog's "Waits for your Submit" tag (sub-status: answers not checked, since the step cans no answer for the question judgment; "Can auto-apply" needs that judgment) without the form judge.
   // Updated 10 Nov 2026 (owner: "Steps also read words and timings from the app, never copies"): the step's name keeps its words (its identity in the coverage map); the chip it expects is the catalog's (CHIP_WORDS), so a renamed chip keeps the step's intent.
   for (const [form, named, expected] of [[autoFormOf(FORMS.submitter), 'Simple form', CHIP_WORDS.simpleForm]]) {
     await ctx.run('"See which jobs can apply automatically" reads a job\'s form in the hidden browser: ' + named + ', the tab closes, and nothing is filled or sent', async () => {

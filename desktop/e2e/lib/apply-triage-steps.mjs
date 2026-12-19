@@ -1,5 +1,5 @@
 /* global window, document */
-// The apply suite's triage steps (spec 2026-10-30-apply-triage, PR B): the Jobs button's popup has one field (the first N best matching jobs not checked before), and a job nobody has read says "Not checked".
+// The apply suite's triage steps (spec 2026-10-30-apply-triage, PR B): the Jobs button's popup has one field (the first N best matching jobs not checked before), and a job nobody has read has no tag.
 // Why (30 Oct 2026, owner: "work on the apply-triage e2e"): the popup and its chips had unit tests only; no step pressed the button in the real window. The form read is PR C: until it lands
 // a run reads nothing, so a step also holds that nothing opened, filled or sent. Fictional jobs only; the progress bar and Cancel have no step until a read can be slow (PR C).
 // Job: wait on state
@@ -10,6 +10,7 @@ import {showFilter} from './jobs-filter.mjs';
 import {stepWait} from './wait-on-state.mjs';
 import {HIDDEN_NEED, linkRuntime} from './background-proof.mjs';
 import {messages as controlStatus} from '../../i18n/catalogs/pages/control-status.js';
+import {messages as helperState} from '../../i18n/catalogs/helpers/en-state.js';
 import {messages as helperTail} from '../../i18n/catalogs/helpers/en-tail.js';
 
 // The check's own end titles, from the catalog that owns them (the step's app runs in English): only the check's end shows them (renderer/pages/jobs-triage.js).
@@ -17,10 +18,11 @@ const escaped = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const CHECK_END = new RegExp([controlStatus.en.nothingChecked, controlStatus.en.checkedJobs].map(escaped).join('|'));
 
 /**
- * The chip words the Jobs check paints (renderer/apply-triage-pick.js chipOf, from the catalog): the triage steps read them here, never a typed copy.
+ * The chip words the Jobs check paints (renderer/apply-triage-pick.js rowChipOf, from the catalog): the triage steps read them here, never a typed copy.
  * Why (10 Nov 2026, owner: "Steps also read words and timings from the app, never copies"): the check's words changed 6 times in 4 days (#3527-#3637) and each typed copy went red after the merge.
+ * `notChecked` is '': a job nobody checked has no tag (owner, 19 Dec 2026: rows show what will happen, no tag before a check), so a wait on it also waits for the row.
  */
-export const CHIP_WORDS = {notChecked: helperTail.notChecked, couldntRead: helperTail.couldntRead, simpleForm: helperTail.simpleForm};
+export const CHIP_WORDS = {notChecked: '', couldntRead: helperTail.couldntRead, simpleForm: helperState.outcomeWaits};
 /** A catalog line as a matcher: its {placeholders} match any words, the rest is the line as the app paints it. */
 export const catalogLine = template => new RegExp(template.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '.+?'));
 
