@@ -77,10 +77,10 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   };
   const manual = async (app, state, reason) => {
     const lowers = maxOfReason(reason) === BACKGROUND;
-    const saved = await save(app, {...state, ...(lowers ? {maxAutomation: BACKGROUND} : {}), state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now()});
+    const saved = await save(app, {...state, ...(lowers ? {maxAutomation: BACKGROUND} : {}), state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now()});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     if (lowers && storedMax(app.apply_readiness) !== BACKGROUND) await markBackground(app);
     return saved;
-  };   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+  };
   // The person's own press, held like Full automation's: one reserved attempt (personPress, and handoff's page Submit).
   const reserveFor = (app, session, attempt, source) => ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source, source_id: `background:${session}:${attempt}`, changes: {session, attempt}});
   const hasReservation = async app => (await ask('events', 'list', {kind: RESERVED})).some(event => event.app_id === app.id);
