@@ -1,5 +1,6 @@
 // The split of a Full automation batch after its form check (spec 2026-11-07-full-automation-check-first): which jobs go automatic and which need another mode. Pure, shared by the app and the window.
 import {modeOfRead} from './apply-triage-mode.js';
+import {BACKGROUND, lowerMode, maxOf, maxOfRead} from './max-automation.js';
 
 /** The batch modes a split group is queued in: Full automation, Background · you submit, In Chrome · you submit; `none` is not applied. */
 export const GROUPS = Object.freeze(['auto', 'fill', 'check', 'none']);
@@ -16,7 +17,10 @@ export function splitBatch(jobs = [], readOf = () => null, {allowIneligible = fa
   for (const job of jobs) {
     const read = readOf(job.url);
     if (!read || read.unreadable) { split.none.push({job, reason: read?.why || 'unreadable'}); continue; }
-    const {mode, reason} = modeOfRead(allowIneligible ? {...read, eligible: true} : read);
+    const {mode: allowed, reason} = modeOfRead(allowIneligible ? {...read, eligible: true} : read);
+    // Why (19 Dec 2026, owner: "A captcha the person must solve, or a sign-in wall … sets background"): such a form is filled in the background and the person presses Submit,
+    // not sent to Chrome; and a job kept at Background (renderer/max-automation.js) never goes automatic, whatever this read says.
+    const mode = allowed === 'check' && maxOfRead(read) === BACKGROUND ? 'fill' : lowerMode(allowed, maxOf({job, read}));
     split[GROUPS.includes(mode) ? mode : 'none'].push({job, reason});
   }
   return split;

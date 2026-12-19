@@ -10,9 +10,10 @@ const JOBS = ['a', 'b', 'c', 'd', 'e'].map(id => ({url: `https://jobs.check-view
 const READS = [simple, simple, {...simple, match: {missing: [{kind: 'detail', label: 'Phone number'}], unjudged: 0}}, {...simple, simple: false, captcha: true, why: 'captcha'}, null];
 const all = new Map(JOBS.map((job, i) => [job.url, READS[i]]));
 
-test('the split of a 5-job batch: 2 automatic, 1 Background, 1 in Chrome, 1 not applied; Confirm sends only the automatic ones', () => {
+// Why-changed (19 Dec 2026, owner: "A captcha the person must solve, or a sign-in wall, seen on its form sets background"): the captcha job is under Background, no longer In Chrome.
+test('the split of a 5-job batch: 2 automatic, 2 Background (one a captcha), 1 not applied; Confirm sends only the automatic ones', () => {
   const view = checkView({plan: 'p', jobs: JOBS}, all);
-  assert.deepEqual(view.groups.map(group => [group.key, group.rows.map(row => row.url)]), [['auto', [JOBS[0].url, JOBS[1].url]], ['fill', [JOBS[2].url]], ['check', [JOBS[3].url]], ['none', [JOBS[4].url]]]);
+  assert.deepEqual(view.groups.map(group => [group.key, group.rows.map(row => row.url)]), [['auto', [JOBS[0].url, JOBS[1].url]], ['fill', [JOBS[2].url, JOBS[3].url]], ['check', []], ['none', [JOBS[4].url]]]);
   assert.deepEqual(view.autoUrls, urlsOf(splitBatch(JOBS, url => all.get(url) || null).auto), 'the same split the app checks Confirm against');
   assert.equal(view.title, 'We can apply to 2 jobs automatically');
   assert.deepEqual(view.lines, ['The other 2 need another way.', '1 could not be read.', 'Nothing is queued until you confirm.']);
