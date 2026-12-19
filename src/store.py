@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 import sqlite3
 
+from . import jobs_file
 from .notion.dedupe import normalize_url
 from .sources.feeds import excluded_title
 from .sources.posting_text import label
@@ -72,7 +73,7 @@ def connect(path):
     """The jobs file at `path`, made or brought up to date (SCHEMA, then the NEWER columns), rows as sqlite3.Row. Safe for two first opens at once."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path)
+    db = jobs_file.wal(sqlite3.connect(path))   # WAL, 30 s for another writer (src/jobs_file.py: run_18565982e843e94a)
     db.row_factory = sqlite3.Row
     db.executescript(SCHEMA)
     # Databases restored from older runs predate these columns.
