@@ -57,13 +57,14 @@ export async function exportTo(dir, file, {keys = null, accounts = null, version
   if (keys) { writePrivate(path.join(dir, KEYS_FILE), JSON.stringify(keys)); extra.push(KEYS_FILE); }
   if (accounts) { writePrivate(path.join(dir, 'accounts.json'), JSON.stringify(accounts)); extra.push('accounts.json'); }   // this profile's job-site accounts, plain text, only when ticked (lib/profile-accounts.js)
   // The SQLite store's records go in as one consistent copy, never the live file and its WAL (lib/tracker-snapshot.js).
-  const snapshot = tracker.take(dir);
-  const skip = [...LEFT_OUT_INSIDE, ...(snapshot ? tracker.LIVE_FILES : [])];
-  try {
+  let snapshots = [];
+  try {   // inside: a tracker that cannot be copied fails the export and still takes the keys file away (Claude review on #4958)
+    snapshots = tracker.take(dir);   // the tracker's and the jobs file's (both run in WAL)
+    const skip = [...LEFT_OUT_INSIDE, ...tracker.liveFiles(snapshots)];
     await archive.pack(dir, file, {names: [...exported(dir), ...extra], excludes: skip, onProgress, signal});
   } finally {
     for (const name of extra) fs.rmSync(path.join(dir, name), {force: true});
-    if (snapshot) fs.rmSync(path.join(dir, snapshot), {force: true});
+    for (const snapshot of snapshots) fs.rmSync(path.join(dir, snapshot), {force: true});
   }
   return file;
 }

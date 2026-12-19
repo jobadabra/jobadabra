@@ -59,8 +59,43 @@ test('without a tracker (the Notion store) an export is as before', async () => 
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-'));
   const dir = path.join(base, 'Jobadabra');
   createStorage(dir, fakeCrypto).saveSettings({setupDone: true});
-  assert.equal(tracker.take(dir), null);
+  assert.deepEqual(tracker.take(dir), []);   // no database: no snapshot
   const file = path.join(base, 'export.tar.gz');
   await reset.exportTo(dir, file);
   assert.ok(!execFileSync(tar(), ['-tzf', file]).toString().includes('tracker'));
+});
+
+// Guard: data — the jobs file runs in WAL too since 19 Dec 2026 (src/jobs_file.py, run_18565982e843e94a): an export packed byte by byte lost the rows still in its -wal.
+test('the jobs file goes into an export as one complete copy too, and an import puts it back with every row', async () => {
+  const {base, dir, live} = sqliteProfile();
+  const jobs = new DatabaseSync(path.join(dir, 'data', 'jobs.sqlite'));
+  jobs.exec("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE jobs (id TEXT); INSERT INTO jobs VALUES ('j1')");
+  assert.ok(fs.statSync(path.join(dir, 'data', 'jobs.sqlite-wal')).size > 0, 'the setup has unflushed writes');
+  const file = path.join(base, 'export.tar.gz');
+  await reset.exportTo(dir, file);
+  live.close(); jobs.close();
+  const names = execFileSync(tar(), ['-tzf', file]).toString().split(/\r?\n/).map(name => name.trim());
+  assert.ok(names.includes('data/jobs.snapshot.sqlite'));
+  assert.ok(!names.some(name => /^data\/jobs\.sqlite/.test(name)), 'the live file and its WAL stay out');
+  assert.ok(!fs.existsSync(path.join(dir, 'data', 'jobs.snapshot.sqlite')));
+  const other = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-')), 'Jobadabra');
+  fs.mkdirSync(other);
+  await reset.stageImport(other, file);
+  const db = new DatabaseSync(path.join(`${other} (import)`, 'data', 'jobs.sqlite'));
+  assert.deepEqual(db.prepare('SELECT id FROM jobs').all().map(row => row.id), ['j1']);
+  db.close();
+});
+
+// Claude review on #4958: only the job cache may be packed as it is when SQLite cannot copy it; a tracker that cannot be copied fails the export, never ships raw.
+test('an export fails when the tracker cannot be copied, and packs a job cache SQLite cannot read as it is', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-'));
+  const dir = path.join(base, 'Jobadabra');
+  createStorage(dir, fakeCrypto).saveSettings({setupDone: true, store: 'sqlite'});
+  fs.mkdirSync(path.join(dir, 'data'), {recursive: true});
+  fs.writeFileSync(path.join(dir, 'data', 'jobs.sqlite'), 'not a database');
+  assert.deepEqual(tracker.take(dir), [], 'the cache gets no snapshot');
+  fs.writeFileSync(path.join(dir, tracker.LIVE), 'not a database');
+  await assert.rejects(reset.exportTo(dir, path.join(base, 'export.tar.gz'), {keys: {anthropic: 'k'}}));
+  assert.ok(!fs.existsSync(path.join(dir, 'manifest.json')), 'a failed export leaves no manifest behind');
+  assert.ok(!fs.readdirSync(dir).some(name => /keys/.test(name)), 'nor the keys file');
 });

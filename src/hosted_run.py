@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import run_reason
+from . import jobs_file, run_reason
 from .build_stamp import build_of
 from .sources.ats import USER_AGENT
 
@@ -48,6 +48,7 @@ def pull_state(site, token, folder):
         if error.code == 404:
             return False
         raise
+    jobs_file.drop_old_logs(folder / 'data')   # a log an earlier run left here would be replayed onto the files this state brings
     with tarfile.open(fileobj=io.BytesIO(blob), mode='r:gz') as tar:
         tar.extractall(folder, filter='data')   # 'data': no absolute paths, no links out of the folder
     return True
@@ -85,9 +86,10 @@ def push_state(site, token, folder):
     """Our copy of the state back to the Worker (which encrypts it at rest in R2): data/ (the stores), without the crawl's reports.
     The config is the app's to change (PUT /api/hosted/config), never ours."""
     buffer = io.BytesIO()
+    folded = jobs_file.checkpoint(folder / 'data')   # each SQLite file whole, its WAL log folded in (src/jobs_file.py)
     with tarfile.open(fileobj=buffer, mode='w:gz') as tar:
         if (folder / 'data').exists():
-            tar.add(folder / 'data', arcname='data', filter=lambda info: None if '/reports' in info.name else info)
+            tar.add(folder / 'data', arcname='data', filter=lambda info: None if '/reports' in info.name or jobs_file.left_out(info.name, folded) else info)
     _call(f'{site}/api/hosted/state', token, 'PUT', buffer.getvalue())
 
 

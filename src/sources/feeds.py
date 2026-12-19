@@ -16,7 +16,7 @@ import urllib.request
 
 from . import ats, posting_text
 from .. import country_codes, coverage, run_counts
-from .. import my_places, remote_scope
+from .. import jobs_file, my_places, remote_scope
 from ..paths import CONFIG, DATA, REPORTS, keyword_regex, load_search_config, place_regex
 from ..ai import batch_scope, providers
 from ..ai.providers.contract import detail, reason
@@ -347,7 +347,7 @@ def _words_say(job, remote_unknown):
 
 def database(path):
     path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path, timeout=30)   # as long as the AI's answers beside it wait (src/ai/decide.py _db); SQLite's own 5 s lost a whole cloud search (14 Dec 2026)
+    db = jobs_file.wal(sqlite3.connect(path))   # WAL, 30 s for another writer: a read here waited out its 30 s and lost two cloud searches (src/jobs_file.py)
     # Its own table name: this file is also the canonical store (src/store.py), whose `jobs` table has a
     # different schema. Sharing the name made every feed insert fail after the 25 Sep 2026 file rename.
     db.execute("""CREATE TABLE IF NOT EXISTS feed_jobs (
