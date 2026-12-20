@@ -133,7 +133,7 @@ function cardOf(background, facts, options) {
     if (wasReady(background)) return {...closed, keep: true, note: t('pagesReadyTab.closedNoteReady')};
     return asks && card.kind !== 'check' ? {...closed, asks, title: t('pagesPipeline.asksClosedTitle', {count: asks}), note: t(`pagesPipeline.asksNoteClosed${background.kept === true ? '' : 'Fresh'}`, goOn(background))} : closed;
   }
-  // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): a held page with fields left and named questions asks them in the drawer; Show it waits in the ⋯.
+  // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): a held page with fields left and named questions asks them in the drawer, one main button to the next one (owner, 19 Dec 2026, "Build it (Recommended)"); Show it waits in the ⋯.
   // Codex review on #4903: the page's facts come only once the live preview opens, so a held form asks its named questions before them (card.show waits on the facts).
   // Why (27, 19 Dec 2026): Full automation sends by itself once nothing is left, so the panel says it before the last answer.
   const auto = background.mode === 'auto';

@@ -74,7 +74,7 @@ const askedOn = (item, form) => {
 export function turnAction(item, {gone = false, ready = false, left = 0, paused = false, form = null} = {}) {
   const held = item?.background || {};
   if (pressedUnsure(held)) return ['ConfirmSent', {}];
-  // Why (A01, the 0.9.71 retest; owner, 19 Dec 2026, "Ship it (Recommended)" on the row render): the questions a background form still names lead its row, by name, as the drawer asks each one.
+  // Why (A01, the 0.9.71 retest; owner, 19 Dec 2026, "Ship it (Recommended)" on the row render): the questions a background form still names lead its row, by name, from the drawer's own list, so an agreement is counted too.
   const asked = askedOn(item, form);
   const questions = asked.map(one => one.label), named = questions.length;
   if (appClosedForm(held)) return answerOr(named, 'FillAgain');   // sa's closed form (owner, 18 Dec 2026): no page is left to review or submit

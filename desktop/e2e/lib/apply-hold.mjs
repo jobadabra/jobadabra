@@ -61,13 +61,13 @@ export async function pollOwnedBackground(profile, {targets = hiddenTargets, eva
   return true;
 }
 
+const RESTARTS = 2;   // how often a job that was answered may restart its wait
 /**
  * Move the isolated app past this job's due time, then ask the extension's ordinary alarm poll to read it; wait for the app's fresh decision, never an alarm period.
  * A form judged ready again restarts its wait (background-apply-store.js ready), so a due time read just before that judgment is old: the clock then moves past the new one, RESTARTS times at
  * most; a wait that keeps restarting is the app's fault and fails. Why (19 Dec 2026, measured in the journey): the last judgment after an answer came 0.4 s after the clock had moved, and the step waited for
  * the old time until it was cut off. `allowed`: the restarts this job may have, 0 for one that got no answer (#4976 ended a restart without one); one more fails at once and says so.
  */
-const RESTARTS = 2;
 export async function advancePastDue(ctx, form, seen, {state, reason, allowed = RESTARTS}) {
   const held = await backgroundOf(ctx.page, form.url);
   if (!held?.dueAt) throw new Error('the held job has no due time to advance past');
