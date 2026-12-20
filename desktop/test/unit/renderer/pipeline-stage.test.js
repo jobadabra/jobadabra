@@ -1,4 +1,5 @@
 // Applying as a pipeline (owner, 17 Dec 2026): every session state is in exactly one stage, the person's are under Needs you, and the badge's count is that stage.
+import {MAIL_NEEDS} from '../../../renderer/account-mail.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -92,6 +93,13 @@ test('the facts of the window lead: a closed tab, a judged-ready form, the field
   assert.deepEqual(turnAction({...form, stuck: 'account', accountStep: 'sign_up'}), ['MakeAccount', {}]);
   assert.deepEqual(turnAction({...form, stuck: 'email'}), ['ApplyByEmail', {}]);
   assert.deepEqual(turnAction({...form, stuck: 'email'}, {gone: true}), ['ApplyByEmail', {}], 'it has no form to reopen');
+  // The other email: an account's confirmation mail. The app looks for it first; once it gives up (lib/account-check.js) the person confirms it.
+  const waits = {...form, accountState: 'confirm', stage: 'account'}, gaveUp = {...waits, stuck: 'account', accountNeeds: MAIL_NEEDS.none};
+  assert.equal(pipelineStage(waits), 'filling', 'the app is looking for the mail');
+  assert.deepEqual([pipelineStage(gaveUp), turnAction(gaveUp)[0]], ['needs', 'ConfirmEmail']);
+  const code = {...gaveUp, accountNeeds: MAIL_NEEDS.code};
+  assert.deepEqual([pipelineStage(code), turnAction(code)[0]], ['needs', 'EnterCode'], 'the person types a code, there is no link to press');
+  assert.notEqual(turnAction({...form, accountState: 'confirm', stage: 'form'})[0], 'ConfirmEmail', 'its form is open: the form leads');
   assert.deepEqual(turnAction({...form, stuck: 'told'}), ['ReadPage', {}]);
 });
 

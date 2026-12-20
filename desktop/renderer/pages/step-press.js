@@ -19,6 +19,7 @@ const PRESS = {
   ReopenForm: (item, button) => reopenClosedTab(item, button), StartAgain: item => restartSession(item), PostingClosed: item => skipSession(item),   // the posting is gone: its application ends and the job is dismissed, with no question
   RenewLinkedin: () => renewLinkedin(),
   OpenBrowser: item => restartSession(item),   // the drawer's own "Open in my browser"
+  EnterCode: onPage,   // the person types the code on the site, never the app
   SignIn: onPage, MakeAccount: onPage, ReadPage: onPage, FrontTab: onPage,
   AnswerNamed: askOne, AnswerNew: askOne,
 };
