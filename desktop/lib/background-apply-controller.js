@@ -71,7 +71,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const verdict = previous?.reason === 'authorized' ? previous : decision || previous;
     const testClock = process.env.JOBADABRA_E2E === '1' ? {waitClockOffset: now() - Date.now(), ...(verdict ? {waitDecision: verdict} : {})} : {};
     record.background = {...testClock, mode: state.mode, state: state.state, reason: state.reason || '', readyAt: state.readyAt || 0,
-      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, restored: !!state.restoredAt, readyToSendAt: state.readyToSendAt || 0, waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
+      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, restored: !!state.restoredAt, fileLeft: state.manualOverride || state.state === 'ready_for_review' ? keeper.filesLeft?.(item.id)[0] || '' : '', readyToSendAt: state.readyToSendAt || 0, waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
     const words = stateWords(state);
     if (state.state !== before) { progress.sign(item.id); held.sign(item.id); }
     if (state.state !== before) journal.note(item.id, journal.backgroundStep(state.state, words));   // the live step log: each new state once (lib/session-journal.js)
@@ -402,7 +402,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
         return {ok: true, review: true};
       }
       if (HANDOFF.has(state.state)) return {ok: true, manual: true, reason: state.reason};
-      const permit = await store.reserve(item.url, item.id, owner, proof, config());
+      const permit = await store.reserve(item.url, item.id, owner, {...proof, filesLeft: keeper.filesLeft?.(item.id)}, config());
       const reserved = await store.read(item.url);
       cache(item, reserved, reserved && {via: 'extension', at: now(), dueAt: reserved.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000, state: reserved.state, reason: permit.submit ? 'authorized' : permit.reason});
       if (permit.submit) log('apply', 'one-shot automatic submit authorized', {session: item.id, attempt: permit.attempt, signature: judgment.signature});

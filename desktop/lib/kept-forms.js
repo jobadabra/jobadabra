@@ -13,6 +13,9 @@ import {markedSession} from './session-tab.js';
 import {linkedinAddress} from './submit-proof.js';
 import {settable} from './form-window.js';
 import {writePrivate} from './private-file.js';
+import {keptBoxes} from './kept-boxes.js';
+import {createKeptFiles} from './kept-files.js';
+import {createKeptQuestions, withQuestions} from './kept-questions.js';
 
 export const KEEP_DAYS = 30;   // a form kept longer is dropped: its posting and its sign-in are most likely gone
 const DAY_MS = 24 * 60 * 60 * 1000, COOKIE_MS = DAY_MS, MAX_ANSWERS = 200;
@@ -40,7 +43,7 @@ export function merged(old, {session, jobUrl, handoff}, at) {
   return {version: 1, session, jobUrl, start: old?.start || page, since: old?.since ?? at, at,
     addresses: [...new Set([...(old?.addresses || []), pageKey(page)].filter(Boolean))],
     pages: [...new Set([...(old?.pages || []), addressKey(page)].filter(Boolean))],
-    cookies: linkedin ? [] : settable(handoff?.storage?.cookies), answers: [...answers.values()].slice(-MAX_ANSWERS)};
+    cookies: linkedin ? [] : settable(handoff?.storage?.cookies), answers: [...answers.values()].slice(-MAX_ANSWERS), boxes: keptBoxes(old?.boxes, handoff?.snapshot)};
 }
 
 /**
@@ -50,6 +53,8 @@ export function merged(old, {session, jobUrl, handoff}, at) {
  */
 export function createKeptForms(folder, {now = Date.now, seal = null, unseal = null} = {}) {
   const file = session => (folder && SESSION.test(String(session || '')) ? path.join(folder, `${session}.json`) : '');
+  const questions = createKeptQuestions(folder && path.join(folder, 'questions'), {addressOf: addressKey, now});   // what the AI said about each question, the open ones too
+  const files = createKeptFiles(folder && path.join(folder, 'files'), {addressOf: addressKey, now});   // the files the person chose by hand
   const fresh = kept => kept?.version === 1 && now() - kept.at < KEEP_DAYS * DAY_MS;
   const load = session => { try { return JSON.parse(fs.readFileSync(file(session), 'utf8')); } catch { return null; } };
   const signedIn = kept => now() - (kept.cookiesAt ?? kept.at) < COOKIE_MS;
@@ -75,16 +80,17 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     if ((marked && marked !== session) || ![kept.start, ...(kept.pages || [])].some(page => addressKey(page) === key)) return null;
     const next = merged(kept, {session, jobUrl: kept.jobUrl, handoff}, now());
     const before = new Map(kept.answers.map(answer => [keyOf(answer), answer.answer.value]));
-    if (before.size === next.answers.length && next.answers.every(answer => before.get(keyOf(answer)) === answer.answer.value)) return null;
-    return write(session, {...kept, at: next.at, answers: next.answers, cookiesAt: kept.cookiesAt ?? kept.at}) === 'saved' ? next.at : null;
+    if (before.size === next.answers.length && next.answers.every(answer => before.get(keyOf(answer)) === answer.answer.value) && JSON.stringify(next.boxes) === JSON.stringify(kept.boxes || [])) return null;
+    return write(session, {...kept, at: next.at, answers: next.answers, boxes: next.boxes, cookiesAt: kept.cookiesAt ?? kept.at}) === 'saved' ? next.at : null;
   }
   function write(session, next) {
     fs.mkdirSync(folder, {recursive: true, mode: 0o700});
     return writePrivate(file(session), JSON.stringify(next));   // 0600, whole or not at all: a quit mid-write never leaves half a file
   }
-  const forget = session => { if (file(session)) fs.rmSync(file(session), {force: true}); };
+  const forget = session => { questions.forget(session); files.forget(session); if (file(session)) fs.rmSync(file(session), {force: true}); };
   /** Drops every kept form older than KEEP_DAYS, or unreadable, and removes the cookies of one older than a day. -> how many were dropped. */
   function sweep() {
+    questions.sweep(KEEP_DAYS * DAY_MS); files.sweep(KEEP_DAYS * DAY_MS);
     for (const session of sessions()) stale(session, load(session));
     return sessions().filter(session => !fresh(load(session))).map(forget).length;
   }
@@ -112,8 +118,12 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   // and both the read and verdict use the same session, page and known job identity so one form cannot update a different job's saved answer.
   function answersFor(url, fields, jobUrl) {
     const kept = keptOf(url, jobUrl);
-    return kept ? matchAnswers(kept.answers.map(each => (each.checked ? each : {...each, answer: {...each.answer, recheck: keyOf(each)}})), fields) : null;
+    if (!kept) return null;
+    const found = matchAnswers(kept.answers.map(each => (each.checked ? each : {...each, answer: {...each.answer, recheck: keyOf(each)}})), fields);
+    return withQuestions(found, questions.of(kept.session, kept.jobUrl));
   }
+  /** Keeps what one answer call said ({asked, facts}: app-core/src/answer-route.js onAsked) for the session the page's mark names; a page with no mark keeps nothing. */
+  const noteAsked = (url, said, jobUrl) => questions.note(markedSession(url), jobUrl, said);
   /** Keeps the answer call's verdicts [{key, answer}] (key: the `recheck` answersFor gave) on those kept answers, marked checked. -> how many were kept. */
   function markChecked(url, checked, jobUrl) {
     const kept = keptOf(url, jobUrl);
@@ -133,7 +143,9 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     const kept = read(sessionOrUrl) || byJob(addressKey(sessionOrUrl));
     return kept ? {session: kept.session, start: kept.start, answers: kept.answers} : null;
   }
-  return {save, read, savedAt, saveEdit, forget, sweep, answersFor, markChecked, keptAnswers};
+  /** The boxes the person ticked or cleared on this very job's newest form (lib/kept-boxes.js). */
+  const boxesFor = jobUrl => byJob(addressKey(jobUrl))?.boxes || [];
+  return {files, boxesFor, save, read, savedAt, saveEdit, forget, sweep, answersFor, noteAsked, markChecked, keptAnswers};
 }
 
 const instances = new WeakMap();

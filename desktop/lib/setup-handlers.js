@@ -63,7 +63,12 @@ export function registerSetupHandlers(ctx) {
   registerLiveViewHandlers({DEMO, storage, ipcMain, toWindow, dialog, getWindow, log: appLog, page: id => backgroundApplyFor(storage).page(id),   // a hidden-browser session's held tab, in the app
     // submitControl with `press`: the person's Send, held as a press (store.personPress).
     submitControl: (id, press) => backgroundApplyFor(storage).submitControl(id, press), stop: id => stopSession(storage, id),
-    keepEdit: id => backgroundApplyFor(storage).keepEdit(id), savedAt: id => keptFormsFor(storage).savedAt(id)});
+    keepEdit: id => backgroundApplyFor(storage).keepEdit(id), savedAt: id => keptFormsFor(storage).savedAt(id),
+    keepFile: (id, slot, file) => {
+      const {files} = keptFormsFor(storage), row = terminals.record(id);
+      files.add(id, row?.url, slot, file);
+      if (row?.background) { row.background.fileLeft = files.left(id)[0] || ''; terminals.report(id, {event: 'note', message: ''}); }   // the row stops asking for the file at once
+    }});
   handleImportant('notionConnect', 'Connecting Notion', async (_, pasted) => {   // about Notion
     const cleaned = cleanSecret(pasted), {value: token, error} = cleaned;
     if (error) return {ok: false, error: displayText(cleaned, error)};

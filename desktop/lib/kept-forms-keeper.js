@@ -22,6 +22,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
     try {
       const address = await capped(page(item.id), readMs);
       const handoff = address ? await capped(read(address), readMs) : null;
+      if (handoff) kept.files?.seen(item.id, handoff.snapshot?.files);   // the page's own word on which file each slot holds
       return handoff ? kept.save(item.id, item.url, handoff) : null;
     } catch (error) {
       log('apply', 'filled form not kept', {session: item.id, error: String(error?.message || error)});
@@ -72,6 +73,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
   async function launch(job, claimed, from) {
     const command = claimed?.resumedAt ? {...job, resumed: true} : job;
     if ((!claimed?.restoredAt && !claimed?.resumedAt) || from !== 'queued') return command;
+    kept.files?.unsee(job.session);
     await reseed(job.session, job.url);
     return {...command, restored: true};
   }
@@ -83,5 +85,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
     try { kept.sweep(); } catch (error) { log('apply', 'kept forms not swept', {error: String(error?.message || error)}); }
     return (await Promise.all(items.filter(item => item.background && !item.outcome && HELD_OPEN.has(item.background.state)).map(snap))).filter(Boolean).length;
   }
-  return {snap, snapAll, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url), sweep: () => kept.sweep()};
+  return {snap, snapAll, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url), sweep: () => kept.sweep(),
+    /** The names of the files the person chose that the form is not known to hold (lib/kept-files.js): nothing is sent by itself while there is one. */
+    filesLeft: id => kept.files?.left(id) || []};
 }

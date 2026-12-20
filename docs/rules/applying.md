@@ -111,6 +111,11 @@ One choice (Settings → Profile → Application assistant, `renderer/assistant-
 - **One owner per state:** where an application stands is `desktop/lib/application-journey.js` (app) and `extension/tab-identity.js` (which
   application a tab is); never a new field or storage key for it elsewhere. Spec: `docs/superpowers/specs/2026-10-10-application-journey.md`.
 
+## A refilled form keeps what the person did by hand (20 Dec 2026)
+- **Their files** (`desktop/lib/kept-files.js`): a file chosen in the live view is copied on this computer and put back in its own slot. The kit's file never takes its place, and the one Submit gate sends nothing until the page itself is read holding that file. The row says "check that your file is attached: <name>" (owner: "Yes, ship it (Recommended)").
+- **Their boxes** (`desktop/lib/kept-boxes.js`): a box comes back only on a form the app reopened, for the same job, with exactly the same words, agreements included (owner: "Yes, same words only (Recommended)"). A tick the Consent setting made is not kept: that setting decides again.
+- **Open questions** (`desktop/lib/kept-questions.js`, `app-core/src/kept-open.js`): they come back as they were; the AI is asked again only about one a newly saved line touches. A cleared field is offered, never typed again.
+
 ## The flow core: one session at a time, invariants first (owner, 10 Oct 2026)
 - **The claim is automatic** (12 Oct 2026): your open PR (or pushed branch) holds `FLOW_CORE` / `FLOW_FILES`; no message to peers, no "released". `node tools/flow-fresh.mjs --others` lists the
   other open PRs on the same files; the required check "Core flow files up to date with main" fails when main changed a flow file this PR also changes, and `tools/ship.sh` rebases and pushes again by itself.

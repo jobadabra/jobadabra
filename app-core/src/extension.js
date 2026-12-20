@@ -21,7 +21,7 @@ import { cvFactsBlock, CV_FACTS_RULE } from './cv-facts.js';
 import { FACT_KEYS, FACT_RULE, LINK_RULE, floorBoxGuess, floorInventedFigure, floorLinkKind, floorOfficeCommitment, floorUngrounded, typeGuess } from './answer-facts.js';
 import { applyPay, payPathOf } from './pay-convert.js';
 import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
-import { keptOnly, recheckKept, settleKept } from './kept-recheck.js';
+import { answerRoute } from './answer-route.js';
 import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js';
 import { ANSWER_EXAMPLES } from './answer-examples.js';
 import { DECLARATION_RULE, LEGAL_CHOICE_RULE, CONSENT_RULE, consentKind, legalChoice } from './answer-declarations.js';
@@ -332,6 +332,7 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
         .map(({field, category}) => [field, { field, value: '', category, use: 'kind' }])).values(),
       ...stillMissing.map(unanswered)],
     cover_letter: kit?.cover_letter || '',
+    context: { profile, standard, search, cvFacts, kit },   // what the answers rested on, for answer-route.js only: never sent
     usd: Math.round(usd * 10000) / 10000,
     billed_to: billedTo(usage),   // who paid for the answer: the fill row's "Billed to" (the extension passes it back with the run)
   };
@@ -429,29 +430,7 @@ export async function handleExtension(request, env) {
     if (request.method === 'POST' && url.pathname === '/extension/answer') {
       const body = await request.json().catch(() => ({}));
       if (!body.url || !Array.isArray(body.fields) || !body.fields.length) return json({ error: 'url and fields are required' }, 400);
-      const all = body.fields.slice(0, 80).map((f) => ({
-        field: String(f.field || '').slice(0, 200), label: String(f.label || '').slice(0, 300),
-        type: String(f.type || '').slice(0, 30), required: !!f.required, ...(f.multiple ? { multiple: true } : {}),
-        ...(Array.isArray(f.options) && f.options.length ? { options: f.options.slice(0, 60).map((o) => String(o).slice(0, 150)) } : {}),
-      }));
-      // A form the night filled (the desktop app's Ready to send, Open in Chrome): its answers come back as the night gave them, no AI; only a question it did not see is asked.
-      const night = recheckKept(env.nightAnswers?.(body.url, all) || null, all, !!(env.aiClient || anthropicKey(env)));   // a restored date or number is asked once (kept-recheck.js)
-      const fields = night ? night.rest : all;
-      if (night) await env.onNightAnswers?.({ fields: all.length, fromNight: night.answers.length, asked: fields.length });
-      if (night && !fields.length) return json({ answers: night.answers, eligible: true, usd: 0, night: true });
-      // The desktop app can answer with the user's own Claude Code (env.aiClient); the Worker needs its key.
-      const aiClient = env.aiClient || null; if (!aiClient && !anthropicKey(env)) return json({ error: 'AI is not set up on this Worker (ANTHROPIC_API_KEY)' }, 503);
-      try {
-        const done = await answerForm(env, { url: body.url, fields, page_text: body.page_text, test: !!body.test }, aiClient);
-        const settled = settleKept(night, done.answers); if (settled.checked.length) await env.onKeptChecked?.(body.url, settled.checked);   // the restored value judged, never replaced
-        return json(night ? { ...done, answers: [...night.answers, ...settled.answers], night: true } : done);
-      } catch (error) {
-        if (keptOnly(night, fields)) return json(keptOnly(night, fields));   // a failed check of restored answers leaves the restore as it was
-        // The app's injected client throws the contract's AiLimit (any engine: a plan's or a key's limit); the Worker's own SDK says it in words.
-        const limit = !!error.aiLimit || /credit|spend|limit|billing/i.test(error.message);
-        const said = error.aiLimit ? `${error.message} Fill without AI for now.` : 'The Anthropic spend limit is reached; fill without AI for now.';
-        return json({ error: limit ? said : `AI answer failed: ${error.message}` }, limit ? 402 : 502);
-      }
+      return answerRoute(env, body, { answerForm, answerContext, json, clientFor: () => env.aiClient || (anthropicKey(env) ? anthropicClient(anthropicKey(env)) : null) });
     }
     if (request.method === 'POST' && url.pathname === '/extension/run') {
       const run = await request.json().catch(() => ({}));

@@ -156,21 +156,28 @@ const snapshotExpression = edits => `(() => {
       label: e.type === 'radio' ? (e.closest('fieldset')?.querySelector('legend')?.innerText || '').trim().slice(0, 300) : said(e),
       shown: e.tagName === 'SELECT' ? (e.selectedOptions?.[0]?.text || '').trim() : e.type === 'radio' ? said(e) : '',
       picked: e.tagName === 'SELECT' ? e.value !== '' && e.selectedIndex > 0 && !e.selectedOptions?.[0]?.disabled && !e.selectedOptions?.[0]?.hidden && !e.selectedOptions?.[0]?.defaultSelected : undefined}));   // a dropdown on its placeholder or first default is no answer (Claude review on #4819)
-  if (${edits}) return {url: location.href, fields};
-  return {fields, files: [...document.querySelectorAll('input[type=file]')].map(e => ({slot: e.id || e.name, name: e.files[0]?.name || '', size: e.files[0]?.size || 0})),
+  // The boxes as the person left them, in the words the extension's own reader gives (page/fill-checks.js boxWords; without it none is kept): ticked by hand, or cleared where the page or the
+  // Consent setting had ticked it. One the setting ticked is not theirs.
+  const words = globalThis.__jobadabraFillKit?.boxWords;
+  const boxes = !words ? [] : controls.filter(e => e.type === 'checkbox' && (e.id || e.name) && (e.checked ? !('jobadabraTicked' in e.dataset) : 'jobadabraTicked' in e.dataset || e.defaultChecked))
+    .map(e => ({key: e.id || e.name, value: e.value, words: safe(() => words(e), ''), checked: e.checked})).filter(box => box.words);
+  const seen = !words ? [] : controls.filter(e => e.type === 'checkbox').map(e => e.id || e.name).filter(Boolean);
+  if (${edits}) return {url: location.href, fields, boxes, seen};
+  return {fields, boxes, seen, files: [...document.querySelectorAll('input[type=file]')].map(e => ({slot: e.id || e.name, name: e.files[0]?.name || '', size: e.files[0]?.size || 0})),
     url: location.href, origin: location.origin,
     local: safe(() => Object.entries(localStorage).map(([name, value]) => ({name, value})), []), session: safe(() => Object.fromEntries(Object.entries(sessionStorage)), {})};
 })()`;
 const SNAPSHOT = snapshotExpression(false), EDIT_SNAPSHOT = snapshotExpression(true);
 
+const boxesOf = page => (page.boxes ? {boxes: page.boxes, seen: page.seen} : {});
 /** Read a hidden tab for hand-off. With edits enabled, return only visible, editable field readings, without files or browser storage. */
 export async function handoffOf(cdp, {edits = false} = {}) {
   const {result} = await cdp.send('Runtime.evaluate', {expression: edits ? EDIT_SNAPSHOT : SNAPSHOT, returnByValue: true});
   const page = result?.value;
   if (!page?.url) return null;
-  if (edits) return {url: page.url, snapshot: {fields: page.fields}};
+  if (edits) return {url: page.url, snapshot: {fields: page.fields, ...boxesOf(page)}};
   const {cookies = []} = await cdp.send('Network.getCookies', {urls: [page.url]}).catch(() => ({}));
-  return {url: page.url, storage: {cookies, origins: [{origin: page.origin, localStorage: page.local}]}, sessionStorage: page.session, snapshot: {fields: page.fields, files: page.files}};
+  return {url: page.url, storage: {cookies, origins: [{origin: page.origin, localStorage: page.local}]}, sessionStorage: page.session, snapshot: {fields: page.fields, files: page.files, ...boxesOf(page)}};
 }
 
 /** A WebSocket (the `ws` package) as a live-view channel: {send, onMessage, onClose} carrying plain JSON messages. */
@@ -184,6 +191,12 @@ const EDIT_KEYS = new Set(['Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'Arrow
 const canEdit = message => (message.t === 'key' && !message.up && (message.text || EDIT_KEYS.has(message.key))) ||
   (message.t === 'mouse' && message.type === 'mouseReleased' && message.button === 'left');
 
+// An upload slot's identity: as the snapshot names it (id, else name), and its title as the extension's upload operator reads it, else the input's own label.
+const SLOT_OF = `function() {
+  const title = window.__jobadabraUpload?.slots?.().find(each => each.input === this)?.title;
+  return {slot: this.id || this.name || '', label: String(title || this.labels?.[0]?.innerText || this.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 160)};
+}`;
+
 /**
  * The live view of one held tab over any channel ({send, onMessage, onClose}: the Mac app's screen now, a phone later) and any CDP session
  * ({send, on, detach}: Playwright's, or the app's own to its hidden browser). Out: {kind: 'first'|'frame', data, w, h} pictures (w/h: the viewport in CSS pixels), {kind: 'needs'} the page's
@@ -191,9 +204,10 @@ const canEdit = message => (message.t === 'key' && !message.up && (message.text 
  * frameTargets() -> [{id, cdp}] the page's iframes that run in their own process, with their own sessions (lib/frame-targets.js), read for the facts.
  * onEdited() signals input that might change fields after CDP accepted the command. The caller reads the result; no answer is taken from the message.
  * resolveFile(choice) -> a path the APP allows (the person's CVs, a file they picked in the app's own dialog) or null; a path from the channel is never used.
+ * onFile({slot, label}, path) tells which upload slot got the person's file (its id or name, and its title as page/upload.js reads it).
  * Invariant: every page change here follows one message from the person; nothing presses, picks or uploads on its own.
  */
-export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => [], onEdited = () => {}} = {}) {
+export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => [], onEdited = () => {}, onFile = () => {}} = {}) {
   const frames = {worlds: new Map(), targets: frameTargets};   // the iframes' worlds, kept for the whole view
   let seq = 0, nextId = 0, swallowRelease = false, lastFacts = '', factsTimer = null, closed = false;
   const selects = new Map(), choosers = new Map();
@@ -224,6 +238,11 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     const {result} = await cdp.send('Runtime.callFunctionOn', {objectId: object.objectId, functionDeclaration: SELECT_OF}).catch(() => ({}));
     return result?.objectId || null;
   };
+  const slotOf = async backendNodeId => {
+    const {object} = await cdp.send('DOM.resolveNode', {backendNodeId}).catch(() => ({}));
+    const {result} = object?.objectId ? await cdp.send('Runtime.callFunctionOn', {objectId: object.objectId, functionDeclaration: SLOT_OF, returnByValue: true}).catch(() => ({})) : {};
+    return {slot: String(result?.value?.slot || ''), label: String(result?.value?.label || '')};
+  };
   const choose = async message => {
     const objectId = selects.get(message.id); selects.delete(message.id);
     if (!objectId || typeof message.value !== 'string') return;
@@ -242,7 +261,10 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     if (message?.t === 'file') {
       const backendNodeId = choosers.get(message.id); choosers.delete(message.id);
       const file = backendNodeId && message.choice ? await resolveFile(message.choice) : null;
-      if (file) await cdp.send('DOM.setFileInputFiles', {files: [file], backendNodeId});
+      if (!file) return;
+      const slot = await slotOf(backendNodeId);   // before the file goes in: a page may take the file and drop the input
+      await cdp.send('DOM.setFileInputFiles', {files: [file], backendNodeId});
+      onFile(slot, file);
       return;
     }
     if (message?.t === 'mouse' && message.type === 'mouseReleased' && swallowRelease) { swallowRelease = false; return; }
