@@ -6,7 +6,7 @@ import {siteOffForUser, siteOffReason} from './recipes.js';
 import {read as keychainRead} from './keychain.js';
 import {installId} from './pool-share.js';
 import {installToken} from './install-token.js';
-import {withOwnAi} from './ready-batch.js';
+import {fitBatch, recordSizeResult, sizeRefusal, withOwnAi} from './ready-batch.js';
 
 // The install's key for the site. An install on its own engine (a CLI session, its own key) has no JPF1 key, so its token is asked for from the install id (as Free AI does) through lib/install-token.js, kept in settings:
 // it is not saved as the Anthropic key, so the engine does not change. The owner is told by the site's READY_OWNER match (the install id), nothing else.
@@ -57,7 +57,20 @@ export async function status(storage, {now = Date.now, ...options} = {}) {
   return {ok: false, why: result.status === 401 || result.status === 404 ? 'Our site does not know this install as the owner\'s.' : `Our server did not answer${result.status ? ` (${result.status})` : ''}: ${result.error}`};
 }
 export const rows = async (storage, options) => words(await call(storage, '/api/ready/state', options));   // -> {ok, batch: {night, state, costUsd, expiresAt}, jobs: [...]}
-export const send = async (storage, batch, options) => words(await call(storage, '/api/ready/batch', {method: 'POST', body: batch, ...options}));
+async function postBatch(storage, body, options) {
+  const refused = sizeRefusal(storage, body);
+  if (refused) return refused;
+  const result = await call(storage, '/api/ready/batch', {...options, method: 'POST', body});
+  recordSizeResult(storage, body, result);
+  return result;
+}
+
+/** Sends one fitting fill batch, returning a reason for each size omission. */
+export async function send(storage, batch, options) {
+  const packed = fitBatch(batch);
+  const result = words(await postBatch(storage, packed.batch, options));
+  return packed.skipped.length ? {...result, skipped: packed.skipped} : result;
+}
 export const again = async (storage, job, options) => words(await call(storage, '/api/ready/again', {method: 'POST', body: {job}, ...options}));   // a row's Fill again, from the night's own copy
 export const stop = async (storage, job, options) => words(await call(storage, '/api/ready/stop', {method: 'POST', body: job ? {job} : {}, ...options}));   // -> {ok, stopped}
 export const runNow = async (storage, options) => words(await call(storage, '/api/ready/run', {method: 'POST', body: {}, ...options}));
@@ -81,8 +94,7 @@ export const link = async (storage, job, options) => words(await call(storage, '
 // The install's key alone opens these (an owner's secret, when set, is sent as before and changes nothing). The site's own words say a refusal: 402 "AI credit is used up", 429 "today's cloud checks are used up".
 const readWords = result => (result.ok ? result : {ok: false, status: result.status, error: result.status === 401 || (result.status === 404 && !reasonOf(result)) ? 'Cloud checks are not available for this install right now.' : result.error});
 /** Posts the top matches' forms as one readiness night (`jobs`: [{id, url, title, company}]; `ai`: the person's own Anthropic key (sk-ant-…) or ''). -> {ok, batch, queued} or {ok: false, status, error} in the site's own words (402 credit used up, 429 today's cap); never throws. */
-export const readSend = async (storage, jobs, {ai = '', now = () => new Date(), ...options} = {}) => readWords(await call(storage, '/api/ready/batch', {method: 'POST', ...options,
-  body: withOwnAi({task: 'readiness', night: now().toISOString().slice(0, 10), jobs}, ai)}));
+export const readSend = async (storage, jobs, {ai = '', now = () => new Date(), ...options} = {}) => readWords(await postBatch(storage, withOwnAi({task: 'readiness', night: now().toISOString().slice(0, 10), jobs}, ai), options));
 /** Starts the queued readiness night now. -> {ok} or {ok: false, status, error}; never throws. */
 export const readStart = async (storage, options) => readWords(await call(storage, '/api/ready/run', {method: 'POST', body: {task: 'readiness'}, ...options}));
 // One call takes both the readiness reads and the Full automation outcomes (the site removes each once taken), so whoever calls hands what it did not ask for to the others: `onTaken` (cs 4/4: lib/cloud-read.js for reads, lib/cloud-auto.js for outcomes).
@@ -100,7 +112,7 @@ export const readStop = async (storage, options) => readWords(await call(storage
 
 // Cloud Full automation (cs 4/4, spec "cs 4/4 Design"): the Mac's confirmed items go as ONE auto night, started at once. 402 = Pro only, 404 = not available yet, 409 = this day's night already started; the site's own words say so.
 /** Posts the items as one auto night: `batch` is lib/ready-batch.js buildBatch's batch with each job carrying its `item` (the Mac's own queued stamp), `night` = the UTC day. -> {ok, batch, queued} or {ok: false, status, error}; never throws. */
-export const autoSend = async (storage, batch, {ai = '', ...options} = {}) => readWords(await call(storage, '/api/ready/batch', {method: 'POST', ...options, body: withOwnAi({...batch, task: 'auto'}, ai)}));
+export const autoSend = async (storage, batch, {ai = '', ...options} = {}) => readWords(await postBatch(storage, withOwnAi({...batch, task: 'auto'}, ai), options));
 /** Starts the queued auto night now. -> {ok} or {ok: false, status, error}; never throws. */
 export const autoRun = async (storage, options) => readWords(await call(storage, '/api/ready/run', {method: 'POST', body: {task: 'auto'}, ...options}));
 // Scheduled runs on our servers (lib/cloud-runs.js; the site's api/ready-scheduled.js). The answers are passed on as they are: the status says whether the site holds anything.

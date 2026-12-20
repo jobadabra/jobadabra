@@ -7,7 +7,7 @@ import {askedBy} from './quit-asker.js';
 
 export const CHECK_EVERY_MS = 5 * 60 * 1000;
 const QUIT_WAIT_MS = 15000;   // a quit waits at most this long for the last send
-// Why (17 Dec 2026, owner's app.log: a full 35 s job-list read every 5 min): a refused send was never kept, so each check sent the same list again. The same list is tried again after this.
+// Why (17 Dec 2026, repeated refusals): transient failures wait an hour. A 413 is checked against the latest payload sizes in ready-site.js instead.
 export const FAILED_WAIT_MS = 60 * 60 * 1000;
 // Why (17 Dec 2026, coordinator 27 on the owner's app.log: "sent by itself (every few minutes)" refused 52 times, 13:28-17:55, "Full automation from the cloud is not available
 // yet"): the site's 404 (its switch is off) is an answer for good, not a busy moment. A 402 (Pro only, or a credit used up, lib/ready-site.js) can change within a run: it keeps the hourly wait. Since QA #19 (18 Dec 2026) an answer
@@ -43,7 +43,7 @@ export function createAutoSend({storage, eligible, tonight, sendNow, isOwner = a
     if (!codes.length) return {skipped: 'no finished job'};
     const sig = `${night}:${codes.join(',')}`;
     if (ready().sent?.sig === sig) return {skipped: 'up to date'};
-    if (failed?.sig === sig && at - failed.at < FAILED_WAIT_MS && why === 'every few minutes') return {skipped: 'refused a moment ago'};
+    if (failed?.sig === sig && !failed.size && at - failed.at < FAILED_WAIT_MS && why === 'every few minutes') return {skipped: 'refused a moment ago'};
     const known = await isOwner();
     if (known === null) { log(`not sent (${why})`, {jobs: codes.length, error: 'our site did not answer'}); return {skipped: 'the site did not answer'}; }
     if (!known) {
@@ -54,7 +54,7 @@ export function createAutoSend({storage, eligible, tonight, sendNow, isOwner = a
     log(`sending by itself (${why})`, {jobs: codes.length});
     const result = await sendNow(list);
     record(codes, result, at);
-    failed = result?.ok ? null : {sig, at, lasting: LASTING.has(result?.status)};
+    failed = result?.ok ? null : {sig, at, lasting: LASTING.has(result?.status), size: result?.status === 413};
     if (failed?.lasting) keepRefused(at, result?.error);
     log(`${result?.ok ? 'accepted' : 'refused'} (${why})`, {ok: !!result?.ok, jobs: codes.length, queued: result?.ok ? result.queued : undefined, error: result?.ok ? undefined : result?.error});
     return result;

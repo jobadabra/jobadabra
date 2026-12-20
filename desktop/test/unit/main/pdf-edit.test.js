@@ -76,3 +76,54 @@ test('writer: refuses a file whose show operators do not match what pdf.js read'
   const doc = await read(path.join(here, 'band.pdf'));
   await assert.rejects(writePdf(fs.readFileSync(path.join(here, 'sidebar.pdf')), doc, {remove: [], add: [], marks: []}), /show operators|page/);
 });
+
+test('rewriting a fictional CV keeps its text and pixels while removing full duplicate resources', async t => {
+  const {PDFDocument, PDFName} = await import('pdf-lib');
+  const {default: fontkit} = await import('@pdf-lib/fontkit');
+  const {createRequire} = await import('node:module');
+  const {createHash} = await import('node:crypto');
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const pdfjsPackage = createRequire(import.meta.url).resolve('pdfjs-dist/package.json');
+  const {createCanvas} = createRequire(pdfjsPackage)('@napi-rs/canvas');
+  const fontPath = path.join(path.dirname(pdfjsPackage), 'standard_fonts', 'LiberationSans-Regular.ttf');
+  const fontBytes = fs.readFileSync(fontPath);
+  const pdf = await PDFDocument.create();
+  pdf.registerFontkit(fontkit);
+
+  const canvas = createCanvas(20, 20), context = canvas.getContext('2d');
+  context.fillStyle = '#237654';
+  context.fillRect(0, 0, 20, 20);
+  for (const line of ['Fictional CV', 'Designed reliable café tools']) {
+    const page = pdf.addPage([240, 160]);
+    const image = await pdf.embedPng(canvas.toBuffer('image/png'));
+    page.drawImage(image, {x: 10, y: 10});
+    page.drawText(line, {x: 18, y: 95, size: 14, font: await pdf.embedFont(fontBytes)});
+  }
+  // A large page stream stays live through the edit, but its old copy should disappear.
+  pdf.getPage(0).node.addContentStream(pdf.context.register(pdf.context.flateStream(Buffer.from('%' + createHash('shake256', {outputLength: 90_000}).update('fictional page data').digest('hex') + '\n'))));
+  const original = await pdf.save();
+  const doc = await read(original);
+  const plan = {remove: [{p: 0, k: 0}], add: [copyShow(doc, 0, 0, {p: 0, y: doc.pages[0].shows[0].y})], marks: []};
+  const tailored = await writePdf(original, doc, plan);
+  const inspect = async file => {
+    const loading = pdfjs.getDocument({data: new Uint8Array(file)});
+    try {
+      const document = await loading.promise, pages = [];
+      for (let n = 1; n <= document.numPages; n++) {
+        const page = await document.getPage(n), viewport = page.getViewport({scale: 2});
+        const rendered = createCanvas(viewport.width, viewport.height);
+        await page.render({canvasContext: rendered.getContext('2d'), viewport}).promise;
+        pages.push({text: (await page.getTextContent()).items.map(item => item.str).join(''), pixels: rendered.toBuffer('image/png')});
+      }
+      return pages;
+    } finally { await loading.destroy(); }
+  };
+  const before = await inspect(original), after = await inspect(tailored);
+  assert.deepEqual(before.map(page => page.text), ['Fictional CV', 'Designed reliable café tools']);
+  assert.deepEqual(after, before);
+  t.diagnostic(`Fictional CV PDF: ${original.length} bytes original, ${tailored.length} bytes tailored`);
+  assert.ok(tailored.length < original.length * 0.6, 'tailored PDF should be under 60% of the original');
+  const saved = await PDFDocument.load(tailored);
+  const images = saved.context.enumerateIndirectObjects().filter(([, object]) => object.dict?.get(PDFName.of('Subtype')) === PDFName.of('Image'));
+  assert.equal(images.length, 1);
+});

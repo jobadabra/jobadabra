@@ -6,6 +6,8 @@
 // Book: settings.cloudRuns {entries: [{run, kind, task, slot, at, state, waits?, back?, until?, jobs: [{code, url, title, company, session, stopped?, heard?}]}], tries}. state: handing (no answer yet) | sent | free (the server gave it up, the jobs
 // are being released) | held (the server does it: results are owed) | filled (forms our server filled, until its copy is deleted). No page text, answer or address is logged. Guard: test/guards/safety/cloud-runs.test.js.
 
+import {fitBatch, sizeRefusal, withOwnAi} from './ready-batch.js';
+
 const registry = new WeakMap();
 /** The cloud runs of a store, or null (a test, the demo, a CLI session). */
 export const cloudRunsOf = storage => registry.get(storage) || null;
@@ -33,7 +35,7 @@ export const runName = (slot, tries = 0) => { const at = new Date(slot + tries *
  * site: {runSend, runTakeBack, runsRead, stop, handoff}, report: {expect, began}, markApplied(url, why), config(mode), uuid(), now() -> ms, log}.
  * -> {leave(why), back({all}), elsewhere(kind, slot), stopFor(session), stopForUrl(url), holds(session), handoff(session), beforeDelete(), afterDelete()}; none throws.
  */
-export function createCloudRuns({storage, allowed, schedule, side, build, stamp, site, report, markApplied, config, uuid, now = Date.now, log = () => {}}) {
+export function createCloudRuns({storage, allowed, schedule, side, build, stamp, site, ownKey = () => '', report, markApplied, config, uuid, now = Date.now, log = () => {}}) {
   const book = () => ({entries: [], tries: {}, ...storage.settings().cloudRuns});
   const write = patch => storage.saveSettings({cloudRuns: {...book(), ...patch}});
   const same = (a, b) => a.run === b.run && a.task === b.task;
@@ -62,6 +64,14 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     const key = `${kind}:${slot}`, tries = book().tries[key] || 0, at = now();
     const entry = {run: runName(slot, tries), kind, task, slot, at, state: 'handing', ...(waits ? {waits} : {}), jobs: chosen.filter(job => complete.has(job.code)).map(job => ({code: job.code, url: job.url, title: job.title || '', company: job.company || '', session: uuid()}))};
     if (!entry.jobs.length) return 0;
+    const items = await Promise.all(entry.jobs.map(async job => ({...complete.get(job.code), ...(task === 'auto' ? await stamp(job, complete.get(job.code)) : {})})));
+    const ai = ownKey(), draft = {...batch, task, run: entry.run, night: entry.run.slice(0, 10), fillAt: new Date(Math.max(slot, at) + START_AFTER_MS).toISOString(), jobs: items};
+    const fitted = fitBatch(withOwnAi(draft, ai)), fitting = new Set(fitted.batch.jobs.map(job => job.id));
+    for (const {code, why: reason} of fitted.skipped) log('scheduled run: job left on this computer', {kind, job: code, reason});
+    entry.jobs = entry.jobs.filter(job => fitting.has(job.code));
+    if (!entry.jobs.length) return 0;
+    const refusal = sizeRefusal(storage, fitted.batch);
+    if (refusal) { log('scheduled run not sent', {kind, why, error: refusal.error}); return 0; }
     write({entries: [...book().entries, entry], tries: {[key]: tries + 1, ...Object.fromEntries(Object.entries(book().tries).filter(([name]) => name !== key && Number(name.split(':')[1]) > at - COPY_MS))}});
     if (task === 'auto') {
       const marked = [];
@@ -70,8 +80,8 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
       if (!marked.length) { drop(entry); return 0; }
       put(entry);
     }
-    const jobs = await Promise.all(entry.jobs.map(async job => ({...complete.get(job.code), ...(task === 'auto' ? await stamp(job, complete.get(job.code)) : {})})));
-    const sent = await site.runSend(storage, {...batch, task, run: entry.run, night: entry.run.slice(0, 10), fillAt: new Date(Math.max(slot, at) + START_AFTER_MS).toISOString(), jobs});
+    const adopted = new Set(entry.jobs.map(job => job.code)), jobs = items.filter(job => adopted.has(job.id));
+    const sent = await site.runSend(storage, {...draft, jobs}, {ai});
     if (sent.ok && sent.state !== 'deleted') { put({...fresh(entry), state: 'sent'}); log('scheduled run handed to the server', {kind, why, jobs: jobs.length}); return jobs.length; }
     // Only the site's own refusal says that it holds nothing. No answer (the network went with the lid) or a 5xx may mean that it does: the run stays out, and the next look asks.
     if (sent.ok || (sent.status >= 400 && sent.status < 500)) {
