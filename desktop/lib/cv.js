@@ -16,6 +16,7 @@ import {pathToFileURL} from 'node:url';
 import {isFormOf} from './apply.js';
 import {render} from '../cv/template.js';
 import {osText} from '../renderer/os.js';
+import {jobKeyOf, sameJob} from '../renderer/same-job.js';
 import {pagesDocument} from './cv-inplace-review.js';
 import {writePrivate} from './private-file.js';
 import {log as appLog} from './log.js';
@@ -358,13 +359,12 @@ export function tailoredCvs(storage) {
 }
 
 // The tailored CV for a job page, if there is one (the extension uploads it instead of the base CV).
-const pageKey = url => String(url || '').split('#')[0].replace(/\/+$/, '');
 // A job with no posting link of its own (a recruiter's message, a LinkedIn chat: its "URL" is the conversation) can't be matched by page. The
 // employer's form is then recognised by the company's name in its address (careers.kestrel.com, boards.greenhouse.io/kestrel/...).
 const NO_POSTING_LINK = /mail\.google|linkedin\.com\/messaging|(?:jobpilotto|jobadabra)\.(?:workers\.dev|top)\/lead/;
 const slug = text => String(text || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 export function forUrl(storage, url) {
-  const key = pageKey(url);
+  const key = jobKeyOf(url);
   if (!key) return null;
   let names = [];
   try { names = fs.readdirSync(tailoredDir(storage)).filter(n => n.endsWith('.json')); } catch { return null; }
@@ -374,7 +374,7 @@ export function forUrl(storage, url) {
       const record = JSON.parse(fs.readFileSync(path.join(tailoredDir(storage), name), 'utf8'));
       if (!fs.existsSync(file(storage, record.job.code, 'pdf'))) continue;
       // The posting, or its form: Ashby, Lever and Workable open the application at <posting>/application (or /apply), another address.
-      if (pageKey(record.job?.url) === key || isFormOf(key, record.job?.url)) return record;
+      if (sameJob(url, record.job?.url) || isFormOf(key, record.job?.url)) return record;
       if (NO_POSTING_LINK.test(record.job?.url || '') && slug(record.job?.company).length >= 4 && address.includes(slug(record.job.company))) ours.push(record);
     } catch {}
   }

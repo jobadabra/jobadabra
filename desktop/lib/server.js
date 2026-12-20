@@ -5,6 +5,7 @@
 // server-hooks.js (what main.js plugs in), server-env.js (token, tickets, localEnv), server-contact.js (/extension/me),
 // server-pages.js (confirmation and page kind). Guarded by desktop/test/unit/extension/local-server.test.js and extension-cors.test.js.
 import {isFormOf} from './apply.js';
+import {jobPart, sameJob} from '../renderer/same-job.js';
 import http from 'node:http';
 import {routeTable} from './server-routes.js';
 import {POST_CORS, tokenRequest, jsonHeaders, jsonBody} from './server-http.js';
@@ -114,13 +115,17 @@ function recordTabs(req, report) {
   return {reread, version, reloadFor};
 }
 
+/** The job an event is about: its session's own job when only the part after "#" names it (the extension sends the address without it), else the address it sent. */
+const ownJob = event => { const own = terminals.record(String(event.session || ''))?.url; return jobPart(own) ? own : event.url; };
+
 // Handle an event after acknowledgment, looking up its job only when needed.
 async function reportEvent(storage, event) {
   if (event.type === 'stopped') { stopHeard(); stoppedHandler(event); return; }
   if (event.type === 'started') { startedHandler(event); return; }   // the person started it again on one tab: its session leaves "Stopped" (lib/stop-all.js startForm)
   if (event.type === 'page') { pageHandler(event); return; }   // the page's step, as it happens (extension/page-mark.js)   // the extension stopped: no job lookup, nothing else to do (the person's Stop)
   // The page the panel reports may be the posting's form (Ashby /application, Lever /apply), not the posting itself.
-  const find = jobs => jobs.find(j => pageKey(j.url) === pageKey(event.url)) || jobs.find(j => j.url && isFormOf(event.url, j.url));
+  const url = ownJob(event);
+  const find = jobs => jobs.find(j => sameJob(j.url, url)) || jobs.find(j => j.url && isFormOf(url, j.url));
   // The Jobs screen's last list first: a fresh read takes 10-15 s, and Take over waited on it (9 Oct 2026). A job not in it: the fresh read.
   const job = find(viewCache.recall(storage, 'jobs')?.result?.jobs || []) || find((await pipeline.jobs(storage).catch(() => ({jobs: []}))).jobs || []);
   dispatchEvent(event, job);
@@ -145,7 +150,7 @@ async function notifyFill(event, job) {
 // The finished fill's notice, worded from the panel's count (lib/fill-notice.js).
 async function notifyFillDone(event, job) {
   // A click opens this application's session (the newest one open on this job), not just the list.
-  const id = sessionOfJob(event.url), session = id ? terminals.list().find(item => item.id === id) || null : null;
+  const id = sessionOfJob(ownJob(event)), session = id ? terminals.list().find(item => item.id === id) || null : null;
   const notice = fillNotice({event, state: await stateSoon(id), session, name: noticeName(job, session)});
   notify(notice.title, notice.body, {view: 'sessions', ...(id ? {session: id} : {})}, notice.tone);
 }

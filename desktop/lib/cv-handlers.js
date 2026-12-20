@@ -25,6 +25,7 @@ import {log as appLog} from './log.js';
 import {restartFormsOf} from './tailored-restart.js';
 import {writePrivate} from './private-file.js';
 import * as letterStyle from './letter-style.js';
+import {jobKeyOf} from '../renderer/same-job.js';
 
 export function registerCvAndLettersHandlers(ctx) {
   const {BrowserWindow, DEMO, cvOf, handleImportant, ipcMain, keepLook, openTailoredCv, printPdf, shell, storage, tailorCv, tailoring, aiGate = async () => null} = ctx;
@@ -70,7 +71,7 @@ export function registerCvAndLettersHandlers(ctx) {
   ipcMain.handle('tailorCv', async (_, code, name, url, {ask = '', use = [], skip = [], show = true} = {}) => {
     const blocked = await aiGate();   // our AI's credit or free line is used up: said before anything starts, with what to do (renderer/refusal.js)
     if (blocked) return blocked;
-    const keys = [...new Set([].concat(url || []).filter(Boolean).map(server.pageKey))];   // the job's posting and its form session's address (cvOf is asked by either)
+    const keys = [...new Set([].concat(url || []).filter(Boolean).map(jobKeyOf))];   // the job's posting and its form session's address (cvOf is asked by either)
     for (const key of keys) { tailoring.add(key); tailorErrors.delete(key); }
     try {
       const main = use.length ? cvlib.baseCv(storage) : null;
