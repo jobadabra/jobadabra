@@ -3,6 +3,7 @@
 // browser, never told, went on filling. When the app cannot tell which browser it was, everything stops.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import * as review from '../../../lib/review.js';
 import * as terminals from '../../../lib/terminals.js';
 import {createStopAsk, stopFrom} from '../../../lib/stop-all.js';
 
@@ -21,6 +22,19 @@ test('Cancel on Chrome\'s bar ends only the forms of the browser it was pressed 
   forms();
   assert.deepEqual(stopFrom(terminals, {source: 'browser', ...HIDDEN}).marked, ['bg1', 'bg2']);
   assert.deepEqual(stopped(), ['bg1', 'bg2'], 'the person\'s own tab goes on');
+});
+
+test('two Chrome profiles: Cancel in one leaves the form open in the other; one whose tab no live browser holds ends with it', () => {
+  forms();
+  review._reset?.();
+  terminals.startForm({id: 'other', url: 'https://jobs.example.test/other', company: 'C'});
+  terminals.startForm({id: 'nowhere', url: 'https://jobs.example.test/nowhere', company: 'D'});
+  review.noteTabs({ids: [1], boot: 'run-1', browser: 'chrome-1', sessions: {1: 'mine'}});
+  review.noteTabs({ids: [1], boot: 'run-2', browser: 'chrome-2', sessions: {1: 'other'}});   // Chrome numbers tabs per profile: the same tab id in both
+  const cancel = browser => stopFrom(terminals, {source: 'browser', browser, owned: false}, false, review.inOtherBrowser);
+  assert.deepEqual(cancel('chrome-1').marked.sort(), ['mine', 'nowhere']);
+  assert.notEqual(terminals.get('other').stuck, 'stopped', 'the other profile goes on filling, so its card must not say Stopped');
+  assert.deepEqual(cancel('chrome-2').marked, ['other']);
 });
 
 test('a browser the app cannot tell, or any Stop button, ends everything', () => {

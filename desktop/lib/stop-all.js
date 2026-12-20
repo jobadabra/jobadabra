@@ -8,11 +8,12 @@ const heldBy = owned => session => !!session.background === owned;
  * The extension in one browser said it stopped (`event`: {source, browser, owned}). Chrome's own Cancel ends only that browser's forms, and so does a browser that `answered` the app's Stop
  * (the app marked every form when it was pressed; what the person started elsewhere since goes on). Any other stop, or a browser the app cannot tell (an older extension), ends every form.
  * Why (owner, 19 Dec 2026, asked in session fa: "Only that browser (Recommended)"): one Cancel in the person's Chrome had ended 17 forms, the hidden browser's included.
+ * `inOther(id, browser)`: another browser holds that form's tab (lib/review.js inOtherBrowser). Why (Codex on #4969, 20 Dec 2026): two Chrome profiles are both the person's, so a Cancel in one marked the other's forms too.
  * -> {marked: the session ids newly stopped, everywhere: whether it was meant for every browser}. Guard: desktop/test/guards/safety/stop-own-browser.test.js.
  */
-export function stopFrom({list, noteStopped}, event = {}, answered = false) {
+export function stopFrom({list, noteStopped}, event = {}, answered = false, inOther = () => false) {
   const own = (event?.source === 'browser' || answered) && typeof event?.owned === 'boolean' && !!event.browser;
-  const holds = own ? heldBy(event.owned) : () => true;
+  const holds = own ? session => heldBy(event.owned)(session) && !inOther(session.id, event.browser) : () => true;
   const marked = list().filter(session => session.kind === 'form' && !session.outcome && holds(session) && noteStopped(session.id, event?.source || 'unknown')).map(session => session.id);
   return {marked, everywhere: !own};
 }

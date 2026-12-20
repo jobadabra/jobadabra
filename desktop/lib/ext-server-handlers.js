@@ -270,7 +270,7 @@ export function registerExtServerHandlers(ctx) {
   });
   // Chrome's own Cancel ends that browser's forms only; any other stop, or a browser the app cannot tell, ends every form and the other browsers are asked too (lib/stop-all.js stopFrom).
   server.setStoppedHandler((event, answered) => {
-    const {marked, everywhere} = stopFrom(terminals, event, answered);
+    const {marked, everywhere} = stopFrom(terminals, event, answered, review.inOtherBrowser);
     if (everywhere) server.requestStop(event || {});
     appLog('extension', 'the extension stopped', {reason: String(event?.reason || '').slice(0, 80), marked: marked.length, everywhere, hidden: event?.owned === true});
     void backgroundApplyFor(storage).stopMany(marked).catch(error => appLog('apply', `stopped forms not handed over: ${error.message}`));

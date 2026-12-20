@@ -173,6 +173,8 @@ const sameRun = (id, boot = bootId) => !runOf.get(id) || !boot || runOf.get(id) 
 // The session's tab is in another browser that still reports (a restarted or silent browser holds nothing: its tab ids are closed tabs).
 /** The ONE check every job-address match asks (pick here, journey-identity's resolveSession, session-flow's stuck report): is this session's tab in another browser run that still reports? (#43, #2747, #2753) */
 export const heldElsewhere = (id, boot) => !sameRun(id, boot) && liveRuns().some(run => run.boot === runOf.get(id));
+/** Whether another browser than `browser` (its id in the tab report) that still reports holds this session's tab: a Cancel in one Chrome profile never ends the other's form (lib/stop-all.js stopFrom). */
+export const inOtherBrowser = (id, browser) => { liveRuns(); return !!runOf.get(id) && [...runs].some(([key, run]) => key !== String(browser) && run.boot === runOf.get(id)); };
 function bind(id, tab, boot, by, host = '', keep = true) {
   if (bound.get(id) === tab && runOf.get(id) === boot) return;
   bindLog({id, tab, before: bound.get(id) ?? null, by, host, ...(runOf.has(id) && runOf.get(id) !== boot ? {newRun: true} : {})});
