@@ -1,0 +1,61 @@
+{
+ "schemaVersion": 1,
+ "id": "ready-de-file-attached",
+ "question": "form_ready",
+ "source": "reconstructed",
+ "lang": "de",
+ "why": "the words a real site wrote beside its CV field after it took the file, on a made-up form (offline replay, 20 Dec 2026)",
+ "url": "https://jobs.example.com/ready-de-file-attached/apply",
+ "expect": {
+  "outcome": "ready"
+ },
+ "sketch": {
+  "url": "https://jobs.example.com/ready-de-file-attached/apply",
+  "title": "Apply",
+  "headings": [],
+  "controls": [
+   {
+    "type": "text",
+    "label": "Vorname*",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "text",
+    "label": "E-Mail*",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "file",
+    "label": "Lebenslauf (Erforderlich)",
+    "required": true,
+    "state": "filled",
+    "beside": "Der Lebenslauf in der Anlage (Erforderlich) Entfernen Sie die hochgeladene Datei."
+   }
+  ],
+  "buttons": [
+   "Entfernen",
+   "Bewerbung absenden"
+  ],
+  "texts": [
+   "Der Lebenslauf in der Anlage (Erforderlich) Entfernen Sie die hochgeladene Datei."
+  ],
+  "frames": []
+ },
+ "answer": {
+  "answer": "ready",
+  "blocked_kind": "",
+  "needs": "",
+  "needs_kind": "",
+  "step": "final",
+  "next_control": "",
+  "submit_control": "Bewerbung absenden",
+  "bot_check": false,
+  "login_wall": false,
+  "account_to_create": false,
+  "confidence": 0.9,
+  "file_state": "accepted"
+ },
+ "answer_path": "app"
+}

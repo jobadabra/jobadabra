@@ -1,0 +1,61 @@
+{
+ "schemaVersion": 1,
+ "id": "ready-it-file-read",
+ "question": "form_ready",
+ "source": "invented",
+ "lang": "it",
+ "why": "the page says it took the file and when (invented page, 20 Dec 2026)",
+ "url": "https://jobs.example.com/ready-it-file-read/apply",
+ "expect": {
+  "outcome": "ready"
+ },
+ "sketch": {
+  "url": "https://jobs.example.com/ready-it-file-read/apply",
+  "title": "Apply",
+  "headings": [],
+  "controls": [
+   {
+    "type": "text",
+    "label": "Nome*",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "text",
+    "label": "E-mail*",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "file",
+    "label": "Curriculum*",
+    "required": true,
+    "state": "filled",
+    "beside": "Caricato il 20 dicembre 2026"
+   }
+  ],
+  "buttons": [
+   "Rimuovi",
+   "Invia candidatura"
+  ],
+  "texts": [
+   "Caricato il 20 dicembre 2026"
+  ],
+  "frames": []
+ },
+ "answer": {
+  "answer": "ready",
+  "blocked_kind": "",
+  "needs": "",
+  "needs_kind": "",
+  "step": "final",
+  "next_control": "",
+  "submit_control": "Invia candidatura",
+  "bot_check": false,
+  "login_wall": false,
+  "account_to_create": false,
+  "confidence": 0.9,
+  "file_state": "accepted"
+ },
+ "answer_path": "app"
+}
