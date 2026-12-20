@@ -15,14 +15,20 @@ const said = (field, value, use = 'fill') => ({field, value, use, confidence: us
 const FIRST = [said('first', 'Ada'), said('years', '6'), said('notice', '1 month'), said('visa', 'No', 'propose')];   // languages: left out, nothing known
 
 /** One fill through the real route. `ai`: what the AI answers. -> {open: the questions left to the person, asked: the fields the AI was asked, typed: what the page now holds}. */
-async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = '', touched = []} = {}) {
+async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = '', touched = [], failPart = 0} = {}) {
   const asked = [], judged = [];
+  let running = 0, together = 0;
   const reply = said => ({stop_reason: 'end_turn', usage: {input_tokens: 1, output_tokens: 1, billing: 'subscription'}, content: [{type: 'text', text: JSON.stringify(said)}]});
   const aiClient = {messages: {create: async (request, options) => {
     if (options.headers['x-jp-action'] === 'open_questions') {   // which open questions do the new lines bear on
       if (!touched) throw new Error('the AI is busy');
       const text = request.messages[0].content, ids = [...text.matchAll(/^(q\d+): (.*)$/gm)].filter(([, , label]) => touched.includes(FIELDS.find(each => each.label === label).field)).map(([, id]) => id);
       judged.push(text);
+      const part = judged.length;
+      together = Math.max(together, ++running);
+      await new Promise(resolve => { setImmediate(resolve); });
+      running -= 1;
+      if (part === failPart) throw new Error('the AI is busy');
       return reply({touched: ids});
     }
     const fields = JSON.parse(request.messages[0].content.match(/<form_fields>\n(.*)\n<\/form_fields>/s)[1]).map(each => each.field);
@@ -36,7 +42,7 @@ async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = 
   assert.equal(response.status, 200, JSON.stringify(body));
   const typed = Object.fromEntries(body.answers.filter(each => each.use === 'fill' && each.value).map(each => [each.field, each.value]));
   assert.equal('context' in body, false, 'what the answers rest on never leaves the app');
-  return {asked, judged, typed, proposed: Object.fromEntries(body.answers.filter(each => each.use === 'propose').map(each => [each.field, each.value])), open: FIELDS.map(each => each.field).filter(field => !typed[field])};
+  return {asked, judged, together, typed, proposed: Object.fromEntries(body.answers.filter(each => each.use === 'propose').map(each => [each.field, each.value])), open: FIELDS.map(each => each.field).filter(field => !typed[field])};
 }
 // The page as the hidden tab holds it when the app goes away: what was typed, the open questions empty.
 const snapshot = typed => ({url: PAGE, storage: {cookies: [], origins: []}, snapshot: {files: [], fields: FIELDS.map(({field, label}) => ({id: field, name: field, type: 'text', label, value: typed[field] || ''}))}});
@@ -85,13 +91,29 @@ test('a new line that touches no open question changes nothing; an AI that canno
   assert.deepEqual((await fill(kept, FIRST, CHANGED)).judged, [], 'judged: not asked a third time');
 });
 
-// Codex on #4984, 20 Dec 2026: the request was cut at 40 lines of 300 characters, yet every line was kept as judged.
-test('a large update is judged whole, past 40 lines and past 300 characters of one, before its questions are left alone', async () => {
-  const {kept} = await filledThenRestarted(), more = `\n${Array.from({length: 45}, (_, i) => `Project ${i + 1}`).join('\n')}\nSummary: ${'a'.repeat(700)} speaks Romanian`;
-  const again = await fill(kept, FIRST, {more}), sent = again.judged.join('\n');
-  for (const said of ['Project 1\n', 'Project 45', 'speaks Romanian']) assert.ok(sent.includes(said), said);
-  assert.ok(again.judged.every(text => text.match(/<new_details>\n(.*)\n<\/new_details>/s)[1].split('\n').length <= 40), 'in parts');
-  assert.deepEqual((await fill(kept, FIRST, {more})).judged, [], 'judged once');
+// Codex and Claude on #4984, 20 Dec 2026: the request was cut at 40 lines, yet every line was kept as judged; then a replaced CV started a request per 40 pieces, all at once.
+const detailsOf = text => text.match(/<new_details>\n(.*)\n<\/new_details>/s)[1].split('\n');
+const CV = lines => `\n${Array.from({length: lines}, (_, i) => `Project ${i + 1} at Example`).join('\n')}\nSummary: ${'a'.repeat(295)} speaks Romanian ${'b'.repeat(400)}`;
+test('a fully replaced CV of 150 lines is read whole in 2 requests, a long line too, then its questions are left alone', async () => {
+  const {kept} = await filledThenRestarted(), again = await fill(kept, FIRST, {more: CV(150)}), sent = again.judged.flatMap(detailsOf);
+  assert.equal(again.judged.length, 2);
+  for (const said of ['Project 1 at', 'Project 150 at', 'speaks Romanian']) assert.ok(sent.some(line => line.includes(said)), said);
+  assert.deepEqual((await fill(kept, FIRST, {more: CV(150)})).judged, [], 'judged once');
+});
+
+test('at most 4 requests a reopening, 2 at a time; lines past them are read the next time, not kept as judged', async () => {
+  const {kept, first} = await filledThenRestarted(), again = await fill(kept, FIRST, {more: CV(500)});
+  assert.deepEqual([again.judged.length, again.together, again.open], [4, 2, first.open]);
+  const next = await fill(kept, FIRST, {more: CV(500)}), lines = next.judged.flatMap(detailsOf);
+  assert.ok(next.judged.length <= 3 && lines.some(line => line.includes('Project 500 at')) && !lines.some(line => line.includes('Project 1 at')), 'only what was not read');
+  assert.deepEqual((await fill(kept, FIRST, {more: CV(500)})).judged, []);
+});
+
+test('a part that gets no answer is asked again alone; what the others said is kept', async () => {
+  const {kept} = await filledThenRestarted(), more = CV(150), again = await fill(kept, [...FIRST, said('languages', 'Romanian')], {more, touched: ['languages'], failPart: 2});
+  assert.deepEqual([again.judged.length, again.asked], [2, ['languages']], 'the part that answered still counts');
+  const next = await fill(kept, FIRST, {more});
+  assert.deepEqual([next.judged.length, next.judged[0].includes('visa'), detailsOf(next.judged[0]).some(line => line.startsWith('Project 1 at'))], [1, true, false]);
 });
 
 test('a value the first fill never checked is still checked once: the owner\'s "Re-check dates/numbers" stays', async () => {

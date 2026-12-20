@@ -27,7 +27,7 @@ export async function answerRoute(env, body, { answerForm, answerContext, json, 
   const still = known?.open ? await openAgain(env, known, { context: () => answerContext(env, body.url), client: aiClient }) : known;
   const night = recheckKept(still, all, !!aiClient);   // a restored date or number is asked once (kept-recheck.js)
   const fields = night ? night.rest : all, back = still?.back || [];
-  if (still?.restamp) await env.onAsked?.(body.url, still.restamp);
+  for (const said of still?.restamp || []) await env.onAsked?.(body.url, said);
   if (night) await env.onNightAnswers?.({ fields: all.length, fromNight: night.answers.length, asked: fields.length, open: still.stays?.length || 0 });
   if (night && !fields.length) return json({ answers: [...night.answers, ...back], eligible: true, usd: 0, night: true });
   // The desktop app can answer with the user's own Claude Code (env.aiClient); the Worker needs its key.
