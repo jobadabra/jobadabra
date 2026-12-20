@@ -114,3 +114,145 @@ test('a marked tab whose site redirects in a loop is reported at once as a redir
     assert.ok(await until(() => tab.isClosed(), capOf(10000)), 'the tab stayed open');
   });
 }));
+
+for (const shape of ['empty document with a pending script', 'late list in a loaded shell']) {
+  test(`#3710 read-only tab keeps the search across a redirect with ${shape}`, LOOP_CAP, clocked(LOOP_MS, async () => {
+    const {app, context, worker, reads} = rig;
+    app.calls.length = 0;
+    const tab = await context.newPage(), origin = `https://${ALLOWED}`;
+    onHang(() => tab.close());
+    const ticket = 'f00dcafe', pending = shape.startsWith('empty');
+    let loads = 0, clicks = 0;
+    await worker.evaluate(() => chrome.storage.local.set({backgroundReadsOnly: true}));
+    try {
+      await context.addCookies([{name: 'fixture', value: 'signed', url: origin}]);
+      await tab.exposeFunction('clicked', () => { clicks++; });
+      await tab.route('**/search?*', async route => {
+        const signed = (await route.request().headerValue('cookie'))?.includes('fixture=signed');
+        await route.fulfill({contentType: 'text/html', body: signed ? '<script>location.replace("/results?selected=900001")</script>' : '<input type=password>'});
+      });
+      await tab.route('**/pending.js', () => {});   // no DOMContentLoaded or complete, even after the list is visible
+      await tab.route('**/results?*', route => {
+        loads++;
+        const cards = Array.from({length: 25}, (_, i) => `<div role="button" data-id="${900001 + i}">${i ? 'Role ' + i : 'Security Check Officer'}<br>Line ${i}</div>`).join('');
+        const shell = pending ? '' : '<main>Search results are being prepared for this location</main>';
+        return route.fulfill({contentType: 'text/html', body: `<body>${shell}<script>
+          document.addEventListener('click', () => window.clicked());
+          setTimeout(() => document.body.innerHTML = '<section>${cards}</section><button>Next</button>', 1800);
+        </script>${pending ? '<script src="/pending.js"></script>' : ''}`});
+      });
+      await withGrant(async () => {
+        at('open the signed-in search');
+        await tab.goto(`${origin}/search?location=Lyon#jp-read-${ticket}`, {waitUntil: 'commit'});
+        at('receive the list without reloading or pressing');
+        const done = await until(() => doneCalls().length, capOf(LOOP_MS));
+        assert.ok(done, `no report, calls: ${app.calls.map(call => call.path).join(', ')}`);
+        assert.deepEqual(reads().map(({payload}) => [payload.ticket, payload.cards.length]), [[ticket, 25]]);
+        assert.equal(reads()[0].payload.html, '', 'only the visible cards leave a signed-in page');
+        assert.deepEqual([doneCalls()[0].payload.jobs, loads, clicks], [25, 1, 0]);
+      });
+    } finally {
+      await tab.close();
+      await context.clearCookies();
+      await worker.evaluate(() => chrome.storage.local.remove('backgroundReadsOnly'));
+    }
+  }));
+}
+
+test('#3710 a redirect loop after a read-only tab starts waiting ends the same read', LOOP_CAP, clocked(LOOP_MS, async () => {
+  const {app, context, worker} = rig;
+  app.calls.length = 0;
+  const tab = await context.newPage();
+  onHang(() => tab.close());
+  await worker.evaluate(() => chrome.storage.local.set({backgroundReadsOnly: true}));
+  try {
+    await withGrant(async () => {
+      await tab.route('**/waiting', route => route.fulfill({contentType: 'text/html', body: '<main></main>'}));
+      at('wait for the reader in the first document');
+      await tab.goto(`https://${ALLOWED}/waiting#jp-read-feed1234`);
+      assert.ok(await until(() => app.calls.some(call => call.payload.words === 'waiting for readable job cards'), capOf(LOOP_MS)));
+      at('navigate into the loop without a mark');
+      await assert.rejects(tab.goto(`https://${ALLOWED}/loop-0`), /ERR_TOO_MANY_REDIRECTS/);
+      at('receive the terminal error');
+      assert.ok(await until(() => doneCalls().length, capOf(10000)), 'the active reader lost the navigation error');
+      assert.deepEqual(doneCalls().map(({payload}) => [payload.ticket, payload.unreachable]), [['feed1234', 'TOO_MANY_REDIRECTS']]);
+    });
+  } finally {
+    await tab.close();
+    await worker.evaluate(() => chrome.storage.local.remove('backgroundReadsOnly'));
+  }
+}));
+
+test('#3710 a navigation error during delivery cannot mark an accepted list unreachable', LOOP_CAP, clocked(LOOP_MS, async () => {
+  const {app, context, worker} = rig;
+  app.calls.length = 0;
+  const tab = await context.newPage();
+  onHang(() => tab.close());
+  let finish;
+  const holdReply = (req, res) => {
+    if (req.method !== 'POST' || req.url !== '/extension/visit-read') return;
+    const end = res.end.bind(res);
+    res.end = (...args) => { finish = () => { finish = null; end(...args); }; };
+  };
+  app.server.prependListener('request', holdReply);
+  await worker.evaluate(() => chrome.storage.local.set({backgroundReadsOnly: true}));
+  try {
+    await withGrant(async () => {
+      at('deliver the list');
+      await tab.goto(`https://${ALLOWED}/list-1.html#jp-read-abcd1234`, {waitUntil: 'commit'});
+      assert.ok(await until(() => finish, capOf(LOOP_MS)));
+      at('lose the connection while the app answers');
+      await worker.evaluate(() => {
+        globalThis.__lostConnection = false;
+        chrome.webNavigation.onErrorOccurred.addListener(function observe(details) {
+          if (details.error !== 'net::ERR_CONNECTION_RESET') return;
+          chrome.webNavigation.onErrorOccurred.removeListener(observe);
+          globalThis.__lostConnection = true;
+        });
+      });
+      await tab.route('**/broken*', route => route.abort('connectionreset'));
+      await assert.rejects(tab.goto(`https://${ALLOWED}/broken#jp-read-abcd1234`), /ERR_CONNECTION_RESET/);
+      assert.ok(await until(() => worker.evaluate(() => globalThis.__lostConnection), capOf(10000)));
+      at('receive the accepted count');
+      finish();
+      assert.ok(await until(() => doneCalls().length, capOf(10000)));
+      assert.deepEqual(doneCalls().map(({payload}) => [payload.jobs, payload.unreachable]), [[2, undefined]]);
+    });
+  } finally {
+    app.server.off('request', holdReply);
+    finish?.();
+    await tab.close();
+    await worker.evaluate(() => { delete globalThis.__lostConnection; return chrome.storage.local.remove('backgroundReadsOnly'); });
+  }
+}));
+
+const firstCard = '<li><a href="/jobs/view/900001">First role</a></li>';
+const batches = `<ul>${firstCard}</ul><script>
+  setTimeout(() => document.querySelector('ul').innerHTML = '${Array.from({length: 24}, (_, i) => `<li><a href="/jobs/view/${900002 + i}">Role ${i}</a></li>`).join('')}', 1100);
+</script>`;
+for (const [name, body, count] of [
+  ['cards drawn in batches', batches, 25],
+  ['check words in a job title', '<li><a href="/jobs/view/900001">Security Check Officer</a></li>', 1],
+  ['a blocking check over the list', firstCard + '<dialog open>Verify you are human</dialog>', 0],
+]) {
+  test(`#3710 read-only list with ${name}`, LOOP_CAP, clocked(LOOP_MS, async () => {
+    const {app, context, worker, reads} = rig;
+    app.calls.length = 0;
+    const tab = await context.newPage();
+    onHang(() => tab.close());
+    await worker.evaluate(() => chrome.storage.local.set({backgroundReadsOnly: true}));
+    try {
+      await withGrant(async () => {
+        await tab.route('**/list*', route => route.fulfill({contentType: 'text/html', body}));
+        at('read the initial list');
+        await tab.goto(`https://${ALLOWED}/list#jp-read-ba7c1234`, {waitUntil: 'commit'});
+        assert.ok(await until(() => doneCalls().length, capOf(LOOP_MS)));
+        assert.deepEqual(reads().map(call => call.payload.cards.length), count ? [count] : []);
+        assert.deepEqual(doneCalls().map(call => call.payload.blocked || ''), [count ? '' : 'check']);
+      });
+    } finally {
+      await tab.close();
+      await worker.evaluate(() => chrome.storage.local.remove('backgroundReadsOnly'));
+    }
+  }));
+}
