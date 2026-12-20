@@ -10,6 +10,28 @@ travels on the board's own fetch function, passed down: no state of the module's
 Tests: tests/unit/sources/test_board_rounds.py.
 """
 import queue
+from concurrent.futures import wait
+
+
+def linked(pages, on_declared):
+    """Hand completed structured postings in link order within each batch. The reader keeps the full results.
+    Why (#4255, pair 50605657827): one placement and title pass per link gave Sofia 96 single-job
+    groups. Collect until the next reader tick or the last link, whichever comes first."""
+    from . import read_budget
+    cut = read_budget.cut_at()
+    pending = pages
+    while pending:
+        left = read_budget.seconds_left(cut)
+        tick = read_budget.BETWEEN_S if left is None else min(left, read_budget.BETWEEN_S)
+        done, _ = wait(pending, timeout=tick)
+        jobs = [job for page in pending if page in done for job in page.result()[0]]
+        if jobs:
+            on_declared(jobs)
+        pending = [page for page in pending if page not in done]
+        if pending and left is not None and left <= tick:
+            print(f'Job boards: {len(pending)} linked pages unfinished at the read cut', flush=True)
+            break
+    return [page.result() for page in pages if page not in pending]
 
 
 def _fresh(seen, jobs):

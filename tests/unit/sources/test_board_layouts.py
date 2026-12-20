@@ -98,6 +98,19 @@ class BoardLayoutTests(unittest.TestCase):
         self.assertEqual([job['url'] for job in jobs], ['https://jobs.example/job/101', 'https://jobs.example/job/102'])
         self.assertCountEqual(handed, [job['url'] for job in jobs])
 
+    def test_ready_links_are_handed_in_one_group_for_placement(self):
+        """Pair 50605657827 p1: a separate placement and title batch per link slowed down the read-on."""
+        groups = []
+
+        def pages(url):
+            return fetch(url) if '/job/' in url else _list(range(101, 107))
+
+        pages.on_round = groups.append
+        with mock.patch('src.sources.read_budget.BETWEEN_S', 5):
+            jobs, _, _ = found_boards.read_board({**BOARD, 'layout': {'kind': 'links', 'prefix': '/job'}}, SEARCH, pages, early=True)
+        self.assertEqual(len(jobs), 6)
+        self.assertEqual([len(group) for group in groups], [6])
+
     def test_page_two_is_handed_before_page_three_is_fetched(self):
         handed, before_third = [], []
 
