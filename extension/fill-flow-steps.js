@@ -19,15 +19,18 @@ import {startRoute} from './start-route.js';
 import {emailReport} from './ladder/outcomes.js';
 import {closedReport, expiredOf} from './ladder/site-broken.js';
 import {noteProgress} from './ladder/progress.js';
+import {isStopped} from './stop-state.js';
 import {blindOn, blindOr, claimFrame, climbOnStall, confirmedBody, controlsOf, dropFrame, frameShowsForm, frameSrcOf, keepFrame, notePressed, otherReport, takeFrame, toldReport, verifiedBody} from './ladder/climb.js';
 
-// The posting's own form frame goes before its Apply button. -> true when the tab was sent to the frame.
+// The posting's own form frame goes before its Apply button. -> true when this read is over: the tab was sent to the frame, or it is no longer this read's after the wait for the frame.
 // Why (20 Dec 2026, A26; the owner's log of 18 Dec): the AI had named the frame with the form, Apply was pressed first and led to the employer's job list, 16 of 16 times on that site.
 async function frameFirst(step) {
-  const {tab, key, kind} = step;
+  const {tab, key, kind, gen} = step;
   const src = Number.isInteger(kind?.form_frame) && kind.form_frame >= 0 ? frameSrcOf(tab.id, kind.form_frame) : '';
   if (src) {
-    if (await frameShowsForm(tab.id, src)) return openFormFrame(step, kind);
+    const shows = await frameShowsForm(tab.id, src);
+    if (isStopped() || step.flow.late(tab, gen, 'form frame')) return true;   // stopped by the person, or a newer read has the tab: nothing is opened or pressed for this one (Codex on #4994)
+    if (shows) return openFormFrame(step, kind);
     keepFrame(tab.id, src, key);   // no form in it yet: Apply is pressed, and the frame is tried if that leads to a page without a form
     return false;
   }

@@ -42,7 +42,7 @@ async function rig(t, options = {}) {
     confirmedBody: record('confirmed', null), verifiedBody: record('verified', null),
     brokenOf: counts => counts?.status === 503 ? 'unavailable' : null, onBrokenPage: asyncRecord('broken'),
     noJobPage: kind => kind?.kind === 'other',
-    takeFrame: record('takeFrame', options.left || ''), frameShowsForm: asyncRecord('frameShows', options.frameShows === true), keepFrame: record('keepFrame'), dropFrame: () => {},
+    takeFrame: record('takeFrame', options.left || ''), frameShowsForm: async (...args) => { calls.push(['frameShows', ...args]); options.duringFrame?.(options); return options.frameShows === true; }, keepFrame: record('keepFrame'), dropFrame: () => {},
     frameSrcOf: record('frameSrc', options.frame || ''), claimFrame: record('claim', true), moveTab: asyncRecord('move'),
     climbOnStall: asyncRecord('stall', options.stall || null),
     emailReport: () => options.email || null, toldReport: () => options.told || null, closedReport: () => options.closed || null, otherReport: () => options.other || null,
@@ -310,6 +310,14 @@ test('a named frame without a form: Apply is pressed and the frame is kept for t
   await r.run();
   assert.deepEqual([named(r.calls, 'press').length, named(r.calls, 'keepFrame').map(call => call.slice(1, 3)), named(r.calls, 'move')], [1, [[7, FRAME]], []]);
 });
+
+for (const [why, change] of [['the person presses Stop', options => { options.stopped = true; }], ['a newer read takes the tab', options => { options.late = true; }]]) for (const frameShows of [true, false])
+  test(`while the frame is waited for, ${why}: nothing is opened or pressed (the frame ${frameShows ? 'shows a form' : 'shows none'})`, async t => {
+    const r = await rig(t, {...posting, answers: [framed], frame: FRAME, frameShows, duringFrame: change});
+    await r.run();
+    assert.equal(named(r.calls, 'frameShows').length, 1, 'positive control: the wait was reached');
+    assert.deepEqual([named(r.calls, 'press').length, named(r.calls, 'move').length, named(r.calls, 'deadEnd').length], [0, 0, 0]);
+  });
 
 test('Apply led to a job list: the posting\'s frame is opened, and no Apply of another job is pressed there', async t => {
   const r = await rig(t, {...posting, answers: [{role: 'no-form', kind: 'other'}], left: FRAME});
