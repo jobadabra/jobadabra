@@ -4,7 +4,7 @@ import {LINKEDIN_NOTICES, LINKEDIN_SEND_NOTICES, LINKEDIN_SIGNED_OUT_NOTICE} fro
 
 /** The states of a run that was handed to the person. */
 export const HANDOFF = new Set(['manual_submit_required', 'needs_user_handoff']);
-/** The file the form asks for is not known to be in it: the hold a row words as "check that your CV is attached". */
+/** A file the form asks for (the CV or the cover letter) is not known to be in it: the hold a row words as "Check that your files are attached" (owner, 20 Dec 2026). */
 export const FILE_NOT_IN = 'file_not_in';
 // What the check before Full automation's Submit may name as its reason to hold a form: the `stops` list of extension/background-submit.js, word for word (the store keeps no other word).
 export const HOLDS = new Set(['letter_pending', FILE_NOT_IN, 'password_field', 'unread_draft']);

@@ -83,7 +83,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     return readState(text);
   };
   // `held` (why the page check held the form, background-apply-words.js heldWords) is true of that one hand-over only. Dropped here, in the one write, so no restart, refill, answer, Stop or press carries it on:
-  // a row would ask about a CV that is attached by now.
+  // a row would ask about files that are attached by now.
   const heldOnly = ({held, ...state}) => (held?.length && state.state === 'needs_user_handoff' && state.reason === 'incomplete_or_uncertain' ? {...state, held} : state);   // words-ok: our own hand-off reason id, not page knowledge
   const save = async (app, given) => { const next = heldOnly(given), state = limited(app, next) ? {...next, maxAutomation: BACKGROUND} : next; await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); return state; };
   const own = (state, session, owner) => !!state && state.session === session && state.owner === owner;

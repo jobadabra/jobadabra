@@ -1,5 +1,5 @@
 // Why a filled form is held (`held`): stored with the hand-over it belongs to, shown to the window, and gone as soon as the run moves on. Why (20 Dec 2026, coordinator 27): the row
-// "Check that your CV is attached" could not be told from any unfinished form, and one that stays after the CV is in would ask about nothing.
+// "Check that your files are attached" could not be told from any unfinished form, and one that stays after the files are in would ask about nothing.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
@@ -26,7 +26,7 @@ async function rig() {
   return {store, look, shown: () => records.get('s1').background};
 }
 
-test('a form held for its CV says so to the window, with the state and reason it always had', async () => {
+test('a form held for its files says so to the window, with the state and reason it always had', async () => {
   const r = await rig();
   assert.equal((await r.look({safe: false, held: [FILE_NOT_IN]})).manual, true);
   assert.deepEqual([r.shown().state, r.shown().reason, r.shown().held], ['needs_user_handoff', 'incomplete_or_uncertain', ['file_not_in']]);
