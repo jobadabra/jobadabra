@@ -100,10 +100,12 @@ function detailMenu(item) {
   // A background card's own actions (Open in my browser, Skip this role) come first: the one ⋯ of the drawer (pages/session-live.js renderLive, owner 17 Dec 2026).
   const menu = open && item.background && shared.liveMenu?.id === item.id ? [...shared.liveMenu.items] : [];   // never after a pressed Submit or once it is done
   if (again) menu.push({icon: 'refresh', label: t('pagesSessionStates.startAgain'), run: () => restartSession(item)});
-  if ($('ss-cancel-all').dataset.offered) menu.push({icon: 'layers', label: $('ss-cancel-all').textContent, danger: true, run: () => $('ss-cancel-all').click()});
   menu.push(...(shared.stepMenu || []));   // the state's quiet buttons: Pause, Skip, Watch the log, Resume, Remove (session-next-step.js)
   menu.push({icon: 'terminal', label: terminalShown(item) && !resumeOffered() ? t('pagesCommon.hideLog') : t('pagesCommon.technicalLog'), run: () => { toggleTechnicalLog(item); renderSessionPage(); }});
-  return [...menu, ...sessionMenu(item).slice(1)];   // the session's own menu (sessions.js) without its first entry, the posting: View job is by the title
+  menu.push(...sessionMenu(item).slice(1));   // the session's own menu (sessions.js) without its first entry, the posting: View job is by the title
+  // Last (19 Dec 2026): it ends every application, so it never leads the menu of one.
+  if ($('ss-cancel-all').dataset.offered) menu.push({icon: 'layers', label: $('ss-cancel-all').textContent, danger: true, run: () => $('ss-cancel-all').click()});
+  return menu;
 }
 function drawQuick(item) {
   $('ss-quick')?.replaceChildren(...quickActions(item).map(action => {
