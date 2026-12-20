@@ -28,30 +28,31 @@ before(() => {
     await kit.until(() => document.getElementById('triage-dialog').open && !document.getElementById('triage-start').disabled, 'the check to be offered');
     const offered = document.getElementById('triage-start').textContent.trim();
     document.getElementById('triage-start').click();
-    await kit.until(() => !document.getElementById('triage-dialog').open && document.querySelector('#ap-needs-jobs .ready-group'), 'the finished check to close its dialog');
+    await kit.until(() => !document.getElementById('triage-dialog').open && document.querySelector('#ap-needs-sections .ss-row.is-job'), 'the finished check to close its dialog');
     const landed = document.querySelector('.view[data-view=jobs]:not([hidden])') !== null;
     await kit.go('sessions');
     document.querySelector('[data-applying-tab="ready"]').click();
     await kit.until(() => !document.getElementById('ss-ready').hidden, 'Ready to send');
     const seen = {offered, landed, toast: document.getElementById('toasts').textContent, dialog: document.getElementById('triage-dialog').open, severe: kit.severe('sessions'),
-      groups: Object.fromEntries([...document.querySelectorAll('.ready-group')].map(group => [group.dataset.group, [...group.querySelectorAll('.review-item')].map(row => [row.querySelector('b').textContent, row.querySelector('.review-actions button')?.textContent || ''])])),
+      groups: Object.fromEntries([...document.querySelectorAll('.ready-group')].map(group => [group.dataset.group, [...group.querySelectorAll('.ss-row')].map(row => [row.querySelector('b').textContent, row.querySelector('button')?.textContent || ''])])),
+      needs: [...document.querySelectorAll('#ap-needs-sections .ss-row.is-job')].map(row => [row.querySelector('b').textContent, row.querySelector('.ss-row-do').textContent, row.closest('section').dataset.section]),
       words: document.getElementById('ss-ready').innerText};
     const {heardStored} = await import('./pages/jobs-triage.js');
     const LONG = ['What was your degree result, or the result you expect if you have not graduated?', 'How did you perform in mathematics at high school?', 'Please share your rationale or evidence for the performance you selected above'];
     heardStored({url: 'https://jobs.ready-tab.example/roles/2', read: {...later.read, match: {missing: LONG.map(label => ({kind: 'answer', label})), unjudged: 0, unnamed: 0}}});   // real questions are long
     document.querySelector('[data-applying-tab="needs"]').click();   // the Needs-you-first jobs sit under the pipeline's Needs you tab (17 Dec 2026), hidden while Ready to send shows
-    seen.wide = await kit.until(() => { const row = document.querySelector('.ready-group[data-group=needs] .review-item[data-key$="/roles/2"]'), label = row?.querySelector('.ui-pill');
-      return label?.title.includes('rationale') && {window: document.documentElement.clientWidth, cards: Math.max(...[...document.querySelectorAll('.ready-group')].map(card => card.getBoundingClientRect().right)), button: row.querySelector('.review-actions button').getBoundingClientRect().right, cut: label.scrollWidth > label.clientWidth}; }, 'the long questions on the row');
+    seen.wide = await kit.until(() => { const row = document.querySelector('#ap-needs-sections .ss-row[data-key$="/roles/2"]'), label = row?.querySelector('.ss-row-next');
+      return label?.textContent.includes('degree result') && {window: document.documentElement.clientWidth, cards: Math.max(...[...document.querySelectorAll('.ready-group')].map(card => card.getBoundingClientRect().right)), button: row.querySelector('.ss-row-do').getBoundingClientRect().right, cut: label.getBoundingClientRect().right <= row.querySelector('.ss-row-do').getBoundingClientRect().left && label.title.includes('degree result')}; }, 'the long questions on the row');
     document.querySelector('[data-applying-tab="ready"]').click();   // back to Ready to send: a check that now finds nothing to do still lists nothing there
     heardStored({url: later.url, read: later.read});   // what the app sends when its own next try worked
     await new Promise(done => setTimeout(done, 300));
-    seen.moved = !document.querySelector(`#ready-groups .review-item[data-key="${later.url}"]`);
+    seen.moved = !document.querySelector(`#ready-groups .ss-row[data-key="${later.url}"]`);
     await kit.go('sessions');
     const opened = await kit.until(() => !document.getElementById('ss-apps').hidden && document.getElementById('ss-ready').hidden, 'an application opened from the menu to show on Applications');
     document.dispatchEvent(new window.Event('open-ready-tab'));
     const again = await kit.until(() => !document.getElementById('ss-ready').hidden, 'the palette entry to show the tab');
     // A check the schedule stored while the tab is open, as main tells it (preload onReadinessStored -> pages/jobs-triage.js heardStored).
-    const rowsNow = () => [...document.querySelectorAll('#ap-needs-jobs .ready-group[data-group=needs] .review-item b')].map(node => node.textContent);
+    const rowsNow = () => [...document.querySelectorAll('#ap-needs-sections .ss-row.is-job b')].map(node => node.textContent);
     const before = rowsNow();
     heardStored({url: 'https://jobs.ready-tab.example/roles/4', read: {eligible: true, captcha: false, login: false, accountCreation: false, simple: true, why: '', questions: ['Why us?'], match: {missing: [{kind: 'answer', label: 'Why us?'}], unjudged: 0, unnamed: 0}}});   // words-ok: our own read's fields
     const live = await kit.until(() => rowsNow().includes('Tab Engineer 4'), 'the stored check to show on the open tab');
@@ -66,7 +67,7 @@ test('a finished check closes its dialog and ends on Jobs; Ready to send lists n
   assert.equal(mine.auto, undefined, 'no "Can be applied automatically" group');
   assert.equal(mine.waiting, undefined);
   assert.doesNotMatch(screen.result.words, /Tab Engineer/, 'Ready to send lists none of the checked jobs');
-  assert.deepEqual(mine.needs, [['Tab Engineer 2', 'Answer'], ['Tab Engineer 3', 'Open form']]);
+  assert.deepEqual(screen.result.needs.filter(([title]) => title.startsWith('Tab Engineer')), [['Tab Engineer 3', 'Solve the check', 'one'], ['Tab Engineer 2', 'Answer', 'answer']]);
   assert.doesNotMatch(screen.result.words, /Tab Engineer 4/, 'a form that could not be read is promised nowhere');
   assert.deepEqual(screen.result.severe, []);
 });
@@ -82,7 +83,7 @@ test('a job already applied to is not offered, and a form the AI could not compa
   assert.equal(moved, true, 'its comparison done, it still is not listed in Ready to send');
 });
 
-test('long questions of a form stay inside the window: the label is cut, its whole text is on hover, the button is in view', live, () => {
+test('long questions of a form stay inside the window: the line stops before the button, its whole text is on hover, the button is in view', live, () => {
   const {window: width, cards, button, cut} = screen.result.wide;
   assert.ok(cards <= width && button <= width, `cards end at ${cards}, the button at ${button}, the window at ${width}`);
   assert.equal(cut, true);

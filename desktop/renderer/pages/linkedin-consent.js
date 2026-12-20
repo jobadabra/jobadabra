@@ -183,6 +183,12 @@ export function linkedinCommand() {
 /** The ⌘K command "Renew LinkedIn sign-in" (pages/nav.js) while LinkedIn jobs is on, else null; it opens the renew dialog, the same one the card's Renew opens. */
 export const linkedinRenewCommand = () => renewCommandOf(view, () => openLinkedinConsent({mode: 'renew'}));
 
+/** The drawer's "Renew LinkedIn sign-in" on an application LinkedIn's sign-in page ended (pages/session-live.js): the same dialog as ⌘K, or the turn-on one when LinkedIn jobs is off by now. */
+export async function renewLinkedin() {
+  await refreshLinkedin().catch(() => {});   // Why: an unreadable state still opens a dialog, which says what is wrong itself
+  return (linkedinRenewCommand() || linkedinCommand()).run();
+}
+
 /** Adds the LinkedIn jobs commands to ⌘K through `add(group, label, hint, keywords, run)` (pages/nav.js): the switch's, then "Renew LinkedIn sign-in" while it is on. */
 export function addLinkedinCommands(add) {
   for (const command of [linkedinCommand(), linkedinRenewCommand()]) if (command) add('Settings', command.label, command.hint, command.keywords, command.run);
