@@ -25,10 +25,9 @@ test('a stopped or closed form goes on from what was kept, and says fill it agai
   }
 });
 
-test('only agreements left is one tick; an agreement beside a question is still a question', () => {
+test('two named questions: the first is asked by name, plus how many more', () => {
   const item = held('incomplete_or_uncertain');
-  assert.deepEqual(nextStep(item, {left: 1, ticks: 1}), ['Tick', {count: 1}]);
-  assert.deepEqual(nextStep(item, {left: 3, ticks: 1, form: {pending: ['Notice period', 'Salary']}}), ['AnswerNamed', {question: 'Notice period', count: 1}]);
+  assert.deepEqual(nextStep(item, {left: 3, form: {pending: ['Notice period', 'Salary']}}), ['AnswerNamed', {question: 'Notice period', count: 1}]);
 });
 
 test('fields left that no one can name are finished on the form, never an Answer button with nothing to answer', () => {

@@ -14,7 +14,7 @@ import {pressedUnsure, wasReady} from './ready-groups.js';
 /** The sections of Needs you, in the order shown: one action finishes it, questions to answer, then what to check or start again. */
 export const SECTIONS = ['one', 'answer', 'restart'];
 // Every step and its section. Why a map and no fallback: a new step without a section fails its test instead of landing in a wrong place.
-const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', MakeAccount: 'one', ConfirmEmail: 'one', EnterCode: 'one', ApplyByEmail: 'one', OpenForm: 'one', Tick: 'one', FrontTab: 'one', ReviewSubmit: 'one',
+const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', MakeAccount: 'one', ConfirmEmail: 'one', EnterCode: 'one', ApplyByEmail: 'one', OpenForm: 'one', FrontTab: 'one', ReviewSubmit: 'one',
   Answer: 'answer', AnswerNamed: 'answer', AnswerIt: 'answer', FinishForm: 'answer',
   ConfirmSent: 'restart', Continue: 'restart', FillAgain: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart'};
 export const STEPS = Object.keys(SECTION_OF);
@@ -27,7 +27,7 @@ export function sectionOf(step) {
 // A CAPTCHA or bot check the person solves.
 const isCheck = reason => reason.startsWith('captcha_') || reason === 'bot_check_unknown';   // words-ok: our own hand-off reason ids, not page knowledge
 // The steps done on the form's own page: once that page is closed there is nothing left to do them on.
-const ON_PAGE = new Set(['SolveCheck', 'SignIn', 'MakeAccount', 'Tick', 'FinishForm', 'ReviewSubmit']);
+const ON_PAGE = new Set(['SolveCheck', 'SignIn', 'MakeAccount', 'FinishForm', 'ReviewSubmit']);
 // Why (A01, 20 Dec 2026, via sa): LinkedIn's own sign-in page ended the run. A fill inside LinkedIn's 24 h pause (lib/easy-apply-batch.js) is only handed back, so the sign-in is renewed now
 // and the form is filled again after the pause. An unknown time of the hand-over counts as inside the pause.
 const LINKEDIN_PAUSE_MS = 24 * 3600 * 1000;
@@ -36,7 +36,7 @@ const ENDED = new Set(['stopped', 'cancelled']);   // words-ok: our own hand-off
 /** Going on with a form that is gone: from what the app kept, else from an empty form. `kept` is read at each draw: a Cancel, a send or 30 days drop the copy. */
 const goOn = (held, stopped = false) => [held.kept === true ? 'Continue' : 'FillAgain', stopped ? {stopped} : {}];
 /**
- * The one step of a Needs you row: [step, values]. `facts`: turnAction's ({gone, ready, left, paused}), plus `ticks`: how many of the `left` fields are agreements only the person can tick, and `closed`: a held form's page is known to be gone (pages/held-pages.js).
+ * The one step of a Needs you row: [step, values]. `facts`: turnAction's ({gone, ready, left, paused}), plus `closed`: a held form's page is known to be gone (pages/held-pages.js).
  * A pressed Submit with no confirmation wins over everything: any other step could send the application twice.
  */
 export function nextStep(item, facts = {}, now = Date.now()) {
@@ -51,7 +51,6 @@ function stepOf(item, facts, now) {
   if (isCheck(reason)) return ['SolveCheck', {}];
   if (reason === 'linkedin_signed_out') return linkedinStep(held, now);   // words-ok: our own hand-off reason id, not page knowledge
   if (reason === 'sign_in_required') return ['SignIn', {}];   // words-ok: our own hand-off reason id, not page knowledge
-  if (facts.ticks > 0 && facts.ticks === facts.left) return ['Tick', {count: facts.ticks}];
   const [step, values] = turnAction(item, facts);
   // A held or closed form names its first question whenever it knows one. One that names none, with or without a count of empty fields, has nothing to answer in the app: its page is
   // finished by hand (sa, 20 Dec 2026).
