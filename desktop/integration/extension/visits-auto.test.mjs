@@ -114,3 +114,47 @@ test('a marked tab whose site redirects in a loop is reported at once as a redir
     assert.ok(await until(() => tab.isClosed(), capOf(10000)), 'the tab stayed open');
   });
 }));
+
+for (const shape of ['empty document with a pending script', 'late list in a loaded shell']) {
+  test(`#3710 read-only tab keeps the search across a redirect with ${shape}`, LOOP_CAP, clocked(LOOP_MS, async () => {
+    const {app, context, worker, reads} = rig;
+    app.calls.length = 0;
+    const tab = await context.newPage(), origin = `https://${ALLOWED}`;
+    onHang(() => tab.close());
+    const ticket = 'f00dcafe', pending = shape.startsWith('empty');
+    let loads = 0, clicks = 0;
+    await worker.evaluate(() => chrome.storage.local.set({backgroundReadsOnly: true}));
+    try {
+      await context.addCookies([{name: 'fixture', value: 'signed', url: origin}]);
+      await tab.exposeFunction('clicked', () => { clicks++; });
+      await tab.route('**/search?*', async route => {
+        const signed = (await route.request().headerValue('cookie'))?.includes('fixture=signed');
+        await route.fulfill({contentType: 'text/html', body: signed ? '<script>location.replace("/results?selected=900001")</script>' : '<input type=password>'});
+      });
+      await tab.route('**/pending.js', () => {});   // no DOMContentLoaded or complete, even after the list is visible
+      await tab.route('**/results?*', route => {
+        loads++;
+        const cards = Array.from({length: 25}, (_, i) => `<div role="button" data-id="${900001 + i}">Role ${i}<br>Line ${i}</div>`).join('');
+        const shell = pending ? '' : '<main>Search results are being prepared for this location</main>';
+        return route.fulfill({contentType: 'text/html', body: `<body>${shell}<script>
+          document.addEventListener('click', () => window.clicked());
+          setTimeout(() => document.body.innerHTML = '<section>${cards}</section><button>Next</button>', 1800);
+        </script>${pending ? '<script src="/pending.js"></script>' : ''}`});
+      });
+      await withGrant(async () => {
+        at('open the signed-in search');
+        await tab.goto(`${origin}/search?location=Lyon#jp-read-${ticket}`, {waitUntil: 'commit'});
+        at('receive the list without reloading or pressing');
+        const done = await until(() => doneCalls().length, capOf(LOOP_MS));
+        assert.ok(done, `no report, calls: ${app.calls.map(call => call.path).join(', ')}`);
+        assert.deepEqual(reads().map(({payload}) => [payload.ticket, payload.cards.length]), [[ticket, 25]]);
+        assert.equal(reads()[0].payload.html, '', 'only the visible cards leave a signed-in page');
+        assert.deepEqual([doneCalls()[0].payload.jobs, loads, clicks], [25, 1, 0]);
+      });
+    } finally {
+      await tab.close();
+      await context.clearCookies();
+      await worker.evaluate(() => chrome.storage.local.remove('backgroundReadsOnly'));
+    }
+  }));
+}

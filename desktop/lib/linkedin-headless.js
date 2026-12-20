@@ -1,7 +1,7 @@
 // LinkedIn jobs on every Find jobs, PR 2/3 (owner, 31 Oct 2026: "Every Find jobs, if the user is logged in via Linkedin Jobs, should search and scrape jobs, using the
 // user's login" … "but headlessly"; spec docs/superpowers/specs/2026-10-31-linkedin-headless-design.md). The step: the person's LinkedIn session (copied from their Chrome by the
-// extension, kept in the Keychain: lib/linkedin-session.js, copied again at each press: lib/linkedin-refresh.js) goes into the app's OWN hidden browser for the read and leaves it again on every way out; up to 3 searches, 3 pages each,
-// one after another, read by the owned browser's extension exactly as in Chrome (extension/visit.js). It never solves a check, types a password or changes the browser's identity;
+// extension, kept in the Keychain: lib/linkedin-session.js, copied again at each press: lib/linkedin-refresh.js) goes into the app's OWN hidden browser for the read and leaves it again on every way out; up to 3 searches,
+// one after another, read passively by the owned browser's extension (extension/visit.js). It never solves a check, types a password or changes the browser's identity;
 // a sign-in page, a check or a 401/403/429/999 ends it with no retry (a 429 also pauses LinkedIn for a day). Guard: test/unit/main/linkedin-headless.test.js.
 // Invariant: the session value is only ever in the `Storage.setCookies` call; not in a line, a result, an error or a log.
 import * as realSession from './linkedin-session.js';
@@ -20,13 +20,13 @@ const WORDS = {
   failed: 'LinkedIn: could not be read this time',
   stopped: 'LinkedIn: stopped',
 };
-// A tab opened blank, watched, then sent to the marked address: the extension reads it (extension/background.js #jp-read-<ticket>); the first main-document status is seen first.
+// A tab opened blank, watched, then sent to the marked address: the extension reads it (extension/background.js #jp-read-<ticket>); the status watch also covers requests that draw the list.
 function tabOpener({browser, openCdp, end, tabs, sessions, seen}) {
   return url => {
     const ticket = /-([a-z0-9]+)$/.exec(url)?.[1], start = url.split('#')[0];
     const stop = why => end({url: start, ticket, jobs: 0, added: 0, pages: 0, stopped: why});
-    const limited = ({type, response} = {}) => {
-      if (type !== 'Document' || !LIMITED.has(response?.status) || seen.status || !/(^|\.)linkedin\.com$/.test(new URL(response.url).hostname)) return;
+    const limited = ({response} = {}) => {
+      if (!LIMITED.has(response?.status) || seen.status) return;
       seen.status = response.status;
       stop('LinkedIn asked us to slow down');
     };
@@ -65,23 +65,22 @@ function gate({storage, browser, signal, now, readSession}) {
   return browser.ready() ? {session} : {state: 'no-browser', jobs: 0};
 }
 
-async function readAll({list, run, openTab, signal, tee, pause, seen, closeTabs}) {
-  const total = {jobs: 0, fits: 0, read: 0, answered: 0, verdict: 'done'};
+async function readAll(total, {list, run, openTab, signal, tee, pause, seen, closeTabs}) {
   for (const [index, search] of list.entries()) {
     if (signal?.aborted) { total.verdict = 'stopped'; break; }
-    if (index) await pause(3000 + Math.random() * 2000);   // a gap between searches, like a person: the extension also waits 2-3 s between pages
+    if (index) await pause(3000 + Math.random() * 2000);   // pace separate searches
+    if (signal?.aborted || seen.status) { total.verdict = seen.status ? 'limited' : 'stopped'; break; }
     tee(`LinkedIn: reading search ${index + 1} of ${list.length}`);
     const [result] = await run([{name: search.name, url: search.url, place: search.place || ''}], {atOnce: 1, filter: false, maxPages: PAGES, openTab, signal,
       tee: line => { if (/^\s*[✓✗]/.test(line)) tee(line); }, waitMs: 40000, quietMs: 30000, siteMs: 75000});
     await closeTabs();
-    total.jobs += result?.jobs || 0; total.fits += result?.fits || 0; total.read += 1; total.answered += result?.ok || result?.pages > 0 ? 1 : 0;
+    total.jobs += result?.jobs || 0; total.fits += result?.fits || 0; total.read += 1; total.answered += result?.ok ? 1 : 0;
     const ended = endOf(result, seen, signal);
     if (ended) { total.verdict = ended; break; }
   }
   // Why (#3710, owner: "I never saw a LinkedIn job"; press of 12 Nov 2026): a search is answered only when a page was read (or its list was read empty), not when the extension merely said it had the tab
   // (visits.js sets `answered` on any step, so 3 tabs that never loaded said done / "none new"); when none answered the read failed (a lane's done / cut / failed).
   if (total.verdict === 'done' && total.read && !total.answered) total.verdict = 'failed';
-  return total;
 }
 
 /**
@@ -101,17 +100,22 @@ export async function linkedinStep({storage, browser, openCdp = openCdpSession, 
   const cookies = Object.entries(gated.session), tabs = [], sessions = [], seen = {status: 0};
   const closeTabs = async () => { for (const id of tabs.splice(0)) await browser.send('Target.closeTarget', {targetId: id}).catch(() => {}); for (const cdp of sessions.splice(0)) await cdp.detach().catch(() => {}); };
   const openTab = tabOpener({browser, openCdp, end, tabs, sessions, seen});
-  let total = {jobs: 0, fits: 0, read: 0, verdict: 'failed'};
+  const total = {jobs: 0, fits: 0, read: 0, answered: 0, verdict: 'done'};
   try {
     await browser.send('Storage.setCookies', {cookies: jar(cookies, now(), false)});
-    total = await readAll({list, run, openTab, signal, tee, pause, seen, closeTabs});
-  } catch { /* the verdict stays 'failed' */ } finally {
+    await readAll(total, {list, run, openTab, signal, tee, pause, seen, closeTabs});
+  } catch { total.verdict = 'failed'; } finally {
     await closeTabs();
     await clearJar(browser, cookies, now()).catch(() => { total.verdict = 'failed'; });   // the session leaves the browser, whatever ended the step
   }
   const {jobs, fits, read, verdict} = total;
   const out = {state: verdict, jobs, fits, read, of: list.length, ...(seen.status === 429 ? {pauseUntil: new Date(now() + DAY_MS).toISOString()} : {})};
-  if (verdict === 'done') tee(jobs ? `LinkedIn: ${jobs} job${jobs === 1 ? '' : 's'} read` : 'LinkedIn: none new');
-  else say(verdict);
+  if (jobs || verdict === 'done') tee(readSummary(jobs, fits));
+  if (verdict !== 'done') say(verdict);
   return out;
+}
+
+function readSummary(jobs, fits) {
+  const reason = !jobs ? 'the search returned an empty list' : fits ? 'matched your role and place' : 'no role and place match';
+  return `LinkedIn: ${jobs} job${jobs === 1 ? '' : 's'} read, kept ${fits} for scoring (${reason})`;
 }

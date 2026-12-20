@@ -29,19 +29,49 @@ const badge = (tabId, text, title) => {
   chrome.action.setBadgeText({tabId, text}).catch(() => {});   // the tab may already be closed
   if (title) chrome.action.setTitle({tabId, title}).catch(() => {});
 };
-const run = async (tabId, func, args = []) => (await chrome.scripting.executeScript({target: {tabId}, func, args}))[0]?.result;
+const run = async (tabId, func, args = [], injectImmediately = false) => (await chrome.scripting.executeScript({target: {tabId}, func, args, injectImmediately}))[0]?.result;
 // Template code where an address should be (DHL, 7 Oct 2026: careers.dhl.com/global/${getUrl(linkEle,): never a place to go.
 const TEMPLATE = /\$\{|\{\{|%7B/i;
 // B of #3710 (owner, 12 Nov 2026: "A first, then B"): cards with no link and no id are pressed one by one, each press like a person's (a gap of 0.5-0.75 s), within this budget a page.
 const PRESS = {budgetMs: 20000, gapMs: 500};
 /** A page's cards: the ones read with an address, plus the pressable ones given the address the page shows when each is pressed (extension/visit-page.js addressByPress). */
 /** A page as the extension sees it (extractPage); when its links give no list, plus the cards drawn with no link (linklessCards, #3710). */
-async function readPage(tabId) {
-  const seen = await run(tabId, extractPage);
+async function readPage(tabId, readOnly = false) {
+  const seen = await run(tabId, extractPage, [readOnly], readOnly);
   if (!seen || seen.login || seen.challenge || seen.cards.length >= 3) return seen;
-  const loose = await run(tabId, linklessCards).catch(() => null);
+  const loose = await run(tabId, linklessCards, [], readOnly).catch(() => null);
   return loose ? {...seen, cards: [...seen.cards, ...loose.cards], pressCards: loose.pressCards} : seen;
 }
+// Why (#3710): a signed-in list can draw before load or long after it. Only observe the same tab until its cards have
+// addresses. Never reload, press a card or pager, dismiss consent, type, or send the signed-in document to the app.
+async function readOnlyList(tabId, ticket) {
+  const deadline = Date.now() + SITE_MS, config = await settings();
+  const empty = {jobs: 0, pages: 0, added: 0};
+  let nextReport = 0, stopped = 'the page could not be read';
+  while (Date.now() < deadline && mayAct()) {
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (!tab) return {...empty, stopped: 'the tab was closed'};
+    // A redirect can replace the document between the two injections. The next observation belongs to the same ticket.
+    const seen = await readPage(tabId, true).catch(() => null);
+    if (seen?.login || seen?.challenge) return {...empty, blocked: seen.login ? 'login' : 'check', stopped: readBlockedReason(seen.login).raw};
+    if (seen?.cards.length) return deliverList(config, tabId, ticket, seen);
+    if (seen) stopped = seen.blank ? 'the page stayed blank' : 'no readable job cards appeared';
+    if (Date.now() >= nextReport) {
+      await api(config, '/extension/visit-state', {method: 'POST', body: JSON.stringify({ticket, words: 'waiting for readable job cards'})});
+      nextReport = Date.now() + 10000;
+    }
+    await wait(Math.min(500, Math.max(0, deadline - Date.now())));
+  }
+  return {...empty, stopped};
+}
+
+async function deliverList(config, tabId, ticket, seen) {
+  const page = {session: `${tabId}-${ticket}`, ticket, url: seen.url.split('#')[0], cards: seen.cards, html: ''};
+  const answer = await api(config, '/extension/visit-read', {method: 'POST', body: JSON.stringify(page)});
+  if (!answer?.ok || !answer.jobs) return {jobs: 0, pages: 0, added: 0, stopped: 'the app could not read the job cards'};
+  return {pages: 1, jobs: answer.jobs, added: answer.added, stopped: 'read the visible list'};
+}
+
 async function withPressed(tabId, seen, say = () => {}) {
   if (!seen?.pressCards?.length) return seen?.cards || [];
   const pressed = await run(tabId, addressByPress, [{keys: seen.pressCards.map(card => card.key), ...PRESS}]).catch(() => null);
@@ -339,7 +369,9 @@ export async function autoRead(tabId, url, {board = false} = {}) {
   if (posting) {   // one job posting whose text only a browser can read ("Jobs we couldn't read"): its text goes to the app, nothing else
     await readPosting(tabId, ticket).catch(() => {});
   } else {
-    const state = await readSite(tabId, {filter, ticket}).catch(error => ({stopped: error.message, jobs: 0, pages: 0}));
+    const {backgroundReadsOnly} = await chrome.storage.local.get('backgroundReadsOnly');
+    const state = backgroundReadsOnly ? await readOnlyList(tabId, ticket).catch(() => ({stopped: 'the read could not reach the app', jobs: 0, pages: 0}))
+      : await readSite(tabId, {filter, ticket}).catch(error => ({stopped: error.message, jobs: 0, pages: 0}));
     if (board && state.blocked) {   // a sign-in or a check on a board: the tab stays, the person deals with it and presses Read again
       started.delete(tabId);
       const words = `Sign in to ${new URL(start).hostname.replace(/^www\./, '')} in this tab, then press Read`;

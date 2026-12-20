@@ -4,7 +4,7 @@
 // Guarded by desktop/test/unit/extension/extension-tab-pages.test.js, visits-run.test.js and local-server.test.js.
 
 // Runs inside the page (chrome.scripting): self-contained. What a person sees: the page, and each job card's visible lines.
-export function extractPage() {
+export function extractPage(readOnly = false) {
   const CHALLENGE = /just a moment|attention required|verify you are human|captcha|are you a robot|unusual activity|security check/i;
   const JOB = /\/jobs?\/view\/|\/jobs?\/\d|\/job\/|viewjob|[?&]jk=|\/stellen?|\/offres?[-/]|\/emplois?\/|\/vacanc|\/positions?\/|jobid=|job_id=|\/jobs\/[\w-]+-\d+/i;
   const seen = new Set();
@@ -27,9 +27,9 @@ export function extractPage() {
   const text = `${document.title} ${(document.body?.innerText || '').slice(0, 3000)}`;
   return {
     url: location.href, title: document.title.slice(0, 300), cards,
-    html: document.documentElement.outerHTML.slice(0, 3_000_000),
-    challenge: CHALLENGE.test(text) && cards.length === 0,
-    login: /\/(login|signin|sign-in|authwall|checkpoint|uas\/login)\b/i.test(location.pathname),
+    html: readOnly ? '' : document.documentElement.outerHTML.slice(0, 3_000_000),
+    challenge: CHALLENGE.test(text) && (readOnly || cards.length === 0),
+    login: /\/(login|signin|sign-in|authwall|checkpoint|uas\/login)\b/i.test(location.pathname) || (readOnly && !!document.querySelector('input[type=password]')),
     blank: (document.body?.innerText || '').trim().length < 40,   // nothing drawn yet (7 Oct 2026: LinkedIn stayed white)
   };
 }
