@@ -107,5 +107,9 @@ export default {
   "runAutoMore": {"one": "Bei {shown} weiteren Stelle ist eine automatische Bewerbung möglich", "other": "Bei {shown} weiteren Stellen ist eine automatische Bewerbung möglich"},
   "runNeeds": {"one": "{shown} Stelle braucht noch etwas von dir", "other": "{shown} Stellen brauchen noch etwas von dir"},
   "runWaiting": {"one": "{shown} Stelle wartet noch auf ihren angepassten Lebenslauf", "other": "{shown} Stellen warten noch auf ihren angepassten Lebenslauf"},
+  "runUnread": {"one": "{shown} Formular konnte nicht gelesen werden", "other": "{shown} Formulare konnten nicht gelesen werden"},
+  "runUnreadNamed": {"one": "{shown} Formular konnte nicht gelesen werden: {jobs}", "other": "{shown} Formulare konnten nicht gelesen werden: {jobs}"},
+  "runUnreadOpen": {"one": "Öffne die Stelle, um dich selbst zu bewerben.", "other": "Öffne die Stellen, um dich selbst zu bewerben."},
+  "runUnreadJob": "{title} bei {company}",
   "runNeedsMore": {"one": "{shown} braucht noch etwas von dir", "other": "{shown} brauchen noch etwas von dir"}
 };

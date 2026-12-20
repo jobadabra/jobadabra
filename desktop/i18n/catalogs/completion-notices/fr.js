@@ -110,5 +110,9 @@ export default {
   "runAutoMore": {"one": "{shown} autre offre permet une candidature automatique", "other": "{shown} autres offres permettent une candidature automatique", "many": "{shown} autres offres permettent une candidature automatique"},
   "runNeeds": {"one": "{shown} offre attend quelque chose de vous", "other": "{shown} offres attendent quelque chose de vous", "many": "{shown} offres attendent quelque chose de vous"},
   "runWaiting": {"one": "{shown} offre attend encore son CV adapté", "other": "{shown} offres attendent encore leur CV adapté", "many": "{shown} offres attendent encore leur CV adapté"},
+  "runUnread": {"one": "{shown} formulaire n’a pas pu être lu", "other": "{shown} formulaires n’ont pas pu être lus", "many": "{shown} formulaires n’ont pas pu être lus"},
+  "runUnreadNamed": {"one": "{shown} formulaire n’a pas pu être lu : {jobs}", "other": "{shown} formulaires n’ont pas pu être lus : {jobs}", "many": "{shown} formulaires n’ont pas pu être lus : {jobs}"},
+  "runUnreadOpen": {"one": "Ouvrez l’offre pour postuler vous-même.", "other": "Ouvrez les offres pour postuler vous-même.", "many": "Ouvrez les offres pour postuler vous-même."},
+  "runUnreadJob": "{title} chez {company}",
   "runNeedsMore": {"one": "{shown} attend quelque chose de vous", "other": "{shown} attendent quelque chose de vous", "many": "{shown} attendent quelque chose de vous"}
 };

@@ -1,7 +1,7 @@
 // The one report of a scheduled run (Ready to send, Apply for me; plan docs/superpowers/plans/2026-12-13-scheduled-apply.md): when its forms are done, one record in this Mac's run history, which
 // lib/app-notify.js announceRuns says once like any finished run (#4617), and the same words by the person's e-mail and Telegram.
 // Invariants: a run ends when every application it started is filled and held, handed to the person, sent or gone, read from the applications themselves, never after a fixed wait; the numbers are the
-// Ready to send tab's own groups (renderer/ready-groups.js), and "sent" is only a press the site confirmed (one without a confirmation has its own number); nothing new since the last report = nothing at all; a run is struck off before its report goes, so a
+// Ready to send tab's own groups (renderer/ready-groups.js), and "sent" is only a press the site confirmed (one without a confirmation has its own number); nothing new since the last report = nothing at all (a form given up is new once: lib/scheduled-unread.js); a run is struck off before its report goes, so a
 // crash loses a report and never repeats one; two runs due at the same time are one report, sent when the later one ended; a form an earlier run of the app held is never called ready. Guard: test/unit/main/scheduled-report.test.js.
 import {createHash} from 'node:crypto';
 import {scheduledWords} from '../i18n/scheduled-words.js';
@@ -15,9 +15,11 @@ import {notificationLanguage} from './notification-language.js';
 import * as notifyChannel from './notify-channel.js';
 import * as pipeline from './pipeline.js';
 import {began, bookOf, expect, writeBook} from './scheduled-sessions.js';
+import {takeGivenUp} from './scheduled-unread.js';
 import * as terminals from './terminals.js';
 import {sendBot} from './waiting-message.js';
 import {applyOf} from '../renderer/apply-settings-model.js';
+import {startable} from '../renderer/open-to-apply.js';
 
 const ENDED = new Set(['needs_user_handoff', 'manual_submit_required', 'receipt_confirmed']);
 const WIDE_READ = 5000, TRIES = 3, HOUR_MS = 3600 * 1000;
@@ -77,6 +79,12 @@ export function createScheduledReport(storage, {list = pipeline.jobs, sessions =
     log('apply', 'scheduled run reported', {kind: kinds.join('+'), ...tally, email: !!done[0], telegram: !!done[1]});
   }
 
+  // The jobs whose form is no longer tried, as the report names them: only those the person can still apply to.
+  function givenUp(jobs) {
+    const {allowIneligible} = applyOf(storage.settings()), found = new Set(takeGivenUp(storage));
+    return jobs.filter(job => found.has(job.url) && startable(job, {allowIneligible}) && !sessions.byUrl(job.url)).map(({title = '', company = ''}) => ({title, company}));
+  }
+
   // `runs`: one run, or both of the same time.
   async function finish(runs) {
     const ids = runs.map(run => run.id), kinds = runs.map(run => run.kind), key = ids.join();
@@ -94,8 +102,9 @@ export function createScheduledReport(storage, {list = pipeline.jobs, sessions =
     const items = bookOf(storage).items.filter(item => ids.includes(item.run)), sent = items.filter(item => item.sent).length;
     // Why (13 Dec 2026, the first run on our servers): its row said "this Mac". Read from the run's own record: a sent application has left the list by now.
     const ours = items.length > 0 && items.every(item => item.server);
-    const waiting = runs.reduce((sum, run) => sum + (run.waits || 0), 0), tally = {...tallyOf(kinds, groups, sent), ...(waiting ? {waiting} : {})}, keys = keysOf(kinds, groups), {last} = bookOf(storage);
-    if (!sent && keys.every(each => last.includes(each))) { strike({}); log('apply', 'scheduled run: nothing new to report', {kind: kinds.join('+')}); return; }
+    const named = unread ? [] : givenUp(jobs);   // the jobs were not read: named by a later report
+    const waiting = runs.reduce((sum, run) => sum + (run.waits || 0), 0), tally = {...tallyOf(kinds, groups, sent), ...(waiting ? {waiting} : {}), ...(named.length ? {unread: named} : {})}, keys = keysOf(kinds, groups), {last} = bookOf(storage);
+    if (!sent && !named.length && keys.every(each => last.includes(each))) { strike({}); log('apply', 'scheduled run: nothing new to report', {kind: kinds.join('+')}); return; }
     const kept = unread ? last : last.filter(each => !saidBy(kinds).includes(each[0]));   // the groups this report did not say stay as the last one said them
     strike({last: [...new Set([...kept, ...keys])]});
     const at = new Date(clock());
