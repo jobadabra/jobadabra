@@ -164,8 +164,8 @@ test('answers typed in the other boxes stay while one field is written, and afte
   const boxes = question => row(question)?.querySelector('.ss-ask-input')?.value;
   const typeIn = (question, value) => { const input = row(question).querySelector('.ss-ask-input'); input.value = value; input.dispatch('input', {target: input}); };
   let written;
-  window.pilot.sessionAnswerHeld = () => new Promise(resolve => { written = resolve; });
-  t.after(() => { closeLive(); delete window.pilot.sessionAnswerHeld; });
+  globalThis.window.pilot.sessionAnswerHeld = () => new Promise(resolve => { written = resolve; });
+  t.after(() => { closeLive(); delete globalThis.window.pilot.sessionAnswerHeld; });
   renderLive(form, {});
   for (const [question, value] of [['Salary', '85000'], ['Notice period', '1 month'], ['Start date', '1 March']]) typeIn(question, value);
   row('Salary').querySelector('button').click();
