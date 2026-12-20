@@ -13,6 +13,7 @@ import {isFormOf} from '../../../lib/form-address.js';
 import {judgeConfirmation, sessionOfJob} from '../../../lib/server-pages.js';
 import * as review from '../../../lib/review.js';
 import * as terminals from '../../../lib/terminals.js';
+import {withOwnJob} from '../../../lib/session-job.js';
 
 const PAGE = 'https://board.example.test/jobs', NURSE = `${PAGE}#job:acme--nurse--madrid`, COOK = `${PAGE}#job:acme--cook--madrid`;
 beforeEach(() => { terminals._reset(); review._reset(); });
@@ -66,4 +67,11 @@ test('each job gets its own tailored CV; the bare page gets none of them', t => 
     fs.writeFileSync(path.join(folder, `${code}.pdf`), '%PDF');
   }
   assert.deepEqual([cv.forUrl(storage, NURSE)?.job.code, cv.forUrl(storage, COOK)?.job.code, cv.forUrl(storage, PAGE)], ['J1', 'J2', null]);
+});
+
+test('the extension\'s ask for the CV or the kit is answered for its tab\'s own job; every other ask is left as it came', async () => {
+  await press(NURSE, 'n1'); await press(COOK, 'c1'); await press('https://one.example.test/jobs/1', 'p1');
+  const ask = (url, session) => `/extension/me?url=${encodeURIComponent(url)}${session ? `&session=${session}` : ''}`;
+  assert.deepEqual([withOwnJob(ask(PAGE, 'n1')), withOwnJob(ask(PAGE, 'c1').replace('/me', '/kit'))], [ask(NURSE), ask(COOK).replace('/me', '/kit')]);
+  for (const same of [ask(PAGE), ask(PAGE, 'gone'), ask('https://one.example.test/jobs/1/apply', 'p1'), '/extension/answer', '/extension/me']) assert.equal(withOwnJob(same), same);
 });

@@ -5,7 +5,8 @@
 // server-hooks.js (what main.js plugs in), server-env.js (token, tickets, localEnv), server-contact.js (/extension/me),
 // server-pages.js (confirmation and page kind). Guarded by desktop/test/unit/extension/local-server.test.js and extension-cors.test.js.
 import {isFormOf} from './apply.js';
-import {jobPart, sameJob} from '../renderer/same-job.js';
+import {sameJob} from '../renderer/same-job.js';
+import {ownJob, withOwnJob} from './session-job.js';
 import http from 'node:http';
 import {routeTable} from './server-routes.js';
 import {POST_CORS, tokenRequest, jsonHeaders, jsonBody} from './server-http.js';
@@ -115,9 +116,6 @@ function recordTabs(req, report) {
   return {reread, version, reloadFor};
 }
 
-/** The job an event is about: its session's own job when only the part after "#" names it (the extension sends the address without it), else the address it sent. */
-const ownJob = event => { const own = terminals.record(String(event.session || ''))?.url; return jobPart(own) ? own : event.url; };
-
 // Handle an event after acknowledgment, looking up its job only when needed.
 async function reportEvent(storage, event) {
   if (event.type === 'stopped') { stopHeard(); stoppedHandler(event); return; }
@@ -197,6 +195,7 @@ export function requestListener(storage, timing = {}) {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       const body = chunks.length ? Buffer.concat(chunks) : undefined;
+      req.url = withOwnJob(req.url);   // the tab's own job, when its address alone cannot name it
       const route = routes.find(([matches]) => typeof matches === 'string' ? req.url === matches : matches(req.url));
       if (route) { await route[1](req, res, body, context); return; }
       const request = new Request(`http://127.0.0.1:${PORT}${req.url}`, {

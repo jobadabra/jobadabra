@@ -73,8 +73,8 @@ export const routes = {
   '/extension/refused-outcome': {auth: 'token', open: true, handles: [L('refused-reads-handlers.js'), L('refused-reads.js')], request: {url: 'string?', status: 'number?', html: 'string?', step: 'string?'}, response: {stop: 'any?'}},
   '/extension/refused-done': {auth: 'token', handles: [L('refused-reads-handlers.js')], request: {}, response: {}},
   // Served by app-core/src/extension.js (in the app too: desktop/lib/server.js handleExtension).
-  '/extension/me': {auth: 'token', by: 'worker', method: 'GET', handles: [L('server-contact.js')], readIn: ['extension/fill-settings.js'], request: {url: 'string'}, response: {contact: 'any?', resume: 'any?', acceptConsents: 'boolean?'}},
-  '/extension/kit': {auth: 'token', by: 'worker', method: 'GET', handles: ['app-core/src/extension.js'], request: {url: 'string'}, response: {kit: 'any?', job: 'any?'}},
+  '/extension/me': {auth: 'token', by: 'worker', method: 'GET', handles: [L('server-contact.js'), L('session-job.js')], readIn: ['extension/fill-settings.js'], request: {url: 'string', session: 'string?'}, response: {contact: 'any?', resume: 'any?', acceptConsents: 'boolean?'}},
+  '/extension/kit': {auth: 'token', by: 'worker', method: 'GET', handles: ['app-core/src/extension.js', L('session-job.js')], request: {url: 'string', session: 'string?'}, response: {kit: 'any?', job: 'any?'}},
   '/extension/answer': {auth: 'token', by: 'worker', open: true, readIn: ['extension/fill-tab-finish.js', 'extension/fill-tab-inputs.js'], handles: ['app-core/src/extension.js'], request: {url: 'string', fields: 'array', page_text: 'string?', test: 'boolean?'}, response: {answers: 'array?', eligible: 'boolean?', error: 'string?'}},
   '/extension/review-answer': {auth: 'token', by: 'worker', handles: ['app-core/src/extension.js'], request: {url: 'string', question: 'string', text: 'string'}, response: {ok: 'boolean?', error: 'string?'}},
   '/extension/run': {auth: 'token', by: 'worker', open: 'a run record (fill-tab-finish.js runBody)', handles: ['app-core/src/extension.js'], request: {url: 'string?', update: 'string?'}, response: {url: 'string?', id: 'string?'}},
