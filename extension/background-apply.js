@@ -66,13 +66,16 @@ async function holdPage(row) {
 async function holdSessions(sessions) {
   let held = 0;
   for (const session of Array.isArray(sessions) ? sessions : []) {
-    const row = await owned().inspect(session);
-    if (!row || row.attempt) continue;   // a Submit already pressed is never called back: its outcome is still watched
-    await owned().requireManual(session, 'stopped');
-    await holdPage(row);
-    held++;
+    if (await holdOne(session).catch(error => { decide('apply', 'a stopped page could not be held now, the next poll does', {error: String(error?.message || error).slice(0, 120)}); return false; })) held++;   // one that fails never keeps the others filling
   }
   return held;
+}
+async function holdOne(session) {
+  const row = await owned().inspect(session);
+  if (!row || row.attempt) return false;   // a Submit already pressed is never called back: its outcome is still watched
+  await owned().requireManual(session, 'stopped');
+  await holdPage(row);
+  return true;
 }
 /**
  * After answerHeld, the run goes on: the hand-over is lifted (only a Background or Full automation form's question, background-session.mjs resumeAfterAnswer) and the page is judged afresh
