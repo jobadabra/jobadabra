@@ -70,13 +70,14 @@ function linkedinCard(background, cancelling, now) {
 /** The card of an application nothing here may fill or send: its Submit was pressed without a confirmation, or our servers have it or gave it back; else null. Pure. */
 const handedCard = (background, cancelling) => (pressedUnsure(background) ? unsureCard(background, cancelling) : serverCard(background, cancelling));
 
-/** The card of a filled form the person reviews or finishes (the last state of liveCard): with required fields left it says they are the person's and offers Show it. Pure. */
+/** The card of a filled form the person reviews or finishes (the last state of liveCard): with required fields left it says they are the person's. Pure. */
 function reviewCard(background, facts, {left, filled, note, cancelling}) {
   const judged = background.state === 'ready_for_review';
   // Why (16 Dec 2026, owner: "there are 2 fields left … can I just switch … and have the exact session?"; the render approved as shown): with fields left, the card says how many
   // are yours and offers Show it: the same live page, large, with the fields left numbered and named (pages/session-live.js).
   const yours = left > 0;
-  return {kind: 'review', live: true, title: yours ? t('helperFlow.youFinish', {count: left}) : t('helperFlow.reviewFilled'),
+  const signIn = background.reason === 'sign_in_required';   // words-ok: our own hand-off reason id
+  return {kind: 'review', live: true, step: signIn ? 'signIn' : judged && left === null ? '' : 'finishForm', title: signIn ? t('pagesNextStep.lineSignIn') : yours ? t('helperFlow.youFinish', {count: left}) : t('helperFlow.reviewFilled'),
     meta: yours && facts.fields ? t('helperFlow.filledOf', {done: facts.filled ?? facts.fields - left, of: facts.fields}) : filled ? t('helperFlow.filledBrowser', {time: filled}) : t('helperFlow.inBrowser'),
     pill: pillOf(background, cancelling), tone: 'warn', frame: '', note: judged ? t('helperFlow.livePageEdit') : note || t('helperFlow.applicationNeedsYou'), show: yours,
     input: true, filling: '', marks: true, submit: {on: false, hint: !judged ? t('helperFlow.usePageSubmit') : left === null ? t('helperFlow.readingPage') : t('helperFlow.requiredLeft', {count: left})}};
@@ -85,8 +86,9 @@ function reviewCard(background, facts, {left, filled, note, cancelling}) {
 // Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost … there is no way to restore in the exact state"; 27's report: the drawer said "The page is closed … Open in my browser"
 // with no such button and no way to fill it again): a form whose page is gone says so, and Fill it again is its one primary action (lib/fill-again.js). Reopening a kept form by itself after a restart is PR #4853, not merged yet.
 const GONE_KINDS = new Set(['review', 'check', 'ready']);
-const closedCard = (card, background, cancelling) => ({kind: 'closed', was: card.kind, live: false, title: t('pagesReadyTab.closedTitle'), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '',
-  note: t('pagesReadyTab.closedNote'), input: false, filling: '', submit: null, marks: false});
+const goOn = background => ({button: t(background.kept === true ? 'pagesNextStep.buttonContinue' : 'pagesNextStep.buttonFillAgain')});   // the closed card's one button, as next-step.js names it
+const closedCard = (card, background, cancelling) => ({kind: 'closed', was: card.kind, kept: background.kept === true, live: false, title: t('pagesReadyTab.closedTitle'), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '',
+  note: t('pagesReadyTab.closedNote', goOn(background)), input: false, filling: '', submit: null, marks: false});
 
 // A closed form's questions (pages/asked-list.js draws them with an answer box).
 const unnamed = label => /^\d+ more fields?$/.test(label);   // session-needs.js's marker for fields the page did not name: there is nothing to ask about them
@@ -118,7 +120,7 @@ function cardOf(background, facts, options) {
     const closed = closedCard(card, background, !!options.cancelling);
     // Why (owner, 18 Dec 2026, via coordinator 27, "Only forward": a form from Ready to send "never falls back to Needs you or a re-fill"): its page and kept copy gone, Open in my browser is the way on.
     if (wasReady(background)) return {...closed, keep: true, note: t('pagesReadyTab.closedNoteReady')};
-    return asks && card.kind !== 'check' ? {...closed, asks, title: t('pagesPipeline.asksClosedTitle', {count: asks}), note: t('pagesPipeline.asksNoteClosed')} : closed;
+    return asks && card.kind !== 'check' ? {...closed, asks, title: t('pagesPipeline.asksClosedTitle', {count: asks}), note: t('pagesPipeline.asksNoteClosed', goOn(background))} : closed;
   }
   // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): a held page with fields left and named questions asks them in the drawer; Show it waits in the ⋯.
   // Codex review on #4903: the page's facts come only once the live preview opens, so a held form asks its named questions before them (card.show waits on the facts).
@@ -164,7 +166,7 @@ const askButtons = (card, window) => {
 
 /**
  * Pure: the drawer's buttons for a card, by name, where each one goes: `row` (the action row, the first one primary) or `menu` (the drawer's ⋯). `window`: Show in a window is offered here.
- * Names: renewLinkedin, stop, submit, hint, showIt, sent, unsure, fillAgain, answerNext, continueFilling, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
+ * Names: solveCheck, signIn, finishForm, renewLinkedin, stop, submit, hint, showIt, sent, unsure, fillAgain, answerNext, continueFilling, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
  * Why (27, 18 Dec 2026: "every drawer state the text names a button for actually renders that button"): one pure list, so a test reads each card's words against its buttons.
  */
 export function liveButtons(card, {window = false} = {}) {
@@ -173,9 +175,12 @@ export function liveButtons(card, {window = false} = {}) {
   if (card.kind === 'linkedin') return card.paused ? {row: ['renewLinkedin'], menu: ['openBrowser', 'skip']} : {row: ['fillAgain'], menu: ['renewLinkedin', 'openBrowser', 'skip']};
   if (card.kind === 'window') return {row: ['sent'], menu: ['skip']};
   if (card.asks) return askButtons(card, window);
-  if (card.kind === 'closed') return {row: card.keep ? ['openBrowser'] : ['fillAgain', 'openBrowser'], menu: ['skip']};   // keep: a form from Ready to send is never filled again
+  // One button, never two ways to choose from (owner, 20 Dec 2026, via coordinator 27: the next step is "very clear at any point"): Open in my browser waits in the ⋯.
+  if (card.kind === 'closed') return card.keep ? {row: ['openBrowser'], menu: ['skip']} : {row: ['fillAgain'], menu: ['openBrowser', 'skip']};   // keep: a form from Ready to send is never filled again
   const row = card.kind === 'filling' || card.stop ? ['stop'] : card.submit?.on ? ['submit'] : card.submit?.hint && !card.show ? ['hint'] : [];
-  if (card.show) row.unshift('showIt');
+  // The way on named after its step (next-step.js); each opens the live page large. The hint beside it says how it is sent after that.
+  const step = card.kind === 'check' ? 'solveCheck' : card.kind === 'review' ? card.step : '';
+  if (step) row.unshift(step);
   const menu = [];
   // Open in my browser: the one way on of a form our servers filled; for any other card it waits in the ⋯ (owner, 17 Dec 2026: "only the most relevant shows, the rest is hidden").
   (card.kind === 'served' ? row : menu).push('openBrowser');

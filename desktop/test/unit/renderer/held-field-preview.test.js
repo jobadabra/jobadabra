@@ -50,12 +50,12 @@ test('Open in form shows the held view and focuses its screen without opening or
   assert.deepEqual(scrolled.at(-1).options, {block: 'nearest', inline: 'nearest'});
 });
 
-test('Show it opens and expands the preview without a second Watch live press', async t => {
+test('Finish the form opens and expands the preview without a second Watch live press', async t => {
   t.after(closeLive);
   calls.length = 0;
   renderLive(item, {});
   liveEvent({session: item.id, message: {kind: 'needs', fields: 2, filled: 1, left: [{label: 'Work location', x: 0, y: 0, w: 1, h: 1}]}});
-  const show = [...doc.getElementById('ss-actions').querySelectorAll('button')].find(button => button.textContent === 'Show it');
+  const show = [...doc.getElementById('ss-actions').querySelectorAll('button')].find(button => button.textContent === 'Finish the form');
   assert.ok(show);
   calls.length = 0;
   show.click();

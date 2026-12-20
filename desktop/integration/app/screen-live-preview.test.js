@@ -4,7 +4,7 @@
 // Watch live asks once; a page that is gone says why and offers no Try again (here the demo app's own answer, "no hidden browser"; the real closed answer is
 // test/unit/ready-fill/live-view-handlers.test.js and its states test/unit/renderer/live-view-state.test.js). The picture itself: the apply suite's Background step presses Watch live.
 // Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost"; "Ship + hide list (Recommended)" on the render): a page found gone turns the card into "This form was
-// closed" with Fill it again first and Open in my browser beside it (renderer/live-card.js closedCard), instead of a stage note inside the live view.
+// closed" with one main button, Fill it again (renderer/live-card.js closedCard), instead of a stage note inside the live view.
 import assert from 'node:assert/strict';
 import {before, test} from 'node:test';
 import {needsElectron} from '../../test/needs-electron.js';
@@ -71,7 +71,7 @@ test('a page that is gone says why and offers Fill it again, no Watch live and n
   const {stopped, tryAgain, read} = probe.result;
   assert.deepEqual(read, [true, true], 'positive control: the Try again read sees each card\'s words, not only its header');
   assert.equal(stopped.title, 'This form was closed');
-  assert.ok(stopped.buttons.includes('Fill it again') && stopped.buttons.includes('Open in my browser'), JSON.stringify(stopped.buttons));
+  assert.ok(stopped.buttons.includes('Fill it again') && !stopped.buttons.includes('Open in my browser'), JSON.stringify(stopped.buttons));
   assert.deepEqual(stopped.buttons.filter(text => /watch live|try again/i.test(text)), []);
   assert.equal(tryAgain, false, 'no card says Try again');
 });

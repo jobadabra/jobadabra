@@ -20,6 +20,7 @@ import {askedItems} from '../asked-items.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 import {markSending, sending} from '../ready-sending.js';
 import {answersInPage} from '../answers-in-page.js';
+import {buttonOf} from '../next-step.js';
 import {shortQuestion} from '../pipeline-stage.js';
 import {answerInPage} from './held-answer-press.js';
 
@@ -344,17 +345,18 @@ export function renderLive(item, on) {
     markSending(item.id);
     document.dispatchEvent(new Event('ready-sending'));
   }));
+  const goOnWords = buttonOf([card.kept ? 'Continue' : 'FillAgain']);   // the row's own words for a closed form (next-step.js)
   // Fill it again (a closed form): the press turns it off until main answers; a refusal says why and the card stays as it was.
-  const again = () => button(t('pagesReadyTab.fillAgain'), 'primary', async event => { event.currentTarget.disabled = true; await on.again?.(); });
+  const again = () => button(goOnWords, 'primary', async event => { event.currentTarget.disabled = true; await on.again?.(); });
   // Show it: the same held page, large, the fields left numbered and named (owner, 16 Dec 2026, approved as rendered); the person clicks and types on it as in the small view.
-  const showIt = () => button(t('helperFlow.showIt'), 'primary', () => revealPreview(item.id, true));
+  const onPage = step => () => button(buttonOf([step]), 'primary', () => revealPreview(item.id, true));
   // No Submit to press: what to do instead stays said ("Use the page's own Submit", "After the check, use the page's own Submit", "Reading the page…"; Claude review on #4832).
   const hint = () => el('span', 'muted small live-hint', card.submit.hint);
   // In the row, Open in my browser is the one way on of a form our servers filled (primary), and the second way of a closed one (secondary).
   const open = () => button(t('pagesSession.openBrowser'), card.kind === 'served' ? 'primary' : 'secondary', on.open, 'external');
   // Fill it again on a closed form that still asks something: a page found open after all takes the answers in place (pages/held-answer-press.js, A01); a page that is gone keeps each answer like a Needs-you answer, then the form
   // is filled again in the background from its kept copy (lib/fill-again.js: it stops at Ready, nothing is pressed).
-  const carryOn = () => button(t('pagesReadyTab.fillAgain'), 'primary', async event => {
+  const carryOn = () => button(goOnWords, 'primary', async event => {
     const pressed = event.currentTarget, given = asks.answers().filter(one => one.value);
     pressed.disabled = true;   // with nothing answered it still fills the form again: what is left is asked on the new page
     const inPage = given.length && answersInPage(item) ? await answerInPage(item, given, on) : 'gone';
@@ -367,7 +369,7 @@ export function renderLive(item, on) {
   });
   // The next thing asked, by name: the press goes to its control, it answers nothing itself.
   const answerNext = () => { const next = asks?.next(); return next ? button(t(next.kind === 'tick' ? 'pagesPipeline.tickOne' : 'pagesPipeline.answerOne', {name: shortQuestion(next.question)}), 'primary', () => { const now = asks.next() || next; now.input?.scrollIntoView?.({block: 'center'}); now.input?.focus?.(); }) : []; };
-  const draw = {stop, submit, fillAgain: again, showIt, hint, openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext,
+  const draw = {stop, submit, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), hint, openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext,
     renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.())};
   const actions = row.flatMap(name => [].concat(draw[name]()));
   const items = {

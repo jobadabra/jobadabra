@@ -2,6 +2,7 @@
 // background state and the page's facts, Submit on only when the form judge's ready stands and no required field is empty; presses and keys map to the page.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {buttonOf, nextStep} from '../../../renderer/next-step.js';
 import {keyMessage, liveButtons, liveCard, recoveryLabel, toPage} from '../../../renderer/live-card.js';
 
 const at = () => '21:48';
@@ -103,12 +104,12 @@ test('an application on our servers has no page here: Stop while they have it, t
 
 // Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost … there is no way to restore in the exact state"; 27's report: "The page is closed … Open in my browser"
 // was said with no such button, and nothing could fill the form again).
-test('a form whose page is gone says so, with Fill it again first and Open in my browser second; no picture, no Submit', () => {
+test('a form whose page is gone says so, with one main button, Fill it again; Open in my browser waits in the ⋯; no picture, no Submit', () => {
   for (const [background, options] of [[{state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1}, {}], [{state: 'needs_user_handoff', reason: 'app_updated'}, {}],
     [{state: 'ready_for_review', readyAt: 1}, {closed: true}], [{state: 'manual_submit_required', reason: 'captcha_runtime'}, {closed: true}]]) {
     const card = liveCard(background, facts(1), {at, ...options});
     assert.deepEqual([card.kind, card.live, card.submit, card.input, card.title], ['closed', false, null, false, 'This form was closed'], JSON.stringify(background));
-    assert.deepEqual(liveButtons(card, {window: true}), {row: ['fillAgain', 'openBrowser'], menu: ['skip']});
+    assert.deepEqual(liveButtons(card, {window: true}), {row: ['fillAgain'], menu: ['openBrowser', 'skip']});
   }
   assert.equal(liveCard({state: 'filling'}, null, {at, closed: true}).kind, 'filling', 'a fill that starts may open its page a moment later');
   assert.equal(liveCard({state: 'needs_user_handoff', reason: 'stopped'}, facts(1), {at}).kind, 'review', 'a stop keeps the page: it is not closed');
@@ -156,9 +157,9 @@ test('a form that still asks named questions has one main button, to the next qu
   const early = liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1}, null, {at, asks: 2});
   assert.deepEqual([early.kind, early.asks], ['review', 2]);
   assert.deepEqual(liveButtons(early, {window: true}), {row: ['answerNext'], menu: ['showIt', 'showWindow', 'openBrowser', 'skip']});
-  // Nothing named: today's cards stay as they were.
-  assert.deepEqual(liveButtons(liveCard({state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1}, facts(1), {at, asks: 0})).row, ['fillAgain', 'openBrowser']);
-  assert.deepEqual(liveButtons(liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1}, facts(2), {at})).row, ['showIt']);
+  // Nothing named: the closed form is filled again, the open one is finished on its page.
+  assert.deepEqual(liveButtons(liveCard({state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1}, facts(1), {at, asks: 0})).row, ['fillAgain']);
+  assert.deepEqual(liveButtons(liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1}, facts(2), {at})).row, ['finishForm']);
   // A card with nothing left to answer never asks, even with a stale count.
   assert.equal(liveCard({state: 'filling'}, facts(3), {at, asks: 2}).asks, undefined);
 });
@@ -203,4 +204,19 @@ test('LinkedIn signed the person out: the card says so and until when; Fill it a
     assert.doesNotMatch(after.note, /until/);
   }
   assert.equal(liveCard({...item, attempt: 'a1', reason: 'submission_outcome_unknown'}, null, {at}).kind, 'unsure', 'a pressed Submit keeps its own question');
+});
+
+// Why (owner, 20 Dec 2026, via coordinator 27): the next step must be "very clear at any point"; "We should automate or if not, guide him with call to action button on what is next step".
+test('every state the person acts on has one main button, the one its row names; a state the app works on has only Stop', () => {
+  const STEP_OF = {solveCheck: ['SolveCheck'], signIn: ['SignIn'], finishForm: ['FinishForm']}, held = (reason, more = {}) => ({state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', reason, mode: 'fill', readyAt: 1, ...more});
+  const cases = [['solveCheck', held('captcha_runtime'), facts(0)], ['solveCheck', held('captcha_preflight'), null], ['signIn', held('sign_in_required'), null], ['finishForm', held('incomplete_or_uncertain'), facts(2)],
+    ['finishForm', held('incomplete_or_uncertain'), null], ['fillAgain', held('app_closed'), null], ['fillAgain', held('app_closed', {kept: true}), null]];
+  for (const [name, background, page] of cases) {
+    const card = liveCard(background, page, {at}), {row} = liveButtons(card, {window: true}), words = STEP_OF[name] || [card.kept ? 'Continue' : 'FillAgain'];
+    assert.deepEqual(row.filter(each => each !== 'hint'), [name], `${background.reason}: one button`);
+    assert.equal(buttonOf(words), buttonOf(nextStep({id: 'x', kind: 'form', status: 'running', background}, {left: page?.left.length || 0})), `${background.reason}: the row and the drawer say the same`);
+  }
+  for (const background of [{state: 'queued'}, {state: 'filling'}, {state: 'waiting_to_submit', mode: 'auto', readyAt: 1, dueAt: 9e15}]) assert.deepEqual(liveButtons(liveCard(background, null, {at})).row, ['stop']);
+  assert.match(liveCard(held('app_closed', {kept: true}), null, {at}).note, /Continue fills the same form/, 'the words name the button shown');
+  assert.equal(liveCard(held('sign_in_required'), null, {at}).title, 'Sign in on the site');
 });

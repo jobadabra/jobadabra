@@ -92,7 +92,7 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
   if (item.stuck === 'email') return ['ConfirmEmail', {}];
   if (item.stuck === 'told') return ['ReadPage', {}];
   if (ready || held.state === 'ready_for_review' || sessionReview(item, ready)) return ['ReviewSubmit', {}];
-  if (named === 1 && asked[0].kind === 'tick') return ['TickNamed', {question: questions[0]}];
+  if (named === 1 && asked[0].kind === 'tick') return ['Tick', {question: questions[0], count: 1}];
   if (named) return namedOr(questions, 'FinishForm');   // the questions the drawer asks, by name (A01), before the form's own count of empty fields
   if (left > 0) return ['Answer', {count: left}];
   if (item.status === 'input') return answerOr(askedCount(item), 'AnswerIt');
@@ -105,7 +105,7 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
 export function rowAnswer(item, facts = {}) {
   if (!item?.background) return null;   // only a held form's drawer has the answer boxes to open on; a form in the person's Chrome is answered there
   const [key, values] = turnAction(item, facts);
-  if (key === 'TickNamed') return {label: t('pagesPipeline.tickOne', {name: shortQuestion(values.question)}), question: values.question};
+  if (key === 'Tick') return {label: t('pagesPipeline.tickOne', {name: shortQuestion(values.question)}), question: values.question};
   if (key !== 'AnswerNamed') return null;
   return {label: values.count ? t('pagesPipeline.answerMany', {count: values.count + 1}) : t('pagesPipeline.answerOne', {name: shortQuestion(values.question)}), question: values.question};
 }
