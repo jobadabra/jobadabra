@@ -72,7 +72,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const verdict = previous?.reason === 'authorized' ? previous : decision || previous;
     const testClock = process.env.JOBADABRA_E2E === '1' ? {waitClockOffset: now() - Date.now(), ...(verdict ? {waitDecision: verdict} : {})} : {};
     record.background = {...testClock, mode: state.mode, state: state.state, reason: state.reason || '', handoffAt: state.handoffAt || 0, stopSource: state.reason === 'stopped' ? state.stopSource || 'unknown' : '', readyAt: state.readyAt || 0,
-      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, restored: !!state.restoredAt, kept: !!keeper.has?.(item.id, item.url), readyToSendAt: state.readyToSendAt || 0, ...(state.held ? {held: state.held} : {}), waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
+      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, restored: !!state.restoredAt, kept: !!keeper.has?.(item.id, item.url), fileLeft: state.manualOverride || state.state === 'ready_for_review' ? keeper.fileLeft?.(item.id) || '' : '', readyToSendAt: state.readyToSendAt || 0, ...(state.held ? {held: state.held} : {}), waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
     const words = stateWords(state);
     if (state.state !== before) { progress.sign(item.id); held.sign(item.id); }
     if (state.state !== before) journal.note(item.id, journal.backgroundStep(state.state, words));   // the live step log: each new state once (lib/session-journal.js)
@@ -403,7 +403,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
         return {ok: true, review: true};
       }
       if (HANDOFF.has(state.state)) return {ok: true, manual: true, reason: state.reason};
-      const permit = await store.reserve(item.url, item.id, owner, proof, config());
+      const permit = await store.reserve(item.url, item.id, owner, {...proof, filesLeft: keeper.filesLeft?.(item.id)}, config());
       const reserved = await store.read(item.url);
       cache(item, reserved, reserved && {via: 'extension', at: now(), dueAt: reserved.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000, state: reserved.state, reason: permit.submit ? 'authorized' : permit.reason});
       if (permit.submit) log('apply', 'one-shot automatic submit authorized', {session: item.id, attempt: permit.attempt, signature: judgment.signature});
@@ -495,6 +495,6 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     });
   }
   // cs 4/4 (lib/background-apply-cloud.js): which items the cloud may hold, the move of one, the site's outcome written back.
-  const cloud = createCloudSide({store, terminals, serial, cache, itemFor, closeSession: id => browserOf().closeSession(id), notify, tellAway, applied: () => (applied ||= appliedMessageFor(storage)), log, now});
+  const cloud = createCloudSide({store, terminals, serial, cache, itemFor, closeSession: id => browserOf().closeSession(id), notify, tellAway, applied: () => (applied ||= appliedMessageFor(storage)), log, now, ownFile: keeper.ownFile});
   return {heldParts: {store, owner: () => owner, browser: browserOf, cache, serial, keeper, reopen: async (item, state) => { restored(item, state); terminals.clearStuck?.(item.id); ({owner} = await browserOf().start({port, token: token()})); wakeBrowser('a continued form'); }}, cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => { progress.sign(id); held.sign(id); }, keepForms, keepEdit, cancel, notSent, stopOne, stopMany: ids => stopBackground(ids, {itemFor, browser: browserOf, stopOne}), endHandoff, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, cannotRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
 }

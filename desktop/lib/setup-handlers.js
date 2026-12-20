@@ -38,6 +38,7 @@ import {fillingHidden} from './lifecycle.js';
 import {registerBackgroundBrowserHandlers} from './background-browser-handlers.js';   // Jobadabra's browser, downloaded on use
 import {registerLiveViewHandlers} from './live-view-handlers.js';
 import {keptFormsFor} from './kept-forms.js';
+import {fileLeftOf} from './kept-forms-keeper.js';
 import * as terminals from './terminals.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {isDocx, setDocxCv} from './cv-docx.js';
@@ -63,7 +64,12 @@ export function registerSetupHandlers(ctx) {
   registerLiveViewHandlers({DEMO, storage, ipcMain, toWindow, dialog, getWindow, log: appLog, page: id => backgroundApplyFor(storage).page(id),   // a hidden-browser session's held tab, in the app
     // submitControl with `press`: the person's Send, held as a press (store.personPress).
     submitControl: (id, press) => backgroundApplyFor(storage).submitControl(id, press), stop: id => stopSession(storage, id),
-    keepEdit: id => backgroundApplyFor(storage).keepEdit(id), savedAt: id => keptFormsFor(storage).savedAt(id)});
+    keepEdit: id => backgroundApplyFor(storage).keepEdit(id), savedAt: id => keptFormsFor(storage).savedAt(id),
+    keepFile: (id, slot, file) => {
+      const {files} = keptFormsFor(storage), row = terminals.record(id);
+      files.add(id, row?.url, slot, file);
+      if (row?.background) { row.background.fileLeft = fileLeftOf(files.left(id)); terminals.report(id, {event: 'note', message: ''}); }   // the row stops asking for the file at once
+    }});
   handleImportant('notionConnect', 'Connecting Notion', async (_, pasted) => {   // about Notion
     const cleaned = cleanSecret(pasted), {value: token, error} = cleaned;
     if (error) return {ok: false, error: displayText(cleaned, error)};

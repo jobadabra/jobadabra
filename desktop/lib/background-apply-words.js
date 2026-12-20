@@ -7,7 +7,7 @@ export const HANDOFF = new Set(['manual_submit_required', 'needs_user_handoff'])
 /** A file the form asks for (the CV or the cover letter) is not known to be in it: the hold a row words as "Check that your files are attached" (owner, 20 Dec 2026). */
 export const FILE_NOT_IN = 'file_not_in';
 // What the check before Full automation's Submit may name as its reason to hold a form: the `stops` list of extension/background-submit.js, word for word (the store keeps no other word).
-export const HOLDS = new Set(['letter_pending', FILE_NOT_IN, 'password_field', 'unread_draft']);
+export const HOLDS = new Set(['letter_pending', FILE_NOT_IN, 'password_field', 'unread_draft', 'declared_without_fact']);
 /** Why a judged form is held: the page check's own words (`named`, from the extension), and the judge's reading of what the page wrote beside the file (form-judge.js file_state). -> [] when nothing is. */
 export const heldWords = (named, answer) => [...new Set([...(Array.isArray(named) ? named : []), ...(answer?.fileState && answer.fileState !== 'accepted' ? [FILE_NOT_IN] : [])])].filter(word => HOLDS.has(word));
 /** Hand-overs the person makes in the app themselves (Review, Open in my browser, Cancel): they are looking at it, so no notice, e-mail or Telegram says it. */

@@ -62,6 +62,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
     file_not_in: lostUpload,
     password_field: fields.some(el => el.type === 'password'),
     unread_draft: all(unread).some(visible),
+    declared_without_fact: auto && all('[data-jobadabra-declares=held]').some(el => readBack?.writtenByUs(el) !== false),   // a declaration about the person that nothing they saved states (page/categories.js), holding a value our fill wrote: theirs to answer
   };
   const fileWhy = !lostUpload ? '' : fields.filter(el => el.type === 'file').map(el => readBack?.fileWhy(el)).find(Boolean) || 'no_file_in_field';
   const held = Object.keys(stops).filter(name => stops[name]), blocked = held.length > 0;

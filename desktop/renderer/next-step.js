@@ -4,7 +4,7 @@
 // Pure: no window, no I/O. Guard: test/unit/renderer/next-step.test.js.
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
-import {turnAction} from './pipeline-stage.js';
+import {fileStep, turnAction} from './pipeline-stage.js';
 import {fixAllOf, readinessOf} from './apply-readiness-view.js';
 import {accountNeed} from './apply-triage-mode.js';
 import {closedQuestions} from './live-card.js';
@@ -14,7 +14,7 @@ import {pressedUnsure, wasReady} from './ready-groups.js';
 /** The sections of Needs you, in the order shown: one action finishes it, questions to answer, then what to check or start again. */
 export const SECTIONS = ['one', 'answer', 'restart'];
 // Every step and its section. Why a map and no fallback: a new step without a section fails its test instead of landing in a wrong place.
-const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', MakeAccount: 'one', ConfirmEmail: 'one', EnterCode: 'one', ApplyByEmail: 'one', OpenForm: 'one', Tick: 'one', FrontTab: 'one', ReviewSubmit: 'one',
+const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', MakeAccount: 'one', ConfirmEmail: 'one', EnterCode: 'one', ApplyByEmail: 'one', OpenForm: 'one', Tick: 'one', CheckFile: 'one', CheckFileAny: 'one', CheckFiles: 'one', FrontTab: 'one', ReviewSubmit: 'one',
   Answer: 'answer', AnswerNamed: 'answer', AnswerIt: 'answer', FinishForm: 'answer',
   ConfirmSent: 'restart', Continue: 'restart', FillAgain: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart'};
 export const STEPS = Object.keys(SECTION_OF);
@@ -27,7 +27,10 @@ export function sectionOf(step) {
 // A CAPTCHA or bot check the person solves.
 const isCheck = reason => reason.startsWith('captcha_') || reason === 'bot_check_unknown';   // words-ok: our own hand-off reason ids, not page knowledge
 // The steps done on the form's own page: once that page is closed there is nothing left to do them on.
-const ON_PAGE = new Set(['SolveCheck', 'SignIn', 'MakeAccount', 'Tick', 'FinishForm', 'ReviewSubmit']);
+const ON_PAGE = new Set(['SolveCheck', 'SignIn', 'MakeAccount', 'Tick', 'FinishForm', 'CheckFile', 'CheckFileAny', 'CheckFiles', 'ReviewSubmit']);
+// The page never confirmed that the file went in, so nothing was sent (lib/background-apply-words.js FILE_NOT_IN; guard: next-step.test.js). A file the person chose by hand has its own line (fileLeft), one line for one thing.
+const fileOpen = held => !held.fileLeft && Array.isArray(held.held) && held.held.includes('file_not_in');   // words-ok: our own hold id, not page knowledge
+const ON_FORM = new Set(['Answer', 'AnswerIt', 'FinishForm', 'ReviewSubmit']);   // steps that name nothing to answer: the file is what is left
 // Why (A01, 20 Dec 2026, via sa): LinkedIn's own sign-in page ended the run. A fill inside LinkedIn's 24 h pause (lib/easy-apply-batch.js) is only handed back, so the sign-in is renewed now
 // and the form is filled again after the pause. An unknown time of the hand-over counts as inside the pause.
 const LINKEDIN_PAUSE_MS = 24 * 3600 * 1000;
@@ -56,8 +59,10 @@ function stepOf(item, facts, now) {
   // finished by hand (sa, 20 Dec 2026).
   if (['Answer', 'AnswerIt'].includes(step) && item?.background) {
     const named = closedQuestions(facts.form || held);
-    return named.length ? ['AnswerNamed', {question: named[0], count: named.length - 1}] : ['FinishForm', values];
+    if (named.length) return ['AnswerNamed', {question: named[0], count: named.length - 1}];
+    return fileOpen(held) ? ['CheckFiles', {}] : ['FinishForm', values];
   }
+  if (ON_FORM.has(step) && fileOpen(held)) return ['CheckFiles', {}];
   return step === 'FillAgain' ? goOn(held) : [step, values];
 }
 
@@ -83,6 +88,7 @@ const REOPENING = new Set(['queued', 'preflight', 'filling']);   // words-ok: ou
 export function readyStep(item, facts = {}) {
   const held = item?.background || {};
   if (pressedUnsure(held)) return ['ConfirmSent', {}];
+  if (wasReady(held) && held.state === 'ready_for_review' && !facts.sending && held.fileLeft) return fileStep(held);   // their own file first: it may not be in the form
   if (!wasReady(held) || held.state === 'ready_for_review') return [facts.sending ? 'Sending' : 'ReviewSend', {}];
   if (formGone(held)) return ['OpenBrowser', {}];
   if (REOPENING.has(held.state)) return ['Reopening', {}];

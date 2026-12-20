@@ -1,6 +1,7 @@
 // The controller's side of the cloud hand-over (cloud browser runner cs 4/4, model A, spec docs/superpowers/specs/2026-11-08-cloud-browser-runner-design.md "cs 4/4 Design"): which Full automation items can go,
 // the move of one to the cloud, and the site's outcome written back as the item's own end. The store (lib/background-apply-store.js) is the item's one owner; this only moves the Sessions record, the window and the mails with it.
 // Invariants: an item sent is never acted on by the Mac again (the store refuses its claims, `ready` and `reserve`); an outcome never overwrites a receipt; a refused or failed send puts the item back where it was.
+// A job with a file the person chose by hand never goes (`ownFile`): that file stays on this computer (lib/kept-files.js), so the server would send the kit's in its place (20 Dec 2026, #4984).
 // Guard: test/unit/main/background-apply-cloud.test.js.
 import {activityText, activityHandoff} from '../i18n/activity-notices.js';
 
@@ -8,10 +9,10 @@ const RETRY = Object.freeze({ok: false, retry: true});   // take(): the store wr
 const BEFORE_PRESS = new Set(['queued', 'preflight', 'filling', 'ready_for_review', 'waiting_to_submit']);   // the store's states before a press (background-apply-store.js)
 
 /**
- * deps: {store, terminals, serial, cache(item, state), closeSession(id), itemFor(session), notify, tellAway(item, note, reason), applied() -> the applied-mail sender, log, now}.
+ * deps: {store, terminals, serial, cache(item, state), closeSession(id), itemFor(session), notify, tellAway(item, note, reason), applied() -> the applied-mail sender, log, now, ownFile(url, session) -> whether the person chose a file for this job by hand}.
  * -> {candidates(), send(session), unsend(session), take(session, outcome)}, and for a scheduled run {adopt(job, config), adoptFilled(job, config), release(job), letGo(session, reasons)}; each never throws.
  */
-export function createCloudSide({store, terminals, serial, cache, closeSession, itemFor, notify, tellAway, applied, log, now}) {
+export function createCloudSide({store, terminals, serial, cache, closeSession, itemFor, notify, tellAway, applied, log, now, ownFile = () => false}) {
   const going = state => !!state && state.mode === 'auto' && !state.manualOverride && (BEFORE_PRESS.has(state.state) || state.state === 'cloud');
   // What the server told about it (renderer/server-form.js), beside the state on the record; kept with the list.
   const tell = (id, server) => { const record = server && itemFor(id); if (!record) return; record.background.server = server; terminals.report(id, {event: 'note', message: record.note}); };
@@ -22,14 +23,14 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
       const found = [];
       for (const item of terminals.list().filter(entry => entry.background && !entry.outcome && entry.background.mode === 'auto')) {
         const state = await store.read(item.url).catch(() => null);
-        if (state?.session === item.id && going(state)) found.push({session: item.id, url: item.url, title: item.title, company: item.company, state});
+        if (state?.session === item.id && going(state) && (state.state === 'cloud' || !ownFile(item.url, item.id))) found.push({session: item.id, url: item.url, title: item.title, company: item.company, state});
       }
       return found;
     },
     /** Marks the item sent in the store: from here the Mac never presses it. The hidden tab stays until the site took the batch (`closeLocal`). -> the saved state, or null (cannot press any more). */
     send: session => serial(async () => {
       const item = itemFor(session);
-      if (!item) return null;
+      if (!item || ownFile(item.url, session)) return null;
       const state = await store.sendToCloud(item.url, session).catch(() => null);
       if (!state) return null;
       cache(item, state);
@@ -46,10 +47,10 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
     closeLocal: session => closeSession(session).catch(() => false),
     /**
      * A prepared job nobody queued here, for a scheduled run on our servers (lib/cloud-runs.js): its record is made and marked `cloud` in one turn, so the hidden browser never claims it. `job`: {session, url, title, company}.
-     * -> the saved state, or null: an application is open, the store kept another run of it, or the write failed.
+     * -> the saved state, or null: an application is open, the person chose a file for it, the store kept another run of it, or the write failed.
      */
     adopt: (job, config) => serial(async () => {
-      if (terminals.byUrl(job.url)) return null;
+      if (terminals.byUrl(job.url) || ownFile(job.url, job.session)) return null;
       const queued = await store.queue(job.url, job.session, 'auto', {...config, mode: 'auto'}).catch(() => null);
       const state = queued?.session === job.session ? await store.sendToCloud(job.url, job.session).catch(() => null) : null;
       return state ? enlist(job, state) : null;

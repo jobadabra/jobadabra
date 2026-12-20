@@ -130,12 +130,14 @@
         if (!back?.takesSeveral(trigger)) { missing.push(value); continue; }
         await reopen();
       }
-      (await take(value) ? taken : missing).push(value);
+      const offered = find(value)?.textContent;
+      if (await take(value)) taken.push(offered || value); else missing.push(value);
     }
     if (isOpen()) { press(opener); await wait(150); }
     if (!taken.length) return {ok: false, why: `no option "${values.map(clean).join(', ')}"`};
     if (!norm(trigger.textContent)) return {ok: false, why: 'the choice did not show'};
     back?.notePick(trigger);
+    back?.notePicks?.(trigger, taken);
     return {ok: true, ...(missing.length ? {missing} : {})};
   }
   // A custom dropdown (a button or role=combobox that opens a list): open it, pick the option by its text, confirm the value shown.

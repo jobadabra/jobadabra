@@ -5,6 +5,7 @@ import {test} from 'node:test';
 import {SECTIONS, STEPS, buttonOf, jobStep, lineOf, needSections, nextStep, readyStep, sectionOf} from '../../../renderer/next-step.js';
 import {chipOf} from '../../../renderer/apply-triage-pick.js';
 import {SUPPORTED_LOCALES, setLocale} from '../../../i18n/index.js';
+import {FILE_NOT_IN} from '../../../lib/background-apply-words.js';
 
 const held = (reason, more = {}) => ({id: reason, kind: 'form', status: 'input', background: {mode: 'fill', state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', reason, ...more}});
 const stepOf = (item, facts) => nextStep(item, facts)[0];
@@ -36,6 +37,30 @@ test('fields left that no one can name are finished on the form, never an Answer
   assert.equal(stepOf({id: 'c', kind: 'form', status: 'done', inChrome: true}, {left: 2}), 'Answer', 'a form in Chrome keeps its count');
 });
 
+test('a file the page never confirmed is the one step, after the questions and never beside a file the person chose', () => {
+  const cv = extra => held('incomplete_or_uncertain', {held: [FILE_NOT_IN], ...extra});
+  assert.deepEqual(nextStep(cv()), ['CheckFiles', {}]);
+  assert.deepEqual(nextStep(cv(), {left: 1}), ['CheckFiles', {}], 'a field left with no name is the file itself');
+  assert.deepEqual(nextStep(cv(), {ready: true}), ['CheckFiles', {}], 'a form that reads as ready is not sent without its file');
+  assert.equal(nextStep(cv(), {form: {pending: ['Notice period']}})[0], 'AnswerNamed');
+  assert.notEqual(nextStep(cv({fileLeft: 'cv.pdf'}))[0], 'CheckFiles', 'one line for one thing');
+  for (const word of ['letter_pending', 'password_field', 'unread_draft']) assert.equal(stepOf(held('incomplete_or_uncertain', {held: [word]})), stepOf(held('incomplete_or_uncertain')), word);
+  assert.notEqual(nextStep(cv(), {closed: true})[0], 'CheckFiles', 'a closed page has no file to look at');
+  assert.equal(stepOf(cv({attempt: 'a1', reason: 'submission_outcome_unknown'})), 'ConfirmSent', 'a pressed Submit still comes first');
+  assert.deepEqual([lineOf(['CheckFiles', {}]), buttonOf(['CheckFiles', {}])], ['Check that your files are attached', 'Open form']);
+});
+
+// Why (20 Dec 2026, coordinator 27): both can hold for one job. The person's own file wins, in Needs you and in Ready to send, so a job never asks about its files twice.
+test('a file the person chose and one the page never confirmed: only the person\'s own file is named', () => {
+  const both = (fileLeft, more = {}) => held('incomplete_or_uncertain', {held: [FILE_NOT_IN], fileLeft, ...more});
+  for (const facts of [{}, {left: 1}, {ready: true}]) assert.deepEqual(nextStep(both('cv.pdf'), facts), ['CheckFile', {name: 'cv.pdf'}]);
+  assert.deepEqual(nextStep(both(true)), ['CheckFileAny', {}], 'no name is known');
+  const wasReady = {readyToSendAt: 5};
+  assert.deepEqual(readyStep(both('cv.pdf', wasReady)), ['CheckFile', {name: 'cv.pdf'}]);
+  assert.deepEqual(readyStep(both('cv.pdf', {...wasReady, state: 'ready_for_review'})), ['CheckFile', {name: 'cv.pdf'}]);
+  assert.deepEqual(nextStep(both(undefined)), ['CheckFiles', {}], 'their file dealt with: the page\'s hold is what is left');
+});
+
 test('a closed posting is not a form to finish', () => assert.equal(stepOf(held('posting_gone')), 'PostingClosed'));
 
 test('every step a row can get has a section: the ones turnAction names, and this file\'s own', () => {
@@ -58,7 +83,7 @@ test('the sections go from the easiest to the hardest, each job once, an empty s
 });
 
 test('every step has a button and a line in every language, never a raw key', () => {
-  const samples = STEPS.flatMap(step => (step === 'AnswerNamed' ? [[step, {question: 'Notice period', count: 0}], [step, {question: 'Notice period', count: 2}]] : [[step, {count: 2}]]));
+  const samples = STEPS.flatMap(step => (step === 'AnswerNamed' ? [[step, {question: 'Notice period', count: 0}], [step, {question: 'Notice period', count: 2}]] : [[step, {count: 2, name: 'cv.pdf'}]]));
   try {
     for (const locale of SUPPORTED_LOCALES) {
       setLocale(locale);
@@ -112,6 +137,20 @@ test('a Ready to send row has its own step and button, and none while the app wo
   assert.deepEqual(said(handed('captcha_runtime')), ['Solve the check that you are human', 'Solve the check']);
   assert.equal(readyStep(handed('captcha_runtime'), {closed: true})[0], 'OpenBrowser', 'no page left to solve it on, and never filled again');
   assert.equal(readyStep({id: 's', kind: 'form', status: 'done', background: {state: 'needs_user_handoff', reason: 'filled_on_server'}})[0], 'ReviewSend', 'a form our server filled');
+});
+
+test('a file chosen by hand that may not be in the form is the step in both lists, by its name; a pressed Submit, a closed form and a check come first', () => {
+  const file = {fileLeft: 'my-best-cv.pdf'}, said = step => [lineOf(step), buttonOf(step)], words = ['Check that your file is attached: my-best-cv.pdf', 'Open form'];
+  assert.deepEqual(said(nextStep(held('incomplete_or_uncertain', file), {left: 2})), words);
+  assert.equal(sectionOf('CheckFile'), 'one');
+  const ready = {id: 'r', kind: 'form', status: 'running', background: {mode: 'fill', state: 'ready_for_review', reason: '', readyToSendAt: 5, ...file}};
+  assert.deepEqual(said(readyStep(ready)), words, 'before Review and send');
+  assert.equal(readyStep(ready, {sending: true})[0], 'Sending');
+  assert.deepEqual(said(readyStep({...ready, background: {...ready.background, fileLeft: true}})), ['Check that your file is attached', 'Open form'], 'a list that cannot be read has no name to say');
+  assert.equal(stepOf(held('submission_outcome_unknown', file)), 'ConfirmSent');
+  assert.equal(stepOf(held('captcha_runtime', file)), 'SolveCheck');
+  assert.equal(stepOf(held('app_closed', {...file, kept: true})), 'Continue');
+  assert.equal(stepOf(held('incomplete_or_uncertain', {...file, kept: true}), {closed: true}), 'Continue', 'its page is gone: nothing to check it on');
 });
 
 test('a checked job with nothing named opens its form, with words for every reason the extension gives (triage-verdict.js), never its raw id', () => {
