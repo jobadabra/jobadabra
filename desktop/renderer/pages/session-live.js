@@ -367,12 +367,14 @@ export function renderLive(item, on) {
   });
   // The next thing asked, by name: the press goes to its control, it answers nothing itself.
   const answerNext = () => { const next = asks?.next(); return next ? button(t(next.kind === 'tick' ? 'pagesPipeline.tickOne' : 'pagesPipeline.answerOne', {name: shortQuestion(next.question)}), 'primary', () => { const now = asks.next() || next; now.input?.scrollIntoView?.({block: 'center'}); now.input?.focus?.(); }) : []; };
-  const draw = {stop, submit, fillAgain: again, showIt, hint, openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext};
+  const draw = {stop, submit, fillAgain: again, showIt, hint, openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext,
+    renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.())};
   const actions = row.flatMap(name => [].concat(draw[name]()));
   const items = {
     openBrowser: {label: t(card.asks ? 'pagesPipeline.openBrowserAgain' : 'pagesSession.openBrowser'), icon: 'external', run: on.open},
     showIt: {label: t('helperFlow.showIt'), icon: 'maximize', run: () => { setExpanded(view, true); view.screen.focus(); }},
     skip: {label: t('pagesCommon.skipRole'), run: on.skip},
+    renewLinkedin: {label: t('pagesLinkedinServices.renewLabel'), run: () => on.renewLinkedin?.()},
     // Show in a window (owner, 17 Dec 2026: "Ship it" on the render): first in the ⋯, only on a held form with fields left; while it opens it reads "Opening the window…" and is off.
     showWindow: {label: t(opening === item.id ? 'helperFlow.windowOpening' : 'helperFlow.showWindow'), icon: 'maximize', disabled: opening === item.id, run: async () => {
       opening = item.id; renderLive(item, on);

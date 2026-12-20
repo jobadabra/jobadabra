@@ -189,3 +189,18 @@ test('a form from Ready to send whose page is gone offers Open in my browser onl
   const held = liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1, readyToSendAt: 5}, facts(2), {at, asks: 2});
   assert.deepEqual(liveButtons(held, {window: false}).row, ['answerNext'], 'a page still held is answered in place: its new run stays in Ready to send (lib/fill-again.js)');
 });
+
+// Why (A01, 20 Dec 2026): the closed card's general words hid why it stopped, and offered Fill it again while LinkedIn is left alone for 24 hours (lib/easy-apply-batch.js).
+test('LinkedIn signed the person out: the card says so and until when; Fill it again comes only after the pause', () => {
+  const hour = 3600000, handed = Date.UTC(2026, 11, 20, 9), item = {state: 'needs_user_handoff', reason: 'linkedin_signed_out', mode: 'fill', handoffAt: handed};
+  for (const closed of [false, true]) {
+    const during = liveCard(item, null, {at, closed, asks: 2, now: () => handed + hour});
+    assert.deepEqual([during.kind, during.title, during.live, during.submit], ['linkedin', 'LinkedIn signed you out', false, null]);
+    assert.match(during.note, /leaves LinkedIn alone until/);
+    assert.deepEqual(liveButtons(during), {row: ['renewLinkedin'], menu: ['openBrowser', 'skip']});
+    const after = liveCard(item, null, {at, closed, asks: 2, now: () => handed + 25 * hour});
+    assert.deepEqual(liveButtons(after), {row: ['fillAgain'], menu: ['renewLinkedin', 'openBrowser', 'skip']});
+    assert.doesNotMatch(after.note, /until/);
+  }
+  assert.equal(liveCard({...item, attempt: 'a1', reason: 'submission_outcome_unknown'}, null, {at}).kind, 'unsure', 'a pressed Submit keeps its own question');
+});
