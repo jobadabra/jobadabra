@@ -64,6 +64,27 @@ test('two jobs whose links differ only in the query are two jobs', async () => {
   assert.equal(await letterFor(tab(`${FORM}?job=1`, 'sa')), 'Letter A');
 });
 
+// Why (20 Dec 2026): a board that lists jobs without links gives them one page address, told apart only after "#" (src/job_identity.py); Apply cut that part, so both shared one session.
+test('two jobs of one board page, told apart only after "#": Apply starts two sessions and each tab gets its own letter, page and cookies', async () => {
+  const board = 'https://board.example.test/jobs', nurse = `${board}#job:acme--nurse--madrid`, cook = `${board}#job:acme--cook--madrid`;
+  for (const [id, url] of [['sa', nurse], ['sb', cook]]) assert.equal((await kit.applyOne(url, {company: 'Acme'}, id)).session.id, id);
+  handoffs.keepForJob(handed(FORM, 'Letter A', 'cookie-a'), nurse);
+  assert.deepEqual([await letterFor(tab(FORM, 'sb')), await pageFor(tab(board, 'sb'))], [null, null], 'the cook gets nothing of the nurse');
+  assert.equal((await pageFor(tab(board, 'sa')))?.cookies[0].value, 'cookie-a');
+  assert.equal(await letterFor(tab(FORM, 'sa')), 'Letter A');
+  kept.save('sa', nurse, handed(FORM, 'Letter A', 'cookie-a')); handoffs.clear();
+  assert.deepEqual([await letterFor(tab(FORM, 'sa')), await letterFor(tab(FORM, 'sb')), kept.keptAnswers(cook)], ['Letter A', null, null]);
+  assert.equal(kept.keptAnswers(board), null, 'the bare page names no job');
+});
+
+// A form kept before 20 Dec 2026 under the bare page: its own session still finds it, a new session of either job does not (it may hold both jobs' answers).
+test('a form kept under the old bare address is its own session\'s only', async () => {
+  const board = 'https://board.example.test/jobs';
+  start('sa', board); kept.save('sa', board, handed(FORM, 'Letter A', 'cookie-a'));
+  start('sb', `${board}#job:acme--cook--madrid`);
+  assert.deepEqual([await letterFor(tab(FORM, 'sa')), await letterFor(tab(FORM, 'sb')), kept.keptAnswers(`${board}#job:acme--nurse--madrid`)], ['Letter A', null, null]);
+});
+
 test('forms kept on disk: each session gets its own letter on the shared form; a tab with no session gets none, also when A\'s own posting is that form', async () => {
   start('sa', FORM); start('sb', B);
   kept.save('sa', FORM, handed(FORM, 'Letter A', 'cookie-a')); kept.save('sb', B, handed(FORM, 'Letter B', 'cookie-b'));

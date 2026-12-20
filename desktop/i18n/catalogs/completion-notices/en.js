@@ -107,5 +107,9 @@ export default {
   "runAutoMore": {"one": "{shown} more job can be applied automatically", "other": "{shown} more jobs can be applied automatically"},
   "runNeeds": {"one": "{shown} job needs something from you", "other": "{shown} jobs need something from you"},
   "runWaiting": {"one": "{shown} job still waits for its tailored CV", "other": "{shown} jobs still wait for their tailored CV"},
+  "runUnread": {"one": "{shown} form could not be read", "other": "{shown} forms could not be read"},
+  "runUnreadNamed": {"one": "{shown} form could not be read: {jobs}", "other": "{shown} forms could not be read: {jobs}"},
+  "runUnreadOpen": {"one": "Open it to apply yourself.", "other": "Open them to apply yourself."},
+  "runUnreadJob": "{title} at {company}",
   "runNeedsMore": {"one": "{shown} needs something from you", "other": "{shown} need something from you"}
 };

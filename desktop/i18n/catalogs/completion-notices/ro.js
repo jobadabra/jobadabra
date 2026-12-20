@@ -110,5 +110,9 @@ export default {
   "runAutoMore": {"one": "La încă {shown} job se poate aplica automat", "few": "La încă {shown} joburi se poate aplica automat", "other": "La încă {shown} de joburi se poate aplica automat"},
   "runNeeds": {"one": "{shown} job are nevoie de ceva de la tine", "few": "{shown} joburi au nevoie de ceva de la tine", "other": "{shown} de joburi au nevoie de ceva de la tine"},
   "runWaiting": {"one": "{shown} job încă își așteaptă CV-ul adaptat", "few": "{shown} joburi încă își așteaptă CV-ul adaptat", "other": "{shown} de joburi încă își așteaptă CV-ul adaptat"},
+  "runUnread": {"one": "{shown} formular nu a putut fi citit", "few": "{shown} formulare nu au putut fi citite", "other": "{shown} de formulare nu au putut fi citite"},
+  "runUnreadNamed": {"one": "{shown} formular nu a putut fi citit: {jobs}", "few": "{shown} formulare nu au putut fi citite: {jobs}", "other": "{shown} de formulare nu au putut fi citite: {jobs}"},
+  "runUnreadOpen": {"one": "Deschide jobul ca să aplici chiar tu.", "few": "Deschide joburile ca să aplici chiar tu.", "other": "Deschide joburile ca să aplici chiar tu."},
+  "runUnreadJob": "{title} la {company}",
   "runNeedsMore": {"one": "{shown} are nevoie de ceva de la tine", "few": "{shown} au nevoie de ceva de la tine", "other": "{shown} au nevoie de ceva de la tine"}
 };

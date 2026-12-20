@@ -26,7 +26,7 @@ export function startListRead() {
 /** Resolves once the fresh read of the list under way has landed; at once when none is. Never rejects. */
 export const listReady = () => listRead;
 export const MORE = 500;   // rows each "Show more" adds
-export const pageKey = url => String(url || '').split('#')[0].replace(/\/$/, '');
+export {jobKeyOf as pageKey} from '../same-job.js';
 // The whole link, #part included: recruiter leads differ only there (linkedin.com/messaging/#jp-…, a Gmail thread).
 // Exported: the activity panel counts how many of a run's matches this list really holds (pages/activity.js).
 export const fullKey = url => String(url || '').trim().replace(/\/$/, '');

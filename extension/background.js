@@ -24,7 +24,7 @@ import {autoRead, holdBoard, siteUnreachable, startWaiting} from './visit.js';
 import {MEMORY_KEY, memoryReadyIs, sessionGet, snapshot, startRun} from './tab-memory.js';
 import {anotherWorks} from './one-copy.js'; import {startsOwnJob, sameSite, navigationKind, neverForm, sharedFixes, withMark, stripMark} from './tab-pages.js';
 import {noteStart} from './panel-start.js';
-import {KEY, fromOf, jobOf, bindMark, markFor, startJob} from './tab-identity.js';
+import {KEY, fromOf, jobOf, bindMark, jobQuery, markFor, startJob} from './tab-identity.js';
 import {tellPanel} from './page-notes.js';
 import {fillWaitsForAllow, resumeFillWaiting, watchUnallowedFillTabs} from './site-allow.js';
 import {createReadyHandoff} from './ready-handoff.js';
@@ -268,20 +268,20 @@ async function ineligibleNote(tabId, reason, partly = false) {   // partly: your
 // Returns what was done ({filled, todo, ineligible, note}) or {error}, for Apply with Claude's hand-off.
 // The kit and your contact details + CV per job, fetched when the panel first sees the form, so Fill starts at once.
 // Kept 10 minutes (an edited kit or profile shows up after that, or at the next page load).
-const early = new Map();  // job url -> {at, kit: Promise, me: Promise}
+const early = new Map();  // the ask (the job's address and the tab's session: two jobs can share an address) -> {at, kit: Promise, me: Promise}
 const FRESH_MS = 10 * 60 * 1000;
 const ME_FRESH_MS = 5000;
-function prefetch(config, url) {
-  const known = early.get(url);
+async function prefetch(config, url, tab) {
+  const ask = await jobQuery(tab, url), known = early.get(ask);
   if (known && Date.now() - known.at < FRESH_MS) return known;
   const entry = {at: Date.now(), meAt: Date.now(),
-    kit: api(config, `/extension/kit?url=${encodeURIComponent(url)}`),
-    me: api(config, `/extension/me?url=${encodeURIComponent(url)}`)};
-  entry.kit.catch(() => early.delete(url));
-  entry.me.catch(() => early.delete(url));
+    kit: api(config, `/extension/kit?${ask}`),
+    me: api(config, `/extension/me?${ask}`)};
+  entry.kit.catch(() => early.delete(ask));
+  entry.me.catch(() => early.delete(ask));
   // Details that came with an error (Notion failed) aren't kept: the next Fill asks the app again.
-  entry.me.then(me => { if (me?.contactError) early.delete(url); }, () => {});
-  early.set(url, entry);
+  entry.me.then(me => { if (me?.contactError) early.delete(ask); }, () => {});
+  early.set(ask, entry);
   return entry;
 }
 
@@ -347,7 +347,7 @@ async function fillOpenedTabNow(tab, url, force = false, {fast = false, quiet = 
   chrome.action.setBadgeText({tabId: tab.id, text: '…'}).catch(() => {});  // the tab may already be closed
   try {
     const config = await settings();
-    const ready = prefetch(config, url);
+    const ask = await jobQuery(tab, url), ready = await prefetch(config, url, tab);
     // No kit (404: not tracked) fills without one; no app or no connection stops with the reason.
     const kitOf = error => {
       if (error.status === 401) throw error;
@@ -355,10 +355,10 @@ async function fillOpenedTabNow(tab, url, force = false, {fast = false, quiet = 
       return {};
     };
     // The prefetch asked with no tab: an app away (an update's restart, Sentry JOBADABRA-APP-40) is asked again with this tab, which waits for it to come back (flow.js api).
-    const kit = await ready.kit.catch(error => (error?.status ? kitOf(error) : apiFor(tab.id, config, `/extension/kit?url=${encodeURIComponent(url)}`).catch(kitOf)));
+    const kit = await ready.kit.catch(error => (error?.status ? kitOf(error) : apiFor(tab.id, config, `/extension/kit?${ask}`).catch(kitOf)));
     // Your details and CV are read again when the prefetch is more than a few seconds old: a CV tailored (or a detail edited) since the form
     // was first seen must be the one attached, not the copy kept for 10 minutes (found by the e2e apply suite, 3 Oct 2026).
-    if (Date.now() - ready.meAt > ME_FRESH_MS) { ready.me = api(config, `/extension/me?url=${encodeURIComponent(url)}`); ready.meAt = Date.now(); }
+    if (Date.now() - ready.meAt > ME_FRESH_MS) { ready.me = api(config, `/extension/me?${ask}`); ready.meAt = Date.now(); }
     const me = await ready.me.catch(() => null);  // missing: fillTab fetches it and says what's wrong
     const result = await fillTab(tab, config, {jobUrl: url, kitAnswers: kit.kit?.answers || [], hasKit: !!kit.kit, coverLetter: kit.kit?.cover_letter || '', force, me,
       onStep: text => progress(tab.id, text, page)});
