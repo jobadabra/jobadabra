@@ -2,7 +2,7 @@
 // The held page takes the answer, a new required field appears, and the job must be the person's again: never Ready to send, and in Full automation no wait before Submit starts.
 // Real: the extension as the app copies it for its hidden browser (owned), a headless Chromium, the app's controller, store and answer path (lib/held-answer.js). Stood in: the engine's store
 // (kept in memory), the employer's page (a fictional form, answered by this test) and the form judge, which always says "ready": the page's own required fields must hold the job back, not the AI.
-/* global chrome */
+/* global chrome, document */
 import assert from 'node:assert/strict';
 import {rmSync} from 'node:fs';
 import {after, before, test} from 'node:test';
@@ -29,7 +29,7 @@ ${field('salary', 'Expected annual salary (GBP)')}<div id="more"></div><button t
 <script>document.getElementById('salary').addEventListener('input', event => { if (event.target.value && !document.getElementById('bonus')) document.getElementById('more').innerHTML = ${JSON.stringify(field('bonus', 'Expected yearly bonus (GBP)'))}; });</script></body></html>`;
 
 let standIn, context, worker, profile, app;
-const worlds = {}, posts = [], told = [];   // told: what the extension reported at each check and the app's answer, the evidence a red prints
+const worlds = {}, posts = [], aiAsked = [], told = [];   // told: what the extension reported at each check and the app's answer, the evidence a red prints
 
 /** The app for one job: the real controller and store over an engine store in memory; its hidden browser is this test's Chromium, reached through the extension's own entry. */
 function world(mode) {
@@ -69,7 +69,8 @@ before(async () => {
     return {ok: true, ...answer, background: await app.controller.judgment(body, answer)};
   };
   const jobs = ['fill', 'auto'].map(mode => ({id: mode, url: urlOf(mode), title: 'Analyst', company: 'Lakeside Payments', kit: {answers: []}, cv: PDF, letterPdf: ''}));
-  standIn = await createStandIn({contact: CONTACT, jobs}, {background: handled, pageKind: () => ({role: 'form', kind: 'form', botCheck: false, by: 'ai'}), routes: {'/extension/account-judge': judge}});
+  const answer = body => { aiAsked.push(...(body?.fields || []).map(each => String(each.label || ''))); return {answers: [], usd: 0}; };   // the AI knows nothing here; it only says what it was asked
+  standIn = await createStandIn({contact: CONTACT, jobs}, {answer, background: handled, pageKind: () => ({role: 'form', kind: 'form', botCheck: false, by: 'ai'}), routes: {'/extension/account-judge': judge}});
   ({context, worker, profile} = await openNightBrowser({chromium, standIn, extensionDir: EXTENSION_DIR, owned: true, storage: {backgroundOwner: OWNER}}));
   await context.route('https://jobs.example.test/**', route => {   // the fictional employer: nothing reaches a network
     if (route.request().method() === 'POST') posts.push(route.request().url());
@@ -111,6 +112,17 @@ for (const [mode, label, done] of [['fill', 'Background', 'ready_for_review'], [
     const page = context.pages().find(each => each.url().startsWith(job.url));
     assert.equal(await page.locator('#bonus').count(), 0, 'the follow-up question is not there yet');
 
+    // The person edits a filled field on the open page; from here every field written or chosen again is counted.
+    // Why (owner, 20 Dec 2026, via coordinator 27): "we should avoid resetting the session or doing the same work twice... We should only continue from that state if possible".
+    at('the person edits a filled field');
+    await page.locator('#last_name').press('End');
+    await page.locator('#last_name').pressSequentially('-Example');
+    await page.locator('#last_name').blur();   // its own change event comes now, before the count starts
+    const edited = await page.locator('#last_name').inputValue();
+    assert.equal(edited, `${CONTACT.last_name}-Example`, 'four of five fields were filled before the hold, and the edit is on top');
+    await page.evaluate(() => { globalThis.__written = []; for (const kind of ['input', 'change']) document.addEventListener(kind, event => globalThis.__written.push(event.target.id), true); });
+    const before = aiAsked.length, writtenSince = async () => [...new Set(await page.evaluate(() => globalThis.__written.splice(0)))], DONE = /first name|last name|email|resume/i;
+
     at('the first answer');
     const first = await answerHeld(await job.item(), [{label: 'Expected annual salary (GBP)', value: '85000'}], job.controller.heldParts);
     assert.deepEqual([first.ok, first.written?.map(each => each.ok)], [true, [true]], JSON.stringify(first));
@@ -118,6 +130,7 @@ for (const [mode, label, done] of [['fill', 'Background', 'ready_for_review'], [
     assert.equal(await page.locator('#bonus').count(), 1, 'the answer made the form ask for the bonus');
     const again = await settled(job, onHold, 'the form held for the new question');
     assert.deepEqual([again.reason, again.readyAt || 0, again.readyToSendAt || 0], ['incomplete_or_uncertain', 0, 0], 'never ready with the new question open: no Ready to send, no wait before Submit');
+    assert.deepEqual(await writtenSince(), ['salary'], 'the answer wrote its own field and no other');
 
     at('the second answer');
     const second = await answerHeld(await job.item(), [{label: 'Expected yearly bonus (GBP)', value: '5000'}], job.controller.heldParts);
@@ -125,6 +138,10 @@ for (const [mode, label, done] of [['fill', 'Background', 'ready_for_review'], [
     const ready = await settled(job, state => state.state === done, 'the form ready once both are answered');
     assert.equal(ready.session, asked.session, 'the same run, on the same page');
     assert.equal(await page.locator('#salary').inputValue(), '85000', 'the first answer is still there');
+    assert.deepEqual(await writtenSince(), ['bonus'], 'the second answer too');
+    assert.equal(await page.locator('#last_name').inputValue(), edited, 'the person\'s edit is still there');
+    assert.equal(await page.locator('#resume').evaluate(input => input.files.length), 1, 'the CV is still attached');
+    assert.deepEqual(aiAsked.slice(before).filter(label => DONE.test(label)), [], 'the AI is not asked again about a finished field');
     assert.deepEqual(posts, [], 'nothing was sent');
   }));
 }

@@ -66,6 +66,17 @@ test('Finish the form opens and expands the preview without a second Watch live 
   assert.deepEqual(calls, [['open', 'held']]);
 });
 
+test('a card that asks in the drawer names on its banner only the fields it does not ask, and never the page\'s own Submit', async t => {
+  t.after(closeLive);
+  const asks = {...item, id: 'asks', background: {...item.background, reason: 'incomplete_or_uncertain', readyAt: 1, pending: ['Work location']}}, banner = () => doc.querySelector('.live-left');
+  const needs = labels => liveEvent({session: asks.id, message: {kind: 'needs', fields: 4, filled: 4 - labels.length, left: labels.map(label => ({label, x: 0, y: 0, w: 1, h: 1}))}});
+  renderLive(asks, {});
+  needs(['Work location']);
+  assert.equal(banner().hidden, true, 'the drawer lists it already');
+  needs(['Work location', 'Portfolio']);
+  assert.deepEqual([banner().hidden, banner().textContent], [false, 'Also open on the page: 2 Portfolio']);
+});
+
 test('an absent held tab brings the recovery controls into view without reopening a form', async t => {
   let initialCheck;
   pageResult = new Promise(resolve => { initialCheck = resolve; });

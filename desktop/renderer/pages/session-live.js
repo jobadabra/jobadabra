@@ -17,6 +17,7 @@ import {createLagMeter, createPictureSink, stageState} from '../live-frames.js';
 import {plainError} from '../run-warnings.js';
 import {askedList} from './asked-list.js';
 import {askedItems} from '../asked-items.js';
+import {keyOf} from '../question-filter.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 import {markSending, sending} from '../ready-sending.js';
 import {answersInPage} from '../answers-in-page.js';
@@ -281,6 +282,15 @@ function focusAsked(item, asks) {
   take(20);
 }
 // The header, picture marks, note and actions for the current state; `actions` are the session's own (Open in my browser, Skip, Stop).
+/**
+ * Draws `nodes` as the children of `box` without taking out one that stays.
+ * Why (20 Dec 2026, found by ar in the demo window): replaceChildren takes a node out and puts it back, which drops the keyboard cursor: a refresh stole it from a person typing an answer or in the live page.
+ */
+function drawInPlace(box, nodes) {
+  for (const child of [...box.children]) if (!nodes.includes(child)) child.remove();
+  nodes.forEach((node, at) => { if (box.children[at] !== node) box.insertBefore(node, box.children[at] || null); });
+}
+
 function drawCard(item, on = view?.on) {
   const named = askedItems(on?.formState?.(item.id) || item.background).length;   // what the drawer's one list asks: the number said is the number of its rows
   const v = viewFor(item), card = liveCard(item.background || {}, v.facts, {asks: named, note: item.note || '', linkOff: shared.formsOpen?.linkOff, cancelling: !!item.cancelling, inWindow: item.stage === 'window', closed: v.state.kind === 'closed'});
@@ -304,8 +314,11 @@ function drawCard(item, on = view?.on) {
     if (card.show) mark.append(el('b', 'live-mark-n', String(at + 1)));
     return mark;
   }));
-  v.left.hidden = !(card.show && left.length);
-  v.left.replaceChildren(...(card.show && left.length ? [el('span', '', t('helperFlow.thingsLeft', {count: left.length, list: left.map((box, at) => `${at + 1} ${box.label}`).join(' · ')}))] : []));
+  // A card that asks in the drawer already lists those fields and ends with Send: the banner names only the others, without "press the page's Submit".
+  const listed = new Set(card.asks ? askedItems(on?.formState?.(item.id) || item.background).map(one => keyOf(one.label)) : []);
+  const others = left.map((box, at) => ({label: box.label, text: `${at + 1} ${box.label}`})).filter(one => !listed.has(keyOf(one.label))), list = others.map(one => one.text).join(' · ');
+  v.left.hidden = !(card.show && others.length);
+  v.left.replaceChildren(...(v.left.hidden ? [] : [el('span', '', card.asks ? t('pagesReadyTab.alsoOnPage', {list}) : t('helperFlow.thingsLeft', {count: others.length, list}))]));
   // While Show in a window opens (7-8 s measured), a busy line under the title says what happens (owner approved the render, 17 Dec 2026).
   const busy = opening === item.id ? [el('p', 'muted small live-busy')] : [];
   busy[0]?.append(el('span', 'spinner'), el('span', '', t('helperFlow.windowBusy')));
@@ -314,7 +327,7 @@ function drawCard(item, on = view?.on) {
   keepTyped(v);
   const asks = card.asks ? asksBlock(v, item, card, on) : KEEPS_USED.has(card.kind) && v.asks?.used?.() ? v.asks : null;
   v.asks = asks;
-  $('ss-question').replaceChildren(...busy, ...(card.live ? [v.root] : []), el('p', 'rich-p muted small', card.note), ...(asks ? [asks] : []));
+  drawInPlace($('ss-question'), [...busy, ...(card.live ? [v.root] : []), el('p', 'rich-p muted small', card.note), ...(asks ? [asks] : [])]);
   focusAsked(item, asks);
   clearInterval(clock);
   if (card.kind === 'countdown') clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') $('ss-next-title').textContent = liveCard(item.background, v.facts).title; }, 1000);

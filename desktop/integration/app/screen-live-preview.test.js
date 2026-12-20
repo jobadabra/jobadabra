@@ -51,7 +51,13 @@ before(() => {
       box.value = '1 month'; box.dispatchEvent(new Event('input', {bubbles: true}));
       asksRow().click();
       const asks = await kit.until(() => { const boxes = [...document.querySelectorAll('.ss-asked .ss-ask-input')]; return boxes.length === 2 && /The form closed/.test(document.getElementById('ss-next-title')?.innerText || '') ? {values: boxes.map(one => one.value), ...drawer(), row: asksRow().innerText} : null; }, 'the drawn-again questions');
-      return {stopped, filling, pressed, asks, read: cards.map(text => /The page is hidden|This form was closed/.test(text)), tryAgain: [...cards, pressed.text].some(text => /try again/i.test(text))};
+      // The list refreshes while the person types: the cursor stays in the box (ar, 20 Dec 2026: every redraw took the box out and put it back, which drops the cursor).
+      const typing = document.querySelector('.ss-asked .ss-ask-input'), {refreshSessions} = await import('./pages/sessions.js');
+      typing.focus();
+      const had = document.activeElement === typing, note = document.querySelector('#ss-question > .rich-p');
+      await refreshSessions();
+      const cursor = {had, redrawn: document.querySelector('#ss-question > .rich-p') !== note, kept: document.activeElement === typing};
+      return {stopped, filling, pressed, asks, cursor, read: cards.map(text => /The page is hidden|This form was closed/.test(text)), tryAgain: [...cards, pressed.text].some(text => /try again/i.test(text))};
     }});
 });
 
@@ -79,6 +85,7 @@ test('a page that is gone says why and offers Fill it again, no Watch live and n
 test('a closed form asks each open question once, with Fill it again as its one main button, and what was typed survives a redraw', live, () => {
   const {asks} = probe.result;
   assert.deepEqual(asks.values, ['1 month', ''], 'the typed answer is still in its box after the drawer drew again');
+  assert.deepEqual(probe.result.cursor, {had: true, redrawn: true, kept: true}, 'the drawer was drawn again and the cursor is still in the box');
   assert.ok(asks.buttons.includes('Fill it again'), JSON.stringify(asks.buttons));
   assert.deepEqual(asks.buttons.filter(text => /Continue filling|Later|Cancel application/.test(text)), [], 'the rest waits in the menu');
   assert.match(asks.title, /The form closed · 2 left/);

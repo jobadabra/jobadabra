@@ -219,5 +219,6 @@ test('every state the person acts on has one main button, the one its row names;
   for (const background of [{state: 'queued'}, {state: 'filling'}, {state: 'waiting_to_submit', mode: 'auto', readyAt: 1, dueAt: 9e15}]) assert.deepEqual(liveButtons(liveCard(background, null, {at})).row, ['stop']);
   assert.match(liveCard(held('app_closed', {kept: true}), null, {at}).note, /Continue fills the same form/, 'the words name the button shown');
   assert.equal(liveCard(held('sign_in_required'), null, {at}).title, 'Sign in on the site');
+  assert.match(liveCard(held('sign_in_required'), null, {at}).note, /^The site asks you to sign in/);
   assert.deepEqual(liveButtons(liveCard(held('sign_in_required'), null, {at})).row, ['signIn'], 'no words about Submit before the sign-in');
 });
