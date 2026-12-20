@@ -85,6 +85,15 @@ test('a new line that touches no open question changes nothing; an AI that canno
   assert.deepEqual((await fill(kept, FIRST, CHANGED)).judged, [], 'judged: not asked a third time');
 });
 
+// Codex on #4984, 20 Dec 2026: the request was cut at 40 lines of 300 characters, yet every line was kept as judged.
+test('a large update is judged whole, past 40 lines and past 300 characters of one, before its questions are left alone', async () => {
+  const {kept} = await filledThenRestarted(), more = `\n${Array.from({length: 45}, (_, i) => `Project ${i + 1}`).join('\n')}\nSummary: ${'a'.repeat(700)} speaks Romanian`;
+  const again = await fill(kept, FIRST, {more}), sent = again.judged.join('\n');
+  for (const said of ['Project 1\n', 'Project 45', 'speaks Romanian']) assert.ok(sent.includes(said), said);
+  assert.ok(again.judged.every(text => text.match(/<new_details>\n(.*)\n<\/new_details>/s)[1].split('\n').length <= 40), 'in parts');
+  assert.deepEqual((await fill(kept, FIRST, {more})).judged, [], 'judged once');
+});
+
 test('a value the first fill never checked is still checked once: the owner\'s "Re-check dates/numbers" stays', async () => {
   const {kept, first} = await filledThenRestarted();
   kept.save('s1', JOB, snapshot({...first.typed, years: '7'}));   // typed by hand on the held form
