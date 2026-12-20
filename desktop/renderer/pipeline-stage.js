@@ -70,6 +70,7 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
   if (gone) return ['ReopenForm', {}];
   if (paused) return ['FrontTab', {}];   // Chrome paused the tab while its fill or a Use runs
   if (['stopped', 'ai_stopped'].includes(item.stuck) || (!isLive(item) && !['done', 'input'].includes(item.status))) return ['StartAgain', {}];
+  if (item.accountState === 'confirm' && !['form', 'window'].includes(item.stage)) return ['ConfirmEmail', {}];   // the account is made and the site waits for its mail; past the account page the form leads (lib/application-journey.js journeyStep)
   if (item.stuck === 'account' || item.accountState === 'refused') return [item.accountStep === 'sign_in' || item.accountState === 'refused' ? 'SignIn' : item.accountNeeds ? 'FinishForm' : 'MakeAccount', {}];
   if (item.stuck === 'told') return ['ReadPage', {}];
   if (ready || held.state === 'ready_for_review' || sessionReview(item, ready)) return ['ReviewSubmit', {}];

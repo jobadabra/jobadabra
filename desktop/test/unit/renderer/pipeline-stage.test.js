@@ -92,6 +92,11 @@ test('the facts of the window lead: a closed tab, a judged-ready form, the field
   assert.deepEqual(turnAction({...form, stuck: 'account', accountStep: 'sign_up'}), ['MakeAccount', {}]);
   assert.deepEqual(turnAction({...form, stuck: 'email'}), ['ApplyByEmail', {}]);
   assert.deepEqual(turnAction({...form, stuck: 'email'}, {gone: true}), ['ApplyByEmail', {}], 'it has no form to reopen');
+  // The other email: an account's confirmation mail. The app looks for it first; once it gives up (lib/account-check.js) the person confirms it.
+  const waits = {...form, accountState: 'confirm', stage: 'account'}, gaveUp = {...waits, stuck: 'account', accountNeeds: 'Confirm your email (no confirmation mail found yet)'};
+  assert.equal(pipelineStage(waits), 'filling', 'the app is looking for the mail');
+  assert.deepEqual([pipelineStage(gaveUp), turnAction(gaveUp)[0]], ['needs', 'ConfirmEmail']);
+  assert.notEqual(turnAction({...form, accountState: 'confirm', stage: 'form'})[0], 'ConfirmEmail', 'its form is open: the form leads');
   assert.deepEqual(turnAction({...form, stuck: 'told'}), ['ReadPage', {}]);
 });
 

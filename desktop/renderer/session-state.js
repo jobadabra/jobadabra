@@ -50,7 +50,7 @@ const STUCK_CHIP = {incomplete: 'needsYou', email: 'needsEmail', told: 'pageSays
 // formReady: the form page says every required field is filled (the extension's ring is green): ready to submit.
 // A session whose application was submitted is finished, whatever its process did: "Submitted", never "Applying".
 export const sessionState = (item, formReady = false) => (item?.outcome === 'submitted' && !isLive(item) ? SESSION_STATE.submitted
-  : item.kind === 'form' && item.accountState === 'confirm' ? [t('helperState.confirmEmail'), 'info']   // the account is made and awaits its confirmation mail
+  : item.kind === 'form' && item.accountState === 'confirm' && !item.stuck ? [t('helperState.confirmEmail'), 'info']   // the account is made and the app looks for its confirmation mail; once it gives up (lib/account-check.js: no mail, or a code) the session is stuck, the person's
   : item.kind === 'form' && item.accountState === 'refused' && !item.stuck ? [t('helperState.signInRefused'), 'warn']   // the site refused our sign-in: tried once, never retried
   : item.kind === 'form' && item.stuck === 'stopped' ? [t('helperState.stopped'), 'warn']   // the person's Stop (the sessions page, ⌘K, the extension's own button): nothing runs until Reopen form
   : item.kind === 'form' && item.stuck ? [item.stuck === 'account' ? (item.accountNeeds ? t('helperState.needsYou') : item.accountStep === 'sign_in' ? t('helperState.needsSignIn') : t('helperState.needsAccount')) : t(`helperState.${STUCK_CHIP[item.stuck] || 'cannotReachForm'}`), 'warn']

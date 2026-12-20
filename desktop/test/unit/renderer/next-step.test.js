@@ -118,6 +118,7 @@ test('a checked job with nothing named opens its form, with words for every reas
   const read = why => ({eligible: true, captcha: false, login: false, accountCreation: false, simple: false, why, questions: []});   // words-ok: our own read's fields
   for (const why of ['unknown', 'posting', 'frame', 'check']) {
     assert.equal(jobStep(read(why))[0], 'OpenForm', why);
+    assert.equal(needSections([{item: {}, step: jobStep(read(why)), fit: 1}])[0].name, 'one', 'opening the form is its one step');
     assert.match(chipOf(read(why)).detail, / /, `${why}: words, not an id`);
     assert.notEqual(chipOf(read(why)).detail, why);
   }
