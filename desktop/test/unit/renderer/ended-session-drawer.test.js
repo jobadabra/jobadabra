@@ -15,6 +15,7 @@ const answers = {sessionSkip: {ok: true, closed: true}, sessionCancel: {ok: true
 globalThis.window.pilot = new Proxy({}, {get: (_, name) => async () => answers[name] ?? (name === 'sessions' ? [] : null)});
 const {cancelSession, removeSession, skipSession} = await import('../../../renderer/pages/session-actions.js');
 const {shared} = await import('../../../renderer/pages/shared.js');
+const {tabClosed, tabPhase} = await import('../../../renderer/session-state.js');
 const item = {id: 'ended', kind: 'form', url: 'https://jobs.example.test/1', title: 'Analyst', company: 'Northwind', background: {state: 'needs_user_handoff', reason: 'posting_gone'}};
 
 for (const [name, end] of [['Remove', skipSession], ['Cancel application', cancelSession], ['Close', removeSession]]) {
@@ -28,3 +29,12 @@ for (const [name, end] of [['Remove', skipSession], ['Cancel application', cance
     }
   });
 }
+
+// Why (20 Dec 2026, found by ar): with the tab closed, a job that takes applications by email said "The form tab is no longer open · Reopen form". It never had a form; what to do (the address) must stay.
+test('a job that takes applications by email has no form tab to lose: what to do stays, whatever Chrome says', () => {
+  const started = Date.parse('2026-12-20T09:00:00Z'), now = started + 600000, form = {id: 'm1', kind: 'form', status: 'done', url: 'https://jobs.example.test/1', startedAt: new Date(started).toISOString()};
+  const closed = {known: true, ids: []}, unsure = {known: true, ids: [], unsure: ['m1']}, silent = {known: false, ids: []};
+  const says = item => [tabClosed(item, closed, true, now), ...[unsure, silent].map(open => tabPhase(item, open, 600000, now))];
+  assert.deepEqual(says(form), [true, 'lost', 'silent'], 'the control: a form says so');
+  assert.deepEqual(says({...form, stuck: 'email'}), [false, '', '']);
+});
