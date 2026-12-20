@@ -110,5 +110,9 @@ export default {
   "runAutoMore": {"one": "Per un’altra offerta ({shown}) è possibile la candidatura automatica", "other": "Per altre {shown} offerte è possibile la candidatura automatica", "many": "Per altre {shown} offerte è possibile la candidatura automatica"},
   "runNeeds": {"one": "{shown} offerta richiede qualcosa da te", "other": "{shown} offerte richiedono qualcosa da te", "many": "{shown} offerte richiedono qualcosa da te"},
   "runWaiting": {"one": "{shown} offerta aspetta ancora il suo CV adattato", "other": "{shown} offerte aspettano ancora il loro CV adattato", "many": "{shown} offerte aspettano ancora il loro CV adattato"},
+  "runUnread": {"one": "Non è stato possibile leggere {shown} modulo", "other": "Non è stato possibile leggere {shown} moduli", "many": "Non è stato possibile leggere {shown} moduli"},
+  "runUnreadNamed": {"one": "Non è stato possibile leggere {shown} modulo: {jobs}", "other": "Non è stato possibile leggere {shown} moduli: {jobs}", "many": "Non è stato possibile leggere {shown} moduli: {jobs}"},
+  "runUnreadOpen": {"one": "Apri l’offerta per candidarti da te.", "other": "Apri le offerte per candidarti da te.", "many": "Apri le offerte per candidarti da te."},
+  "runUnreadJob": "{title} presso {company}",
   "runNeedsMore": {"one": "{shown} richiede qualcosa da te", "other": "{shown} richiedono qualcosa da te", "many": "{shown} richiedono qualcosa da te"}
 };
