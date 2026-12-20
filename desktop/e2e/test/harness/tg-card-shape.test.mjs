@@ -41,7 +41,7 @@ async function samples() {
   const ra = await imp('desktop/e2e/release-alert.mjs');
   const commit = {sha: '3e72f158abcd', subject: 'P3 A finished Find jobs run says what comes next (#3631)', date: '2026-11-09T14:02:00Z'};
   await keep('beta-published', 'Releases', () => ra.releaseMessage({kind: 'beta', tag: 'desktop-v0.9.18', commit, lanes: [['Mac', 'success'], ['Windows', 'success']], env}));
-  await keep('beta-one-lane', 'Releases', () => ra.releaseMessage({kind: 'beta', tag: 'desktop-v0.9.18', commit, lanes: [['Mac', 'success'], ['Windows', 'failure']], env}));
+  await keep('beta-one-lane', 'Releases', () => ra.releaseMessage({kind: 'beta', tag: 'desktop-v0.9.18', commit, lanes: [['Mac', 'success'], ['Windows', 'skipped']], needs: {build: {result: 'success'}, 'test-mac': {result: 'success'}, 'release-mac': {result: 'success'}, 'release-mac-offer': {result: 'success'}, windows: {result: 'success'}, 'test-windows': {result: 'failure'}, 'release-windows': {result: 'skipped'}, 'release-windows-offer': {result: 'skipped'}}, env}));
   await keep('stable-promoted', 'Releases', () => ra.releaseMessage({kind: 'stable', tag: 'desktop-v0.9.17', commit, env}));
   const rf = await imp('desktop/e2e/release-failed-alert.mjs');
   await keep('release-failed', 'Releases', () => rf.failedMessage({kind: 'beta', version: '0.9.18', lanes: [{lane: 'Mac', step: 'E2E gate', result: 'failure'}, {lane: 'Windows', step: 'Build', result: 'cancelled'}], env}));

@@ -92,7 +92,7 @@ export function scorecard(runs, changed, {days = 30, now = new Date(), paths = {
 export function message(scorecard) {
   const review = scorecard.checks.filter(check => check.verdict === 'review'), total = scorecard.checks.length;
   return tgCard({level: review.length ? 'orange' : 'green', headline: `PR checks, last ${scorecard.days} days: ${review.length ? `${review.length} of ${total} to review` : `all ${total} proven`}`,
-    bar: {done: total - review.length, total, doneWord: 'caught a real bug', restWord: 'to review'},
+    bar: review.length ? {done: total - review.length, total, doneWord: 'checks caught a real bug', restWord: 'caught none'} : null,
     why: review.map(check => ({icon: '🟡', text: `${check.name}: ${check.runs} runs, 0 catches`})), whyTitle: review.length ? 'To review' : '',
     verdict: review.length ? {ok: false, text: `${review.length === 1 ? 'This check' : 'These checks'} ran for ${scorecard.days} days without catching a bug.`} : {ok: true, text: 'Every check caught a real bug.'}});
 }
