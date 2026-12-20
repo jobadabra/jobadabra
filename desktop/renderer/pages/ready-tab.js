@@ -46,8 +46,8 @@ function readyCard(entries) {
 
 // The pipeline (owner, 17 Dec 2026): what needs the person is one stage, so Ready to send keeps the forms filled ahead and the jobs waiting their turn; its "Needs you first"
 // jobs are drawn under Needs you (#ap-needs-jobs) and its "Did you submit these?" sessions are Needs you's own section (applying-page.js), never twice.
-// Why (owner, 18 Dec 2026, via coordinator 27, "Yes, build it (Recommended)"): Applying holds only jobs the person chose, and Ready to send only their saved, filled forms; the jobs Check jobs
-// only read ("Can be applied automatically", "waiting") stay on Jobs, where their read is the row's chip. So only the `submit` group is drawn here (readyCard).
+// Why (owner, 18 Dec 2026, via coordinator 27, "Yes, build it (Recommended)"): Applying holds only jobs the person chose, and Ready to send only their saved, filled forms (readyCard draws the submit group alone); the jobs Check jobs
+// only read ("Can be applied automatically", "waiting") stay on Jobs, where their read is the row's chip.
 /** Draws the tab's count, the Needs you jobs, and the tab when it is the one shown. */
 export function paintReady() {
   const checks = new Map((shared.allJobs || []).map(job => [job.url, job.check]));   // the row's stored check, for a row the Jobs page has not drawn yet

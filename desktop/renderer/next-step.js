@@ -14,7 +14,7 @@ import {pressedUnsure, wasReady} from './ready-groups.js';
 /** The sections of Needs you, in the order shown: one action finishes it, questions to answer, then what to check or start again. */
 export const SECTIONS = ['one', 'answer', 'restart'];
 // Every step and its section. Why a map and no fallback: a new step without a section fails its test instead of landing in a wrong place.
-const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', MakeAccount: 'one', ConfirmEmail: 'one', Tick: 'one', FrontTab: 'one', ReviewSubmit: 'one',
+const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', MakeAccount: 'one', ApplyByEmail: 'one', Tick: 'one', FrontTab: 'one', ReviewSubmit: 'one',
   Answer: 'answer', AnswerNamed: 'answer', AnswerIt: 'answer', FinishForm: 'answer', OpenForm: 'answer',
   ConfirmSent: 'restart', Continue: 'restart', FillAgain: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart'};
 export const STEPS = Object.keys(SECTION_OF);

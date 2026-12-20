@@ -66,11 +66,11 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
   // Why (A01, the 0.9.71 retest; owner, 19 Dec 2026, "Ship it (Recommended)" on the row render): the questions a background form still names lead its row, by name, as the drawer asks each one.
   const questions = closedQuestions(form || held), named = questions.length;   // the drawer's own form report first (session-live.js asksBlock reads the same), else the stored state
   if (appClosedForm(held)) return answerOr(named, 'FillAgain');   // sa's closed form (owner, 18 Dec 2026): no page is left to review or submit
+  if (item.stuck === 'email') return ['ApplyByEmail', {}];   // the posting takes applications by email, the drawer gives the address (lib/application-journey.js invariant 7); it was read as "confirm the email", and a closed tab as "reopen the form", which it never had
   if (gone) return ['ReopenForm', {}];
   if (paused) return ['FrontTab', {}];   // Chrome paused the tab while its fill or a Use runs
   if (['stopped', 'ai_stopped'].includes(item.stuck) || (!isLive(item) && !['done', 'input'].includes(item.status))) return ['StartAgain', {}];
   if (item.stuck === 'account' || item.accountState === 'refused') return [item.accountStep === 'sign_in' || item.accountState === 'refused' ? 'SignIn' : item.accountNeeds ? 'FinishForm' : 'MakeAccount', {}];
-  if (item.stuck === 'email') return ['ConfirmEmail', {}];
   if (item.stuck === 'told') return ['ReadPage', {}];
   if (ready || held.state === 'ready_for_review' || sessionReview(item, ready)) return ['ReviewSubmit', {}];
   if (named) return namedOr(questions, 'FinishForm');   // the questions the drawer asks, by name (A01), before the form's own count of empty fields

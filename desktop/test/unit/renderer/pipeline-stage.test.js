@@ -90,7 +90,8 @@ test('the facts of the window lead: a closed tab, a judged-ready form, the field
   assert.deepEqual(turnAction(form, {left: 2}), ['Answer', {count: 2}]);
   assert.equal(nextLine('needs', '', form, {left: 2}), 'Your turn: answer 2 questions');
   assert.deepEqual(turnAction({...form, stuck: 'account', accountStep: 'sign_up'}), ['MakeAccount', {}]);
-  assert.deepEqual(turnAction({...form, stuck: 'email'}), ['ConfirmEmail', {}]);
+  assert.deepEqual(turnAction({...form, stuck: 'email'}), ['ApplyByEmail', {}]);
+  assert.deepEqual(turnAction({...form, stuck: 'email'}, {gone: true}), ['ApplyByEmail', {}], 'it has no form to reopen');
   assert.deepEqual(turnAction({...form, stuck: 'told'}), ['ReadPage', {}]);
 });
 
