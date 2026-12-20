@@ -112,7 +112,7 @@ One choice (Settings → Profile → Application assistant, `renderer/assistant-
   application a tab is); never a new field or storage key for it elsewhere. Spec: `docs/superpowers/specs/2026-10-10-application-journey.md`.
 
 ## A refilled form keeps what the person did by hand (20 Dec 2026)
-- **Their files** (`desktop/lib/kept-files.js`): a file chosen in the live view is copied on this computer and put back in its own slot. The kit's file never takes its place, and the one Submit gate sends nothing until the page itself is read holding that file. The row says "check that your file is attached: <name>" (owner: "Yes, ship it (Recommended)").
+- **Their files** (`desktop/lib/kept-files.js`): a file chosen in the live view is copied on this computer and put back in its own slot. The kit's file never takes its place, and the one Submit gate sends nothing until the page itself is read holding that file. The row says "check that your file is attached: <name>" (owner: "Yes, ship it (Recommended)"). The file never leaves this computer, so a job with one is never handed to our servers (`background-apply-cloud.js` `ownFile`).
 - **Their boxes** (`desktop/lib/kept-boxes.js`): a box comes back only on a form the app reopened, for the same job, with exactly the same words, agreements included (owner: "Yes, same words only (Recommended)"). A tick the Consent setting made is not kept: that setting decides again.
 - **Open questions** (`desktop/lib/kept-questions.js`, `app-core/src/kept-open.js`): they come back as they were; the AI is asked again only about one a newly saved line touches. A cleared field is offered, never typed again.
 

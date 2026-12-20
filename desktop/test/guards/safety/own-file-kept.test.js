@@ -53,6 +53,7 @@ test('after a restore the file counts only once the page itself is read holding 
   const r = rig(t);
   r.kept.files.add('s1', JOB, CV_SLOT, r.chosen);
   assert.deepEqual(r.keeper.filesLeft('s1'), [], 'just chosen: it is in the page');
+  assert.deepEqual([r.keeper.ownFile(JOB, 's1'), r.keeper.ownFile(JOB, 'next'), r.keeper.ownFile(`${JOB}?role=other`, 's9')], [true, true, false], 'so the job never goes to our servers (background-apply-cloud.js)');
   await r.restore();
   for (const held of [[], [{slot: 'cv', name: '', size: 0}], [KITS], [{...MINE, size: 10}], [MINE, MINE]]) {
     r.holds(...held); await r.keeper.snap(ITEM);
@@ -62,6 +63,18 @@ test('after a restore the file counts only once the page itself is read holding 
   assert.deepEqual(r.keeper.filesLeft('s1'), []);
   r.holds(KITS); await r.keeper.snap(ITEM);
   assert.deepEqual(r.keeper.filesLeft('s1'), ['my-best-cv.pdf'], 'the page now holds another file');
+});
+
+test('a slot whose id changed is known by its title, when only one slot has it', async t => {
+  const r = rig(t), moved = {...MINE, slot: 'cv-2', label: CV_SLOT.label};
+  r.kept.files.add('s1', JOB, CV_SLOT, r.chosen);
+  await r.restore();
+  for (const held of [[{...moved, label: 'Certificates'}], [moved, {...moved, slot: 'cv-3', name: '', size: 0}], [{...moved, name: KIT.name, size: 10}]]) {
+    r.holds(...held); await r.keeper.snap(ITEM);
+    assert.deepEqual(r.keeper.filesLeft('s1'), ['my-best-cv.pdf'], JSON.stringify(held));
+  }
+  r.holds(moved); await r.keeper.snap(ITEM);
+  assert.deepEqual(r.keeper.filesLeft('s1'), []);
 });
 
 test('Fill it again: the old session is stopped first, and the new one gets the file and waits until its page holds it', async t => {

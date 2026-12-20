@@ -10,7 +10,7 @@ const MAX_BYTES = 15 * 1024 * 1024, MAX_FILES = 10, SESSION = /^[\w-]{1,64}$/;  
 const TYPES = {'.pdf': 'application/pdf', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
 const sameSlot = (one, other) => one.slot === other.slot && one.label === other.label;
 
-/** `addressOf`: a job address's identity (kept-questions.js has the same). The files in `folder`, one folder per session: add, adopt, seen, unsee, left, forJob, forget, sweep. */
+/** `addressOf`: a job address's identity (kept-questions.js has the same). The files in `folder`, one folder per session: add, adopt, has, seen, unsee, left, forJob, forget, sweep. */
 export function createKeptFiles(folder, {addressOf, now = Date.now}) {
   const dir = session => (folder && SESSION.test(String(session || '')) ? path.join(folder, session) : '');
   const load = session => { try { const kept = JSON.parse(fs.readFileSync(path.join(dir(session), 'files.json'), 'utf8')); return kept?.version === 1 ? kept : null; } catch { return null; } };
@@ -38,10 +38,15 @@ export function createKeptFiles(folder, {addressOf, now = Date.now}) {
     return entry;
   }
   const change = (session, next) => { const kept = load(session); if (kept) write(session, {...kept, files: kept.files.map(next)}); };
-  /** The page as read (live.mjs SNAPSHOT files: [{slot, name, size}]): a slot that holds its file says so, one that holds another says it does not; an empty or absent slot says nothing. */
+  /**
+   * The page as read (live.mjs SNAPSHOT files: [{slot, label, name, size}]): a slot that holds its file says so, one that holds another says it does not; an empty or absent slot says nothing.
+   * A slot is found as the refill finds it (extension/page/upload.js placesOf): by id or name, else by its title, and only when exactly one answers to it. Why (Codex on #4984, 20 Dec 2026): a file
+   * put back by its title was never known to be there, so Full automation waited for the person for nothing.
+   */
   const seen = (session, held) => change(session, each => {
-    const there = (held || []).filter(one => one.slot === each.slot && one.name);
-    return each.slot && there.length === 1 ? {...each, seen: there[0].name === each.name && there[0].size === each.size} : each;
+    const only = found => (found.length === 1 ? found[0] : null), page = held || [];
+    const there = only(page.filter(one => each.slot && one.slot === each.slot)) || only(page.filter(one => each.label && one.label === each.label));
+    return there?.name ? {...each, seen: there.name === each.name && there.size === each.size} : each;
   });
   /** The form opens again: none of its files is in the new page yet. */
   const unsee = session => change(session, each => ({...each, seen: false}));
@@ -62,6 +67,8 @@ export function createKeptFiles(folder, {addressOf, now = Date.now}) {
     fs.renameSync(dir(kept.session), dir(session));
     write(session, {...kept, session, files: kept.files.map(each => ({...each, seen: false}))});
   }
+  /** Whether a file was chosen by hand for this very job. */
+  const has = jobUrl => !!newest(addressOf(jobUrl))?.files.length;
   /** The newest form of this very job: its files for the fill, [{slot, label, name, type, data: base64, or '' when no copy was kept}]. */
   function forJob(jobUrl) {
     const kept = newest(addressOf(jobUrl));
@@ -70,5 +77,5 @@ export function createKeptFiles(folder, {addressOf, now = Date.now}) {
   }
   /** Drops the files of every session not written to for `keepMs`, or unreadable. */
   const sweep = keepMs => { for (const session of sessions()) { const kept = load(session); if (!kept || now() - kept.at >= keepMs) forget(session); } };
-  return {add, adopt, seen, unsee, left, forJob, forget, sweep};
+  return {add, adopt, has, seen, unsee, left, forJob, forget, sweep};
 }

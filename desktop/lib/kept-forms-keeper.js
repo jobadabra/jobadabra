@@ -91,6 +91,8 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
   return {snap, snapAll, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url), sweep: () => kept.sweep(),
     /** The names of the files the person chose that the form is not known to hold (lib/kept-files.js): nothing is sent by itself while there is one. */
     filesLeft: id => kept.files?.left(id) || [],
+    /** Whether the person chose a file by hand for the job at `url` (or for session `id`, also when its list cannot be read): only this computer has it. */
+    ownFile: (url, id) => !!kept.files && (kept.files.has(url) || kept.files.left(id).length > 0),
     /** What the job's row asks to check: the first such file's name, `true` when the list cannot be read (no name to say), '' when none is left. */
     fileLeft: id => fileLeftOf(kept.files?.left(id) || [])};
 }

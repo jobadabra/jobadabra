@@ -144,6 +144,11 @@ export async function pressText(cdp, text) {
 }
 
 // The fields and file slots by identity, the same for both hand-offs (Playwright's below and the app's own CDP one). Never a password.
+// An upload slot's identity, the same when the person chooses a file and when the page is read: its id, else its name, and its title as the extension's upload operator reads it, else the input's own label.
+const SLOT_WORDS = `e => {
+  const title = globalThis.__jobadabraUpload?.slots?.().find(each => each.input === e)?.title;
+  return {slot: e.id || e.name || '', label: String(title || e.labels?.[0]?.innerText || e.getAttribute?.('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 160)};
+}`;
 const snapshotExpression = edits => `(() => {
   const safe = (read, none) => { try { return read(); } catch { return none; } };   // an opaque origin throws on its storage
   // label and shown (16 Dec 2026, owner: Open in my browser "starts a new session from scratch"): the question and the words a person sees, so the person's browser types the
@@ -163,7 +168,7 @@ const snapshotExpression = edits => `(() => {
     .map(e => ({key: e.id || e.name, value: e.value, words: safe(() => words(e), ''), checked: e.checked})).filter(box => box.words);
   const seen = !words ? [] : controls.filter(e => e.type === 'checkbox').map(e => e.id || e.name).filter(Boolean);
   if (${edits}) return {url: location.href, fields, boxes, seen};
-  return {fields, boxes, seen, files: [...document.querySelectorAll('input[type=file]')].map(e => ({slot: e.id || e.name, name: e.files[0]?.name || '', size: e.files[0]?.size || 0})),
+  return {fields, boxes, seen, files: [...document.querySelectorAll('input[type=file]')].map(e => ({...(${SLOT_WORDS})(e), name: e.files[0]?.name || '', size: e.files[0]?.size || 0})),
     url: location.href, origin: location.origin,
     local: safe(() => Object.entries(localStorage).map(([name, value]) => ({name, value})), []), session: safe(() => Object.fromEntries(Object.entries(sessionStorage)), {})};
 })()`;
@@ -191,11 +196,7 @@ const EDIT_KEYS = new Set(['Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'Arrow
 const canEdit = message => (message.t === 'key' && !message.up && (message.text || EDIT_KEYS.has(message.key))) ||
   (message.t === 'mouse' && message.type === 'mouseReleased' && message.button === 'left');
 
-// An upload slot's identity: as the snapshot names it (id, else name), and its title as the extension's upload operator reads it, else the input's own label.
-const SLOT_OF = `function() {
-  const title = window.__jobadabraUpload?.slots?.().find(each => each.input === this)?.title;
-  return {slot: this.id || this.name || '', label: String(title || this.labels?.[0]?.innerText || this.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 160)};
-}`;
+const SLOT_OF = `function() { return (${SLOT_WORDS})(this); }`;
 
 /**
  * The live view of one held tab over any channel ({send, onMessage, onClose}: the Mac app's screen now, a phone later) and any CDP session
