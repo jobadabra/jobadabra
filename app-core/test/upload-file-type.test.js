@@ -12,8 +12,8 @@ const CV = {name: 'CV_Ada_Example.pdf', type: 'application/pdf', data: b64('the 
 const WORD = {name: 'CV_Ada_Example.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: b64('the Word CV')};
 const field = (id, label, accept, required = '') => `<div class="field"><label for="${id}">${label}</label><input id="${id}" type="file" accept="${accept}" ${required}></div>`;
 
-/** Fills one made-up form twice, as the app's later passes do. -> {names: what each file field holds, whys, inspect(mode): the check before Submit}. */
-async function filled(t, fields, files) {
+/** Fills one made-up form twice, as the app's later passes do (`later`: what the second pass has; `between`: what the page or the person does before it). -> {names: what each file field holds, whys, inspect(mode): the check before Submit}. */
+async function filled(t, fields, files, later = files, between = () => {}) {
   const window = openPage(JSDOM, `<form><label for="n">Name *</label><input id="n" required value="Ada">${fields}<button type="submit">Send application</button></form>`);
   t.after(() => window.close());
   const {document} = window, changes = [];
@@ -23,7 +23,8 @@ async function filled(t, fields, files) {
   window.TextEncoder = TextEncoder;
   document.elementFromPoint = () => document.querySelector('button');
   const results = await window.__jobadabraUpload.fill(files);
-  await window.__jobadabraUpload.fill(files);
+  between(document);
+  await window.__jobadabraUpload.fill(later);
   return {names: Object.fromEntries([...document.querySelectorAll('input[type=file]')].map(el => [el.id, el.files[0]?.name || ''])), changes, oks: [...results].map(item => item.ok),
     inspect: mode => window.eval(`(${submissionPage})`)('inspect', {control: 'Send application', mode})};
 }
@@ -73,4 +74,20 @@ test('a file the person chose that this field does not take: neither it nor the 
 test('a type the browser knows counts beside the name\'s ending', {skip: !JSDOM}, async t => {
   const own = [{slot: 'photo', label: 'Photo', name: 'me.png', type: 'image/png', data: b64('a picture')}];
   assert.equal((await filled(t, field('cv', 'Upload your CV', '') + field('photo', 'Photo', 'image/*'), {resume: CV, own})).names.photo, 'me.png');
+});
+
+// Codex on #5009: a tailored CV is a PDF only, and the general Word CV an earlier pass put in stayed and could be sent in its place.
+const TAILORED = {name: 'CV_Ada_Tailored.pdf', type: 'application/pdf', data: b64('the tailored CV')}, WORD_FIELD = field('cv', 'Upload your CV', '.doc,.docx');
+const chip = document => { const input = document.getElementById('cv'); input._files = []; input.insertAdjacentHTML('afterend', `<span>${WORD.name}</span>`); };   // a page that takes the file out of its field and draws its name
+for (const [name, between] of [['the field holds it', () => {}], ['the page took it and shows its name', chip]]) test(`a newer CV this field does not take: our older one comes out and nothing is sent (${name})`, {skip: !JSDOM}, async t => {
+  const page = await filled(t, WORD_FIELD, {resume: {...CV, word: WORD}}, {resume: TAILORED}, between);
+  assert.deepEqual(page.names, {cv: ''});
+  const auto = await page.inspect('auto');
+  assert.deepEqual([auto.safe, [...auto.held]], [false, ['file_not_in']]);
+});
+
+test('a file the person put into that field by hand stays, and holds nothing', {skip: !JSDOM}, async t => {
+  const page = await filled(t, WORD_FIELD, {resume: TAILORED}, {resume: TAILORED}, document => { document.getElementById('cv')._files = [{name: 'mine.docx', type: WORD.type, size: 3}]; });
+  assert.deepEqual(page.names, {cv: 'mine.docx'});
+  assert.deepEqual([...(await page.inspect('fill')).held], []);
 });

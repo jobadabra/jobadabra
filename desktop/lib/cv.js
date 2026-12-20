@@ -72,8 +72,11 @@ export async function transcribePdf(pdf, apiKey, client = null) {
 
 const hashOf = bytes => crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 export const pdfHash = storage => { try { return hashOf(fs.readFileSync(storage.path('cv.pdf'))); } catch { return ''; } };
+/** Where the Word CV the person picked is kept (written by lib/cv-docx.js). -> path, whether or not the file is there */
 export const docxFile = storage => path.join(dir(storage), 'cv.docx');
+/** Where the note beside it is kept: which cv.pdf was drawn from that Word file, and by what. -> path, whether or not the file is there */
 export const docxLinkFile = storage => path.join(dir(storage), 'docx.json');
+/** That note, read from disk. -> {pdf: the hash of the drawn cv.pdf, by: 'libreoffice' | 'app'}, or null when it is missing or unreadable */
 export const docxLink = storage => { try { return JSON.parse(fs.readFileSync(docxLinkFile(storage), 'utf8')); } catch { return null; } };
 /** The person's Word CV (lib/cv-docx.js keeps it), when the current cv.pdf was drawn from it. -> path or null */
 export function currentDocx(storage) {

@@ -55,7 +55,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const cvRows = auto ? globalThis.__jobadabraUpload?.rows?.().filter(row => row.field === 'resume') || [] : [];
   const cvOpen = cvRows.length > 0 && !cvRows.some(row => row.filled) && !uploads.some(slot => slot.given && globalThis.__jobadabraUpload.fileKind(slot.label, globalThis.__jobadabraAliases) !== 'cover_letter');
   // A file we had and kept out because the field does not take its type (page/upload.js KEPT_OUT): the CV or the letter, so neither is left out of a send silently.
-  const keptOut = all('input[type=file][data-jobadabra-wrong-type]').filter(el => el.getAttribute?.('data-jobadabra-wrong-type') && readBack?.fileState(el) !== 'committed').map(el => el.getAttribute('data-jobadabra-wrong-type'));
+  const keptOut = globalThis.__jobadabraUpload?.keptOut?.(auto) ?? [];
   const lostUpload = auto && (cvOpen || keptOut.length > 0 || fields.some(el => el.type === 'file' && readBack?.fileSilent(el)) || uploads.some(slot => !slot.given) || fields.some(el =>
     el.type === 'file' && (el.dataset?.jobadabraInputFile || el.files?.length) && readBack?.fileState(el) !== 'committed'));
   // THE place a reason not to send is added: one line each, named. Any true one stops the press, and the names go to the log of the hand-back, never a page word.
@@ -69,7 +69,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const fileWhy = !lostUpload ? '' : fields.filter(el => el.type === 'file').map(el => readBack?.fileWhy(el)).find(Boolean) || 'no_file_in_field';
   const held = Object.keys(stops).filter(name => stops[name]), blocked = held.length > 0;
   // Background never presses Submit, so a file kept out stops nothing there; it is only named, for the row of a form handed to the person (lib/background-apply-words.js FILE_NOT_IN).
-  const told = !auto && keptOut.some(which => which !== 'own') ? [...held, 'file_not_in'] : held;
+  const told = [...new Set([...held, ...keptOut])];
   const safe = !!button && !button.disabled && button.getAttribute?.('aria-disabled') !== 'true' && (onTop === button || button.contains(onTop)) && !blocked && !globalThis.__jobadabraStopped;
   const factsOnly = all('[data-jobadabra-grounding=unknown], [data-jobadabra-guess]').length === 0 && fields.every(el => {
     if (['submit', 'button', 'reset'].includes(el.type)) return true;

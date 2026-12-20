@@ -145,8 +145,18 @@
     return {theirs, lost};
   }
   const WRONG_TYPE = 'the field does not take this type of file';
-  // On a field a file of ours was kept out of for its type: which one ('resume', 'cover_letter', or 'own' for one the person chose). The check before Submit (background-submit.js keptOut) holds the form by it.
+  // On a field a file of ours was kept out of for its type: which one ('resume', 'cover_letter', or 'own' for one the person chose). The check before Submit (background-submit.js) holds the form by it.
   const KEPT_OUT = 'data-jobadabra-wrong-type';
+  /** ['file_not_in'] when a file was kept out of a field that still holds none, else []. Only the field's own content answers: a name beside it may be our older file's. `own`: count the person's own file too, which has its own row (fileLeft). */
+  const keptOut = own => (D.all(`[${KEPT_OUT}]`).some(el => !el.files?.length && (own || el.getAttribute(KEPT_OUT) !== 'own')) ? ['file_not_in'] : []);
+  // Takes our older file out of a field whose new one does not fit: it must not be sent in the new one's place (Codex on #5009).
+  const takeOut = (slot, input) => {
+    delete input.dataset.jobadabraInputFile;
+    delete slot.el.dataset.jobadabraFile;
+    if (!input.files?.length) return;
+    input.files = new DataTransfer().files;
+    for (const type of ['input', 'change']) input.dispatchEvent(new Event(type, {bubbles: true}));
+  };
   const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
   // The file as the field takes it (its `accept`, page/read-back.js takes): the one due, else the Word document it was drawn from (`word`, desktop/lib/server-contact.js), else none: the field stays empty
   // and the person is asked. Why (20 Dec 2026, coordinator 27): a PDF put into a field for Word files only was refused by the page, or dropped by the employer after the send.
@@ -164,7 +174,7 @@
     window.__jobadabraReadBack?.baseline(input);   // what the slot showed before our file (page/read-back.js): a name there now is not ours
     const file = fitting(input, due);
     if (stays(input, file || due, mine)) return {ok: true, why: 'already holds a file'};
-    if (!file) { if (revealed) escape(); return {why: WRONG_TYPE}; }
+    if (!file) { takeOut(slot, input); if (revealed) escape(); return {why: WRONG_TYPE}; }
     const holder = revealed ? input.closest('fieldset, form') || input.parentElement || slot.el : slot.el;   // a revealed input's own area, not the trigger's
     const before = holder.outerHTML.length;
     const transfer = new DataTransfer();
@@ -232,6 +242,6 @@
   // The fingerprints of the slots here: what the app is asked recipes for.
   const fingerprints = (doc = document) => [...new Set(slots(doc).map(slot => slot.fp).filter(Boolean))];
 
-  const api = {slots, rows, fill, fillOrder, fingerprints, fileKind, meaningOf, cvCandidates};
+  const api = {slots, rows, keptOut, fill, fillOrder, fingerprints, fileKind, meaningOf, cvCandidates};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.__jobadabraUpload = api;
 })();
