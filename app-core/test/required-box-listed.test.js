@@ -74,6 +74,8 @@ test('a drawn text box holding a filled input is answered by that input (#5017)'
   const box = async (html) => (await fillOf(`<div>${html}</div>`)).rows.filter(([label]) => label === 'Nickname').map(([, how]) => how);
   assert.deepEqual(await box('<div role="textbox" aria-required="true" aria-label="Nickname"><input aria-label="nick" value="Ada"></div>'), ['filled']);
   assert.deepEqual(await box('<div role="textbox" aria-required="true" aria-label="Nickname"><input aria-label="nick" value=""></div>'), ['left']);
+  for (const inner of ['<input type="checkbox">', '<input type="hidden" value="token">', '<input type="button" value="Go">'])
+    assert.deepEqual(await box(`<div role="textbox" aria-required="true" aria-label="Nickname">${inner}</div>`), ['left'], `${inner}: no typed answer (Claude review on #5022)`);
 });
 
 test('a question that is read already is never a second row', { skip }, async () => {
