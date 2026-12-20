@@ -37,7 +37,7 @@ export const FLOWS = {
     // An ok end's note: the CV came from the template, and why (lib/cv-inplace-run.js CODES), so installs that never get their own design are counted (16 Dec 2026).
     notes: ['template-no-pdf', 'template-not-read', 'template-unreadable', 'template-no-text', 'template-few-bullets', 'template-nothing-found', 'template-write-failed', 'template-no-reader']},
   letter: {steps: ['posting', 'write', 'print'], limitMs: 25 * MIN, reasons: ['no-posting', 'refused', 'limit', 'signed-out', 'needs-git', 'did-not-start']},
-  kit: {steps: ['draft'], limitMs: 60 * MIN, reasons: ['no-posting', 'offline']},   // lib/everyday-flows.js, with mail and extension; the engine's own watchdog stops a run after 45 min
+  kit: {steps: ['draft'], limitMs: 60 * MIN, reasons: ['no-posting', 'offline', 'ai-limit', 'ai-not-ready']},   // lib/everyday-flows.js, with mail and extension; the engine's own watchdog stops a run after 45 min
   mail: {steps: ['read'], limitMs: 60 * MIN, reasons: ['not-connected', 'ai-limit', 'ai-not-ready', 'google-expired', 'offline', 'unreachable', 'ai-unusable', 'slept']},
   extension: {steps: ['store', 'connect'], limitMs: 30 * MIN, reasons: ['no-browser']},   // adding it takes a minute; the site alerts only when the rate falls (many decide not to)
 };

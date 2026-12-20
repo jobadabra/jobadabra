@@ -83,6 +83,17 @@ class TrutoReader(unittest.TestCase):
         gone = lambda *a, **k: (404, {'error': 'This Gmail connection is not on this computer (integrated account gone).'})  # noqa: E731
         self.assertEqual(gmail_truto.check(reader(gone))['code'], 'account')
 
+    def test_exhausted_gateway_retries_still_report_a_site_failure_outside_the_desktop_check(self):
+        fetch = mock.Mock(return_value=(502, {'error': 'gateway lost the response'}))
+        with mock.patch('time.sleep'):
+            self.assertEqual(gmail_truto.check(reader(fetch))['code'], 'site')
+            fetch.side_effect = [(200, {'email': 'example@example.test'}), (502, {}), (502, {})]
+            self.assertEqual(gmail_truto.test(reader(fetch))['code'], 'site')
+            fetch.side_effect = None
+            with self.assertRaises(TrutoRefused) as caught:
+                gmail_truto.GmailHosted(SITE, 'run-token', fetch=fetch).search('x')
+            self.assertEqual(caught.exception.code, 'site')
+
     def test_test_reads_the_address_then_the_last_7_days(self):
         # Owner, 12 Dec 2026: "can we have a test button?" Test proves the mail itself is readable: the address, then one page of the last 7 days.
         fake = FakeRelay(pages=[[MAIL, MAIL, MAIL]])

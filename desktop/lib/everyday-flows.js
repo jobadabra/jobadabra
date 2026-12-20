@@ -13,13 +13,23 @@ import {MAIL_WORDS} from './run-result.js';
 /** An engine run that failed with these lines: the person's connection (lib/run-failure.js), or a failure of ours. */
 const crash = log => (runFailure({code: 1, tail: log}) ? {ok: false, code: 'failed'} : {ok: false, code: 'offline', handoff: true});
 
-/** Drafts one kit: `run(said)` does it and its answer is passed on; it calls said(exit, lines) when the engine ended (exit null: the app ended it on purpose). `route`: you, or batch. */
+/** Drafts one kit: `run(said)` does it and its answer is passed on; it calls said(exit, lines, result) when the engine ended (exit null: the app ended it on purpose). `route`: you, or batch. */
 export function trackKit(route, run) {
   let ending = {ok: false, code: 'failed'};
-  const said = (exit, lines) => {
-    ending = exit === 0 ? {ok: true} : exit === JOB_STOPPED ? {ok: false, code: 'no-posting'} : exit === null ? {ok: false, code: 'cancelled'} : crash(lines);
+  const said = (exit, lines, result) => {
+    if (exit === JOB_STOPPED) { ending = kitStop(result?.ai?.stopped); return; }
+    ending = exit === 0 ? {ok: true} : exit === null ? {ok: false, code: 'cancelled'} : crash(lines);
   };
   return trackFlow('kit', route, attempt => { attempt.step('draft'); return run(said); }, () => ending);
+}
+
+// A stopped kit's result records the provider's verdict even if its sign-in check passed before drafting.
+const LIMITS = new Set(['limit', 'freeLimit', 'credits', 'builtIn']);
+const NEEDS_AI = new Set(['signedOut', 'refused', 'missing', 'tooOld', 'silent']);
+function kitStop(reason) {
+  if (LIMITS.has(reason)) return {ok: false, code: 'ai-limit', handoff: true};
+  if (NEEDS_AI.has(reason)) return {ok: false, code: 'ai-not-ready', handoff: true};
+  return {ok: false, code: 'no-posting'};
 }
 
 const SKIPS = Object.entries({spend: 'ai-limit', plan: 'ai-limit', claude: 'ai-not-ready', google: 'google-expired', offline: 'offline'});
