@@ -6,6 +6,7 @@
 
 import {servingNow} from './ext-http-timing.js';
 import {STILL_MS} from './fill-progress.js';
+import {linkOffOf, listenState} from './server-listen.js';
 
 /** The hidden browser's own poll of the app (extension/background-apply.js pollBackgroundApply). */
 const POLL_ROUTE = '/extension/background-apply';
@@ -100,8 +101,9 @@ const OPEN = ['filling', 'waiting_to_submit'];
  * restoreOpen: the one way back, which never takes a job whose Submit was pressed). progress: lib/fill-progress.js. handOver(id) -> truthy when the job went to the person.
  * sweep() (every 30 s, with sweepStalled) -> the ids handed over. A browser that is gone is started again at once; one that is still at STILL_MS is asked first. A job comes back once: lost again, or not
  * brought back by the restart, it is the person's. A job being sent is never touched here (its own three minutes: sweepStalled).
+ * reachable() -> false while this app's own port is closed: no browser could serve a job then, so every job waits, with its one way back still unused.
  */
-export function createFillWatch({terminals, progress, running = async () => null, check, revive, handOver, log = () => {}}) {
+export function createFillWatch({terminals, progress, running = async () => null, check, revive, handOver, reachable = () => !linkOffOf(listenState()), log = () => {}}) {
   const cameBack = new Set();   // jobs already lost once
   const live = () => terminals.list().filter(item => item.background && !item.outcome && !item.background.manualOverride);
   const inState = states => live().filter(item => states.includes(item.background.state)).map(item => item.id);
@@ -119,6 +121,7 @@ export function createFillWatch({terminals, progress, running = async () => null
   }
   return {
     async sweep() {
+      if (!reachable()) return [];
       const known = new Set(live().map(item => item.id));
       for (const id of cameBack) if (!known.has(id)) cameBack.delete(id);
       const still = progress.still(inState(FILLS)), open = inState(OPEN);

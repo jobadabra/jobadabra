@@ -11,14 +11,14 @@ const LOOK = 30000;
 
 /** The watch alone: jobs with a state, a browser that is alive, hung or gone. `back` = what a restart brings back. */
 function rig({states, back = id => id, up = true, health = async () => 'ok'}) {
-  let at = 1e12, gone = false;
+  let at = 1e12, gone = false, port = true;
   const jobs = Object.entries(states).map(([id, state]) => ({id, background: {state}})), handed = [], starts = [];
   const restore = () => { for (const job of jobs) if (back(job.id) && ['filling', 'waiting_to_submit'].includes(job.background.state)) job.background.state = 'queued'; };
   const progress = createFillProgress({now: () => at});
-  const watch = createFillWatch({terminals: {list: () => jobs}, progress, running: async () => !gone, check: async () => { const said = await health(); if (said === 'restarted') restore(); return said; },
+  const watch = createFillWatch({terminals: {list: () => jobs}, progress, reachable: () => port, running: async () => !gone, check: async () => { const said = await health(); if (said === 'restarted') restore(); return said; },
     revive: async () => { starts.push(at); if (!up) return false; gone = false; restore(); return true; },
     handOver: async id => { handed.push(id); jobs.find(job => job.id === id).background.manualOverride = true; return true; }});
-  return {handed, starts, progress, lose: () => { gone = true; }, set: (id, state) => { jobs.find(job => job.id === id).background.state = state; },
+  return {handed, starts, progress, lose: () => { gone = true; }, port: open => { port = open; }, set: (id, state) => { jobs.find(job => job.id === id).background.state = state; },
     async looks(ms) { for (let gone_ = 0; gone_ < ms; gone_ += LOOK) { at += LOOK; await watch.sweep(); } }};
 }
 
@@ -64,6 +64,25 @@ test('a slow fill on a living browser is asked about, not stopped; with no sign 
   assert.deepEqual(kit.handed, []);
   await kit.looks(GIVE_UP_MS - 4 * 60000);
   assert.deepEqual([kit.handed, kit.starts], [['slow'], []]);
+});
+
+test('while the app\'s own port is closed every job waits; once it opens, the lost browser is started and the job comes back', async () => {
+  const kit = rig({states: {a: 'filling'}});
+  await kit.looks(LOOK);
+  kit.port(false); kit.lose();
+  await kit.looks(2 * GIVE_UP_MS);
+  assert.deepEqual([kit.starts, kit.handed], [[], []], 'no browser could have served it');
+  kit.port(true);
+  await kit.looks(LOOK);
+  assert.deepEqual([kit.starts.length, kit.handed], [1, []]);
+});
+
+test('a fill on a living browser gets its full time again after the port was closed', async () => {
+  const kit = rig({states: {a: 'filling'}});
+  await kit.looks(LOOK);
+  kit.port(false); await kit.looks(2 * GIVE_UP_MS); kit.port(true);
+  await kit.looks(STILL_MS);
+  assert.deepEqual([kit.starts, kit.handed], [[], []]);
 });
 
 test('a fill on a hung browser comes back with its restart', async () => {
