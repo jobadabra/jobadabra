@@ -20,11 +20,13 @@ import {cloudRunsOf} from './cloud-runs.js';
 import {log as appLog} from './log.js';
 import {tellWindow} from './server-hooks.js';
 import {createScheduledReport} from './scheduled-report.js';
+import {noteReads, splitUnread} from './scheduled-unread.js';
 import {isTwin} from './twin.js';
 import {networkUp} from './network-up.js';
 import {linkedinAddress, readableAddress} from './submit-proof.js';
 import {applyOf} from '../renderer/apply-settings-model.js';
 import {splitBatch} from '../renderer/apply-split.js';
+import {postingGone} from '../renderer/open-to-apply.js';
 
 // Why (13 Dec 2026, owner): 3 jobs a run, 70 or more, Ready to send keeps at most 3 forms waiting. 70 is the Jobs screen's Strong match (renderer/jobs-view.js STRONG_FIT; a test ties them).
 export const PER_RUN = 3, MIN_FIT = 70;
@@ -36,8 +38,8 @@ const AHEAD_MS = 60 * 60 * 1000;   // with fewer than 3 jobs ready, the list is 
 /** A job a schedule may send: its own tailored CV and cover letter are there (lib/job-flags.js). Pure. */
 export const finished = job => !!job.tailored && !job.retailor && !!job.letter;   // a template CV whose cause is gone is tailored again first (lib/cv.js staleTemplate)
 const MODES = {apply: 'auto', ready: 'fill'};   // in this order: when both are due, Apply for me takes the best jobs first
-/** The list a job goes to when its form could not be read: `later` (the next run tries it) when the form was never really opened, else `unread` (not opened again at every run). Pure. */
-const shelfOf = read => (NOT_TRIED.has(read.why) || read.opened === false ? 'later' : 'unread');   // `opened` false: the tab never came, twice, on a busy computer
+/** The list a job goes to when its form could not be read: `gone` (a closed posting), `later` (the next run tries it) when the form was never really opened, else `unread` (tried again some days later: lib/scheduled-unread.js). Pure. */
+const shelfOf = read => (postingGone(read) ? 'gone' : NOT_TRIED.has(read.why) || read.opened === false ? 'later' : 'unread');   // `opened` false: the tab never came, twice, on a busy computer
 const KEEP_TAKEN = 500, TICK_MS = 10 * 60 * 1000, LOOK_MS = 5000, WIDE_READ = 5000;
 const SERVER = new Set(['filled_on_server', 'server_needs_you']);   // a form our server filled (lib/cloud-runs.js) waits for the person too   // words-ok: our own reason ids
 const FILLING = new Set(['queued', 'preflight', 'filling', 'ready_for_review']);   // a form on its way to the person, or waiting for them; one already handed over does not block the next run
@@ -81,7 +83,7 @@ export const groupsFor = (kind, settings) => (kind === 'apply' ? ['auto'] : cade
 export async function prepared(storage, kind, jobs, {except = new Set(), onWait = () => {}, sessions = terminals, readiness = readinessOf(storage)} = {}) {
   const settings = storage.settings(), {allowIneligible, autoConfirmedAt} = applyOf(settings), mine = saved(settings), n = roomFor(kind, sessions.list()), found = [], waiting = [];
   if (!readiness || (kind === 'apply' && !autoConfirmedAt)) return found;
-  for (const job of mayTake(jobs, {taken: [...(mine.taken || []), ...(mine.unread || []), ...except], later: mine.later, open: url => !!sessions.byUrl(url), allowIneligible})) {
+  for (const job of mayTake(jobs, {taken: [...(mine.taken || []), ...splitUnread(settings).held, ...except], later: mine.later, open: url => !!sessions.byUrl(url), allowIneligible})) {
     if (found.length >= n) break;
     if (!finished(job) && found.length + waiting.length >= n) continue;   // enough wait already: only a job that can go still matters
     const read = await readiness.storedCheck(job).catch(() => null);
@@ -140,7 +142,7 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
     return made.refused ? 'refused' : 'untailored';
   }
 
-  // One candidate through its check and its tailoring. `spend` counts what was made. -> 'ready' | 'no' (its form is not for this run) | 'later' | 'unread' | 'untailored' | 'refused' (no AI for a CV) | 'stop'.
+  // One candidate through its check and its tailoring. `spend` counts what was made. -> 'ready' | 'no' (its form is not for this run) | 'later' | 'unread' | 'gone' | 'untailored' | 'refused' (no AI for a CV) | 'stop'.
   async function place(job, {step, fresh, groups, allowIneligible, spend, until}) {
     const {read, made, stop} = await checkOf(step, job, fresh).catch(error => { log('apply', 'scheduled check failed', {error: String(error?.message || error).slice(0, 200)}); return {read: null, made: fresh}; });
     report.step();
@@ -150,6 +152,7 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
     if (made) { spend.checks++; if (!read) spend.lost++; }
     if (!read) return fresh ? 'later' : 'no';   // Why (13 Dec 2026, Gitar on #4646): an AI error or no answer may work next time, so the job goes to `later`, behind the others, and never uses up the checks of every run, prepared ahead or not
     if (read.unreadable) return shelfOf(read);
+    spend.read.push(job.url);
     const split = splitBatch([job], () => read, {allowIneligible});
     if (!groups.some(group => split[group].length)) return 'no';
     if (finished(job)) return 'ready';
@@ -162,7 +165,7 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
 
   /** The pool: the best candidates whose form check puts them in one of `groups`, each with its tailored CV and letter, at most `n`. `spent`: what was made ahead for this time; `until`: stop between two jobs. -> {ready: Set of links, checks, tailors, lost (new checks with no answer), offline (a check lost the network), untailored}. */
   async function pool(jobs, {n, groups, allowIneligible, spent, until = () => false}) {
-    const step = readiness(), found = {ready: [], later: [], unread: [], untailored: []}, spend = {checks: spent?.checks || 0, tailors: spent?.tailors || 0, lost: 0, offline: false}, fresh = canRead();
+    const step = readiness(), found = {ready: [], later: [], unread: [], gone: [], untailored: []}, spend = {checks: spent?.checks || 0, tailors: spent?.tailors || 0, lost: 0, offline: false, read: []}, fresh = canRead();
     const mayCheck = () => fresh && spend.checks < MAX_CHECKS, checks = mayCheck();
     for (const job of step ? jobs : []) {
       if (found.ready.length >= n || until()) break;
@@ -175,7 +178,7 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
       found[verdict]?.push(job.url);
       if (verdict === 'untailored') found.later.push(job.url);
     }
-    remember('unread', found.unread);
+    noteReads(storage, {unread: found.unread, gone: found.gone, read: spend.read}, clock());
     if (checks && step) save('later', found.later); else remember('later', found.later);
     const counts = {checks: spend.checks, tailors: spend.tailors, lost: spend.lost, offline: spend.offline, untailored: found.untailored.length};
     log('apply', 'scheduled pool', {candidates: jobs.length, ready: found.ready.length, unread: found.unread.length, failed: found.later.length, ...counts, storedOnly: !fresh});
@@ -198,8 +201,8 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
 
   // The candidates of `kind` through the pool. -> the pool's answer, with the `candidates`.
   async function prepare(kind, n, options) {
-    const settings = storage.settings(), {allowIneligible} = applyOf(settings), mine = saved(settings), {jobs} = await list(storage, WIDE_READ);
-    const candidates = mayTake(jobs, {taken: [...(mine.taken || []), ...(mine.unread || [])], later: mine.later, open: url => !!sessions.byUrl(url), allowIneligible});
+    const settings = storage.settings(), {allowIneligible} = applyOf(settings), mine = saved(settings), {held, again} = splitUnread(settings, clock()), {jobs} = await list(storage, WIDE_READ);
+    const candidates = mayTake(jobs, {taken: [...(mine.taken || []), ...held], later: [...(mine.later || []), ...again], open: url => !!sessions.byUrl(url), allowIneligible});
     return {candidates, ...await pool(candidates, {n, groups: groupsFor(kind, settings), allowIneligible, ...options})};
   }
   // What was already made ahead for the time `slot` of `kind`.
