@@ -207,7 +207,7 @@
     let held = false;
     const gate = async () => { if (!held && await (window.__jobadabraGate?.() ?? true) === false) held = true; return !held; };
     const {form, open, held: theirs, rowOf, reach, proposedOf, all, answers} = await describePlan(fromFill, resume?.keptAnswers, profile);   // the person's own answers first (page/fill-theirs.js): no other source is given their fields
-    const {contact, contactFields, fromCvFields} = planContact(answers, open, profile);
+    const {contact, contactFields, fromCvFields} = planContact(answers, form, profile, theirs);
     const todo = [], review = [], armed = []; D.all('.jobadabra-badge').forEach(badge => badge.remove());
     const consentChoices = await gate() ? fillConsentChoices(all, form, acceptConsents) : {filled: [], armed: []};
     armed.push(...consentChoices.armed.map(field => rowOf[field]?.label || field));

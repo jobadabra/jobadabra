@@ -6,7 +6,8 @@
 
 const MAX_BLANKS = 200;
 const keyOf = each => `${each.field}\n${each.label}`;
-const plain = value => String(value ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');   // a site's own spacing or case of the same answer is the same answer
+// Only a site's own spacing or case makes the same answer: "1.5" is not "15" and "-" is not an empty field. A mark the site adds or drops holds the form for the person, never sends it (Codex on #5008).
+const plain = value => String(value ?? '').normalize('NFC').toLowerCase().replace(/\s+/gu, '');
 
 // A page that differs from what is theirs: their answer stays, and the field says so until the page holds it again.
 function compare(kept, each, before) {

@@ -60,15 +60,16 @@
   };
 
   // Prefer the AI contact reading while preserving edits made by the person.
-  const planContact = (answers, form, profile) => {
+  // `held`: the fields the person's answers hold. They still show what the boxes beside them are (a phone's calling code, a first name), so the details are read from the whole form and only then left out.
+  const planContact = (answers, form, profile, held = new Set()) => {
     // Why (#2200, owner): the AI's reading of what a contact box means wins over the quick step's label pattern (owner, 27 Oct 2026; form 103 "Preferred First & Last Name" typed "Tester"):
     // where its answer disagrees, the AI's is typed, now (the pattern's entry is dropped) or over the box the quick step typed earlier (data-jobadabra-contact), never over the person's edit.
     const alnum = text => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
     const byAI = Object.fromEntries(answers.filter(a => a.use === 'fill' && typeof a.value === 'string' && a.value.trim() && !/^(your details|standard answer)/.test(a.source || '')).map(a => [a.field, a.value]));
     const sameReading = (a, b) => a === b || (/^\d{8,}$/.test(a) && /^\d{8,}$/.test(b) && a.slice(-8) === b.slice(-8));   // strict: "Tester" is not "Ada Tester" (a containment test would say it is)
     const disagrees = (field, value) => byAI[field] !== undefined && !sameReading(alnum(value), alnum(byAI[field]));
-    const contact = window.__jobadabraProfileEntries(form, profile || {}).filter(entry => !disagrees(entry.field, entry.value));
-    for (const row of form) {
+    const contact = window.__jobadabraProfileEntries(form, profile || {}).filter(entry => !held.has(entry.field) && !disagrees(entry.field, entry.value));
+    for (const row of form.filter(each => !held.has(each.field))) {
       const el = row.filled && D.byId(row.field), typed = el?.getAttribute?.('data-jobadabra-typed');
       if (typed && el.hasAttribute('data-jobadabra-contact') && disagrees(row.field, typed)) row.filled = false;
     }

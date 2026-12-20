@@ -79,3 +79,26 @@ test('a later step that is not showing yet takes nothing away: its empty fields 
   assert.deepEqual(answersFromSnapshot(snapshot.fields, { includeClears: true }).map(each => each.field), ['q1']);
   assert.deepEqual(keptBoxes([box], snapshot, { byPerson: true }), [box]);
 });
+
+// Why (Codex on #5008): the fields that are theirs were taken out of the form before the phone's parts were told apart, so the number box beside a kept calling code got the whole "+41…".
+test('a split phone keeps its parts when only the calling code, or only the number, is theirs', { skip }, async () => {
+  const html = `<label for="c">Country Phone Code</label><div class="w"><div class="m"><input id="c" name="c" placeholder="Search"><ul role="listbox"></ul></div></div>
+    <label for="n">Phone Number</label><div><input id="n" name="n" required></div>`;
+  const code = open(html), number = open(html), cleared = open(html);
+  await fill(code, [], [mine('c', 'Country Phone Code', '+49')]);
+  await fill(number, [], [mine('n', 'Phone Number', '791111111')]);
+  await fill(cleared, [], [gone('c', 'Country Phone Code')]);
+  assert.equal(values(code).n, '790000000', 'the national part only');
+  assert.notEqual(values(code).c, '+41', 'the saved code never takes the place of theirs');
+  assert.equal(values(number).n, '791111111');
+  assert.deepEqual(values(cleared), { c: '', n: '790000000' });
+});
+
+test('a full name box stays out of it when the first name beside it is theirs', { skip }, async () => {
+  const window = open(field('first_name', 'First name') + field('name', 'Name'));
+  const alone = open(field('first_name', 'First name') + field('name', 'Name'));
+  const details = { ...DETAILS, full_name: 'Ada Tester' };
+  await fill(alone, [], null, details);
+  await fill(window, [], [mine('first_name', 'First name *', 'Adele')], details);
+  assert.deepEqual(values(window), { ...values(alone), first_name: 'Adele' }, 'the other box gets what it gets without their edit');
+});

@@ -74,6 +74,16 @@ test('a later fill never takes the place of what is theirs: it is noticed, and o
   }
 });
 
+// Why (Codex on #5008): the comparison dropped every mark, so a page showing "15" passed for the person's "1.5" and Full automation could send it.
+test('a mark that changes the answer is another answer: the form is held', async t => {
+  for (const [theirs, page] of [['1.5', '15'], ['-5', '5'], ['10%', '10'], ['', '-'], ['C++', 'C']]) {
+    const r = await rig(t);
+    await r.edit({notice: theirs});
+    r.shows({notice: page}); await r.keeper.snap(FILLING);
+    assert.equal(r.keeper.notTheirs('s1'), 'overruled', `${JSON.stringify(theirs)} is not ${JSON.stringify(page)}`);
+  }
+});
+
 test('a page that loaded again empty clears nothing', async t => {
   const r = await rig(t);
   await r.edit({notice: '2 months'});
