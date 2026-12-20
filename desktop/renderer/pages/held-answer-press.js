@@ -19,14 +19,14 @@ async function offerToKeep(given, on, item, ask) {
   }
 }
 
+// Why (21 Dec 2026): a drawer row also carries its control (`input`), which Electron's bridge cannot send, so a closed form's Fill it again failed before main could say the page was gone. Only an answer's own fields cross.
+const sent = ({question, value, key, tick, text}) => ({label: question, ...(typeof tick === 'boolean' ? {key, tick, text} : {value})});
+
 /**
  * `item`: the held session; `given`: [{question, value}] typed in the drawer, or {question, tick, key, text} for an agreement ticked there; `on`: the drawer's callbacks (toast); `ask`: the keep question (a test answers it);
  * `more`: something else is still asked; `earlier`: what was written before this one, for the one keep question. -> 'done' (written, the run goes on), 'gone' (the page is not held:
  * fill it again), or 'refused' (no field took an answer, or the call failed: said in a toast, the form stays as it was).
  */
-// Only an answer's own fields cross to the main process: a drawer row also carries its control (`input`), which Electron's bridge cannot send (Codex review on #5020).
-const sent = ({question, value, key, tick, text}) => ({label: question, ...(typeof tick === 'boolean' ? {key, tick, text} : {value})});
-
 export async function answerInPage(item, given, on, ask = askKeep, {more = false, earlier = []} = {}) {
   const result = await Promise.resolve(window.pilot.sessionAnswerHeld(item.id, given.map(sent), more)).catch(error => ({ok: false, error: String(error?.message || error)}));
   if (result?.gone) return 'gone';
