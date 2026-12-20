@@ -61,3 +61,11 @@ test('an agreement ticked in the drawer goes in with its key and text, and is ne
   assert.equal(await answerInPage(item, [tick], on, ask, {earlier: given}), 'done');
   assert.deepEqual([calls.filter(([name]) => name === 'saved'), asked], [[['saved', 'Notice period', 'One month']], 1], 'the typed answer before it is still asked about, alone');
 });
+
+// Codex review on #5020: the drawer's answers carry their control; an element cannot cross Electron's bridge, so the call failed before main could say the page was gone.
+test('only the answer\'s own fields are sent to the page: never the drawer\'s control', async () => {
+  calls.length = 0; reply = {ok: true, written: [{label: 'Notice period', found: true, ok: true}], judged: true};
+  const control = {tagName: 'INPUT'};
+  await answerInPage(item, [{question: 'Notice period', value: 'One month', input: control}, {question: 'I certify', tick: true, key: 'c-1', text: 'I certify it.', input: control}], on, async () => false);
+  assert.deepEqual(calls[0][2], [{label: 'Notice period', value: 'One month'}, {label: 'I certify', key: 'c-1', tick: true, text: 'I certify it.'}]);
+});

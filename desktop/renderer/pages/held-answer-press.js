@@ -24,8 +24,11 @@ async function offerToKeep(given, on, item, ask) {
  * `more`: something else is still asked; `earlier`: what was written before this one, for the one keep question. -> 'done' (written, the run goes on), 'gone' (the page is not held:
  * fill it again), or 'refused' (no field took an answer, or the call failed: said in a toast, the form stays as it was).
  */
+// Only an answer's own fields cross to the main process: a drawer row also carries its control (`input`), which Electron's bridge cannot send (Codex review on #5020).
+const sent = ({question, value, key, tick, text}) => ({label: question, ...(typeof tick === 'boolean' ? {key, tick, text} : {value})});
+
 export async function answerInPage(item, given, on, ask = askKeep, {more = false, earlier = []} = {}) {
-  const result = await Promise.resolve(window.pilot.sessionAnswerHeld(item.id, given.map(({question, ...answer}) => ({label: question, ...answer})), more)).catch(error => ({ok: false, error: String(error?.message || error)}));
+  const result = await Promise.resolve(window.pilot.sessionAnswerHeld(item.id, given.map(sent), more)).catch(error => ({ok: false, error: String(error?.message || error)}));
   if (result?.gone) return 'gone';
   if (!result?.ok) {
     const missed = (result?.written || []).filter(each => !each?.ok).map(each => each.label).filter(Boolean);   // the fields that did not take their answer: named, their typed values kept in the drawer
