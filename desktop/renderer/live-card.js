@@ -124,7 +124,7 @@ function cardOf(background, facts, options) {
     const closed = closedCard(card, background, !!options.cancelling);
     // Why (owner, 18 Dec 2026, via coordinator 27, "Only forward": a form from Ready to send "never falls back to Needs you or a re-fill"): its page and kept copy gone, Open in my browser is the way on.
     if (wasReady(background)) return {...closed, keep: true, note: t('pagesReadyTab.closedNoteReady')};
-    return asks && card.kind !== 'check' ? {...closed, asks, title: t('pagesPipeline.asksClosedTitle', {count: asks}), note: t('pagesPipeline.asksNoteClosed', goOn(background))} : closed;
+    return asks && card.kind !== 'check' ? {...closed, asks, title: t('pagesPipeline.asksClosedTitle', {count: asks}), note: t(`pagesPipeline.asksNoteClosed${background.kept === true ? '' : 'Fresh'}`, goOn(background))} : closed;
   }
   // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): a held page with fields left and named questions asks them in the drawer; Show it waits in the ⋯.
   // Codex review on #4903: the page's facts come only once the live preview opens, so a held form asks its named questions before them (card.show waits on the facts).
@@ -176,7 +176,7 @@ const askButtons = (card, window) => {
 export function liveButtons(card, {window = false} = {}) {
   if (card.kind === 'waiting') return {row: ['stop'], menu: []};
   if (card.kind === 'unsure') return {row: ['unsure'], menu: []};
-  if (card.kind === 'posting') return {row: ['removeJob'], menu: ['openBrowser']};
+  if (card.kind === 'posting') return {row: ['removeJob'], menu: []};
   if (card.kind === 'linkedin') return card.paused ? {row: ['renewLinkedin'], menu: ['openBrowser', 'skip']} : {row: ['fillAgain'], menu: ['renewLinkedin', 'openBrowser', 'skip']};
   if (card.kind === 'window') return {row: ['sent'], menu: ['skip']};
   if (card.asks) return askButtons(card, window);

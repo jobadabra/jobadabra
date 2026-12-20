@@ -10,7 +10,7 @@ import {openSession} from './session-log.js';
 import {toastMessage} from './startup.js';
 import {logChoice, refreshSessions, sessionJob} from './sessions.js';  // cycle by design: used inside functions only
 import {storeName} from '../store-words.js';
-import {NO_PLACE, sessionPlace} from '../targets.js';
+import {jobPlace, NO_PLACE, sessionPlace} from '../targets.js';
 
 // Removing a session whose job is still Applying asks whether it was submitted (Applied, or back to Kit ready), so
 // a job never stays stuck as Applying; any other job's session just goes.
@@ -59,7 +59,8 @@ export async function skipSession(item) {
   const result = await window.pilot.sessionSkip(item.id);
   if (!result?.ok) { toastMessage(t('pagesSessionStates.notSkipped'), result?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); await refreshSessions(); return; }
   jobsChanged(sessionJob(item), {stage: 'Dismissed', status: 'dismissed'});
-  if (!result.closed) toastMessage(t('pagesSessionStates.roleSkipped'), t('pagesSessionStates.skipMissingTab'), NO_PLACE.outside, 'warn');
+  if (item.background?.reason === 'posting_gone') toastMessage(t('pagesReadyTab.postingRemoved'), t('pagesReadyTab.postingRemovedWhere', {jobs: t('screenCommon.jobs'), list: t('helpers.stageDismissed'), save: t('pagesCommon.save')}), jobPlace(sessionJob(item)), 'info');   // words-ok: our own hand-off reason id
+  else if (!result.closed) toastMessage(t('pagesSessionStates.roleSkipped'), t('pagesSessionStates.skipMissingTab'), NO_PLACE.outside, 'warn');
   if (shared.openSessionId === item.id) shared.openSessionId = null;
   await refreshSessions();
   if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs();

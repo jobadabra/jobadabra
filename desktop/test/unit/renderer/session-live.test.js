@@ -145,7 +145,7 @@ test('a form that still asks named questions has one main button, to the next qu
   const closed = liveCard({state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1}, facts(1), {at, asks: 2});
   assert.deepEqual([closed.kind, closed.asks], ['closed', 2]);
   assert.equal(closed.title, 'The form closed · 2 left');
-  assert.match(closed.note, /Fill it again puts them in and stops before Send/);
+  assert.match(closed.note, /Fill it again fills it from the start with your answers and stops before Send/);
   assert.deepEqual(liveButtons(closed, {window: true}), {row: ['continueFilling'], menu: ['openBrowser', 'skip']});
   const held = liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1}, facts(2), {at, asks: 2});
   assert.deepEqual([held.kind, held.show, held.asks, held.title], ['review', true, 2, '2 left · then Send']);
@@ -218,6 +218,10 @@ test('every state the person acts on has one main button, the one its row names;
   }
   for (const background of [{state: 'queued'}, {state: 'filling'}, {state: 'waiting_to_submit', mode: 'auto', readyAt: 1, dueAt: 9e15}]) assert.deepEqual(liveButtons(liveCard(background, null, {at})).row, ['stop']);
   assert.match(liveCard(held('app_closed', {kept: true}), null, {at}).note, /Continue fills the same form/, 'the words name the button shown');
+  const closedAsks = more => liveCard(held('app_closed', more), null, {at, asks: 1}).note;
+  assert.match(closedAsks({kept: true}), /Your answers are kept: Continue puts them in/);
+  assert.match(closedAsks(), /kept no copy.*Fill it again fills it from the start/, 'no kept copy is never said to be kept');
+  assert.deepEqual(liveButtons(liveCard(held('posting_gone'), null, {at})), {row: ['removeJob'], menu: []}, 'a posting that is gone: Remove, nothing else');
   assert.equal(liveCard(held('sign_in_required'), null, {at}).title, 'Sign in on the site');
   assert.match(liveCard(held('sign_in_required'), null, {at}).note, /^The site asks you to sign in/);
   assert.deepEqual(liveButtons(liveCard(held('sign_in_required'), null, {at})).row, ['signIn'], 'no words about Submit before the sign-in');

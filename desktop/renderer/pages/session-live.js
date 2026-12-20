@@ -105,6 +105,8 @@ function viewFor(item) {
 // The stage for the view's state (stageState): the picture, or a note saying what is going on; never a broken image. Drawn again only when it changes, so a press is not lost to a redraw.
 function drawStage(v) {
   const state = stageState({kind: v.state.kind, note: v.state.note, input: !!v.card?.input});
+  // One way to the page (via coordinator 27, 20 Dec 2026): where the card's main button opens it, Watch live did the same, only smaller. A failed open keeps it: its note names it.
+  if (state.kind === 'off' && !v.state.note && (v.card?.step || v.card?.kind === 'check')) state.action = '';
   v.address.textContent = plainError(v.facts?.address || '');
   const key = JSON.stringify(state);
   if (key === v.drawn) return;
