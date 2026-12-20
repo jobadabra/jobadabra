@@ -12,8 +12,7 @@ import * as viewCache from './view-cache.js';
 import * as notion from './notion.js';   // Notion-only: the extension's Notion calls only when Notion is the store (notionTexts); this Mac's go through env.store
 import * as notionGate from './notion-gate.js';
 import {openStore} from './store/index.js';
-import {extensionStore} from './store/extension-store.js';
-import * as engine from './store/engine.js';
+import {extensionStore, matchAt} from './store/extension-store.js';
 import * as questions from './questions.js';
 import * as verdicts from './question-verdicts.js';
 import {claudeAi} from './question-ai.js';
@@ -100,7 +99,7 @@ const lastRead = new WeakMap();   // storage -> {at, jobs: Promise}: the last fr
  * `submitted` ends the session behind a confirmed submit. Tests inject `find` (the job list's lookup), `matchOf` (one job of the store by its address), `readJobs` (the fresh job-list read), `setStatus` (saves the stage) and `runs` (the store holding the fill rows); the defaults are the real ones.
  * Failures: `markApplied` returns {ok: false, error} when the job is unknown or its stage cannot be saved; a fill row that cannot be stamped Submitted is logged and never undoes Applied.
  */
-export function localEnv(storage, submitted = sessionSubmitted, {find: injected, setStatus = pipeline.setStatus, runs: injectedRuns, readJobs = pipeline.jobs, matchOf = url => engine.call(storage, 'matches', 'get', {url}), now = Date.now} = {}) {
+export function localEnv(storage, submitted = sessionSubmitted, {find: injected, setStatus = pipeline.setStatus, runs: injectedRuns, readJobs = pipeline.jobs, matchOf = url => matchAt(storage, url), now = Date.now} = {}) {
   const settings = storage.settings();
   const summary = job => ({title: job.title, company: job.company, stage: job.status, url: job.url, notion_url: ''});
   const inList = (jobs, url) => { const key = jobKey(url); return jobs.find(job => job.url === url || (key && job.url.includes(key))) || byQueryId(jobs, url); };
