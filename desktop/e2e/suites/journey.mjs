@@ -30,7 +30,6 @@ const AMOUNT = '85000';   // the fictional applicant's salary, typed by the test
 const MODES = [{mode: 'fill', label: 'Background', relaunch: false}, {mode: 'auto', label: 'Full automation', relaunch: true}];
 const HANDED = /^(needs_user_handoff|manual_submit_required|ready_for_review|waiting_to_submit)$/;
 const stepWords = nextStepPage.en, readyTabWords = readyTabPage.en;
-const KNOWN = {relaunch: {finding: 'A09', pr: '#4923'}};
 const kitOf = (form, extra = []) => ({answers: [...form.kit, ...extra], cover_letter: '', check_before_sending: [], eligible: true});
 
 /**
@@ -60,6 +59,9 @@ export async function run(ctx) {
 async function journeyOf(ctx, report, {mode, label, relaunch}) {
   const {first, second, silent, handed, refill} = journeyJobs(mode);
   const state = {};
+  // Why (20 Dec 2026, coordinator 27, from the rules "A quit is a Stop", owner, 30 Oct 2026, and "A quit the person makes stays a Stop", owner, 19 Dec 2026): the person quits and opens the app again in the Full
+  // automation journey, so its job comes back as Background (lib/background-apply-store.js requeue) and waits at Ready to send for their Send. Only the updater's own restart keeps the mode; no step plays that one.
+  const sendsAs = relaunch ? 'fill' : mode;
   const written = {name: 'the salary written into the form by the step before', get value() { return !!state.written; }};   // read when each later step starts
   const step = async (title, body, options = {}) => {
     const row = {mode: label, step: title, ms: {}, clicks: 0};
@@ -100,9 +102,12 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
   if (relaunch) await step('after a relaunch the held application still offers its salary question', async row => {
     await closeHiddenBrowser(ctx.profile);
     await ctx.relaunch({}, null, {how: 'quit'});
+    state.posted = ctx.forms.journeyPosts.length;
     await until('the held application was gone after the relaunch', () => backgroundStateOf(ctx.page, first.url), value => HANDED.test(value || ''));
+    const back = await backgroundOf(ctx.page, first.url);
+    if (back?.mode !== sendsAs) throw new Error(`after the person's quit the job came back in ${back?.mode}, not ${sendsAs}: it could send by itself`);
     await answerRow(row);
-  }, {needs: ctx.needs, expectedRed: KNOWN.relaunch});
+  }, {needs: ctx.needs});
 
   await step('one press opens the salary box ready to type, with the five answers, the CV and the details kept', async row => {
     const answer = ctx.page.getByRole('button', {name: /answer.*salary/i});
@@ -148,7 +153,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
   }, {needs: ctx.needs});
 
   await step('the drawer, the row and the counts agree without a reload', async () => {
-    const ready = mode === 'auto' ? 'waiting_to_submit' : 'ready_for_review';
+    const ready = sendsAs === 'auto' ? 'waiting_to_submit' : 'ready_for_review';
     await until(`the application never became ${ready}`, () => backgroundStateOf(ctx.page, first.url), value => value === ready);
     // Spec step 4: the row has left Needs you. A ready form's row is under Ready to send (#ready-groups), which applyingRow does not read, so not listed there counts as moved.
     // Read with the state: in Full automation a row that leaves only because the countdown ran out has not agreed (fa's run, 19 Dec 2026: green after 315 s).
@@ -161,8 +166,9 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
 
   await step('Send goes Ready → Sending… → Sent on the employer\'s receipt', async row => {
     const posted = ctx.forms.journeyPosts.length, began = Date.now();
-    await send(ctx, first, mode);
-    row.clicks += mode === 'fill' ? 1 : 0;
+    if (relaunch && posted !== state.posted) throw new Error(`the app sent ${posted - state.posted} application(s) by itself after the person's quit`);
+    await send(ctx, first, sendsAs);
+    row.clicks += sendsAs === 'fill' ? 1 : 0;
     await until('the job never became Applied', () => stageOf(ctx, first.url), stage => stage === 'Applied');
     row.ms.sent = Date.now() - began;
     const sent = ctx.forms.journeyPosts.slice(posted);
@@ -221,8 +227,11 @@ async function refillStep(ctx, step, {form, mode, before}) {
     const tabBefore = await tab();
     await again.click(); row.clicks++;
     row.ms.feedback = (await until('the press said nothing', () => ctx.page.getByText(readyTabWords.fillingAgain, {exact: true}).first().isVisible(), Boolean)).ms;
-    const {ms} = await until('no new run of the job started', () => sessionOf(ctx.page, form.url), id => !!id && id !== old);
+    // Why (#4977, owner, 20 Dec 2026, via coordinator 27: "We should only continue from that state if possible"): the press goes on in the same session, so its Stop ending is what must go, not its id.
+    const {ms} = await until('the stopped job was never filled again', () => backgroundOf(ctx.page, form.url), seen => !!seen && seen.reason !== 'stopped');
     row.ms.answer = ms;
+    const now = await sessionOf(ctx.page, form.url);
+    if (now !== old) throw new Error(`Fill it again started another session (${now}) and lost what ${old} held`);
     if (await ctx.page.getByText(/already has an application session/).count()) throw new Error('Fill it again answered "This job already has an application session"');
     const held = await backgroundOf(ctx.page, form.url);
     if (held?.mode !== mode) throw new Error(`the job was filled again in ${held?.mode}, not its own ${mode}`);

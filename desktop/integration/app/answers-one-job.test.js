@@ -94,14 +94,16 @@ test('forms kept on disk: each session gets its own letter on the shared form; a
   assert.equal(kept.keptAnswers(B), null, '"Fill it again" on B finds only B\'s');
 });
 
+// The person's own edit is never checked again (app-core/src/kept-recheck.js, 20 Dec 2026, #4991: what they answered themselves is never asked), so the check comes before the edit here.
 test('an edit by hand and a checked value go to the session\'s own form only', () => {
   kept.save('sa', A, handed(FORM, 'Letter A', 'cookie-a')); kept.save('sb', B, handed(FORM, 'Letter B', 'cookie-b'));
   const letters = () => ['sa', 'sb'].map(id => kept.read(id).answers[0].answer.value);
-  assert.equal(kept.saveEdit('sa', handed(tab(FORM, 'sb'), 'Letter B, edited', 'x'), kept.savedAt('sa')), null, 'B\'s tab read into A\'s form');
-  assert.ok(kept.saveEdit('sb', handed(tab(FORM, 'sb'), 'Letter B, edited', 'x'), kept.savedAt('sb')));
-  assert.deepEqual(letters(), ['Letter A', 'Letter B, edited']);
   const verdict = [{key: kept.answersFor(tab(FORM, 'sb'), LETTER, B).answers[0].recheck, answer: {field: 'letter', value: 'Letter B, checked', use: 'fill'}}];
   assert.equal(kept.markChecked(tab(FORM, 'sb'), verdict, A), 0);
   assert.equal(kept.markChecked(tab(FORM, 'sb'), verdict, B), 1);
   assert.deepEqual(letters(), ['Letter A', 'Letter B, checked']);
+  assert.equal(kept.saveEdit('sa', handed(tab(FORM, 'sb'), 'Letter B, edited', 'x'), kept.savedAt('sa')), null, 'B\'s tab read into A\'s form');
+  assert.ok(kept.saveEdit('sb', handed(tab(FORM, 'sb'), 'Letter B, edited', 'x'), kept.savedAt('sb')));
+  assert.deepEqual(letters(), ['Letter A', 'Letter B, edited']);
+  assert.equal(kept.answersFor(tab(FORM, 'sb'), LETTER, B).answers[0].recheck, undefined, 'their own edit is asked of no AI');
 });

@@ -148,7 +148,10 @@ export async function recordFillForm({tab, debug, inPage}) {
 }
 
 // What the person did by hand on this form, for the page to put back: the files they chose, and on a form the app reopened (`config.reopened`) the boxes they ticked or cleared.
-const theirsOf = (config, me) => ({...(me?.ownFiles?.length ? {ownFiles: me.ownFiles} : {}), ...(config.reopened === true && me?.keptBoxes?.length ? {keptBoxes: me.keptBoxes} : {})});
+// Their answers (desktop/lib/kept-theirs.js): all that was kept on a reopened form, only what they did by hand on the one still open.
+// Always sent, an empty list too: it makes the page forget the last fill's list (page/fill-theirs.js), so the next job a site opens on the same page never gets this one's answers.
+const keptOf = (config, kept) => (config.reopened === true ? kept?.values || [] : config.fillSession && kept?.session === config.fillSession ? kept.values.filter(each => each.mine || each.cleared) : []);
+const theirsOf = (config, me) => ({keptAnswers: keptOf(config, me?.keptAnswers), ...(me?.ownFiles?.length ? {ownFiles: me.ownFiles} : {}), ...(config.reopened === true && me?.keptBoxes?.length ? {keptBoxes: me.keptBoxes} : {})});
 
 // -> the first page summary, or a stop result before any menus or verification.
 export async function fillKnownFields({tab, config, answers, ai, me, coverLetter, useRemembered, debug, inPage, withLetterFile}) {

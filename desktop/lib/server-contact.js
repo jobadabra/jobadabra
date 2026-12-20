@@ -101,5 +101,5 @@ export async function me(storage, url = '') {
     return {...details, resume: null, coverLetterFile: null, coverLetterText: '', coverLetterStatus: {...coverLetterStatus, ready: false, state: 'withheld', reason: 'Letters are withheld in this test run.'}, menuChoices: choicesFor(storage), acceptConsents: storage.settings().acceptConsents !== false};
   }
   const ownFiles = url ? keptFormsFor(storage).files.forJob(url) : [];   // the files the person chose by hand for this very job (lib/kept-files.js)
-  return {...details, resume, ownFiles, keptBoxes: url ? keptFormsFor(storage).boxesFor(url) : [], coverLetterFile, coverLetterText, coverLetterStatus, menuChoices: choicesFor(storage), acceptConsents: storage.settings().acceptConsents !== false};   // lib/menu-choices.js: all of them; the extension keeps the form tab's site (the url here is the posting's)
+  return {...details, resume, ownFiles, keptBoxes: url ? keptFormsFor(storage).boxesFor(url) : [], keptAnswers: url ? keptFormsFor(storage).theirsFor(url) : null, coverLetterFile, coverLetterText, coverLetterStatus, menuChoices: choicesFor(storage), acceptConsents: storage.settings().acceptConsents !== false};   // lib/menu-choices.js: all of them; the extension keeps the form tab's site (the url here is the posting's)
 }
