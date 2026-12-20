@@ -3,6 +3,7 @@
 import '../../i18n/screens-pages.js';
 import {getLocale, t} from '../../i18n/index.js';
 import {stopTitle} from '../../i18n/ai-stop-words.js';
+import {scheduledTarget} from '../../i18n/scheduled-words.js';
 import {aiStop} from '../ai-stop.js';
 import {DEFAULT_SCHEDULE} from '../schedule-line.js';
 import {number as displayNumber} from '../../i18n/format.js';
@@ -118,10 +119,10 @@ const quietWords = run => { const at = quietNews(run); return at ? t('pagesActiv
 /** The line under the card's title: while it runs only how long it has been silent, once it ended its result's own line, else the employers it added and its next step. */
 const cardLine = (run, summary) => (run?.live ? quietWords(run) : summary || [employersLine(run), nextLineOf(run)].filter(Boolean).join('. '));
 
-// A click on a run's row: its result in the pane, the row focused again after the redraw. A scheduled Apply run's report has no log to show, so it opens Applying → Ready to send, or the schedules when the run waits for Jobadabra's browser (app.js listens).
+// A click on a run's row: its result in the pane, the row focused again after the redraw. A scheduled Apply run's report has no log to show, so it opens where the person acts (i18n/scheduled-words.js scheduledTarget): Applying → Ready to send, the jobs, or the schedules when the run waits for Jobadabra's browser (app.js listens).
 function openRow(run) {
   if (run.tally?.waits) { openActivity(false); document.dispatchEvent(new Event('open-schedules')); return; }
-  if (run.tally) { openActivity(false); document.dispatchEvent(new Event('open-ready-tab')); return; }
+  if (run.tally) { openActivity(false); if (scheduledTarget(run.tally).view === 'jobs') openView('jobs'); else document.dispatchEvent(new Event('open-ready-tab')); return; }
   shared.selectedRun = run.id; rowPicked(); renderActivity(lastActivity);
   $('activity-recent').querySelector('.recent-row.current')?.focus({preventScroll: true});
 }

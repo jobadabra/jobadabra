@@ -7,6 +7,7 @@ import {t} from '../../i18n/index.js';
 import {el, pill} from '../components.js';
 import {accountCardOf, isSubmitted} from '../session-state.js';
 import {formCounts, listWords} from '../session-summary.js';
+import {jobAddress, sameJob} from '../same-job.js';
 import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {openMatchCheck} from './match-check.js';
@@ -15,7 +16,6 @@ import {formGone} from './session-needs.js';  // cycle by design: used inside fu
 
 // The letter row and the ⋯ menu's CV actions read which CV and letter go in (lib cvOf): the general CV or one tailored to this job, with a way to tailor it.
 // A knockout question is marked on its own row of the list (need-knockout.js), not in a row of its own here (owner, 9 Dec 2026: "the visa question appears twice").
-const fullKey = url => String(url || '').trim().replace(/\/$/, '');
 let beforeRead = 0; // only the latest card draw may use an asynchronous letter/CV answer
 const cvSeen = new Map();   // job url → {at, info}
 async function cvInfo(url, given, failed) {
@@ -25,7 +25,7 @@ async function cvInfo(url, given, failed) {
   cvSeen.set(key, {at: Date.now(), info});
   return info;
 }
-const jobOf = item => shared.allJobs.find(candidate => fullKey(candidate.url) === fullKey(item.url));
+const jobOf = item => shared.allJobs.find(candidate => sameJob(candidate.url, item.url));
 const lastDraw = new Map();   // session id → the arguments of its last letter check, so a tailoring from ⋯ redraws the row with them
 // The words of the CV line in Details: tailored, being tailored, the general CV, or not in your list yet ('' before the app answered).
 export function cvLine(item) {
@@ -44,7 +44,7 @@ export async function tailorFor(item) {
 }
 /** Add the job to the list (the panel's old "Add this job"): once listed, ⋯ offers Tailor my CV and Check match. */
 export async function addJobFor(item) {
-  const added = await window.pilot.importJob(String(item.url).split('#')[0]).catch(error => ({ok: false, text: error.message}));
+  const added = await window.pilot.importJob(jobAddress(item.url)).catch(error => ({ok: false, text: error.message}));
   if (added?.ok) { try { const fresh = (await window.pilot.jobs()).jobs; if (Array.isArray(fresh)) shared.allJobs = fresh; } catch {} }
   return added || {ok: false};
 }

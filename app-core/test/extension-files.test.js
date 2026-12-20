@@ -137,7 +137,7 @@ test('an out-of-date extension in Chrome loads the new copy by itself, and only 
 
 test('a kit fill starts at once: kit and contact details prefetched, no fixed wait from the panel, quick dropdowns', () => {
   const background = readBackground();
-  assert.match(background, /const data = await prefetch\(config, /);  // the panel's first look fetches both
+  assert.match(background, /const data = await \(await prefetch\(config, /);  // the panel's first look fetches both
   assert.match(background, /fillOpenedTab\(sender\.tab, url, !!message\.force, \{fast: true\}\)/);
   assert.match(background, /if \(!fast\) await new Promise/);
   // Your CV is read again when the prefetch is a few seconds old: a CV tailored after the form was first seen must be the one attached.
