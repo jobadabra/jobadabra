@@ -5,7 +5,7 @@
 // Invariants: only a code leaves, never a line of the log; the flows' own answers are passed on as they were.
 // Guard: test/unit/main/everyday-flows.test.js.
 import {featureUsed} from './feature-steps.js';
-import {awakeNow} from './awake.js';
+import {awakeNow, WAKE_SETTLE_MS} from './awake.js';
 import {FLOWS, NO_ATTEMPT, startAttempt, trackFlow} from './flow-health.js';
 import {JOB_STOPPED, runFailure} from './run-failure.js';
 import {MAIL_WORDS} from './run-result.js';
@@ -38,7 +38,9 @@ const UNUSABLE = 'ai-unusable';   // the AI answered and its answers could not b
 /** A finished Gmail check's run record -> {outcome, reason}. `off`: Gmail is not connected; `problem`: why it read nothing (lib/run-result.js mailProblem). */
 export function mailEnding(record) {
   const ending = mailReadEnding(record);
-  return record?.sleptMs > 0 && [SILENT, 'offline'].includes(ending.reason) ? {outcome: 'handoff', reason: 'slept'} : ending;
+  // Why (20 Dec 2026, Claude on #4995): a check can fail long after an unrelated brief sleep; keep that outage visible.
+  return record?.sleptMs > 0 && record.awakeAfterSleepMs <= WAKE_SETTLE_MS && [SILENT, 'offline'].includes(ending.reason)
+    ? {outcome: 'handoff', reason: 'slept'} : ending;
 }
 
 function mailReadEnding(record) {

@@ -1,6 +1,6 @@
 // Searches, Gmail checks and the day's insight on the chosen schedule (Settings → How often) while the app is open, and catches up after the Mac wakes from sleep.
 import {retryDue} from './ai-retry.js';
-import {awakeNow, sleptMs} from './awake.js';
+import {awakeNow, sleptMs, WAKE_SETTLE_MS} from './awake.js';
 import {cadence, MAIL_HOURS} from './cadence.js';
 import {mailEnding} from './everyday-flows.js';
 import {log as appLog} from './log.js';
@@ -56,8 +56,6 @@ export function insightDue(settings, now = Date.now()) {
 }
 
 const EVERY_MS = 10 * 60 * 1000;
-// Why (20 Dec 2026, owner): short nighttime wakes can last only seconds, so a retry needs a full minute awake.
-const WAKE_MS = 60 * 1000;
 // Every 10 minutes (and after waking): a due search, then a due Gmail check. Neither is announced before it starts (owner, 13 Dec 2026: the notice a minute ahead said nothing to act on); what it found is.
 // online(): false while no host can be reached. Then nothing starts, so a search is not counted and not shown; it is asked again every minute until the network is back.
 // Why (owner, 14 Dec 2026, asked via AskUserQuestion: "Yes, same PR"): at least 7 scheduled searches ran with no network, 5 of them ended after 2 s as failed, and each one
@@ -74,7 +72,14 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
     const mark = wakeMark(now);
     // A short nighttime wake does not carry any time over to the next one.
     if (mark.slept !== mailRetry.slept) Object.assign(mailRetry, mark);
-    return mark.awakeAt - mailRetry.awakeAt >= WAKE_MS && !mailBusy();
+    return mark.awakeAt - mailRetry.awakeAt >= WAKE_SETTLE_MS && !mailBusy();
+  };
+  const runDueMail = async () => {
+    if (stopped || mailRetry || !mailDue(storage.settings(), clock())) return;
+    const answer = await mail();
+    if (answer?.run?.trigger === 'schedule' && mailEnding(answer.run).reason === 'slept') {
+      mailRetry = {...wakeMark(clock()), lastMailAt: storage.settings().lastMailAt};
+    }
   };
   const later = () => { clearTimeout(retry); retry = setTimeout(check, retryMs); };
   const check = async () => {
@@ -98,12 +103,7 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
       if (retrying) { mailRetry = null; await mail(); }
       const servers = (due(storage.settings(), clock()) || insightDue(storage.settings(), clock())) && await covered();
       if (!stopped && due(storage.settings(), clock()) && !servers) await search();
-      if (!stopped && !retrying && !mailRetry && mailDue(storage.settings(), clock())) {
-        const answer = await mail();
-        if (answer?.run?.trigger === 'schedule' && mailEnding(answer.run).reason === 'slept') {
-          mailRetry = {...wakeMark(clock()), lastMailAt: storage.settings().lastMailAt};
-        }
-      }
+      if (!retrying) await runDueMail();
       if (!stopped && servers && insightDue(storage.settings(), clock())) await insight();
       const at = Date.parse(storage.settings().insightRetry?.at || '') - clock();   // the try lands at the minute the person was told, not at the next 10-minute check
       if (at > 0 && at < EVERY_MS) setTimeout(check, at);
@@ -113,7 +113,7 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
     }
   };
   const timer = setInterval(check, EVERY_MS);
-  powerMonitor?.on('resume', () => setTimeout(check, WAKE_MS)); // give the network a minute after waking
+  powerMonitor?.on('resume', () => setTimeout(check, WAKE_SETTLE_MS)); // give the network a minute after waking
   setTimeout(check, firstCheck);
   return {stop: () => { stopped = true; clearInterval(timer); clearTimeout(retry); }};
 }

@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {resetSleepForTests, sleptMs, watchSleep} from '../lib/awake.js';
+import {awakeSinceWake, resetSleepForTests, sleptMs, watchSleep} from '../lib/awake.js';
 import {mailEnding} from '../lib/everyday-flows.js';
 import {notCheckedNotice} from '../lib/not-checked-notice.js';
 import {MAIL_SKIPPED, mailProblem} from '../lib/run-result.js';
@@ -88,7 +88,8 @@ test('scenario: a scheduled Gmail check interrupted by sleep retries once after 
     const sleepAtStart = sleptMs(now);
     sleep(4 * 3600_000);
     settings.lastMailAt = new Date(now).toISOString();
-    return {run: {trigger: 'schedule', problem: mailProblem(runs === 1 ? 'Mail check skipped: Gmail did not answer' : 'Mail check skipped: no connection'), sleptMs: sleptMs(now) - sleepAtStart}};
+    return {run: {trigger: 'schedule', problem: mailProblem(runs === 1 ? 'Mail check skipped: Gmail did not answer' : 'Mail check skipped: no connection'),
+      sleptMs: sleptMs(now) - sleepAtStart, awakeAfterSleepMs: awakeSinceWake(now)}};
   }}, power, {firstCheck: 0, clock: () => now, online: async () => online, mailBusy: () => mailBusy});
   t.after(() => schedule.stop());
 
@@ -121,7 +122,7 @@ test('scenario: a scheduled Gmail check that the person stopped gets no wake-up 
   const schedule = startSchedule({settings: () => settings}, {search: async () => {}, mail: async () => {
     runs++;
     settings.lastMailAt = new Date(now).toISOString();
-    return {run: {trigger: 'schedule', problem: MAIL_SKIPPED.offline, sleptMs: 3600_000, stopped: 'you'}};
+    return {run: {trigger: 'schedule', problem: MAIL_SKIPPED.offline, sleptMs: 3600_000, awakeAfterSleepMs: 0, stopped: 'you'}};
   }}, null, {firstCheck: 0});
   t.after(() => schedule.stop());
   t.mock.timers.tick(0);

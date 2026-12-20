@@ -3,7 +3,7 @@
 // Guarded by: test/unit/renderer/mail-report.test.js, test/unit/main/run-join.test.js, test/unit/main/run-note.test.js, test/unit/renderer/run-cards.test.js, test/unit/main/run-kinds.test.js, test/unit/main/stop-task.test.js.
 // Split out of pipeline.js (a pure move); pipeline.js re-exports everything.
 import {osText} from '../i18n/platform.js';
-import {sleptMs} from './awake.js';
+import {awakeSinceWake, sleptMs} from './awake.js';
 import {searchDonePatch} from './search-retry.js';
 import {engineOf, familyOfEngine} from './ai/names.js';
 import {deliveryProblem, mailProblem as mailProblemFrom} from './run-result.js';
@@ -123,7 +123,8 @@ export function syncMatches(storage, onLine, trigger = 'you') {
 export function mailProblem(stdout, result, family = 'claude') {
   return mailProblemFrom(stdout, result, family);
 }
-export function checkMail(storage, onLine, trigger = 'you') {
+/** Runs one tracked Gmail check. `execute` can stand in for the engine in an offline test. */
+export function checkMail(storage, onLine, trigger = 'you', {execute = run} = {}) {
   let off = false, problem = null, sleepAtStart;
   const health = mailFlow(trigger);   // how the check ends, for Flow health
   const done = tracked(storage, 'mail', trigger, onLine, async (tee, signal) => {
@@ -131,7 +132,7 @@ export function checkMail(storage, onLine, trigger = 'you') {
     health.begin();
     // Reserve a few seconds for the check to report the read it had to leave for later.
     const readBudget = Math.max(0, (LIMITS.totalMs - LIMITS.checkMs) / 1000);
-    const {code, stdout, result} = await run(storage, [...mailArgs(storage), '--read-budget', String(readBudget)], tee, triggerEnv(trigger));
+    const {code, stdout, result} = await execute(storage, [...mailArgs(storage), '--read-budget', String(readBudget)], tee, triggerEnv(trigger));
     off = /Gmail \+ Calendar is off/.test(stdout);
     problem = code === 0 ? mailProblem(stdout, result, familyOfEngine(engineOf(storage))) : null;
     // lastMailAt paces the schedule (a failed or "not connected" check waits for the next time too);
@@ -141,8 +142,8 @@ export function checkMail(storage, onLine, trigger = 'you') {
     storage.saveSettings({lastMailAt: at, ...(ok && !off ? {lastMailOkAt: at} : {})});
     return {ok, result};
   }, {}, (record, log) => {
-    const slept = sleptMs() - sleepAtStart;
-    return {...mailResult(log), off, problem, ...(slept > 0 ? {sleptMs: slept} : {})};
+    const endedAt = Date.now(), slept = sleptMs(endedAt) - sleepAtStart;
+    return {...mailResult(log), off, problem, ...(slept > 0 ? {sleptMs: slept, awakeAfterSleepMs: awakeSinceWake(endedAt)} : {})};
   });
   void done.then(answer => health.end(answer?.run), () => {});
   return done;

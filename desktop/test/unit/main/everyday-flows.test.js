@@ -81,13 +81,14 @@ test('the extension: a press after the limit is a try of its own, and so is the 
 test('only an interrupted read during sleep is handed over as slept; an awake outage still fails', t => {
   const ends = listen(t);
   const problem = MAIL_WORDS.claude['silent-gmail'];
-  for (const record of [{problem}, {problem, sleptMs: 14_174_000},
-    {problem: MAIL_WORDS.claude.offline, sleptMs: 14_174_000}, {problem, sleptMs: 14_174_000, stopped: 'you'},
+  for (const record of [{problem}, {problem, sleptMs: 5_000, awakeAfterSleepMs: 20 * 60_000},
+    {problem, sleptMs: 14_174_000, awakeAfterSleepMs: 36_000},
+    {problem: MAIL_WORDS.claude.offline, sleptMs: 14_174_000, awakeAfterSleepMs: 5_000}, {problem, sleptMs: 14_174_000, awakeAfterSleepMs: 5_000, stopped: 'you'},
     {ok: true, sleptMs: 14_174_000}]) {
     const flow = mailFlow('schedule');
     flow.begin();
     flow.end(record);
   }
-  assert.deepEqual(ends(), ['mail schedule failed read unreachable', 'mail schedule handoff read slept',
+  assert.deepEqual(ends(), ['mail schedule failed read unreachable', 'mail schedule failed read unreachable', 'mail schedule handoff read slept',
     'mail schedule handoff read slept', 'mail schedule cancelled read', 'mail schedule ok read']);
 });
