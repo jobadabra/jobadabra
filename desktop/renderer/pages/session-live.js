@@ -350,13 +350,13 @@ export function renderLive(item, on) {
   const {row, menu} = liveButtons(card, {window: !!on.window});
   const stop = () => button(t('pagesCommon.stop'), 'secondary', async event => { event.currentTarget.disabled = true; await window.pilot.liveStop(item.id); });
   // A redraw while its Submit is on its way keeps Sending…, disabled (ready-sending.js; Codex review on #4917).
-  const submit = () => (sending(item.id) ? Object.assign(button(t('pagesPipeline.readySending'), 'primary', () => {}), {disabled: true}) : button(t('pagesSession.submit'), 'primary', async event => {
+  const submit = () => (sending(item.id) ? Object.assign(button(t('pagesNextStep.lineSending'), 'primary', () => {}), {disabled: true}) : button(t('pagesSession.submit'), 'primary', async event => {
     const pressed = event.currentTarget;
     pressed.disabled = true;
     const result = await window.pilot.liveSubmit(item.id).catch(error => ({ok: false, error: error.message}));
     if (!result?.ok) { pressed.disabled = false; on.problem(t('pagesJobs.notSubmitted'), result?.error || t('pagesCommon.tryAgain')); return; }
-    // Why (owner, 18 Dec 2026, via coordinator 27, "Only forward": "I expect it to stay there while it's being sent"): pressed, it says Sending… here and on its Ready to send row until the page answers.
-    pressed.textContent = t('pagesPipeline.readySending');
+    // Why (owner, 18 Dec 2026, via coordinator 27, "Only forward": "I expect it to stay there while it's being sent"): pressed, it says Sending… here and on its Ready to send row, in the same words (the next step catalog), until the page answers.
+    pressed.textContent = t('pagesNextStep.lineSending');
     markSending(item.id);
     document.dispatchEvent(new Event('ready-sending'));
   }));

@@ -46,15 +46,15 @@ pr_last_status() { cat "${PR_REST_CACHE:-${TMPDIR:-/tmp}/pr-rest-cache}/$(printf
 # pr_view <repo> <n> [full]: the PR like `gh pr view --json number,url,title,state,mergeable,headRefOid,headRefName,mergeCommit` (state OPEN|MERGED|CLOSED,
 # mergeable MERGEABLE|CONFLICTING|UNKNOWN, labels: the label names). "full" adds comments, reviews and commits in the same shape (3 more reads, free while unchanged).
 pr_view() { _pr_view_rest "$@" || { _pr_rest_out && _pr_gql_view "$@"; }; }
-# _pr_reviews_all <repo> <n>: every review of the PR (REST lists oldest first, 100 a page, so the newest one sits on the last page); at most 10 pages.
-# Why (13 Nov 2026, Gitar's findings on #4124 and #4131; the GraphQL fallback below asks reviews(last:100) for the same reason): READY reads the newest Claude review of the head; the first page alone would miss it on a PR with more than 100 reviews. The first request keeps its old path (cache key).
-_pr_reviews_all() {
+# _pr_all_pages <path>: every row of a PR list, its reviews or its comments (REST lists oldest first, 100 a page, so the newest one sits on the last page); at most 10 pages.
+# Why (13 Nov 2026, Gitar's findings on #4124 and #4131; the GraphQL fallback below asks reviews(last:100) for the same reason): READY reads the newest Claude review of the head; the first page alone would miss it on a PR with more than 100 reviews. The comments too (20 Dec 2026): READY reads Codex's state comment. The first request keeps its old path (cache key).
+_pr_all_pages() {
   local page=1 acc part
-  acc="$(pr_get "repos/$1/pulls/$2/reviews?per_page=100")" || return 1
+  acc="$(pr_get "$1?per_page=100")" || return 1
   part="$acc"
   while [ "$(jq 'length' <<<"$part" 2>/dev/null || echo 0)" -ge 100 ] && [ "$page" -lt 10 ]; do
     page=$((page + 1))
-    part="$(pr_get "repos/$1/pulls/$2/reviews?per_page=100&page=$page")" || return 1
+    part="$(pr_get "$1?per_page=100&page=$page")" || return 1
     acc="$(jq -sc 'add' <<<"$acc $part")"
   done
   printf '%s\n' "$acc"
@@ -63,7 +63,7 @@ _pr_view_rest() {
   local p c r k
   p="$(pr_get "repos/$1/pulls/$2")" || return 1
   if [ "${3:-}" = full ]; then
-    c="$(pr_get "repos/$1/issues/$2/comments?per_page=100")" && r="$(_pr_reviews_all "$1" "$2")" && k="$(pr_get "repos/$1/pulls/$2/commits?per_page=100")" || return 1
+    c="$(_pr_all_pages "repos/$1/issues/$2/comments")" && r="$(_pr_all_pages "repos/$1/pulls/$2/reviews")" && k="$(pr_get "repos/$1/pulls/$2/commits?per_page=100")" || return 1
   else c='[]'; r='[]'; k='[]'; fi
   printf '%s\n%s\n%s\n%s\n' "$p" "$c" "$r" "$k" | jq -sc '.[0] as $p | {number: $p.number, url: $p.html_url, title: $p.title, headRefOid: $p.head.sha, headRefName: $p.head.ref,
       isDraft: ($p.draft // false), state: (if $p.merged_at then "MERGED" elif $p.state == "closed" then "CLOSED" else "OPEN" end),
@@ -91,8 +91,9 @@ _pr_checks_rest() {
     if ! jq -e --arg sha "$2" '.head_sha == $sha and .event != "workflow_dispatch"' <<<"$run" >/dev/null; then
       excluded="$(jq -c --arg id "$id" '. + [$id]' <<<"$excluded")"
     fi
-    # Why (#2634, Gitar, 30 Oct 2026): the PR verdict's status belongs to this commit, but its workflow_run reporter executes on main's SHA.
-    if ! jq -e --arg sha "$2" '.event == "workflow_run" or (.head_sha == $sha and .event != "workflow_dispatch")' <<<"$run" >/dev/null; then
+    # Why (#2634, Gitar, 30 Oct 2026; 20 Dec 2026, #4973): the PR verdict's status belongs to this commit, but both its writers execute on main's SHA: pr-verdict.yml's workflow_run reporter and its
+    #   sweep, started by cron (schedule) or a workflow_dispatch. With the sweep's dropped, a green PR never read GREEN or READY. Only that file started on main: a dispatch from a branch runs the branch's own copy, which can write anything.
+    if ! jq -e --arg sha "$2" '.event == "workflow_run" or (.head_sha == $sha and .event != "workflow_dispatch") or ((.event | IN("workflow_dispatch", "schedule")) and .head_branch == "main" and .path == ".github/workflows/pr-verdict.yml")' <<<"$run" >/dev/null; then
       status_excluded="$(jq -c --arg id "$id" '. + [$id]' <<<"$status_excluded")"
     fi
   done < <(printf '%s\n%s\n' "$runs" "$st" | jq -sr '[((.[0].check_runs[]?.html_url), (.[1].statuses[]?.target_url)) | . // "" | capture("/actions/runs/(?<id>[0-9]+)")? | .id] | unique[]')
@@ -128,7 +129,7 @@ _pr_gql_view() {
 }
 
 # _pr_gql_checks <repo> <sha>: pr_checks' answer from GraphQL, with the same rules: the newest run of each check name, no workflow_dispatch suite (#2618), a status from an Actions run kept
-# only when that run is a workflow_run reporter or ran on this sha and was not dispatched (#2634). A suite or status whose provenance cannot be decided leaves the read pending (fails), never green.
+# only when that run is a workflow_run reporter, or pr-verdict.yml started on main by a dispatch or its cron (its sweep), or ran on this sha and was not dispatched (#2634). A suite or status whose provenance cannot be decided leaves the read pending (fails), never green.
 _pr_gql_checks() {
   local c ids id q runs='{}' out
   c="$(_pr_gql 'query($o:String!,$r:String!,$sha:GitObjectID!){repository(owner:$o,name:$r){object(oid:$sha){... on Commit{oid
@@ -137,7 +138,7 @@ _pr_gql_checks() {
   # A status links to the Actions run that wrote it; one aliased lookup by URL tells each run's event and commit (a run of main's reporter is on another sha, so it is not among this commit's suites).
   ids="$(jq -r '[.data.repository.object.status.contexts[]?.targetUrl // "" | capture("/actions/runs/(?<id>[0-9]+)")? | .id] | unique[]' <<<"$c" 2>/dev/null)" || return 1
   if [ -n "$ids" ]; then
-    q='{'; while IFS= read -r id; do q="$q r$id: resource(url: \"https://github.com/$1/actions/runs/$id\") { ... on WorkflowRun { event checkSuite { commit { oid } } } }"; done <<<"$ids"
+    q='{'; while IFS= read -r id; do q="$q r$id: resource(url: \"https://github.com/$1/actions/runs/$id\") { ... on WorkflowRun { event file { path } checkSuite { commit { oid } branch { name } } } }"; done <<<"$ids"
     runs="$(_pr_gql "$q }" | jq -ce '.data // empty')" || return 1
   fi
   out="$(printf '%s\n%s\n' "$c" "$runs" | jq -sc --arg sha "$2" '
@@ -151,7 +152,8 @@ _pr_gql_checks() {
             | {name, link: (.permalink // ""), bucket: (if (.status | ascii_downcase) != "completed" then "pending"
                 elif (.conclusion // "" | ascii_downcase | IN("success", "neutral")) then "pass" elif (.conclusion // "" | ascii_downcase) == "skipped" then "skipping"
                 elif (.conclusion // "" | ascii_downcase) == "cancelled" then "cancel" else "fail" end)}),
-            ($contexts[] | select((.targetUrl | rid) == "" or run.event == "workflow_run" or (run.checkSuite.commit.oid == $sha and run.event != "workflow_dispatch"))
+            ($contexts[] | select((.targetUrl | rid) == "" or run.event == "workflow_run" or (run.checkSuite.commit.oid == $sha and run.event != "workflow_dispatch")
+                or ((run.event | IN("workflow_dispatch", "schedule")) and run.checkSuite.branch.name == "main" and run.file.path == ".github/workflows/pr-verdict.yml"))
               | {name: .context, link: (.targetUrl // ""), bucket: (if .state == "SUCCESS" then "pass" elif .state == "PENDING" or .state == "EXPECTED" then "pending" else "fail" end)})] end' 2>/dev/null)"
   [ -n "$out" ] || return 1
   printf '%s\n' "$out"

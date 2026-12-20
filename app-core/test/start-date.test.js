@@ -76,7 +76,7 @@ test('notice duration stays a duration, while ambiguous availability waits for t
   const saved = { notice: true, amount: 1, unit: 'month', month_end: true, date: '' };
   const [answer] = answered('1 month, ending at month-end');
   const got = await ask([notice, ambiguous], [
-    { ...answer, field: notice.field, fact: 'notice_period' },
+    { ...answer, field: notice.field, fact: 'notice_period', declares: 'none' },
     { ...answer, field: ambiguous.field, value: '2027-02-01' },
   ], [
     { ...saved, field: notice.field, kind: 'duration' },

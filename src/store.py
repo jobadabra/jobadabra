@@ -220,7 +220,8 @@ def upsert_job(db, item, source_name, source_url='', source_kind='job board', no
             work_mode=?, last_seen_at=?, classification=?, confidence=?, salary_json=?, notes=?,
             state=CASE WHEN state='deleted' THEN 'deleted' ELSE 'open' END WHERE id=?""",
                    (*fields[:7], fields[8], fields[9], fields[10], fields[11], fields[12], existing['id']))
-        job_id = existing['id']; status = 'seen'
+        job_id = existing['id']
+        status = 'changed' if item.get('status') == 'changed' else 'seen'
     else:
         cur = db.execute("""INSERT INTO jobs (canonical_key, source_id, company_id, title, url, location, city,
             work_mode, first_seen_at, last_seen_at, classification, confidence, salary_json, notes)

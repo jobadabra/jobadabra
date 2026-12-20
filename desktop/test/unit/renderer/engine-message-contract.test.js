@@ -108,6 +108,15 @@ test('Gmail check: a reminder with a place and a call keeps both; a lead, a comp
   assert.deepEqual(bare.notes, [], lookAt('mail_bare'));
 });
 
+test('Gmail check: reply summaries and interview times stay out of roleless job titles', () => {
+  const mail = parseMailReport(said.mail_roleless);
+  assert.deepEqual(mail.outcomes.map(({company, role, summary}) => [company, role, summary]), [
+    ['Example · Hiring', '', 'Tue 06 Oct, 08:30'],
+    ['Example · Hiring', '', 'Please send your availability'],
+  ], lookAt('mail_roleless'));
+  assert.deepEqual(mail.notes, []);
+});
+
 test('Gmail check: the updates message and the "no new emails" message give no raw headings as notes', () => {
   for (const name of ['mail_updates', 'mail_none']) {
     const mail = parseMailReport(said[name], 'Gmail check: 0 new email(s) read, 0 update(s) recorded', []);

@@ -47,10 +47,16 @@ export function pipelineStage(item, gone = () => false, formReady = false, pause
 const fillEnded = (item, formShown) => formShown && (item?.kind === 'form' || item?.inChrome === true) && item.status === 'done' && !item.background;
 /** "Answer N questions" when there are any, else `otherwise`'s line. */
 const answerOr = (count, otherwise) => (count ? ['Answer', {count}] : [otherwise, {}]);
-// Why (A01, the 0.9.71 retest, via coordinator 27; owner: "Build it, show me first"): "answer 1 question" named no question; the row names the first one by its own label, plus how many more.
+// Why (A01, the 0.9.71 retest, via coordinator 27; owner: "Build it, show me first"): "answer 1 question" named no question; the row names the first one by its own label ("Expected annual salary"), plus how many more.
 const namedOr = (questions, otherwise) => (questions.length ? ['AnswerNamed', {question: questions[0], count: questions.length - 1}] : [otherwise, {}]);
 /** How many questions a Claude session's own message asks (0 without one). */
 const askedCount = item => (item.question ? readSessionMessage(item.question).needs.length : 0);
+/** The step an employer account asks of the person: type its code, confirm its mail, sign in, make it, or finish its form; '' when the account asks nothing. */
+function accountTurn(item) {
+  if (item.accountState === 'confirm' && !['form', 'window'].includes(item.stage)) return item.accountNeeds === MAIL_NEEDS.code ? 'EnterCode' : 'ConfirmEmail';   // the account is made and the site waits for its mail; past the account page the form leads (lib/application-journey.js journeyStep)
+  if (item.stuck === 'account' || item.accountState === 'refused') return item.accountStep === 'sign_in' || item.accountState === 'refused' ? 'SignIn' : item.accountNeeds ? 'FinishForm' : 'MakeAccount';
+  return '';
+}
 /**
  * The named questions of a row, [{label, kind}]: a hidden-browser form's are the drawer's own list (asked-items.js), agreements too (the row once said 4 where the drawer asked 5, A01);
  * the drawer's report first, else the stored state.
@@ -59,12 +65,6 @@ const askedOn = (item, form) => {
   const state = form || item?.background || {};
   return item?.background ? askedItems(state).filter(one => !one.unnamed) : closedQuestions(state).map(label => ({label, kind: 'text'}));
 };
-/** The step an employer account asks of the person: type its code, confirm its mail, sign in, make it, or finish its form; '' when the account asks nothing. */
-function accountTurn(item) {
-  if (item.accountState === 'confirm' && !['form', 'window'].includes(item.stage)) return item.accountNeeds === MAIL_NEEDS.code ? 'EnterCode' : 'ConfirmEmail';   // the account is made and the site waits for its mail; past the account page the form leads (lib/application-journey.js journeyStep)
-  if (item.stuck === 'account' || item.accountState === 'refused') return item.accountStep === 'sign_in' || item.accountState === 'refused' ? 'SignIn' : item.accountNeeds ? 'FinishForm' : 'MakeAccount';
-  return '';
-}
 /**
  * What the person does next on a Needs you row, as an action (owner, 17 Dec 2026: "use action verbs … 'Your turn: answer 1 question', 'Your turn: review and submit'"): [key, values]
  * of pagesPipeline.do<Key>, read from the session's facts in one order, the first that holds wins. `facts` = {gone: its Chrome tab was closed, ready: its form judged ready to

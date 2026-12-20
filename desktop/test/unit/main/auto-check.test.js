@@ -36,7 +36,7 @@ test('checks them one at a time as a background check, tells the window, and nev
 });
 
 test('a Stop, a gate or no browser ends it; with no browser the job stays for the next search', async () => {
-  for (const [why, answer, kept] of [['stop', {cancelled: true}, 0], ['gate', {kit: {ok: false, refused: true}}, 0], ['no browser', {kit: null, check: {unreadable: true, why: 'noBrowser'}}, 0]]) {
+  for (const [why, answer, kept] of [['stop', {cancelled: true}, 0], ['gate', {kit: {ok: false, refused: true}}, 0], ['no browser', {kit: null, check: {unreadable: true, why: 'noBrowser'}}, 0], ['no network', {kit: {ok: true}, check: {unreadable: true, why: 'offline'}}, 0]]) {
     const {check, readiness, storage} = run([job('a'), job('b')], () => answer);
     assert.deepEqual(await check(), [], why);
     assert.equal(readiness.asked.length, 1, `${why}: the second job is not tried`);

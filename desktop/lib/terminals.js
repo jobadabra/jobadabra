@@ -27,7 +27,7 @@ import os from 'node:os';
 
 import {log as appLog} from './log.js';
 import path from 'node:path';
-import {writePrivate} from './private-file.js';
+import {writePrivate} from './private-file.js'; import {sameJob} from '../renderer/same-job.js';
 
 let Headless = null;  // {Terminal, SerializeAddon}; without it the log falls back to the raw output
 try {
@@ -132,7 +132,8 @@ export function setCancelling(id, on = true) {
 export const list = () => [...sessions.values()].map(publicView);
 export const get = id => (sessions.has(id) ? publicView(sessions.get(id)) : null);
 export const claudeIdOf = id => sessions.get(id)?.claudeId || '';
-export const byUrl = url => list().filter(s => s.url === url).pop() || null;
+/** The newest session of the job at `url` (renderer/same-job.js), or null. */
+export const byUrl = url => list().filter(s => sameJob(s.url, url)).pop() || null;
 
 // Claude Code's screen after Esc on a running turn. `data` must hold the end of the phrase, so one already on screen
 // (from before the reply) never pauses the session again.
@@ -200,7 +201,7 @@ export async function start({id, url, title = '', company = '', location = '', w
 // at 'done' ("review the filled application") because from the first minute the form is the user's to check. One per job:
 // pressing Apply again returns the one that is open.
 export function startForm({id, url, title = '', company = '', location = '', workMode = ''}) {
-  const open = [...sessions.values()].find(s => s.url === url && s.kind === 'form' && !s.outcome);
+  const open = [...sessions.values()].find(s => sameJob(s.url, url) && s.kind === 'form' && !s.outcome);
   if (open) return publicView(open);
   const now = new Date().toISOString();
   const session = {id, kind: 'form', url, title, company, location, workMode, claudeId: '', term: null, output: '', status: 'done',
@@ -251,7 +252,7 @@ function applyJourney(id, event) {
 }
 // Apply with Claude took over the job: its form session is not needed any more.
 export function dropForm(url) {
-  for (const session of [...sessions.values()]) if (session.kind === 'form' && session.url === url) remove(session.id);
+  for (const session of [...sessions.values()]) if (session.kind === 'form' && sameJob(session.url, url)) remove(session.id);
 }
 
 // Starts Claude again in the conversation of a session that isn't running (restored, ended or stopped). Its record

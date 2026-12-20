@@ -29,7 +29,7 @@ function applicationPanelMessages(ctx) {
         const config = await settings();
         const app = !config.workerUrl || config.workerUrl.startsWith('http://127.0.0.1');
         try {
-          const data = await prefetch(config, String(message.url || sender.tab.url).split('#')[0]).kit;  // the contact details come along
+          const data = await (await prefetch(config, String(message.url || sender.tab.url).split('#')[0], sender.tab)).kit;  // the contact details come along
           return {connected: true, app, job: data.job || null, answers: data.kit?.answers?.length || 0, coverLetter: data.kit?.cover_letter || ''};
         } catch (error) {
           // The app answered (an error is still an answer): connected, and say what failed; only no answer is "not connected".

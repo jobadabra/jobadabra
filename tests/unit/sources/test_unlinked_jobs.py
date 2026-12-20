@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from src import read_methods, store  # noqa: E402
 from src.job_identity import unlinked_job_url  # noqa: E402
 from src.ai import page_reader  # noqa: E402
+from src.stores import memory, sqlite  # noqa: E402
 from src.sources import board_ai_read, careers, found_boards, page_recipes  # noqa: E402
 
 PAGE = 'https://board.example/ofertas-empleo/electricista-empleos-en-madrid'
@@ -82,6 +83,17 @@ class UnlinkedJobsTests(unittest.TestCase):
                 self.assertEqual(len(rows), 28)
                 self.assertEqual(sorted(row['title'] for row in rows), sorted(TITLES), 'no title overwritten by another job')
                 self.db.execute('DELETE FROM jobs')
+
+    def test_apply_and_applied_find_the_row_of_that_job_only(self):
+        """The app sends a job's whole address (desktop/renderer/same-job.js, 20 Dec 2026): cut before its "#", the store had no such job."""
+        one, other = ({'title': job['title'], 'url': job['url'], 'company': 'Acme'} for job in from_ai_reader(['Nurse', 'Cook']))
+        for stores in (memory.open_store(), sqlite.open_store({'JOBADABRA_DATA_DIR': self.tmp.name})):
+            with self.subTest(store=type(stores).__module__):
+                for job in (one, other):
+                    stores.applications.create(job, 'Applying')
+                stores.applications.set_stage(other, 'Applied')
+                self.assertEqual([stores.applications.get(job['url'])['stage'] for job in (one, other)], ['Applying', 'Applied'])
+                self.assertIsNone(stores.applications.get(PAGE), 'the bare page is no job')
 
     def test_one_title_from_two_employers_on_one_page_is_two_jobs(self):
         employers = {'Electricista (Madrid)': 'Sop Seleccion'}

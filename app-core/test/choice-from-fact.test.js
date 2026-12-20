@@ -26,7 +26,7 @@ test('a country menu in the form\'s language is filled from the saved country (f
   const fields = [menu('pays', 'Pays de résidence', ['France', 'Allemagne', 'Suisse', 'Italie']), menu('land', 'Wohnsitzland', ['Deutschland', 'Österreich', 'Schweiz'])];
   const { answers } = await answerForm({ ...env }, { url: 'https://example.test/job/1', fields }, client([
     { field: 'pays', value: 'Suisse', use: 'fill', fact: 'home_location', category: 'contact', confidence: 'high', note: '' },
-    { field: 'land', value: 'Schweiz', use: 'fill', fact: 'home_location', category: 'knockout', confidence: 'high', note: '' }]));
+    { field: 'land', value: 'Schweiz', use: 'fill', fact: 'home_location', category: 'knockout', confidence: 'high', note: '', declares: 'none' }]));
   assert.deepEqual(answers.filter((a) => a.use === 'fill').map((a) => [a.field, a.value]), [['pays', 'Suisse'], ['land', 'Schweiz']]);
 });
 

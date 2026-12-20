@@ -83,12 +83,16 @@ def _brief(text, most=BRIEF):
 
 def item(row, kind, summary='', when=''):
     """One recorded update as one line: "• <b>Who</b> · role: summary · when". The role always stays, even when it names the
-    sender again ("Reply from Acme"): a real role can hold its company too ("Engineer at Acme"), and the app's parser reads
-    every line the same way (review, 19 Dec 2026). An interview, a confirmation or a marked application says no summary."""
+    sender again ("Reply from Acme"): a real role can hold its company too ("Engineer at Acme"). An interview, a confirmation
+    or a marked application says no summary. With no role, put the detail on its own line so it cannot become the job title (#4955)."""
     who, role, group = _who(row), escape(_role(row)[:60]), GROUP.get(kind, 'other')
     said = '' if group in QUIET else escape(_brief(summary))
-    tail = f'{role}: {said}' if role and said else role or said
-    return Item(group, cards.raw(' · '.join(part for part in (f'• <b>{escape(who)}</b>', tail, escape(when)) if part)))
+    employer, date = f'• <b>{escape(who)}</b>', escape(when)
+    detail = ' · '.join(filter(None, (said, date)))
+    if not role:
+        return Item(group, cards.raw(f'{employer}\n↳ {detail}' if detail else employer))
+    tail = f'{role}: {said}' if said else role
+    return Item(group, cards.dot(employer, tail, date))
 
 
 def question(who, summary, guess='', step=''):

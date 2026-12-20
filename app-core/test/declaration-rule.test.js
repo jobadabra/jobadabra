@@ -23,9 +23,9 @@ test('the ask says a declaration of fact is a knockout question, never legal, an
   assert.ok(ANSWER_EXAMPLES.includes('public official'));
 });
 
-test('a declaration with no saved fact behind it is only proposed; one resting on a saved fact is typed; a legal one stays an empty kind', async () => {
-  assert.equal((await ask([question], [answer({ fact: 'none' })]))[0].use, 'propose');
-  assert.equal((await ask([question], [answer({ fact: 'work_permit' })]))[0].use, 'fill');
+// Why (20 Dec 2026): this test used to expect a typed "No" resting on the work permit, which says nothing about being a public official. Typed from a saved line: declared-facts.test.js.
+test('a declaration with no saved line behind it is left, whatever fact the AI names; a legal one stays an empty kind', async () => {
+  for (const fact of ['none', 'work_permit']) assert.deepEqual((await ask([question], [answer({ fact, declares: 'person', source: '' })])).map((a) => [a.value, a.use]), [['', 'kind']], fact);
   const legal = await ask([{ ...question, type: 'checkbox' }], [answer({ category: 'legal', fact: 'work_permit' })]);
   assert.deepEqual(legal.map((a) => [a.value, a.category, a.use]), [['', 'legal', 'kind']]);
 });

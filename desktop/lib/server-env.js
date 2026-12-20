@@ -9,10 +9,11 @@ import * as cvlib from './cv.js';
 import * as experience from './experience.js';
 import * as pipeline from './pipeline.js';
 import * as viewCache from './view-cache.js';
+import {markUnconfirmed} from './desktop-ai-changes.js';
 import * as notion from './notion.js';   // Notion-only: the extension's Notion calls only when Notion is the store (notionTexts); this Mac's go through env.store
 import * as notionGate from './notion-gate.js';
 import {openStore} from './store/index.js';
-import {extensionStore} from './store/extension-store.js';
+import {extensionStore, matchAt} from './store/extension-store.js';
 import * as questions from './questions.js';
 import * as verdicts from './question-verdicts.js';
 import {claudeAi} from './question-ai.js';
@@ -89,22 +90,24 @@ export function cvFactsOf(storage) {
   return text;
 }
 
-/** How long a fresh job-list read answers the kit look-up's misses: a minute, so a wave of forms shares one read and a job added since is found after it. */
+/** How long a fresh job-list read answers the kit look-up's misses before the window has read one: a minute, so a wave of forms shares one read. */
 export const FRESH_READ_MS = 60000;
+const MATCH_STATUS = {Applied: 'applied', Dismissed: 'dismissed'};   // the store's words as the job list's (src/desktop_jobs.py)
+const GONE = new Set(['Not seen', 'Closed']);   // the same file's GONE: postings the job list leaves out, so they are a miss here too
 const lastRead = new WeakMap();   // storage -> {at, jobs: Promise}: the last fresh read, or the one under way (at 0) (localEnv is built per request)
 /**
  * The extension's environment on this Mac (app-core/src/extension.js `env`): the job's kit, the Profile and answers texts, the AI client, and the one irreversible step `markApplied`.
- * `submitted` ends the session behind a confirmed submit. Tests inject `find` (the job list's lookup), `readJobs` (the fresh job-list read behind it), `setStatus` (saves the stage) and `runs` (the store holding the fill rows); the defaults are the real ones.
+ * `submitted` ends the session behind a confirmed submit. Tests inject `find` (the job list's lookup), `matchOf` (one job of the store by its address), `readJobs` (the fresh job-list read), `setStatus` (saves the stage) and `runs` (the store holding the fill rows); the defaults are the real ones.
  * Failures: `markApplied` returns {ok: false, error} when the job is unknown or its stage cannot be saved; a fill row that cannot be stamped Submitted is logged and never undoes Applied.
  */
-export function localEnv(storage, submitted = sessionSubmitted, {find: injected, setStatus = pipeline.setStatus, runs: injectedRuns, readJobs = pipeline.jobs, now = Date.now} = {}) {
+export function localEnv(storage, submitted = sessionSubmitted, {find: injected, setStatus = pipeline.setStatus, runs: injectedRuns, readJobs = pipeline.jobs, matchOf = url => matchAt(storage, url), now = Date.now} = {}) {
   const settings = storage.settings();
   const summary = job => ({title: job.title, company: job.company, stage: job.status, url: job.url, notion_url: ''});
   const inList = (jobs, url) => { const key = jobKey(url); return jobs.find(job => job.url === url || (key && job.url.includes(key))) || byQueryId(jobs, url); };
   const find = injected || (async url => inList((await readJobs(storage)).jobs, url));
-  // Why (17 + 19 Dec 2026, owner's app.log: /extension/kit held 36 s during a batch; the retest via 27: seven reopened forms got their kits in waves, five whole reads of 49-77 s back
-  // to back): the kit's look-up looks in the list the window last read (lib/view-cache.js) first, and reads afresh only for a job not in it (one added since: Gitar on #4820);
-  // that fresh read answers every miss for FRESH_READ_MS, so a wave of forms shares one read and none starts its own.
+  // Why (17-20 Dec 2026, owner's app.log): the kit's look-up read the whole job list (38-107 s) for one job. Chrome gives the extension 6 connections to the app; six forms' kit asks held them all, so a form check's
+  // page-kind ask got no answer in its 40 s and the job said "Couldn't read" (Elastic, 3 of 5). Sharing one read for a wave of forms (#4931) was not enough: one read still holds them all. So: the list the window last read
+  // (lib/view-cache.js), then the store asked for that one job (one added since: Gitar on #4820). Only before the window ever read a list is it read here, once for every miss of FRESH_READ_MS.
   const readFresh = () => {
     const last = lastRead.get(storage);
     if (last && (!last.at || now() - last.at < FRESH_READ_MS)) return last.jobs;   // a read under way (no `at` yet) is joined
@@ -113,7 +116,10 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     lastRead.set(storage, entry);
     return entry.jobs;
   };
-  const findKept = injected || (async url => { const kept = viewCache.recall(storage, 'jobs')?.result?.jobs; return (kept && inList(kept, url)) || inList(await readFresh(), url); });
+  const findKept = injected || (async url => { const kept = viewCache.recall(storage, 'jobs')?.result?.jobs; const known = kept && inList(kept, url); if (known) return known;
+    const match = await matchOf(url).catch(() => null);   // a store that does not answer is a miss: the form is filled without a kit, and the next ask looks again
+    if (match && GONE.has(match.status)) return null;
+    return match ? {...match, status: MATCH_STATUS[match.status] || 'unreviewed'} : kept ? null : inList(await readFresh(), url); });
   // Notion only when it is the store (lib/store): with the data on this Mac nothing reaches a Notion still connected.
   const notionTexts = notionGate.notionInUse(storage);
   const notionToken = notionTexts ? storage.secret('NOTION_TOKEN') : '';
@@ -135,7 +141,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     // With the data on this Mac: the job, its kit and the fill's record from the store (app-core/src/extension.js env.store).
     ...(!notionTexts && notionGate.tracking(storage) ? {store: extensionStore(storage)} : {}),
     notionCall: (route, method = 'GET', body) => notion.call(notionToken, method, route, body),
-    get PROFILE_TEXT() { return kept('profile', ids.NOTION_PROFILE_PAGE_ID); },
+    get PROFILE_TEXT() { return Promise.resolve(kept('profile', ids.NOTION_PROFILE_PAGE_ID)).then(text => markUnconfirmed(storage, text)); },
     get ANSWERS_TEXT() { return kept('answers', ids.NOTION_ANSWERS_PAGE_ID); },
     // The imported CV's jobs and schools (cv/cv.json) for the form AI. Never imported by a fill: no cv.json, no block, no AI call (cc, 11 Oct 2026).
     get CV_FACTS_TEXT() { return Promise.resolve(cvFactsOf(storage)); },

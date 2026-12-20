@@ -36,7 +36,7 @@ const ENDED = new Set(['stopped', 'cancelled']);   // words-ok: our own hand-off
 /** Going on with a form that is gone: from what the app kept, else from an empty form. `kept` is read at each draw: a Cancel, a send or 30 days drop the copy. */
 const goOn = (held, stopped = false) => [held.kept === true ? 'Continue' : 'FillAgain', stopped ? {stopped} : {}];
 /**
- * The one step of a Needs you row: [step, values]. `facts`: turnAction's ({gone, ready, left, paused}), plus `ticks`: how many of the `left` fields are agreements only the person can tick, and `closed`: a held form's page is known to be gone (pages/held-pages.js).
+ * The one step of a Needs you row: [step, values]. `facts`: turnAction's ({gone, ready, left, paused}), plus `closed`: a held form's page is known to be gone (pages/held-pages.js).
  * A pressed Submit with no confirmation wins over everything: any other step could send the application twice.
  */
 export function nextStep(item, facts = {}, now = Date.now()) {
@@ -51,7 +51,6 @@ function stepOf(item, facts, now) {
   if (isCheck(reason)) return ['SolveCheck', {}];
   if (reason === 'linkedin_signed_out') return linkedinStep(held, now);   // words-ok: our own hand-off reason id, not page knowledge
   if (reason === 'sign_in_required') return ['SignIn', {}];   // words-ok: our own hand-off reason id, not page knowledge
-  if (facts.ticks > 0 && facts.ticks === facts.left) return ['Tick', {count: facts.ticks}];
   const [step, values] = turnAction(item, facts);
   // A held or closed form names its first question whenever it knows one. One that names none, with or without a count of empty fields, has nothing to answer in the app: its page is
   // finished by hand (sa, 20 Dec 2026).

@@ -51,7 +51,7 @@ async function run(options = {}, scenario = {}) {
     runtime: {getManifest: () => ({version: 'test'})},
     tabs: {get: async () => ({url: scenario.moved ? 'https://forms.example.test/next' : TAB.url})},
     storage: {
-      session: {get: async key => record('cache', {[key]: session[key]}), set: async values => { Object.assign(session, values); }},
+      session: {get: async key => (String(key).startsWith('fill:') ? record('cache', {[key]: session[key]}) : {[key]: session[key]}), set: async values => { Object.assign(session, values); }},
       local: {get: async () => ({...CONFIG, ...local}), set: async values => { Object.assign(local, values); }},
     },
     scripting: {executeScript: async ({func, args = [], files, target, world}) => {
@@ -64,6 +64,7 @@ async function run(options = {}, scenario = {}) {
         } else { assert.equal(target.allFrames, true); if (scenario.bridgeError) throw new Error('bridge refused'); }
         return [{}];
       }
+      if (scenario.tabClosed && func.toString().includes('__jobadabraPageText')) throw new Error(`No tab with id: ${TAB.id}.`);
       if (func.name === 'onTop') return [{result: null}];
       if (func.name === 'openClosedSections') return [{result: record('sections', 0)}];
       if (func.name === 'markCardId') record('card id');
@@ -126,11 +127,35 @@ test('no kit: ask before the first fill, await afterwards, then fill only the AI
 });
 
 test('kit answers are mapped with review confidence and no AI call for covered fields', async () => {
-  const got = await run({kitAnswers: [{field: 'q', answer: 'Tomorrow', question: 'Availability', needs_review: true, category: 'fact'}]});
+  const got = await run({kitAnswers: [{field: 'q', answer: 'Tomorrow', question: 'Availability', needs_review: true, category: 'fact', declares: 'none'}]});
   assert.ifError(got.error);
-  assert.deepEqual(got.fills[0][0], [{field: 'q', value: 'Tomorrow', question: 'Availability', source: 'kit', confidence: 'low', category: 'fact'}]);
+  assert.deepEqual(got.fills[0][0], [{field: 'q', value: 'Tomorrow', question: 'Availability', source: 'kit', confidence: 'low', category: 'fact', declares: 'none'}]);
   assert.equal(got.requests.some(item => item.path === '/extension/answer'), false);
   assert.equal(got.result.card.kit, true);
+});
+
+// Claude review on #4991: an older kit says nothing about declarations (`declares` missing), so what can be one by the form's shape is typed only when an AI judged it; the rest is typed as before.
+test('an older kit: a choice is asked of the AI, and with the AI off, or failing, offered and never typed; one marked a declaration is not even offered', async () => {
+  const form = [{...QUESTION, label: 'Can you travel?', type: 'select', options: ['Yes', 'No']}];
+  const kitAnswers = [{field: 'q', answer: 'No', question: 'Can you travel?', category: 'fact'}];
+  const offer = {field: 'q', value: 'No', question: 'Can you travel?', source: 'kit', confidence: 'low', category: 'fact', use: 'propose'};
+  const asked = await run({kitAnswers, hasKit: true}, {form});
+  assert.deepEqual([asked.fills[0][0], asked.fills[1][0][0].source], [[], 'Claude (on the page)']);
+  const off = await run({kitAnswers, hasKit: true, useAI: false}, {form});
+  assert.deepEqual(off.fills.map(fill => fill[0]), [[offer]]);
+  const failed = await run({kitAnswers, hasKit: true}, {form, aiError: true});
+  assert.deepEqual(failed.fills.map(fill => fill[0]), [[], [offer]]);
+  const person = await run({kitAnswers: [{...kitAnswers[0], declares: 'person'}], hasKit: true, useAI: false}, {form});
+  assert.deepEqual(person.fills.map(fill => fill[0]), [[]]);
+});
+
+test('an older kit: an ordinary answer is typed, with the AI on (no call) and off', async () => {
+  const form = [{...QUESTION, label: 'Notice period', type: 'text', options: []}], kitAnswers = [{field: 'q', answer: '3 months', question: 'Notice period', category: 'fact'}];
+  for (const useAI of [true, false]) {
+    const got = await run({kitAnswers, hasKit: true, useAI}, {form});
+    assert.deepEqual(got.fills.map(fill => fill[0].map(each => [each.value, each.use])), [[['3 months', undefined]]], `AI ${useAI ? 'on' : 'off'}`);
+    assert.equal(got.requests.some(item => item.path === '/extension/answer'), false);
+  }
 });
 
 test('hasKit with no matching answers fills first and asks later without the eligibility stop', async () => {
@@ -299,4 +324,13 @@ test('an unavailable settings endpoint keeps the saved consent opt-out in both f
     me: {...ME, acceptConsents: true}});
   assert.ifError(got.error);
   assert.deepEqual(got.fills.map(args => args[4]), [false, false]);
+});
+
+
+test('a tab closed while gathering question context does not become an AI error', async () => {
+  const {result, error, requests} = await run({}, {tabClosed: true});
+  assert.equal(error, undefined);
+  assert.ok(result);
+  assert.equal(result.aiError, null);
+  assert.ok(!requests.some(item => item.path === '/extension/answer'));
 });

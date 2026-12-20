@@ -1,6 +1,12 @@
 {
   "_": "Each AI prompt and the fixed case set that protects it (tools/prompt-cases.mjs; owner, 27 Oct 2026: a prompt change adds the case it fixed, and the set replays on any prompt change). live: manual workflow_dispatch only; compares the selected ref with main on Haiku 5.5 through the API key (.github/workflows/prompt-cases.yml), not a PR check. A prompt in no set: its change says 'Prompt-case: none <why>' until it gets one.",
   "sets": {
+    "declared-facts": {
+      "live": false,
+      "about": "A declaration about the person (public official, conflict of interest, criminal record, relatives) is written only from a line they saved (20 Dec 2026: answered on 4 forms with nothing saved): offline checks with a stub client that the quoted line is found, that a second question must say yes, and that no, unsure, busy or silent leaves it; the live readings are in the form set (criminal-record, relatives, public-official, sanctions-de, bound-by-agreement).",
+      "cases": ["app-core/test/declared-facts.test.js"],
+      "prompts": {"app-core/src/declared-facts.js": ["DECLARES_RULE", "CHECK_INSTRUCTIONS"]}
+    },
     "salary-market": {
       "live": false,
       "about": "Which salary fact of Your details is for a job's market (lib/salary-markets.js; owner's 0.9.71 retest A11): a London job and \"Salary expectation, United Kingdom\"; offline checks with a stub client that only a listed label is kept and the AI sees no amount.",
@@ -191,7 +197,8 @@
       "about": "Is this application form finished, and how sure (desktop/lib/form-judge.js): finished Yes/No, upload and optional-question pages are ready; nine that must not be sent (an empty field, an unanswered pair, a consent, the site's error, a failed upload, a robot check, a dialog, a middle step) never pass the send proof (owner, 13 Dec 2026: \"Yes, build it\", the 0.9 gate stays). Recorded answers replayed offline; live on the Claude plan: npm run ladder-score -- --question form_ready.",
       "cases": [
         "desktop/test/guards/safety/form-judge-never-sends.test.js",
-        "desktop/test/unit/main/form-judge.test.js"
+        "desktop/test/unit/main/form-judge.test.js",
+        "desktop/test/unit/main/form-judge-file.test.js"
       ],
       "prompts": {
         "desktop/lib/form-judge.js": [
@@ -200,7 +207,8 @@
           "SUBMIT_RULE",
           "BLOCKED_RULE",
           "BOT_RULE",
-          "CONFIDENCE_RULE"
+          "CONFIDENCE_RULE",
+          "FILE_RULE"
         ]
       }
     }

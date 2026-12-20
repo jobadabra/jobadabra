@@ -6,11 +6,11 @@
 export const JOURNEY_HOST = 'e2e.recruitee.com';
 export const SALARY = {field: 'salary', question: 'Expected annual salary (GBP)'};
 const KIT = [
-  {field: 'question_5001', question: 'Years of experience with Kubernetes', answer: '8', needs_review: false},
-  {field: 'question_5002', question: 'Are you legally authorized to work in Switzerland?', answer: 'Yes', needs_review: false},
-  {field: 'question_5003', question: 'Notice period', answer: '3 months', needs_review: false},
-  {field: 'question_5004', question: 'Current company', answer: 'Acme Infrastructure AG', needs_review: false},
-  {field: 'question_5005', question: 'LinkedIn URL', answer: 'https://www.linkedin.com/in/ada-tester', needs_review: false},
+  {field: 'question_5001', question: 'Years of experience with Kubernetes', answer: '8', needs_review: false, declares: 'none'},
+  {field: 'question_5002', question: 'Are you legally authorized to work in Switzerland?', answer: 'Yes', needs_review: false, declares: 'none'},
+  {field: 'question_5003', question: 'Notice period', answer: '3 months', needs_review: false, declares: 'none'},
+  {field: 'question_5004', question: 'Current company', answer: 'Acme Infrastructure AG', needs_review: false, declares: 'none'},
+  {field: 'question_5005', question: 'LinkedIn URL', answer: 'https://www.linkedin.com/in/ada-tester', needs_review: false, declares: 'none'},
 ];
 const job = (mode, n, title, extra = {}) => ({title, company: 'E2E Journey Bank', host: JOURNEY_HOST, path: `/o/journey-${mode}-${n}`, url: `https://${JOURNEY_HOST}/o/journey-${mode}-${n}`, kit: KIT, salary: SALARY, ...extra});
 /**

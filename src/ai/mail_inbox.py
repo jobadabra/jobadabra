@@ -3,7 +3,7 @@ Guarded by tests/test_mail_run.py and tests/unit/ai/test_mail_shapes.py."""
 import re
 import sys
 
-from .. import tz
+from .. import slow_read, tz
 from ..notion import ledger
 from ..notion.ledger import REPLY
 from . import cost, linkedin_ledger, mail_triage, not_a_job
@@ -18,14 +18,26 @@ from .mail_record import changes_readable, gmail_link, record
 def mail_pass(stores, google, client, model, apps, index, state, days, stats, dry_run=False, now=None, rejected=None,
               on_new=None, linkedin_ledger_path=None):
     """Process new emails; returns (lines for Telegram, count classified). linkedin_ledger_path: the LinkedIn ledger beside the check's own state."""
+    stats = stats if stats is not None else {}
     seen = set(state['seen'])
-    found = list(dict.fromkeys(google.search(query(apps, days), limit=60) + google.search(extra_query(days), limit=30) + google.search(mail_triage.subject_query(days), limit=60)))
-    # Any other new inbox email: Claude says whether it is about your job search, in any language (src/ai/mail_triage.py).
-    job, other = mail_triage.new_from_inbox(google, client, days, set(found), seen | set(index[0]), stats)
+    found, job, other = [], [], []
+    try:
+        for message_query, limit in ((query(apps, days), 60), (extra_query(days), 30), (mail_triage.subject_query(days), 60)):
+            found.extend(google.search(message_query, limit=limit))
+        # Other new inbox email is triaged by the AI, in any language.
+        job, other = mail_triage.new_from_inbox(google, client, days, set(found), seen | set(index[0]), stats)
+    except slow_read.NoAnswer as error:
+        stats['read_deferred'] = error
     if not dry_run:
         state['seen'] += other   # judged once: not about your job search
-    ids = [i for i in dict.fromkeys(found + job) if i not in seen and i not in index[0]]
-    emails = sorted((google.message(i) for i in ids), key=lambda m: m['date'])
+    ids = (i for i in dict.fromkeys(found + job) if i not in seen and i not in index[0])
+    emails = []
+    try:
+        for message_id in ids:
+            emails.append(google.message(message_id))
+    except slow_read.NoAnswer as error:
+        stats.setdefault('read_deferred', error)
+    emails.sort(key=lambda message: message['date'])
     # LinkedIn's notification mails: one item with the direct read of LinkedIn messaging (src/ai/linkedin_ledger.py).
     emails = linkedin_ledger.from_gmail(emails, state, now=now, dry_run=dry_run, path=linkedin_ledger_path)
     return handle(stores, client, model, apps, index, state, emails, stats, dry_run, now, rejected, on_new)

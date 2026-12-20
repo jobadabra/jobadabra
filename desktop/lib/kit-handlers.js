@@ -83,14 +83,15 @@ export function registerKitHandlers(ctx) {
     if (storage.settings().cloud?.repo) await syncJobs(storage).catch(error => log(`Cloud job list: ${error.message}`));
     // Quietly: the result comes as a notification (and the row's Apply), not as log output.
     const lines = [];
-    const {code: exit} = await trackKit(quiet ? 'batch' : 'you', async said => {   // Flow health
+    const {code: exit, result} = await trackKit(quiet ? 'batch' : 'you', async said => {   // Flow health
       const ran = await engineRun(storage, pipeline.dailyArgs(storage, {mode: 'prepare', job: code}), line => lines.push(line), pipeline.triggerEnv('you'));
-      said(ran.code, lines);
+      said(ran.code, lines, ran.result);
       return ran;
     });
     const stopped = stoppedWith(exit, lines);
     if (stopped) {
-      if (quiet && !silent) notify(t('kitNotice.prepareFailedTitle'), t('kitNotice.nameReason',{name,reason:stopped}), {view: 'jobs', job: code}, 'bad');   // a batch that started other jobs still says it; Apply readiness (silent) says it on the job's own line
+      // The engine's AI stop is already shown with Fix in Settings by the shared pause handler.
+      if (quiet && !silent && !result?.ai?.stopped) notify(t('kitNotice.prepareFailedTitle'), t('kitNotice.nameReason',{name,reason:stopped}), {view: 'jobs', job: code}, 'bad');   // a batch that started other jobs still says it; Apply readiness (silent) says it on the job's own line
       return {ok: false, stopped: true, error: `${name}: ${stopped}`};
     }
     const ineligible = notEligibleIn(lines);

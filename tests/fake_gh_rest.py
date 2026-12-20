@@ -116,6 +116,9 @@ if (d / 'variables').exists() and re.search(r'/actions/variables/[A-Z_]+$', path
         sys.exit(1)
     answer({'name': path.rsplit('/', 1)[1], 'value': value})
 f = d / 'rest' / re.sub(r'[^A-Za-z0-9]', '_', path)
+later = f.with_name(f'{f.name}.look{look()}')   # this path's answer on that one look, when the case scripts it
+if later.exists():
+    f = later
 if f.exists():
     answer(json.loads(f.read_text()))
 if '/reviews?' in path and (d / 'reviews.json').exists():   # the PR's reviews, REST shape (reviews.json)
