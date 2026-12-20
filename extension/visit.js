@@ -39,12 +39,10 @@ const PRESS = {budgetMs: 20000, gapMs: 500};
 async function readPage(tabId, readOnly = false) {
   const seen = await run(tabId, extractPage, [readOnly], readOnly);
   if (!seen || seen.login || (seen.challenge && !seen.checkLines)) return seen;
-  if (seen.cards.length < 3) {
-    const loose = await run(tabId, linklessCards, [], readOnly).catch(() => null);
-    if (loose) { seen.cards.push(...loose.cards); seen.pressCards = loose.pressCards; }
-  }
-  if (seen.checkLines) seen.challenge = seen.checkLines.some(line => !seen.cards.some(card => card.title === line));
-  return seen;
+  const loose = seen.cards.length < 3 && await run(tabId, linklessCards, [], readOnly).catch(() => null);
+  const page = loose ? {...seen, cards: [...seen.cards, ...loose.cards], pressCards: loose.pressCards} : seen;
+  if (!seen.checkLines) return page;
+  return {...page, challenge: seen.checkLines.some(line => !page.cards.some(card => card.title === line))};
 }
 // Why (#3710): the first list may arrive in batches, replacing earlier rows. Keep each address once and allow
 // two quiet seconds after the last new address, within the same deadline. A redirect starts a fresh list.
