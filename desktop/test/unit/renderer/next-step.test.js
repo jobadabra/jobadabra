@@ -40,7 +40,7 @@ test('a closed posting is not a form to finish', () => assert.equal(stepOf(held(
 
 test('every step a row can get has a section: the ones turnAction names, and this file\'s own', () => {
   const source = fs.readFileSync(new URL('../../../renderer/pipeline-stage.js', import.meta.url), 'utf8');
-  const body = source.slice(source.indexOf('export function turnAction'), source.indexOf('export function nextLine')) + source.slice(source.indexOf('const answerOr'), source.indexOf('const askedCount'));
+  const body = source.slice(source.indexOf('const answerOr'), source.indexOf('export function nextLine'));   // turnAction and the helpers above it
   const named = [...new Set([...body.matchAll(/'([A-Z][A-Za-z]+)'/g)].map(found => found[1]))];
   assert.ok(named.length >= 10, `read ${named.length} steps from turnAction: ${named.join(', ')}`);
   for (const step of [...named, ...STEPS]) assert.ok(SECTIONS.includes(sectionOf(step)), step);

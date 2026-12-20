@@ -50,6 +50,12 @@ const answerOr = (count, otherwise) => (count ? ['Answer', {count}] : [otherwise
 const namedOr = (questions, otherwise) => (questions.length ? ['AnswerNamed', {question: questions[0], count: questions.length - 1}] : [otherwise, {}]);
 /** How many questions a Claude session's own message asks (0 without one). */
 const askedCount = item => (item.question ? readSessionMessage(item.question).needs.length : 0);
+/** The step an employer account asks of the person: type its code, confirm its mail, sign in, make it, or finish its form; '' when the account asks nothing. */
+function accountTurn(item) {
+  if (item.accountState === 'confirm' && !['form', 'window'].includes(item.stage)) return item.accountNeeds === MAIL_NEEDS.code ? 'EnterCode' : 'ConfirmEmail';   // the account is made and the site waits for its mail; past the account page the form leads (lib/application-journey.js journeyStep)
+  if (item.stuck === 'account' || item.accountState === 'refused') return item.accountStep === 'sign_in' || item.accountState === 'refused' ? 'SignIn' : item.accountNeeds ? 'FinishForm' : 'MakeAccount';
+  return '';
+}
 /**
  * What the person does next on a Needs you row, as an action (owner, 17 Dec 2026: "use action verbs … 'Your turn: answer 1 question', 'Your turn: review and submit'"): [key, values]
  * of pagesPipeline.do<Key>, read from the session's facts in one order, the first that holds wins. `facts` = {gone: its Chrome tab was closed, ready: its form judged ready to
@@ -66,8 +72,8 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
   if (gone) return ['ReopenForm', {}];
   if (paused) return ['FrontTab', {}];   // Chrome paused the tab while its fill or a Use runs
   if (['stopped', 'ai_stopped'].includes(item.stuck) || (!isLive(item) && !['done', 'input'].includes(item.status))) return ['StartAgain', {}];
-  if (item.accountState === 'confirm' && !['form', 'window'].includes(item.stage)) return [item.accountNeeds === MAIL_NEEDS.code ? 'EnterCode' : 'ConfirmEmail', {}];   // the account is made and the site waits for its mail; past the account page the form leads (lib/application-journey.js journeyStep)
-  if (item.stuck === 'account' || item.accountState === 'refused') return [item.accountStep === 'sign_in' || item.accountState === 'refused' ? 'SignIn' : item.accountNeeds ? 'FinishForm' : 'MakeAccount', {}];
+  const account = accountTurn(item);
+  if (account) return [account, {}];
   if (item.stuck === 'told') return ['ReadPage', {}];
   if (ready || held.state === 'ready_for_review' || sessionReview(item, ready)) return ['ReviewSubmit', {}];
   if (named) return namedOr(questions, 'FinishForm');   // the questions the drawer asks, by name (A01), before the form's own count of empty fields
