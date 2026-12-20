@@ -8,6 +8,12 @@ const clean = label => String(label || '').replace(/^\s*\*\s*|\s*\*\s*$/g, '').t
 const keysOf = list => new Set((list || []).map(label => keyOf(clean(label))));
 const named = (list, key) => (list || []).find(one => keyOf(clean(one?.label)) === key);
 
+/** A field's label as a button's short name: without its bracketed parts and its end marks ("Expected annual salary (GBP) *" → "Expected annual salary"); a label that is all brackets keeps itself. */
+export function shortQuestion(label) {
+  const short = String(label || '').replace(/\s*[([{][^)\]}]*[)\]}]/g, ' ').replace(/[\s*:?.!¿¡]+$/u, '').replace(/\s+/g, ' ').trim();
+  return short || String(label || '').trim();
+}
+
 // tick: an agreement, the person's own; page: only the page itself can take it (a file, a secret, an unnamed field); choice: the form's own options; text: anything else.
 function kindOf(label, {agreed, options}) {
   if (agreed) return 'tick';

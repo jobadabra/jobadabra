@@ -27,3 +27,19 @@ test('scenario: a LinkedIn session that expired, then Chrome signs in again: the
   assert.equal(sets[0].find(cookie => cookie.name === 'li_at').value, 'FAKE-new-session', 'the hidden browser got the cookies Chrome holds now');
   assert.equal(JSON.stringify(sets).includes('expired'), false);
 });
+
+test('scenario: a signed-in search keeps matches when the next search fails (#3710)', async () => {
+  const storage = {settings: () => ({linkedinJobs: {on: true}})};
+  const browser = {ready: () => true, start: async () => ({}), send: async () => ({cookies: []})};
+  const searches = async () => [1, 2, 3].map(n => ({name: 'Search', url: `https://jobs.example/search?q=${n}`}));
+  const lines = [];
+  let opened = 0;
+  const run = async () => {
+    if (++opened === 2) throw new Error('the next read failed');
+    return [{ok: true, pages: 1, jobs: 7, fits: 2}];
+  };
+  const result = await linkedinStep({storage, browser, searches, run, readSession: () => ({li_at: 'FAKE-session'}), pause: async () => {}, tee: line => lines.push(line)});
+  assert.deepEqual([opened, result.state, result.jobs, result.fits], [2, 'failed', 7, 2]);
+  assert.match(lines.join('\n'), /7 jobs read, kept 2/);
+  assert.match(lines.at(-1), /could not be read/);
+});

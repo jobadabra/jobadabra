@@ -161,7 +161,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
 
   await step('Send goes Ready → Sending… → Sent on the employer\'s receipt', async row => {
     const posted = ctx.forms.journeyPosts.length, began = Date.now();
-    await send(ctx, first, mode);
+    row.restarts = await send(ctx, first, mode);
     row.clicks += mode === 'fill' ? 1 : 0;
     await until('the job never became Applied', () => stageOf(ctx, first.url), stage => stage === 'Applied');
     row.ms.sent = Date.now() - began;
@@ -178,7 +178,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
       await removeJobsByUrl(ctx, [first.url, second.url]);   // their steps are over; Start takes the first job it finds
       await startJob(ctx, {form: silent, mode, waitMin: 5, seed: form => addKitJob(ctx, {title: form.title, company: form.company, url: form.url, kit: kitOf(form, [{field: SALARY.field, question: SALARY.question, answer: AMOUNT, needs_review: false}]), description: POSTING})});
       await until('the application never became ready to send', () => backgroundStateOf(ctx.page, silent.url), value => /^(ready_for_review|waiting_to_submit)$/.test(value || ''));
-      await send(ctx, silent, mode);
+      await send(ctx, silent, mode, {restarts: 0});   // it got no answer, so its wait before Submit never starts again (#4976)
       return mode === 'fill' ? 1 : 0;
     }});
   // A13's order (the owner's 9fin case, 19 Dec 2026): the form check hands the job back first, the person finishes it in the page and presses Send, no receipt comes.
@@ -302,10 +302,15 @@ async function verifyShown(ctx, form, where) {
   return (await ctx.page.getByRole('button', {name: `${stepWords.buttonConfirmSent}: ${form.title}`}).count()) > 0;
 }
 
-/** The send: Background waits for the person's Submit (the live view's, as the person presses it); Full automation presses by itself once its wait is moved past. */
-async function send(ctx, form, mode) {
-  if (mode === 'auto') return advancePastDue(ctx, form, {what: ''}, {state: 'submitting', reason: 'authorized'});
+/** -> how often the wait before Submit restarted (0 in Background, which has none); `restarts`: the most this job may have. The send: Background waits for the person's Submit (the live view's, as the person presses it); Full automation presses by itself once its wait is moved past. */
+async function send(ctx, form, mode, {restarts} = {}) {
+  if (mode === 'auto') {
+    const seen = {what: '', restarts: 0};
+    await advancePastDue(ctx, form, seen, {state: 'submitting', reason: 'authorized', allowed: restarts});
+    return seen.restarts;
+  }
   const id = await sessionOf(ctx.page, form.url);
   const sent = await ctx.page.evaluate(session => window.pilot.liveSubmit(session), id);
   if (!sent?.ok && !/unknown|receipt|confirm/i.test(sent?.error || '')) throw new Error(`the person's Submit was refused: ${sent?.error}`);
+  return 0;
 }

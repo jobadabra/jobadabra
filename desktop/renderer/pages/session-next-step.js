@@ -142,7 +142,7 @@ const stopHelp = item => t(`pagesSessionHelp.${STOP_HELP[item.stopSource] || 'st
 
 /** What is left on this page: the AI's own words, or for an account's confirmation mail the row's line (where the code goes, in the person's language; the stored need is a fixed English id). */
 const needOf = item => (Object.values(MAIL_NEEDS).includes(item.accountNeeds) ? lineOf([item.accountNeeds === MAIL_NEEDS.code ? 'EnterCode' : 'ConfirmEmail', {}]) : item.accountNeeds);
-// Why (20 Dec 2026, found by integration/app/screen-email-steps.test.js): the need was given to el() as a second content, which it drops, so "Left for you:" stood there with nothing after it.
+// Why (20 Dec 2026, guards: integration/app/screen-email-steps.test.js, screen-left-for-you.test.js): the need was given to el() as a second content, which it drops, so "Left for you:" stood there with nothing after it.
 function needLine(item) {
   const line = el('p', 'rich-p', el('b', '', t('pagesAuditThird.a189')));
   line.append(needOf(item));

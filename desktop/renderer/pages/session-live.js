@@ -16,13 +16,12 @@ import {START, step, streaming} from '../live-view-state.js';
 import {createLagMeter, createPictureSink, stageState} from '../live-frames.js';
 import {plainError} from '../run-warnings.js';
 import {askedList} from './asked-list.js';
-import {askedItems} from '../asked-items.js';
+import {askedItems, shortQuestion} from '../asked-items.js';
 import {keyOf} from '../question-filter.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 import {markSending, sending} from '../ready-sending.js';
 import {answersInPage} from '../answers-in-page.js';
 import {buttonOf} from '../next-step.js';
-import {shortQuestion} from '../pipeline-stage.js';
 import {answerInPage} from './held-answer-press.js';
 
 const ZOOMS = [50, 75, 100, 125, 150];

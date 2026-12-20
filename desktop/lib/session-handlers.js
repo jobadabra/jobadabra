@@ -25,7 +25,7 @@ export async function closeSessionTab({review, closeTab}, old) {
 import {cleanUse} from './proposal-use.js';
 import * as learnedAnswers from './learned.js';
 import {boardName} from './control-events.js';
-import {stopLiveForms} from './stop-all.js';
+import {stopFrom} from './stop-all.js';
 import {demoPath} from './demo.js';
 import {SHOW_RESUME_CLAUDE} from '../renderer/claude-help.js';
 import {beingSent, cancellable} from '../renderer/session-state.js';
@@ -257,8 +257,9 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   // "Stopped" at once; the extension's own word that it stopped (its popup, its page button, Chrome's Cancel on the debugging bar) marks them the same way. Reopen form starts one again.
   checkedSessions.handle('sessionsStopExtension', () => {
     const request = server.requestStop();
-    const marked = stopLiveForms(terminals);
-    appLog('extension', 'Stop pressed in the app: the extension is asked to stop, live forms say Stopped', {request, marked});
+    const {marked} = stopFrom(terminals, {source: 'user'});
+    void background().stopMany(marked).catch(error => appLog('apply', `stopped forms not handed over: ${error.message}`));
+    appLog('extension', 'Stop pressed in the app: the extension is asked to stop, live forms say Stopped', {request, marked: marked.length});
     return {ok: true};
   });
   checkedSessions.handle('sessionReopen', async (_, id, stale) => {

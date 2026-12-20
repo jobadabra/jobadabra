@@ -49,11 +49,6 @@ const fillEnded = (item, formShown) => formShown && (item?.kind === 'form' || it
 const answerOr = (count, otherwise) => (count ? ['Answer', {count}] : [otherwise, {}]);
 // Why (A01, the 0.9.71 retest, via coordinator 27; owner: "Build it, show me first"): "answer 1 question" named no question; the row names the first one by its own label, plus how many more.
 const namedOr = (questions, otherwise) => (questions.length ? ['AnswerNamed', {question: questions[0], count: questions.length - 1}] : [otherwise, {}]);
-/** A field's label as a button's short name: without its bracketed parts and its end marks ("Expected annual salary (GBP) *" → "Expected annual salary"); a label that is all brackets keeps itself. */
-export function shortQuestion(label) {
-  const short = String(label || '').replace(/\s*[([{][^)\]}]*[)\]}]/g, ' ').replace(/[\s*:?.!¿¡]+$/u, '').replace(/\s+/g, ' ').trim();
-  return short || String(label || '').trim();
-}
 /** How many questions a Claude session's own message asks (0 without one). */
 const askedCount = item => (item.question ? readSessionMessage(item.question).needs.length : 0);
 /**
@@ -83,17 +78,6 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
   if (left > 0) return ['Answer', {count: left}];
   if (item.status === 'input') return answerOr(askedCount(item), 'AnswerIt');
   return ['FinishForm', {}];
-}
-/**
- * The row's one action on a held form with named questions (A01): "Answer <short name>" for one, "Answer N questions" for more; `question` is the field the drawer opens on.
- * -> {label, question}, or null when the row's action is anything else (a pressed Submit, a closed page, a sign-in, an unnamed field) or the form is in the person's Chrome.
- */
-export function rowAnswer(item, facts = {}) {
-  if (!item?.background) return null;   // only a held form's drawer has the answer boxes to open on; a form in the person's Chrome is answered there
-  const [key, values] = turnAction(item, facts);
-  if (key === 'Tick') return {label: t('pagesPipeline.tickOne', {name: shortQuestion(values.question)}), question: values.question};
-  if (key !== 'AnswerNamed') return null;
-  return {label: values.count ? t('pagesPipeline.answerMany', {count: values.count + 1}) : t('pagesPipeline.answerOne', {name: shortQuestion(values.question)}), question: values.question};
 }
 /** The row's one line that says who acts next (owner via 27: "Working on it — nothing to do", "Your turn: <action>"); `label` is the row's state words (sessionLabel), `facts` as turnAction. */
 export function nextLine(stage, label, item = {}, facts = {}) {

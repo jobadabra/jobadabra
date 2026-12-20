@@ -43,7 +43,7 @@ export function journeyReport() {
   const rows = [], started = Date.now();
   const add = row => rows.push({clicks: 0, ms: {}, ...row});
   const table = () => ['| Mode | Step | Outcome | Times | Clicks |', '|---|---|---|---|---|',
-    ...rows.map(row => `| ${row.mode} | ${row.step} | ${row.outcome}${row.finding ? ` (${row.finding}, ${row.pr})` : ''} | ${Object.entries(row.ms).map(([name, ms]) => `${name} ${(ms / 1000).toFixed(1)} s`).join(', ') || '—'} | ${row.clicks || '—'} |`)].join('\n');
+    ...rows.map(row => `| ${row.mode} | ${row.step} | ${row.outcome}${row.finding ? ` (${row.finding}, ${row.pr})` : ''} | ${Object.entries(row.ms).map(([name, ms]) => `${name} ${(ms / 1000).toFixed(1)} s`).join(', ') || '—'}${row.restarts ? `, wait restarted ${row.restarts}×` : ''} | ${row.clicks || '—'} |`)].join('\n');
   const write = dir => {
     const wall = Math.round((Date.now() - started) / 1000);
     fs.mkdirSync(dir, {recursive: true});

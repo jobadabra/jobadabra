@@ -1,7 +1,7 @@
 // Ready to send, the app's calls to the site (lib/ready-site.js) and the window's handlers (lib/ready-handlers.js): the card shows only for the owner, a send reaches /api/ready/batch with the install key, and nothing else is sent.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {done, link, owner, ownerSecret, runNow, send, status, useKeychainReader, video} from '../../../lib/ready-site.js';
+import {done, link, owner, ownerSecret, runNow, runSend, send, status, useKeychainReader, video} from '../../../lib/ready-site.js';
 import {setSiteOff} from '../../../lib/recipes.js';
 import {call as hostedCall} from '../../../lib/hosted-search.js';
 import {DEV_BUILD} from '../../../lib/telemetry.js';
@@ -22,7 +22,7 @@ test('the owner is whoever the site says yes to; 401 and 404 are no', async () =
 
 test('send, run and done reach their routes with the install key, and a refusal reads plainly', async () => {
   const fake = site(200, {ok: true, queued: 2});
-  assert.equal((await send(storage(), {night: '2026-10-18', jobs: []}, {fetcher: fake.fetcher})).queued, 2);
+  assert.equal((await send(storage(), {night: '2026-10-18', jobs: [{id: 'j1'}, {id: 'j2'}]}, {fetcher: fake.fetcher})).queued, 2);
   await runNow(storage(), {fetcher: fake.fetcher}); await done(storage(), 'j1', {fetcher: fake.fetcher});
   assert.deepEqual(fake.seen.map(s => new URL(s.url).pathname), ['/api/ready/batch', '/api/ready/run', '/api/ready/done']);
   assert.ok(fake.seen.every(s => s.init.headers['x-api-key'] === 'JPF1.install.token'));
@@ -252,4 +252,38 @@ test('two reads at once settle a submitted form once; a delete the server did no
     await Promise.all([handlers.readyState(), handlers.readyState()]); assert.equal(deletes, 2, 'tried again once, not once per read');
     await handlers.readyState(); assert.equal(deletes, 2);
   } finally { globalThis.fetch = realFetch; }
+});
+
+test('an HTTP 413 blocks identical job sizes across app restarts, until an attachment changes size', async () => {
+  const saved = {}, refused = site(413, {ok: false, error: 'too large'}), sent = site(200, {ok: true, queued: 1});
+  const batch = {night: '2026-12-20', jobs: [{id: 'J1', cv: 'old-size'}]};
+  assert.equal((await send(storage(saved), batch, {fetcher: refused.fetcher})).status, 413);
+  assert.equal((await send(storage(saved), {...batch, night: '2026-12-21'}, {fetcher: refused.fetcher})).status, 413);
+  assert.equal(refused.seen.length, 1);
+  assert.equal((await send(storage(saved), {...batch, jobs: [{id: 'J1', cv: 'new'}]}, {fetcher: sent.fetcher})).ok, true);
+  assert.equal(sent.seen.length, 1);
+});
+
+test('a UTF-8 boundary includes the envelope and rejects an oversized singleton before fetch', async () => {
+  const fake = site(200, {ok: true, queued: 1});
+  const batch = {night: '2026-12-20', contact: {name: 'É ⛰'}, ai: {key: 'sk-ant-fictional'}, jobs: [{id: 'j1', cv: ''}]};
+  batch.jobs[0].cv = 'x'.repeat(8 * 1024 * 1024 - Buffer.byteLength(JSON.stringify(batch)));
+  assert.equal((await send(storage(), batch, {fetcher: fake.fetcher})).ok, true);
+  assert.equal(Buffer.byteLength(fake.seen[0].init.body), 8 * 1024 * 1024);
+  batch.jobs[0].cv += 'x';
+  const refused = await send(storage(), batch, {fetcher: fake.fetcher});
+  assert.equal(refused.status, 413);
+  assert.equal(fake.seen.length, 1);
+  assert.match(refused.skipped[0].why, /too large to send alone/i);
+});
+
+test('a scheduled handover remembers the size refusal for the body actually posted', async () => {
+  const saved = {}, fake = site(413, {ok: false, error: 'too large'});
+  const batch = {task: 'auto', run: '2026-12-20T18:00', night: '2026-12-20', jobs: [{id: 'J1', cv: 'resume', item: {session: 'session-one'}}]};
+  for (const [run, session] of [[batch.run, 'session-one'], ['2026-12-21T18:01', 'session-two']]) {
+    const job = {...batch.jobs[0], item: {session}};
+    const result = await runSend(storage(saved), {...batch, run, night: run.slice(0, 10), jobs: [job]}, {ai: 'sk-ant-fixture', fetcher: fake.fetcher});
+    assert.equal(result.status, 413);
+  }
+  assert.equal(fake.seen.length, 1);
 });

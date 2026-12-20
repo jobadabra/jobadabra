@@ -1,0 +1,90 @@
+{
+ "shape": "menus drawn as buttons (button role=combobox) whose list is in the page only while open: two yes/no questions, one of several answers with no id, one agreement; a cover letter typed beside its upload",
+ "origin": "hand-cut",
+ "why": "19 Dec 2026, owner's 0.9.72 test: the closed page never said what these menus offer, so a yes/no question was offered a place, the languages were asked again, the panel said the questions could not be read and an agreement became a text box",
+ "control": {
+  "build": "0.9",
+  "failed": "the languages menu stays empty"
+ },
+ "sample": "a hosted application form built with a design library's select (names and values made up)",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/acme/menus-listed/application",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": [
+    {
+     "field": "reside",
+     "question": "Do you currently reside in the location specified for this role?",
+     "value": "Geneva, Switzerland",
+     "confidence": "high",
+     "note": "",
+     "category": "knockout",
+     "use": "propose"
+    },
+    {
+     "field": "before",
+     "question": "Have you ever worked for us before?",
+     "value": "No",
+     "confidence": "high",
+     "note": "",
+     "category": "normal",
+     "use": "fill"
+    },
+    {
+     "field": "jp-field-1",
+     "question": "Which languages do you speak?",
+     "value": "English && Romanian && Russian",
+     "confidence": "high",
+     "note": "",
+     "category": "normal",
+     "use": "fill"
+    },
+    {
+     "field": "policy",
+     "question": "I have read the Candidates Privacy Policy.",
+     "value": "Acknowledge/Confirm",
+     "confidence": "high",
+     "note": "",
+     "category": "normal",
+     "use": "fill"
+    }
+   ]
+  }
+ },
+ "expect": {
+  "asked": [
+   "Do you currently reside in the location specified for this role?",
+   "Have you ever worked for us before?",
+   "Which languages do you speak?"
+  ],
+  "present": [
+   "#before[data-value=\"No\"]",
+   "[data-q=langs][data-value=\"English|Romanian|Russian\"]",
+   "#reside:not([data-value]):not([data-jobadabra-suggested])",
+   "#policy:not([data-value])"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 45,
+  "told": [
+   "\"options\":[\"Yes\",\"No\"]",
+   "\"multiple\":true"
+  ]
+ },
+ "start": "panel"
+}

@@ -65,10 +65,10 @@ export async function pollOwnedBackground(profile, {targets = hiddenTargets, eva
  * Move the isolated app past this job's due time, then ask the extension's ordinary alarm poll to read it; wait for the app's fresh decision, never an alarm period.
  * A form judged ready again restarts its wait (background-apply-store.js ready), so a due time read just before that judgment is old: the clock then moves past the new one, RESTARTS times at
  * most; a wait that keeps restarting is the app's fault and fails. Why (19 Dec 2026, measured in the journey): the last judgment after an answer came 0.4 s after the clock had moved, and the step waited for
- * the old time until it was cut off.
+ * the old time until it was cut off. `allowed`: the restarts this job may have, 0 for one that got no answer (#4976 ended a restart without one); one more fails at once and says so.
  */
 const RESTARTS = 2;
-export async function advancePastDue(ctx, form, seen, {state, reason}) {
+export async function advancePastDue(ctx, form, seen, {state, reason, allowed = RESTARTS}) {
   const held = await backgroundOf(ctx.page, form.url);
   if (!held?.dueAt) throw new Error('the held job has no due time to advance past');
   const move = dueAt => ctx.app.evaluate(moveAppWaitClock, {module: new URL('../../lib/background-apply-clock.js', import.meta.url).href, dueAt});
@@ -78,10 +78,11 @@ export async function advancePastDue(ctx, form, seen, {state, reason}) {
     // The alarm normally invokes this same poll. Trigger it directly in the owned worker so Chrome's 30-second heartbeat is not a second test clock.
     await pollOwnedBackground(ctx.profile);
     const record = (seen.state = await backgroundOf(ctx.page, form.url));
-    if (record?.state === 'waiting_to_submit' && record.dueAt > dueAt && restarts < RESTARTS) {
+    if (record?.state === 'waiting_to_submit' && record.dueAt > dueAt) {
+      if (restarts >= allowed) throw new Error(`the wait before Submit restarted ${restarts + 1} time(s); this job may restart it ${allowed}`);
       ({dueAt} = record);
       at = await move(dueAt);
-      seen.what = `the app never decided ${state}/${reason} after the moved due time (its wait restarted ${++restarts} time(s))`;
+      seen.what = `the app never decided ${state}/${reason} after the moved due time (its wait restarted ${seen.restarts = ++restarts} time(s))`;
     }
     return record;
   }, record => record?.waitDecision?.via === 'extension' && record.waitDecision.at >= at && record.waitDecision.state === state && record.waitDecision.reason === reason);
