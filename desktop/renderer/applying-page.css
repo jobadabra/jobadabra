@@ -4,8 +4,7 @@
 .ap-now .ss-list { margin: 0 calc(-1 * var(--sp-2)); }
 .ap-now .ss-row + .ss-row { border-top-color: var(--line); border-radius: 0; }
 .ap-now .ss-row + .ss-row:hover, .ap-now .ss-row + .ss-row.is-current { border-radius: var(--r-md); }
-.ap-lead { margin: calc(-1 * var(--sp-2)) 0 var(--sp-3); }
-.ap-more, .ap-see-all { margin-top: var(--sp-2); }
+.ap-see-all { margin-top: var(--sp-2); }
 #ss-empty + #ss-grid[hidden] + .ap-sent, .ap-sections + .ap-sent { margin-top: var(--sp-4); }
 .ss-empty-actions { display: flex; gap: var(--sp-2); justify-content: center; flex-wrap: wrap; }
 
@@ -33,9 +32,7 @@
 #ss-needs-card[data-status="list"]:has(> .ss-fact-head #ss-form-pill:empty) { border: 0; padding: 0; background: none; }   /* only the rows: no box around boxes */
 .ss-details > .ss-fact-card:not(.is-open) > .ss-fact-head .icon { transform: none; }   /* a fold inside an open Details keeps its own arrow */
 .ss-drawer:has(#ss-needs-card[hidden]) :is(.ss-needs-bar, .ss-needs-count) { display: none; }   /* both belong to the list: hidden with it (checking Chrome, waiting, sent) */
-/* 3/6: a "Did you submit these?" row opens its drawer; the drawer's answer row has the day it was sent (mockup state 5) */
-#ap-unsure .review-item.ap-opens { cursor: pointer; }
-#ap-unsure .review-item.ap-opens:hover, #ap-unsure .review-item.ap-opens:focus-visible { background: var(--surface-2); }
+/* 3/6: the drawer's answer row has the day it was sent (mockup state 5) */
 .ss-sent-on { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-2); margin-inline-end: var(--sp-2); }
 .ss-sent-on input { min-height: 34px; }
 
@@ -49,3 +46,8 @@
 .ss-row-next.is-filling { color: var(--muted); }
 .ss-row-next.is-needs { color: var(--warn); font-weight: 600; }
 #ap-stage-empty { margin-top: var(--sp-2); }
+/* Needs you (pages/needs-list.js): the row's one button at its end, all of one width so they read as a column. */
+#ap-needs-sections .ss-row { display: flex; align-items: center; gap: var(--sp-3); }
+#ap-needs-sections .ss-row-words { flex: 1 1 auto; min-width: 0; }
+#ap-needs-sections .ss-row.is-job { cursor: default; }
+.ss-row-do { flex: none; min-width: 150px; justify-content: center; }

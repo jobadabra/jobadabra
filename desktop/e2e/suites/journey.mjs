@@ -154,7 +154,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     // Spec step 4: the row has left Needs you. A ready form's row is under Ready to send (#ready-groups), which applyingRow does not read, so not listed there counts as moved.
     // Read with the state: in Full automation a row that leaves only because the countdown ran out has not agreed (fa's run, 19 Dec 2026: green after 315 s).
     const moved = await until('the row still says the job needs the person', async () => ({row: await applyingRow(ctx.page, first), state: await backgroundStateOf(ctx.page, first.url)}),
-      seen => seen.state !== ready || !seen.row || seen.row.list !== 'ss-needs-list');
+      seen => seen.state !== ready || !seen.row || seen.row.list !== 'needs');
     if (moved.value.state !== ready) throw new Error(`the row said "needs you" until the application left ${ready} (now ${moved.value.state})`);
     // The other mode's jobs with no receipt still need the person, so the number is compared with the one before the answer: this job, and only this job, left it.
     await until(`the count never dropped by one from ${state.needed}`, () => applyingCounts(ctx.page), counts => counts?.needs === state.needed - 1);

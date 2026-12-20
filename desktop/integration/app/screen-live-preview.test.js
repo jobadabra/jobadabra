@@ -90,5 +90,5 @@ test('a closed form asks each open question once, with Fill it again as its one 
   assert.deepEqual(asks.buttons.filter(text => /Continue filling|Later|Cancel application/.test(text)), [], 'the rest waits in the menu');
   assert.match(asks.title, /The form closed · 2 left/);
   for (const question of ['What is your notice period?', 'Do you need a visa?']) assert.equal(asks.text.split(question).length - 1, 1, `"${question}" shows once in the whole drawer`);
-  assert.match(asks.row, /What is your notice period\?.*and 1 more/);
+  assert.match(asks.row, /2 questions, first: “What is your notice period\?”/, 'the row counts the questions and names the first (owner, 20 Dec 2026, the rows render)');
 });

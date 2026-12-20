@@ -208,9 +208,9 @@ test('LinkedIn signed the person out: the card says so and until when; Fill it a
 
 // Why (owner, 20 Dec 2026, via coordinator 27): the next step must be "very clear at any point"; "We should automate or if not, guide him with call to action button on what is next step".
 test('every state the person acts on has one main button, the one its row names; a state the app works on has only Stop', () => {
-  const STEP_OF = {solveCheck: ['SolveCheck'], signIn: ['SignIn'], finishForm: ['FinishForm']}, held = (reason, more = {}) => ({state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', reason, mode: 'fill', readyAt: 1, ...more});
+  const STEP_OF = {solveCheck: ['SolveCheck'], signIn: ['SignIn'], finishForm: ['FinishForm'], removeJob: ['PostingClosed'], renewLinkedin: ['RenewLinkedin']}, held = (reason, more = {}) => ({state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', reason, mode: 'fill', readyAt: 1, ...more});
   const cases = [['solveCheck', held('captcha_runtime'), facts(0)], ['solveCheck', held('captcha_preflight'), null], ['signIn', held('sign_in_required'), null], ['finishForm', held('incomplete_or_uncertain'), facts(2)],
-    ['finishForm', held('incomplete_or_uncertain'), null], ['fillAgain', held('app_closed'), null], ['fillAgain', held('app_closed', {kept: true}), null]];
+    ['finishForm', held('incomplete_or_uncertain'), null], ['fillAgain', held('app_closed'), null], ['fillAgain', held('app_closed', {kept: true}), null], ['removeJob', held('posting_gone'), null], ['renewLinkedin', held('linkedin_signed_out'), null]];
   for (const [name, background, page] of cases) {
     const card = liveCard(background, page, {at}), {row} = liveButtons(card, {window: true}), words = STEP_OF[name] || [card.kept ? 'Continue' : 'FillAgain'];
     assert.deepEqual(row.filter(each => each !== 'hint'), [name], `${background.reason}: one button`);

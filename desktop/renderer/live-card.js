@@ -62,10 +62,14 @@ function unsureCard(background, cancelling) {
 const LINKEDIN_PAUSE_MS = 24 * 3600 * 1000;
 function linkedinCard(background, cancelling, now) {
   if (background.reason !== 'linkedin_signed_out' || !HANDOFF.has(background.state)) return null;   // words-ok: our own hand-off reason id
-  const until = (background.handoffAt || 0) + LINKEDIN_PAUSE_MS, paused = until > now();
+  const until = (background.handoffAt || 0) + LINKEDIN_PAUSE_MS, paused = !background.handoffAt || until > now();   // an unknown time counts as inside the pause, as the row does (next-step.js)
   return {kind: 'linkedin', paused, live: false, title: t('pagesReadyTab.linkedinOutTitle'), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '',
-    note: paused ? t('pagesReadyTab.linkedinOutNote', {until: dayTime(until)}) : t('pagesReadyTab.linkedinOutAfter'), input: false, filling: '', submit: null, marks: false};
+    note: paused && background.handoffAt ? t('pagesReadyTab.linkedinOutNote', {until: dayTime(until)}) : t('pagesReadyTab.linkedinOutAfter'), input: false, filling: '', submit: null, marks: false};
 }
+
+/** The card of an application whose job is no longer online: nothing to fill, so its one button takes the job off the list; else null. Pure. */
+const postingGoneCard = (background, cancelling, note) => (background.reason !== 'posting_gone' || !HANDOFF.has(background.state) ? null   // words-ok: our own hand-off reason id, not page knowledge
+  : {kind: 'posting', live: false, title: t('pagesNextStep.linePostingClosed'), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '', note, input: false, filling: '', submit: null, marks: false});
 
 /** The card of an application nothing here may fill or send: its Submit was pressed without a confirmation, or our servers have it or gave it back; else null. Pure. */
 const handedCard = (background, cancelling) => (pressedUnsure(background) ? unsureCard(background, cancelling) : serverCard(background, cancelling));
@@ -105,7 +109,7 @@ export function closedQuestions(state) {
  * Pure: what the card says for a session's background state and the page's latest facts (null until read).
  * `asks`: how many named questions the form still asks (closedQuestions): a closed card or one with fields left then offers Continue filling.
  * `linkOff`: `formsOpen.linkOff` ({port, code}) when the app's own connection for the extension is closed; `inWindow`: the session moved into a form window; `closed`: the page check found no page.
- * -> {kind: waiting|unsure|linkedin|filling|countdown|check|review|ready|served|window|closed, live (the page exists: draw its picture), title, meta, pill: [text, tone], tone, frame: ''|'warn'|'good', note, input, filling, submit: {on, hint}|null, marks; was: the kind a closed card replaced}
+ * -> {kind: waiting|unsure|linkedin|posting|filling|countdown|check|review|ready|served|window|closed, live (the page exists: draw its picture), title, meta, pill: [text, tone], tone, frame: ''|'warn'|'good', note, input, filling, submit: {on, hint}|null, marks; was: the kind a closed card replaced}
  * Invariant: Submit is on only in Ready to submit: the form judge's ready stands AND the page has no required field empty (main checks both again at the press).
  */
 export function liveCard(background = {}, facts = null, options = {}) {
@@ -133,7 +137,7 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
   // Why (2026-10-28, owner screenshot: Air France, queued behind GLOCK, drew "Filling" and a broken picture): a queued job has no page yet, so no picture is asked for (waitingCard: live false).
   // Why (30 Oct 2026, owner's demo: cards stuck with no reason): with the app's connection closed (`formsOpen.linkOff`) the hidden browser's extension is never told to start, so a queued job is worded as waiting on the connection, not on the job before it; its pill is the session's one label (session-state.js sessionLabel, 8 Nov 2026), Cancel all included.
   if (background.state === 'queued') return waitingCard(background, linkOff, cancelling);
-  const there = handedCard(background, cancelling) || linkedinCard(background, cancelling, now);
+  const there = handedCard(background, cancelling) || linkedinCard(background, cancelling, now) || postingGoneCard(background, cancelling, note);
   if (there) return there;
   // Show in a window moved the form into a visible window of Jobadabra's browser (lib/form-window.js): no page here any more, the person sends it there.
   if (inWindow) return {kind: 'window', live: false, title: t('helperFlow.inWindowTitle'), meta: '', pill: null, tone: 'info', frame: '', note: t('helperFlow.inWindowNote'), input: false, filling: '', submit: null, marks: false};
@@ -166,12 +170,13 @@ const askButtons = (card, window) => {
 
 /**
  * Pure: the drawer's buttons for a card, by name, where each one goes: `row` (the action row, the first one primary) or `menu` (the drawer's ⋯). `window`: Show in a window is offered here.
- * Names: solveCheck, signIn, finishForm, renewLinkedin, stop, submit, hint, showIt, sent, unsure, fillAgain, answerNext, continueFilling, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
+ * Names: removeJob, solveCheck, signIn, finishForm, renewLinkedin, stop, submit, hint, showIt, sent, unsure, fillAgain, answerNext, continueFilling, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
  * Why (27, 18 Dec 2026: "every drawer state the text names a button for actually renders that button"): one pure list, so a test reads each card's words against its buttons.
  */
 export function liveButtons(card, {window = false} = {}) {
   if (card.kind === 'waiting') return {row: ['stop'], menu: []};
   if (card.kind === 'unsure') return {row: ['unsure'], menu: []};
+  if (card.kind === 'posting') return {row: ['removeJob'], menu: ['openBrowser']};
   if (card.kind === 'linkedin') return card.paused ? {row: ['renewLinkedin'], menu: ['openBrowser', 'skip']} : {row: ['fillAgain'], menu: ['renewLinkedin', 'openBrowser', 'skip']};
   if (card.kind === 'window') return {row: ['sent'], menu: ['skip']};
   if (card.asks) return askButtons(card, window);
