@@ -17,7 +17,6 @@ import * as matchCheck from './match-check.js';
 import {knownText, withExtras} from './experience.js';
 import * as tailorRequest from './tailor-request.js';
 import * as pipeline from './pipeline.js';
-import * as server from './server.js';
 import * as strategy from './strategy.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,8 +45,8 @@ export function registerCvAndLettersHandlers(ctx) {
       return {ok: true, ...matchCheck.save(storage, String(code), cv, job, {...result, usd: Math.round((result.usd + cost) * 100) / 100})};
     } catch (error) { return {ok: false, error: error.message}; }
   });
-  ipcMain.handle('cvOf', (_, url, given = false, failed = false) => ({...cvOf(String(url || '')), coverLetterStatus: availableLetter(storage, String(url || ''), {given: given === true, failed: failed === true}).status, ask: cvlib.forUrl(storage, String(url || ''))?.ask || '', tailorError: tailorErrors.get(server.pageKey(String(url || ''))) || ''}));   // the session card: tailored for this job already, or being tailored now
-  const tailorErrors = new Map();   // page key → why its last tailoring failed, until the next one starts: a tab opened again during the run says it too (tab-documents.js follow)
+  ipcMain.handle('cvOf', (_, url, given = false, failed = false) => ({...cvOf(String(url || '')), coverLetterStatus: availableLetter(storage, String(url || ''), {given: given === true, failed: failed === true}).status, ask: cvlib.forUrl(storage, String(url || ''))?.ask || '', tailorError: tailorErrors.get(jobKeyOf(url)) || ''}));   // the session card: tailored for this job already, or being tailored now
+  const tailorErrors = new Map();   // the job's key (jobKeyOf) → why its last tailoring failed, until the next one starts: a tab opened again during the run says it too (tab-documents.js follow)
   // What a request about the tailored CV says that is new about the person, to confirm first (lib/tailor-request.js). Reads only: nothing is saved here.
   ipcMain.handle('tailorRequest', async (_, words) => {
     const asked = String(words || '').trim().slice(0, 1000);
