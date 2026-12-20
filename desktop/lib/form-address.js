@@ -1,5 +1,16 @@
 // Where a posting's application form lives and whether a reported page is that form: ONE rule for opening a tab (apply.js) and for knowing whose tab it is (review.js,
 // journey-identity). Moved out of apply.js 12 Oct 2026 so the page-to-session match uses the same rule as the opener. Guards: test/unit/main/review.test.js, test/unit/main/app-apply.test.js.
+import {markedSession} from './session-tab.js';
+
+// Why (QA N16, 18 Dec 2026; #4905, 19 Dec 2026): a query value can name the role on a form path several jobs share, so both stores of kept answers (kept-forms.js, ready-handoff.js) know a job by its whole address.
+/** A web address's identity: the whole address with its query, without our own fill mark. -> '' for anything that is not http(s). */
+export function addressKey(url) {
+  try {
+    const parsed = new URL(String(url || ''));
+    if (markedSession(url)) parsed.hash = '';
+    return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : '';
+  } catch { return ''; }
+}
 
 // Tier 1: where the application form lives for a known site, when the posting page only has an "Apply" button in front of it.
 // Ashby: <posting>/application, Lever: <posting>/apply, Workable: <posting>/apply. Anything else (or a URL already there) opens as it is.
