@@ -98,9 +98,14 @@
       .map(el => ({el, question: (window.__jobadabraOwnName?.(el)?.text || wordsBeside(el)).slice(0, 120)}))
       .map(({el, question}) => ({question, kinds: [el.getAttribute('role') || 'textbox'], area: el, title: el, own: true, read: claimed(norm(question))})).slice(0, 40);
   }
-  // A drawn box: ticked, or for one with no ticked state, a value or text of its own.
-  const drawnAnswered = el => (el.hasAttribute('aria-checked') ? el.getAttribute('aria-checked') === 'true'
-    : !!String(el.getAttribute('aria-valuetext') || el.getAttribute('aria-valuenow') || el.textContent || '').trim());
+  // A drawn box by its role: a list by its chosen option, a slider by its value, a text box by its text, every other one only when it says it is ticked. Words drawn inside a box are no answer.
+  const drawnAnswered = el => {
+    const role = el.getAttribute('role');
+    if (role === 'listbox') return !!el.querySelector('[role=option][aria-selected=true], [role=option][aria-checked=true]');
+    if (role === 'slider') return !!(el.getAttribute('aria-valuetext') || el.getAttribute('aria-valuenow'));
+    if (role === 'textbox' || !role) return !!String(el.textContent || '').trim();
+    return el.getAttribute('aria-checked') === 'true';
+  };
   // Is the question in this area answered now: a ticked choice, a typed value, a pressed button, a picked option.
   function answered(area) {
     for (const el of area.querySelectorAll(CONTROL)) {

@@ -48,6 +48,28 @@ test('an answered one is no task, a box the page does not require is not listed,
   assert.equal(window.document.querySelectorAll('[data-jobadabra-unread]').length, 0, 'the check before Submit reads the box itself: ticked by the person, it holds nothing');
 });
 
+test('a list is answered by its chosen option, a slider by its value, a text box by its text; words drawn inside a box are no answer (Codex review on #5010)', { skip }, async () => {
+  const outcome = async (html) => (await fillOf(`<div><span>Your region</span>${html}</div>`)).rows.map(([, how]) => how);
+  const list = (...states) => `<div role="listbox" aria-required="true" aria-label="Your region">${states.map((state, i) => `<div role="option"${state}>Region ${i}</div>`).join('')}</div>`;
+  assert.deepEqual(await outcome(list(' aria-selected="false"', ' aria-selected="false"')), ['left']);
+  assert.deepEqual(await outcome(list('', '')), ['left'], 'no option says anything');
+  assert.deepEqual(await outcome(list(' aria-selected="false"', ' aria-selected="true"')), ['filled']);
+  assert.deepEqual(await outcome(list('', ' aria-checked="true"')), ['filled'], 'a list that ticks its options');
+  assert.deepEqual(await outcome('<div role="checkbox" aria-required="true" tabindex="0">Region 1</div>'), ['left'], 'a box that does not say whether it is ticked');
+  assert.deepEqual(await outcome('<div role="slider" aria-required="true" aria-label="Your region" aria-valuenow="3">0 to 10</div>'), ['filled']);
+  assert.deepEqual(await outcome('<div role="slider" aria-required="true" aria-label="Your region">0 to 10</div>'), ['left']);
+  assert.deepEqual(await outcome('<div role="textbox" contenteditable="true" aria-required="true" aria-label="Your region">North</div>'), ['filled']);
+});
+
+test('a switch, a radio group and a menu that are no inputs: one row each, left until their own state says answered', { skip }, async () => {
+  const outcome = async (html) => (await fillOf(`<div>${html}</div>`)).rows.map(([, how]) => how);
+  const radios = (state) => `<div role="radiogroup" aria-required="true" aria-label="Your region"><div role="radio" aria-checked="${state}" tabindex="0">North</div><div role="radio" aria-checked="false" tabindex="0">South</div></div>`;
+  const menu = (shown, mark = '') => `<label id="r">Your region</label><button type="button" role="combobox" aria-haspopup="listbox" aria-required="true" aria-labelledby="r" aria-controls="o"${mark}>${shown}</button><div role="listbox" id="o" hidden><div role="option">North</div><div role="option">South</div></div>`;
+  assert.deepEqual([await outcome(box('switch', 'aria-label="Your region"')), await outcome(box('switch', 'aria-label="Your region"', 'true'))], [['left'], ['filled']], 'switch');
+  assert.deepEqual([await outcome(radios('false')), await outcome(radios('true'))], [['left'], ['filled']], 'radio group');
+  assert.deepEqual([await outcome(menu('Choose')), await outcome(menu('North', ' data-jobadabra-picked="north"')), await outcome(menu('North'))], [['left'], ['filled'], ['left']], 'a menu: our own pick answers it; other words may be a placeholder (page/read-back.js answered)');
+});
+
 test('a question that is read already is never a second row', { skip }, async () => {
   assert.deepEqual((await fillOf(`<div><label for="c">I accept the terms</label><input type="checkbox" id="c" required>${box('checkbox', 'aria-labelledby="x"')}<span id="x">I accept the terms</span></div>`)).rows.map(([label]) => label), ['I accept the terms'], 'a native box behind a drawn one');
   assert.deepEqual((await fillOf(`<fieldset><legend>I accept the terms *</legend>${box('checkbox')}</fieldset>`)).rows.map(([label]) => label), ['I accept the terms'], 'a starred title over it');
