@@ -83,8 +83,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     if (unreadable(text)) lowered.add(app.id);
     return readState(text);
   };
-  // `held` (why the page check held the form, background-apply-words.js heldWords) is true of that one check of the form only. Dropped here, in the one write, so no restart, refill, answer, Stop or press carries it on:
-  // a row would ask about files that are attached by now.
+  // `held` (why the page check held the form, background-apply-words.js heldWords) is true of the form as it was last judged. Kept or dropped here, in the one write (heldIn): a hand-over keeps it, and a ready
+  // Background form keeps its file hold until it is judged again; any state that moves on (a restart, a refill, an answer, Stop, a press) drops it, or a row would ask about files that are attached by now.
   const heldOnly = ({held, ...state}) => ({...state, ...heldIn({...state, held})});
   const save = async (app, given) => { const next = heldOnly(given), state = limited(app, next) ? {...next, maxAutomation: BACKGROUND} : next; await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); return state; };
   const own = (state, session, owner) => !!state && state.session === session && state.owner === owner;
