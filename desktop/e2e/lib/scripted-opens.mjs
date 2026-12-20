@@ -19,3 +19,5 @@ export function gateOf(how, formUrl) {
   const way = OPENS[how] || OPENS.plain;
   return way.step === 'dialog' ? `<dialog id="gate"><h2>How do you want to apply?</h2><button type="button" onclick="${way.check ? CHECK : opening(way, formUrl)}">Continue without an account</button></dialog>` : '';
 }
+/** The same page drawn by its own script `ms` after the load, empty until then (a posting portal's app shell: EURES, 18 Dec 2026); 'never': it stays empty. Nothing for ms: the page as it is. */
+export const drawnLate = (html, ms) => (!ms ? html : `<!doctype html><title>Job portal</title><body><div id="app"></div>${ms === 'never' ? '' : `<script>setTimeout(() => { document.getElementById('app').innerHTML = ${JSON.stringify(html.replace(/^[\s\S]*<body[^>]*>|<\/body>[\s\S]*$/g, '')).replace(/</g, '\\u003c')}; }, ${Number(ms) || 0});</script>`}</body>`);
