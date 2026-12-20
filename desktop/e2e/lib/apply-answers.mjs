@@ -9,11 +9,12 @@ import {INSTRUCTIONS as VERIFY_RULES} from '../../lib/ladder/fill-verify.js';
 import {INSTRUCTIONS as REPAIR_RULES} from '../../lib/ladder/fill-repair.js';
 import {INSTRUCTIONS as ACCOUNT_RULES} from '../../lib/account-judge.js';
 import {INSTRUCTIONS as FORMAT_RULES} from '../../lib/format-judge.js';
+import {CONTINUE_JOBS} from './continue-forms.mjs';
 import {JOURNEY_JOBS} from './journey-forms.mjs';
 import {BASE_CV, OPEN_ANSWER, contactKeysAnswer, systemOf, tailoredFrom, unmatched} from './apply-fixtures.mjs';
 
 // Known fixture identities are authored test inputs; an unseen page must reach the missing-answer guard.
-const fixtures = [...Object.values(FORMS), ...REAL_FORMS, CHAIN, COLLAPSED, LATE, MENU_AGAIN, MENU_FIRST, MISLABELLED, ONEPAGE, PROPOSE, REVEAL, SCRIPTED, SIGNIN, SIGNIN_REFUSED, SIGNUP, ...JOURNEY_JOBS];   // JOURNEY_JOBS: the application journey's practice jobs (lib/journey-forms.mjs)
+const fixtures = [...Object.values(FORMS), ...REAL_FORMS, CHAIN, COLLAPSED, LATE, MENU_AGAIN, MENU_FIRST, MISLABELLED, ONEPAGE, PROPOSE, REVEAL, SCRIPTED, SIGNIN, SIGNIN_REFUSED, SIGNUP, ...JOURNEY_JOBS, ...CONTINUE_JOBS];   // the application journey's practice jobs (lib/journey-forms.mjs) and the continue test's (lib/continue-forms.mjs)
 const knownPaths = new Set(fixtures.flatMap(item => [item.path, item.formPath, item.accountPath, item.stepPath, item.autoPath].filter(Boolean)));
 for (const fixture of [SIGNIN, SIGNIN_REFUSED]) knownPaths.add(`${fixture.accountPath}/new`); // served by forms.mjs after a refused sign-in
 
