@@ -292,11 +292,12 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
     if (busy || giveWay() || browserMissing() || !canRead()) return;
     const next = await nextUp(), made = next && madeFor(next.kind, next.slot);
     if (!next || made && (made.full || made.checks >= MAX_CHECKS || made.tailors >= MAX_TAILORS || clock() - made.at < AHEAD_MS)) return;
-    if (busy || !(await online())) return;
+    if (!(await online()) || busy) return;   // `busy` last: a run may have started meanwhile
     busy = true;
     let stopped = false;   // then the next look goes on at once, not an hour later
     try {
-      const {ready, checks, tailors, offline} = await prepare(next.kind, next.n, {spent: made, until: () => (stopped ||= giveWay())});
+      const {ready, checks: spent, tailors, lost, offline} = await prepare(next.kind, next.n, {spent: made, until: () => (stopped ||= giveWay())});
+      const checks = offline ? spent - lost : spent;   // with the network up a check with no answer still counts: it cost a read, and the limit is per run time
       save('ahead', {kind: next.kind, slot: next.slot, at: stopped || offline ? 0 : clock(), checks, tailors, full: ready.size >= next.n});
       log('apply', 'next scheduled run prepared', {kind: next.kind, ready: ready.size, checks, tailors});
     } catch (error) { log('apply', 'preparing the next scheduled run failed', {error: String(error?.message || error).slice(0, 200)}); } finally { busy = false; }

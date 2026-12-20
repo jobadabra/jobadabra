@@ -30,7 +30,7 @@ function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = []
       const kit = noKit.includes(each.code) ? {ok: false, error: 'the posting could not be read'} : {ok: true};
       if (stored[each.url]) return {kit, check: stored[each.url], stored: true};
       state.checked.push(each.code); return {kit, check: readOf(each.url), stored: false}; }};
-  const {check, ahead} = createScheduledApply(storage, {applyBatch, tailor: async each => { state.made.push(each.code); const answer = tailor ? await tailor(each) : {ok: true, letter: true}; if (answer.ok) Object.assign(each, {tailored: true, letter: answer.letter}); return answer; }, readiness: () => step, canQueue: () => gate, canRead: () => canRead, browserMissing: () => browser.missing, online: async () => net.up, tellWaits: (kind, tally) => (state.told ||= []).push(tally ? `${kind} ${JSON.stringify(tally)}` : kind), askBrowser: () => { state.asked = (state.asked || 0) + 1; }, ...(cloud ? {cloud: () => cloud} : {}), list: async () => ({jobs}), sessions: {list: () => sessions, byUrl: url => sessions.find(each => each.url === url) || null}, clock: () => state.now, log: () => {}});
+  const {check, ahead} = createScheduledApply(storage, {applyBatch, tailor: async each => { state.made.push(each.code); const answer = tailor ? await tailor(each) : {ok: true, letter: true}; if (answer.ok) Object.assign(each, {tailored: true, letter: answer.letter}); return answer; }, readiness: () => step, canQueue: () => gate, canRead: () => canRead, browserMissing: () => browser.missing, online: async () => { await net.during?.(); return net.up; }, tellWaits: (kind, tally) => (state.told ||= []).push(tally ? `${kind} ${JSON.stringify(tally)}` : kind), askBrowser: () => { state.asked = (state.asked || 0) + 1; }, ...(cloud ? {cloud: () => cloud} : {}), list: async () => ({jobs}), sessions: {list: () => sessions, byUrl: url => sessions.find(each => each.url === url) || null}, clock: () => state.now, log: () => {}});
   return {state, check, ahead, go: async ms => { state.now = ms; await check(); }};
 }
 
@@ -465,6 +465,16 @@ test('a check that lost the network is not used up: the run ends there, stays du
   for (const each of jobs) reads[each.url] = READY;
   await go(at(9, 12));
   assert.deepEqual(state.batches.map(batch => batch.offered.length), [3]);
+});
+
+test('a run that starts while preparing ahead asks about the network is never joined by a second preparation', async () => {
+  const net = {up: true}, {state, check, go, ahead} = setup({schedule: {apply: 1}, apply: AUTO}, {net});
+  await check();
+  let run = null;
+  net.during = async () => { net.during = null; run = go(at(9, 2)); };
+  await Promise.all([ahead(), (async () => { while (!run) await new Promise(setImmediate); await run; })()]);
+  assert.equal(state.batches.length, 1);
+  assert.equal(state.settings.scheduledApply.ahead, undefined, 'the preparation stepped back: it wrote nothing and did not free the run\'s turn');
 });
 
 test('a network lost during a run gives the run its time back, unless something started', async () => {
