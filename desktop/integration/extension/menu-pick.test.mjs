@@ -123,6 +123,7 @@ test('a menu that takes several choices gets each one picked with its own real c
       }
     }
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.chips .chip')].map(chip => chip.textContent)), ['English', 'Spanish', 'German']);
+    assert.deepEqual(await page.evaluate(() => { const el = document.getElementById('lang'); return [JSON.parse(el.dataset.jobadabraPicks), window.__jobadabraReadBack.writtenByUs(el)]; }), [['english', 'spanish', 'german'], true], 'each pick noted, for the check before Submit');
     assert.equal(await page.evaluate(() => document.getElementById('langs').value), 'English,Spanish,German');
   } finally { await browser.close(); }
 });

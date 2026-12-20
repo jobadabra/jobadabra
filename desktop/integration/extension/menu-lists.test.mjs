@@ -73,6 +73,7 @@ timed('every language the menu offers is picked, what it does not offer is named
   const summary = await fill(page, [[LANGS, 'English && Romanian && Russian && Romansh && French'], [BEFORE, 'No']]);
   assert.deepEqual([(await held(page)).langs, (await held(page)).before], ['English|Romanian|Russian', 'No']);
   assert.ok(summary.todo.some(line => /Romansh, French/.test(line)), summary.todo.join(' / '));
+  assert.deepEqual(await page.evaluate(() => { const el = document.querySelector('[data-q=langs]'); return [JSON.parse(el.dataset.jobadabraPicks), window.__jobadabraReadBack.writtenByUs(el)]; }), [['english', 'romanian', 'russian'], true], 'each pick noted, for the check before Submit');
   assert.equal(await page.locator('[aria-expanded=true]').count(), 0);
 }));
 

@@ -33,7 +33,7 @@ const heldBy = async (kind, {answer = true, ours = true, stamp = ours, declares 
 const chip = (text) => `<div class="select__container"><div class="select__value-container"><div class="select__single-value">${text}</div><input id="q" role="combobox" aria-expanded="false" value=""></div></div>`;
 const MENUS = { 'a search box with its choice beside it': chip, 'a button menu': (text) => `<button type="button" id="q" role="combobox" aria-expanded="false">${text}</button>`,
   'a box that holds its choice': (text) => `<input id="q" role="combobox" aria-expanded="false" value="${text}">` };
-const menuHeld = async (html, { picked = 'no', stamp, filled = false, several = false } = {}) => {
+const menuHeld = async (html, { picked = 'no', stamp, filled = false, several = false, picks = ['No'], listed = ['Yes', 'No', 'None of these', 'Geneva, Switzerland'] } = {}) => {
   const window = openPage(JSDOM, `<form>${html}<button type="submit">Send application</button></form>`, {url: 'https://jobs.example.test/apply'});
   Object.defineProperty(window, 'crypto', {value: webcrypto});
   window.TextEncoder = TextEncoder;
@@ -43,7 +43,11 @@ const menuHeld = async (html, { picked = 'no', stamp, filled = false, several = 
   if (picked) el.setAttribute('data-jobadabra-picked', picked);
   if (stamp !== undefined) el.dataset.jobadabraGave = stamp;
   if (filled) el.setAttribute('data-jobadabra-filled', '');
-  if (several) el.setAttribute('data-jobadabra-several', '1');
+  if (several) {
+    el.setAttribute('data-jobadabra-several', '1');
+    if (listed) el.setAttribute('data-jobadabra-listed', JSON.stringify(listed));
+    window.__jobadabraReadBack.notePicks(el, picks);
+  }
   const {held} = await window.eval(`(${submissionPage})`)('inspect', {control: 'Send application', mode: 'auto'});
   window.close();
   return held.includes('declared_without_fact');
@@ -54,7 +58,22 @@ for (const [name, html] of Object.entries(MENUS)) test(`${name}: our pick on a d
   assert.equal(await menuHeld(html('No'), {picked: '', filled: true}), true, 'ours, with no note of the pick');
   assert.equal(await menuHeld(html('Yes')), false, 'changed by the person');
   assert.equal(await menuHeld(html('No'), {picked: ''}), false, 'the person\'s own');
-  assert.equal(await menuHeld(html('No, Yes'), {several: true}), true, 'one of several choices is ours');
+});
+
+// A menu that takes several choices: ours as long as one of our picks is among the choices shown now; all of them replaced is the person's answer (Codex review on #5004).
+const chips = (...texts) => `<div class="select__container is-multi"><div class="select__value-container">${texts.map((text) => `<div class="select__multi-value"><div class="select__multi-value__label">${text}</div></div>`).join('')}<input id="q" role="combobox" aria-expanded="false" value=""></div></div>`;
+const words = (...texts) => `<button type="button" id="q" role="combobox" aria-expanded="false">${texts.map((text) => `<span>${text}</span>`).join('')}</button>`;
+for (const [name, html] of Object.entries({ chips, 'a button menu': words })) test(`several choices, ${name}: one of ours still there stops the send, all replaced does not`, {skip}, async () => {
+  const several = true;
+  assert.equal(await menuHeld(html('No', 'Yes'), {several}), true, 'ours beside theirs');
+  assert.equal(await menuHeld(html('No'), {several, picked: 'yes', picks: ['No', 'Yes']}), true, 'an earlier pick of ours stays, the last one was removed');
+  assert.equal(await menuHeld(html('Yes'), {several}), false, 'all of ours replaced');
+  assert.equal(await menuHeld(html('None of these', 'Yes'), {several}), false, 'a choice that only begins with our words is another choice');
+  assert.equal(await menuHeld(html('Geneva, Switzerland'), {several, picked: 'genevaswitzerland', picks: ['Geneva, Switzerland']}), true, 'a choice with a comma in it');
+});
+test('several choices, a menu that shows only how many: it cannot say whose they are, so the send waits', {skip}, async () => {
+  assert.equal(await menuHeld(words('3 selected'), {several: true, picked: '2selected'}), true);
+  assert.equal(await menuHeld(words('Yes'), {several: true, listed: null}), true, 'its choices were never read');
 });
 
 for (const kind of Object.keys(CONTROLS)) {

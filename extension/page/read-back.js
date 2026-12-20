@@ -254,8 +254,22 @@
   // The menu says it takes several choices: its list is multi-selectable (now, or when the fill read it).
   const takesSeveral = (el, options = optionsOf(el)) => el.hasAttribute('data-jobadabra-several') || !!(options[0]?.closest('[aria-multiselectable=true]') || listOf(el)?.matches('[aria-multiselectable=true]'));
   // Does this control hold a value our fill wrote, still as we left it? For a declaration left for the person (background-submit.js declared_without_fact). The words it shows are compared with our pick in a
-  // menu, else with what markFilled stamped (page/fill-report.js); no note of either: our fill's mark decides. A menu that takes several choices and holds one of ours counts as ours.
+  // menu, else with what markFilled stamped (page/fill-report.js); no note of either: our fill's mark decides. A menu that takes several choices is ours while one of our picks is among the ones it shows now; a menu whose words name none of its choices ("3 selected") cannot tell, so it stays ours.
   const severalAt = el => takesSeveral(el) || !!el.closest('[class*="is-multi"]');
+  // Our picks, each by its letters and digits (data-jobadabra-picks): data-jobadabra-picked holds one option, or a whole menu's words.
+  const picksOf = el => { try { return JSON.parse(el.getAttribute('data-jobadabra-picks') || '[]'); } catch { return []; } };
+  const notePicks = (el, texts) => el.setAttribute('data-jobadabra-picks', JSON.stringify([...new Set([...picksOf(el), ...texts.map(text => alnum(text).slice(0, 160))])]));
+  const choicesShown = el => {
+    const chip = el.matches(MENU) ? null : comboValue(el);
+    if (chip?.matches(CHIP)) return [...chip.parentElement.querySelectorAll(CHIP)].map(one => alnum(one.textContent));
+    let left = alnum(shownOf(el));
+    return choicesOf(el).map(alnum).filter(Boolean).sort((a, b) => b.length - a.length).filter(choice => {   // the longest first: "No" is not read in "None of these"
+      const there = left.includes(choice);
+      left = left.replace(choice, ' ');
+      return there;
+    });
+  };
+  const oursAmong = el => { const now = choicesShown(el), mine = [...picksOf(el), el.getAttribute('data-jobadabra-picked')]; return !now.length || now.some(choice => mine.includes(choice.slice(0, 160))); };
   const shownOf = el => {
     if (el.tagName === 'SELECT') return chosen(el) ? el.options[el.selectedIndex]?.text : '';
     if (el.matches(MENU)) return el.textContent;
@@ -271,8 +285,8 @@
     if (el.type === 'checkbox' || el.type === 'radio') return tickOfOurs(el);
     const shown = shownOf(el), gave = alnum(el.dataset.jobadabraGave);
     if (!alnum(shown)) return false;
-    if (el.hasAttribute('data-jobadabra-picked')) return severalAt(el) || !pickedOther(el, String(shown).slice(0, 320));
+    if (el.hasAttribute('data-jobadabra-picked')) return severalAt(el) ? oursAmong(el) : !pickedOther(el, String(shown).slice(0, 320));
     return gave ? gave === alnum(String(shown).slice(0, 160)) : ourMark(el);
   };
-  window.__jobadabraReadBack = {writtenByUs, customSelects, choicesOf, optionsOf, takesSeveral, stateOf, MENU, answered, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, fileState, fileWhy, fileSilent, besideFile, newWords, shownText, baseline, namesIn, shownSlot, pass};
+  window.__jobadabraReadBack = {writtenByUs, notePicks, customSelects, choicesOf, optionsOf, takesSeveral, stateOf, MENU, answered, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, fileState, fileWhy, fileSilent, besideFile, newWords, shownText, baseline, namesIn, shownSlot, pass};
 })();
