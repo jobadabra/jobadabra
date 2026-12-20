@@ -123,6 +123,12 @@ for (const [mode, label, done] of [['fill', 'Background', 'ready_for_review'], [
     await page.evaluate(() => { globalThis.__written = []; for (const kind of ['input', 'change']) document.addEventListener(kind, event => globalThis.__written.push(event.target.id), true); });
     const before = aiAsked.length, writtenSince = async () => [...new Set(await page.evaluate(() => globalThis.__written.splice(0)))], DONE = /first name|last name|email|resume/i;
 
+    at('an answer while something else is still asked');
+    assert.equal((await answerHeld(await job.item(), [{label: 'Expected annual salary (GBP)', value: '84000'}], job.controller.heldParts, {more: true})).ok, true);
+    assert.deepEqual([await page.locator('#salary').inputValue(), await page.evaluate(() => globalThis.__jobadabraStopped === true), (await job.store.read(job.url)).state], ['84000', true, asked.state], 'written, and the page is stopped again for the person');
+    await page.locator('#salary').fill('');   // the fill never writes over a value, so the field is empty again for the next answer
+    await writtenSince();
+
     at('the first answer');
     const first = await answerHeld(await job.item(), [{label: 'Expected annual salary (GBP)', value: '85000'}], job.controller.heldParts);
     assert.deepEqual([first.ok, first.written?.map(each => each.ok)], [true, [true]], JSON.stringify(first));

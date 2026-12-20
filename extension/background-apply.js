@@ -16,7 +16,7 @@ const owned = () => (runner ||= createBackgroundSession({chrome, parseMark}));
 globalThis.__jobPilottoBackgroundSessions = {reveal: (session, label) => owned().reveal(session, label), targetsFor: sessions => owned().targetsFor(sessions), closeSession: session => owned().closeSession(session),
   // The app asks for the alarm's ordinary poll now: a Jobs-check read it queued (lib/background-browser.js wake, 10 Nov 2026: reads waited 24-27 s for the 30 s report), and after its e2e clock moved.
   // The poll still checks ownership and every submit guard. Never gate it to e2e: every read would wait for the report again.
-  answer: (session, answers) => answerHeld(session, answers), goOn: session => goOnAfterAnswer(session), hold: sessions => holdSessions(sessions),
+  answer: (session, answers, options) => answerHeld(session, answers, options), goOn: session => goOnAfterAnswer(session), hold: sessions => holdSessions(sessions),
   poll: async () => {
     const config = await settings();
     if (polling) await polling;   // the alarm may already be running; its reply cannot acknowledge a new poll after the clock move
@@ -31,26 +31,29 @@ const own = (tabId, frameId, func, args = []) => chrome.scripting.executeScript(
 /**
  * Continue filling on a held form (owner, 18 Dec 2026, via coordinator 27: "fill only the newly answered fields into that same page"): each answer the person gave in the app goes into
  * its one named field of this session's owned tab, by the extension's own fill (fill-one.js). `answers`: [{label, value}], at most 30. Never presses anything.
+ * `more`: something is still asked, so the page stays stopped as the hand-over left it.
  * -> [{label, found, ok, armed}] in the same order (found: false when the label names no field or more than one).
  */
-async function answerHeld(session, answers) {
+async function answerHeld(session, answers, {more = false} = {}) {
   const list = Array.isArray(answers) ? answers : [], refused = () => list.map(each => ({label: String(each?.label || ''), found: false, ok: false, armed: false}));
   // Codex on #4935: the hand-over stopped the page (backgroundChallenge sets its stop flag, so the page's fill refuses). Only a question hand-over the answer may lift lets the field's own
   // document take it; a Stop, a bot check or a press stays stopped (a Full automation question goes on: owner, 19 Dec 2026). If any answer did not go in, every frame is stopped again, as the hand-over left it.
   if (isStopped() || !(await owned().mayAnswer(session))) return refused();
   const done = [], opened = new Set();
-  let tabId = 0;
-  for (const each of (Array.isArray(answers) ? answers : []).slice(0, 30)) {   // the app refuses more than 30 whole (desktop/lib/held-answer.js ANSWERS_MAX)
-    const label = String(each?.label || '').slice(0, 1000), value = String(each?.value || '');   // the app refuses an answer past 4000 characters whole (desktop/lib/held-answer.js ANSWER_MAX)
-    if (value.length > 4000) { done.push({label, found: false, ok: false, armed: false}); continue; }
-    const at = label && value ? await owned().fieldIn(session, label) : null;
-    if (!at) { done.push({label, found: false, ok: false, armed: false}); continue; }
-    tabId = at.tabId;
-    if (!opened.has(at.documentId)) { opened.add(at.documentId); await pageGo({tabId: at.tabId, documentIds: [at.documentId]}); }
-    const result = await fillOne({tabId: at.tabId, target: {tabId: at.tabId, documentIds: [at.documentId]}, top: at.frameId === 0, label: at.label || label, value, expires: Date.now() + 60000});
-    done.push({label, found: true, ok: !!result.ok, armed: !!result.armed});
-  }
-  if (tabId && (!done.length || done.some(each => !each.ok))) await pageHold(tabId);
+  let tabId = 0, whole = false;
+  try {
+    for (const each of (Array.isArray(answers) ? answers : []).slice(0, 30)) {   // the app refuses more than 30 whole (desktop/lib/held-answer.js ANSWERS_MAX)
+      const label = String(each?.label || '').slice(0, 1000), value = String(each?.value || '');   // the app refuses an answer past 4000 characters whole (desktop/lib/held-answer.js ANSWER_MAX)
+      if (value.length > 4000) { done.push({label, found: false, ok: false, armed: false}); continue; }
+      const at = label && value ? await owned().fieldIn(session, label) : null;
+      if (!at) { done.push({label, found: false, ok: false, armed: false}); continue; }
+      tabId = at.tabId;
+      if (!opened.has(at.documentId)) { opened.add(at.documentId); await pageGo({tabId: at.tabId, documentIds: [at.documentId]}); }
+      const result = await fillOne({tabId: at.tabId, target: {tabId: at.tabId, documentIds: [at.documentId]}, top: at.frameId === 0, label: at.label || label, value, expires: Date.now() + 60000});
+      done.push({label, found: true, ok: !!result.ok, armed: !!result.armed});
+    }
+    whole = done.length > 0 && done.every(each => each.ok);
+  } finally { if (tabId && (more || !whole)) await pageHold(tabId); }   // also when a write threw: an opened page is never left running for the person's next answer
   return done;
 }
 /** The page's own stop flag (page/fill.js refuses while it is set): cleared in one document for the person's answer, set again in every frame as a hand-over leaves it. */
