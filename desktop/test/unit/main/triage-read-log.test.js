@@ -35,11 +35,12 @@ test('the Apply readiness IPC hands the read no logger of its own, so the read l
 
 // The owner's app.log, 19 Dec 2026 09:08 UTC: 15 forms "could not be read" in two minutes with no network.
 test('a form that failed while the network is down says offline, never that the form could not be read; a page the site itself answered keeps its reason', async () => {
-  const url = 'https://jobs.example/3', down = async () => false, log = () => {}, failed = {unreadable: true, why: 'unreadable'}, gone = {unreadable: true, why: 'posting_gone', answered: true};
+  const url = 'https://jobs.example/3', down = async () => false, log = () => {}, failed = {unreadable: true, why: 'unreadable'};
   assert.deepEqual(await triageReadOrWhy(async () => failed, url, log, down), {unreadable: true, why: 'offline'});
   assert.deepEqual(await triageReadOrWhy(async () => { throw new Error('no browser'); }, url, log, down), {unreadable: true, why: 'offline'});
   assert.deepEqual(await triageReadOrWhy(async () => failed, url, log, async () => true), failed);
-  assert.deepEqual(await triageReadOrWhy(async () => gone, url, log, down), gone);
+  // As the reader sends it (lib/triage-reader.js report): the site's own 404 or 410 as a number, or none when the AI read the page as closed (Codex on #4976).
+  for (const gone of [{unreadable: true, why: 'posting_gone', answered: 404}, {unreadable: true, why: 'posting_gone', answered: 410}, {unreadable: true, why: 'posting_gone'}]) assert.deepEqual(await triageReadOrWhy(async () => gone, url, log, down), gone);
   assert.deepEqual(await triageReadOrWhy(async () => ({simple: true}), url, log, async () => assert.fail('a form that was read asks nothing')), {simple: true});
   assert.equal(await triageReadOrWhy(async () => null, url, log, down), null, 'a Cancel stays a Cancel');
 });
