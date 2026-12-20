@@ -273,5 +273,7 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
   const running = () => connect().then(() => true, error => !notRunning(error));
   return {folder, ready: () => !!find(storage.path('background-browser-runtime')), start, quit, kill, running, pageSocket, sessionsWithPage, send, targetSocket, reveal: (session, label = '') => sessionAction('reveal', [session, label]),
     // Continue filling on a held form (owner, 18 Dec 2026, via coordinator 27): the person's answers into its own page, then the run goes on (extension/background-apply.js answerHeld, goOnAfterAnswer).
-    answer: (session, answers) => sessionAction('answer', [session, answers], {timeout: 120000}), goOn: async session => (await sessionAction('goOn', [session], {timeout: 120000})) === true, closeSession: async session => (await sessionAction('closeSession', [session])) === true, wake, close};
+    answer: (session, answers) => sessionAction('answer', [session, answers], {timeout: 120000}), goOn: async session => (await sessionAction('goOn', [session], {timeout: 120000})) === true, closeSession: async session => (await sessionAction('closeSession', [session])) === true, wake, close,
+    /** The run of these sessions ended (a Stop): their pages stop at once, whatever the app's queue still holds (extension/background-apply.js holdSessions). */
+    hold: sessions => sessionAction('hold', [sessions], {timeout: 30000})};
 }
