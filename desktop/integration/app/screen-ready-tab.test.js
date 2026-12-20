@@ -34,7 +34,7 @@ before(() => {
     document.querySelector('[data-applying-tab="ready"]').click();
     await kit.until(() => !document.getElementById('ss-ready').hidden, 'Ready to send');
     const seen = {offered, landed, toast: document.getElementById('toasts').textContent, dialog: document.getElementById('triage-dialog').open, severe: kit.severe('sessions'),
-      groups: Object.fromEntries([...document.querySelectorAll('.ready-group')].map(group => [group.dataset.group, [...group.querySelectorAll('.review-item')].map(row => [row.querySelector('b').textContent, row.querySelector('.review-actions button')?.textContent || ''])])),
+      groups: Object.fromEntries([...document.querySelectorAll('.ready-group')].map(group => [group.dataset.group, [...group.querySelectorAll('.ss-row')].map(row => [row.querySelector('b').textContent, row.querySelector('button')?.textContent || ''])])),
       needs: [...document.querySelectorAll('#ap-needs-sections .ss-row.is-job')].map(row => [row.querySelector('b').textContent, row.querySelector('.ss-row-do').textContent, row.closest('section').dataset.section]),
       words: document.getElementById('ss-ready').innerText};
     const {heardStored} = await import('./pages/jobs-triage.js');
@@ -46,7 +46,7 @@ before(() => {
     document.querySelector('[data-applying-tab="ready"]').click();   // back to Ready to send: a check that now finds nothing to do still lists nothing there
     heardStored({url: later.url, read: later.read});   // what the app sends when its own next try worked
     await new Promise(done => setTimeout(done, 300));
-    seen.moved = !document.querySelector(`#ready-groups .review-item[data-key="${later.url}"]`);
+    seen.moved = !document.querySelector(`#ready-groups .ss-row[data-key="${later.url}"]`);
     await kit.go('sessions');
     const opened = await kit.until(() => !document.getElementById('ss-apps').hidden && document.getElementById('ss-ready').hidden, 'an application opened from the menu to show on Applications');
     document.dispatchEvent(new window.Event('open-ready-tab'));

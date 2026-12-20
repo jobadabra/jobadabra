@@ -31,7 +31,6 @@ import {drawerOpen, openDrawer, paintApplying, rowsOf as stageRows, unsureOf} fr
 import {nextLine, pipelineStage} from '../pipeline-stage.js';
 import {nextStep} from '../next-step.js';
 import {paintNeeds} from './needs-list.js';
-import {doStep} from './step-press.js';
 import {askHeldPages, pageClosed} from './held-pages.js';
 import {formCounts} from '../session-summary.js';
 
@@ -160,9 +159,9 @@ export function renderSessionPage() {
   // Needs you (owner, 20 Dec 2026): every application that waits for the person and every checked job that can't start without them, in three sections, one button each (needs-list.js).
   // The row shown in the drawer is marked while it is open. Two postings of one role at one company are told apart by the place or the posting number (rowTell).
   const needRow = entry => ({key: entry.id, step: nextStep(entry, rowFacts(entry)), fit: sessionJob(entry).fit, title: sessionTitle(entry), company: sessionCompany(entry), tell: rowTell(entry, sessionList),
-    logo: sessionLogo(entry), open: () => openSession(entry.id), press: (step, button) => doStep(entry, step, button), current: entry.id === item?.id && drawerOpen()});
+    logo: sessionLogo(entry), open: () => openSession(entry.id), press: (step, button) => shared.doStep(entry, step, button), current: entry.id === item?.id && drawerOpen()});
   void askHeldPages(sessionList, () => document.dispatchEvent(new Event('applying-stage')));
-  paintNeeds($('ap-needs-sections'), [...unsureOf(sessionList), ...rowsOf(sessionList, 'needs')].map(needRow).concat(shared.needRows || []));
+  paintNeeds($('ap-needs-sections'), [...unsureOf(sessionList), ...rowsOf(sessionList, 'needs')].map(needRow).concat(shared.needRows || []), reason => toastMessage(t('pagesReadyTab.actionFailed'), reason, null, 'bad'));
   if (!item) { clearHeader(); return; }
   const [label, tone] = stateOf(item);
   // "Acme Robotics · Cloud Engineering Manager", then one status line (renderNextStep writes it): the list row beside it already shows the state's pill and mode.

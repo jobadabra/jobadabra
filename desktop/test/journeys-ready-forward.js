@@ -7,7 +7,8 @@ import {test} from 'node:test';
 import {fillAgain} from '../lib/fill-again.js';
 import {createBackgroundApplyController} from '../lib/background-apply-controller.js';
 import {createBackgroundApplyStore} from '../lib/background-apply-store.js';
-import {pipelineStage, readyLine} from '../renderer/pipeline-stage.js';
+import {pipelineStage} from '../renderer/pipeline-stage.js';
+import {lineOf, readyStep} from '../renderer/next-step.js';
 import {readyCount, readyGroups} from '../renderer/ready-groups.js';
 import {markSending, sending} from '../renderer/ready-sending.js';
 
@@ -39,7 +40,7 @@ function world() {
   };
   return {store, controller, records, row};
 }
-const stageOf = item => [pipelineStage(item), readyLine(item, {sending: sending(item.id)})];
+const stageOf = item => [pipelineStage(item), lineOf(readyStep(item, {sending: sending(item.id), form: item.background}))];
 
 test('scenario: Send on a form in Ready to send keeps it there, through a new question and its refill, until Sent', async () => {
   const w = world();
@@ -49,7 +50,7 @@ test('scenario: Send on a form in Ready to send keeps it there, through a new qu
   assert.equal((await w.store.claim(url, session, 'o1')).ok, true);
   assert.equal((await w.store.ready(url, session, 'o1', proof)).state, 'ready_for_review');
   let item = await w.row();
-  assert.deepEqual(stageOf(item), ['ready', ''], 'filled and saved: Ready to send, only Submit left');
+  assert.deepEqual(stageOf(item), ['ready', 'Filled. Only Send is left.'], 'filled and saved: Ready to send, only Submit left');
   assert.equal(readyCount(readyGroups([], [item])), 1);
 
   // The person presses Submit in its drawer (live-view-handlers.js liveSubmit): the row says Sending…, still in Ready to send.
@@ -60,7 +61,7 @@ test('scenario: Send on a form in Ready to send keeps it there, through a new qu
   await w.store.ready(url, session, 'o1', {...proof, answer: 'needs_person', safe: false, signature: 'page-2'});
   item = await w.row();
   assert.equal(item.background.state, 'needs_user_handoff');
-  assert.deepEqual(stageOf({...item, background: {...item.background, pending: ['What is your notice period?']}}), ['ready', 'Answer 1 question to send it'], 'the question is asked on its Ready to send row');
+  assert.deepEqual(stageOf({...item, background: {...item.background, pending: ['What is your notice period?']}}), ['ready', 'The site asks something new: “What is your notice period?”'], 'the question is asked on its Ready to send row');
 
   // Continue filling in its drawer fills it again (lib/fill-again.js): the new run is still in Ready to send, reopening, never Filling.
   const again = await fillAgain(item, {controller: w.controller, read: next => w.store.read(next)});
@@ -70,7 +71,7 @@ test('scenario: Send on a form in Ready to send keeps it there, through a new qu
   assert.deepEqual(stageOf(item), ['ready', 'Reopening the saved form…']);
   assert.equal((await w.store.claim(url, item.id, 'o1')).ok, true);
   await w.store.ready(url, item.id, 'o1', {...proof, signature: 'page-3'});
-  assert.deepEqual(stageOf(await w.row()), ['ready', ''], 'filled again: waiting for Submit in Ready to send');
+  assert.deepEqual(stageOf(await w.row()), ['ready', 'Filled. Only Send is left.'], 'filled again: waiting for Submit in Ready to send');
 
   // The person presses Submit and the employer's page confirms it: Sent, the only way out.
   await w.store.humanReceipt(url, item.id, 'o1', NOW);

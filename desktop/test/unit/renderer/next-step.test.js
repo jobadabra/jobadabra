@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
-import {SECTIONS, STEPS, buttonOf, lineOf, needSections, nextStep, sectionOf} from '../../../renderer/next-step.js';
+import {SECTIONS, STEPS, buttonOf, jobStep, lineOf, needSections, nextStep, readyStep, sectionOf} from '../../../renderer/next-step.js';
+import {chipOf} from '../../../renderer/apply-triage-pick.js';
 import {SUPPORTED_LOCALES, setLocale} from '../../../i18n/index.js';
 
 const held = (reason, more = {}) => ({id: reason, kind: 'form', status: 'input', background: {mode: 'fill', state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', reason, ...more}});
@@ -93,4 +94,31 @@ test('"You stopped it" is said only when the person pressed Stop', () => {
 
 test('a form the app closed names its first question too', () => {
   assert.deepEqual(nextStep(held('app_closed', {missing: ['Notice period', 'Salary']})), ['AnswerNamed', {question: 'Notice period', count: 1}]);
+});
+
+// Owner, 18 Dec 2026 (via coordinator 27, "Only forward"): a form from Ready to send stays there, and its row says what it waits on; 20 Dec 2026: one button named after that step.
+test('a Ready to send row has its own step and button, and none while the app works; it is never filled again', () => {
+  const at = (state, extra = {}) => ({id: 'r', kind: 'form', status: 'running', background: {mode: 'fill', state, reason: '', readyToSendAt: 5, ...extra}}), handed = reason => at('needs_user_handoff', {reason});
+  const said = (item, facts) => { const step = readyStep(item, facts); return [lineOf(step), buttonOf(step)]; };
+  assert.deepEqual(said(at('ready_for_review')), ['Filled. Only Send is left.', 'Review and send']);
+  assert.deepEqual(said(at('ready_for_review'), {sending: true}), ['Sending…', '']);
+  assert.deepEqual(said(at('queued', {restored: true})), ['Reopening the saved form…', '']);
+  assert.deepEqual(said(handed('app_closed')), ['The saved form is gone: open it in your browser to send it', 'Open in my browser']);
+  assert.deepEqual(said(handed('submission_outcome_unknown')), ['Submit was pressed, no confirmation came: did it go out?', 'Verify outcome']);
+  // Codex review on #4917: the questions are the form's own state (session-needs.js reviewStates), handed in as `form`.
+  assert.deepEqual(said(handed('incomplete_or_uncertain'), {form: {pending: ['Notice period?', 'Visa?']}}), ['2 questions, first: “Notice period?”', 'Answer']);
+  assert.deepEqual(said(handed('incomplete_or_uncertain'), {form: {pending: ['Visa?']}}), ['The site asks something new: “Visa?”', 'Answer']);
+  assert.deepEqual(said(handed('incomplete_or_uncertain')), ['Finish the fields that are left', 'Finish the form']);
+  assert.deepEqual(said(handed('captcha_runtime')), ['Solve the check that you are human', 'Solve the check']);
+  assert.equal(readyStep(handed('captcha_runtime'), {closed: true})[0], 'OpenBrowser', 'no page left to solve it on, and never filled again');
+  assert.equal(readyStep({id: 's', kind: 'form', status: 'done', background: {state: 'needs_user_handoff', reason: 'filled_on_server'}})[0], 'ReviewSend', 'a form our server filled');
+});
+
+test('a checked job with nothing named opens its form, with words for every reason the extension gives (triage-verdict.js), never its raw id', () => {
+  const read = why => ({eligible: true, captcha: false, login: false, accountCreation: false, simple: false, why, questions: []});   // words-ok: our own read's fields
+  for (const why of ['unknown', 'posting', 'frame', 'check']) {
+    assert.equal(jobStep(read(why))[0], 'OpenForm', why);
+    assert.match(chipOf(read(why)).detail, / /, `${why}: words, not an id`);
+    assert.notEqual(chipOf(read(why)).detail, why);
+  }
 });

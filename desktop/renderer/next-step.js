@@ -8,12 +8,13 @@ import {turnAction} from './pipeline-stage.js';
 import {fixAllOf, readinessOf} from './apply-readiness-view.js';
 import {accountNeed} from './apply-triage-mode.js';
 import {closedQuestions} from './live-card.js';
-import {pressedUnsure} from './ready-groups.js';
+import {formGone} from './handed-words.js';
+import {pressedUnsure, wasReady} from './ready-groups.js';
 
 /** The sections of Needs you, in the order shown: one action finishes it, questions to answer, then what to check or start again. */
 export const SECTIONS = ['one', 'answer', 'restart'];
 // Every step and its section. Why a map and no fallback: a new step without a section fails its test instead of landing in a wrong place.
-const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', MakeAccount: 'one', ConfirmEmail: 'one', Tick: 'one', FrontTab: 'one', ReviewSubmit: 'one',
+const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', MakeAccount: 'one', ApplyByEmail: 'one', Tick: 'one', FrontTab: 'one', ReviewSubmit: 'one',
   Answer: 'answer', AnswerNamed: 'answer', AnswerIt: 'answer', FinishForm: 'answer', OpenForm: 'answer',
   ConfirmSent: 'restart', Continue: 'restart', FillAgain: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart'};
 export const STEPS = Object.keys(SECTION_OF);
@@ -61,16 +62,33 @@ function stepOf(item, facts, now) {
   return step === 'FillAgain' ? goOn(held) : [step, values];
 }
 
-const ANSWERS = new Set(['Answer', 'AnswerNamed', 'AnswerIt']);   // three ways to know what is asked, one thing to do
-/** The words of a step's one button, the same on the row and in the drawer. `step`: [name, values] of nextStep. */
-export const buttonOf = ([step]) => t(`pagesNextStep.button${ANSWERS.has(step) ? 'Answer' : step}`);
+const ANSWERS = new Set(['Answer', 'AnswerNamed', 'AnswerIt', 'AnswerNew']);   // four ways to know what is asked, one thing to do
+export const WORKING = new Set(['Sending', 'Reopening']);   // the app's own work on a Ready to send row: nothing to press
+/** The words of a step's one button, the same on the row and in the drawer. `step`: [name, values] of nextStep or readyStep; '' when there is nothing to press. */
+export const buttonOf = ([step]) => (WORKING.has(step) ? '' : t(`pagesNextStep.button${ANSWERS.has(step) ? 'Answer' : step}`));
 /** The row's one line for a step: what is left, with the first question by name when it is known. */
 export function lineOf([step, values]) {
-  if (step !== 'AnswerNamed') {
+  if (step === 'AnswerNew' && !values.count) return t('pagesNextStep.lineAnswerNew', {question: values.question});
+  if (!['AnswerNamed', 'AnswerNew'].includes(step)) {
     const line = t(`pagesNextStep.line${step}`, values);
     return values.stopped ? `${t('pagesNextStep.youStopped')} ${line}.` : line;   // two sentences, so the second ends with its stop too
   }
   return values.count ? t('pagesNextStep.lineNamedMore', {count: values.count + 1, question: values.question}) : t('pagesNextStep.lineNamed', {question: values.question});
+}
+
+const REOPENING = new Set(['queued', 'preflight', 'filling']);   // words-ok: our own states of a form whose kept copy is being reopened (lib/kept-forms.js)
+/**
+ * The one step of a Ready to send row: [step, values]; Sending and Reopening are the app's own work and have no button (buttonOf: ''). `facts`: nextStep's, plus `sending`: its Submit was just
+ * pressed in the drawer. Why (owner, 18 Dec 2026, via coordinator 27, "Only forward"): a form from here is never filled again, so one whose page is gone is opened in the person's browser.
+ */
+export function readyStep(item, facts = {}) {
+  const held = item?.background || {};
+  if (pressedUnsure(held)) return ['ConfirmSent', {}];
+  if (!wasReady(held) || held.state === 'ready_for_review') return [facts.sending ? 'Sending' : 'ReviewSend', {}];
+  if (formGone(held)) return ['OpenBrowser', {}];
+  if (REOPENING.has(held.state)) return ['Reopening', {}];
+  const step = nextStep(item, facts);
+  return step[0] === 'AnswerNamed' ? ['AnswerNew', step[1]] : ['Continue', 'FillAgain', 'ReopenForm', 'StartAgain'].includes(step[0]) ? ['OpenBrowser', {}] : step;
 }
 
 /** The one step of a job that was checked but not started, from its stored check (`read`): a sign-in, a check, the first question it has no answer for, else its form to open. */

@@ -63,7 +63,7 @@ export function chipOf(read) {
   if (reason === 'answers not checked') return {...CHIPS.fill, detail: t(awaitsMatch(read) ? 'pagesCheckBrowser.answersSoon' : 'helperTail.triageUnchecked')};
   if (reason === 'a box without a question') return {...CHIPS.fill, detail: t('helperTail.triageUnnamed')};
   const reasonKey = {'not eligible': 'triageIneligible', 'login wall': 'triageLogin', 'asks you to create an account': 'triageAccount', 'answers you have not saved': 'triageUnsaved', 'every answer is a saved fact': 'triageFacts', captcha: 'triageCaptcha', check: 'triageCheck', 'a simple form': 'triageSimple', 'no form': 'triageNoForm', 'not a simple form': 'triageNotSimple'}[reason];
-  return {...CHIPS[mode], detail: reasonKey ? t(`helperTail.${reasonKey}`) : reason};
+  return {...CHIPS[mode], detail: t(`helperTail.${reasonKey || 'triageNotSimple'}`)};   // a reason without words of its own (the extension's 'frame', 'posting', 'unknown') was shown raw
 }
 
 /**
