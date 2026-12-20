@@ -6,6 +6,7 @@ import {test} from 'node:test';
 import {BACKGROUND, FULL, lowerMode, maxOfRead, maxOfReason, storedMax, withMax} from '../../../renderer/max-automation.js';
 import {splitBatch} from '../../../renderer/apply-split.js';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
+import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
 import {createReadiness} from '../../../lib/apply-readiness.js';
 
 const simple = {eligible: true, captcha: false, login: false, accountCreation: false, simple: true, why: '', questions: [], match: {missing: [], unnamed: 0, unjudged: 0}};
@@ -143,6 +144,27 @@ test('a sign-in wall met during a fill lowers the job as a CAPTCHA does; a quest
   const r = rig(), job = await filling(r, 'wall');
   await r.store.handoff(job.url, 's1', 'o1', 'sign_in_required');
   assert.equal(storedMax(r.apps.get(job.url).apply_readiness), BACKGROUND);
+});
+
+// Why (19 Dec 2026, coordinator 27): an expired LinkedIn sign-in is the person's session, not the job's; signing in again must let the job run in Full automation. The store and controller are real.
+test('LinkedIn\'s own sign-in page never lowers the job: signed in again, it runs in Full automation; a wall on an employer\'s site still lowers it', async () => {
+  const walls = async (url, page) => {
+    const r = rig(), job = r.add('li');
+    r.apps.delete(job.url); job.url = url; r.apps.set(url, job);
+    await r.store.queue(url, 's1', 'auto', config);
+    const controller = createBackgroundApplyController({settings: () => ({}), saveSettings: () => {}}, {store: r.store, browser: {start: async () => ({owner: 'o1'}), send: async () => ({})},
+      terminals: {list: () => [{id: 's1', url, background: {}, outcome: ''}], record: id => ({id, url, background: {}}), report: () => {}},
+      config: () => config, token: () => 't', notify: () => {}, stop: () => false, log: () => {}, readSession: () => null});
+    await r.store.claim(url, 's1', 'o1');
+    const answer = await controller.handle({action: 'manual', owner: 'o1', session: 's1', reason: 'sign_in_required', page});
+    await r.store.handoff(url, 's1', 'o1', 'cancelled');   // the person ends that run and, signed in again, applies again
+    const again = await r.store.queue(url, 's2', 'auto', config);
+    return [answer.reason, storedMax(r.apps.get(url).apply_readiness), again.mode];
+  };
+  const linkedin = 'https://www.linkedin.com/jobs/view/1/';
+  assert.deepEqual(await walls(linkedin, 'https://www.linkedin.com/login'), ['linkedin_signed_out', FULL, 'auto']);
+  assert.deepEqual(await walls(linkedin, 'https://careers.example.test/login'), ['sign_in_required', BACKGROUND, 'fill']);
+  assert.deepEqual(await walls('https://jobs.example.test/1', 'https://jobs.example.test/login'), ['sign_in_required', BACKGROUND, 'fill']);
 });
 
 test('ending or requeueing a hand-off keeps the limit when only the hand-off has it: Fill it again, an answer, a restart', async () => {

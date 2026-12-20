@@ -4,7 +4,7 @@
 // Stood in: the hidden browser (a CDP spy that keeps a cookie jar), the Keychain reader, the controller's hand-over; settings are the real lib/easy-apply-limits.js and linkedin-session.js.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {easyApplyBatch} from '../../../lib/easy-apply-batch.js';
+import {easyApplyBatch, wallReason} from '../../../lib/easy-apply-batch.js';
 import {STOP_MS} from '../../../lib/easy-apply-limits.js';
 import {pausedUntil} from '../../../lib/linkedin-session.js';
 
@@ -83,6 +83,22 @@ test('D3: a check or sign-in page stops LinkedIn 24 h once, and the batch\'s oth
   await s.batch.settle([job('j1', 'needs_user_handoff', {reason: 'sign_in_required', handoffAt: NOW})], s.handOver);
   assert.equal(s.storage.settings().easyApply.stops, 1, 'the same hand-off is never a second stop (that would turn Easy Apply off)');
   assert.equal(s.storage.settings().easyApply.on, true);
+});
+
+test('LinkedIn\'s own sign-in page has its own reason, and it pauses LinkedIn 24 h exactly as before', async () => {
+  const linkedin = 'https://www.linkedin.com/jobs/view/1/', login = 'https://www.linkedin.com/login', site = 'https://jobs.example.test/1';
+  assert.equal(wallReason('sign_in_required', {url: linkedin, page: login}), 'linkedin_signed_out');
+  for (const [where, why] of [[{url: linkedin, page: 'https://jobs.example.test/login'}, 'the employer\'s wall'], [{url: site, page: login}, 'a job on another site'], [{url: linkedin, page: ''}, 'an extension that names no page'], [{}, 'nothing known']]) {
+    assert.equal(wallReason('sign_in_required', where), 'sign_in_required', why);
+  }
+  assert.equal(wallReason('captcha_runtime', {url: linkedin, page: login}), 'captcha_runtime', 'a check stays a check');
+  const s = setup();
+  await s.batch.settle([job('j1', 'queued')], s.handOver);
+  await s.batch.settle([job('j1', 'needs_user_handoff', {reason: 'linkedin_signed_out', handoffAt: NOW}), job('j2', 'queued')], s.handOver);
+  assert.equal(pausedUntil(s.storage), NOW + STOP_MS, 'the shared pause, 24 h');
+  assert.deepEqual(s.handed, [['j2', 'linkedin_paused']]);
+  assert.equal(s.storage.settings().easyApply.stops, 1, 'counted as a stop');
+  assert.equal(s.signedIn(), true, 'the page is open for the person, so the sign-in stays while it is, as before');
 });
 
 test('a sign-in the browser will not take: the LinkedIn jobs wait (never open signed out) and the poll goes on', async () => {

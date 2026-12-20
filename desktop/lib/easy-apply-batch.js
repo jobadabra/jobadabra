@@ -15,7 +15,7 @@ import {notRunning} from './background-browser.js';
 import {sweepLinkedinLeftovers} from './linkedin-browser.js';
 import {linkedinAddress} from './submit-proof.js';
 
-const STOPPING = new Set(['captcha_runtime', 'captcha_preflight', 'sign_in_required']);   // words-ok: our own hand-off reason ids (extension/background-session.mjs observe), not page knowledge
+const STOPPING = new Set(['captcha_runtime', 'captcha_preflight', 'sign_in_required', 'linkedin_signed_out']);   // words-ok: our own hand-off reason ids (extension/background-session.mjs observe), not page knowledge
 const NOT_OPENED = new Set(['queued', 'preflight']);
 /** What the card and the live step log say for each hand-over this file makes (merged into the controller's NOTICES). */
 export const LINKEDIN_NOTICES = {
@@ -29,6 +29,17 @@ export const LINKEDIN_SEND_NOTICES = {
   linkedin_send_off: 'This LinkedIn application is filled, but LinkedIn Easy Apply was turned off before it was sent. Check it and press Submit yourself.',
   linkedin_send_paused: 'LinkedIn asked for a check or a sign-in, so Jobadabra sends nothing on LinkedIn for 24 hours. This application is filled: check it and press Submit yourself, or try again later.',
 };   // words-ok: our own hand-off reason ids and user-facing words, not page knowledge
+
+/** A LinkedIn job stopped at LinkedIn's own sign-in page (`wallReason`); the page was opened, so it is not one of LINKEDIN_NOTICES ("never opened"). */
+export const LINKEDIN_SIGNED_OUT_NOTICE = {
+  linkedin_signed_out: 'LinkedIn asked you to sign in again, so Jobadabra leaves LinkedIn alone for 24 hours. Renew the sign-in with ⌘K → Renew LinkedIn sign-in, then apply to this job again.',
+};   // words-ok: our own hand-off reason id and user-facing words, not page knowledge
+/**
+ * The hand-over reason of a job at a sign-in page: 'linkedin_signed_out' when a LinkedIn job met LinkedIn's own page, else `reason` unchanged (no page named, an older extension, another site's wall). Pure.
+ * Why (19 Dec 2026, coordinator 27): an expired LinkedIn sign-in is the person's session, not the job's, so it must not keep the job at Background for good (renderer/max-automation.js
+ * maxOfReason); a wall on the job's own site still does. It stays in STOPPING: LinkedIn's 24 h pause is unchanged.
+ */
+export const wallReason = (reason, {url = '', page = ''} = {}) => (reason === 'sign_in_required' && linkedinAddress(url) && linkedinAddress(page) ? 'linkedin_signed_out' : reason);   // words-ok: our own hand-off reason ids
 
 /**
  * One controller's LinkedIn side. `send(method, params)`: a CDP call to the hidden browser (lib/background-browser.js send). `log(area, message, fields)`. `sweep()`: delete the
