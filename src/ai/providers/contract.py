@@ -81,6 +81,10 @@ def reason(error):
         return error.stopped or ('the AI key was refused' if getattr(error, 'ai_status', None) == 401 else 'the AI limit was reached')
     if isinstance(error, AiUnavailable):
         return 'the AI service is busy or unavailable'
+    # The reference SDK leaves transport failures in their original types after exhausting its retries.
+    from .anthropic_api import transient_errors
+    if isinstance(error, transient_errors()):
+        return 'the AI service is busy or unavailable' if getattr(error, 'status_code', None) else 'the connection to the AI service was interrupted'
     return 'the AI call failed'
 
 

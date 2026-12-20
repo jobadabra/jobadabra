@@ -9,7 +9,7 @@ import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import {CONTACT} from './apply-fixtures.mjs';
-import {gateOf, openScript} from './scripted-opens.mjs';
+import {drawnLate, gateOf, openScript} from './scripted-opens.mjs';
 import {journeyRoutes} from './journey-forms.mjs';
 
 export const HOSTS = ['boards.greenhouse.io', 'jobs.lever.co', 'e2e.recruitee.com', 'e2e.wd3.myworkdayjobs.com'];
@@ -473,7 +473,7 @@ export async function startForms({vary = null} = {}) {
       : host === SCRIPTED.formHost && url.pathname.replace(/(.)\/$/, '$1') === SCRIPTED.formPath ? 'form' : '';
     const moved = scripted === 'posting' ? url.searchParams.get('moved') : '';   // ?moved=form|gone|signin|silent: the site sends the posting on to an address with a #part of its own, which replaces the app's mark (live, 13 Dec 2026)
     if (moved) { res.writeHead(302, {location: `${{gone: `https://${SCRIPTED.formHost}/gone`, signin: SIGNUP.accountUrl, silent: `${SCRIPTED.formUrl}?moved=never`}[moved] || SCRIPTED.formUrl}#from=${encodeURIComponent(SCRIPTED.path)}`}).end(); return; }
-    if (scripted) { res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); res.end(SCRIPTED_PAGES[scripted](url.searchParams.get('open'))); return; }
+    if (scripted) { res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); res.end(drawnLate(SCRIPTED_PAGES[scripted](url.searchParams.get('open')), url.searchParams.get('drawn'))); return; }
     const late = host === LATE.host && url.pathname.replace(/(.)\/$/, '$1') === LATE.path ? 'posting' : host === LATE.formHost && url.pathname.replace(/(.)\/$/, '$1') === LATE.formPath ? 'form' : '';
     if (late) { res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); res.end(LATE_PAGES[late]()); return; }
     if (chain === 'form') {   // only the step's POST opens the form

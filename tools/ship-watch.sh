@@ -6,7 +6,7 @@
 #   tools/ship-watch.sh <n> <log> <pidfile> [<owner/repo>, default: the cwd's origin, fixed at start]      SHIP_WATCH_FIX=<script> the fixer (default: next to this file)   SHIP_WATCH_POLL=<s> between looks (default 60)   SHIP_WATCH_CAP=<s> give up after (default 172800 = 48 h)   SHIP_WATCH_DRAFT_OK=1 READY also for a draft (the AI fixer's PR)
 # `ship: COMMENT #n <owner|bot|other> <comment|review-<state>|line> <url>` (27 Oct 2026): once per new comment or review by the owner, a review bot or anyone else, never a session's own; the ids already told live in <pidfile>.comments,
 # so a restart or a second ship repeats none. Every read is REST with the last ETag (tools/pr-rest-lib.sh), free while nothing changed. Guard: tests/test_pr_comments.py.
-# `ship: READY #n <sha>` (30 Oct 2026): the owner's "ready" on this head: every check green, Claude ✅ approved on this head (its label "Claude: approved", so none of its notes is still open, a low one included: fix or answer it, then resolve the thread; Gitar's "approved" in a repo without the reviewer yet), no "Working on PR comments" label, no unanswered
+# `ship: READY #n <sha>` (30 Oct 2026): the owner's "ready" on this head: every check green, Claude ✅ approved on this head (its label "Claude: approved", so none of its notes is still open, a low one included: fix or answer it, then resolve the thread; Gitar's "approved" in a repo without the reviewer yet), Codex "no findings" or "resolved" on this head where the PR has a "Codex: …" label (20 Dec 2026; a failed review says `ship: CODEX FAILED #n` and waits for the owner), no "Working on PR comments" label, no unanswered
 # owner or other comment, no conflict and GitHub's merge state clean (6 Nov 2026); once per head, re-armed when any of it drops. Only READY lets a session tell the owner a PR is ready.
 # A draft that meets READY is marked ready here (13 Nov 2026, #3965): a --draft PR, or a search PR whose pair lifted ship's hold (tools/ship-search-hold.sh); a draft titled
 # "DONT MERGE" is never flipped (`ship: HELD #n`). Ship opens a draft only for those (owner via sa, 13 Nov 2026: "as draft should start only if it needs a pair run").
@@ -88,7 +88,7 @@ report_comments() {  # <view json>; sets $waiting: the owner's and others' items
     fi
   done <<<"$rows"
 }
-waited=0; red=""; green=""; conflict=""; ready=""; waiting=0; held=""; flipfail=""; claude_on=false; cv_at=""
+waited=0; red=""; green=""; conflict=""; ready=""; waiting=0; held=""; flipfail=""; claude_on=false; cv_at=""; codex_failed=""
 while :; do
   view="$(pr_view "$repo" "$n" full)" || view=""
   state="$(jq -r '.state // empty' <<<"$view" 2>/dev/null)"
@@ -162,7 +162,18 @@ while :; do
       GITHUB_REPOSITORY="$repo" CLAUDE_REVIEW_ENABLED=true ${SHIP_WATCH_CLAUDE_LABEL:-node "$here/claude-label.mjs"} "$n" >/dev/null 2>&1 || true
     fi
     approved='(.labels // []) as $l | (.headRefOid // "") as $head | (if ($on and ($l | any(startswith("Claude: ")))) then (($l | index("Claude: approved")) and ([.reviews[]? | select(((.author.login // "") | sub("\\[bot\\]$"; "") | IN("jobadabra-review", "github-actions")) and (.body | test("<!-- claude-review sha=[0-9a-f]{40}")))] | sort_by(.submittedAt) | last | ((.body | test("claude-review sha=" + $head)) and (.body | test("^\\*\\*Claude review: ✅ Approve\\*\\*"))))) else (($l | index("Gitar: approved")) and ($l | index("Gitar: reviewing") | not) and ($l | index("Gitar: not started") | not)) end) and ($l | index("Working on PR comments") | not)'
-    if [ -n "$green" ] && [ -z "$conflict" ] && [ "${waiting:-0}" = 0 ] \
+    # Why (20 Dec 2026, owner: "all the PRs should have no findings from Claude or Codex. Everything should be fixed for the PR to be considered ready"): a PR that carries a "Codex: …" label (tools/codex-label.mjs)
+    #   is READY only on "Codex: no findings" or "Codex: resolved", and only when Codex's own state comment says the same of THIS head: the label can lag a push or a second review. The comment is parsed as
+    #   tools/codex-label.mjs stateOf does. A failed review holds it too, said once per failure: the owner decides.
+    codex_said="$(jq -r '(.headRefOid // "") as $head | ([.comments[]? | select(((.author.login // "") | sub("\\[bot\\]$"; "")) == "chatgpt-codex-connector") | .body // "" | select(contains("<!-- codex-review-state:"))] | last // "")
+      | (try (capture("<!-- codex-review-state:v1 (?<state>.+?) -->").state | fromjson | .code_review) catch null) // {}
+      | if .commit_sha != $head then "" elif .status == "failed" then "failed" elif .status == "completed" and .has_unresolved_findings != true and (.has_any_findings == false or (.has_any_findings == true and .has_unresolved_findings == false)) then "clear" else "" end' <<<"$view" 2>/dev/null)" || codex_said=""
+    codex='(.labels // []) as $l | ($l | map(select(startswith("Codex: ")))) as $c | $c == [] or ($said == "clear" and ($c == ["Codex: no findings"] or $c == ["Codex: resolved"]))'
+    if [ "$codex_said" != failed ]; then codex_failed=""
+    elif [ -n "$green" ] && [ "$codex_failed" != "$head" ]; then
+      codex_failed="$head"; say "CODEX FAILED #$n ${head:0:7} (Codex did not finish its review of this head, perhaps its limit is used up; the PR is held: tell the owner, the owner decides)"
+    fi
+    if [ -n "$green" ] && [ -z "$conflict" ] && [ "${waiting:-0}" = 0 ] && jq -e --arg said "$codex_said" "$codex" <<<"$view" >/dev/null 2>&1 \
       && jq -e --argjson on "$claude_on" "(.mergeState == \"clean\" or .mergeState == \"has_hooks\" or (.isDraft == true and .mergeState == \"draft\")) and $approved" <<<"$view" >/dev/null 2>&1; then
       if [ "$draft" != true ] || [ "${SHIP_WATCH_DRAFT_OK:-}" = 1 ]; then   # already ready (or the AI fixer's draft, which the owner marks ready himself)
         [ "$ready" = "$head" ] || say "READY #$n ${head:0:7}"; ready="$head"

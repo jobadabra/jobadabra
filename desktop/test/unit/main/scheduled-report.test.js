@@ -166,7 +166,7 @@ test('both due: the schedule says so before the first batch and ends it after th
   const go = async (schedule, readyToldAt = since) => {
     calls.length = 0;
     const own = {setupDone: true, readyToldAt, schedule, scheduledApply: {ready: {since}, apply: {since}}};
-    await createScheduledApply({settings: () => own, saveSettings: patch => Object.assign(own, patch)}, {browserMissing: () => false, applyBatch: async () => ({}), list: async () => { calls.push('list'); return {jobs: []}; }, sessions: {list: () => [], byUrl: () => null}, canQueue: () => ({ok: true}),
+    await createScheduledApply({settings: () => own, saveSettings: patch => Object.assign(own, patch)}, {online: async () => true, browserMissing: () => false, applyBatch: async () => ({}), list: async () => { calls.push('list'); return {jobs: []}; }, sessions: {list: () => [], byUrl: () => null}, canQueue: () => ({ok: true}),
       canRead: () => true, readiness: () => null, clock: () => at, log: () => {}, report: {together: on => calls.push(on), expect: () => 1, began: () => {}, step: () => {}, look: () => {}}}).check();
   };
   await go({ready: 1, apply: 1});
@@ -237,7 +237,7 @@ test('the schedule marks its run before the batch and closes it after, also when
   const go = async applyBatch => {
     calls.length = 0;
     const own = {...settings}, storage = {settings: () => own, saveSettings: patch => Object.assign(own, patch)};
-    await createScheduledApply(storage, {browserMissing: () => false, applyBatch, list: async () => ({jobs: [{...job(1), kit: true, tailored: true, letter: true, stage: 'Kit ready'}]}), sessions: {list: () => [], byUrl: () => null}, canQueue: () => ({ok: true}), canRead: () => true,
+    await createScheduledApply(storage, {online: async () => true, browserMissing: () => false, applyBatch, list: async () => ({jobs: [{...job(1), kit: true, tailored: true, letter: true, stage: 'Kit ready'}]}), sessions: {list: () => [], byUrl: () => null}, canQueue: () => ({ok: true}), canRead: () => true,
       readiness: () => ({checkOne: async () => ({kit: {ok: true}, check: READ})}), clock: () => new Date(2026, 11, 14, 9, 3).getTime(), log: () => {},
       report: {expect: (kind, jobs) => { calls.push([kind, jobs.map(each => each.code)]); return 7; }, began: (run, urls) => calls.push([run, urls]), together: () => {}, step: () => {}, look: () => {}}}).check();
   };

@@ -2,7 +2,7 @@
 // Why: 20 Oct 2026, private issues #28 and #34 were runs the person stopped, filed as failures with their last ordinary line as the error.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {JOB_STOPPED} from '../../../lib/pipeline.js';
+import {JOB_STOPPED, UNSAID_EXIT} from '../../../lib/run-failure.js';
 import {runFailure} from '../../../lib/telemetry-handlers.js';
 
 test('a run stopped from outside (no exit code, not the watchdog) is not a failed run', () => {
@@ -38,9 +38,14 @@ test('the watchdog and a non-zero exit are failed runs, with their error line', 
 });
 
 // Sentry 2C (24 Oct 2026): a store call keeps its stdout private, so a failure with a quiet stderr had an empty tail and the event read "run_failed · src.stores call:".
+test('a command exit with only unclassified output gives a diagnostic safe to report', () => {
+  const line = '⚠️ A job title may appear here.';
+  assert.equal(runFailure({code: 1, tail: ['AI engine: antigravity', line, 'Cronjob run logged: local']}).error, UNSAID_EXIT);
+});
+
 test('a failed run with no tail still says its error kind, never an empty error', () => {
   assert.equal(runFailure({code: 1, timedOut: false, tail: [], errorKind: 'OperationalError'}).error, 'OperationalError');
-  assert.equal(runFailure({code: 1, timedOut: false, tail: []}).error, 'exit 1, no error line');
+  assert.equal(runFailure({code: 1, timedOut: false, tail: []}).error, UNSAID_EXIT);
 });
 
 // Sentry 4H, 4W, 4R, 4T, 4J, 4Q (31 Oct-5 Nov 2026, one Windows tester's scheduled runs): the engine exited non-zero after a normal-looking run, and the report's title was its last ORDINARY line
@@ -51,7 +56,7 @@ test('a non-zero exit with no error line is labelled by its exit code, never by 
     ['Digest ready: 10 jobs, 40 new. Telegram isn\'t connected, so nothing was sent.'], ['Interview sweep: 0 application(s) moved on after a recorded interview.']];
   for (const tail of tails) {
     const failure = runFailure({code: 1, timedOut: false, tail});
-    assert.equal(failure.error, 'exit 1, no error line');
+    assert.equal(failure.error, UNSAID_EXIT);
     assert.equal(runFailure({code: 143, timedOut: false, tail}).error, 'exit 143, no error line');
   }
   assert.equal(runFailure({code: 1, timedOut: false, tail: ['Boom: ValueError: x', 'Enriched 5 of 5 job(s); 0 failed']}).error, 'Boom: ValueError: x', 'a real error line still wins');

@@ -24,12 +24,12 @@ from pr_events_cursor import deliver_pending  # noqa: E402
 ENDINGS = ('DONE', 'FAILED', 'REVIEW', 'MERGED', 'CLOSED', 'RED', 'GREEN', 'READY', 'COMMENT', 'CONFLICT')
 QUIET = ('GREEN', 'REVIEW')
 # "CONFLICT FIXED" is the watcher's own repair, nothing for the session to do.
-# Why (13 Nov 2026, ra; owner: "When Gitar not replying, just reopen the PR fresh"): "GITAR STALE" is the non-ending that wakes: without it a head Gitar never reviews waits forever for a READY that cannot come. (14 Nov 2026, plan 3/5: the line for a pair that did not start is gone: the PR's verdict starts the pair and a failed start is said on its row.)
-WAKE = re.compile(r'^ship: (?:GITAR STALE|' + '|'.join(end for end in ENDINGS if end not in QUIET) + r')\b(?! FIXED)')
+# Why (13 Nov 2026, ra; owner: "When Gitar not replying, just reopen the PR fresh"): "GITAR STALE", and since 20 Dec 2026 "CODEX FAILED", are the non-endings that wake: without them a head its reviewer never finished waits forever for a READY that cannot come. (14 Nov 2026, plan 3/5: the line for a pair that did not start is gone: the PR's verdict starts the pair and a failed start is said on its row.)
+WAKE = re.compile(r'^ship: (?:GITAR STALE|CODEX FAILED|' + '|'.join(end for end in ENDINGS if end not in QUIET) + r')\b(?! FIXED)')
 
 # Why (owner's app, 13 Dec 2026): "fast-forward the primary checkout" made sessions pull by hand, which skipped auto-pull's re-copy of desktop/shared and left the running bot old.
 ASK = ('PR watcher (an automatic message, not the owner; it gives no approval). Events of your own PR, newest last. Act now by your rules, and verify the current head first, '
-       'an event may be superseded: RED = fix it and say the cause; CONFLICT = rebase; COMMENT = mark the working label, then fix or answer; READY = tell the owner; GITAR STALE = run the reopen-fresh command on that line (never ask Gitar); '
+       'an event may be superseded: RED = fix it and say the cause; CONFLICT = rebase; COMMENT = mark the working label, then fix or answer; READY = tell the owner; GITAR STALE = run the reopen-fresh command on that line (never ask Gitar); CODEX FAILED = tell the owner, who decides; '
        'MERGED = leave the primary checkout to auto-pull, remove the worktree, tell the owner what to do; CLOSED unmerged = ask why.\n')
 
 

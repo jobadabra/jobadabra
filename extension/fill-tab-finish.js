@@ -120,7 +120,10 @@ export async function fillLaterAnswers(run) {
   const before = run.later;
   if (!(before.length && useAI)) return;
   try {
-    const form = await readForm(tab).catch(() => null);
+    const form = await readForm(tab).catch(error => {
+      if (error.dropped) throw error;
+      return null;
+    });
     if (!form) {
       aiError = 'the form could not be read after the first fill';
       debug.errors.push(aiError);
@@ -142,7 +145,7 @@ export async function fillLaterAnswers(run) {
     const extra = useRemembered(applicableAnswers(ai.answers, questions, run.contactFields));
     if (extra.length) return await fillExtraAnswers(run, ai, extra);
   } catch (error) {
-    if (error.dropped) debug.errors.push(`Claude (after the fill): ${error.message}`);   // not an AI failure: nothing to tell the person
+    if (error.dropped) debug.errors.push(error.message);   // the tab closed or left the page, so no AI warning
     else { aiError = plainWhy(error); run.aiErrorDisplay=plainWhyDisplay(error); debug.errors.push(`Claude (after the fill): ${error.message}`); }
   } finally { Object.assign(run, {ai, aiError}); }
 }

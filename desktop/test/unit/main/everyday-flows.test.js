@@ -23,6 +23,18 @@ test('a kit: drafted, its posting is gone, the app ended it, no internet, a cras
   assert.deepEqual(ends(), ['kit you ok draft', 'kit you failed draft no-posting', 'kit you cancelled draft', 'kit you handoff draft offline', 'kit you failed draft failed', 'kit batch failed draft failed']);
 });
 
+test('a kit paused by its engine sends a handoff for sign-in or a limit', async t => {
+  const ends = listen(t);
+  for (const stopped of ['signedOut', 'limit']) {
+    await trackKit('you', async said => {
+      const result = {ai: {engine: 'antigravity', answered: 0, stopped}};
+      said(JOB_STOPPED, [], result);
+      return {code: JOB_STOPPED, result};
+    });
+  }
+  assert.deepEqual(ends(), ['kit you handoff draft ai-not-ready', 'kit you handoff draft ai-limit']);
+});
+
 test('a Gmail check: every reason the app tells the person is their turn, with a code the tracker knows; a crash is a failure, and so is a Gmail, Google or Notion that did not answer or an AI answer that could not be used', t => {
   const ends = listen(t);
   for (const problem of Object.values(MAIL_WORDS).flatMap(words => Object.values(words))) {

@@ -67,6 +67,10 @@ colon = prep_store.applications.create({'url': 'https://example.test/jobs/colon'
 out['mail_colon'] = plain(mail.cards.card('Job emails & calendar', '1 update', mail.blocks([mail.item(colon, 'Reply received', 'Thanks for your interest')]), emoji='📧'))
 bare = prep_store.applications.create({'url': 'https://example.test/jobs/bare', 'title': '', 'company': 'Fabrikam'}, 'Applied')
 out['mail_bare'] = plain(mail.cards.card('Job emails & calendar', '1 update', mail.blocks([mail.item(bare, 'Confirmation received', 'Thanks')]), emoji='📧'))
+roleless = {'company': 'Example · Hiring', 'title': ''}
+reply = mail.item(roleless, 'Reply received', 'Please send your availability')
+meeting = mail.item(roleless, 'Interview scheduled', when='Tue 06 Oct, 08:30')
+out['mail_roleless'] = plain(mail.cards.card('Job emails & calendar', '2 updates', mail.blocks([reply, meeting]), emoji='📧'))
 out['mail_lead'] = plain(mail.cards.card('Job emails & calendar', '1 update', mail.blocks([mail.item(lead, 'Reply received', 'Can you share your availability?')]), emoji='📧'))
 out['mail_updates'] = plain(mail.cards.card('Job emails & calendar', '2 updates', mail.blocks([scheduled, asked]), emoji='📧'))
 from src.ai import rejection

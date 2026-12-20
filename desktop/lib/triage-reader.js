@@ -139,12 +139,12 @@ export function createTriageReader({uuid = randomUUID, set = setTimeout, clear =
   };
 }
 
-/** Where one read's time went. Queue = waiting for the browser; open = handed out until the judge (the whole look, for the light read); judge = the AI's judgment; plan = matching the saved answers; last and quiet = the step it ended on and its time there; retried = its first try got no page, and the queue time holds that try. A step that never started is 0. */
+/** Where one read's time went. Queue = waiting for the browser; open = handed out until the judge (the whole look, for the light read); judge = the AI's judgment; plan = matching the saved answers; last and quiet = the step it ended on and its time there; why = our own reason id of a read that gave nothing, answered = the site's 404 or 410 (Why, 20 Dec 2026: two postings that were gone looked like forms we cannot read); retried = its first try got no page, and the queue time holds that try. A step that never started is 0. */
 function summaryOf(row, value, reported, end) {
   const {opening, judging, planning} = row.marks, span = (from, to) => (from === undefined ? 0 : Math.max(0, to - from));
   const outcome = !reported ? (opening === undefined ? 'cancelled-before-start' : 'ended-without-report') : value === null || value?.unreadable === true ? 'unreadable' : 'read';
   // Each step ends where the next one that was reported starts, so a lost report never makes two steps count the same time.
   const judgingStart = judging ?? planning, address = logAddress(row.url);
   const last = row.last || '', quietMs = last ? span(row.marks[last], end) : 0;   // the step a read ended on and how long it was quiet there: where a hang sits (8 Nov 2026)
-  return {url: address, outcome, last, totalMs: end - row.queued, queueMs: (opening ?? end) - row.queued, openMs: span(opening, judgingStart ?? end), judgeMs: judging === undefined ? 0 : span(judging, planning ?? end), planMs: span(planning, end), quietMs, ...(row.retried ? {retried: true} : {})};
+  return {url: address, outcome, last, totalMs: end - row.queued, queueMs: (opening ?? end) - row.queued, openMs: span(opening, judgingStart ?? end), judgeMs: judging === undefined ? 0 : span(judging, planning ?? end), planMs: span(planning, end), quietMs, ...(value?.unreadable === true ? {why: String(value.why || ''), ...(value.answered ? {answered: value.answered} : {})} : {}), ...(row.retried ? {retried: true} : {})};
 }
