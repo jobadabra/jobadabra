@@ -163,12 +163,17 @@ while :; do
     fi
     approved='(.labels // []) as $l | (.headRefOid // "") as $head | (if ($on and ($l | any(startswith("Claude: ")))) then (($l | index("Claude: approved")) and ([.reviews[]? | select(((.author.login // "") | sub("\\[bot\\]$"; "") | IN("jobadabra-review", "github-actions")) and (.body | test("<!-- claude-review sha=[0-9a-f]{40}")))] | sort_by(.submittedAt) | last | ((.body | test("claude-review sha=" + $head)) and (.body | test("^\\*\\*Claude review: ✅ Approve\\*\\*"))))) else (($l | index("Gitar: approved")) and ($l | index("Gitar: reviewing") | not) and ($l | index("Gitar: not started") | not)) end) and ($l | index("Working on PR comments") | not)'
     # Why (20 Dec 2026, owner: "all the PRs should have no findings from Claude or Codex. Everything should be fixed for the PR to be considered ready"): a PR that carries a "Codex: …" label (tools/codex-label.mjs)
-    #   is READY only on "Codex: no findings" or "Codex: resolved", and only when Codex's own state comment names THIS head: the label can lag a push. A failed review holds it too, said once per head: the owner decides.
-    codex='(.labels // []) as $l | (.headRefOid // "") as $head | ($l | any(startswith("Codex: ")) | not) or (($l | index("Codex: no findings") or index("Codex: resolved")) and ($l | map(select(startswith("Codex: "))) | length == 1) and ([.comments[]? | select(((.author.login // "") | sub("\\[bot\\]$"; "")) == "chatgpt-codex-connector" and ((.body // "") | contains("<!-- codex-review-state:")))] | last | (.body // "") | contains("\"code_review\":{\"commit_sha\":\"" + $head + "\"")))'
-    if [ -n "$green" ] && [ "$codex_failed" != "$head" ] && jq -e '(.labels // []) | index("Codex: failed")' <<<"$view" >/dev/null 2>&1; then
+    #   is READY only on "Codex: no findings" or "Codex: resolved", and only when Codex's own state comment says the same of THIS head: the label can lag a push or a second review. The comment is parsed as
+    #   tools/codex-label.mjs stateOf does. A failed review holds it too, said once per failure: the owner decides.
+    codex_said="$(jq -r '(.headRefOid // "") as $head | ([.comments[]? | select(((.author.login // "") | sub("\\[bot\\]$"; "")) == "chatgpt-codex-connector") | .body // "" | select(contains("<!-- codex-review-state:"))] | last // "")
+      | (try (capture("<!-- codex-review-state:v1 (?<state>.+?) -->").state | fromjson | .code_review) catch null) // {}
+      | if .commit_sha != $head then "" elif .status == "failed" then "failed" elif .status == "completed" and .has_unresolved_findings != true and (.has_any_findings == false or (.has_any_findings == true and .has_unresolved_findings == false)) then "clear" else "" end' <<<"$view" 2>/dev/null)" || codex_said=""
+    codex='(.labels // []) as $l | ($l | map(select(startswith("Codex: ")))) as $c | $c == [] or ($said == "clear" and ($c == ["Codex: no findings"] or $c == ["Codex: resolved"]))'
+    if [ "$codex_said" != failed ]; then codex_failed=""
+    elif [ -n "$green" ] && [ "$codex_failed" != "$head" ]; then
       codex_failed="$head"; say "CODEX FAILED #$n ${head:0:7} (Codex did not finish its review of this head, perhaps its limit is used up; the PR is held: tell the owner, the owner decides)"
     fi
-    if [ -n "$green" ] && [ -z "$conflict" ] && [ "${waiting:-0}" = 0 ] && jq -e "$codex" <<<"$view" >/dev/null 2>&1 \
+    if [ -n "$green" ] && [ -z "$conflict" ] && [ "${waiting:-0}" = 0 ] && jq -e --arg said "$codex_said" "$codex" <<<"$view" >/dev/null 2>&1 \
       && jq -e --argjson on "$claude_on" "(.mergeState == \"clean\" or .mergeState == \"has_hooks\" or (.isDraft == true and .mergeState == \"draft\")) and $approved" <<<"$view" >/dev/null 2>&1; then
       if [ "$draft" != true ] || [ "${SHIP_WATCH_DRAFT_OK:-}" = 1 ]; then   # already ready (or the AI fixer's draft, which the owner marks ready himself)
         [ "$ready" = "$head" ] || say "READY #$n ${head:0:7}"; ready="$head"
