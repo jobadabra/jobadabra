@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
-import {GIVE_UP_MS, createFillWatch} from '../../../lib/browser-unanswered.js';
+import {FILL_HANDOVER, GIVE_UP_MS, createFillWatch, createHeldWatch} from '../../../lib/browser-unanswered.js';
 import {STILL_MS, createFillProgress} from '../../../lib/fill-progress.js';
 
 const LOOK = 30000;
@@ -17,7 +17,7 @@ function rig({states, back = id => id, up = true, health = async () => 'ok', reo
   const progress = createFillProgress({now: () => at});
   const watch = createFillWatch({terminals: {list: () => jobs}, progress, kept: back, reachable: () => port, running: async () => !gone, check: async () => { const said = await health(); if (said === 'restarted') restore(); return said; },
     revive: async () => { starts.push(at); if (!up) return false; gone = false; restore(); return true; },
-    handOver: async id => { handed.push(id); jobs.find(job => job.id === id).background.manualOverride = true; return true; }});
+    handOver: async id => { const job = jobs.find(item => item.id === id); if (!FILL_HANDOVER.includes(job.background.state)) return false; handed.push(id); jobs.find(job => job.id === id).background.manualOverride = true; return true; }});
   return {handed, starts, progress, lose: () => { gone = true; }, port: open => { port = open; }, set: (id, state) => { jobs.find(job => job.id === id).background.state = state; },
     async looks(ms) { for (let gone_ = 0; gone_ < ms; gone_ += LOOK) { at += LOOK; await watch.sweep(); } }};
 }
@@ -51,6 +51,28 @@ test('a job the new browser opens again at once is not taken for one never broug
   const kit = rig({states: {a: 'filling', b: 'filling'}, back: id => id === 'a', reopens: true});
   kit.lose(); await kit.looks(LOOK);
   assert.deepEqual([kit.starts.length, kit.handed], [1, ['b']]);
+});
+
+test('a job lost again on a hung browser goes to the person, though that restart already queued it', async () => {
+  const kit = rig({states: {a: 'filling'}, health: async () => 'restarted'});
+  await kit.looks(STILL_MS + LOOK);   // the first restart brings it back
+  assert.deepEqual(kit.handed, []);
+  kit.set('a', 'filling');   // opened again, then silent again
+  await kit.looks(STILL_MS + 2 * LOOK);
+  assert.deepEqual(kit.handed, ['a']);
+});
+
+test('a fill waiting on our AI, and for two minutes after its answer, keeps its browser from being stopped', () => {
+  let at = 0, answering = true;
+  const progress = createFillProgress({now: () => at, answering: () => answering});
+  const watch = createHeldWatch({now: () => at, terminals: {list: () => [{id: 'f', background: {state: 'filling'}}]}, past: id => progress.past(id), check: async () => 'ok', handOver: async () => true});
+  progress.still(['f']);
+  at += 4 * 60000; progress.still(['f']);
+  assert.equal(watch.busy(), true, 'the AI still answers');
+  answering = false; at += 60000;
+  assert.equal(watch.busy(), true, 'within the grace after the answer');
+  at += 2 * 60000;
+  assert.equal(watch.busy(), false, 'silent past its limit with no AI: it protects nothing');
 });
 
 test('a press that was sent is never touched: no restart for it, no hand-over from here', async () => {

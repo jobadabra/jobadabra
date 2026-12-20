@@ -20,6 +20,11 @@ export function createFillProgress({now = Date.now, answering = () => false, log
   return {
     /** This session moved just now. */
     sign(session) { const id = String(session), at = now(); if (last.has(id)) note(id, at); last.set(id, at); },
+    /** This session is past its limit by the same rule as still(): never while the app answers the extension, nor for GRACE_MS after (Codex on #5018: an AI call of 4 minutes is no hung browser). */
+    past(session) {
+      const id = String(session), at = now();
+      return !answering() && at - answered >= GRACE_MS && last.has(id) && at - last.get(id) >= STILL_MS;
+    },
     /** How long this session has shown no sign, in ms (0 for one not looked at yet). */
     quiet: session => (last.has(String(session)) ? now() - last.get(String(session)) : 0),
     /** One look: `sessions` are the ids being opened or filled now. -> those that stand still. A session seen for the first time starts its time here. */

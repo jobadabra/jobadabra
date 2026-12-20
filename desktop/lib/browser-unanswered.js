@@ -61,7 +61,7 @@ export function createBrowserHealth({wake, restart, busy = () => false, held = (
  * sweep() (every 30 s, with sweepStalled) -> the ids handed back. A job held HELD_MS with no state change asks the browser: answering, it waits its turn; hung, the browser restarts and
  * each held job gets one more HELD_MS on it; still held after that, or the browser down, it is handed back.
  */
-export function createHeldWatch({now = Date.now, terminals, check, handOver, quiet = () => 0}) {
+export function createHeldWatch({now = Date.now, terminals, check, handOver, past = () => false}) {
   const since = new Map(), seen = new Map(), retried = new Set();
   let movedAt = -Infinity;
   const start = id => since.set(id, now());
@@ -70,7 +70,7 @@ export function createHeldWatch({now = Date.now, terminals, check, handOver, qui
     sign(id) { movedAt = now(); if (since.has(String(id))) start(String(id)); },
     /** A job filling, counting down to its Submit or sending it, or any job that moved within BUSY_MS: the browser must not be stopped now (coordinator 27 on #4842: a job mid-submit is
      * never cut). Each of those states ends by itself: a fill that stands still is handed back after six minutes (createFillWatch), a press with no receipt after three (sweepStalled); then the restart can run. */
-    busy: () => now() - movedAt < BUSY_MS || terminals.list().some(item => item.background && !item.background.manualOverride && AT_WORK.includes(item.background.state) && !(item.background.state === 'filling' && quiet(item.id) >= STILL_MS)),   // a fill past its limit protects nothing: its browser may be the hung one
+    busy: () => now() - movedAt < BUSY_MS || terminals.list().some(item => item.background && !item.background.manualOverride && AT_WORK.includes(item.background.state) && !(item.background.state === 'filling' && past(item.id))),   // a fill past its limit protects nothing: its browser may be the hung one
     async sweep() {
       const held = terminals.list().filter(item => item.background && !item.outcome && !item.background.manualOverride && HELD.includes(item.background.state));
       const ids = new Set(held.map(item => item.id));
@@ -92,6 +92,8 @@ export function createHeldWatch({now = Date.now, terminals, check, handOver, qui
 /** A fill on a browser that answers but shows no sign for this long is the person's: twice the limit, so a slow fill has a second term. */
 export const GIVE_UP_MS = 2 * STILL_MS;
 const FILLS = ['preflight', 'filling'];
+/** The states a fill may be handed over from: a job lost again is already queued by the restart that check() ran (Codex on #5018), so queued counts too. Nothing in them was pressed. */
+export const FILL_HANDOVER = ['queued', 'preflight', 'filling', 'waiting_to_submit'];
 /** States whose form is open in the hidden browser with nothing sent yet: a browser that is gone takes them with it. */
 const OPEN = ['filling', 'waiting_to_submit'];
 /**
