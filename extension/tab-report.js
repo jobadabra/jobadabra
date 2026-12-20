@@ -2,7 +2,7 @@
 // and when a tab changes, the badge that says whether the app is reachable, and looking at an armed page that finished loading before anything looked at it. A FLOW FILE
 // (docs/flows/applying.md). Guards: the tab-pages, forms-open and tab-memory tests in desktop/test and the matrix (npm run flows).
 import {displayText} from './display-cache.js';
-import {IDENTITY_KEYS} from './tab-identity.js';
+import {IDENTITY_KEYS, browserId} from './tab-identity.js';
 import {JOB_SITES} from './flow.js';
 import {api} from './flow.js';
 import {autoRead} from './visit.js';
@@ -22,16 +22,6 @@ import {pollBackgroundApply} from './background-apply.js';
 import {mayReloadSelf} from './self-reload.js';
 import {anotherWorks, answerCopies, keepCopies} from './one-copy.js';
 import {askStore, standingOf, storeCopy, storeTarget, watchStore} from './store-update.js';
-
-// This browser (one Chrome profile), the same across its restarts, unlike `boot`: the app keeps each browser's tabs apart, so a second
-// profile or a test Chrome with this extension never makes this one's forms look closed (8 Oct 2026). A random id, nothing about you.
-let browserKept = null;
-const browserId = () => (browserKept ||= chrome.storage.local.get('browserId').then(async ({browserId: kept}) => {
-  if (kept) return String(kept);
-  const made = crypto.randomUUID();
-  await chrome.storage.local.set({browserId: made});
-  return made;
-}).catch(() => ''));
 
 // The sites this extension was reading before its worker started again, read again from where each tab is (see reportTabs). Moved out of reportTabs as is (17 Dec 2026), to keep it under the complexity limit.
 async function readAgain(reread) {
@@ -88,9 +78,9 @@ export function createTabReport(ctx) {
       connected(true);
       retry.ok();
       await keepCopies(answer?.copies);
+      await stopFromApp(answer);   // the app's Stop button reaches a tab with no panel too (stop.js); before the poll, which a busy app may hold for 40 s (19 Dec 2026)
       await pollBackgroundApply(config);
       await chrome.storage.local.set({appBuild: answer?.build ? {...answer.build, version: manifest} : null}).catch(() => {});   // what the panel shows: the commit this copy runs, and the fixes it lacks (desktop/lib/build-state.js)
-      await stopFromApp(answer);   // the app's Stop button reaches a tab with no panel too (stop.js)
       // Sites this extension was reading before it started again (a reload, an update, Chrome stopping its worker): read again from where each
       // tab is, under the mark it was opened with (desktop/lib/visits.js noteTabs; 7 Oct 2026: a reload left 3 of 5 sites "stopped answering").
       await readAgain(answer?.reread);
