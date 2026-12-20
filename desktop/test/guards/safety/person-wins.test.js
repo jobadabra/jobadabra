@@ -22,11 +22,11 @@ async function rig(t, first = FILLED) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'person-wins-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   let page = first;
-  const kept = createKeptForms(dir, {now: () => 1000}), answer = async () => read(page);
+  const kept = createKeptForms(dir, {now: () => 1000}), answer = async () => page && read(page);
   const keeper = createFormKeeper({kept, page: async () => 'ws://held', send: async () => {}, read: answer, readEdit: answer, editMs: 1});
   await keeper.snap(FILLING);
   const theirs = () => Object.fromEntries((kept.theirsFor(JOB)?.values || []).filter(each => each.mine || each.cleared).map(each => [each.field, each.cleared ? 'cleared' : each.value]));
-  return {dir, kept, keeper, theirs, file: path.join(dir, 's1.json'), shows: values => { page = {...page, ...values}; }, edit: async values => { page = {...page, ...values}; await keeper.keepEdit('s1', () => HELD); }};
+  return {dir, kept, keeper, theirs, file: path.join(dir, 's1.json'), shows: values => { page = {...page, ...values}; }, only: values => { page = values; }, edit: async values => { page = {...page, ...values}; await keeper.keepEdit('s1', () => HELD); }};
 }
 
 test('an edit and a clear in the live view are theirs; what the fill typed is not', async t => {
@@ -67,21 +67,90 @@ test('a later fill never takes the place of what is theirs: it is noticed, and o
   assert.equal(r.keeper.notTheirs('s1'), '');
   for (const wrong of [{notice: '3 months'}, {notice: ''}, {company: 'Acme'}]) {
     r.shows(wrong); await r.keeper.snap(FILLING);
-    assert.equal(r.keeper.notTheirs('s1'), 'overruled', JSON.stringify(wrong));
+    assert.equal(r.keeper.notTheirs('s1'), 'unproven', JSON.stringify(wrong));
     assert.deepEqual(r.theirs(), {notice: '2 months', company: 'cleared'}, 'their answers stay theirs');
     r.shows({notice: '2  Months', company: ''}); await r.keeper.snap(FILLING);
     assert.equal(r.keeper.notTheirs('s1'), '', 'the site\'s own spacing or case is the same answer');
   }
 });
 
-// Why (Codex on #5008): the comparison dropped every mark, so a page showing "15" passed for the person's "1.5" and Full automation could send it.
-test('a mark that changes the answer is another answer: the form is held', async t => {
-  for (const [theirs, page] of [['1.5', '15'], ['-5', '5'], ['10%', '10'], ['', '-'], ['C++', 'C']]) {
-    const r = await rig(t);
-    await r.edit({notice: theirs});
-    r.shows({notice: page}); await r.keeper.snap(FILLING);
-    assert.equal(r.keeper.notTheirs('s1'), 'overruled', `${JSON.stringify(theirs)} is not ${JSON.stringify(page)}`);
+// Why (coordinator 27, 20 Dec 2026, after three findings of one kind on #5008): nothing is sent by itself unless each answer of theirs was read back from the page since the form was opened; what we do not know holds it.
+const LETTER = `Dear team, ${'I build search tools. '.repeat(12)}Regards`, box = (id, value, more = {}) => ({id, type: 'text', label: `Question ${id}`, value, ...more});
+const choice = (value, on) => ({name: 'r', type: 'radio', label: 'Remote', value: on, shown: value});
+const menu = (shown, picked) => ({id: 'm', type: 'select-one', label: 'Notice', value: shown, shown, picked});
+const STATES = [
+  // [what the page shows after it opened again, what the person left, what the page was read holding (null: it could not be read), sent by itself?]
+  ['the same answer', [box('a', '2 months')], [box('a', '2 months')], true],
+  ['only other spacing or case', [box('a', '2 months')], [box('a', '2  Months')], true],
+  ['the same long text', [box('a', LETTER)], [box('a', LETTER)], true],
+  ['a cleared field, empty', [box('a', ''), box('b', 'x')], [box('a', ''), box('b', 'x')], true],
+  ['a cleared field on a step that is not showing, empty', [box('a', ''), box('b', 'x')], [box('a', '', {unseen: true}), box('b', 'x')], true],
+  ['the field under a new name', [box('a', '2 months')], [box('z9', '2 months', {label: 'Question a'})], true],
+  ['their choice of a group', [choice('Yes', false), choice('No', true)], [choice('Yes', false), choice('No', true)], true],
+  ['changed at the start', [box('a', '2 months')], [box('a', '3 months')], false],
+  ['changed after 160 characters', [box('a', LETTER)], [box('a', LETTER.replace('Regards', 'Best'))], false],
+  ['cut at 160 characters', [box('a', LETTER)], [box('a', LETTER.slice(0, 160))], false],
+  ['longer than the most we read', [box('a', 'x'.repeat(20001))], [box('a', 'x'.repeat(20001))], false],
+  ['empty', [box('a', '2 months'), box('b', 'x')], [box('a', ''), box('b', 'x')], false],
+  ['every field empty at once (a reload)', [box('a', '2 months'), box('b', 'x')], [box('a', ''), box('b', '')], false],
+  ['empty on a step that is not showing', [box('a', '2 months')], [box('a', '', {unseen: true})], false],
+  ['no choice made in their group', [choice('Yes', false), choice('No', true)], [choice('Yes', false), choice('No', false)], false],
+  ['the other choice', [choice('Yes', false), choice('No', true)], [choice('Yes', true), choice('No', false)], false],
+  ['their choice of a menu', [menu('3 months', true)], [menu('3 months', true)], true],
+  ['a menu back on its default choice', [menu('3 months', true)], [menu('1 month', false)], false],
+  ['the field gone', [box('a', '2 months')], [box('b', 'x')], false],
+  ['the same value under another question', [box('a', '2 months')], [box('a', '2 months', {label: 'Another question'})], false],
+  ['two fields with their question, one different', [box('a', '2 months')], [box('y', '2 months', {label: 'Question a'}), box('z', '', {label: 'Question a'})], false],
+  ['the page unreadable', [box('a', '2 months')], null, false],
+  ['a cleared field filled again', [box('a', ''), box('b', 'x')], [box('a', 'Acme'), box('b', 'x')], false],
+  ['a cleared field holding a dash', [box('a', ''), box('b', 'x')], [box('a', '-'), box('b', 'x')], false],
+  ['1.5 read as 15', [box('a', '1.5')], [box('a', '15')], false], ['-5 read as 5', [box('a', '-5')], [box('a', '5')], false],
+  ['10% read as 10', [box('a', '10%')], [box('a', '10')], false], ['C++ read as C', [box('a', 'C++')], [box('a', 'C')], false],
+];
+const BEFORE = new Map([['a', 'filled'], ['b', 'filled']]);
+for (const [state, left, shown, sent] of STATES) {
+  test(`a form opened again, ${state}: ${sent ? 'proven' : 'held for the person'}, and what is theirs stays kept`, async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'person-proof-'));
+    t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+    let fields = left.map(each => (each.type === 'radio' ? {...each, value: !each.value} : {...each, value: BEFORE.get(each.id) || '2', ...(each.shown ? {shown: '2 months'} : {})}));
+    const answer = async () => fields && {url: PAGE, snapshot: {fields, files: []}}, kept = createKeptForms(dir, {now: () => 1000});
+    const keeper = createFormKeeper({kept, page: async () => 'ws://held', send: async () => {}, read: answer, readEdit: answer, editMs: 1});
+    await keeper.snap(FILLING);
+    fields = left;
+    await keeper.snap(HELD, {byPerson: true});
+    const owned = () => JSON.stringify(kept.theirsFor(JOB).values.filter(each => each.mine || each.cleared)), mine = owned();
+    assert.notEqual(mine, '[]');
+    await keeper.launch({session: 's1', url: JOB}, {restoredAt: 1}, 'queued');
+    assert.equal(keeper.notTheirs('s1'), 'unproven', 'opened again: nothing is in the new page yet');
+    fields = shown;
+    await keeper.snap(FILLING);
+    assert.equal(keeper.notTheirs('s1'), sent ? '' : 'unproven');
+    assert.equal(owned(), mine);
+  });
+}
+
+// Why (coordinator 27): a page that loads again by itself, a session that ended at the site, or a step gone back to can show a proven answer empty or changed: the later read always wins.
+test('a later read of a proven answer that differs takes its proof away, and one that holds it again gives it back', async t => {
+  for (const later of [{notice: '', company: '', email: ''}, {notice: ''}, {notice: '3 months'}, {notice: '2 months', company: 'Acme'}]) {
+    const r = await rig(t), left = {...FILLED, notice: '2 months', company: ''};
+    await r.edit({notice: '2 months', company: ''});
+    await r.keeper.launch({session: 's1', url: JOB}, {restoredAt: 1}, 'queued');
+    for (const [shown, verdict] of [[left, ''], [{email: 'ada@example.test'}, ''], [{...left, ...later}, 'unproven'], [{email: 'ada@example.test'}, 'unproven'], [left, '']]) {
+      r.only(shown); await r.keeper.snap(FILLING);
+      assert.equal(r.keeper.notTheirs('s1'), verdict, `${JSON.stringify(later)}, page ${JSON.stringify(shown)}`);
+    }
   }
+});
+
+test('an answer proven on one step stays proven when the next step no longer shows it', async t => {
+  const r = await rig(t);
+  await r.edit({notice: '2 months'});
+  await r.keeper.launch({session: 's1', url: JOB}, {restoredAt: 1}, 'queued');
+  await r.keeper.snap(FILLING);
+  r.only({email: 'ada@example.test'}); await r.keeper.snap(FILLING);
+  assert.equal(r.keeper.notTheirs('s1'), '');
+  r.only(null); await r.keeper.snap(FILLING);
+  assert.equal(r.keeper.notTheirs('s1'), 'unproven', 'a page that can no longer be read proves nothing');
 });
 
 test('a page that loaded again empty clears nothing', async t => {
@@ -97,7 +166,7 @@ test('a long letter they edited comes back whole, and a change at its end is not
   await r.edit({company: letter});
   assert.equal(r.theirs().company, letter);
   r.shows({company: letter.replace('Ada', 'Someone')}); await r.keeper.snap(FILLING);
-  assert.equal(r.keeper.notTheirs('s1'), 'overruled');
+  assert.equal(r.keeper.notTheirs('s1'), 'unproven');
 });
 
 test('an answer of theirs is not sent to the AI for a second reading', async t => {

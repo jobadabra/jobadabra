@@ -13,7 +13,7 @@ const NIGHT_MS = 2 * 60 * 60 * 1000;
 // found by the job of the asking tab's session, never by the page alone. No job known: nothing (an empty field is better than another employer's letter).
 const forms = new Map();           // the job's address -> {addresses, handoff (until taken), role, answers, at}
 const MAX_ANSWERS = 200;
-const MAX_VALUE = 20000;   // Why (20 Dec 2026): at 2,000 a letter the person had edited came back cut, and both sides of the check before Submit were cut alike; no form's box takes more than this
+export const MAX_VALUE = 20000;   // Why (20 Dec 2026): at 2,000 a letter the person had edited came back cut, and both sides of the check before Submit were cut alike; no form's box takes more than this
 const words = text => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 // Pure: what the hand-off's `night` may carry: a role word and answers with the question they were for (any other key is dropped).
@@ -49,6 +49,17 @@ export function answersFromSnapshot(fields = [], {includeClears = false} = {}) {
     if (value || (includeClears && value === '' && !each.unseen)) out.push(answer(key, each.label, value, each));
   }
   return includeClears ? out : out.slice(0, MAX_ANSWERS);
+}
+
+/** The places of a page that answersFromSnapshot leaves out: a field on a step that is not showing, a radio group with no choice made, a menu on its first or default choice. -> [{field, label, value: what it holds}],
+ * for the proof of the person's answers (kept-theirs.js): a place left out would say nothing, and an answer gone from it would still count. */
+export function otherPlaces(fields = []) {
+  const list = (Array.isArray(fields) ? fields : []).filter(each => each?.id || each?.name), radio = each => each.type === 'radio';
+  const place = (each, value) => ({field: String(radio(each) ? each.name : each.id || each.name).slice(0, 200), label: String(each.label || '').slice(0, 300), value});
+  const chosen = new Set(list.filter(each => radio(each) && each.value === true).map(each => each.name));
+  const groups = new Map(list.filter(each => radio(each) && each.name && !chosen.has(each.name)).map(each => [each.name, place(each, '')]));
+  return [...groups.values(), ...list.filter(each => each.unseen && each.value === '').map(each => place(each, '')),
+    ...list.filter(each => String(each.type).startsWith('select') && each.picked !== true && each.value !== '').map(each => place(each, String(each.shown || each.value)))];
 }
 
 // A page's identity for matching: its origin and path, no #mark, no query, no trailing slash.

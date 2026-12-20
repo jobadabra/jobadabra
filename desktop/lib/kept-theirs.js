@@ -1,25 +1,37 @@
 // What the person did by hand to a hidden form's answers (typed, changed, cleared), kept apart from what a fill put there, so no later fill takes its place. Pure.
 // Why (20 Dec 2026, the 70% test; coordinator 27: "what the person typed, changed, ticked or cleared wins over everything"): a kit answer was never looked up in the kept form, so a refill typed
 // the kit's "3 months" over the person's "2 months" and filled a field they had cleared.
-// An answer of theirs says so in `answer.mine`, the one flag for it. Invariants: only a read made while the form was the person's (`byPerson`) can make an answer theirs or clear it; a page that differs from what is theirs is `overruled` and the one Submit gate sends
-// nothing (background-apply-store.js reserve). A cleared field is only ever offered. Guard: desktop/test/guards/safety/person-wins.test.js.
+// An answer of theirs says so in `answer.mine`, the one flag for it. Invariants: only a read made while the form was the person's (`byPerson`) can make an answer theirs or clear it. A cleared field is only ever offered.
+// What is theirs counts as in the form only when the page itself was read holding it since the form was last opened (`proven`, as kept-files.js `seen`); until then the one Submit gate sends nothing
+// (background-apply-store.js reserve). Why (Codex on #5008, coordinator 27): each sign of a changed answer we did not know (a mark, a reload, a long text) let a send through. Guard: desktop/test/guards/safety/person-wins.test.js.
+import {MAX_VALUE} from './ready-handoff.js';
 
-const MAX_BLANKS = 200;
+const MAX_BLANKS = 200, STAMPED = 160;   // the fill's own stamp holds this much of a value (extension/page/fill-report.js markFilled)
 const keyOf = each => `${each.field}\n${each.label}`;
-// Only a site's own spacing or case makes the same answer: "1.5" is not "15" and "-" is not an empty field. A mark the site adds or drops holds the form for the person, never sends it (Codex on #5008).
+// Only a site's own spacing or case makes the same answer: "1.5" is not "15" and "-" is not an empty field.
 const plain = value => String(value ?? '').normalize('NFC').toLowerCase().replace(/\s+/gu, '');
 
-// A page that differs from what is theirs: their answer stays, and the field says so until the page holds it again.
-function compare(kept, each, before) {
-  if (plain(each.answer.value) === plain(before?.answer.value)) kept.overruled.delete(each.field); else kept.overruled.add(each.field);
+// What is theirs, as the page must hold it: their answers, and '' for a field they cleared.
+const owed = kept => [...(kept.answers || []).filter(each => each.answer.mine === true).map(each => ({field: each.field, label: each.label, value: each.answer.value})),
+  ...(kept.cleared || []).map(({field, label}) => ({field, label, value: ''}))];
+
+// Is this answer in the page as read? true or false, or null when the page has no such field now (a step already passed): the field with its question, else the one field with that question.
+// A value as long as the most we read may be cut, so it is never proven.
+function held(each, page) {
+  const own = page.filter(one => keyOf(one) === keyOf(each)), alike = each.label ? page.filter(one => one.label === each.label) : [];
+  const places = own.length ? own : alike.length === 1 ? alike : [];
+  return places.length || alike.length ? places.length > 0 && places.every(one => one.value.length < MAX_VALUE && plain(one.value) === plain(each.value)) : null;
 }
+
+const provenBy = (before, theirs, page) => theirs.filter(each => held(each, page) ?? before.has(keyOf(each))).map(keyOf);
+/** The one question the Submit gate asks of a kept form: is every answer the person gave, and every field they cleared, proven to be in the page as they left it? */
+export const allProven = kept => { const proven = new Set(kept?.proven || []); return owed(kept || {}).every(each => proven.has(keyOf(each))); };
 
 // One read answer put into the kept ones.
 function take(kept, each, byPerson) {
   const key = keyOf(each), {value} = each.answer, before = kept.answers.get(key), old = before?.answer.value;
-  if (!byPerson && (before?.answer.mine || kept.cleared.has(key))) return compare(kept, each, before);
+  if (!byPerson && (before?.answer.mine || kept.cleared.has(key))) return undefined;
   const changed = before ? old !== value : kept.blanks.has(key);
-  kept.overruled.delete(each.field);
   if (value === '') {
     kept.blanks.add(key); kept.answers.delete(key);
     if (byPerson && old) kept.cleared.set(key, {field: each.field, label: each.label});
@@ -28,27 +40,28 @@ function take(kept, each, byPerson) {
   kept.blanks.delete(key); kept.cleared.delete(key);
   // A checked answer read again with the same value keeps its verdict: the next restore asks no AI (markChecked).
   if (before && !changed && (before.checked || before.answer.mine)) return undefined;
-  // What the page says of it (live.mjs `ours`): `ours` = still as our fill left it, so a change is our own late fill's; `mine` = no fill of ours shows on it. That last one counts only for a value first seen
+  // What the page says of it (live.mjs `ours`): `ours` = still as our fill left it, so a change is our own late fill's (a text longer than the stamp cannot say so, and then it is theirs); `mine` = no fill of ours shows on it. That last one counts only for a value first seen
   // while the form is theirs: a control of the site's own that we filled may carry no mark either.
-  const {mine, ...answer} = each.answer, {ours, ...row} = each, theirs = byPerson && !ours && (changed || (!before && mine === true));
+  const {mine, ...answer} = each.answer, {ours, ...row} = each, theirs = byPerson && !(ours && value.length <= STAMPED) && (changed || (!before && mine === true));
   kept.answers.delete(key);
   kept.answers.set(key, {...row, answer: theirs ? {...answer, mine: true} : answer});
   return undefined;
 }
 
 /**
- * The kept answers after one read of the page. `old`: the kept form or null; `read`: the read's answers, blanks included (ready-handoff.js answersFromSnapshot).
- * -> {answers, cleared: [{field, label}], overruled: [field], blanks: [the fields read empty, so a value in one later is new]}. A field first seen with a value is theirs only
+ * The kept answers after one read of the page. `old`: the kept form or null; `read`: the read's answers, blanks included (ready-handoff.js answersFromSnapshot); `others`: the
+ * places it leaves out (otherPlaces). -> {answers, cleared: [{field, label}], proven: [the keys of what is theirs and in the page], blanks: [the fields read empty, so a value in one later is new]}. A field first seen with a value is theirs only
  * when the page shows no fill of ours on it: our own late fill is stamped (extension/page/fill-report.js markFilled; fr, 20 Dec 2026).
  */
-export function keptTheirs(old, read, {byPerson = false} = {}) {
+export function keptTheirs(old, read, {byPerson = false, others = []} = {}) {
   const byKey = list => new Map((list || []).map(each => [keyOf(each), each]));
-  const kept = {answers: byKey(old?.answers), cleared: byKey(old?.cleared), overruled: new Set(old?.overruled || []), blanks: new Set(old?.blanks || [])};
+  const kept = {answers: byKey(old?.answers), cleared: byKey(old?.cleared), blanks: new Set(old?.blanks || [])};
   const held = read.filter(each => kept.answers.has(keyOf(each)));
   // Every answer gone at once is a page that loaded again, never a person emptying it field by field: the kept ones stay.
   const reloaded = held.length > 1 && held.every(each => each.answer.value === '');
   if (!reloaded) for (const each of read) take(kept, each, byPerson);
-  return {answers: [...kept.answers.values()], cleared: [...kept.cleared.values()], overruled: [...kept.overruled], blanks: [...kept.blanks].slice(-MAX_BLANKS)};
+  const answers = [...kept.answers.values()], cleared = [...kept.cleared.values()], page = [...read.map(({field, label, answer}) => ({field, label, value: answer.value})), ...others];
+  return {answers, cleared, proven: provenBy(new Set(old?.proven || []), owed({answers, cleared}), page), blanks: [...kept.blanks].slice(-MAX_BLANKS)};
 }
 
 // An earlier fill's value comes back by itself only when it was judged an ordinary answer. Not judged (no `declares`): the answer call shows it or asks (app-core/src/kept-recheck.js).

@@ -6,6 +6,7 @@ import { loadJsdom, openPage } from './helpers/page.js';
 import { keptBoxes } from '../../desktop/lib/kept-boxes.js';
 import { answersFromSnapshot } from '../../desktop/lib/ready-handoff.js';
 import { handoffOf } from '../../desktop/ready-fill/live.mjs';
+import { keptTheirs } from '../../desktop/lib/kept-theirs.js';
 
 const JSDOM = await loadJsdom(), skip = JSDOM ? false : 'jsdom is not installed here';
 const field = (id, label, type = 'text') => `<div class="field"><label for="${id}">${label} *</label><input id="${id}" name="${id}" type="${type}" required></div>`;
@@ -114,4 +115,17 @@ test('a new fill that keeps nothing forgets the last one\'s answers; a later pas
   nextJob();
   await fill(window, [KIT[0]], []);
   assert.equal(values(window).q1, '3 months', 'the next job gets its own answer');
+});
+
+// Why (Codex on #5008): the fill's stamp held 160 letters and digits of a value, so an edit after them, or of a mark, passed for the fill's own text.
+test('an edit late in a long text, or of a mark, is the person\'s', { skip }, async () => {
+  const letter = `Dear team, ${'I build search tools. '.repeat(12)}Regards`;
+  const window = open(field('q1', 'Years of experience') + '<label for="l">Why us?</label><textarea id="l" name="l" required></textarea>');
+  const read = async () => answersFromSnapshot((await handoffOf({ send: async (method, { expression } = {}) => (method === 'Runtime.evaluate' ? { result: { value: JSON.parse(JSON.stringify(window.eval(expression))) } } : { cookies: [] }) })).snapshot.fields, { includeClears: true });
+  await fill(window, [kit('q1', 'Years of experience', '1.5'), kit('l', 'Why us?', letter)]);
+  const filled = keptTheirs(null, await read()), untouched = keptTheirs(filled, await read(), { byPerson: true });
+  assert.deepEqual(untouched.answers.map(each => [each.field, !!each.answer.mine]), [['q1', false], ['l', false]], 'our own fill is not theirs');
+  window.document.getElementById('q1').value = '15'; window.document.getElementById('l').value = letter.replace('Regards', 'Best');
+  const edited = keptTheirs(filled, await read(), { byPerson: true });
+  assert.deepEqual(Object.fromEntries(edited.answers.map(each => [each.field, [each.answer.value, !!each.answer.mine]])), { q1: ['15', true], l: [letter.replace('Regards', 'Best'), true] });
 });

@@ -21,14 +21,15 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
   const edits = new Map();
   /** Reads `item`'s held tab into its kept form; `byPerson`: the form was theirs to edit, so what differs is their doing. -> the kept form, or null (no tab, no answer in time, a failure: logged). */
   async function snap(item, {byPerson = false} = {}) {
+    const unknown = () => { kept.unprove?.(item.id); return null; };   // a page we could not read proves nothing, also not what an earlier read had proven (kept-theirs.js)
     try {
       const address = await capped(page(item.id), readMs);
       const handoff = address ? await capped(read(address), readMs) : null;
       if (handoff) kept.files?.seen(item.id, handoff.snapshot?.files);   // the page's own word on which file each slot holds
-      return handoff ? kept.save(item.id, item.url, handoff, {byPerson}) : null;
+      return handoff ? kept.save(item.id, item.url, handoff, {byPerson}) : unknown();
     } catch (error) {
       log('apply', 'filled form not kept', {session: item.id, error: String(error?.message || error)});
-      return null;
+      return unknown();
     }
   }
   async function saveEdit(id, itemFor) {
@@ -77,6 +78,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
     const command = claimed?.resumedAt ? {...job, resumed: true} : job;
     if ((!claimed?.restoredAt && !claimed?.resumedAt) || from !== 'queued') return command;
     kept.files?.unsee(job.session);
+    kept.unprove?.(job.session);
     await reseed(job.session, job.url);
     return {...command, restored: true};
   }
