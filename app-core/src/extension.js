@@ -381,6 +381,9 @@ function kitForForm(kit) {
   };
 }
 
+// The kit route's one reply, from either store: the job without its row id and its place (the place is for the answer call only).
+const kitReply = ({ id, location, ...job }, kit) => json({ job, kit: kit ? kitForForm(kit) : null });
+
 export async function handleExtension(request, env) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
@@ -397,9 +400,7 @@ export async function handleExtension(request, env) {
           if (local) return json({ job: local, kit: null });
         }
         if (!found) return json({ error: 'not tracked', hint: 'Prepare a kit for this job first (📝 Prepare in Telegram).' }, 404);
-        const { id, ...summaryOnly } = found;
-        const kit = await env.store.kit(id);
-        return json({ job: summaryOnly, kit: kit ? kitForForm(kit) : null });
+        return kitReply(found, await env.store.kit(found.id));
       }
       const row = await findRow(env, job);
       if (!row && env.localJob) {
@@ -407,8 +408,7 @@ export async function handleExtension(request, env) {
         if (local) return json({ job: local, kit: null });
       }
       if (!row) return json({ error: 'not tracked', hint: 'Prepare a kit for this job first (📝 Prepare in Telegram).' }, 404);
-      const kit = await readKit(env, row.id);
-      return json({ job: { ...summary(row), location: undefined }, kit: kit ? kitForForm(kit) : null });   // the place is for the answer call only
+      return kitReply(summary(row), await readKit(env, row.id));
     }
     // "Review my answer" (extension/panel-written.js): one AI read of the person's text, or the draft, for one open question. Never writes into the form.
     if (request.method === 'POST' && url.pathname === '/extension/review-answer') {

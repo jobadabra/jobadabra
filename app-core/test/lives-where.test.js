@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FACT_RULE } from '../src/answer-facts.js';
-import { CHECK_INSTRUCTIONS } from '../src/declared-facts.js';
+import { CHECK_INSTRUCTIONS, settleDeclared } from '../src/declared-facts.js';
 import { answerForm, summary } from '../src/extension.js';
 
 const HOME = 'Home: Lausanne, Switzerland', URL_ = 'https://jobs.example.test/1';
@@ -40,6 +40,18 @@ test('the first call\'s word is not enough: a second question must find that the
   assert.deepEqual((await fill({ declares: 'stated', source: '' })).got, [['Yes', 'propose']], 'an AI that says "stated" itself');
   assert.equal((await fill({ use: 'propose', fact: 'none' })).checked, null, 'nothing to check costs nothing');
   assert.match(CHECK_INSTRUCTIONS, /for a question that asks one of these, alone or together with where they live, judge "no"/);
+});
+
+test('only one clear "yes" for this very answer types it: any other reply of the second question, or none, leaves it to the person', async () => {
+  const says = (verdicts) => async () => ({ content: [{ type: 'text', text: JSON.stringify({ verdicts }) }] });
+  const of = async (create) => (await settleDeclared([{ field: 'a', value: 'Yes', use: 'fill', category: 'knockout', fact: 'home_location', declares: 'none', source: HOME }],
+    { fields: [{ field: 'a', label: 'Do you live in Switzerland?', type: 'radio', options: ['Yes', 'No'] }], lines: [HOME], client: { messages: { create } }, model: 'm' })).answers[0].use;
+  assert.equal(await of(says([{ id: 0, states: 'yes' }])), 'fill');
+  for (const [name, create] of Object.entries({
+    'legal status': says([{ id: 0, states: 'no' }]), unsure: says([{ id: 0, states: 'unsure' }]), 'a word not offered': says([{ id: 0, states: 'both' }]), 'an empty list': says([]),
+    'another id': says([{ id: 7, states: 'yes' }]), 'yes and no': says([{ id: 0, states: 'yes' }, { id: 0, states: 'no' }]),
+    'a failed call': async () => { throw new Error('busy'); }, 'no content': async () => ({}), 'not JSON': async () => ({ content: [{ type: 'text', text: 'yes' }] }),
+  })) assert.equal(await of(create), 'propose', name);
 });
 
 test('the right to work, a visa, a citizenship, or one of them together with where they live: left to the person, whatever line is quoted', async () => {
