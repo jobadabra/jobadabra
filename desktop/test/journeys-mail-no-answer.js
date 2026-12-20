@@ -2,15 +2,18 @@
 // The engine's real check (src/ai/mail.py) runs against a server on this computer, in a temporary data folder, with no AI, no Keychain and no real mailbox.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
+import {EventEmitter} from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
+import {resetSleepForTests, sleptMs, watchSleep} from '../lib/awake.js';
 import {mailEnding} from '../lib/everyday-flows.js';
 import {notCheckedNotice} from '../lib/not-checked-notice.js';
-import {mailProblem} from '../lib/run-result.js';
+import {MAIL_SKIPPED, mailProblem} from '../lib/run-result.js';
+import {startSchedule} from '../lib/schedule.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const python = process.env.JOBADABRA_CHECK_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
@@ -63,4 +66,69 @@ test('scenario: the mail server is slow once: the check goes on as if nothing ha
   assert.equal(code, 0, said);
   assert.equal(mailProblem(said), null);
   assert.match(said, /^Mail: 0 new email/m);
+});
+
+test('scenario: a scheduled Gmail check interrupted by sleep retries once after a steady wake and a connection', async t => {
+  t.mock.timers.enable({apis: ['setTimeout', 'setInterval']});
+  let now = new Date(2026, 11, 20, 12, 1).getTime(), online = true, mailBusy = false;
+  t.mock.method(Date, 'now', () => now);
+  const power = new EventEmitter();
+  watchSleep(power, () => {}, () => now);
+  t.after(resetSleepForTests);
+  const sleep = ms => { power.emit('suspend'); now += ms; power.emit('resume'); };
+  const advance = async ms => {
+    now += ms;
+    t.mock.timers.tick(ms);
+    await new Promise(setImmediate);
+  };
+  const settings = {setupDone: true, schedule: {insights: 'off'}};
+  let runs = 0;
+  const schedule = startSchedule({settings: () => settings}, {search: async () => {}, mail: async () => {
+    runs++;
+    const sleepAtStart = sleptMs(now);
+    sleep(4 * 3600_000);
+    settings.lastMailAt = new Date(now).toISOString();
+    return {run: {trigger: 'schedule', problem: mailProblem(runs === 1 ? 'Mail check skipped: Gmail did not answer' : 'Mail check skipped: no connection'), sleptMs: sleptMs(now) - sleepAtStart}};
+  }}, power, {firstCheck: 0, clock: () => now, online: async () => online, mailBusy: () => mailBusy});
+  t.after(() => schedule.stop());
+
+  await advance(0);
+  assert.equal(runs, 1);
+  await advance(5000);
+  sleep(3600_000);
+  await advance(55_000);
+  assert.equal(runs, 1, 'brief wake before sleeping again');
+  online = false;
+  await advance(60_000);
+  assert.equal(runs, 1, 'awake but offline');
+  online = true;
+  mailBusy = true;
+  await advance(60_000);
+  assert.equal(runs, 1, 'a second caller is already checking Gmail');
+  mailBusy = false;
+  await advance(60_000);
+  assert.equal(runs, 2, 'awake and online');
+  await advance(60_000);
+  assert.equal(runs, 2, 'the retry also slept but cannot schedule another retry');
+});
+
+test('scenario: a scheduled Gmail check that the person stopped gets no wake-up retry', async t => {
+  t.mock.timers.enable({apis: ['setTimeout', 'setInterval']});
+  let now = new Date(2026, 11, 20, 12, 1).getTime();
+  const settings = {setupDone: true, schedule: {insights: 'off'}};
+  let runs = 0;
+  t.mock.method(Date, 'now', () => now);
+  const schedule = startSchedule({settings: () => settings}, {search: async () => {}, mail: async () => {
+    runs++;
+    settings.lastMailAt = new Date(now).toISOString();
+    return {run: {trigger: 'schedule', problem: MAIL_SKIPPED.offline, sleptMs: 3600_000, stopped: 'you'}};
+  }}, null, {firstCheck: 0});
+  t.after(() => schedule.stop());
+  t.mock.timers.tick(0);
+  await new Promise(setImmediate);
+  assert.equal(runs, 1);
+  now += 20 * 60_000;
+  t.mock.timers.tick(20 * 60_000);
+  await new Promise(setImmediate);
+  assert.equal(runs, 1);
 });

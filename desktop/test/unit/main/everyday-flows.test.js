@@ -54,13 +54,28 @@ test('the extension: the press ends when the extension reaches the app; pressed 
 test('the extension: a press after the limit is a try of its own, and so is the first one after reports were switched on', t => {
   extensionPressed({opened: true, seen: false}, 0);   // no tracker yet: nothing is reported
   const starts = [];
-  let hang = null;
-  startFlowHealth({storage: {writeText() {}, readText: () => ''}, version: '1.0.0', track() {}, now: () => 0, setTimer: fn => { hang = fn; return 1; }, clearTimer() {},
+  let hang = null, now = 1000;
+  startFlowHealth({storage: {writeText() {}, readText: () => ''}, version: '1.0.0', track() {}, now: () => now, setTimer: fn => { hang = fn; return 1; }, clearTimer() {},
     record: (kind, item) => starts.push(item.act === 'start' ? 'start' : item.outcome)});
   t.after(() => startFlowHealth(null));
   extensionPressed({opened: true, seen: false}, 1000);
+  now += FLOWS.extension.limitMs;
   hang();
   extensionPressed({opened: true, seen: false}, 1000 + FLOWS.extension.limitMs);
   extensionConnected();
   assert.deepEqual(starts, ['start', 'abandoned', 'start', 'ok']);
+});
+
+test('only an interrupted read during sleep is handed over as slept; an awake outage still fails', t => {
+  const ends = listen(t);
+  const problem = MAIL_WORDS.claude['silent-gmail'];
+  for (const record of [{problem}, {problem, sleptMs: 14_174_000},
+    {problem: MAIL_WORDS.claude.offline, sleptMs: 14_174_000}, {problem, sleptMs: 14_174_000, stopped: 'you'},
+    {ok: true, sleptMs: 14_174_000}]) {
+    const flow = mailFlow('schedule');
+    flow.begin();
+    flow.end(record);
+  }
+  assert.deepEqual(ends(), ['mail schedule failed read unreachable', 'mail schedule handoff read slept',
+    'mail schedule handoff read slept', 'mail schedule cancelled read', 'mail schedule ok read']);
 });

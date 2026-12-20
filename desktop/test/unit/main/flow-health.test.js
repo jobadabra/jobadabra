@@ -1,6 +1,8 @@
 // Flow health (lib/flow-health.js): every attempt at a key flow reports one start and how it ended, so a broken or hung flow is seen without the person telling us
-// (owner, 12 Dec 2026, after a tester's Connect Gmail "got stuck"). Guard: privacy — only the listed words, a number and a random id leave the computer.
+// (owner, 12 Dec 2026, after a tester's Connect Gmail "got stuck"). Guard: privacy — only the listed words, durations and a random id leave the computer.
 import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
+import {resetSleepForTests, watchSleep} from '../../../lib/awake.js';
 import {afterEach, test} from 'node:test';
 import {EVENTS, cleanProps} from '../../../lib/analytics.js';
 import {FLOWS, createFlowHealth, startFlowHealth, trackFlow} from '../../../lib/flow-health.js';
@@ -40,6 +42,8 @@ test('Connect Gmail that works: one start, one ok with its last step, the same a
   assert.equal(more.length, 0);
   assert.deepEqual([start.kind, start.flow, start.act, start.route], ['flow', 'gmail', 'start', 'truto']);
   assert.deepEqual([end.act, end.outcome, end.step, end.seconds, end.reason], ['end', 'ok', 'save', 0, undefined]);
+  assert.equal(start.slept_s, undefined);
+  assert.equal(end.slept_s, 0);
   assert.match(start.attempt, /^[a-z0-9]{8}$/);
   assert.equal(end.attempt, start.attempt);
   assert.deepEqual(one.sent.events.map(item => item.name), ['flow_start', 'flow_end']);
@@ -160,4 +164,20 @@ test('PostHog\'s allow-list takes both events with every property', async () => 
     assert.deepEqual(cleanProps(props), props, name);
   }
   assert.deepEqual(Object.keys(one.sent.events[1].props).sort(), ['attempt', 'flow', 'flow_version', 'outcome', 'reason', 'route', 'seconds', 'step']);
+});
+
+test('a flow timeout consumes only awake time and its end reports the seconds slept', t => {
+  const one = app(), power = new EventEmitter();
+  watchSleep(power, () => {}, one.deps.now);
+  t.after(resetSleepForTests);
+  createFlowHealth(one.deps).start('mail', 'schedule').step('read');
+  one.pass(20_000);
+  power.emit('suspend');
+  one.pass(14_174_000);
+  power.emit('resume');
+  assert.equal(one.ends().length, 0, 'sleep cannot abandon a running check');
+  one.pass(FLOWS.mail.limitMs - 20_001);
+  assert.equal(one.ends().length, 0);
+  one.pass(1);
+  assert.deepEqual(one.ends().map(({outcome, reason, slept_s}) => [outcome, reason, slept_s]), [['abandoned', 'no-answer', 14_174]]);
 });

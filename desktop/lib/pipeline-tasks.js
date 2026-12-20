@@ -3,6 +3,7 @@
 // Guarded by: test/unit/renderer/mail-report.test.js, test/unit/main/run-join.test.js, test/unit/main/run-note.test.js, test/unit/renderer/run-cards.test.js, test/unit/main/run-kinds.test.js, test/unit/main/stop-task.test.js.
 // Split out of pipeline.js (a pure move); pipeline.js re-exports everything.
 import {osText} from '../i18n/platform.js';
+import {sleptMs} from './awake.js';
 import {searchDonePatch} from './search-retry.js';
 import {engineOf, familyOfEngine} from './ai/names.js';
 import {deliveryProblem, mailProblem as mailProblemFrom} from './run-result.js';
@@ -123,9 +124,10 @@ export function mailProblem(stdout, result, family = 'claude') {
   return mailProblemFrom(stdout, result, family);
 }
 export function checkMail(storage, onLine, trigger = 'you') {
-  let off = false, problem = null;
+  let off = false, problem = null, sleepAtStart;
   const health = mailFlow(trigger);   // how the check ends, for Flow health
-  const done = tracked(storage, 'mail', trigger, onLine, async tee => {
+  const done = tracked(storage, 'mail', trigger, onLine, async (tee, signal) => {
+    sleepAtStart = sleptMs();
     health.begin();
     const {code, stdout, result} = await run(storage, mailArgs(storage), tee, triggerEnv(trigger));
     off = /Gmail \+ Calendar is off/.test(stdout);
@@ -133,10 +135,13 @@ export function checkMail(storage, onLine, trigger = 'you') {
     // lastMailAt paces the schedule (a failed or "not connected" check waits for the next time too);
     // lastMailOkAt sets how far back the next check looks: only a check that read the mail moves it.
     const at = new Date().toISOString();
-    const ok = code === 0 && !problem;
+    const ok = code === 0 && !problem && !signal.aborted;
     storage.saveSettings({lastMailAt: at, ...(ok && !off ? {lastMailOkAt: at} : {})});
     return {ok, result};
-  }, {}, (record, log) => ({...mailResult(log), off, problem}));
+  }, {}, (record, log) => {
+    const slept = sleptMs() - sleepAtStart;
+    return {...mailResult(log), off, problem, ...(slept > 0 ? {sleptMs: slept} : {})};
+  });
   void done.then(answer => health.end(answer?.run), () => {});
   return done;
 }

@@ -5,6 +5,7 @@
 // Invariants: only a code leaves, never a line of the log; the flows' own answers are passed on as they were.
 // Guard: test/unit/main/everyday-flows.test.js.
 import {featureUsed} from './feature-steps.js';
+import {awakeNow} from './awake.js';
 import {FLOWS, NO_ATTEMPT, startAttempt, trackFlow} from './flow-health.js';
 import {JOB_STOPPED, runFailure} from './run-failure.js';
 import {MAIL_WORDS} from './run-result.js';
@@ -22,10 +23,15 @@ export function trackKit(route, run) {
 }
 
 const SKIPS = Object.entries({spend: 'ai-limit', plan: 'ai-limit', claude: 'ai-not-ready', google: 'google-expired', offline: 'offline'});
-const SILENT = 'unreachable';   // Gmail (through our own relay), Google or Notion gave no answer in time: the person has nothing to do, so it counts as a failure we must see
+const SILENT = 'unreachable';   // No answer from Gmail, Google or Notion while awake counts as a failure.
 const UNUSABLE = 'ai-unusable';   // the AI answered and its answers could not be used (src/ai/mail_failure.py, APP-6H): nothing for the person to do either, a failure we must see
 /** A finished Gmail check's run record -> {outcome, reason}. `off`: Gmail is not connected; `problem`: why it read nothing (lib/run-result.js mailProblem). */
 export function mailEnding(record) {
+  const ending = mailReadEnding(record);
+  return record?.sleptMs > 0 && [SILENT, 'offline'].includes(ending.reason) ? {outcome: 'handoff', reason: 'slept'} : ending;
+}
+
+function mailReadEnding(record) {
   if (!record || record.stopped) return {outcome: 'cancelled', reason: ''};
   if (record.off) return {outcome: 'handoff', reason: 'not-connected'};
   if (record.problem) {
@@ -51,7 +57,7 @@ export function mailFlow(trigger) {
 let adding = null, addingAt = 0;   // the one "Add to Chrome" whose extension has not reached the app yet, and when it was pressed
 /** "Add to Chrome" was pressed: `opened` says whether the store page opened, `seen` whether the extension already reached the app (then nothing is being connected). A second press goes on with the first,
  * but not past the flow's limit (the first was told as abandoned by then: a late success would hide it and the new try) nor when the first was not reported (reports were off). (Gitar on #4637) */
-export function extensionPressed({opened, seen}, now = Date.now()) {
+export function extensionPressed({opened, seen}, now = awakeNow()) {
   if (seen) return;
   if (!adding || adding === NO_ATTEMPT || now - addingAt >= FLOWS.extension.limitMs) { adding = startAttempt('extension', 'store'); addingAt = now; }
   adding.step(opened ? 'connect' : 'store');
