@@ -14,12 +14,12 @@ const UNREAD = {unreadable: true, why: 'unreadable'}, GONE = {unreadable: true, 
 
 // One install with Apply for me at 9:00, the real report and a form reader that answers `reads[url]`.
 function world(jobs, reads = {}, saved = {}) {
-  const w = {now: at(1, 8, 30), jobs, reads, checked: [], batches: [], runs: [], settings: {setupDone: true, readyToldAt: new Date(at(1, 7)).toISOString(), schedule: {ready: 0, apply: 1},
+  const w = {now: at(1, 8, 30), jobs, reads, checked: [], batches: [], runs: [], logged: [], settings: {setupDone: true, readyToldAt: new Date(at(1, 7)).toISOString(), schedule: {ready: 0, apply: 1},
     apply: {mode: 'auto', chosenAt: new Date(at(1, 7)).toISOString(), autoConfirmedAt: new Date(at(1, 7)).toISOString()}, ...saved}};
   const storage = {settings: () => w.settings, saveSettings: patch => { w.settings = {...w.settings, ...JSON.parse(JSON.stringify(patch))}; }, secret: () => ''};
   const sessions = {list: () => [], get: () => null, record: () => null, byUrl: () => null}, list = async () => { if (w.broken) throw new Error('engine'); return {jobs: w.jobs}; }, clock = () => w.now;
   const step = {askedNow: () => false, storedCheck: async () => null, checkOne: async each => { w.checked.push(each.code); return {kit: {ok: true}, check: w.reads[each.url] || READY, stored: false}; }};
-  const report = createScheduledReport(storage, {list, sessions, started: 0, clock, log: () => {}, addRun: run => w.runs.unshift(run), channels: () => []});
+  const report = createScheduledReport(storage, {list, sessions, started: 0, clock, log: (...line) => w.logged.push(line), addRun: run => w.runs.unshift(run), channels: () => []});
   const {check} = createScheduledApply(storage, {applyBatch: async (options, {list: offered}) => { const read = await offered(storage); w.batches.push(read.jobs.map(each => each.code)); return {ok: true, outcomes: []}; },
     readiness: () => step, canQueue: () => ({ok: true}), canRead: () => true, browserMissing: () => false, cloud: () => null, list: async () => ({jobs: w.jobs}), sessions, clock, online: async () => true, log: () => {}, report});
   // The run of that day. -> the jobs whose form was opened.
@@ -38,6 +38,9 @@ test('a form that could not be read is tried again the next day, then 3 days lat
   assert.equal(w.runs.length, 0, 'nothing is said while it is still tried');
   assert.deepEqual(await w.day(5), ['J1']);
   assert.deepEqual(w.runs.map(run => run.tally.unread), [[{title: 'Role 1', company: 'Example'}]]);
+  const told = w.logged.filter(([, text]) => text === 'scheduled run reported');
+  assert.deepEqual(told.map(([, , facts]) => facts.unread), [1]);
+  assert.doesNotMatch(JSON.stringify(w.logged), /Role 1|Example/, 'the log, which Send feedback attaches, never names the job');
   for (const day of [6, 9, 20]) assert.deepEqual(await w.day(day), []);
   assert.equal(w.runs.length, 1, 'said once');
 });

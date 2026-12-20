@@ -76,7 +76,7 @@ export function createScheduledReport(storage, {list = pipeline.jobs, sessions =
     const buttons = [{text: notificationText(locale, 'open'), url: 'https://www.jobadabra.top/open?view=sessions'}];
     const done = await Promise.all([by.includes('email') && (() => sendEmail({subject: title, text: body || title, buttons, urgent: true, mail})), by.includes('telegram') && (() => sendTelegram([title, body].filter(Boolean).join('\n')))]
       .map(send => Promise.resolve().then(() => send && send()).catch(() => false)));
-    log('apply', 'scheduled run reported', {kind: kinds.join('+'), ...tally, email: !!done[0], telegram: !!done[1]});
+    log('apply', 'scheduled run reported', {kind: kinds.join('+'), ...tally, ...(tally.unread ? {unread: tally.unread.length} : {}), email: !!done[0], telegram: !!done[1]});   // a count, never the names: Send feedback takes the log's last lines (feedback-bundle.js)
   }
 
   // The jobs whose form is no longer tried, as the report names them: only those the person can still apply to.
