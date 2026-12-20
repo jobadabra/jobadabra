@@ -34,6 +34,20 @@ test('answers go in one at a time, and only the last one lets the run go on', as
   assert.equal(list.used(), true);
 });
 
+test('an empty answer is never sent, and a refused one stays in its box to be tried again', async () => {
+  let reply = 'refused';
+  const calls = [], list = askedList({pending: ['City']}, {write: async (item, value) => { calls.push(value); return reply; }});
+  const input = list.querySelector('input'), use = button(list, /^Use$/);
+  use.click(); await settle();
+  assert.deepEqual(calls, [], 'nothing typed: nothing sent');
+  change(input, {value: 'Berlin'}, 'input');
+  use.click(); await settle();
+  assert.deepEqual([use.disabled, input.disabled, input.value, list.left()], [false, false, 'Berlin', 1], 'refused: still open, with what was typed');
+  reply = 'done';
+  use.click(); await settle();
+  assert.deepEqual([calls.length, list.left()], [2, 0]);
+});
+
 test('drawing the list writes nothing: a suggested answer waits for Use, an agreement starts unticked', async () => {
   const {calls, write} = recorder();
   const list = askedList({...FORM, proposals: [{label: 'City', value: 'Berlin'}, {label: 'Do you need a visa?', value: 'No'}, {label: 'I certify this is accurate', value: 'Yes'}]}, {write});

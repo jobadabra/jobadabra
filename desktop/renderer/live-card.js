@@ -78,7 +78,7 @@ const GONE_KINDS = new Set(['review', 'check', 'ready']);
 const closedCard = (card, background, cancelling) => ({kind: 'closed', was: card.kind, live: false, title: t('pagesReadyTab.closedTitle'), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '',
   note: t('pagesReadyTab.closedNote'), input: false, filling: '', submit: null, marks: false});
 
-// A closed form's questions (pages/closed-questions.js draws them with an answer box).
+// A closed form's questions (pages/asked-list.js draws them with an answer box).
 const unnamed = label => /^\d+ more fields?$/.test(label);   // session-needs.js's marker for fields the page did not name: there is nothing to ask about them
 
 /** Pure: the named questions a form state (session-needs.js reviewStates: pending, else missing labels) still left, each once, in its order. */

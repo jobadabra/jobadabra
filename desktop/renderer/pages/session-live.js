@@ -308,7 +308,7 @@ function drawCard(item, on = view?.on) {
   // While Show in a window opens (7-8 s measured), a busy line under the title says what happens (owner approved the render, 17 Dec 2026).
   const busy = opening === item.id ? [el('p', 'muted small live-busy')] : [];
   busy[0]?.append(el('span', 'spinner'), el('span', '', t('helperFlow.windowBusy')));
-  // A closed form keeps what it still asked the person, with a box to answer each (closed-questions.js): the row's "answer 1 question" has its answer here.
+  // A closed form keeps what it still asked the person, with a box to answer each (asked-list.js): the row's "answer 1 question" has its answer here.
   // A field written from here stays said ("Filled in the page") while the same form goes on, is reviewed or is ready (A01); a new question draws a new block.
   keepTyped(v);
   const asks = card.asks ? asksBlock(v, item, card, on) : KEEPS_USED.has(card.kind) && v.asks?.used?.() ? v.asks : null;
