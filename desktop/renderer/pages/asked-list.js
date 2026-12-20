@@ -71,6 +71,18 @@ function answerPart(row, send, typed) {
   return [input, use];
 }
 
+/** What a row is answered with: its control, or "Open in form" for what only the page can take; an agreement whose whole text is not known here is read and ticked on the page. */
+function controls(row, {write, showInPage, typed, isLast}) {
+  const {item} = row, here = item.kind === 'tick' ? write && item.agreement?.text : item.kind !== 'page';
+  if (here) return item.kind === 'tick' ? tickPart(row, write, isLast) : answerPart(row, write && writer(row, write, isLast), typed);
+  if (!write) return [];
+  row.input = actionButton(t('pagesSession.openInForm'), 'secondary', () => showInPage(item.label));
+  return [row.input];
+}
+/** A row's name, and its knockout mark. */
+const rowHead = item => [el('b', 'ss-need-title', item.unnamed ? t('pagesDynamicSessionReports.m350', {unnamed: item.unnamed, count: item.unnamed}) : item.label),
+  ...(item.knockout ? [el('b', 'ss-need-knock', t('pagesDetails.knockout'))] : [])];
+
 /**
  * `state`: the form's report. `write(item, {value} | {tick, text}, {last})` -> 'done' | 'gone' | 'refused': puts one answer, or the person's tick of exactly that text, into the held page; null on a closed form, whose answers go
  * in with Fill it again. `showInPage(label)`: opens the page at a field only it can take. `typed`: {label: text} kept from an earlier drawing.
@@ -82,14 +94,9 @@ export function askedList(state, {write = null, showInPage = () => {}, typed = {
   const rows = [], isLast = row => rows.every(other => other === row || other.done), list = el('ol', 'ss-asked');
   for (const item of items) {
     const row = {item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')};
-    const send = write && writer(row, write, isLast), line = el('div', 'ss-ask-line');
-    const page = () => [actionButton(t('pagesSession.openInForm'), 'secondary', () => showInPage(item.label))];
-    const here = item.kind === 'tick' ? write && item.agreement?.text : item.kind !== 'page';   // an agreement whose whole text is not known here is read and ticked on the page
-    const pageOnly = here || !write ? [] : page();
-    if (pageOnly.length) row.input = pageOnly[0];
-    line.append(...(!here ? pageOnly : item.kind === 'tick' ? tickPart(row, write, isLast) : answerPart(row, send, typed)));
-    row.body.append(el('b', 'ss-need-title', item.unnamed ? t('pagesDynamicSessionReports.m350', {unnamed: item.unnamed, count: item.unnamed}) : item.label),
-      ...(item.knockout ? [el('b', 'ss-need-knock', t('pagesDetails.knockout'))] : []), line);
+    const line = el('div', 'ss-ask-line');
+    line.append(...controls(row, {write, showInPage, typed, isLast}));
+    row.body.append(...rowHead(item), line);
     if (item.kind === 'tick' && !write) row.body.append(el('span', 'muted small', t('pagesPipeline.tickLater')));
     row.node.append(el('span', 'ss-need-num', String(rows.length + 1)), row.body);
     rows.push(row);

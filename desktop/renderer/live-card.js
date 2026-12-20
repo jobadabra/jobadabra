@@ -74,6 +74,13 @@ const postingGoneCard = (background, cancelling, note) => (background.reason !==
 /** The card of an application nothing here may fill or send: its Submit was pressed without a confirmation, or our servers have it or gave it back; else null. Pure. */
 const handedCard = (background, cancelling) => (pressedUnsure(background) ? unsureCard(background, cancelling) : serverCard(background, cancelling));
 
+/** The title and step of a form the person finishes or reviews: its sign-in first, then the fields left (`left`, null until the page is read), then the review. Pure. */
+function reviewStep({left, judged, signIn}) {
+  if (signIn) return {step: 'signIn', title: t('pagesNextStep.lineSignIn')};
+  if (left > 0) return {step: 'finishForm', title: t('helperFlow.youFinish', {count: left})};
+  if (left === null) return judged ? {step: '', title: t('helperFlow.reviewFilled')} : {step: 'finishForm', title: t('pagesNextStep.lineFinishForm')};
+  return {step: 'finishForm', title: t('helperFlow.reviewFilled')};
+}
 /** The card of a filled form the person reviews or finishes (the last state of liveCard): with required fields left it says they are the person's. Pure. */
 function reviewCard(background, facts, {left, filled, note, cancelling}) {
   const judged = background.state === 'ready_for_review';
@@ -81,7 +88,7 @@ function reviewCard(background, facts, {left, filled, note, cancelling}) {
   // are yours and offers Show it: the same live page, large, with the fields left numbered and named (pages/session-live.js).
   const yours = left > 0;
   const signIn = background.reason === 'sign_in_required';   // words-ok: our own hand-off reason id
-  return {kind: 'review', live: true, step: signIn ? 'signIn' : judged && left === null ? '' : 'finishForm', title: signIn ? t('pagesNextStep.lineSignIn') : yours ? t('helperFlow.youFinish', {count: left}) : t(left === null && !judged ? 'pagesNextStep.lineFinishForm' : 'helperFlow.reviewFilled'),
+  return {kind: 'review', live: true, ...reviewStep({left, judged, signIn}),
     meta: yours && facts.fields ? t('helperFlow.filledOf', {done: facts.filled ?? facts.fields - left, of: facts.fields}) : filled ? t('helperFlow.filledBrowser', {time: filled}) : t('helperFlow.inBrowser'),
     pill: pillOf(background, cancelling), tone: 'warn', frame: '', note: signIn ? t('pagesReadyTab.signInNote') : judged ? t('helperFlow.livePageEdit') : note || t('helperFlow.applicationNeedsYou'), show: yours,
     input: true, filling: '', marks: true, submit: {on: false, hint: !judged ? t('helperFlow.usePageSubmit') : left === null ? t('helperFlow.readingPage') : t('helperFlow.requiredLeft', {count: left})}};
@@ -168,20 +175,22 @@ const askButtons = (card, window) => {
   return {row: [held ? 'answerNext' : 'continueFilling'], menu: [...(held ? ['showIt'] : []), ...(held && window ? ['showWindow'] : []), 'openBrowser', 'skip']};
 };
 
+// The kinds whose buttons never depend on anything else; `keep`: a form from Ready to send is never filled again.
+// One button, never two ways to choose from (owner, 20 Dec 2026, via coordinator 27: the next step is "very clear at any point"): Open in my browser waits in the ⋯.
+const KIND_BUTTONS = {
+  waiting: () => ({row: ['stop'], menu: []}), unsure: () => ({row: ['unsure'], menu: []}), posting: () => ({row: ['removeJob'], menu: []}), window: () => ({row: ['sent'], menu: ['skip']}),
+  linkedin: card => (card.paused ? {row: ['renewLinkedin'], menu: ['openBrowser', 'skip']} : {row: ['fillAgain'], menu: ['renewLinkedin', 'openBrowser', 'skip']}),
+  closed: card => (card.keep ? {row: ['openBrowser'], menu: ['skip']} : {row: ['fillAgain'], menu: ['openBrowser', 'skip']}),
+};
+
 /**
  * Pure: the drawer's buttons for a card, by name, where each one goes: `row` (the action row, the first one primary) or `menu` (the drawer's ⋯). `window`: Show in a window is offered here.
  * Names: removeJob, solveCheck, signIn, finishForm, renewLinkedin, stop, submit, hint, showIt, sent, unsure, fillAgain, answerNext, continueFilling, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
  * Why (27, 18 Dec 2026: "every drawer state the text names a button for actually renders that button"): one pure list, so a test reads each card's words against its buttons.
  */
 export function liveButtons(card, {window = false} = {}) {
-  if (card.kind === 'waiting') return {row: ['stop'], menu: []};
-  if (card.kind === 'unsure') return {row: ['unsure'], menu: []};
-  if (card.kind === 'posting') return {row: ['removeJob'], menu: []};
-  if (card.kind === 'linkedin') return card.paused ? {row: ['renewLinkedin'], menu: ['openBrowser', 'skip']} : {row: ['fillAgain'], menu: ['renewLinkedin', 'openBrowser', 'skip']};
-  if (card.kind === 'window') return {row: ['sent'], menu: ['skip']};
   if (card.asks) return askButtons(card, window);
-  // One button, never two ways to choose from (owner, 20 Dec 2026, via coordinator 27: the next step is "very clear at any point"): Open in my browser waits in the ⋯.
-  if (card.kind === 'closed') return card.keep ? {row: ['openBrowser'], menu: ['skip']} : {row: ['fillAgain'], menu: ['openBrowser', 'skip']};   // keep: a form from Ready to send is never filled again
+  if (KIND_BUTTONS[card.kind]) return KIND_BUTTONS[card.kind](card);
   const row = card.kind === 'filling' || card.stop ? ['stop'] : card.submit?.on ? ['submit'] : card.submit?.hint && !card.show ? ['hint'] : [];
   // The way on named after its step (next-step.js); each opens the live page large. The hint beside it says how it is sent after that.
   const step = card.kind === 'check' ? 'solveCheck' : card.kind === 'review' ? card.step : '';

@@ -52,6 +52,20 @@ const namedOr = (questions, otherwise) => (questions.length ? ['AnswerNamed', {q
 /** How many questions a Claude session's own message asks (0 without one). */
 const askedCount = item => (item.question ? readSessionMessage(item.question).needs.length : 0);
 /**
+ * The named questions of a row, [{label, kind}]: a hidden-browser form's are the drawer's own list (asked-items.js), agreements too (the row once said 4 where the drawer asked 5, A01);
+ * the drawer's report first, else the stored state.
+ */
+const askedOn = (item, form) => {
+  const state = form || item?.background || {};
+  return item?.background ? askedItems(state).filter(one => !one.unnamed) : closedQuestions(state).map(label => ({label, kind: 'text'}));
+};
+/** The step an employer account asks of the person: type its code, confirm its mail, sign in, make it, or finish its form; '' when the account asks nothing. */
+function accountTurn(item) {
+  if (item.accountState === 'confirm' && !['form', 'window'].includes(item.stage)) return item.accountNeeds === MAIL_NEEDS.code ? 'EnterCode' : 'ConfirmEmail';   // the account is made and the site waits for its mail; past the account page the form leads (lib/application-journey.js journeyStep)
+  if (item.stuck === 'account' || item.accountState === 'refused') return item.accountStep === 'sign_in' || item.accountState === 'refused' ? 'SignIn' : item.accountNeeds ? 'FinishForm' : 'MakeAccount';
+  return '';
+}
+/**
  * What the person does next on a Needs you row, as an action (owner, 17 Dec 2026: "use action verbs … 'Your turn: answer 1 question', 'Your turn: review and submit'"): [key, values]
  * of pagesPipeline.do<Key>, read from the session's facts in one order, the first that holds wins. `facts` = {gone: its Chrome tab was closed, ready: its form judged ready to
  * submit, left: required fields the form still has empty (session-summary.js formCounts, the drawer's own count), form: the drawer's form report, whose named questions lead}.
@@ -61,16 +75,15 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
   const held = item?.background || {};
   if (pressedUnsure(held)) return ['ConfirmSent', {}];
   // Why (A01, the 0.9.71 retest; owner, 19 Dec 2026, "Ship it (Recommended)" on the row render): the questions a background form still names lead its row, by name, as the drawer asks each one.
-  // A hidden-browser form's row counts the drawer's own list (asked-items.js), agreements too: the row once said 4 where the drawer asked 5 (A01). The drawer's report first, else the stored state.
-  const asked = item?.background ? askedItems(form || held).filter(one => !one.unnamed) : closedQuestions(form || held).map(label => ({label, kind: 'text'}));
+  const asked = askedOn(item, form);
   const questions = asked.map(one => one.label), named = questions.length;
   if (appClosedForm(held)) return answerOr(named, 'FillAgain');   // sa's closed form (owner, 18 Dec 2026): no page is left to review or submit
   if (item.stuck === 'email') return ['ApplyByEmail', {}];   // the posting takes applications by email, the drawer gives the address (lib/application-journey.js invariant 7); it was read as "confirm the email", and a closed tab as "reopen the form", which it never had
   if (gone) return ['ReopenForm', {}];
   if (paused) return ['FrontTab', {}];   // Chrome paused the tab while its fill or a Use runs
   if (['stopped', 'ai_stopped'].includes(item.stuck) || (!isLive(item) && !['done', 'input'].includes(item.status))) return ['StartAgain', {}];
-  if (item.accountState === 'confirm' && !['form', 'window'].includes(item.stage)) return [item.accountNeeds === MAIL_NEEDS.code ? 'EnterCode' : 'ConfirmEmail', {}];   // the account is made and the site waits for its mail; past the account page the form leads (lib/application-journey.js journeyStep)
-  if (item.stuck === 'account' || item.accountState === 'refused') return [item.accountStep === 'sign_in' || item.accountState === 'refused' ? 'SignIn' : item.accountNeeds ? 'FinishForm' : 'MakeAccount', {}];
+  const account = accountTurn(item);
+  if (account) return [account, {}];
   if (item.stuck === 'told') return ['ReadPage', {}];
   if (ready || held.state === 'ready_for_review' || sessionReview(item, ready)) return ['ReviewSubmit', {}];
   if (named === 1 && asked[0].kind === 'tick') return ['Tick', {question: questions[0], count: 1}];
