@@ -78,6 +78,9 @@ One choice (Settings → Profile → Application assistant, `renderer/assistant-
   The same for a menu with no input of its own (`<button role=combobox>`): required by `aria-required` or the star in its label, it stops the send unless our pick is still shown, since a placeholder and a choice look the same
   (13 Dec 2026: a form with four such menus empty read as complete); the form judge's sketch lists it, and calls it filled only for our pick.
   Code: `extension/page/read-back.js` ownPick, `extension/page/asked-fields.js` menus, `extension/background-submit.js`. Guards: `desktop/integration/extension/menu-answers-proof.test.mjs`, `button-menus-proof.test.mjs`.
+- **A menu whose list is in the page only while open is opened once by the fill, read and closed** (20 Dec 2026): only a control that says it is a closed menu, never a submit button or a link, never while the person types, and nothing is picked while reading.
+  An answer outside the list is refused; a list that is slow, partial or needs typing stays unread. An agreement is reported with its whole text, or none, never a cut one.
+  Code: `extension/page/menu-lists.js`, `extension/page/open-asks.js`. Guards: `desktop/integration/extension/menu-lists.test.mjs`, recorded page `menus-listed-when-open-1`.
 - Changing what a mode does or its default is the owner's call, with a Decision Log entry.
 
 ## A form bug is fixed in the self-improving mechanism, for every install (owner, 8 Oct 2026)

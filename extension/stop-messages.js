@@ -3,6 +3,7 @@
 // messages it owns and returns undefined for any other. Also registers Chrome's own "Cancel" on the debugging bar and the note to the app. Guard: desktop/test/guards/safety/extension-stop.test.js.
 import {stopBackgroundApply} from './background-apply.js';
 import {api, settings} from './flow.js';
+import {browserId} from './tab-identity.js';
 import {isStopped, onStarted, onStopped, restart, startTab, stopAll, watchDebugger} from './stop.js';
 
 const PERSON_STARTS = ['panelFill', 'applyHere', 'fillAnyway', 'panelTakeOver', 'visitRead'];   // the person pressing a button that starts the work again
@@ -13,7 +14,7 @@ export function createStopMessages() {
   onStopped(async (reason, _tabs, source) => {   // the app learns it at once: its session says "Stopped", the Stop button it asked for is answered (desktop/lib/server.js /extension/event)
     await stopBackgroundApply();
     const config = await settings();
-    if (!config.workerUrl || config.workerUrl.startsWith('http://127.0.0.1')) await api(config, '/extension/event', {method: 'POST', body: JSON.stringify({type: 'stopped', source, reason: String(reason).slice(0, 80)})});
+    if (!config.workerUrl || config.workerUrl.startsWith('http://127.0.0.1')) await api(config, '/extension/event', {method: 'POST', body: JSON.stringify({type: 'stopped', source, browser: await browserId(), owned: globalThis.__jobadabraBackgroundOwned === true, reason: String(reason).slice(0, 80)})});
   });
   onStarted(async (tab, who) => {   // ...and that the person started again on a tab: that tab's session leaves "Stopped" (desktop/lib/stop-all.js startForm)
     const config = await settings();

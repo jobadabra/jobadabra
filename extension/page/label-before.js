@@ -17,7 +17,7 @@
         const isLabel = prev.tagName === 'LABEL';
         if (!isLabel && !text(prev) && !prev.querySelector(CONTROL)) continue;   // <br>, an empty <div></div>, a hidden input: no one's label
         if (!isLabel || prev.control || prev.querySelector(CONTROL) || !text(prev)) return '';
-        return text(prev);
+        return words(prev);
       }
       if (node.parentElement && node.parentElement.querySelectorAll(CONTROL).length > 1) return '';   // a wrapper holding other boxes: the label before it is theirs too
     }
@@ -85,6 +85,26 @@
       if (found.length) return text(found[found.length - 1]);
     }
     return '';
+  };
+  // A control with no name of its own in a field whose one label belongs to another control (a letter's text box beside its upload, the country menu beside the phone): -> {text, owner}, the label's
+  // words and the control it names, or null. Structure only: the nearest wrapper (up to four up) that holds a label holds exactly one,
+  // and no third control: a wider wrapper's one label (a lone consent in a form of captioned boxes) is not theirs.
+  const PARTS = 'input:not([type=hidden]), select, textarea, [role=combobox]';
+  window.__jobadabraSharedLabel = el => {
+    if (el.labels?.length || el.getAttribute('aria-label') || el.getAttribute('aria-labelledby')) return null;
+    for (let up = el.parentElement, i = 0; up && i < 4; up = up.parentElement, i++) {
+      const labels = [...up.querySelectorAll('label')].filter(label => text(label));
+      if (!labels.length) continue;
+      const owner = labels[0].control;
+      if (labels.length > 1 || !owner || owner === el || [...up.querySelectorAll(PARTS)].some(part => part !== el && part !== owner)) return null;
+      return {text: window.__jobadabraRequired?.clean(labels[0]) || text(labels[0]), owner};
+    }
+    return null;
+  };
+  // The name a person reads for a control its own label does not name: the shared label, with the control's own words when it is another part of that field ("Phone: Country").
+  window.__jobadabraPartName = el => {
+    const shared = window.__jobadabraSharedLabel(el), own = el.matches('input, select, textarea') ? el.getAttribute('placeholder') || '' : text(el);
+    return !shared ? '' : shared.owner.type === 'file' || !own ? shared.text : `${shared.text}: ${own}`;
   };
   window.__jobadabraLabelBefore = el => labelBefore(el) || headingFor(el);   // the label right before the box, else the heading above its block
 })();

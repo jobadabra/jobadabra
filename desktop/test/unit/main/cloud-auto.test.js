@@ -5,8 +5,8 @@ import {test} from 'node:test';
 import {createCloudAuto} from '../../../lib/cloud-auto.js';
 
 const T0 = Date.parse('2026-11-10T21:00:00Z');   // clock: fixed fixture time; the test hands every clock to the module
-function rig({sites = {}, skipCode: firstSkip = '', eligible = true, takeFails = 0} = {}) {
-  let failing = takeFails, skipCode = firstSkip;
+function rig({sites = {}, skipCode: firstSkip = '', eligible = true, takeFails = 0, attachments = {}} = {}) {
+  let failing = takeFails, skipCode = firstSkip, beforeBuild = () => {};
   const gone = new Set();   // sessions the store no longer holds as cloud items: the real side.take answers null for them
   let settings = {}, time = T0;
   const marks = [], calls = [], taken = [], applied = [], logs = [];
@@ -24,10 +24,10 @@ function rig({sites = {}, skipCode: firstSkip = '', eligible = true, takeFails =
   const site = {autoSend: async (_, batch) => { marks.push('post'); calls.push(['post', batch]); const own = sites.post; return typeof own === 'function' ? own(batch) : own || {ok: true, batch: 'b1', queued: batch.jobs.length}; },
     autoRun: answer('run', {ok: true}), autoStop: answer('stop-night', {ok: true}), stop: async (_, job) => { calls.push(['stop', job]); return sites.stop || {ok: true}; }, readTake: answer('take', {ok: true, reads: [], submits: [], pendingSubmits: 0})};
   const jobs = entries.map(entry => ({code: `code-${entry.url.slice(-1)}`, url: entry.url, title: entry.title, company: entry.company}));
-  const build = async list => ({batch: {night: '2026-11-11', fillAt: 'x', contact: {name: 'Ada'}, facts: {}, jobs: list.filter(job => ![skipCode].flat().includes(job.code)).map(job => ({id: job.code, url: job.url, title: job.title, company: job.company, fit: 90, kit: {answers: []}, letter: '', cv: 'pdf', letterPdf: ''}))}, skipped: []});
+  const build = async list => { beforeBuild(); return {batch: {night: '2026-11-11', fillAt: 'x', contact: {name: 'Ada'}, facts: {}, jobs: list.filter(job => ![skipCode].flat().includes(job.code)).map(job => ({id: job.code, url: job.url, title: job.title, company: job.company, fit: 90, kit: {answers: []}, letter: '', cv: attachments[job.code] || 'pdf', letterPdf: ''}))}, skipped: []}; };
   const auto = createCloudAuto({storage, eligible: () => eligible, allowed: () => true, side, jobs: () => jobs, build, kitInfo: async () => ({stage: 'Kit ready', eligible: true}), waitMin: () => 7, site, markApplied: async url => { applied.push(url); return {ok: true}; },
     now: () => new Date(time), log: (message, extra) => logs.push([message, extra]), });
-  return {auto, storage, marks, calls, taken, gone, applied, closed, logs, skip: code => { skipCode = code; }, advance: ms => { time += ms; }, entries};
+  return {auto, storage, marks, calls, taken, gone, applied, closed, logs, onBuild: fn => { beforeBuild = fn; }, skip: code => { skipCode = code; }, advance: ms => { time += ms; }, entries};
 }
 const batchOf = r => r.calls.find(call => call[0] === 'post')[1];
 
@@ -66,7 +66,7 @@ test('a refusal that says the night was not queued puts every item back; an item
   const half = rig({skipCode: 'code-b'});
   await half.auto.handOver('the app quits');
   assert.deepEqual(batchOf(half).jobs.map(job => job.id), ['code-a']);
-  assert.deepEqual(half.marks.filter(mark => mark.startsWith('back')), ['back s-b'], 'the one not sent goes back to the Mac');
+  assert.ok(!half.marks.includes('mark s-b'), 'the incomplete item stays on the Mac');
 });
 
 test('a send the site did not answer stays marked sent and is posted again, never put back: the site may hold it', async () => {
@@ -185,7 +185,7 @@ test('code review: a build that throws and a night after midnight', async () => 
     build: async () => { throw new Error('facts unreadable'); }, kitInfo: async () => ({}), waitMin: () => 0, site: {}, markApplied: async () => ({}), now: () => new Date(T0)});
   const done = await failing.handOver('the app quits');
   assert.equal(done.ok, false);
-  assert.deepEqual(broken.marks, ['mark s-a', 'mark s-b', 'back s-a', 'back s-b'], 'nothing was posted: both back');
+  assert.deepEqual(broken.marks, [], 'both items stay local when the batch cannot be built');
   const r = rig();
   await r.auto.handOver('the app quits');
   r.advance(24 * 3600000);   // the next UTC day: the cloud still runs both, so they are never posted in a second night
@@ -232,4 +232,23 @@ test('retro #3697: when every held item lost its kit and the site cannot confirm
   r.advance(6 * 60000);
   assert.equal(await r.auto.takeBack(), false);
   assert.deepEqual(r.taken.map(([, outcome]) => outcome.state), ['unknown', 'unknown']);
+});
+
+test('the cloud takes a fitting job and leaves an oversized job available locally', async () => {
+  const r = rig({attachments: {'code-a': Buffer.alloc(6_400_000).toString('base64')}});
+  const result = await r.auto.handOver('the Mac sleeps');
+  assert.deepEqual(batchOf(r).jobs.map(job => job.id), ['code-b']);
+  assert.deepEqual(Object.keys(r.storage.settings().cloudAuto.sent), ['code-b']);
+  assert.deepEqual(r.closed, ['s-b']);
+  assert.match(result.details[0].why, /too large to send alone/i);
+});
+
+test('a retry checks that sessions are still held after reading the attachments', async () => {
+  const answers = [{ok: false, error: 'offline'}, {ok: false, status: 409, error: 'this night already started'}];
+  const r = rig({sites: {post: () => answers.shift()}});
+  await r.auto.handOver('the Mac sleeps');
+  r.onBuild(() => r.entries.shift());
+  await r.auto.takeBack();
+  assert.deepEqual(r.calls.filter(call => call[0] === 'post').at(-1)[1].jobs.map(job => job.id), ['code-b']);
+  assert.deepEqual(r.calls.filter(call => call[0] === 'stop'), [['stop', 'code-a']]);
 });

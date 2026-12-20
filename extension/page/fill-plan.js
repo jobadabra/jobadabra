@@ -41,6 +41,9 @@
     return reach;
   };
 
+  // A proposal for a menu whose choices the fill read is one of them, or it is none: a place offered for a yes/no question stays the person's question (19 Dec 2026, owner's 0.9.72 test).
+  const offered = (row, value) => !row?.custom || !row.options?.length || String(value ?? '').split(' && ').every(part => row.options.some(option => norm(option) === norm(part)));
+
   // Describe the form and categories before matching answers and proposals.
   // `kept`: what the app kept of this form; page/fill-theirs.js decides from it which answers stand, and `open` are the rows any other source may still fill.
   const describePlan = async (given, kept, profile) => {
@@ -52,7 +55,7 @@
     window.__jobadabraMarkCategories?.([...read, ...(given || []).filter(a => a.use === 'kind')], rowOf);   // the AI's reading, any language: legal never filled (page/categories.js)
     matchCheckboxGroups(read, form, rowOf);
     const reach = matchQuestions(given, form, rowOf), {all, held} = window.__jobadabraFillKit.personFirst(given, form, kept, new Set(window.__jobadabraProfileEntries(form, profile || {}).map(entry => entry.field)));
-    proposedOf = Object.fromEntries(all.filter(a => a.use === 'propose').map(a => [a.field, a]));
+    proposedOf = Object.fromEntries(all.filter(a => a.use === 'propose' && offered(rowOf[a.field], a.value)).map(a => [a.field, a]));
     return {form, open: form.filter(row => !held.has(row.field)), held, rowOf, reach, proposedOf, all, answers: prepareAnswers(all)};
   };
 

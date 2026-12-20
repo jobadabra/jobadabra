@@ -1,6 +1,6 @@
 // Ready to send, tonight's batch (private spec jobadabra-lab:docs/specs/2026-10-17-ready-to-send.md): which finished jobs go to the night, and the batch the site takes (the contact, your facts for the AI, and per job: the kit,
 // the tailored CV and the cover letter PDF as the extension would upload them). Everything it reads comes in as a function, so a test needs no store, no Electron and no Notion. Guard: test/unit/ready-fill/ready-batch.test.js.
-import {DEFAULT_MIN_FIT, DEFAULT_PER_NIGHT, complete} from './ready.js';
+import {DEFAULT_MIN_FIT, DEFAULT_PER_NIGHT, MAX_PER_NIGHT, complete} from './ready.js';
 import {chosen} from './ai/index.js';
 
 const open = job => ['unreviewed', 'saved'].includes(job.status) && !!job.url && !!job.code;
@@ -47,3 +47,47 @@ export async function buildBatch(jobs, deps, {now = new Date(), readyBy = '07:30
 // OpenAI or Codex) stays home: 18 Oct 2026, the first night carried such an old key, Anthropic refused every call and no question was answered.
 export const ownKeyFor = (settings, keys) => (chosen(settings, keys) === 'api' ? String(keys.ANTHROPIC_API_KEY || '') : '');
 export const withOwnAi = (batch, secret) => (/^sk-ant-/.test(String(secret || '')) ? {...batch, ai: {key: String(secret)}} : batch);
+
+// The site's Ready batch contract. UTF-8 bytes include the Base64 attachments, the JSON envelope and any auto stamp.
+const MAX_BYTES = 8 * 1024 * 1024;
+const bytesOf = value => Buffer.byteLength(JSON.stringify(value));
+const alone = 'The application files and answers are too large to send alone.';
+const later = 'This application will wait for a later handover because this batch is full.';
+const tooLarge = () => ({ok: false, status: 413, error: 'This handover is too large for our servers.'});
+
+/** Takes jobs in existing priority order, leaving room to send smaller jobs after a job that exceeds the remaining budget. */
+export function fitBatch(batch) {
+  const packed = {...batch, jobs: []}, skipped = [];
+  const overhead = bytesOf(packed);
+  let size = overhead;
+  for (const job of batch.jobs) {
+    const single = bytesOf(job), extra = single + (packed.jobs.length ? 1 : 0);
+    if (overhead + single > MAX_BYTES) skipped.push({code: job.id, why: alone});
+    else if (size + extra > MAX_BYTES || packed.jobs.length >= MAX_PER_NIGHT) skipped.push({code: job.id, why: later});
+    else { packed.jobs.push(job); size += extra; }
+  }
+  return {batch: packed, skipped};
+}
+
+const laneOf = batch => `${batch.run ? 'scheduled:' : ''}${batch.task || 'fill'}`;
+const sizesOf = batch => JSON.stringify([bytesOf({...batch, jobs: []}), batch.jobs.map(job => [job.id, bytesOf(job), job.cv?.length || 0, job.letterPdf?.length || 0]).sort(([a], [b]) => a.localeCompare(b))]);
+
+/** An unchanged 413 survives app restarts and day changes. Settings hold job IDs and lengths only. */
+export function sizeRefusal(storage, batch) {
+  if (bytesOf(batch) > MAX_BYTES || !batch.jobs.length) return tooLarge();
+  if (storage.settings().readySizeRefusals?.[laneOf(batch)] === sizesOf(batch)) {
+    return {...tooLarge(), error: 'Our servers refused this handover for size. It can be sent again after the jobs or their sizes change.'};
+  }
+  return null;
+}
+
+/** Records an HTTP 413 for the payload as sent, or clears the old refusal after a successful send. */
+export function recordSizeResult(storage, batch, result) {
+  const saved = storage.settings().readySizeRefusals || {}, lane = laneOf(batch);
+  if (result.status === 413) storage.saveSettings({readySizeRefusals: {...saved, [lane]: sizesOf(batch)}});
+  else if (result.ok && saved[lane]) {
+    const rest = {...saved};
+    delete rest[lane];
+    storage.saveSettings({readySizeRefusals: rest});
+  }
+}
