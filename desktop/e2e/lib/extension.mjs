@@ -17,11 +17,11 @@ import {stamp, stampedAt} from '../../scripts/extension-stamp.mjs';
 import {LAUNCH_TIMEOUT_MS, launchGuard} from './launch-guard.mjs';
 import {markedSession} from '../../lib/session-tab.js';
 import {startTabs, visitGuard} from './spool-tabs.mjs';
-import {DEFAULT_APP_PORT, freePort} from './own-port.mjs';
+import {DEFAULT_APP_PORT, assertPortFree, freePort} from './own-port.mjs';
 import {extensionWorker} from './own-worker.mjs';
 
 export const EXTENSION_DIR = path.resolve(E2E, '..', '..', 'extension');
-export {DEFAULT_APP_PORT, freePort};   // moved so lib/app.mjs can use them without importing this file (it imports app.mjs)
+export {DEFAULT_APP_PORT, assertPortFree, freePort};   // moved so lib/app.mjs can use them without importing this file (it imports app.mjs)
 
 // A copy of the extension folder whose built-in app address is `port` (extension/ itself is never edited). Throws when the address is not found in the
 // source: a rewrite that silently did nothing would leave the extension talking to the live app on 47111.

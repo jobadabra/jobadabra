@@ -1,10 +1,10 @@
 // Guard: release — the after-merge e2e verdict and every PR the settings suite reaches went red when another program took the port a restart step had chosen for the app (run 43607466981: the app logged EADDRINUSE, the port answered HTTP 400 for 45 s).
-// The helper replaces a port the app says is taken; these tests play that race with a real squatter on the first port and a real stand-in for the app on the second, with no clock of their own.
+// The helper asks the app itself; these tests play a real squatter and a real stand-in for the app, with no clock of their own. That the port is not taken at all: own-port.test.mjs.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import http from 'node:http';
 import {askPair, relaunchOnOwnPort, socketVerdict} from '../../lib/relaunch-own-port.mjs';
-import {listenOnFreePort} from '../../lib/own-port.mjs';
+import {freePort, listenOnFreePort} from '../../lib/own-port.mjs';
 
 const close = server => new Promise(resolve => server.close(resolve));
 
@@ -30,34 +30,31 @@ function fakeApp(squattedPorts, {code = 'EADDRINUSE'} = {}) {
   return app;
 }
 
-const options = (app, ports) => ({extensionId: 'x', capMs: 3000, say: () => {}, pickPort: async () => ports.shift(), readLinkOff: async () => app.linkOff});
+const options = (app, ports) => ({extensionId: 'x', capMs: 3000, pickPort: async () => ports.shift(), readLinkOff: async () => app.linkOff});
 const settle = app => Promise.all(app.servers.map(close));
 
-test('a port the app says is taken is replaced: the second start listens and its port is returned', async () => {
+test('the app listens on the port picked: that port is returned, after one start', async () => {
+  const free = await freePort(), app = fakeApp([]);
+  try {
+    assert.equal(await relaunchOnOwnPort(app, options(app, [free])), free);
+    assert.deepEqual(app.starts, [free]);
+  } finally { await settle(app); }
+});
+
+test('a port the app says is taken ends red naming the app\'s word and the port\'s answer, with no second start', async () => {
   const squatter = await serve(400);   // answers HTTP 400 like whatever held 34707 in run 43607466981
-  const free = await serve(200); await close(free.server);   // a free number for the second start
   const app = fakeApp([squatter.port]);
   try {
-    const port = await relaunchOnOwnPort(app, options(app, [squatter.port, free.port]));
-    assert.equal(port, free.port);
-    assert.deepEqual(app.starts, [squatter.port, free.port], 'started twice, on the squatter\'s port first');
+    await assert.rejects(() => relaunchOnOwnPort(app, options(app, [squatter.port])), /port \d+ is busy \(EADDRINUSE\), the port answers HTTP 400/);
+    assert.equal(app.starts.length, 1);
   } finally { await settle(app); await close(squatter.server); }
 });
 
-test('a port that stays taken for every try ends red naming the app\'s word and the port\'s answer', async () => {
-  const squatter = await serve(400);
-  const app = fakeApp([squatter.port]);
-  try {
-    await assert.rejects(() => relaunchOnOwnPort(app, {...options(app, [squatter.port, squatter.port]), tries: 2}), /port \d+ is busy \(EADDRINUSE\), the port answers HTTP 400 after 2 start\(s\)/);
-    assert.equal(app.starts.length, 2);
-  } finally { await settle(app); await close(squatter.server); }
-});
-
-test('another code (EACCES) is named at once: a new port would not help', async () => {
+test('another code (EACCES) is named at once in the red', async () => {
   const squatter = await serve(400);
   const app = fakeApp([squatter.port], {code: 'EACCES'});
   try {
-    await assert.rejects(() => relaunchOnOwnPort(app, options(app, [squatter.port, squatter.port])), /is other \(EACCES\)/);
+    await assert.rejects(() => relaunchOnOwnPort(app, options(app, [squatter.port])), /is other \(EACCES\)/);
     assert.equal(app.starts.length, 1);
   } finally { await settle(app); await close(squatter.server); }
 });
@@ -72,16 +69,7 @@ test('a read that outlives the clock ends red with a named reason, never "undefi
   const app = fakeApp([]);
   app.relaunch = async env => { app.starts.push(Number(env.JOBADABRA_PORT)); };
   await assert.rejects(() => relaunchOnOwnPort(app, {...options(app, [49998]), capMs: 300, readLinkOff: () => new Promise(() => {}), ask: () => new Promise(() => {})}),
-    /port 49998 is waiting.*no reading before the step's clock ran out after 1 start/);
-});
-
-test('little step clock left skips the replacement and says why', async () => {
-  const squatter = await serve(400);
-  const app = fakeApp([squatter.port]);
-  try {
-    await assert.rejects(() => relaunchOnOwnPort(app, {...options(app, [squatter.port, squatter.port]), timeLeft: () => 5000}), /is busy \(EADDRINUSE\).*only 5 s of the step left, a new start needs \d+ s after 1 start/);
-    assert.equal(app.starts.length, 1);
-  } finally { await settle(app); await close(squatter.server); }
+    /port 49998 is waiting.*no reading before the step's clock ran out/);
 });
 
 test('a window that throws while it starts is read again; a window that never answers is named in the red', async () => {

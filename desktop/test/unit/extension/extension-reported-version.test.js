@@ -2,13 +2,13 @@
 // The app counts the extension at its manifest version; only a development copy counts as the version it reloaded for. The real server; native browser operations cut off as extension-store-id.test.js does.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {registerHooks} from 'node:module';
 import {test} from 'node:test';
 import {createStorage} from '../../../lib/storage.js';
 import {reportedVersion} from '../../../lib/extension-version.js';
+import {freePort} from '../../../e2e/lib/own-port.mjs';
 
 registerHooks({load(url, context, next) {
   if (url === new URL('../../../lib/extension-ready.js', import.meta.url).href) return {format: 'module', shortCircuit: true, source: 'export const extensionReady = async () => ({waited: 0});'};
@@ -22,7 +22,6 @@ registerHooks({load(url, context, next) {
   return next(url, context);
 }});
 
-const freePort = () => new Promise(resolve => { const probe = net.createServer().listen(0, '127.0.0.1', () => { const {port} = probe.address(); probe.close(() => resolve(port)); }); });
 // Why (7 Nov 2026): the port goes in the env BEFORE lib/server.js (or anything importing it) is first loaded, which reads it once; a late env sent this test's check-ins to the owner's real app on 47111.
 process.env.JOBADABRA_PORT = String(await freePort());
 

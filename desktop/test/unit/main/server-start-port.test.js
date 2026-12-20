@@ -8,8 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {createStorage} from '../../../lib/storage.js';
+import {freePort} from '../../../e2e/lib/own-port.mjs';
 
-const freePort = () => new Promise(resolve => { const probe = net.createServer().listen(0, '127.0.0.1', () => { const {port} = probe.address(); probe.close(() => resolve(port)); }); });
 
 test('a taken extension port is reported, not a crash', async () => {
   process.env.JOBADABRA_PORT = String(await freePort());
@@ -18,7 +18,8 @@ test('a taken extension port is reported, not a crash', async () => {
   const blocker = net.createServer();
   await new Promise(resolve => blocker.listen(server.PORT, '127.0.0.1', resolve));
   const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-port-')), {encrypt: s => s, decrypt: s => s});
-  const error = await new Promise(resolve => server.start(storage, resolve));  // port busy: the blocker
+  // unref: the app takes the port at its own next try (5 s) once the blocker is gone; on a slow machine this file was still open then and never ended (20 Dec 2026).
+  const error = await new Promise(resolve => { server.start(storage, resolve).unref(); });  // port busy: the blocker
   assert.equal(error.code, 'EADDRINUSE');
   blocker.close();
 });
