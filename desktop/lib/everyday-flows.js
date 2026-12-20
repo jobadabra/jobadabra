@@ -5,7 +5,7 @@
 // Invariants: only a code leaves, never a line of the log; the flows' own answers are passed on as they were.
 // Guard: test/unit/main/everyday-flows.test.js.
 import {featureUsed} from './feature-steps.js';
-import {awakeNow, WAKE_SETTLE_MS} from './awake.js';
+import {WAKE_SETTLE_MS} from './awake.js';
 import {FLOWS, NO_ATTEMPT, startAttempt, trackFlow} from './flow-health.js';
 import {JOB_STOPPED, runFailure} from './run-failure.js';
 import {MAIL_WORDS} from './run-result.js';
@@ -71,7 +71,7 @@ export function mailFlow(trigger) {
 let adding = null, addingAt = 0;   // the one "Add to Chrome" whose extension has not reached the app yet, and when it was pressed
 /** "Add to Chrome" was pressed: `opened` says whether the store page opened, `seen` whether the extension already reached the app (then nothing is being connected). A second press goes on with the first,
  * but not past the flow's limit (the first was told as abandoned by then: a late success would hide it and the new try) nor when the first was not reported (reports were off). (Gitar on #4637) */
-export function extensionPressed({opened, seen}, now = awakeNow()) {
+export function extensionPressed({opened, seen}, now = Date.now()) {
   if (seen) return;
   if (!adding || adding === NO_ATTEMPT || now - addingAt >= FLOWS.extension.limitMs) { adding = startAttempt('extension', 'store'); addingAt = now; }
   adding.step(opened ? 'connect' : 'store');

@@ -75,7 +75,7 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
     return mark.awakeAt - mailRetry.awakeAt >= WAKE_SETTLE_MS && !mailBusy();
   };
   const runDueMail = async () => {
-    if (stopped || mailRetry || !mailDue(storage.settings(), clock())) return;
+    if (stopped || mailRetry || !mailDue(storage.settings())) return;
     const answer = await mail();
     if (answer?.run?.trigger === 'schedule' && mailEnding(answer.run).reason === 'slept') {
       mailRetry = {...wakeMark(clock()), lastMailAt: storage.settings().lastMailAt};
@@ -88,7 +88,8 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
     try {
       const settings = storage.settings(), now = clock();
       const retryMail = mailRetryReady(settings, now);
-      if (!retryMail && !due(settings, now) && (mailRetry || !mailDue(settings, now)) && !insightDue(settings, now)) return;
+      // Why (20 Dec 2026, #4995): saved search and mail slots are wall dates. The injected insight and wake clock can be on another date.
+      if (!retryMail && !due(settings) && (mailRetry || !mailDue(settings)) && !insightDue(settings, now)) return;
       const connected = await online();
       if (stopped) return;
       if (!connected) {
@@ -101,8 +102,8 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
       // Check again after the network probe. Consume this attempt before starting it, even if it also sleeps.
       const retrying = retryMail && mailRetryReady(storage.settings(), clock());
       if (retrying) { mailRetry = null; await mail(); }
-      const servers = (due(storage.settings(), clock()) || insightDue(storage.settings(), clock())) && await covered();
-      if (!stopped && due(storage.settings(), clock()) && !servers) await search();
+      const servers = (due(storage.settings()) || insightDue(storage.settings(), clock())) && await covered();
+      if (!stopped && due(storage.settings()) && !servers) await search();
       if (!retrying) await runDueMail();
       if (!stopped && servers && insightDue(storage.settings(), clock())) await insight();
       const at = Date.parse(storage.settings().insightRetry?.at || '') - clock();   // the try lands at the minute the person was told, not at the next 10-minute check

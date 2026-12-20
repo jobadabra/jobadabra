@@ -88,8 +88,8 @@ export function createFlowHealth({storage, version, record, track, enabled = () 
       send('start', item);
       const arm = ms => { timer = setTimer(expire, ms); timer?.unref?.(); };
       const expire = () => {
-        // Why (20 Dec 2026, owner): wall-clock timers can fire on waking when the request has had almost no awake time to finish.
-        const left = deadline - awakeNow(now());
+        // Why (20 Dec 2026, owner): a Gmail request can have almost no awake time to finish when its timer fires on waking.
+        const left = flow === 'mail' ? deadline - awakeNow(now()) : 0;
         if (left > 0) { arm(left); return; }
         hung = true;
         open.delete(item.attempt);
