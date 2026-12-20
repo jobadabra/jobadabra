@@ -180,6 +180,7 @@ export function liveButtons(card, {window = false} = {}) {
   const row = card.kind === 'filling' || card.stop ? ['stop'] : card.submit?.on ? ['submit'] : card.submit?.hint && !card.show ? ['hint'] : [];
   // The way on named after its step (next-step.js); each opens the live page large. The hint beside it says how it is sent after that.
   const step = card.kind === 'check' ? 'solveCheck' : card.kind === 'review' ? card.step : '';
+  if (step === 'signIn') row.length = 0;   // nothing to submit before the sign-in
   if (step) row.unshift(step);
   const menu = [];
   // Open in my browser: the one way on of a form our servers filled; for any other card it waits in the ⋯ (owner, 17 Dec 2026: "only the most relevant shows, the rest is hidden").

@@ -349,7 +349,7 @@ export const messages = {
   "botNeedsYou": "O verificare anti-bot are nevoie de tine",
   "filledThenAsked": "· completat la {time}, apoi pagina a cerut",
   "pageAsked": "· pagina a cerut",
-  "solveBotYourself": "Rezolvă verificarea în pagina de mai jos. Jobadabra nu rezolvă niciodată verificări anti-bot.",
+  "solveBotYourself": "Rezolvă verificarea chiar tu, în pagină. Jobadabra nu rezolvă niciodată verificări anti-bot.",
   "afterBotSubmit": "După verificare, folosește Trimite din pagină",
   "requiredFilled": "· toate câmpurile obligatorii completate",
   "submitIsYou": "Apăsând Trimite, trimiți personal. Jobadabra citește apoi confirmarea.",
