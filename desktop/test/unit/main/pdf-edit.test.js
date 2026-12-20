@@ -91,7 +91,7 @@ test('rewriting a fictional CV keeps its text and pixels while removing full dup
   pdf.registerFontkit(fontkit);
 
   const canvas = createCanvas(20, 20), context = canvas.getContext('2d');
-  context.fillStyle = '#237654';
+  context.fillStyle = '#23765480';
   context.fillRect(0, 0, 20, 20);
   for (const line of ['Fictional CV', 'Designed reliable café tools']) {
     const page = pdf.addPage([240, 160]);
@@ -125,5 +125,5 @@ test('rewriting a fictional CV keeps its text and pixels while removing full dup
   assert.ok(tailored.length < original.length * 0.6, 'tailored PDF should be under 60% of the original');
   const saved = await PDFDocument.load(tailored);
   const images = saved.context.enumerateIndirectObjects().filter(([, object]) => object.dict?.get(PDFName.of('Subtype')) === PDFName.of('Image'));
-  assert.equal(images.length, 1);
+  assert.equal(images.length, 2, 'one image and one shared transparency mask');
 });

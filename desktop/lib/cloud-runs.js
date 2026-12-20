@@ -54,6 +54,18 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     return !left.length;
   }
 
+  async function received(entry, sent, count, why) {
+    if (sent.ok && sent.state !== 'deleted') { put({...fresh(entry), state: 'sent'}); log('scheduled run handed to the server', {kind: entry.kind, why, jobs: count}); return count; }
+    // Only the site's own refusal says that it holds nothing. No answer (the network went with the lid) or a 5xx may mean that it does: the run stays out, and the next look asks.
+    if (sent.ok || (sent.status >= 400 && sent.status < 500)) {
+      if (!sent.ok) { storage.saveSettings({cloudRunRefused: {kind: entry.kind, code: sent.code || '', slot: entry.slot}}); refusedHere = true; }
+      await release(entry); log('scheduled run not taken by the server', {kind: entry.kind, why, status: sent.status || 0});
+      return 0;
+    }
+    log('scheduled run: no answer, asked again when the computer is back', {kind: entry.kind, why});
+    return 0;
+  }
+
   async function handOver(kind, except, why) {
     const slot = schedule.next(kind), task = TASK[kind];
     if (slot === null || slot > now() + AHEAD_MS || book().entries.some(entry => entry.kind === kind && entry.state !== 'filled')) return 0;
@@ -82,15 +94,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     }
     const adopted = new Set(entry.jobs.map(job => job.code)), jobs = items.filter(job => adopted.has(job.id));
     const sent = await site.runSend(storage, {...draft, jobs}, {ai});
-    if (sent.ok && sent.state !== 'deleted') { put({...fresh(entry), state: 'sent'}); log('scheduled run handed to the server', {kind, why, jobs: jobs.length}); return jobs.length; }
-    // Only the site's own refusal says that it holds nothing. No answer (the network went with the lid) or a 5xx may mean that it does: the run stays out, and the next look asks.
-    if (sent.ok || (sent.status >= 400 && sent.status < 500)) {
-      if (!sent.ok) { storage.saveSettings({cloudRunRefused: {kind, code: sent.code || '', slot}}); refusedHere = true; }
-      await release(entry); log('scheduled run not taken by the server', {kind, why, status: sent.status || 0});
-      return 0;
-    }
-    log('scheduled run: no answer, asked again when the computer is back', {kind, why});
-    return 0;
+    return received(entry, sent, jobs.length, why);
   }
 
   /** The computer leaves (lock, sleep, shutdown, quit). */

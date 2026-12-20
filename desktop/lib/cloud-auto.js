@@ -61,6 +61,55 @@ export function createCloudAuto({storage, eligible, allowed = () => false, side,
     return stopped.ok ? started : {ok: false, uncertain: true, error: started.error};
   }
 
+  async function retryingEntries(entries) {
+    // Why (20 Dec 2026): reading the attachments may outlast a Stop or an outcome; a retry only resends items still owned by the cloud.
+    const cloud = new Map((await side.candidates()).filter(entry => entry.state.state === 'cloud').map(entry => [entry.session, entry]));
+    return entries.map(entry => cloud.get(entry.session)).filter(Boolean);
+  }
+
+  async function prepareBatch(known, byUrl, night) {
+    const {batch, skipped} = await build(known.map(entry => byUrl.get(entry.url)));
+    const byCode = new Map(known.map(entry => [byUrl.get(entry.url).code, entry]));
+    const items = await Promise.all(batch.jobs.filter(job => byCode.has(job.id)).map(job => stamped(job, byCode.get(job.id))));
+    const ai = ownKey(), draft = {...batch, night, fillAt: undefined, jobs: items};
+    const fitted = fitBatch(withOwnAi({...draft, task: 'auto'}, ai));
+    const details = [...skipped, ...fitted.skipped];
+    for (const {code, why: reason} of fitted.skipped) log('cloud Full automation: job left on this computer', {job: code, reason});
+    return {draft, fitted, ai, details, byCode};
+  }
+
+  async function settleOmitted(left, byUrl, hasReady, night) {
+    // Why (retro review of #3697, Gitar + code review, 10 Nov 2026): an item left in 'cloud' by an earlier send whose answer was lost may be queued, running or pressed on the site, and the site's Stop cannot tell "never had it" from
+    // "finished" (both 404). Only a Stop the site confirms puts it back to the Mac; any other answer keeps it out and flagged started, so the ordinary wait ends it as "check" (never pressed twice, never stranded in 'cloud').
+    const kept = {...(mine().sent || {})};
+    let unsure = false;
+    for (const entry of left) {
+      const code = byUrl.get(entry.url).code, dropped = await site.stop(storage, code).catch(() => ({ok: false}));
+      if (dropped?.ok && await side.unsend(entry.session)) delete kept[code];
+      else { unsure = true; kept[code] = {url: entry.url, session: entry.session, at: now().getTime(), ...kept[code], started: true}; log('cloud Full automation: an item omitted from the retry is kept out, the site may hold it', {}); }
+    }
+    if (left.length) save({sent: kept, ...(unsure && !hasReady ? {night, started: true} : {})});
+    return kept;
+  }
+
+  async function postMarked({draft, ready, byCode, before, at, why, ai, retry, newly, details}) {
+    const sentNow = {...before, ...Object.fromEntries(ready.map(job => [job.id, {url: job.url, session: byCode.get(job.id).session, at: at.getTime()}]))};
+    // Why (code review of cs 4/4, 20 Dec 2026): record only fitting items under the actual night before posting, so an interrupted send can recover its own outcomes.
+    save({night: draft.night, started: false, sent: sentNow});
+    const done = await deliver({...draft, jobs: ready}, why, ai, retry);
+    if (notQueued(done) || (!done.ok && !done.uncertain)) {
+      const collect = done.status === 413 && retry;
+      save({started: collect, sent: collect ? startedEntries(before) : before});
+      await rollBack(newly);
+      return done;
+    }
+    if (!done.ok) return done;
+    save({started: true, sent: Object.fromEntries(Object.entries(sentNow).map(([code, entry]) => [code, ready.some(job => job.id === code) ? {...entry, started: true} : entry]))});
+    for (const job of ready) await side.closeLocal(byCode.get(job.id).session);   // nothing here will press it: the Mac stays on at a lock or a sleep, and its hidden tab goes
+    log(`cloud Full automation sent (${why})`, {jobs: ready.length});
+    return {ok: true, sent: ready.length, ...(details.length ? {details} : {})};
+  }
+
   async function sendAll(why) {
     if (!eligible()) return {skipped: 'not Always on'};
     if (!allowed()) return {skipped: 'no yes to sending applications'};
@@ -72,49 +121,21 @@ export function createCloudAuto({storage, eligible, allowed = () => false, side,
     // A retry can receive 409 for an earlier POST. Only those same sessions can claim that answer.
     const known = (await side.candidates()).filter(entry => byUrl.has(entry.url) && !running.has(entry.session) && (!pending.size || pending.has(entry.session)));
     if (!known.length) return {skipped: 'no Full automation item the jobs list holds'};
-    const {batch, skipped} = await build(known.map(entry => byUrl.get(entry.url)));
-    const byCode = new Map(known.map(entry => [byUrl.get(entry.url).code, entry]));
-    const items = await Promise.all(batch.jobs.filter(job => byCode.has(job.id)).map(job => stamped(job, byCode.get(job.id))));
-    const ai = ownKey(), draft = {...batch, night: pending.size && state.night ? state.night : today, fillAt: undefined, jobs: items};
-    const wire = part => withOwnAi({...part, task: 'auto'}, ai);
-    const fitted = fitBatch(wire(draft));
-    const details = [...skipped, ...fitted.skipped];
-    for (const {code, why: reason} of fitted.skipped) log('cloud Full automation: job left on this computer', {job: code, reason});
+    const draftNight = pending.size && state.night ? state.night : today;
+    const {draft, fitted, ai, details, byCode} = await prepareBatch(known, byUrl, draftNight);
     const refusal = fitted.batch.jobs.length && sizeRefusal(storage, fitted.batch);
     if (refusal) {
       // An earlier unanswered request may still own these jobs. Collect its outcomes if a size refusal prevents a retry.
       if (pending.size) save({started: true, sent: startedEntries(mine().sent || {})});
       return {...refusal, details};
     }
-    const {held, newly} = await mark(fitted.batch.jobs.map(job => byCode.get(job.id)));
+    const selected = fitted.batch.jobs.map(job => byCode.get(job.id));
+    const {held, newly} = await mark(pending.size ? await retryingEntries(selected) : selected);
     const posted = new Set(held.map(entry => entry.session)), ready = fitted.batch.jobs.filter(job => posted.has(byCode.get(job.id).session));
     const left = known.filter(entry => entry.state.state === 'cloud' && !posted.has(entry.session));
-    // Why (retro review of #3697, Gitar + code review, 10 Nov 2026): an item left in 'cloud' by an earlier send whose answer was lost may be queued, running or pressed on the site, and the site's Stop cannot tell "never had it" from
-    // "finished" (both 404). Only a Stop the site confirms puts it back to the Mac; any other answer keeps it out and flagged started, so the ordinary wait ends it as "check" (never pressed twice, never stranded in 'cloud').
-    const kept = {...(mine().sent || {})};
-    let unsure = false;
-    for (const entry of left) {
-      const code = byUrl.get(entry.url).code, dropped = await site.stop(storage, code).catch(() => ({ok: false}));
-      if (dropped?.ok && await side.unsend(entry.session)) delete kept[code];
-      else { unsure = true; kept[code] = {url: entry.url, session: entry.session, at: now().getTime(), ...kept[code], started: true}; log('cloud Full automation: an item omitted from the retry is kept out, the site may hold it', {}); }
-    }
-    if (left.length) save({sent: kept, ...(unsure && !ready.length ? {night: today, started: true} : {})});
+    const before = await settleOmitted(left, byUrl, Boolean(ready.length), draftNight);
     if (!ready.length) return {skipped: 'nothing fits to send', details};
-    const before = kept, sentNow = {...before, ...Object.fromEntries(ready.map(job => [job.id, {url: job.url, session: byCode.get(job.id).session, at: at.getTime()}]))};
-    // Why (code review of cs 4/4, 20 Dec 2026): record only fitting items under the actual night before posting, so an interrupted send can recover its own outcomes.
-    save({night: draft.night, started: false, sent: sentNow});
-    const done = await deliver({...draft, jobs: ready}, why, ai, pending.size > 0);
-    if (notQueued(done) || (!done.ok && !done.uncertain)) {
-      const collect = done.status === 413 && pending.size > 0;
-      save({started: collect, sent: collect ? startedEntries(before) : before});
-      await rollBack(newly);
-      return done;
-    }
-    if (!done.ok) return done;
-    save({started: true, sent: Object.fromEntries(Object.entries(sentNow).map(([code, entry]) => [code, ready.some(job => job.id === code) ? {...entry, started: true} : entry]))});
-    for (const job of ready) await side.closeLocal(byCode.get(job.id).session);   // nothing here will press it: the Mac stays on at a lock or a sleep, and its hidden tab goes
-    log(`cloud Full automation sent (${why})`, {jobs: ready.length});
-    return {ok: true, sent: ready.length, ...(details.length ? {details} : {})};
+    return postMarked({draft, ready, byCode, before, at, why, ai, retry: pending.size > 0, newly, details});
   }
 
   async function write(entry, got) {

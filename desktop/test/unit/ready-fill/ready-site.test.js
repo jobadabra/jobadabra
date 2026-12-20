@@ -1,7 +1,7 @@
 // Ready to send, the app's calls to the site (lib/ready-site.js) and the window's handlers (lib/ready-handlers.js): the card shows only for the owner, a send reaches /api/ready/batch with the install key, and nothing else is sent.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {done, link, owner, ownerSecret, runNow, send, status, useKeychainReader, video} from '../../../lib/ready-site.js';
+import {done, link, owner, ownerSecret, runNow, runSend, send, status, useKeychainReader, video} from '../../../lib/ready-site.js';
 import {setSiteOff} from '../../../lib/recipes.js';
 import {call as hostedCall} from '../../../lib/hosted-search.js';
 import {DEV_BUILD} from '../../../lib/telemetry.js';
@@ -275,4 +275,15 @@ test('a UTF-8 boundary includes the envelope and rejects an oversized singleton 
   assert.equal(refused.status, 413);
   assert.equal(fake.seen.length, 1);
   assert.match(refused.skipped[0].why, /too large to send alone/i);
+});
+
+test('a scheduled handover remembers the size refusal for the body actually posted', async () => {
+  const saved = {}, fake = site(413, {ok: false, error: 'too large'});
+  const batch = {task: 'auto', run: '2026-12-20T18:00', night: '2026-12-20', jobs: [{id: 'J1', cv: 'resume', item: {session: 'session-one'}}]};
+  for (const [run, session] of [[batch.run, 'session-one'], ['2026-12-21T18:01', 'session-two']]) {
+    const job = {...batch.jobs[0], item: {session}};
+    const result = await runSend(storage(saved), {...batch, run, night: run.slice(0, 10), jobs: [job]}, {ai: 'sk-ant-fixture', fetcher: fake.fetcher});
+    assert.equal(result.status, 413);
+  }
+  assert.equal(fake.seen.length, 1);
 });

@@ -117,7 +117,7 @@ export const autoSend = async (storage, batch, {ai = '', ...options} = {}) => re
 export const autoRun = async (storage, options) => readWords(await call(storage, '/api/ready/run', {method: 'POST', body: {task: 'auto'}, ...options}));
 // Scheduled runs on our servers (lib/cloud-runs.js; the site's api/ready-scheduled.js). The answers are passed on as they are: the status says whether the site holds anything.
 /** Hands over one run: `batch` is lib/ready-batch.js buildBatch's, with `task`, `run`, `night` and `fillAt`. -> {ok, state?} or {ok: false, status?, error}. */
-export const runSend = async (storage, batch, {ai = '', ...options} = {}) => call(storage, '/api/ready/batch', {method: 'POST', ...options, body: withOwnAi(batch, ai)});
+export const runSend = async (storage, batch, {ai = '', ...options} = {}) => postBatch(storage, withOwnAi(batch, ai), options);
 /** "This computer does it": -> {ok, held}. held false: the server never runs it. */
 export const runTakeBack = async (storage, body, options) => call(storage, '/api/ready/takeback', {method: 'POST', body, ...options});
 /** -> {ok, runs: [{run, task, state, at, jobs: [{job, state, wall}]}], attempts: [{job, at, state}]}. */

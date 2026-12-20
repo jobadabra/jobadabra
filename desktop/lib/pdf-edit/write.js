@@ -50,6 +50,19 @@ function scan(bytes, info) {
   return {ops, shows, paths};
 }
 
+async function fallbackFonts(pdf, embeds) {
+  if (!Object.keys(embeds).length) return {};
+  pdf.registerFontkit(fontkit);
+  const embedded = {}, programs = new Map();
+  for (const [key, data] of Object.entries(embeds)) {
+    const hash = createHash('sha256').update(data).digest('hex');
+    if (!programs.has(hash)) programs.set(hash, await pdf.embedFont(data, {subset: true}));
+    embedded[key] = programs.get(hash);
+  }
+
+  return embedded;
+}
+
 // bytes: the original PDF. doc: what read.js returned for it. plan: {remove: [{p, k}], add: [lineOp], marks: [{p, i, to: {p, dy}}]}.
 // embeds: {key: font bytes} for letters taken from a font that isn't in the file (fonts.js). -> the edited PDF's bytes.
 // Throws when the file can't be edited safely (the caller then uses the template).
@@ -71,13 +84,7 @@ export async function writePdf(bytes, doc, plan, {embeds = {}} = {}) {
       fontRes[key] = {p, res: s.tf, ref: raw instanceof PDFRef ? raw : null, type0: String(font?.get?.(PDFName.of('Subtype'))) === '/Type0'};
     });
   });
-  if (Object.keys(embeds).length) pdf.registerFontkit(fontkit);
-  const embedded = {}, programs = new Map();
-  for (const [key, data] of Object.entries(embeds)) {
-    const hash = createHash('sha256').update(data).digest('hex');
-    if (!programs.has(hash)) programs.set(hash, await pdf.embedFont(data, {subset: true}));
-    embedded[key] = programs.get(hash);
-  }
+  const embedded = await fallbackFonts(pdf, embeds);
 
   const touched = new Set([...plan.remove.map(r => r.p), ...plan.add.map(a => a.p), ...(plan.marks || []).flatMap(m => [m.p, m.to.p])]);
   for (const p of [...touched].sort((a, b) => a - b)) {
