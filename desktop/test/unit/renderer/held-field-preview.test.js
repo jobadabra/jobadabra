@@ -139,3 +139,43 @@ test('the watched field forwards clipboard text once and leaves native paste sho
     ["Couldn't paste", 'Paste a plain number without currency or grouping separators.'],
   ]);
 });
+
+test('a row\'s Answer takes the focus once: used up by its drawer\'s first draw, also when that draw asks nothing', async t => {
+  t.after(closeLive);
+  const {shared} = await import('../../../renderer/pages/shared.js');
+  const asking = {...item, id: 'asking', background: {...item.background, reason: 'incomplete_or_uncertain', pending: ['Salary']}};
+  const press = () => { shared.focusAsk = {id: asking.id, question: 'Salary'}; focused.length = 0; };
+  press();
+  renderLive(asking, {});
+  assert.equal(focused.length > 0, true, 'the drawer that asks it focuses its box');
+  closeLive();
+  press();
+  renderLive({...asking, background: {...asking.background, pending: []}}, {});   // answered meanwhile: the drawer asks nothing
+  closeLive();
+  renderLive(asking, {});   // opened again later, not from Answer
+  assert.deepEqual(focused, [], 'a later open never takes the focus');
+});
+
+// Codex review on #4971: the run goes on, and the drawer is drawn again, before the write of one field has answered.
+test('answers typed in the other boxes stay while one field is written, and after a bot check', async t => {
+  const form = {...item, id: 'drafts', background: {...item.background, reason: 'incomplete_or_uncertain', pending: ['Salary', 'Notice period', 'Start date']}};
+  const at = (state, reason, pending) => ({...form, background: {...form.background, state, reason, pending}});
+  const row = question => [...doc.getElementById('ss-question').querySelectorAll('li')].find(one => one.textContent.includes(question));
+  const boxes = question => row(question)?.querySelector('.ss-ask-input')?.value;
+  const typeIn = (question, value) => { const input = row(question).querySelector('.ss-ask-input'); input.value = value; input.dispatch('input', {target: input}); };
+  let written;
+  globalThis.window.pilot.sessionAnswerHeld = () => new Promise(resolve => { written = resolve; });
+  t.after(() => { closeLive(); delete globalThis.window.pilot.sessionAnswerHeld; });
+  renderLive(form, {});
+  for (const [question, value] of [['Salary', '85000'], ['Notice period', '1 month'], ['Start date', '1 March']]) typeIn(question, value);
+  row('Salary').querySelector('button').click();
+  await Promise.resolve();
+
+  renderLive(at('filling', '', ['Salary', 'Notice period', 'Start date']), {});   // the write has not answered yet
+  assert.equal(boxes('Notice period'), '1 month', 'kept while the field is being written');
+  written({ok: false, error: 'stand-in refusal'});
+  await new Promise(resolve => setImmediate(resolve));
+  renderLive(at('needs_user_handoff', 'captcha_shown', ['Notice period', 'Start date']), {});
+  renderLive(at('needs_user_handoff', 'incomplete_or_uncertain', ['Notice period', 'Start date']), {});
+  assert.deepEqual(['Notice period', 'Start date'].map(boxes), ['1 month', '1 March'], 'kept through a card that asks nothing');
+});

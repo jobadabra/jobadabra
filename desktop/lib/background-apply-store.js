@@ -150,7 +150,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     });
   }
   // A prepared window move holds this application's turn until its destination confirms the handoff.
-  async function handoff(url, session, owner, reason = 'needs_user', prepare) {
+  async function handoff(url, session, owner, reason = 'needs_user', prepare, stopSource = '') {
     return serial(url, async app => {
       const state = await load(app);
       if (!state || state.session !== session || state.state === 'receipt_confirmed') return {ok: false};
@@ -167,7 +167,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
         await reserveFor(app, session, attempt, 'Your Submit on the page');
         return manual(app, {...state, attempt, submittedAt: now(), humanPressAt: realNow()}, UNKNOWN);
       }
-      return state.manualOverride && !ends ? state : manual(app, state, String(reason).slice(0, 80));
+      return state.manualOverride && !ends ? state : manual(app, {...state, stopSource}, String(reason).slice(0, 80));   // stopSource: who or what stopped it (user, browser, refill, unknown), for the row's words
     });
   }
   async function ready(url, session, owner, proof) {
@@ -301,7 +301,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     return serial(url, async app => {
       const state = await load(app);
       if (state?.session !== session || !(keptHandoff(state) || refillable(state, pageGone)) || await hasReservation(app)) return null;   // a reserved press stays the person's, as in endedRun
-      return save(app, {...state, state: 'needs_user_handoff', reason: 'stopped', handoffAt: now()});   // an ended hand-off (finishedHandoff), so `queue` starts a new run
+      return save(app, {...state, state: 'needs_user_handoff', reason: 'stopped', stopSource: 'refill', handoffAt: now()});   // an ended hand-off (finishedHandoff), so `queue` starts a new run
     });
   }
   /**

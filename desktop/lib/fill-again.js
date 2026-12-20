@@ -35,7 +35,7 @@ export async function fillAgain(item, {controller, read, log = () => {}}) {
   const kept = await read(item.url).catch(() => null);
   if (!kept?.mode || pressedUnsure(kept)) return {ok: false, error: kept?.mode ? UNSURE : 'This application\'s mode could not be read. Apply to it again from Jobs.'};
   // A form still held (a closed page that came back, or a stop that did not land yet) is handed to the person first, so the store lets a new run start; nothing is pressed.
-  await controller.stopOne(item.id).catch(() => null);
+  await controller.stopOne(item.id, 'refill').catch(() => null);
   // Why (coordinator 27, 18 Dec 2026, live): one the check already handed over (a question left) is not stopped again, and it kept answering as the live run: nothing started and nothing was said. It ends here.
   await controller.endHandoff?.(item.id).catch(() => null);
   const job = {url: item.url, title: item.title || '', company: item.company || '', location: item.location || '', workMode: item.workMode || ''};
