@@ -50,9 +50,9 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   // sent none over an optional open question. An unfinished one (page/fill-marks.js "outline") still waits for the person, and so does any draft in every other mode.
   const unread = mode === 'auto' ? '[data-jobadabra-draft=outline]' : '[data-jobadabra-draft]';
   const letterPending = auto && !!document.documentElement?.hasAttribute?.('data-jobadabra-letter-pending');
-  // Why (20 Dec 2026, coordinator 27): an application sent without its CV cannot be taken back. A field that asks for the CV and has none stops the send, whether the page calls it required or not,
+  // Why (20 Dec 2026, coordinator 27): an application sent without its CV cannot be taken back. A field that asks for the CV and has none stops Full automation's send (in Background it is only named, `told` below), whether the page calls it required or not,
   // unless the CV went in through another field (two ways to give it) or the page drew its chip where the field was. A page's only upload field counts as the CV's here because page/upload.js fill() puts the CV there, whatever the field is called.
-  const cvRows = auto ? globalThis.__jobadabraUpload?.rows?.().filter(row => row.field === 'resume') || [] : [];
+  const cvRows = globalThis.__jobadabraUpload?.rows?.().filter(row => row.field === 'resume') || [];
   const cvOpen = cvRows.length > 0 && !cvRows.some(row => row.filled) && !uploads.some(slot => slot.given && globalThis.__jobadabraUpload.fileKind(slot.label, globalThis.__jobadabraAliases) !== 'cover_letter');
   const lostUpload = auto && (cvOpen || fields.some(el => el.type === 'file' && readBack?.fileSilent(el)) || uploads.some(slot => !slot.given) || fields.some(el =>
     el.type === 'file' && (el.dataset?.jobadabraInputFile || el.files?.length) && readBack?.fileState(el) !== 'committed'));
@@ -66,6 +66,8 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   };
   const fileWhy = !lostUpload ? '' : fields.filter(el => el.type === 'file').map(el => readBack?.fileWhy(el)).find(Boolean) || 'no_file_in_field';
   const held = Object.keys(stops).filter(name => stops[name]), blocked = held.length > 0;
+  // Background never presses Submit, so a missing CV stops nothing there; it is only named, for the row of a form handed to the person (lib/background-apply-words.js FILE_NOT_IN).
+  const told = !auto && cvOpen ? [...held, 'file_not_in'] : held;
   const safe = !!button && !button.disabled && button.getAttribute?.('aria-disabled') !== 'true' && (onTop === button || button.contains(onTop)) && !blocked && !globalThis.__jobadabraStopped;
   const factsOnly = all('[data-jobadabra-grounding=unknown], [data-jobadabra-guess]').length === 0 && fields.every(el => {
     if (['submit', 'button', 'reset'].includes(el.type)) return true;
@@ -86,7 +88,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const current = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(evidence)))].map(value => value.toString(16).padStart(2, '0')).join('');
   if (action !== 'press') {
     const headings = all('h1, h2').map(el => clean(el.innerText)).filter(Boolean).slice(0, 6);
-    return {requiredComplete, safe, factsOnly, held, fileWhy, seal: current, snapshot: {title: clean(document.title).slice(0, 180), headings, text: clean(document.body?.innerText).slice(0, 800), inputs: fields.length}};
+    return {requiredComplete, safe, factsOnly, held: told, fileWhy, seal: current, snapshot: {title: clean(document.title).slice(0, 180), headings, text: clean(document.body?.innerText).slice(0, 800), inputs: fields.length}};
   }
   if (globalThis.__jobadabraStopped || !safe || !requiredComplete || !seal || seal !== current) return {ready: false};
   // Why (10 Nov 2026, owner: "Fix it now (Recommended)"): this check (since 18 Dec 2026 also inside shadow roots, where the tag may sit) runs in the page's own world (it reads Stop there), where page/submit-press.js does not exist, so the floor was skipped and the click was a bare

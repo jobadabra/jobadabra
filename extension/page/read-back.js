@@ -118,10 +118,11 @@
   const refused = input => input.getAttribute('aria-invalid') === 'true' || !!input.validity?.customError;
   // Whether the field's own list of types (`accept`) takes our file, by its name's ending and its type. No list, or one that names no type: everything.
   const MIME = {pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', rtf: 'application/rtf', txt: 'text/plain', odt: 'application/vnd.oasis.opendocument.text'};
-  const takes = (input, name) => {
+  const takes = (input, name, type = '') => {
     const list = String(input.getAttribute('accept') || '').toLowerCase().split(',').map(item => item.trim()).filter(Boolean), end = /\.([a-z0-9]+)$/i.exec(name || '')?.[1]?.toLowerCase();
     if (!list.length || !end) return true;
-    return list.some(item => (item.includes('/') ? item === '*/*' || item === MIME[end] || item.endsWith('/*') && String(MIME[end] || '').startsWith(item.slice(0, -1)) || item.split('/')[1].split(/[-.+]/).includes(end) : item.replace(/^\*?\./, '') === end));
+    const kinds = [type.toLowerCase(), MIME[end]].filter(Boolean);
+    return list.some(item => (item.includes('/') ? item === '*/*' || kinds.includes(item) || item.endsWith('/*') && kinds.some(kind => kind.startsWith(item.slice(0, -1))) || item.split('/')[1].split(/[-.+]/).includes(end) : item.replace(/^\*?\./, '') === end));
   };
   // committed: the input holds a file, or the slot shows the file this extension attached, or a file name that was not there at first sight (a chip the uploader drew).
   // unknown: only the extension's own mark says a file went in, or the slot showed a name from the start (an example in a hint, a file attached before anyone looked):
@@ -139,8 +140,8 @@
     if (!input.files?.length || (visible(input) && getComputedStyle(input).opacity !== '0')) return false;
     return !slotText(input).includes(about(input)) && !besideFile(input);
   };
-  /** Why a file that went in does not count as in, in a fixed word for the log, never a page word or a file name: 'wrong_type' | 'marked_invalid' | 'emptied' | 'shows_nothing', or '' when it does. */
-  const fileWhy = input => (!about(input) ? '' : !takes(input, ours(input)) ? 'wrong_type' : refused(input) ? 'marked_invalid' : fileState(input) !== 'committed' ? 'emptied' : fileSilent(input) ? 'shows_nothing' : '');
+  /** Why a file that went in does not count as in, or was kept out for its type (page/upload.js fitting), in a fixed word for the log, never a page word or a file name: 'wrong_type' | 'marked_invalid' | 'emptied' | 'shows_nothing', or '' when it does. */
+  const fileWhy = input => (!about(input) ? (input.hasAttribute('data-jobadabra-wrong-type') ? 'wrong_type' : '') : !takes(input, ours(input)) ? 'wrong_type' : refused(input) ? 'marked_invalid' : fileState(input) !== 'committed' ? 'emptied' : fileSilent(input) ? 'shows_nothing' : '');
   // A box: empty when it holds nothing or only a calling code (page/typed-check.js); mismatch when the fill typed it and it holds something else now.
   const boxState = el => {
     if (!(window.__jobadabraBoxGiven ? window.__jobadabraBoxGiven(el.value) : !!String(el.value ?? '').trim())) return 'empty';
@@ -288,5 +289,5 @@
     if (el.hasAttribute('data-jobadabra-picked')) return severalAt(el) ? oursAmong(el) : !pickedOther(el, String(shown).slice(0, 320));
     return gave ? gave === alnum(String(shown).slice(0, 160)) : ourMark(el);
   };
-  window.__jobadabraReadBack = {writtenByUs, notePicks, customSelects, choicesOf, optionsOf, takesSeveral, stateOf, MENU, answered, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, fileState, fileWhy, fileSilent, besideFile, newWords, shownText, baseline, namesIn, shownSlot, pass};
+  window.__jobadabraReadBack = {writtenByUs, notePicks, customSelects, choicesOf, optionsOf, takesSeveral, stateOf, MENU, answered, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, takes, fileState, fileWhy, fileSilent, besideFile, newWords, shownText, baseline, namesIn, shownSlot, pass};
 })();

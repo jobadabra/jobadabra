@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {pickCv} from '../../../lib/server-contact.js';
+import {pickCv, wordOf} from '../../../lib/server-contact.js';
 
 const files = {'/t.pdf': Buffer.from('T'), '/g.pdf': Buffer.from('G')};
 const read = path => { if (!files[path]) throw Object.assign(new Error('ENOENT'), {code: 'ENOENT'}); return files[path]; };
@@ -34,4 +34,20 @@ test('files are withheld only in a twin, and only while its twin-no-files marker
   fs.writeFileSync(storage.path('twin-no-files'), '');
   assert.equal(withholdFiles(storage, {JOBADABRA_TWIN: '1'}), true);
   assert.equal(withholdFiles(storage, {}), false);                         // a real install never withholds
+});
+
+test('the Word document goes along only with the general CV drawn from it, never beside a tailored one', async () => {
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const {pdfHash} = await import('../../../lib/cv.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-word-cv-')), storage = {path: name => path.join(dir, name)};
+  fs.mkdirSync(storage.path('cv'), {recursive: true});
+  fs.writeFileSync(storage.path('cv.pdf'), 'drawn');
+  fs.writeFileSync(storage.path('cv/cv.docx'), 'the Word file');
+  const resume = {name: 'CV_Ada.pdf', tailored: false};
+  assert.deepEqual(wordOf(storage, resume), {}, 'a Word file the PDF was not drawn from is not this CV');
+  fs.writeFileSync(storage.path('cv/docx.json'), JSON.stringify({pdf: pdfHash(storage)}));
+  const {word} = wordOf(storage, resume);
+  assert.deepEqual([word.name, Buffer.from(word.data, 'base64').toString()], ['CV_Ada.docx', 'the Word file']);
+  assert.deepEqual([wordOf(storage, {...resume, tailored: true}), wordOf(storage, null)], [{}, {}]);
+  assert.deepEqual(wordOf(storage, resume, () => { throw new Error('gone'); }), {});
 });

@@ -1,6 +1,7 @@
 // "Your details" for the extension (GET /extension/me): the contact, CV and cover letter it fills a form with, read from Notion with the last
 // good read kept on this Mac. Re-exported by server.js. Guarded by desktop/test/unit/main/kept.test.js, cv.test.js and local-server.test.js.
 import * as cv from './cv.js';
+import {currentDocx} from './cv-docx.js';
 import {availableLetter} from './letter-availability.js';
 import fs from 'node:fs';
 import * as viewCache from './view-cache.js';
@@ -73,12 +74,21 @@ export function withCvFallback(storage, details, cvFile = hashOf(storage)) {
   return {...details, contact: {...details.contact, ...fromCv, _fromCv: Object.keys(fromCv)}};
 }
 
+// The Word document the general CV was drawn from, for a field that takes no PDF (extension/page/upload.js fitting): the person's own file as they gave it. A tailored CV has none: the general one would not be it.
+export function wordOf(storage, resume, read = file => fs.readFileSync(file)) {
+  const file = resume && !resume.tailored ? currentDocx(storage) : null;
+  if (!file) return {};
+  try { return {word: {name: `${resume.name.replace(/\.[a-z0-9]+$/i, '')}.docx`, type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: read(file).toString('base64')}}; }
+  catch (error) { log('extension', 'CV: its Word file could not be read', {error: String(error?.code || error?.message || error).slice(0, 60)}); return {}; }
+}
+
 export async function me(storage, url = '') {
   const settings = storage.settings();
   const tailored = url ? cv.forUrl(storage, url) : null;
   // A tailored CV goes up under its own name (CV_<Name>_<Company>.pdf), so the form shows which one it got.
-  const resume = pickCv({tailored: tailored ? {path: cv.pdfPath(storage, tailored.job.code), name: cv.finalName(storage, tailored)} : null,
+  const picked = pickCv({tailored: tailored ? {path: cv.pdfPath(storage, tailored.job.code), name: cv.finalName(storage, tailored)} : null,
     general: {path: storage.path('cv.pdf'), name: settings.cvName || 'CV.pdf'}, url});
+  const resume = picked && {...picked, ...wordOf(storage, picked)};
   const letter = availableLetter(storage, url);
   const coverLetterFile = letter.file, coverLetterText = letter.text, coverLetterStatus = letter.status;
   const details = withCvFallback(storage, await contactOf(storage));
