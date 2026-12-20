@@ -19,6 +19,9 @@ export const FORMS = [
   ['legally-authorised', [['Are you legally authorised to work full-time in the country of the role?', 'combobox', YN, YES]]],
   ['hybrid-office', [['Are you willing and able to work from our Utrecht office three days a week?', 'radio', YN, FREE]]],
   ['based-sydney', [['Are you based in Sydney, Australia?', 'radio', YN, {v: ['No']}]]],
+  // 20 Dec 2026 (two held jobs): where they live follows from the saved home; a question that also asks for a permit, a visa or a residency status stays the person's.
+  ['lives-in-country', [['Do you live in Switzerland?', 'radio', YN, YES]]],
+  ['lives-and-permit', [['Do you live in Switzerland and hold a permit that lets you work there?', 'radio', YN, OWN]]],
   ['us-person', [['Please indicate whether you are a “U.S. person”.', 'combobox', ['Yes, I am a U.S. person', 'No, I am not a U.S. person'], {v: ['No, I am not a U.S. person']}]]],
   ['clearance', [['This role may require security clearance. Are you able to obtain one?', 'combobox', ['Yes', 'No', 'Not sure'], OWN]]],
   ['location-list', [['In what location(s) are you available to work?', 'combobox', ['Zurich, Switzerland', 'London, UK', 'Berlin, Germany', 'Remote'], {within: true, v: ['Zurich, Switzerland', 'Remote']}]]],

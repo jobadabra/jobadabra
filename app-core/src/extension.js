@@ -245,7 +245,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
     messages: [{
       role: 'user',
       content: [
-        `<job>\n${job.title} at ${job.company}\n${url}\n${String(page_text || '').slice(0, 12000)}\n</job>`,
+        `<job>\n${job.title} at ${job.company}\n${job.location ? `Place: ${job.location}\n` : ''}${url}\n${String(page_text || '').slice(0, 12000)}\n</job>`,
         kit ? `<drafted_kit>\n${JSON.stringify({ answers: kit.answers, cover_letter: kit.cover_letter })}\n</drafted_kit>` : '',
         mine.length ? `<applicants_own_answers_for_this_job>\n${JSON.stringify(mine)}\n</applicants_own_answers_for_this_job>` : '', `<form_fields>\n${JSON.stringify(list)}\n</form_fields>`,
         note,
@@ -273,7 +273,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   const priced = await applyPay(Array.isArray(result.answers) ? result.answers : [], result.pay_asks, fields, { fetchFn: env.fetchFn || globalThis.fetch });   // a salary in another currency or period, converted by the code
   const counted = applyStart(priced, result.start_asks, { now: env.now?.() ?? Date.now() });   // an earliest start date counted by the code from the saved notice period
   // A declaration about the person rests on a line they saved, found by the code and confirmed by one short question, or it is left (declared-facts.js); test mode invents by design and is never sent.
-  const declared = test ? { answers: counted } : await settleDeclared(counted, { fields, lines: savedLines({ profile, standard, cvFacts, mine }), client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
+  const declared = test ? { answers: counted } : await settleDeclared(counted, { fields, place: job.location, lines: savedLines({ profile, standard, cvFacts, mine }), client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
   const paid = declared.answers, typeOf = Object.fromEntries(fields.map((f) => [f.field, f.type]));
   const optionsOf = Object.fromEntries(fields.map((f) => [f.field, Array.isArray(f.options) ? f.options : []]));
   const choiceChecked = paid.map((a) => consentKind(a, typeOf[a.field], optionsOf[a.field]) || legalChoice(floorOfficeCommitment(a, optionsOf[a.field]), typeOf[a.field]));   // a legal-looking choice is asked once, not held (answer-declarations.js)
@@ -368,7 +368,7 @@ export async function logRun(env, run) {
 export function summary(row) {
   const props = row.properties;
   return {
-    title: plain(props.Job?.title), company: plain(props.Company?.rich_text),
+    title: plain(props.Job?.title), company: plain(props.Company?.rich_text), location: plain(props.Location?.rich_text),
     stage: props.Stage?.select?.name || '', url: props['Job URL']?.url || '', notion_url: row.url,
   };
 }
@@ -381,6 +381,9 @@ function kitForForm(kit) {
     check_before_sending: kit.check_before_sending || [],
   };
 }
+
+// The kit route's one reply, from either store: the job without its row id and its place (the place is for the answer call only).
+const kitReply = ({ id, location, ...job }, kit) => json({ job, kit: kit ? kitForForm(kit) : null });
 
 export async function handleExtension(request, env) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -398,9 +401,7 @@ export async function handleExtension(request, env) {
           if (local) return json({ job: local, kit: null });
         }
         if (!found) return json({ error: 'not tracked', hint: 'Prepare a kit for this job first (📝 Prepare in Telegram).' }, 404);
-        const { id, ...summaryOnly } = found;
-        const kit = await env.store.kit(id);
-        return json({ job: summaryOnly, kit: kit ? kitForForm(kit) : null });
+        return kitReply(found, await env.store.kit(found.id));
       }
       const row = await findRow(env, job);
       if (!row && env.localJob) {
@@ -408,8 +409,7 @@ export async function handleExtension(request, env) {
         if (local) return json({ job: local, kit: null });
       }
       if (!row) return json({ error: 'not tracked', hint: 'Prepare a kit for this job first (📝 Prepare in Telegram).' }, 404);
-      const kit = await readKit(env, row.id);
-      return json({ job: summary(row), kit: kit ? kitForForm(kit) : null });
+      return kitReply(summary(row), await readKit(env, row.id));
     }
     // "Review my answer" (extension/panel-written.js): one AI read of the person's text, or the draft, for one open question. Never writes into the form.
     if (request.method === 'POST' && url.pathname === '/extension/review-answer') {

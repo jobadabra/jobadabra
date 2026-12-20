@@ -19,7 +19,7 @@ export function extensionStore(storage, {call = engine.call} = {}) {
     const key = !app && jobKey(url);
     if (key) app = (await store('applications', 'list', {}) || []).find(each => String(each.url || '').includes(key)) || null;
     else if (!app && queryIdsOf(url).length) app = byQueryId(await store('applications', 'list', {}), url);   // the job id in the query string, as a whole value (job-id.js)
-    return app ? {id: app.id, title: app.title || '', company: app.company || '', stage: app.stage || '', url: app.url || '', notion_url: ''} : null;
+    return app ? {id: app.id, title: app.title || '', company: app.company || '', location: app.location || '', stage: app.stage || '', url: app.url || '', notion_url: ''} : null;
   }
   return {
     findJob,

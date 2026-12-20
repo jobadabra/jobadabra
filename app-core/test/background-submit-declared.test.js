@@ -33,7 +33,7 @@ const heldBy = async (kind, {answer = true, ours = true, stamp = ours, declares 
 const chip = (text) => `<div class="select__container"><div class="select__value-container"><div class="select__single-value">${text}</div><input id="q" role="combobox" aria-expanded="false" value=""></div></div>`;
 const MENUS = { 'a search box with its choice beside it': chip, 'a button menu': (text) => `<button type="button" id="q" role="combobox" aria-expanded="false">${text}</button>`,
   'a box that holds its choice': (text) => `<input id="q" role="combobox" aria-expanded="false" value="${text}">` };
-const menuHeld = async (html, { picked = 'no', stamp, filled = false, several = false, picks = ['No'], listed = ['Yes', 'No', 'None of these', 'Geneva, Switzerland'] } = {}) => {
+const menuHeld = async (html, { picked = 'no', stamp, filled = false, several = false, then = '', picks = ['No'], listed = ['Yes', 'No', 'None of these', 'Geneva, Switzerland'] } = {}) => {
   const window = openPage(JSDOM, `<form>${html}<button type="submit">Send application</button></form>`, {url: 'https://jobs.example.test/apply'});
   Object.defineProperty(window, 'crypto', {value: webcrypto});
   window.TextEncoder = TextEncoder;
@@ -47,6 +47,12 @@ const menuHeld = async (html, { picked = 'no', stamp, filled = false, several = 
     el.setAttribute('data-jobadabra-several', '1');
     if (listed) el.setAttribute('data-jobadabra-listed', JSON.stringify(listed));
     window.__jobadabraReadBack.notePicks(el, picks);
+  }
+  if (then) {   // the page after our pick: only the choices shown beside the same box change
+    const next = document.createElement('div');
+    next.innerHTML = then;
+    el.parentElement.querySelectorAll('.select__multi-value').forEach((chip) => chip.remove());
+    el.before(...next.querySelectorAll('.select__multi-value'));
   }
   const {held} = await window.eval(`(${submissionPage})`)('inspect', {control: 'Send application', mode: 'auto'});
   window.close();
@@ -70,6 +76,29 @@ for (const [name, html] of Object.entries({ chips, 'a button menu': words })) te
   assert.equal(await menuHeld(html('Yes'), {several}), false, 'all of ours replaced');
   assert.equal(await menuHeld(html('None of these', 'Yes'), {several}), false, 'a choice that only begins with our words is another choice');
   assert.equal(await menuHeld(html('Geneva, Switzerland'), {several, picked: 'genevaswitzerland', picks: ['Geneva, Switzerland']}), true, 'a choice with a comma in it');
+});
+// A chip holds more than its choice: a button named "Remove" or an icon drawn by a word is inside it (coordinator's read of #5004). Only the choice's own words are compared.
+const removable = (...texts) => `<div class="select__container is-multi"><div class="select__value-container">${texts.map((text) => `<div class="select__multi-value"><span>${text}</span><button type="button">Remove</button></div>`).join('')}<input id="q" role="combobox" aria-expanded="false" value=""></div></div>`;
+test('several choices, chips with a named remove button: ours is still ours, theirs is theirs', {skip}, async () => {
+  const several = true;
+  assert.equal(await menuHeld(removable('No'), {several}), true, 'ours');
+  assert.equal(await menuHeld(removable('Yes', 'No'), {several}), true, 'ours beside theirs');
+  assert.equal(await menuHeld(removable('<b>No</b>, never'), {several, picked: 'nonever', picks: ['No, never'], listed: ['Yes', 'No, never']}), true, 'a choice drawn in two pieces');
+  assert.equal(await menuHeld(removable('Yes'), {several}), false, 'all of ours replaced');
+  assert.equal(await menuHeld(removable('None of these'), {several}), false, 'another choice that begins with our words');
+  assert.equal(await menuHeld(removable('N.'), {several}), true, 'a chip that names none of the menu\'s choices cannot tell');
+  assert.equal(await menuHeld(removable('No'), {several, then: removable('N.')}), true, 'also when our chip was readable before');
+});
+test('several choices that were never read: once our chip was readable, one that is gone was replaced', {skip}, async () => {
+  const several = true, listed = null;
+  assert.equal(await menuHeld(removable('No'), {several, listed, then: removable('Yes')}), false, 'replaced by the person');
+  assert.equal(await menuHeld(removable('No'), {several, listed, then: removable('Yes', 'No')}), true, 'ours still there');
+  assert.equal(await menuHeld(removable('N.'), {several, listed, then: removable('Y.')}), true, 'our own chip never named our choice: it cannot tell');
+});
+test('one choice, a chip with a named remove button: ours is still ours', {skip}, async () => {
+  const one = (text) => `<div class="select__container"><div class="select__value-container"><div class="select__single-value"><span>${text}</span><button type="button">Remove</button></div><input id="q" role="combobox" aria-expanded="false" value=""></div></div>`;
+  assert.equal(await menuHeld(one('No')), true);
+  assert.equal(await menuHeld(one('Yes')), false);
 });
 test('several choices, a menu that shows only how many: it cannot say whose they are, so the send waits', {skip}, async () => {
   assert.equal(await menuHeld(words('3 selected'), {several: true, picked: '2selected'}), true);
