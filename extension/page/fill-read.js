@@ -162,8 +162,9 @@
     for (const el of window.__jobadabraReadBack.customSelects(visible)) {
       if (!el.id && !el.name) el.id = `jp-field-${++unnamed}`;
       const options = window.__jobadabraReadBack.choicesOf(el);
-      fields.push({field: el.id || el.name, label: labelOf(el), type: 'select', custom: true, required: el.getAttribute('aria-required') === 'true' || window.__jobadabraRequired.marked(el),
-        ...(options.length ? {options} : {}), filled: window.__jobadabraReadBack.answered(el), legal: LEGAL.test(labelOf(el))});
+      fields.push({field: el.id || el.name, label: labelOf(el), type: 'select', custom: true, required: el.getAttribute('aria-required') === 'true' || window.__jobadabraRequired.marked(el)
+          || (!el.labels?.length && titleRequired(window.__jobadabraTitleAbove?.(el, 'label, legend'))),
+        ...(options.length ? {options} : {unlisted: true}), ...(window.__jobadabraReadBack.takesSeveral(el) ? {multiple: true} : {}), filled: window.__jobadabraReadBack.answered(el), legal: LEGAL.test(labelOf(el))});
     }
     return fields.filter(f => f.field);
   };
