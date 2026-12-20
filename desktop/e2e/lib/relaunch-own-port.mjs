@@ -3,7 +3,8 @@
 // Starts the test app again on a port of its own and waits for the app's OWN word that its extension socket is open there.
 // Why (14 Nov 2026, gl3; run 43607466981, settings suite, Linux; owner rule "a flaky check gets an owner at once"): another program took the port between the choosing and the app's bind; the step
 //   trusted the number and polled the wrong program (HTTP 400) until its cap. So the harness asks the app itself (formsOpen().linkOff, lib/server-listen.js) and a taken port is a red that says so.
-// Why (20 Dec 2026, run 50632369581): the replacement start on another port is gone. freePort() now picks numbers the system never hands out (own-port.mjs), the one cure for every caller.
+// Why (20 Dec 2026, run 50632369581): the replacement start on another port is gone. freePort() now picks numbers the system never hands out
+//   (own-port.mjs). That makes the gap between the pick and the app's bind far smaller, not gone: a program that asks for that very number can still take it, and then this is a clear red.
 import {freePort} from './own-port.mjs';
 import {pollUntil, stepTimeLeft} from './wait-on-state.mjs';
 
