@@ -72,6 +72,14 @@ export async function transcribePdf(pdf, apiKey, client = null) {
 
 const hashOf = bytes => crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 export const pdfHash = storage => { try { return hashOf(fs.readFileSync(storage.path('cv.pdf'))); } catch { return ''; } };
+export const docxFile = storage => path.join(dir(storage), 'cv.docx');
+export const docxLinkFile = storage => path.join(dir(storage), 'docx.json');
+export const docxLink = storage => { try { return JSON.parse(fs.readFileSync(docxLinkFile(storage), 'utf8')); } catch { return null; } };
+/** The person's Word CV (lib/cv-docx.js keeps it), when the current cv.pdf was drawn from it. -> path or null */
+export function currentDocx(storage) {
+  const file = docxFile(storage), linked = docxLink(storage);
+  return linked && fs.existsSync(file) && linked.pdf === pdfHash(storage) ? file : null;
+}
 export const importedFrom = storage => { try { return JSON.parse(fs.readFileSync(path.join(dir(storage), 'import.json'), 'utf8')).pdf || ''; } catch { return ''; } };
 /**
  * Whether cv.json was read from today's cv.pdf: its import record names this very file, or, for a CV read before 11 Oct 2026 (no record was written then),

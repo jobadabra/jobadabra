@@ -47,12 +47,27 @@ test('the Word document goes into a field for Word files, once; a field that tak
 test('a letter of a type its field does not take stays out, and the CV still goes in', {skip: !JSDOM}, async t => {
   const page = await filled(t, field('cv', 'Upload your CV', '.pdf') + field('letter', 'Cover letter', '.docx'), {resume: CV, coverLetter: {...CV, name: 'letter.pdf'}});
   assert.deepEqual(page.names, {cv: CV.name, letter: ''});
+  const auto = await page.inspect('auto');
+  assert.deepEqual([auto.safe, [...auto.held], auto.fileWhy], [false, ['file_not_in'], 'wrong_type'], 'a letter we had and could not give is never left out of a send silently');
+});
+
+test('the CV went in through another field: the one that does not take it holds nothing', {skip: !JSDOM}, async t => {
+  const page = await filled(t, field('cv', 'Upload your CV', '.docx') + field('cv2', 'Resume', '.pdf'), {resume: CV});
+  assert.deepEqual(page.names, {cv: '', cv2: CV.name});
+  for (const mode of ['auto', 'fill']) assert.deepEqual([(await page.inspect(mode)).safe, [...(await page.inspect(mode)).held]], [true, []], mode);
+});
+
+test('Background names only a file we had and did not attach, never an optional field we had nothing for', {skip: !JSDOM}, async t => {
+  const page = await filled(t, field('cv', 'Upload your CV', '') + field('letter', 'Cover letter', ''), {});
+  assert.deepEqual([...(await page.inspect('fill')).held], []);
 });
 
 test('a file the person chose that this field does not take: neither it nor the kit\'s file goes in, here or in another CV field', {skip: !JSDOM}, async t => {
   const own = [{slot: 'cv', label: 'Upload your CV', name: 'my-cv.pdf', type: 'application/pdf', data: b64('theirs')}];
   const page = await filled(t, field('cv', 'Upload your CV', '.docx') + field('cv2', 'Resume', ''), {resume: {...CV, word: WORD}, own});
   assert.deepEqual(page.names, {cv: '', cv2: ''});
+  assert.equal((await page.inspect('auto')).safe, false);
+  assert.deepEqual([...(await page.inspect('fill')).held], [], 'their own file has its own row (fileLeft)');
 });
 
 test('a type the browser knows counts beside the name\'s ending', {skip: !JSDOM}, async t => {

@@ -14,15 +14,9 @@ import {officePdf} from './office.js';
 import {writePrivate} from './private-file.js';
 
 export const isDocx = file => /\.docx$/i.test(String(file));
-const docxFile = storage => path.join(cvlib.dir(storage), 'cv.docx');
-const linkFile = storage => path.join(cvlib.dir(storage), 'docx.json');
-const link = storage => { try { return JSON.parse(fs.readFileSync(linkFile(storage), 'utf8')); } catch { return null; } };
-
-// The person's Word CV, when the current cv.pdf was drawn from it. -> path or null
-export function currentDocx(storage) {
-  const file = docxFile(storage), linked = link(storage);
-  return linked && fs.existsSync(file) && linked.pdf === cvlib.pdfHash(storage) ? file : null;
-}
+export {currentDocx} from './cv.js';
+const {currentDocx, docxFile} = cvlib;
+const linkFile = cvlib.docxLinkFile, link = cvlib.docxLink;
 
 // A Word file -> {pdf, by: 'libreoffice' | 'app'}. LibreOffice failing falls back to the app's renderer.
 export async function drawDocx(storage, bytes, {soffice = null, renderDocx, faces = families => facesFor(families, {cacheDir: storage.path('fonts')}), convert = officePdf}) {

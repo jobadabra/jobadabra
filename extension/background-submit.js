@@ -52,9 +52,11 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const letterPending = auto && !!document.documentElement?.hasAttribute?.('data-jobadabra-letter-pending');
   // Why (20 Dec 2026, coordinator 27): an application sent without its CV cannot be taken back. A field that asks for the CV and has none stops Full automation's send (in Background it is only named, `told` below), whether the page calls it required or not,
   // unless the CV went in through another field (two ways to give it) or the page drew its chip where the field was. A page's only upload field counts as the CV's here because page/upload.js fill() puts the CV there, whatever the field is called.
-  const cvRows = globalThis.__jobadabraUpload?.rows?.().filter(row => row.field === 'resume') || [];
+  const cvRows = auto ? globalThis.__jobadabraUpload?.rows?.().filter(row => row.field === 'resume') || [] : [];
   const cvOpen = cvRows.length > 0 && !cvRows.some(row => row.filled) && !uploads.some(slot => slot.given && globalThis.__jobadabraUpload.fileKind(slot.label, globalThis.__jobadabraAliases) !== 'cover_letter');
-  const lostUpload = auto && (cvOpen || fields.some(el => el.type === 'file' && readBack?.fileSilent(el)) || uploads.some(slot => !slot.given) || fields.some(el =>
+  // A file we had and kept out because the field does not take its type (page/upload.js KEPT_OUT): the CV or the letter, so neither is left out of a send silently.
+  const keptOut = all('input[type=file][data-jobadabra-wrong-type]').filter(el => el.getAttribute?.('data-jobadabra-wrong-type') && readBack?.fileState(el) !== 'committed').map(el => el.getAttribute('data-jobadabra-wrong-type'));
+  const lostUpload = auto && (cvOpen || keptOut.length > 0 || fields.some(el => el.type === 'file' && readBack?.fileSilent(el)) || uploads.some(slot => !slot.given) || fields.some(el =>
     el.type === 'file' && (el.dataset?.jobadabraInputFile || el.files?.length) && readBack?.fileState(el) !== 'committed'));
   // THE place a reason not to send is added: one line each, named. Any true one stops the press, and the names go to the log of the hand-back, never a page word.
   const stops = {
@@ -66,8 +68,8 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   };
   const fileWhy = !lostUpload ? '' : fields.filter(el => el.type === 'file').map(el => readBack?.fileWhy(el)).find(Boolean) || 'no_file_in_field';
   const held = Object.keys(stops).filter(name => stops[name]), blocked = held.length > 0;
-  // Background never presses Submit, so a missing CV stops nothing there; it is only named, for the row of a form handed to the person (lib/background-apply-words.js FILE_NOT_IN).
-  const told = !auto && cvOpen ? [...held, 'file_not_in'] : held;
+  // Background never presses Submit, so a file kept out stops nothing there; it is only named, for the row of a form handed to the person (lib/background-apply-words.js FILE_NOT_IN).
+  const told = !auto && keptOut.some(which => which !== 'own') ? [...held, 'file_not_in'] : held;
   const safe = !!button && !button.disabled && button.getAttribute?.('aria-disabled') !== 'true' && (onTop === button || button.contains(onTop)) && !blocked && !globalThis.__jobadabraStopped;
   const factsOnly = all('[data-jobadabra-grounding=unknown], [data-jobadabra-guess]').length === 0 && fields.every(el => {
     if (['submit', 'button', 'reset'].includes(el.type)) return true;

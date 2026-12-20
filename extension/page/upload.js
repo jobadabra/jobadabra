@@ -145,6 +145,8 @@
     return {theirs, lost};
   }
   const WRONG_TYPE = 'the field does not take this type of file';
+  // On a field a file of ours was kept out of for its type: which one ('resume', 'cover_letter', or 'own' for one the person chose). The check before Submit (background-submit.js keptOut) holds the form by it.
+  const KEPT_OUT = 'data-jobadabra-wrong-type';
   const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
   // The file as the field takes it (its `accept`, page/read-back.js takes): the one due, else the Word document it was drawn from (`word`, desktop/lib/server-contact.js), else none: the field stays empty
   // and the person is asked. Why (20 Dec 2026, coordinator 27): a PDF put into a field for Word files only was refused by the page, or dropped by the employer after the send.
@@ -162,7 +164,7 @@
     window.__jobadabraReadBack?.baseline(input);   // what the slot showed before our file (page/read-back.js): a name there now is not ours
     const file = fitting(input, due);
     if (stays(input, file || due, mine)) return {ok: true, why: 'already holds a file'};
-    if (!file) { input.setAttribute('data-jobadabra-wrong-type', ''); if (revealed) escape(); return {why: WRONG_TYPE}; }
+    if (!file) { if (revealed) escape(); return {why: WRONG_TYPE}; }
     const holder = revealed ? input.closest('fieldset, form') || input.parentElement || slot.el : slot.el;   // a revealed input's own area, not the trigger's
     const before = holder.outerHTML.length;
     const transfer = new DataTransfer();
@@ -219,9 +221,11 @@
         if (!input) { results.push({...base, ok: false, why: 'no file input appeared'}); continue; }
         const done = await attach(slot, input, file, revealed, !!mine);
         if (done.ok || (mine && done.why === WRONG_TYPE)) given.add(meaning);   // their own file that this field does not take: the kit's goes nowhere in its place
+        if (done.why === WRONG_TYPE) input.setAttribute(KEPT_OUT, mine ? 'own' : meaning); else input.removeAttribute(KEPT_OUT);
         results.push({...base, ...done});
       } catch (error) { results.push({...base, ok: false, why: String(error.message || error).slice(0, 80)}); }
     }
+    D.all(`[${KEPT_OUT}]`).forEach(el => { if (results.some(item => item.ok && item.meaning === el.getAttribute(KEPT_OUT))) el.removeAttribute(KEPT_OUT); });   // the same document went in through another field
     return results;
   }
 
