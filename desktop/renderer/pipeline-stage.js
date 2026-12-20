@@ -2,6 +2,7 @@
 // users which is working by itself, which is applied, which needs his action"): every application is in exactly one stage, read from the state the list already shows.
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
+import {MAIL_NEEDS} from './account-mail.js';
 import {aboutToSend, dockBucket, isLive, isSubmitted, sessionReview, sessionState} from './session-state.js';
 import {readSessionMessage} from './session-message.js';
 import {formGone as appClosedForm} from './handed-words.js';
@@ -70,7 +71,7 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
   if (gone) return ['ReopenForm', {}];
   if (paused) return ['FrontTab', {}];   // Chrome paused the tab while its fill or a Use runs
   if (['stopped', 'ai_stopped'].includes(item.stuck) || (!isLive(item) && !['done', 'input'].includes(item.status))) return ['StartAgain', {}];
-  if (item.accountState === 'confirm' && !['form', 'window'].includes(item.stage)) return ['ConfirmEmail', {}];   // the account is made and the site waits for its mail; past the account page the form leads (lib/application-journey.js journeyStep)
+  if (item.accountState === 'confirm' && !['form', 'window'].includes(item.stage)) return [item.accountNeeds === MAIL_NEEDS.code ? 'EnterCode' : 'ConfirmEmail', {}];   // the account is made and the site waits for its mail; past the account page the form leads (lib/application-journey.js journeyStep)
   if (item.stuck === 'account' || item.accountState === 'refused') return [item.accountStep === 'sign_in' || item.accountState === 'refused' ? 'SignIn' : item.accountNeeds ? 'FinishForm' : 'MakeAccount', {}];
   if (item.stuck === 'told') return ['ReadPage', {}];
   if (ready || held.state === 'ready_for_review' || sessionReview(item, ready)) return ['ReviewSubmit', {}];
