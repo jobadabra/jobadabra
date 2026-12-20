@@ -2,7 +2,6 @@
 // until it says it has stopped (extension/stop.js stopFromApp, lib/server.js). A pressed Stop is never lost, never repeated after it was heard, and marks every live application "Stopped".
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
@@ -10,8 +9,8 @@ import {createStorage} from '../../../lib/storage.js';
 import * as terminals from '../../../lib/terminals.js';
 import {journeyStep} from '../../../lib/application-journey.js';
 import {startForm, stopFrom} from '../../../lib/stop-all.js';
+import {freePort} from '../../../e2e/lib/own-port.mjs';
 
-const freePort = () => new Promise(resolve => { const probe = net.createServer().listen(0, '127.0.0.1', () => { const {port} = probe.address(); probe.close(() => resolve(port)); }); });
 
 test('the extension hears the app\'s Stop in its next report, until it says it stopped', async () => {
   process.env.JOBADABRA_PORT = String(await freePort());

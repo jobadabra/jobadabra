@@ -2,13 +2,12 @@
 // worker too (8 Oct 2026: /extension/site-password had none, so no sign-in password was ever filled).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {createStorage} from '../../../lib/storage.js';
+import {freePort} from '../../../e2e/lib/own-port.mjs';
 
-const freePort = () => new Promise(resolve => { const probe = net.createServer().listen(0, '127.0.0.1', () => { const {port} = probe.address(); probe.close(() => resolve(port)); }); });
 const extensionDir = new URL('../../../../extension/', import.meta.url);
 const called = [...new Set(fs.readdirSync(extensionDir).filter(name => name.endsWith('.js'))
   .flatMap(name => [...fs.readFileSync(new URL(name, extensionDir), 'utf8').matchAll(/['`](\/extension\/[a-z-]+)/g)].map(match => match[1])))]

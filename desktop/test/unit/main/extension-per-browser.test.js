@@ -1,7 +1,6 @@
 // #2536: only the person's browser describes Chrome's extension; the app-owned hidden browser's check-ins never do. Its own file: server.js keeps check-in state per process, and extension-store-id.test.js asserts the state before any check-in.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {once} from 'node:events';
@@ -11,6 +10,7 @@ import {test} from 'node:test';
 import {createStorage} from '../../../lib/storage.js';
 import {logTo} from '../../../lib/log.js';
 import {logText} from '../../log-text.mjs';
+import {freePort} from '../../../e2e/lib/own-port.mjs';
 
 // Keep the real server, version wording and IPC decisions; cut off all native browser operations.
 registerHooks({load(url, context, next) {
@@ -27,7 +27,6 @@ registerHooks({load(url, context, next) {
 }});
 
 const FOLDER = 'gpffoneapcfceflfmfgedkcfbommgcfk';   // the manifest key's ID (Load unpacked)
-const freePort = () => new Promise(resolve => { const probe = net.createServer().listen(0, '127.0.0.1', () => { const {port} = probe.address(); probe.close(() => resolve(port)); }); });
 
 // #2536: the owner's current Chrome and Full automation's base-version copy alternate every 30 seconds.
 test('only the person\'s copy controls the older note and repair decisions', async t => {

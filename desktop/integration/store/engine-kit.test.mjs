@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {after, before, test} from 'node:test';
-import {assertSafePort, freePort, refusesRealFolder, startEngineKit} from './engine-kit.mjs';
+import {freePort} from '../../e2e/lib/own-port.mjs';
+import {assertSafePort, refusesRealFolder, startEngineKit} from './engine-kit.mjs';
 
 let kit;
 before(async () => { kit = await startEngineKit({telegram: true, google: true, store: 'notion'}); });
