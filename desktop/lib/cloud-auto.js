@@ -5,6 +5,8 @@
 // reserved attempt); an outcome written back never overwrites a receipt; a night that already started today takes no more items (they stay with the Mac, a quit hands them over as before); no page text, answer or
 // address is logged. an outcome the store could not write is kept with its item until it is written (#3815). Guards: test/unit/main/cloud-auto.test.js, test/guards/safety/cloud-auto-consent.test.js.
 
+import {fitBatch, sizeRefusal, withOwnAi} from './ready-batch.js';
+
 const registry = new WeakMap();
 /** The cloud Full automation of a store, or null when none was made (a test, the demo, a CLI session): the stop paths ask it (focus-handlers.js, background-apply-controller.js). */
 export const cloudAutoOf = storage => registry.get(storage) || null;
@@ -14,6 +16,7 @@ export const keepCloudAuto = (storage, auto) => { if (auto) registry.set(storage
 const GIVE_UP_MS = 5 * 60 * 1000;   // an outcome that has not arrived once the site says nothing is left running this long after the send: lost, the person checks
 const REASONS = {not_eligible: 'not_eligible', bot_check: 'captcha_runtime', stopped: 'stopped'};   // words-ok: our own reason ids (the site's `why` code -> the hand-off reason), not page knowledge; the cloud's words for why it did not press -> the Mac's hand-off reason ids (anything else: 'needs_user')
 const day = at => at.toISOString().slice(0, 10);
+const startedEntries = entries => Object.fromEntries(Object.entries(entries).map(([code, entry]) => [code, {...entry, started: true}]));
 
 /**
  * deps: {storage, eligible() -> bool (Always on, the owner's own run), allowed() -> bool (the person's stored yes to sending applications; without it only earlier outcomes are collected), side (lib/background-apply-cloud.js), jobs() -> the kept job list, build(list) -> {batch, skipped} (buildBatch), kitInfo(url) -> {stage, eligible},
@@ -45,12 +48,12 @@ export function createCloudAuto({storage, eligible, allowed = () => false, side,
   const notQueued = result => !result.ok && !!result.status && result.status < 500 && result.status !== 409;
 
   /** Posts the night and starts it. -> {ok: true} (the site has it, started or already started), {uncertain: true} (no answer: kept), or the refusal (put back by the caller). */
-  async function deliver(batch, why) {
+  async function deliver(batch, why, ai, retry) {
     const codes = batch.jobs.map(job => job.id);
-    const posted = await site.autoSend(storage, batch, {ai: ownKey()});
+    const posted = await site.autoSend(storage, batch, {ai});
     if (notQueued(posted)) { log(`cloud Full automation not sent (${why})`, {status: posted.status}); return posted; }
     if (!posted.ok && posted.status !== 409) { log(`cloud Full automation: no answer (${why}), kept to retry`, {}); return {ok: false, uncertain: true, error: posted.error}; }
-    if (!posted.ok) return {ok: true};   // 409: the same night, already started by an earlier send the answer of which was lost
+    if (!posted.ok) return retry ? {ok: true} : posted;   // A 409 confirms ownership only when the same items were already posted.
     const started = await site.autoRun(storage);
     if (started.ok || started.status === 409) return {ok: true};
     const stopped = notQueued(started) ? await site.autoStop(storage, codes) : {ok: false};   // the queued night must not start by itself either
@@ -58,42 +61,81 @@ export function createCloudAuto({storage, eligible, allowed = () => false, side,
     return stopped.ok ? started : {ok: false, uncertain: true, error: started.error};
   }
 
+  async function retryingEntries(entries) {
+    // Why (20 Dec 2026): reading the attachments may outlast a Stop or an outcome; a retry only resends items still owned by the cloud.
+    const cloud = new Map((await side.candidates()).filter(entry => entry.state.state === 'cloud').map(entry => [entry.session, entry]));
+    return entries.map(entry => cloud.get(entry.session)).filter(Boolean);
+  }
+
+  async function prepareBatch(known, byUrl, night) {
+    const {batch, skipped} = await build(known.map(entry => byUrl.get(entry.url)));
+    const byCode = new Map(known.map(entry => [byUrl.get(entry.url).code, entry]));
+    const items = await Promise.all(batch.jobs.filter(job => byCode.has(job.id)).map(job => stamped(job, byCode.get(job.id))));
+    const ai = ownKey(), draft = {...batch, night, fillAt: undefined, jobs: items};
+    const fitted = fitBatch(withOwnAi({...draft, task: 'auto'}, ai));
+    const details = [...skipped, ...fitted.skipped];
+    for (const {code, why: reason} of fitted.skipped) log('cloud Full automation: job left on this computer', {job: code, reason});
+    return {draft, fitted, ai, details, byCode};
+  }
+
+  async function settleOmitted(left, byUrl, hasReady, night) {
+    // Why (retro review of #3697, Gitar + code review, 10 Nov 2026): an item left in 'cloud' by an earlier send whose answer was lost may be queued, running or pressed on the site, and the site's Stop cannot tell "never had it" from
+    // "finished" (both 404). Only a Stop the site confirms puts it back to the Mac; any other answer keeps it out and flagged started, so the ordinary wait ends it as "check" (never pressed twice, never stranded in 'cloud').
+    const kept = {...(mine().sent || {})};
+    let unsure = false;
+    for (const entry of left) {
+      const code = byUrl.get(entry.url).code, dropped = await site.stop(storage, code).catch(() => ({ok: false}));
+      if (dropped?.ok && await side.unsend(entry.session)) delete kept[code];
+      else { unsure = true; kept[code] = {url: entry.url, session: entry.session, at: now().getTime(), ...kept[code], started: true}; log('cloud Full automation: an item omitted from the retry is kept out, the site may hold it', {}); }
+    }
+    if (left.length) save({sent: kept, ...(unsure && !hasReady ? {night, started: true} : {})});
+    return kept;
+  }
+
+  async function postMarked({draft, ready, byCode, before, at, why, ai, retry, newly, details}) {
+    const sentNow = {...before, ...Object.fromEntries(ready.map(job => [job.id, {url: job.url, session: byCode.get(job.id).session, at: at.getTime()}]))};
+    // Why (code review of cs 4/4, 20 Dec 2026): record only fitting items under the actual night before posting, so an interrupted send can recover its own outcomes.
+    save({night: draft.night, started: false, sent: sentNow});
+    const done = await deliver({...draft, jobs: ready}, why, ai, retry);
+    if (notQueued(done) || (!done.ok && !done.uncertain)) {
+      const collect = done.status === 413 && retry;
+      save({started: collect, sent: collect ? startedEntries(before) : before});
+      await rollBack(newly);
+      return done;
+    }
+    if (!done.ok) return done;
+    save({started: true, sent: Object.fromEntries(Object.entries(sentNow).map(([code, entry]) => [code, ready.some(job => job.id === code) ? {...entry, started: true} : entry]))});
+    for (const job of ready) await side.closeLocal(byCode.get(job.id).session);   // nothing here will press it: the Mac stays on at a lock or a sleep, and its hidden tab goes
+    log(`cloud Full automation sent (${why})`, {jobs: ready.length});
+    return {ok: true, sent: ready.length, ...(details.length ? {details} : {})};
+  }
+
   async function sendAll(why) {
     if (!eligible()) return {skipped: 'not Always on'};
     if (!allowed()) return {skipped: 'no yes to sending applications'};
     const at = now(), today = day(at), state = mine();
     if (state.night === today && state.started) return {skipped: 'today\'s cloud night already started'};
-    const byUrl = new Map(jobs().map(job => [job.url, job])), out = new Set(Object.values(state.sent || {}).filter(entry => entry.started).map(entry => entry.session));
-    const known = (await side.candidates()).filter(entry => byUrl.has(entry.url) && !out.has(entry.session));   // one the cloud already runs is never posted in a second night
+    const byUrl = new Map(jobs().map(job => [job.url, job]));
+    const out = Object.values(state.sent || {}), pending = new Set(out.filter(entry => !entry.started).map(entry => entry.session));
+    const running = new Set(out.filter(entry => entry.started).map(entry => entry.session));
+    // A retry can receive 409 for an earlier POST. Only those same sessions can claim that answer.
+    const known = (await side.candidates()).filter(entry => byUrl.has(entry.url) && !running.has(entry.session) && (!pending.size || pending.has(entry.session)));
     if (!known.length) return {skipped: 'no Full automation item the jobs list holds'};
-    const {held, newly} = await mark(known);
-    let built;
-    try { built = await build(held.map(entry => byUrl.get(entry.url))); } catch (error) { await rollBack(newly); throw error; }   // nothing was posted: back where they were
-    const {batch, skipped} = built, byCode = new Map(held.map(entry => [byUrl.get(entry.url).code, entry])), ready = batch.jobs.filter(job => byCode.has(job.id));
-    const posted = new Set(ready.map(job => byCode.get(job.id).session)), left = held.filter(entry => !posted.has(entry.session));
-    await rollBack(newly.filter(session => !posted.has(session)));   // no kit or CV file: never sent half-made
-    // Why (retro review of #3697, Gitar + code review, 10 Nov 2026): an item left in 'cloud' by an earlier send whose answer was lost may be queued, running or pressed on the site, and the site's Stop cannot tell "never had it" from
-    // "finished" (both 404). Only a Stop the site confirms puts it back to the Mac; any other answer keeps it out and flagged started, so the ordinary wait ends it as "check" (never pressed twice, never stranded in 'cloud').
-    const kept = {...(mine().sent || {})};
-    let unsure = false;
-    for (const entry of left.filter(each => !newly.includes(each.session))) {
-      const code = byUrl.get(entry.url).code, dropped = await site.stop(storage, code).catch(() => ({ok: false}));
-      if (dropped?.ok && await side.unsend(entry.session)) delete kept[code];
-      else { unsure = true; kept[code] = {url: entry.url, session: entry.session, at: now().getTime(), ...kept[code], started: true}; log('cloud Full automation: an item without a kit is kept out, the site may hold it', {}); }
+    const draftNight = pending.size && state.night ? state.night : today;
+    const {draft, fitted, ai, details, byCode} = await prepareBatch(known, byUrl, draftNight);
+    const refusal = fitted.batch.jobs.length && sizeRefusal(storage, fitted.batch);
+    if (refusal) {
+      // An earlier unanswered request may still own these jobs. Collect its outcomes if a size refusal prevents a retry.
+      if (pending.size) save({started: true, sent: startedEntries(mine().sent || {})});
+      return {...refusal, details};
     }
-    if (left.length) save({sent: kept, ...(unsure && !ready.length ? {night: today, started: true} : {})});
-    if (!ready.length) return {skipped: 'nothing complete to send', details: skipped};
-    const items = await Promise.all(ready.map(job => stamped(job, byCode.get(job.id))));
-    const before = kept, sentNow = {...before, ...Object.fromEntries(ready.map(job => [job.id, {url: job.url, session: byCode.get(job.id).session, at: at.getTime()}]))};
-    // Why (code review of cs 4/4): the item is recorded BEFORE the site hears of it, so a quit that cuts this short (the 15 s wait) or a crash after the post never strands an outcome the Mac cannot map back.
-    save({night: today, started: false, sent: sentNow});
-    const done = await deliver({...batch, night: today, fillAt: undefined, jobs: items}, why);
-    if (notQueued(done) || (!done.ok && !done.uncertain)) { save({started: false, sent: before}); await rollBack(newly); return done; }
-    if (!done.ok) return done;
-    save({started: true, sent: Object.fromEntries(Object.entries(sentNow).map(([code, entry]) => [code, ready.some(job => job.id === code) ? {...entry, started: true} : entry]))});
-    for (const job of ready) await side.closeLocal(byCode.get(job.id).session);   // nothing here will press it: the Mac stays on at a lock or a sleep, and its hidden tab goes
-    log(`cloud Full automation sent (${why})`, {jobs: ready.length});
-    return {ok: true, sent: ready.length};
+    const selected = fitted.batch.jobs.map(job => byCode.get(job.id));
+    const {held, newly} = await mark(pending.size ? await retryingEntries(selected) : selected);
+    const posted = new Set(held.map(entry => entry.session)), ready = fitted.batch.jobs.filter(job => posted.has(byCode.get(job.id).session));
+    const left = known.filter(entry => entry.state.state === 'cloud' && !posted.has(entry.session));
+    const before = await settleOmitted(left, byUrl, Boolean(ready.length), draftNight);
+    if (!ready.length) return {skipped: 'nothing fits to send', details};
+    return postMarked({draft, ready, byCode, before, at, why, ai, retry: pending.size > 0, newly, details});
   }
 
   async function write(entry, got) {

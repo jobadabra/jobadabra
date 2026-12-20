@@ -1,9 +1,11 @@
 // Writes a plan from layout.js into the PDF with pdf-lib: the edited show operators become bare advances ([-n] TJ, so the rest of their line
 // stays put), moved vector markers leave their place, and the new lines are appended in the same fonts. Every other byte of the page stays.
 // The page's stream is wrapped in q … Q so the appended text starts from a clean state. Guards: test/unit/main/pdf-edit.test.js, test/unit/cv/cv-inplace.test.js.
+import {createHash} from 'node:crypto';
 import {PDFDocument, PDFName, PDFArray, PDFDict, PDFRef, decodePDFRawStream} from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import {lex, SHOW} from './lex.js';
+import {compact} from './compact.js';
 
 const mul = (a, b) => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3],
   a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
@@ -48,6 +50,19 @@ function scan(bytes, info) {
   return {ops, shows, paths};
 }
 
+async function fallbackFonts(pdf, embeds) {
+  if (!Object.keys(embeds).length) return {};
+  pdf.registerFontkit(fontkit);
+  const embedded = {}, programs = new Map();
+  for (const [key, data] of Object.entries(embeds)) {
+    const hash = createHash('sha256').update(data).digest('hex');
+    if (!programs.has(hash)) programs.set(hash, await pdf.embedFont(data, {subset: true}));
+    embedded[key] = programs.get(hash);
+  }
+
+  return embedded;
+}
+
 // bytes: the original PDF. doc: what read.js returned for it. plan: {remove: [{p, k}], add: [lineOp], marks: [{p, i, to: {p, dy}}]}.
 // embeds: {key: font bytes} for letters taken from a font that isn't in the file (fonts.js). -> the edited PDF's bytes.
 // Throws when the file can't be edited safely (the caller then uses the template).
@@ -69,9 +84,7 @@ export async function writePdf(bytes, doc, plan, {embeds = {}} = {}) {
       fontRes[key] = {p, res: s.tf, ref: raw instanceof PDFRef ? raw : null, type0: String(font?.get?.(PDFName.of('Subtype'))) === '/Type0'};
     });
   });
-  if (Object.keys(embeds).length) pdf.registerFontkit(fontkit);
-  const embedded = {};
-  for (const [key, data] of Object.entries(embeds)) embedded[key] = await pdf.embedFont(data, {subset: true});
+  const embedded = await fallbackFonts(pdf, embeds);
 
   const touched = new Set([...plan.remove.map(r => r.p), ...plan.add.map(a => a.p), ...(plan.marks || []).flatMap(m => [m.p, m.to.p])]);
   for (const p of [...touched].sort((a, b) => a - b)) {
@@ -120,7 +133,8 @@ export async function writePdf(bytes, doc, plan, {embeds = {}} = {}) {
     }
     page.node.set(PDFName.of('Contents'), pdf.context.register(pdf.context.flateStream(Buffer.from(`q\n${text}\nQ\n${fresh}`, 'latin1'))));
   }
-  return pdf.save({useObjectStreams: false});
+  await compact(pdf, page => contentOf(pdf, page));
+  return pdf.save();
 }
 
 function pathOf(paths, mark) {

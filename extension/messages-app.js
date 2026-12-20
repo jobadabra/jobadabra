@@ -3,7 +3,7 @@
 // Guards: the credentials and review tests in desktop/test and the matrix (npm run flows).
 import {backgroundContext, backgroundChallenge} from './background-apply.js';
 import {isRead} from './background-session.mjs';
-import {bindSession, sessionOf} from './tab-identity.js';
+import {bindSession, browserId, sessionOf} from './tab-identity.js';
 import {parseMark} from './tab-pages.js';
 import {api} from './flow.js';
 import {accountStep} from './account-step.js';
@@ -43,7 +43,7 @@ export function createAppMessages(ctx) {
         if (await isRead(carried)) return {matched: null};   // a check's tab is no application: its boxes would be counted as the progress of the one that job already has (tab-identity.js bindSession)
         const {fillResults, ...report} = message.payload || {};
         const answer = await api(config, '/extension/review', {method: 'POST', body: JSON.stringify({...report, fillResults, tab: sender.tab.id, frame: sender.frameId, boot: await bootId(), job: await jobOf(sender.tab), session: carried,
-          role: await roleOf(sender.tab.id, sender.tab.url)})});   // the page type by the one rule (an account page never counts as the form's progress)
+          browser: await browserId(), owned: globalThis.__jobadabraBackgroundOwned === true, role: await roleOf(sender.tab.id, sender.tab.url)})});   // the page type by the one rule (an account page never counts as the form's progress)
         await bindSession(sender.tab.id, answer?.matched, carried);
         await stopFromApp(answer);   // the app's Stop button: its answer to any report carries the request (stop.js)
         return answer;

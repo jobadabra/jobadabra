@@ -76,7 +76,6 @@ export function paintApplying(list, words) {
   countPill('pl-needs-count', counts.needs);
   countPill('pl-sent-count', counts.sent);
   document.dispatchEvent(new CustomEvent('pipeline-counts', {detail: counts}));
-  document.dispatchEvent(new CustomEvent('pipeline-first', {detail: firstStage(counts, shared.readyCount || 0)}));   // ready-tab.js shows it until the person picks a tab
   $('ap-count').textContent = pword(`${stage}Lead`);
   const filling = stage === 'filling', needs = stage === 'needs';
   show($('ss-grid'), true);
@@ -85,6 +84,8 @@ export function paintApplying(list, words) {
   show($('ap-needs-sections'), needs && counts.needs > 0);   // its rows: session-log.js paintNeeds
   if (stage === 'sent') paintSent(sent); else show($('ap-sent'), false);
   stageEmpty(needs && !counts.needs ? 'needs' : stage === 'sent' && !sent.length ? 'sent' : null);
+  // Why (#4851): ready-tab.js can synchronously select a stage and repaint. Let that paint finish last.
+  document.dispatchEvent(new CustomEvent('pipeline-first', {detail: firstStage(counts, shared.readyCount || 0)}));
 }
 
 /** The session drawer: open while a session is open from Applying; ✕, the backdrop, Esc, the Applying menu row or another page close it. */

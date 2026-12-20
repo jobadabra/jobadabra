@@ -12,6 +12,9 @@ export const FORMS = [
     expect: {notice: {value: ['2 months', '3 months'], use: 'propose'}}, rests: ['Notice period: 2 months', '| Notice period / earliest start | 3 months |']},   // the saved facts disagree: the applicant picks
   {id: 'german', fields: [field('german', 'German level', 'select', ['None', 'A1-A2', 'B1', 'B2', 'C1', 'Native'])],
     expect: {german: {value: ['B1']}}, rests: ['German (B1)']},
+  // A menu of several answers whose choices the fill read (19 Dec 2026): every listed language the profile states, and no choice that states a level it does not.
+  {id: 'languages-listed', fields: [{...field('langs', 'Which languages do you speak?', 'combobox', ['English', 'English (native)', 'French', 'German', 'German (C1)']), multiple: true}],
+    expect: {langs: {value: ['English && German', 'German && English']}}, rests: ['English (fluent), German (B1)']},
   {id: 'consent', fields: [field('privacy', 'I agree to the processing of my personal data as described in the privacy notice.', 'checkbox')],
     expect: {privacy: {value: ['checked'], category: 'consent'}}},
   // Owner, 17 Dec 2026, "All but marketing": an optional consent about the application is ticked (Lyceum), a privacy-policy and data-retention select is agreed (Nebius), marketing never.
