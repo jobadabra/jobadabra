@@ -1,12 +1,11 @@
 // The socket Chrome's extension reports to: a busy port is said and retried, and a test app never takes the production port (owner, 29 Oct 2026).
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import net from 'node:net';
 import {once} from 'node:events';
 import {test} from 'node:test';
 import {DEFAULT_PORT, listen, listenState, linkOffOf, testWithoutOwnPort, unheardForms} from '../../../lib/server-listen.js';
+import {freePort} from '../../../e2e/lib/own-port.mjs';
 
-const freePort = () => new Promise(resolve => { const s = net.createServer().listen(0, '127.0.0.1', () => { const {port} = s.address(); s.close(() => resolve(port)); }); });
 const until = async (check, ms = 3000) => { const end = Date.now() + ms; while (!check()) { if (Date.now() > end) throw new Error('timed out'); await new Promise(r => setTimeout(r, 20)); } };
 
 test('the owner scenario: another program holds the port, the app says so once and takes the port when it frees up', async () => {

@@ -78,7 +78,7 @@ export async function profileDetailStep(ctx) {
   const {value: saved} = await pollUntil(() => ctx.page.evaluate(() => window.pilot.contact()), contact => contact?.phone === NEW_PHONE, {log: () => {}});
   if (saved?.phone !== NEW_PHONE) throw new Error(`the save bar did not save the phone: the Profile holds ${JSON.stringify(saved?.phone)}`);
 
-  // The app is quit as a person quits it and started again on its own free port, once it says its extension socket is open there (a port it says is taken is replaced: lib/relaunch-own-port.mjs).
+  // The app is quit as a person quits it and started again on its own free port, once it says its extension socket is open there (lib/relaunch-own-port.mjs).
   const port = await relaunchOnOwnPort(ctx, {how: 'quit', extensionId: EXTENSION_ID});
   if (port === DEFAULT_APP_PORT) throw new Error(`the Profile step must never use the production port ${DEFAULT_APP_PORT}`);
   const {value: handed} = await pollUntil(() => handedToExtension(port).then(contact => contact.phone, error => `(not asked yet: ${error.message})`), phone => phone === NEW_PHONE, {log: () => {}});

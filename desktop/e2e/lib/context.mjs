@@ -135,7 +135,7 @@ export async function openContext(suite, {fresh = false, env: suiteEnv = {}, bro
       ...(onNotion ? [{name: `a Notion token for the ${suite} suite (E2E_NOTION_TOKEN${suite === 'wizard' ? '' : `_${(notionTokenOf || suite).toUpperCase()}`})`, value: token}] : [])]};
   if (ctx.needs.some(item => !item.value)) { ctx.skipAll = true; return ctx; }
   // Keep app imports out of context's module-load graph; initialize extension helpers only for a runnable context.
-  const {copyExtension, freePort, makeOpenShim, opensIntoSpool} = await import('./extension.mjs');
+  const {assertPortFree, copyExtension, freePort, makeOpenShim, opensIntoSpool} = await import('./extension.mjs');
   if (engine === 'cli') console.log('  AI engine: the Claude Code on this Mac (your plan): no Anthropic key is read or used on a Mac.');
   // The real test page is one page for the whole Mac: a run on it waits for the run that holds it (lib/notion-page-lock.mjs). SQLite and stand-in runs never take it.
   if (lockNeeded({store})) ctx.pageLock = await takeNotionPage({what: suite}); else if (store === 'notion' && process.env.JOBADABRA_NOTION_LOCK === '0') console.log('  Notion page lock: off (JOBADABRA_NOTION_LOCK=0)');
@@ -206,6 +206,7 @@ export async function openContext(suite, {fresh = false, env: suiteEnv = {}, bro
   ctx.place = variesPlace ? placeOf() : null;
   if (ctx.place) { Object.assign(env, {TZ: ctx.place.zone, JOBADABRA_TZ: ctx.place.zone, LANG: `${ctx.place.locale.replace('-', '_')}.UTF-8`}); console.log(`  place: ${ctx.place.zone}, ${ctx.place.locale}`); }
   // newInstall: no store written, as a new install starts (the app gives it this Mac at first start, lib/store-handlers.js settleStore).
+  if (browser) await assertPortFree(ctx.appPort);
   adopt(await launch({env, lang: ctx.place?.locale || '', settings: newInstall ? {} : storeSettings(store)}));
   // The app's trace is kept when the suite failed so far: a failed step, or an error outside the steps (lib/suite-main.mjs sets ctx.stopped first).
   const failed = () => !!ctx.stopped || runner.results.some(result => ['failed', 'suspended', 'expected-red'].includes(result.status));   // a suspended step's red keeps its trace: the owner issue needs the evidence
