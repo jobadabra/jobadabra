@@ -14,6 +14,7 @@ import {readOf} from './jobs-triage.js';
 import {toastMessage} from './startup.js';
 import {readyPress} from '../ready-action.js';
 import {readyLine} from '../pipeline-stage.js';
+import {jobStep} from '../next-step.js';
 import {sending} from '../ready-sending.js';
 import {reviewStates} from './session-needs.js';
 import {savedApply} from './apply-settings.js';
@@ -43,6 +44,12 @@ function rowsOf(name, entries, lead) {
     return {key: job.url, ...whoOf(job), status: name === 'needs' ? {text: chipOf(read).detail, tone: 'neutral', title: chipOf(read).detail} : null, actions: [press]};
   });
 }
+let drawnNeeds = '[]';
+/** A checked job that waits for the person before it can start, as a row of Needs you (pages/needs-list.js): its step, and the press that does it. */
+function needRowOf({job, read}) {
+  const step = jobStep(read), run = step[0].startsWith('Answer') ? () => deps.open.answer(job, fixAllOf(readinessOf(read).todo).first) : () => deps.open.form(job);
+  return {key: job.url, step, fit: job.fit, title: job.title || '', company: job.company || '', press: run, line: step[0] === 'OpenForm' ? chipOf(read).detail : ''};
+}
 function groupCard(name, entries, lead) {
   const card = el('section', 'card ready-group'), head = el('div', 'ready-group-head');
   card.dataset.group = name;
@@ -65,8 +72,10 @@ export function paintReady() {
   show($('ss-ready-count'), count > 0);
   shared.readyCount = count;
   const needsJobs = groups.needs.filter(entry => entry.job);   // its sessions are Needs you's own rows (pipeline-stage.js): only the jobs not started come here
-  if (shared.readyNeeds !== needsJobs.length) { shared.readyNeeds = needsJobs.length; document.dispatchEvent(new Event('applying-stage')); }
-  $('ap-needs-jobs').replaceChildren(...(needsJobs.length ? [groupCard('needs', needsJobs, true)] : []));
+  const rows = needsJobs.map(needRowOf), seen = JSON.stringify(rows.map(({key, step, line, fit, title}) => [key, step, line, fit, title]));
+  shared.readyNeeds = rows.length;
+  shared.needRows = rows;   // drawn in Needs you's sections by session-log.js, beside the applications
+  if (seen !== drawnNeeds) { drawnNeeds = seen; document.dispatchEvent(new Event('applying-stage')); }
   if (tab !== 'ready') return;
   groups.submit = [...groups.submit, ...readyHeld(groups)];   // a form from Ready to send that was handed back says what it waits on on its own row here (only forward)
   const names = READY_HERE.filter(name => groups[name].length);

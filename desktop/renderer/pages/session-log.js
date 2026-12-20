@@ -19,7 +19,7 @@ import {checkingTab, tabLost, formGone, formReady, formShown, reviewStates, sile
 import {nudgeMissingDetails} from './contact-proposals.js';
 import {sessionPanels} from '../sessions-cache.js';
 import {pressedUnsure} from '../ready-groups.js';
-import {cancelSession, fillAgainSession, isLive, logChoice, openLog, refreshSessions, renderNextStep, restartSession, resumeSession, sessionCompany, sessionDuration, sessionJob, sessionList, sessionLogo, sessionMenu, sessionReview, sessionState, sessionTail, sessionTitle, sessionsFromCache, sessionsLoaded, ticking} from './sessions.js';
+import {cancelSession, isLive, logChoice, openLog, refreshSessions, renderNextStep, restartSession, resumeSession, sessionCompany, sessionDuration, sessionJob, sessionList, sessionLogo, sessionMenu, sessionReview, sessionState, sessionTail, sessionTitle, sessionsFromCache, sessionsLoaded, ticking} from './sessions.js';
 import {richText} from './rich-text.js';
 import {renderSteps, terminalShown, toggleTechnicalLog} from './session-steps.js';
 import {toastMessage} from './startup.js';
@@ -27,10 +27,12 @@ import {storeName} from '../store-words.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 import {offerBrowser, startBrowserProgress} from './browser-progress.js';
 import {needsBrowser} from '../apply-settings-model.js';
-import {drawerOpen, openDrawer, paintApplying, rowsOf as stageRows} from './applying-page.js';
-import {nextLine, pipelineStage, rowAnswer} from '../pipeline-stage.js';
-import {formGone as appClosedForm} from '../handed-words.js';
-import {actionButton} from './action-row.js';
+import {drawerOpen, openDrawer, paintApplying, rowsOf as stageRows, unsureOf} from './applying-page.js';
+import {nextLine, pipelineStage} from '../pipeline-stage.js';
+import {nextStep} from '../next-step.js';
+import {paintNeeds} from './needs-list.js';
+import {doStep} from './step-press.js';
+import {askHeldPages, pageClosed} from './held-pages.js';
 import {formCounts} from '../session-summary.js';
 
 /** The pipeline stage of a session (pipeline-stage.js), with this page's knowledge of its Chrome tab; Applying's rows and counts use it. */
@@ -136,9 +138,8 @@ export function renderSessionPage() {
   $('ss-stop').hidden = !stopShown(shared.stopPinnedUntil);   // shown for 30 s by its ⌘K entry only (nav.js)
   if (panels.loading) { clearHeader(); return; }  // nothing to describe yet
   paintApplying(sessionList, {titleOf: sessionTitle, companyOf: sessionCompany, stageOf});   // the count line, Did you submit these?, Just sent (pages/applying-page.js)
-  // The Filling and Needs you stages (owner, 17 Dec 2026: "which is working by itself … which needs his action"): the same rows, each with one line saying who acts next
-  // instead of the state's pill (the stage is the tab). A Submit pressed unconfirmed is under Did you submit these?. The row shown in the drawer is marked while it is open.
-  const rowFacts = entry => ({gone: formGone(entry), paused: pausedNow(entry), ready: formReady(entry), left: formCounts(reviewStates.get(entry.id)).hasForm ? formCounts(reviewStates.get(entry.id)).left : 0, form: reviewStates.get(entry.id) || null});   // the drawer's own count of what is left
+  // The Filling stage (owner, 17 Dec 2026: "which is working by itself … which needs his action"): each row has one line saying that the app works, instead of the state's pill (the stage is the tab).
+  const rowFacts = entry => ({gone: formGone(entry), paused: pausedNow(entry), ready: formReady(entry), left: formCounts(reviewStates.get(entry.id)).hasForm ? formCounts(reviewStates.get(entry.id)).left : 0, form: reviewStates.get(entry.id) || null, closed: pageClosed(entry)});   // the drawer's own count of what is left
   const row = entry => {
     const [label, tone] = stateOf(entry), stage = stageOf(entry);
     const li = el('li', `ss-row tone-${tone}${entry.id === item?.id && drawerOpen() ? ' is-current' : ''}`);
@@ -146,31 +147,20 @@ export function renderSessionPage() {
     const words = el('div', 'ss-row-words'), role = el('b', 'ss-row-role', sessionTitle(entry));
     role.title = sessionTitle(entry);  // one line in the list; the whole title on hover
     const tell = rowTell(entry, sessionList);   // two postings of one role at one company: the place or the posting number tells them apart
-    words.append(role, el('span', 'muted small ss-row-top', [sessionCompany(entry), tell, clockTime(entry.startedAt)].filter(Boolean).join(' · ')), el('span', `small ss-row-next is-${stage}`, nextLine(stage, label, entry, rowFacts(entry))));
+    words.append(role, el('span', 'muted small ss-row-top', [sessionCompany(entry), tell, clockTime(entry.startedAt)].filter(Boolean).join(' · ')), el('span', `small ss-row-next is-${stage}`, nextLine(stage, label)));
     const chips = el('div', 'ss-row-state');
-    // A form the app closed under (sa's card, owner 18 Dec 2026) has its one action on the row: Fill it again, the drawer's own primary (session-actions.js).
-    const again = appClosedForm(entry.background) && actionButton(t('pagesReadyTab.fillAgain'), 'primary', async event => {   // disabled while it runs; back on after, since a cancelled press (the extension dialog closed) redraws nothing
-      event.stopPropagation();
-      const node = event.currentTarget;
-      node.disabled = true;
-      try { await fillAgainSession(entry); } finally { node.disabled = false; }
-    });
-    // Why (A01, the 0.9.71 retest, via coordinator 27; owner: "Build it, show me first"): a held form's one action names its question and opens the drawer on that field (session-live.js focusAsked).
-    const asked = !again && stage === 'needs' && rowAnswer(entry, rowFacts(entry));
-    // Owner, 19 Dec 2026 (via 27, "Quiet \"Answer\" button (Recommended)"): a small outlined Answer, the same for one or several questions; the row's line names the question, the button's accessible name carries it too.
-    const answer = asked && actionButton(t('pagesPipeline.answerQuiet'), 'secondary', event => {
-      event.stopPropagation();
-      shared.focusAsk = {id: entry.id, question: asked.question};
-      openSession(entry.id);
-    });
-    if (answer) { answer.title = asked.question; answer.setAttribute('aria-label', asked.label); answer.classList.add('small-btn'); }
     chips.append(modeChip(entry));
-    li.append(...[sessionLogo(entry), words, again || answer, chips, icon('chevron')].filter(Boolean));
+    li.append(sessionLogo(entry), words, chips, icon('chevron'));
     li.addEventListener('click', () => openSession(entry.id));
     return li;
   };
   $('ss-list').replaceChildren(...rowsOf(sessionList, 'filling').reverse().map(row));
-  $('ss-needs-list').replaceChildren(...rowsOf(sessionList, 'needs').reverse().map(row));
+  // Needs you (owner, 20 Dec 2026): every application that waits for the person and every checked job that can't start without them, in three sections, one button each (needs-list.js).
+  // The row shown in the drawer is marked while it is open. Two postings of one role at one company are told apart by the place or the posting number (rowTell).
+  const needRow = entry => ({key: entry.id, step: nextStep(entry, rowFacts(entry)), fit: sessionJob(entry).fit, title: sessionTitle(entry), company: sessionCompany(entry), tell: rowTell(entry, sessionList),
+    logo: sessionLogo(entry), open: () => openSession(entry.id), press: (step, button) => doStep(entry, step, button), current: entry.id === item?.id && drawerOpen()});
+  void askHeldPages(sessionList, () => document.dispatchEvent(new Event('applying-stage')));
+  paintNeeds($('ap-needs-sections'), [...unsureOf(sessionList), ...rowsOf(sessionList, 'needs')].map(needRow).concat(shared.needRows || []));
   if (!item) { clearHeader(); return; }
   const [label, tone] = stateOf(item);
   // "Acme Robotics · Cloud Engineering Manager", then one status line (renderNextStep writes it): the list row beside it already shows the state's pill and mode.

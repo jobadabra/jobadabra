@@ -10,7 +10,7 @@ const stepOf = (item, facts) => nextStep(item, facts)[0];
 
 test('a captcha says solve the check and a sign-in wall says sign in, never "finish the form"', () => {
   for (const reason of ['captcha_runtime', 'captcha_preflight', 'bot_check_unknown']) assert.equal(stepOf(held(reason)), 'SolveCheck', reason);
-  for (const reason of ['sign_in_required', 'linkedin_signed_out']) assert.equal(stepOf(held(reason)), 'SignIn', reason);
+  assert.equal(stepOf(held('sign_in_required')), 'SignIn');
 });
 
 test('a Submit pressed with no confirmation asks whether it was sent, whatever else is known: no other step may send it twice', () => {
@@ -67,4 +67,30 @@ test('every step has a button and a line in every language, never a raw key', ()
   assert.equal(buttonOf(['AnswerNamed', {question: 'x', count: 0}]), 'Answer');
   assert.equal(lineOf(['AnswerNamed', {question: 'Notice period', count: 0}]), '1 question: “Notice period”');
   assert.equal(lineOf(['AnswerNamed', {question: 'Expected salary', count: 2}]), '3 questions, first: “Expected salary”');
+});
+
+test('LinkedIn signed the person out: renew the sign-in during its 24 h pause, fill it again after', () => {
+  const at = 1_000_000_000, out = extra => ({...held('linkedin_signed_out', extra)});
+  assert.equal(nextStep(out({handoffAt: at}), {}, at + 3600e3)[0], 'RenewLinkedin');
+  assert.equal(nextStep(out({}), {}, at)[0], 'RenewLinkedin', 'no time known: never a fill LinkedIn would only hand back');
+  assert.equal(nextStep(out({handoffAt: at}), {}, at + 25 * 3600e3)[0], 'FillAgain');
+  assert.equal(nextStep(out({handoffAt: at, kept: true}), {}, at + 25 * 3600e3)[0], 'Continue');
+});
+
+test('a step done on the form page is no step once that page is closed; a question is still answered in the app', () => {
+  for (const reason of ['captcha_runtime', 'sign_in_required', 'incomplete_or_uncertain']) assert.equal(nextStep(held(reason), {closed: true})[0], 'FillAgain', reason);
+  assert.equal(nextStep(held('captcha_runtime', {kept: true}), {closed: true})[0], 'Continue');
+  assert.equal(nextStep(held('incomplete_or_uncertain', {missing: ['Notice period']}), {closed: true})[0], 'AnswerNamed');
+  assert.equal(nextStep(held('submission_outcome_unknown'), {closed: true})[0], 'ConfirmSent', 'it may already be sent');
+});
+
+test('"You stopped it" is said only when the person pressed Stop', () => {
+  const line = more => lineOf(nextStep(held('stopped', more)));
+  assert.equal(line({kept: true, stopSource: 'user'}), 'You stopped it. Your answers are kept and go back into the form.');
+  assert.equal(line({kept: false, stopSource: 'user'}), 'You stopped it. Nothing was kept, so it starts from an empty form.');
+  assert.equal(line({kept: true}), 'Your answers are kept and go back into the form');
+});
+
+test('a form the app closed names its first question too', () => {
+  assert.deepEqual(nextStep(held('app_closed', {missing: ['Notice period', 'Salary']})), ['AnswerNamed', {question: 'Notice period', count: 1}]);
 });

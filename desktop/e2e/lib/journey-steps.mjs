@@ -29,8 +29,8 @@ export const changedBesides = (before, after, except) => Object.keys({...before,
 
 /** The Applying row of `form` (the sessions list's "Needs you" or "Filling" row with its role), as text and its buttons' names; null when not listed. */
 export const applyingRow = (page, form) => page.evaluate(title => {
-  const row = [...document.querySelectorAll('#ss-needs-list li, #ss-list li')].find(li => li.querySelector('.ss-row-role')?.textContent.trim() === title);
-  return row ? {list: row.closest('ul, ol')?.id || '', text: row.textContent.replace(/\s+/g, ' ').trim(), buttons: [...row.querySelectorAll('button')].map(button => button.getAttribute('aria-label') || button.textContent.trim())} : null;
+  const row = [...document.querySelectorAll('#ap-needs-sections li, #ss-list li')].find(li => li.querySelector('.ss-row-role')?.textContent.trim() === title);
+  return row ? {list: row.closest('#ap-needs-sections') ? 'needs' : 'filling', text: row.textContent.replace(/\s+/g, ' ').trim(), buttons: [...row.querySelectorAll('button')].map(button => button.getAttribute('aria-label') || button.textContent.trim())} : null;
 }, form.title);
 
 /** The Applying counts the window shows (the stage tabs), as {needs, filling, sent}; numbers read from the app's own pipeline-counts event. */

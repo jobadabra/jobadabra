@@ -82,5 +82,5 @@ test('a form that still asks named questions asks them with Continue filling and
   assert.ok(asks.buttons.includes('Continue filling') && asks.buttons.includes('Later'), JSON.stringify(asks.buttons));
   assert.ok(!asks.buttons.includes('Fill it again'), JSON.stringify(asks.buttons));
   assert.match(asks.text, /Questions the form asks that we couldn't answer/);
-  assert.match(asks.row, /What is your notice period\?.*and 1 more/, 'the row names the first question and counts the rest (owner, 19 Dec 2026, the row render)');
+  assert.match(asks.row, /2 questions, first: “What is your notice period\?”/, 'the row counts the questions and names the first (owner, 20 Dec 2026, the rows render)');
 });
