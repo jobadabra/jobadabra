@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
+import {continuesAfterRestart} from '../../../lib/background-continue.js';
 import {BACKGROUND, withMax} from '../../../renderer/max-automation.js';
 
 const T0 = Date.parse('2026-12-19T09:00:00Z'), config = {chosenAt: 'chosen-1', autoConfirmedAt: 'confirmed-1', auto: {waitMin: 0}};
@@ -182,4 +183,23 @@ test('after a restart Full automation sends nothing while the file the person ch
   await store.ready(url, session, 'new-browser', final);
   const answer = await store.reserve(url, session, 'new-browser', {...final, filesLeft: ['my-best-cv.pdf']}, config);
   assert.deepEqual([answer.submit, (await store.read(url)).reason], [false, 'incomplete_or_uncertain']);
+});
+
+// Coordinator 27, 20 Dec 2026 (A7): nothing visits a site that asked for a person with nobody there; their press opens the form again, in Background, for them to solve the check and submit.
+test('a form stopped at a captcha or bot check opens again only by the person\'s press, in Background, and is never sent by itself', async t => {
+  for (const reason of ['captcha_runtime', 'captcha_preflight', 'bot_check_unknown']) await t.test(reason, async () => {
+    const held = reason === 'bot_check_unknown' ? handed(reason) : {...handed(reason), state: 'manual_submit_required'}, {store} = await world('auto', held);
+    if (reason !== 'captcha_preflight') assert.equal(await store.carryOn(url, session, {mode: 'fill', pageGone: false}), null, 'its page is open: they solve it there');   // preflight: no form was reached yet
+    const back = await store.carryOn(url, session, {mode: 'fill', pageGone: true});
+    assert.deepEqual([back.state, back.mode, back.autoConfirmedAt, back.session], ['queued', 'fill', '', session]);
+    await store.claim(url, session, 'new-browser');
+    assert.equal((await store.ready(url, session, 'new-browser', final)).state, 'ready_for_review');
+    assert.equal((await store.reserve(url, session, 'new-browser', final, config)).submit, false);
+  });
+});
+
+test('a page lost again and again is opened twice in ten minutes, then it is the person\'s; later it may open again', () => {
+  const state = {continues: 1, chosenAt: 'x', mode: 'fill', ...handed('browser_session_unavailable')}, on = (reopens, now) => continuesAfterRestart({...state, reopens}, 'Kit ready', {now});
+  assert.deepEqual([on([], T0), on([T0 - 1000], T0), on([T0 - 2000, T0 - 1000], T0), on([T0 - 2000, T0 - 1000], T0 + 600000)], [true, true, false, true]);
+  assert.equal(continuesAfterRestart({...state, manualOverride: false, state: 'filling', reason: '', reopens: [T0 - 2000, T0 - 1000]}, 'Kit ready', {now: T0}), true, 'a form at work when the app closed always goes on');
 });

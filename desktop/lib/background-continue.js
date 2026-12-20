@@ -8,8 +8,14 @@ import {PRE_READY} from './update-apply-recovery.js';
 /** The stamp a run queued by this version carries. A run an older version queued has none and keeps the rule it was started under: the person quit then knowing that a quit stops it. */
 export const CONTINUES = 1;
 const LIVE = new Set([...PRE_READY, 'ready_for_review', 'waiting_to_submit']);
-// The hand-overs that only say the page needs something, or was lost. Not here: a Stop or Cancel, a settled end, a form taken to the person's own browser (they may have sent it there), and a bot check (the person's to solve).
+// The hand-overs that only say the page needs something, or was lost. Not here: a Stop or Cancel, a settled end, a form taken to the person's own browser (they may have sent it there), and a captcha or bot check: that one opens again only when the person presses (lib/fill-again.js), so no site that asked for a person is visited with nobody there.
 const UNFINISHED = new Set(['incomplete_or_uncertain', 'needs_user', 'browser_session_unavailable', 'judgment_unavailable', 'page_unavailable', 'page_moved', 'page_changed_or_incomplete']);   // words-ok: our own hand-off reason ids, not page knowledge
+
+// A handed-over page that is lost again and again (a browser that keeps dying, a site that keeps closing it) is the person's after this many tries.
+const TRIES = 2, TRIES_MS = 10 * 60 * 1000;
+/** Pure: the times of this run's last reopenings, with one more at `now`. */
+export const reopenedNow = (state, now) => [...(state.reopens || []).filter(at => now - at < TRIES_MS), now];
+const triedEnough = (state, now) => !!state.manualOverride && reopenedNow(state, now).length > TRIES;
 
 /** Pure: whether no Submit of this run, ours or the person's, was pressed or may have been. The reservation events are the store's to check. */
 export const noPress = state => !state.attempt && !state.submittedAt && !state.humanSubmittedAt && !state.receiptAt && !state.notSentAt;
@@ -18,10 +24,10 @@ const unfinished = state => (state.manualOverride ? state.state === 'needs_user_
 /** Pure: whether a card's kept `background` state is worth asking the store about; the store decides with continuesAfterRestart. */
 export const mayContinue = background => !!background && unfinished(background);
 
-/** Pure: whether the saved `state` of a job at `stage` continues by itself after its page was lost (a restart of the app or of the hidden browser). */
-export function continuesAfterRestart(state, stage) {
+/** Pure: whether the saved `state` of a job at `stage` continues by itself at `now`, after its page was lost (a restart of the app or of the hidden browser). */
+export function continuesAfterRestart(state, stage, {now = 0} = {}) {
   if (state?.continues !== CONTINUES || !state.chosenAt || state.cloudAt || !noPress(state)) return false;
-  if (!unfinished(state)) return false;
+  if (!unfinished(state) || triedEnough(state, now)) return false;
   return state.mode === 'auto' ? !!state.autoConfirmedAt && STARTABLE_STAGES.includes(stage) : state.mode === 'fill' && canStart(stage);
 }
 
