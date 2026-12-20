@@ -43,6 +43,7 @@ const screenOf = (page, urls) => page.evaluate(({urls, selector}) => ({
   shown: !document.getElementById('triage-progress').hidden,
   text: document.getElementById('triage-progress-text').textContent.trim(),
   width: document.getElementById('triage-bar').style.width,
+  drawn: urls.filter(url => [...document.querySelectorAll('.job-row')].some(row => row.dataset.url === url)).length,
   chips: urls.map(url => [...document.querySelectorAll('.job-row')].find(row => row.dataset.url === url)?.querySelector(selector)?.textContent.trim() || ''),
 }), {urls, selector: CHIP_VALUE});
 
@@ -68,7 +69,7 @@ export async function runTriageCancelSteps(ctx, {urls}) {
       await waitOn(seen, 'the Jobs navigation never appeared', () => page.locator('.nav[data-view="jobs"]').isVisible(), shown => shown);
       await page.click('.nav[data-view="jobs"]');
       await page.fill('#filter-text', jobs[0].url.split('?')[0]);
-      await waitOn(seen, 'the four fixture chips never appeared unchecked', () => screenOf(page, addresses), state => state.chips.every(chip => chip === CHIP_WORDS.notChecked));
+      await waitOn(seen, 'the four fixture chips never appeared unchecked', () => screenOf(page, addresses), state => state.drawn === addresses.length && state.chips.every(chip => chip === CHIP_WORDS.notChecked));
       for (const job of jobs) if (await sessionOf(page, job.url)) throw new Error(`a session already holds ${job.url}`);
       const posted = forms.posts.length;
       await page.click('#find-more'); await page.getByRole('menuitem', {name: 'Check apply readiness'}).click();   // in the ••• beside Find jobs since 8 Dec 2026 (owner: "The toolbar becomes search, filter, sort")

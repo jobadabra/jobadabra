@@ -1,6 +1,6 @@
 /* global document */
 // The chips on a Jobs board card read cleanly, layer 2: the app's demo window on fictional Saved jobs with a stored sign-in or account check, on the Board view (a ~150 px column).
-// Each card shows "Needs you" and "Account needed", each on one line, with no reason text (it is in the tooltip, the list and the job's page), 8 px under the line above and 4 px apart.
+// Each card shows its outcome tag and "Account needed", each on one line, with no reason text (it is in the tooltip, the list and the job's page), 8 px under the line above and 4 px apart.
 // Why (13 Nov 2026, owner: "Still bad UI. Lack of spacing/margin/padding", picked "B: short chip"): the board split "Need / s you", then a wrapped blob 2 px from its neighbours.
 import assert from 'node:assert/strict';
 import {before, test} from 'node:test';
@@ -45,10 +45,12 @@ before(() => {
   seen = probeWindow({files: {'jobs.json': {jobs: JOBS, total: JOBS.length, filtered: JOBS.length}}, use: [boardOf], timeout: 180000, script: kit => kit.chips()}).result;
 });
 
-test('each board card shows "Needs you" and "Account needed", one line each, spaced from the text and from each other', live, () => {
+test('each board card shows its outcome tag and "Account needed", one line each, spaced from the text and from each other', live, () => {
   assert.equal(seen.length, 2, `two board cards: ${JSON.stringify(seen)}`);
+  const tags = seen.map(card => card.chips[0]?.text).sort();
+  assert.deepEqual(tags, ['In your Chrome', 'Waits for your Submit'], 'the sign-in form waits for Submit, the account form opens in Chrome');
   for (const card of seen) {
-    assert.deepEqual(card.chips.map(chip => chip.text), ['Needs you', 'Account needed'], JSON.stringify(card));
+    assert.deepEqual(card.chips.slice(1).map(chip => chip.text), ['Account needed'], JSON.stringify(card));
     for (const chip of card.chips) assert.equal(chip.lines, 1, `"${chip.text}" takes ${chip.lines} lines`);
     assert.equal(card.detail, false, 'no reason text on the narrow card');
     assert.ok(card.above >= 8, `the chips sit ${card.above} px under the line above (at least 8)`);

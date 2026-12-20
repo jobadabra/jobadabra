@@ -10,7 +10,7 @@ const GROUP_OF = {
   submission_outcome_unknown: 'unsure',
   captcha_preflight: 'captcha', captcha_runtime: 'captcha',   // words-ok: our own hand-off reason ids
   app_closed: 'restarted', app_updated: 'restarted',
-  linkedin_paused: 'linkedin', linkedin_off: 'linkedin', linkedin_signin: 'linkedin',   // words-ok: our own hand-off reason ids
+  linkedin_paused: 'linkedin', linkedin_off: 'linkedin', linkedin_signin: 'linkedin', linkedin_signed_out: 'linkedin',   // words-ok: our own hand-off reason ids
   no_form: 'onSite',
   posting_gone: 'gone',
 };   // words-ok: our own hand-off reason ids
