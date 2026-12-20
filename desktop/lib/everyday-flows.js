@@ -35,11 +35,13 @@ function kitStop(reason) {
 const SKIPS = Object.entries({spend: 'ai-limit', plan: 'ai-limit', claude: 'ai-not-ready', google: 'google-expired', offline: 'offline'});
 const SILENT = 'unreachable';   // No answer from Gmail, Google or Notion while awake counts as a failure.
 const UNUSABLE = 'ai-unusable';   // the AI answered and its answers could not be used (src/ai/mail_failure.py, APP-6H): nothing for the person to do either, a failure we must see
+// Why (20 Dec 2026, Claude on #4995): a few seconds of sleep can overlap a real outage. Require enough sleep to use one Gmail request's time (src/sources/gmail_truto.py).
+const MAIL_SLEEP_MS = 30_000;
 /** A finished Gmail check's run record -> {outcome, reason}. `off`: Gmail is not connected; `problem`: why it read nothing (lib/run-result.js mailProblem). */
 export function mailEnding(record) {
   const ending = mailReadEnding(record);
   // Why (20 Dec 2026, Claude on #4995): a check can fail long after an unrelated brief sleep; keep that outage visible.
-  return record?.sleptMs > 0 && record.awakeAfterSleepMs <= WAKE_SETTLE_MS && [SILENT, 'offline'].includes(ending.reason)
+  return record?.sleptMs >= MAIL_SLEEP_MS && record.awakeAfterSleepMs <= WAKE_SETTLE_MS && [SILENT, 'offline'].includes(ending.reason)
     ? {outcome: 'handoff', reason: 'slept'} : ending;
 }
 
