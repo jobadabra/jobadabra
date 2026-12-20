@@ -79,7 +79,7 @@ export async function answerQuestion(deps, {key, value, home = ''} = {}) {
   if (!saved.ok) return refuse(saved.error || 'It did not save; nothing changed.');
   const after = home ? text : await questions.rawOf(deps.storage, item.key);
   const entry = changes.record(deps.storage, {tool: 'answer_question', target: item.key, question: item.question, before, after,
-    undo: home ? 'It moved to Your details; change it there.' : ''}, new Date(deps.now?.() ?? Date.now()));
+    undo: home ? changes.MOVED : ''}, new Date(deps.now?.() ?? Date.now()));
   return {data: {saved: true, changeId: entry.id, where: saved.homeName || 'What we learned',
     note: home ? 'Saved into Your details. The person can review it there.' : 'Saved as New. The person confirms or changes it in Jobadabra.'}};
 }

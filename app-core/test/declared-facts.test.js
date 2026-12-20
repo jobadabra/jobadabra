@@ -90,6 +90,12 @@ test('the app\'s own words are no source: a line marked new, guess or two answer
   assert.deepEqual(savedLines({ standard: `${line}\nCriminal record: ❓ to confirm` }), [line]);
 });
 
+test('a line quoted with or without its bullet, bold or table bars is the same line; part of a word, or "No" alone, is not', async () => {
+  const ways = [`- ${TYPES.menu.saved}`, `**Public official in the last 5 years:** No`, TYPES.menu.saved, '| Public official in the last 5 years | No |'];
+  for (const text of ways) for (const source of ways) assert.equal(typed((await fill('menu', said({ source }), { env: { ANSWERS_TEXT: text } })).answers).length, 1, `${text} <- ${source}`);
+  for (const source of ['No', 'ublic official in the last']) assert.deepEqual(typed((await fill('menu', said({ source }), { env: { ANSWERS_TEXT: ways[0] } })).answers), [], source);
+});
+
 test('what the person answered for this job is a source', async () => {
   const env = { store: { findJob: async () => ({ id: 1 }), kit: async () => null, jobAnswers: async () => [{ question: LABEL, answer: 'No' }] } };
   assert.equal(typed((await fill('menu', said({ source: LABEL }), { env })).answers).length, 1);

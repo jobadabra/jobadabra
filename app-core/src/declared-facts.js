@@ -20,7 +20,8 @@ Answer every id.`;
 
 const CHOICES = ['select', 'radio', 'combobox'];
 const APP_WORDS = /\((?:new|guess|two answers:[^()]*)\)|❓/i;   // our own marks on the answers page (desktop/renderer/answers-model.js withState, open questions), never page wording
-const plain = (text) => String(text || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/["'“”«»*|]/g, ' ').replace(/\s+/g, ' ').trim();
+// Words and figures only: the AI copies a line with its bullet, table bars, bold or quote marks, or without them (measured 20 Dec 2026: every quote of a saved answer came with its "- ").
+const plain = (text) => String(text || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** The lines a declaration may rest on: the person's Profile, standard answers, own answers for this job ([{question, answer}]) and the CV's facts; never a line the app wrote and nobody confirmed. */
 export function savedLines({ profile = '', standard = '', cvFacts = '', mine = [] } = {}) {
@@ -30,7 +31,7 @@ export function savedLines({ profile = '', standard = '', cvFacts = '', mine = [
 /** The whole saved line that holds the quoted words, '' when none does; a quote under 8 characters ("No") shows nothing. */
 export function lineOf(source, lines) {
   const quote = plain(source);
-  return quote.length < 8 ? '' : lines.find((line) => plain(line).includes(quote)) || '';
+  return quote.length < 8 ? '' : lines.find((line) => ` ${plain(line)} `.includes(` ${quote} `)) || '';
 }
 
 const isDeclared = (a) => a.declares === 'person' || (a.declares === 'worked_here' && a.fact !== 'employment_history') || (a.fact === 'relatives_at_this_company');

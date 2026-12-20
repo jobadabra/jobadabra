@@ -143,3 +143,19 @@ test('through the tool list, with the window\'s own list: the AI reads the key, 
   assert.equal(refused.isError, true);
   assert.match(refused.text, /not read the questions/);
 });
+
+// Why (20 Dec 2026): a declaration about the person may rest only on a line they saved (app-core/src/declared-facts.js); the assistant's answer in Your details looked like theirs.
+test('what the assistant wrote into Your details reads as "(new)" to the form AI until the person changes it, also after 200 later changes; the saved value itself has no mark', async () => {
+  const storage = await fresh(), question = 'Are you bound by an agreement with a past employer?';
+  await store.openStore(storage).page('answers').write(`## Common questions\n- ${question}: ❓ (asked by Acme)\n`);
+  const open = (await questions.list(storage))[0];
+  assert.equal((await answerQuestion(deps(storage, [row(open.key, open.question)]), {key: open.key, value: 'No', home: 'eligibility'})).data?.saved, true);
+  const given = async () => changes.markUnconfirmed(storage, await store.openStore(storage).page('profile').text());
+  const line = async () => (await given()).split('\n').find(each => each.includes('bound by'));
+  assert.deepEqual((await sections.read(storage)).eligibility.map(each => each.value), ['No']);
+  assert.match(await line(), /No.* \(new\)$/);
+  for (let i = 0; i < changes.MAX_ENTRIES + 1; i += 1) changes.record(storage, {tool: 'dismiss_question', target: `k${i}`, question: `q${i}`, before: '', after: '', undo: ''});
+  assert.match(await line(), /\(new\)$/, 'the entry outlives the cap');
+  await sections.save(storage, 'eligibility', [{label: open.question, value: 'No, none'}]);
+  assert.doesNotMatch(await line(), /\(new\)/, 'the person\'s own words are theirs');
+});
