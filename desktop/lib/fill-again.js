@@ -28,12 +28,12 @@ export function refillMode(kept) {
   return {mode: 'auto', capped: ''};
 }
 
+const pressed = new Map();   // session -> its press at work
 /**
  * `item`: the Applying list's session ({id, url, title, company, location, workMode, background}). `controller`: the background controller (stopOne, enqueue). `read(url)`: the stored run of the job.
  * `linkedinPaused()`: whether LinkedIn's shared 24 h pause runs: then a LinkedIn job is not opened and stays as it is (coordinator 27, 20 Dec 2026: the pause wins over the press).
  * A second press while the first is at work gets the first one's answer. -> enqueue's answer ({ok, sessions, message} or {ok: false, error}).
  */
-const pressed = new Map();   // session -> its press at work
 export function fillAgain(item, parts) {
   if (!pressed.has(item?.id)) pressed.set(item?.id, start(item, parts).finally(() => pressed.delete(item?.id)));
   return pressed.get(item?.id);

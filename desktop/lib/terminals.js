@@ -343,9 +343,9 @@ export function findTranscript(id, {root = path.join(os.homedir(), '.claude', 'p
   return '';
 }
 
+/** Reads the kept list back at start, without the rows past their days; `keeps(id)`: a row whose form is still kept stays as long as that. -> how many came back, 0 when there is no list to read. */
 export function restore(now = Date.now(), {find = findTranscript, keeps = () => false} = {}) {
-  if (!saveFile) return 0;
-  let records = [];
+  if (!saveFile) return 0; let records = [];
   try { records = JSON.parse(fs.readFileSync(saveFile, 'utf8')); } catch { return 0; }
   for (const record of Array.isArray(records) ? records : []) {
     if (!record?.id || sessions.has(record.id) || now - Date.parse(record.startedAt) > KEEP_DAYS * 86400_000 && !keeps(record.id)) continue;
