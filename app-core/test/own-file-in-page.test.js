@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {loadJsdom, openPage} from './helpers/page.js';
+import {handoffOf} from '../../desktop/ready-fill/live.mjs';
 
 const b64 = text => Buffer.from(text).toString('base64');
 const KIT = {name: 'CV_Ada_Example.pdf', type: 'application/pdf', data: b64('the kit CV')};
@@ -33,4 +34,12 @@ test('a chosen file with no slot here, or with no copy, leaves the slot empty: t
   if (!moved) return;
   assert.deepEqual(moved.names, {cv: '', letter: 'letter.pdf', other: ''});
   assert.deepEqual((await filled(t, [{...OWN, data: ''}])).names, {cv: '', letter: 'letter.pdf', other: ''});
+});
+
+test('a slot with no id gets the file back by its title, and the page as the app reads it names that slot with the file in it', async t => {
+  const page = await filled(t, [{...OWN, slot: 'cv-1', label: 'Upload your CV'}], PAGE.replace(' id="cv"', ''));
+  if (!page) return;
+  const cdp = {send: async (method, {expression} = {}) => (method === 'Runtime.evaluate' ? {result: {value: JSON.parse(JSON.stringify(page.window.eval(expression)))}} : {cookies: []})};
+  const {files} = (await handoffOf(cdp)).snapshot;
+  assert.deepEqual(files.filter(each => each.label === 'Upload your CV'), [{slot: '', label: 'Upload your CV', name: 'my-best-cv.pdf', size: 16}]);
 });
