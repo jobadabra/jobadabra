@@ -12,6 +12,8 @@ const EDIT_MS = 250;
 const editable = item => !item?.outcome && (item?.background?.state === 'ready_for_review' ||
   (item?.background?.state === 'needs_user_handoff' && ['incomplete_or_uncertain', 'review_requested'].includes(item.background.reason)));
 const HELD_OPEN = new Set(['filling', 'ready_for_review', 'waiting_to_submit']);   // the states whose tab holds a form being or already filled
+/** The first of the names kept-files.js left() gives, as the row says it: a name, `true` for a list that cannot be read, '' for none. Pure. */
+export const fileLeftOf = names => (names.length ? names[0] || true : '');
 const capped = (promise, ms) => Promise.race([promise, new Promise(resolve => { setTimeout(resolve, ms, null); })]);
 
 /** `kept`: the kept forms; `page(session)`: the held tab's CDP address or null; `send(method, params)`: one command on the hidden browser. -> {snap, snapAll, keepEdit, settle, reseed, launch, has, sweep}. */
@@ -55,8 +57,8 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
     edits.set(id, entry);
     return entry.done;
   }
-  /** At each state the controller keeps: a job that ended drops its form. */
-  const settle = (id, state) => { if (state?.state === 'receipt_confirmed' || (state?.manualOverride && ENDS.has(state.reason))) kept.forget(id); };
+  /** At each state the controller keeps: a job that ended drops its form. A stopped one keeps the files chosen for it: "Fill it again" stops the old session first, and the next one takes them (launch). */
+  const settle = (id, state) => { if (state?.state === 'receipt_confirmed' || (state?.manualOverride && ENDS.has(state.reason))) kept.forget(id, {keepFiles: state.manualOverride === true && state.reason === 'stopped'}); };   // words-ok: our own hand-off reason id
   const matching = (id, url) => {
     const form = kept.read(id);
     return form?.session === id && (!url || sessionTabUrl(form.jobUrl, id) === sessionTabUrl(url, id)) ? form : null;
@@ -71,6 +73,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
    * before its tab loads and says `restored` so the extension drops a dead tab's row. `resumed` keeps consent manual across an update recovery. -> the start to send.
    */
   async function launch(job, claimed, from) {
+    if (from === 'queued') kept.files?.adopt(job.session, job.url);
     const command = claimed?.resumedAt ? {...job, resumed: true} : job;
     if ((!claimed?.restoredAt && !claimed?.resumedAt) || from !== 'queued') return command;
     kept.files?.unsee(job.session);
@@ -87,5 +90,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
   }
   return {snap, snapAll, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url), sweep: () => kept.sweep(),
     /** The names of the files the person chose that the form is not known to hold (lib/kept-files.js): nothing is sent by itself while there is one. */
-    filesLeft: id => kept.files?.left(id) || []};
+    filesLeft: id => kept.files?.left(id) || [],
+    /** What the job's row asks to check: the first such file's name, `true` when the list cannot be read (no name to say), '' when none is left. */
+    fileLeft: id => fileLeftOf(kept.files?.left(id) || [])};
 }

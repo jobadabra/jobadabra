@@ -38,6 +38,7 @@ import {fillingHidden} from './lifecycle.js';
 import {registerBackgroundBrowserHandlers} from './background-browser-handlers.js';   // Jobadabra's browser, downloaded on use
 import {registerLiveViewHandlers} from './live-view-handlers.js';
 import {keptFormsFor} from './kept-forms.js';
+import {fileLeftOf} from './kept-forms-keeper.js';
 import * as terminals from './terminals.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {isDocx, setDocxCv} from './cv-docx.js';
@@ -67,7 +68,7 @@ export function registerSetupHandlers(ctx) {
     keepFile: (id, slot, file) => {
       const {files} = keptFormsFor(storage), row = terminals.record(id);
       files.add(id, row?.url, slot, file);
-      if (row?.background) { row.background.fileLeft = files.left(id)[0] || ''; terminals.report(id, {event: 'note', message: ''}); }   // the row stops asking for the file at once
+      if (row?.background) { row.background.fileLeft = fileLeftOf(files.left(id)); terminals.report(id, {event: 'note', message: ''}); }   // the row stops asking for the file at once
     }});
   handleImportant('notionConnect', 'Connecting Notion', async (_, pasted) => {   // about Notion
     const cleaned = cleanSecret(pasted), {value: token, error} = cleaned;

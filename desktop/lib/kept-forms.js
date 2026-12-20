@@ -87,12 +87,13 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     fs.mkdirSync(folder, {recursive: true, mode: 0o700});
     return writePrivate(file(session), JSON.stringify(next));   // 0600, whole or not at all: a quit mid-write never leaves half a file
   }
-  const forget = session => { questions.forget(session); files.forget(session); if (file(session)) fs.rmSync(file(session), {force: true}); };
+  /** Drops a session's kept form, with the files the person chose for it unless `keepFiles` (the job may start again: kept-files.js adopt). */
+  const forget = (session, {keepFiles = false} = {}) => { questions.forget(session); if (!keepFiles) files.forget(session); if (file(session)) fs.rmSync(file(session), {force: true}); };
   /** Drops every kept form older than KEEP_DAYS, or unreadable, and removes the cookies of one older than a day. -> how many were dropped. */
   function sweep() {
     questions.sweep(KEEP_DAYS * DAY_MS); files.sweep(KEEP_DAYS * DAY_MS);
     for (const session of sessions()) stale(session, load(session));
-    return sessions().filter(session => !fresh(load(session))).map(forget).length;
+    return sessions().filter(session => !fresh(load(session))).map(session => forget(session, {keepFiles: true})).length;
   }
   // A later capture in an older session must never outrank a newer session. Ties provide no order.
   function byJob(key) {

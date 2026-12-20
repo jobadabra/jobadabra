@@ -54,7 +54,7 @@ export function readyLine(item, {sending = false, form = null} = {}) {
   if (pressedUnsure(held)) return t('pagesPipeline.readyConfirm');
   if (appClosedForm(held)) return t('pagesPipeline.readyGone');
   if (REOPENING.has(held.state)) return t('pagesPipeline.readyReopening');
-  if (held.fileLeft && !sending) return t('pagesPipeline.readyFile', {name: held.fileLeft});
+  if (held.fileLeft && !sending) return held.fileLeft === true ? t('pagesPipeline.readyFileAny') : t('pagesPipeline.readyFile', {name: held.fileLeft});
   if (held.state === 'ready_for_review') return sending ? t('pagesPipeline.readySending') : '';
   const named = closedQuestions(form || held).length;
   return named ? t('pagesPipeline.readyAnswer', {count: named}) : t('pagesPipeline.readyFinish');
@@ -75,7 +75,7 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
   // Why (owner, 18 Dec 2026, "Yes, ship it" on the Continue filling render): the questions a background form still names are counted, as the drawer asks each one.
   const named = closedQuestions(held).length;
   if (appClosedForm(held)) return answerOr(named, 'FillAgain');   // sa's closed form (owner, 18 Dec 2026): no page is left to review or submit
-  if (held.fileLeft) return ['CheckFile', {name: held.fileLeft}];   // a file they chose by hand is not known to be in the reopened form (lib/kept-files.js): nothing is sent by itself until it is
+  if (held.fileLeft) return held.fileLeft === true ? ['CheckFileAny', {}] : ['CheckFile', {name: held.fileLeft}];   // a file they chose by hand is not known to be in the reopened form (lib/kept-files.js): nothing is sent by itself until it is
   if (gone) return ['ReopenForm', {}];
   if (paused) return ['FrontTab', {}];   // Chrome paused the tab while its fill or a Use runs
   if (['stopped', 'ai_stopped'].includes(item.stuck) || (!isLive(item) && !['done', 'input'].includes(item.status))) return ['StartAgain', {}];

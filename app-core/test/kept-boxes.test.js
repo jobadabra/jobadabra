@@ -51,6 +51,7 @@ test('a tick the Consent setting made is not kept as the person\'s; one they cle
   assert.deepEqual(cleared.map(each => [each.key, each.checked]), [['terms', false]]);
   const again = read1(box('terms', TERMS));
   assert.equal(again.__jobadabraFillKit.putBackBoxes(cleared), 1);
+  assert.deepEqual(keptBoxes(cleared, await read(again)).map(each => [each.key, each.checked]), [['terms', false]], 'still cleared at the next read, so a second reopening knows it too (Codex on #4984)');
   assert.equal(again.__jobadabraFillKit.tickConsents().length, 0);
   assert.equal(at(again, 'terms').checked, false);
 });

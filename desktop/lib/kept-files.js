@@ -10,7 +10,7 @@ const MAX_BYTES = 15 * 1024 * 1024, MAX_FILES = 10, SESSION = /^[\w-]{1,64}$/;  
 const TYPES = {'.pdf': 'application/pdf', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
 const sameSlot = (one, other) => one.slot === other.slot && one.label === other.label;
 
-/** `addressOf`: a job address's identity (kept-questions.js has the same). The files in `folder`, one folder per session: add, seen, unsee, left, forJob, forget, sweep. */
+/** `addressOf`: a job address's identity (kept-questions.js has the same). The files in `folder`, one folder per session: add, adopt, seen, unsee, left, forJob, forget, sweep. */
 export function createKeptFiles(folder, {addressOf, now = Date.now}) {
   const dir = session => (folder && SESSION.test(String(session || '')) ? path.join(folder, session) : '');
   const load = session => { try { const kept = JSON.parse(fs.readFileSync(path.join(dir(session), 'files.json'), 'utf8')); return kept?.version === 1 ? kept : null; } catch { return null; } };
@@ -51,14 +51,24 @@ export function createKeptFiles(folder, {addressOf, now = Date.now}) {
     return kept ? kept.files.filter(each => !each.seen).map(each => each.name) : dir(session) && fs.existsSync(dir(session)) ? [''] : [];
   };
   const sessions = () => { try { return fs.readdirSync(folder); } catch { return []; } };
+  const newest = key => (key ? sessions().map(load).filter(each => each && addressOf(each.jobUrl) === key).sort((a, b) => b.at - a.at)[0] || null : null);
+  /**
+   * The job starts again as a new session: the files chosen for it move there, none known to be in its page yet. A session with files of its own keeps those.
+   * Why (Codex on #4984, 20 Dec 2026): "Fill it again" ends the old session before the new one starts, so the chosen file went with it and the kit's CV could be sent.
+   */
+  function adopt(session, jobUrl) {
+    const kept = dir(session) && !fs.existsSync(dir(session)) ? newest(addressOf(jobUrl)) : null;
+    if (!kept) return;
+    fs.renameSync(dir(kept.session), dir(session));
+    write(session, {...kept, session, files: kept.files.map(each => ({...each, seen: false}))});
+  }
   /** The newest form of this very job: its files for the fill, [{slot, label, name, type, data: base64, or '' when no copy was kept}]. */
   function forJob(jobUrl) {
-    const key = addressOf(jobUrl);
-    const kept = key ? sessions().map(load).filter(each => each && addressOf(each.jobUrl) === key).sort((a, b) => b.at - a.at)[0] : null;
+    const kept = newest(addressOf(jobUrl));
     const data = file => { try { return file ? fs.readFileSync(path.join(dir(kept.session), file)).toString('base64') : ''; } catch { return ''; } };
     return (kept?.files || []).map(({slot, label, name, type, copy}) => ({slot, label, name, type, data: data(copy)}));
   }
   /** Drops the files of every session not written to for `keepMs`, or unreadable. */
   const sweep = keepMs => { for (const session of sessions()) { const kept = load(session); if (!kept || now() - kept.at >= keepMs) forget(session); } };
-  return {add, seen, unsee, left, forJob, forget, sweep};
+  return {add, adopt, seen, unsee, left, forJob, forget, sweep};
 }

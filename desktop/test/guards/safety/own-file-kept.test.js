@@ -9,6 +9,7 @@ import {test} from 'node:test';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
 import {createKeptForms} from '../../../lib/kept-forms.js';
 import {createFormKeeper} from '../../../lib/kept-forms-keeper.js';
+import {sessionTabUrl} from '../../../lib/session-tab.js';
 
 const JOB = 'https://jobs.example.test/role-1', ITEM = {id: 's1', url: JOB}, b64 = text => Buffer.from(text).toString('base64');
 const KIT = {name: 'CV_Ada_Example.pdf', type: 'application/pdf', data: b64('the kit CV')};
@@ -63,6 +64,21 @@ test('after a restore the file counts only once the page itself is read holding 
   assert.deepEqual(r.keeper.filesLeft('s1'), ['my-best-cv.pdf'], 'the page now holds another file');
 });
 
+test('Fill it again: the old session is stopped first, and the new one gets the file and waits until its page holds it', async t => {
+  const r = rig(t);
+  r.kept.files.add('s1', JOB, CV_SLOT, r.chosen);
+  r.keeper.settle('s1', {state: 'needs_user_handoff', manualOverride: true, reason: 'stopped'});
+  await r.keeper.launch({session: 'other', url: sessionTabUrl(`${JOB}?role=other`, 'other')}, {}, 'queued');
+  assert.deepEqual(r.keeper.filesLeft('other'), [], 'never another job');
+  await r.keeper.launch({session: 's2', url: sessionTabUrl(JOB, 's2')}, {}, 'queued');
+  assert.deepEqual(r.kept.files.forJob(JOB).map(each => [each.name, each.data]), [['my-best-cv.pdf', b64('the CV Ada chose')]]);
+  assert.deepEqual([r.keeper.filesLeft('s2'), r.keeper.fileLeft('s2')], [['my-best-cv.pdf'], 'my-best-cv.pdf'], 'the kit\'s CV alone is never sent');
+  r.holds(MINE); await r.keeper.snap({id: 's2', url: JOB});
+  assert.deepEqual([r.keeper.filesLeft('s2'), r.keeper.fileLeft('s2')], [[], '']);
+  r.keeper.settle('s2', {state: 'needs_user_handoff', manualOverride: true, reason: 'cancelled'});
+  assert.deepEqual(r.kept.files.forJob(JOB), [], 'a cancelled job keeps nothing');
+});
+
 test('a list that cannot be read and a file that cannot be copied both count as not in the form', async t => {
   const r = rig(t), file = path.join(r.dir, 'kept', 'files', 's1', 'files.json');
   assert.deepEqual(r.keeper.filesLeft('s1'), [], 'nothing was chosen');
@@ -72,6 +88,7 @@ test('a list that cannot be read and a file that cannot be copied both count as 
   assert.equal(r.kept.files.forJob(JOB)[0].data, '');
   fs.writeFileSync(file, '{broken');
   assert.equal(r.keeper.filesLeft('s1').length, 1);
+  assert.equal(r.keeper.fileLeft('s1'), true, 'the row still asks to check the file, with no name to say');
 });
 
 test('Full automation never sends while a chosen file is not in the form', async t => {

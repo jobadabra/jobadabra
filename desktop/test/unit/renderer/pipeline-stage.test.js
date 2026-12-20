@@ -173,4 +173,5 @@ test('a file the person chose that is not known to be in the reopened form is na
   assert.match(readyLine({...item, background: {...background, state: 'ready_for_review', readyToSendAt: 5}}), /^Check that your file is attached: my-best-cv\.pdf$/);
   assert.equal(turnAction({...item, background: held('needs_user_handoff', {reason: 'submission_outcome_unknown', fileLeft: 'my-best-cv.pdf'})})[0], 'ConfirmSent', 'a pressed Submit comes first');
   assert.notEqual(turnAction({...item, background: held('needs_user_handoff', {reason: 'app_closed', fileLeft: 'my-best-cv.pdf'})})[0], 'CheckFile', 'a form the app knows is closed has no page to check');
+  assert.match(nextLine('needs', '', {...item, background: {...background, fileLeft: true}}), /check that your file is attached$/, 'a list that cannot be read has no name to say');
 });

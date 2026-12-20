@@ -33,7 +33,7 @@ test('every question the night answered (a written one and a menu): its answers 
   assert.equal(body.usd, 0);
   assert.equal(body.night, true);
   assert.equal(seen.length, 0, 'no AI call');
-  assert.deepEqual(counted, [{ fields: 2, fromNight: 2, asked: 0 }]);
+  assert.deepEqual(counted, [{ fields: 2, fromNight: 2, asked: 0, open: 0 }]);
 });
 
 test('a question the night did not see (the page changed): only that one goes to the AI, the rest from the night', async () => {
