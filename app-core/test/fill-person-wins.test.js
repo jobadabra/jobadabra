@@ -102,3 +102,16 @@ test('a full name box stays out of it when the first name beside it is theirs', 
   await fill(window, [], [mine('first_name', 'First name *', 'Adele')], details);
   assert.deepEqual(values(window), { ...values(alone), first_name: 'Adele' }, 'the other box gets what it gets without their edit');
 });
+
+// Why the first pass always says what is kept, an empty list too (extension/fill-tab-inputs.js theirsOf): a site that opens the next job without loading a new page still holds the last fill's list.
+test('a new fill that keeps nothing forgets the last one\'s answers; a later pass of the same fill, which says nothing, does not', { skip }, async () => {
+  const window = open(field('q1', 'Notice period')), box = window.document.getElementById('q1');
+  const nextJob = () => { box.value = ''; for (const { name } of [...box.attributes]) if (name.startsWith('data-jobadabra')) box.removeAttribute(name); };
+  await fill(window, [], [mine('q1', 'Notice period *', '2 months')]);
+  nextJob();
+  await window.__jobadabraExtensionFill([KIT[0]], {}, null, '', false);
+  assert.equal(values(window).q1, '2 months', 'the later pass goes by the first one\'s list');
+  nextJob();
+  await fill(window, [KIT[0]], []);
+  assert.equal(values(window).q1, '3 months', 'the next job gets its own answer');
+});
