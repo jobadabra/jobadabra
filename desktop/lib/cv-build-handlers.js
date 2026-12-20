@@ -28,7 +28,7 @@ export function registerCvBuildHandlers(ctx) {
     } catch (error) { return {ok: false, error: error.message}; }
   });
   ipcMain.handle('buildCvDownload', async () => {
-    const picked = await dialog.showSaveDialog(getWindow(), {title: t('native.saveCv'), defaultPath: storage.settings().cvName || 'CV.pdf', filters: [{name: 'PDF', extensions: ['pdf']}]});
+    const picked = await dialog.showSaveDialog(getWindow(), {title: t('native.saveCv'), defaultPath: cvlib.pdfNameOf(storage.settings().cvName), filters: [{name: 'PDF', extensions: ['pdf']}]});
     if (picked.canceled || !picked.filePath) return {ok: false};
     fs.copyFileSync(storage.path('cv.pdf'), picked.filePath);
     shell.showItemInFolder(path.resolve(picked.filePath));
