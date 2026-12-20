@@ -19,6 +19,8 @@ async function filled(t, own, html = PAGE) {
   const results = await fill(); await fill();   // a second pass changes nothing
   return {results, window, names: Object.fromEntries([...window.document.querySelectorAll('input[type=file]')].map(el => [el.id, el.files[0]?.name || '']))};
 }
+// A file's text as the page reads it (jsdom's FileReader).
+const textOf = (window, file) => new Promise(done => { const reader = new window.FileReader(); reader.onload = () => done(reader.result); reader.readAsText(file); });
 const OWN = {...CV_SLOT, name: 'my-best-cv.pdf', type: 'application/pdf', data: b64('the CV Ada chose')};
 
 test('a refill gives the chosen file to its own slot and the kit\'s files to the others', async t => {
@@ -42,4 +44,21 @@ test('a slot with no id gets the file back by its title, and the page as the app
   const cdp = {send: async (method, {expression} = {}) => (method === 'Runtime.evaluate' ? {result: {value: JSON.parse(JSON.stringify(page.window.eval(expression)))}} : {cookies: []})};
   const {files} = (await handoffOf(cdp)).snapshot;
   assert.deepEqual(files.filter(each => each.label === 'Upload your CV'), [{slot: '', label: 'Upload your CV', name: 'my-best-cv.pdf', size: 16}]);
+});
+
+// Issue #5013: the kit's CV and the person's own file can share a name and a size; only their bytes tell them apart.
+test('a chosen file with the kit CV\'s name and size but other bytes replaces the kit CV the extension put in', async t => {
+  const JSDOM = await loadJsdom();
+  if (!JSDOM) { t.skip('jsdom is not installed here'); return; }
+  const window = openPage(JSDOM, PAGE);
+  window.DataTransfer = class { constructor() { this.files = []; this.items = {add: file => this.files.push(file)}; } };
+  Object.defineProperty(window.HTMLInputElement.prototype, 'files', {configurable: true, get() { return this._files || []; }, set(files) { this._files = files; }});
+  const twin = {...CV_SLOT, name: KIT.name, type: 'application/pdf', data: b64('Ada\'s own!')};
+  assert.equal(Buffer.from(twin.data, 'base64').length, Buffer.from(KIT.data, 'base64').length, 'the same size');
+  await window.__jobadabraUpload.fill({resume: KIT});
+  await window.__jobadabraUpload.fill({resume: KIT, own: [twin]});
+  const held = window.document.getElementById('cv').files[0];
+  assert.equal(await textOf(window, held), 'Ada\'s own!');
+  await window.__jobadabraUpload.fill({resume: KIT, own: [twin]});
+  assert.equal(window.document.getElementById('cv').files[0], held, 'a second pass leaves the person\'s file as it is');
 });
