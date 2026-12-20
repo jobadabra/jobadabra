@@ -161,6 +161,15 @@ test('the badge counts a finished Chrome form under Needs you, as its row does (
   assert.equal(stageCounts([chrome], () => false, () => false).filling, 1, 'no form reported yet');
 });
 
+test('a file the person chose that is not known to be in the reopened form is named on its row, before any question', () => {
+  const background = held('needs_user_handoff', {reason: 'incomplete_or_uncertain', fileLeft: 'my-best-cv.pdf'}), item = {kind: 'form', status: 'running', background};
+  assert.equal(pipelineStage(item), 'needs');
+  assert.match(nextLine('needs', '', item, {left: 2}), /check that your file is attached: my-best-cv\.pdf/);
+  assert.equal(turnAction({...item, background: held('needs_user_handoff', {reason: 'submission_outcome_unknown', fileLeft: 'my-best-cv.pdf'})})[0], 'ConfirmSent', 'a pressed Submit comes first');
+  assert.notEqual(turnAction({...item, background: held('needs_user_handoff', {reason: 'app_closed', fileLeft: 'my-best-cv.pdf'})})[0], 'CheckFile', 'a form the app knows is closed has no page to check');
+  assert.match(nextLine('needs', '', {...item, background: {...background, fileLeft: true}}), /check that your file is attached$/, 'a list that cannot be read has no name to say');
+});
+
 // Why (A01's journey, 19 Dec 2026): a Full automation job counting down to its own Submit stayed in Needs you as "Your turn: review and submit", while its drawer said "Submitting in 1:10".
 // Its process had handed over once (status 'input') or ended ('done'); the run's own state says the app is at work.
 test('a job counting down to its own Submit, or submitting, is the app at work, whatever its process status', () => {

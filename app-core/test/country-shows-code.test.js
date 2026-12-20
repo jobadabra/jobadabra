@@ -36,3 +36,56 @@ test('flow.js takes the pick\'s own verdict (same), never its own exact compare 
   assert.match(read('extension/flow.js'), /last\.same/);
   assert.match(read('extension/page/fill-menus.js'), /same:/);
 });
+
+// A menu drawn as a button that shows only the calling code of its choice (20 Dec 2026, three held jobs of one form): the right country was picked, and the fill reported that the field did not take it.
+// takes: what a press on the option does to the page. selected: the list marks its choice.
+const codeMenu = (options, {shown = '+33', takes = (option) => option.match(/[+]\d+/)[0], selected = false} = {}) => {
+  const window = openPage(JSDOM, `<form><label id="l">Phone country</label><button type="button" id="cc" role="combobox" aria-haspopup="listbox" aria-labelledby="l" aria-expanded="false">${shown}</button><label for="n">Phone</label><input id="n"></form>`, {url: 'https://jobs.example.test/apply'});
+  const {document} = window, button = document.getElementById('cc');
+  let list = null;
+  const close = () => { list?.remove(); list = null; button.setAttribute('aria-expanded', 'false'); };
+  button.addEventListener('click', () => {
+    if (list) { close(); return; }
+    list = document.body.appendChild(document.createElement('div'));
+    list.setAttribute('role', 'listbox');
+    button.setAttribute('aria-expanded', 'true');
+    for (const text of options) {
+      const option = list.appendChild(document.createElement('div'));
+      option.setAttribute('role', 'option');
+      option.textContent = text;
+      option.addEventListener('click', () => { button.textContent = takes(text); button.dataset.chose = text; if (selected) option.setAttribute('aria-selected', 'true'); else close(); });
+    }
+  });
+  return {window, button, pick: async value => { const {ok} = await window.__jobadabraControls.setCustomSelect(button, value, document); return [ok, button.dataset.chose || '']; }};
+};
+const EUROPE = ['France (+33)', 'Germany (+49)', 'Switzerland (+41)'], SHARED = ['Canada (+1)', 'France (+33)', 'United States (+1)'];
+
+test('a button menu that shows only the code of the country it took is answered, and the fill does not report it', {skip: !JSDOM}, async () => {
+  const menu = codeMenu(EUROPE);
+  assert.deepEqual(await menu.pick('Switzerland'), [true, 'Switzerland (+41)']);
+  assert.equal(menu.window.__jobadabraReadBack.ownPick(menu.button), true, 'our pick, for the check before Submit');
+  assert.deepEqual(await codeMenu(EUROPE, {shown: '+41'}).pick('Switzerland'), [true, 'Switzerland (+41)'], 'it was right already');
+  assert.deepEqual(await codeMenu(EUROPE, {takes: () => '\u{1F1E8}\u{1F1ED} +41'}).pick('Switzerland'), [true, 'Switzerland (+41)'], 'a flag beside the code');
+  const filled = codeMenu(EUROPE);
+  await filled.window.__jobadabraExtensionFill([{field: 'cc', value: 'Switzerland', use: 'fill', category: 'normal', confidence: 'high'}], {}, null, '', false);
+  assert.deepEqual([filled.button.dataset.chose, filled.button.hasAttribute('data-jobadabra-nottaken')], ['Switzerland (+41)', false]);
+});
+
+test('a menu that shows another country\'s code after the pick is still reported', {skip: !JSDOM}, async () => {
+  assert.equal((await codeMenu(EUROPE, {takes: () => '+33'}).pick('Switzerland'))[0], false, 'it kept the old one');
+  assert.equal((await codeMenu(EUROPE, {takes: () => '+49'}).pick('Switzerland'))[0], false, 'it took another one');
+  assert.equal((await codeMenu(['Russia (+7)', 'Uzbekistan (+998)'], {takes: () => '+99'}).pick('Uzbekistan'))[0], false, 'half a code');
+  assert.equal((await codeMenu(EUROPE, {takes: () => ''}).pick('Switzerland'))[0], false, 'it shows nothing');
+});
+
+test('a code two countries share proves the pick only when it changed, or when the list marks our country', {skip: !JSDOM}, async () => {
+  assert.equal((await codeMenu(SHARED).pick('Canada'))[0], true, 'from +33 to +1');
+  assert.equal((await codeMenu(SHARED, {shown: '+1'}).pick('Canada'))[0], false, '+1 before and after: whose?');
+  assert.equal((await codeMenu(SHARED, {shown: '+1', selected: true}).pick('Canada'))[0], true);
+});
+
+test('a calling code as the answer finds its country; one that two countries share is never guessed', {skip: !JSDOM}, async () => {
+  assert.deepEqual(await codeMenu(EUROPE).pick('+41'), [true, 'Switzerland (+41)']);
+  assert.deepEqual(await codeMenu(['+33 France', '+41 Switzerland']).pick('Switzerland'), [true, '+41 Switzerland']);
+  assert.deepEqual(await codeMenu(SHARED).pick('+1'), [false, '']);
+});

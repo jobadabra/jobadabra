@@ -124,7 +124,7 @@ async function clickCombosNow(tabId) {
 }
 
 // The approved cover letter PDF travels inside the resume argument: the page helper attaches it to a file input labelled Cover letter.
-const withLetterFile = (resume, file, status) => ({...(resume || {}), ...(file ? {coverLetterFile: file} : {}), ...(status ? {coverLetterStatus: status} : {})});
+const withLetterFile = (resume, file, status, theirs = {}) => ({...(resume || {}), ...theirs, ...(file ? {coverLetterFile: file} : {}), ...(status ? {coverLetterStatus: status} : {})});
 
 // The connection (and the e2e harness's ladderAct, ladder/fill-climb.js). The fill switches are not here: they are the app's (withFillSettings below; owner, 8 Dec 2026).
 export async function settings() {
@@ -138,7 +138,7 @@ export async function withFillSettings(config, tabId = null) {
   ]);
   const session = backgroundOwner && await sessionOf(tabId);
   const row = session && await createBackgroundSession({chrome}).inspect(session);
-  return withValues(row?.resumed === true ? {...config, resumed: true} : config, values);
+  return withValues({...config, ...(row?.resumed === true ? {resumed: true} : {}), ...(row?.reopened === true ? {reopened: true} : {})}, values);
 }
 
 // The Jobadabra Mac app gives its connection to this extension only (it checks the extension's ID).

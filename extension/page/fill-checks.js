@@ -48,6 +48,27 @@
     return box.checked === want;
   };
 
+  // Every word the box is asked with, uncut: the same words are the proof that it is the same agreement.
+  const boxWords = box => clean([questionOf(box), ...[...(box.labels || [])].map(label => label.textContent), box.getAttribute('aria-label')].filter(Boolean).join(' | '));
+  /**
+   * Puts back the boxes as the person had left them on this form before it was reopened (`boxes`: [{key, value, words, checked}], desktop/lib/kept-boxes.js).
+   * Invariant: a box is pressed only when exactly one on the page has the same id or name, the same value and word for word the same text; changed words are asked again. Each box once, so a
+   * later pass never undoes what the person did since. -> how many now stand as they were. Guard: app-core/test/kept-boxes.test.js.
+   */
+  const putBackBoxes = boxes => {
+    let back = 0;
+    for (const kept of boxes || []) {
+      const same = D.all('input[type=checkbox]').filter(box => kept.words && (box.id || box.name) === kept.key && box.value === kept.value && boxWords(box) === kept.words);
+      const [box] = same, label = box?.labels?.[0];
+      if (same.length !== 1 || box.disabled || 'jobadabraTheirs' in box.dataset || !(visible(box) || (label && visible(label)))) continue;
+      box.dataset.jobadabraTheirs = '';
+      const target = visible(box) ? box : label;
+      if (box.checked !== kept.checked) (globalThis.__jobadabraPress?.(target) || target.click());
+      if (box.checked === kept.checked) back += 1;
+    }
+    return back;
+  };
+
   // Tick every visible terms/privacy/consent box and hand Submit to the user (the extension never submits).
   const ATTESTS = /\b(certif\w*|affirm\w*|attest\w*|declare|under penalty|perjury)\b/i;   // words-ok: a safety floor that only removes a box from ticking, never decides one
   const tickConsents = () => {
@@ -61,9 +82,10 @@
       // demographic question) is the person's choice. An unread or rejected control stays for the person. A statement of fact about the
       // person (certify, affirm, attest) is never ticked either way: a floor that only removes.
       const consent = box.dataset?.jobadabraCategory === 'legal' && box.dataset?.jobadabraConsentReading === 'agreement';
-      if (box.checked || !consent || ATTESTS.test(text) || !(visible(box) || (label && visible(label)))) continue;
+      if (box.checked || 'jobadabraTheirs' in box.dataset || !consent || ATTESTS.test(text) || !(visible(box) || (label && visible(label)))) continue;
       (globalThis.__jobadabraPress?.((visible(box) ? box : label)) || (visible(box) ? box : label).click());
       if (!box.checked && label && visible(box)) (globalThis.__jobadabraPress?.(label) || label.click());
+      if (box.checked) box.dataset.jobadabraTicked = '';   // ours, by the Consent setting: never kept as the person's tick
       if (box.checked) ticked.push(clean(String(questionOf(box) || labelOf(box)).replace(/\S*(_|\[\])\S*/g, ' ')).slice(0, 90));
     }
     return ticked;
@@ -92,5 +114,5 @@
     }
     return result;
   };
-  Object.assign(window.__jobadabraFillKit, {pickCheckboxOption, setCheckbox, wantsChecked, wantsUnchecked, boxOf, tickConsents, fillConsentChoices});
+  Object.assign(window.__jobadabraFillKit, {pickCheckboxOption, setCheckbox, wantsChecked, wantsUnchecked, boxOf, boxWords, putBackBoxes, tickConsents, fillConsentChoices});
 })();

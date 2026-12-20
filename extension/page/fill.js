@@ -8,7 +8,7 @@
   if (window.__jobadabraFillLoaded) return;
   window.__jobadabraFillLoaded = true;
   const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
-  const {LEGAL, clean, norm, once, sleep, visible, labelOf, questionOf, radioOps, tickConsents, fillConsentChoices, markAttention,
+  const {LEGAL, clean, norm, once, sleep, visible, labelOf, questionOf, radioOps, putBackBoxes, tickConsents, fillConsentChoices, markAttention,
     prepareAnswers, describePlan, planContact, planPlain, markContact, rearmLostText, fillAnswerChoices, armDemographics, armPhoneCountry, armProfileMenus,
     buildTrace, nameOf, markReviewAnswers} = window.__jobadabraFillKit;
 
@@ -226,11 +226,12 @@
     if (armed.length) todo.unshift(`Click the ${armed.length} highlighted dropdown(s); each picks its answer when opened`);
     if (window.__jobadabraControls && await gate()) filled += await fillControls(answers, todo);
     // The files (page/upload.js): each upload slot is operated by what it asks for; a miss is reported by fingerprint like any control's.
-    const uploads = !(await gate()) ? [] : await window.__jobadabraUpload.fill({resume: resume?.data ? resume : null, coverLetter: resume?.coverLetterFile || null}).catch(() => []);
+    const uploads = !(await gate()) ? [] : await window.__jobadabraUpload.fill({resume: resume?.data ? resume : null, coverLetter: resume?.coverLetterFile || null, own: resume?.ownFiles || []}).catch(() => []);
     const {given, resumeAttached, letterFileAttached} = recordUploads(uploads, resume);
     if (letterFileAttached) filled += 1;
     await gate();   // after the upload's own waits: a layer the page opened meanwhile
     if (coverLetter && !held && await fillCoverLetter(coverLetter)) filled += 1;
+    if (resume?.keptBoxes && await gate()) filled += putBackBoxes(resume.keptBoxes);
     await sleep(300);
     const after = auditFields(form, rowOf);
     addUnreadQuestions(after, form, uploads, given);
