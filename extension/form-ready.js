@@ -132,7 +132,7 @@ export async function formAfterAnswer(tab, frameId, before) {
 // The judge's answer, logged and shown on the page: the panel's flag and the step it words.
 async function showVerdict(tab, frameId, config, sketch, answer) {
   let host = ''; try { host = new URL(tab.url).hostname; } catch { /* no address */ }
-  decide('panel', `application form ready?: ${answer.answer}`, {host, step: answer.step || '', ...(answer.answer === 'blocked' ? {blocked: answer.blockedKind || 'overlay'} : {}), ...(answer.needs ? {needs: answer.needs.slice(0, 60), seen: sketch.controls.filter(item => item.required).map(item => `${item.type}:${item.state}`).join(',').slice(0, 120)} : {})});   // seen: what the AI was shown of the required controls (types and states, never labels or values)
+  decide('panel', `application form ready?: ${answer.answer}`, {host, step: answer.step || '', ...(answer.fileState ? {file: answer.fileState} : {}), ...(answer.answer === 'blocked' ? {blocked: answer.blockedKind || 'overlay'} : {}), ...(answer.needs ? {needs: answer.needs.slice(0, 60), seen: sketch.controls.filter(item => item.required).map(item => `${item.type}:${item.state}`).join(',').slice(0, 120)} : {})});   // seen: what the AI was shown of the required controls (types and states, never labels or values)
   shadowCheck(tab, config, sketch, answer, host);   // the fill ladder's fill_verify, logged only (below)
   if (handedToPerson(answer)) endSilence(tab.id);   // handed to the person: Submit or their choice is next (ladder/silence.js)
   await run(tab, frameId, flagAccount, [answer.answer === 'blocked' ? blockedWords(answer.blockedKind) : answer.answer === 'needs_person' ? answer.needs || '' : null]);
