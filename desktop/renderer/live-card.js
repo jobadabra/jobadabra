@@ -115,6 +115,7 @@ export function closedQuestions(state) {
 /**
  * Pure: what the card says for a session's background state and the page's latest facts (null until read).
  * `asks`: how many named questions the form still asks (closedQuestions): a closed card or one with fields left then offers Continue filling.
+ * `takes`: false when this open page takes no answer from the app (answers-in-page.js): its questions are then only named (`names`) and finished on the page, never typed into boxes nothing reads.
  * `linkOff`: `formsOpen.linkOff` ({port, code}) when the app's own connection for the extension is closed; `inWindow`: the session moved into a form window; `closed`: the page check found no page.
  * -> {kind: waiting|unsure|linkedin|posting|filling|countdown|check|review|ready|served|window|closed, live (the page exists: draw its picture), title, meta, pill: [text, tone], tone, frame: ''|'warn'|'good', note, input, filling, submit: {on, hint}|null, marks; was: the kind a closed card replaced}
  * Invariant: Submit is on only in Ready to submit: the form judge's ready stands AND the page has no required field empty (main checks both again at the press).
@@ -136,6 +137,7 @@ function cardOf(background, facts, options) {
   // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): a held page with fields left and named questions asks them in the drawer, one main button to the next one (owner, 19 Dec 2026, "Build it (Recommended)"); Show it waits in the ⋯.
   // Codex review on #4903: the page's facts come only once the live preview opens, so a held form asks its named questions before them (card.show waits on the facts).
   // Why (27, 19 Dec 2026): Full automation sends by itself once nothing is left, so the panel says it before the last answer.
+  if (asks && card.kind === 'review' && options.takes === false) return {...card, names: asks, ...(card.step ? {} : {step: 'finishForm', title: t('helperFlow.youFinish', {count: asks})})};   // Codex review on #5006: a run stopped part-way, or a filled form with a field emptied since
   const auto = background.mode === 'auto';
   return asks && card.kind === 'review' ? {...card, asks, title: t(auto ? 'pagesPipeline.asksThenAuto' : 'pagesPipeline.asksThenSend', {count: asks}), note: t(auto ? 'pagesPipeline.asksNoteAuto' : 'pagesPipeline.asksNote')} : card;
 }

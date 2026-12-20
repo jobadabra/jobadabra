@@ -120,3 +120,12 @@ test('unticking here unticks the page, and the row is open again', async () => {
   assert.deepEqual(calls.at(-1), ['I certify this is accurate', {tick: false, text: TERMS}, false]);
   assert.equal(list.left(), 1);
 });
+
+// Codex review on #5006: an open page that takes no answer from the app drew boxes without Use, so what was typed there went nowhere.
+test('no box without a way to save it: an open page that takes no answer gets its questions as lines only', () => {
+  const list = askedList(FORM, {namesOnly: true, typed: {City: 'Berlin'}});
+  assert.deepEqual([...list.querySelectorAll('.ss-need-title')].map(node => node.textContent), ['City', 'Do you need a visa?', 'I certify this is accurate']);
+  assert.deepEqual([...list.querySelectorAll('input'), ...list.querySelectorAll('select'), ...list.querySelectorAll('button')], []);
+  assert.deepEqual(list.answers(), [], 'nothing to keep, so text typed on an earlier card is not overwritten');
+  assert.equal(list.left(), 3);
+});

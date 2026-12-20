@@ -85,10 +85,10 @@ const rowHead = item => [el('b', 'ss-need-title', item.unnamed ? t('pagesDynamic
 
 /**
  * `state`: the form's report. `write(item, {value} | {tick, text}, {last})` -> 'done' | 'gone' | 'refused': puts one answer, or the person's tick of exactly that text, into the held page; null on a closed form, whose answers go
- * in with Fill it again. `showInPage(label)`: opens the page at a field only it can take. `typed`: {label: text} kept from an earlier drawing.
+ * in with Fill it again. `namesOnly`: an open page that takes no answer from here: the questions are lines to read, with no box (Codex review on #5006). `showInPage(label)`: opens the page at a field only it can take. `typed`: {label: text} kept from an earlier drawing.
  * -> the list, or null when nothing is asked. `.answers()`: [{question, value, input}] of the rows not written yet; `.next()`: the first row still open, {question, kind, input} or null; `.used()`: whether one is being or was written; `.left()`: how many rows are still open.
  */
-export function askedList(state, {write = null, showInPage = () => {}, typed = {}} = {}) {
+export function askedList(state, {write = null, namesOnly = false, showInPage = () => {}, typed = {}} = {}) {
   const items = askedItems(state);
   if (!items.length) return null;
   const rows = [], isLast = row => rows.every(other => other === row || other.done), list = el('ol', 'ss-asked');
@@ -99,14 +99,14 @@ export function askedList(state, {write = null, showInPage = () => {}, typed = {
   for (const item of items) {
     const row = {item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')};
     const line = el('div', 'ss-ask-line');
-    line.append(...controls(row, {write: inTurn, showInPage, typed, isLast}));
+    if (!namesOnly) line.append(...controls(row, {write: inTurn, showInPage, typed, isLast}));
     row.body.append(...rowHead(item), line);
-    if (item.kind === 'tick' && !write) row.body.append(el('span', 'muted small', t('pagesPipeline.tickLater')));
+    if (item.kind === 'tick' && !write && !namesOnly) row.body.append(el('span', 'muted small', t('pagesPipeline.tickLater')));
     row.node.append(el('span', 'ss-need-num', String(rows.length + 1)), row.body);
     rows.push(row);
     list.append(row.node);
   }
-  list.answers = () => rows.filter(row => !row.done && CONTROL[row.item.kind]).map(row => ({question: row.item.label, value: String(row.value || '').trim(), input: row.input}));
+  list.answers = () => rows.filter(row => !row.done && row.input && CONTROL[row.item.kind]).map(row => ({question: row.item.label, value: String(row.value || '').trim(), input: row.input}));
   list.next = () => { const row = rows.find(one => !one.done); return row ? {question: row.item.label, kind: row.item.kind, input: row.input} : null; };
   list.used = () => rows.some(row => row.done || row.busy);   // also while one is being written: the run goes on, and the drawer is drawn again, before that write has answered
   list.left = () => rows.filter(row => !row.done).length;

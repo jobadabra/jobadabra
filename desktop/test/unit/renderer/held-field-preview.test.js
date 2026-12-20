@@ -214,3 +214,34 @@ test('a form that asks something new later asks only about the new answer whethe
   await answer('Notice period', '1 month');
   assert.deepEqual(saved, [['Salary', '85000'], ['Notice period', '1 month']]);
 });
+
+// Codex review on #5006: these two open forms take no answer from the app (answers-in-page.js), yet the drawer drew answer boxes and its one button only put the cursor in a box.
+for (const [name, held] of [['a form stopped part-way', {state: 'needs_user_handoff', reason: 'stopped'}], ['a ready form with a required field emptied since', {state: 'ready_for_review', readyAt: 1}]]) {
+  test(`${name} names its open questions without a box, and its one button opens the form`, async t => {
+    t.after(closeLive);
+    const open = {...item, id: `names-${held.state}`, background: {mode: 'fill', ...held, pending: ['Salary', 'Notice period']}}, list = () => doc.querySelector('.ss-asked');
+    renderLive(open, {});
+    for (const facts of [false, true]) {   // before the page's own facts are read, and after
+      if (facts) liveEvent({session: open.id, message: {kind: 'needs', fields: 4, filled: 2, left: ['Salary', 'Notice period'].map(label => ({label, x: 0, y: 0, w: 1, h: 1}))}});
+      assert.deepEqual([...list().querySelectorAll('.ss-need-title')].map(node => node.textContent), ['Salary', 'Notice period']);
+      assert.deepEqual([...list().querySelectorAll('input')], [], 'no box that nothing reads');
+      assert.deepEqual([...doc.getElementById('ss-actions').querySelectorAll('button')].map(button => button.textContent), ['Finish the form']);
+    }
+    calls.length = 0;
+    doc.getElementById('ss-actions').querySelector('button').click();
+    await Promise.resolve();
+    assert.deepEqual(calls, [['open', open.id]]);
+  });
+}
+
+test('an answer typed while the page took answers is still there when it takes them again', t => {
+  t.after(closeLive);
+  const asking = {...item, id: 'typed', background: {mode: 'fill', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', pending: ['Salary', 'Notice period']}}, box = () => doc.querySelector('.ss-asked').querySelector('input');
+  renderLive(asking, {});
+  box().value = '95000';
+  for (const run of box().listeners.input) run({target: box()});
+  renderLive({...asking, background: {...asking.background, reason: 'stopped'}}, {});
+  assert.equal(box(), null);
+  renderLive(asking, {});
+  assert.equal(box().value, '95000');
+});

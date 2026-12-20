@@ -252,7 +252,7 @@ const KEEPS_USED = new Set(['filling', 'review', 'ready']);   // the card kinds 
 const keepTyped = v => { v.typed = {...v.typed, ...Object.fromEntries((v.asks?.answers() || []).map(one => [one.question, one.value]))}; };
 // Why (Claude review on #4903): a held form's drawer is drawn again on every page event, and a new list would empty what the person typed; the same questions keep the same list.
 function asksBlock(v, item, card, on) {
-  const state = on?.formState?.(item.id) || item.background, key = [item.id, card.kind, JSON.stringify(askedItems(state))].join('\n');
+  const state = on?.formState?.(item.id) || item.background, key = [item.id, card.kind, !!card.names, JSON.stringify(askedItems(state))].join('\n');
   if (v.asks && v.asksKey === key) return v.asks;
   v.asksKey = key;
   v.given ||= [];   // what was written into this form so far, for the one keep question after the last answer
@@ -265,7 +265,7 @@ function asksBlock(v, item, card, on) {
     if (result !== 'done') v.given = earlier;
     return result;
   } : null;
-  return askedList(state, {write, showInPage: label => on.showInPage?.(label), typed: v.typed});
+  return askedList(state, {write, namesOnly: !!card.names, showInPage: label => on.showInPage?.(label), typed: v.typed});
 }
 /** The row's "Answer <question>" (session-log.js) opens the drawer on that field: scrolled to it and focused, once. The drawer's first draw uses it up, questions or not: kept, it would take the focus on a later open. */
 function focusAsked(item, asks) {
@@ -295,7 +295,7 @@ function drawInPlace(box, nodes) {
 
 function drawCard(item, on = view?.on) {
   const named = askedItems(on?.formState?.(item.id) || item.background).length;   // what the drawer's one list asks: the number said is the number of its rows
-  const v = viewFor(item), card = liveCard(item.background || {}, v.facts, {asks: named, note: item.note || '', linkOff: shared.formsOpen?.linkOff, cancelling: !!item.cancelling, inWindow: item.stage === 'window', closed: v.state.kind === 'closed'});
+  const v = viewFor(item), card = liveCard(item.background || {}, v.facts, {asks: named, takes: answersInPage(item), note: item.note || '', linkOff: shared.formsOpen?.linkOff, cancelling: !!item.cancelling, inWindow: item.stage === 'window', closed: v.state.kind === 'closed'});
   v.card = card; v.item = item;
   $('ss-decision').className = `ss-next tone-${card.tone}`;
   $('ss-next-title').textContent = card.title;
@@ -317,17 +317,17 @@ function drawCard(item, on = view?.on) {
     return mark;
   }));
   // A card that asks in the drawer already lists those fields and ends with Send: the banner names only the others, without "press the page's Submit".
-  const listed = new Set(card.asks ? askedItems(on?.formState?.(item.id) || item.background).map(one => keyOf(one.label)) : []);
+  const listed = new Set(card.asks || card.names ? askedItems(on?.formState?.(item.id) || item.background).map(one => keyOf(one.label)) : []);
   const others = left.map((box, at) => ({label: box.label, text: `${at + 1} ${box.label}`})).filter(one => !listed.has(keyOf(one.label))), list = others.map(one => one.text).join(' · ');
   v.left.hidden = !(card.show && others.length);
-  v.left.replaceChildren(...(v.left.hidden ? [] : [el('span', '', card.asks ? t('pagesReadyTab.alsoOnPage', {list}) : t('helperFlow.thingsLeft', {count: others.length, list}))]));
+  v.left.replaceChildren(...(v.left.hidden ? [] : [el('span', '', card.asks || card.names ? t('pagesReadyTab.alsoOnPage', {list}) : t('helperFlow.thingsLeft', {count: others.length, list}))]));
   // While Show in a window opens (7-8 s measured), a busy line under the title says what happens (owner approved the render, 17 Dec 2026).
   const busy = opening === item.id ? [el('p', 'muted small live-busy')] : [];
   busy[0]?.append(el('span', 'spinner'), el('span', '', t('helperFlow.windowBusy')));
   // A closed form keeps what it still asked the person, with a box to answer each (asked-list.js): the row's "answer 1 question" has its answer here.
   // A field written from here stays said ("Filled in the page") while the same form goes on, is reviewed or is ready (A01); a new question draws a new block.
   keepTyped(v);
-  const asks = card.asks ? asksBlock(v, item, card, on) : KEEPS_USED.has(card.kind) && v.asks?.used?.() ? v.asks : null;
+  const asks = card.asks || card.names ? asksBlock(v, item, card, on) : KEEPS_USED.has(card.kind) && v.asks?.used?.() ? v.asks : null;
   v.asks = asks;
   drawInPlace($('ss-question'), [...busy, ...(card.live ? [v.root] : []), el('p', 'rich-p muted small', card.note), ...(asks ? [asks] : [])]);
   focusAsked(item, asks);
