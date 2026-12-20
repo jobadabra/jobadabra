@@ -21,7 +21,7 @@ export function wireCloudRuns({storage, app = null, powerMonitor = null, build, 
   const side = Object.fromEntries(['adopt', 'adoptFilled', 'release', 'relist', 'letGo', 'take'].map(name => [name, (...args) => background().cloud[name](...args)]));   // the controller is made on first use
   const runs = createCloudRuns({storage, allowed: () => maySendApplications(storage), side, build, log, now, uuid: () => randomUUID().slice(0, 8), report, markApplied,
     schedule: {...cloudMarks(storage, now), next: kind => (kind === 'apply' && !apply().autoConfirmedAt ? null : nextApplyAt(storage.settings(), kind, now())), pick: (kind, options) => prepared(storage, kind, jobs(), options)},
-    site: {...given, runSend: (store, batch) => given.runSend(store, batch, {ai: ownKeyFor(store.settings(), keysOf(store))})},
+    site: given, ownKey: () => ownKeyFor(storage.settings(), keysOf(storage)),
     config: mode => ({...apply(), mode, chosenAt: new Date(now()).toISOString()}),
     stamp: async (job, built) => { const {stage = '', eligible = null} = await kitInfo(job.url).catch(() => ({})), {autoConfirmedAt, allowIneligible, auto} = apply(), at = new Date(now()).toISOString();
       return {stage, kit: {...built.kit, eligible}, item: {job: job.code, url: job.url, session: job.session, state: 'queued', manualOverride: false, mode: 'auto', chosenAt: at, autoConfirmedAt, queuedAt: now(), waitMin: auto?.waitMin ?? AUTO_DEFAULTS.waitMin, allowIneligible: allowIneligible === true}}; }});

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
-import {runFailure} from '../../../lib/run-failure.js';
+import {runFailure, UNSAID_EXIT} from '../../../lib/run-failure.js';
 import {saidLine} from '../../../lib/pipeline-lines.js';
 
 const recorded = JSON.parse(fs.readFileSync(new URL('../../fixtures/add-job/ai-failed.json', import.meta.url), 'utf8'));
@@ -27,5 +27,5 @@ test('a failed run is reported by the exception that ended it, not by a line aft
   const label = tail => runFailure({code: 1, timedOut: false, tail}).error;
   assert.equal(label(all), CRASH);
   assert.equal(label([...all, 'Warning: 2 uploads failed', 'Cronjob run logged: https://app.notion.com/p/Add-a-job-failed-abc']), CRASH);
-  assert.equal(label(['Cronjob run logged: https://app.notion.com/p/Add-a-job-failed-abc']), 'exit 1, no error line', 'a link is not an error line');
+  assert.equal(label(['Cronjob run logged: https://app.notion.com/p/Add-a-job-failed-abc']), UNSAID_EXIT, 'a link is not an error line');
 });

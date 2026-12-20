@@ -35,7 +35,7 @@ class SoFar:
         self.db, self.say, self.first = db, say, {}
         self.every, self.clock, self.said_at, self.pending = every, clock, None, {}
         self.later, self.timer, self.lock = later, None, threading.RLock()   # the timer's flush runs in a thread of its own: pending and said_at change under the lock
-        self.counted = lambda first: None   # told every first status so far when new jobs land (src/daily_helpers.py keep_counts)
+        self.counted = lambda first: None   # told every first status so far when new or changed jobs land (src/daily_helpers.py keep_counts)
 
     def add(self, jobs, where, step=None):
         """Import these jobs now; the first status each one got is kept for the end. `step`: the Find jobs step that brought them (src/press/step_yield.py)."""
@@ -45,8 +45,9 @@ class SoFar:
         for job, status in zip(jobs, statuses):
             self.first.setdefault(_key(job), status)
         new = sum(status == 'new' for status in statuses)
-        if new:
+        if new or 'changed' in statuses:
             self.counted(self.first)
+        if new:
             with self.lock:
                 self.pending[where] = self.pending.get(where, 0) + new
                 if self.said_at is None or self.clock() - self.said_at >= self.every:

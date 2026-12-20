@@ -44,6 +44,7 @@ let pending = [], over = [];   // over: reads the app stopped waiting for (a tim
 
 /** The page-kind answer for one ask, from the fixture's truth. */
 function kindOf(sent) {
+  if (['headings', 'buttons', 'controls', 'frames'].every(part => !sent[part]?.length)) return {error: 'empty page'};   // as the app answers it, with no AI (lib/ladder/rung2-sketch.js askSketch)
   const form = FORM_PATHS.has(pathOf(sent.url));
   if (pathOf(sent.url) === SIGNUP.accountPath) return {role: 'account', kind: 'other', accountStep: 'sign_in', botCheck: false, by: 'ai'};
   const fresh = !form && sent.fresh === true && (looks.set(sent.url, (looks.get(sent.url) || 0) + 1), looks.get(sent.url));
@@ -196,6 +197,22 @@ for (const [index, [to, expected]] of [['form', {role: 'form'}], ['gone', {unrea
     assert.deepEqual(context.pages().filter(landed).map(page => page.url()), [], 'the tab of a read that ended stays open');
   }));
 }
+
+// Why (18 + 19 Dec 2026, owner's app.log): a EURES posting is drawn by its own script; the read judged it half a second after the load, while it was empty, and said "Couldn't read" 4 of 4 times.
+test('a posting drawn seconds after its load is read through to the form on the employer\'s own page; one that stays empty says so', {timeout: 2 * READ_MS}, clocked(2 * READ_MS - 10000, async () => {
+  closeOnHang();
+  const ended = {};
+  for (const [index, drawn] of ['4000', 'never'].entries()) {
+    const session = `tr0000000d${index}`.slice(-10), reported = new Promise(resolve => waiters.set(session, resolve)), from = asked.length;
+    pending.push({session, url: sessionTabUrl(`${SCRIPTED.url}?drawn=${drawn}`, session), mode: 'read'});
+    at(`the report of the posting drawn after: ${drawn}`);
+    await worker.evaluate(() => globalThis.__jobPilottoBackgroundSessions.poll());
+    const report = await reportOf(reported);
+    ended[drawn] = {role: report?.look?.role, why: report?.why, steps: steps.get(session)};
+    if (drawn === 'never') assert.deepEqual(asked.slice(from).filter(line => line.startsWith('/extension/page-kind')), [], 'an empty page costs no AI question');
+  }
+  assert.deepEqual(ended, {4000: {role: 'form', why: '', steps: ['opened', 'looking', 'pressing', 'looking']}, never: {role: undefined, why: 'blank', steps: ['opened', 'looking']}});
+}));
 
 test('a read the app stopped waiting for closes its tab, also where a redirect took the mark', {timeout: 60000}, clocked(50000, async () => {
   closeOnHang();

@@ -35,12 +35,24 @@ function requirement(item) {
 export function scoreMade(job, tailor = null) {
   const needs = asked(job);
   if (!needs.length) return [];
-  const gain = scoreGain(job), hidden = needs.filter(item => item.shown_in === 'experience').length;
-  const made = el('section', 'jd-card');
-  made.append(el('h3', '', t('helpers.scoreMade')), gain?.gained
-    ? sum([[t('helpers.beforeTailoring'), gain.from, t('helpers.withMainCv')], '+', [t('helpers.wonByTailoring'), gain.gained, '', 'is-gain'], '=', [t('helpers.score'), job.fit, t('helpers.withTailoredCv')]])
-    : sum([[t('helpers.yourFit'), gain?.to ?? job.fit, t('helpers.yourFitNote')], '−', [t('helpers.leftOut'), gain?.possible ?? 0, gain ? t('helpers.leftOutNote', {count: hidden}) : t('helpers.nothingLeftOut')], '=', [t('helpers.score'), job.fit, t(job.fit_detail.evidence.before == null ? 'helpers.withMainCv' : 'helpers.withTailoredCv')]]));
-  const cards = [made];
+  const gain = scoreGain(job), {before, reachable} = job.fit_detail.evidence;
+  const cards = [];
+  if (job.fit != null) {
+    const score = [t('helpers.score'), job.fit, t(before == null ? 'helpers.withMainCv' : 'helpers.withTailoredCv')];
+    const allShown = !job.stale && reachable === job.fit && needs.every(item => item.shown_in === 'cv');
+    const made = el('section', 'jd-card');
+    let parts = [score];
+    if (gain?.gained) {
+      parts = [[t('helpers.beforeTailoring'), gain.from, t('helpers.withMainCv')], '+', [t('helpers.wonByTailoring'), gain.gained, '', 'is-gain'], '=', score];
+    } else if (gain?.possible || allShown) {
+      const hidden = needs.filter(item => item.shown_in === 'experience').length;
+      const note = gain ? t('helpers.leftOutNote', {count: hidden}) : t('helpers.nothingLeftOut');
+      parts = [[t('helpers.yourFit'), gain?.to ?? job.fit, t('helpers.yourFitNote')], '−', [t('helpers.leftOut'), gain?.possible ?? 0, note], '=', score];
+    }
+    if (gain || allShown) made.append(el('h3', '', t('helpers.scoreMade')));
+    made.append(sum(parts));
+    cards.push(made);
+  }
   if (ringGain(job)?.possible) cards.push(stateCard({icon: 'sparkle', tone: 'warn', title: t('helpers.canReach', {score: gain.to}), text: t('helpers.canReachText'), actions: tailor ? [tailor] : []}));
   const list = el('section', 'jd-card'), rest = needs.slice(FIRST);
   list.append(el('h3', '', t('helpers.whatTheyAsk')), ...needs.slice(0, FIRST).map(requirement));

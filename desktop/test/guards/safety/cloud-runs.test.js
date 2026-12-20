@@ -35,7 +35,7 @@ function fakeSite(clock) {
   return site;
 }
 
-function rig({allowed = true, jobs = {apply: [job(1), job(2)], ready: [job(3)]}, settings = {}} = {}) {
+function rig({allowed = true, jobs = {apply: [job(1), job(2)], ready: [job(3)]}, settings = {}, attachments = {}} = {}) {
   let id = 0;
   const r = {now: T0, allowed, jobs, settings, next: {apply: SLOT, ready: SLOT}, applied: [], used: [], again: [], mails: [], reports: [], began: [], storeDown: false};
   const apps = new Map(), sections = new Map(), events = [];
@@ -59,7 +59,7 @@ function rig({allowed = true, jobs = {apply: [job(1), job(2)], ready: [job(3)]},
   // A new `open` is a new start of the app on the same store, settings and Applying list: what a crash leaves.
   r.open = () => { r.runs = createCloudRuns({storage, allowed: () => r.allowed, side, site: r.site.api, now: () => r.now, uuid: () => `s${++id}`, config: mode => ({...AUTO, mode}), stamp: async each => ({item: {session: each.session, mode: 'auto'}}),
     schedule: {next: kind => r.next[kind] ?? null, pick: async (kind, {except, onWait}) => { for (const each of r.waits?.[kind] || []) onWait(each); return (r.jobs[kind] || []).filter(each => !except.has(each.url) && !terminals.byUrl(each.url)); }, used: (kind, _slot, urls) => r.used.push([kind, ...urls]), again: urls => r.again.push(...urls)},
-    build: async list => ({batch: {jobs: list.map(each => ({id: each.code, url: each.url}))}}), report: {expect: (kind, list) => { r.reports.push([kind, list.length]); return 1; }, began: (_run, urls, how) => { r.began.push([urls.length, how]); }}, markApplied: async at => { r.applied.push(at); }}); return r.runs; };
+    build: async list => ({batch: {jobs: list.map(each => ({id: each.code, url: each.url, cv: attachments[each.code]}))}}), report: {expect: (kind, list) => { r.reports.push([kind, list.length]); return 1; }, began: (_run, urls, how) => { r.began.push([urls.length, how]); }}, markApplied: async at => { r.applied.push(at); }}); return r.runs; };
   r.open();
   r.state = async n => (await r.store.read(url(n)))?.state || '';
   return r;
@@ -308,4 +308,12 @@ test('jobs left here for want of a tailored CV are counted in the run and told t
   const none = rig({jobs: {apply: [], ready: []}}); none.waits = {apply: [job(4)]};
   await none.runs.leave('lock');
   assert.deepEqual([none.site.posts, none.runs.elsewhere('apply', SLOT)], [[], false]);
+});
+
+test('a scheduled run takes the fitting jobs and leaves an oversized job here', async () => {
+  const r = rig({jobs: {apply: [job(1), job(2)]}, attachments: {J1: Buffer.alloc(6_400_000).toString('base64')}});
+  assert.equal(await r.runs.leave('quit'), 1);
+  assert.deepEqual(r.site.posts[0].jobs.map(each => each.id), ['J2']);
+  assert.equal(await r.state(1), '');
+  assert.equal(await r.state(2), 'cloud');
 });
