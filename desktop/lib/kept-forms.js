@@ -113,15 +113,16 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     if ((!session || jobUrl) && !sameJob(kept, jobUrl)) return null;
     // Legacy path-only addresses cannot prove page identity. The full start and job URL on those files still can.
     if (session && (kept.session !== session || ![kept.jobUrl, formUrl(kept.jobUrl), kept.start, ...(kept.pages || [])].some(page => addressKey(page) === key))) return null;
-    return Array.isArray(kept.answers) && kept.answers.length ? kept : null;
+    return Array.isArray(kept.answers) ? kept : null;
   }
   // Why (#4933, owner: "Re-check dates/numbers" and "Check once, then trust"): a captured value needs one meaning check. Its `recheck` key returns the verdict to that answer,
   // and both the read and verdict use the same session, page and known job identity so one form cannot update a different job's saved answer.
   function answersFor(url, fields, jobUrl) {
     const kept = keptOf(url, jobUrl);
-    if (!kept) return null;
+    const said = kept ? questions.of(kept.session, kept.jobUrl) : [];
+    if (!kept?.answers.length && !said.length) return null;   // a form left with every question open still has those (Codex on #4984)
     const found = matchAnswers(kept.answers.map(each => (each.checked ? each : {...each, answer: {...each.answer, recheck: keyOf(each)}})), fields);
-    return withQuestions(found, questions.of(kept.session, kept.jobUrl));
+    return withQuestions(found, said);
   }
   /** Keeps what one answer call said ({asked, facts}: app-core/src/answer-route.js onAsked) for the session the page's mark names; a page with no mark keeps nothing. */
   const noteAsked = (url, said, jobUrl) => questions.note(markedSession(url), jobUrl, said);

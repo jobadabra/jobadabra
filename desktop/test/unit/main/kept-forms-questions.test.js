@@ -47,6 +47,16 @@ async function filledThenRestarted() {
   return {kept: createKeptForms(folder), first, folder};
 }
 
+test('a form stopped with every question still open gets the same questions and drafts back, with no AI call', async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kept-questions-')), kept = createKeptForms(folder), drafts = [said('visa', 'No', 'propose')];
+  const first = await fill(kept, drafts);
+  assert.deepEqual(first.typed, {}, 'positive control: nothing was typed');
+  kept.save('s1', JOB, snapshot({}));
+  const again = await fill(createKeptForms(folder), [said('visa', 'Yes', 'propose')]);
+  assert.deepEqual([again.asked, again.proposed, again.open], [[], first.proposed, first.open]);
+  fs.rmSync(folder, {recursive: true, force: true});
+});
+
 const CHANGED = {more: '\nLanguages: English, Romanian'};
 
 test('nothing saved changed: a restored form gets its answers back, asks the same two questions, and the AI is asked nothing', async () => {
