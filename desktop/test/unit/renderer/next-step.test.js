@@ -57,6 +57,9 @@ test('a file the person chose and one the page never confirmed: only the person\
   const wasReady = {readyToSendAt: 5};
   assert.deepEqual(readyStep(both('cv.pdf', wasReady)), ['CheckFile', {name: 'cv.pdf'}]);
   assert.deepEqual(readyStep(both('cv.pdf', {...wasReady, state: 'ready_for_review'})), ['CheckFile', {name: 'cv.pdf'}]);
+  const ready = fileLeft => both(fileLeft, {...wasReady, state: 'ready_for_review'});
+  assert.deepEqual(readyStep(ready(undefined)), ['CheckFiles', {}], 'a filled form without a file we had');
+  assert.equal(readyStep(ready(undefined), {sending: true})[0], 'Sending', 'their Submit is already pressed');
   assert.deepEqual(nextStep(both(undefined)), ['CheckFiles', {}], 'their file dealt with: the page\'s hold is what is left');
 });
 

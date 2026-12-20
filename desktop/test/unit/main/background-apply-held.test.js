@@ -6,7 +6,7 @@ import {test} from 'node:test';
 import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
 import {FILE_NOT_IN, HOLDS, heldWords} from '../../../lib/background-apply-words.js';
-import {nextStep} from '../../../renderer/next-step.js';
+import {nextStep, readyStep} from '../../../renderer/next-step.js';
 
 const URL_ = 'https://jobs.example.test/held', CONFIG = {mode: 'auto', chosenAt: 'chosen', autoConfirmedAt: 'confirmed', auto: {waitMin: 0}};
 const READY = {answer: 'ready', step: 'final', submitControl: 'Send', confidence: 1, botCheck: false};
@@ -81,6 +81,22 @@ for (const [mode, proven] of [['auto', 'waiting_to_submit'], ['fill', 'ready_for
   const sent = await r.look({held: []});   // positive control: the same form with its file proven goes on
   assert.equal(sent.submit === true, mode === 'auto');
   assert.ok([proven, 'submitting'].includes(await isOn()), await isOn());
+});
+
+// Why (A39, 20 Dec 2026, coordinator 27): an optional CV field our file does not fit leaves a Background form ready, and the person could send it without a CV and not know it.
+test('a Background form ready without a file we had: its row asks to check the files, until the form is judged with nothing held', async () => {
+  const r = await rig('fill'), row = () => readyStep({id: 's1', kind: 'form', status: 'input', background: r.shown()})[0];
+  assert.equal((await r.look({held: [FILE_NOT_IN, 'password_field']})).review, true, 'still ready: Background never sends, so nothing is stopped');
+  assert.deepEqual([r.shown().state, r.shown().held, row()], ['ready_for_review', [FILE_NOT_IN], 'CheckFiles'], 'only the file is named on a ready form');
+  await r.look({held: []});
+  assert.deepEqual([r.shown().state, 'held' in r.shown(), row()], ['ready_for_review', false, 'ReviewSend']);
+});
+
+test('a Background form ready with an optional field we had nothing for keeps its row', async () => {
+  const r = await rig('fill');
+  await r.look({held: []});
+  assert.equal('held' in r.shown(), false);
+  assert.equal(readyStep({id: 's1', kind: 'form', status: 'input', background: r.shown()})[0], 'ReviewSend');
 });
 
 test('the words the store keeps are the ones the check before Submit names', () => {

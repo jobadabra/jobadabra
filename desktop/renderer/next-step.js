@@ -89,6 +89,7 @@ export function readyStep(item, facts = {}) {
   const held = item?.background || {};
   if (pressedUnsure(held)) return ['ConfirmSent', {}];
   if (wasReady(held) && held.state === 'ready_for_review' && !facts.sending && held.fileLeft) return fileStep(held);   // their own file first: it may not be in the form
+  if (held.state === 'ready_for_review' && !facts.sending && fileOpen(held)) return ['CheckFiles', {}];   // a file of ours the form did not take: it would go without it
   if (!wasReady(held) || held.state === 'ready_for_review') return [facts.sending ? 'Sending' : 'ReviewSend', {}];
   if (formGone(held)) return ['OpenBrowser', {}];
   if (REOPENING.has(held.state)) return ['Reopening', {}];
