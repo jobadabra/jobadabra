@@ -127,9 +127,9 @@ test('no kit: ask before the first fill, await afterwards, then fill only the AI
 });
 
 test('kit answers are mapped with review confidence and no AI call for covered fields', async () => {
-  const got = await run({kitAnswers: [{field: 'q', answer: 'Tomorrow', question: 'Availability', needs_review: true, category: 'fact'}]});
+  const got = await run({kitAnswers: [{field: 'q', answer: 'Tomorrow', question: 'Availability', needs_review: true, category: 'fact', declares: 'none'}]});
   assert.ifError(got.error);
-  assert.deepEqual(got.fills[0][0], [{field: 'q', value: 'Tomorrow', question: 'Availability', source: 'kit', confidence: 'low', category: 'fact'}]);
+  assert.deepEqual(got.fills[0][0], [{field: 'q', value: 'Tomorrow', question: 'Availability', source: 'kit', confidence: 'low', category: 'fact', declares: 'none'}]);
   assert.equal(got.requests.some(item => item.path === '/extension/answer'), false);
   assert.equal(got.result.card.kit, true);
 });

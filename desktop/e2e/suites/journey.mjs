@@ -177,7 +177,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     start: async () => {
       await closeHiddenBrowser(ctx.profile);
       await removeJobsByUrl(ctx, [first.url, second.url]);   // their steps are over; Start takes the first job it finds
-      await startJob(ctx, {form: silent, mode, waitMin: 5, seed: form => addKitJob(ctx, {title: form.title, company: form.company, url: form.url, kit: kitOf(form, [{field: SALARY.field, question: SALARY.question, answer: AMOUNT, needs_review: false}]), description: POSTING})});
+      await startJob(ctx, {form: silent, mode, waitMin: 5, seed: form => addKitJob(ctx, {title: form.title, company: form.company, url: form.url, kit: kitOf(form, [{field: SALARY.field, question: SALARY.question, answer: AMOUNT, needs_review: false, declares: 'none'}]), description: POSTING})});
       await until('the application never became ready to send', () => backgroundStateOf(ctx.page, silent.url), value => /^(ready_for_review|waiting_to_submit)$/.test(value || ''));
       await send(ctx, silent, mode);
       return mode === 'fill' ? 1 : 0;
@@ -205,7 +205,7 @@ async function refillStep(ctx, step, {form, mode, before}) {
     await removeJobsByUrl(ctx, [before.url]);   // its steps are over; Start takes the first job it finds
     const posted = ctx.forms.journeyPosts.length;
     // A 5-minute wait in Full automation, its clock never moved: the refilled job waits before any press, and the hidden browser is closed again at the end.
-    await startJob(ctx, {form, mode, waitMin: 5, seed: job => addKitJob(ctx, {title: job.title, company: job.company, url: job.url, kit: kitOf(job, [{field: SALARY.field, question: SALARY.question, answer: AMOUNT, needs_review: false}]), description: POSTING})});
+    await startJob(ctx, {form, mode, waitMin: 5, seed: job => addKitJob(ctx, {title: job.title, company: job.company, url: job.url, kit: kitOf(job, [{field: SALARY.field, question: SALARY.question, answer: AMOUNT, needs_review: false, declares: 'none'}]), description: POSTING})});
     await until('the form never became ready', () => backgroundStateOf(ctx.page, form.url), value => /^(ready_for_review|waiting_to_submit)$/.test(value || ''));
     // The person's Stop, then a relaunch: a stopped form is not reopened by itself (lib/kept-forms.js), so its page is gone and Applying offers Fill it again.
     const stopped = await ctx.page.evaluate(id => window.pilot.liveStop(id), await sessionOf(ctx.page, form.url));   // the live view's Stop (lib/live-view-handlers.js)
