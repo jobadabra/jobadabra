@@ -82,7 +82,7 @@ export async function advancePastDue(ctx, form, seen, {state, reason, allowed = 
       if (restarts >= allowed) throw new Error(`the wait before Submit restarted ${restarts + 1} time(s); this job may restart it ${allowed}`);
       ({dueAt} = record);
       at = await move(dueAt);
-      seen.what = `the app never decided ${state}/${reason} after the moved due time (its wait restarted ${seen.restarts = ++restarts} time(s))`;
+      seen.what = `the app never decided ${state}/${reason} after the moved due time (its wait restarted ${++restarts} time(s))`;
     }
     return record;
   }, record => record?.waitDecision?.via === 'extension' && record.waitDecision.at >= at && record.waitDecision.state === state && record.waitDecision.reason === reason);

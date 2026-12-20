@@ -161,7 +161,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
 
   await step('Send goes Ready → Sending… → Sent on the employer\'s receipt', async row => {
     const posted = ctx.forms.journeyPosts.length, began = Date.now();
-    row.restarts = await send(ctx, first, mode);
+    await send(ctx, first, mode);
     row.clicks += mode === 'fill' ? 1 : 0;
     await until('the job never became Applied', () => stageOf(ctx, first.url), stage => stage === 'Applied');
     row.ms.sent = Date.now() - began;
@@ -304,15 +304,10 @@ async function verifyShown(ctx, form, where) {
   return (await ctx.page.getByRole('button', {name: `${stepWords.buttonConfirmSent}: ${form.title}`}).count()) > 0;
 }
 
-/** -> how often the wait before Submit restarted (0 in Background, which has none); `restarts`: the most this job may have. The send: Background waits for the person's Submit (the live view's, as the person presses it); Full automation presses by itself once its wait is moved past. */
+/** The send, `restarts`: the most often this job may restart its wait before Submit (Background has none): Background waits for the person's Submit (the live view's, as the person presses it); Full automation presses by itself once its wait is moved past. */
 async function send(ctx, form, mode, {restarts} = {}) {
-  if (mode === 'auto') {
-    const seen = {what: '', restarts: 0};
-    await advancePastDue(ctx, form, seen, {state: 'submitting', reason: 'authorized', allowed: restarts});
-    return seen.restarts;
-  }
+  if (mode === 'auto') return advancePastDue(ctx, form, {what: ''}, {state: 'submitting', reason: 'authorized', allowed: restarts});
   const id = await sessionOf(ctx.page, form.url);
   const sent = await ctx.page.evaluate(session => window.pilot.liveSubmit(session), id);
   if (!sent?.ok && !/unknown|receipt|confirm/i.test(sent?.error || '')) throw new Error(`the person's Submit was refused: ${sent?.error}`);
-  return 0;
 }
