@@ -3,16 +3,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FACT_RULE } from '../src/answer-facts.js';
+import { CHECK_INSTRUCTIONS } from '../src/declared-facts.js';
 import { answerForm, summary } from '../src/extension.js';
 
 const HOME = 'Home: Lausanne, Switzerland', URL_ = 'https://jobs.example.test/1';
-const fill = async (answer, { label = 'Do you live in Switzerland?', options = ['Yes', 'No'], type = 'radio', profile = `# Alex\n- ${HOME}`, location = '' } = {}) => {
+const fill = async (answer, { label = 'Do you live in Switzerland?', options = ['Yes', 'No'], type = 'radio', profile = `# Alex\n- ${HOME}`, location = '', states = 'yes' } = {}) => {
   const asked = [];
-  const client = { messages: { create: async (request) => { asked.push(request); return { stop_reason: 'end_turn', usage: {}, content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', pay_asks: [], start_asks: [],
+  const client = { messages: { create: async (request) => { asked.push(request); if (asked.length > 1) return { usage: {}, content: [{ type: 'text', text: states === 'busy' ? '' : JSON.stringify({ verdicts: JSON.parse(request.messages[0].content).map(({ id }) => ({ id, states })) }) }] }; return { stop_reason: 'end_turn', usage: {}, content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', pay_asks: [], start_asks: [],
     answers: [{ field: 'a', value: 'Yes', confidence: 'high', note: '', category: 'knockout', use: 'fill', fact: 'home_location', declares: 'none', source: HOME, ...answer }] }) }] }; } } };
   const env = { PROFILE_TEXT: profile, ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', SEARCH_TEXT: '', CV_FACTS_TEXT: '', store: { findJob: async () => ({ id: 1, title: 'Engineer', company: 'Northwind', url: URL_, location }), kit: async () => null } };
   const { answers } = await answerForm(env, { url: URL_, fields: [{ field: 'a', label, type, required: true, options }], page_text: 'Apply' }, client);
-  return { got: answers.map((a) => [a.value, a.use]), job: asked[0].messages[0].content };
+  return { got: answers.map((a) => [a.value, a.use]), job: asked[0].messages[0].content, checked: asked[1] ? JSON.parse(asked[1].messages[0].content) : null };
 };
 
 test('"do you live there", yes or no, in any language: typed when the saved home line is quoted', async () => {
@@ -29,6 +30,16 @@ test('a place is still checked as a place: another country, a free text, an answ
   assert.deepEqual((await fill({ value: 'France' }, { label: 'Country of residence', options: ['France', 'Switzerland'], type: 'select' })).got, [['France', 'propose']]);
   assert.deepEqual((await fill({ value: 'Port Vale' }, { label: 'Where do you live', options: [], type: 'text' })).got, [['Port Vale', 'propose']]);
   assert.deepEqual((await fill({ value: 'Maybe' })).got, [['Maybe', 'propose']]);
+});
+
+test('the first call\'s word is not enough: a second question must find that the saved line states the answer', async () => {
+  for (const states of ['no', 'unsure', 'busy']) for (const label of ['Do you live in Switzerland?', 'Are you legally allowed to work in Switzerland?', 'Do you live in Switzerland and hold a work permit?'])
+    assert.deepEqual((await fill({}, { label, states })).got, [['Yes', 'propose']], `${label} ${states}`);
+  const { checked } = await fill({}, { label: 'Do you live where this role is?', location: 'Lausanne, Switzerland' });
+  assert.deepEqual(checked, [{ id: 0, question: 'Do you live where this role is?', options: ['Yes', 'No'], answer: 'Yes', saved: HOME, job_place: 'Lausanne, Switzerland' }]);
+  assert.deepEqual((await fill({ declares: 'stated', source: '' })).got, [['Yes', 'propose']], 'an AI that says "stated" itself');
+  assert.equal((await fill({ use: 'propose', fact: 'none' })).checked, null, 'nothing to check costs nothing');
+  assert.match(CHECK_INSTRUCTIONS, /for a question that asks one of these, alone or together with where they live, judge "no"/);
 });
 
 test('the right to work, a visa, a citizenship, or one of them together with where they live: left to the person, whatever line is quoted', async () => {
