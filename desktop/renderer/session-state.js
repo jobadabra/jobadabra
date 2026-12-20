@@ -102,17 +102,6 @@ export function dockBucket(item, gone = () => false) {
   const [label, tone] = backgroundStatus(item) || sessionState(item);
   return tone === 'warn' ? 'needs' : WORKING.includes(label) || tone === 'info' ? 'active' : null;
 }
-/**
- * How many sessions are in each dock pill: {active, needs, waiting}, one bucket per session still going (dockBucket); the three add up to the sessions the dock lists.
- * @param {object[]} items the sessions of the list
- * @param {(item: object) => boolean} gone whether an item's Chrome tab was closed (pages/sessions.js closedForm)
- * @returns {{active: number, needs: number, waiting: number}}
- */
-export const dockCounts = (items, gone = () => false) => {
-  const count = {active: 0, needs: 0, waiting: 0};
-  for (const item of items) { const bucket = dockBucket(item, gone); if (bucket) count[bucket]++; }
-  return count;
-};
 /** Which sessions matter first: 0-1 needs you, 2 working, 3 ready to submit, 4 the rest. `ready` is the Chrome form's judged-ready flag. */
 export function sessionUrgency(item, ready = false) {
   // Why (2026-10-28, #2392 review): a queued hidden job only waits its turn, so the nav badge does not count it as working; the state decides, never its label.

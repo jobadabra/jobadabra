@@ -56,9 +56,9 @@ export function judgeWatch(report = {}, picked = [], previous = {}, failedJourne
 // ONE message a run, only when a flow got worse than its previous live run (a card, lib/tg-card.mjs). '' otherwise (day 1 sends nothing).
 export function telegramText({day, judged, usd = 0, monthSpent = 0, monthCap = MONTH_CAP_USD, labUrl = 'https://www.jobadabra.top/admin/form-filling/lab'}) {
   if (!judged.worse.length) return '';
-  return card({level: 'orange', headline: `Daily watch ${day}: ${judged.worse.length} of ${judged.measured.length} flows worse`, bar: {done: judged.measured.length - judged.worse.length, total: judged.measured.length, doneWord: 'held up', restWord: 'worse'},
+  return card({level: 'orange', headline: `Daily watch ${day}: ${judged.worse.length} of ${judged.measured.length} flows worse`, bar: {done: judged.measured.length - judged.worse.length, total: judged.measured.length, doneWord: 'flows as good as before', restWord: 'worse'},
     why: judged.worse.map(item => ({icon: '📉', text: `${item.shape}: ${item.why}`})), whyTitle: 'Worse than the last live run',
-    facts: judged.held.length ? [`⚪ ${judged.held.length} held (no account, bot wall or posting gone)`] : [],
+    facts: judged.held.length ? [`⚪ ${judged.held.length} not checked (no account, bot wall or posting gone)`] : [],
     verdict: {ok: false, text: `Spent $${usd.toFixed(2)} (month $${monthSpent.toFixed(2)} of $${monthCap.toFixed(2)}).`}, link: {text: 'Open the lab', url: labUrl}});
 }
 

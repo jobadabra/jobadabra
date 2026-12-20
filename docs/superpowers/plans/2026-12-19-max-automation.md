@@ -11,5 +11,5 @@ Rule: each job carries `maxAutomation` full | background. A captcha the person m
 
 ## Progress
 - [x] 1/3 the limit (#4966) (proof: desktop/test/guards/safety/max-automation.test.js @1217c24c)
-- [ ] 2/3 the outcome tags
+- [x] 2/3 the outcome tags (#4972) (proof: desktop/test/unit/renderer/outcome-tag.test.js @deee9a09)
 - [ ] 3/3 the Applying fixes

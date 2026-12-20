@@ -251,7 +251,7 @@ test('no native select is used as a navigator anywhere in the renderer', () => {
 
 test('consent help follows the saved preference and gives manual guidance when it is unknown', async () => {
   const {consentHelp} = await import('../../../renderer/pages/consent-setting.js');
-  assert.match(consentHelp({acceptConsents: true}), /Consent boxes is on/);
+  assert.match(consentHelp({acceptConsents: true}), /Jobadabra ticks consent boxes for you/);
   assert.match(consentHelp({acceptConsents: false}), /complete any required agreements in the employer/);
   assert.equal(consentHelp(null), consentHelp({acceptConsents: false}));
 });
