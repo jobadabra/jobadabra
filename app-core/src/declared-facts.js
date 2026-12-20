@@ -61,14 +61,16 @@ export async function settleDeclared(answers, { fields, lines, client, model }) 
     } catch { stated = new Set(); }   // no readable verdict: nothing is stated
   }
   const out = answers.map((a, id) => {
-    // An engine that does not hold to the answer's schema left `declares` out: shown for the person to confirm, never typed.
-    if (!rows[id]) return !a.declares && canDeclare(a, byId.get(a.field)) && !['legal', 'consent'].includes(a.category) ? { ...a, use: 'propose', guess: undefined } : a;
+    if (!rows[id]) return a;
     const type = byId.get(a.field)?.type;
     if (!stated.has(id) || (['legal', 'consent'].includes(a.category) && !CHOICES.includes(type))) return held(a, type);
     return { ...a, category: 'knockout', fact: a.fact && a.fact !== 'none' ? a.fact : 'other_saved', declares: 'stated' };
   });
   return { answers: out, usage, asked: items.length, held: out.filter((a) => a.declares === 'held').length };
 }
+
+/** An answer whose engine left `declares` out (it did not hold to the schema) and that can be a declaration: shown for the person to confirm, never typed. Runs after every floor, so none types it again (typeGuess; Codex review on #4991). */
+export const holdUnjudged = (answers, fields) => answers.map((a) => (!a.declares && a.use === 'fill' && !['legal', 'consent'].includes(a.category) && canDeclare(a, fields.find((f) => f.field === a.field)) ? { ...a, use: 'propose', guess: undefined } : a));
 
 /** The declarations left for the person, as kinds with no value: the page marks them (extension/page/categories.js) and the Submit gate reads the mark. */
 export const heldKinds = (answers, known) => answers.filter((a) => a.declares === 'held' && a.category !== 'legal' && known.has(a.field))

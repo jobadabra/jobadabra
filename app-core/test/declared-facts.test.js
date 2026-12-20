@@ -156,8 +156,10 @@ test('reopening: a declaration in a text box or a tick that the AI reads as lega
 
 test('an answer that does not say whether it declares something is never ordinary: shown, not typed, on a new form and on a kept one (Codex review on #4991)', async () => {
   for (const kind of Object.keys(TYPES)) {
-    const { answers } = await fill(kind, said({ value: TYPES[kind].value, declares: undefined }));
-    assert.deepEqual([typed(answers).length, answers[0].use], [0, 'propose'], kind);
+    for (const over of [{}, { category: 'normal' }, { category: 'normal', fact: 'none', confidence: 'medium', use: 'propose' }]) {   // a guess of an ordinary category is typed by the guess floor
+      const { answers } = await fill(kind, said({ value: TYPES[kind].value, declares: undefined, ...over }));
+      assert.deepEqual([typed(answers).length, answers[0].use], [0, 'propose'], `${kind} ${JSON.stringify(over)}`);
+    }
   }
   const { answers } = await fill('text', said({ value: '3 months', declares: undefined, fact: 'notice_period' }), { label: 'Notice period', env: { ANSWERS_TEXT: 'Notice period: 3 months' } });
   assert.deepEqual(typed(answers).map((a) => a.value), ['3 months'], 'a plain box that asks nothing cannot declare');

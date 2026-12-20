@@ -22,7 +22,7 @@ import { FACT_KEYS, FACT_RULE, LINK_RULE, floorBoxGuess, floorInventedFigure, fl
 import { applyPay, payPathOf } from './pay-convert.js';
 import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
 import { keptOnly, recheckKept, settleKept } from './kept-recheck.js';
-import { DECLARES_RULE, DECLARES_SCHEMA, heldKinds, savedLines, settleDeclared } from './declared-facts.js';
+import { DECLARES_RULE, DECLARES_SCHEMA, heldKinds, savedLines, settleDeclared, holdUnjudged } from './declared-facts.js';
 import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js';
 import { ANSWER_EXAMPLES } from './answer-examples.js';
 import { DECLARATION_RULE, LEGAL_CHOICE_RULE, CONSENT_RULE, consentKind, legalChoice } from './answer-declarations.js';
@@ -278,7 +278,7 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
   const choiceChecked = paid.map((a) => consentKind(a, typeOf[a.field], optionsOf[a.field]) || legalChoice(floorOfficeCommitment(a, optionsOf[a.field]), typeOf[a.field]));   // a legal-looking choice is asked once, not held (answer-declarations.js)
   const floorsApplied = choiceChecked.map((a) => floorInventedFigure(floorBoxGuess(floorLinkKind(floorUngrounded(test ? a : typeGuess(a), given, { test, options: optionsOf[a.field] }), labelOf[a.field] || '', given, { test }), test ? '' : typeOf[a.field]), labelOf[a.field] || '', given, typeOf[a.field], { test }));
   // Test harness only (owner-guard.js): an answer that is the owner's own value is never typed, whatever its kind or category; the field stays empty.
-  const { answers: all, withheld } = withholdOwner(floorsApplied, labelOf, env.ownerValues);
+  const { answers: all, withheld } = withholdOwner(test ? floorsApplied : holdUnjudged(floorsApplied, fields), labelOf, env.ownerValues);
   await env.onAnswerCall?.({ url, fields, answers: all, withheld });   // the desktop app keeps the asked fields and answer kinds for the e2e evidence (no values); a no-op elsewhere
   // A legal question is never answered, whatever use the AI gave (16 Oct 2026: a legal answer with use "fill" passed this floor and only the page's category mark held it); a proposal on a demographic one never is either.
   const floored = (a) => a.category === 'legal' || (a.use === 'propose' && a.category === 'demographic');

@@ -11,7 +11,7 @@ const ask = async (fields, answers) => {
   const env = { PROFILE_TEXT: '# Alex', ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', SEARCH_TEXT: '', CV_FACTS_TEXT: '', store: { findJob: async () => null, kit: async () => null } };
   return (await answerForm(env, { url: 'https://example.com/j', fields, page_text: 'x' }, client)).answers;
 };
-const answer = (over) => ({ field: 'a', value: 'No', confidence: 'high', note: '', category: 'legal', use: 'fill', fact: 'other_saved', ...over });
+const answer = (over) => ({ field: 'a', value: 'No', confidence: 'high', note: '', category: 'legal', use: 'fill', fact: 'other_saved', declares: 'none', ...over });
 const field = (type) => ({ field: 'a', label: 'Do you hold a public office?', type, required: true, options: type === 'combobox' ? [] : ['Yes', 'No'] });
 const CHOICES = ['select', 'radio', 'combobox'];
 

@@ -180,7 +180,9 @@ test('a kept answer says who gave it and whether it was judged: ours is asked on
   assert.deepEqual([!!first().recheck, first().mine, first().declares], [true, undefined, undefined]);
   kept.save('s1', JOB, read(page, [radio('No', {ours: true, declares: 'stated'})], []));
   assert.equal(first().declares, 'stated');
-  kept.saveEdit('s1', {url: page, snapshot: {fields: [radio('Yes', {ours: true, declares: 'stated'})]}}, kept.savedAt('s1'));
+  kept.saveEdit('s1', {url: page, snapshot: {fields: [radio('Maybe', {ours: true, declares: ''})]}}, kept.savedAt('s1'));
+  assert.deepEqual([first().value, first().mine, !!first().recheck], ['Maybe', undefined, true], 'changed by a fill of ours: still asked once (Claude review on #4991)');
+  kept.saveEdit('s1', {url: page, snapshot: {fields: [radio('Yes', {ours: false, declares: ''})]}}, kept.savedAt('s1'));
   assert.deepEqual([first().value, first().mine, first().declares], ['Yes', true, undefined]);
   kept.save('s1', JOB, read(page, [radio('Yes', {ours: true, declares: ''})], []));
   assert.equal(first().mine, true, 'typed back by our fill, still the person\'s');

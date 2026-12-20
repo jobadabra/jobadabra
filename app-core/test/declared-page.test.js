@@ -15,6 +15,7 @@ const FORM = `<form>
 const VALUES = { 'radio:official': 'No', menu: 'No', tick: 'checked', text: 'No' };
 const state = (w) => [w.document.querySelector('[name=official]:checked')?.value || '', w.document.getElementById('menu').value, w.document.getElementById('tick').checked, w.document.getElementById('text').value];
 const readBack = async (w) => {
+  Object.defineProperty(w.HTMLElement.prototype, 'innerText', { configurable: true, get() { return this.textContent; } });   // jsdom has none, and a radio is read by its label's words
   const held = await handoffOf({ send: async (method, { expression } = {}) => (method === 'Runtime.evaluate' ? { result: { value: w.eval(expression) } } : { cookies: [] }) });
   return Object.fromEntries(answersFromSnapshot(held.snapshot.fields).map(({ field, answer }) => [field, [answer.value, answer.declares || '', !!answer.mine]]));
 };
@@ -30,6 +31,10 @@ test('a stated one is filled, and reads back as judged; what the person answered
   const w = openPage(JSDOM, FORM);
   await w.__jobadabraExtensionFill(Object.entries(VALUES).map(([field, value]) => ({ field, value, category: 'knockout', use: 'fill', fact: 'other_saved', confidence: 'high', declares: 'stated', source: 'Claude (on the page)' })), {}, null, '', true);
   assert.deepEqual(state(w), ['n', 'No', true, 'No']);
+  const changed = openPage(JSDOM, FORM), answersOf = (value) => Object.keys(VALUES).map((field) => ({ field, value: field === 'tick' ? 'checked' : value, category: 'knockout', use: 'fill', fact: 'other_saved', confidence: 'high', declares: 'stated', source: 'Claude (on the page)' }));
+  await changed.__jobadabraExtensionFill(answersOf('No'), {}, null, '', true);
+  changed.document.querySelector('[name=official]').checked = true; changed.document.getElementById('menu').value = 'Yes'; changed.document.getElementById('text').value = 'Yes';
+  assert.deepEqual(await readBack(changed), { official: ['Yes', '', true], menu: ['Yes', '', true], text: ['Yes', '', true] }, 'changed after our fill: theirs, and no longer the judged value');
   const own = openPage(JSDOM, FORM);
   own.document.querySelectorAll('[name=official]')[1].checked = true; own.document.getElementById('menu').value = 'No'; own.document.getElementById('text').value = 'No';
   assert.deepEqual(Object.values(await readBack(w)).map(([, declares, mine]) => [declares, mine]).filter(([declares, mine]) => declares !== 'stated' || mine), []);
