@@ -12,7 +12,7 @@ import {askEnded, askStarted} from './ladder/silence.js';
 import {ASKING_MAX, PATIENCE, clickCombo} from './combo-click.js';
 import {selectForReplacement} from './text-replace.js';
 import {keysFor} from './fill-verify.js';
-import {kitStance} from './tab-pages.js';
+import {fillableKit, kitStance} from './tab-pages.js';
 import {driving} from './input-gap.js';
 import {PAGE_FILES} from './page-files.js';
 import {hasEarly, keepEarly} from './early-answers.js';
@@ -317,8 +317,8 @@ export async function askEarly(tab, connection, jobUrl = '') {
 // The page scripts a fill needs, in order (also loaded for one field's "Use" from the app: fill-flow.js).
 export {PAGE_FILES};   // extension/page-files.js
 // Runs one fill through preparation, answers, typing, verification and reporting in that order.
-export async function fillTab(tab, connection, {useAI = true, force = false, kitAnswers = [], hasKit = false, onStep = () => {}, reuse = true, coverLetter = '', jobUrl = '', me: early = null} = {}) {
-  const startedAt = new Date();
+export async function fillTab(tab, connection, {useAI = true, force = false, kitAnswers: kitDraft = [], hasKit = false, onStep = () => {}, reuse = true, coverLetter = '', jobUrl = '', me: early = null} = {}) {
+  const startedAt = new Date(), kitAnswers = fillableKit(kitDraft);   // never a declaration about the person (tab-pages.js)
   const config = await withFillSettings(connection, tab.id);   // the app's switches, read once per fill
   const askedAnyway = force;   // the person's "Fill anyway", kept before a kit turns force on (the log line names who passed a "not eligible": eligibility-verdict.js)
   const job = (jobUrl || tab.url).split('#')[0];
@@ -340,7 +340,7 @@ export async function fillTab(tab, connection, {useAI = true, force = false, kit
   const gate = await prepareFillPage(run);
   if (gate) return gate;
   run.answers = kitAnswers.map(a => ({field: a.field, value: a.answer, question: a.question, source: 'kit',
-    confidence: a.needs_review ? 'low' : 'high', category: a.category || ''}));
+    confidence: a.needs_review ? 'low' : 'high', category: a.category || '', ...(a.declares ? {declares: a.declares} : {})}));
   Object.assign(run, {ai: null, aiError: null, later: [], pendingAI: null, kitSkips: false});   // pendingAI: Claude's answers on their way while the known fields fill (below)
   run.me = await resolveFillContact(run);
   const answerStop = await resolveFillAnswers(run);

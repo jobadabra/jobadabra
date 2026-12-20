@@ -31,7 +31,7 @@ export function merged(old, {session, jobUrl, handoff}, at) {
   for (const each of answersFromSnapshot(handoff?.snapshot?.fields, {includeClears: true})) {
     // A checked answer read again with the same value (a blank one left for the person reads blank) keeps its verdict: the next restore asks no AI (markChecked).
     const before = answers.get(keyOf(each));
-    if (before?.checked && each.answer.value === before.answer.value) continue;
+    if ((before?.checked || before?.answer.mine) && each.answer.value === before.answer.value) continue;   // mine: typed back by our fill, still the person's own
     answers.delete(keyOf(each));
     if (each.answer.value !== '') answers.set(keyOf(each), each);
   }
@@ -75,6 +75,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     if ((marked && marked !== session) || ![kept.start, ...(kept.pages || [])].some(page => addressKey(page) === key)) return null;
     const next = merged(kept, {session, jobUrl: kept.jobUrl, handoff}, now());
     const before = new Map(kept.answers.map(answer => [keyOf(answer), answer.answer.value]));
+    for (const each of next.answers) if (before.has(keyOf(each)) && before.get(keyOf(each)) !== each.answer.value) each.answer = {...each.answer, mine: true, declares: undefined};   // changed by the person's own hand
     if (before.size === next.answers.length && next.answers.every(answer => before.get(keyOf(answer)) === answer.answer.value)) return null;
     return write(session, {...kept, at: next.at, answers: next.answers, cookiesAt: kept.cookiesAt ?? kept.at}) === 'saved' ? next.at : null;
   }

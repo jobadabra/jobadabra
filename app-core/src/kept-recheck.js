@@ -6,7 +6,12 @@
 
 // A date (2027-02-01, 1.2.2027, 01/02/27) or a number (6, 120 000, 3.5): the kinds of value a field's meaning decides; a name or a sentence is never asked again.
 const DATE_OR_NUMBER = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d[\d\s'.,]*)$/;
-const plain = ({ recheck, ...answer }) => answer;   // the mark never reaches the page
+const plain = ({ recheck, mine, ...answer }) => answer;   // the marks never reach the page
+// Why (20 Dec 2026, coordinator 27: a kept form "may hold such an answer from before the fix"): a choice, a tick or a short answer to a written question may be a declaration about the person that
+// nothing saved states (declared-facts.js), so one never judged (no `declares`) is asked once too. By the control's shape only; what the person answered themselves (`mine`) is never asked.
+const mayDeclare = (a, field) => !a.mine && !a.declares && !['contact', 'written', 'demographic'].includes(a.category) && String(a.value ?? '') !== '' && !!field && (['checkbox', 'select', 'radio', 'combobox'].includes(field.type) || !!field.options?.length
+  || (/[?？؟;]\s*\*?\s*$/.test(field.label || '') && String(a.value ?? '').length <= 80));
+const suggested = ({ choice, ...answer }) => (choice ? { ...answer, use: 'propose' } : answer);   // never judged: shown, not typed
 
 /**
  * The kept answers ({answers, rest}, env.nightAnswers) with the restored dates and numbers moved to the questions asked, when an AI can be asked (`canAsk`).
@@ -14,19 +19,21 @@ const plain = ({ recheck, ...answer }) => answer;   // the mark never reaches th
  */
 export function recheckKept(kept, all, canAsk) {
   if (!kept) return null;
-  const again = canAsk ? kept.answers.filter((a) => a.recheck && DATE_OR_NUMBER.test(String(a.value ?? '').trim())) : [];
+  const fieldOf = (a) => all.find((each) => each.field === a.field), dated = (a) => a.recheck && DATE_OR_NUMBER.test(String(a.value ?? '').trim());
+  const rows = kept.answers.map((a) => (!dated(a) && mayDeclare(a, fieldOf(a)) ? { ...a, choice: true } : a));
+  const again = canAsk ? rows.filter((a) => dated(a) || a.choice) : [];
   // The restored value goes with its question (kept_value, answer-facts.js FACT_RULE): the check judges it, a value typed by hand and saved nowhere is not lost (Codex review on #4933).
   const fields = again.map((a) => { const f = all.find((each) => each.field === a.field); return f && { ...f, kept_value: String(a.value) }; }).filter(Boolean);
   const asked = new Set(fields.map((f) => f.field));
-  return { answers: kept.answers.filter((a) => !asked.has(a.field)).map(plain), rest: [...kept.rest, ...fields], rechecked: fields.map((f) => ({ field: f.field, label: f.label, key: kept.answers.find((a) => a.field === f.field)?.recheck })),
-    held: kept.answers.filter((a) => asked.has(a.field)).map(plain) };
+  return { answers: rows.filter((a) => !asked.has(a.field)).map(plain).map(suggested), rest: [...kept.rest, ...fields], rechecked: fields.map((f) => ({ field: f.field, label: f.label, key: rows.find((a) => a.field === f.field)?.recheck })),
+    held: rows.filter((a) => asked.has(a.field)).map(plain) };
 }
 
 /**
  * The restore as it was before the check, when the check call failed (a limit, a timeout) and only restored answers were asked: every kept answer, no AI
  * (review on #4933: a failed check must not lose a restore that worked with no AI). -> the response body, or null when other questions were asked too.
  */
-export const keptOnly = (kept, asked) => (kept?.held?.length && asked.length === kept.held.length ? { answers: [...kept.answers, ...kept.held], eligible: true, usd: 0, night: true } : null);
+export const keptOnly = (kept, asked) => (kept?.held?.length && asked.length === kept.held.length ? { answers: [...kept.answers, ...kept.held.map(suggested)], eligible: true, usd: 0, night: true } : null);
 
 /**
  * The check's answers settled against what was restored -> {answers (for this page), checked: [{field, label, key, answer}] for env.onKeptChecked}.
@@ -38,16 +45,19 @@ export function settleKept(kept, answers) {
   const list = answers || [], checked = [];
   if (!kept?.rechecked?.length) return { answers: list, checked };
   const settled = list.map((a) => {
-    const asked = kept.rechecked.find((r) => r.field === a.field), held = kept.held.find((h) => h.field === a.field);
-    if (!asked || !held) return a;
+    const asked = kept.rechecked.find((r) => r.field === a.field), found = kept.held.find((h) => h.field === a.field);
+    if (!asked || !found) return a;
+    const { choice, ...held } = found;
     // No verdict (answer-missing.js 'unanswered': the AI left it out, or start-date.js cleared a passed date): the restored value is only proposed, never
     // typed unconfirmed, and stays unchecked (Codex review on #4933).
     if (a.category === 'unanswered') return { ...held, use: 'propose' };
+    // A choice was asked only whether it is a declaration: one that is not comes back as it was, whatever the AI would answer now.
+    if (choice && !['held', 'stated'].includes(a.declares)) { const verdict = { ...held, declares: 'none' }; checked.push({ ...asked, answer: verdict }); return verdict; }
     // The same value: the person's own text with the check's use, confidence and note, so its doubt stays a proposal (Codex review on #4933).
     if (a.value === '' || String(a.value).trim() === String(held.value).trim()) { const verdict = a.value === '' ? a : { ...a, value: held.value }; checked.push({ ...asked, answer: verdict }); return verdict; }
     // Another value: this page proposes the AI's; the kept form keeps the person's own value, checked but only proposed, never typed unasked (review on #4933).
     checked.push({ ...asked, answer: { ...held, use: 'propose' } });
     return { ...a, use: 'propose', guess: undefined };
   });
-  return { answers: [...settled, ...kept.held.filter((h) => !list.some((a) => a.field === h.field)).map((h) => ({ ...h, use: 'propose' }))], checked };
+  return { answers: [...settled, ...kept.held.filter((h) => !list.some((a) => a.field === h.field)).map(({ choice, ...h }) => ({ ...h, use: 'propose' }))], checked };
 }

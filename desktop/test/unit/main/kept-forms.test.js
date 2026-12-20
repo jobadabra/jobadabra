@@ -170,3 +170,18 @@ test('a session id that is not a plain name never becomes a path, and a storage 
   assert.equal(kept.save('../../x', JOB, read(JOB, [])), null);
   assert.equal(keptFormsFor({}).save('s1', JOB, read(JOB, [text('a', 'A', 'b')])), null);
 });
+
+// Why (20 Dec 2026): a declaration about the person (a public official) that an earlier fill wrote is judged once on reopen; what the person answered themselves never is.
+test('a kept answer says who gave it and whether it was judged: ours is asked once, the person\'s own and a changed one never', () => {
+  const kept = createKeptForms(folder()), page = 'https://jobs.example.test/apply/1', tagged = `${page}#jobpilotto-fill=s1`;
+  const radio = (value, over) => ({id: '', name: 'official', type: 'radio', value: true, shown: value, label: 'Public official?', ...over});
+  const asked = [{field: 'official', label: 'Public official?'}], first = () => kept.answersFor(tagged, asked).answers[0];
+  kept.save('s1', JOB, read(page, [radio('No', {ours: true, declares: ''})], []));
+  assert.deepEqual([!!first().recheck, first().mine, first().declares], [true, undefined, undefined]);
+  kept.save('s1', JOB, read(page, [radio('No', {ours: true, declares: 'stated'})], []));
+  assert.equal(first().declares, 'stated');
+  kept.saveEdit('s1', {url: page, snapshot: {fields: [radio('Yes', {ours: true, declares: 'stated'})]}}, kept.savedAt('s1'));
+  assert.deepEqual([first().value, first().mine, first().declares], ['Yes', true, undefined]);
+  kept.save('s1', JOB, read(page, [radio('Yes', {ours: true, declares: ''})], []));
+  assert.equal(first().mine, true, 'typed back by our fill, still the person\'s');
+});

@@ -152,8 +152,12 @@ const snapshotExpression = edits => `(() => {
   const controls = [...document.querySelectorAll('input:not([type=file]):not([type=password]),select,textarea')];
   const usable = e => !e.disabled && !e.readOnly && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'
     && !e.autocomplete?.split(' ').includes('one-time-code') && !e.validity?.badInput && (e.value === '' || e.validity?.valid !== false);
+  // Who answered and what the answer call read (20 Dec 2026, app-core/src/declared-facts.js): a kept form's own answers are never asked again, an unjudged one of ours once (lib/kept-forms.js).
+  const all = e => e.type === 'radio' && e.name ? controls.filter(o => o.type === 'radio' && o.name === e.name && o.form === e.form) : [e];
+  const ours = e => all(e).some(o => o.hasAttribute?.('data-jobadabra-filled') || o.hasAttribute?.('data-jobadabra-typed') || o.defaultChecked);
   const fields = (${edits} ? controls.filter(usable) : controls).map(e => ({id: e.id, name: e.name, type: e.type, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value,
       label: e.type === 'radio' ? (e.closest('fieldset')?.querySelector('legend')?.innerText || '').trim().slice(0, 300) : said(e),
+      ours: ours(e), declares: all(e).map(o => o.dataset?.jobadabraDeclares || '').find(Boolean) || '',
       shown: e.tagName === 'SELECT' ? (e.selectedOptions?.[0]?.text || '').trim() : e.type === 'radio' ? said(e) : '',
       picked: e.tagName === 'SELECT' ? e.value !== '' && e.selectedIndex > 0 && !e.selectedOptions?.[0]?.disabled && !e.selectedOptions?.[0]?.hidden && !e.selectedOptions?.[0]?.defaultSelected : undefined}));   // a dropdown on its placeholder or first default is no answer (Claude review on #4819)
   if (${edits}) return {url: location.href, fields};

@@ -103,6 +103,10 @@ export function pickNamedButton(candidates = [], named = '') {
 // How a fill treats the job's kit. A kit that exists (hasKit: drafted when the job was prepared, eligibility judged then) means
 // applying was the user's decision: fill what is known at once, ask Claude about the form's own questions afterwards, and never
 // stop on an eligibility check. A kit with no answer for any of this form's fields is still a kit.
+// The kit's answers the fill may type. The kit is AI-written, so it never answers a declaration about the person (app-core/src/declared-facts.js): one marked as such, or a short answer of an
+// older kit that says nothing about it (`declares` missing: it may be one), goes to the answer call, which types only what a saved line states. A long text of an older kit is typed as before.
+// Why (20 Dec 2026): on one job the kit typed the answer to whether an employment agreement binds the person. Without the AI such a question is left.
+export const fillableKit = (answers = []) => answers.filter(each => (each.declares ? each.declares === 'none' : !String(each.answer || '').trim() || String(each.answer).length > 200 || ['contact', 'legal', 'demographic'].includes(each.category)));
 export const kitStance = ({kitAnswers = [], hasKit = false, matched = 0} = {}) =>
   ({withKit: kitAnswers.length > 0 || hasKit, skipEligibility: matched > 0 || hasKit});
 
