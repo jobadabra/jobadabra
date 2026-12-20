@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
-import {SECTIONS, STEPS, buttonOf, lineOf, needSections, nextStep, readyStep, sectionOf} from '../../../renderer/next-step.js';
+import {SECTIONS, STEPS, buttonOf, jobStep, lineOf, needSections, nextStep, readyStep, sectionOf} from '../../../renderer/next-step.js';
+import {chipOf} from '../../../renderer/apply-triage-pick.js';
 import {SUPPORTED_LOCALES, setLocale} from '../../../i18n/index.js';
 
 const held = (reason, more = {}) => ({id: reason, kind: 'form', status: 'input', background: {mode: 'fill', state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', reason, ...more}});
@@ -111,4 +112,13 @@ test('a Ready to send row has its own step and button, and none while the app wo
   assert.deepEqual(said(handed('captcha_runtime')), ['Solve the check that you are human', 'Solve the check']);
   assert.equal(readyStep(handed('captcha_runtime'), {closed: true})[0], 'OpenBrowser', 'no page left to solve it on, and never filled again');
   assert.equal(readyStep({id: 's', kind: 'form', status: 'done', background: {state: 'needs_user_handoff', reason: 'filled_on_server'}})[0], 'ReviewSend', 'a form our server filled');
+});
+
+test('a checked job with nothing named opens its form, with words for every reason the extension gives (triage-verdict.js), never its raw id', () => {
+  const read = why => ({eligible: true, captcha: false, login: false, accountCreation: false, simple: false, why, questions: []});   // words-ok: our own read's fields
+  for (const why of ['unknown', 'posting', 'frame', 'check']) {
+    assert.equal(jobStep(read(why))[0], 'OpenForm', why);
+    assert.match(chipOf(read(why)).detail, / /, `${why}: words, not an id`);
+    assert.notEqual(chipOf(read(why)).detail, why);
+  }
 });

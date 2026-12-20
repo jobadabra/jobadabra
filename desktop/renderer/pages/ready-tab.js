@@ -29,10 +29,11 @@ function readyRow({session}) {
   return rowOf({key: session.id, step, fit: session.fit ?? job?.fit, title: session.title || '', company: session.company || '', logo: deps.logo(session), open: () => deps.open.session(session), press: (what, button) => deps.open.step(session, what, button)}, stepFailed);
 }
 let drawnNeeds = '[]';
+const sentence = words => words.charAt(0).toLocaleUpperCase() + words.slice(1);   // a chip's words start small; a row's line is a sentence
 /** A checked job that waits for the person before it can start, as a row of Needs you (pages/needs-list.js): its step, and the press that does it. */
 function needRowOf({job, read}) {
   const step = jobStep(read), run = step[0].startsWith('Answer') ? () => deps.open.answer(job, fixAllOf(readinessOf(read).todo).first) : () => deps.open.form(job);
-  return {key: job.url, step, fit: job.fit, title: job.title || '', company: job.company || '', logo: deps.logo(job), press: run, line: step[0] === 'OpenForm' ? chipOf(read).detail : ''};
+  return {key: job.url, step, fit: job.fit, title: job.title || '', company: job.company || '', logo: deps.logo(job), press: run, line: step[0] === 'OpenForm' ? sentence(chipOf(read).detail) : ''};
 }
 function readyCard(entries) {
   const card = el('section', 'card ready-group ap-now'), head = el('div', 'ready-group-head'), list = el('ol', 'ss-list');
@@ -46,7 +47,7 @@ function readyCard(entries) {
 // The pipeline (owner, 17 Dec 2026): what needs the person is one stage, so Ready to send keeps the forms filled ahead and the jobs waiting their turn; its "Needs you first"
 // jobs are drawn under Needs you (#ap-needs-jobs) and its "Did you submit these?" sessions are Needs you's own section (applying-page.js), never twice.
 // Why (owner, 18 Dec 2026, via coordinator 27, "Yes, build it (Recommended)"): Applying holds only jobs the person chose, and Ready to send only their saved, filled forms; the jobs Check jobs
-// only read ("Can be applied automatically", "waiting") stay on Jobs, where their read is the row's chip.
+// only read ("Can be applied automatically", "waiting") stay on Jobs, where their read is the row's chip. So only the `submit` group is drawn here (readyCard).
 /** Draws the tab's count, the Needs you jobs, and the tab when it is the one shown. */
 export function paintReady() {
   const checks = new Map((shared.allJobs || []).map(job => [job.url, job.check]));   // the row's stored check, for a row the Jobs page has not drawn yet
