@@ -144,6 +144,23 @@
     }
     return {theirs, lost};
   }
+  const WRONG_TYPE = 'the field does not take this type of file';
+  // On a field a file of ours was kept out of for its type: which one ('resume', 'cover_letter', or 'own' for one the person chose). The check before Submit (background-submit.js) holds the form by it.
+  const KEPT_OUT = 'data-jobadabra-wrong-type';
+  /** ['file_not_in'] when a file was kept out of a field that still holds none, else []. Only the field's own content answers: a name beside it may be our older file's. `own`: count the person's own file too, which has its own row (fileLeft). */
+  const keptOut = own => (D.all(`[${KEPT_OUT}]`).some(el => !el.files?.length && (own || el.getAttribute(KEPT_OUT) !== 'own')) ? ['file_not_in'] : []);
+  // Takes our older file out of a field whose new one does not fit: it must not be sent in the new one's place (Codex on #5009).
+  const takeOut = (slot, input) => {
+    delete input.dataset.jobadabraInputFile;
+    delete slot.el.dataset.jobadabraFile;
+    if (!input.files?.length) return;
+    input.files = new DataTransfer().files;
+    for (const type of ['input', 'change']) input.dispatchEvent(new Event(type, {bubbles: true}));
+  };
+  const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+  // The file as the field takes it (its `accept`, page/read-back.js takes): the one due, else the Word document it was drawn from (`word`, desktop/lib/server-contact.js), else none: the field stays empty
+  // and the person is asked. Why (20 Dec 2026, coordinator 27): a PDF put into a field for Word files only was refused by the page, or dropped by the employer after the send.
+  const fitting = (input, due) => [due, due.word].find(file => file?.data && window.__jobadabraReadBack?.takes(input, file.name, file.type) !== false);
   const bytesOf = file => Uint8Array.from(atob(file.data), c => c.charCodeAt(0));
   // Whether the input's file stays: one the person chose, and one of ours unless another is due (`mine`: the file due is the person's own, told from the kit's of the same name by its size).
   const stays = (input, file, mine) => {
@@ -153,9 +170,11 @@
 
   // Put the file into the input, tell the page, and check the page took it: the input still holds it, or the page consumed the input, or the
   // slot visibly changed. A file the person chose stays; one this extension attached earlier is replaced by a different file (a CV tailored later).
-  async function attach(slot, input, file, revealed, mine = false) {
+  async function attach(slot, input, due, revealed, mine = false) {
     window.__jobadabraReadBack?.baseline(input);   // what the slot showed before our file (page/read-back.js): a name there now is not ours
-    if (stays(input, file, mine)) return {ok: true, why: 'already holds a file'};
+    const file = fitting(input, due);
+    if (stays(input, file || due, mine)) return {ok: true, why: 'already holds a file'};
+    if (!file) { takeOut(slot, input); if (revealed) escape(); return {why: WRONG_TYPE}; }
     const holder = revealed ? input.closest('fieldset, form') || input.parentElement || slot.el : slot.el;   // a revealed input's own area, not the trigger's
     const before = holder.outerHTML.length;
     const transfer = new DataTransfer();
@@ -167,7 +186,7 @@
     input.dispatchEvent(new Event('input', {bubbles: true}));
     input.dispatchEvent(new Event('change', {bubbles: true}));
     await sleep(revealed ? 800 : 150);
-    if (revealed) document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    if (revealed) escape();
     const kept = input.isConnected ? input.files?.[0]?.name === file.name : true;
     const changed = holder.outerHTML.length !== before || slot.el.outerHTML.length !== before || !input.isConnected;
     return kept && (changed || !revealed) ? {ok: true} : {ok: false, why: kept ? 'the page did not show the file' : 'the page cleared the file'};
@@ -211,16 +230,18 @@
         const input = slot.input || near || await reveal(slot, recipe?.params || {}, new Set(all.filter(item => item.input && (named(item, aliases, all) || meaning) !== meaning).map(item => item.input)));   // another slot's input only when its wording is known and differs: an unnamed one beside the triggers is the part the trigger reveals
         if (!input) { results.push({...base, ok: false, why: 'no file input appeared'}); continue; }
         const done = await attach(slot, input, file, revealed, !!mine);
-        if (done.ok) given.add(meaning);
+        if (done.ok || (mine && done.why === WRONG_TYPE)) given.add(meaning);   // their own file that this field does not take: the kit's goes nowhere in its place
+        if (done.why === WRONG_TYPE) input.setAttribute(KEPT_OUT, mine ? 'own' : meaning); else input.removeAttribute(KEPT_OUT);
         results.push({...base, ...done});
       } catch (error) { results.push({...base, ok: false, why: String(error.message || error).slice(0, 80)}); }
     }
+    D.all(`[${KEPT_OUT}]`).forEach(el => { if (results.some(item => item.ok && item.meaning === el.getAttribute(KEPT_OUT))) el.removeAttribute(KEPT_OUT); });   // the same document went in through another field
     return results;
   }
 
   // The fingerprints of the slots here: what the app is asked recipes for.
   const fingerprints = (doc = document) => [...new Set(slots(doc).map(slot => slot.fp).filter(Boolean))];
 
-  const api = {slots, rows, fill, fillOrder, fingerprints, fileKind, meaningOf, cvCandidates};
+  const api = {slots, rows, keptOut, fill, fillOrder, fingerprints, fileKind, meaningOf, cvCandidates};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.__jobadabraUpload = api;
 })();

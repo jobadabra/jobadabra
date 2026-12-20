@@ -54,11 +54,11 @@ for (const [name, react] of Object.entries(REFUSED)) for (const required of [tru
 }
 
 test('the person replaces our file in the same field: the file it holds now is the one judged, not the one we attached', {skip: !JSDOM}, async () => {
-  const accept = '.doc,.docx', swap = input => { input.files = [{name: 'My_CV.docx', type: ''}]; };
-  assert.equal((await attach(() => {}, {accept})).state, 'unknown');
-  const own = await attach(swap, {accept});
+  const now = input => { input.accept = '.doc,.docx'; }, swap = input => { now(input); input.files = [{name: 'My_CV.docx', type: ''}]; };   // the page tells which types it takes only after our PDF went in
+  assert.equal((await attach(now)).state, 'unknown');
+  const own = await attach(swap);
   assert.deepEqual([own.state, own.why], ['committed', '']);
-  assert.equal((await attach(input => { swap(input); input.setAttribute('aria-invalid', 'true'); }, {accept})).state, 'unknown');
+  assert.equal((await attach(input => { swap(input); input.setAttribute('aria-invalid', 'true'); })).state, 'unknown');
 });
 
 test('a page\'s only upload field takes the CV whatever it is called: sent when the page keeps it, stopped when it does not', {skip: !JSDOM}, async () => {
@@ -99,7 +99,7 @@ test('a file the person chose by hand is held to the same: refused by the page, 
     assert.equal(theirs.passes, false, required ? 'required' : 'only a star');
   }
   assert.equal((await attach((input, beside) => { unmark(input); beside.textContent = TOO_LARGE; })).row.beside, TOO_LARGE);
-  assert.equal((await attach(unmark, {accept: '.doc,.docx'})).passes, true, 'their own choice of type stands: the page is the one to refuse it');
+  assert.equal((await attach(input => { unmark(input); input.accept = '.doc,.docx'; })).passes, true, 'their own choice of type stands: the page is the one to refuse it');
 });
 
 test('an accepted CV passes, kept in its field or shown as a chip, and leaves the judge nothing to ask', {skip: !JSDOM}, async () => {

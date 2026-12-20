@@ -5,9 +5,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {afterEach, test} from 'node:test';
+import vm from 'node:vm';
 import {FLOWS, startFlowHealth} from '../../../lib/flow-health.js';
 import {registerSetupHandlers} from '../../../lib/setup-handlers.js';
+import {me} from '../../../lib/server-contact.js';
 import {createStorage} from '../../../lib/storage.js';
+import * as viewCache from '../../../lib/view-cache.js';
 
 const HOME = 'C:\\Users\\sam', CLI = `${HOME}\\.local\\bin\\claude.exe`, KEY = 'sk-ant-sam-not-a-real-key';
 const CV = {name: 'Sam Example', summary: 'Nurse.', links: [], jobs: [{company: 'Acme', roles: [{title: 'Nurse', period: '2024 – Present', place: 'Bern', bullets: ['Cared.']}]}], education: []};
@@ -16,7 +19,7 @@ const ended = result => () => ({cancel() {}, done: Promise.resolve(result)});
 /** What was reported, as text, without the random attempt id: its 8 letters once held "sam" by chance (13 Dec 2026, Windows). */
 const words = sent => JSON.stringify(sent.map(item => ({...item, attempt: ''})));
 /** `install` is the installer's stand-in, `login` what the CLI says after a sign-in, `reply()` the provider's answer to any request, `pick` the file chosen in the dialog. */
-function world(t, {install = ended({ok: true, reason: ''}), login = {authenticated: true, login: 'signed-in'}, reply = () => { throw new Error('no network in this test'); }, pick, has = [CLI], reachNet, renderDocx} = {}) {
+function world(t, {install = ended({ok: true, reason: ''}), login = {authenticated: true, login: 'signed-in'}, reply = () => { throw new Error('no network in this test'); }, pick, has = [CLI], reachNet, renderDocx, bytes = '%PDF sam'} = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-cv-flow-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   for (const name of ['JOBADABRA_E2E', 'JOBADABRA_SMOKE']) { const before = process.env[name]; delete process.env[name]; t.after(() => { if (before !== undefined) process.env[name] = before; }); }
@@ -27,7 +30,7 @@ function world(t, {install = ended({ok: true, reason: ''}), login = {authenticat
   const over = new Promise(resolve => { finished = resolve; });
   startFlowHealth({storage: {readText: () => '', writeText: () => {}}, version: '0.9.60', record: (_kind, fields) => { sent.push(fields); if (fields.act === 'end') finished(); }, track: () => {}, setTimer: () => null, clearTimer: () => {}});
   const picked = pick && path.join(dir, pick);
-  if (picked) fs.writeFileSync(picked, '%PDF sam');
+  if (picked) fs.writeFileSync(picked, bytes);
   registerSetupHandlers({storage, ipcMain: {handle: (name, fn) => handlers.set(name, fn)}, handleImportant: () => {}, toWindow: () => {}, track: () => {}, getWindow: () => null, syncCv: () => {}, renderDocx,
     dialog: {showOpenDialog: async () => ({canceled: !picked, filePaths: picked ? [picked] : []})}, shell: {openExternal() {}},
     plan: {pc: {platform: 'win32', env: {USERPROFILE: HOME, LOCALAPPDATA: `${HOME}\\AppData\\Local`, APPDATA: `${HOME}\\AppData\\Roaming`, ProgramFiles: 'C:\\Program Files', PATH: ''}, home: HOME, registry: () => [], exists: file => has.includes(file), list: () => [], read: () => { throw new Error('ENOENT'); }}, platform: 'win32', runVersion: async () => '2.1.7',
@@ -115,6 +118,26 @@ test('a Word file that cannot be drawn fails at convert, and the window still he
   const closed = world(t);
   assert.equal(await closed.invoke('chooseCv'), null);
   assert.deepEqual(closed.sent, []);
+});
+
+// Codex on #5009: the import kept the Word file's name for the PDF drawn from it, so a field for Word files only took that PDF as a Word document and the real one was never looked at.
+test('a Word CV picked here reaches a form as a .pdf that is a PDF and a .docx that is the picked file; the window keeps the name the person gave', async t => {
+  const bytes = fs.readFileSync(path.join(import.meta.dirname, '../../fixtures/cv-docx/classic.docx'));
+  const w = world(t, {pick: 'Sam Example.docx', bytes, renderDocx: async () => ({pdf: Buffer.from('%PDF-1.7 drawn')})});
+  viewCache.remember(w.storage, 'contact', {contact: {first_name: 'Sam'}});   // no store is read
+  assert.equal(await w.invoke('chooseCv'), 'Sam Example.docx');
+  await w.over;
+  assert.equal(w.storage.settings().cvName, 'Sam Example.docx', 'what the screens show');
+  const {resume} = await me(w.storage, 'https://jobs.example.test/1');
+  assert.deepEqual([resume.name, resume.word.name], ['Sam Example.pdf', 'Sam Example.docx']);
+  assert.match(Buffer.from(resume.data, 'base64').toString(), /^%PDF/);
+  assert.deepEqual(Buffer.from(resume.word.data, 'base64'), bytes);
+  // The field's own question, as the extension asks it (extension/page/read-back.js takes); that the first file it takes goes in: app-core/test/upload-file-type.test.js.
+  const page = {window: {}, document: {}};
+  vm.runInNewContext(fs.readFileSync(new URL('../../../../extension/page/read-back.js', import.meta.url), 'utf8'), page);
+  const taken = accept => [resume, resume.word].find(file => page.window.__jobadabraReadBack.takes({getAttribute: () => accept}, file.name, file.type))?.name;
+  for (const accept of ['.doc,.docx', resume.word.type]) assert.equal(taken(accept), 'Sam Example.docx', accept);
+  for (const accept of ['', '.pdf', '.pdf,.docx', 'application/pdf']) assert.equal(taken(accept), 'Sam Example.pdf', accept);
 });
 
 test('every state a sign-in can end in has its own reason', () => {

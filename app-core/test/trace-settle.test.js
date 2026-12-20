@@ -46,3 +46,10 @@ test('a box typed for real says so: kept when it holds its answer, still refused
     ['Current company', 'left', 'typed for real, and the site still did not keep it: left for you'],
     ['Email', 'filled', '']]);
 });
+
+test('the Word document of the same CV is the CV: its slot settles the CV row', () => {
+  const rows = settleTrace([{label: 'CV', type: 'file', source: 'your CV', outcome: 'filled', reason: ''}], [], [], [{type: 'file', file: 'CV_Ada.docx', state: 'unknown'}], 'CV_Ada.pdf');
+  const same = settleTrace([{label: 'CV', type: 'file', source: 'your CV', outcome: 'filled', reason: ''}], [], [], [{type: 'file', file: 'CV_Ada.pdf', state: 'unknown'}], 'CV_Ada.pdf');
+  assert.deepEqual(rows, same);
+  assert.notDeepEqual(rows, settleTrace([{label: 'CV', type: 'file', source: 'your CV', outcome: 'filled', reason: ''}], [], [], [], 'CV_Ada.pdf'), 'and the slot does change the row');
+});
