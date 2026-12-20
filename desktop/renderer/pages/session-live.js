@@ -295,7 +295,7 @@ function drawInPlace(box, nodes) {
 
 function drawCard(item, on = view?.on) {
   const named = askedItems(on?.formState?.(item.id) || item.background).length;   // what the drawer's one list asks: the number said is the number of its rows
-  const v = viewFor(item), card = liveCard(item.background || {}, v.facts, {asks: named, takes: answersInPage(item), note: item.note || '', linkOff: shared.formsOpen?.linkOff, cancelling: !!item.cancelling, inWindow: item.stage === 'window', closed: v.state.kind === 'closed'});
+  const v = viewFor(item), card = liveCard(item.background || {}, v.facts, {asks: named, note: item.note || '', linkOff: shared.formsOpen?.linkOff, cancelling: !!item.cancelling, inWindow: item.stage === 'window', closed: v.state.kind === 'closed', takes: answersInPage(item)});
   v.card = card; v.item = item;
   $('ss-decision').className = `ss-next tone-${card.tone}`;
   $('ss-next-title').textContent = card.title;
@@ -383,7 +383,8 @@ export function renderLive(item, on) {
     await on.again?.();
   });
   // The next thing asked, by name: the press goes to its control, it answers nothing itself.
-  const answerNext = () => { const next = asks?.next(); return next ? button(t(next.kind === 'tick' ? 'pagesPipeline.tickOne' : 'pagesPipeline.answerOne', {name: shortQuestion(next.question)}), 'primary', () => { const now = asks.next() || next; now.input?.scrollIntoView?.({block: 'center'}); now.input?.focus?.(); }) : []; };
+  // Only the page can take what is left (a file, several answers): the one button opens it.
+  const answerNext = () => { const next = asks?.next(); return next?.kind === 'page' ? onPage('FinishForm')() : next ? button(t(next.kind === 'tick' ? 'pagesPipeline.tickOne' : 'pagesPipeline.answerOne', {name: shortQuestion(next.question)}), 'primary', () => { const now = asks.next() || next; now.input?.scrollIntoView?.({block: 'center'}); now.input?.focus?.(); }) : []; };
   const draw = {stop, submit, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), hint, openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext,
     renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.())};
   const actions = row.flatMap(name => [].concat(draw[name]()));

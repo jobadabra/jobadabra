@@ -245,3 +245,16 @@ test('an answer typed while the page took answers is still there when it takes t
   renderLive(asking, {});
   assert.equal(box().value, '95000');
 });
+
+test('when only the page can take what is left, the one button opens the form (Full automation too)', async t => {
+  t.after(closeLive);
+  const ask = {label: 'Languages', type: 'checkbox-group', options: ['English', 'French', 'German'], multiple: true};
+  const open = {...item, id: 'several', background: {mode: 'auto', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', pending: ['Languages'], asks: [ask], choices: [ask]}};
+  doc.getElementById('ss-actions').replaceChildren();   // tiny-dom has no outerHTML, so drawActions would keep the last test's button
+  renderLive(open, {});
+  assert.deepEqual([...doc.getElementById('ss-actions').querySelectorAll('button')].map(button => button.textContent), ['Finish the form']);
+  calls.length = 0;
+  doc.getElementById('ss-actions').querySelector('button').click();
+  await Promise.resolve();
+  assert.deepEqual(calls, [['open', open.id]], 'nothing is written and nothing goes on');
+});

@@ -46,3 +46,18 @@ test('two different fields with one label are both listed, answered in the form:
   const items = askedItems({pending: ['Start date', 'City', 'Start date *'], missing: ['Start date'], manual: ['City']});
   assert.deepEqual(items.map(item => [item.label, item.kind]), [['Start date', 'page'], ['City', 'tick'], ['Start date', 'page']]);
 });
+
+// Codex review on #5006, then every control a form can hand over (extension/page/open-asks.js typeOf): what one answer given in the drawer cannot fill is the page's.
+test('each control of a form is asked the way one answer can fill it, else in the page', () => {
+  const many = Array.from({length: 120}, (_, at) => `Country ${at + 1}`);
+  const rows = [['Salary', 'text', [], 'text'], ['Why us?', 'textarea', [], 'text'], ['Years of experience', 'number', [], 'text'], ['Start date', 'date', [], 'text'], ['Email', 'email', [], 'text'],
+    ['City', 'combobox', [], 'text'], ['Visa', 'radio', ['Yes', 'No'], 'choice'], ['Country', 'select', many, 'choice'], ['Languages', 'checkbox-group', ['English', 'French', 'German'], 'page', {multiple: true}],
+    ['Skills', 'combobox', [], 'page', {multiple: true}], ['I have a driving licence', 'checkbox', [], 'page'], ['Only option', 'radio', ['Yes'], 'page'], ['Portfolio', 'file', [], 'page'], ['Signature', '', [], 'page'],
+    ['I accept the terms', 'checkbox', [], 'tick', {agreement: true}]];
+  const items = askedItems({pending: rows.map(([label]) => label), asks: rows.map(([label, type, options, , more]) => ({label, type, options, multiple: false, agreement: false, ...more})),
+    choices: rows.filter(([, , options]) => options.length > 1).map(([label, , options]) => ({label, options: options.slice(0, 60)}))});
+  assert.deepEqual(items.map(item => [item.label, item.kind]), rows.map(([label, , , kind]) => [label, kind]));
+  assert.equal(items.find(item => item.label === 'Country').options.length, 120, 'a long list is offered whole, not its first 60');
+  const [cut] = askedItems({pending: ['School'], asks: [{label: 'School', type: 'select', options: [], multiple: false}], choices: [{label: 'School', options: many.slice(0, 60)}]});
+  assert.equal(cut.kind, 'page', 'a list too long to be sent whole is picked in the page');
+});

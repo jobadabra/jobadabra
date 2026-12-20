@@ -129,3 +129,17 @@ test('no box without a way to save it: an open page that takes no answer gets it
   assert.deepEqual(list.answers(), [], 'nothing to keep, so text typed on an earlier card is not overwritten');
   assert.equal(list.left(), 3);
 });
+
+// Codex review on #5006: picking English wrote it, marked the question done and let the run go on without French.
+test('a question that takes several answers is never written here: it stays open, and the run does not go on after the other answers', async () => {
+  const languages = {label: 'Languages', options: ['English', 'French', 'German']}, {calls, write} = recorder(), shown = [];
+  const list = askedList({pending: ['Languages', 'Salary'], choices: [languages], asks: [{...languages, type: 'checkbox-group', multiple: true}]}, {write, showInPage: label => shown.push(label)}), [several, salary] = [...list.querySelectorAll('li')];
+  assert.deepEqual([...several.querySelectorAll('button')].map(node => node.textContent), ['Open in form'], 'no option to press');
+  assert.equal(list.next().question, 'Salary', 'what can be answered here comes first');
+  change(salary.querySelector('input'), {value: '95000'}, 'input');
+  button(salary, /^Use$/).click(); await settle();
+  assert.deepEqual(calls, [['Salary', {value: '95000'}, false]], 'not the last answer, so nothing resumes');
+  assert.deepEqual([list.left(), list.next().kind], [1, 'page']);
+  several.querySelector('button').click();
+  assert.deepEqual(shown, ['Languages']);
+});

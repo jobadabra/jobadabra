@@ -14,10 +14,14 @@ export function shortQuestion(label) {
   return short || String(label || '').trim();
 }
 
-// tick: an agreement, the person's own; page: only the page itself can take it (a file, a secret, an unnamed field); choice: the form's own options; text: anything else.
-function kindOf(label, {agreed, options}) {
+// The form's own control (extension/page/open-asks.js `asks`), when one answer typed or picked here cannot fill it: several answers, a file, a password, a lone checkbox, a control the app does
+// not know, or a list too long to be sent whole. Why (Codex review on #5006): "Languages" was drawn as one choice and written after the first pick, so a run could go on with half an answer.
+const PAGE_TYPES = new Set(['file', 'password', 'checkbox', '']);
+const pageOnly = (asked, options) => !!asked && (asked.multiple === true || (PAGE_TYPES.has(asked.type) && !options.length) || options.length === 1 || (options.length > 1 && !asked.options?.length));
+// tick: an agreement, the person's own; page: only the page itself can take it (a file, a secret, an unnamed field, pageOnly); choice: the form's own options; text: anything else.
+function kindOf(label, {agreed, options, asked}) {
   if (agreed) return 'tick';
-  if (UNNAMED.test(label) || isFileQuestion(label) || isSecretQuestion(label)) return 'page';
+  if (UNNAMED.test(label) || isFileQuestion(label) || isSecretQuestion(label) || pageOnly(asked, options)) return 'page';
   return options.length > 1 ? 'choice' : 'text';
 }
 
@@ -35,8 +39,8 @@ export function askedItems(state) {
   const agreements = (state.manual || []).map(clean).filter((label, i, all) => label && !times.has(keyOf(label)) && all.findIndex(one => keyOf(one) === keyOf(label)) === i);
   return [...open, ...agreements].map(label => {
     const key = keyOf(label), twin = times.get(key) > 1, mine = personal.has(key), proposal = mine ? null : named(state.proposals, key);
-    const options = named(state.choices, key)?.options || proposal?.options || [];
-    return {label, kind: twin ? 'page' : kindOf(label, {agreed: manual.has(key), options}), options, suggested: proposal?.value || '', guess: proposal?.guess === true,
+    const asked = named(state.asks, key), options = asked?.options?.length ? asked.options : named(state.choices, key)?.options || proposal?.options || [];   // `asks` holds the list whole, `choices` its first 60
+    return {label, kind: twin ? 'page' : kindOf(label, {agreed: manual.has(key) || asked?.agreement === true, options, asked}), options, suggested: proposal?.value || '', guess: proposal?.guess === true,
       agreement: named(state.agreements, key) || null, knockout: knockouts.has(key), personal: mine, unnamed: Number(label.match(UNNAMED)?.[1]) || 0};
   });
 }
