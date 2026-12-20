@@ -253,5 +253,26 @@
   };
   // The menu says it takes several choices: its list is multi-selectable (now, or when the fill read it).
   const takesSeveral = (el, options = optionsOf(el)) => el.hasAttribute('data-jobadabra-several') || !!(options[0]?.closest('[aria-multiselectable=true]') || listOf(el)?.matches('[aria-multiselectable=true]'));
-  window.__jobadabraReadBack = {customSelects, choicesOf, optionsOf, takesSeveral, stateOf, MENU, answered, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, fileState, fileWhy, fileSilent, besideFile, newWords, shownText, baseline, namesIn, shownSlot, pass};
+  // Does this control hold a value our fill wrote, still as we left it? For a declaration left for the person (background-submit.js declared_without_fact). The words it shows are compared with our pick in a
+  // menu, else with what markFilled stamped (page/fill-report.js); no note of either: our fill's mark decides. A menu that takes several choices and holds one of ours counts as ours.
+  const severalAt = el => takesSeveral(el) || !!el.closest('[class*="is-multi"]');
+  const shownOf = el => {
+    if (el.tagName === 'SELECT') return chosen(el) ? el.options[el.selectedIndex]?.text : '';
+    if (el.matches(MENU)) return el.textContent;
+    const value = el.value ? null : comboValue(el);
+    return el.value || (value ? comboShown(el, value) : el.getAttribute('aria-valuetext')) || '';
+  };
+  const ourMark = el => el.hasAttribute('data-jobadabra-filled') || el.hasAttribute('data-jobadabra-typed');
+  const tickOfOurs = el => {
+    const on = el.type === 'radio' && el.name ? [...el.getRootNode().querySelectorAll('input[type=radio]')].find(other => other.name === el.name && other.form === el.form && other.checked) : el.checked && el;
+    return !!on && (on.dataset.jobadabraGave === undefined ? ourMark(on) : on.dataset.jobadabraGave === 'true');
+  };
+  const writtenByUs = el => {
+    if (el.type === 'checkbox' || el.type === 'radio') return tickOfOurs(el);
+    const shown = shownOf(el), gave = alnum(el.dataset.jobadabraGave);
+    if (!alnum(shown)) return false;
+    if (el.hasAttribute('data-jobadabra-picked')) return severalAt(el) || !pickedOther(el, String(shown).slice(0, 320));
+    return gave ? gave === alnum(String(shown).slice(0, 160)) : ourMark(el);
+  };
+  window.__jobadabraReadBack = {writtenByUs, customSelects, choicesOf, optionsOf, takesSeveral, stateOf, MENU, answered, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, fileState, fileWhy, fileSilent, besideFile, newWords, shownText, baseline, namesIn, shownSlot, pass};
 })();

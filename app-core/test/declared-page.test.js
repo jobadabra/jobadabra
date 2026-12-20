@@ -35,6 +35,16 @@ test('a stated one is filled, and reads back as judged; what the person answered
   await changed.__jobadabraExtensionFill(answersOf('No'), {}, null, '', true);
   changed.document.querySelector('[name=official]').checked = true; changed.document.getElementById('menu').value = 'Yes'; changed.document.getElementById('text').value = 'Yes';
   assert.deepEqual(await readBack(changed), { official: ['Yes', '', true], menu: ['Yes', '', true], text: ['Yes', '', true] }, 'changed after our fill: theirs, and no longer the judged value');
+  const picked = openPage(JSDOM, FORM), menu = picked.document.getElementById('menu');
+  menu.value = 'No'; menu.dataset.jobadabraGave = ''; menu.setAttribute('data-jobadabra-picked', 'no');
+  assert.deepEqual((await readBack(picked)).menu, ['No', '', false], 'picked by us after the first pass: ours, so it is still checked');
+  menu.value = 'Yes';
+  assert.deepEqual((await readBack(picked)).menu, ['Yes', '', true]);
+  // A search box shows its choice beside it and stays empty itself: an empty box is no sign that the person changed our pick. Read from the raw field: an empty value is no answer of the form.
+  const box = openPage(JSDOM, '<form><label for="q">Conflict?</label><input id="q" role="combobox" data-jobadabra-picked="no" data-jobadabra-filled="" data-jobadabra-gave="" data-jobadabra-declares="held"></form>');
+  Object.defineProperty(box.HTMLElement.prototype, 'innerText', { configurable: true, get() { return this.textContent; } });
+  const { snapshot } = await handoffOf({ send: async (method, { expression } = {}) => (method === 'Runtime.evaluate' ? { result: { value: box.eval(expression) } } : { cookies: [] }) });
+  assert.deepEqual([...snapshot.fields].filter(({ id }) => id === 'q').map(({ ours, declares }) => [ours, declares]), [[true, 'held']]);
   const own = openPage(JSDOM, FORM);
   own.document.querySelectorAll('[name=official]')[1].checked = true; own.document.getElementById('menu').value = 'No'; own.document.getElementById('text').value = 'No';
   assert.deepEqual(Object.values(await readBack(w)).map(([, declares, mine]) => [declares, mine]).filter(([declares, mine]) => declares !== 'stated' || mine), []);

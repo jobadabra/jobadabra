@@ -56,21 +56,13 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const cvOpen = cvRows.length > 0 && !cvRows.some(row => row.filled) && !uploads.some(slot => slot.given && globalThis.__jobadabraUpload.fileKind(slot.label, globalThis.__jobadabraAliases) !== 'cover_letter');
   const lostUpload = auto && (cvOpen || fields.some(el => el.type === 'file' && readBack?.fileSilent(el)) || uploads.some(slot => !slot.given) || fields.some(el =>
     el.type === 'file' && (el.dataset?.jobadabraInputFile || el.files?.length) && readBack?.fileState(el) !== 'committed'));
-  // A declaration about the person that nothing they saved states (marked 'held', page/categories.js) and that holds a value our fill wrote: theirs to answer. Their own answer, or our value changed since
-  // (it no longer matches what markFilled stamped, page/fill-report.js), passes. A radio group carries the mark on any of its options.
-  const declaredByUs = el => {
-    const group = el.type === 'radio' && el.name ? fields.filter(other => other.type === 'radio' && other.name === el.name && other.form === el.form) : [el];
-    const box = ['checkbox', 'radio'].includes(el.type), now = box ? String(el.checked) : String(el.value ?? '').slice(0, 160);
-    const given = box ? el.checked : !!clean(el.value || el.getAttribute?.('aria-valuetext')), stamp = el.dataset?.jobadabraGave;
-    return given && group.some(other => other.dataset?.jobadabraDeclares === 'held') && (stamp === undefined ? el.hasAttribute?.('data-jobadabra-filled') || el.hasAttribute?.('data-jobadabra-typed') : stamp === now);
-  };
   // THE place a reason not to send is added: one line each, named. Any true one stops the press, and the names go to the log of the hand-back, never a page word.
   const stops = {
     letter_pending: letterPending,
     file_not_in: lostUpload,
     password_field: fields.some(el => el.type === 'password'),
     unread_draft: all(unread).some(visible),
-    declared_without_fact: auto && fields.some(declaredByUs),
+    declared_without_fact: auto && all('[data-jobadabra-declares=held]').some(el => readBack?.writtenByUs(el) !== false),   // a declaration about the person that nothing they saved states (page/categories.js), holding a value our fill wrote: theirs to answer
   };
   const fileWhy = !lostUpload ? '' : fields.filter(el => el.type === 'file').map(el => readBack?.fileWhy(el)).find(Boolean) || 'no_file_in_field';
   const held = Object.keys(stops).filter(name => stops[name]), blocked = held.length > 0;
