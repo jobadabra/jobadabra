@@ -42,4 +42,5 @@ export const sleptMs = (now = Date.now()) => slept + (suspendedAt == null ? 0 : 
 export const awakeNow = (now = Date.now()) => now - sleptMs(now);
 /** Milliseconds awake since the latest observed sleep. Zero during a suspend, Infinity before any wake. */
 export const awakeSinceWake = (now = Date.now()) => suspendedAt != null ? 0 : wokeAt == null ? Infinity : Math.max(0, now - wokeAt);
+/** Clears all observed sleep and wake times between tests. */
 export function resetSleepForTests() { slept = 0; suspendedAt = null; wokeAt = null; lastTick = null; sleptAtTick = 0; }
