@@ -399,6 +399,16 @@ export function finalName(storage, record) {
   const word = text => String(text || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
   return ['CV', word(baseCv(storage)?.name), word(record.job?.company)].filter(Boolean).join('_').slice(0, 90) + '.pdf';
 }
+/** The name the general CV's PDF goes out under. Why (Codex on #5009): a Word import keeps its .docx name in settings.cvName, so every form got a PDF called .docx. -> a name that ends in .pdf */
+export const pdfNameOf = name => (/\.pdf$/i.test(name || '') ? name : `${String(name || 'CV').replace(/\.docx$/i, '')}.pdf`);
+/** The name its Word document goes out under (currentDocx). -> a name that ends in .docx */
+export const wordNameOf = name => pdfNameOf(name).replace(/\.pdf$/i, '.docx');
+/** The person's own CV file a form shows by `name`: the job's tailored PDF, the general PDF, or the Word document it was drawn from. -> its path, or null for any other name or a missing file */
+export function fileNamed(storage, url, name) {
+  const tailored = forUrl(storage, url), general = storage.settings().cvName;
+  const kits = [tailored && [finalName(storage, tailored), pdfPath(storage, tailored.job.code)], [pdfNameOf(general), storage.path('cv.pdf')], [wordNameOf(general), currentDocx(storage)]];
+  return kits.find(kit => kit?.[1] && kit[0] === name && fs.existsSync(kit[1]))?.[1] || null;
+}
 export function finalCopy(storage, record) {
   const target = path.join(tailoredDir(storage), finalName(storage, record));
   fs.copyFileSync(pdfPath(storage, record.job.code), target);

@@ -57,7 +57,7 @@ export function pickCv({tailored, general, url = '', read = file => fs.readFileS
   const host = (() => { try { return new URL(url).hostname; } catch { return ''; } })();
   for (const [kind, choice] of [['tailored', tailored], ['general', general]]) {
     if (!choice) continue;
-    try { return {name: choice.name, type: 'application/pdf', data: read(choice.path).toString('base64'), tailored: kind === 'tailored'}; }
+    try { return {name: cv.pdfNameOf(choice.name), type: 'application/pdf', data: read(choice.path).toString('base64'), tailored: kind === 'tailored'}; }
     catch (error) { say('extension', `CV: the ${kind} CV could not be read${kind === 'tailored' ? ', using the general one' : ''}`, {host, error: String(error?.code || error?.message || error).slice(0, 60)}); }
   }
   return null;
@@ -77,7 +77,7 @@ export function withCvFallback(storage, details, cvFile = hashOf(storage)) {
 export function wordOf(storage, resume, read = file => fs.readFileSync(file)) {
   const file = resume && !resume.tailored ? cv.currentDocx(storage) : null;
   if (!file) return {};
-  try { return {word: {name: `${resume.name.replace(/\.[a-z0-9]+$/i, '')}.docx`, type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: read(file).toString('base64')}}; }
+  try { return {word: {name: cv.wordNameOf(resume.name), type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: read(file).toString('base64')}}; }
   catch (error) { log('extension', 'CV: its Word file could not be read', {error: String(error?.code || error?.message || error).slice(0, 60)}); return {}; }
 }
 
