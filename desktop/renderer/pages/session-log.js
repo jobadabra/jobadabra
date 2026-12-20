@@ -91,15 +91,17 @@ const stillOpen = item => !isSubmitted(item) && !pressedUnsure(item.background);
 // The drawer's visible row (owner, 17 Dec 2026: "the menu actions button is too hidden … We have a lot of space"): the common actions of this session,
 // with their icons: Cancel application, then Check match and Tailor my CV (or Add job to my list). -> [{icon, label, run}]
 function quickActions(item) {
-  if (pressedUnsure(item.background)) return [];
+  if (pressedUnsure(item.background) || item.background?.reason === 'posting_gone') return [];   // words-ok: our own hand-off reason id. A posting that is gone has one way on, Remove
   const quick = stillOpen(item) ? [{icon: 'undo', label: t('pagesSessionStates.cancelApplication'), run: () => cancelSession(item)}] : [];
   return [...quick, ...(shared.cvMenu?.(item, {done: () => renderSessionPage(), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')}) || [])];
 }
 // The footer's ⋯ (owner, 9 Dec 2026; 17 Dec 2026): the rare and the risky ways out, each with its icon. View job is by the title, the common actions in the row above.
+const asksHere = item => !!item.background && shared.liveAsks === item.id;   // the drawer's card asks something (session-live.js)
 function detailMenu(item) {
   const open = stillOpen(item), again = open && item.kind !== 'form';
   // A background card's own actions (Open in my browser, Skip this role) come first: the one ⋯ of the drawer (pages/session-live.js renderLive, owner 17 Dec 2026).
   const menu = open && item.background && shared.liveMenu?.id === item.id ? [...shared.liveMenu.items] : [];   // never after a pressed Submit or once it is done
+  if (asksHere(item)) menu.push(...quickActions(item));   // one main button in the row, the rest here (owner, 19 Dec 2026, the drawer render)
   if (again) menu.push({icon: 'refresh', label: t('pagesSessionStates.startAgain'), run: () => restartSession(item)});
   menu.push(...(shared.stepMenu || []));   // the state's quiet buttons: Pause, Skip, Watch the log, Resume, Remove (session-next-step.js)
   menu.push({icon: 'terminal', label: terminalShown(item) && !resumeOffered() ? t('pagesCommon.hideLog') : t('pagesCommon.technicalLog'), run: () => { toggleTechnicalLog(item); renderSessionPage(); }});
@@ -109,7 +111,7 @@ function detailMenu(item) {
   return menu;
 }
 function drawQuick(item) {
-  $('ss-quick')?.replaceChildren(...quickActions(item).map(action => {
+  $('ss-quick')?.replaceChildren(...(asksHere(item) ? [] : quickActions(item)).map(action => {
     const button = el('button', 'secondary small-btn with-icon', icon(action.icon));
     button.append(el('span', '', action.label));
     button.addEventListener('click', () => action.run());

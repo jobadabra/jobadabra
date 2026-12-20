@@ -176,7 +176,7 @@ export function sessionStage(item, ready = false) {
 // tab of a Claude session that is no longer running (a running one may not have opened its tab yet). Owner, 8 Oct 2026: after
 // closing every tab, a Claude session stuck on a sign-up page still showed its question as if the tab were there.
 export function tabClosed(item, formsOpen, seen = false, now = Date.now()) {
-  if (!item || item.background || !formsOpen?.known || formsOpen.ids.includes(item.id) || isSubmitted(item) || item.outcome) return false;   // a hidden-browser session has no Chrome tab to lose (renderer/background-status.js)
+  if (!item || item.background || byEmail(item) || !formsOpen?.known || formsOpen.ids.includes(item.id) || isSubmitted(item) || item.outcome) return false;   // a hidden-browser session has no Chrome tab to lose (renderer/background-status.js)
   if (formsOpen.unsure?.includes(item.id)) return false;   // no tab known for it and none that looks like it: not known, never "closed"
   if (seen) return true;
   if (item.kind === 'form') return now - (Date.parse(item.startedAt || '') || now) > 60 * 1000;
@@ -189,7 +189,9 @@ export function tabClosed(item, formsOpen, seen = false, now = Date.now()) {
 // At least one report of the extension's (extension/report-alarm.js: every 30 s, Chrome's shortest alarm) plus a margin: at 15 s every card said "Chrome isn't
 // reporting" for up to 15 s after each app start while Chrome was fine (twin, 9 Oct 2026). Guard: test/unit/renderer/session-state.test.js.
 export const CHECK_MS = 45 * 1000;
-const waitsOnTab = item => !!item && !isSubmitted(item) && !item.outcome && (item.kind === 'form' || ((item.kind || 'claude') === 'claude' && !isLive(item)));
+// A job that takes applications by email has no form and so no tab to wait for or lose (the drawer says where to send the CV and letter; lib/application-journey.js 'email').
+const byEmail = item => item?.stuck === 'email';
+const waitsOnTab = item => !!item && !byEmail(item) && !isSubmitted(item) && !item.outcome && (item.kind === 'form' || ((item.kind || 'claude') === 'claude' && !isLive(item)));
 // Chrome is heard and nothing says this session's tab is open or closed (the app restarted: the binding is gone, no tab matches by look).
 const unsureTab = (item, formsOpen) => !!formsOpen?.known && !!formsOpen.unsure?.includes(item.id) && !formsOpen.ids.includes(item.id);
 // The first look is over for this session: CHECK_MS since the window started AND since the session did (a session opened later needs its own first look while its tab binds).
@@ -221,7 +223,7 @@ export function tabAddress(url, limit = 70) {
 // extension isn't running): a session waiting on its tab can't be seen, so its card says so instead of its last state (owner, 8 Oct 2026).
 // For the first WAIT_MS after the app starts or restarts, Chrome is still starting: a neutral "Waiting for Chrome…", the warning only after (owner, 15 Oct 2026).
 export const WAIT_MS = 60 * 1000;
-const silentCase = (item, formsOpen) => !!item && !formsOpen?.known && !isSubmitted(item) && !item.outcome && (item.kind === 'form' || ((item.kind || 'claude') === 'claude' && !isLive(item)));
+const silentCase = (item, formsOpen) => !formsOpen?.known && waitsOnTab(item);
 // Why (29 Oct 2026, owner): `formsOpen.linkOff` is the app saying its own socket for the extension is not open (a leaked test app held the port). No report can come, so the
 // 45 s "Checking…" and the 60 s "Waiting" are guesses about nothing: the warning shows at once, and says it is the connection, not Chrome.
 export const chromeSilent = (item, formsOpen, sinceStart) => silentCase(item, formsOpen) && (sinceStart > WAIT_MS || !!formsOpen?.linkOff);

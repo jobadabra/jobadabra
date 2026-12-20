@@ -81,3 +81,18 @@ test('a job dismissed in process stays out of the In process list: Closed in the
   assert.ok(inProcess(ember(JSON.parse(rawAnswer.stdout.trim().split('\n').pop()))), 'the control: the engine answered late with the job in process, so the reload above was proven against a store listing it late');
   assert.ok(!inProcess(ember(await late)), 'the late read, returned by the app, shows the job dismissed (the app holds its own write)');
 });
+
+// The toast after Remove on a posting that is gone says "Save there brings it back" (renderer/pages/session-actions.js skipSession): the same writes, then the row's Save.
+test('a job whose application was removed is Dismissed, and Save brings it back', async () => {
+  const url = 'https://jobs.e2e.test/gone/analyst', stateOf = async () => { const job = (await pipeline.jobs(storage, 200)).jobs.find(one => one.url === url); return job && [job.status, job.stage]; };
+  await call('applications', 'create', {job: {url, title: 'Analyst', company: 'Lakeside Labs'}, stage: 'Applying'});
+  assert.equal((await pipeline.unapply(storage, url)).ok, true);
+  assert.equal((await pipeline.setStatus(storage, url, 'dismissed')).ok, true);
+  const removed = await stateOf();
+  assert.equal(removed?.[0], 'dismissed', `listed, under Dismissed: ${JSON.stringify(removed)}`);
+  const saved = await handlers.get('setStatus')({}, url, 'saved');
+  assert.equal(saved?.ok, true, `the app refused: ${saved?.error}`);
+  const back = await stateOf();
+  assert.equal(back?.[0], 'saved', JSON.stringify(back));
+  assert.equal(back?.[1], (await call('applications', 'get', {url})).stage, 'the list and the store agree');
+});

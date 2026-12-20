@@ -345,7 +345,7 @@ export const messages = {
   "botNeedsYou": "Una comprobación antibot te necesita",
   "filledThenAsked": "· rellenado a las {time}, luego la página preguntó",
   "pageAsked": "· la página preguntó",
-  "solveBotYourself": "Resuelve la comprobación en la página de abajo. Jobadabra nunca resuelve controles antibot.",
+  "solveBotYourself": "Resuelve la comprobación tú mismo en la página. Jobadabra nunca resuelve controles antibot.",
   "afterBotSubmit": "Tras la comprobación, usa Enviar en la página",
   "requiredFilled": "· todos los campos obligatorios completos",
   "submitIsYou": "Al pulsar Enviar, tú realizas el envío. Después Jobadabra lee la confirmación.",

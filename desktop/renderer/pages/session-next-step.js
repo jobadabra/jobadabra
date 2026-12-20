@@ -19,13 +19,16 @@ import {shared} from './shared.js';
 import {initOptional, showOptional} from './session-optional.js';
 import {richText} from './rich-text.js';
 import {openSession, renderSessionPage, say} from './session-log.js';
-import {applyFormStates, askRow, reviewStates, opening, openForm, reopenClosedTab, checkingTab, redirecting, silentChrome, waitingChrome, tabLost, formGone, formReady, emptyFields, emptyRow, explainExtension, needRow, showFormState, updateNeedsCount, watchAgreements} from './session-needs.js'; import {showSendBar} from './need-send.js';
+import {applyFormStates, askRow, reviewStates, opening, openForm, showInForm, reopenClosedTab, checkingTab, redirecting, silentChrome, waitingChrome, tabLost, formGone, formReady, emptyFields, emptyRow, explainExtension, needRow, showFormState, updateNeedsCount, watchAgreements} from './session-needs.js'; import {showSendBar} from './need-send.js';
 import {toastMessage} from './startup.js';
 import {sentQuestion} from './session-sent-question.js';
 import {fillAgainSession, markSubmitted, pauseSession, removeSession, restartSession, resumeSession, skipSession} from './session-actions.js';
 import {closeLive, renderLive} from './session-live.js';
+import {renewLinkedin} from './linkedin-consent.js';
 import {storeName} from '../store-words.js';
 import {INFORM_STUCK} from '../session-steps-list.js';
+import {MAIL_NEEDS} from '../account-mail.js';
+import {lineOf} from '../next-step.js';
 import {openLog, refreshSessions, sessionCompany, sessionTail, ticking} from './sessions.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 
@@ -137,10 +140,12 @@ function renderLost(item) {
 const STOP_HELP = {user: 'stoppedByYou', browser: 'stoppedByChrome'};
 const stopHelp = item => t(`pagesSessionHelp.${STOP_HELP[item.stopSource] || 'stoppedNeutral'}`);
 
-// What is left for the person on this page, after its label: el() takes one content, so the sentence is appended (guard: integration/app/screen-left-for-you.test.js).
+/** What is left on this page: the AI's own words, or for an account's confirmation mail the row's line (where the code goes, in the person's language; the stored need is a fixed English id). */
+const needOf = item => (Object.values(MAIL_NEEDS).includes(item.accountNeeds) ? lineOf([item.accountNeeds === MAIL_NEEDS.code ? 'EnterCode' : 'ConfirmEmail', {}]) : item.accountNeeds);
+// Why (20 Dec 2026, guards: integration/app/screen-email-steps.test.js, screen-left-for-you.test.js): the need was given to el() as a second content, which it drops, so "Left for you:" stood there with nothing after it.
 function needLine(item) {
   const line = el('p', 'rich-p', el('b', '', t('pagesAuditThird.a189')));
-  line.append(item.accountNeeds);
+  line.append(needOf(item));
   return line;
 }
 
@@ -148,12 +153,13 @@ export function renderNextStep(item) {
   // A hidden-browser session (spec 2026-10-27-background-apply-execution, step B) has no Chrome tab of the person's: its card is the live page.
   if (item.background && !isSubmitted(item)) {
     shared.stepMenu = [];
-    const card = renderLive(item, {toast: toastMessage, formState: id => reviewStates.get(id), redraw: () => renderNextStep(item), open: () => restartSession(item), again: () => fillAgainSession(item), skip: () => skipSession(item), window: () => window.pilot.sessionShowWindow(item.id), sent: () => submittedButton(item, t('pagesSession.iSubmitted'), 'primary'), unsure: () => sentQuestion(item, {sent: day => markSubmitted(item, day), notSent: () => removeSession(item, 'notSent')}), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
+    const card = renderLive(item, {toast: toastMessage, showInPage: label => showInForm(item, label), formState: id => reviewStates.get(id), redraw: () => renderNextStep(item), open: () => restartSession(item), again: () => fillAgainSession(item), renewLinkedin, skip: () => skipSession(item), window: () => window.pilot.sessionShowWindow(item.id), sent: () => submittedButton(item, t('pagesSession.iSubmitted'), 'primary'), unsure: () => sentQuestion(item, {sent: day => markSubmitted(item, day), notSent: () => removeSession(item, 'notSent')}), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
     show($('ss-full-toggle'), false); $('ss-full').hidden = true;
     const {checks, needs: forYou, audit, done} = readSessionMessage(item.question);
     // A closed form has no page for the list's Use or Open in form (owner, 18 Dec 2026: "Ship + hide list (Recommended)"): only Fill it again and Open in my browser are left.
-    // Why (18 Dec 2026, QA N07): an unresolved send stays in verification even if old field actions are still cached.
-    renderCards(item, {checks, forYou, audit, done, review: true, asking: false, gone: card.kind === 'closed' || card.kind === 'unsure'});
+    // Why (18 Dec 2026, QA N07): an unresolved send stays in verification even if old field actions are still cached; and a card with questions left (A01, the 0.9.71 retest) asks them all
+    // itself (asked-list.js), so the needs list under it would ask each one a second time.
+    renderCards(item, {checks, forYou, audit, done, review: true, asking: false, gone: card.kind === 'closed' || card.kind === 'unsure' || !!(card.asks || card.names)});
     return;
   }
   closeLive();

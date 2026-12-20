@@ -26,8 +26,9 @@ test('a stopped or closed form goes on from what was kept, and says fill it agai
   }
 });
 
-test('two named questions: the first is asked by name, plus how many more', () => {
+test('one agreement left is a tick; an agreement beside questions is one more question', () => {
   const item = held('incomplete_or_uncertain');
+  assert.deepEqual(nextStep(item, {left: 1, form: {pending: [], manual: ['I agree']}}), ['Tick', {question: 'I agree', count: 1}]);
   assert.deepEqual(nextStep(item, {left: 3, form: {pending: ['Notice period', 'Salary']}}), ['AnswerNamed', {question: 'Notice period', count: 1}]);
 });
 
