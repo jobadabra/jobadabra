@@ -38,16 +38,39 @@ const PRESS = {budgetMs: 20000, gapMs: 500};
 /** A page as the extension sees it (extractPage); when its links give no list, plus the cards drawn with no link (linklessCards, #3710). */
 async function readPage(tabId, readOnly = false) {
   const seen = await run(tabId, extractPage, [readOnly], readOnly);
-  if (!seen || seen.login || seen.challenge || seen.cards.length >= 3) return seen;
-  const loose = await run(tabId, linklessCards, [], readOnly).catch(() => null);
-  return loose ? {...seen, cards: [...seen.cards, ...loose.cards], pressCards: loose.pressCards} : seen;
+  if (!seen || seen.login || (seen.challenge && !seen.checkLines)) return seen;
+  if (seen.cards.length < 3) {
+    const loose = await run(tabId, linklessCards, [], readOnly).catch(() => null);
+    if (loose) { seen.cards.push(...loose.cards); seen.pressCards = loose.pressCards; }
+  }
+  if (seen.checkLines) seen.challenge = seen.checkLines.some(line => !seen.cards.some(card => card.title === line));
+  return seen;
+}
+// Why (#3710): the first list may arrive in batches, replacing earlier rows. Keep each address once and allow
+// two quiet seconds after the last new address, within the same deadline. A redirect starts a fresh list.
+function initialList() {
+  const cards = new Map();
+  let url, changed, stopped = 'the page could not be read';
+  return {
+    observe(seen) {
+      if (!seen) return false;
+      stopped = seen.blank ? 'the page stayed blank' : 'no readable job cards appeared';
+      if (seen.url !== url) { cards.clear(); url = seen.url; }
+      const before = cards.size;
+      for (const card of seen.cards) cards.set(card.url, card);
+      if (cards.size !== before) changed = Date.now();
+      return cards.size && Date.now() - changed >= 2000;
+    },
+    snapshot: () => cards.size ? {url, cards: [...cards.values()]} : null,
+    reason: () => stopped,
+  };
 }
 // Why (#3710): a signed-in list can draw before load or long after it. Only observe the same tab until its cards have
 // addresses. Never reload, press a card or pager, dismiss consent, type, or send the signed-in document to the app.
 async function readOnlyList(tabId, ticket) {
-  const deadline = Date.now() + SITE_MS, config = await settings();
+  const deadline = Date.now() + SITE_MS, config = await settings(), list = initialList();
   const empty = {jobs: 0, pages: 0, added: 0};
-  let nextReport = 0, stopped = 'the page could not be read';
+  let nextReport = 0;
   while (Date.now() < deadline && mayAct() && !started.get(tabId)) {
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     if (!tab) return {...empty, stopped: 'the tab was closed'};
@@ -55,15 +78,16 @@ async function readOnlyList(tabId, ticket) {
     const seen = await readPage(tabId, true).catch(() => null);
     if (started.get(tabId)) break;
     if (seen?.login || seen?.challenge) return {...empty, blocked: seen.login ? 'login' : 'check', stopped: readBlockedReason(seen.login).raw};
-    if (seen?.cards.length) return deliverList(config, tabId, ticket, seen);
-    if (seen) stopped = seen.blank ? 'the page stayed blank' : 'no readable job cards appeared';
+    if (list.observe(seen)) break;
     if (Date.now() >= nextReport) {
       await api(config, '/extension/visit-state', {method: 'POST', body: JSON.stringify({ticket, words: 'waiting for readable job cards'})});
       nextReport = Date.now() + 10000;
     }
     await wait(Math.min(500, Math.max(0, deadline - Date.now())));
   }
-  return {...empty, stopped};
+  const page = list.snapshot();
+  if (page && mayAct() && !started.get(tabId)) return deliverList(config, tabId, ticket, page);
+  return {...empty, stopped: list.reason()};
 }
 
 async function deliverList(config, tabId, ticket, seen) {

@@ -25,10 +25,15 @@ export function extractPage(readOnly = false) {
     if (cards.length >= 300) break;
   }
   const text = `${document.title} ${(document.body?.innerText || '').slice(0, 3000)}`;
+  const challenge = CHALLENGE.test(text) && (readOnly || cards.length === 0);
+  // Why (#3710): a job title may contain the same words as a check. A page title or blocking dialog still takes precedence.
+  const checkLines = readOnly && challenge && !CHALLENGE.test(document.title) &&
+    ![...document.querySelectorAll('dialog[open], [role="dialog"], [aria-modal="true"]')].some(node => CHALLENGE.test(node.innerText))
+    ? document.body?.innerText.slice(0, 3000).split('\n').map(line => line.trim()).filter(line => CHALLENGE.test(line)) : null;
   return {
     url: location.href, title: document.title.slice(0, 300), cards,
     html: readOnly ? '' : document.documentElement.outerHTML.slice(0, 3_000_000),
-    challenge: CHALLENGE.test(text) && (readOnly || cards.length === 0),
+    challenge, ...(checkLines?.length && {checkLines}),
     login: /\/(login|signin|sign-in|authwall|checkpoint|uas\/login)\b/i.test(location.pathname) || (readOnly && !!document.querySelector('input[type=password]')),
     blank: (document.body?.innerText || '').trim().length < 40,   // nothing drawn yet (7 Oct 2026: LinkedIn stayed white)
   };

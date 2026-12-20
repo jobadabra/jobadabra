@@ -134,7 +134,7 @@ for (const shape of ['empty document with a pending script', 'late list in a loa
       await tab.route('**/pending.js', () => {});   // no DOMContentLoaded or complete, even after the list is visible
       await tab.route('**/results?*', route => {
         loads++;
-        const cards = Array.from({length: 25}, (_, i) => `<div role="button" data-id="${900001 + i}">Role ${i}<br>Line ${i}</div>`).join('');
+        const cards = Array.from({length: 25}, (_, i) => `<div role="button" data-id="${900001 + i}">${i ? 'Role ' + i : 'Security Check Officer'}<br>Line ${i}</div>`).join('');
         const shell = pending ? '' : '<main>Search results are being prepared for this location</main>';
         return route.fulfill({contentType: 'text/html', body: `<body>${shell}<script>
           document.addEventListener('click', () => window.clicked());
@@ -225,3 +225,34 @@ test('#3710 a navigation error during delivery cannot mark an accepted list unre
     await worker.evaluate(() => { delete globalThis.__lostConnection; return chrome.storage.local.remove('backgroundReadsOnly'); });
   }
 }));
+
+const firstCard = '<li><a href="/jobs/view/900001">First role</a></li>';
+const batches = `<ul>${firstCard}</ul><script>
+  setTimeout(() => document.querySelector('ul').innerHTML = '${Array.from({length: 24}, (_, i) => `<li><a href="/jobs/view/${900002 + i}">Role ${i}</a></li>`).join('')}', 1100);
+</script>`;
+for (const [name, body, count] of [
+  ['cards drawn in batches', batches, 25],
+  ['check words in a job title', '<li><a href="/jobs/view/900001">Security Check Officer</a></li>', 1],
+  ['a blocking check over the list', firstCard + '<dialog open>Verify you are human</dialog>', 0],
+]) {
+  test(`#3710 read-only list with ${name}`, LOOP_CAP, clocked(LOOP_MS, async () => {
+    const {app, context, worker, reads} = rig;
+    app.calls.length = 0;
+    const tab = await context.newPage();
+    onHang(() => tab.close());
+    await worker.evaluate(() => chrome.storage.local.set({backgroundReadsOnly: true}));
+    try {
+      await withGrant(async () => {
+        await tab.route('**/list*', route => route.fulfill({contentType: 'text/html', body}));
+        at('read the initial list');
+        await tab.goto(`https://${ALLOWED}/list#jp-read-ba7c1234`, {waitUntil: 'commit'});
+        assert.ok(await until(() => doneCalls().length, capOf(LOOP_MS)));
+        assert.deepEqual(reads().map(call => call.payload.cards.length), count ? [count] : []);
+        assert.deepEqual(doneCalls().map(call => call.payload.blocked || ''), [count ? '' : 'check']);
+      });
+    } finally {
+      await tab.close();
+      await worker.evaluate(() => chrome.storage.local.remove('backgroundReadsOnly'));
+    }
+  }));
+}
