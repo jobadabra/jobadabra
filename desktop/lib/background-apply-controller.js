@@ -1,6 +1,6 @@
 // Bridge canonical background state, the actual extension and its owned browser; every submit command is a persisted one-shot reservation.
 import {activityText, activityHandoff} from '../i18n/activity-notices.js';
-import {randomUUID, createHash} from 'node:crypto';
+import {randomUUID} from 'node:crypto';
 import {backgroundWaitNow, onBackgroundWaitMove} from './background-apply-clock.js';
 import {createBackgroundApplyStore} from './background-apply-store.js';
 import {createBackgroundBrowser} from './background-browser.js';
@@ -23,7 +23,7 @@ import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as journal from './session-journal.js';
 import {easyApplyBatch, wallReason} from './easy-apply-batch.js';
-import {batchSettings, decisionForPoll, dueAtOf, chosenWith} from './background-apply-batch.js';
+import {batchSettings, decisionForPoll, dueAtOf, chosenWith, formSignature} from './background-apply-batch.js';
 import {BROWSER_MISSING, HANDOFF, HELD, NOTICES, OUTCOME_STATUS, OWN_STEPS, SKIPS, nothingStarted, refusedFor, skippedWords, stateWords} from './background-apply-words.js';
 export {watchStalled} from './background-apply-batch.js';   // its old home: background-handlers.js and the wiring test import it from here
 const instances = new WeakMap();
@@ -362,7 +362,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (!item || !owner || context.owner !== owner) return null;
     const state = await store.read(item.url);
     if (!state || state.owner !== owner || state.session !== item.id || state.manualOverride) return null;
-    const proof = uuid(), signature = createHash('sha256').update(JSON.stringify(body.sketch || {})).digest('hex');
+    const proof = uuid(), signature = formSignature(body.sketch || {});
     judgments.set(proof, {session: item.id, answer, signature, page: String(body.sketch?.url || ''), at: now()});   // page: the address the judge saw, for the send gate (lib/submit-proof.js sendAllowedAt)
     for (const [key, value] of judgments) if (now() - value.at > 120000) judgments.delete(key);
     return {proof, signature};

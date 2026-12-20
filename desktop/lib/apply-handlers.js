@@ -61,11 +61,14 @@ import {ENGINE} from '../renderer/ai-engines.js';
 import {batchHooks, createBatchState} from './apply-batch-state.js';
 import {applyOf, batchOf, modeBuilt, modeRunner} from '../renderer/apply-settings-model.js';
 import {pressedUnsure} from '../renderer/ready-groups.js';
+import {networkUp} from './network-up.js';
 
 /** One hidden-browser form read for the Jobs page: its flags, {unreadable: true, why} when it could not be made, null after a Cancel. A failure is logged with the job, never swallowed. */
-// Why (#2650, 1 Nov 2026): a browser-start error became a silent null, so a read that never reached its chip left no cause in any log; since 13 Dec 2026 the job's row gets the cause too ('notStarted'), never a null.
-export function triageReadOrWhy(read, url, log = appLog) {
-  return Promise.resolve().then(() => read({url})).catch(error => { log('apply', 'triage: the form read failed', {url, error: String(error?.message || error).slice(0, 300)}); return {unreadable: true, why: 'notStarted'}; });
+// Why (#2650, 1 Nov 2026): a browser-start error became a silent null, so a read that never reached its chip left no cause in any log; since 13 Dec 2026 the job's row gets the cause too ('notStarted', or 'offline' since 20 Dec 2026), never a null.
+// Why (the owner's app.log, 19 Dec 2026, via coordinator 27): with no network 15 forms in two minutes read as "could not read this form", and the schedules left those jobs out for good. A page that failed while the network is down says 'offline': the form was never tried.
+export function triageReadOrWhy(read, url, log = appLog, online = networkUp) {
+  const named = async found => (found?.unreadable === true && found.answered !== true && !(await online()) ? {unreadable: true, why: 'offline'} : found);
+  return Promise.resolve().then(() => read({url})).catch(error => { log('apply', 'triage: the form read failed', {url, error: String(error?.message || error).slice(0, 300)}); return {unreadable: true, why: 'notStarted'}; }).then(named);
 }
 export const extensionGate = installedGate;   // what main.js hands to every handler that opens a Chrome form
 

@@ -15,7 +15,7 @@ const READY = {eligible: true, captcha: false, login: false, accountCreation: fa
 const MISSING = {...READY, match: {missing: [{label: 'Salary'}], unjudged: 0, unnamed: 0}}, CAPTCHA = {...READY, captcha: true, simple: false};   // words-ok: our own read's fields
 
 // A store, a clock and a batch that records what it was asked; `jobs` is the whole list, the batch "starts" the first n the reader lets through.
-function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = [], answer = null, reads = {}, stored = {}, noKit = [], unstarted = [], gate = {ok: true}, refuse = false, canRead = true, browser = {missing: false}, told = true, cloud = null, tailor = null, asked = () => false} = {}) {
+function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = [], answer = null, reads = {}, stored = {}, noKit = [], unstarted = [], gate = {ok: true}, refuse = false, canRead = true, browser = {missing: false}, told = true, cloud = null, tailor = null, asked = () => false, net = {up: true}} = {}) {
   const state = {now: at(8, 30), settings: {setupDone: true, ...settings, ...(told ? {readyToldAt: iso(at(7)), schedule: {ready: 0, ...settings.schedule}} : {})}, batches: [], checked: [], made: []};
   const storage = {settings: () => state.settings, saveSettings: patch => (state.settings = {...state.settings, ...patch})};
   const applyBatch = async (options, {list}) => {
@@ -30,7 +30,7 @@ function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = []
       const kit = noKit.includes(each.code) ? {ok: false, error: 'the posting could not be read'} : {ok: true};
       if (stored[each.url]) return {kit, check: stored[each.url], stored: true};
       state.checked.push(each.code); return {kit, check: readOf(each.url), stored: false}; }};
-  const {check, ahead} = createScheduledApply(storage, {applyBatch, tailor: async each => { state.made.push(each.code); const answer = tailor ? await tailor(each) : {ok: true, letter: true}; if (answer.ok) Object.assign(each, {tailored: true, letter: answer.letter}); return answer; }, readiness: () => step, canQueue: () => gate, canRead: () => canRead, browserMissing: () => browser.missing, tellWaits: (kind, tally) => (state.told ||= []).push(tally ? `${kind} ${JSON.stringify(tally)}` : kind), askBrowser: () => { state.asked = (state.asked || 0) + 1; }, ...(cloud ? {cloud: () => cloud} : {}), list: async () => ({jobs}), sessions: {list: () => sessions, byUrl: url => sessions.find(each => each.url === url) || null}, clock: () => state.now, log: () => {}});
+  const {check, ahead} = createScheduledApply(storage, {applyBatch, tailor: async each => { state.made.push(each.code); const answer = tailor ? await tailor(each) : {ok: true, letter: true}; if (answer.ok) Object.assign(each, {tailored: true, letter: answer.letter}); return answer; }, readiness: () => step, canQueue: () => gate, canRead: () => canRead, browserMissing: () => browser.missing, online: async () => net.up, tellWaits: (kind, tally) => (state.told ||= []).push(tally ? `${kind} ${JSON.stringify(tally)}` : kind), askBrowser: () => { state.asked = (state.asked || 0) + 1; }, ...(cloud ? {cloud: () => cloud} : {}), list: async () => ({jobs}), sessions: {list: () => sessions, byUrl: url => sessions.find(each => each.url === url) || null}, clock: () => state.now, log: () => {}});
   return {state, check, ahead, go: async ms => { state.now = ms; await check(); }};
 }
 
@@ -408,4 +408,68 @@ test('the hand-over hears of each job that only lacks its CV or letter, as far a
   assert.deepEqual(await pick([bare(1, {fit: 99}), job(2), job(3), job(4)]), [['J2', 'J3', 'J4'], []], 'a full run left nobody out');
   const tried = [job(3), job(4)];   // finished, but put after the others: their last start failed
   assert.deepEqual(await pick([job(1), bare(2), bare(5), ...tried], tried), [['J1', 'J3', 'J4'], []], 'a job that waits takes no place from one that can go');
+});
+
+// The owner's app.log (via coordinator 27): 18 Dec 01:17 UTC "ready 3, checks 8, tailors 3" was prepared, and the 09:02 run said "no job is ready". The same on 20 Dec.
+test('a run whose checks were all made ahead still sends the 3 jobs prepared for it, and makes no new check', async () => {
+  const jobs = Array.from({length: 12}, (_, n) => bare(n + 1, {fit: 95 - n})), stored = {}, reads = Object.fromEntries(jobs.slice(0, 5).map(each => [each.url, CAPTCHA]));
+  const {state, check, ahead, go} = setup({schedule: {apply: 2}, apply: AUTO}, {jobs, stored, reads});
+  state.now = at(1, 10); await check(); await ahead();
+  const {checks, tailors} = state.settings.scheduledApply.ahead;
+  assert.deepEqual([checks, tailors, state.made], [MAX_CHECKS, 3, ['J6', 'J7', 'J8']], '5 forms were not for this run, the next 3 are ready: every check is used');
+  for (const each of jobs.slice(0, 8)) { stored[each.url] = reads[each.url] || READY; each.apply_readiness = '{}'; }
+  await go(at(9, 2));
+  assert.deepEqual(state.batches.map(batch => batch.offered), [['J6', 'J7', 'J8'].map(code => jobs.find(each => each.code === code).url)]);
+  assert.deepEqual([state.checked.length, state.made.length], [MAX_CHECKS, 3], 'the limit still stops every new check and tailoring');
+});
+
+test('with every check used, a job nobody checked is never sent, and the jobs that failed before keep their place at the end', async () => {
+  const jobs = [1, 2, 3].map(n => job(n)), {state, check, go} = setup({schedule: {apply: 1}, apply: AUTO}, {jobs});
+  state.now = at(8); await check();
+  state.settings = {...state.settings, scheduledApply: {...state.settings.scheduledApply, later: [jobs[0].url], ahead: {kind: 'apply', slot: at(9), at: at(8), checks: MAX_CHECKS, tailors: 0, full: false}}};
+  await go(at(9, 2));
+  assert.deepEqual([state.batches, state.checked, state.settings.scheduledApply.later], [[], [], [jobs[0].url]]);
+});
+
+test('with every tailoring used, a later job that already has its CV and letter still goes, and no check is spent on one that cannot', async () => {
+  const jobs = [bare(1, {fit: 95}), bare(2, {fit: 94}), job(3, {fit: 90})], {state, check, go} = setup({schedule: {apply: 1}, apply: AUTO}, {jobs, stored: {[job(3).url]: READY}});
+  state.now = at(8); await check();
+  state.settings = {...state.settings, scheduledApply: {...state.settings.scheduledApply, later: [jobs[2].url], ahead: {kind: 'apply', slot: at(9), at: at(8), checks: 4, tailors: MAX_TAILORS, full: false}}};
+  await go(at(9, 2));
+  assert.deepEqual([state.batches.map(batch => batch.offered), state.checked, state.made], [[[jobs[2].url]], [], []]);
+});
+
+// The owner's app.log, 19 Dec 2026 09:08 UTC: every check failed on the name lookup (7 of 8), the run said "no job is ready" and its time was used up.
+test('with no network a run waits and nothing is prepared; it runs once the network is back', async () => {
+  const net = {up: false}, {state, check, ahead, go} = setup({schedule: {apply: 1}, apply: AUTO}, {net});
+  await check(); await ahead();
+  assert.deepEqual([state.checked, state.settings.scheduledApply.ahead], [[], undefined], 'no check is spent on a dead network');
+  await go(at(9, 2)); await go(at(9, 12));
+  assert.deepEqual([state.batches, state.checked, nextApplyAt(state.settings, 'apply', at(9, 12))], [[], [], at(9)], 'still due');
+  net.up = true;
+  await go(at(9, 22)); await go(at(9, 32));
+  assert.deepEqual(state.batches.map(batch => batch.n), [3], 'it runs, once');
+});
+
+test('a form that failed for the network keeps its job in the next runs', async () => {
+  const {state, check, go} = setup({schedule: {apply: 2}, apply: AUTO}, {jobs: [job(1)], reads: {[job(1).url]: {unreadable: true, why: 'offline'}}});
+  await check(); await go(at(9, 2));
+  assert.deepEqual([state.settings.scheduledApply.unread, state.settings.scheduledApply.later], [undefined, [job(1).url]]);
+});
+
+test('a network lost during a run gives the run its time back, unless something started', async () => {
+  const net = {up: true}, jobs = [1, 2, 3].map(n => job(n)), reads = Object.fromEntries(jobs.map(each => [each.url, null]));
+  const lost = setup({schedule: {apply: 1}, apply: AUTO}, {jobs, reads, net, asked: () => false, stored: new Proxy({}, {get: () => { net.up = false; return undefined; }})});
+  await lost.check(); await lost.go(at(9, 2));
+  assert.deepEqual([lost.state.batches, nextApplyAt(lost.state.settings, 'apply', at(9, 3))], [[], at(9)], 'the run is still due');
+  assert.equal(lost.state.settings.scheduledApply.ahead.checks, 0, 'checks the network ended are made again');
+  for (const each of jobs) reads[each.url] = CAPTCHA;
+  await lost.go(at(9, 12));
+  assert.equal(nextApplyAt(lost.state.settings, 'apply', at(9, 13)), at(9), 'the network is down: it waits');
+  const spent = {up: true}, costly = Array.from({length: 12}, (_, n) => job(n + 1)), twice = setup({schedule: {apply: 1}, apply: AUTO}, {jobs: costly, reads: Object.fromEntries(costly.map(each => [each.url, CAPTCHA])), net: spent, stored: new Proxy({}, {get: () => { spent.up = false; return undefined; }})});
+  await twice.check(); await twice.go(at(9, 2)); spent.up = true; await twice.go(at(9, 12));
+  assert.equal(twice.state.checked.length, MAX_CHECKS, 'the same time never gets its 8 checks twice');
+  const sent = setup({schedule: {apply: 1}, apply: AUTO}, {jobs, net: {up: true}});
+  await sent.check(); await sent.go(at(9, 2));
+  assert.deepEqual([sent.state.batches.length, nextApplyAt(sent.state.settings, 'apply', at(9, 3))], [1, at(9, 0, 15)], 'one that started something never runs twice for one time');
 });
