@@ -4,12 +4,13 @@
 // Invariants: nothing is pressed here. A cancelled or pressed run and an applied job never come back; a stopped one only by the person's press (store.carryOn). A page still open is read and closed first, so a
 // form never has two tabs. A browser that does not answer changes nothing. Guard: test/unit/main/continue-application.test.js.
 
-/** The tab of `session`: 'gone' (also once it was read into its kept form and closed, when `mayClose`), 'open', or 'silent' (the browser did not answer). */
+/** The tab of `session`: 'gone' (also once it was read into its kept form and closed, when `mayClose`), 'open', or 'silent' (the browser did not answer, or the open page could not be read). */
 async function pageOf(item, {browser, keeper, mayClose}) {
   const look = async () => { const pages = await browser().sessionsWithPage([item.id]).catch(() => null); return !pages ? 'silent' : pages.has(item.id) ? 'open' : 'gone'; };
   const found = await look();
   if (found !== 'open' || !mayClose) return found;
-  await keeper.snap(item);   // what was typed since the last kept step
+  // What was typed since the last kept step. Why (Codex on #4977, 20 Dec 2026): a read that fails answers null, and closing the tab then lost those edits: the page stays open and the person tries again.
+  if (!(await keeper.snap(item))) return 'silent';
   await browser().closeSession(item.id).catch(() => false);   // judged by the next look
   return look();
 }

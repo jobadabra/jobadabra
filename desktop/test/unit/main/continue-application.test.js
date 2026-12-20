@@ -19,7 +19,7 @@ const EDITED = [field('a', 'the person changed this'), field('b', ''), ...FIRST.
 const page = fields => ({url: sessionTabUrl(url, 'old'), storage: {cookies: []}, snapshot: {fields, files: []}});
 
 // The real store, controller, keeper and kept file; only the engine call and the browser are stand-ins. `pages`: the sessions whose tab is open, or null for a browser that does not answer.
-function world(stored, {keep = true, pages = [], reserved = false, readiness = '', stage = 'Kit ready', startedAt = '2026-12-20T08:00:00Z'} = {}) {
+function world(stored, {keep = true, pages = [], reserved = false, readiness = '', stage = 'Kit ready', readable = true, startedAt = '2026-12-20T08:00:00Z'} = {}) {
   const app = {id: 'app', url, stage, apply_readiness: readiness}, sections = new Map([['Background Apply', JSON.stringify({version: 1, session: 'old', owner: 'o1', chosenAt: 'c-item', manualOverride: true, state: 'needs_user_handoff', reason: 'app_closed', ...stored})]]);
   const call = async (_storage, entity, method, args) => {
     if (entity === 'applications' && method === 'get') return app;
@@ -35,7 +35,7 @@ function world(stored, {keep = true, pages = [], reserved = false, readiness = '
     startForm: given => (records.set(given.id, {...given, kind: 'form', outcome: ''}), records.get(given.id))};
   const kept = createKeptForms(fs.mkdtempSync(path.join(os.tmpdir(), 'continue-')), {now: () => NOW});
   if (keep) { kept.save('old', url, page(FIRST)); kept.save('old', url, page(EDITED)); }
-  const keeper = createFormKeeper({kept, page: async id => (open?.has(id) ? 'ws://x' : null), read: async () => page([...EDITED.slice(0, 4), field('e', 'typed a moment ago')]), send: async () => {}});
+  const keeper = createFormKeeper({kept, page: async id => (open?.has(id) ? 'ws://x' : null), read: async () => readable && page([...EDITED.slice(0, 4), field('e', 'typed a moment ago')]), send: async () => {}});
   const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => 'attempt'});
   const controller = createBackgroundApplyController({}, {store, keeper, terminals, uuid: () => 'new1-xyz', started: NOW - 1000, now: () => NOW, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {}, config: () => ({mode: 'fill', chosenAt: 'c1'}),
     browser: {ready: () => true, start: async () => ({owner: 'o2'}), wake: () => {}, closeSession: async id => { closed.push(id); return open.delete(id); }, sessionsWithPage: async () => { if (!open) throw new Error('no answer'); return new Set(open); }},
@@ -115,6 +115,11 @@ test('positive control: with nothing kept it starts fresh in a new session, as b
 test('a page still open is read first, then closed, so what was typed a moment ago comes along', async () => {
   const w = world({mode: 'fill', reason: 'incomplete_or_uncertain'}, {pages: ['old']}), result = await w.press();
   assert.deepEqual([result.how, w.closed, values(w).e], ['kept', ['old'], 'typed a moment ago'], result.error);
+});
+
+test('an open page that cannot be read stays open, and nothing is restarted from the older copy', async () => {
+  const w = world({mode: 'fill', reason: 'incomplete_or_uncertain'}, {pages: ['old'], readable: false}), result = await w.press();
+  assert.deepEqual([result.ok, result.busy, w.closed, w.state().state, values(w).e], [false, true, [], 'needs_user_handoff', 'answer e']);
 });
 
 test('a browser that does not answer changes nothing: the kept form stays', async () => {
