@@ -6,29 +6,28 @@ import {install} from '../../tiny-dom.js';
 install();
 globalThis.window.pilot.state = async () => ({settings: {}});
 const document = globalThis.document;
-const {init, paintApplying} = await import('../../../renderer/pages/applying-page.js');
+const {paintNeeds} = await import('../../../renderer/pages/needs-list.js');
+const {nextStep} = await import('../../../renderer/next-step.js');
 const {sentQuestion} = await import('../../../renderer/pages/session-sent-question.js');
 const {liveCard, liveButtons} = await import('../../../renderer/live-card.js');
-const {shared} = await import('../../../renderer/pages/shared.js');
 
 const item = {id: 'unsure', title: 'Engineer', company: 'Northwind', startedAt: '2026-12-15T09:00:00Z', background: {
   state: 'needs_user_handoff', reason: 'submission_outcome_unknown', attempt: 'reserved-1',
 }};
 const mount = id => { const node = document.createElement('div'); node.id = id; document.body.append(node); return node; };
 
-test('Needs you sends every uncertain row to its own verification drawer with no marking or reset controls', () => {
-  for (const id of ['ss-drawer-close', 'ss-drawer-backdrop', 'ss-empty-applied', 'pl-filling-count', 'pl-needs-count', 'pl-sent-count', 'ap-count', 'ss-grid', 'ss-empty', 'ap-now', 'ap-needs', 'ap-needs-jobs', 'ap-sent', 'ap-stage-empty']) mount(id);
-  const box = mount('ap-unsure'), opened = [];
-  init({open: entry => opened.push(entry)});
-  shared.applyingStage = 'needs';
+test('Needs you asks about every uncertain application first in Check or restart, each row with its own one button', () => {
+  const box = mount('ap-needs-sections'), pressed = [];
   const second = {...item, id: 'cloud', title: 'Analyst', background: {...item.background, attempt: 'reserved-2', cloudAt: 1}};
-  paintApplying([item, second], {titleOf: each => each.title, companyOf: each => each.company, stageOf: () => 'needs'});
-  assert.match(box.textContent, /No confirmation/);
+  const row = entry => ({key: entry.id, step: nextStep(entry), fit: 70, title: entry.title, company: entry.company, press: step => pressed.push([entry.id, step[0]])});
+  const stopped = {id: 'stopped', title: 'Operator', company: 'Contoso', background: {state: 'needs_user_handoff', reason: 'stopped', kept: true}};
+  paintNeeds(box, [{...row(stopped), fit: 99}, row(item), row(second)]);
+  assert.deepEqual([...box.querySelectorAll('section')].map(each => each.dataset.section), ['restart']);
   assert.doesNotMatch(box.textContent, /no session|mark all|not sent|yes, applied/i);
   const buttons = [...box.querySelectorAll('button')];
-  assert.deepEqual(buttons.map(button => button.textContent), ['Verify outcome', 'Verify outcome']);
+  assert.deepEqual(buttons.map(button => button.textContent), ['Verify outcome', 'Verify outcome', 'Continue']);
   buttons[1].click();
-  assert.deepEqual(opened, [second]);
+  assert.deepEqual(pressed, [['cloud', 'ConfirmSent']]);
 });
 
 test('the drawer keeps verification when a page is gone and records only an individual confirmed outcome', () => {

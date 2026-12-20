@@ -92,7 +92,7 @@ export function createSessionFlow({terminals, review, apply, appLog, toWindow = 
       if (entry.close && session) { review.queueClose(entry.id); closed = !!(await closeTab(session).catch(() => false)); }
       appLog('review', `hand-over to Claude: form tab of ${entry.id} ${entry.close ? (closed ? 'closed' : 'not found') : 'kept'}`, {why: entry.why});
     }
-    terminals.dropForm(String(url).split('#')[0]);
+    terminals.dropForm(url);
   }
 
   return {stuck, reported, handOver};

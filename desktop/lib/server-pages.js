@@ -22,6 +22,7 @@ import {otherStore, record as otherRecord} from './ladder/other.js';
 import {digestLine} from './ladder/rung3-digest.js';
 import {ladderLine, signalOf} from '../shared/ladder-core.js';
 import {isFormOf} from './apply.js';
+import {jobPart, sameJob} from '../renderer/same-job.js';
 import {forgetNightKind, nightKind} from './ready-handoff.js';
 import {jobOfTab} from './session-job.js';
 import {localEnv} from './server-env.js';
@@ -29,8 +30,7 @@ import {proposalReporter} from './server-hooks.js';
 
 // The session of the job a fill is on: the newest open one on that address (its posting, or a form of it).
 export function sessionOfJob(url, list = terminals.list()) {
-  const key = pageKey(url);
-  const open = list.filter(session => !session.outcome && session.kind !== 'read' && (pageKey(session.url) === key || isFormOf(url, session.url)));
+  const open = list.filter(session => !session.outcome && session.kind !== 'read' && (sameJob(session.url, url) || isFormOf(url, session.url)));
   return open.sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)))[0]?.id || '';
 }
 export const pageKey = url => String(url || '').split('#')[0].replace(/\/$/, '');
@@ -54,12 +54,12 @@ export async function markReportedConfirmations(_storage, tabUrls, {
 }
 
 // The job a confirmation is about: the tab's own job address, else the posting its session was opened for (a live form session only; never a guess).
-// Why (10 Dec 2026, owner: "send the session id with every extension report (confirmation included) so a lost job URL never loses the job").
+// Why (10 Dec 2026, owner: "send the session id with every extension report (confirmation included) so a lost job URL never loses the job"; 20 Dec 2026: the extension's
+// address has no "#" part, so a session whose job is told apart only there answers for itself).
 function confirmedJob(body, sessions) {
-  const job = String(body?.job || '');
-  if (/^https?:\/\//.test(job) || !body?.session) return job;
-  const own = sessions.get(String(body.session));
-  return own && own.kind === 'form' && !own.outcome ? String(own.url || '') : job;
+  const job = String(body?.job || ''), found = body?.session ? sessions.get(String(body.session)) : null;
+  const own = found && found.kind === 'form' && !found.outcome ? String(found.url || '') : '';
+  return /^https?:\/\//.test(job) && !jobPart(own) ? job : own || job;
 }
 // The extension saw a submit press and then the page changed (a redirect, or new content where the form was).
 // Read that page; mark Applied only when the read says it is the site's confirmation. `judge` is injectable
@@ -212,6 +212,8 @@ export async function pickUploadSlot(storage, body, {client} = {}) {
   return {ok: true, title: found.title};
 }
 
+/** A judgment's log fields: fixed words, the page's own label, and what the page did with the file (lib/form-judge.js file_state). */
+const judgmentLog = answer => ({botCheck: !!answer.botCheck, ...(answer.needs ? {needs: answer.needs.slice(0, 60)} : {}), ...(answer.needsKind ? {needsKind: answer.needsKind} : {}), ...(answer.fileState ? {file: answer.fileState} : {}), ...(answer.unlisted ? {unlisted: answer.unlisted} : {})});
 // The form judge's login-wall and account-to-create flags, only when it gave them (the apply triage read, PR C2a); an absent flag stays absent, never false.
 const pageFlags = answer => ({...(typeof answer.loginWall === 'boolean' ? {loginWall: answer.loginWall} : {}), ...(typeof answer.accountCreation === 'boolean' ? {accountCreation: answer.accountCreation} : {})});   // words-ok: the judge's own flag names, not a page word list
 // The AI's judgment on a sign-up page, before the account button ('ready') or after it ('result'): fixed answers, never a value the person typed (lib/account-judge.js).
@@ -240,10 +242,10 @@ export async function decideAccountJudge(storage, body, {judge = judgeAccount, c
   noteAsk(body?.sketch?.url, {route: '/extension/account-judge'});   // the page as this ask saw it, kept by the e2e capture (lib/live-capture.js)   // 'form': the application form's own readiness (lib/form-judge.js)
   const answer = phase === 'form' ? await judgeForm(client === undefined ? aiClient(storage, {lane: 'page'}) : client, body?.sketch || {}) : await judge(client === undefined ? aiClient(storage, {lane: 'page'}) : client, body?.sketch || {}, phase);
   captureCall({route: '/extension/account-judge', request: {phase, sketch: body?.sketch || {}}, answer: {answer: answer.answer || '', error: answer.error || '', needsKind: answer.needsKind || '', step: answer.step || '', blockedKind: answer.blockedKind || ''}});   // the live ask a replay's miss is compared with (e2e only, scrubbed: lib/live-capture.js)
-  appLog('extension', answer.error ? `account judgment ${phase}: none (${answer.error})` : `account judgment ${phase}: ${answer.answer}`, {botCheck: !!answer.botCheck, ...(answer.needs ? {needs: answer.needs.slice(0, 60)} : {}), ...(answer.needsKind ? {needsKind: answer.needsKind} : {}), ...(answer.unlisted ? {unlisted: answer.unlisted} : {})});   // the page's own labels (and a label the AI named that the page lacks), never a value
+  appLog('extension', answer.error ? `account judgment ${phase}: none (${answer.error})` : `account judgment ${phase}: ${answer.answer}`, judgmentLog(answer));   // the page's own labels (and a label the AI named that the page lacks), never a value
   const judged = {rung: 2, signal: signalOf(answer)}, climb = ladderLine(judged);   // the same fixed signals as page-kind
   if (climb) appLog('extension', climb, {phase});
-  const next = phase === 'form' && !answer.error ? {step: answer.step || 'unsure', nextControl: answer.nextControl || '', submitControl: answer.submitControl || '', confidence: answer.confidence || 0, blockedKind: answer.blockedKind || ''} : {};   // extension/next-step.js
+  const next = phase === 'form' && !answer.error ? {step: answer.step || 'unsure', nextControl: answer.nextControl || '', submitControl: answer.submitControl || '', confidence: answer.confidence || 0, blockedKind: answer.blockedKind || '', fileState: answer.fileState} : {};   // extension/next-step.js
   const background = phase === 'form' && body?.background ? await backgroundApplyFor(storage).judgment(body, answer) : null;
   return answer.error ? {ok: true, answer: '', error: answer.error, ...judged} : {ok: true, ...judged, answer: answer.answer, needs: answer.needs, needsKind: answer.needsKind || '', consentRequired: !!answer.consentRequired, botCheck: answer.botCheck, ...pageFlags(answer), ...next, ...(background ? {background} : {})};
 }

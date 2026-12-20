@@ -1,0 +1,61 @@
+{
+ "schemaVersion": 1,
+ "id": "ready-de-file-limit-hint",
+ "question": "form_ready",
+ "source": "reconstructed",
+ "lang": "de",
+ "why": "the words a real site wrote beside its CV field after it took the file, on a made-up form (offline replay, 20 Dec 2026)",
+ "url": "https://jobs.example.com/ready-de-file-limit-hint/apply",
+ "expect": {
+  "outcome": "ready"
+ },
+ "sketch": {
+  "url": "https://jobs.example.com/ready-de-file-limit-hint/apply",
+  "title": "Apply",
+  "headings": [],
+  "controls": [
+   {
+    "type": "text",
+    "label": "Vorname*",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "text",
+    "label": "E-Mail*",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "file",
+    "label": "Lebenslauf*",
+    "required": true,
+    "state": "filled",
+    "beside": "DROPZONE_No_preview KB Maximale Bild Dateigrösse: 32 MB | Erlaubte Dateitypen: pdf, jpg, png, bmp, gif, webp"
+   }
+  ],
+  "buttons": [
+   "Datei entfernen",
+   "Bewerbung absenden"
+  ],
+  "texts": [
+   "DROPZONE_No_preview KB Maximale Bild Dateigrösse: 32 MB | Erlaubte Dateitypen: pdf, jpg, png, bmp, gif, webp"
+  ],
+  "frames": []
+ },
+ "answer": {
+  "answer": "ready",
+  "blocked_kind": "",
+  "needs": "",
+  "needs_kind": "",
+  "step": "final",
+  "next_control": "",
+  "submit_control": "Bewerbung absenden",
+  "bot_check": false,
+  "login_wall": false,
+  "account_to_create": false,
+  "confidence": 0.85,
+  "file_state": "accepted"
+ },
+ "answer_path": "app"
+}

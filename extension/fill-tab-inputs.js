@@ -2,7 +2,8 @@
 // Invariants: see extension/fill-flow.js.
 import {displayText} from './display-cache.js';
 import {apiFor, cachedAI, NO_APP, NOT_CONNECTED} from './flow.js';
-import {kitStance} from './tab-pages.js';
+import {jobQuery} from './tab-identity.js';
+import {kitForForm, kitStance} from './tab-pages.js';
 import {takeEarly} from './early-answers.js';
 import {decide} from './log.js';
 import {expandSections} from './sections.js';
@@ -67,7 +68,7 @@ async function pickUpload(tab, config) {
 // -> the supplied or freshly fetched contact details and CV, with the original connection errors.
 export async function resolveFillContact({tab, config, job, early, debug, usesApp}) {
   // Contact details and CV come from the Jobadabra app each time (it's the one place they live).
-  return early || await apiFor(tab.id, config, `/extension/me?url=${encodeURIComponent(job)}`).catch(error => {
+  return early || await apiFor(tab.id, config, `/extension/me?${await jobQuery(tab, job)}`).catch(error => {
     // No app or no connection: stop, rather than fill a form without your name and CV.
     if (usesApp(config) && (!error.status || error.status === 401)) throw new Error(error.status ? NOT_CONNECTED : NO_APP);
     debug.errors.push(`details from the app: ${error.message}`);
@@ -77,8 +78,8 @@ export async function resolveFillContact({tab, config, job, early, debug, usesAp
 
 // -> an eligibility stop, or updates the run's answers and pending AI without awaiting that answer.
 export async function resolveFillAnswers(run) {
-  const {tab, config, useAI, kitAnswers, hasKit, withKit, reuse, me, debug, step, inPage, readForm, openQuestions, askAnswers} = run;
-  let {answers, ai, later, pendingAI, force, kitSkips} = run;
+  const {tab, config, useAI, hasKit, withKit, reuse, me, debug, step, inPage, readForm, openQuestions, askAnswers} = run;
+  let {answers, ai, later, pendingAI, force, kitSkips, kitAnswers, offers = []} = run;
   // The best of both, like an Apply with Claude session: the kit's answers first (drafted when the kit was made),
   // then Claude only for the questions they don't cover, so nothing is left empty that could be answered. A form
   // the kit covers fully costs nothing (no call when nothing is open).
@@ -90,6 +91,7 @@ export async function resolveFillAnswers(run) {
     step('read the form');
     debug.form = (form || []).map(({field, label, type, required, filled, legal, options}) =>
       ({field, label, type, required, filled, legal, options: (options || []).slice(0, 30)}));
+    ({kitAnswers, offers, answers} = kitForForm(run, form));   // never a declaration about the person
     const {fromKit, contact, open} = await openQuestions(tab, form, kitAnswers, me, config);
     // With a kit, applying was the user's decision (they prepared it): no eligibility stop, and no waiting: everything
     // known fills at once, and Claude answers what's left afterwards (below), while you already see the form filled.
@@ -115,7 +117,7 @@ export async function resolveFillAnswers(run) {
       later = open;
     }
   }
-  Object.assign(run, {answers, ai, later, pendingAI, force, kitSkips});
+  Object.assign(run, {answers, ai, later, pendingAI, force, kitSkips, kitAnswers, offers});
 }
 
 // -> the menu-wording adapter shared by both fill passes.

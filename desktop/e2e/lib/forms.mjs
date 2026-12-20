@@ -3,6 +3,7 @@
 // The forms are written like the real boards' (labels, required stars, a late-rendered field, a multi-step flow) and each records what happened to it:
 // a Submit that is clicked or submitted is logged, so a test can prove it was never touched.
 // Job: wait on state
+import {RESUME_FIELDS} from './resume-fields.mjs';
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import https from 'node:https';
@@ -21,21 +22,21 @@ export const FORMS = {
   greenhouse: {
     title: 'Senior Site Reliability Engineer', company: 'E2E Greenhouse Labs', host: 'boards.greenhouse.io', path: '/e2e/jobs/4001001',
     kit: [
-      {field: 'question_1001', question: 'Years of experience with Kubernetes', answer: '8', needs_review: false},
-      {field: 'question_1002', question: 'Are you legally authorized to work in Switzerland?', answer: 'Yes', needs_review: false},
-      {field: 'question_1003', question: 'Notice period', answer: '3 months', needs_review: false},
+      {field: 'question_1001', question: 'Years of experience with Kubernetes', answer: '8', needs_review: false, declares: 'none'},
+      {field: 'question_1002', question: 'Are you legally authorized to work in Switzerland?', answer: 'Yes', needs_review: false, declares: 'none'},
+      {field: 'question_1003', question: 'Notice period', answer: '3 months', needs_review: false, declares: 'none'},
       {field: 'question_1004', question: 'Describe a production incident you led and what you changed afterwards.',
         answer: 'I led the response to a cascading failure in our payments cluster, wrote the post-mortem and added load-shedding and SLO alerts afterwards.', needs_review: false},
-      {field: 'consent_privacy', question: 'I agree to the privacy policy and the processing of my data', answer: 'checked', needs_review: false},
+      {field: 'consent_privacy', question: 'I agree to the privacy policy and the processing of my data', answer: 'checked', needs_review: false, declares: 'none'},
     ],
     legal: [], consent: ['consent_privacy'], consentWords: ['privacy'],
   },
   lever: {
     title: 'Platform Engineer', company: 'E2E Lever Systems', host: 'jobs.lever.co', path: `/e2e/${LEVER_ID}`, formPath: `/e2e/${LEVER_ID}/apply`,
     kit: [
-      {field: 'org', question: 'Current company', answer: 'Acme Infrastructure AG', needs_review: false},
-      {field: 'urls[LinkedIn]', question: 'LinkedIn URL', answer: 'https://www.linkedin.com/in/ada-tester', needs_review: false},
-      {field: 'heard', question: 'How did you hear about us?', answer: 'Job board', needs_review: false},
+      {field: 'org', question: 'Current company', answer: 'Acme Infrastructure AG', needs_review: false, declares: 'none'},
+      {field: 'urls[LinkedIn]', question: 'LinkedIn URL', answer: 'https://www.linkedin.com/in/ada-tester', needs_review: false, declares: 'none'},
+      {field: 'heard', question: 'How did you hear about us?', answer: 'Job board', needs_review: false, declares: 'none'},
     ],
     // Not in the kit, so the app asks its AI (canned in the test): the open question below.
     open: {field: 'why', question: 'Why do you want to work at E2E Lever Systems?'},
@@ -44,9 +45,9 @@ export const FORMS = {
   multistep: {
     title: 'DevOps Engineer', company: 'E2E Recruitee GmbH', host: 'e2e.recruitee.com', path: '/o/devops-engineer',
     kit: [
-      {field: 'salary', question: 'Salary expectation (CHF per year)', answer: '140000', needs_review: false},
-      {field: 'start_date', question: 'Earliest start date', answer: '1 December 2026', needs_review: false},
-      {field: 'consent_data', question: 'I agree to the processing of my personal data (privacy policy)', answer: 'checked', needs_review: false},
+      {field: 'salary', question: 'Salary expectation (CHF per year)', answer: '140000', needs_review: false, declares: 'none'},
+      {field: 'start_date', question: 'Earliest start date', answer: '1 December 2026', needs_review: false, declares: 'none'},
+      {field: 'consent_data', question: 'I agree to the processing of my personal data (privacy policy)', answer: 'checked', needs_review: false, declares: 'none'},
     ],
     legal: [], consent: ['consent_data'], consentWords: ['personal data'],
   },
@@ -56,14 +57,14 @@ export const FORMS = {
   workday: {
     title: 'Site Reliability Engineer', company: 'E2E Workday Corp', host: 'e2e.wd3.myworkdayjobs.com', path: '/en-US/E2E/job/Zurich/Site-Reliability-Engineer_R1001/apply',
     kit: [
-      {field: 'input-7', question: 'How many years of experience do you have with AWS?', answer: '6', needs_review: false},
-      {field: 'input-9', question: 'What is your notice period?', answer: '3 months', needs_review: false},
+      {field: 'input-7', question: 'How many years of experience do you have with AWS?', answer: '6', needs_review: false, declares: 'none'},
+      {field: 'input-9', question: 'What is your notice period?', answer: '3 months', needs_review: false, declares: 'none'},
     ],
     dropdown: 'How Did You Hear About Us?', legal: [],
   },
   unknown: {
     title: 'Infrastructure Engineer', company: 'E2E Unknown Widget Inc', host: 'boards.greenhouse.io', path: '/e2e/jobs/4001004',
-    kit: [{field: 'question_2001', question: 'Years of experience with Terraform', answer: '6', needs_review: false}],
+    kit: [{field: 'question_2001', question: 'Years of experience with Terraform', answer: '6', needs_review: false, declares: 'none'}],
     widget: 'How would you rate your Terraform skill?', legal: [],
   },
 };
@@ -72,7 +73,7 @@ export const FORMS = {
 export const CHAIN = {
   title: 'Fullstack Engineer with DevOps Mindset', company: 'E2E Chain Recruiting', host: 'boards.greenhouse.io', path: '/e2e/jobs/4001005',
   stepHost: 'e2e.recruitee.com', stepPath: '/o/chain-step', formPath: '/o/chain-form',
-  kit: [{field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '7', needs_review: false}],
+  kit: [{field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '7', needs_review: false, declares: 'none'}],
 };
 CHAIN.url = `https://${CHAIN.host}${CHAIN.path}`;
 CHAIN.stepUrl = `https://${CHAIN.stepHost}${CHAIN.stepPath}`;
@@ -83,7 +84,7 @@ CHAIN.formUrl = `https://${CHAIN.stepHost}${CHAIN.formPath}`;
 export const SCRIPTED = {
   title: 'Platform Engineer, Scripted Apply', company: 'E2E Scripted Careers', host: 'jobs.lever.co', path: '/e2e-scripted/4001006',
   formHost: 'e2e.wd3.myworkdayjobs.com', formPath: '/e2e/scripted-form',
-  kit: [{field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '9', needs_review: false}],
+  kit: [{field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '9', needs_review: false, declares: 'none'}],
 };
 SCRIPTED.url = `https://${SCRIPTED.host}${SCRIPTED.path}`;
 SCRIPTED.formUrl = `https://${SCRIPTED.formHost}${SCRIPTED.formPath}`;
@@ -93,7 +94,7 @@ SCRIPTED.formUrl = `https://${SCRIPTED.formHost}${SCRIPTED.formPath}`;
 export const LATE = {
   title: 'Store Assistant, Late Form', company: 'E2E Late Form Careers', host: 'jobs.lever.co', path: '/e2e-late/4001007',
   formHost: 'e2e.wd3.myworkdayjobs.com', formPath: '/e2e/late-form',
-  kit: [{field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '5', needs_review: false}],
+  kit: [{field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '5', needs_review: false, declares: 'none'}],
 };
 LATE.url = `https://${LATE.host}${LATE.path}`;
 LATE.formUrl = `https://${LATE.formHost}${LATE.formPath}`;
@@ -103,7 +104,7 @@ LATE.formUrl = `https://${LATE.formHost}${LATE.formPath}`;
 export const SIGNUP = {
   title: 'Store Associate, Sign-up First', company: 'E2E Sign-up Retail', host: 'jobs.lever.co', path: '/e2e-signup/4001007',
   accountHost: 'e2e.wd3.myworkdayjobs.com', accountPath: '/e2e/signup', formPath: '/e2e/signup-application',
-  kit: [{field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '5', needs_review: false}],
+  kit: [{field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '5', needs_review: false, declares: 'none'}],
 };
 SIGNUP.url = `https://${SIGNUP.host}${SIGNUP.path}`;
 SIGNUP.accountUrl = `https://${SIGNUP.accountHost}${SIGNUP.accountPath}`;
@@ -115,7 +116,7 @@ SIGNUP.formUrl = `https://${SIGNUP.accountHost}${SIGNUP.formPath}`;
 export const SIGNIN_PASSWORD = `Fictional-Signin-${Math.random().toString(36).slice(2, 10)}`;
 const signinFixture = (title, company, path, accountPath) => {
   const fixture = {title, company, host: 'jobs.lever.co', path, accountHost: 'e2e.recruitee.com', accountPath, formPath: `${accountPath}-application`,
-    kit: [{field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '4', needs_review: false}]};
+    kit: [{field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '4', needs_review: false, declares: 'none'}]};
   return Object.assign(fixture, {url: `https://${fixture.host}${path}`, accountUrl: `https://${fixture.accountHost}${accountPath}`, formUrl: `https://${fixture.accountHost}${fixture.formPath}`});
 };
 export const SIGNIN = signinFixture('Site Reliability Engineer, Sign-in First', 'E2E Sign-in Bank', '/e2e-signin/4001008', '/e2e/signin');
@@ -124,7 +125,7 @@ export const SIGNIN_REFUSED = signinFixture('Platform Engineer, Sign-in Refused'
 // email twice, a password twice, names and more. It is the application (filled, counted, the form step); its passwords stay account fields.
 export const ONEPAGE = {
   title: 'Retail Assistant, One-page Sign-up', company: 'E2E One-page Retail', host: 'e2e.wd3.myworkdayjobs.com', path: '/e2e/one-page-apply',
-  kit: [{field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '3', needs_review: false}],
+  kit: [{field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '3', needs_review: false, declares: 'none'}],
 };
 ONEPAGE.url = `https://${ONEPAGE.host}${ONEPAGE.path}`;
 // An application form the stand-in AI calls a "posting" (a wrong kind, kept): the extension finds no Apply to press while the page has a
@@ -134,7 +135,7 @@ ONEPAGE.url = `https://${ONEPAGE.host}${ONEPAGE.path}`;
 // (beta 9 Oct 2026). test/apply-parts.test.mjs keeps it unique.
 export const MISLABELLED = {
   title: 'Support Engineer, Mislabelled', company: 'E2E Mislabelled Co', host: 'jobs.lever.co', path: '/mislabelled-co/support-engineer',
-  kit: [{field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '4', needs_review: false}],
+  kit: [{field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '4', needs_review: false, declares: 'none'}],
 };
 MISLABELLED.url = `https://${MISLABELLED.host}${MISLABELLED.path}`;
 MISLABELLED.shape = `${MISLABELLED.host}${MISLABELLED.path}`;   // its page-kind cache shape, asserted in the test
@@ -143,7 +144,7 @@ MISLABELLED.shape = `${MISLABELLED.host}${MISLABELLED.path}`;   // its page-kind
 // form allowed to be submitted, and only by the person (the test), never by the extension.
 FORMS.submitter = {
   title: 'Platform Engineer (Submit test)', company: 'E2E Submit Co', host: 'e2e.recruitee.com', path: '/o/submit-form',
-  kit: [{field: 'question_4001', question: 'Years of experience with Linux', answer: '9', needs_review: false}],
+  kit: [{field: 'question_4001', question: 'Years of experience with Linux', answer: '9', needs_review: false, declares: 'none'}],
   legal: [], submits: true,
   // Why (2026-10-28, Full automation e2e): the same form at a second path with only the person's details and CV, so every field is a saved fact (a kit answer is never one, extension/flow.js `source: 'kit'`).
   autoPath: '/o/auto-submit-form',
@@ -222,7 +223,7 @@ const ONEPAGE_HTML = () => page(ONEPAGE, `<p>Are you already registered? <a href
 // the app asks the AI for the choice that means the same ("Suisse"), arms the menu with it and remembers it for this site and field, so the next form there gets it
 // at once with no AI call. Two postings on one site with the same form: the first proves the pick, the second the remembered choice.
 const menuFixture = (title, path) => ({title, company: 'E2E Menu Telecom', host: 'boards.greenhouse.io', path, url: `https://boards.greenhouse.io${path}`,
-  kit: [{field: 'country_code', question: 'Indicatif de pays', answer: '+41', needs_review: false}, {field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '6', needs_review: false}]});
+  kit: [{field: 'country_code', question: 'Indicatif de pays', answer: '+41', needs_review: false, declares: 'none'}, {field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '6', needs_review: false, declares: 'none'}]});
 export const MENU_FIRST = menuFixture('Network Engineer, Country Menu', '/e2e-menus/4001010');
 export const MENU_AGAIN = menuFixture('Network Engineer II, Country Menu', '/e2e-menus/4001011');
 // "Needs your attention" from the extension's fill (owner, 8 Oct 2026: the rows lost their proposed answers when Apply moved to the extension). The kit's answer
@@ -230,11 +231,11 @@ export const MENU_AGAIN = menuFixture('Network Engineer II, Country Menu', '/e2e
 // row with the proposal and the form's choices, the person picks one and presses Use, and the form gets it.
 export const PROPOSE = menuFixture('Cloud Engineer, Notice Period', '/e2e-propose/4001012');
 PROPOSE.company = 'E2E Notice Systems';
-PROPOSE.kit = [{field: 'notice_period', question: 'Notice period', answer: '3 months', needs_review: false}, {field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '7', needs_review: false}];
+PROPOSE.kit = [{field: 'notice_period', question: 'Notice period', answer: '3 months', needs_review: false, declares: 'none'}, {field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '7', needs_review: false, declares: 'none'}];
 // A form whose sections are drawn collapsed (Migros on SuccessFactors, 9 Oct 2026): a heading with a closed disclosure button (aria-expanded="false", aria-controls)
 // over a hidden region, the questions inside. Only the first section's neighbours are visible until the extension opens them (extension/sections.js, by structure).
 export const COLLAPSED = {title: 'Cashier, Collapsed Sections', company: 'E2E Accordion Retail', host: 'jobs.lever.co', path: '/e2e-collapsed/4001014',
-  kit: [{field: 'question_4001', question: 'Years of experience with cash registers', answer: '6', needs_review: false}]};
+  kit: [{field: 'question_4001', question: 'Years of experience with cash registers', answer: '6', needs_review: false, declares: 'none'}]};
 COLLAPSED.url = `https://${COLLAPSED.host}${COLLAPSED.path}`;
 const section = (id, title, inner) => `<h3><button type="button" id="b_${id}" aria-expanded="false" aria-controls="${id}" onclick="const r = document.getElementById('${id}'); r.hidden = !r.hidden; this.setAttribute('aria-expanded', String(!r.hidden))">${title}</button></h3><div id="${id}" hidden>${inner}</div>`;
 const COLLAPSED_PAGE = fixture => page(fixture, `<form id="application_form">${field('first_name', 'Prénom', {required: true})}${field('last_name', 'Nom', {required: true})}
@@ -246,7 +247,7 @@ const PROPOSE_PAGE = fixture => page(fixture, `<form id="application_form">${fie
 // An upload slot with no file input until its + is pressed (8 Oct 2026, Coop on SuccessFactors): the + opens a "Select a source" popup that creates the input.
 // The app's CV must reach it through the whole chain (app -> extension -> upload operator), the slot says it got the file, and Submit is never touched.
 export const REVEAL = {title: 'Platform Engineer, Plus-Button Upload', company: 'E2E Reveal Retail', host: 'jobs.lever.co', path: '/e2e-reveal/4001013',
-  kit: [{field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '8', needs_review: false}]};
+  kit: [{field: 'question_3001', question: 'Years of experience with Kubernetes', answer: '8', needs_review: false, declares: 'none'}]};
 REVEAL.url = `https://${REVEAL.host}${REVEAL.path}`;
 const REVEAL_PAGE = fixture => page(fixture, `<form id="application_form">${field('first_name', 'Vorname', {required: true})}${field('last_name', 'Nachname', {required: true})}${field('email', 'E-Mail', {type: 'email', required: true})}
   <div class="field"><div class="lab">Lebenslauf *</div><div class="attachWrapper"><div class="box">Datei hinzufügen</div><span role="button" tabindex="0" class="addAttachments" id="cv_plus" onclick="openPopup('cv_plus')">+</span><div class="ok" id="cv_ok" hidden>hochgeladen</div></div></div>
@@ -346,8 +347,8 @@ const PAGES = {
   ${wd('input-7', 'questionnaire_aws', form.kit[0].question)}${wd('input-9', 'questionnaire_notice', form.kit[1].question, {tag: 'textarea'})}
   <div class="field"><button type="submit" id="submit_app" data-automation-id="bottom-navigation-next-button">Submit</button></div></form></div>`);
   },
-  submitter: (form, done = false, bare = false, check = false, withdraw = false, essay = false) => page(form, `${done ? '<p id="done" style="padding:8px;background:#e6f4ea">Your application has been successfully submitted. Thank you, we have received your application.</p>' : ''}<form id="application_form" method="post" action="${bare ? form.autoPath : form.path}">
-  ${field('first_name', 'First name', {required: true})}${field('last_name', 'Last name', {required: true})}${field('email', 'Email', {type: 'email', required: true})}${resume}
+  submitter: (form, done = false, bare = false, check = false, withdraw = false, essay = false, cv = resume) => page(form, `${done ? '<p id="done" style="padding:8px;background:#e6f4ea">Your application has been successfully submitted. Thank you, we have received your application.</p>' : ''}<form id="application_form" method="post" action="${bare ? form.autoPath : form.path}">
+  ${field('first_name', 'First name', {required: true})}${field('last_name', 'Last name', {required: true})}${field('email', 'Email', {type: 'email', required: true})}${cv}
   ${bare ? '' : field('question_4001', 'Years of experience with Linux', {required: true})}${essay ? area('why', 'Why do you want to work here?') : ''}${check ? BOT_CHECK : ''}${withdraw ? submit.replace('Submit Application', 'Withdraw application') : submit}</form>`, '', {realSubmit: true}),
   // A required control the form reader has no operator for: a custom slider (a div with role=slider).
   unknown: form => page(form, `<form id="application_form">
@@ -464,7 +465,7 @@ export async function startForms({vary = null} = {}) {
       return;
     }
     if (host === FORMS.submitter.host && (url.pathname === FORMS.submitter.path || bare) && (url.searchParams.get('sent') || url.searchParams.get('essay') || bare)) {
-      res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); res.end(PAGES.submitter(FORMS.submitter, !!url.searchParams.get('sent'), bare, !!url.searchParams.get('check'), !!url.searchParams.get('withdraw'), !!url.searchParams.get('essay')));
+      res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); res.end(PAGES.submitter(FORMS.submitter, !!url.searchParams.get('sent'), bare, !!url.searchParams.get('check'), !!url.searchParams.get('withdraw'), !!url.searchParams.get('essay'), RESUME_FIELDS[url.searchParams.get('resume')]?.html));   // `resume`: a CV field that takes or refuses the file (lib/resume-fields.mjs)
       return;
     }
     const chain = host === CHAIN.host && url.pathname.replace(/(.)\/$/, '$1') === CHAIN.path ? 'posting' : host === CHAIN.stepHost && url.pathname.replace(/(.)\/$/, '$1') === CHAIN.stepPath ? 'step'

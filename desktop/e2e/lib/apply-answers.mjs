@@ -2,7 +2,7 @@
 // Job: serve stored answers
 import {CHAIN, COLLAPSED, FORMS, LATE, MENU_AGAIN, MENU_FIRST, MISLABELLED, ONEPAGE, PROPOSE, REAL_FORMS, REVEAL, SCRIPTED, SIGNIN, SIGNIN_REFUSED, SIGNUP} from './forms.mjs';
 import {DIGEST_INSTRUCTIONS} from '../../lib/ladder/rung3-digest.js';
-import {INSTRUCTIONS as FORM_RULES, STEP_RULE, SUBMIT_RULE, BLOCKED_RULE, BOT_RULE, CONFIDENCE_RULE} from '../../lib/form-judge.js';
+import {INSTRUCTIONS as FORM_RULES, STEP_RULE, SUBMIT_RULE, BLOCKED_RULE, BOT_RULE, CONFIDENCE_RULE, FILE_RULE} from '../../lib/form-judge.js';
 import {INSTRUCTIONS as KIND_RULES} from '../../lib/ladder/rung2-sketch.js';
 import {INSTRUCTIONS as PICTURE_ACCOUNT_RULES, PAGE_INSTRUCTIONS as PICTURE_PAGE_RULES, FORM_INSTRUCTIONS as PICTURE_FORM_RULES} from '../../lib/ladder/rung4-picture.js';
 import {INSTRUCTIONS as VERIFY_RULES} from '../../lib/ladder/fill-verify.js';
@@ -25,8 +25,8 @@ const kindReply = facts => JSON.stringify({apply_button: '', apply_button_kind: 
 function fixtureAnswers(fields) {
   const consent = new Set(Object.values(FORMS).flatMap(form => form.consent || []));
   return fields.flatMap(item => consent.has(item.field) && item.type === 'checkbox'
-    ? [{field: item.field, category: 'consent', use: 'fill', value: 'checked', confidence: 'high'}]
-    : item.field === 'why' ? [{field: item.field, value: OPEN_ANSWER, confidence: 'medium', note: 'inferred from the profile'}] : []);
+    ? [{field: item.field, category: 'consent', use: 'fill', value: 'checked', confidence: 'high', declares: 'none'}]
+    : item.field === 'why' ? [{field: item.field, value: OPEN_ANSWER, confidence: 'medium', note: 'inferred from the profile', declares: 'none'}] : []);
 }
 
 // Answer the named account fixture phase, including its planted refusal.
@@ -45,7 +45,7 @@ const nonActingReplies = new Map([
   [REPAIR_RULES, JSON.stringify({repairs: []})],
   [DIGEST_INSTRUCTIONS, JSON.stringify({outcome: 'other', verb: 'none', numbers: [], press_kind: '', form_frame: -1, confidence: 1})],
   // Fixture premise: the judge does not veto the structural ready count or press a next/submit control.
-  [FORM_RULES + STEP_RULE + SUBMIT_RULE + BLOCKED_RULE + BOT_RULE + CONFIDENCE_RULE, JSON.stringify({answer: 'unsure', blocked_kind: '', needs: '', needs_kind: '', step: 'unsure', next_control: '', submit_control: '', bot_check: false, login_wall: false, account_to_create: false, confidence: 1})],
+  ...['', FILE_RULE].map(file => [FORM_RULES + STEP_RULE + SUBMIT_RULE + BLOCKED_RULE + BOT_RULE + CONFIDENCE_RULE + file, JSON.stringify({answer: 'unsure', blocked_kind: '', needs: '', needs_kind: '', step: 'unsure', next_control: '', submit_control: '', bot_check: false, login_wall: false, account_to_create: false, confidence: 1})]),   // FILE_RULE: the page wrote beside an upload field
 ]);
 
 // What kind of page (lib/page-kind.js): each fixture's authored kind, including the wrong-kind and late-loading plants.

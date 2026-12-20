@@ -63,7 +63,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   // Whether the session's hidden page is open, without opening its picture: the card offers "Watch live" only then (spec 2026-11-05-applying-redesign, decision 4).
   // A browser that does not answer (busy, its 2 s read ran out) is "cannot tell" (open: null), never "closed" (review of [ap] 7/7): only a browser that lists no such tab says closed.
   ipcMain.handle('livePage', async (_, session) => {
-    if (DEMO) return {open: false, error: 'The demo app has no hidden browser.'};
+    if (DEMO) return {open: false, demo: true, error: 'The demo app has no hidden browser.'};
     const address = await page(String(session || '')).catch(() => undefined);
     const at = savedAt(String(session || ''));
     const result = address === undefined ? {open: null} : address ? {open: true} : {open: false, error: CLOSED};

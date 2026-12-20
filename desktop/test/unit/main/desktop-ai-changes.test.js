@@ -1,7 +1,7 @@
 // The desktop AI's change list and write cap (lib/desktop-ai-changes.js): what is recorded, that values are cut, that an undone entry stays, and the 60-in-10-minutes cap.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {record, list, find, markUndone, allowWrite, MAX_ENTRIES, VALUE_CHARS, WRITES, WINDOW_MS} from '../../../lib/desktop-ai-changes.js';
+import {MOVED, detailsFull, markUnconfirmed, record, list, find, markUndone, allowWrite, MAX_ENTRIES, VALUE_CHARS, WRITES, WINDOW_MS} from '../../../lib/desktop-ai-changes.js';
 import {fakeStorage} from '../../desktop-ai-fake-storage.js';
 
 const entry = (over = {}) => ({tool: 'answer_question', target: 'row7', question: 'Notice period', before: '❓', after: '3 months (new)', undo: '', ...over});
@@ -39,4 +39,28 @@ test('the cap: the 61st write call in ten minutes is refused with a plain senten
   assert.equal(refused.ok, false);
   assert.match(refused.error, /Slow down/);
   assert.equal(allowWrite(calls, start + WINDOW_MS + 5).ok, true, 'the first ones aged out');
+});
+
+test('the answers in Your details have a limit, and none is dropped while its line is there: a dropped one would turn the line into the person\'s (Claude review on #4991)', () => {
+  const storage = fakeStorage();
+  record(storage, entry({undo: MOVED, question: 'Visa', after: 'No'}));
+  record(storage, entry({undo: MOVED, question: 'Relatives here', after: 'None'}));
+  for (let i = 0; i < MAX_ENTRIES; i++) record(storage, entry({question: `q${i}`}));
+  assert.equal(list(storage).length, MAX_ENTRIES + 2);
+  assert.equal(markUnconfirmed(storage, ''), '');
+  assert.equal(list(storage).length, MAX_ENTRIES + 2, 'a page not read drops nothing');
+  assert.equal(markUnconfirmed(storage, '- Visa: No'), '- Visa: No (new)');
+  assert.deepEqual(list(storage).slice(MAX_ENTRIES).map(each => each.question), ['Visa'], 'the one whose line is gone left');
+  assert.equal(markUnconfirmed(storage, '- Visa: No'), '- Visa: No (new)');
+  assert.equal(detailsFull(storage), false);
+  for (let i = 0; i < MAX_ENTRIES; i++) record(storage, entry({undo: MOVED, question: `d${i}`}));
+  assert.equal(detailsFull(storage), true);
+});
+
+test('every line of a multiline answer in Your details reads as "(new)", the ones past the shown length too; the person\'s own lines do not (Codex review on #4991)', () => {
+  const storage = fakeStorage(), after = `No public office held.\n${'x'.repeat(VALUE_CHARS)}\nNo relatives at the company.`;
+  record(storage, entry({undo: MOVED, question: 'Declarations', after}));
+  const marked = markUnconfirmed(storage, `- Declarations: ${after}\n- Notice period: 3 months`).split('\n');
+  assert.deepEqual(marked.map(line => line.endsWith('(new)')), [true, true, true, false]);
+  assert.equal(list(storage)[0].after.length, VALUE_CHARS, 'what the person sees stays short');
 });

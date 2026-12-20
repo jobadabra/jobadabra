@@ -203,7 +203,7 @@ test('the cloud handoff evaluates the snapshot in the held page and retains its 
     })};
   const kept = await handoff(page);
   assert.deepEqual(JSON.parse(JSON.stringify(kept)), {url, storage, sessionStorage, snapshot: {
-    fields: [{id: 'amount', type: 'number', value: '82', label: 'Amount', shown: ''}], files: [{slot: 'resume', name: 'fictional.pdf', size: 5}],
+    fields: [{id: 'amount', type: 'number', value: '82', label: 'Amount', ours: false, declares: '', shown: ''}], files: [{slot: 'resume', name: 'fictional.pdf', size: 5}],
   }});
 });
 

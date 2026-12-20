@@ -60,7 +60,7 @@ SCHEMA = {
             'type': 'array',
             'items': {
                 'type': 'object', 'additionalProperties': False,
-                'required': ['field', 'question', 'answer', 'needs_review', 'category'],
+                'required': ['field', 'question', 'answer', 'needs_review', 'category', 'declares'],
                 'properties': {
                     'field': {'type': 'string', 'description': 'Form field name as given, or "" if not from a form'},
                     'question': {'type': 'string'},
@@ -69,6 +69,8 @@ SCHEMA = {
                                      'description': 'True when the answer rests on a guess or a ❓ field'},
                     'category': {'type': 'string', 'enum': ['knockout', 'legal', 'demographic', 'contact', 'normal'],
                                  'description': 'What kind of question, in any language (the extension never fills a legal one)'},
+                    'declares': {'type': 'string', 'enum': ['none', 'person', 'worked_here'],
+                                 'description': 'Whether the question asks the candidate to declare something about themselves (the extension never fills one from the kit)'},
                 },
             },
         },
@@ -117,6 +119,10 @@ fields exactly as listed. If the posting asks for a language the profile doesn't
 visa or sponsorship, location, relocation, on-site days, a required licence or language); legal = a consent, terms, privacy notice, \
 certification or acknowledgement (the extension never ticks these: the candidate does); demographic = gender, ethnicity, disability, \
 veteran or similar voluntary questions; contact = name, email, phone, address; normal = anything else.
+- declares, in whatever language: person = the question asks the candidate to declare something about themselves that only they \
+can state (a public official or close to one, a conflict of interest, a criminal record, sanctions, a relative at the company, an \
+agreement that binds them); worked_here = whether they work or worked for this employer before; none = any other question. For \
+person, answer "" and set needs_review unless the standard answers or the profile state it: silence never means "No".
 - With no form given, answer the questions this posting's application most likely asks \
 (why this company, why this role, relevant experience), field "".
 - Where the standard answer is marked ❓ or missing, write your best short draft and set \
