@@ -9,6 +9,8 @@ import {pressedUnsure} from '../renderer/ready-groups.js';
 import {BACKGROUND, maxOfReason} from '../renderer/max-automation.js';
 import {NOTICES} from './background-apply-words.js';
 import {continueApplication} from './continue-application.js';
+import {LINKEDIN_NOTICES} from './easy-apply-batch.js';
+import {linkedinAddress} from './submit-proof.js';
 
 const UNSURE = 'Submit was already pressed for this application. Check whether it went through, and do not send it again until you know.';
 // The judge's bot check has no limit of its own in the store, so its held reason is read here; a captcha or a sign-in wall is the job's own limit (renderer/max-automation.js).
@@ -28,11 +30,18 @@ export function refillMode(kept) {
 
 /**
  * `item`: the Applying list's session ({id, url, title, company, location, workMode, background}). `controller`: the background controller (stopOne, enqueue). `read(url)`: the stored run of the job.
- * -> enqueue's answer ({ok, sessions, message} or {ok: false, error}).
+ * `linkedinPaused()`: whether LinkedIn's shared 24 h pause runs: then a LinkedIn job is not opened and stays as it is (coordinator 27, 20 Dec 2026: the pause wins over the press).
+ * A second press while the first is at work gets the first one's answer. -> enqueue's answer ({ok, sessions, message} or {ok: false, error}).
  */
-export async function fillAgain(item, {controller, read, log = () => {}}) {
+const pressed = new Map();   // session -> its press at work
+export function fillAgain(item, parts) {
+  if (!pressed.has(item?.id)) pressed.set(item?.id, start(item, parts).finally(() => pressed.delete(item?.id)));
+  return pressed.get(item?.id);
+}
+async function start(item, {controller, read, linkedinPaused = () => false, log = () => {}}) {
   if (!item?.background) return {ok: false, error: 'This session is no longer in the list.'};
   if (pressedUnsure(item.background)) return {ok: false, error: UNSURE};
+  if (linkedinAddress(item.url) && linkedinPaused()) return {ok: false, error: LINKEDIN_NOTICES.linkedin_paused};
   const kept = await read(item.url).catch(() => null);
   if (!kept?.mode || pressedUnsure(kept)) return {ok: false, error: kept?.mode ? UNSURE : 'This application\'s mode could not be read. Apply to it again from Jobs.'};
   const refill = refillMode(kept);

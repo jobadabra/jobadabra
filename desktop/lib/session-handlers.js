@@ -14,6 +14,7 @@ import {cloudRunsOf} from './cloud-runs.js';
 import {readHandoff} from './live-view-handlers.js';
 import {createFormWindow} from './form-window.js';
 import * as cv from './cv.js';
+import {pausedUntil} from './linkedin-session.js';
 
 // Close a session's form tab and say whether it is closed. A tab the app already knows is gone needs no wait: asking its page
 // to close costs the whole 6 s timeout when nobody answers (a cancel took 5-10 s with no sign of life, 3 Oct 2026).
@@ -194,7 +195,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     return {ok: true, kept: moved.kept, of: moved.of};
   });
   // Fill it again: a background application whose form page is gone (lib/fill-again.js); `backgroundRun(url)` only reads the job's stored run (its choice stamp and eligibility).
-  checkedSessions.handle('sessionFillAgain', (_, id) => fillAgain(terminals.get(String(id)), {controller: background(), read: backgroundRun, log: appLog}));
+  checkedSessions.handle('sessionFillAgain', (_, id) => fillAgain(terminals.get(String(id)), {controller: background(), read: backgroundRun, linkedinPaused: () => pausedUntil(storage) > Date.now(), log: appLog}));
   // Continue filling on a held form: the person's answers into the page it holds, then the run goes on there (lib/held-answer.js); {gone: true} sends the window to Fill it again. Logged without values.
   checkedSessions.handle('sessionAnswerHeld', async (_, id, answers) => {
     const result = await answerHeld(terminals.get(String(id)), answers, background().heldParts);

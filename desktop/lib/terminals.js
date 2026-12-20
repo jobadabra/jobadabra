@@ -318,7 +318,7 @@ function save() {
   saveTimer.unref?.();
 }
 // At start: the saved sessions come back without a process. Working ones (their process died with the app) are
-// shown as stopped; older than KEEP_DAYS are dropped. Returns how many came back.
+// shown as stopped; older than KEEP_DAYS are dropped, unless `keeps(id)`: its form's answers are still kept (kept-forms.js, 30 days), and the row is the way to them. Returns how many came back.
 // The Claude Code transcript of a session that didn't keep its path (sessions from before the path was saved): the
 // one whose first prompt names this session's instructions file (prompt_<id>.txt). Only recent transcripts are
 // looked at, and only their start is read. '' when none is found.
@@ -343,12 +343,12 @@ export function findTranscript(id, {root = path.join(os.homedir(), '.claude', 'p
   return '';
 }
 
-export function restore(now = Date.now(), {find = findTranscript} = {}) {
+export function restore(now = Date.now(), {find = findTranscript, keeps = () => false} = {}) {
   if (!saveFile) return 0;
   let records = [];
   try { records = JSON.parse(fs.readFileSync(saveFile, 'utf8')); } catch { return 0; }
   for (const record of Array.isArray(records) ? records : []) {
-    if (!record?.id || sessions.has(record.id) || now - Date.parse(record.startedAt) > KEEP_DAYS * 86400_000) continue;
+    if (!record?.id || sessions.has(record.id) || now - Date.parse(record.startedAt) > KEEP_DAYS * 86400_000 && !keeps(record.id)) continue;
     const {savedAt, screen, ...session} = record;
     // Its last message read again: a Stop that came before the message reached the transcript saved an older one.
     // A session that didn't keep its transcript's path gets it found first (by its instructions file's name).

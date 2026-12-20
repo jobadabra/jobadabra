@@ -91,7 +91,9 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const forget = (session, {keepFiles = false} = {}) => { questions.forget(session); if (!keepFiles) files.forget(session); if (file(session)) fs.rmSync(file(session), {force: true}); };
   /** Drops every kept form older than KEEP_DAYS, or unreadable, and removes the cookies of one older than a day. -> how many were dropped. */
   function sweep() {
-    questions.sweep(KEEP_DAYS * DAY_MS); files.sweep(KEEP_DAYS * DAY_MS);
+    // Why (20 Dec 2026, found by fa): a file chosen 30 days ago went while its form, saved again since, was still kept, and the reopened form would have taken the kit's CV instead.
+    const held = session => fresh(load(session));
+    questions.sweep(KEEP_DAYS * DAY_MS, held); files.sweep(KEEP_DAYS * DAY_MS, held);
     for (const session of sessions()) stale(session, load(session));
     return sessions().filter(session => !fresh(load(session))).map(session => forget(session, {keepFiles: true})).length;
   }

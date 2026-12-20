@@ -136,3 +136,20 @@ test('the window is told whether a form is kept', async () => {
     assert.equal(w.records.get('old').background.kept, keep);
   }
 });
+
+// Coordinator 27, 20 Dec 2026: "One press while a fill is already running must not start a second one".
+test('a second press changes nothing: while the first is at work, and once the form is filling again', async () => {
+  const w = world({mode: 'fill'}), [one, two] = await Promise.all([w.press(), w.press()]);
+  assert.deepEqual([one.sessions, two.sessions, w.records.size, w.state().session, w.state().state], [['old'], ['old'], 1, 'old', 'queued']);
+  await w.store.claim(url, 'old', 'o2');
+  const third = await w.press();
+  assert.deepEqual([third.sessions, w.records.size, w.state().session, w.state().state], [['old'], 1, 'old', 'preflight'], 'the run goes on as it was');
+});
+
+test('the row knows a form the person opened again from one a restart reopened', async () => {
+  const w = world({mode: 'fill'});
+  await w.press();
+  assert.equal(w.records.get('old').background.pressed, true);
+  await w.store.interrupted(url, 'old', {quit: true});
+  assert.equal(w.state().reopenedBy, '', 'a restart after the press is a restart');
+});

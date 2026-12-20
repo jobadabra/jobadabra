@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
+import * as terminals from '../../../lib/terminals.js';
 import {KEEP_DAYS, createKeptForms, keptFormsFor} from '../../../lib/kept-forms.js';
 
 const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'kept-forms-'));
@@ -163,6 +164,27 @@ test('a form is dropped when its job ends, after the keeping days, and the file 
   assert.equal(kept.read('s2'), null, 'too old to reopen');
   assert.equal(kept.sweep(), 1);
   assert.deepEqual(fs.readdirSync(where), []);
+});
+
+// Coordinator 27, 20 Dec 2026: the owner keeps the answers up to 30 days, and the row (gone after 14) was the only way to them; what the person chose goes when the days are over, not before its form.
+test('the row lives as long as its kept answers: there at day 15, gone at day 31, with the chosen file and the questions off the disk', () => {
+  const start = Date.parse('2026-12-01T10:00:00Z'), where = folder(), cv = path.join(folder(), 'my-best-cv.pdf'), list = path.join(folder(), 'sessions.json');
+  fs.writeFileSync(cv, 'cv');
+  let time = start;
+  const kept = createKeptForms(where, {now: () => time}), file = path.join(where, 'files', 's1');
+  kept.files.add('s1', JOB, {slot: 'cv', label: 'CV'}, cv);
+  kept.noteAsked('https://jobs.example.test/apply/1#jobpilotto-fill=s1', {asked: [{field: 'visa', label: 'Visa?', answer: {}}], facts: []}, JOB);
+  time += 2 * 86400000;
+  kept.save('s1', JOB, read('https://jobs.example.test/apply/1', [text('first', 'First name', 'Ada')]));
+  fs.writeFileSync(list, JSON.stringify(['s1', 'bare'].map(id => ({id, url: JOB, status: 'done', startedAt: new Date(start).toISOString()}))));
+  const rows = day => {
+    time = start + day * 86400000; kept.sweep(); terminals._reset(); terminals.persist(list);
+    terminals.restore(time, {find: () => '', keeps: id => kept.savedAt(id) !== null});
+    const there = terminals.list().map(each => each.id); terminals._reset(); return there;
+  };
+  assert.deepEqual([rows(13).sort(), rows(15)], [['bare', 's1'], ['s1']], 'a row with nothing kept goes at 14 days, as before');
+  assert.deepEqual([rows(31), fs.existsSync(file), fs.readdirSync(path.join(where, 'questions')).length], [['s1'], true, 1], 'saved on day 2: the file and the questions stay with the form');
+  assert.deepEqual([rows(33), fs.existsSync(file), fs.readdirSync(path.join(where, 'questions')).length, fs.existsSync(path.join(where, 's1.json'))], [[], false, 0, false]);
 });
 
 test('a session id that is not a plain name never becomes a path, and a storage with no folder keeps nothing', () => {

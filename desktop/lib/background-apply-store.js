@@ -293,7 +293,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   const requeue = (app, state, continueFill = false) => save(app, {...state,
     ...(state.mode === 'auto' && !continueFill ? {mode: 'fill', restoredFrom: 'auto', autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}),
     state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0,
-    restoredAt: continueFill ? 0 : realNow(), resumedAt: continueFill ? realNow() : state.resumedAt,
+    restoredAt: continueFill ? 0 : realNow(), resumedAt: continueFill ? realNow() : state.resumedAt, reopenedBy: '',
     manualOverride: false, reason: '', handoffAt: 0});
   // A run that continues by itself (lib/background-continue.js) keeps its mode and its own confirmation, unless its job may run in Background only; a reserved press is asked about instead.
   const goOn = async (app, state) => (await hasReservation(app) ? manual(app, state, UNKNOWN) : requeue(app, {...state, reopens: reopenedNow(state, realNow())}, state.mode === 'fill' || !(limited(app, state) || backgroundOnly(state))));
@@ -318,7 +318,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       const run = state.mode === 'auto' && mode === 'auto' && state.autoConfirmedAt && !limited(app, state) ? 'auto' : 'fill';
       if (!(run === 'auto' ? STARTABLE_STAGES.includes(app.stage) : canStart(app.stage))) return null;
       return save(app, {...state, continues: CONTINUES, mode: run, ...(run === 'fill' ? {autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}), state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0,
-        restoredAt: realNow(), resumedAt: 0, manualOverride: false, reason: '', handoffAt: 0});
+        restoredAt: realNow(), resumedAt: 0, reopenedBy: 'person', manualOverride: false, reason: '', handoffAt: 0});
     });
   }
   /**

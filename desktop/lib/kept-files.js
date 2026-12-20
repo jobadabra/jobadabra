@@ -78,7 +78,7 @@ export function createKeptFiles(folder, {addressOf, now = Date.now}) {
     const data = file => { try { return file ? fs.readFileSync(path.join(dir(kept.session), file)).toString('base64') : ''; } catch { return ''; } };
     return (kept?.files || []).map(({slot, label, name, type, copy}) => ({slot, label, name, type, data: data(copy)}));
   }
-  /** Drops the files of every session not written to for `keepMs`, or unreadable. */
-  const sweep = keepMs => { for (const session of sessions()) { const kept = load(session); if (!kept || now() - kept.at >= keepMs) forget(session); } };
+  /** Drops the files of every session not written to for `keepMs`, or unreadable, whose form is not kept either (`held`). */
+  const sweep = (keepMs, held = () => false) => { for (const session of sessions()) { const kept = load(session); if (!held(session) && (!kept || now() - kept.at >= keepMs)) forget(session); } };
   return {add, adopt, has, seen, unsee, left, forJob, forget, sweep};
 }

@@ -32,6 +32,7 @@ test('a queued job waits for its turn: no live picture, no Filling, Stop only; o
   const reopening = liveCard({state: 'queued', restored: true}, null);   // a filled form a restart closed, coming back by itself (lib/kept-forms.js)
   assert.deepEqual([reopening.kind, reopening.title, reopening.tone, reopening.live], ['waiting', 'Reopening your filled form', 'info', false]);
   assert.match(reopening.note, /same answers, with no AI\. Nothing is sent/);
+  assert.match(liveCard({state: 'queued', restored: true, pressed: true}, null).note, /^Jobadabra opens this form again/, 'the person pressed: nothing restarted');
   for (const state of ['preflight', 'filling']) assert.deepEqual([liveCard({state}, null).kind, liveCard({state}, null).live], ['filling', true], state);
   for (const state of ['ready_for_review', 'needs_user_handoff', 'manual_submit_required']) assert.equal(liveCard({state}, null).live, true, `${state} may be watched (Watch live)`);
 });
