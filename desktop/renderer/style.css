@@ -1279,7 +1279,7 @@ main { min-width: 0; }
   background: var(--dock-bg);
   padding: var(--sp-3) var(--sp-5) var(--sp-4); box-shadow: 0 -12px 32px rgb(var(--shadow-rgb) / .16); }
 .sessions-dock .sd-title b { font-size: var(--fs-lg); }
-/* Why (#3377, owner 7 Nov 2026 "Pills add up"): the dock now has up to three pills (active, need input, waiting); at the narrowest window (640 px) they wrap under the title instead of leaving the card. */
+/* Why (#3377, owner 7 Nov 2026 "Pills add up"): the dock now has up to three pills (active, need you, ready to send); at the narrowest window (640 px) they wrap under the title instead of leaving the card. */
 .sessions-dock #sd-summary { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); }
 .sessions-dock .sd-link { flex-wrap: wrap; row-gap: var(--sp-1); }
 .sessions-dock.is-closed { padding-bottom: var(--sp-2); }

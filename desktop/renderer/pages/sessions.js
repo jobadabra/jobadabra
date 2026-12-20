@@ -6,7 +6,7 @@ import {badgeLabel} from '../badge-label.js';
 import {el, pill} from '../components.js';
 import {icon} from '../icons.js';
 import {avatar} from '../jobs-view.js';
-import {chromePaused, dockEmptyView, dockCounts, dockOrder, firstLine, isLive, isSubmitted, sessionDuration, tickSessionClocks, sessionLabel, sessionReview, sessionUrgency, sessionsFoot} from '../session-state.js';
+import {chromePaused, dockEmptyView, dockOrder, firstLine, isLive, isSubmitted, sessionDuration, tickSessionClocks, sessionLabel, sessionReview, sessionUrgency, sessionsFoot} from '../session-state.js';
 import {shared} from './shared.js';
 import {resumeOffered} from '../claude-help.js';
 import {hasSessionCache, rememberSessions, rememberedSessions} from '../sessions-cache.js';
@@ -87,13 +87,21 @@ export function bestSession() {
 export const fillingNow = () => sessionList.some(item => !item.endedAt && urgency(item) === 2);
 /** Whether applications are running: one is being filled, or the next of a batch waits its turn (the pop-up about a new version waits: pages/update.js). */
 export const applyingNow = () => fillingNow() || sessionList.some(item => !item.endedAt && item.background?.state === 'queued');
+/**
+ * The one count of every place that says how many need the person (the sidebar badge, its foot, the Needs you tab, the dock): Applying's own stages, plus Ready to send's "Needs you first" jobs, which have no session.
+ * Why (19 Dec 2026, coordinator 27's QA): the dock sorted sessions by a rule of its own, so a form that only waits for Submit read "need input" there and "Ready to send" in Applying.
+ */
+function needCounts() {
+  const counts = stageCounts(sessionList, closedForm, formReady, item => chromePaused(item, shared.formsOpen), formShown);
+  return {...counts, needs: counts.needs + (shared.readyNeeds || 0)};
+}
 // The menu's foot: "1 session needs you" (amber), "2 sessions open" (blue), "1 session filled" (green), else how many there are.
 function renderNavBadge() {
   const open = sessionList.filter(item => !item.endedAt || sessionReview(item, formReady(item)));
   const working = open.filter(item => urgency(item) === 2).length;
   const ready = open.filter(item => urgency(item) === 3).length;
   // The menu's number is what needs the person (owner via 27, 17 Dec 2026: "The 'Needs you' count shows in the sidebar badge, not the total"), amber; with none, it is hidden.
-  const count = stageCounts(sessionList, closedForm, formReady, item => chromePaused(item, shared.formsOpen), formShown).needs + (shared.readyNeeds || 0), countTone = 'warn';
+  const count = needCounts().needs, countTone = 'warn';
   const shown = badgeLabel(count);
   // The foot says the badge's number (owner via 27, 17 Dec 2026: "one number everywhere ('6 need you')"); with nothing waiting, what runs, is filled, or how many there are.
   const {text, tone} = count ? {text: t('pagesPipeline.footNeeds', {count, shown}), tone: 'warn'} : sessionsFoot(0, working, ready, sessionList.length);
@@ -123,11 +131,11 @@ export function renderDock() {
     $('sd-cards').replaceChildren(el('p', 'muted sd-empty', empty.text));
     return;
   }
-  const {active: running, needs, waiting} = dockCounts(sessionList, closedForm);
+  const {filling: running, needs, ready} = needCounts();
   const preparing = batch ? [pill(batch.dock, batch.pill.tone)] : [];
-  // Pills that add up (#3377, owner 7 Nov 2026): active (blue), need input (amber), waiting (grey: queued, or its Chrome tab closed); dockBucket gives each session one.
-  $('sd-summary').replaceChildren(...preparing, pill(t('pagesShortSettings.m325', {"running": running}), 'info'), ...(needs ? [pill(t('pagesShortSettings.m326', {"waiting": needs, count: needs}), 'warn')] : []),
-    ...(waiting ? [pill(t('pagesSessionStates.dockWaiting', {count: waiting}), 'neutral')] : []));
+  // Applying's own stages and numbers: active (blue, queued ones too), need you (amber, the sidebar's number), ready to send (green). Each session is in one of them (#3377, owner 7 Nov 2026: pills that add up).
+  $('sd-summary').replaceChildren(...preparing, pill(t('pagesShortSettings.m325', {"running": running}), 'info'), ...(needs ? [pill(t('pagesPipeline.footNeeds', {count: needs, shown: badgeLabel(needs)}), 'warn')] : []),
+    ...(ready ? [pill(t('pagesPipeline.dockReady', {count: ready}), 'good')] : []));
   $('sd-toggle').setAttribute('aria-expanded', shared.dockOpen);
   $('sessions-dock').classList.toggle('is-closed', !shared.dockOpen);
   const shown = [...(live.length ? live : sessionList)].sort((a, b) => dockOrder(a, closedForm) - dockOrder(b, closedForm)).slice(0, 3);
