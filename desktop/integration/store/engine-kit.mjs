@@ -12,12 +12,11 @@
 //
 // One instance per test FILE (node --test runs each file in its own process): it sets process.env, which the app's modules read at import and at every spawn.
 //
-// HOW TO EXTEND (R2 extension: a fake extension on the app's port for the apply rows): add an option here that starts the fake on `freePort()` (loopback, asserted), put its address in
+// HOW TO EXTEND (R2 extension: a fake extension on the app's port for the apply rows): add an option here that starts the fake on `listenOnFreePort()` (e2e/lib/own-port.mjs; loopback, asserted), put its address in
 // `env` under the e2e variable the app reads (lib/pipeline-env.js lists what a test run may pass on), keep its `close` in `closers`, and return it on the kit. Never a fixed port.
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {promisify} from 'node:util';
@@ -43,16 +42,6 @@ const mailFixtures = () => {
   const {cases} = JSON.parse(fs.readFileSync(path.join(REPO, 'tests', 'fixtures', 'mail_eval.json'), 'utf8'));
   return ['ats_thanks', 'interview_invite', 'security_code'].map(id => cases.find(item => item.id === id)?.email).filter(Boolean);
 };
-
-/** A free loopback port, chosen by the OS; throws if it is the owner's app port. Servers below ask for port 0 and are checked with `assertSafePort` afterwards. */
-export async function freePort() {
-  const server = net.createServer();
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const {port} = server.address();
-  await new Promise(resolve => server.close(resolve));
-  assertSafePort(port);
-  return port;
-}
 
 /** Every address the kit hands to the app must be a loopback address on a port that is not the owner's app's. */
 export function assertSafePort(portOrUrl) {

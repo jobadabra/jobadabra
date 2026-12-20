@@ -1,12 +1,12 @@
 // The Chrome Web Store copy of the extension has its own ID: the app pairs with it and opens its pages, not only the folder copy's.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {registerHooks} from 'node:module';
 import {test} from 'node:test';
 import {createStorage} from '../../../lib/storage.js';
+import {freePort} from '../../../e2e/lib/own-port.mjs';
 
 // Keep the real server, version wording and IPC decisions; cut off all native browser operations.
 registerHooks({load(url, context, next) {
@@ -24,7 +24,6 @@ registerHooks({load(url, context, next) {
 
 const STORE = 'nmbnjhmpofifgcdalfefddbiihccogoi';    // chromewebstore.google.com/detail/jobadabra/nmbnjhmpofifgcdalfefddbiihccogoi
 const FOLDER = 'gpffoneapcfceflfmfgedkcfbommgcfk';   // the manifest key's ID (Load unpacked)
-const freePort = () => new Promise(resolve => { const probe = net.createServer().listen(0, '127.0.0.1', () => { const {port} = probe.address(); probe.close(() => resolve(port)); }); });
 
 test('the store-installed extension pairs, and the app opens pages at the ID that last checked in', async () => {
   process.env.JOBADABRA_PORT = String(await freePort());
