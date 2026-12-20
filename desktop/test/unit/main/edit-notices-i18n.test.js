@@ -7,8 +7,8 @@ const catalogs = Object.fromEntries(await Promise.all(SUPPORTED_LOCALES.map(asyn
 const params = text => [...text.matchAll(/\{([a-zA-Z][\w]*)\}/g)].map(match => match[1]).sort();
 afterEach(() => setLocale('en'));
 
-test('all seven catalogs cover eight notices with matching parameters and required plural forms', () => {
-  const keys = Object.keys(catalogs.en).sort(); assert.equal(keys.length, 8);
+test('all seven catalogs cover nine notices with matching parameters and required plural forms', () => {
+  const keys = Object.keys(catalogs.en).sort(); assert.equal(keys.length, 9);
   for (const [locale, messages] of Object.entries(catalogs)) {
     assert.deepEqual(Object.keys(messages).sort(), keys, locale);
     for (const key of keys) {

@@ -22,6 +22,7 @@ import { FACT_KEYS, FACT_RULE, LINK_RULE, floorBoxGuess, floorInventedFigure, fl
 import { applyPay, payPathOf } from './pay-convert.js';
 import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
 import { answerRoute } from './answer-route.js';
+import { DECLARES_RULE, DECLARES_SCHEMA, heldKinds, savedLines, settleDeclared, holdUnjudged } from './declared-facts.js';
 import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js';
 import { ANSWER_EXAMPLES } from './answer-examples.js';
 import { DECLARATION_RULE, LEGAL_CHOICE_RULE, CONSENT_RULE, consentKind, legalChoice } from './answer-declarations.js';
@@ -163,12 +164,10 @@ const ANSWER_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['field', 'value', 'confidence', 'note', 'category', 'use', 'fact', 'link_box'],
+        required: ['field', 'value', 'confidence', 'note', 'category', 'use', 'fact', 'link_box', 'declares', 'source'],
         properties: {
-          field: { type: 'string' },
-          value: { type: 'string' },
-          confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
-          note: { type: 'string' },
+          field: { type: 'string' }, value: { type: 'string' }, note: { type: 'string' },
+          confidence: { type: 'string', enum: ['high', 'medium', 'low'] }, ...DECLARES_SCHEMA,
           category: { type: 'string', enum: ['knockout', 'legal', 'consent', 'demographic', 'contact', 'preference', 'office_commitment', 'normal', 'written'] },
           use: { type: 'string', enum: ['fill', 'propose'] },
           fact: { type: 'string', enum: FACT_KEYS },
@@ -193,7 +192,7 @@ For each form field you are given its id, label, type, whether it is required, a
 - checkbox: "checked" or "unchecked".
 ${FACT_RULE}
 ${LINK_RULE}
-${DECLARATION_RULE}
+${DECLARATION_RULE} ${DECLARES_RULE}
 ${LEGAL_CHOICE_RULE}
 ${CONSENT_RULE}
 Base a proposal on what is stated (their country, their CV, that they chose to apply to this job) and on what the posting expects (its hours, place, duties). Leave a field out (no answer) when nothing given points to an answer: never invent employers, dates, numbers, links, tools, projects, skills, experience or personal details: an experience or skill claim that <profile>, <standard_answers> and the CV facts do not state is not typed (use: "propose"), it is a suggestion the applicant checks. A legal question (a certification, signature or attestation, or an acknowledgement beyond the consent rule) is never answered: return it with value "" and category "legal", so the applicant sees it is theirs to decide; never propose an answer to a demographic question or to a fact only the applicant can know (a criminal record, a registration with an office, their health). Voluntary demographic questions (gender, ethnicity, veteran, disability) are answered only from the applicant's saved survey answers (the voluntary surveys section of <profile>, or <standard_answers>; the answer saved for that very question beats a general one such as "decline all"); otherwise choose the "decline to answer" option if there is one. A demographic question with no saved answer and no decline option (a salutation Mr/Ms, Herr/Frau, a gender) is returned with value "" and category "demographic": never guess it from the applicant's name.
@@ -224,12 +223,12 @@ export async function answerContext(env, url) {
   // The strategy's search settings (roles, places, what the user aims for): a proposal should serve that, not just the CV.
   const search = String((await Promise.resolve(env.SEARCH_TEXT).catch(() => '')) || '').slice(0, 4000);
   const cvFacts = cvFactsBlock(await Promise.resolve(env.CV_FACTS_TEXT).catch(() => ''));   // from the imported CV, never imported by a fill
-  return { found, kit, profile, standard, search, cvFacts };
+  return { found, kit, profile, standard, search, cvFacts, mine };
 }
 
 export async function answerForm(env, { url, fields, page_text, test = false }, client = null) {
   const startedAt = Date.now();
-  const { found, kit, profile, standard, search, cvFacts } = await answerContext(env, url);
+  const { found, kit, profile, standard, search, cvFacts, mine } = await answerContext(env, url);
   const job = found || { title: '', company: '', url };
   const anthropic = client || anthropicClient(anthropicKey(env));
   const ask = (list, note = '') => anthropic.messages.create({
@@ -247,7 +246,7 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
       content: [
         `<job>\n${job.title} at ${job.company}\n${url}\n${String(page_text || '').slice(0, 12000)}\n</job>`,
         kit ? `<drafted_kit>\n${JSON.stringify({ answers: kit.answers, cover_letter: kit.cover_letter })}\n</drafted_kit>` : '',
-        `<form_fields>\n${JSON.stringify(list)}\n</form_fields>`,
+        mine.length ? `<applicants_own_answers_for_this_job>\n${JSON.stringify(mine)}\n</applicants_own_answers_for_this_job>` : '', `<form_fields>\n${JSON.stringify(list)}\n</form_fields>`,
         note,
       ].filter(Boolean).join('\n\n'),
     }],
@@ -262,9 +261,8 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
   const { retried, stillMissing, reread, settled } = await askAgainForGaps(fields, result, ask, given);   // also: a weak answer (fact "none", not sure) is asked once more (answer-missing.js)
   const usage = response.usage || {};
   // Answered on the user's Claude plan (Claude Code): no per-token cost.
-  const price = priceOf(usage, PRICE);   // an OpenAI call (the app's client) at its own model's price
-  const usd = usage.billing === 'subscription' ? 0 : ((usage.input_tokens || 0) * price.input + (usage.output_tokens || 0) * price.output
-    + (usage.cache_read_input_tokens || 0) * (price.cacheRead ?? price.cachedInput ?? 0) + (usage.cache_creation_input_tokens || 0) * (price.cacheWrite ?? 0)) / 1e6;
+  const costOf = (used, price = priceOf(used, PRICE)) => (used.billing === 'subscription' ? 0 : ((used.input_tokens || 0) * price.input + (used.output_tokens || 0) * price.output   // an OpenAI call (the app's client) at its own model's price
+    + (used.cache_read_input_tokens || 0) * (price.cacheRead ?? price.cachedInput ?? 0) + (used.cache_creation_input_tokens || 0) * (price.cacheWrite ?? 0)) / 1e6);
   const known = new Set(fields.map((f) => f.field));
   // A proposal is never for a legal or demographic question, whatever the AI said (a hard floor beside its own rule). A knockout question
   // (residence, hours, availability) gets its most plausible answer, shown as "check it" and never typed: the owner confirms each (9 Oct 2026). Proposals are shown in the app, never typed (extension/flow.js).
@@ -272,13 +270,15 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
   // A typed name, e-mail, phone, address or home place must be in what this ask was given, never the signed-in account's (answer-facts.js floorUngrounded).
   const labelOf = Object.fromEntries(fields.map((f) => [f.field, f.label || '']));
   const priced = await applyPay(Array.isArray(result.answers) ? result.answers : [], result.pay_asks, fields, { fetchFn: env.fetchFn || globalThis.fetch });   // a salary in another currency or period, converted by the code
-  const paid = applyStart(priced, result.start_asks, { now: env.now?.() ?? Date.now() });   // an earliest start date counted by the code from the saved notice period
-  const typeOf = Object.fromEntries(fields.map((f) => [f.field, f.type]));
+  const counted = applyStart(priced, result.start_asks, { now: env.now?.() ?? Date.now() });   // an earliest start date counted by the code from the saved notice period
+  // A declaration about the person rests on a line they saved, found by the code and confirmed by one short question, or it is left (declared-facts.js); test mode invents by design and is never sent.
+  const declared = test ? { answers: counted } : await settleDeclared(counted, { fields, lines: savedLines({ profile, standard, cvFacts, mine }), client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
+  const paid = declared.answers, typeOf = Object.fromEntries(fields.map((f) => [f.field, f.type]));
   const optionsOf = Object.fromEntries(fields.map((f) => [f.field, Array.isArray(f.options) ? f.options : []]));
   const choiceChecked = paid.map((a) => consentKind(a, typeOf[a.field], optionsOf[a.field]) || legalChoice(floorOfficeCommitment(a, optionsOf[a.field]), typeOf[a.field]));   // a legal-looking choice is asked once, not held (answer-declarations.js)
   const floorsApplied = choiceChecked.map((a) => floorInventedFigure(floorBoxGuess(floorLinkKind(floorUngrounded(test ? a : typeGuess(a), given, { test, options: optionsOf[a.field] }), labelOf[a.field] || '', given, { test }), test ? '' : typeOf[a.field]), labelOf[a.field] || '', given, typeOf[a.field], { test }));
   // Test harness only (owner-guard.js): an answer that is the owner's own value is never typed, whatever its kind or category; the field stays empty.
-  const { answers: all, withheld } = withholdOwner(floorsApplied, labelOf, env.ownerValues);
+  const { answers: all, withheld } = withholdOwner(test ? floorsApplied : holdUnjudged(floorsApplied, fields), labelOf, env.ownerValues);
   await env.onAnswerCall?.({ url, fields, answers: all, withheld });   // the desktop app keeps the asked fields and answer kinds for the e2e evidence (no values); a no-op elsewhere
   // A legal question is never answered, whatever use the AI gave (16 Oct 2026: a legal answer with use "fill" passed this floor and only the page's category mark held it); a proposal on a demographic one never is either.
   const floored = (a) => a.category === 'legal' || (a.use === 'propose' && a.category === 'demographic');
@@ -294,6 +294,7 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
     // empty and the log could not say whether as legal or normal. Ids and category words only, never a value.
     emptyKinds: all.filter((a) => known.has(a.field) && a.value === '').map((a) => `${String(a.field).slice(0, 60)}:${String(a.category || '').slice(0, 12)}`).slice(0, 10),
     profileChars: String(profile || '').length,
+    declared: { checked: declared.asked || 0, held: declared.held || 0 },   // declarations about the person: asked about a saved line, left for them (counts only)
     answersChars: String(standard || '').length, kit: !!kit, stop: response.stop_reason || '', ms: Date.now() - startedAt,
     proposed: raw.filter((a) => known.has(a.field) && a.value !== '' && a.use === 'propose').length,
     // Each held proposal, by field id with its category, fact, confidence and the AI's own use (17 Dec 2026: Nebius's "Location" and "immigration assistance" were held
@@ -320,7 +321,7 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
     // (11 Oct 2026, Datadog: "I certify ..." was left out by the AI and missed by the English floor). A floored legal proposal says the same.
     answers: [...raw.filter((a) => known.has(a.field) && a.value !== ''),
       ...[...new Set(all.filter((a) => a.category === 'legal' && known.has(a.field) && !(a.value !== '' && !floored(a))).map((a) => a.field))]
-        .map((field) => { const decision = all.find(a => a.field === field && typeof a.consent === 'boolean'); return {field, value: decision?.value || '', category: 'legal', use: 'kind', ...(decision ? {consent: decision.consent} : typeOf[field] === 'checkbox' ? {consent: false} : {})}; }),
+        .map((field) => { const decision = all.find(a => a.field === field && typeof a.consent === 'boolean'); return {field, value: decision?.value || '', category: 'legal', use: 'kind', ...(all.some(a => a.field === field && a.declares === 'held') ? {declares: 'held'} : {}), ...(decision ? {consent: decision.consent} : typeOf[field] === 'checkbox' ? {consent: false} : {})}; }),
       // An open question in the applicant's own words that nothing given answers (12 Oct 2026, Ashby "why join us?"): the same, as "written" (with its reminders, if any).
       ...writtenKinds(all, raw, known),
       // A salutation, gender or other personal-choice question with nothing in the profile: the person's own choice, never guessed (owner, 11 Oct 2026): the same.
@@ -330,10 +331,10 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
       // said as a kind, never "no answer in the kit" (a miss on every form that asks one).
       ...new Map(all.filter((a) => ['preference', 'office_commitment'].includes(a.category) && a.value === '' && known.has(a.field))
         .map(({field, category}) => [field, { field, value: '', category, use: 'kind' }])).values(),
-      ...stillMissing.map(unanswered)],
+      ...heldKinds(all, known), ...stillMissing.map(unanswered)],
     cover_letter: kit?.cover_letter || '',
-    context: { profile, standard, search, cvFacts, kit },   // what the answers rested on, for answer-route.js only: never sent
-    usd: Math.round(usd * 10000) / 10000,
+    context: { profile, standard, search, cvFacts, kit, mine },   // what the answers rested on, for answer-route.js only: never sent
+    usd: Math.round((costOf(usage) + costOf(declared.usage || {})) * 10000) / 10000,
     billed_to: billedTo(usage),   // who paid for the answer: the fill row's "Billed to" (the extension passes it back with the run)
   };
 }
@@ -375,8 +376,7 @@ export function summary(row) {
 // Only what filling a form needs: never the job analysis or the JSON's other internals.
 function kitForForm(kit) {
   return {
-    answers: (kit.answers || []).filter((a) => a.field).map(({ field, question, answer, needs_review, category }) =>
-      ({ field, question, answer, needs_review: !!needs_review, category: category || '' })),
+    answers: (kit.answers || []).filter((a) => a.field).map(({ field, question, answer, needs_review, category, declares }) => ({ field, question, answer, needs_review: !!needs_review, category: category || '', ...(declares ? { declares } : {}) })),
     cover_letter: kit.cover_letter || '',
     check_before_sending: kit.check_before_sending || [],
   };

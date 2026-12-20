@@ -11,7 +11,7 @@ import {handleExtension} from '../../../shared/app-core/extension.js';
 const JOB = 'https://jobs.example.test/role-1', PAGE = 'https://jobs.example.test/apply/1', TAB = `${PAGE}#jobpilotto-fill=s1`;
 const FIELDS = [['first', 'First name'], ['years', 'Years of Python'], ['notice', 'Notice period'], ['visa', 'Do you need a visa?'], ['languages', 'Which languages do you speak?']]
   .map(([field, label]) => ({field, label, type: 'text'}));
-const said = (field, value, use = 'fill') => ({field, value, use, confidence: use === 'fill' ? 'high' : 'low', note: '', category: 'normal', fact: use === 'fill' ? 'cv' : 'none', link_box: 'none'});
+const said = (field, value, use = 'fill') => ({field, value, use, confidence: use === 'fill' ? 'high' : 'low', note: '', category: 'normal', fact: use === 'fill' ? 'cv' : 'none', link_box: 'none', declares: 'none', source: ''});
 const FIRST = [said('first', 'Ada'), said('years', '6'), said('notice', '1 month'), said('visa', 'No', 'propose')];   // languages: left out, nothing known
 
 /** One fill through the real route. `ai`: what the AI answers. -> {open: the questions left to the person, asked: the fields the AI was asked, typed: what the page now holds}. */

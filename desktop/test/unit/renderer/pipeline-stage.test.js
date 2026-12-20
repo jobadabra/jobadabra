@@ -1,9 +1,10 @@
 // Applying as a pipeline (owner, 17 Dec 2026): every session state is in exactly one stage, the person's are under Needs you, and the badge's count is that stage.
+import {MAIL_NEEDS} from '../../../renderer/account-mail.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const {dockBucket, sessionUrgency} = await import('../../../renderer/session-state.js');
-const {pipelineStage, stageCounts, nextLine, readyLine, turnAction, STAGES} = await import('../../../renderer/pipeline-stage.js');
+const {pipelineStage, stageCounts, nextLine, turnAction, STAGES} = await import('../../../renderer/pipeline-stage.js');
 const held = (state, extra = {}) => ({mode: 'fill', state, reason: '', ...extra});
 
 // One row per state the Applying list draws (session-state.js sessionState, background-status.js): the stage it must be in.
@@ -90,7 +91,15 @@ test('the facts of the window lead: a closed tab, a judged-ready form, the field
   assert.deepEqual(turnAction(form, {left: 2}), ['Answer', {count: 2}]);
   assert.equal(nextLine('needs', '', form, {left: 2}), 'Your turn: answer 2 questions');
   assert.deepEqual(turnAction({...form, stuck: 'account', accountStep: 'sign_up'}), ['MakeAccount', {}]);
-  assert.deepEqual(turnAction({...form, stuck: 'email'}), ['ConfirmEmail', {}]);
+  assert.deepEqual(turnAction({...form, stuck: 'email'}), ['ApplyByEmail', {}]);
+  assert.deepEqual(turnAction({...form, stuck: 'email'}, {gone: true}), ['ApplyByEmail', {}], 'it has no form to reopen');
+  // The other email: an account's confirmation mail. The app looks for it first; once it gives up (lib/account-check.js) the person confirms it.
+  const waits = {...form, accountState: 'confirm', stage: 'account'}, gaveUp = {...waits, stuck: 'account', accountNeeds: MAIL_NEEDS.none};
+  assert.equal(pipelineStage(waits), 'filling', 'the app is looking for the mail');
+  assert.deepEqual([pipelineStage(gaveUp), turnAction(gaveUp)[0]], ['needs', 'ConfirmEmail']);
+  const code = {...gaveUp, accountNeeds: MAIL_NEEDS.code};
+  assert.deepEqual([pipelineStage(code), turnAction(code)[0]], ['needs', 'EnterCode'], 'the person types a code, there is no link to press');
+  assert.notEqual(turnAction({...form, accountState: 'confirm', stage: 'form'})[0], 'ConfirmEmail', 'its form is open: the form leads');
   assert.deepEqual(turnAction({...form, stuck: 'told'}), ['ReadPage', {}]);
 });
 
@@ -125,22 +134,6 @@ test('a background form that names its questions says them on its row: by name w
   assert.equal(nextLine('needs', '', {...held, status: 'running'}), 'Your turn: answer “Do you require visa sponsorship?” and 1 more', 'a held form whose session still runs names them too');
 });
 
-// Owner, 18 Dec 2026 (via coordinator 27, "Only forward"): a form from Ready to send stays there, and its row says what it waits on: sending, its kept copy reopening, a page that is gone,
-// a press to confirm, questions the Submit press brought (answered in its drawer, Continue filling), or nothing (filled, waiting for Submit).
-test('a Ready to send row says what its form waits on, and nothing while it only waits for Submit', async () => {
-  const {readyLine} = await import('../../../renderer/pipeline-stage.js');
-  const at = (state, extra = {}) => ({id: 'r', kind: 'form', status: 'running', background: held(state, {readyToSendAt: 5, ...extra})});
-  assert.equal(readyLine(at('ready_for_review')), '', 'filled, only Submit left: the row\'s Review says it');
-  assert.equal(readyLine(at('ready_for_review'), {sending: true}), 'Sending…');
-  assert.equal(readyLine(at('queued', {restored: true})), 'Reopening the saved form…');
-  assert.equal(readyLine(at('needs_user_handoff', {reason: 'app_closed', readyAt: 1})), 'The saved form is gone: open it in your browser to send it');
-  assert.equal(readyLine(at('needs_user_handoff', {reason: 'submission_outcome_unknown'})), 'Say whether it was sent');
-  // Codex review on #4917: the controller's background carries no questions; they are the form's own state (session-needs.js reviewStates), handed in as `form`.
-  assert.equal(readyLine(at('needs_user_handoff', {reason: 'incomplete_or_uncertain'}), {form: {pending: ['Notice period?', 'Visa?']}}), 'Answer 2 questions to send it');
-  assert.equal(readyLine(at('needs_user_handoff', {reason: 'incomplete_or_uncertain'})), 'Finish the form to send it');
-  assert.equal(readyLine({id: 's', kind: 'form', status: 'done', background: held('needs_user_handoff', {reason: 'filled_on_server'})}), '', 'a form our server filled: its Open in my browser says it');
-});
-
 // Why (19 Dec 2026, owner's retest via 27): Chrome froze a form's background tab while its fill ran. The row asks the person to bring the tab to the front, under Needs you, not "nothing to do".
 test('a form whose tab Chrome paused is the person\'s: Needs you, "bring its Chrome tab to the front"', () => {
   const filling = {id: 's1', status: 'running', live: true};
@@ -172,7 +165,6 @@ test('a file the person chose that is not known to be in the reopened form is na
   const background = held('needs_user_handoff', {reason: 'incomplete_or_uncertain', fileLeft: 'my-best-cv.pdf'}), item = {kind: 'form', status: 'running', background};
   assert.equal(pipelineStage(item), 'needs');
   assert.match(nextLine('needs', '', item, {left: 2}), /check that your file is attached: my-best-cv\.pdf/);
-  assert.match(readyLine({...item, background: {...background, state: 'ready_for_review', readyToSendAt: 5}}), /^Check that your file is attached: my-best-cv\.pdf$/);
   assert.equal(turnAction({...item, background: held('needs_user_handoff', {reason: 'submission_outcome_unknown', fileLeft: 'my-best-cv.pdf'})})[0], 'ConfirmSent', 'a pressed Submit comes first');
   assert.notEqual(turnAction({...item, background: held('needs_user_handoff', {reason: 'app_closed', fileLeft: 'my-best-cv.pdf'})})[0], 'CheckFile', 'a form the app knows is closed has no page to check');
   assert.match(nextLine('needs', '', {...item, background: {...background, fileLeft: true}}), /check that your file is attached$/, 'a list that cannot be read has no name to say');

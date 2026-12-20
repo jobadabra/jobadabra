@@ -25,8 +25,8 @@ const kindReply = facts => JSON.stringify({apply_button: '', apply_button_kind: 
 function fixtureAnswers(fields) {
   const consent = new Set(Object.values(FORMS).flatMap(form => form.consent || []));
   return fields.flatMap(item => consent.has(item.field) && item.type === 'checkbox'
-    ? [{field: item.field, category: 'consent', use: 'fill', value: 'checked', confidence: 'high'}]
-    : item.field === 'why' ? [{field: item.field, value: OPEN_ANSWER, confidence: 'medium', note: 'inferred from the profile'}] : []);
+    ? [{field: item.field, category: 'consent', use: 'fill', value: 'checked', confidence: 'high', declares: 'none'}]
+    : item.field === 'why' ? [{field: item.field, value: OPEN_ANSWER, confidence: 'medium', note: 'inferred from the profile', declares: 'none'}] : []);
 }
 
 // Answer the named account fixture phase, including its planted refusal.

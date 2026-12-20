@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createAccountCheck} from '../../../lib/account-check.js';
+import {MAIL_NEEDS} from '../../../renderer/account-mail.js';
 
 const make = (outcome, extra = {}) => {
   const calls = {confirm: [], stuck: []};
@@ -17,6 +18,7 @@ test('a code in the mail, or no mail: the session is told what the person must d
     assert.equal(await check({host: 'auth.jobs.ch', email: 'me@example.com', session: 'f8ddb7ed', wait: 20}), outcome);
     assert.equal(calls.stuck.length, told ? 1 : 0, outcome);
     if (told) assert.deepEqual(calls.stuck[0].slice(0, 3), ['f8ddb7ed', 'account', 'auth.jobs.ch']);
+    if (told) assert.equal(calls.stuck[0][3], MAIL_NEEDS[outcome]);   // the list tells a code from a link by this very need
     if (told) assert.ok(calls.stuck[0][3].length > 0 && calls.stuck[0][3].length <= 80);
     assert.equal(calls.confirm[0].wait, 20);
   }

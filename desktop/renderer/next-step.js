@@ -1,0 +1,115 @@
+// The one next step of an application that needs the person, and the section of Needs you it belongs to: the row's words, its button and its section all come from here, so they cannot disagree.
+// Why (owner, 20 Dec 2026, via coordinator 27): the next step must be "very clear at any point"; "We should automate or if not, guide him with call to action button on what is next step";
+// the sections are there to "pick up the low hang[ing] fruits... like the jobs that are very close/easy to get them sent". On the renders he chose "B, every button orange".
+// Pure: no window, no I/O. Guard: test/unit/renderer/next-step.test.js.
+import '../i18n/screens-pages.js';
+import {t} from '../i18n/index.js';
+import {fileStep, turnAction} from './pipeline-stage.js';
+import {fixAllOf, readinessOf} from './apply-readiness-view.js';
+import {accountNeed} from './apply-triage-mode.js';
+import {closedQuestions} from './live-card.js';
+import {formGone} from './handed-words.js';
+import {pressedUnsure, wasReady} from './ready-groups.js';
+
+/** The sections of Needs you, in the order shown: one action finishes it, questions to answer, then what to check or start again. */
+export const SECTIONS = ['one', 'answer', 'restart'];
+// Every step and its section. Why a map and no fallback: a new step without a section fails its test instead of landing in a wrong place.
+const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', MakeAccount: 'one', ConfirmEmail: 'one', EnterCode: 'one', ApplyByEmail: 'one', OpenForm: 'one', FrontTab: 'one', ReviewSubmit: 'one', CheckFile: 'one', CheckFileAny: 'one',
+  Answer: 'answer', AnswerNamed: 'answer', AnswerIt: 'answer', FinishForm: 'answer',
+  ConfirmSent: 'restart', Continue: 'restart', FillAgain: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart'};
+export const STEPS = Object.keys(SECTION_OF);
+/** The section of a step (a name of STEPS): 'one' | 'answer' | 'restart'. Throws for a step it does not know. */
+export function sectionOf(step) {
+  if (!Object.hasOwn(SECTION_OF, step)) throw new Error(`next-step: no section for the step ${step}`);
+  return SECTION_OF[step];
+}
+
+// A CAPTCHA or bot check the person solves.
+const isCheck = reason => reason.startsWith('captcha_') || reason === 'bot_check_unknown';   // words-ok: our own hand-off reason ids, not page knowledge
+// The steps done on the form's own page: once that page is closed there is nothing left to do them on.
+const ON_PAGE = new Set(['SolveCheck', 'SignIn', 'MakeAccount', 'FinishForm', 'ReviewSubmit', 'CheckFile', 'CheckFileAny']);
+// Why (A01, 20 Dec 2026, via sa): LinkedIn's own sign-in page ended the run. A fill inside LinkedIn's 24 h pause (lib/easy-apply-batch.js) is only handed back, so the sign-in is renewed now
+// and the form is filled again after the pause. An unknown time of the hand-over counts as inside the pause.
+const LINKEDIN_PAUSE_MS = 24 * 3600 * 1000;
+const linkedinStep = (held, now) => (!held.handoffAt || now < held.handoffAt + LINKEDIN_PAUSE_MS ? ['RenewLinkedin', {}] : goOn(held));
+const ENDED = new Set(['stopped', 'cancelled']);   // words-ok: our own hand-off reason ids, not page knowledge
+/** Going on with a form that is gone: from what the app kept, else from an empty form. `kept` is read at each draw: a Cancel, a send or 30 days drop the copy. */
+const goOn = (held, stopped = false) => [held.kept === true ? 'Continue' : 'FillAgain', stopped ? {stopped} : {}];
+/**
+ * The one step of a Needs you row: [step, values]. `facts`: turnAction's ({gone, ready, left, paused}), plus `closed`: a held form's page is known to be gone (pages/held-pages.js).
+ * A pressed Submit with no confirmation wins over everything: any other step could send the application twice.
+ */
+export function nextStep(item, facts = {}, now = Date.now()) {
+  const step = stepOf(item, facts, now);
+  return facts.closed && item?.background && ON_PAGE.has(step[0]) ? goOn(item.background) : step;
+}
+function stepOf(item, facts, now) {
+  const held = item?.background || {}, reason = String(held.reason || '');
+  if (pressedUnsure(held)) return ['ConfirmSent', {}];
+  if (reason === 'posting_gone') return ['PostingClosed', {}];   // words-ok: our own hand-off reason id, not page knowledge
+  if (ENDED.has(reason)) return goOn(held, reason === 'stopped' && (held.stopSource || item.stopSource) === 'user');   // "You stopped it" only when the person pressed Stop (application-journey.js stopSource)
+  if (isCheck(reason)) return ['SolveCheck', {}];
+  if (reason === 'linkedin_signed_out') return linkedinStep(held, now);   // words-ok: our own hand-off reason id, not page knowledge
+  if (reason === 'sign_in_required') return ['SignIn', {}];   // words-ok: our own hand-off reason id, not page knowledge
+  const [step, values] = turnAction(item, facts);
+  // A held or closed form names its first question whenever it knows one. One that names none, with or without a count of empty fields, has nothing to answer in the app: its page is
+  // finished by hand (sa, 20 Dec 2026).
+  if (['Answer', 'AnswerIt'].includes(step) && item?.background) {
+    const named = closedQuestions(facts.form || held);
+    return named.length ? ['AnswerNamed', {question: named[0], count: named.length - 1}] : ['FinishForm', values];
+  }
+  return step === 'FillAgain' ? goOn(held) : [step, values];
+}
+
+const ANSWERS = new Set(['Answer', 'AnswerNamed', 'AnswerIt', 'AnswerNew']);   // four ways to know what is asked, one thing to do
+export const WORKING = new Set(['Sending', 'Reopening']);   // the app's own work on a Ready to send row: nothing to press
+/** The words of a step's one button, the same on the row and in the drawer. `step`: [name, values] of nextStep or readyStep; '' when there is nothing to press. */
+export const buttonOf = ([step]) => (WORKING.has(step) ? '' : t(`pagesNextStep.button${ANSWERS.has(step) ? 'Answer' : step}`));
+/** The row's one line for a step: what is left, with the first question by name when it is known. */
+export function lineOf([step, values]) {
+  if (step === 'AnswerNew' && !values.count) return t('pagesNextStep.lineAnswerNew', {question: values.question});
+  if (!['AnswerNamed', 'AnswerNew'].includes(step)) {
+    const line = t(`pagesNextStep.line${step}`, values);
+    return values.stopped ? `${t('pagesNextStep.youStopped')} ${line}.` : line;   // two sentences, so the second ends with its stop too
+  }
+  return values.count ? t('pagesNextStep.lineNamedMore', {count: values.count + 1, question: values.question}) : t('pagesNextStep.lineNamed', {question: values.question});
+}
+
+const REOPENING = new Set(['queued', 'preflight', 'filling']);   // words-ok: our own states of a form whose kept copy is being reopened (lib/kept-forms.js)
+/**
+ * The one step of a Ready to send row: [step, values]; Sending and Reopening are the app's own work and have no button (buttonOf: ''). `facts`: nextStep's, plus `sending`: its Submit was just
+ * pressed in the drawer. Why (owner, 18 Dec 2026, via coordinator 27, "Only forward"): a form from here is never filled again, so one whose page is gone is opened in the person's browser.
+ */
+export function readyStep(item, facts = {}) {
+  const held = item?.background || {};
+  if (pressedUnsure(held)) return ['ConfirmSent', {}];
+  if (wasReady(held) && held.state === 'ready_for_review' && !facts.sending && held.fileLeft) return fileStep(held);   // their own file first: it may not be in the form
+  if (!wasReady(held) || held.state === 'ready_for_review') return [facts.sending ? 'Sending' : 'ReviewSend', {}];
+  if (formGone(held)) return ['OpenBrowser', {}];
+  if (REOPENING.has(held.state)) return ['Reopening', {}];
+  const step = nextStep(item, facts);
+  return step[0] === 'AnswerNamed' ? ['AnswerNew', step[1]] : ['Continue', 'FillAgain', 'ReopenForm', 'StartAgain'].includes(step[0]) ? ['OpenBrowser', {}] : step;
+}
+
+/** The one step of a job that was checked but not started, from its stored check (`read`): a sign-in, a check, the first question it has no answer for, else its form to open. */
+export function jobStep(read) {
+  const account = accountNeed(read)?.why;
+  if (account) return [account === 'create' ? 'MakeAccount' : 'SignIn', {}];
+  if (read?.captcha === true) return ['SolveCheck', {}];   // words-ok: the read's own flag, not page knowledge
+  const {todo, blocked} = readinessOf(read), missing = blocked ? null : fixAllOf(todo);
+  return missing ? ['AnswerNamed', {question: missing.first.label, count: missing.count - 1}] : ['OpenForm', {}];
+}
+
+/** How much is left for the person: the questions of an Answer step, else one action; a form nobody could read into questions comes last. */
+const workOf = ([step, values]) => (['Answer', 'FinishForm'].includes(step) ? values.count || 1 : step === 'OpenForm' ? Infinity : step === 'AnswerNamed' ? (values.count || 0) + 1 : 1);
+const byWork = (a, b) => { const x = workOf(a.step), y = workOf(b.step); return x === y ? 0 : x - y; };   // Infinity - Infinity is not a number
+const best = fit => (Number.isFinite(fit) ? fit : -1);
+/**
+ * The rows of Needs you in their sections: [{name, rows: [{item, step, fit}]}], the easiest section first and no empty one. Inside a section the least work comes first, then the best fit;
+ * in 'restart' an application that may already be sent comes before the rest (a second send is the risk). `entries`: [{item, step, fit}], `step` as nextStep answers it.
+ */
+export function needSections(entries = []) {
+  const rank = ({step}) => (step[0] === 'ConfirmSent' ? 0 : 1);
+  return SECTIONS.map(name => ({name, rows: entries.filter(({step}) => sectionOf(step[0]) === name)
+    .sort((a, b) => rank(a) - rank(b) || byWork(a, b) || best(b.fit) - best(a.fit))})).filter(({rows}) => rows.length);
+}

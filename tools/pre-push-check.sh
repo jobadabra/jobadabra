@@ -150,6 +150,15 @@ fi
 if command -v python3 >/dev/null && [ -f "$repo/tools/clean-code-py.py" ] && git -C "$repo" rev-parse --verify -q origin/main >/dev/null; then
   cleanpy="$(cd "$repo" && timed "clean code (python)" python3 tools/clean-code-py.py --base origin/main 2>&1)" || block "$cleanpy"
 fi
+# New JS too, on a PR push only (seconds): a direct push and CI run it inside desktop's lint. A checkout without the plugin leaves it to CI and says so.
+# Why (20 Dec 2026, owner "Yes, open it"): three PRs (#4991, #4995, #4998) went red on this rule alone, each after a full CI round.
+if [ "$ship_push" = 1 ] && command -v node >/dev/null && [ -f "$repo/tools/clean-code-js.mjs" ] && git -C "$repo" rev-parse --verify -q origin/main >/dev/null; then
+  if [ -d "$repo/desktop/node_modules/eslint-plugin-sonarjs" ]; then
+    cleanjs="$(cd "$repo" && timed "clean code (js)" node tools/clean-code-js.mjs 2>&1)" || block "$cleanjs"
+  else
+    echo "clean code (js): eslint-plugin-sonarjs is not in desktop/node_modules, left to CI" >&2
+  fi
+fi
 # JS cycles and measured browser/runtime boundaries ratchet against main (owner, 29 Oct 2026); old violations never block.
 # Why (1 Nov 2026, owner "Yes, delete Group 1", prune audit pa): 12,394 s of 145,185 s of gate time in 30 days for 6 stops in 1,403 runs; the ship push (SHIP_PR=1) leaves it to the PR's Fast checks
 # (CI_GATES=1 runs this script), like the lane registry; CI_GATES=1 and a direct push to main still run it. Guard: tests/tooling/hooks/test_pre_push_pr.py.

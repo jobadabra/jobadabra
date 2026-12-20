@@ -82,7 +82,10 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     if (unreadable(text)) lowered.add(app.id);
     return readState(text);
   };
-  const save = async (app, next) => { const state = limited(app, next) ? {...next, maxAutomation: BACKGROUND} : next; await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); return state; };
+  // `held` (why the page check held the form, background-apply-words.js heldWords) is true of that one hand-over only. Dropped here, in the one write, so no restart, refill, answer, Stop or press carries it on:
+  // a row would ask about files that are attached by now.
+  const heldOnly = ({held, ...state}) => (held?.length && state.state === 'needs_user_handoff' && state.reason === 'incomplete_or_uncertain' ? {...state, held} : state);   // words-ok: our own hand-off reason id, not page knowledge
+  const save = async (app, given) => { const next = heldOnly(given), state = limited(app, next) ? {...next, maxAutomation: BACKGROUND} : next; await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); return state; };
   const own = (state, session, owner) => !!state && state.session === session && state.owner === owner;
   // Why (19 Dec 2026, owner: "Yes, with these changes"; ae: set it when the captcha is seen, not from the final state): a CAPTCHA met during a fill lowers the job to Background for good.
   // The limit goes on the hand-off itself (`manual`; that write rejects when it fails) and on the stored check the rows read. A failed write of the check is logged, and queue() reads the
@@ -180,7 +183,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (!own(state, session, owner)) return {ok: false};
       if (HELD.has(state.state)) return state;
       if (state.mode === 'auto' && limited(app, state)) state = {...state, mode: 'fill', autoConfirmedAt: '', linkedinConfirmedAt: ''};   // limited after it was queued (a check, a CAPTCHA): it waits for the person's Submit
-      if (!proofOk(proof, state.mode === 'auto')) return manual(app, state, proof?.botCheck ? 'captcha_runtime' : 'incomplete_or_uncertain');   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+      if (!proofOk(proof, state.mode === 'auto')) return manual(app, {...state, held: proof?.held}, proof?.botCheck ? 'captcha_runtime' : 'incomplete_or_uncertain');   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
       const changed = state.signature !== proof.signature;
       // Why (owner, 18 Dec 2026, via coordinator 27, "Only forward": "something from 'Ready to send' can move only forward"): the first Ready of a Background form is stamped, and every
       // later state of this run keeps it (a hand-over, a restore spread the state), so the window keeps it in Ready to send until it is sent (renderer/ready-groups.js wasReady).
@@ -194,7 +197,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       const state = await load(app);
       if (!own(state, session, owner)) return {ok: false};
       if (HELD.has(state.state)) return state;
-      if (proof?.answer !== 'ready' || proof.step !== 'middle' || proof.requiredComplete !== true || proof.safe !== true || (state.mode === 'auto' && proof.pageCurrent !== true)) return manual(app, state, 'incomplete_or_uncertain');
+      if (proof?.answer !== 'ready' || proof.step !== 'middle' || proof.requiredComplete !== true || proof.safe !== true || (state.mode === 'auto' && proof.pageCurrent !== true)) return manual(app, {...state, held: proof?.held}, 'incomplete_or_uncertain');
       return save(app, {...state, state: 'filling', factsUnknown: state.factsUnknown === true || proof.factsOnly !== true});
     });
   }

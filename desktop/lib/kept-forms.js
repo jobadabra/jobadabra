@@ -34,7 +34,7 @@ export function merged(old, {session, jobUrl, handoff}, at) {
   for (const each of answersFromSnapshot(handoff?.snapshot?.fields, {includeClears: true})) {
     // A checked answer read again with the same value (a blank one left for the person reads blank) keeps its verdict: the next restore asks no AI (markChecked).
     const before = answers.get(keyOf(each));
-    if (before?.checked && each.answer.value === before.answer.value) continue;
+    if ((before?.checked || before?.answer.mine) && each.answer.value === before.answer.value) continue;   // mine: typed back by our fill, still the person's own
     answers.delete(keyOf(each));
     if (each.answer.value !== '') answers.set(keyOf(each), each);
   }

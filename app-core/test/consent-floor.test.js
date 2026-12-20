@@ -10,7 +10,7 @@ const ask = async (fields, answers) => {
   const env = { PROFILE_TEXT: '# Alex', ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', SEARCH_TEXT: '', CV_FACTS_TEXT: '', store: { findJob: async () => null, kit: async () => null } };
   return (await answerForm(env, { url: 'https://example.com/j', fields, page_text: 'x' }, client)).answers;
 };
-const answer = (over) => ({ field: 'a', value: 'checked', confidence: 'high', note: '', category: 'normal', use: 'fill', fact: 'none', ...over });
+const answer = (over) => ({ field: 'a', value: 'checked', confidence: 'high', note: '', category: 'normal', use: 'fill', fact: 'none', declares: 'none', ...over });
 
 test('a legal answer comes back as an empty kind for a tick or typed text, every use (a choice among options: legal-choice.test.js)', async () => {
   for (const type of ['checkbox', 'text', 'textarea']) for (const use of ['fill', 'propose']) {

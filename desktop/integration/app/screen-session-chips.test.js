@@ -24,22 +24,23 @@ before(() => {
     script: async kit => {
       await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
       await kit.go('sessions');
-      const rows = await kit.until(() => { const all = [...document.querySelectorAll('#ss-grid .ss-row')]; return all.length === 7 && all.every(row => row.querySelectorAll('.ui-pill').length === 1) ? all : null; }, 'the seven sessions');
+      const rows = await kit.until(() => { const all = [...document.querySelectorAll('#ss-grid .ss-row')]; return all.length === 7 ? all : null; }, 'the seven sessions');
       const words = chip => { const range = document.createRange(); range.selectNodeContents([...chip.childNodes].find(node => node.nodeType === 3)); return range.getBoundingClientRect(); };
       const read = chip => ({text: chip.textContent, left: words(chip).left, height: words(chip).height, filled: getComputedStyle(chip).backgroundColor !== 'rgba(0, 0, 0, 0)'});
-      return rows.map(row => { const [mode] = [...row.querySelectorAll('.ui-pill')]; return {mode: read(mode), next: row.querySelector('.ss-row-next')?.textContent || '', stage: row.dataset.stage, line: parseFloat(getComputedStyle(mode).lineHeight)}; });
+      return rows.map(row => { const [mode] = [...row.querySelectorAll('.ui-pill')]; return {mode: mode ? read(mode) : null, next: row.querySelector('.ss-row-next')?.textContent || '', stage: row.dataset.stage, line: mode ? parseFloat(getComputedStyle(mode).lineHeight) : 0}; });
     }});
 });
 
 test('a row never stacks filled chips: its one chip is the mode\'s outline, and the status is its who-acts line', live, () => {
   assert.equal(probe.result.length, STATES.length);
-  for (const {mode} of probe.result) assert.equal(mode.filled, false, mode.text);
-  const rows = probe.result.map(({mode, next, stage}) => `${mode.text} / ${next} / ${stage}`);
-  assert.ok(rows.includes('Waits for your Submit / Your turn: finish the form / needs'), `the owner's handed-over row: ${rows.join(' | ')}`);
+  // Why-changed: a Needs you row had the mode's chip too — owner, 20 Dec 2026, on the render ("B, every button orange"): its one button says the step, so the tag goes from it.
+  for (const {mode, stage, next} of probe.result) assert.equal(mode ? mode.filled : 'none', stage === 'needs' ? 'none' : false, next);
+  const rows = probe.result.map(({mode, next, stage}) => `${mode?.text || 'no chip'} / ${next} / ${stage}`);
+  assert.ok(rows.includes('no chip / Nothing was kept, so it starts from an empty form / needs'), `the owner's handed-over row: ${rows.join(' | ')}`);
   assert.ok(rows.some(row => row.startsWith('In your Chrome / ')), `a session with no hidden browser: ${rows.join(' | ')}`);
   assert.ok(rows.some(row => /working on it, nothing to do \/ filling$/.test(row)), `a row the app works on says so: ${rows.join(' | ')}`);
 });
 
 test('each chip is one line', live, () => {
-  for (const {mode, line} of probe.result) assert.ok(mode.height < line * 1.5, `${mode.text} wrapped: ${mode.height}px of text on ${line}px lines`);
+  for (const {mode, line} of probe.result.filter(row => row.mode)) assert.ok(mode.height < line * 1.5, `${mode.text} wrapped: ${mode.height}px of text on ${line}px lines`);
 });

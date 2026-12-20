@@ -12,9 +12,9 @@ function keyOf(text) {
   return `${hash(2166136261)}${hash(84696351)}`;
 }
 
-/** What an answer rests on (extension.js answerContext), one entry per saved line: [{key: its fingerprint, text}]. The kit counts by its answers; blank lines are skipped, each line once. */
-export function factLines({ profile = '', standard = '', search = '', cvFacts = '', kit = null } = {}) {
-  const kitLines = (kit?.answers || []).map((a) => `${a.question || ''}: ${a.answer ?? ''}`);
+/** What an answer rests on (extension.js answerContext), one entry per saved line: [{key: its fingerprint, text}]. The kit and the person's own answers for this job count by their answers; blank lines are skipped, each line once. */
+export function factLines({ profile = '', standard = '', search = '', cvFacts = '', kit = null, mine = [] } = {}) {
+  const kitLines = [...(kit?.answers || []), ...(mine || [])].map((a) => `${a.question || ''}: ${a.answer ?? ''}`);
   const lines = [profile, standard, search, cvFacts].flatMap((text) => String(text || '').split('\n')).concat(kitLines).map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
   return [...new Set(lines)].map((text) => ({ key: keyOf(text), text }));
 }

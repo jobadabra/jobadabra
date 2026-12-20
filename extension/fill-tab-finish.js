@@ -112,6 +112,12 @@ async function finishEligibility({tab, config, cacheKey, summary, force, later},
   if (!ai.eligible && !force && config.checkEligibility !== false) return {...summary, ineligible: true, partly: true, note: ai.eligibility_note || '', usd: ai.usd, ...verdictFields({ai})};
 }
 
+// The AI could not judge what an older kit holds for the open fields: those answers are offered on the page, never typed. A failure here leaves the first pass as it is.
+async function offerUnjudged(run, open) {
+  const offers = (run.offers || []).filter(offer => open.some(field => field.field === offer.field));
+  if (offers.length) await fillExtraAnswers(run, null, offers).catch(() => {});
+}
+
 // Awaits the later answer and applies it; errors leave the first pass in place.
 export async function fillLaterAnswers(run) {
   const {tab, config, useAI, withKit, pendingAI, onStep, step, debug, askAnswers, useRemembered,
@@ -146,7 +152,7 @@ export async function fillLaterAnswers(run) {
     if (extra.length) return await fillExtraAnswers(run, ai, extra);
   } catch (error) {
     if (error.dropped) debug.errors.push(error.message);   // the tab closed or left the page, so no AI warning
-    else { aiError = plainWhy(error); run.aiErrorDisplay=plainWhyDisplay(error); debug.errors.push(`Claude (after the fill): ${error.message}`); }
+    else { aiError = plainWhy(error); run.aiErrorDisplay=plainWhyDisplay(error); debug.errors.push(`Claude (after the fill): ${error.message}`); await offerUnjudged(run, before); }
   } finally { Object.assign(run, {ai, aiError}); }
 }
 

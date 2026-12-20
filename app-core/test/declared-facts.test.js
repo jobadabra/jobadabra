@@ -1,0 +1,180 @@
+// Guard: safety — a declaration about the person (public official, conflict of interest, criminal record, sanctions, a relative at the company, an agreement that binds them) is written
+// only when a line the person saved states it: the AI quotes the line, the code finds it, a second short question confirms it says this answer. Anything else is left for the person.
+// Why (20 Dec 2026): a required public-official question was answered on 4 jobs with nothing saved, because any fact name the AI gave was believed. Made-up people and forms; a fake model.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { answerForm } from '../src/extension.js';
+import worker from '../src/index.js';
+import { savedLines } from '../src/declared-facts.js';
+
+const LABEL = 'Are you, or were you in the last 5 years, a public official?';
+const TYPES = {
+  tick: { type: 'checkbox', value: 'checked', saved: 'Public official in the last 5 years: Yes' },
+  radio: { type: 'radio', options: ['Yes', 'No'], value: 'No', saved: 'Public official in the last 5 years: No' },
+  menu: { type: 'select', options: ['Yes', 'No'], value: 'No', saved: 'Public official in the last 5 years: No' },
+  'custom menu': { type: 'combobox', value: 'No', saved: 'Public official in the last 5 years: No' },
+  text: { type: 'text', value: 'No', saved: 'Public official in the last 5 years: No' },
+};
+const fieldOf = (kind, label = LABEL) => ({ field: 'q', label, type: TYPES[kind].type, required: true, ...(TYPES[kind].options ? { options: TYPES[kind].options } : {}) });
+const reply = (body) => ({ stop_reason: 'end_turn', usage: { billing: 'subscription' }, content: [{ type: 'text', text: JSON.stringify(body) }] });
+const said = (over) => ({ field: 'q', value: 'No', confidence: 'high', note: '', category: 'knockout', use: 'fill', fact: 'other_saved', link_box: 'none', declares: 'person', source: '', ...over });
+// The model: the form's answers first; the line check (its own schema) gets `states` ('yes' | 'no' | 'unsure'), an error, or junk.
+function model(answers, states = 'yes') {
+  const calls = { form: 0, check: [] };
+  return { calls, client: { messages: { create: async (request) => {
+    if (!request.output_config.format.schema.properties.verdicts) { calls.form += 1; return reply({ eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], answers }); }
+    calls.check.push(request);
+    if (states instanceof Error) throw states;
+    const items = JSON.parse(request.messages[0].content);
+    return reply({ verdicts: states === 'silent' ? [] : items.map((item) => ({ id: item.id, states })) });
+  } } } };
+}
+const envOf = (over = {}) => ({ PROFILE_TEXT: '# Alex Doe\nWork permit: Swiss C permit', ANSWERS_TEXT: '', CV_FACTS_TEXT: 'employer: Acme | title: Engineer', store: { findJob: async () => null, kit: async () => null }, ...over });
+const fill = async (kind, answer, { env = {}, states, label } = {}) => {
+  const { calls, client } = model([answer], states);
+  const done = await answerForm(envOf(env), { url: 'https://forms.example.test/a', fields: [fieldOf(kind, label)], page_text: '' }, client);
+  return { calls, answers: done.answers };
+};
+const typed = (answers) => answers.filter((a) => a.use === 'fill' && a.value !== '');
+
+for (const [kind, { value, saved }] of Object.entries(TYPES)) {
+  test(`${kind}: nothing saved states it, whatever fact the AI names -> no answer, no suggestion, no second question`, async () => {
+    for (const fact of ['other_saved', 'work_permit', 'employment_history', 'drafted_kit', 'none']) {
+      const { answers, calls } = await fill(kind, said({ value, fact, source: 'Public official: never' }));
+      assert.deepEqual(answers.map((a) => [a.value, a.use, a.declares]), [['', 'kind', 'held']], fact);
+      assert.equal(calls.check.length, 0, 'a line that is not saved costs nothing more');
+    }
+  });
+
+  test(`${kind}: a saved answer states it -> filled from it`, async () => {
+    for (const fact of ['other_saved', 'none']) {
+      const { answers, calls } = await fill(kind, said({ value, fact, source: saved }), { env: { ANSWERS_TEXT: `# Answers\n- ${saved}` } });
+      assert.deepEqual(answers.map((a) => [a.value, a.use, a.declares]), [[value, 'fill', 'stated']], fact);
+      assert.equal(calls.check.length, 1);
+    }
+  });
+
+  test(`${kind}: the line is saved but says nothing about this question -> left`, async () => {
+    const { answers } = await fill(kind, said({ value, fact: 'work_permit', source: 'Work permit: Swiss C permit' }), { states: 'no' });
+    assert.deepEqual(typed(answers), []);
+    assert.equal(answers[0].value, '');
+  });
+}
+
+test('unsure, busy or silent on the saved line -> left for the person', async () => {
+  for (const states of ['unsure', new Error('busy'), 'silent']) {
+    const { answers } = await fill('menu', said({ source: TYPES.menu.saved }), { states, env: { ANSWERS_TEXT: TYPES.menu.saved } });
+    assert.deepEqual(answers.map((a) => [a.value, a.use]), [['', 'kind']], String(states));
+  }
+});
+
+test('the whole kind of question, whatever its category or wording: conflict, criminal record, sanctions, relatives, a binding agreement', async () => {
+  for (const label of ['Do you have a conflict of interest?', 'Haben Sie Vorstrafen?', 'Are you subject to sanctions?', 'Is a relative of yours employed here?', 'Are you bound by an employment agreement?']) {
+    for (const category of ['knockout', 'normal', 'legal', 'consent']) {
+      const { answers } = await fill('radio', said({ category, fact: 'relatives_at_this_company' }), { label });
+      assert.deepEqual(typed(answers), [], `${label} ${category}`);
+    }
+  }
+});
+
+test('the app\'s own words are no source: a line marked new, guess or two answers, the kit, an open question', async () => {
+  const line = TYPES.menu.saved;
+  for (const mark of ['(new)', '(guess)', '(two answers: Yes)']) {
+    for (const text of [`${line} ${mark}`, `| Public official in the last 5 years | No ${mark} |`]) {
+      const { answers, calls } = await fill('menu', said({ source: text.startsWith('|') ? 'Public official in the last 5 years' : line }), { env: { ANSWERS_TEXT: text } });
+      assert.deepEqual([typed(answers), calls.check.length], [[], 0], text);
+    }
+  }
+  const kit = { answers: [{ field: 'q', question: LABEL, answer: line }], cover_letter: '' };
+  assert.deepEqual(typed((await fill('menu', said({ source: line, fact: 'drafted_kit' }), { env: { store: { findJob: async () => ({ id: 1 }), kit: async () => kit } } })).answers), []);
+  assert.deepEqual(savedLines({ standard: `${line}\nCriminal record: ❓ to confirm` }), [line]);
+});
+
+test('a line quoted with or without its bullet, bold or table bars is the same line; part of a word, or "No" alone, is not', async () => {
+  const ways = [`- ${TYPES.menu.saved}`, `**Public official in the last 5 years:** No`, TYPES.menu.saved, '| Public official in the last 5 years | No |'];
+  for (const text of ways) for (const source of ways) assert.equal(typed((await fill('menu', said({ source }), { env: { ANSWERS_TEXT: text } })).answers).length, 1, `${text} <- ${source}`);
+  for (const source of ['No', 'ublic official in the last']) assert.deepEqual(typed((await fill('menu', said({ source }), { env: { ANSWERS_TEXT: ways[0] } })).answers), [], source);
+});
+
+test('what the person answered for this job is a source', async () => {
+  const env = { store: { findJob: async () => ({ id: 1 }), kit: async () => null, jobAnswers: async () => [{ question: LABEL, answer: 'No' }] } };
+  assert.equal(typed((await fill('menu', said({ source: LABEL }), { env })).answers).length, 1);
+});
+
+test('worked here before keeps the owner\'s 18 Dec rule: "No" from the CV\'s history, with no second question; any other fact is checked', async () => {
+  const kept = await fill('menu', said({ declares: 'worked_here', fact: 'employment_history' }));
+  assert.deepEqual([typed(kept.answers).length, kept.calls.check.length], [1, 0]);
+  assert.deepEqual(typed((await fill('menu', said({ declares: 'worked_here', fact: 'other_saved' }))).answers), []);
+});
+
+test('an ordinary question is untouched and costs no second question', async () => {
+  const { answers, calls } = await fill('menu', said({ declares: 'none', fact: 'work_permit' }), { label: 'Are you authorised to work in Switzerland?' });
+  assert.deepEqual([answers[0].value, answers[0].use, calls.check.length], ['No', 'fill', 0]);
+});
+
+// A form kept from before this check (desktop/lib/kept-forms.js): its answers carry `recheck` until they are judged once.
+const restore = async (kept, answer, { ai = true, states = 'yes', env = {}, field = fieldOf('radio') } = {}) => {
+  const { calls, client } = model(answer ? [answer] : [], states), checked = [];
+  const response = await worker.fetch(new Request('https://bot.test/extension/answer', { method: 'POST', headers: { Authorization: 'Bearer s', 'content-type': 'application/json' },
+    body: JSON.stringify({ url: 'https://forms.example.test/a', fields: [field] }) }),
+  envOf({ EXTENSION_TOKEN: 's', ...(ai ? { aiClient: client } : {}), nightAnswers: () => ({ answers: [{ field: 'q', use: 'fill', confidence: 'high', fact: 'none', ...kept }], rest: [] }),
+    onKeptChecked: (url, list) => checked.push(...list), ...env }), {});
+  return { calls, checked, answers: (await response.json()).answers };
+};
+
+test('reopening a kept form: a declaration nothing saved states becomes an open question, and stays one', async () => {
+  const { answers, checked } = await restore({ value: 'No', recheck: 'k' }, said({ source: 'never saved' }));
+  assert.deepEqual(typed(answers), []);
+  assert.deepEqual(checked.map((c) => [c.key, c.answer.value]), [['k', '']]);
+});
+
+test('reopening: a saved declaration, and an ordinary choice, come back filled; the person\'s own answer is never asked', async () => {
+  const stated = await restore({ value: 'No', recheck: 'k' }, said({ source: TYPES.radio.saved }), { env: { ANSWERS_TEXT: TYPES.radio.saved } });
+  assert.equal(typed(stated.answers).length, 1);
+  const ordinary = await restore({ value: 'Yes', recheck: 'k' }, said({ value: 'Yes', declares: 'none', fact: 'none' }));
+  assert.deepEqual(typed(ordinary.answers).map((a) => a.value), ['Yes']);
+  const mine = await restore({ value: 'No', recheck: 'k', mine: true }, null);
+  assert.deepEqual([typed(mine.answers).length, mine.calls.form], [1, 0]);
+});
+
+test('reopening: an older "No" to "have you worked here" is not typed back when the CV\'s history no longer says so (Claude review on #4991)', async () => {
+  const asks = said({ value: '', declares: 'worked_here', fact: 'employment_history' });
+  assert.deepEqual(typed((await restore({ value: 'No', recheck: 'k' }, asks)).answers), []);
+  const still = await restore({ value: 'No', recheck: 'k' }, { ...asks, value: 'No' });
+  assert.deepEqual(typed(still.answers).map((a) => a.value), ['No']);
+});
+
+test('reopening: a declaration in a text box or a tick that the AI reads as legal stays open, and is kept as open (Codex review on #4991)', async () => {
+  for (const [kind, value] of [['text', 'No'], ['tick', 'checked']]) {
+    const { answers, checked } = await restore({ value, recheck: 'k' }, said({ value, category: 'legal' }), { field: fieldOf(kind) });
+    assert.deepEqual(answers.map((a) => [a.value, a.category, a.use, a.declares]), [['', 'legal', 'kind', 'held']], kind);
+    assert.deepEqual(checked.map((c) => [c.answer.value, c.answer.declares]), [['', 'held']], kind);
+  }
+  const unmarked = await restore({ value: 'No', recheck: 'k' }, said({ value: '', category: 'legal', declares: 'none' }), { field: fieldOf('text') });
+  assert.deepEqual(typed(unmarked.answers), []);
+});
+
+test('an answer that does not say whether it declares something is never ordinary: shown, not typed, on a new form and on a kept one (Codex review on #4991)', async () => {
+  for (const kind of Object.keys(TYPES)) {
+    for (const over of [{}, { category: 'normal' }, { category: 'normal', fact: 'none', confidence: 'medium', use: 'propose' }]) {   // a guess of an ordinary category is typed by the guess floor
+      const { answers } = await fill(kind, said({ value: TYPES[kind].value, declares: undefined, ...over }));
+      assert.deepEqual([typed(answers).length, answers[0].use], [0, 'propose'], `${kind} ${JSON.stringify(over)}`);
+    }
+  }
+  const { answers } = await fill('text', said({ value: '3 months', declares: undefined, fact: 'notice_period' }), { label: 'Notice period', env: { ANSWERS_TEXT: 'Notice period: 3 months' } });
+  assert.deepEqual(typed(answers).map((a) => a.value), ['3 months'], 'a plain box that asks nothing cannot declare');
+  const kept = await restore({ value: 'No', recheck: 'k' }, said({ declares: undefined }));
+  assert.deepEqual([typed(kept.answers).length, kept.answers[0].value, kept.answers[0].use, kept.checked], [0, 'No', 'propose', []]);
+});
+
+test('reopening with no AI, or a failed check: a choice never checked is only suggested', async () => {
+  const none = await restore({ value: 'No', recheck: 'k' }, null, { ai: false });
+  assert.deepEqual(none.answers.map((a) => [a.value, a.use]), [['No', 'propose']]);
+});
+
+test('a form Ready to send before this check (its answers were never judged) is checked the same way; a judged one costs nothing', async () => {
+  const before = await restore({ value: 'No', category: 'knockout', fact: 'work_permit' }, said({ value: '' }));
+  assert.deepEqual([typed(before.answers).length, before.calls.form], [0, 1]);
+  const judged = await restore({ value: 'No', category: 'knockout', declares: 'stated' }, null);
+  assert.deepEqual([typed(judged.answers).length, judged.calls.form], [1, 0]);
+});

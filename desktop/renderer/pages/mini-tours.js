@@ -9,7 +9,7 @@ export const MINI = {
   job: [stop('jobMatch', '#job-panel [data-job-tab="match"]'), stop('jobApplication', '#job-panel [data-job-tab="application"]'), stop('jobDocuments', '#job-panel [data-job-tab="documents"]')],
   // Why-changed: sessions stops — Applying became sections with the session in a drawer (ar, 17 Dec 2026, mockup "Applying screen states"): the tour shows the sections a new person sees, never the closed drawer.
   // Why-changed: sessionsList — Applying became a pipeline (owner, 17 Dec 2026): the first row of the stage shown (Filling or Needs you), still none before the first application.
-  sessions: [{...stop('sessionsList', '.ap-sections > section:not([hidden]) .ss-row', 'under'), needed: true}, stop('sessionsUnsure', '#ap-unsure'), stop('sessionsNew', '#ss-new')],
+  sessions: [{...stop('sessionsList', '.ap-sections:not([hidden]) > section:not([hidden]) .ss-row', 'under'), needed: true}, stop('sessionsUnsure', '#ap-needs-sections .ss-row[data-step=ConfirmSent]'), stop('sessionsNew', '#ss-new')],
   interviews: [stop('interviewsRecord', '#iv-record', 'beside'), stop('interviewsPrep', '#iv-glance-prep', 'beside'), stop('interviewsCalendar', '[data-iv-tab="calendar"]')],
   profile: [stop('profileCv', '[data-profile-tab="cv"]'), stop('profileDetails', '[data-profile-tab="details"]'), stop('profileAnswers', '[data-profile-tab="answers"]')],
 };

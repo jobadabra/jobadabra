@@ -15,7 +15,7 @@ test('Jobs uses each background state, opens the existing session, and labels it
     window.__jp.sessions.splice(0, window.__jp.sessions.length, ...jobs.map((job, i) => ({
       id: 'ui-test-' + i, url: job.url, title: job.title, company: job.company,
       status: 'done', startedAt: '2026-11-05T10:00:00.000Z',
-      background: {mode: i === 2 ? 'auto' : 'fill', state: states[i]}
+      background: {mode: i >= 1 ? 'auto' : 'fill', state: states[i]}
     })));
     for (const job of jobs) { job.kit = true; job.status = 'unreviewed'; }
     document.dispatchEvent(new Event('jobs-rerender'));
@@ -42,7 +42,7 @@ test('Jobs uses each background state, opens the existing session, and labels it
     };
     dialog.close();
     document.querySelector('.row-main').click();
-    window.__uiSessions = ['ss-list', 'ss-needs-list'].map(id => document.getElementById(id).textContent).join('');   // Filling and Needs you (the pipeline, 17 Dec 2026): a review is the person's
+    window.__uiSessions = ['ss-list', 'ap-needs-sections'].map(id => document.getElementById(id).textContent).join('');   // Filling and Needs you (the pipeline, 17 Dec 2026): a review is the person's
   } catch (error) { window.__uiError = error.stack; }`;
   const probe = `JSON.stringify({error: window.__uiError, progress: window.__uiProgress, jobs: window.__uiJobs, sessions: window.__uiSessions, view: document.querySelector('.view[data-view="sessions"]').hidden})`;
   const run = spawnSync(process.execPath, ['scripts/shot.mjs', 'jobs', '--js', setup, '--no-picture', '--eval', probe], {cwd: desktop, encoding: 'utf8', timeout: 60000});
@@ -58,6 +58,6 @@ test('Jobs uses each background state, opens the existing session, and labels it
   }
   assert.deepEqual(result.progress, {fits: true, barHeight: 8, barBelowButtons: true, buttonsInside: true});
   assert.equal(result.view, false, 'the action opens Sessions');
-  assert.match(result.sessions, /Waits for your Submit/);   // the outcome chip (renderer/outcome-tag.js)
+  assert.match(result.sessions, /Review and submit/);   // the waiting row's one button, named after its step (owner, 20 Dec 2026: the outcome tag goes from Needs you)
   assert.match(result.sessions, /Sends itself/);
 });

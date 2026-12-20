@@ -13,6 +13,8 @@ import * as notion from './notion.js';   // Notion-only: an accepted strategy wr
 import * as notionGate from './notion-gate.js';
 import * as pipeline from './pipeline.js';
 import * as strategy from './strategy.js';
+import * as keep from './strategy-keep.js';   // an accepted rebuild never replaces what the person saved
+import {editNotice} from '../i18n/edit-notices.js';
 import fs from 'node:fs';
 import {log as appLog} from './log.js';
 import {prepareSearch} from './search-prepared.js';
@@ -20,6 +22,16 @@ import {demoPath} from './demo.js';
 import {aiClient} from './confirmation.js';
 import {contactSaved} from './server-contact.js';
 import {detailsFromCvAtSetup} from './details-at-setup.js';
+
+// What the person saved, with the draft laid around it, when a strategy was there before; null on a first setup or when neither page is taken.
+const keptFor = async (storage, draft, take) => (storage.settings().setupDone && (take('profile') || take('answers')) ? keep.keepSaved(storage, draft) : null);
+
+// The Profile text of a first setup. Contact details are a section of the page: what's there stays and the CV's non-empty values win.
+async function firstProfile(storage, draft) {
+  const known = await contactDetails.read(storage).catch(() => ({}));
+  const merged = {...known, ...Object.fromEntries(Object.entries(draft.contact || {}).filter(([, value]) => value))};
+  return draft.profile_markdown.trim() + (Object.keys(merged).length ? `\n\n${contactDetails.markdown(merged)}\n` : '\n');
+}
 
 export function registerStrategyDraftHandlers(ctx) {
   const writeHandle = (channel, fn) => ipcMain.handle(channel, afterWrite(fn));   // a finished write closes the running reads' join (shared-read.js)
@@ -74,12 +86,12 @@ export function registerStrategyDraftHandlers(ctx) {
   ipcMain.handle('rebuildImpact', async (_, draft) => {
     try {
       const readJson = name => { try { return JSON.parse(storage.readText(`config/${name}`) || '{}'); } catch { return {}; } };
-      const [{profile, answers}, facts] = await Promise.all([strategy.profileTexts(storage),
+      const [{before, after}, facts] = await Promise.all([keep.keepSaved(storage, draft).then(kept => keep.preview(kept, draft)),
         pipeline.run(storage, ['src.desktop', 'strategy']).then(({stdout}) => JSON.parse(stdout.trim().split('\n').pop())).catch(() => ({counts: {}}))]);
-      const groups = strategy.rebuildGroups({search: readJson('search.json'), preferences: readJson('preferences.json'), profile, answers},
-        draft, {scored: facts.scored || 0, kits: facts.counts?.kits || 0});
+      const groups = strategy.rebuildGroups({search: readJson('search.json'), preferences: readJson('preferences.json'), ...before},
+        {...draft, ...after}, {scored: facts.scored || 0, kits: facts.counts?.kits || 0});
       return {ok: true, groups: forWindow(groups)};
-    } catch (error) { return {ok: false, error: error.message}; }
+    } catch (error) { return {ok: false, error: error.unreadable ? editNotice('savedUnreadable') : error.message}; }
   });
   // parts: the review's accepted groups (search, filters, profile, answers); null = everything (first setup).
   // After a save that took the Profile: the details the draft left empty, from one CV read (lib/details-at-setup.js), as the save window's last step (owner, 27 Oct 2026:
@@ -105,10 +117,14 @@ export function registerStrategyDraftHandlers(ctx) {
       const perDay = storage.settings().questionnaire?.applications_per_day;
       const accepted = () => ({search: take('search') ? draft.search : null,
         preferences: !parts ? {...draft.preferences, daily_applications_target: strategy.clampTarget(perDay)} : take('filters') ? draft.preferences : null});
+      // A strategy was there before: read what the person saved first, so the draft goes around it (strategy-keep.js). Unreadable: it throws here, before any write.
+      const kept = await keptFor(storage, draft, take);
+      const addAnswers = async () => { const done = await keep.addAnswers(storage, kept); appLog('store', 'draft answers added beside the saved ones', done); };   // how many, never what
       // Trying (no Notion yet, lib/notion-gate.js): the strategy is kept on this Mac, and lib/migrate.js moves it into
       // Notion when it is connected. Contact details are a section of the Profile text, as in Notion.
       if (!notionGate.notionInUse(storage)) {
-        const backup = strategy.keepLocally(storage, draft, parts);   // the search settings, then the Profile with its contact section and the answers
+        const backup = strategy.keepLocally(storage, kept ? {...draft, profile_markdown: kept.profile, contact: {}, answers_markdown: storage.readText('answers.md')} : draft, parts);   // the answers as they are: copied to the backup folder before addAnswers changes them; the search settings, then the Profile with its contact section and the answers
+        if (kept && take('answers')) await addAnswers();
         if (take('search')) prepareSearch(storage, pipeline.run);   // not awaited: the first Find jobs starts with the places and kinds of role known (lib/search-prepared.js)
         step('local', {finished: true});
         appLog('notion', 'strategy kept on this Mac', {parts: parts || 'all', backup: !!backup});
@@ -125,15 +141,13 @@ export function registerStrategyDraftHandlers(ctx) {
       }
       step('local', {finished: true});   // the search settings are saved at the 'search' step, Notion first, then this Mac (lib/strategy-settings.js saveSettings)
       const report = page => (done, total) => step(page, {done, total});
-      // Contact details are a section of the Profile page: what's there stays, the CV's non-empty values win.
-      const known = await contactDetails.read(storage).catch(() => ({}));
-      const merged = {...known, ...Object.fromEntries(Object.entries(draft.contact || {}).filter(([, value]) => value))};
-      const profile = draft.profile_markdown.trim() + (Object.keys(merged).length ? `\n\n${contactDetails.markdown(merged)}\n` : '\n');
+      const profile = kept ? kept.profile : await firstProfile(storage, draft);
       step('profile');
       if (take('profile')) await notion.writePage(token, ids.NOTION_PROFILE_PAGE_ID, profile, undefined, report('profile'));
       step('profile', {finished: true});
       step('answers');
-      if (take('answers')) await notion.writePage(token, ids.NOTION_ANSWERS_PAGE_ID, draft.answers_markdown, undefined, report('answers'));
+      if (kept && take('answers')) await addAnswers();
+      else if (take('answers')) await notion.writePage(token, ids.NOTION_ANSWERS_PAGE_ID, draft.answers_markdown, undefined, report('answers'));
       step('answers', {finished: true});
       strategy.dropLocalCopies(storage);  // Notion has them now
       step('search');
@@ -146,7 +160,7 @@ export function registerStrategyDraftHandlers(ctx) {
       { const before = storage.settings(); storage.saveSettings({setupDone: true}); trackSetup({setupDone: true}, before); }
       syncCv();  // the CV to the Profile page (Notion keeps every version)
       return {ok: true};
-    })().then(result => (take('profile') ? detailsAfter(result) : result)).catch(error => ({ok: false, error: `Couldn't write to Notion: ${error.message}`})).finally(() => { saving = null; });
+    })().then(result => (take('profile') ? detailsAfter(result) : result)).catch(error => ({ok: false, error: error.unreadable ? editNotice('savedUnreadable') : `Couldn't write to Notion: ${error.message}`})).finally(() => { saving = null; });
     return saving;
   });
 }

@@ -3,7 +3,7 @@
 import {displayText} from './display-cache.js';
 import {apiFor, cachedAI, NO_APP, NOT_CONNECTED} from './flow.js';
 import {jobQuery} from './tab-identity.js';
-import {kitStance} from './tab-pages.js';
+import {kitForForm, kitStance} from './tab-pages.js';
 import {takeEarly} from './early-answers.js';
 import {decide} from './log.js';
 import {expandSections} from './sections.js';
@@ -78,8 +78,8 @@ export async function resolveFillContact({tab, config, job, early, debug, usesAp
 
 // -> an eligibility stop, or updates the run's answers and pending AI without awaiting that answer.
 export async function resolveFillAnswers(run) {
-  const {tab, config, useAI, kitAnswers, hasKit, withKit, reuse, me, debug, step, inPage, readForm, openQuestions, askAnswers} = run;
-  let {answers, ai, later, pendingAI, force, kitSkips} = run;
+  const {tab, config, useAI, hasKit, withKit, reuse, me, debug, step, inPage, readForm, openQuestions, askAnswers} = run;
+  let {answers, ai, later, pendingAI, force, kitSkips, kitAnswers, offers = []} = run;
   // The best of both, like an Apply with Claude session: the kit's answers first (drafted when the kit was made),
   // then Claude only for the questions they don't cover, so nothing is left empty that could be answered. A form
   // the kit covers fully costs nothing (no call when nothing is open).
@@ -91,6 +91,7 @@ export async function resolveFillAnswers(run) {
     step('read the form');
     debug.form = (form || []).map(({field, label, type, required, filled, legal, options}) =>
       ({field, label, type, required, filled, legal, options: (options || []).slice(0, 30)}));
+    ({kitAnswers, offers, answers} = kitForForm(run, form));   // never a declaration about the person
     const {fromKit, contact, open} = await openQuestions(tab, form, kitAnswers, me, config);
     // With a kit, applying was the user's decision (they prepared it): no eligibility stop, and no waiting: everything
     // known fills at once, and Claude answers what's left afterwards (below), while you already see the form filled.
@@ -116,7 +117,7 @@ export async function resolveFillAnswers(run) {
       later = open;
     }
   }
-  Object.assign(run, {answers, ai, later, pendingAI, force, kitSkips});
+  Object.assign(run, {answers, ai, later, pendingAI, force, kitSkips, kitAnswers, offers});
 }
 
 // -> the menu-wording adapter shared by both fill passes.

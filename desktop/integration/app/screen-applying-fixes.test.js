@@ -27,10 +27,10 @@ before(() => {
     const foot = document.getElementById('nav-sessions-text').textContent.trim();
     await kit.go('sessions');
     document.querySelector('[data-applying-tab=needs]').click();
-    const rows = () => [...document.querySelectorAll('#ss-needs-list .ss-row')], title = () => document.getElementById('ss-title').textContent;
+    const rows = () => [...document.querySelectorAll('#ap-needs-sections .ss-row:not([data-step=ConfirmSent])')], verify = () => document.querySelector('#ap-needs-sections .ss-row[data-step=ConfirmSent]'), title = () => document.getElementById('ss-title').textContent;
     const open = () => !document.getElementById('ss-drawer-layer').hidden, marked = () => rows().filter(row => row.classList.contains('is-current')).length;
-    await kit.until(() => rows().length === 2 && document.querySelector('#ap-unsure .review-item'), 'the two rows and the one to verify');
-    const unsureFirst = document.getElementById('ap-unsure').getBoundingClientRect().top < document.getElementById('ap-needs').getBoundingClientRect().top;
+    await kit.until(() => rows().length === 2 && verify(), 'the two rows and the one to verify');
+    const unsureFirst = verify().closest('section').dataset.section === 'restart' && !verify().previousElementSibling;
     const press = node => { const box = node.getBoundingClientRect(), at = {clientX: box.left + 60, clientY: box.top + 12}; document.elementFromPoint(at.clientX, at.clientY).dispatchEvent(new window.MouseEvent('click', {bubbles: true, ...at})); };
     const named = rows().map(row => /Alpha Co|Beta Co/.exec(row.textContent)[0]);
     press(rows()[0]);
@@ -57,7 +57,8 @@ before(() => {
   }}).result;
 });
 
-test('an application that may already be sent comes first on Needs you', live, () => assert.equal(list.unsureFirst, true));
+// Why-changed: it was the first section of Needs you — owner, 20 Dec 2026, on the render (three sections, the easiest first): it is the first row of Check or restart.
+test('an application that may already be sent comes first in Check or restart', live, () => assert.equal(list.unsureFirst, true));
 
 test('with the drawer open, one press on another row shows that row; a press on the row shown closes the drawer', live, () => {
   assert.deepEqual(list.switched, {open: true});

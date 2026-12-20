@@ -23,6 +23,7 @@ import {setVisitRoute} from './server-hooks.js';
 import {jobOfTab} from './session-job.js';
 import {readyToSubmit, waitingOf} from '../renderer/pages/ready-rows.js';
 import {openOrThrow} from './open-outside.js';
+import {markUnconfirmed} from './desktop-ai-changes.js';
 import {applyChosen} from '../renderer/apply-settings-model.js';   // nothing is sent by itself before the first-Apply choice (lib/apply-choice-gate.js)
 import {backgroundApplyFor} from './background-apply-controller.js';   // its filled forms are kept on disk when the computer goes away
 
@@ -30,7 +31,7 @@ import {backgroundApplyFor} from './background-apply-controller.js';   // its fi
 async function facts(storage) {
   const [{profile = '', answers = ''} = {}, {configForPrompt}, {cvFactsOf}] = await Promise.all([
     import('./strategy.js').then(strategy => strategy.profileTexts(storage)).catch(() => ({})), import('./config-text.js'), import('./server-env.js')]);
-  return {profile, standard: answers, search: await configForPrompt(storage, 'search.json'), cvFacts: cvFactsOf(storage), knowledge: ''};
+  return {profile: markUnconfirmed(storage, profile), standard: answers, search: await configForPrompt(storage, 'search.json'), cvFacts: cvFactsOf(storage), knowledge: ''};
 }
 
 /** POST /extension/ready-handoff {url}: the kept hand-off of the job this tab's session is for, once; null for a tab of another job or of none (#4905). */

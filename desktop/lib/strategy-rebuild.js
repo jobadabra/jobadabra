@@ -9,7 +9,7 @@ import {settingsText as words} from '../i18n/settings-native.js';
 import {rememberDisplay, displayNote, concatDisplay} from './settings-native-display.js';
 export const SCORE_USD = 0.015;       // one Sonnet 5 fit score, measured on the owner's runs (about 1.2 to 1.8 cents)
 export const SCORES_PER_SEARCH = 60;  // the app's --score-max
-const FORM_ONLY = /contact|\blinks?\b|application form answers|📎/i;
+export const FORM_ONLY = /contact|\blinks?\b|application form answers|📎/i;
 import {fragmentWords} from '../renderer/fragment-words.js';
 import {titlesOf} from './target-roles.js';
 import {HOME, remoteChoiceOf, remoteWordsOf} from '../renderer/remote-word.js';
