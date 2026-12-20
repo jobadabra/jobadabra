@@ -226,9 +226,10 @@ export async function answerContext(env, url) {
   return { found, kit, profile, standard, search, cvFacts, mine };
 }
 
-export async function answerForm(env, { url, fields, page_text, test = false }, client = null) {
+/** `context`: what the answers rest on (answerContext), when the caller read it already. The result never holds it, because a caller may send the whole result on (desktop/ready-fill/night-ai.mjs). Guard: app-core/test/answer-context-stays.test.js. */
+export async function answerForm(env, { url, fields, page_text, test = false, context = null }, client = null) {
   const startedAt = Date.now();
-  const { found, kit, profile, standard, search, cvFacts, mine } = await answerContext(env, url);
+  const { found, kit, profile, standard, search, cvFacts, mine } = context || await answerContext(env, url);
   const job = found || { title: '', company: '', url };
   const anthropic = client || anthropicClient(anthropicKey(env));
   const ask = (list, note = '') => anthropic.messages.create({
@@ -333,7 +334,6 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
         .map(({field, category}) => [field, { field, value: '', category, use: 'kind' }])).values(),
       ...heldKinds(all, known), ...stillMissing.map(unanswered)],
     cover_letter: kit?.cover_letter || '',
-    context: { profile, standard, search, cvFacts, kit, mine },   // what the answers rested on, for answer-route.js only: never sent
     usd: Math.round((costOf(usage) + costOf(declared.usage || {})) * 10000) / 10000,
     billed_to: billedTo(usage),   // who paid for the answer: the fill row's "Billed to" (the extension passes it back with the run)
   };
