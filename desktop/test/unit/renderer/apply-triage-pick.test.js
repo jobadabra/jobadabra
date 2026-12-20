@@ -158,7 +158,7 @@ test('a box with no question text says so in words, never a raw id', () => {
 
 // Why (13 Dec 2026): "Not checked" with no reason is what the owner saw on every row while Jobadabra's browser was missing.
 test('a form nobody could open stays "Not checked" and says why; a page that was opened and not read stays "Couldn\'t read"', () => {
-  for (const [why, words] of [['noBrowser', /browser is not downloaded yet/], ['busy', /application was being filled/], ['notStarted', /browser did not start/]]) {
+  for (const [why, words] of [['noBrowser', /browser is not downloaded yet/], ['busy', /application was being filled/], ['notStarted', /browser did not start/], ['offline', /this computer was offline/]]) {
     const {label, detail} = chipOf({unreadable: true, why});
     assert.equal(label, 'Not checked', why);
     assert.match(detail, words);
