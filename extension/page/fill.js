@@ -117,6 +117,9 @@
   const addUnreadQuestions = (after, form, uploads, given) => {
     const unread = [];
     if (window.__jobadabraCoverage) {
+      // Every pass reads the whole page again, so its marks replace the last pass's: a question that appeared during one fill and was answered by the next kept its mark, and Full automation
+      // (background-submit.js unreadRequired) held the job for ever (A01 2/2, 20 Dec 2026). One still unread is marked again below.
+      for (const area of D.all('[data-jobadabra-unread]')) area.removeAttribute('data-jobadabra-unread');
       // Read = asked about: the described fields and the widgets an operator answered. Not the audit's rows: a field can be on
       // the page (and in the audit) without its question ever having been asked.
       // The upload slots' titles too (page/upload.js): their own rows say filled or left, even while the page redraws a field after the file went in.
