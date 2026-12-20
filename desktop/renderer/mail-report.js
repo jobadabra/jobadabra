@@ -42,9 +42,11 @@ const OUTCOME = /^([^·]+?)\s+·\s+(.+?)\s+·\s+([^·]+)$/;
 const GROUP = /^(Offers|Interviews|Replies|Rejections|Applications received|Marked applied|Transcripts|Other|Which job is this for\?)\s+\(\d+\)$/;
 const GROUP_KIND = {Offers: 'Offer', Interviews: 'Interview', Replies: 'Reply received', Rejections: 'Rejected', 'Applications received': 'Application received',
   'Marked applied': 'Applied', Transcripts: 'Transcript', Other: 'Other'};
-// A line with no role or summary is the company alone ("• Acme"): its role is ''.
+// An item without a role is the company alone. Its summary or date, if any, is on a separate line.
 const ITEM = /^•\s+(.+?)(?:\s+·\s+(.+))?$/;
-function groupItem(kind, line) {
+const ITEM_DETAIL = /^↳\s+(.+)$/;
+function groupItem(kind, line, detail) {
+  if (detail && line.startsWith('• ')) return {company: line.slice(2).trim(), role: '', kind, summary: detail, details: []};
   const [, company, rest = ''] = ITEM.exec(line) || [];
   if (!company) return null;
   const parts = rest.split(/\s+·\s+/), when = WHEN_PART.test(parts.at(-1)) && parts.length > 1 ? parts.pop() : '';
@@ -269,13 +271,13 @@ function readMeeting(line, interview) {
 // A line of the grouped updates card: a group's heading, one of its e-mails, or its next step. -> what the parser reads next,
 // or '' when the line is none of them. The "which job?" group is skipped whole: each e-mail's own row asks it.
 const ENDS_AT_BLANK = /^(?:outcome|asked|group:.*)$/;
-function readGroupLine(line, reading, report) {
+function readGroupLine(line, reading, report, next) {
   const group = GROUP.exec(line);
   if (group) return GROUP_KIND[group[1]] ? `group:${GROUP_KIND[group[1]]}` : 'asked';
   if (reading === 'asked') return reading;
   if (!reading.startsWith('group:')) return '';
-  if (/^Next step:/.test(line)) return reading;   // the group's own step (a transcript: send it for a review)
-  const listed = groupItem(reading.slice(6), line);
+  if (ITEM_DETAIL.test(line) || /^Next step:/.test(line)) return reading;
+  const listed = groupItem(reading.slice(6), line, ITEM_DETAIL.exec(next)?.[1]);
   if (listed) report.outcomes.push(listed);
   return listed ? reading : '';
 }
@@ -294,7 +296,7 @@ export function parseMailReport(message, result = '', fromRow = []) {
   const report = {status: mailStatus(result), interview: null, topics: [], nextSteps: [], consent: '', notes: [],
                   url: '', updates: parsed.updates, emails: parsed.emails, outcomes: [], assessments: parsed.assessments};
   let reading = '';  // what the last line put us inside: the meeting's own lines, its topics, or the next step
-  for (const [line, fromRow_] of lines) {
+  for (const [index, [line, fromRow_]] of lines.entries()) {
     if (!line) { if (ENDS_AT_BLANK.test(reading)) reading = ''; continue; }
     const link = NOTION_LINK.exec(line);
     if (link) { report.url = link[1]; reading = ''; continue; }
@@ -315,7 +317,7 @@ export function parseMailReport(message, result = '', fromRow = []) {
       const review = assessment(line);
       if (review) { if (!report.assessments.some(seen => seen.job === review.job)) report.assessments.push(review); reading = ''; continue; }
       if (UPDATES_TITLE.test(line.replace(HEAD, ''))) { reading = ''; continue; }
-      const grouped = readGroupLine(line, reading, report);
+      const grouped = readGroupLine(line, reading, report, lines[index + 1]?.[0] || '');
       if (grouped) { reading = grouped; continue; }
       const outcome = OUTCOME.exec(line);
       if (outcome && !HEAD.test(line)) {
