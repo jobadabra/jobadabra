@@ -144,6 +144,7 @@ test('a reopened form opens afresh over its dead tab\'s row; without restored a 
   const again = await run.start({session: 's1', url, mode: 'fill', restored: true});
   assert.equal(again.ok, true);
   assert.notEqual(again.tab, first.tab, 'a new tab');
+  assert.equal((await run.inspect('s1')).reopened, true, 'the fill puts the person\'s own boxes back only on a reopened form (fill-tab-inputs.js theirsOf)');
   assert.equal(fake.windows.size, 2);
 });
 

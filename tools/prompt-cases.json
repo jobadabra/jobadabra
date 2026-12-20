@@ -1,6 +1,7 @@
 {
   "_": "Each AI prompt and the fixed case set that protects it (tools/prompt-cases.mjs; owner, 27 Oct 2026: a prompt change adds the case it fixed, and the set replays on any prompt change). live: manual workflow_dispatch only; compares the selected ref with main on Haiku 5.5 through the API key (.github/workflows/prompt-cases.yml), not a PR check. A prompt in no set: its change says 'Prompt-case: none <why>' until it gets one.",
   "sets": {
+    "open-questions": {"live": false, "about": "Which open questions of a restored form a newly saved line bears on (app-core/src/kept-open.js; coordinator 27, 20 Dec 2026): offline checks with a stub client that only the new lines are sent, only the named questions are asked again, and a busy AI leaves every one open.", "cases": ["desktop/test/unit/main/kept-forms-questions.test.js"], "prompts": {"app-core/src/kept-open.js": ["TOUCHED_PROMPT"]}},
     "declared-facts": {
       "live": false,
       "about": "A declaration about the person (public official, conflict of interest, criminal record, relatives) is written only from a line they saved (20 Dec 2026: answered on 4 forms with nothing saved): offline checks with a stub client that the quoted line is found, that a second question must say yes, and that no, unsure, busy or silent leaves it; the live readings are in the form set (criminal-record, relatives, public-official, sanctions-de, bound-by-agreement).",

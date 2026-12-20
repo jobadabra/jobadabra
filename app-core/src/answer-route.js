@@ -1,0 +1,44 @@
+// POST /extension/answer: a form's questions answered. A restored form's kept answers come back first (env.nightAnswers), its open questions as the AI left them (kept-open.js), and only what
+// is left is asked. Moved out of extension.js (20 Dec 2026), which keeps the AI call itself. Guards: app-core/test/kept-recheck.test.js, desktop/test/unit/main/kept-forms-questions.test.js.
+import { keptOnly, recheckKept, settleKept } from './kept-recheck.js';
+import { factLines, openAgain } from './kept-open.js';
+
+const askedOf = (fields) => fields.slice(0, 80).map((f) => ({
+  field: String(f.field || '').slice(0, 200), label: String(f.label || '').slice(0, 300),
+  type: String(f.type || '').slice(0, 30), required: !!f.required, ...(f.multiple ? { multiple: true } : {}),
+  ...(Array.isArray(f.options) && f.options.length ? { options: f.options.slice(0, 60).map((o) => String(o).slice(0, 150)) } : {}),
+}));
+
+// The answer call's error, in the person's words. The app's injected client throws the contract's AiLimit (any engine: a plan's or a key's limit); the Worker's own SDK says it in words.
+function failure(error) {
+  const limit = !!error.aiLimit || /credit|spend|limit|billing/i.test(error.message);
+  const said = error.aiLimit ? `${error.message} Fill without AI for now.` : 'The Anthropic spend limit is reached; fill without AI for now.';
+  return [{ error: limit ? said : `AI answer failed: ${error.message}` }, limit ? 402 : 502];
+}
+
+/**
+ * `body`: the request ({url, fields, page_text, test}); from extension.js: `answerForm` (the AI call), `answerContext` (what it rests on), `json` (the reply), `clientFor()` (the AI, or null).
+ * Tells the app what each asked question got (env.onAsked), so a restart gives the open ones back as they were. -> the Response.
+ */
+export async function answerRoute(env, body, { answerForm, answerContext, json, clientFor }) {
+  const all = askedOf(body.fields), aiClient = clientFor();
+  // A form the night filled (the desktop app's Ready to send, Open in Chrome) or a restored one: its answers come back as they were, no AI; only a question it did not see is asked.
+  const known = env.nightAnswers?.(body.url, all) || null;
+  const still = known?.open ? await openAgain(env, known, { context: () => answerContext(env, body.url), client: aiClient }) : known;
+  const night = recheckKept(still, all, !!aiClient);   // a restored date or number is asked once (kept-recheck.js)
+  const fields = night ? night.rest : all, back = still?.back || [];
+  for (const said of still?.restamp || []) await env.onAsked?.(body.url, said);
+  if (night) await env.onNightAnswers?.({ fields: all.length, fromNight: night.answers.length, asked: fields.length, open: still.stays?.length || 0 });
+  if (night && !fields.length) return json({ answers: [...night.answers, ...back], eligible: true, usd: 0, night: true });
+  // The desktop app can answer with the user's own Claude Code (env.aiClient); the Worker needs its key.
+  if (!aiClient) return json({ error: 'AI is not set up on this Worker (ANTHROPIC_API_KEY)' }, 503);
+  try {
+    const { context, ...done } = await answerForm(env, { url: body.url, fields, page_text: body.page_text, test: !!body.test }, aiClient);
+    const settled = settleKept(night, done.answers); if (settled.checked.length) await env.onKeptChecked?.(body.url, settled.checked);   // the restored value judged, never replaced
+    await env.onAsked?.(body.url, { asked: fields.map(({ field, label }) => ({ field, label, answer: settled.answers.find((a) => a.field === field) || null })), facts: factLines(context).map((line) => line.key) });
+    return json(night ? { ...done, answers: [...night.answers, ...back, ...settled.answers], night: true } : done);
+  } catch (error) {
+    if (keptOnly(night, fields)) return json({ ...keptOnly(night, fields), answers: [...keptOnly(night, fields).answers, ...back] });   // a failed check of restored answers leaves the restore as it was
+    return json(...failure(error));
+  }
+}

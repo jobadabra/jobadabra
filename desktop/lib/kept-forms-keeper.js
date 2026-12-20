@@ -12,6 +12,8 @@ const EDIT_MS = 250;
 const editable = item => !item?.outcome && (item?.background?.state === 'ready_for_review' ||
   (item?.background?.state === 'needs_user_handoff' && ['incomplete_or_uncertain', 'review_requested'].includes(item.background.reason)));
 const HELD_OPEN = new Set(['filling', 'ready_for_review', 'waiting_to_submit']);   // the states whose tab holds a form being or already filled
+/** The first of the names kept-files.js left() gives, as the row says it: a name, `true` for a list that cannot be read, '' for none. Pure. */
+export const fileLeftOf = names => (names.length ? names[0] || true : '');
 const capped = (promise, ms) => Promise.race([promise, new Promise(resolve => { setTimeout(resolve, ms, null); })]);
 
 /** `kept`: the kept forms; `page(session)`: the held tab's CDP address or null; `send(method, params)`: one command on the hidden browser. -> {snap, snapAll, keepEdit, settle, reseed, launch, has, sweep}. */
@@ -22,6 +24,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
     try {
       const address = await capped(page(item.id), readMs);
       const handoff = address ? await capped(read(address), readMs) : null;
+      if (handoff) kept.files?.seen(item.id, handoff.snapshot?.files);   // the page's own word on which file each slot holds
       return handoff ? kept.save(item.id, item.url, handoff) : null;
     } catch (error) {
       log('apply', 'filled form not kept', {session: item.id, error: String(error?.message || error)});
@@ -54,7 +57,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
     edits.set(id, entry);
     return entry.done;
   }
-  /** At each state the controller keeps: a job that ended drops its form. */
+  /** At each state the controller keeps: a job that ended drops its form. A stopped one keeps it, with the files chosen for it: a fresh start takes those (launch). */
   const settle = (id, state) => { if (state?.state === 'receipt_confirmed' || (state?.manualOverride && ENDS.has(state.reason))) kept.forget(id); };
   const matching = (id, url) => {
     const form = kept.read(id);
@@ -70,8 +73,10 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
    * before its tab loads and says `restored` so the extension drops a dead tab's row. `resumed` keeps consent manual across an update recovery. -> the start to send.
    */
   async function launch(job, claimed, from) {
+    if (from === 'queued') kept.files?.adopt(job.session, job.url);
     const command = claimed?.resumedAt ? {...job, resumed: true} : job;
     if ((!claimed?.restoredAt && !claimed?.resumedAt) || from !== 'queued') return command;
+    kept.files?.unsee(job.session);
     await reseed(job.session, job.url);
     return {...command, restored: true};
   }
@@ -83,5 +88,11 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
     try { kept.sweep(); } catch (error) { log('apply', 'kept forms not swept', {error: String(error?.message || error)}); }
     return (await Promise.all(items.filter(item => item.background && !item.outcome && HELD_OPEN.has(item.background.state)).map(snap))).filter(Boolean).length;
   }
-  return {snap, snapAll, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url), sweep: () => kept.sweep()};
+  return {snap, snapAll, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url), sweep: () => kept.sweep(),
+    /** The names of the files the person chose that the form is not known to hold (lib/kept-files.js): nothing is sent by itself while there is one. */
+    filesLeft: id => kept.files?.left(id) || [],
+    /** Whether the person chose a file by hand for the job at `url` (or for session `id`, also when its list cannot be read): only this computer has it. */
+    ownFile: (url, id) => !!kept.files && (kept.files.has(url) || kept.files.left(id).length > 0),
+    /** What the job's row asks to check: the first such file's name, `true` when the list cannot be read (no name to say), '' when none is left. */
+    fileLeft: id => fileLeftOf(kept.files?.left(id) || [])};
 }

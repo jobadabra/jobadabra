@@ -48,6 +48,11 @@ const fillEnded = (item, formShown) => formShown && (item?.kind === 'form' || it
 const answerOr = (count, otherwise) => (count ? ['Answer', {count}] : [otherwise, {}]);
 // Why (A01, the 0.9.71 retest, via coordinator 27; owner: "Build it, show me first"): "answer 1 question" named no question; the row names the first one by its own label ("Expected annual salary"), plus how many more.
 const namedOr = (questions, otherwise) => (questions.length ? ['AnswerNamed', {question: questions[0], count: questions.length - 1}] : [otherwise, {}]);
+/**
+ * The step of a file the person chose by hand that is not known to be in the reopened form (lib/kept-files.js): check it, by its name, or with none when the list cannot be read. Null without one.
+ * Nothing is sent by itself until it is there.
+ */
+export const fileStep = held => (!held?.fileLeft ? null : held.fileLeft === true ? ['CheckFileAny', {}] : ['CheckFile', {name: held.fileLeft}]);
 /** How many questions a Claude session's own message asks (0 without one). */
 const askedCount = item => (item.question ? readSessionMessage(item.question).needs.length : 0);
 /** The step an employer account asks of the person: type its code, confirm its mail, sign in, make it, or finish its form; '' when the account asks nothing. */
@@ -68,6 +73,7 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
   // Why (A01, the 0.9.71 retest; owner, 19 Dec 2026, "Ship it (Recommended)" on the row render): the questions a background form still names lead its row, by name, as the drawer asks each one.
   const questions = closedQuestions(form || held), named = questions.length;   // the drawer's own form report first (session-live.js asksBlock reads the same), else the stored state
   if (appClosedForm(held)) return answerOr(named, 'FillAgain');   // sa's closed form (owner, 18 Dec 2026): no page is left to review or submit
+  if (held.fileLeft) return fileStep(held);
   if (item.stuck === 'email') return ['ApplyByEmail', {}];   // the posting takes applications by email, the drawer gives the address (lib/application-journey.js invariant 7); it was read as "confirm the email", and a closed tab as "reopen the form", which it never had
   if (gone) return ['ReopenForm', {}];
   if (paused) return ['FrontTab', {}];   // Chrome paused the tab while its fill or a Use runs

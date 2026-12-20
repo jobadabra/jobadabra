@@ -61,7 +61,7 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     const rows = await all(), old = rows[id];
     const refusal = resumed === true && recoveryRefusal(old);
     if (refusal) return {ok: false, reason: refusal};
-    const recovery = resumed === true ? {resumed: true} : {};
+    const recovery = {...(resumed === true ? {resumed: true} : {}), ...(restored === true ? {reopened: true} : {})};   // reopened: the page puts back the person's own boxes (page/fill-checks.js)
     const live = old && Number.isInteger(old.tab) ? await chrome.tabs.get(old.tab).catch(() => null) : null;
     // A form the app reopened after a restart (desktop/lib/kept-forms.js): its tab died with the old browser, and this profile still holds its row. Only then is the row
     // dropped and the form opened afresh; any other session whose tab is gone still goes back to the person.
