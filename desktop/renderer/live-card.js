@@ -37,6 +37,8 @@ function waitingCard(background, linkOff, cancelling) {
   if (linkOff) return {...base, title: t('helperFlow.liveBrowserUnheard'), pill: pillOf(background, cancelling, {linkOff}), tone: 'warn', note: linkOffLine(linkOff, t('helperFlow.liveHiddenBrowser'))};
   // Why (owner, 18 Dec 2026, via coordinator 27): a filled form a restart closed comes back by itself (lib/kept-forms.js); its card says so, not "waiting for its turn".
   if (background.restored) return {...base, title: t('helperFlow.reopeningTitle'), pill: pillOf(background, cancelling), tone: 'info', note: t('helperFlow.reopeningNote')};
+  // Why (owner's live test on 0.9.72, via coordinator 27, 19 Dec 2026): a job not yet claimed while slots are free is starting, not waiting its turn (background-status.js).
+  if (!background.waitsForSlot) return {...base, title: t('pagesCommon.starting'), pill: pillOf(background, cancelling), tone: 'neutral', note: t('pagesReadyTab.startingNote')};
   return {...base, title: t('helperFlow.waitingTurn'), pill: pillOf(background, cancelling), tone: 'neutral', note: t('helperFlow.waitingTen')};
 }
 

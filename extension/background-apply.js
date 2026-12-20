@@ -7,7 +7,7 @@ import {api, settings, planAnswers} from './flow.js';
 import {isStopped, stopGeneration} from './stop-state.js';
 import {automaticPress, submissionPage} from './background-submit.js';
 import {decide} from './log.js';
-import {formNext, forgetJudged} from './form-ready.js';
+import {formAfterAnswer, formNext, forgetJudged} from './form-ready.js';
 import {allFactsSavedOf} from './triage-facts.js';
 import {fillOne} from './fill-one.js';
 
@@ -56,14 +56,23 @@ async function answerHeld(session, answers) {
 /** The page's own stop flag (page/fill.js refuses while it is set): cleared in one document for the person's answer, set again in every frame as a hand-over leaves it. */
 const pageGo = target => chrome.scripting.executeScript({target, world: 'MAIN', func: () => { delete window.__jobadabraStopped; }}).catch(() => {});
 const pageHold = tabId => chrome.scripting.executeScript({target: {tabId, allFrames: true}, world: 'MAIN', func: () => { window.__jobadabraStopped = true; }}).catch(() => {});
-/** After answerHeld, the run goes on: the hand-over is lifted (only a Background form's question, background-session.mjs resumeAfterAnswer) and the page is judged again, as after a fill. -> true when judged. */
+/**
+ * After answerHeld, the run goes on: the hand-over is lifted (only a Background or Full automation form's question, background-session.mjs resumeAfterAnswer) and the page is judged afresh
+ * (form-ready.js formAfterAnswer). -> true only when that fresh judge answered; otherwise the form is held again as the question it was, so the person can answer again.
+ */
 async function goOnAfterAnswer(session) {
   const row = await owned().inspect(session), tab = row ? await chrome.tabs.get(row.tab).catch(() => null) : null;
-  if (isStopped() || !tab || !(await owned().resumeAfterAnswer(session))) { if (tab) await pageHold(tab.id); return false; }   // not taken back: the page stays stopped, as the hand-over left it
-  await pageGo({tabId: tab.id, allFrames: true});   // the hand-over is lifted: the whole page goes on, as after the person's own restart (stop.js startedPage)
-  forgetJudged(tab.id);
-  await formNext(tab, row.frameId || 0);
-  return true;
+  if (!tab) return false;
+  let lifted = false;
+  const lift = async () => {
+    lifted = !isStopped() && await owned().resumeAfterAnswer(session);
+    if (lifted) await pageGo({tabId: tab.id, allFrames: true});   // the hand-over is lifted: the whole page goes on, as after the person's own restart (stop.js startedPage)
+    return lifted;
+  };
+  if (await formAfterAnswer(tab, row.frameId || 0, lift).catch(() => false)) return true;
+  if (lifted) await owned().requireManual(session, row.manualReason);
+  await pageHold(tab.id);   // not taken back, or not judged: the page stays stopped, as the hand-over left it
+  return false;
 }
 
 /** Attach the existing submit watcher; automatic clicks arm it explicitly and never impersonate a human submit message. */

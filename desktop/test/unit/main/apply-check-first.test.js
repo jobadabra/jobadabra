@@ -73,7 +73,8 @@ test('nothing saved in Settings: a Full automation batch from its window is held
   }
 });
 
-test('a 5-job Full automation batch is held, checked, then queued per job: 3 as Full automation with the confirmation, 1 Background and 1 in Chrome that never submit', async () => {
+// Why-changed (19 Dec 2026, owner: "A captcha the person must solve, or a sign-in wall, seen on its form sets background"): the captcha job is filled in the background for the person's Submit, no longer sent to Chrome.
+test('a 5-job Full automation batch is held, checked, then queued per job: 3 as Full automation with the confirmation, 2 Background (one a captcha) that never submit', async () => {
   const {ipc, store, opened, asked} = app();
   const held = await ipc('apply', {n: 5, mode: 'settings', checkFirst: true});
   assert.equal(held.ok, true);
@@ -94,8 +95,10 @@ test('a 5-job Full automation batch is held, checked, then queued per job: 3 as 
   assert.equal((await store.claim(JOBS[3].url, fill.session, 'o2')).ok, true);
   await store.ready(JOBS[3].url, fill.session, 'o2', proof);
   assert.equal((await store.reserve(JOBS[3].url, fill.session, 'o2', proof, {auto: {waitMin: 0}})).submit, false, 'the store never lets the Background item submit');
-  assert.equal(await store.read(JOBS[4].url), null, 'the captcha job is not in the hidden browser');
-  assert.deepEqual(opened, [JOBS[4].url], 'the captcha job opens in Chrome for the person');
+  const captcha = await store.read(JOBS[4].url);
+  assert.equal(captcha.mode, 'fill', 'the captcha job is filled in the background and waits for the person');
+  assert.equal(captcha.autoConfirmedAt, undefined, 'it carries no Full automation confirmation');
+  assert.deepEqual(opened, [], 'nothing opens in Chrome');
 });
 
 test('Cancel ends the held batch: nothing is queued, and a later confirm of the same batch queues nothing', async () => {

@@ -86,7 +86,9 @@ jobs:
         with:
           node-version: '22'
       # The recorded pages and the widget zoo need the replay's own install (the app's runtime packages only, the generated shared files, the full Chromium).
+      # Why-changed: ci-installs-dev — #4947 moved this step and dropped the id that exempts its runtime-only install
       - name: Install the replays' packages and browser
+        id: replay-install
         run: |
           (cd desktop/e2e && (npm ci || npm install))
           (cd desktop && (npm ci --omit=dev --ignore-scripts || npm install --omit=dev --ignore-scripts) && node scripts/stage.mjs --files-only)

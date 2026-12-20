@@ -23,7 +23,7 @@ export const timing = {recheckMs: 8000, fileMs: 8000};
 // A page the judge never answers (no AI, an answer that is not one of the fixed words) is asked a few times, then left to the panel's own count until the page changes: every look
 // before this asked again (beta 17 Oct 2026, a sign-in form ending at the person: 595 account-judge calls in 5 minutes, one a second, to the end of the run). Guard: app-core/test/form-ready.test.js.
 export const MAX_NO_ANSWER = 3;
-const looking = new Set(), judged = new Map(), unanswered = new Map();
+const looking = new Map(), judged = new Map(), unanswered = new Map();
 /** -> the judge's step to mark on the page: middle or final, else null (unsure or none said). */
 export const stepMark = answer => (['middle', 'final'].includes(answer?.step) ? answer.step : null);
 /**
@@ -107,40 +107,69 @@ async function settledSketch(tab, frameId, mode) {
   return {sketch: await sketchOf(tab.id, frameId, 'MAIN'), seal: inspected?.seal};
 }
 
-async function askForm(tab, frameId, again = false) {
-  if (looking.has(tab.id)) return;
-  looking.add(tab.id);
-  let pressed = false, lastSig = '';
-  try {
-    const config = await settings();
-    if (config.workerUrl && !config.workerUrl.startsWith('http://127.0.0.1')) return;   // your own Worker: no app to ask
-    const background = await backgroundContext(tab.id);
-    const {sketch, seal} = await settledSketch(tab, frameId, background?.mode);   // with the one control reader loaded first (judge-sketch.js)
-    if (!sketch) return;
-    sketch.onTop = await run(tab, frameId, onTop, [], 'MAIN') || null;   // what sits on top of the form, by structure (on-top.js)
-    const sig = sigOf(sketch);
-    lastSig = sig;
-    if (judged.get(tab.id) === sig) return;   // the page is as it was when it was judged: the flag stays as it is
-    const silent = unanswered.get(tab.id);
-    if (silent?.sig === sig && silent.n >= MAX_NO_ANSWER) return;   // asked enough times without an answer: the same page is not asked again
-    const answer = await apiFor(tab.id, config, '/extension/account-judge', {method: 'POST', body: JSON.stringify({phase: 'form', sketch, background})}).catch(() => null);
-    if (!answer?.answer) { await noAnswer(tab, frameId, sig, silent); return; }   // no AI or no answer: the panel keeps its own count
-    unanswered.delete(tab.id);
-    judged.set(tab.id, sig);
-    let host = ''; try { host = new URL(tab.url).hostname; } catch { /* no address */ }
-    decide('panel', `application form ready?: ${answer.answer}`, {host, step: answer.step || '', ...(answer.answer === 'blocked' ? {blocked: answer.blockedKind || 'overlay'} : {}), ...(answer.needs ? {needs: answer.needs.slice(0, 60), seen: sketch.controls.filter(item => item.required).map(item => `${item.type}:${item.state}`).join(',').slice(0, 120)} : {})});   // seen: what the AI was shown of the required controls (types and states, never labels or values)
-    shadowCheck(tab, config, sketch, answer, host);   // the fill ladder's fill_verify, logged only (below)
-    if (handedToPerson(answer)) endSilence(tab.id);   // handed to the person: Submit or their choice is next (ladder/silence.js)
-    await run(tab, frameId, flagAccount, [answer.answer === 'blocked' ? blockedWords(answer.blockedKind) : answer.answer === 'needs_person' ? answer.needs || '' : null]);
-    await run(tab, frameId, markFormStep, [stepMark(answer)]);   // the panel words a filled middle step "Ready to continue" (panel-review-view.js)
-    if (answer.answer === 'blocked') decide('fill', `the page is blocked after the fill: ${answer.blockedKind || 'overlay'}`, {host});   // the fill log and the smoke verdict read this line
-    if (await backgroundFormReady(tab, frameId, answer, seal)) return;
-    // The site's own error about what was entered, on a phone number: it is typed again in another writing the AI names from the error text (format-retry.js, at most twice), then the page is judged anew.
-    if (answer.answer === 'blocked' && answer.blockedKind === 'error' && await retryRefusedFormats(tab, frameId, config)) { setTimeout(() => { judged.delete(tab.id); askForm(tab, frameId, again).catch(() => {}); }, 2500); return; }
-    if (answer.answer === 'blocked' && !again) setTimeout(() => { judged.delete(tab.id); askForm(tab, frameId, true).catch(() => {}); }, timing.recheckMs);
-    pressed = await pressNext(tab, frameId, answer, sig);   // a multi-step form's next step, when the person turned it on (next-step.js)
-  } finally { looking.delete(tab.id); }
-  nextStepPressed(pressed, tab, lastSig, frameId);   // after `looking` is free: the new step's own fill asks this judge again
+// One look at a time per tab (`looking` holds the one running). -> true when the judge answered for this page state, false when it was not asked or said nothing.
+async function askForm(tab, frameId, again = false, before = null) {
+  if (looking.has(tab.id)) return false;
+  const look = lookOnce(tab, frameId, again, before);
+  looking.set(tab.id, look);
+  let seen;
+  try { seen = await look; } finally { looking.delete(tab.id); }
+  nextStepPressed(seen.pressed, tab, seen.sig, frameId);   // after `looking` is free: the new step's own fill asks this judge again
+  return seen.answered;
+}
+
+/**
+ * The person's answer went into a held form: judge the page afresh and say whether that judge answered. A judge already running is waited out first, and `before` (it lifts the hand-over;
+ * false: not lifted, nothing is asked) runs while no other judge can start, so a verdict from before the app took the form back never meets a form that goes on.
+ * Why (19 Dec 2026, session cb69f88b): writing the answer makes the page report itself; that early judge had no proof, the fresh one was skipped while it ran, and the answered form was
+ * handed to the person again. Guard: desktop/test/unit/extension/held-answer-judge-race.test.js.
+ */
+export async function formAfterAnswer(tab, frameId, before) {
+  while (looking.has(tab.id)) await looking.get(tab.id).catch(() => {});
+  return askForm(tab, frameId, false, before);
+}
+
+// The judge's answer, logged and shown on the page: the panel's flag and the step it words.
+async function showVerdict(tab, frameId, config, sketch, answer) {
+  let host = ''; try { host = new URL(tab.url).hostname; } catch { /* no address */ }
+  decide('panel', `application form ready?: ${answer.answer}`, {host, step: answer.step || '', ...(answer.answer === 'blocked' ? {blocked: answer.blockedKind || 'overlay'} : {}), ...(answer.needs ? {needs: answer.needs.slice(0, 60), seen: sketch.controls.filter(item => item.required).map(item => `${item.type}:${item.state}`).join(',').slice(0, 120)} : {})});   // seen: what the AI was shown of the required controls (types and states, never labels or values)
+  shadowCheck(tab, config, sketch, answer, host);   // the fill ladder's fill_verify, logged only (below)
+  if (handedToPerson(answer)) endSilence(tab.id);   // handed to the person: Submit or their choice is next (ladder/silence.js)
+  await run(tab, frameId, flagAccount, [answer.answer === 'blocked' ? blockedWords(answer.blockedKind) : answer.answer === 'needs_person' ? answer.needs || '' : null]);
+  await run(tab, frameId, markFormStep, [stepMark(answer)]);   // the panel words a filled middle step "Ready to continue" (panel-review-view.js)
+  if (answer.answer === 'blocked') decide('fill', `the page is blocked after the fill: ${answer.blockedKind || 'overlay'}`, {host});   // the fill log and the smoke verdict read this line
+}
+
+// The look itself. -> {answered, pressed (the next step's button was pressed), sig (the page state it read)}.
+async function lookOnce(tab, frameId, again, before) {
+  const seen = {answered: false, pressed: false, sig: ''};
+  if (before) {
+    if (!(await before())) return seen;
+    forgetJudged(tab.id);
+  }
+  const config = await settings();
+  if (config.workerUrl && !config.workerUrl.startsWith('http://127.0.0.1')) return seen;   // your own Worker: no app to ask
+  const background = await backgroundContext(tab.id);
+  const {sketch, seal} = await settledSketch(tab, frameId, background?.mode);   // with the one control reader loaded first (judge-sketch.js)
+  if (!sketch) return seen;
+  sketch.onTop = await run(tab, frameId, onTop, [], 'MAIN') || null;   // what sits on top of the form, by structure (on-top.js)
+  const sig = sigOf(sketch);
+  seen.sig = sig;
+  if (judged.get(tab.id) === sig) return seen;   // the page is as it was when it was judged: the flag stays as it is
+  const silent = unanswered.get(tab.id);
+  if (silent?.sig === sig && silent.n >= MAX_NO_ANSWER) return seen;   // asked enough times without an answer: the same page is not asked again
+  const answer = await apiFor(tab.id, config, '/extension/account-judge', {method: 'POST', body: JSON.stringify({phase: 'form', sketch, background})}).catch(() => null);
+  if (!answer?.answer) { await noAnswer(tab, frameId, sig, silent); return seen; }   // no AI or no answer: the panel keeps its own count
+  unanswered.delete(tab.id);
+  judged.set(tab.id, sig);
+  seen.answered = true;
+  await showVerdict(tab, frameId, config, sketch, answer);
+  if (await backgroundFormReady(tab, frameId, answer, seal)) return seen;
+  // The site's own error about what was entered, on a phone number: it is typed again in another writing the AI names from the error text (format-retry.js, at most twice), then the page is judged anew.
+  if (answer.answer === 'blocked' && answer.blockedKind === 'error' && await retryRefusedFormats(tab, frameId, config)) { setTimeout(() => { judged.delete(tab.id); askForm(tab, frameId, again).catch(() => {}); }, 2500); return seen; }
+  if (answer.answer === 'blocked' && !again) setTimeout(() => { judged.delete(tab.id); askForm(tab, frameId, true).catch(() => {}); }, timing.recheckMs);
+  seen.pressed = await pressNext(tab, frameId, answer, sig);   // a multi-step form's next step, when the person turned it on (next-step.js)
+  return seen;
 }
 
 // A fill that gave up on a REQUIRED control it can never settle (a suggest-only combobox whose list never offers a match) ends at the person, whatever the AI judge says or whether it answers

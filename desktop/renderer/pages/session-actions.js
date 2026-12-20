@@ -73,14 +73,21 @@ export async function restartSession(item) {
   await refreshSessions();
   if (result.session?.id) openSession(result.session.id);
 }
+const CAPPED_WORDS = {captcha: 'pagesReadyTab.cappedCaptcha', limit: 'pagesReadyTab.cappedLimit', unconfirmed: 'pagesReadyTab.cappedUnconfirmed'};   // lib/fill-again.js refillMode
 // Fill it again: a background application whose form page is gone, queued again in its own mode (lib/fill-again.js); the new session opens. Shared by the drawer and Ready to send.
+// Why (owner's live test on 0.9.72, via coordinator 27, 19 Dec 2026): the press said nothing for ~10 s (the store reads before the answer), then moved the view to the new session's
+// stage (openSession's stage event: the Filling tab), so the person's next click landed on another session. It says so at once, and the view never moves: a drawer showing the old run follows the new one.
 export async function fillAgainSession(item) {
+  toastMessage(t('pagesReadyTab.fillingAgain'), t('pagesReadyTab.startingNote'), sessionPlace(item), 'info');
   const result = await window.pilot.sessionFillAgain(item.id);
   if (result?.cancelled || result?.needsExtension) return;
   if (!result?.ok) { toastMessage(t('pagesReadyTab.fillAgainFailed'), result?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); await refreshSessions(); return; }
   startedApplying(sessionJob(item));
+  // Owner, 19 Dec 2026, via 27: a Full automation job filled again in Background says why (lib/fill-again.js refillMode).
+  if (result.capped) toastMessage({title: t('pagesReadyTab.fillingAgain'), body: t(CAPPED_WORDS[result.capped]), target: sessionPlace(item), tone: 'info', kept: true});
+  const next = result.sessions?.[0];
+  if (next && shared.openSessionId === item.id) shared.openSessionId = next;
   await refreshSessions();
-  if (result.sessions?.[0]) openSession(result.sessions[0]);
 }
 // Claude again, in this session's conversation (the app was closed, or the session stopped). The log opens to show it.
 export async function resumeSession(item) {
