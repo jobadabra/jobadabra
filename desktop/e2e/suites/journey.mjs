@@ -41,6 +41,8 @@ const kitOf = (form, extra = []) => ({answers: [...form.kit, ...extra], cover_le
 export async function run(ctx) {
   const report = journeyReport(), urls = JOURNEY_JOBS.map(form => form.url);
   await ensureSetUp(ctx);
+  // The first Sent opens "Your first application is in" with Connect Gmail, whenever its receipt lands: the person says Not now, as nothing here reads mail (it covered the next step's click, 20 Dec 2026).
+  await ctx.page.addLocatorHandler(ctx.page.getByRole('dialog').getByRole('button', {name: 'Not now'}), button => button.click());
   await ctx.run('journey: the app has an applicant with a CV and the practice jobs', async () => {
     if (!ctx.forms?.journeyPosts) throw new Error('no practice forms server: the hidden browser would reach real sites (export const browser = true)');
     await ctx.page.evaluate(contact => window.pilot.saveContact(contact), CONTACT);
@@ -86,9 +88,6 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
   }, {needs: ctx.needs});
 
   const answerRow = async row => {
-    // The first Sent (the other mode's Send step) opens "Your first application is in" with Connect Gmail: the person says Not now, as nothing here reads mail.
-    const notNow = ctx.page.getByRole('button', {name: 'Not now'});
-    if (await notNow.isVisible().catch(() => false)) await notNow.click();   // Why: shown only after a first Sent; its absence is the usual case, not an error
     await ctx.page.getByRole('button', {name: 'Applying'}).first().click();
     row.clicks++;
     await watchCounts(ctx.page);
@@ -120,6 +119,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
   }, {needs: ctx.needs});
 
   await step('the amount and "Use for this job" write one field, settle at once and touch nothing else', async row => {
+    state.needed = (await until('the Applying counts never arrived', () => applyingCounts(ctx.page), Boolean)).value.needs;
     await openSessionCard(ctx.page, first);
     const line = ctx.page.getByRole('listitem').filter({hasText: SALARY.question}).filter({has: ctx.page.getByRole('textbox')});   // the asked question, not Before you submit's list of empty fields
     await line.getByRole('textbox').fill(AMOUNT);
@@ -156,8 +156,8 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     const moved = await until('the row still says the job needs the person', async () => ({row: await applyingRow(ctx.page, first), state: await backgroundStateOf(ctx.page, first.url)}),
       seen => seen.state !== ready || !seen.row || seen.row.list !== 'ss-needs-list');
     if (moved.value.state !== ready) throw new Error(`the row said "needs you" until the application left ${ready} (now ${moved.value.state})`);
-    const {value: counts} = await until('the Applying counts never arrived', () => applyingCounts(ctx.page), Boolean);
-    if (counts.needs !== 0) throw new Error(`the counts still say ${counts.needs} need you`);
+    // The other mode's jobs with no receipt still need the person, so the number is compared with the one before the answer: this job, and only this job, left it.
+    await until(`the count never dropped by one from ${state.needed}`, () => applyingCounts(ctx.page), counts => counts?.needs === state.needed - 1);
   }, {needs: [...ctx.needs, written]});
 
   await step('Send goes Ready → Sending… → Sent on the employer\'s receipt', async row => {
