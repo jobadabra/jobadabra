@@ -5,7 +5,7 @@
 (() => {
   if (window.__jobadabraTheirsLoaded) return;
   window.__jobadabraTheirsLoaded = true;
-  const norm = text => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const norm = text => window.__jobadabraFold(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const OWN = 'you, from Jobadabra';   // page/propose.js: the person's press on one question, newer than anything kept
 
   // A kept answer's row: its field with its question, else the one row with that question. A radio group's row is named radio:<name> (page/fill-read.js).
