@@ -39,14 +39,17 @@ export function createKeptFiles(folder, {addressOf, now = Date.now}) {
   }
   const change = (session, next) => { const kept = load(session); if (kept) write(session, {...kept, files: kept.files.map(next)}); };
   /**
-   * The page as read (live.mjs SNAPSHOT files: [{slot, label, name, size}]): a slot that holds its file says so, one that holds another says it does not; an empty or absent slot says nothing.
+   * The page as read (live.mjs SNAPSHOT files: [{slot, label, name, size}]): a slot that holds its file says so, one that is empty or holds another says it does not; a slot
+   * that is not on this step says nothing. Why (Codex on #4984, 20 Dec 2026): an empty one said nothing too, so a confirmed file the page then cleared still counted and Full automation could send without it.
    * A slot is found as the refill finds it (extension/page/upload.js placesOf): by id or name, else by its title, and only when exactly one answers to it. Why (Codex on #4984, 20 Dec 2026): a file
    * put back by its title was never known to be there, so Full automation waited for the person for nothing.
    */
   const seen = (session, held) => change(session, each => {
-    const only = found => (found.length === 1 ? found[0] : null), page = held || [];
-    const there = only(page.filter(one => each.slot && one.slot === each.slot)) || only(page.filter(one => each.label && one.label === each.label));
-    return there?.name ? {...each, seen: there.name === each.name && there.size === each.size} : each;
+    const only = found => (found.length === 1 ? found[0] : null), page = held || [], holds = one => one.name === each.name && one.size === each.size;
+    const byId = page.filter(one => each.slot && one.slot === each.slot), byTitle = page.filter(one => each.label && one.label === each.label), there = only(byId) || only(byTitle);
+    if (there) return {...each, seen: holds(there)};
+    const alike = [...byId, ...byTitle];   // several answer to it: they confirm nothing, but none holding the file means it is gone
+    return alike.length && !alike.some(holds) ? {...each, seen: false} : each;
   });
   /** The form opens again: none of its files is in the new page yet. */
   const unsee = session => change(session, each => ({...each, seen: false}));

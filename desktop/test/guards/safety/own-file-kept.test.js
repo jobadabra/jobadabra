@@ -65,6 +65,15 @@ test('after a restore the file counts only once the page itself is read holding 
   assert.deepEqual(r.keeper.filesLeft('s1'), ['my-best-cv.pdf'], 'the page now holds another file');
 });
 
+// Codex on #4984, 20 Dec 2026: a confirmed file the page then cleared still counted as in the form, so Full automation could send without it.
+test('a confirmed file whose slot is then read empty is not in the form any more; a later step without that slot keeps it', async t => {
+  const r = rig(t), empty = {...MINE, name: '', size: 0}, other = {...MINE, slot: 'letter', label: 'Cover letter', name: '', size: 0};
+  r.kept.files.add('s1', JOB, CV_SLOT, r.chosen);
+  const after = async (...held) => { r.holds(MINE); await r.keeper.snap(ITEM); assert.deepEqual(r.keeper.filesLeft('s1'), [], 'confirmed first'); r.holds(...held); await r.keeper.snap(ITEM); return r.keeper.filesLeft('s1'); };
+  for (const held of [[empty], [empty, other], [{...empty, slot: 'cv-2', label: CV_SLOT.label}], [empty, empty]]) assert.deepEqual(await after(...held), ['my-best-cv.pdf'], JSON.stringify(held));
+  for (const held of [[], [other]]) assert.deepEqual(await after(...held), [], `not on this step: ${JSON.stringify(held)}`);
+});
+
 test('a slot whose id changed is known by its title, when only one slot has it', async t => {
   const r = rig(t), moved = {...MINE, slot: 'cv-2', label: CV_SLOT.label};
   r.kept.files.add('s1', JOB, CV_SLOT, r.chosen);
@@ -104,7 +113,7 @@ test('a list that cannot be read and a file that cannot be copied both count as 
   assert.equal(r.keeper.fileLeft('s1'), true, 'the row still asks to check the file, with no name to say');
 });
 
-test('Full automation never sends while a chosen file is not in the form', async t => {
+for (const [when, ...pages] of [['was never in the form', [KITS]], ['was there and the page cleared it', [MINE], [{...MINE, name: '', size: 0}]]]) test(`Full automation never sends while a chosen file ${when}`, async t => {
   const r = rig(t), sections = new Map([['job:📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [];
   const call = async (_, entity, method, args) => {
     if (method === 'get') return entity === 'applications' ? {id: 'job', url: JOB, stage: 'Kit ready'} : null;
@@ -120,7 +129,8 @@ test('Full automation never sends while a chosen file is not in the form', async
   await store.claim(JOB, 's1', 'owned');
   await store.ready(JOB, 's1', 'owned', proof);
   r.kept.files.add('s1', JOB, CV_SLOT, r.chosen);
-  await r.restore(); r.holds(KITS); await r.keeper.snap(ITEM);
+  await r.restore();
+  for (const page of pages) { r.holds(...page); await r.keeper.snap(ITEM); }
   const refused = await store.reserve(JOB, 's1', 'owned', {...proof, filesLeft: r.keeper.filesLeft('s1')}, config);
   assert.equal(refused.submit, false);
   assert.deepEqual([events.length, (await store.read(JOB)).state], [0, 'needs_user_handoff'], 'no press reserved: it waits for the person');
