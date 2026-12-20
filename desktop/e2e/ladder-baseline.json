@@ -148,6 +148,14 @@
   {
    "date": "2026-12-13",
    "reason": "form judge says what confidence means (the send gate's 0.9): 31 judge answers re-recorded live, 13 pages added (9 that must never be sent); step-pool-greenhouse-nice: bot_check true -> false is model noise on a reCAPTCHA frame with no box (true in 7 of 20 asks on the old wording, 6 of 17 on the new; needs_person every time)"
+  },
+  {
+   "date": "2026-12-20",
+   "reason": "six new upload cases: the judge now says whether the page took the file (FILE_RULE)"
+  },
+  {
+   "date": "2026-12-20",
+   "reason": "eleven upload cases: the judge says whether the page took the file (FILE_RULE, FILE_SCHEMA)"
   }
  ],
  "promptFingerprint": {
@@ -155,7 +163,7 @@
   "rung2-frames": "062eb0c3862f408e",
   "rung3": "8004ebdcf1667435",
   "account-judge": "82bb54b889d5f14d",
-  "form-judge": "002a30399464e0b2",
+  "form-judge": "e9c9c67d4bbcc453",
   "fill-verify": "fe0e393f3680f14e",
   "fill-repair": "b9110b61a1151dbe",
   "rung4": "20b3ddfcca2ce90f"
@@ -1579,6 +1587,51 @@
    "outcome": "posting",
    "status": "exact"
   },
+  "ready-de-file-attached": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-de-file-hint-appears": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-de-file-limit-hint": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-de-file-too-large-named": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "needs_person",
+    "accept": [
+     "needs_person",
+     "blocked"
+    ]
+   },
+   "outcome": "needs_person",
+   "status": "exact"
+  },
   "ready-de-form-robotics-title-no-check": {
    "question": "form_ready",
    "expect": {
@@ -1656,6 +1709,51 @@
    },
    "outcome": "blocked",
    "status": "exact"
+  },
+  "ready-en-file-complete": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-en-file-neighbours": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-en-file-success-word": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-en-file-too-large-kept": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "needs_person",
+    "accept": [
+     "needs_person",
+     "blocked"
+    ]
+   },
+   "outcome": "blocked",
+   "status": "ok"
   },
   "ready-en-form-robot-check-unticked": {
    "question": "form_ready",
@@ -1768,6 +1866,40 @@
    "status": "exact"
   },
   "ready-es-filled-form-no-layer": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-fr-file-joined": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-fr-file-wrong-type": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "needs_person",
+    "accept": [
+     "needs_person",
+     "blocked"
+    ]
+   },
+   "outcome": "needs_person",
+   "status": "exact"
+  },
+  "ready-it-file-read": {
    "question": "form_ready",
    "expect": {
     "outcome": "ready",
