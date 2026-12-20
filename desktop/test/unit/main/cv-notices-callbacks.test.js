@@ -24,7 +24,7 @@ const sources = {
   'experience.js': 'export const knownText=()=>globalThis.__cvNoticesTrip("experience read"); export const withExtras=(_,cv)=>cv;',
   'tailor-request.js': 'export const newFacts=()=>globalThis.__cvNoticesTrip("request AI"); export const saveFacts=()=>globalThis.__cvNoticesTrip("experience write");',
   'pipeline.js': 'export const posting=()=>globalThis.__cvNoticesTrip("pipeline");',
-  'server.js': 'export const pageKey=x=>x;',
+  'server.js': 'export const pageKey=x=>x.split("#")[0];',
   'strategy.js': 'export const profileTexts=()=>globalThis.__cvNoticesTrip("profile read");',
   'log.js': 'export const log=()=>{};',
   'tailored-restart.js': 'export const restartFormsOf=()=>[];',
@@ -127,11 +127,11 @@ test('unwrapped provider failures retain their original error and callback retur
 });
 
 test('why a tailoring failed is kept for a tab opened again, until the next one starts (Gitar on #4615)', async () => {
-  const url = 'https://jobs.example/1';
+  const url = 'https://jobs.example/1#job:acme--nurse--madrid';   // a job its page lists without a link: told apart only after "#"
   state.tailored = {ok: false, error: 'The AI is busy'};
   await invoke('tailorCv', 'J1', 'SRE', url);
   assert.equal(invoke('cvOf', url).tailorError, 'The AI is busy');
-  assert.equal(invoke('cvOf', 'https://jobs.example/2').tailorError, '', 'another job says nothing');
+  for (const other of ['https://jobs.example/2', 'https://jobs.example/1#job:acme--cook--madrid']) assert.equal(invoke('cvOf', other).tailorError, '', 'another job says nothing');
   state.tailored = {ok: true};
   await invoke('tailorCv', 'J1', 'SRE', url);
   assert.equal(invoke('cvOf', url).tailorError, '');

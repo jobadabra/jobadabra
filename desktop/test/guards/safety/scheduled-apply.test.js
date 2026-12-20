@@ -298,7 +298,7 @@ test('a form that could not be tried (an application at work, the browser did no
   const jobs = [job(1), job(2), job(3), job(4)];
   const {state, check, go} = setup({schedule: {apply: 1}, apply: AUTO}, {jobs, reads: {[jobs[3].url]: {unreadable: true, why: 'unreadable', opened: false}, [jobs[0].url]: {unreadable: true, why: 'busy'}, [jobs[1].url]: {unreadable: true, why: 'notStarted'}, [jobs[2].url]: {unreadable: true, why: 'unreadable'}}});
   await check(); await go(at(9, 3));
-  assert.deepEqual([state.settings.scheduledApply.later, state.settings.scheduledApply.unread], [[jobs[0].url, jobs[1].url, jobs[3].url], [jobs[2].url]]);
+  assert.deepEqual([state.settings.scheduledApply.later, state.settings.scheduledApply.unread.map(each => each.url)], [[jobs[0].url, jobs[1].url, jobs[3].url], [jobs[2].url]]);
 });
 
 test('a job whose stored check found the posting closed is never taken', () => {

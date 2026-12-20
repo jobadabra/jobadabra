@@ -154,6 +154,17 @@ test('reopening: a declaration in a text box or a tick that the AI reads as lega
   assert.deepEqual(typed(unmarked.answers), []);
 });
 
+test('an answer that does not say whether it declares something is never ordinary: shown, not typed, on a new form and on a kept one (Codex review on #4991)', async () => {
+  for (const kind of Object.keys(TYPES)) {
+    const { answers } = await fill(kind, said({ value: TYPES[kind].value, declares: undefined }));
+    assert.deepEqual([typed(answers).length, answers[0].use], [0, 'propose'], kind);
+  }
+  const { answers } = await fill('text', said({ value: '3 months', declares: undefined, fact: 'notice_period' }), { label: 'Notice period', env: { ANSWERS_TEXT: 'Notice period: 3 months' } });
+  assert.deepEqual(typed(answers).map((a) => a.value), ['3 months'], 'a plain box that asks nothing cannot declare');
+  const kept = await restore({ value: 'No', recheck: 'k' }, said({ declares: undefined }));
+  assert.deepEqual([typed(kept.answers).length, kept.answers[0].value, kept.answers[0].use, kept.checked], [0, 'No', 'propose', []]);
+});
+
 test('reopening with no AI, or a failed check: a choice never checked is only suggested', async () => {
   const none = await restore({ value: 'No', recheck: 'k' }, null, { ai: false });
   assert.deepEqual(none.answers.map((a) => [a.value, a.use]), [['No', 'propose']]);

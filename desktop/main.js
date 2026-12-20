@@ -89,7 +89,7 @@ import {createStorage, safeStorageCrypto} from './lib/storage.js';
 import {fileURLToPath} from 'node:url';
 import * as licenseLib from './lib/license.js'; import * as trialServer from './lib/trial-server.js';
 import * as demo from './lib/demo.js';
-import * as intelLib from './renderer/intel.js';
+import * as intelLib from './renderer/intel.js'; import {jobKeyOf} from './renderer/same-job.js';
 import {registerBrowserHandlers} from './lib/browser-handlers.js';
 import {registerVisitsHandlers} from './lib/visits-handlers.js';
 import {registerKitHandlers} from './lib/kit-handlers.js';
@@ -326,7 +326,7 @@ if (twinRefusal()) { console.error(`Jobadabra twin refused: ${twinRefusal()}`); 
 let resetDone = null;
 // What the form's panel shows about a job's CV: tailored already, or being tailored now in the window (lib/cv-handlers.js 'tailorCv').
 const tailoring = new Set();
-const cvOf = url => ({tailored: !!cvlib.forUrl(storage, url), working: tailoring.has(server.pageKey(url))});
+const cvOf = url => ({tailored: !!cvlib.forUrl(storage, url), working: tailoring.has(jobKeyOf(url))});
 const syncCv = createCvSync({DEMO, getStorage: () => storage});   // lib/cv-sync.js
 const {dataJob, backupNow} = createDataJob({toWindow, backupWith: options => backup.run(storage, {version: about?.label || '', ...options}), appLog});   // one export, import or backup at a time, its progress for the window (lib/data-job.js)
 try { resetDone = reset.applyPending(app.getPath('userData')); } catch (error) { console.error('Reset failed:', error.message); resetDone = {failed: error.message}; }
@@ -354,7 +354,7 @@ const startClaude = async (url, details = null) => !claudeFamily(storage) ? {ok:
   : !SHOW_RESUME_CLAUDE ? {ok: false, error: 'Applying by session is not available in this version. Use Fill in Chrome.'}   // the one flag (renderer/claude-help.js): no button, IPC or take-over starts it while off
   : allowanceBlock() || (await claudeConsent())
   ? apply.claudeOne(storage, url, undefined, undefined, undefined, details).then(result => {
-    if (result?.ok) { track('apply_started', {how: 'claude'}); handOverForms(url); } else terminals.dropForm(String(url).split('#')[0]);
+    if (result?.ok) { track('apply_started', {how: 'claude'}); handOverForms(url); } else terminals.dropForm(url);
     return result;
   })
   : {ok: false, error: claudeOffText()};

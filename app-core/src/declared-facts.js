@@ -34,6 +34,9 @@ export function lineOf(source, lines) {
   return quote.length < 8 ? '' : lines.find((line) => ` ${plain(line)} `.includes(` ${quote} `)) || '';
 }
 
+/** True when an answer with a value can be a declaration by its control's shape: a choice, a tick, or a short answer to a written question. For an answer that does not say (`declares` missing): "not known" is never "ordinary". */
+export const canDeclare = (a, field) => !['contact', 'written', 'demographic'].includes(a.category) && String(a.value ?? '') !== '' && !!field && (['checkbox', 'select', 'radio', 'combobox'].includes(field.type) || !!field.options?.length
+  || (/[?？؟;]\s*\*?\s*$/.test(field.label || '') && String(a.value ?? '').length <= 80));
 const isDeclared = (a) => a.declares === 'person' || (a.declares === 'worked_here' && a.fact !== 'employment_history') || (a.fact === 'relatives_at_this_company');
 const held = (a, type) => ({ ...a, value: '', use: 'propose', guess: undefined, fact: 'none', declares: 'held',
   category: ['legal', 'consent'].includes(a.category) && !CHOICES.includes(type) ? 'legal' : 'knockout' });   // a lone tick stays the person's own agreement
@@ -58,7 +61,8 @@ export async function settleDeclared(answers, { fields, lines, client, model }) 
     } catch { stated = new Set(); }   // no readable verdict: nothing is stated
   }
   const out = answers.map((a, id) => {
-    if (!rows[id]) return a;
+    // An engine that does not hold to the answer's schema left `declares` out: shown for the person to confirm, never typed.
+    if (!rows[id]) return !a.declares && canDeclare(a, byId.get(a.field)) && !['legal', 'consent'].includes(a.category) ? { ...a, use: 'propose', guess: undefined } : a;
     const type = byId.get(a.field)?.type;
     if (!stated.has(id) || (['legal', 'consent'].includes(a.category) && !CHOICES.includes(type))) return held(a, type);
     return { ...a, category: 'knockout', fact: a.fact && a.fact !== 'none' ? a.fact : 'other_saved', declares: 'stated' };

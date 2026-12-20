@@ -29,8 +29,9 @@ export function failedLanes(needs, {gate = true} = {}) {
 
 // A stage as the owner reads it in "Windows did not get it: …" (release-alert.mjs).
 const STOPPED = {Build: 'its build', 'E2E gate': 'its tests', 'Lane check': 'its release check', Offer: 'the last step, offering it to testers,'};
-/** Why one platform missed a beta the other got, in plain words ("its tests failed"); '' when its jobs do not say. */
+/** Why one platform missed a beta the other got, in plain words ("its tests failed"); '' when the run's jobs were not handed in. */
 export function missedWhy(needs, lane, {gate = true} = {}) {
+  if (!Object.keys(needs || {}).length) return '';
   const stop = failedLanes(needs, {gate}).find(one => one.lane === lane);
   return stop ? `${STOPPED[stop.step]} ${said(stop.result)}` : '';
 }

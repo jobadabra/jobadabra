@@ -51,7 +51,7 @@ async function run(options = {}, scenario = {}) {
     runtime: {getManifest: () => ({version: 'test'})},
     tabs: {get: async () => ({url: scenario.moved ? 'https://forms.example.test/next' : TAB.url})},
     storage: {
-      session: {get: async key => record('cache', {[key]: session[key]}), set: async values => { Object.assign(session, values); }},
+      session: {get: async key => (String(key).startsWith('fill:') ? record('cache', {[key]: session[key]}) : {[key]: session[key]}), set: async values => { Object.assign(session, values); }},
       local: {get: async () => ({...CONFIG, ...local}), set: async values => { Object.assign(local, values); }},
     },
     scripting: {executeScript: async ({func, args = [], files, target, world}) => {

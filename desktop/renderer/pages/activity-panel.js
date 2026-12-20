@@ -5,7 +5,7 @@ import '../../i18n/screens-pages.js';
 import {getLocale, t} from '../../i18n/index.js';
 import {asSentence, completionText, warnedWords} from '../../i18n/completion-notices.js';
 import {stopToast} from '../../i18n/ai-stop-words.js';
-import {scheduledWords} from '../../i18n/scheduled-words.js';
+import {scheduledTarget, scheduledWords} from '../../i18n/scheduled-words.js';
 import {claimOverlay, registerOverlay, releaseOverlay} from '../overlay-slot.js';
 import {humanError} from '../run-warnings.js';
 import {aiLimitHead, deliveryHead, doneTitle, notChecked, partialSearch, runWarned, silentWho} from '../run-status.js';
@@ -81,7 +81,7 @@ function paintPaused(run) {
 export function announceEnded(run) {
   paintPaused(run);
   if (run.tally?.waits) return;   // the window asks for the browser itself, once a day (pages/schedule-needs-browser.js), and Focus keeps its row
-  if (run.tally) { toastMessage({...scheduledWords(run.tally, getLocale()), target: {view: 'sessions', tab: 'ready'}, tone: runTone(run), ...raised(run)}); return; }   // a scheduled Apply run: the same words as its system notice
+  if (run.tally) { toastMessage({...scheduledWords(run.tally, getLocale()), target: scheduledTarget(run.tally), tone: runTone(run), ...raised(run)}); return; }   // a scheduled Apply run: the same words as its system notice
   const kind = KIND[kindOf(run)] || KIND.search;
   // A check that read nothing records its reason in English (lib/run-result.js): another language says where the reason is.
   const unread = silentWho(run) ? 'noAnswerBody' : notChecked(run) && !run.off && getLocale() !== 'en' ? 'gmailWhy' : '';

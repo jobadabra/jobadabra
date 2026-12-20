@@ -2,6 +2,7 @@
 // Invariants: see extension/fill-flow.js.
 import {displayText} from './display-cache.js';
 import {apiFor, cachedAI, NO_APP, NOT_CONNECTED} from './flow.js';
+import {jobQuery} from './tab-identity.js';
 import {kitForForm, kitStance} from './tab-pages.js';
 import {takeEarly} from './early-answers.js';
 import {decide} from './log.js';
@@ -67,7 +68,7 @@ async function pickUpload(tab, config) {
 // -> the supplied or freshly fetched contact details and CV, with the original connection errors.
 export async function resolveFillContact({tab, config, job, early, debug, usesApp}) {
   // Contact details and CV come from the Jobadabra app each time (it's the one place they live).
-  return early || await apiFor(tab.id, config, `/extension/me?url=${encodeURIComponent(job)}`).catch(error => {
+  return early || await apiFor(tab.id, config, `/extension/me?${await jobQuery(tab, job)}`).catch(error => {
     // No app or no connection: stop, rather than fill a form without your name and CV.
     if (usesApp(config) && (!error.status || error.status === 401)) throw new Error(error.status ? NOT_CONNECTED : NO_APP);
     debug.errors.push(`details from the app: ${error.message}`);

@@ -4,13 +4,14 @@
 // 2027-02-01 under "notice period"): "Re-check dates/numbers" + "Check once, then trust". The value's shape only picks what is asked; the AI judges what it means.
 // Guarded by app-core/test/kept-recheck.test.js.
 
+import { canDeclare } from './declared-facts.js';
+
 // A date (2027-02-01, 1.2.2027, 01/02/27) or a number (6, 120 000, 3.5): the kinds of value a field's meaning decides; a name or a sentence is never asked again.
 const DATE_OR_NUMBER = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d[\d\s'.,]*)$/;
 const plain = ({ recheck, mine, ...answer }) => answer;   // the marks never reach the page
 // Why (20 Dec 2026, coordinator 27: a kept form "may hold such an answer from before the fix"): a choice, a tick or a short answer to a written question may be a declaration about the person that
 // nothing saved states (declared-facts.js), so one never judged (no `declares`) is asked once too. By the control's shape only; what the person answered themselves (`mine`) is never asked.
-const mayDeclare = (a, field) => !a.mine && !a.declares && !['contact', 'written', 'demographic'].includes(a.category) && String(a.value ?? '') !== '' && !!field && (['checkbox', 'select', 'radio', 'combobox'].includes(field.type) || !!field.options?.length
-  || (/[?？؟;]\s*\*?\s*$/.test(field.label || '') && String(a.value ?? '').length <= 80));
+const mayDeclare = (a, field) => !a.mine && !a.declares && canDeclare(a, field);
 const suggested = ({ choice, ...answer }) => (choice ? { ...answer, use: 'propose' } : answer);   // never judged: shown, not typed
 
 /**
@@ -53,8 +54,10 @@ export function settleKept(kept, answers) {
     if (a.category === 'unanswered') return { ...held, use: 'propose' };
     // A legal reading (an agreement, a certification, a declaration in a text box or a tick) is never an ordinary answer, with or without `declares`: what it says holds, the old value does not come back (Codex review on #4991).
     if (a.category === 'legal') { checked.push({ ...asked, answer: a }); return a; }
-    // A choice was asked only whether it is a declaration: one that is not comes back as it was, whatever the AI would answer now. "Worked here before" is one: its answer follows the CV's history, so an older "No" is compared below.
-    if (choice && !['held', 'stated', 'worked_here'].includes(a.declares)) { const verdict = { ...held, declares: 'none' }; checked.push({ ...asked, answer: verdict }); return verdict; }
+    // A choice was asked only whether it is a declaration: one the AI says is not comes back as it was, whatever the AI would answer now. "Worked here before" is one: its answer follows the CV's history, so an older "No" is compared below.
+    if (choice && a.declares === 'none') { const verdict = { ...held, declares: 'none' }; checked.push({ ...asked, answer: verdict }); return verdict; }
+    // No word on it is "not known", never "ordinary": the old value is shown, not typed, and stays unchecked.
+    if (choice && !a.declares) return { ...held, use: 'propose' };
     // The same value: the person's own text with the check's use, confidence and note, so its doubt stays a proposal (Codex review on #4933).
     if (a.value === '' || String(a.value).trim() === String(held.value).trim()) { const verdict = a.value === '' ? a : { ...a, value: held.value }; checked.push({ ...asked, answer: verdict }); return verdict; }
     // Another value: this page proposes the AI's; the kept form keeps the person's own value, checked but only proposed, never typed unasked (review on #4933).

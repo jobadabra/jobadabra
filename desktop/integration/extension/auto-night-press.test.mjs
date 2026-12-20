@@ -35,7 +35,7 @@ function site(jobs, {facts = {}, essay = null} = {}) {
     if (/<form_fields>/.test(text)) {
       seen.asked.push('answers');
       const fields = JSON.parse(text.split('<form_fields>')[1].split('</form_fields>')[0]);
-      return reply(said({eligible: true, eligibility_note: '', pay_asks: [], answers: fields.map(({field}) => ({field, note: '', use: 'fill', ...(field === 'why' ? {category: 'written', fact: 'none', ...essay} : {category: 'normal', fact: 'years_experience', value: '9', confidence: 'high'})}))}));
+      return reply(said({eligible: true, eligibility_note: '', pay_asks: [], answers: fields.map(({field}) => ({field, note: '', use: 'fill', declares: 'none', ...(field === 'why' ? {category: 'written', fact: 'none', ...essay} : {category: 'normal', fact: 'years_experience', value: '9', confidence: 'high'})}))}));
     }
     if (/JOB APPLICATION form/.test(body.system)) {
       seen.asked.push('form');
