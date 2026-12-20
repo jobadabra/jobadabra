@@ -85,7 +85,7 @@ export function startTab(tabId, who = '', wasStopped = false) {
 // Why (1 Nov 2026, #2812, a8's yes): the page's own mark counts only where a script of ours runs. A page Chrome guards (chrome://, the web store, an error page) refuses every
 // injection, and all of ours is injected (no content_scripts), so nothing of ours is there; it refused on every press and the Stop never read as done. Whether ours runs is the
 // page's answer to the 'stopped' message (review.js, panel-overlay.js reply), never the error's words or the page's address. Each failed step goes to the log, not the page; the origin ('user' a Stop press, 'browser' Chrome's own cancel, else 'unknown') only words
-// the app's note, and every origin stops everything (#3410; owner 7 Nov 2026: "Yes, ship it (Recommended)").
+// the app's note, and every origin stops everything in this browser (#3410; owner 7 Nov 2026: "Yes, ship it (Recommended)"); which other browsers stop is the app's to say (19 Dec 2026, desktop/lib/stop-all.js).
 export async function stopAll(reason = 'the person pressed Stop', origin = 'unknown') {
   const source = ['user', 'browser'].includes(origin) ? origin : 'unknown';
   const at = Date.now();
@@ -117,7 +117,7 @@ export async function stopAll(reason = 'the person pressed Stop', origin = 'unkn
   return {tabs: ids.size, ok: failed.length === 0, failed};
 }
 
-// Chrome cancellation still stops everything; its browser origin is distinct from an app or extension Stop press (#3410).
+// Chrome's Cancel stops everything in this browser; the app ends only this browser's forms then (owner, 19 Dec 2026: "Only that browser (Recommended)"; desktop/lib/stop-all.js stopFrom).
 export function watchDebugger() {
   chrome.debugger?.onDetach?.addListener((_, why) => { if (why === 'canceled_by_user') stopAll('Cancel on Chrome\'s debugging bar', 'browser'); });
 }
