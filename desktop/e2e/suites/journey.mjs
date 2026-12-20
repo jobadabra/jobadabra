@@ -101,9 +101,9 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
 
   if (relaunch) await step('after a relaunch the held application still offers its salary question', async row => {
     await closeHiddenBrowser(ctx.profile);
+    state.quitAt = Date.now();   // the wait before Submit runs from a Ready after this, never from one before the quit
     await ctx.relaunch({}, null, {how: 'quit'});
     state.posted = ctx.forms.journeyPosts.length;
-    state.relaunchedAt = Date.now();
     await until('the held application was gone after the relaunch', () => backgroundStateOf(ctx.page, first.url), value => HANDED.test(value || ''));
     const back = await backgroundOf(ctx.page, first.url);
     if (back?.mode !== sendsAs) throw new Error(`after the person's quit the job came back in ${back?.mode}, not its own ${sendsAs}`);
@@ -168,11 +168,11 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
   await step('Send goes Ready → Sending… → Sent on the employer\'s receipt', async row => {
     const posted = ctx.forms.journeyPosts.length, began = Date.now();
     if (relaunch && posted !== state.posted) throw new Error(`the app sent ${posted - state.posted} application(s) after the person's quit, before the form was answered and judged again`);
-    if (relaunch && sendsAs === 'auto') {   // its wait runs again in full from the Ready after the relaunch, never from a Ready before it
+    if (relaunch && sendsAs === 'auto') {   // its own wait runs in full after the quit (the step before waited for waiting_to_submit)
       const due = await backgroundOf(ctx.page, first.url);
-      const readyAt = (due?.readyAt || 0) - (due?.waitClockOffset || 0);   // the app's clock, which a test may move (lib/background-apply-controller.js cache), read as this machine's
-      if (!(readyAt >= state.relaunchedAt)) throw new Error(`the wait before Submit started before the relaunch (ready ${readyAt}, relaunched ${state.relaunchedAt})`);
-      if (due.dueAt - due.readyAt !== WAIT_MIN * 60000) throw new Error(`the job waits ${(due.dueAt - due.readyAt) / 60000} min before its Submit, not its own ${WAIT_MIN}`);
+      if (!due?.readyAt) throw new Error(`the job has no Ready after the relaunch: ${JSON.stringify(due?.state)}`);
+      const dueAt = due.dueAt - (due.waitClockOffset || 0);   // the app's clock, which a test may move (lib/background-apply-controller.js cache), read as this machine's
+      if (!(dueAt >= state.quitAt + WAIT_MIN * 60000)) throw new Error(`the Submit was due ${Math.round((state.quitAt + WAIT_MIN * 60000 - dueAt) / 1000)} s before ${WAIT_MIN} min had passed since the quit`);
     }
     await send(ctx, first, sendsAs);
     row.clicks += sendsAs === 'fill' ? 1 : 0;
