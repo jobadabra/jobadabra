@@ -72,6 +72,7 @@ test('a card that asks in the drawer names on its banner only the fields it does
   const asks = {...item, id: 'asks', background: {...item.background, reason: 'incomplete_or_uncertain', readyAt: 1, pending: ['Work location']}}, banner = () => doc.querySelector('.live-left');
   const needs = labels => liveEvent({session: asks.id, message: {kind: 'needs', fields: 4, filled: 4 - labels.length, left: labels.map(label => ({label, x: 0, y: 0, w: 1, h: 1}))}});
   renderLive(asks, {});
+  assert.ok([...doc.querySelector('.live-view').querySelectorAll('button')].some(button => button.textContent === 'Watch live'), 'the main button is an answer, so the page keeps its own');
   needs(['Work location']);
   assert.equal(banner().hidden, true, 'the drawer lists it already');
   needs(['Work location', 'Portfolio']);

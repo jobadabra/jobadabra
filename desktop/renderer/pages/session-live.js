@@ -106,7 +106,7 @@ function viewFor(item) {
 function drawStage(v) {
   const state = stageState({kind: v.state.kind, note: v.state.note, input: !!v.card?.input});
   // One way to the page (via coordinator 27, 20 Dec 2026): where the card's main button opens it, Watch live did the same, only smaller. A failed open keeps it: its note names it.
-  if (state.kind === 'off' && !v.state.note && (v.card?.step || v.card?.kind === 'check')) state.action = '';
+  if (state.kind === 'off' && !v.state.note && !v.card?.asks && (v.card?.step || v.card?.kind === 'check')) state.action = '';   // a card with questions: its main button is an answer, so Watch live stays
   v.address.textContent = plainError(v.facts?.address || '');
   const key = JSON.stringify(state);
   if (key === v.drawn) return;

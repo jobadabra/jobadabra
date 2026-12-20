@@ -223,6 +223,7 @@ test('every state the person acts on has one main button, the one its row names;
   assert.match(closedAsks(), /kept no copy.*Fill it again fills it from the start/, 'no kept copy is never said to be kept');
   assert.deepEqual(liveButtons(liveCard(held('posting_gone'), null, {at})), {row: ['removeJob'], menu: []}, 'a posting that is gone: Remove, nothing else');
   assert.equal(liveCard(held('sign_in_required'), null, {at}).title, 'Sign in on the site');
+  assert.equal(liveCard(held('incomplete_or_uncertain'), null, {at}).title, 'Finish the fields that are left', 'the title and the button say one thing before the page is read');
   assert.match(liveCard(held('sign_in_required'), null, {at}).note, /^The site asks you to sign in/);
   assert.deepEqual(liveButtons(liveCard(held('sign_in_required'), null, {at})).row, ['signIn'], 'no words about Submit before the sign-in');
 });

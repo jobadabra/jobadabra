@@ -81,7 +81,7 @@ function reviewCard(background, facts, {left, filled, note, cancelling}) {
   // are yours and offers Show it: the same live page, large, with the fields left numbered and named (pages/session-live.js).
   const yours = left > 0;
   const signIn = background.reason === 'sign_in_required';   // words-ok: our own hand-off reason id
-  return {kind: 'review', live: true, step: signIn ? 'signIn' : judged && left === null ? '' : 'finishForm', title: signIn ? t('pagesNextStep.lineSignIn') : yours ? t('helperFlow.youFinish', {count: left}) : t('helperFlow.reviewFilled'),
+  return {kind: 'review', live: true, step: signIn ? 'signIn' : judged && left === null ? '' : 'finishForm', title: signIn ? t('pagesNextStep.lineSignIn') : yours ? t('helperFlow.youFinish', {count: left}) : t(left === null && !judged ? 'pagesNextStep.lineFinishForm' : 'helperFlow.reviewFilled'),
     meta: yours && facts.fields ? t('helperFlow.filledOf', {done: facts.filled ?? facts.fields - left, of: facts.fields}) : filled ? t('helperFlow.filledBrowser', {time: filled}) : t('helperFlow.inBrowser'),
     pill: pillOf(background, cancelling), tone: 'warn', frame: '', note: signIn ? t('pagesReadyTab.signInNote') : judged ? t('helperFlow.livePageEdit') : note || t('helperFlow.applicationNeedsYou'), show: yours,
     input: true, filling: '', marks: true, submit: {on: false, hint: !judged ? t('helperFlow.usePageSubmit') : left === null ? t('helperFlow.readingPage') : t('helperFlow.requiredLeft', {count: left})}};
