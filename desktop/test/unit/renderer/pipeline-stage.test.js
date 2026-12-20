@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const {pipelineStage, stageCounts, nextLine, turnAction, STAGES} = await import('../../../renderer/pipeline-stage.js');
+const {pipelineStage, stageCounts, nextLine, readyLine, turnAction, STAGES} = await import('../../../renderer/pipeline-stage.js');
 const held = (state, extra = {}) => ({mode: 'fill', state, reason: '', ...extra});
 
 // One row per state the Applying list draws (session-state.js sessionState, background-status.js): the stage it must be in.
@@ -164,4 +164,14 @@ test('the badge counts a finished Chrome form under Needs you, as its row does (
   const chrome = {id: 'c1', kind: 'form', status: 'done', url: 'https://jobs.example.test/9', stage: 'form'};
   assert.equal(stageCounts([chrome], () => false, () => false, () => false, () => true).needs, 1);
   assert.equal(stageCounts([chrome], () => false, () => false).filling, 1, 'no form reported yet');
+});
+
+test('a file the person chose that is not known to be in the reopened form is named on its row, before any question', () => {
+  const background = held('needs_user_handoff', {reason: 'incomplete_or_uncertain', fileLeft: 'my-best-cv.pdf'}), item = {kind: 'form', status: 'running', background};
+  assert.equal(pipelineStage(item), 'needs');
+  assert.match(nextLine('needs', '', item, {left: 2}), /check that your file is attached: my-best-cv\.pdf/);
+  assert.match(readyLine({...item, background: {...background, state: 'ready_for_review', readyToSendAt: 5}}), /^Check that your file is attached: my-best-cv\.pdf$/);
+  assert.equal(turnAction({...item, background: held('needs_user_handoff', {reason: 'submission_outcome_unknown', fileLeft: 'my-best-cv.pdf'})})[0], 'ConfirmSent', 'a pressed Submit comes first');
+  assert.notEqual(turnAction({...item, background: held('needs_user_handoff', {reason: 'app_closed', fileLeft: 'my-best-cv.pdf'})})[0], 'CheckFile', 'a form the app knows is closed has no page to check');
+  assert.match(nextLine('needs', '', {...item, background: {...background, fileLeft: true}}), /check that your file is attached$/, 'a list that cannot be read has no name to say');
 });
