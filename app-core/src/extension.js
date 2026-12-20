@@ -408,7 +408,7 @@ export async function handleExtension(request, env) {
       }
       if (!row) return json({ error: 'not tracked', hint: 'Prepare a kit for this job first (📝 Prepare in Telegram).' }, 404);
       const kit = await readKit(env, row.id);
-      return json({ job: summary(row), kit: kit ? kitForForm(kit) : null });
+      return json({ job: { ...summary(row), location: undefined }, kit: kit ? kitForForm(kit) : null });   // the place is for the answer call only
     }
     // "Review my answer" (extension/panel-written.js): one AI read of the person's text, or the draft, for one open question. Never writes into the form.
     if (request.method === 'POST' && url.pathname === '/extension/review-answer') {
