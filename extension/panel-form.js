@@ -54,13 +54,23 @@
   const isMenu = el => el.matches(window.__jobadabraReadBack.MENU);   // a menu drawn as a button or a box: its choices are in the page, or kept on it by the fill (page/menu-lists.js)
   const choicesOf = (el, group, limit = SENT) => (group ? choiceNames(group.options, limit) : el.tagName === 'SELECT' ? choiceNames([...el.options].filter(option => option.value !== ''), limit)
     : isMenu(el) ? (names => (names.length ? whole(names, limit) : null))(window.__jobadabraReadBack.choicesOf(el)) : null);
+  // A letter typed in the text box beside its upload answers that one field: the empty upload slot is no second question.
+  // Only a box shown as that same question; a box with its own name leaves a missing CV listed.
+  function dropAnsweredUploads(groups) {
+    for (const {control, filled, label} of [...groups.values()]) {
+      const shared = control?.tagName === 'TEXTAREA' && filled ? window.__jobadabraSharedLabel?.(control) : null;
+      if (shared?.owner.type === 'file' && norm(label) === norm(shared.text) && !groups.get(shared.owner)?.filled) groups.delete(shared.owner);
+    }
+  }
+  const noQuestion = (el, menus) => (el.tagName === 'BUTTON' ? !menus.has(el) : SKIP.includes(el.type)) || el.disabled;   // a button counts only when it is a menu
+  const answered = el => (el.tagName === 'BUTTON' ? window.__jobadabraReadBack.answered(el) : window.__jobadabraReadBack.holds(el));
   function fields() {
     const groups = new Map(), menus = new Set(window.__jobadabraReadBack.customSelects(visible));   // a menu drawn as a <button> is a question, as the fill reads it, never a button to skip
     for (const el of document.querySelectorAll('input, textarea, select, button[aria-haspopup=listbox], [role=combobox]:not(input):not(textarea):not(select)')) {   // a select-only combobox is a <div role=combobox> holding its shown choice (page/read-back.js selectOnly)
-      const slot = el.type === 'file' && !visible(el) ? window.__jobadabraReadBack.shownSlot(el) : null; if ((el.tagName === 'BUTTON' ? !menus.has(el) : SKIP.includes(el.type)) || el.disabled || window.__jobadabraReadBack.hiddenAway(el) || !(visible(el) || slot)) continue;   // a CV slot whose input the page hides counts by its visible zone (page/read-back.js)
+      const slot = el.type === 'file' && !visible(el) ? window.__jobadabraReadBack.shownSlot(el) : null; if (noQuestion(el, menus) || window.__jobadabraReadBack.hiddenAway(el) || !(visible(el) || slot)) continue;   // a CV slot whose input the page hides counts by its visible zone (page/read-back.js)
       const group = ['checkbox', 'radio'].includes(el.type) ? window.__jobadabraOptionGroups?.groupOf(el) : null;   // one question is one row, however its options are named (page/option-groups.js, shared with the replay's truth reader)
       const key = group ? group.key : el;
-      const filled = el.tagName === 'BUTTON' ? window.__jobadabraReadBack.answered(el) : window.__jobadabraReadBack.holds(el);   // the one reading (page/read-back.js): a box holding only a country code is empty, an upload slot by the file it shows
+      const filled = answered(el);   // the one reading (page/read-back.js): a box holding only a country code is empty, an upload slot by the file it shows
       const named = group?.box && window.__jobadabraOwnName?.(group.box);   // a group that names itself (aria-labelledby / aria-label: a UI5 radio group): that is the question, not the first option's own label
       const entry = groups.get(key) || {el: slot || el, label: named ? clean(named.text) : group && !group.box ? clean(window.__jobadabraTitleAbove(el, 'label, legend, [class*=label], [class*=question]', 4)?.textContent) || question(el) : question(el), required: false, filled: false, ai: false, byUs: false};   // the zone is what a person sees and is shown
       entry.required ||= required(el) || !!(group?.box && (group.box.getAttribute('aria-required') === 'true' || (named?.el && window.__jobadabraRequired.has(named.el))));   // the group's own mark: aria-required on it, or the star in the title it names itself by
@@ -71,11 +81,7 @@
       entry.changed ||= !!window.__jobadabraTypedChanged?.(el); entry.filled ||= filled && !entry.changed && !entry.draft;   // a box the page changed after we typed it is not filled (page/typed-check.js)
       groups.set(key, entry);
     }
-    // A letter typed in the text box beside its upload answers that one field: the empty upload slot is no second question.
-    for (const {control, filled} of [...groups.values()]) {
-      const owner = control?.tagName === 'TEXTAREA' && filled && window.__jobadabraSharedLabel?.(control)?.owner;
-      if (owner?.type === 'file' && !groups.get(owner)?.filled) groups.delete(owner);
-    }
+    dropAnsweredUploads(groups);
     // A robot check (reCAPTCHA, hCaptcha, Turnstile) lives in a frame the form's inputs don't include: its answer is the hidden
     // response box those widgets keep in the page. Ticked by you, never by us; until then the form is not ready (8 Oct 2026, Migros).
     for (const box of document.querySelectorAll('textarea[name$="captcha-response"], input[name="cf-turnstile-response"]')) {

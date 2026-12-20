@@ -87,11 +87,17 @@
     return '';
   };
   // A control with no name of its own in a field whose one label belongs to another control (a letter's text box beside its upload, the country menu beside the phone): -> {text, owner}, the label's
-  // words and the control it names, or null. Structure only: the nearest wrapper (up to four up) that holds a label holds exactly one.
+  // words and the control it names, or null. Structure only: the nearest wrapper (up to four up) that holds a label holds exactly one,
+  // and no third control: a wider wrapper's one label (a lone consent in a form of captioned boxes) is not theirs.
+  const PARTS = 'input:not([type=hidden]), select, textarea, [role=combobox]';
   window.__jobadabraSharedLabel = el => {
+    if (el.labels?.length || el.getAttribute('aria-label') || el.getAttribute('aria-labelledby')) return null;
     for (let up = el.parentElement, i = 0; up && i < 4; up = up.parentElement, i++) {
       const labels = [...up.querySelectorAll('label')].filter(label => text(label));
-      if (labels.length) return labels.length === 1 && labels[0].control && labels[0].control !== el ? {text: window.__jobadabraRequired?.clean(labels[0]) || text(labels[0]), owner: labels[0].control} : null;
+      if (!labels.length) continue;
+      const owner = labels[0].control;
+      if (labels.length > 1 || !owner || owner === el || [...up.querySelectorAll(PARTS)].some(part => part !== el && part !== owner)) return null;
+      return {text: window.__jobadabraRequired?.clean(labels[0]) || text(labels[0]), owner};
     }
     return null;
   };

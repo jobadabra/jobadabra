@@ -114,6 +114,13 @@
     const missing = [], taken = [];
     const now = () => (back?.optionsOf?.(trigger).length ? back.optionsOf(trigger) : first.filter(option => option.isConnected));
     const find = value => now().find(option => norm(option.textContent) === norm(value));
+    // Presses one choice -> whether the menu shows it taken.
+    const take = async value => {
+      const option = find(value);
+      if (!option || refuses(option)) return false;
+      if (option.getAttribute('aria-selected') !== 'true') { press(option); await wait(150); }
+      return norm(trigger.textContent).includes(norm(value)) || find(value)?.getAttribute('aria-selected') === 'true';
+    };
     if (back?.choiceThere(trigger, first)) { press(opener); return {ok: false, kept: true, why: 'it holds another choice'}; }
     for (const value of values.map(clean).filter(Boolean)) {
       if (taken.length && !isOpen()) {
@@ -121,10 +128,7 @@
         press(opener);
         for (let i = 0; i < 8 && !now().length; i++) await wait(100);
       }
-      const option = find(value);
-      if (!option || refuses(option)) { missing.push(value); continue; }
-      if (option.getAttribute('aria-selected') !== 'true') { press(option); await wait(150); }
-      if (norm(trigger.textContent).includes(norm(value)) || find(value)?.getAttribute('aria-selected') === 'true') taken.push(value); else missing.push(value);
+      (await take(value) ? taken : missing).push(value);
     }
     if (isOpen()) { press(opener); await wait(150); }
     if (!taken.length) return {ok: false, why: `no option "${values.map(clean).join(', ')}"`};
