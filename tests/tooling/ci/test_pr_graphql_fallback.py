@@ -151,6 +151,32 @@ class PrGraphqlFallbackTest(unittest.TestCase):
         self.assertEqual((rows['All checks passed']['bucket'], rows['Gitar']['bucket'], rows['e2e']['bucket'], rows['ext']['bucket']), ('pass', 'pass', 'pending', 'pending'))
         self.assertEqual(self.graphql_calls(), ['GRAPHQL checks fallback: REST out', 'GRAPHQL runs fallback: REST out'])
 
+    def seed_verdict_by(self, event, branch, path, status_sha=SHA):
+        """seed_checks with the PR verdict's status written by a run of `path` on `branch`, started by `event`, for both readers; REST's combined status is of `status_sha`."""
+        self.seed_checks()
+        self.rest('repos/o/r/actions/runs/200', {'id': 200, 'head_sha': MAIN, 'event': event, 'head_branch': branch, 'path': path})
+        self.graphql('runs', {'r200': {'event': event, 'file': {'path': path}, 'checkSuite': {'commit': {'oid': MAIN}, 'branch': {'name': branch}}},
+                              'r102': {'event': 'workflow_dispatch', 'file': {'path': '.github/workflows/record.yml'}, 'checkSuite': {'commit': {'oid': SHA}, 'branch': {'name': 'feature'}}}})
+        if status_sha != SHA:
+            self.rest(f'repos/o/r/commits/{SHA}/status', {'sha': status_sha, 'statuses': [{'context': 'All checks passed', 'state': 'success', 'target_url': 'https://github.com/o/r/actions/runs/200'}]})
+
+    def test_the_verdict_of_a_sweep_started_on_main_counts_and_no_other_run_of_its_kind_does(self):
+        """20 Dec 2026, #4973: the verdict's last write came from pr-verdict.yml's scheduled sweep, a workflow_dispatch on main; its status was dropped, so a green PR never read GREEN or READY."""
+        verdict = '.github/workflows/pr-verdict.yml'
+        for rest_out in (None, 0):
+            for event in ('workflow_dispatch', 'schedule'):   # the sweep's two triggers
+                self.seed_verdict_by(event, 'main', verdict)
+                code, out = self.read(f'pr_checks o/r {SHA}', rest_out)
+                rows = self.by_name(out)
+                self.assertEqual((code, rows.get('All checks passed', {}).get('bucket')), (0, 'pass'), (rest_out, event))
+                self.assertNotIn('manual', rows, 'the status of another dispatched run stays dropped')
+            for event, branch, path in (('workflow_dispatch', 'feature', verdict), ('workflow_dispatch', 'main', '.github/workflows/other.yml'), ('workflow_dispatch', None, verdict), ('schedule', 'main', '.github/workflows/other.yml'), ('push', 'main', verdict)):
+                self.seed_verdict_by(event, branch, path)
+                code, out = self.read(f'pr_checks o/r {SHA}', rest_out)
+                self.assertEqual((code, 'All checks passed' in self.by_name(out)), (0, False), (rest_out, event, branch, path))
+        self.seed_verdict_by('workflow_dispatch', 'main', verdict, status_sha=MAIN)
+        self.assertEqual(self.read(f'pr_checks o/r {SHA}', None), (1, ''), 'a status of another commit decides nothing')
+
     def test_a_cancelled_twin_alone_stays_cancel_and_never_reads_green(self):
         self.seed_checks()
         self.suites = [s for s in self.suites if s['checkRuns']['nodes'][0]['databaseId'] != 20]
