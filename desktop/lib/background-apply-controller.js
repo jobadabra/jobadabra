@@ -22,7 +22,7 @@ import {createCloudSide} from './background-apply-cloud.js';
 import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as journal from './session-journal.js';
-import {easyApplyBatch} from './easy-apply-batch.js';
+import {easyApplyBatch, wallReason} from './easy-apply-batch.js';
 import {batchSettings, decisionForPoll, dueAtOf, chosenWith} from './background-apply-batch.js';
 import {BROWSER_MISSING, HANDOFF, HELD, NOTICES, OUTCOME_STATUS, OWN_STEPS, SKIPS, nothingStarted, refusedFor, skippedWords, stateWords} from './background-apply-words.js';
 export {watchStalled} from './background-apply-batch.js';   // its old home: background-handlers.js and the wiring test import it from here
@@ -62,7 +62,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (!owner) ({owner} = await browserOf().start({port, token: token()}));
   }));
   const progress = createFillProgress({now, answering: answeringNow});
-  const cache = (item, state, decision = null) => {
+  const cache = (item, state, decision = null, waitsForSlot = false) => {
     const record = terminals.record(item.id);
     if (!record || !state || state.ok === false) return;   // a store refusal is not a state: the next poll reads the store again (review of [ap] 6/7)
     latest.set(item.id, state);
@@ -71,7 +71,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const verdict = previous?.reason === 'authorized' ? previous : decision || previous;
     const testClock = process.env.JOBADABRA_E2E === '1' ? {waitClockOffset: now() - Date.now(), ...(verdict ? {waitDecision: verdict} : {})} : {};
     record.background = {...testClock, mode: state.mode, state: state.state, reason: state.reason || '', readyAt: state.readyAt || 0,
-      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, restored: !!state.restoredAt, readyToSendAt: state.readyToSendAt || 0};
+      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, restored: !!state.restoredAt, readyToSendAt: state.readyToSendAt || 0, waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
     const words = stateWords(state);
     if (state.state !== before) { progress.sign(item.id); held.sign(item.id); }
     if (state.state !== before) journal.note(item.id, journal.backgroundStep(state.state, words));   // the live step log: each new state once (lib/session-journal.js)
@@ -221,7 +221,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (HANDOFF.has(state.state)) { commands.handoffs.push({session: item.id, reason: state.reason, reveal: state.reason !== 'captcha_preflight'}); cache(item, state, decision); return; }   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     if (state.state === 'submitting') return;
     if (state.state === 'waiting_to_submit' && now() >= dueAt) commands.checks.push({session: item.id});
-    const claimable = state.state === 'preflight' || (state.state === 'queued' && commands.active < MAX_BACKGROUND_SESSIONS);
+    const full = state.state === 'queued' && commands.active >= MAX_BACKGROUND_SESSIONS, claimable = state.state === 'preflight' || (state.state === 'queued' && !full);
     if (claimable && !reader.busy()) {
       const claim = await store.claim(item.url, item.id, owner);
       if (claim.ok) {
@@ -229,7 +229,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
         commands.filling = true; commands.jobs.push(await keeper.launch({session: item.id, url: sessionTabUrl(item.url, item.id), mode: claim.state.mode}, claim.state, state.state)); state = claim.state;
       }
     }
-    cache(item, state, decision);
+    cache(item, state, decision, full);
   }
   // One job's store failure (its Application record gone, an engine error) skips only that job this poll, and its kept state is dropped so the next poll reads the
   // store again. Why (5 Nov 2026, review of [ap] 6/7): with every job claimed from the kept state, one bad record rejected the whole poll: no launch, hand-off or due check for the others.
@@ -380,7 +380,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       if (!item) return {ok: false};
       progress.sign(item.id);
       if (payload.action === 'manual') {
-        const state = await markManual(item, String(payload.reason || 'needs_user').slice(0, 80));
+        const state = await markManual(item, wallReason(String(payload.reason || 'needs_user').slice(0, 80), {url: item.url, page: String(payload.page || '')}));
         return {ok: state.ok !== false, manual: true, reason: state.reason, reveal: state.reason !== 'captcha_preflight'};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
       }
       if (payload.action !== 'ready') return {ok: false};
@@ -458,7 +458,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   });
   async function stopOne(id) { return handOverIf(id, state => !['submitting', 'receipt_confirmed'].includes(state), 'stopped'); }
   /** "Fill it again" on a form already handed to the person before any press (store.endHandoff): its run ends as 'stopped', so a new one starts. -> the saved state, or null (nothing to end). */
-  const endHandoff = id => serial(async () => { const item = itemFor(id), state = item ? await store.endHandoff(item.url, item.id) : null; if (state) cache(item, state); return state; });
+  const endHandoff = id => serial(async () => { const item = itemFor(id), pages = item ? await browserOf().sessionsWithPage?.([item.id]).catch(() => null) : null;   // pageGone: no tab of it (a browser that does not answer is no proof)
+    const state = item ? await store.endHandoff(item.url, item.id, {pageGone: !!pages && !pages.has(item.id)}) : null; if (state) cache(item, state); return state; });
   /** The extension's dead end on a hidden application before its form (the stuck event, lib/session-flow.js stuck) hands the run over as 'no_form', or 'posting_gone'. -> the saved state, or null.
    * Why (8 Nov 2026, owner: "please debug all the applying sessions, find the bugs"): the twin's Lufthansa run said "can't reach the form" and kept "Filling" with Stop. */
   const beforeForm = state => ['queued', 'preflight'].includes(state);

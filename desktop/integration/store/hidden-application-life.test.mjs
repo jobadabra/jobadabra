@@ -43,7 +43,7 @@ test('a hidden application through queued, filling, a dead end, a new run, Stop 
   at('queued');
   const queued = await controller.enqueue([one], 'fill');
   assert.equal(queued.ok, true, queued.error);
-  assert.deepEqual(screens(one.url), ['Queued', 'waiting', 'Queued'], 'queued: the hidden run\'s own state, whatever a tab says');
+  assert.deepEqual(screens(one.url), ['Starting…', 'waiting', 'Starting…'], 'queued: the hidden run\'s own state, whatever a tab says');
 
   at('filling');
   await sync();
@@ -58,7 +58,7 @@ test('a hidden application through queued, filling, a dead end, a new run, Stop 
   const again = await controller.enqueue([one], 'fill');
   assert.deepEqual(again.outcomes.map(item => item.status), ['started'], 'a dead end is a finished hand-off: applying again starts a new run');
   assert.notEqual(again.sessions[0], session);
-  assert.deepEqual(screens(one.url), ['Queued', 'waiting', 'Queued']);
+  assert.deepEqual(screens(one.url), ['Starting…', 'waiting', 'Starting…']);
 
   at('stop');
   await sync();

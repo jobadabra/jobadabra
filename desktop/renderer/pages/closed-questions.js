@@ -16,7 +16,7 @@ export function closedQuestionsBlock(state, {toast, remember = (question, answer
   const questions = closedQuestions(state);
   if (!questions.length) return null;
   const list = el('ol', 'live-closed-asks'), typed = [];
-  let used = false;
+  let used = false, writing = 0;
   for (const question of questions) {
     let answer = String(kept[question] || '');   // what the person typed in this question's box before the block was drawn again
     // The page's own kind of value is not kept with a closed form's labels, so it is a text answer; formatFor draws the typed control once a kind is known.
@@ -40,7 +40,9 @@ export function closedQuestionsBlock(state, {toast, remember = (question, answer
       const value = String(answer || input.value || '').trim();
       if (!value) { input.focus(); return; }
       one.disabled = true;
+      writing += 1;
       const result = await Promise.resolve(use(question, value)).catch(() => 'refused');
+      writing -= 1;
       if (result !== 'done') { one.disabled = false; return; }
       used = true;
       input.disabled = true;
@@ -57,6 +59,6 @@ export function closedQuestionsBlock(state, {toast, remember = (question, answer
   if (together) block.append(el('h3', 'live-asks-title', t('pagesReadyTab.asksTitle')), el('p', 'small muted', t('pagesReadyTab.asksLead')), list, el('p', 'small muted', t(closed ? 'pagesReadyTab.asksFallbackClosed' : 'pagesReadyTab.asksFallback')));
   else block.append(el('p', 'small', t('pagesReadyTab.closedAsk')), list);
   block.answers = () => typed.map(row => ({question: row.question, value: row.value(), input: row.input}));
-  block.used = () => used;   // a field was written into the page from here: the drawer keeps the block while the run goes on
+  block.used = () => used || writing > 0;   // a field was written into the page from here, or is being written: the drawer keeps the block while the run goes on
   return block;
 }

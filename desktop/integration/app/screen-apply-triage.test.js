@@ -18,11 +18,11 @@ const live = {skip: needsElectron.skip};
 const plain = {botCheck: false, loginWall: false, accountCreation: false};
 const CASES = [
   // chip/reason: the words the person reads for that read, written out here (not derived from the renderer's table, which would pass with the table wrong).
-  {name: 'plain, every answer saved', judged: plain, allFactsSaved: true, chip: 'Can auto-apply', reason: 'Saved answers matched the fields seen in the last check'},
-  {name: 'plain, an answer not saved', judged: plain, allFactsSaved: false, chip: 'Simple form', reason: 'answers you have not saved'},
-  {name: 'bot check', judged: {...plain, botCheck: true}, chip: 'Needs you', reason: 'a check that you are human'},   // was the raw id 'captcha' (#3548 review)
-  {name: 'login wall', judged: {...plain, loginWall: true}, chip: 'Needs you', reason: 'login wall'},
-  {name: 'account to create', judged: {...plain, accountCreation: true}, chip: 'Needs you', reason: 'asks you to create an account'},
+  {name: 'plain, every answer saved', judged: plain, allFactsSaved: true, chip: 'Can send itself', reason: 'Saved answers matched the fields seen in the last check'},
+  {name: 'plain, an answer not saved', judged: plain, allFactsSaved: false, chip: 'Waits for your Submit', reason: 'answers you have not saved'},
+  {name: 'bot check', judged: {...plain, botCheck: true}, chip: 'Waits for your Submit', reason: 'a check that you are human'},   // was the raw id 'captcha' (#3548 review)
+  {name: 'login wall', judged: {...plain, loginWall: true}, chip: 'Waits for your Submit', reason: 'login wall'},
+  {name: 'account to create', judged: {...plain, accountCreation: true}, chip: 'In your Chrome', reason: 'asks you to create an account'},
 ].map((item, index) => ({...item, url: `https://jobs.triage-chip.example/roles/${index + 1}`, read: readFromJudge(item.judged, {allFactsSaved: item.allFactsSaved})}));
 const JOBS = CASES.map((item, index) => ({id: index + 1, code: `c${index + 1}`, title: `Chip Engineer ${index + 1}`, company: 'Triage chip fixtures', stage: null, location: 'Zurich', work_mode: 'Hybrid',
   url: item.url, posted_at: '2099-01-01', first_seen_at: '2099-01-01', status: 'unreviewed', fit: 90 - index, reason: 'A fictional match.', rank: 100 - index, skills: []}));
@@ -47,7 +47,7 @@ before(() => {
     document.getElementById('triage-start').click();
     const finished = await kit.until(() => {
       const now = chips();
-      return document.getElementById('triage-progress')?.hidden === true && document.querySelectorAll('#triage-results li').length === 5 && now.every(item => item.label && item.label !== 'Not checked') ? now : '';
+      return document.getElementById('triage-progress')?.hidden === true && document.querySelectorAll('#triage-results li').length === 5 && now.every(item => item.label) ? now : '';
     }, 'every row to show its chip and the dialog to list all 5 results');
     return {unread, finished};
   }});
@@ -109,8 +109,8 @@ test('a check where one read could not be made says so in a warn pop-up, and tha
 });
 
 test('through the real Start the simple form whose required question lacks a saved detail says which (the demo\'s one match)', live, () => {
-  assert.equal(unread.result.firstLabel, 'Simple form');
-  assert.equal(unread.result.firstReason, 'needs your details: Notice period');
+  assert.equal(unread.result.firstLabel, 'Waits for your Submit');
+  assert.match(unread.result.firstReason, /needs your details: Notice period$/);
 });
 
 test('every combination of the reader\'s flags reaches a chip, and every chip is reachable by a verdict (the pure half of the old step)', () => {
@@ -125,14 +125,14 @@ test('every combination of the reader\'s flags reaches a chip, and every chip is
   assert.deepEqual([...reachable].filter(key => !distinct.has(key)), [JSON.stringify(modeOfRead({...saved, eligible: false}))], 'a verdict has no fixture');
 });
 
-test('before any Check every job says Not checked; after one Check each row shows the chip and the reason of its own read', live, () => {
-  assert.deepEqual(screen.result.unread.map(item => item.label), CASES.map(() => 'Not checked'));
+test('before any Check no job has a tag; after one Check each row shows the chip and the reason of its own read', live, () => {
+  assert.deepEqual(screen.result.unread.map(item => item.label), CASES.map(() => ''));
   for (const item of CASES) {
     const row = screen.result.finished.find(one => one.url === item.url);
     assert.equal(row.label, item.chip, `${item.name}: wrong chip`);
-    assert.equal(row.reason, item.reason, `${item.name}: wrong verdict reason`);
+    assert.ok(row.reason.endsWith(item.reason), `${item.name}: wrong verdict reason: ${row.reason}`);
   }
-  assert.equal(new Set(screen.result.finished.map(item => item.label)).size, 3, 'the five reads reach three chips (Can auto-apply, Simple form, Needs you); their sub-statuses differ');
+  assert.equal(new Set(screen.result.finished.map(item => item.label)).size, 3, 'the five reads reach three chips (Can send itself, Waits for your Submit, In your Chrome); their sub-statuses differ');
 });
 
 test('a Check reads only: the app is asked for no apply, no kit and no reopen (the demo logs every blocked action)', live, () => {

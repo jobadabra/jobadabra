@@ -131,17 +131,26 @@ export function openDrawer() {
 export function closeDrawer() {
   if (!drawerOpen()) return;
   $('ss-drawer-layer').hidden = true;
-  document.querySelectorAll('#ss-list .ss-row.is-current').forEach(row => row.classList.remove('is-current'));
+  document.querySelectorAll('#ss-grid .ss-row.is-current').forEach(row => row.classList.remove('is-current'));
   placeToasts();
 }
 // Esc closes it, except inside Claude's terminal (Esc pauses Claude there) or when something above it took the key.
 const escCloses = event => event.key === 'Escape' && !event.defaultPrevented && drawerOpen() && !event.target?.closest?.('.ss-terminal, dialog[open], .ui-menu');
 
+/** -> the list row (or verification row) under a press on the drawer's backdrop, or null. `stack`: what lies under the pointer, top first (document.elementsFromPoint). */
+export const rowUnder = stack => stack.map(node => node.closest?.('#ss-grid :is(.ss-row, .ap-opens)')).find(Boolean) || null;
+// Why (19 Dec 2026, coordinator 27's QA of Applying): the backdrop covers the list, so a press on another row only closed the drawer and the row took a second press. A press on a row opens that row;
+// on the row already shown, or anywhere else, it closes the drawer as before. Only the row itself, never a button on it: a dimmed button is not an offer.
+function backdropPress(event) {
+  const row = rowUnder(document.elementsFromPoint(event.clientX, event.clientY));
+  if (row && !row.classList.contains('is-current')) row.click(); else closeDrawer();
+}
+
 /** Wires the Applying list's drawer and Applied jobs actions. */
 export function init(given) {
   deps = {...deps, ...given};
   $('ss-drawer-close').addEventListener('click', closeDrawer);
-  $('ss-drawer-backdrop').addEventListener('click', closeDrawer);
+  $('ss-drawer-backdrop').addEventListener('click', backdropPress);
   document.addEventListener('keydown', event => { if (escCloses(event)) closeDrawer(); });
   document.querySelector('.nav[data-view="sessions"]')?.addEventListener('click', closeDrawer);   // the menu's Applying is the list, not the last session
   onLeaveView('sessions', closeDrawer);

@@ -9,7 +9,8 @@ import {dockBucket} from '../../../renderer/session-state.js';
 const status = state => backgroundStatus({background: {state}});
 
 test('each background state has its own words and tone; a session that is not a hidden-browser one has none', () => {
-  assert.deepEqual(status('queued'), ['Queued', 'neutral']);
+  assert.deepEqual(status('queued'), ['Starting…', 'neutral'], 'not yet claimed, with a slot free: it is starting');
+  assert.deepEqual(backgroundStatus({background: {state: 'queued', waitsForSlot: true}}), ['Queued', 'neutral'], 'behind the slots that are all taken');
   assert.deepEqual(status('preflight'), ['Filling', 'info']);
   assert.deepEqual(status('filling'), ['Filling', 'info']);
   assert.deepEqual(status('ready_for_review'), ['Ready for review', 'warn']);
@@ -22,8 +23,11 @@ test('each background state has its own words and tone; a session that is not a 
 });
 
 test('a queued job waits for its turn: no live picture, no Filling, Stop only; only the job that is filling gets the live view', () => {
-  const queued = liveCard({state: 'queued'}, null);
+  const queued = liveCard({state: 'queued', waitsForSlot: true}, null);
   assert.deepEqual([queued.kind, queued.title, queued.pill, queued.live], ['waiting', 'Waiting for its turn', ['Queued', 'neutral'], false]);
+  const starting = liveCard({state: 'queued'}, null);   // owner's live test on 0.9.72: a job filled again read "Queued" with nothing else filling
+  assert.deepEqual([starting.kind, starting.title, starting.pill, starting.live], ['waiting', 'Starting…', ['Starting…', 'neutral'], false]);
+  assert.match(starting.note, /opening the form now\. Nothing is sent/);
   assert.match(queued.note, /up to 10 applications at once/);
   const reopening = liveCard({state: 'queued', restored: true}, null);   // a filled form a restart closed, coming back by itself (lib/kept-forms.js)
   assert.deepEqual([reopening.kind, reopening.title, reopening.tone, reopening.live], ['waiting', 'Reopening your filled form', 'info', false]);
@@ -33,10 +37,10 @@ test('a queued job waits for its turn: no live picture, no Filling, Stop only; o
 });
 
 test('the dock counts a filling hidden-browser job as active, a queued one as waiting its turn, and never calls one "closed" for lacking a Chrome tab', async () => {
-  const {dockCounts, dockOrder, tabClosed} = await import('../../../renderer/session-state.js');
+  const {dockOrder, tabClosed} = await import('../../../renderer/session-state.js');
   const filling = {id: 'g', kind: 'form', status: 'running', startedAt: '2026-10-28T16:00:00Z', background: {state: 'filling'}};
   const queued = {id: 'a', kind: 'form', status: 'running', startedAt: '2026-10-28T16:00:00Z', background: {state: 'queued'}};
-  assert.deepEqual(dockCounts([filling, queued]), {active: 1, needs: 0, waiting: 1}, 'the one that fills is active, the queued one waits');
+  assert.deepEqual([filling, queued].map(item => dockBucket(item)), ['active', 'waiting'], 'the one that fills is active, the queued one waits');
   const forms = {known: true, ids: [], unsure: []};
   assert.equal(tabClosed(filling, forms, true, Date.parse('2026-10-28T20:00:00Z')), false, 'a hidden-browser session has no Chrome tab to lose');
   assert.equal(tabClosed({...filling, background: undefined}, forms, true), true, 'a Chrome session still reads closed');
@@ -87,38 +91,33 @@ test('every place that words a hidden-browser job tells backgroundStatus whether
   assert.match(fs.readFileSync(path.join(renderer, 'pages/session-live.js'), 'utf8'), /liveCard\([^)]*linkOff:/, 'the live card is told too');
 });
 
-test('each session shows its own mode at a glance: where it runs and who submits, in its Settings icon (owner, 5 Nov 2026)', async () => {
+test('each session shows what will happen to it, never its mode\'s name (owner, 5 Nov and 19 Dec 2026)', async () => {
   const {sessionModeChip} = await import('../../../renderer/background-status.js');
   const {ICON_NAMES} = await import('../../../renderer/icons.js');
-  const cases = [[{kind: 'form'}, 'In Chrome · you submit', 'eye'], [{background: {mode: 'fill'}}, 'Background · you submit', 'layers'],
-    [{background: {mode: 'auto'}}, 'Full auto · sends itself', 'zap'], [{background: {state: 'queued'}}, 'Background · you submit', 'layers'],
-    [{kind: 'claude'}, 'In Chrome · you submit', 'eye'], [{}, 'In Chrome · you submit', 'eye']];
+  const cases = [[{kind: 'form'}, 'In your Chrome', 'eye'], [{kind: 'claude'}, 'In your Chrome', 'eye'], [{}, 'In your Chrome', 'eye'],
+    [{background: {mode: 'fill'}}, 'Waits for your Submit', 'layers'], [{background: {state: 'queued'}}, 'Waits for your Submit', 'layers'],
+    [{background: {mode: 'auto', state: 'filling'}}, 'Sends itself', 'zap'],
+    // A job handed to the person keeps the stored mode 'auto': the chip must not say it sends by itself.
+    [{background: {mode: 'auto', state: 'needs_user_handoff', reason: 'stopped'}}, 'Waits for your Submit', 'layers'],
+    [{background: {mode: 'auto', state: 'manual_submit_required', reason: 'captcha_runtime'}}, 'Waits for your Submit · captcha', 'layers'],
+    [{background: {mode: 'auto', state: 'needs_user_handoff', reason: 'sign_in_required'}}, 'Waits for your Submit · sign-in', 'layers'],
+    [{background: {mode: 'auto', state: 'needs_user_handoff', reason: 'linkedin_signed_out'}}, 'Waits for your Submit · sign-in', 'layers'],
+    [{background: {mode: 'auto', state: 'queued', maxAutomation: 'background'}}, 'Waits for your Submit', 'layers']];
   for (const [item, text, glyph] of cases) {
     const chip = sessionModeChip(item);
     assert.equal(chip.text, text, JSON.stringify(item));
-    assert.equal(chip.glyph, glyph);
+    assert.equal(chip.glyph, glyph, JSON.stringify(item));
     assert.ok(ICON_NAMES.includes(chip.glyph), `${glyph} is an icon the app has`);
+    assert.ok(chip.title, 'hover says what it means');
   }
-  assert.match(sessionModeChip({background: {mode: 'auto'}}).title, /^Full automation: Fills and submits/, 'hover: the Settings name and what it does');
-  // Review of [ap] 4/7: a bot check, Stop, a mode change or a quit hands a Full automation job to the person; the store keeps mode 'auto', and the chip must not say it sends by itself.
-  for (const state of ['needs_user_handoff', 'manual_submit_required']) {
-    const chip = sessionModeChip({background: {mode: 'auto', state}});
-    assert.equal(chip.text, 'Full auto · you submit', state);
-    assert.equal(chip.glyph, 'zap');
-    assert.equal(chip.tone, 'violet', 'the mode keeps its colour: the status chip beside it says "Needs you"');
-  }
-  for (const [id, title] of [['fill', /^Background automation: /], ['check', /^Standard automation: /]]) {
-    const item = id === 'check' ? {kind: 'form'} : {background: {mode: id}};
-    assert.match(sessionModeChip(item).title, title, `${id}: hover says its Settings name`);
-  }
-  assert.notEqual(sessionModeChip({background: {mode: 'auto'}}).tone, sessionModeChip({background: {mode: 'fill'}}).tone, 'the mode that sends by itself looks different');
+  assert.equal(sessionModeChip({background: {mode: 'auto', state: 'needs_user_handoff', reason: 'submission_outcome_unknown'}}), null, 'a pressed Submit nobody confirmed promises nothing');
 });
 
 test('a pressed Submit with no confirmation: every place says to check, none says to review, fill or submit the form', () => {
   const background = {mode: 'auto', state: 'needs_user_handoff', reason: 'submission_outcome_unknown'}, item = {id: 'a', background};
   assert.deepEqual(backgroundStatus(item), ['Check if it was sent', 'warn']);
   assert.equal(dockBucket(item), 'needs', 'it is the person\'s to look at');
-  assert.doesNotMatch(Object.values(sessionModeChip(item)).join(' '), /you submit|submit it yourself/i);
+  assert.equal(sessionModeChip(item), null, 'no outcome tag: nothing is promised while the outcome is unknown');
   const card = liveCard(background, {left: []});
   assert.deepEqual([card.kind, card.title, card.submit, card.input, card.marks], ['unsure', 'Verify outcome', null, false, false]);
   assert.equal(card.pill, null, 'the title says it once');

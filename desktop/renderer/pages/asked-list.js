@@ -33,8 +33,10 @@ function tickPart(row, write, isLast) {
   box.addEventListener('change', async () => {
     const wanted = !!box.checked;
     box.disabled = true;
+    row.busy = true;
     const result = await Promise.resolve(write(row.item, {tick: wanted, text: agreement.text}, {last: wanted && isLast(row)})).catch(() => 'refused');
     box.disabled = false;
+    row.busy = false;
     if (result !== 'done') { box.checked = !wanted; return; }
     row.done = wanted;
     row.node.classList.toggle('is-used', wanted);
@@ -72,7 +74,7 @@ function answerPart(row, send, typed) {
 /**
  * `state`: the form's report. `write(item, {value} | {tick, text}, {last})` -> 'done' | 'gone' | 'refused': puts one answer, or the person's tick of exactly that text, into the held page; null on a closed form, whose answers go
  * in with Fill it again. `showInPage(label)`: opens the page at a field only it can take. `typed`: {label: text} kept from an earlier drawing.
- * -> the list, or null when nothing is asked. `.answers()`: [{question, value, input}] of the rows not written yet; `.next()`: the first row still open, {question, kind, input} or null; `.used()`: whether one was written; `.left()`: how many rows are still open.
+ * -> the list, or null when nothing is asked. `.answers()`: [{question, value, input}] of the rows not written yet; `.next()`: the first row still open, {question, kind, input} or null; `.used()`: whether one is being or was written; `.left()`: how many rows are still open.
  */
 export function askedList(state, {write = null, showInPage = () => {}, typed = {}} = {}) {
   const items = askedItems(state);
@@ -95,7 +97,7 @@ export function askedList(state, {write = null, showInPage = () => {}, typed = {
   }
   list.answers = () => rows.filter(row => !row.done && CONTROL[row.item.kind]).map(row => ({question: row.item.label, value: String(row.value || '').trim(), input: row.input}));
   list.next = () => { const row = rows.find(one => !one.done); return row ? {question: row.item.label, kind: row.item.kind, input: row.input} : null; };
-  list.used = () => rows.some(row => row.done);
+  list.used = () => rows.some(row => row.done || row.busy);   // also while one is being written: the run goes on, and the drawer is drawn again, before that write has answered
   list.left = () => rows.filter(row => !row.done).length;
   return list;
 }

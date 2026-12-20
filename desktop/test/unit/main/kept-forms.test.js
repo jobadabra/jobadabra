@@ -42,7 +42,7 @@ test('a reopened page is answered from what was kept, and only a new question is
 const form = 'https://jobs.example.test/apply';
 const role = id => `${form}?job=${id}`;
 const salary = [{field: 'salary', label: 'Expected pay'}];
-const answerAt = (kept, url) => kept.answersFor(url, salary)?.answers[0]?.value ?? null;
+const answerAt = (kept, url, job) => kept.answersFor(url, salary, job)?.answers[0]?.value ?? null;
 const savePay = (kept, session, job, page, value) => kept.save(session, job, read(page, [text('salary', 'Expected pay', value)], []));
 
 test('query-distinct role answers survive either session-file order; an unseen role gets none', () => {
@@ -51,7 +51,7 @@ test('query-distinct role answers survive either session-file order; an unseen r
     savePay(kept, first, role(1), role(1), '111');
     savePay(kept, 'bbb', role(2), role(2), '222');
     const loaded = createKeptForms(dir);
-    assert.deepEqual([1, 2, 3].map(id => answerAt(loaded, role(id))), ['111', '222', null], first);
+    assert.deepEqual([1, 2, 3].map(id => answerAt(loaded, role(id), role(id))), ['111', '222', null], first);
     assert.equal(loaded.keptAnswers(role(2))?.session, 'bbb');
     assert.equal(loaded.keptAnswers(role(3)), null);
   }
@@ -67,6 +67,16 @@ test('an exact session disambiguates a shared form; an unmarked or wrong role pa
   assert.equal(answerAt(kept, `${role(1)}#jobpilotto-fill=missing`), null);
 });
 
+// #4905: job A's own posting is the form job B uses too.
+test('a page with no session gives a job\'s answers only to a caller that names that job, for reading and for a verdict', () => {
+  const kept = createKeptForms(folder());
+  savePay(kept, 'aaa', form, form, '111');
+  assert.deepEqual([answerAt(kept, form), answerAt(kept, form, role(2)), answerAt(kept, form, form)], [null, null, '111']);
+  const verdict = [{key: kept.answersFor(form, salary, form).answers[0].recheck, answer: {field: 'salary', value: '999', use: 'fill'}}];
+  assert.deepEqual([kept.markChecked(form, verdict), kept.markChecked(form, verdict, role(2))], [0, 0]);
+  assert.equal(answerAt(kept, form, form), '111');
+});
+
 test('old records keep exact job and start evidence but their lossy page aliases are never used', () => {
   const dir = folder(), kept = createKeptForms(dir);
   savePay(kept, 'legacy', role(1), form, '111');
@@ -74,7 +84,8 @@ test('old records keep exact job and start evidence but their lossy page aliases
   const {pages: _pages, ...legacy} = JSON.parse(fs.readFileSync(file, 'utf8'));
   legacy.addresses.push(`${form}/later`);
   fs.writeFileSync(file, JSON.stringify(legacy));
-  assert.equal(answerAt(kept, role(1)), '111');
+  assert.equal(answerAt(kept, role(1), role(1)), '111');
+  assert.equal(answerAt(kept, role(1)), null, 'no session and no job known: nothing');
   assert.equal(answerAt(kept, `${form}#jobpilotto-fill=legacy`), '111');
   assert.equal(answerAt(kept, `${form}/later#jobpilotto-fill=legacy`), null);
   savePay(kept, 'legacy', role(1), `${form}/later?job=1`, '111');
@@ -90,12 +101,12 @@ test('a repeat role falls back to its newest session even if the older session s
   savePay(kept, 'bbb', role(1), role(1), '222');
   now += 1000;
   savePay(kept, 'aaa', role(1), role(1), '333');
-  assert.equal(answerAt(kept, role(1)), '222');
+  assert.equal(answerAt(kept, role(1), role(1)), '222');
   assert.equal(kept.keptAnswers(role(1))?.session, 'bbb');
   assert.equal(answerAt(kept, `${role(1)}#jobpilotto-fill=aaa`), '333');
   now += 1000;
   savePay(kept, 'bbb', role(1), role(1), '');
-  assert.equal(answerAt(kept, role(1)), null, 'an empty new session never falls back to an older answer');
+  assert.equal(answerAt(kept, role(1), role(1)), null, 'an empty new session never falls back to an older answer');
 });
 
 test('a captured empty field clears its saved value while a field absent from this step is retained', () => {

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {runInNewContext} from 'node:vm';
-import {answersFromSnapshot, clear, keep, nightAnswers, nightKind} from '../lib/ready-handoff.js';
+import {answersFromSnapshot, clear, keepForJob, nightAnswers, nightKind} from '../lib/ready-handoff.js';
 import {typeBack} from '../lib/form-window.js';
 
 const PAGE = 'https://boards.example.com/acme/jobs/1';
@@ -26,13 +26,13 @@ test('scenario: Open in my browser from the hidden browser: what the page held i
   assert.deepEqual(answers.map(a => [a.field, a.answer.value]), [['first_name', 'Ada'], ['country', 'Switzerland'], ['why', 'I build tools.'], ['remote', 'Yes']],
     'a dropdown by its shown words, a radio group by its name; the empty field, the consent box, a hidden input and a dropdown on its placeholder or first default are not answered');
   assert.ok(answers.every(a => a.answer.use === 'fill' && a.answer.confidence === 'high' && a.answer.fact === 'none'));
-  keep({url: PAGE, storage: {cookies: [], origins: []}, sessionStorage: {}, snapshot: {fields, files: []}, night: {role: '', answers}}, []);
+  keepForJob({url: PAGE, storage: {cookies: [], origins: []}, sessionStorage: {}, snapshot: {fields, files: []}, night: {role: '', answers}}, PAGE);
   const found = nightAnswers(PAGE, [{field: 'first_name', label: 'First name *'}, {field: 'why', label: 'Why us?'}, {field: 'country', label: 'Country'}, {field: 'remote', label: 'Remote?'},
-    {field: 'consent', label: 'I agree'}, {field: 'salary', label: 'Expected salary'}]);
+    {field: 'consent', label: 'I agree'}, {field: 'salary', label: 'Expected salary'}], PAGE);
   assert.deepEqual(found.answers.map(a => [a.field, a.value]), [['first_name', 'Ada'], ['why', 'I build tools.'], ['country', 'Switzerland'], ['remote', 'Yes']],
     'by its own id, whatever the label reads now');
   assert.deepEqual(found.rest.map(f => f.field), ['consent', 'salary'], 'only the 2 left go on: the consent box and the empty field');
-  assert.equal(nightKind(PAGE), '', 'no page kind is claimed: the hidden browser may have stopped on a posting or a sign-in page, so its kind is read as usual');
+  assert.equal(nightKind(PAGE, PAGE), '', 'no page kind is claimed: the hidden browser may have stopped on a posting or a sign-in page, so its kind is read as usual');
 });
 
 test('scenario: Show in a window verifies the saved option and leaves ambiguous labels uncounted', async () => {

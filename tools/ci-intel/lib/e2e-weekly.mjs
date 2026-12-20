@@ -64,6 +64,6 @@ export function telegramText(s) {
   const call = decision(s, 2) || '';
   const level = !s.runs ? 'grey' : call || s.redRuns / s.runs > 0.1 ? 'orange' : 'green';
   return card({level, headline: `E2E week to ${dayWords(s.day)}: ${s.redRuns} of ${s.runs} runs red (${pct(s.redRuns, s.runs)})`,
-    bar: {done: s.runs - s.redRuns, total: s.runs, doneWord: 'green', restWord: 'red'}, why, whyTitle: s.reds ? `${s.reds} red suites` : 'No red suite this week', facts,
+    bar: {done: s.runs - s.redRuns, total: s.runs, doneWord: 'runs green', restWord: 'red'}, why, whyTitle: s.reds ? `${s.reds} red suites` : 'No red suite this week', facts,
     verdict: call ? {ok: false, text: `Your call: ${call}`} : {ok: true, text: 'No decision for you this week.'}, link: {text: 'Open the page', url: PAGE}});
 }

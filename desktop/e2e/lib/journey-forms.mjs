@@ -16,9 +16,9 @@ const job = (mode, n, title, extra = {}) => ({title, company: 'E2E Journey Bank'
 /**
  * One mode's jobs ('fill' Background, 'auto' Full automation; each its own addresses, as the app keeps one background session per address): the first (finished yesterday but for
  * the salary), the second at the same employer (an answer must never leak to it), the third whose Submit gets no receipt, the fourth handed back first and then sent by the
- * person with no receipt (A13's order).
+ * person with no receipt (A13's order), the fifth filled, its page closed, and filled again from Applying.
  */
-export const journeyJobs = mode => ({first: job(mode, 1, 'Platform Engineer, Payments'), second: job(mode, 2, 'Platform Engineer, Ledger'), silent: job(mode, 3, 'Platform Engineer, Risk', {noReceipt: true}), handed: job(mode, 4, 'Platform Engineer, Treasury', {noReceipt: true})});
+export const journeyJobs = mode => ({first: job(mode, 1, 'Platform Engineer, Payments'), second: job(mode, 2, 'Platform Engineer, Ledger'), silent: job(mode, 3, 'Platform Engineer, Risk', {noReceipt: true}), handed: job(mode, 4, 'Platform Engineer, Treasury', {noReceipt: true}), refill: job(mode, 5, 'Platform Engineer, Settlements', {noReceipt: true})});
 export const JOURNEY_MODES = ['fill', 'auto'];
 export const JOURNEY_JOBS = JOURNEY_MODES.flatMap(mode => Object.values(journeyJobs(mode)));
 

@@ -29,8 +29,8 @@ import {captureAnswer} from './live-capture.js';
 import {client as engineClient, keptAnswerClient} from './ai/index.js';
 import * as learnings from './learnings.js';
 import {nightAnswers} from './ready-handoff.js';
+import {jobOfTab} from './session-job.js';
 import {keptFormsFor} from './kept-forms.js';
-import {markedSession} from './session-tab.js';
 import * as gmailOffer from './gmail-offer.js';
 import {t} from '../i18n/server-notices.js';
 import {answerReporter, appliedHook, errorWatcher, formIssue, jobName, notify, proposalReporter, sharedLogger, tellWindow} from './server-hooks.js';
@@ -99,7 +99,6 @@ const lastRead = new WeakMap();   // storage -> {at, jobs: Promise}: the last fr
  */
 export function localEnv(storage, submitted = sessionSubmitted, {find: injected, setStatus = pipeline.setStatus, runs: injectedRuns, readJobs = pipeline.jobs, now = Date.now} = {}) {
   const settings = storage.settings();
-  const sessionJobUrl = url => terminals.record(markedSession(url))?.url;
   const summary = job => ({title: job.title, company: job.company, stage: job.status, url: job.url, notion_url: ''});
   const inList = (jobs, url) => { const key = jobKey(url); return jobs.find(job => job.url === url || (key && job.url.includes(key))) || byQueryId(jobs, url); };
   const find = injected || (async url => inList((await readJobs(storage)).jobs, url));
@@ -190,8 +189,8 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     // Each AI answer for a form's questions (app-core/src/extension.js answerForm): counts and field ids only, in the log; counts only to the site.
     ownerValues: OWNER_VALUES,   // the e2e harness's list of the owner's own values (answers matching it are never typed); null outside the harness
     onAnswerCall: call => { captureAnswer(call); },
-    nightAnswers: (url, fields) => nightAnswers(url, fields) || keptFormsFor(storage).answersFor(url, fields, sessionJobUrl(url)),   // Ready to send's answers, or a restarted session's own kept form
-    onKeptChecked: (url, checked) => { keptFormsFor(storage).markChecked(url, checked, sessionJobUrl(url)); },   // a restored date or number checked once (app-core/src/kept-recheck.js), then trusted
+    nightAnswers: (url, fields) => nightAnswers(url, fields, jobOfTab(url)) || keptFormsFor(storage).answersFor(url, fields, jobOfTab(url)),   // Ready to send's answers, or a restarted session's own kept form; only this tab's own job (#4905)
+    onKeptChecked: (url, checked) => { keptFormsFor(storage).markChecked(url, checked, jobOfTab(url)); },   // a restored date or number checked once (app-core/src/kept-recheck.js), then trusted
     onNightAnswers: counts => { appLog('fill', `answered ${counts.fromNight} of ${counts.fields} question(s) from last night's fill`, counts); },   // written only under the e2e harness (lib/live-capture.js): the asked fields and answer kinds, no values
     onAnswer: trace => {
       appLog('fill', `${NAMES[trace.engine] || 'The AI'} answered ${trace.kept} of ${trace.fields} question(s)`, trace);

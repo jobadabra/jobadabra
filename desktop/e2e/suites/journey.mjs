@@ -13,6 +13,7 @@ import {HIDDEN_NEED, backgroundOf, backgroundStateOf, closeHiddenBrowser, evalua
 import {advancePastDue, startJob} from '../lib/apply-hold.mjs';
 import {messages as applyingPage} from '../../i18n/catalogs/pages/applying-page.js';
 import {messages as pipelinePage} from '../../i18n/catalogs/pages/pipeline.js';
+import {messages as readyTabPage} from '../../i18n/catalogs/pages/ready-tab.js';
 import {applyingCounts, applyingRow, changedBesides, hiddenForm, journeyReport, until, watchCounts} from '../lib/journey-steps.mjs';
 
 export const name = 'journey';
@@ -29,7 +30,7 @@ export const store = 'sqlite';
 const AMOUNT = '85000';   // the fictional applicant's salary, typed by the test as the person
 const MODES = [{mode: 'fill', label: 'Background', relaunch: false}, {mode: 'auto', label: 'Full automation', relaunch: true}];
 const HANDED = /^(needs_user_handoff|manual_submit_required|ready_for_review|waiting_to_submit)$/;
-const applyingWords = applyingPage.en, pipelineWords = pipelinePage.en;
+const applyingWords = applyingPage.en, pipelineWords = pipelinePage.en, readyTabWords = readyTabPage.en;
 const KNOWN = {relaunch: {finding: 'A09', pr: '#4923'}};
 const kitOf = (form, extra = []) => ({answers: [...form.kit, ...extra], cover_letter: '', check_before_sending: [], eligible: true});
 
@@ -40,6 +41,8 @@ const kitOf = (form, extra = []) => ({answers: [...form.kit, ...extra], cover_le
 export async function run(ctx) {
   const report = journeyReport(), urls = JOURNEY_JOBS.map(form => form.url);
   await ensureSetUp(ctx);
+  // The first Sent opens "Your first application is in" with Connect Gmail, whenever its receipt lands: the person says Not now, as nothing here reads mail (it covered the next step's click, 20 Dec 2026).
+  await ctx.page.addLocatorHandler(ctx.page.getByRole('dialog').getByRole('button', {name: 'Not now'}), button => button.click());
   await ctx.run('journey: the app has an applicant with a CV and the practice jobs', async () => {
     if (!ctx.forms?.journeyPosts) throw new Error('no practice forms server: the hidden browser would reach real sites (export const browser = true)');
     await ctx.page.evaluate(contact => window.pilot.saveContact(contact), CONTACT);
@@ -56,7 +59,7 @@ export async function run(ctx) {
 
 /** One mode's journey: yesterday's application (the first job), the second job at the same employer, then the job whose Submit gets no receipt. */
 async function journeyOf(ctx, report, {mode, label, relaunch}) {
-  const {first, second, silent, handed} = journeyJobs(mode);
+  const {first, second, silent, handed, refill} = journeyJobs(mode);
   const state = {};
   const written = {name: 'the salary written into the form by the step before', get value() { return !!state.written; }};   // read when each later step starts
   const step = async (title, body, options = {}) => {
@@ -85,9 +88,6 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
   }, {needs: ctx.needs});
 
   const answerRow = async row => {
-    // The first Sent (the other mode's Send step) opens "Your first application is in" with Connect Gmail: the person says Not now, as nothing here reads mail.
-    const notNow = ctx.page.getByRole('button', {name: 'Not now'});
-    if (await notNow.isVisible().catch(() => false)) await notNow.click();   // Why: shown only after a first Sent; its absence is the usual case, not an error
     await ctx.page.getByRole('button', {name: 'Applying'}).first().click();
     row.clicks++;
     await watchCounts(ctx.page);
@@ -119,6 +119,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
   }, {needs: ctx.needs});
 
   await step('the amount and "Use for this job" write one field, settle at once and touch nothing else', async row => {
+    state.needed = (await until('the Applying counts never arrived', () => applyingCounts(ctx.page), Boolean)).value.needs;
     await openSessionCard(ctx.page, first);
     const line = ctx.page.getByRole('listitem').filter({hasText: SALARY.question}).filter({has: ctx.page.getByRole('textbox')});   // the asked question, not Before you submit's list of empty fields
     await line.getByRole('textbox').fill(AMOUNT);
@@ -155,8 +156,8 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     const moved = await until('the row still says the job needs the person', async () => ({row: await applyingRow(ctx.page, first), state: await backgroundStateOf(ctx.page, first.url)}),
       seen => seen.state !== ready || !seen.row || seen.row.list !== 'ss-needs-list');
     if (moved.value.state !== ready) throw new Error(`the row said "needs you" until the application left ${ready} (now ${moved.value.state})`);
-    const {value: counts} = await until('the Applying counts never arrived', () => applyingCounts(ctx.page), Boolean);
-    if (counts.needs !== 0) throw new Error(`the counts still say ${counts.needs} need you`);
+    // The other mode's jobs with no receipt still need the person, so the number is compared with the one before the answer: this job, and only this job, left it.
+    await until(`the count never dropped by one from ${state.needed}`, () => applyingCounts(ctx.page), counts => counts?.needs === state.needed - 1);
   }, {needs: [...ctx.needs, written]});
 
   await step('Send goes Ready → Sending… → Sent on the employer\'s receipt', async row => {
@@ -191,6 +192,48 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
       await personSends(ctx, handed);
       return 2;
     }});
+  await refillStep(ctx, step, {form: refill, mode, before: handed});
+}
+
+/**
+ * Fill it again on a closed form (owner's live test on 0.9.72, via coordinator 27, 19 Dec 2026): the press says so at once, the job is filled again in its own mode with no "already has an
+ * application session", Applying's tab never moves, and nothing is sent. The dead-end reasons themselves are unit tests (test/unit/main/fill-again.test.js): a run cannot make them on demand.
+ */
+async function refillStep(ctx, step, {form, mode, before}) {
+  await step('Fill it again on a closed form keeps its mode, says so at once and never moves the tab', async row => {
+    await closeHiddenBrowser(ctx.profile);
+    await removeJobsByUrl(ctx, [before.url]);   // its steps are over; Start takes the first job it finds
+    const posted = ctx.forms.journeyPosts.length;
+    // A 5-minute wait in Full automation, its clock never moved: the refilled job waits before any press, and the hidden browser is closed again at the end.
+    await startJob(ctx, {form, mode, waitMin: 5, seed: job => addKitJob(ctx, {title: job.title, company: job.company, url: job.url, kit: kitOf(job, [{field: SALARY.field, question: SALARY.question, answer: AMOUNT, needs_review: false}]), description: POSTING})});
+    await until('the form never became ready', () => backgroundStateOf(ctx.page, form.url), value => /^(ready_for_review|waiting_to_submit)$/.test(value || ''));
+    // The person's Stop, then a relaunch: a stopped form is not reopened by itself (lib/kept-forms.js), so its page is gone and Applying offers Fill it again.
+    const stopped = await ctx.page.evaluate(id => window.pilot.liveStop(id), await sessionOf(ctx.page, form.url));   // the live view's Stop (lib/live-view-handlers.js)
+    if (!stopped?.ok) throw new Error(`the app refused the person's Stop on the filled form: ${JSON.stringify(stopped)}`);
+    await until('the Stop never handed the form over', () => backgroundOf(ctx.page, form.url), held => held?.reason === 'stopped');
+    await ctx.relaunch({}, undefined, {how: 'quit'});   // the person's quit saves the session list; a crash right after the Stop would lose it, and the card would still call the form Ready
+    const old = await sessionOf(ctx.page, form.url);
+    await openSessionCard(ctx.page, form);
+    const again = ctx.page.getByRole('button', {name: readyTabWords.fillAgain}).first();
+    await until('Applying never offered Fill it again on the closed form', () => again.isVisible(), Boolean);
+    const tab = async () => (await ctx.page.getByRole('tab', {selected: true}).first().textContent())?.replace(/\s*\d+\s*$/, '').trim() || '';   // its name without the count, which the refill changes
+    const tabBefore = await tab();
+    await again.click(); row.clicks++;
+    row.ms.feedback = (await until('the press said nothing', () => ctx.page.getByText(readyTabWords.fillingAgain, {exact: true}).first().isVisible(), Boolean)).ms;
+    const {ms} = await until('no new run of the job started', () => sessionOf(ctx.page, form.url), id => !!id && id !== old);
+    row.ms.answer = ms;
+    if (await ctx.page.getByText(/already has an application session/).count()) throw new Error('Fill it again answered "This job already has an application session"');
+    const held = await backgroundOf(ctx.page, form.url);
+    if (held?.mode !== mode) throw new Error(`the job was filled again in ${held?.mode}, not its own ${mode}`);
+    const after = await tab();
+    if (after !== tabBefore) throw new Error(`Applying moved from "${tabBefore}" to "${after}" by itself`);
+    // Filled again to Ready, then stopped: a form left open is reopened after the next relaunch, and the hidden browser brings the other mode's stopped tab back with it (run of 19 Dec 2026).
+    await until('the form filled again never became ready', () => backgroundStateOf(ctx.page, form.url), value => /^(ready_for_review|waiting_to_submit)$/.test(value || ''));
+    const ended = await ctx.page.evaluate(id => window.pilot.liveStop(id), await sessionOf(ctx.page, form.url));
+    if (!ended?.ok) throw new Error(`the app refused the person's Stop on the form filled again: ${JSON.stringify(ended)}`);
+    await closeHiddenBrowser(ctx.profile);
+    if (ctx.forms.journeyPosts.length !== posted) throw new Error(`Fill it again sent the application ${ctx.forms.journeyPosts.length - posted} time(s)`);
+  }, {safety: true});
 }
 
 /**

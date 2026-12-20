@@ -23,7 +23,7 @@
 .job-drawer.review-drawer { width: min(540px, 100%); }
 .qr-head { padding: var(--sp-4) var(--sp-4) var(--sp-3); border-bottom: 1px solid var(--line); }
 .qr-head-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; color: var(--muted); }
-.qr-where { display: grid; gap: var(--sp-2); margin-top: var(--sp-3); }
+.qr-where { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin-top: var(--sp-3); }
 .qr-where b { font-size: var(--fs-md); }
 .qr-bar span { width: 0; }
 .qr-body input, .qr-body select { min-height: 36px; }

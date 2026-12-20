@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {afterEach, test} from 'node:test';
 import {SUPPORTED_LOCALES, setLocale} from '../../../i18n/index.js';
-import {chipOf} from '../../../renderer/apply-triage-pick.js';
+import {chipOf, rowChipOf} from '../../../renderer/apply-triage-pick.js';
 
 afterEach(() => setLocale('en'));
 
@@ -33,8 +33,10 @@ test('every row chip is one short line: label and inline detail ≤ 60 character
   for (const locale of SUPPORTED_LOCALES) {
     setLocale(locale);
     for (const [name, read] of Object.entries(READS)) {
-      const {label, detail, short} = chipOf(read);   // the row shows `short` when set, else `detail` (pages/jobs-triage.js triageChip)
-      const line = [label, short || detail].filter(Boolean).join(' · ');
+      const tag = rowChipOf(read, null);
+      if (!tag) continue;   // not checked: no tag
+      const {label, detail, short} = tag;   // the row shows `short` when set, else `detail` (pages/jobs-triage.js triageChip)
+      const line = [label, short ?? detail].filter(Boolean).join(' · ');
       if (line.length > 60) tooLong.push(`${locale} ${name}: ${line.length} "${line}"`);
     }
   }

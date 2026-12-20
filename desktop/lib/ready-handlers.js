@@ -20,6 +20,7 @@ import {complete, settingsOf} from './ready.js';
 import * as site from './ready-site.js';
 import * as handoffs from './ready-handoff.js';
 import {setVisitRoute} from './server-hooks.js';
+import {jobOfTab} from './session-job.js';
 import {readyToSubmit, waitingOf} from '../renderer/pages/ready-rows.js';
 import {openOrThrow} from './open-outside.js';
 import {applyChosen} from '../renderer/apply-settings-model.js';   // nothing is sent by itself before the first-Apply choice (lib/apply-choice-gate.js)
@@ -31,6 +32,9 @@ async function facts(storage) {
     import('./strategy.js').then(strategy => strategy.profileTexts(storage)).catch(() => ({})), import('./config-text.js'), import('./server-env.js')]);
   return {profile, standard: answers, search: await configForPrompt(storage, 'search.json'), cvFacts: cvFactsOf(storage), knowledge: ''};
 }
+
+/** POST /extension/ready-handoff {url}: the kept hand-off of the job this tab's session is for, once; null for a tab of another job or of none (#4905). */
+export const handoffRoute = payload => ({ok: true, handoff: handoffs.take(payload?.url, jobOfTab(payload?.url))});
 
 export function registerReadyHandlers({ipcMain, notify = () => {}, shell, storage, deps = {}, app, powerMonitor, prepare = deps.prepare}) {
   const settings = () => settingsOf(storage.settings().ready);
@@ -136,13 +140,13 @@ export function registerReadyHandlers({ipcMain, notify = () => {}, shell, storag
     if (!job?.url) return {ok: false, error: activityText('jobMissing')};
     const made = await site.handoff(storage, job.code);
     if (!made.ok) return made;
-    const {applyOne, formUrl} = deps.apply || await import('./apply.js');
-    if (!handoffs.keep(made, [job.url, formUrl(job.url)])) return {ok: false, error: activityText('handoffPageMissing')};
+    const {applyOne} = deps.apply || await import('./apply.js');
+    if (!handoffs.keepForJob(made, job.url)) return {ok: false, error: activityText('handoffPageMissing')};
     const opened = await applyOne(storage, job.url, {title: job.title, company: job.company, location: job.location});
     appLog('ready', 'open in my browser', {job: job.code, ok: opened.ok, fields: made.snapshot?.fields?.length || 0});
     return opened.ok ? {ok: true} : opened;
   });
-  setVisitRoute('/extension/ready-handoff', payload => ({ok: true, handoff: handoffs.take(payload?.url)}));
+  setVisitRoute('/extension/ready-handoff', handoffRoute);
   if (process.env.JOBADABRA_E2E) globalThis.__jpReadyHandoffs = handoffs;   // the apply suite's Open in Chrome step hands the app a night's hand-off (a test has no Ready site)
   // Fill now (owner, 18 Oct 2026: "make the Fill now work"): one press sends tonight's ready jobs and starts them; after a yes, the jobs you opened and did not submit.
   // Started, nothing sent by itself replaces that night (ranNight).

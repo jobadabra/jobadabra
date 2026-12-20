@@ -1768,6 +1768,7 @@ jobs:
           SELFHEAL_PUBLISH_KEY: ${{ secrets.SELFHEAL_PUBLISH_KEY }}
           TAG: desktop-v${{ needs.changes.outputs.version }}
           LANES: Mac=${{ needs.release-mac-offer.result }},Windows=${{ needs.release-windows-offer.result }}
+          NEEDS: ${{ toJSON(needs) }}   # why a platform did not get it
         run: node desktop/e2e/release-alert.mjs beta "$TAG" --lanes "$LANES"
       # Why (5 Nov 2026, owner: "I didn't get any notification. I should have"; beta 0.9.12, run 42056409953; nt 3/4): the step above speaks only when a lane was OFFERED, so a beta whose build or E2E gate failed in every lane
       # (9 of the last 28) and every beta started by hand that failed were silent. This one is the other half: no lane offered, not cancelled -> one alert naming the version, the lane, the step and the run.

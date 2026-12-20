@@ -1,9 +1,9 @@
-// Fill it again (lib/fill-again.js): a background application whose form page is gone is filled again and waits at Ready for the person's own Submit; nothing is pressed.
+// Fill it again (lib/fill-again.js): a background application whose form page is gone is filled again in its own mode; the refill itself presses nothing.
 // Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost … there is no way to restore in the exact state"; asked via AskUserQuestion: "Save + Restore (Recommended)";
-// via coordinator 27: a Full automation job filled again "stops at Ready for the person's Submit and never sends by itself").
+// 19 Dec 2026, via coordinator 27, "Yes, as written": "Fill it again keeps the job's mode unless its max is background").
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {fillAgain} from '../../../lib/fill-again.js';
+import {fillAgain, refillMode} from '../../../lib/fill-again.js';
 import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
 
@@ -16,7 +16,7 @@ const fake = calls => ({
 });
 
 // The real store and controller (as apply-again-in-chrome.test.js builds them); Settings itself is a confirmed Full automation, the worst case.
-function world(stored) {
+function world(stored, {pages = null} = {}) {
   const app = {id: 'app', url, stage: 'Kit ready'}, sections = new Map([['Background Apply', JSON.stringify({version: 1, session: 'old', owner: 'o1', manualOverride: true, ...stored})]]);
   const call = async (_storage, entity, method, args) => {
     if (entity === 'applications' && method === 'get') return app;
@@ -30,31 +30,47 @@ function world(stored) {
     startForm: given => (records.set(given.id, {...given, kind: 'form', outcome: ''}), records.get(given.id))};
   const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => 'attempt'});
   const controller = createBackgroundApplyController({}, {store, uuid: () => 'new1-xyz', terminals, started: NOW - 1000, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {},
-    config: () => ({mode: 'auto', chosenAt: 'c1', autoConfirmedAt: 'a1'}), browser: {ready: () => true, start: async () => ({owner: 'o1'}), closeSession: async () => true, wake: () => {}},
+    config: () => ({mode: 'auto', chosenAt: 'c1', autoConfirmedAt: 'a1'}), browser: {ready: () => true, start: async () => ({owner: 'o1'}), closeSession: async () => true, wake: () => {}, ...(pages ? {sessionsWithPage: async () => new Set(pages)} : {})},
     reader: {busy: () => false, take: () => null, takeEnded: () => []}});
   return {store, controller, sections, records};
 }
 
-test('a Full automation job filled again is queued as Background automation, without its Full automation stamp, and stops at Ready: no countdown, no press', async () => {
-  const w = world({mode: 'auto', chosenAt: 'c1', autoConfirmedAt: 'a1', linkedinConfirmedAt: 'l1', state: 'needs_user_handoff', reason: 'app_closed'});
+// Owner, 19 Dec 2026, via coordinator 27 ("Yes, as written"): "Fill it again keeps the job's mode unless its max is background". The item's own stamp, never Settings'.
+test('a Full automation job filled again keeps Full automation with its own confirmation stamp, not the one saved in Settings', async () => {
+  const w = world({mode: 'auto', chosenAt: 'c-item', autoConfirmedAt: 'a-item', linkedinConfirmedAt: 'l-item', state: 'needs_user_handoff', reason: 'app_closed'});
   const result = await fillAgain(w.records.get('old'), {controller: w.controller, read: next => w.store.read(next)});
   assert.equal(result.ok, true, result.error);
+  assert.equal(result.capped, '');
   const queued = JSON.parse(w.sections.get('Background Apply'));
-  assert.deepEqual([queued.mode, queued.state, queued.autoConfirmedAt, queued.linkedinConfirmedAt], ['fill', 'queued', undefined, undefined]);
-  // The fill runs, and the form judge says the page is ready: a fill run waits for the person, it never counts down to a press.
+  assert.deepEqual([queued.mode, queued.state, queued.chosenAt, queued.autoConfirmedAt, queued.linkedinConfirmedAt], ['auto', 'queued', 'c-item', 'a-item', 'l-item']);
+});
+
+// Guard: safety — a refill never sends without the item's own Full automation stamp: with none it is filled in Background and the Submit gate refuses an automatic press.
+test('a Full automation item with no confirmation stamp is filled again in Background, and the Submit gate refuses its press', async () => {
+  const w = world({mode: 'auto', chosenAt: 'c1', state: 'needs_user_handoff', reason: 'app_closed'});
+  const result = await fillAgain(w.records.get('old'), {controller: w.controller, read: next => w.store.read(next)});
+  assert.equal(result.ok, true, result.error);
+  assert.equal(result.capped, 'unconfirmed');
+  const queued = JSON.parse(w.sections.get('Background Apply'));
+  assert.deepEqual([queued.mode, queued.autoConfirmedAt], ['fill', undefined]);
   assert.equal((await w.store.claim(url, queued.session, 'o1')).ok, true);
   const proof = {answer: 'ready', step: 'final', requiredComplete: true, safe: true, submitControl: 'Send', signature: 'sig'};
-  const ready = await w.store.ready(url, queued.session, 'o1', proof);
-  assert.equal(ready.state, 'ready_for_review', 'not waiting_to_submit');
+  assert.equal((await w.store.ready(url, queued.session, 'o1', proof)).state, 'ready_for_review', 'no countdown');
   const press = await w.store.reserve(url, queued.session, 'o1', proof, {mode: 'auto', chosenAt: 'c1', autoConfirmedAt: 'a1'});
-  assert.equal(press.submit, false, 'the Submit gate refuses: only the person sends it');
+  assert.equal(press.submit, false, 'Settings\' stamp never stands in for the item\'s');
+});
+
+test('a Full automation job whose form asked a captcha or a bot check is capped at Background; other modes stay as they were', () => {
+  for (const reason of ['captcha_runtime', 'captcha_preflight', 'bot_check_unknown']) assert.deepEqual(refillMode({mode: 'auto', autoConfirmedAt: 'a1', reason}), {mode: 'fill', capped: 'captcha'}, reason);
+  assert.deepEqual(refillMode({mode: 'auto', autoConfirmedAt: 'a1', reason: 'stopped'}), {mode: 'auto', capped: ''});
+  assert.deepEqual(refillMode({mode: 'fill', reason: 'stopped'}), {mode: 'fill', capped: ''});
 });
 
 test('the old run is handed over first, then the job is queued once, with its own choice stamp and eligibility', async () => {
   const calls = [];
   const result = await fillAgain(item(), {controller: fake(calls), read: async () => ({mode: 'auto', chosenAt: 'c1', autoConfirmedAt: 'a1', allowIneligible: true, state: 'needs_user_handoff', reason: 'app_closed'})});
-  assert.deepEqual(result, {ok: true, sessions: ['s2']});
-  assert.deepEqual(calls, [['stop', 'old'], ['enqueue', [{url, title: 'Analyst', company: 'Example Co', location: 'Geneva', workMode: 'Hybrid'}], 'fill', {chosenAt: 'c1'}, {allowIneligible: true}]]);
+  assert.deepEqual(result, {ok: true, sessions: ['s2'], capped: ''});
+  assert.deepEqual(calls, [['stop', 'old'], ['enqueue', [{url, title: 'Analyst', company: 'Example Co', location: 'Geneva', workMode: 'Hybrid'}], 'auto', {chosenAt: 'c1', autoConfirmedAt: 'a1', linkedinConfirmedAt: ''}, {allowIneligible: true}]]);
 });
 
 test('a pressed Submit with no confirmation, a gone session or an unreadable run changes nothing', async () => {
@@ -98,4 +114,68 @@ test('a form from Ready to send filled again keeps its Ready stamp in the new ru
   const plain = world({mode: 'fill', chosenAt: 'c1', state: 'needs_user_handoff', reason: 'app_closed'});
   assert.equal((await fillAgain(plain.records.get('old'), {controller: plain.controller, read: next => plain.store.read(next)})).ok, true);
   assert.equal(JSON.parse(plain.sections.get('Background Apply')).readyToSendAt, undefined);
+});
+
+// Why (owner's live test on 0.9.72, via coordinator 27, 19 Dec 2026): a closed form held for another reason than a question left answered "This job already has an application session", its own.
+for (const reason of ['browser_session_unavailable', 'needs_user']) {
+  test(`a closed form held for ${reason}, with nothing pressed, is filled again in a new run`, async () => {
+    const w = world({mode: 'fill', chosenAt: 'c1', state: 'needs_user_handoff', reason});
+    const result = await fillAgain(w.records.get('old'), {controller: w.controller, read: next => w.store.read(next)});
+    assert.equal(result.ok, true, result.error);
+    const queued = JSON.parse(w.sections.get('Background Apply'));
+    assert.deepEqual([queued.state, queued.mode, queued.session === 'old'], ['queued', 'fill', false]);
+  });
+}
+
+// Guard: safety — Fill it again must never clear a hand-off only the person can settle: a press with no confirmation, a bot check, a form in their own browser or window, a reserved press.
+for (const [reason, extra] of [['submission_outcome_unknown', {}], ['opened_in_browser', {}], ['opened_in_window', {}], ['needs_user', {attempt: 'a1'}]]) {
+  test(`Fill it again leaves a hand-off for ${reason}${extra.attempt ? ' with a reserved press' : ''} exactly as it was`, async () => {
+    const w = world({mode: 'fill', chosenAt: 'c1', state: 'needs_user_handoff', reason, ...extra});
+    const before = w.sections.get('Background Apply');
+    const result = await fillAgain(w.records.get('old'), {controller: w.controller, read: next => w.store.read(next)});
+    assert.equal(result.ok, false);
+    const after = JSON.parse(w.sections.get('Background Apply')), was = JSON.parse(before);
+    assert.deepEqual([after.session, after.reason, after.state, after.manualOverride], [was.session, was.reason, was.state, true]);
+  });
+}
+
+// The owner's real case (0.9.72, via coordinator 27): two forms held for a captcha on 18 Dec (state manual_submit_required), their pages gone after a restart.
+for (const mode of ['fill', 'auto']) {
+  test(`a ${mode} form held for a captcha whose page is gone is filled again in Background, to stop at the check for the person`, async () => {
+    const w = world({mode, chosenAt: 'c1', ...(mode === 'auto' ? {autoConfirmedAt: 'a1'} : {}), state: 'manual_submit_required', reason: 'captcha_runtime'}, {pages: []});
+    const result = await fillAgain(w.records.get('old'), {controller: w.controller, read: next => w.store.read(next)});
+    assert.equal(result.ok, true, result.error);
+    assert.equal(result.capped, mode === 'auto' ? 'captcha' : '');
+    const queued = JSON.parse(w.sections.get('Background Apply'));
+    assert.deepEqual([queued.state, queued.mode, queued.autoConfirmedAt], ['queued', 'fill', undefined]);
+  });
+}
+
+// Guard: safety — a captcha or bot check whose page is still open stays the person's to solve there; Fill it again changes nothing.
+for (const reason of ['captcha_runtime', 'bot_check_unknown']) {
+  test(`Fill it again leaves a ${reason} hand-off whose page is still open exactly as it was`, async () => {
+    const state = reason === 'captcha_runtime' ? 'manual_submit_required' : 'needs_user_handoff';
+    const w = world({mode: 'fill', chosenAt: 'c1', state, reason}, {pages: ['old']});
+    const was = JSON.parse(w.sections.get('Background Apply'));
+    const result = await fillAgain(w.records.get('old'), {controller: w.controller, read: next => w.store.read(next)});
+    assert.equal(result.ok, false);
+    // What to do, never only "already has an application session" (the owner's dead end).
+    assert.match(result.error, reason === 'captcha_runtime' ? /same form is open for you\. Solve the check/ : /already needs you in Sessions: finish it there/);
+    const after = JSON.parse(w.sections.get('Background Apply'));
+    assert.deepEqual([after.session, after.reason, after.state, after.manualOverride], [was.session, was.reason, was.state, true]);
+  });
+}
+
+// Owner, 19 Dec 2026: "A job runs at the lower of the batch's pick and its own max" (#4966): a refill of a job kept at Background never goes on in Full automation, and says so.
+test('a Full automation job kept at Background is filled again in Background: a held reason that does not say why is "limit", a captcha says captcha', () => {
+  const auto = {mode: 'auto', autoConfirmedAt: 'a1'};
+  assert.deepEqual(refillMode({...auto, reason: 'stopped', maxAutomation: 'background'}), {mode: 'fill', capped: 'limit'});
+  assert.deepEqual(refillMode({...auto, reason: 'sign_in_required'}), {mode: 'fill', capped: 'limit'});
+  assert.deepEqual(refillMode({...auto, reason: 'captcha_runtime', maxAutomation: 'background'}), {mode: 'fill', capped: 'captcha'});
+});
+test('a limit only the store knows still reaches the person: the run it saved says the mode', async () => {
+  const kept = {mode: 'auto', chosenAt: 'c1', autoConfirmedAt: 'a1', state: 'needs_user_handoff', reason: 'stopped'}, reads = [kept, {mode: 'fill'}];
+  const controller = {stopOne: async () => null, endHandoff: async () => null, enqueue: async () => ({ok: true, sessions: ['next']})};
+  const result = await fillAgain({id: 'old', url: 'https://jobs.example.test/1', background: kept}, {controller, read: async () => reads.shift()});
+  assert.equal(result.capped, 'limit');
 });

@@ -2,7 +2,10 @@
 import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {CHECK_MS, SESSION_STATE, dockBucket, cancelAllButton, cancellingState, WAIT_MS, dockCounts, dockOrder, firstLine, isLive, isSubmitted, panelAnswered, sessionDuration, sessionReview, sessionState, tabPhase, tabPhases} from '../../../renderer/session-state.js';
+import {CHECK_MS, SESSION_STATE, dockBucket, cancelAllButton, cancellingState, WAIT_MS, dockOrder, firstLine, isLive, isSubmitted, panelAnswered, sessionDuration, sessionReview, sessionState, tabPhase, tabPhases} from '../../../renderer/session-state.js';
+
+// How many sessions each bucket holds (session-state.js dockBucket).
+const tally = (items, gone) => { const count = {active: 0, needs: 0, waiting: 0}; for (const item of items) { const bucket = dockBucket(item, gone); if (bucket) count[bucket]++; } return count; };
 
 test('a filled form waiting for you is "ready for review"; a message ending on your question is not', () => {
   const report = 'The N26 form is filled and open in Chrome. Nothing was submitted.\n\n**Left for you:**\n' +
@@ -95,8 +98,8 @@ test('the dock counts and orders sessions like the list: closed forms are not ac
   const form = (id, status = 'done') => ({id, kind: 'form', status, live: false, endedAt: '2026-10-02T03:00:00Z', note: 'Form open in Chrome'});
   const items = [form('openai-1'), form('openai-2'), form('amazon'), {id: 'ue', kind: 'claude', status: 'input', live: true, question: 'Which visa?'}];
   const gone = item => ['openai-1', 'openai-2'].includes(item.id);
-  assert.deepEqual(dockCounts(items, gone), {active: 1, needs: 1, waiting: 2});   // the open Amazon form; the question; the two closed-tab forms wait
-  assert.deepEqual(dockCounts(items), {active: 3, needs: 1, waiting: 0});         // without the tab report: all three forms look open
+  assert.deepEqual(tally(items, gone), {active: 1, needs: 1, waiting: 2});   // the open Amazon form; the question; the two closed-tab forms wait
+  assert.deepEqual(tally(items), {active: 3, needs: 1, waiting: 0});         // without the tab report: all three forms look open
   const shown = [...items].sort((a, b) => dockOrder(a, gone) - dockOrder(b, gone)).map(item => item.id);
   assert.deepEqual(shown, ['ue', 'amazon', 'openai-1', 'openai-2']);
 });
@@ -437,7 +440,7 @@ test('the Cancel all button: hidden with nothing open; says how many are closing
 });
 
 // #3377 (owner 7 Nov 2026, "Pills add up"): the tester saw "1 active" beside 3 sessions. Every session still going is in exactly one pill, so the pills add up to the list.
-test('the dock pills add up to the sessions that are going: needs you, waiting and active, whichever way the session runs', () => {
+test('the buckets add up to the sessions that are going: needs you, waiting and active, whichever way the session runs', () => {
   const hidden = (state, status = 'running') => ({id: state, kind: 'form', status, startedAt: '2026-11-07T00:00:00Z', background: {state}});
   const sum = counts => counts.active + counts.needs + counts.waiting;
   const cases = [
@@ -447,7 +450,7 @@ test('the dock pills add up to the sessions that are going: needs you, waiting a
     ['a hidden job waiting to submit and one submitting', [hidden('waiting_to_submit'), hidden('submitting')], {active: 2, needs: 0, waiting: 0}],
   ];
   for (const [name, items, want] of cases) {
-    const got = dockCounts(items);
+    const got = tally(items);
     assert.deepEqual(got, want, name);
     assert.equal(sum(got), items.length, `${name}: the pills add up to the sessions`);
   }
@@ -462,9 +465,9 @@ test('the dock pills add up to the sessions that are going: needs you, waiting a
   ];
   for (const [name, item, bucket] of mixed) assert.equal(dockBucket(item), bucket, name);
   const closedTab = {id: 'g', kind: 'form', status: 'done', live: false, endedAt: '2026-11-07T01:00:00Z', note: 'Form open in Chrome'};
-  assert.deepEqual(dockCounts([closedTab], item => item === closedTab), {active: 0, needs: 0, waiting: 1}, 'a closed-tab form waits, it is not lost');
+  assert.deepEqual(tally([closedTab], item => item === closedTab), {active: 0, needs: 0, waiting: 1}, 'a closed-tab form waits, it is not lost');
   const finished = [{id: 's', kind: 'form', status: 'done', outcome: 'submitted', live: false, endedAt: '2026-11-07T01:00:00Z'}, {id: 'e', kind: 'claude', status: 'ended', endedAt: '2026-11-07T01:00:00Z'}];
-  assert.deepEqual(dockCounts(finished), {active: 0, needs: 0, waiting: 0}, 'a submitted or ended session is in no pill');
+  assert.deepEqual(tally(finished), {active: 0, needs: 0, waiting: 0}, 'a submitted or ended session is in no pill');
 });
 
 test('two rows of the same role at the same company say what tells them apart: the place, else the posting number (owner, 17 Dec 2026)', async () => {

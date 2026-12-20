@@ -76,7 +76,7 @@ function paintCancelAll(button, list) {
   if (closing) button.disabled = true;   // only ever switched on here: pages/session-cancel-all.js owns switching it back on when its call returns
 }
 // A session's mode at a glance (background-status.js sessionModeChip): the list row and the header show the same chip.
-const modeChip = item => { const {glyph, text, tone, title} = sessionModeChip(item), node = pill(text, tone, {title}); node.classList.add('mode-pill'); node.prepend(icon(glyph)); return node; };
+const modeChip = item => { const chip = sessionModeChip(item); if (!chip) return ''; const {glyph, text, tone, title} = chip, node = pill(text, tone, {title}); node.classList.add('mode-pill'); node.prepend(icon(glyph)); return node; };
 
 // The status line takes the state's tone (the dot before it); the box under it shows only when the state has something to say there (a stop, a closed tab,
 // Claude's own words, the hidden browser's live page): the open form's and a filled form's say nothing the status line and the list don't.
@@ -102,10 +102,12 @@ function detailMenu(item) {
   const menu = open && item.background && shared.liveMenu?.id === item.id ? [...shared.liveMenu.items] : [];   // never after a pressed Submit or once it is done
   if (asksHere(item)) menu.push(...quickActions(item));   // one main button in the row, the rest here (owner, 19 Dec 2026, the drawer render)
   if (again) menu.push({icon: 'refresh', label: t('pagesSessionStates.startAgain'), run: () => restartSession(item)});
-  if ($('ss-cancel-all').dataset.offered) menu.push({icon: 'layers', label: $('ss-cancel-all').textContent, danger: true, run: () => $('ss-cancel-all').click()});
   menu.push(...(shared.stepMenu || []));   // the state's quiet buttons: Pause, Skip, Watch the log, Resume, Remove (session-next-step.js)
   menu.push({icon: 'terminal', label: terminalShown(item) && !resumeOffered() ? t('pagesCommon.hideLog') : t('pagesCommon.technicalLog'), run: () => { toggleTechnicalLog(item); renderSessionPage(); }});
-  return [...menu, ...sessionMenu(item).slice(1)];   // the session's own menu (sessions.js) without its first entry, the posting: View job is by the title
+  menu.push(...sessionMenu(item).slice(1));   // the session's own menu (sessions.js) without its first entry, the posting: View job is by the title
+  // Last (19 Dec 2026): it ends every application, so it never leads the menu of one.
+  if ($('ss-cancel-all').dataset.offered) menu.push({icon: 'layers', label: $('ss-cancel-all').textContent, danger: true, run: () => $('ss-cancel-all').click()});
+  return menu;
 }
 function drawQuick(item) {
   $('ss-quick')?.replaceChildren(...(asksHere(item) ? [] : quickActions(item)).map(action => {
