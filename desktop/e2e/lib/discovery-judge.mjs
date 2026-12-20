@@ -48,7 +48,7 @@ export function telegramText({day, judged = [], usd = 0, weekSpent = 0, weekCap 
   const failed = judged.filter(item => FAILURES.includes(item.verdict));
   if (!failed.length) return '';
   const unmeasured = judged.filter(item => item.verdict === 'not-measured');
-  return card({level: 'orange', headline: `Discovery ${day}: ${failed.length} of ${judged.length} sites failed`, bar: {done: judged.length - failed.length, total: judged.length, doneWord: 'recorded fine', restWord: 'failed'},
+  return card({level: 'orange', headline: `Discovery ${day}: ${failed.length} of ${judged.length} sites failed`, bar: {done: judged.length - unmeasured.length - failed.length, total: judged.length - unmeasured.length, doneWord: 'sites recorded fine', restWord: 'failed'},
     why: failed.map(item => ({icon: '✗', text: `${item.host || item.shape}: ${verdictWord(item.verdict)}${item.detail ? ` (${item.detail})` : ''}`})), whyTitle: 'Needs a fix',
     facts: unmeasured.length ? [`⚪ ${unmeasured.length} not measured`] : [],
     verdict: {ok: false, text: `Spent $${usd.toFixed(2)} (week $${weekSpent.toFixed(2)} of $${weekCap.toFixed(2)}).`}, link: {text: 'Open the lab', url: labUrl}});

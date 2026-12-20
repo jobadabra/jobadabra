@@ -236,7 +236,7 @@ function groupedCauses(causes, fallback) {
 
 // One Why row per cause: its icon, how many steps it hit, the plain cause. A step's raw payload (a JSON read, a stack) is cut: the run keeps it, the message never shows it.
 const cleaned = text => String(text).replace(/\s*\(?last read:?\s*[{[].*$/si, '').replace(/\s*[{[]\s*["'][\w-]+["']\s*:.*$/s, '').replace(/[\s:(]+$/, '');
-const causeRow = (group, prefix = '') => ({icon: group.icon, count: group.steps.length || undefined, text: `${prefix}${short(cleaned(group.text), 90)}${group.green ? ' (fix its input, not the step)' : ''}`});
+const causeRow = (group, prefix = '') => ({icon: group.icon, text: `${prefix}${group.steps.length > 1 ? `${group.steps.length} steps: ` : ''}${short(cleaned(group.text), 90)}${group.green ? ' (fix its input, not the step)' : ''}`});
 
 // "After #3630 · #3629 +4 more": the PRs that landed since the last green, as plain text (the one link of the message is the run).
 const sinceText = since => (since.prs.length ? `after ${since.prs.slice(0, 3).map(number => `#${number}`).join(' · ')}${since.prs.length > 3 || since.more ? ` +${Math.max(0, since.prs.length - 3) + since.more} more` : ''}` : '');

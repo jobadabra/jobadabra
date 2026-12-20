@@ -27,6 +27,14 @@ export function failedLanes(needs, {gate = true} = {}) {
   return out;
 }
 
+// A stage as the owner reads it in "Windows did not get it: …" (release-alert.mjs).
+const STOPPED = {Build: 'its build', 'E2E gate': 'its tests', 'Lane check': 'its release check', Offer: 'the last step, offering it to testers,'};
+/** Why one platform missed a beta the other got, in plain words ("its tests failed"); '' when its jobs do not say. */
+export function missedWhy(needs, lane, {gate = true} = {}) {
+  const stop = failedLanes(needs, {gate}).find(one => one.lane === lane);
+  return stop ? `${STOPPED[stop.step]} ${said(stop.result)}` : '';
+}
+
 /** Only the word `true` means the run had an E2E gate: a build-only run leaves the output EMPTY (its plan step is skipped), and empty must not read as gated (code review of 3/4b). */
 export const gateOf = value => String(value ?? '').trim() === 'true';
 
