@@ -176,7 +176,8 @@ export function registerBackgroundHandlers(ctx) {
       search: () => pipeline.refresh(storage, log, 'scheduled', 'schedule'),
       mail: () => (notionGate.tracking(storage) ? pipeline.checkMail(storage, log, 'schedule') : skipUntilNotion('mail')),
       insight: () => pipeline.insight(storage, log, 'schedule'),
-    }, powerMonitor, {covered: () => serversRunSearch(storage), online: networkUp});
+    }, powerMonitor, {covered: () => serversRunSearch(storage), online: networkUp,
+      mailBusy: () => !!pipeline.running() || pipeline.queued().length > 0});
     setInterval(announceRuns, 5000);
     startScheduledApply(storage, {applyBatch, tailor: tailorFor, powerMonitor});   // Ready to send and Apply for me (off until the person turns one on; never in a twin); after announceRuns, whose first look marks what is already history
     scheduleResume(pipeline, storage, {cloud: !!storage.settings().cloud?.repo, begin: resumeQueue, delayMs: resumeDelay()});  // after the schedule's own catch-up check has queued what's due; the queue is read now, not then
