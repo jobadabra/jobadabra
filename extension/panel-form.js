@@ -25,8 +25,8 @@
     if (clean(own)) return clean(own);
     if (legend) return clean(legend);
     const above = window.__jobadabraTitleAbove(el, 'label, legend, [class*=label], [class*=question]', 4);   // the nearest title before it that no other control owns (page/label-before.js)
-    if (above) return clean(above.textContent);
-    return clean(el.name || el.id);
+    if (above) return clean(above);   // the element: a star and its spoken twin are no words of it
+    return clean(window.__jobadabraPartName?.(el) || el.name || el.id);
   }
   // A fieldset's title: its <legend>, or (Ashby) a <label> whose `for` points at no control. Ashby marks a required radio group only
   // by a "*" its CSS draws after that title (no attribute), so the class and the drawn "*" count too.
@@ -36,7 +36,8 @@
     String(getComputedStyle(title, '::after').content || '').includes('*'));
   const required = el => window.__jobadabraRequired.marked(el) ||
     [...(el.labels || [])].some(label => window.__jobadabraRequired.has(label)) ||
-    (['checkbox', 'radio'].includes(el.type) && titleRequired(fieldsetTitle(el.closest('fieldset')) || window.__jobadabraRequired.rowTitle(el)));
+    (['checkbox', 'radio'].includes(el.type) && titleRequired(fieldsetTitle(el.closest('fieldset')) || window.__jobadabraRequired.rowTitle(el))) ||
+    (el.tagName === 'BUTTON' && !el.labels?.length && titleRequired(window.__jobadabraTitleAbove(el, 'label, legend')));   // a menu named by a label the page did not tie to it
   // A control's state (a box, a menu, a picklist's chip, a choice, an upload slot that shows its file as a chip) is read by the one reader the fill and the judges use too
   // (page/read-back.js, injected before this file): one truth per control, never a copy that drifts (12 Oct 2026, Ashby: the fill said 8 filled, the panel 5/10 left).
   // A required custom control the readers in fields() do not know (a slider, a switch, a rich-text box): nothing says what it should hold, so it is
@@ -47,28 +48,33 @@
   // A choice field's own option names, as the person sees them (a menu's placeholder, an empty value, is none): the app holds a detail it proposes to them
   // (review-payload.js `choices`; owner's 0.9.71 retest A07: Geneva offered for a yes/no question). Only a complete list, every name whole: a longer menu (countries) or a longer name reports none,
   // so a proposal past a cut is never refused (review of #4928).
-  const MAX_CHOICES = 60, MAX_NAME = 80;   // what review-payload.js sends: a name past it could read the same as another (review of #4928)
-  const choiceNames = options => {
-    const names = [...new Set(options.map(option => clean(option.labels?.[0]?.textContent || option.getAttribute?.('aria-label') || option.textContent || option.value || '')).filter(Boolean))];
-    return names.length <= MAX_CHOICES && names.every(name => name.length <= MAX_NAME) ? names : null;
-  };
-  const choicesOf = (el, group) => (group ? choiceNames(group.options) : el.tagName === 'SELECT' ? choiceNames([...el.options].filter(option => option.value !== '')) : null);
+  const SENT = {count: 60, name: 80};   // what review-payload.js sends: a name past it could read the same as another (review of #4928)
+  const whole = (names, {count, name}) => (names.length <= count && names.every(item => item.length <= name) ? names : null);
+  const choiceNames = (options, limit = SENT) => whole([...new Set(options.map(option => clean(option.labels?.[0]?.textContent || option.getAttribute?.('aria-label') || option.textContent || option.value || '')).filter(Boolean))], limit);
+  const isMenu = el => el.matches(window.__jobadabraReadBack.MENU);   // a menu drawn as a button or a box: its choices are in the page, or kept on it by the fill (page/menu-lists.js)
+  const choicesOf = (el, group, limit = SENT) => (group ? choiceNames(group.options, limit) : el.tagName === 'SELECT' ? choiceNames([...el.options].filter(option => option.value !== ''), limit)
+    : isMenu(el) ? (names => (names.length ? whole(names, limit) : null))(window.__jobadabraReadBack.choicesOf(el)) : null);
   function fields() {
-    const groups = new Map();
-    for (const el of document.querySelectorAll('input, textarea, select, [role=combobox]:not(input):not(textarea):not(select)')) {   // a select-only combobox is a <div role=combobox> holding its shown choice (page/read-back.js selectOnly)
-      const slot = el.type === 'file' && !visible(el) ? window.__jobadabraReadBack.shownSlot(el) : null; if (SKIP.includes(el.type) || el.disabled || window.__jobadabraReadBack.hiddenAway(el) || !(visible(el) || slot)) continue;   // a CV slot whose input the page hides counts by its visible zone (page/read-back.js)
+    const groups = new Map(), menus = new Set(window.__jobadabraReadBack.customSelects(visible));   // a menu drawn as a <button> is a question, as the fill reads it, never a button to skip
+    for (const el of document.querySelectorAll('input, textarea, select, button[aria-haspopup=listbox], [role=combobox]:not(input):not(textarea):not(select)')) {   // a select-only combobox is a <div role=combobox> holding its shown choice (page/read-back.js selectOnly)
+      const slot = el.type === 'file' && !visible(el) ? window.__jobadabraReadBack.shownSlot(el) : null; if ((el.tagName === 'BUTTON' ? !menus.has(el) : SKIP.includes(el.type)) || el.disabled || window.__jobadabraReadBack.hiddenAway(el) || !(visible(el) || slot)) continue;   // a CV slot whose input the page hides counts by its visible zone (page/read-back.js)
       const group = ['checkbox', 'radio'].includes(el.type) ? window.__jobadabraOptionGroups?.groupOf(el) : null;   // one question is one row, however its options are named (page/option-groups.js, shared with the replay's truth reader)
       const key = group ? group.key : el;
-      const filled = window.__jobadabraReadBack.holds(el);   // the one reading (page/read-back.js): a box holding only a country code is empty, an upload slot by the file it shows
+      const filled = el.tagName === 'BUTTON' ? window.__jobadabraReadBack.answered(el) : window.__jobadabraReadBack.holds(el);   // the one reading (page/read-back.js): a box holding only a country code is empty, an upload slot by the file it shows
       const named = group?.box && window.__jobadabraOwnName?.(group.box);   // a group that names itself (aria-labelledby / aria-label: a UI5 radio group): that is the question, not the first option's own label
       const entry = groups.get(key) || {el: slot || el, label: named ? clean(named.text) : group && !group.box ? clean(window.__jobadabraTitleAbove(el, 'label, legend, [class*=label], [class*=question]', 4)?.textContent) || question(el) : question(el), required: false, filled: false, ai: false, byUs: false};   // the zone is what a person sees and is shown
       entry.required ||= required(el) || !!(group?.box && (group.box.getAttribute('aria-required') === 'true' || (named?.el && window.__jobadabraRequired.has(named.el))));   // the group's own mark: aria-required on it, or the star in the title it names itself by
       entry.ai ||= el.hasAttribute('data-jobadabra-ai'); entry.suggested ||= el.dataset.jobadabraSuggested || ''; entry.guess ||= !!el.dataset.jobadabraGuess; entry.wants ||= el.dataset.jobadabraWants || ''; entry.options ||= el.dataset.jobadabraOptions || '';   // page/propose.js: proposals, reported with what is left (the app's rows)
       entry.cause ||= el.dataset.jobadabraCause || ''; entry.gaveUp ||= el.getAttribute('data-jobadabra-gaveup') || ''; entry.byUs ||= el.hasAttribute('data-jobadabra-filled') || el.hasAttribute('data-jobadabra-ai'); entry.category ||= el.dataset.jobadabraCategory || '';   // the AI's reading, any language (page/categories.js)
-      entry.choices ||= choicesOf(el, group);
+      entry.choices ||= choicesOf(el, group); entry.control ||= el; entry.group ||= group;
       entry.draft ||= el.dataset.jobadabraDraft || '';   // page/fill-marks.js: text we drafted that the person has not yet read
       entry.changed ||= !!window.__jobadabraTypedChanged?.(el); entry.filled ||= filled && !entry.changed && !entry.draft;   // a box the page changed after we typed it is not filled (page/typed-check.js)
       groups.set(key, entry);
+    }
+    // A letter typed in the text box beside its upload answers that one field: the empty upload slot is no second question.
+    for (const {control, filled} of [...groups.values()]) {
+      const owner = control?.tagName === 'TEXTAREA' && filled && window.__jobadabraSharedLabel?.(control)?.owner;
+      if (owner?.type === 'file' && !groups.get(owner)?.filled) groups.delete(owner);
     }
     // A robot check (reCAPTCHA, hCaptcha, Turnstile) lives in a frame the form's inputs don't include: its answer is the hidden
     // response box those widgets keep in the page. Ticked by you, never by us; until then the form is not ready (8 Oct 2026, Migros).
@@ -179,5 +185,5 @@
     // The cursor goes into text fields only: a dropdown would open its menu, a box would look ticked-by-us.
     if (!['checkbox', 'radio', 'file'].includes(el.type) && el.getAttribute('role') !== 'combobox' && el.tagName !== 'SELECT') el.focus({preventScroll: true});
   }
-  window.__jobadabraPanelForm = {KNOCKOUT, AGREE, clean, norm, visible, question, fields, find, flash, isSyntheticCaptcha};   // words-ok: private display identity, never page classification
+  window.__jobadabraPanelForm = {KNOCKOUT, AGREE, clean, norm, visible, question, fields, choicesOf, find, flash, isSyntheticCaptcha};   // words-ok: private display identity, never page classification
 })();

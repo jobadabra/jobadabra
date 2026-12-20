@@ -191,9 +191,15 @@
   const ownField = el => { const up = el.parentElement; return !!up && !up.matches('form, fieldset') && up.querySelectorAll('input:not([type=hidden]), select, textarea').length === 1; };
   const customSelects = shown => [...D.all('div[role=combobox], button[role=combobox], button[aria-haspopup=listbox]')]
     .filter(el => shown(el) && !el.disabled && !hiddenAway(el) && !el.querySelector('input:not([type=hidden]), select, textarea') && !ownField(el));   // nor one whose own wrapper holds the real field (Workday's Phone Device Type button + its text input): that input is the question
+  const listOf = el => (el.getAttribute('aria-controls') && window.__jobadabraRequired?.reference(el, el.getAttribute('aria-controls'))) || el.parentElement?.parentElement?.querySelector('[role=listbox]');
+  const optionsOf = el => Array.from(listOf(el)?.querySelectorAll('[role=option]') || []);
+  // A menu whose list is in the page only while open: what the fill read there once (page/menu-lists.js), kept on the control.
+  const listed = el => { try { return JSON.parse(el.getAttribute('data-jobadabra-listed') || '[]'); } catch { return []; } };
   const choicesOf = el => {
-    const list = (el.getAttribute('aria-controls') && window.__jobadabraRequired?.reference(el, el.getAttribute('aria-controls'))) || el.parentElement?.parentElement?.querySelector('[role=listbox]');
-    return Array.from(list?.querySelectorAll('[role=option]') || [], o => String(o.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 80);
+    const now = optionsOf(el).map(o => String(o.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 80);
+    return now.length ? now : listed(el);
   };
-  window.__jobadabraReadBack = {customSelects, choicesOf, stateOf, MENU, answered, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, fileState, baseline, namesIn, shownSlot, pass};
+  // The menu says it takes several choices: its list is multi-selectable (now, or when the fill read it).
+  const takesSeveral = (el, options = optionsOf(el)) => el.hasAttribute('data-jobadabra-several') || !!(options[0]?.closest('[aria-multiselectable=true]') || listOf(el)?.matches('[aria-multiselectable=true]'));
+  window.__jobadabraReadBack = {customSelects, choicesOf, optionsOf, takesSeveral, stateOf, MENU, answered, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, fileState, baseline, namesIn, shownSlot, pass};
 })();

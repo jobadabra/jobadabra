@@ -20,6 +20,7 @@
         personalChoices: state.list.filter(f => !f.filled && personalChoice(f)).slice(0, 30).map(f => String(f.label || '').slice(0, 500)),
         // Why (19 Dec 2026, owner's 0.9.71 retest A07): an empty choice field's own options (panel-form.js), so a detail the app proposes for it must be one of them.
         choices: state.list.filter(f => !f.filled && Array.isArray(f.choices) && f.choices.length > 1).slice(0, 30).map(f => ({label: String(f.label || '').slice(0, 500), options: f.choices.slice(0, 60).map(o => String(o).slice(0, 80))})),
+        asks: window.__jobadabraOpenAsks?.(state.list, label => agree.test(label)) || [],   // each open question as the form draws it (page/open-asks.js)
         watch: watch.map(({id, label}) => { const field = find(label, state.list); return {id, filled: field ? field.filled : null}; }),
       // Why each left control is left, as fixed words: the fill's cause (page/ marks it, ladder/control-marks.js), the attempt log's give-up, an unread question; the app turns them into the reason class (lib/review.js).
       why: state.list.filter(f => (f.required || f.ai) && !f.filled && !f.draft).slice(0, 30).map(f => ({label: String(f.label || 'A required field').slice(0, 500), cause: f.cause || '', tries: !!f.gaveUp, unread: !!f.unread}))};

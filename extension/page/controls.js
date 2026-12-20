@@ -106,22 +106,53 @@
     await wait(200);
     return input.value === text ? {ok: true, text} : {ok: false, why: 'the field did not keep the date'};
   }
+  const SEVERAL = ' && ';   // the answer of a question that takes several choices (app-core/src/extension.js)
+  // Its menu is open: every named choice the list offers, by its whole name only (a choice that says more, "English (native)", states what the answer does not). What the list does not offer is
+  // left out and named (`missing`). A menu that closes after the first pick takes one answer: it keeps that one and the rest are named too.
+  async function setSeveral(trigger, opener, values, first, back) {
+    const press = el => (globalThis.__jobadabraPress?.(el) || el.click()), isOpen = () => trigger.getAttribute('aria-expanded') !== 'false';
+    const missing = [], taken = [];
+    const now = () => (back?.optionsOf?.(trigger).length ? back.optionsOf(trigger) : first.filter(option => option.isConnected));
+    const find = value => now().find(option => norm(option.textContent) === norm(value));
+    if (back?.choiceThere(trigger, first)) { press(opener); return {ok: false, kept: true, why: 'it holds another choice'}; }
+    for (const value of values.map(clean).filter(Boolean)) {
+      if (taken.length && !isOpen()) {
+        if (!back?.takesSeveral(trigger)) { missing.push(value); continue; }
+        press(opener);
+        for (let i = 0; i < 8 && !now().length; i++) await wait(100);
+      }
+      const option = find(value);
+      if (!option || refuses(option)) { missing.push(value); continue; }
+      if (option.getAttribute('aria-selected') !== 'true') { press(option); await wait(150); }
+      if (norm(trigger.textContent).includes(norm(value)) || find(value)?.getAttribute('aria-selected') === 'true') taken.push(value); else missing.push(value);
+    }
+    if (isOpen()) { press(opener); await wait(150); }
+    if (!taken.length) return {ok: false, why: `no option "${values.map(clean).join(', ')}"`};
+    if (!norm(trigger.textContent)) return {ok: false, why: 'the choice did not show'};
+    back?.notePick(trigger);
+    return {ok: true, ...(missing.length ? {missing} : {})};
+  }
   // A custom dropdown (a button or role=combobox that opens a list): open it, pick the option by its text, confirm the value shown.
+  // `several`: a menu of several answers gets every choice of "A && B" (setSeveral below).
   async function setCustomSelect(trigger, value, doc = document, params = {}) {
     const wanted = norm(value);
     const opener = (params.trigger && trigger.querySelector?.(params.trigger)) || trigger;
     if (refuses(opener)) return REFUSED;
     (globalThis.__jobadabraPress?.(opener) || opener.click());
     let options = [];
+    const back = globalThis.window?.__jobadabraReadBack;
     for (let i = 0; i < 8 && !options.length; i++) {
       await wait(100);
+      // The list this menu names as its own first: another menu's, just closed, can still be drawn.
+      const own = !params.option && back?.optionsOf ? back.optionsOf(trigger).filter(option => option.getClientRects().length && clean(option.textContent)) : [];
+      if (own.length) { options = own; break; }
       // The innermost match with a text: an option drawn as <div role=option><span>text</span></div> is the div (the span is no match), a plain <li> its own leaf.
       const found = [...doc.querySelectorAll(params.option || '[role=option], [role=listbox] li, [class*=option]')].filter(option => option.getClientRects().length && clean(option.textContent));
       options = found.filter(option => !found.some(other => other !== option && option.contains(other)));
     }
+    if (String(value).includes(SEVERAL) && options.length) return setSeveral(trigger, opener, String(value).split(SEVERAL), options, back);
     const pick = options.find(option => norm(option.textContent) === wanted) || options.find(option => norm(option.textContent).startsWith(wanted));
     if (pick && refuses(pick)) return REFUSED;
-    const back = globalThis.window?.__jobadabraReadBack;
     if (!(pick && norm(pick.textContent) === norm(trigger.textContent)) && back?.choiceThere(trigger, options)) {   // the site's or the person's own choice: closed again, never changed
       (globalThis.__jobadabraPress?.(opener) || opener.click());
       return {ok: false, kept: true, why: 'it holds another choice'};
@@ -189,6 +220,6 @@
     return results;
   }
 
-  const api = {yesNo, parseDate, formatDate, matchAnswer, titleOf, idsOf, setToggleGroup, setDate, setCustomSelect, fill, fingerprints, norm};
+  const api = {yesNo, parseDate, formatDate, matchAnswer, titleOf, idsOf, setToggleGroup, setDate, setCustomSelect, refuses, fill, fingerprints, norm};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.__jobadabraControls = api;
 })();

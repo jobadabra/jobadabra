@@ -255,7 +255,7 @@ const behindBound = (id, tab, boot, payload) => {
 };
 // The steps a card shows as one line, with no counts (extension/page-mark.js): being read, a posting, Apply pressed, a sign-in or sign-up form, its button pressed.
 export const LINE_PAGES = ['reading', 'posting', 'opening', 'other', 'account', 'sign-up', 'signing-in', 'signing-up'];
-const EMPTY = {letterFailed: false, letterAsked: false, letterGiven: false, total: 0, left: 0, ready: false, needs: '', manual: [], missing: [], pending: [], reasons: [], optional: [], knockouts: [], proposals: [], personalChoices: [], choices: [], filled: []};
+const EMPTY = {letterFailed: false, letterAsked: false, letterGiven: false, total: 0, left: 0, ready: false, needs: '', manual: [], missing: [], pending: [], reasons: [], optional: [], knockouts: [], proposals: [], personalChoices: [], choices: [], asks: [], filled: []};
 // The extension's word for a session's page, as it happens (the worker sends it, so a page with no panel moves the card too). 'form': the line goes, the panel's report brings the counts.
 export function notePage(id, page, now = Date.now()) {
   if (!id || ![...LINE_PAGES, 'form'].includes(page)) return false;
@@ -286,6 +286,16 @@ function takeCommands(id, payload, tab, boot, now) {
 const cleanChoices = choices => (Array.isArray(choices) ? choices : []).slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120),
   options: (Array.isArray(item?.options) ? item.options : []).slice(0, 60).map(option => String(option).trim().slice(0, 80)).filter(Boolean)}))
   .filter(item => item.label && item.options.length > 1);
+// Each question still open, as the form draws it (extension/page/open-asks.js): its type, whole choices, and an agreement's whole wording with its links. A list or a text past a cap is dropped whole,
+// never cut: a choice or an agreement is shown as the page has it, or not at all. `label` is cut like `pending`, so the two match.
+const str = (value, max) => String(value || '').slice(0, max);
+const cleanAsks = asks => (Array.isArray(asks) ? asks : []).slice(0, 40).map(item => {
+  const options = (Array.isArray(item?.options) ? item.options : []).map(option => String(option).trim()).filter(Boolean), text = String(item?.text || '');
+  const links = (Array.isArray(item?.links) ? item.links : []).slice(0, 20).map(link => ({text: str(link?.text, 300), url: str(link?.url, 2000)})).filter(link => /^https?:\/\//.test(link.url));
+  return {key: str(item?.key, 40), label: str(item?.label, 120), section: str(item?.section, 200), required: item?.required === true, type: str(item?.type, 20),
+    options: options.length <= 300 && options.every(option => option.length <= 500) ? options : [], multiple: item?.multiple === true, agreement: item?.agreement === true,
+    ...(item?.agreement === true ? {text: text.length <= 8000 ? text : '', links} : {})};
+}).filter(item => item.label);
 export function report(sessions, payload, now = Date.now()) {
   const page = {url: String(payload?.url || ''), title: String(payload?.title || ''), job: String(payload?.job || ''), session: String(payload?.session || '')};
   const tab = Number(payload?.tab), boot = String(payload?.boot || bootId || '');   // the run that tab id belongs to
@@ -324,6 +334,7 @@ export function report(sessions, payload, now = Date.now()) {
     options: (Array.isArray(item?.options) ? item.options : []).slice(0, 60).map(option => String(option).slice(0, 80)).filter(Boolean)}))
     .filter(item => item.label && (item.value || item.key));
   state.choices = cleanChoices(payload.choices);
+  state.asks = cleanAsks(payload.asks);
   // A sign-in or sign-up page (the extension's page rule, or the panel saw a password box): its fields are the account's, never the
   // application's progress: no "ready to submit", no Form completion, no empty-field rows (the session page reads `account`).
   if (payload.role ? payload.role === 'account' : payload.account) state.account = true;   // the rule's word wins: a combined page (CV + password) is the form

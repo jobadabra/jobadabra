@@ -4,7 +4,7 @@
   if (window.__jobadabraFillReportLoaded) return;
   window.__jobadabraFillReportLoaded = true;
   const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
-  const {clean, norm, PROFILE_LABELS, aliasFor, questionOf, wantsUnchecked, boxOf, markAttention, markDraft} = window.__jobadabraFillKit;
+  const {clean, norm, PROFILE_LABELS, aliasFor, questionOf, labelOf, wantsUnchecked, boxOf, markAttention, markDraft} = window.__jobadabraFillKit;
 
   // What a control that "did not take" its answer is, in fixed words, never a value (17 Dec 2026, Nebius: two selects did not take theirs and the log said only "select"):
   // its tag and role, shown or hidden, how many options a native menu lists, whether the answer is one of them, and whether it holds anything now. Read by the fill log (extension/fill-fields.js).
@@ -122,10 +122,18 @@
     return choices;
   };
 
+  // The question's words, never the page's own id: as the form reader read it, else (a box drawn after that read, a part of another field) as the page names it now.
+  const nameOf = (row, rowOf) => {
+    const known = rowOf[row.field]?.label, el = D.byId(row.field);
+    if (known && known !== row.field) return known;
+    const read = el ? labelOf(el) : '';
+    return (read && ![el.id, el.name].includes(read) ? read : el && window.__jobadabraPartName?.(el)) || clean(row.label).replace(row.field, '').trim() || row.field;
+  };
+
   // Return one audited field record after applying reason and mark precedence.
   const traceRow = (row, context) => {
     const {rowOf, answerOf, fromCvFields, contactFields, proposedOf} = context;
-    const label = rowOf[row.field]?.label || clean(row.label).replace(row.field, '').trim() || row.field;
+    const label = nameOf(row, rowOf);
     const answer = answerOf[row.field];
     const source = traceSource(row, answer, contactFields, fromCvFields);
     const outcome = row.filled ? 'filled' : 'left';
@@ -135,7 +143,7 @@
     markTraceRow(row, answer, label, source, outcome, context);
     const choices = traceChoices(row, rowOf);
     const shown = row.type === 'file' && row.field === 'cover_letter' && outcome === 'filled' ? window.__jobadabraLetterGiven || '' : source;   // which letter went in
-    return {label: label.slice(0, TRACE_LABEL_MAX), required: !!row.required, type: rowOf[row.field]?.type || (row.type === 'file' ? 'file' : ''), source: shown, outcome, reason,
+    return {label: label.slice(0, TRACE_LABEL_MAX), required: !!row.required, type: rowOf[row.field]?.type || (row.type === 'file' || D.byId(row.field) ? row.type : ''), source: shown, outcome, reason,
       ...(choices.length ? {options: choices} : {}), ...(rowOf[row.field]?.multiple ? {multiple: true} : {}),
       alias: (window.__jobadabraAliasUsed || {})[row.field] || '',
       fact: (answer || proposedOf[row.field])?.fact || '', category: (answer || proposedOf[row.field])?.category || '', known: knownKey(row),   // fixed words for the fill card's meaning (fill-meaning.js)
@@ -178,5 +186,5 @@
     }
   };
 
-  Object.assign(window.__jobadabraFillKit, {buildTrace, markReviewAnswers});
+  Object.assign(window.__jobadabraFillKit, {buildTrace, nameOf, markReviewAnswers});
 })();

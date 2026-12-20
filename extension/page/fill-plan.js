@@ -41,6 +41,9 @@
     return reach;
   };
 
+  // A proposal for a menu whose choices the fill read is one of them, or it is none: a place offered for a yes/no question stays the person's question (19 Dec 2026, owner's 0.9.72 test).
+  const offered = (row, value) => !row?.custom || !row.options?.length || String(value ?? '').split(' && ').every(part => row.options.some(option => norm(option) === norm(part)));
+
   // Describe the form and categories before matching answers and proposals.
   const describePlan = async (all, answers) => {
     let proposedOf = {};   // built below, once the answers' fields are matched to the rows
@@ -50,7 +53,7 @@
     window.__jobadabraMarkCategories?.([...answers, ...(all || []).filter(a => a.use === 'kind')], rowOf);   // the AI's reading, any language: legal never filled (page/categories.js)
     matchCheckboxGroups(answers, form, rowOf);
     const reach = matchQuestions(all, form, rowOf);
-    proposedOf = Object.fromEntries((all || []).filter(a => a.use === 'propose').map(a => [a.field, a]));
+    proposedOf = Object.fromEntries((all || []).filter(a => a.use === 'propose' && offered(rowOf[a.field], a.value)).map(a => [a.field, a]));
     return {form, rowOf, reach, proposedOf};
   };
 
