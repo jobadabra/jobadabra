@@ -25,6 +25,7 @@ import {backgroundApplyFor} from './background-apply-controller.js';
 import {applyOf} from '../renderer/apply-settings-model.js';
 import {closedPosting, openToApply, startable} from '../renderer/open-to-apply.js';
 import {allLeft, applyingNote} from './apply-left.js';
+import {jobAddress, sameJob} from '../renderer/same-job.js';
 
 export const FILL_MARK = 'jobpilotto-fill'; // must match extension/background.js
 
@@ -33,11 +34,11 @@ const best = (a, b) => (b.status === 'saved') - (a.status === 'saved') || (b.fit
 const open = job => ['unreviewed', 'saved'].includes(job.status) && job.url && !closedPosting(job);   // a closed posting is never tailored (17 Dec 2026: CVs tailored for closed jobs)
 export {startable};   // the schedule asks the same question before it prepares a job (lib/scheduled-apply.js)
 
-// Why (17 Dec 2026, owner: three "Apply to 10" presses left Applying at 12, not 30; 18 Dec 2026, via coordinator 27: asked for 7, got 4, nothing said): a batch takes jobs with no session yet.
+// Why (17 Dec 2026, owner: three "Apply to 10" presses left Applying at 12, not 30; 18 Dec 2026, via coordinator 27: asked for 7, got 4, nothing said): a batch takes jobs with no session of their own yet (the same job: renderer/same-job.js).
 // A job Applying, or held by the hidden browser (no outcome yet; a background form waiting for the person keeps its earlier stage), keeps its session for its own Apply (applyOne), and
 // the batch says how many it left: waiting for the person, or still applying (withEndedRuns). A form open in the person's Chrome is not skipped: the batch refocuses and refills that one
 // tab (22 Oct 2026, one-tab rule, test/unit/main/one-tab-per-job.test.js). Test: test/unit/main/batch-new-jobs.test.js.
-const sessionOf = job => terminals.list().find(item => item.url === String(job.url || '').split('#')[0] && item.background && !item.outcome) || null;
+const sessionOf = job => terminals.list().find(item => sameJob(item.url, job.url) && item.background && !item.outcome) || null;
 const fresh = job => job.stage !== 'Applying' && !sessionOf(job);
 const waitsForYou = job => sessionOf(job)?.background?.manualOverride === true;
 // A job whose preparation failed, by code -> when: the next press drafts the next job instead of failing on the same one again, for an hour (the same wait as lib/ready-auto.js).
@@ -155,8 +156,7 @@ export {formUrl, isFormOf};
 // so the application keeps one tab (owner, 8 Oct 2026: Coop's sign-in tab stayed open beside Claude's). A tab with filled
 // answers is never closed. `filled(id)`: how many fields the form's reports saw filled.
 export function formTabsAtHandOver(sessions, url, filled = () => 0) {
-  const job = String(url || '').split('#')[0];
-  return sessions.filter(session => session.kind === 'form' && !session.outcome && String(session.url || '').split('#')[0] === job)
+  return sessions.filter(session => session.kind === 'form' && !session.outcome && sameJob(session.url, url))
     .map(session => ({id: session.id, close: !(filled(session.id) > 0), why: filled(session.id) > 0 ? 'answers filled there' : 'nothing filled'}));
 }
 
@@ -191,25 +191,25 @@ export function openOne(url, {session = '', open = openBrowser, log = appLog, re
 }
 
 /** Lets each job's ended hidden-browser run (Stop, Cancel, a quit or update before an answer) leave the list before a Chrome session starts for it; a failing store read leaves things as they were. */
-const releaseEndedRuns = (release, urls) => Promise.all(urls.map(job => release(job.split('#')[0]).catch(() => false)));
+const releaseEndedRuns = (release, urls) => Promise.all(urls.map(job => release(jobAddress(job)).catch(() => false)));
 
 // The Apply button: the form tab, and a form session for it in the Applying page (the job goes to Applying in Notion, like an
 // Apply with Claude session). The session shows what is left in the form from the extension's reports and moves to Applied
 // when the extension sees the submit. Pressing Apply on a job that already has an open form session reopens only the tab.
 export async function applyOne(storage, url, details = {}, {open = openBrowser, term = terminals, run = pipeline.run, id = () => crypto.randomUUID().slice(0, 8), focus = openFormTab, release = job => backgroundApplyFor(storage).releaseEnded(job), hidden = null} = {}) {
   if (!/^https?:\/\//.test(url || '')) return {ok: false, error: 'This job has no link to open.'};
-  // Why (7 Nov 2026, owner: Apply on one job opened a visible Chrome tab in Background automation; "Follow the saved mode"): a saved hidden-browser mode queues this job the way the batch does
+  // Why (7 Nov 2026, owner: Apply on one job opened a visible Chrome tab in Background automation; "Follow the saved mode"): a saved hidden-browser mode queues this very job (its whole address) as the batch does
   // (`start` → `enqueue`), never a visible tab. `hidden` = {applyMode, enqueue}, handed in by the handler only for such a mode.
-  if (hidden) return hidden.enqueue([{url: url.split('#')[0], title: details?.title || '', company: details?.company || '', location: details?.location || '', workMode: details?.workMode || ''}], hidden.applyMode);
+  if (hidden) return hidden.enqueue([{url: jobAddress(url), title: details?.title || '', company: details?.company || '', location: details?.location || '', workMode: details?.workMode || ''}], hidden.applyMode);
   await releaseEndedRuns(release, [url]);   // an earlier hidden-browser run that ended without an answer leaves the list first: this press is a session of its own (7 Nov 2026, owner's HYPE session)
-  const fresh = !term.list().some(s => s.url === url.split('#')[0] && s.kind === 'form' && !s.outcome);
+  const fresh = !term.list().some(s => sameJob(s.url, url) && s.kind === 'form' && !s.outcome);
   // The session first (an open one on this job is reused), then its tab, which carries the session's id.
-  const session = term.startForm({id: id(), url: url.split('#')[0], title: details?.title || '', company: details?.company || '',
+  const session = term.startForm({id: id(), url: jobAddress(url), title: details?.title || '', company: details?.company || '',
     location: details?.location || '', workMode: details?.workMode || ''});
   const opened = openOne(url, {session: session.id, open, focus, reuse: true});
   if (!opened.ok) { if (fresh) term.remove(session.id); return opened; }
   // A stage write, done before Apply answers: the window then reads the list again and counts the job as Applying (#1737); reads after it start their own.
-  if (fresh) await run(storage, ['src.ai.apply_batch', '--mark-applying', url.split('#')[0]]).then(readsChanged).catch(() => {});
+  if (fresh) await run(storage, ['src.ai.apply_batch', '--mark-applying', jobAddress(url)]).then(readsChanged).catch(() => {});
   return {ok: true, session};
 }
 
@@ -337,10 +337,10 @@ export async function claudeOne(storage, url, launch = session.launch, binary = 
   if (!drafted.ok) return drafted;
   // A launcher passed in (tests, the Terminal fallback) is used as given; the app's default is the in-app terminal.
   if (launch === session.launch && await inApp(storage)) {
-    const [started] = await session.launchInApp(storage, [url.split('#')[0]], {claude: binary(), open: openForm, details: details ? {[url.split('#')[0]]: details} : {}});
+    const [started] = await session.launchInApp(storage, [jobAddress(url)], {claude: binary(), open: openForm, details: details ? {[jobAddress(url)]: details} : {}});
     return {ok: true, session: started};
   }
-  await launch(storage, [url.split('#')[0]], {claude: binary(), open: openForm});
+  await launch(storage, [jobAddress(url)], {claude: binary(), open: openForm});
   return {ok: true};
 }
 
@@ -383,7 +383,7 @@ async function withEndedRuns(chosen, jobs, n, release, eligibility, signal) {
   const waiting = jobs.filter(job => startable(job, eligibility) && !fresh(job) && job.kit).sort(best), more = [];
   for (const job of waiting) {
     if (chosen.length + more.length >= n || signal?.aborted) break;   // a stopped batch releases nothing: it queues and opens nothing (review of #4824)
-    if (await release(job.url.split('#')[0]).catch(() => false)) more.push(job);
+    if (await release(jobAddress(job.url)).catch(() => false)) more.push(job);
   }
   const all = [...chosen, ...more];
   const left = all.length < n ? jobs.filter(job => startable(job, eligibility) && !fresh(job) && !more.includes(job)) : [];
@@ -466,7 +466,7 @@ const chromeRow = (job, result) => ({url: job.url, title: job.title || '', compa
 /** The Apply-to-N batch in Chrome: a form session per job, then one launch with a tab for each job whose tab is not open yet. -> the start() answer. */
 function openBatchInChrome(chosen, drafted, {open, focus}) {
   // The marker tells the extension to fill each tab by itself as it loads, all tabs in parallel. Each job gets its own form session first, so each tab carries its id.
-  const owners = chosen.map(job => terminals.startForm({id: crypto.randomUUID().slice(0, 8), url: job.url.split('#')[0], title: job.title || '', company: job.company || '',
+  const owners = chosen.map(job => terminals.startForm({id: crypto.randomUUID().slice(0, 8), url: jobAddress(job.url), title: job.title || '', company: job.company || '',
     location: job.location || '', workMode: job.workMode || ''}));
   const toOpen = chosen.map((job, index) => [job, owners[index]]).filter(([, owner]) => !reuseOpenTab(owner.id, focus, appLog));   // a job whose tab is open keeps it
   const chrome = toOpen.length ? chromeCommand(toOpen.map(([job, owner]) => sessionTabUrl(job.url, owner.id)), process.platform, process.env, fs.existsSync, extensionBrowser()) : [];

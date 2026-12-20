@@ -5,7 +5,7 @@ import {cacheDesktopLocale} from './i18n.js';
 import {createBackgroundSession} from './background-session.mjs';
 import {prepareFillPage, resolveFillContact, resolveFillAnswers, recordFillForm, rememberedFillChoices, fillKnownFields} from './fill-tab-inputs.js';
 import {noteFirstFill, chooseFillMenus, fillLaterAnswers, snapshotFill, retryFill, settleFill, reportFill} from './fill-tab-finish.js';
-import {KEY, sessionOf} from './tab-identity.js';
+import {KEY, jobQuery, sessionOf} from './tab-identity.js';
 import {attachDebugger, detachDebugger} from './stop-state.js';
 import {StepTimeout, within} from './step-bound.js';
 import {askEnded, askStarted} from './ladder/silence.js';
@@ -282,7 +282,7 @@ async function prepareAnswerPage(tab, config) {
  */
 export async function planAnswers(tab, connection) {
   const config = await withFillSettings(connection, tab.id);
-  const me = await apiFor(tab.id, config, `/extension/me?url=${encodeURIComponent(tab.url.split('#')[0])}`);
+  const me = await apiFor(tab.id, config, `/extension/me?${await jobQuery(tab, tab.url.split('#')[0])}`);
   await prepareAnswerPage(tab, config);
   const form = await readForm(tab);
   const {open, contact} = await openQuestions(tab, form, [], me, config);
@@ -298,9 +298,9 @@ export async function askEarly(tab, connection, jobUrl = '') {
   if (session && (await createBackgroundSession({chrome}).inspect(session))?.mode === 'read') return false;
   if (hasEarly(tab.id, tab.url)) return false;
   const config = await withFillSettings(connection, tab.id);
-  const job = (jobUrl || tab.url).split('#')[0];
-  const [kit, me] = await Promise.all([apiFor(tab.id, config, `/extension/kit?url=${encodeURIComponent(job)}`).catch(() => ({})),
-    apiFor(tab.id, config, `/extension/me?url=${encodeURIComponent(job)}`).catch(() => null)]);
+  const job = await jobQuery(tab, (jobUrl || tab.url).split('#')[0]);
+  const [kit, me] = await Promise.all([apiFor(tab.id, config, `/extension/kit?${job}`).catch(() => ({})),
+    apiFor(tab.id, config, `/extension/me?${job}`).catch(() => null)]);
   if (kitStance({kitAnswers: kit?.kit?.answers || [], hasKit: !!kit?.kit}).withKit) return false;
   await prepareAnswerPage(tab, config);
   const form = await readForm(tab), {open} = await openQuestions(tab, form, [], me, config);

@@ -49,6 +49,15 @@ export async function identityOf(tab) {
   return {session, job: String(await jobOf(tab)).split('#')[0], url: String(tab.url || '').split('#')[0], boot: await runId()};
 }
 
+/**
+ * The query of an ask about a tab's job (/extension/me, /extension/kit): its address, and the tab's session when it has one.
+ * Why (20 Dec 2026, Codex on #4979): a job named only after "#" was asked for by the bare page, so it got the general CV; the app answers by the session (desktop/lib/session-job.js).
+ */
+export async function jobQuery(tab, url) {
+  const session = await sessionOf(tab.id) || parseMark(tab.url);
+  return `url=${encodeURIComponent(url)}${session ? `&session=${encodeURIComponent(session)}` : ''}`;
+}
+
 // The app answered which session it resolved: kept on the tab, so the next report carries it.
 // Why (13 Dec 2026, the practice app): the app answered a check's tab with the application that job already had; the tab became that application's and the form was filled, although a check fills nothing. A read keeps its own id.
 export async function bindSession(tabId, answered, carried = '') {
