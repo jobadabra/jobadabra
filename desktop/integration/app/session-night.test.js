@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {startSessionKit} from './session-kit.js';
 
+const TAB = '#jobpilotto-fill=night-1';   // the job's own session, as the app opens its tab
 const POSTING = 'https://jobs.lever.co/e2e/night-posting', FORM = `${POSTING}/apply`, NIGHT = 'From last night: your platform team runs what I have built for six years.';
 const HANDOFF = {url: FORM, storage: {cookies: [], origins: []}, sessionStorage: {}, snapshot: {fields: [], files: []},
   night: {role: 'form', answers: [{field: 'why', label: 'Why do you want to work at E2E Lever Systems?', answer: {field: 'why', value: NIGHT, confidence: 'medium', note: ''}}]}};
@@ -15,28 +16,29 @@ before(async () => {
   kit = await startSessionKit();
   handoffs = await import('../../lib/ready-handoff.js');
   handoffs.clear();
-  assert.equal(handoffs.keep(HANDOFF, [POSTING]), true);
+  kit.terminals.startForm({id: 'night-1', url: POSTING, title: 'Platform Engineer', company: 'E2E Lever Systems'});
+  assert.equal(handoffs.keepForJob(HANDOFF, POSTING), true);
 });
 after(async () => { handoffs?.clear(); await kit?.close(); });
 
 test('the tab is handed the night\'s mark and nothing of its answers', () => {
-  const given = handoffs.take(`${POSTING}#jobpilotto-fill=night-1`);
+  const given = handoffs.take(`${POSTING}${TAB}`, POSTING);
   assert.equal(given.fromNight, true);
   assert.ok(!JSON.stringify(given).includes('six years'), 'a night answer went to the tab');
 });
 
 test('the page kind comes back as a form from the night, and the open question as the night answered it, with no AI asked (the kit\'s fetch refuses any call outside its own server)', async () => {
-  const kind = await kit.call('/extension/page-kind', {url: FORM, title: 'Platform Engineer'});
+  const kind = await kit.call('/extension/page-kind', {url: `${FORM}${TAB}`, title: 'Platform Engineer'});
   assert.deepEqual([kind.kind, kind.role, kind.by], ['form', 'form', 'night'], `the page kind was asked anew: ${JSON.stringify(kind)}`);
-  const answer = await kit.call('/extension/answer', {url: FORM, fields: [{field: 'why', label: 'Why do you want to work at E2E Lever Systems?', type: 'textarea', required: true}]});
+  const answer = await kit.call('/extension/answer', {url: `${FORM}${TAB}`, fields: [{field: 'why', label: 'Why do you want to work at E2E Lever Systems?', type: 'textarea', required: true}]});
   assert.equal(answer.night, true, `the question went to the AI: ${JSON.stringify(answer).slice(0, 200)}`);
   assert.deepEqual(answer.answers.map(item => [item.field, item.value]), [['why', NIGHT]]);
 });
 
 test('another page gets nothing from the night, and a contradicted kind is dropped', async () => {
-  assert.equal(handoffs.nightKind('https://jobs.lever.co/e2e/other-page/apply'), '');
-  assert.equal(handoffs.nightAnswers('https://jobs.lever.co/e2e/other-page/apply', [{field: 'why', label: 'Why do you want to work at E2E Lever Systems?'}]), null);
-  assert.equal(handoffs.nightKind(FORM), 'form');
-  handoffs.forgetNightKind(FORM);   // the page contradicted the night (lib/server-pages.js): asked as any page from now on
-  assert.equal(handoffs.nightKind(FORM), '');
+  assert.equal(handoffs.nightKind('https://jobs.lever.co/e2e/other-page/apply', POSTING), '');
+  assert.equal(handoffs.nightAnswers('https://jobs.lever.co/e2e/other-page/apply', [{field: 'why', label: 'Why do you want to work at E2E Lever Systems?'}], POSTING), null);
+  assert.equal(handoffs.nightKind(FORM, POSTING), 'form');
+  handoffs.forgetNightKind(FORM, POSTING);   // the page contradicted the night (lib/server-pages.js): asked as any page from now on
+  assert.equal(handoffs.nightKind(FORM, POSTING), '');
 });

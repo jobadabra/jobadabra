@@ -34,10 +34,12 @@ export function keepStored(jobs = []) {
   }
 }
 
-/** The chip for a job's row on the board: the mode of its last read, or "Not checked". */
+/** The tag of a job's row: what will happen to it, from its last check (apply-triage-pick.js rowChipOf); '' (nothing is drawn) before any check. */
 export function triageChip(job, {detail: withDetail = true, live = null} = {}) {   // detail false: the value only (a narrow board card); live: the job's session, which wins over its last read (rowChipOf)
-  const {label, tone, detail, short} = rowChipOf(readOf(job?.url), live);
-  return chip(label, {tone, detail: withDetail ? short || detail : '', title: detail || t('pagesJobsFinal.notReadYet')});   // one short line; the whole detail is the tooltip
+  const tag = rowChipOf(readOf(job?.url), live, job);
+  if (!tag) return '';
+  const {label, tone, detail, short} = tag;
+  return chip(label, {tone, detail: withDetail ? short ?? detail : '', title: detail || label});   // one short line; the whole detail is the tooltip
 }
 
 // The seconds each real read took on this Mac (the last ten), so the popup's estimate learns from them; a window with no storage keeps them for this session only.

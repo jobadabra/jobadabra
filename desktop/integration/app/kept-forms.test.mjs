@@ -54,7 +54,7 @@ test('a filled two-step form comes back after its browser ended: its session coo
   await second.page.goto(start);
   assert.equal(await second.page.evaluate(() => document.cookie), 'sid=abc', 'its cookie is back before the page loads');
   for (const [step, asked] of Object.entries(QUESTIONS)) {
-    const answered = kept.answersFor(`${base}${step}`, asked);
+    const answered = kept.answersFor(`${base}${step}#jobpilotto-fill=s1`, asked, job);
     assert.deepEqual(answered.rest, [], `${step}: nothing left for the AI`);
     assert.deepEqual(answered.answers.map(each => [each.field, each.value]), asked.map(({field}) => [field, {first: 'Ada', mail: 'ada@example.test', why: 'Your products', country: 'Switzerland'}[field]]), step);
   }
