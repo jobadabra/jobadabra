@@ -1,0 +1,70 @@
+// Guard: safety — on a reopened form the person's own answer is typed before the kit's, the details' and the AI's, and a field they cleared is offered, never filled.
+// Why (20 Dec 2026, the 70% test): Fill it again typed the kit's "3 months" over the person's "2 months" and filled the company they had cleared.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { loadJsdom, openPage } from './helpers/page.js';
+
+const JSDOM = await loadJsdom(), skip = JSDOM ? false : 'jsdom is not installed here';
+const field = (id, label, type = 'text') => `<div class="field"><label for="${id}">${label} *</label><input id="${id}" name="${id}" type="${type}" required></div>`;
+const FORM = field('first_name', 'First name') + field('email', 'Email', 'email') + field('phone', 'Phone', 'tel') + field('q1', 'Notice period') + field('q2', 'Current company');
+const DETAILS = { first_name: 'Ada', last_name: 'Tester', email: 'ada@example.test', phone: '+41790000000' };
+const kit = (field, question, value) => ({ field, question, value, source: 'kit', confidence: 'high' });
+const KIT = [kit('q1', 'Notice period', '3 months'), kit('q2', 'Current company', 'Acme')];
+const mine = (field, label, value) => ({ field, label, value, mine: true }), gone = (field, label) => ({ field, label, cleared: true });
+const open = (html = FORM) => openPage(JSDOM, `<form>${html}<button>Send</button></form>`);
+const fill = (window, answers, keptAnswers, details = DETAILS) => window.__jobadabraExtensionFill(answers, details, keptAnswers ? { keptAnswers } : null, '', false);
+const values = window => Object.fromEntries([...window.document.querySelectorAll('input')].map(el => [el.id, el.value]));
+const rowOf = (summary, label) => summary.trace.find(row => row.label.startsWith(label));
+
+test('what the person typed wins over the kit and over each saved detail', { skip }, async () => {
+  const window = open();
+  await fill(window, KIT, [mine('q1', 'Notice period *', '2 months'), mine('first_name', 'First name *', 'Adele'), mine('email', 'Email *', 'other@example.test'), mine('phone', 'Phone *', '+41791111111')]);
+  assert.deepEqual(values(window), { first_name: 'Adele', email: 'other@example.test', phone: '+41791111111', q1: '2 months', q2: 'Acme' });
+});
+
+test('a field the person cleared stays empty whoever has an answer, in this pass and a later one, and stays a required question', { skip }, async () => {
+  const window = open();
+  const cleared = [gone('q2', 'Current company *'), gone('first_name', 'First name *'), gone('email', 'Email *'), gone('phone', 'Phone *')];
+  const first = await fill(window, KIT, cleared);
+  const later = await fill(window, [{ field: 'q2', value: 'Acme AG', source: 'Claude (on the page)', confidence: 'high' }], null, {});
+  assert.deepEqual(values(window), { first_name: '', email: '', phone: '', q1: '3 months', q2: '' });
+  for (const summary of [first, later]) { assert.equal(summary.unfilledRequired, 4); assert.equal(rowOf(summary, 'Current company').outcome, 'left'); }
+  assert.equal(rowOf(first, 'Current company').reason, 'proposed for you to confirm', 'the kit\'s answer is offered');
+});
+
+test('an earlier fill\'s value wins over the kit and the details, and waits for the answer call anywhere else', { skip }, async () => {
+  const window = open(), before = (field, label, value) => ({ field, label, value, mine: false });
+  await fill(window, [KIT[0]], [before('q1', 'Notice period *', '1 month'), before('first_name', 'First name *', 'Ada M.'), before('q2', 'Current company *', 'Unchecked AG')]);
+  assert.deepEqual([values(window).q1, values(window).first_name, values(window).q2], ['1 month', 'Ada M.', '']);
+  await fill(window, [{ field: 'q2', value: 'Checked AG', source: 'Claude (on the page)', confidence: 'high' }], null, {});
+  assert.equal(values(window).q2, 'Checked AG', 'the answer call speaks for a value no one gave by hand');
+});
+
+test('their answer follows the question when the page renames its field, and never lands on another question', { skip }, async () => {
+  const renamed = open(field('q9', 'Notice period')), other = open(field('q1', 'Years of experience'));
+  await fill(renamed, [], [mine('q1', 'Notice period *', '2 months')]);
+  await fill(other, [], [mine('q1', 'Notice period *', '2 months')]);
+  assert.deepEqual([values(renamed).q9, values(other).q1], ['2 months', '']);
+});
+
+test('their choice in a menu and a radio group wins too', { skip }, async () => {
+  const html = `<div class="field"><label for="s">Notice</label><select id="s" name="s" required><option value="">Pick</option><option value="2">2 months</option><option value="3">3 months</option></select></div>
+    <fieldset><legend>Remote work</legend><label><input type="radio" name="r" value="y" required> Yes</label><label><input type="radio" name="r" value="n"> No</label></fieldset>`;
+  const window = open(html);
+  await fill(window, [kit('s', 'Notice', '3 months'), kit('radio:r', 'Remote work', 'Yes')], [mine('s', 'Notice', '2 months'), mine('r', 'Remote work', 'No')]);
+  assert.equal(window.document.getElementById('s').value, '2');
+  assert.equal(window.document.querySelector('[name=r]:checked')?.value, 'n');
+});
+
+test('the person\'s newer press on one question wins over what was kept, also on a field they had cleared', { skip }, async () => {
+  const window = open();
+  await fill(window, KIT, [gone('q2', 'Current company *')]);
+  await fill(window, [{ field: 'q2', value: 'New AG', source: 'you, from Jobadabra' }], null, {});
+  assert.equal(values(window).q2, 'New AG');
+});
+
+test('with nothing kept a fill types what it always did', { skip }, async () => {
+  const window = open();
+  await fill(window, KIT, null);
+  assert.deepEqual(values(window), { first_name: 'Ada', email: 'ada@example.test', phone: '+41790000000', q1: '3 months', q2: 'Acme' });
+});

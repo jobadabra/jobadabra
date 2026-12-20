@@ -402,7 +402,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
         return {ok: true, review: true};
       }
       if (HANDOFF.has(state.state)) return {ok: true, manual: true, reason: state.reason};
-      const permit = await store.reserve(item.url, item.id, owner, {...proof, filesLeft: keeper.filesLeft?.(item.id)}, config());
+      const permit = await store.reserve(item.url, item.id, owner, {...proof, filesLeft: keeper.filesLeft?.(item.id), notTheirs: keeper.notTheirs?.(item.id)}, config());
       const reserved = await store.read(item.url);
       cache(item, reserved, reserved && {via: 'extension', at: now(), dueAt: reserved.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000, state: reserved.state, reason: permit.submit ? 'authorized' : permit.reason});
       if (permit.submit) log('apply', 'one-shot automatic submit authorized', {session: item.id, attempt: permit.attempt, signature: judgment.signature});

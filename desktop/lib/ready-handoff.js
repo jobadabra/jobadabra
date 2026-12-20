@@ -13,6 +13,7 @@ const NIGHT_MS = 2 * 60 * 60 * 1000;
 // found by the job of the asking tab's session, never by the page alone. No job known: nothing (an empty field is better than another employer's letter).
 const forms = new Map();           // the job's address -> {addresses, handoff (until taken), role, answers, at}
 const MAX_ANSWERS = 200;
+const MAX_VALUE = 20000;   // Why (20 Dec 2026): at 2,000 a letter the person had edited came back cut, and both sides of the check before Submit were cut alike; no form's box takes more than this
 const words = text => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 // Pure: what the hand-off's `night` may carry: a role word and answers with the question they were for (any other key is dropped).
@@ -37,7 +38,7 @@ function snapshotValue(field) {
  * runs carried answers, so a local hand-over's form was read and asked again. */
 export function answersFromSnapshot(fields = [], {includeClears = false} = {}) {
   const answer = (field, label, value) => ({field: String(field).slice(0, 200), label: String(label || '').slice(0, 300),
-    answer: {field: String(field).slice(0, 200), value: String(value).slice(0, 2000), confidence: 'high', note: 'filled before the hand-over', category: 'normal', use: 'fill', fact: 'none', link_box: 'none'}});
+    answer: {field: String(field).slice(0, 200), value: String(value).slice(0, MAX_VALUE), confidence: 'high', note: 'filled before the hand-over', category: 'normal', use: 'fill', fact: 'none', link_box: 'none'}});
   const out = [];
   for (const each of Array.isArray(fields) ? fields : []) {
     const key = each?.id || each?.name;

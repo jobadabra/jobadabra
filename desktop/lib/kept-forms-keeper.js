@@ -19,13 +19,13 @@ const capped = (promise, ms) => Promise.race([promise, new Promise(resolve => { 
 /** `kept`: the kept forms; `page(session)`: the held tab's CDP address or null; `send(method, params)`: one command on the hidden browser. -> {snap, snapAll, keepEdit, settle, reseed, launch, has, sweep}. */
 export function createFormKeeper({kept, page, send, read = readHandoff, readEdit = readFormEdit, log = () => {}, readMs = READ_MS, editMs = EDIT_MS}) {
   const edits = new Map();
-  /** Reads `item`'s held tab into its kept form. -> the kept form, or null (no tab, no answer in time, a failure: logged). */
-  async function snap(item) {
+  /** Reads `item`'s held tab into its kept form; `byPerson`: the form was theirs to edit, so what differs is their doing. -> the kept form, or null (no tab, no answer in time, a failure: logged). */
+  async function snap(item, {byPerson = false} = {}) {
     try {
       const address = await capped(page(item.id), readMs);
       const handoff = address ? await capped(read(address), readMs) : null;
       if (handoff) kept.files?.seen(item.id, handoff.snapshot?.files);   // the page's own word on which file each slot holds
-      return handoff ? kept.save(item.id, item.url, handoff) : null;
+      return handoff ? kept.save(item.id, item.url, handoff, {byPerson}) : null;
     } catch (error) {
       log('apply', 'filled form not kept', {session: item.id, error: String(error?.message || error)});
       return null;
@@ -86,9 +86,11 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
    */
   async function snapAll(items) {
     try { kept.sweep(); } catch (error) { log('apply', 'kept forms not swept', {error: String(error?.message || error)}); }
-    return (await Promise.all(items.filter(item => item.background && !item.outcome && HELD_OPEN.has(item.background.state)).map(snap))).filter(Boolean).length;
+    return (await Promise.all(items.filter(item => item.background && !item.outcome && HELD_OPEN.has(item.background.state)).map(item => snap(item, {byPerson: editable(item)})))).filter(Boolean).length;
   }
-  return {snap, snapAll, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url), sweep: () => kept.sweep(),
+  return {snap, snapAll, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url) || !!kept.unread?.(id),   // one that cannot be read goes on in its own session too: a new one would fill as if nothing had been changed
+    /** Why the one Submit gate sends nothing (lib/kept-forms.js notTheirs), '' when the page holds what the person left. */
+    notTheirs: id => kept.notTheirs?.(id) || '', editable, sweep: () => kept.sweep(),
     /** The names of the files the person chose that the form is not known to hold (lib/kept-files.js): nothing is sent by itself while there is one. */
     filesLeft: id => kept.files?.left(id) || [],
     /** Whether the person chose a file by hand for the job at `url` (or for session `id`, also when its list cannot be read): only this computer has it. */

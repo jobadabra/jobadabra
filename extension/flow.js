@@ -138,7 +138,7 @@ export async function withFillSettings(config, tabId = null) {
   ]);
   const session = backgroundOwner && await sessionOf(tabId);
   const row = session && await createBackgroundSession({chrome}).inspect(session);
-  return withValues({...config, ...(row?.resumed === true ? {resumed: true} : {}), ...(row?.reopened === true ? {reopened: true} : {})}, values);
+  return withValues({...config, ...(session ? {fillSession: session} : {}), ...(row?.resumed === true ? {resumed: true} : {}), ...(row?.reopened === true ? {reopened: true} : {})}, values);
 }
 
 // The Jobadabra Mac app gives its connection to this extension only (it checks the extension's ID).

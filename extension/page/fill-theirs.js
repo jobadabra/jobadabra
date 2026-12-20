@@ -1,0 +1,36 @@
+// The one order of the answers a fill may type: what the person did by hand, then the value kept from the earlier fill, then the kit, the saved details, the AI and the standard choices.
+// Every writer of page/fill.js (details, plain fields, choices, menus, operated controls, the letter) fills only what this leaves it. Pure but for the page's own memory of what was kept.
+// Why (20 Dec 2026, coordinator 27: "One shared function decides this order, not a check in each place"): a refill typed the kit's answer over the person's and into a field they had cleared.
+// Invariant: a field the person cleared is offered and never filled. Guard: app-core/test/fill-person-wins.test.js.
+(() => {
+  if (window.__jobadabraTheirsLoaded) return;
+  window.__jobadabraTheirsLoaded = true;
+  const norm = text => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const OWN = 'you, from Jobadabra';   // page/propose.js: the person's press on one question, newer than anything kept
+
+  // A kept answer's row: its field with its question, else the one row with that question. A radio group's row is named radio:<name> (page/fill-read.js).
+  const rowFor = (form, each) => {
+    const asks = row => norm(row.label || row.question) === norm(each.label), own = form.find(row => [each.field, `radio:${each.field}`].includes(row.field) && (!norm(each.label) || asks(row)));
+    const same = norm(each.label) ? form.filter(asks) : [];
+    return own || (same.length === 1 ? same[0] : null);
+  };
+
+  /** `all`: the fill's answers; `form`: its rows; `kept`: what the app kept (a later pass gives none and goes by the first one's); `details`: the fields the saved details would fill. -> {all, held: the fields no other source may fill}. */
+  const personFirst = (all, form, kept, details = new Set()) => {
+    if (kept) window.__jobadabraTheirs = kept;
+    const held = new Set(), mine = [];
+    let rest = all || [];
+    for (const each of window.__jobadabraTheirs || []) {
+      const row = rowFor(form, each), given = row && rest.filter(answer => answer.field === row.field);
+      if (!row || held.has(row.field) || given.some(answer => answer.source === OWN)) continue;
+      if (each.cleared) { held.add(row.field); rest = rest.map(answer => (answer.field === row.field && answer.use !== 'kind' ? {...answer, use: 'propose'} : answer)); continue; }
+      // An earlier fill's value takes the place of the kit's and the details' only: any other question goes through the answer call, which gives the same value back once checked (app-core/src/kept-recheck.js).
+      if (!each.mine && (given.some(answer => answer.source !== 'kit') || !(given.length || details.has(row.field)))) continue;
+      held.add(row.field);
+      rest = rest.filter(answer => answer.field !== row.field);
+      mine.push({field: row.field, value: each.value, question: each.label, source: each.mine ? 'you' : 'the earlier fill', confidence: 'high', use: 'fill', category: 'normal'});
+    }
+    return {all: [...mine, ...rest], held};
+  };
+  Object.assign(window.__jobadabraFillKit, {personFirst});
+})();
