@@ -123,6 +123,14 @@ class NoAnswerTest(unittest.TestCase):
                 pause.assert_called_once()
                 self.assertGreater(pause.call_args.args[0], 0)
 
+    def test_the_relay_reserves_its_pause_between_two_timed_attempts(self):
+        gmail, asked = relay(TimeoutError(), (200, {'result': [{'id': 'a1'}]}))
+        # The first request uses its full timeout and the pause advances the same clock.
+        times = iter([0, 0, 0, 1, 2])
+        with mock.patch('src.sources.gmail_truto.TIMEOUT', 1), mock.patch('time.monotonic', side_effect=times):
+            self.assertEqual(gmail.search('x'), ['a1'])
+        self.assertEqual(asked, ['messages', 'messages'])
+
     def test_gmail_does_not_ask_again_when_the_check_cannot_fit_the_pause(self):
         gmail, asked = relay(TimeoutError(), (200, {'result': []}))
         gmail.read_deadline = 10

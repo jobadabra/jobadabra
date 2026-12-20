@@ -43,7 +43,7 @@ EMAILS = 'messages'
 PAGE = 50
 KEPT = 200   # emails kept in one reader, so snippet() then message() of one id is one call
 TIMEOUT = 30
-RETRY_PAUSE = 1   # one slower retry, within the two existing attempts' combined time
+RETRY_PAUSE = 1   # seconds between the two attempts
 
 
 class TrutoRefused(RuntimeError):
@@ -166,7 +166,8 @@ class GmailTruto:
 
     def _read_relay(self, route, body, headers=None):
         """Read-only relay POST. A gateway that lost its upstream answer is the same as a dropped socket."""
-        deadline = min(time.monotonic() + 2 * TIMEOUT, self.read_deadline)
+        # Why (20 Dec 2026, CI on #4986): the pause needs its own share, or a full first timeout can use up the window for the retry.
+        deadline = min(time.monotonic() + 2 * TIMEOUT + RETRY_PAUSE, self.read_deadline)
 
         def ask():
             remaining = deadline - time.monotonic()
