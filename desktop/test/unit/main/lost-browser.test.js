@@ -10,12 +10,12 @@ import {STILL_MS, createFillProgress} from '../../../lib/fill-progress.js';
 const LOOK = 30000;
 
 /** The watch alone: jobs with a state, a browser that is alive, hung or gone. `back` = what a restart brings back. */
-function rig({states, back = id => id, up = true, health = async () => 'ok'}) {
+function rig({states, back = id => id, up = true, health = async () => 'ok', reopens = false}) {
   let at = 1e12, gone = false, port = true;
   const jobs = Object.entries(states).map(([id, state]) => ({id, background: {state}})), handed = [], starts = [];
-  const restore = () => { for (const job of jobs) if (back(job.id) && ['filling', 'waiting_to_submit'].includes(job.background.state)) job.background.state = 'queued'; };
+  const restore = () => { for (const job of jobs) if (back(job.id) && ['filling', 'waiting_to_submit'].includes(job.background.state)) job.background.state = reopens ? 'filling' : 'queued'; };   // reopens: the new browser opened it again before the watch looked
   const progress = createFillProgress({now: () => at});
-  const watch = createFillWatch({terminals: {list: () => jobs}, progress, reachable: () => port, running: async () => !gone, check: async () => { const said = await health(); if (said === 'restarted') restore(); return said; },
+  const watch = createFillWatch({terminals: {list: () => jobs}, progress, kept: back, reachable: () => port, running: async () => !gone, check: async () => { const said = await health(); if (said === 'restarted') restore(); return said; },
     revive: async () => { starts.push(at); if (!up) return false; gone = false; restore(); return true; },
     handOver: async id => { handed.push(id); jobs.find(job => job.id === id).background.manualOverride = true; return true; }});
   return {handed, starts, progress, lose: () => { gone = true; }, port: open => { port = open; }, set: (id, state) => { jobs.find(job => job.id === id).background.state = state; },
@@ -45,6 +45,12 @@ test('a job the restart did not bring back, and every job when no browser starts
   const none = rig({states: {a: 'filling', b: 'filling'}, up: false});
   none.lose(); await none.looks(LOOK);
   assert.deepEqual(none.handed, ['a', 'b']);
+});
+
+test('a job the new browser opens again at once is not taken for one never brought back', async () => {
+  const kit = rig({states: {a: 'filling', b: 'filling'}, back: id => id === 'a', reopens: true});
+  kit.lose(); await kit.looks(LOOK);
+  assert.deepEqual([kit.starts.length, kit.handed], [1, ['b']]);
 });
 
 test('a press that was sent is never touched: no restart for it, no hand-over from here', async () => {

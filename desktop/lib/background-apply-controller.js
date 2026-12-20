@@ -445,7 +445,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
    * (session-flow.js reported → clearStuck), so the job went on to Ready and, in Full automation, to its press. A job being sent is left alone, as Cancel does.
    */
   // The one guarded hand-over of a hidden run (Stop, a dead end): this item's own run, not already handed over, in a state `allowed` accepts. -> the saved state, or null.
-  const fills = createFillWatch({terminals, progress, running: () => browserOf().running?.(), check: () => health.check(), revive: () => health.revive(), log, handOver: id => handOverIf(id, state => ['preflight', 'filling', 'waiting_to_submit'].includes(state), 'no_progress')});
+  const fills = createFillWatch({terminals, progress, running: () => browserOf().running?.(), check: () => health.check(), revive: () => health.revive(), kept: id => keeper.has(id, itemFor(id)?.url), log, handOver: id => handOverIf(id, state => ['preflight', 'filling', 'waiting_to_submit'].includes(state), 'no_progress')});
   const held = createHeldWatch({now, terminals, quiet: id => progress.quiet(id), check: () => health.check(), handOver: id => handOverIf(id, state => ['queued', 'preflight'].includes(state), 'browser_session_unavailable')});
   const handOverIf = (id, allowed, reason, by) => serial(async () => {
     const item = itemFor(id);

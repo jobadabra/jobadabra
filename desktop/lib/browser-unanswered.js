@@ -103,7 +103,7 @@ const OPEN = ['filling', 'waiting_to_submit'];
  * brought back by the restart, it is the person's. A job being sent is never touched here (its own three minutes: sweepStalled).
  * reachable() -> false while this app's own port is closed: no browser could serve a job then, so every job waits, with its one way back still unused.
  */
-export function createFillWatch({terminals, progress, running = async () => null, check, revive, handOver, reachable = () => !linkOffOf(listenState()), log = () => {}}) {
+export function createFillWatch({terminals, progress, running = async () => null, check, revive, handOver, kept = () => true, reachable = () => !linkOffOf(listenState()), log = () => {}}) {
   const cameBack = new Set();   // jobs already lost once
   const live = () => terminals.list().filter(item => item.background && !item.outcome && !item.background.manualOverride);
   const inState = states => live().filter(item => states.includes(item.background.state)).map(item => item.id);
@@ -112,12 +112,14 @@ export function createFillWatch({terminals, progress, running = async () => null
     for (const id of ids) if (await handOver(id)) handed.push(id);
     return handed;
   }
-  // `ids` lost their page. restart() -> false when no browser could be started. A job still in its old state after it was not brought back.
+  // `ids` lost their page. restart() -> false when no browser could be started. kept(id) -> whether the restart can bring that job back (it has a kept form), read before it runs.
+  // Why (Claude review on #5018): the state read just after the restart could not tell a job never brought back from one the new browser had already opened again.
+  // A kept job the store then refuses stays in its state with no sign, so the silence limit hands it over (GIVE_UP_MS).
   async function lost(ids, restart) {
     const twice = await giveBack(ids.filter(id => cameBack.has(id))), once = ids.filter(id => !cameBack.has(id));
     for (const id of once) cameBack.add(id);
-    const up = await restart(), left = inState(OPEN);   // a job brought back is queued, or already opening again; a preflight one is createHeldWatch's
-    return [...twice, ...await giveBack(up ? once.filter(id => left.includes(id)) : once)];
+    const back = new Set(once.filter(id => kept(id))), up = await restart();
+    return [...twice, ...await giveBack(up ? once.filter(id => !back.has(id)) : once)];
   }
   return {
     async sweep() {
