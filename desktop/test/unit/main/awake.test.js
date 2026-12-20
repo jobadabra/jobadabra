@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
-import {watchSleep, noteTick, sleptMs, awakeNow, resetSleepForTests} from '../../../lib/awake.js';
+import {watchSleep, noteTick, sleptMs, awakeNow, awakeSinceWake, resetSleepForTests} from '../../../lib/awake.js';
 import {stale, ORPHAN} from '../../../lib/orphans.js';
 
 test('the time asleep is left out of the awake clock', () => {
@@ -11,12 +11,14 @@ test('the time asleep is left out of the awake clock', () => {
   const power = new EventEmitter(), logged = [];
   let clock = 1_000_000;
   watchSleep(power, (...args) => logged.push(args), () => clock);
+  assert.equal(awakeSinceWake(clock), Infinity);
   power.emit('suspend');
   clock += 20 * 60_000;   // 20 min with the lid closed
   assert.equal(sleptMs(clock), 20 * 60_000, 'while asleep, the sleep so far');
   power.emit('resume');
   assert.equal(sleptMs(clock + 5000), 20 * 60_000);
   assert.equal(awakeNow(clock + 5000), clock + 5000 - 20 * 60_000);
+  assert.equal(awakeSinceWake(clock + 5000), 5000);
   assert.equal(logged[0][2].slept_s, 1200);
   resetSleepForTests();
 });
@@ -30,6 +32,7 @@ test('a sleep with no suspend event is found from a gap between heartbeat ticks'
   assert.equal(sleptMs(1_005_000), 0);
   noteTick(1_005_000 + 530 * 60_000);        // the next tick comes 530 min later
   assert.equal(sleptMs(1_005_000 + 530 * 60_000), 530 * 60_000 - 5000);
+  assert.equal(awakeSinceWake(1_005_000 + 530 * 60_000 + 5000), 5000);
   resetSleepForTests();
 });
 
@@ -44,6 +47,7 @@ test('a sleep that suspend/resume reported is not counted twice by the heartbeat
   power.emit('resume');
   noteTick(clock);
   assert.equal(sleptMs(clock), 20 * 60_000);
+  assert.equal(awakeSinceWake(clock), 0);
   resetSleepForTests();
 });
 

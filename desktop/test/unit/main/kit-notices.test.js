@@ -40,7 +40,7 @@ const modules={
     run:forbidden('real engine'),posting:async()=>root().job,jobs:async()=>({jobs:[root().job]}),
     work:(_storage,kind,_log,run)=>{root().work=Promise.resolve().then(()=>run(text=>root().tee.push(text),{aborted:false}));return root().work;}},
 };
-const REAL=['apply-tailor.js','critical.js','kit-handlers.js','tailor-flow.js','flow-health.js','plan-failure.js','everyday-flows.js','run-failure.js','crash-line.js','run-result.js'];   // the flow report only sends what a test's own tracker takes (startFlowHealth)
+const REAL=['apply-tailor.js','critical.js','kit-handlers.js','tailor-flow.js','flow-health.js','awake.js','plan-failure.js','everyday-flows.js','run-failure.js','crash-line.js','run-result.js'];   // the tracker uses the clock helpers; the test never starts the sleep monitor
 registerHooks({load(url,context,next){
   if(!url.startsWith(lib)||REAL.includes(url.slice(lib.length)))return next(url,context);
   const name=url.slice(lib.length),exports=modules[name];

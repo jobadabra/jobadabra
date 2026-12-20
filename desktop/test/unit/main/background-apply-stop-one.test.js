@@ -6,14 +6,14 @@ import {createBackgroundApplyController} from '../../../lib/background-apply-con
 const url = id => `https://jobs.example.test/${id}`;
 const job = (session, state, owner = 'o1', more = {}) => ({session, mode: 'auto', chosenAt: 'c1', state, owner, ...more});
 // One controller over fake jobs: `reads` counts store reads per job, `handed` lists each hand-over with its reason, `logs` keeps the controller's log lines.
-const rig = (states, {read, claimFails = () => false} = {}) => {
+const rig = (states, {read, claimFails = () => false, start = async () => ({owner: 'o1'})} = {}) => {
   const reads = [], handed = [], claimed = [], logs = [];
   const item = id => ({id, url: url(id), background: {}, outcome: ''});
   const controller = createBackgroundApplyController({}, {
     store: {read: read || (async address => { const id = address.split('/').pop(); reads.push(id); return states[id]; }),
       claim: async (_address, session) => { if (claimFails(session)) throw new Error('store busy'); claimed.push(session); return {ok: true, state: {...states[session], state: 'preflight', owner: 'o1'}}; },
       handoff: async (_address, session, _owner, reason) => { handed.push(`${session}:${reason}`); states[session] = {...states[session], state: 'needs_user_handoff', manualOverride: true, reason}; return states[session]; }},
-    browser: {start: async () => ({owner: 'o1'})},
+    browser: {start},
     terminals: {list: () => Object.keys(states).map(item), record: id => (id in states ? item(id) : null), report: () => {}},
     config: () => ({mode: 'auto', chosenAt: 'c1', auto: {waitMin: 1}}), token: () => 't', notify: () => {}, stop: () => false, log: (...args) => logs.push(args)});
   const poll = () => controller.handle({action: 'poll', owner: 'o1'});
@@ -71,5 +71,23 @@ test('a store refusal or another run\'s state is never kept: the next poll reads
     assert.deepEqual((await poll()).jobs, [], `nothing launches on ${JSON.stringify(first)}`);
     assert.deepEqual((await poll()).jobs.map(each => each.session), ['q']);
     assert.equal(reads.length, 2);
+  }
+});
+
+// Why (20 Dec 2026): a start now waits until a closing browser is gone (up to 10 s, lib/background-browser.js), so a Stop can be pressed while a form is on its way back.
+test('Stop pressed while a form waits for its browser to start: it lands before the form is handed to that browser', async () => {
+  for (const stopped of [false, true]) {
+    let started;
+    const {controller, poll, claimed, handed} = rig({a: job('a', 'queued', '')}, {start: () => new Promise(resolve => { started = () => resolve({owner: 'o1'}); })});
+    const {serial, reopen} = controller.heldParts;
+    const back = serial(() => reopen({id: 'a', url: url('a'), background: {}, outcome: ''}, job('a', 'queued', '')));
+    while (!started) await new Promise(resolve => setImmediate(resolve));
+    const stop = stopped && controller.stopOne('a');
+    started();
+    await back;
+    const {jobs} = await poll();
+    if (!stopped) { assert.deepEqual(jobs.map(each => each.session), ['a'], 'positive control: unstopped, the form goes on'); continue; }
+    assert.equal((await stop)?.reason, 'stopped');
+    assert.deepEqual([jobs, claimed, handed], [[], [], ['a:stopped']]);
   }
 });

@@ -13,7 +13,6 @@
 1	desktop/test/unit/extension/extension-tab-adoption.test.js
 1	desktop/test/unit/main/answers-page-one-read.test.js
 1	desktop/test/unit/main/app-scenarios.test.js
-3	desktop/test/unit/main/automation.test.js
 3	desktop/test/unit/main/background-apply-controller.test.js
 2	desktop/test/unit/main/claude-asks-hidden.test.js
 1	desktop/test/unit/main/cloud.test.js

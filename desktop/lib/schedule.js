@@ -1,6 +1,8 @@
 // Searches, Gmail checks and the day's insight on the chosen schedule (Settings → How often) while the app is open, and catches up after the Mac wakes from sleep.
 import {retryDue} from './ai-retry.js';
+import {awakeNow, sleptMs, WAKE_SETTLE_MS} from './awake.js';
 import {cadence, MAIL_HOURS} from './cadence.js';
+import {mailEnding} from './everyday-flows.js';
 import {log as appLog} from './log.js';
 
 export const EVERY_HOURS = 4;  // default; the user picks it in Settings → How often
@@ -60,34 +62,61 @@ const EVERY_MS = 10 * 60 * 1000;
 // counted as the search of those 4 hours.
 // covered(): true while our servers run the search (lib/one-place.js): then this Mac does not search, and asks for the day's insight instead.
 export function startSchedule(storage, {search, mail = async () => {}, insight = async () => {}}, powerMonitor,
-  {firstCheck = 30 * 1000, covered = async () => false, online = async () => true, retryMs = 60 * 1000, clock = Date.now} = {}) {
-  let busy = false, retry = null;
+  {firstCheck = 30 * 1000, covered = async () => false, online = async () => true, retryMs = 60 * 1000, clock = Date.now,
+    mailBusy = () => false} = {}) {
+  let busy = false, retry = null, mailRetry = null, stopped = false;
+  const wakeMark = now => ({awakeAt: awakeNow(now), slept: sleptMs(now)});
+  const mailRetryReady = (settings, now) => {
+    if (!mailRetry) return false;
+    if (nextMailAt(settings, now) == null || settings.lastMailAt !== mailRetry.lastMailAt) { mailRetry = null; return false; }
+    const mark = wakeMark(now);
+    // A short nighttime wake does not carry any time over to the next one.
+    if (mark.slept !== mailRetry.slept) Object.assign(mailRetry, mark);
+    return mark.awakeAt - mailRetry.awakeAt >= WAKE_SETTLE_MS && !mailBusy();
+  };
+  const runDueMail = async () => {
+    if (stopped || mailRetry || !mailDue(storage.settings())) return;
+    const answer = await mail();
+    if (answer?.run?.trigger === 'schedule' && mailEnding(answer.run).reason === 'slept') {
+      mailRetry = {...wakeMark(clock()), lastMailAt: storage.settings().lastMailAt};
+    }
+  };
+  const later = () => { clearTimeout(retry); retry = setTimeout(check, retryMs); };
   const check = async () => {
-    if (busy) return;
+    if (busy || stopped) return;
     busy = true;
     try {
-      const settings = storage.settings();
-      if (!due(settings) && !mailDue(settings) && !insightDue(settings, clock())) return;
-      if (!await online()) {
+      const settings = storage.settings(), now = clock();
+      const retryMail = mailRetryReady(settings, now);
+      // Why (20 Dec 2026, #4995): saved search and mail slots are wall dates. The injected insight and wake clock can be on another date.
+      if (!retryMail && !due(settings) && (mailRetry || !mailDue(settings)) && !insightDue(settings, now)) return;
+      const connected = await online();
+      if (stopped) return;
+      if (!connected) {
         if (!retry) appLog('schedule', 'no network: the search and the Gmail check wait for it');
-        clearTimeout(retry);
-        retry = setTimeout(check, retryMs);
+        later();
         return;
       }
       clearTimeout(retry);
       retry = null;
+      // Check again after the network probe. Consume this attempt before starting it, even if it also sleeps.
+      const retrying = retryMail && mailRetryReady(storage.settings(), clock());
+      if (retrying) { mailRetry = null; await mail(); }
       const servers = (due(storage.settings()) || insightDue(storage.settings(), clock())) && await covered();
-      if (due(storage.settings()) && !servers) await search();
-      if (mailDue(storage.settings())) await mail();
-      if (servers && insightDue(storage.settings(), clock())) await insight();
+      if (!stopped && due(storage.settings()) && !servers) await search();
+      if (!retrying) await runDueMail();
+      if (!stopped && servers && insightDue(storage.settings(), clock())) await insight();
       const at = Date.parse(storage.settings().insightRetry?.at || '') - clock();   // the try lands at the minute the person was told, not at the next 10-minute check
       if (at > 0 && at < EVERY_MS) setTimeout(check, at);
-    } finally { busy = false; }
+    } finally {
+      busy = false;
+      if (!stopped && mailRetry) later();
+    }
   };
   const timer = setInterval(check, EVERY_MS);
-  powerMonitor?.on('resume', () => setTimeout(check, 60 * 1000)); // give the network a minute after waking
+  powerMonitor?.on('resume', () => setTimeout(check, WAKE_SETTLE_MS)); // give the network a minute after waking
   setTimeout(check, firstCheck);
-  return {stop: () => { clearInterval(timer); clearTimeout(retry); }};
+  return {stop: () => { stopped = true; clearInterval(timer); clearTimeout(retry); }};
 }
 
 // Always on: when GitHub runs each job next, from the schedule the app wrote to the user's repo (lib/cadence.js
