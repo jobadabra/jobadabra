@@ -43,7 +43,7 @@ test('the report carries one fixed cause per left control, no value', { skip: !J
 
 test('the panel loads the payload file and reads the cause marks (review.js, background.js)', () => {
   const read = file => fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
-  assert.match(read('extension/background.js'), /'page\/option-groups\.js', 'page\/review-payload\.js', 'hook\.js'/);
+  assert.match(read('extension/background.js'), /'page\/option-groups\.js', 'page\/open-asks\.js', 'page\/review-payload\.js', 'hook\.js'/);
   assert.match(readPanel(), /window\.__jobadabraReviewPayload\(state, watch/);
   assert.match(readPanel(), /entry\.cause \|\|= el\.dataset\.jobadabraCause/);
 });

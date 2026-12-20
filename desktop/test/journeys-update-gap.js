@@ -2,7 +2,11 @@
 // Why (Sentry JOBADABRA-APP-40 and the owner's Telegram, 18 Dec 2026, 11:16 UTC, via coordinator 27): the 0.9.63→0.9.65 update quit the app at 11:16:06 and it was up at 11:16:26;
 // a fill tried in that gap failed with "can't reach the Jobadabra app: is it open?", which went to Sentry and to Telegram as a fill error.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {test} from 'node:test';
+import {createBackgroundBrowser} from '../lib/background-browser.js';
 import {BUSY_MS, createBrowserHealth, HELD_MS, MISS_GAP_MS, createHeldWatch} from '../lib/browser-unanswered.js';
 import {APP, APP_BACK, NO_APP, api} from '../../extension/flow.js';
 
@@ -61,4 +65,30 @@ test('scenario: a refused wake cannot restart a busy browser and an idle held fo
   busy = false;
   at += BUSY_MS;
   assert.deepEqual(await held.sweep(), ['job']);
+});
+
+test('scenario: a restart clears only the hidden application profile’s saved tabs', async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-browser-restart-'));
+  t.after(() => fs.rmSync(home, {recursive: true, force: true}));
+  const storage = {path: name => path.join(home, name)};
+  const sessions = storage.path(path.join('background-browser', 'profile', 'Default', 'Sessions'));
+  const separate = storage.path(path.join('separate-profile', 'Default', 'Sessions'));
+  const oldTab = 'Session_123', recentTabs = 'Tabs_123', extra = 'other-state';
+  for (const dir of [sessions, separate]) {
+    fs.mkdirSync(dir, {recursive: true});
+    for (const name of [oldTab, recentTabs, extra]) fs.writeFileSync(path.join(dir, name), 'fixture');
+  }
+  const atSpawn = new Error('inspected the profile at browser spawn');
+  const app = () => createBackgroundBrowser(storage, {find: () => '/unused', spawn() {
+    assert.deepEqual(fs.readdirSync(sessions), [extra]);
+    assert.deepEqual(fs.readdirSync(separate).sort(), [oldTab, recentTabs, extra].sort());
+    throw atSpawn;
+  }});
+  const start = {port: 43210, token: 'fictional-token'};
+  await assert.rejects(app().start(start), error => error === atSpawn);
+
+  fs.rmSync(sessions, {recursive: true});
+  fs.symlinkSync(separate, sessions, 'junction');
+  await assert.rejects(app().start(start), /unexpected directory/);
+  assert.deepEqual(fs.readdirSync(separate).sort(), [oldTab, recentTabs, extra].sort());
 });

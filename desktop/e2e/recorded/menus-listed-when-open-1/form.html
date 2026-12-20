@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Application: Support Engineer</title>
+<style>body{font:15px system-ui;margin:24px;max-width:640px} .field{margin:14px 0} label{display:block;font-weight:600} [role=combobox]{min-width:220px;min-height:30px;text-align:left} .popup{border:1px solid #888;background:#fff} [role=option]{padding:6px} .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}</style></head><body>
+<h1>Your application</h1>
+<!-- Menus drawn as buttons whose list is in the page only while open, in a layer at the end of the body the button names only then (a design library's select). The closed page never says what they offer.
+     The layer of a menu that closes stays for a moment; a menu of several answers stays open after each pick. The menu of several answers has no id. The cover letter's box appears beside its hidden upload input, which keeps the label. Hand-made. -->
+<form id="application" onsubmit="return false">
+<div class="field"><label for="first">First Name<span aria-hidden="true"> *</span><span class="sr-only"> (required)</span></label><input id="first" type="text"></div>
+<div class="field"><label for="mail">Email<span aria-hidden="true"> *</span><span class="sr-only"> (required)</span></label><input id="mail" type="email"></div>
+<div class="field"><label for="phone">Phone<span aria-hidden="true"> *</span><span class="sr-only"> (required)</span></label><input id="phone" type="tel"></div>
+<div class="field"><label for="apply-cover_letter">Cover Letter</label><div><button type="button">Attach</button><button type="button" id="manual">Enter manually</button></div><div><span id="chosen">No file chosen</span><input id="apply-cover_letter" type="file" hidden></div><div id="letter"></div></div>
+<div class="field"><label for="reside">Do you currently reside in the location specified for this role?<span aria-hidden="true"> *</span><span class="sr-only"> (required)</span></label><div class="sel" tabindex="-1"><div role="group"><button type="button" id="reside" role="combobox" aria-haspopup="listbox" aria-expanded="false"></button></div></div></div>
+<div class="field"><label for="before">Have you ever worked for us before?<span aria-hidden="true"> *</span><span class="sr-only"> (required)</span></label><div class="sel" tabindex="-1"><div role="group"><button type="button" id="before" role="combobox" aria-haspopup="listbox" aria-expanded="false"></button></div></div></div>
+<div class="field"><label for="langs">Which languages do you speak?<span aria-hidden="true"> *</span><span class="sr-only"> (required)</span></label><div class="sel" tabindex="-1"><div role="group"><button type="button" data-q="langs" role="combobox" aria-haspopup="listbox" aria-expanded="false"><span class="hint">Select all that apply</span></button></div></div></div>
+<div class="field"><label for="policy">I have read the Candidates Privacy Policy.<span aria-hidden="true"> *</span><span class="sr-only"> (required)</span></label><p>We keep your data for two years. Read the <a href="https://jobs.example.com/privacy">Candidates Privacy Policy</a>.</p><div class="sel" tabindex="-1"><div role="group"><button type="button" id="policy" role="combobox" aria-haspopup="listbox" aria-expanded="false"></button></div></div></div>
+<button type="submit">Send application</button>
+</form>
+<script>
+const lists = {reside: ['Yes', 'No'], before: ['Yes', 'No'], langs: ['English', 'French', 'German', 'Romanian', 'Russian'], policy: ['Acknowledge/Confirm']};
+const several = new Set(['langs']), picked = {};
+const trig = id => document.getElementById(id) || document.querySelector(`[data-q=${id}]`), keyOf = el => el.dataset.q || el.id;
+const draw = id => { const own = trig(id), text = document.createElement('span'); text.className = 'text'; text.textContent = picked[id].join(', '); own.replaceChildren(text); own.dataset.value = picked[id].join('|'); };
+const close = id => { const own = trig(id), layer = document.getElementById(own.getAttribute('aria-controls')); own.setAttribute('aria-expanded', 'false'); own.removeAttribute('aria-controls'); if (layer) setTimeout(() => layer.remove(), 250); };
+const open = id => {
+  const own = trig(id), name = `list-${id}-${performance.now().toFixed(0)}`;
+  own.setAttribute('aria-expanded', 'true'); own.setAttribute('aria-controls', name);
+  setTimeout(() => {
+    if (own.getAttribute('aria-controls') !== name) return;
+    const layer = document.createElement('div'); layer.className = 'popup'; layer.id = name; layer.dataset.of = id;
+    layer.innerHTML = `<div role="listbox"${several.has(id) ? ' aria-multiselectable="true"' : ''}>${lists[id].map(text => `<div role="option" aria-selected="${(picked[id] || []).includes(text)}"><span>${text}</span></div>`).join('')}</div>`;
+    document.body.append(layer);
+  }, 60);
+};
+document.addEventListener('click', event => {
+  const option = event.target.closest('[role=option]'), trigger = event.target.closest('[role=combobox]');
+  if (option) {
+    const id = option.closest('.popup').dataset.of, text = option.textContent, held = picked[id] || [];
+    if (trig(id).getAttribute('aria-expanded') !== 'true') return;
+    picked[id] = !several.has(id) ? [text] : held.includes(text) ? held.filter(one => one !== text) : [...held, text];
+    option.setAttribute('aria-selected', String(picked[id].includes(text)));
+    draw(id);
+    if (!several.has(id)) close(id);
+    return;
+  }
+  const was = document.querySelector('[role=combobox][aria-expanded=true]');
+  if (was) close(keyOf(was));
+  if (trigger && trigger !== was) open(keyOf(trigger));
+  if (event.target.id === 'manual') document.getElementById('letter').innerHTML = '<textarea id="apply-cover_letter_text" rows="4" cols="60"></textarea>';
+});
+</script></body></html>

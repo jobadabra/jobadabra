@@ -10,7 +10,7 @@
   const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const {LEGAL, clean, norm, once, sleep, visible, labelOf, questionOf, radioOps, putBackBoxes, tickConsents, fillConsentChoices, markAttention,
     prepareAnswers, describePlan, planContact, planPlain, markContact, rearmLostText, fillAnswerChoices, armDemographics, armPhoneCountry, armProfileMenus,
-    buildTrace, markReviewAnswers} = window.__jobadabraFillKit;
+    buildTrace, nameOf, markReviewAnswers} = window.__jobadabraFillKit;
 
   const letterBoxes = () => Array.from(D.all('textarea')).filter(el => visible(el) && window.__jobadabraUpload.fileKind(`${el.id} ${el.name} ${labelOf(el)}`, window.__jobadabraAliases || []) === 'cover_letter');
 
@@ -45,6 +45,7 @@
     const operated = await window.__jobadabraControls.fill(answers, {skip: question => LEGAL.test(question)}).catch(() => []);
     for (const result of operated) {
       if (result.unmatched || result.kept) continue;   // a control no answer fit: only counted for learning (page/controls.js), no row to the person; kept: it already holds the site's or the person's choice
+      if (result.ok && result.missing) todo.push(`Not among the choices: ${result.missing.join(', ')} (${result.question})`);   // a menu of several answers: what it does not offer is said, never forced
       if (result.ok) filled += 1; else todo.push(`Pick "${result.value}" for: ${result.question}${result.why ? ` (${result.why})` : ''}`);
     }
     // Which kind of control and fingerprint worked or not: no question, no answer.
@@ -109,6 +110,7 @@
     // Legal is decided once, by the form reader (and the AI's reading of it): the audit has its own word floor, and a row it missed must not fall to
     // "no answer" (11 Oct 2026, Datadog: an attestation the reader marked legal, so never asked, was traced as "no answer in the kit").
     for (const row of after) if (rowOf[row.field]?.legal) row.legal = true;
+    for (const row of after) if (rowOf[row.field]?.custom && rowOf[row.field].required) row.required = true;   // a menu named by a label the page did not tie to it: its mark is there
     for (const row of after) for (const kind of ['written', 'demographic', 'unanswered']) if (rowOf[row.field]?.[kind]) row[kind] = true;
     return after;
   };
@@ -117,6 +119,9 @@
   const addUnreadQuestions = (after, form, uploads, given) => {
     const unread = [];
     if (window.__jobadabraCoverage) {
+      // Every pass reads the whole page again, so its marks replace the last pass's: a question that appeared during one fill and was answered by the next kept its mark, and Full automation
+      // (background-submit.js unreadRequired) held the job for ever (A01 2/2, 20 Dec 2026). One still unread is marked again below.
+      for (const area of D.all('[data-jobadabra-unread]')) area.removeAttribute('data-jobadabra-unread');
       // Read = asked about: the described fields and the widgets an operator answered. Not the audit's rows: a field can be on
       // the page (and in the audit) without its question ever having been asked.
       // The upload slots' titles too (page/upload.js): their own rows say filled or left, even while the page redraws a field after the file went in.
@@ -138,7 +143,7 @@
     if (open.some(row => row.field === 'resume') && !resumeAttached) todo.unshift('Upload your CV');
     const armedFields = new Set(answers.filter(a => rowOf[a.field]?.type === 'combobox').map(a => a.field));
     for (const row of open.filter(r => r.field !== 'resume' && !r.legal && !armedFields.has(r.field))) {
-      const title = once(rowOf[row.field]?.label || clean(row.label).replace(row.field, '')) || row.field;
+      const title = once(nameOf(row, rowOf));
       // A file is attached, never answered; a required letter slot with no letter says where to write one (no base-letter fallback without its switch).
       todo.push(row.type !== 'file' ? `Answer: ${title}` : row.field === 'cover_letter' && !resume?.coverLetterFile
         ? 'Attach a cover letter: write this job\'s letter in its preparation kit, then press Fill again' : `Attach: ${title}`);

@@ -95,7 +95,10 @@ export function registerReadyHandlers({ipcMain, notify = () => {}, shell, storag
     const mine = settings(), {batch, skipped} = await build(list || pickToSend(await jobs(), mine));
     if (!batch.jobs.length) return {ok: false, error: activityText('noReadyApplication'), skipped};
     const sent = await site.send(storage, withOwnAi(batch, ownKeyFor(storage.settings(), keysOf(storage))));
-    return sent.ok ? {ok: true, queued: sent.queued, night: batch.night, skipped} : sent;
+    const omitted = sent.skipped || [];
+    for (const {code, why} of omitted) appLog('ready', 'job left on this computer', {job: code, why});
+    const details = [...skipped, ...omitted];
+    return sent.ok ? {ok: true, queued: sent.queued, night: batch.night, skipped: details} : {...sent, skipped: details};
   };
   // Sent by itself when tonight's list changes and before the laptop goes off (lib/ready-auto.js); only on the owner's install (its owner key).
   // Not before the person chose how Jobadabra applies (the first-Apply dialog). The twin shares the owner's install: it never sends by itself (it would replace his night); nor do demo, test, CI and smoke runs.
