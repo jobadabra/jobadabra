@@ -82,6 +82,24 @@ for (const store of ['sqlite', 'notion']) {
   });
 }
 
+test('the saved files are copied to the backup folder before a rebuild changes them, also when only the answers are accepted', async () => {
+  for (const parts of [PARTS, ['answers']]) {
+    const app = appWith('sqlite'), before = app.storage.readText('answers.md');
+    assert.equal((await app.call('saveStrategy', DRAFT, parts)).ok, true);
+    assert.notEqual(app.storage.readText('answers.md'), before);
+    const root = app.storage.path('backup'), [copy] = fs.readdirSync(root).filter(name => name.startsWith('strategy-'));
+    assert.equal(fs.readFileSync(path.join(root, copy, 'answers.md'), 'utf8'), before);
+    assert.equal(fs.existsSync(path.join(root, copy, 'profile.md')), parts.includes('profile'));
+  }
+});
+
+test('an unset contact row is replaced by the CV\'s value, so the reader finds it; a saved one stays', () => {
+  const text = profileWith(outline('## 📇 Contact details\n- Phone: ❓\n- **Email**: sam@example.com\n- LinkedIn: ❓'), '## Targets', {phone: '111', email: 'old@example.com'});
+  assert.match(text, /- Phone: 111/);
+  assert.doesNotMatch(text, /Phone: ❓|old@example/);
+  assert.match(text, /- LinkedIn: ❓/, 'nothing to fill it with: left as it was');
+});
+
 test('the first setup still writes the draft as it is', async () => {
   const app = appWith('sqlite');
   app.storage.saveSettings({setupDone: false});

@@ -83,19 +83,26 @@ function cut(markdown) {
   return out.map(each => ({...each, text: each.lines.join('\n').trim()})).filter(each => each.text);
 }
 
+// A contact line -> {id, value}: which detail it is and what it holds ('' for an unset ❓); {} for any other line.
+const CONTACT_IDS = new Map(Object.entries(contactDetails.LABELS).map(([id, label]) => [label.toLowerCase(), id]).concat([['name', 'full_name']]));
+function contactRow(line) {
+  const [label, ...rest] = line.replace(/\*\*/g, '').replace(/^\s*[-*]\s+/, '').split(':'), value = rest.join(':').trim();
+  const id = CONTACT_IDS.get(label.trim().toLowerCase());
+  return id ? {id, value: value.startsWith('❓') ? '' : value} : {};
+}
+
 /** The draft's Profile with the sections the person's saved facts live in taken from the saved page. The draft's contact only fills what is empty there. */
 export function profileWith(saved, draftText, contact = {}) {
   const kept = cut(markdownOf(saved)).filter(each => isKept(each.title)), titles = new Set(kept.map(each => bare(each.title)));
-  const known = {}, labels = new Map(Object.entries(contactDetails.LABELS).map(([id, label]) => [label.toLowerCase(), id]).concat([['name', 'full_name']]));
-  for (const each of kept.filter(section => !DETAILS.has(bare(section.title)))) {
-    for (const line of each.text.split('\n')) {
-      const [label, ...rest] = line.replace(/^\s*[-*]\s+/, '').split(':'), id = labels.get(label.replace(/\*\*/g, '').trim().toLowerCase()), value = rest.join(':').replace(/\*\*/g, '').trim();
-      if (id && value && !value.startsWith('❓')) known[id] ??= value;
-    }
+  const known = {};
+  for (const line of kept.filter(section => !DETAILS.has(bare(section.title))).flatMap(each => each.text.split('\n'))) {
+    const {id, value} = contactRow(line);
+    if (id && value) known[id] ??= value;
   }
   const named = known.full_name || known.first_name || known.last_name;   // a name the person wrote is whole: the CV's other spelling is not put beside it
   const fresh = Object.fromEntries(Object.entries(contact || {}).filter(([id, value]) => value && contactDetails.LABELS[id] && !known[id] && !(named && /_name$/.test(id))));
   const own = kept.find(each => isContact(each.title));
+  if (own) own.text = own.text.split('\n').filter(line => { const {id, value} = contactRow(line); return !id || value || !fresh[id]; }).join('\n');   // an unset "Phone: ❓" makes room: a reader takes the first row of a label
   if (own && Object.keys(fresh).length) own.text += `\n${contactDetails.markdown(fresh).split('\n').slice(1).join('\n')}`;
   return [...cut(draftText).filter(each => !titles.has(bare(each.title))), ...kept, ...(own || !Object.keys({...fresh, ...known}).length ? [] : [{text: contactDetails.markdown({...fresh, ...known})}])]
     .map(each => each.text).join('\n\n') + '\n';

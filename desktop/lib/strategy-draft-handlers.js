@@ -123,7 +123,7 @@ export function registerStrategyDraftHandlers(ctx) {
       // Trying (no Notion yet, lib/notion-gate.js): the strategy is kept on this Mac, and lib/migrate.js moves it into
       // Notion when it is connected. Contact details are a section of the Profile text, as in Notion.
       if (!notionGate.notionInUse(storage)) {
-        const backup = strategy.keepLocally(storage, kept ? {...draft, profile_markdown: kept.profile, contact: {}, answers_markdown: null} : draft, parts);   // the search settings, then the Profile with its contact section and the answers
+        const backup = strategy.keepLocally(storage, kept ? {...draft, profile_markdown: kept.profile, contact: {}, answers_markdown: storage.readText('answers.md')} : draft, parts);   // the answers as they are: copied to the backup folder before addAnswers changes them; the search settings, then the Profile with its contact section and the answers
         if (kept && take('answers')) await addAnswers();
         if (take('search')) prepareSearch(storage, pipeline.run);   // not awaited: the first Find jobs starts with the places and kinds of role known (lib/search-prepared.js)
         step('local', {finished: true});
