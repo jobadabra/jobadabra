@@ -7,6 +7,8 @@ import {createAutoSend} from '../lib/ready-auto.js';
 import {buildBatch} from '../lib/ready-batch.js';
 import {send} from '../lib/ready-site.js';
 import {typeBack} from '../lib/form-window.js';
+import {applyOne} from '../lib/apply.js';
+import * as terminals from '../lib/terminals.js';
 
 const PAGE = 'https://boards.example.com/acme/jobs/1';
 // Why (16 Dec 2026, owner: "if we're filling a form via headless/chromium and there are 2 fields left … when I try to finish the missing fields/steps, it basically
@@ -57,6 +59,19 @@ test('scenario: Show in a window verifies the saved option and leaves ambiguous 
   assert.deepEqual(await typeBack(cdp, rows, {wait: async () => {}}), {kept: 1, of: 2});
   assert.deepEqual(distinct.map(radio => radio.checked), [false, true]);
   assert.deepEqual(ambiguous.map(radio => radio.checked), [true, false]);
+});
+
+// Why (20 Dec 2026, after #4905): a board that lists jobs without links gives them one page address, told apart only after "#"; Apply cut that part, so the second job got the first one's session, and with it its letter.
+test('scenario: Apply on two jobs of one board page, then Open in my browser: two sessions, and only the first job has a form kept', async () => {
+  terminals._reset(); clear();
+  const board = 'https://board.example.com/jobs', nurse = `${board}#job:acme--nurse--madrid`, cook = `${board}#job:acme--cook--madrid`;
+  const press = (url, id) => applyOne({}, url, {company: 'Acme'}, {open: () => ({unref() {}}), focus: async () => 'tab', run: async () => {}, id: () => id, release: async () => false});
+  assert.deepEqual([(await press(nurse, 'n1')).session.id, (await press(cook, 'c1')).session.id], ['n1', 'c1']);
+  const answers = [{field: 'why', label: 'Why us?', answer: {field: 'why', value: 'I care for people.', use: 'fill', confidence: 'high', fact: 'none'}}];
+  keepForJob({url: PAGE, storage: {cookies: [], origins: []}, sessionStorage: {}, snapshot: {fields: [], files: []}, night: {role: 'form', answers}}, nurse);
+  const given = job => nightAnswers(PAGE, [{field: 'why', label: 'Why us?'}], job)?.answers?.map(answer => answer.value) ?? [];
+  assert.deepEqual([given(nurse), given(cook), given(board)], [['I care for people.'], [], []]);
+  terminals._reset(); clear();
 });
 
 test('scenario: ten finished applications hand over one fitting batch, even with a CV too big to send alone', async () => {

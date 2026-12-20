@@ -1,5 +1,6 @@
 // Where a posting's application form lives and whether a reported page is that form: ONE rule for opening a tab (apply.js) and for knowing whose tab it is (review.js,
 // journey-identity). Moved out of apply.js 12 Oct 2026 so the page-to-session match uses the same rule as the opener. Guards: test/unit/main/review.test.js, test/unit/main/app-apply.test.js.
+import {jobPart, sameJob} from '../renderer/same-job.js';
 import {markedSession} from './session-tab.js';
 
 // Why (QA N16, 18 Dec 2026; #4905, 19 Dec 2026): a query value can name the role on a form path several jobs share, so both stores of kept answers (kept-forms.js, ready-handoff.js) know a job by its whole address.
@@ -28,7 +29,10 @@ export function formUrl(url) {
 
 // Is this URL (a page the extension reported) the form of that job's posting: the posting itself, its direct form link, or a
 // page below it. Exact on the job, unlike the page-to-session match, so a stuck report never lands on another job at the same company.
+// Why (20 Dec 2026, #4905's rest): two jobs of one board page can differ only after "#" (src/job_identity.py). A page address without that part cannot say which of them it is:
+// then it is nobody's form here, and the tab's own session decides (its mark, lib/review.js); an empty field is better than another job's letter.
 export function isFormOf(reported, posting) {
+  if (jobPart(posting) || /#job:/i.test(String(reported || ''))) return sameJob(reported, posting);
   const key = url => String(url || '').split('#')[0].replace(/\/+$/, '');
   const [page, job] = [key(reported), key(posting)];
   return !!page && !!job && (page === job || page === key(formUrl(posting)) || page.startsWith(`${job}/`));

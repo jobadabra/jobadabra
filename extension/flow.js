@@ -5,7 +5,7 @@ import {cacheDesktopLocale} from './i18n.js';
 import {createBackgroundSession} from './background-session.mjs';
 import {prepareFillPage, resolveFillContact, resolveFillAnswers, recordFillForm, rememberedFillChoices, fillKnownFields} from './fill-tab-inputs.js';
 import {noteFirstFill, chooseFillMenus, fillLaterAnswers, snapshotFill, retryFill, settleFill, reportFill} from './fill-tab-finish.js';
-import {KEY, sessionOf} from './tab-identity.js';
+import {KEY, jobQuery, sessionOf} from './tab-identity.js';
 import {attachDebugger, detachDebugger} from './stop-state.js';
 import {StepTimeout, within} from './step-bound.js';
 import {askEnded, askStarted} from './ladder/silence.js';
@@ -206,7 +206,13 @@ async function apiCall(config, path, init, retry, trace) {
 }
 
 const inPage = (tabId, func, args = []) => chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', func, args})
-  .then(([result]) => result?.result);
+  .then(([result]) => result?.result, error => {
+    // Only classify a closure from Chrome's scripting API, never from an AI or page response.
+    if (String(error?.message || '').replace(/\.$/, '') === `No tab with id: ${tabId}`) {
+      throw Object.assign(new Error('the form tab closed'), {dropped: true});
+    }
+    throw error;
+  });
 
 // useAI: ask the Worker to answer every open field. force: fill even when the AI says you're not eligible.
 // onStep(text): what's happening now, for the popup and the on-page panel.
@@ -276,7 +282,7 @@ async function prepareAnswerPage(tab, config) {
  */
 export async function planAnswers(tab, connection) {
   const config = await withFillSettings(connection, tab.id);
-  const me = await apiFor(tab.id, config, `/extension/me?url=${encodeURIComponent(tab.url.split('#')[0])}`);
+  const me = await apiFor(tab.id, config, `/extension/me?${await jobQuery(tab, tab.url.split('#')[0])}`);
   await prepareAnswerPage(tab, config);
   const form = await readForm(tab);
   const {open, contact} = await openQuestions(tab, form, [], me, config);
@@ -292,9 +298,9 @@ export async function askEarly(tab, connection, jobUrl = '') {
   if (session && (await createBackgroundSession({chrome}).inspect(session))?.mode === 'read') return false;
   if (hasEarly(tab.id, tab.url)) return false;
   const config = await withFillSettings(connection, tab.id);
-  const job = (jobUrl || tab.url).split('#')[0];
-  const [kit, me] = await Promise.all([apiFor(tab.id, config, `/extension/kit?url=${encodeURIComponent(job)}`).catch(() => ({})),
-    apiFor(tab.id, config, `/extension/me?url=${encodeURIComponent(job)}`).catch(() => null)]);
+  const job = await jobQuery(tab, (jobUrl || tab.url).split('#')[0]);
+  const [kit, me] = await Promise.all([apiFor(tab.id, config, `/extension/kit?${job}`).catch(() => ({})),
+    apiFor(tab.id, config, `/extension/me?${job}`).catch(() => null)]);
   if (kitStance({kitAnswers: kit?.kit?.answers || [], hasKit: !!kit?.kit}).withKit) return false;
   await prepareAnswerPage(tab, config);
   const form = await readForm(tab), {open} = await openQuestions(tab, form, [], me, config);

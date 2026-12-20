@@ -11,7 +11,7 @@ import {applyOf} from '../renderer/apply-settings-model.js';
 
 export const MAX = 5;
 const KEEP = 500;   // tried links kept in settings
-const NOT_NOW = new Set(['noBrowser', 'busy']);   // the read never ran: the job stays for the next search
+const NOT_NOW = new Set(['noBrowser', 'busy', 'offline']);   // the read never ran: the job stays for the next search
 
 /** The jobs to check after a search: new Strong matches with no check, not tried before, best first, at most MAX. Pure. */
 export const due = (jobs, {tried = [], open = () => false, allowIneligible = false} = {}) =>
@@ -41,7 +41,7 @@ export function createAutoCheck({storage, readiness, list, open = () => false, p
         const done = await readiness.checkOne({url: job.url, code: job.code, title: job.title, kit: job.kit === true, posted_at: job.posted_at || ''}, {schedule: true, form: true}).catch(() => null);
         if (!done || done.cancelled) break;   // a Stop
         if (done.kit?.refused === true) { log('apply', 'auto-check: a gate stopped it', {}); break; }   // no AI, Notion, the allowance: the next job would stop the same way
-        if (NOT_NOW.has(done.check?.why)) break;   // no browser, or it is busy: nothing was read or drafted, and the job stays for the next search
+        if (NOT_NOW.has(done.check?.why)) break;   // no browser, no network, or it is busy: nothing was read or drafted, and the job stays for the next search
         remember(job.url);
         checked.push(job.url);
       }

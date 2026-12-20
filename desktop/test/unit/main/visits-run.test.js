@@ -465,3 +465,19 @@ test('a second browser\'s tab report neither closes nor hands back a site that i
   assert.deepEqual(handed.map(list => list.map(each => each.tab)), [[], [], [], [], [71]]);
   assert.equal(result.why, 'You closed the tab');
 });
+
+test('#3710: an early stop after ingest cannot erase the redirected page or its matches', async () => {
+  let place;
+  const engine = async (_, args) => {
+    place = JSON.parse((await import('node:fs')).readFileSync(args.at(-1), 'utf8')).place;
+    return {code: 0, stdout: JSON.stringify({ok: true, jobs: 7, added: 7, fits: 2})};
+  };
+  const openTab = url => {
+    const ticket = url.split('-').at(-1);
+    read({}, {ticket, url: 'https://search.example/results', cards: [], session: 's'}, engine).then(() =>
+      done({ticket, url, jobs: 0, added: 0, pages: 0, stopped: 'refused'}));
+    return {ok: true};
+  };
+  const [result] = await runAll([{name: 'Search', url: 'https://search.example/jobs', place: 'Lyon'}], {openTab, filter: false, waitMs: 500});
+  assert.deepEqual([place, result.jobs, result.fits, result.pages, result.why], ['Lyon', 7, 2, 1, 'refused']);
+});

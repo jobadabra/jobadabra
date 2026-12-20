@@ -4,6 +4,8 @@
 import {labelReaderIn, pageShape, pageSketchOf} from './page-reads.js';
 import {questionsShown} from './judge-sketch.js';
 import {pageStill} from './page-still.js';
+import {STILL_MS, readWhileDrawing} from './ladder/still-drawing.js';
+import {decide} from './log.js';
 import {brokenOf, closedOf} from './ladder/site-broken.js';
 import {verdictOf} from './triage-verdict.js';
 
@@ -31,26 +33,55 @@ async function countsOf(tabId, {shape, still, now, wait}) {
 }
 
 const lookOf = (kind, counts) => ({role: kind?.role || '', fields: (counts.fields || 0) + (counts.textareas || 0), files: counts.files || 0, frames: counts.frames || 0});
+// Nothing to read on the page yet: no heading, button, control or frame (the same rule by which the app does not ask its AI: desktop/lib/ladder/rung2-sketch.js askSketch "empty page").
+const nothingDrawn = async tabId => { const page = await pageSketchOf(tabId); return !!page && ['headings', 'buttons', 'controls', 'frames'].every(part => !page[part]?.length); };
+const DRAW_MS = 10000;   // how long one look waits in all for pages with nothing on them (before and after its Apply press together); under the app's 30 s of silence (desktop/lib/triage-reader.js SILENT_MS)
+/** Waits while nothing at all is drawn, until the page changes and is still again, for at most the look's `left.ms`, which it uses up. -> {waited, blank}. No AI is asked meanwhile. */
+async function untilDrawn(tabId, {blank, still, now, left}) {
+  let empty = await blank(tabId), waited = false;
+  while (empty && left.ms > 0) {
+    const from = now();
+    waited = true;
+    await still(tabId, {...STILL_MS, maxMs: Math.min(STILL_MS.maxMs, left.ms)});
+    left.ms -= now() - from;
+    empty = await blank(tabId);
+  }
+  return {waited, blank: empty};
+}
+const noControls = counts => ['fields', 'textareas', 'files', 'anyFiles', 'passwords', 'choices'].every(part => !counts[part]);
+
 // One page judged: {counts, kind, verdict}, or {end}: the look is over with that report (null: the tab moved on meanwhile).
 async function judged(tab, {broken, askKind, gone, ...page}) {
-  const counts = await countsOf(tab.id, page);
+  let counts = await countsOf(tab.id, page);
   if (!counts || broken(counts)) return {end: notAForm(counts)};
-  const kind = await askKind(tab);
+  // Why (18 + 19 Dec 2026, owner's app.log): a EURES posting that draws itself by script was judged half a second after its load, 4 of 4 times, with nothing on it yet, and the job said "Couldn't read".
+  if (noControls(counts)) {
+    const drawn = await untilDrawn(tab.id, page);
+    if (gone()) return {end: null};
+    if (drawn.blank) return {end: {unreadable: true, why: 'blank'}};
+    if (drawn.waited) counts = (await countsOf(tab.id, page)) || counts;
+    if (broken(counts)) return {end: notAForm(counts)};
+  }
+  const first = await askKind(tab);
+  // Its header came first and the AI says the rest is still being drawn: read again as the fill does (ladder/still-drawing.js).
+  const kind = await readWhileDrawing(first, {again: () => askKind(tab, {fresh: true}), still: () => page.still(tab.id, STILL_MS), log: decide, host: hostOf(tab.url)});
   if (gone()) return {end: null};
+  if (kind !== first) counts = (await countsOf(tab.id, page)) || counts;
   return closedOf(kind, counts) ? {end: {...GONE_POSTING}} : {counts, kind, verdict: verdictOf(kind, counts)};
 }
 
 /**
- * What the read tab shows, for the app: {look, simple, why}, {unreadable: true, why} (`posting_gone`: the site answered 404 or 410, named in `answered`, or the AI calls the page closed), or null when this look must not report (the tab moved on: the page it moved to is read by its own look).
+ * What the read tab shows, for the app: {look, simple, why}, {unreadable: true, why} (`posting_gone`: the site answered 404 or 410, named in `answered`, or the AI calls the page closed; `blank`: nothing was drawn on it in DRAW_MS), or null when this look must not report (the tab moved on: the page it moved to is read by its own look).
  * `step` is the flow's step ({tab, gen, flow}); the page-kind ask is the flow's own askKind. A posting whose application is a form behind its Apply button gets that button pressed once (owner, 7 Nov 2026: "Press Apply
- * once, then read", because most of his jobs open a posting first); nothing else is pressed, filled or typed. `parts` = {prepare, press, told} (the flow's preparePage and pressPosting, passed in by fill-flow.js: importing them here would make a cycle through account-step.js; `told(step)` tells the app the read's step, false when the app gave the read up) and, in a test, {shape, still, now, wait}.
+ * once, then read", because most of his jobs open a posting first); nothing else is pressed, filled or typed. `parts` = {prepare, press, told} (the flow's preparePage and pressPosting, passed in by fill-flow.js: importing them here would make a cycle through account-step.js; `told(step)` tells the app the read's step, false when the app gave the read up) and, in a test, {shape, blank, still, now, wait}.
  */
 export async function lookAtForm(step, parts = {}) {
   const {tab} = step, {askKind, late} = step.flow;
-  const {prepare, press, told = () => {}, shape = pageShape, still = pageStill, now = Date.now, wait = ms => new Promise(resolve => setTimeout(resolve, ms))} = parts;
+  const {prepare, press, told = () => {}, shape = pageShape, blank = nothingDrawn, still = pageStill, now = Date.now, wait = ms => new Promise(resolve => setTimeout(resolve, ms))} = parts;
   const gone = what => late(tab, step.gen, what);
   await prepare(step);   // a cookie popup closed and collapsed sections opened, as a person would, before the controls are counted
-  const judge = (broken, name) => judged(tab, {shape, still, now, wait, askKind, broken, gone: () => gone(name)});
+  const left = {ms: DRAW_MS};
+  const judge = (broken, name) => judged(tab, {shape, blank, still, now, wait, left, askKind, broken, gone: () => gone(name)});
   let seen = await judge(brokenOf, 'triage page kind');
   if ('end' in seen) return seen.end;
   if (seen.verdict.why === 'posting') {

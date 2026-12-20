@@ -42,6 +42,20 @@ test('the Match tab adds up: the fit, minus what the CV leaves out, is the score
   assert.doesNotMatch(after, /can take this/);
 });
 
+test('an old score with experience-only evidence does not say that the CV left out nothing', () => {
+  const cards = scoreMade(job(60, {reachable: 80, requirements: [need('On call', 'experience')]}, {stale: true}));
+  assert.match(cards.at(-1).textContent, /On call.*Only in your experience/i);
+  assert.match(cards[0].textContent, /Score60With your main CV/);
+  assert.doesNotMatch(cards.map(card => card.textContent).join(' '), /Left out of your CV0|Nothing they ask for/);
+});
+
+test('zero deductions are shown only when the current evidence supports that claim', () => {
+  const visible = job(80, {reachable: 80, requirements: [need('On call', 'cv')]});
+  assert.match(scoreMade(visible)[0].textContent, /Left out of your CV0Nothing they ask for/);
+  const uncertain = job(80, {reachable: 80, requirements: [need('On call', 'experience')]});
+  assert.doesNotMatch(scoreMade(uncertain)[0].textContent, /Left out of your CV0|Nothing they ask for/);
+});
+
 test('a score made without a CV to look in draws nothing new; a long list shows five and the rest on a press', () => {
   assert.deepEqual(scoreMade({fit: 80, fit_detail: {gaps: 'Go'}}), []);
   const list = scoreMade(job(80, {reachable: 80, requirements: Array.from({length: 8}, (_, n) => need(`n${n}`, 'cv'))})).at(-1);

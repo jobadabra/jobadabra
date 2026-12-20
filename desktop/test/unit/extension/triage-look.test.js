@@ -9,12 +9,13 @@ const FORM = {fields: 4, textareas: 1, files: 1, anyFiles: 1, passwords: 0, choi
 const EMPTY = {fields: 0, textareas: 0, files: 0, anyFiles: 0, passwords: 0, choices: 0, nodes: 40, frames: 0, status: 200};
 
 // A read whose page shows `shapes` one after the other and whose page-kind answer is `kind`; every call is written down.
-function run({shapes, kind, kinds = [kind], ms = 0, pressed = true, navigates = false, lateAt = 0, controls = [], sketch = null, over = false, more = [], refused = false}) {
+function run({shapes, kind, kinds = [kind], ms = 0, pressed = true, navigates = false, lateAt = 0, controls = [], sketch = null, over = false, more = [], refused = false, blanks = []}) {
   const calls = [];
   let at = 0, shown = 0, asked = 0, lates = 0;
   const step = {tab: {id: 7, url: 'https://jobs.example.test/apply'}, gen: 3, flow: {askKind: async () => { calls.push('askKind'); return kinds[Math.min(asked++, kinds.length - 1)]; }, late: () => ++lates === lateAt}};
   const parts = {prepare: async () => { calls.push('prepare'); }, shape: async () => { calls.push('shape'); return shapes[Math.min(shown++, shapes.length - 1)]; },
-    still: async (_tab, {maxMs}) => { calls.push(`still ${maxMs}`); at += ms; }, now: () => at, wait: async () => { calls.push('wait'); },
+    still: async (_tab, {maxMs, afterChange}) => { if (afterChange) { calls.push('until drawn'); at += 2500; return; } calls.push(`still ${maxMs}`); at += ms; }, now: () => at, wait: async () => { calls.push('wait'); },
+    blank: async () => { calls.push('blank'); return blanks.length ? blanks.shift() : false; },
     press: async s => { calls.push('press'); s.pressed = pressed; return !navigates; }, told: async step => { calls.push(`told ${step}`); return !over; }, labels: async () => {}, sketch: sketch || (async () => ({controls})), shown: async () => (refused ? undefined : more)};
   return lookAtForm(step, parts).then(report => ({report, calls}));
 }
@@ -35,7 +36,33 @@ test('a page with no control yet is looked at again while it grows, for at most 
 
 test('a page that is still empty and not growing is asked at once after one look', async () => {
   const {calls} = await run({shapes: [EMPTY], kind: {role: 'posting'}});
-  assert.deepEqual(calls, ['prepare', 'shape', 'still 1000', 'shape', 'askKind']);
+  assert.deepEqual(calls, ['prepare', 'shape', 'still 1000', 'shape', 'blank', 'askKind']);
+});
+
+// Why (18 + 19 Dec 2026, owner's app.log): a EURES posting was judged after half a second of silence, 4 of 4 times, while nothing was drawn on it yet: "page kind: none (empty page)", "Couldn't read".
+test('a page with nothing drawn on it yet is waited for, then judged as it is once it is drawn', async () => {
+  const {report, calls} = await run({shapes: [EMPTY, EMPTY, FORM], blanks: [true, true, false], kind: {role: 'form', botCheck: false}});
+  assert.equal(report.simple, true);
+  assert.deepEqual(calls, ['prepare', 'shape', 'still 1000', 'shape', 'blank', 'until drawn', 'blank', 'until drawn', 'blank', 'shape', 'askKind']);
+});
+
+test('a page that stays empty ends with that reason after 10 s, and the AI is not asked about it', async () => {
+  const {report, calls} = await run({shapes: [EMPTY], blanks: Array(20).fill(true), kind: {role: 'posting'}});
+  assert.deepEqual(report, {unreadable: true, why: 'blank'});
+  assert.equal(calls.filter(call => call === 'until drawn').length, 4);
+  assert.ok(!calls.includes('askKind'));
+});
+
+test('the pages before and after the Apply press share the 10 s', async () => {
+  const {report, calls} = await run({shapes: [EMPTY], blanks: [true, true, true, false, ...Array(20).fill(true)], kind: POSTING});
+  assert.deepEqual(report, {unreadable: true, why: 'blank'});
+  assert.equal(calls.filter(call => call === 'until drawn').length, 4, 'three waits before the press, one after it');
+});
+
+test('a posting the site answers as gone is said at once, also when nothing is drawn', async () => {
+  const {report, calls} = await run({shapes: [{...EMPTY, status: 404}], blanks: Array(20).fill(true), kind: null});
+  assert.deepEqual(report, {unreadable: true, why: 'posting_gone', answered: 404});
+  assert.ok(!calls.includes('until drawn'));
 });
 
 test('a form that draws late is found by the second look', async () => {

@@ -13,7 +13,7 @@ const ZERO_COUNT = /\b0 (?:failed|skipped)\b/gi;   // "0 failed" is a count, not
 //   ended from outside the app (no exit code)                  -> never a failure
 // The OS code of a stop is not a verdict (Windows taskkill /F gives 1, the engine's own SIGTERM handler 143), so the caller says who ended the run (`stopped`, lib/pipeline-run.js).
 // 20 Oct 2026: such runs were reported as failed with their last ordinary line as the "error" ("Enriched 100 of 100 job(s); 0 failed", "Shared 0 employer feeds…").
-// Why (7 Nov 2026, Sentry 4H 4W 4R 4T 4J 4Q): a non-zero exit with no error line is labelled "exit N, no error line", never by the last ORDINARY line (that put six titles on one unexplained exit). The tail stays in the event as data.
+// Why (7 Nov 2026, Sentry 4H 4W 4R 4T 4J 4Q): an unexplained exit is labelled by its code, never by the last ORDINARY line (that put six titles on one unexplained exit). The tail stays in the event as data.
 // It is the label, not the cause: the exit's cause waits for an event carrying `code` (lib/sentry.js runExtra).
 // Guard: test/unit/main/telemetry-run-end.test.js.
 // The line that says what went wrong: the exception line that closes the run's last traceback, else its last line with a failure word; '' for none. The run's own
@@ -35,10 +35,13 @@ export function runWarned({code, endedByTime = false, timedOut = '', warned = []
   if (endedByTime && !timedOut) return warned;
   return code === 0 ? (result?.warnings || []).map(item => item?.message).filter(Boolean) : [];
 }
+/** The engine returned exit 1 without any more specific diagnosis. */
+export const UNSAID_EXIT = 'Error: the engine exited with status 1 before reporting a reason';
+
 /** The `run_failed` report of a run that did not end with 0, or null when it was not a failure. Takes {code (exit code or null), timedOut (the watchdog's reason or ''), stopped (the app ended it on purpose), tail (its last log lines), errorKind (a private run's error type)}; returns {error, timedOut?, cutOff}. Its data comes from lib/pipeline-run.js's close handler. Never throws. */
 export function runFailure({code, timedOut, stopped = false, tail = [], errorKind = ''}) {
   if (!timedOut && (code === null || stopped || code === JOB_STOPPED)) return null;
-  const error = timedOut ? `stopped by the app: ${timedOut}` : errorLineOf(tail) || errorKind || `exit ${code}, no error line`;   // errorKind: a run whose output is private (a store call) has no tail (Sentry 2C)
+  const error = timedOut ? `stopped by the app: ${timedOut}` : errorLineOf(tail) || errorKind || (code === 1 ? UNSAID_EXIT : `exit ${code}, no error line`);   // errorKind: a run whose output is private (a store call) has no tail (Sentry 2C)
   if (!timedOut && OFFLINE.test(error)) return null;   // no connection is the person's network, not a failure of ours (src/offline.py says it in a sentence where it can)
   return {error, ...(timedOut ? {timedOut} : {}), cutOff: /cut off|max_tokens|Unterminated string/i.test(tail.join(' '))};
 }

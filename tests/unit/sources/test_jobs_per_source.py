@@ -1,6 +1,7 @@
 """Jobs shown per source (owner, 18 Oct 2026: "start displaying jobs to the user as quickly as possible"): a search imports each source's
 sure jobs as soon as that source is read, not all of them at the end of the whole search. Code: src/sources/feed_scan.py, src/jobs_so_far.py,
 src/sources/aggregators.py."""
+import json
 import re
 import sqlite3
 import sys
@@ -91,6 +92,32 @@ class AggregatorsShowEachReaderTest(unittest.TestCase):
 
 
 class SoFarTest(unittest.TestCase):
+    def test_changed_only_feed_saves_its_count_before_the_final_import(self):
+        from src import daily_helpers, daily_search
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(daily_helpers, 'REPORTS', Path(folder)):
+            db = store.connect(Path(folder) / 'jobs.sqlite')
+            self.addCleanup(db.close)
+            feed = feed_db()
+            self.addCleanup(feed.close)
+            original = {**job(1), 'company': 'Example Employer'}
+            self.assertEqual(feeds.record(feed, 'example', original, '2026-12-01'), 'new')
+            store.import_watch_report(db, {'jobs': [original]})
+            changed = {**original, 'title': 'Platform Engineer'}
+            changed['status'] = feeds.record(feed, 'example', changed, '2026-12-02')
+            self.assertEqual(changed['status'], 'changed')
+            run = {'mode': 'run'}
+            so_far = jobs_so_far.SoFar(db)
+            so_far.counted = lambda first: daily_helpers.keep_counts(run, first)
+            daily_helpers.keep_counts(run)
+            so_far.add([changed], 'employer sites')
+            self.assertEqual(db.execute('SELECT title FROM jobs').fetchone()[0], changed['title'])
+            saved = json.loads((Path(folder) / 'last-run.json').read_text())
+            self.assertEqual((saved['new'], saved['changed']), (0, 1))
+            self.assertEqual(daily_search.import_sources(db, {'jobs': [changed]}, so_far, run), ['changed'])
+            saved = json.loads((Path(folder) / 'last-run.json').read_text())
+            self.assertEqual((saved['new'], saved['changed']), (0, 1))
+
     def test_jobs_imported_early_keep_their_new_status_at_the_end(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

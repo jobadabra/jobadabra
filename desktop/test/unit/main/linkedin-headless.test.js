@@ -33,7 +33,7 @@ function rig({on = true, login = null, session = SESSION, ready = true, searches
     targetSocket: async id => `ws://127.0.0.1:1/devtools/page/${id}`,
   };
   const openCdp = async socket => ({
-    send: async (method, params) => { calls.push([`cdp:${method}`, params]); if (method === 'Page.navigate') { opened.push(params.url); const n = opened.length; const code = status[n]; if (code) listeners.forEach(fn => fn({type: 'Document', response: {url: 'https://www.linkedin.com/jobs/search/', status: code}})); } return {}; },
+    send: async (method, params) => { calls.push([`cdp:${method}`, params]); if (method === 'Page.navigate') { opened.push(params.url); const n = opened.length; const code = status[n]; if (code) listeners.forEach(fn => fn(typeof code === 'object' ? code : {type: 'Document', response: {url: 'https://www.linkedin.com/jobs/search/', status: code}})); } return {}; },
     on: (event, fn) => { if (event === 'Network.responseReceived') listeners.push(fn); },
     detach: async () => { calls.push(['cdp:detach', socket]); },
   });
@@ -200,7 +200,7 @@ test('#3710 (press of 12 Nov 2026): three searches that only said "has the tab" 
   assert.equal(result.state, 'failed');
   assert.equal(r.lines.some(line => /none new/.test(line)), false, 'no false "none new"');
   assert.ok(r.lines.includes('LinkedIn: could not be read this time') || r.lines.some(line => /could not be read/.test(line)));
-  // One search that did read a page (an empty list in the person's places) still counts as answered: "none new" stays true for it.
+  // One search that did read a page (an empty list in the person's places) still counts as answered.
   const one = rig({results: [{ok: true, jobs: 0, pages: 1, empty: true}, stalled, stalled]});
   assert.equal((await linkedinStep(one.args)).state, 'done');
 });
@@ -283,4 +283,34 @@ test('#2731 (Gitar on #2849) the step hands its own signal to refresh, so Stop a
   r.args.refresh = async ({signal}) => { got = signal; return 'fresh'; };
   await linkedinStep(r.args);
   assert.equal(got, stop.signal, 'the same signal the press aborts at its deadline');
+});
+
+test('#3710: a page with no readable list fails, and the summary counts only search matches as kept', async () => {
+  const unread = {ok: false, pages: 1, jobs: 0, fits: 0, why: 'no job list found'};
+  const r = rig({searches: SEARCHES.slice(0, 1), results: [unread]});
+  assert.equal((await linkedinStep(r.args)).state, 'failed');
+  assert.doesNotMatch(r.lines.join('\n'), /none new/);
+  const mixed = rig({results: [unread, {ok: true, pages: 1, jobs: 7, fits: 2}, {blocked: 'check'}]});
+  assert.equal((await linkedinStep(mixed.args)).state, 'check');
+  assert.match(mixed.lines.join('\n'), /7 jobs read.*kept 2.*match/);
+});
+
+test('#3710: a refusal from the search site while the list loads ends all searches', async () => {
+  const searches = SEARCHES.map(({name}) => ({name, url: 'https://www.search.example/jobs'}));
+  for (const status of [401, 403, 429, 999]) {
+    const r = rig({searches, status: {1: {type: 'Fetch', response: {status, url: 'https://results.search.example/list'}}}});
+    assert.equal((await linkedinStep(r.args)).state, 'limited');
+    assert.equal(r.opened.length, 1);
+  }
+});
+
+test('#3710: unrelated resource failures cannot skip the list or pause the next day', async () => {
+  const r = rig({status: {
+    1: {type: 'Image', response: {status: 429, url: SEARCHES[0].url}},
+    2: {type: 'Fetch', response: {status: 429, url: 'https://other.example/event'}},
+    3: {type: 'Document', response: {status: 403, url: 'https://other.example/frame'}},
+  }});
+  const result = await linkedinStep(r.args);
+  assert.deepEqual([result.state, result.jobs, result.pauseUntil], ['done', 30, undefined]);
+  assert.equal(r.ended.length, 0);
 });

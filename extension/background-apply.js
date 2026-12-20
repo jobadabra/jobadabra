@@ -66,13 +66,16 @@ async function holdPage(row) {
 async function holdSessions(sessions) {
   let held = 0;
   for (const session of Array.isArray(sessions) ? sessions : []) {
-    const row = await owned().inspect(session);
-    if (!row || row.attempt) continue;   // a Submit already pressed is never called back: its outcome is still watched
-    await owned().requireManual(session, 'stopped');
-    await holdPage(row);
-    held++;
+    if (await holdOne(session).catch(error => { decide('apply', 'a stopped page could not be held now, the next poll does', {error: String(error?.message || error).slice(0, 120)}); return false; })) held++;   // one that fails never keeps the others filling
   }
   return held;
+}
+async function holdOne(session) {
+  const row = await owned().inspect(session);
+  if (!row || row.attempt) return false;   // a Submit already pressed is never called back: its outcome is still watched
+  await owned().requireManual(session, 'stopped');
+  await holdPage(row);
+  return true;
 }
 /**
  * After answerHeld, the run goes on: the hand-over is lifted (only a Background or Full automation form's question, background-session.mjs resumeAfterAnswer) and the page is judged afresh
@@ -208,6 +211,8 @@ async function pressRefusal(tab, session, generation) {
   if (pageKey(live.url) !== pageKey(tab.url)) return 'page_moved';
   return (await owned().inspect(session))?.manualRequired === true ? 'needs_user' : '';
 }
+/** What held the page back, for the log: the gate's own reason names and why a file is not in, never a page word. */
+const heldWhy = ({held, fileWhy}) => ({...(held?.length ? {held: held.join(' ')} : {}), ...(fileWhy ? {file: fileWhy} : {})});
 /** Accept the current server judgment, inspect the real form, then consume at most one persisted Full automation permit. */
 export async function backgroundFormReady(tab, frameId, answer, seal) {
   const context = await backgroundContext(tab.id);
@@ -236,7 +241,7 @@ export async function backgroundFormReady(tab, frameId, answer, seal) {
   const permit = await request(context, {action: 'ready', proof: answer.background.proof, requiredComplete: inspected.requiredComplete, factsOnly: inspected.factsOnly, safe: inspected.safe, pageCurrent});
   if (permit.manual) {
     // The evidence of a hand-back: which check held, and the judge's own number against the app's 0.9. No page word, answer or address.
-    decide('fill', 'form handed back after the check', {reason: permit.reason || 'needs_user', answer: answer.answer, step: answer.step || '', confidence: answer.confidence ?? null, requiredComplete: inspected.requiredComplete, safe: inspected.safe, pageCurrent});
+    decide('fill', 'form handed back after the check', {reason: permit.reason || 'needs_user', answer: answer.answer, step: answer.step || '', confidence: answer.confidence ?? null, requiredComplete: inspected.requiredComplete, safe: inspected.safe, pageCurrent, ...heldWhy(inspected)});
     await backgroundChallenge(tab.id, permit.reason || 'needs_user'); return true;
   }
   if (permit.continue) return false; // the existing vetted Next flow runs only after persisting this step's evidence

@@ -4,7 +4,7 @@
 // Guarded by desktop/test/unit/extension/extension-tab-pages.test.js, visits-run.test.js and local-server.test.js.
 
 // Runs inside the page (chrome.scripting): self-contained. What a person sees: the page, and each job card's visible lines.
-export function extractPage() {
+export function extractPage(readOnly = false) {
   const CHALLENGE = /just a moment|attention required|verify you are human|captcha|are you a robot|unusual activity|security check/i;
   const JOB = /\/jobs?\/view\/|\/jobs?\/\d|\/job\/|viewjob|[?&]jk=|\/stellen?|\/offres?[-/]|\/emplois?\/|\/vacanc|\/positions?\/|jobid=|job_id=|\/jobs\/[\w-]+-\d+/i;
   const seen = new Set();
@@ -25,11 +25,16 @@ export function extractPage() {
     if (cards.length >= 300) break;
   }
   const text = `${document.title} ${(document.body?.innerText || '').slice(0, 3000)}`;
+  const challenge = CHALLENGE.test(text) && (readOnly || cards.length === 0);
+  // Why (#3710): a job title may contain the same words as a check. A page title or blocking dialog still takes precedence.
+  const checkLines = readOnly && challenge && !CHALLENGE.test(document.title) &&
+    ![...document.querySelectorAll('dialog[open], [role="dialog"], [aria-modal="true"]')].some(node => CHALLENGE.test(node.innerText))
+    ? document.body?.innerText.slice(0, 3000).split('\n').map(line => line.trim()).filter(line => CHALLENGE.test(line)) : null;
   return {
     url: location.href, title: document.title.slice(0, 300), cards,
-    html: document.documentElement.outerHTML.slice(0, 3_000_000),
-    challenge: CHALLENGE.test(text) && cards.length === 0,
-    login: /\/(login|signin|sign-in|authwall|checkpoint|uas\/login)\b/i.test(location.pathname),
+    html: readOnly ? '' : document.documentElement.outerHTML.slice(0, 3_000_000),
+    challenge, ...(checkLines?.length && {checkLines}),
+    login: /\/(login|signin|sign-in|authwall|checkpoint|uas\/login)\b/i.test(location.pathname) || (readOnly && !!document.querySelector('input[type=password]')),
     blank: (document.body?.innerText || '').trim().length < 40,   // nothing drawn yet (7 Oct 2026: LinkedIn stayed white)
   };
 }

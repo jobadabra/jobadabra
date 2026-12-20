@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {HANDOFF} from './background-apply-words.js';
 import {AUTO_DEFAULTS} from '../renderer/apply-settings-model.js';
 
@@ -42,3 +43,8 @@ export function decisionForPoll(state, dueAt, via, at) {
   const reason = HANDOFF.has(state.state) ? state.reason : at >= dueAt ? 'due' : 'waiting';
   return {via, at, dueAt, state: state.state, reason};
 }
+/**
+ * Pure: what makes the judged form this form: the page as the judge read it, without where each field stands on the screen. A new one starts Full automation's wait again (background-apply-store.js ready).
+ * Why (owner, 20 Dec 2026: "Yes, fix it (Recommended)"): the app's own check scrolls Submit into view after the first verdict, so the next one read every field elsewhere and the whole wait ran twice. Guard: test/unit/main/send-wait-same-form.test.js.
+ */
+export const formSignature = (sketch = {}) => createHash('sha256').update(JSON.stringify({...sketch, ...(Array.isArray(sketch?.controls) ? {controls: sketch.controls.map(control => ({...control, at: undefined}))} : {})})).digest('hex');
