@@ -91,9 +91,9 @@ _pr_checks_rest() {
     if ! jq -e --arg sha "$2" '.head_sha == $sha and .event != "workflow_dispatch"' <<<"$run" >/dev/null; then
       excluded="$(jq -c --arg id "$id" '. + [$id]' <<<"$excluded")"
     fi
-    # Why (#2634, Gitar, 30 Oct 2026; 20 Dec 2026, #4973): the PR verdict's status belongs to this commit, but both its writers execute on main's SHA: pr-verdict.yml's workflow_run reporter and its scheduled
-    #   sweep, a workflow_dispatch. With the sweep's dropped, a green PR never read GREEN or READY. Only that file dispatched on main: a dispatch from a branch runs the branch's own copy, which can write anything.
-    if ! jq -e --arg sha "$2" '.event == "workflow_run" or (.head_sha == $sha and .event != "workflow_dispatch") or (.event == "workflow_dispatch" and .head_branch == "main" and .path == ".github/workflows/pr-verdict.yml")' <<<"$run" >/dev/null; then
+    # Why (#2634, Gitar, 30 Oct 2026; 20 Dec 2026, #4973): the PR verdict's status belongs to this commit, but both its writers execute on main's SHA: pr-verdict.yml's workflow_run reporter and its
+    #   sweep, started by cron (schedule) or a workflow_dispatch. With the sweep's dropped, a green PR never read GREEN or READY. Only that file started on main: a dispatch from a branch runs the branch's own copy, which can write anything.
+    if ! jq -e --arg sha "$2" '.event == "workflow_run" or (.head_sha == $sha and .event != "workflow_dispatch") or ((.event | IN("workflow_dispatch", "schedule")) and .head_branch == "main" and .path == ".github/workflows/pr-verdict.yml")' <<<"$run" >/dev/null; then
       status_excluded="$(jq -c --arg id "$id" '. + [$id]' <<<"$status_excluded")"
     fi
   done < <(printf '%s\n%s\n' "$runs" "$st" | jq -sr '[((.[0].check_runs[]?.html_url), (.[1].statuses[]?.target_url)) | . // "" | capture("/actions/runs/(?<id>[0-9]+)")? | .id] | unique[]')
@@ -129,7 +129,7 @@ _pr_gql_view() {
 }
 
 # _pr_gql_checks <repo> <sha>: pr_checks' answer from GraphQL, with the same rules: the newest run of each check name, no workflow_dispatch suite (#2618), a status from an Actions run kept
-# only when that run is a workflow_run reporter, or pr-verdict.yml dispatched on main (its sweep), or ran on this sha and was not dispatched (#2634). A suite or status whose provenance cannot be decided leaves the read pending (fails), never green.
+# only when that run is a workflow_run reporter, or pr-verdict.yml started on main by a dispatch or its cron (its sweep), or ran on this sha and was not dispatched (#2634). A suite or status whose provenance cannot be decided leaves the read pending (fails), never green.
 _pr_gql_checks() {
   local c ids id q runs='{}' out
   c="$(_pr_gql 'query($o:String!,$r:String!,$sha:GitObjectID!){repository(owner:$o,name:$r){object(oid:$sha){... on Commit{oid
@@ -153,7 +153,7 @@ _pr_gql_checks() {
                 elif (.conclusion // "" | ascii_downcase | IN("success", "neutral")) then "pass" elif (.conclusion // "" | ascii_downcase) == "skipped" then "skipping"
                 elif (.conclusion // "" | ascii_downcase) == "cancelled" then "cancel" else "fail" end)}),
             ($contexts[] | select((.targetUrl | rid) == "" or run.event == "workflow_run" or (run.checkSuite.commit.oid == $sha and run.event != "workflow_dispatch")
-                or (run.event == "workflow_dispatch" and run.checkSuite.branch.name == "main" and run.file.path == ".github/workflows/pr-verdict.yml"))
+                or ((run.event | IN("workflow_dispatch", "schedule")) and run.checkSuite.branch.name == "main" and run.file.path == ".github/workflows/pr-verdict.yml"))
               | {name: .context, link: (.targetUrl // ""), bucket: (if .state == "SUCCESS" then "pass" elif .state == "PENDING" or .state == "EXPECTED" then "pending" else "fail" end)})] end' 2>/dev/null)"
   [ -n "$out" ] || return 1
   printf '%s\n' "$out"

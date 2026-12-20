@@ -160,16 +160,17 @@ class PrGraphqlFallbackTest(unittest.TestCase):
         if status_sha != SHA:
             self.rest(f'repos/o/r/commits/{SHA}/status', {'sha': status_sha, 'statuses': [{'context': 'All checks passed', 'state': 'success', 'target_url': 'https://github.com/o/r/actions/runs/200'}]})
 
-    def test_the_verdict_of_a_sweep_dispatched_on_main_counts_and_no_other_dispatch_does(self):
+    def test_the_verdict_of_a_sweep_started_on_main_counts_and_no_other_run_of_its_kind_does(self):
         """20 Dec 2026, #4973: the verdict's last write came from pr-verdict.yml's scheduled sweep, a workflow_dispatch on main; its status was dropped, so a green PR never read GREEN or READY."""
         verdict = '.github/workflows/pr-verdict.yml'
         for rest_out in (None, 0):
-            self.seed_verdict_by('workflow_dispatch', 'main', verdict)
-            code, out = self.read(f'pr_checks o/r {SHA}', rest_out)
-            rows = self.by_name(out)
-            self.assertEqual((code, rows.get('All checks passed', {}).get('bucket')), (0, 'pass'), rest_out)
-            self.assertNotIn('manual', rows, 'the status of another dispatched run stays dropped')
-            for event, branch, path in (('workflow_dispatch', 'feature', verdict), ('workflow_dispatch', 'main', '.github/workflows/other.yml'), ('workflow_dispatch', None, verdict), ('push', 'main', verdict)):
+            for event in ('workflow_dispatch', 'schedule'):   # the sweep's two triggers
+                self.seed_verdict_by(event, 'main', verdict)
+                code, out = self.read(f'pr_checks o/r {SHA}', rest_out)
+                rows = self.by_name(out)
+                self.assertEqual((code, rows.get('All checks passed', {}).get('bucket')), (0, 'pass'), (rest_out, event))
+                self.assertNotIn('manual', rows, 'the status of another dispatched run stays dropped')
+            for event, branch, path in (('workflow_dispatch', 'feature', verdict), ('workflow_dispatch', 'main', '.github/workflows/other.yml'), ('workflow_dispatch', None, verdict), ('schedule', 'main', '.github/workflows/other.yml'), ('push', 'main', verdict)):
                 self.seed_verdict_by(event, branch, path)
                 code, out = self.read(f'pr_checks o/r {SHA}', rest_out)
                 self.assertEqual((code, 'All checks passed' in self.by_name(out)), (0, False), (rest_out, event, branch, path))
