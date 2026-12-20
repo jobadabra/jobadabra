@@ -125,22 +125,6 @@ test('a background form that names its questions says them on its row: by name w
   assert.equal(nextLine('needs', '', {...held, status: 'running'}), 'Your turn: answer “Do you require visa sponsorship?” and 1 more', 'a held form whose session still runs names them too');
 });
 
-// Owner, 18 Dec 2026 (via coordinator 27, "Only forward"): a form from Ready to send stays there, and its row says what it waits on: sending, its kept copy reopening, a page that is gone,
-// a press to confirm, questions the Submit press brought (answered in its drawer, Continue filling), or nothing (filled, waiting for Submit).
-test('a Ready to send row says what its form waits on, and nothing while it only waits for Submit', async () => {
-  const {readyLine} = await import('../../../renderer/pipeline-stage.js');
-  const at = (state, extra = {}) => ({id: 'r', kind: 'form', status: 'running', background: held(state, {readyToSendAt: 5, ...extra})});
-  assert.equal(readyLine(at('ready_for_review')), '', 'filled, only Submit left: the row\'s Review says it');
-  assert.equal(readyLine(at('ready_for_review'), {sending: true}), 'Sending…');
-  assert.equal(readyLine(at('queued', {restored: true})), 'Reopening the saved form…');
-  assert.equal(readyLine(at('needs_user_handoff', {reason: 'app_closed', readyAt: 1})), 'The saved form is gone: open it in your browser to send it');
-  assert.equal(readyLine(at('needs_user_handoff', {reason: 'submission_outcome_unknown'})), 'Say whether it was sent');
-  // Codex review on #4917: the controller's background carries no questions; they are the form's own state (session-needs.js reviewStates), handed in as `form`.
-  assert.equal(readyLine(at('needs_user_handoff', {reason: 'incomplete_or_uncertain'}), {form: {pending: ['Notice period?', 'Visa?']}}), 'Answer 2 questions to send it');
-  assert.equal(readyLine(at('needs_user_handoff', {reason: 'incomplete_or_uncertain'})), 'Finish the form to send it');
-  assert.equal(readyLine({id: 's', kind: 'form', status: 'done', background: held('needs_user_handoff', {reason: 'filled_on_server'})}), '', 'a form our server filled: its Open in my browser says it');
-});
-
 // Why (19 Dec 2026, owner's retest via 27): Chrome froze a form's background tab while its fill ran. The row asks the person to bring the tab to the front, under Needs you, not "nothing to do".
 test('a form whose tab Chrome paused is the person\'s: Needs you, "bring its Chrome tab to the front"', () => {
   const filling = {id: 's1', status: 'running', live: true};

@@ -60,5 +60,5 @@ export function readyGroups(jobs = [], sessions = [], readOf = () => null, {allo
 // Why (owner, 18 Dec 2026, via coordinator 27, "Yes, build it (Recommended)"): Ready to send holds saved, filled forms only; a job the check only read waits on Jobs, not here.
 export const readyCount = groups => groups.submit.length + readyHeld(groups).length;
 /** The forms that reached Ready to send and are in any other state since (reopening, a question, a check, a press with no confirmation): drawn on Ready to send's own list, their
- * row saying what each waits on (pipeline-stage.js readyLine); the reports read the other groups, never this one (Codex review on #4917). -> [{session}] */
+ * row saying what each waits on (next-step.js readyStep); the reports read the other groups, never this one (Codex review on #4917). -> [{session}] */
 export const readyHeld = groups => groups.held || [];

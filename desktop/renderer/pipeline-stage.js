@@ -43,22 +43,6 @@ export function pipelineStage(item, gone = () => false, formReady = false, pause
 }
 /** A Chrome form (the extension's own fill, no AI takeover) whose fill ended and whose tab reported its form: what is left is the person's (the drawer's list or its Submit). */
 const fillEnded = (item, formShown) => formShown && (item?.kind === 'form' || item?.inChrome === true) && item.status === 'done' && !item.background;
-const REOPENING = new Set(['queued', 'preflight', 'filling']);   // a form from Ready to send in these states is its kept copy being reopened (lib/kept-forms.js)
-/**
- * What a Ready to send row waits on, as its words, or '' when it is filled and only Submit is left (the row's Review says that). `sending`: its Submit was just pressed in the drawer;
- * `form`: the form's own state (pages/session-needs.js reviewStates: pending, missing), where its questions are (Codex review on #4917: the background object carries none).
- * Why (owner, 18 Dec 2026, via coordinator 27, "Only forward"): a form from Ready to send never moves back to Needs you or Filling; its row says what it waits on instead.
- */
-export function readyLine(item, {sending = false, form = null} = {}) {
-  const held = item?.background || {};
-  if (!wasReady(held)) return '';
-  if (pressedUnsure(held)) return t('pagesPipeline.readyConfirm');
-  if (appClosedForm(held)) return t('pagesPipeline.readyGone');
-  if (REOPENING.has(held.state)) return t('pagesPipeline.readyReopening');
-  if (held.state === 'ready_for_review') return sending ? t('pagesPipeline.readySending') : '';
-  const named = closedQuestions(form || held).length;
-  return named ? t('pagesPipeline.readyAnswer', {count: named}) : t('pagesPipeline.readyFinish');
-}
 /** "Answer N questions" when there are any, else `otherwise`'s line. */
 const answerOr = (count, otherwise) => (count ? ['Answer', {count}] : [otherwise, {}]);
 // Why (A01, the 0.9.71 retest, via coordinator 27; owner: "Build it, show me first"): "answer 1 question" named no question; the row names the first one by its own label, plus how many more.

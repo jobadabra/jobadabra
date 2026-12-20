@@ -7,8 +7,9 @@ installPopupEvents();   // every pop-up counted by its name, before any page can
 import {liveEvent} from './pages/session-live.js';   // __jp.liveEvent: a shot feeds the live card the pictures main would send
 import {offerBrowser, showBrowserProgress} from './pages/browser-progress.js';   // __jp.browserProgress: a shot draws a download step
 import {shared} from './pages/shared.js';
-import {applyingNow, fillingNow, refreshSessions, sessionList} from './pages/sessions.js';
+import {applyingNow, fillingNow, refreshSessions, sessionList, sessionLogo} from './pages/sessions.js';
 import {openSession} from './pages/session-log.js';
+import {doStep} from './pages/step-press.js';
 import {wireBoardSession} from './pages/jobs-board.js';
 import {createRowApply} from './pages/jobs-apply-row.js';
 import {renderJobs} from './pages/jobs-render.js';
@@ -166,8 +167,8 @@ await happened();
 await sessions();
 await sessionNeeds();
 const rowApply = job => createRowApply(job, {rerender: renderJobs, refresh: refreshSessions}), showReady = () => { openView('sessions'); showApplyingTab('ready'); };
-readyTab({sessions: () => sessionList, open: {   // Applying → Ready to send: each button starts what the app already has; nothing here submits
-  session: item => openSession(item.id), answer: (job, missing) => openReadinessQueue(job, missing, {fallback: () => rowApply(job).start(null, {pick: {mode: 'check'}})}),
+readyTab({sessions: () => sessionList, logo: sessionLogo, open: {   // Applying → Ready to send: each button starts what the app already has; nothing here submits
+  session: item => openSession(item.id), step: doStep, answer: (job, missing) => openReadinessQueue(job, missing, {fallback: () => rowApply(job).start(null, {pick: {mode: 'check'}})}),
   apply: job => rowApply(job).start(null), form: job => rowApply(job).start(null, {pick: {mode: 'check'}}),   // the Jobs row's own Apply, in the saved mode; "Open form": in Chrome, where the person passes a check or signs in
   check: () => document.getElementById('triage-open').click(), schedule: () => openSetting('schedule')}});
 // Applying's sections open the verification drawer or the Applied list on Jobs.

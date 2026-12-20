@@ -11,8 +11,7 @@ import {installApplyAnswers} from '../lib/apply-answers.mjs';
 import {CONTACT, POSTING} from '../lib/apply-fixtures.mjs';
 import {HIDDEN_NEED, backgroundOf, backgroundStateOf, closeHiddenBrowser, evaluateOn, hiddenTargets, linkRuntime, openSessionCard, sessionOf, withFormJudge} from '../lib/background-proof.mjs';
 import {advancePastDue, startJob} from '../lib/apply-hold.mjs';
-import {messages as applyingPage} from '../../i18n/catalogs/pages/applying-page.js';
-import {messages as pipelinePage} from '../../i18n/catalogs/pages/pipeline.js';
+import {messages as nextStepPage} from '../../i18n/catalogs/pages/next-step.js';
 import {messages as readyTabPage} from '../../i18n/catalogs/pages/ready-tab.js';
 import {applyingCounts, applyingRow, changedBesides, hiddenForm, journeyReport, until, watchCounts} from '../lib/journey-steps.mjs';
 
@@ -30,7 +29,7 @@ export const store = 'sqlite';
 const AMOUNT = '85000';   // the fictional applicant's salary, typed by the test as the person
 const MODES = [{mode: 'fill', label: 'Background', relaunch: false}, {mode: 'auto', label: 'Full automation', relaunch: true}];
 const HANDED = /^(needs_user_handoff|manual_submit_required|ready_for_review|waiting_to_submit)$/;
-const applyingWords = applyingPage.en, pipelineWords = pipelinePage.en, readyTabWords = readyTabPage.en;
+const stepWords = nextStepPage.en, readyTabWords = readyTabPage.en;
 const KNOWN = {relaunch: {finding: 'A09', pr: '#4923'}};
 const kitOf = (form, extra = []) => ({answers: [...form.kit, ...extra], cover_letter: '', check_before_sending: [], eligible: true});
 
@@ -298,12 +297,9 @@ async function personSends(ctx, form) {
  */
 async function verifyShown(ctx, form, where) {
   await ctx.page.getByRole('button', {name: 'Applying'}).first().click();
-  if (where === 'ready') {
-    await ctx.page.getByRole('tab', {name: /^Ready to send/}).first().click();
-    return (await ctx.page.getByText(form.title, {exact: true}).count()) > 0 && (await ctx.page.getByText(pipelineWords.readyConfirm, {exact: true}).count()) > 0;
-  }
-  await ctx.page.getByRole('tab', {name: /^Needs you/}).first().click();
-  return (await ctx.page.getByRole('button', {name: `${applyingWords.verifyOutcome}: ${form.title}`}).count()) > 0;
+  if (where === 'ready') await ctx.page.getByRole('tab', {name: /^Ready to send/}).first().click();
+  else await ctx.page.getByRole('tab', {name: /^Needs you/}).first().click();
+  return (await ctx.page.getByRole('button', {name: `${stepWords.buttonConfirmSent}: ${form.title}`}).count()) > 0;
 }
 
 /** The send: Background waits for the person's Submit (the live view's, as the person presses it); Full automation presses by itself once its wait is moved past. */
