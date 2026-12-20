@@ -16,7 +16,7 @@ const owned = () => (runner ||= createBackgroundSession({chrome, parseMark}));
 globalThis.__jobPilottoBackgroundSessions = {reveal: (session, label) => owned().reveal(session, label), targetsFor: sessions => owned().targetsFor(sessions), closeSession: session => owned().closeSession(session),
   // The app asks for the alarm's ordinary poll now: a Jobs-check read it queued (lib/background-browser.js wake, 10 Nov 2026: reads waited 24-27 s for the 30 s report), and after its e2e clock moved.
   // The poll still checks ownership and every submit guard. Never gate it to e2e: every read would wait for the report again.
-  answer: (session, answers) => answerHeld(session, answers), goOn: session => goOnAfterAnswer(session),
+  answer: (session, answers) => answerHeld(session, answers), goOn: session => goOnAfterAnswer(session), hold: sessions => holdSessions(sessions),
   poll: async () => {
     const config = await settings();
     if (polling) await polling;   // the alarm may already be running; its reply cannot acknowledge a new poll after the clock move
@@ -56,6 +56,24 @@ async function answerHeld(session, answers) {
 /** The page's own stop flag (page/fill.js refuses while it is set): cleared in one document for the person's answer, set again in every frame as a hand-over leaves it. */
 const pageGo = target => chrome.scripting.executeScript({target, world: 'MAIN', func: () => { delete window.__jobadabraStopped; }}).catch(() => {});
 const pageHold = tabId => chrome.scripting.executeScript({target: {tabId, allFrames: true}, world: 'MAIN', func: () => { window.__jobadabraStopped = true; }}).catch(() => {});
+// The hand-overs that end the run: its page stops too, so a fill already running there ends at its next stage. Any other one keeps the page, so a question can be answered in place.
+const ENDS_RUN = new Set(['stopped', 'cancelled']);
+async function holdPage(row) {
+  await pageHold(row.tab);
+  await owned().patch(row.session, {pageHeld: true});
+}
+/** The app stopped these sessions: each is handed over here and its page stops now, not at the app's next poll. -> how many this browser held. */
+async function holdSessions(sessions) {
+  let held = 0;
+  for (const session of Array.isArray(sessions) ? sessions : []) {
+    const row = await owned().inspect(session);
+    if (!row || row.attempt) continue;   // a Submit already pressed is never called back: its outcome is still watched
+    await owned().requireManual(session, 'stopped');
+    await holdPage(row);
+    held++;
+  }
+  return held;
+}
 /**
  * After answerHeld, the run goes on: the hand-over is lifted (only a Background or Full automation form's question, background-session.mjs resumeAfterAnswer) and the page is judged afresh
  * (form-ready.js formAfterAnswer). -> true only when that fresh judge answered; otherwise the form is held again as the question it was, so the person can answer again.
@@ -168,6 +186,7 @@ export function pollBackgroundApply(config) {
       const row = await owned().inspect(handoff.session);
       if (!row) continue;
       await owned().requireManual(handoff.session, handoff.reason);
+      if (ENDS_RUN.has(handoff.reason) && !row.pageHeld) await holdPage(row);
       if (handoff.reveal && !row.revealedAt) await owned().reveal(handoff.session);
     }
     for (const check of result.checks || []) {

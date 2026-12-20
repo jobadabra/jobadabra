@@ -60,7 +60,7 @@
       if (title.closest('#jobadabra-review-host, .jobadabra-badge, [id^=jobadabra]')) continue;
       // A label wrapping its own control ("I agree *") is that control's label, read with it.
       if (title.querySelector(CONTROL) || !shown(title) || !marked(title, view)) continue;
-      const question = clean(title.textContent);
+      const question = clean(title);   // the element, so a star and its spoken twin are no words of it ("Email", never "Email * (required)": a filled Email read as a second, unread question)
       const q = norm(question);
       if (q.length < 3 || question.length > 200 || seen.has(q)) continue;
       titles.push(title);
