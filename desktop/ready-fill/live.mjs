@@ -156,8 +156,10 @@ const snapshotExpression = edits => `(() => {
   const all = e => e.type === 'radio' && e.name ? controls.filter(o => o.type === 'radio' && o.name === e.name && o.form === e.form) : [e];
   // Changed since our fill left it (the value stamped then, page/fill-report.js markFilled): the person's answer now, whatever marks are still on the control. A fill of ours stamps it again.
   const plain = text => String(text ?? '').toLowerCase().replace(/[^\\p{L}\\p{N}]/gu, '');
-  const changed = e => all(e).some(o => o.dataset?.jobadabraGave !== undefined && (o.type === 'radio' ? o.dataset.jobadabraGave !== String(o.checked) : plain(o.dataset.jobadabraGave) !== plain(String(o.value).slice(0, 160))));
-  const ours = e => !changed(e) && (e.defaultChecked || all(e).some(o => o.hasAttribute?.('data-jobadabra-filled') || o.hasAttribute?.('data-jobadabra-typed')));
+  // A menu picked after that stamp carries our pick (data-jobadabra-picked): its shown choice is compared with it instead (an empty search box shows its choice beside it: no change).
+  const pick = o => o.getAttribute?.('data-jobadabra-picked') || '';
+  const changed = e => all(e).some(o => pick(o) && (o.selectedOptions || o.value) ? plain(o.selectedOptions ? o.selectedOptions[0]?.text : o.value).slice(0, 160) !== pick(o) : o.dataset?.jobadabraGave !== undefined && (o.type === 'radio' ? o.dataset.jobadabraGave !== String(o.checked) : plain(o.dataset.jobadabraGave) !== plain(String(o.value).slice(0, 160))));
+  const ours = e => !changed(e) && (e.defaultChecked || all(e).some(o => pick(o) || o.hasAttribute?.('data-jobadabra-filled') || o.hasAttribute?.('data-jobadabra-typed')));
   const fields = (${edits} ? controls.filter(usable) : controls).map(e => ({id: e.id, name: e.name, type: e.type, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value,
       label: e.type === 'radio' ? (e.closest('fieldset')?.querySelector('legend')?.innerText || '').trim().slice(0, 300) : said(e),
       ours: ours(e), declares: changed(e) ? '' : all(e).map(o => o.dataset?.jobadabraDeclares || '').find(Boolean) || '',
