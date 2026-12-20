@@ -10,7 +10,7 @@ const ENDS = new Set(['cancelled', 'posting_gone', 'no_form', 'not_sent']);   //
 // Why (18 Dec 2026, QA N17): capture the held form during manual entry without reading and writing the whole form for each keystroke.
 const EDIT_MS = 250;
 const editable = item => !item?.outcome && (item?.background?.state === 'ready_for_review' ||
-  (item?.background?.state === 'needs_user_handoff' && ['incomplete_or_uncertain', 'review_requested'].includes(item.background.reason)));
+  (['needs_user_handoff', 'manual_submit_required'].includes(item?.background?.state) && ['incomplete_or_uncertain', 'review_requested', 'captcha_runtime'].includes(item.background.reason)));   // words-ok: our own hand-off reason ids
 const HELD_OPEN = new Set(['filling', 'ready_for_review', 'waiting_to_submit']);   // the states whose tab holds a form being or already filled
 /** The first of the names kept-files.js left() gives, as the row says it: a name, `true` for a list that cannot be read, '' for none. Pure. */
 export const fileLeftOf = names => (names.length ? names[0] || true : '');

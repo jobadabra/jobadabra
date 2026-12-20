@@ -112,3 +112,16 @@ test('positive control: with nothing kept the same restart hands the form over a
   assert.deepEqual(await controller.sweepInterrupted(), ['s1']);
   assert.deepEqual(asked, [{quit: true}]);
 });
+
+// Found by the real-browser restart step, 20 Dec 2026: the form was filled up to its check, the press after a restart started an empty one.
+test('a form that stops at a captcha is kept at that moment; a page with no form yet is not', async () => {
+  for (const [reason, kept] of [['captcha_runtime', ['s1']], ['captcha_preflight', []], ['sign_in_required', []]]) {
+    const snapped = [], record = {id: 's1', url: JOB, background: {state: 'filling'}};
+    const controller = createBackgroundApplyController({}, {
+      store: {read: async () => ({session: 's1', mode: 'fill', state: 'filling'}), handoff: async () => ({session: 's1', mode: 'fill', state: 'manual_submit_required', reason, manualOverride: true})},
+      browser: {start: async () => ({owner: 'o1'})}, terminals: {list: () => [record], record: () => record, report: () => {}},
+      keeper: {has: () => false, settle: () => {}, sweep: () => 0, snap: async item => { snapped.push(item.id); }}, token: () => 't', notify: () => {}, stop: () => false, log: () => {}});
+    await controller.handle({action: 'manual', owner: 'o1', session: 's1', reason});
+    assert.deepEqual(snapped, kept, reason);
+  }
+});

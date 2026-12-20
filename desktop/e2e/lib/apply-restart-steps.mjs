@@ -4,7 +4,7 @@
 // Why (18 Dec 2026, owner: "easily restorable in the final state"; "Wait at Ready"): a filled form the quit closed is reopened from its kept answers and waits at Ready for the person's Submit.
 // Why (31 Oct 2026, owner, a8): move the app's test clock past the cut-off wait and read its handoff decision; the step's hang cap is the only real clock.
 // Job: wait on state
-import {HIDDEN_NEED, autoFormOf, backgroundOf, backgroundStateOf, closeHiddenBrowser, kitSeeder, linkRuntime, skipJob} from './background-proof.mjs';
+import {HIDDEN_NEED, autoFormOf, backgroundOf, closeHiddenBrowser, evaluateOn, hiddenTargets, kitSeeder, linkRuntime, openSessionCard, sessionOf, skipJob, withBotCheckJudge} from './background-proof.mjs';
 import {hangOf, moveAppWaitClock, pollOwnedBackground, startJob, waitOn} from './apply-hold.mjs';
 import {FORMS} from './forms.mjs';
 import {POSTING} from './apply-fixtures.mjs';
@@ -28,7 +28,7 @@ async function reopenedAtReady(ctx, url, seen) {
   const read = async () => {
     try { return (seen.state = await backgroundOf(ctx.page, url)); } catch (error) { seen.state = `backgroundOf(${url}) failed: ${error.message}`; return null; }
   };
-  const last = await waitOn(ctx, seen, read, record => record?.state === 'ready_for_review' || record?.state === 'needs_user_handoff');
+  const last = await waitOn(ctx, seen, read, record => (record?.state === 'ready_for_review' && record.restored) || record?.state === 'needs_user_handoff');   // the row still says Ready from before the quit until the start has read it
   if (last.state !== 'ready_for_review') throw new Error(`after the start the reopened form was handed to you as "${last.reason}" instead of waiting at Ready`);
   if (!last.restored || last.mode !== 'fill') throw new Error(`the ready job is not the reopened one waiting for your Submit (restored ${!!last.restored}, mode ${last.mode})`);
   return last;
@@ -52,19 +52,52 @@ export async function runRestartSteps(ctx, {urls}) {
     } finally { await skipJob(ctx.page, form); await closeHiddenBrowser(ctx.profile); }   // the reopened job stays eligible; the next proof's Start would take it (skipJob)
   }, {safety: true, needs, hangError: hangOf(ctx, filled)});
 
-  await ctx.run('the app quits in Full automation\'s wait: after it starts again the form is reopened filled and waits at Ready, and nothing is pressed when the old wait runs out', async () => {
+  // Owner, 19 Dec 2026: "Yes, always continue (Recommended)": it goes on in its own mode with its own confirmation, and the whole wait starts again, so the person can still stop it.
+  await ctx.run('the app quits in Full automation\'s wait: after it starts again the form is reopened filled with a whole new wait, and nothing is pressed when the old wait runs out', async () => {
     const unlinked = linkRuntime(ctx.profile);
     if (unlinked) throw new Error(unlinked);
     try {
-      const posted = await holdJob(ctx, {form: autoForm, seed, mode: 'auto', waitMin: 1, held: 'waiting_to_submit', seen: waiting});
+      const posted = await holdJob(ctx, {form: autoForm, seed, mode: 'auto', waitMin: 10, held: 'waiting_to_submit', seen: waiting});
       const {dueAt} = await backgroundOf(ctx.page, autoForm.url);
       await ctx.relaunch();
-      await reopenedAtReady(ctx, autoForm.url, waiting);
+      waiting.what = 'after the start the form the quit closed never waited its whole time again';
+      const again = await waitOn(ctx, waiting, async () => (waiting.state = await backgroundOf(ctx.page, autoForm.url).catch(() => null)), record => record?.state === 'needs_user_handoff' || (record?.state === 'waiting_to_submit' && record.dueAt > dueAt));
+      if (again.state !== 'waiting_to_submit' || again.mode !== 'auto') throw new Error(`after the start the job is ${again.mode}/${again.state} (${again.reason || 'no reason'}), not counting down in Full automation`);
       // Why (31 Oct 2026, owner, a8): a moved clock, not a real wait: past the due time the quit cut off, then the poll the alarm would run.
       await ctx.app.evaluate(moveAppWaitClock, {module: new URL('../../lib/background-apply-clock.js', import.meta.url).href, dueAt});
       await pollOwnedBackground(ctx.profile);
       if (ctx.forms.posts.length !== posted) throw new Error(`after the start the app pressed Submit ${ctx.forms.posts.length - posted} time(s) on a wait the quit cut off`);
-      if ((await backgroundStateOf(ctx.page, autoForm.url)) !== 'ready_for_review') throw new Error('after the old wait ran out the job no longer waited at Ready for your Submit');
     } finally { await skipJob(ctx.page, autoForm); await closeHiddenBrowser(ctx.profile); }
   }, {safety: true, needs, hangError: hangOf(ctx, waiting)});
+
+  // Coordinator 27, 20 Dec 2026: nothing visits a site that asked "are you human?" with nobody there; the person's press opens the form again with its answers, and the check stays theirs to solve.
+  const checkForm = autoFormOf(FORMS.submitter, '?check=restart'), check = {what: '', state: ''};
+  await ctx.run('the app quits on a form stopped at a bot check: after it starts again nothing opens by itself, Fill it again brings the same form back with its answers to the check, and nothing is sent', async () => {
+    const unlinked = linkRuntime(ctx.profile);
+    if (unlinked) throw new Error(unlinked);
+    const atCheck = async () => (check.state = await backgroundOf(ctx.page, checkForm.url).catch(() => null)), stopped = record => /^captcha_/.test(record?.reason || '');
+    const page = async () => (await hiddenTargets(ctx.profile).catch(() => [])).find(item => item.type === 'page' && item.url.includes('check=restart'));
+    const answers = async () => JSON.parse(await evaluateOn((await page()).webSocketDebuggerUrl, "JSON.stringify(Object.fromEntries([...document.querySelectorAll('input:not([type=file]):not([type=hidden]),textarea,select')].map(item => [item.name || item.id, item.type === 'checkbox' ? item.checked : item.value])))", {strict: true}));
+    try {
+      const posted = ctx.forms.posts.length;
+      await startJob(ctx, {form: checkForm, seed, mode: 'auto', waitMin: 0, canned: withBotCheckJudge(ctx.proxy.canned(), 'Submit Application')});
+      check.what = 'the hidden browser never handed the bot check to the person';
+      await waitOn(ctx, check, atCheck, stopped);
+      const before = await answers(), session = await sessionOf(ctx.page, checkForm.url);
+      if (!Object.values(before).some(value => value && value !== true)) throw new Error(`the form at the check holds no answer to bring back: ${JSON.stringify(before)}`);
+      await ctx.relaunch();
+      await openSessionCard(ctx.page, checkForm);
+      const again = ctx.page.locator('#ss-actions button').filter({hasText: /^Fill it again$/}).first();
+      await again.waitFor({state: 'visible', timeout: 0});
+      if (!stopped(await atCheck()) || await page()) throw new Error(`after the start the form at the check was opened with nobody there: ${JSON.stringify(check.state)}`);
+      await again.click();
+      check.what = 'the pressed form never came back to its check';
+      await waitOn(ctx, check, atCheck, record => stopped(record) && record.restored && record.pressed);
+      const after = await answers();
+      if (JSON.stringify(after) !== JSON.stringify(before)) throw new Error(`the reopened form does not hold the same answers: ${JSON.stringify({before, after})}`);
+      if (check.state.mode !== 'fill' || await sessionOf(ctx.page, checkForm.url) !== session) throw new Error(`the reopened form is not the same one in Background: ${JSON.stringify(check.state)}`);
+      if (after.robot !== false) throw new Error('the check was ticked by the app');
+      if (ctx.forms.posts.length !== posted) throw new Error(`the form was posted ${ctx.forms.posts.length - posted} time(s)`);
+    } finally { await skipJob(ctx.page, checkForm); await closeHiddenBrowser(ctx.profile); }
+  }, {safety: true, needs, hangError: hangOf(ctx, check)});
 }
