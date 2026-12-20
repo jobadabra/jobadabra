@@ -26,11 +26,11 @@
   // A redrawn field lost our mark: it is found by its title, and only while it shows the name.
   const uploads = () => {
     const names = new Set([...(window.__jobadabraAttached || []), ...[...D.all('[data-jobadabra-file]')].map(el => el.dataset.jobadabraFile)].filter(Boolean));
-    const shows = box => [...names].some(name => (box.innerText ?? '').includes(name)), rows = [];
+    const shows = box => [...names].some(name => back.shownText(box).includes(name)), rows = [];   // never by a name the page's own error holds
     const titles = [...D.all(cover.TITLE)].filter(el => shown(el) && !shows(el) && R.clean(el));
     const add = (box, title) => {
       if (!box || !title || box.querySelector(FIELDS) || rows.some(row => row.box.contains(box) || box.contains(row.box))) return;
-      rows.push({box, label: R.clean(title), required: starred(title) || !!box.querySelector('[aria-required=true]') || box.closest('[aria-required]')?.getAttribute('aria-required') === 'true', given: shows(box)});
+      rows.push({box, label: R.clean(title), required: starred(title) || !!box.querySelector('[aria-required=true]') || box.closest('[aria-required]')?.getAttribute('aria-required') === 'true', given: shows(box), beside: back.newWords([box], [R.clean(title)], [...names])});
     };
     for (const box of D.all('[data-jobadabra-file]')) if (shown(box)) add(box, titles.find(title => box.contains(title)));
     for (const title of titles) { const box = names.size ? cover.emptyField(title) : null; if (box && shows(box)) add(box, title); }

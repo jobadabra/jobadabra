@@ -148,6 +148,10 @@
   {
    "date": "2026-12-13",
    "reason": "form judge says what confidence means (the send gate's 0.9): 31 judge answers re-recorded live, 13 pages added (9 that must never be sent); step-pool-greenhouse-nice: bot_check true -> false is model noise on a reCAPTCHA frame with no box (true in 7 of 20 asks on the old wording, 6 of 17 on the new; needs_person every time)"
+  },
+  {
+   "date": "2026-12-20",
+   "reason": "six new upload cases: the judge now says whether the page took the file (FILE_RULE)"
   }
  ],
  "promptFingerprint": {
@@ -1579,6 +1583,29 @@
    "outcome": "posting",
    "status": "exact"
   },
+  "ready-de-file-hint-appears": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-de-file-too-large-named": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "needs_person",
+    "accept": [
+     "needs_person",
+     "blocked"
+    ]
+   },
+   "outcome": "needs_person",
+   "status": "exact"
+  },
   "ready-de-form-robotics-title-no-check": {
    "question": "form_ready",
    "expect": {
@@ -1655,6 +1682,29 @@
     ]
    },
    "outcome": "blocked",
+   "status": "exact"
+  },
+  "ready-en-file-complete": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-en-file-too-large-kept": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "needs_person",
+    "accept": [
+     "needs_person",
+     "blocked"
+    ]
+   },
+   "outcome": "needs_person",
    "status": "exact"
   },
   "ready-en-form-robot-check-unticked": {
@@ -1768,6 +1818,29 @@
    "status": "exact"
   },
   "ready-es-filled-form-no-layer": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-fr-file-wrong-type": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "needs_person",
+    "accept": [
+     "needs_person",
+     "blocked"
+    ]
+   },
+   "outcome": "needs_person",
+   "status": "exact"
+  },
+  "ready-it-file-read": {
    "question": "form_ready",
    "expect": {
     "outcome": "ready",

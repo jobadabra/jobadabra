@@ -3,6 +3,7 @@
 // The forms are written like the real boards' (labels, required stars, a late-rendered field, a multi-step flow) and each records what happened to it:
 // a Submit that is clicked or submitted is logged, so a test can prove it was never touched.
 // Job: wait on state
+import {RESUME_FIELDS} from './resume-fields.mjs';
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import https from 'node:https';
@@ -346,8 +347,8 @@ const PAGES = {
   ${wd('input-7', 'questionnaire_aws', form.kit[0].question)}${wd('input-9', 'questionnaire_notice', form.kit[1].question, {tag: 'textarea'})}
   <div class="field"><button type="submit" id="submit_app" data-automation-id="bottom-navigation-next-button">Submit</button></div></form></div>`);
   },
-  submitter: (form, done = false, bare = false, check = false, withdraw = false, essay = false) => page(form, `${done ? '<p id="done" style="padding:8px;background:#e6f4ea">Your application has been successfully submitted. Thank you, we have received your application.</p>' : ''}<form id="application_form" method="post" action="${bare ? form.autoPath : form.path}">
-  ${field('first_name', 'First name', {required: true})}${field('last_name', 'Last name', {required: true})}${field('email', 'Email', {type: 'email', required: true})}${resume}
+  submitter: (form, done = false, bare = false, check = false, withdraw = false, essay = false, cv = resume) => page(form, `${done ? '<p id="done" style="padding:8px;background:#e6f4ea">Your application has been successfully submitted. Thank you, we have received your application.</p>' : ''}<form id="application_form" method="post" action="${bare ? form.autoPath : form.path}">
+  ${field('first_name', 'First name', {required: true})}${field('last_name', 'Last name', {required: true})}${field('email', 'Email', {type: 'email', required: true})}${cv}
   ${bare ? '' : field('question_4001', 'Years of experience with Linux', {required: true})}${essay ? area('why', 'Why do you want to work here?') : ''}${check ? BOT_CHECK : ''}${withdraw ? submit.replace('Submit Application', 'Withdraw application') : submit}</form>`, '', {realSubmit: true}),
   // A required control the form reader has no operator for: a custom slider (a div with role=slider).
   unknown: form => page(form, `<form id="application_form">
@@ -464,7 +465,7 @@ export async function startForms({vary = null} = {}) {
       return;
     }
     if (host === FORMS.submitter.host && (url.pathname === FORMS.submitter.path || bare) && (url.searchParams.get('sent') || url.searchParams.get('essay') || bare)) {
-      res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); res.end(PAGES.submitter(FORMS.submitter, !!url.searchParams.get('sent'), bare, !!url.searchParams.get('check'), !!url.searchParams.get('withdraw'), !!url.searchParams.get('essay')));
+      res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); res.end(PAGES.submitter(FORMS.submitter, !!url.searchParams.get('sent'), bare, !!url.searchParams.get('check'), !!url.searchParams.get('withdraw'), !!url.searchParams.get('essay'), RESUME_FIELDS[url.searchParams.get('resume')]?.html));   // `resume`: a CV field that takes or refuses the file (lib/resume-fields.mjs)
       return;
     }
     const chain = host === CHAIN.host && url.pathname.replace(/(.)\/$/, '$1') === CHAIN.path ? 'posting' : host === CHAIN.stepHost && url.pathname.replace(/(.)\/$/, '$1') === CHAIN.stepPath ? 'step'

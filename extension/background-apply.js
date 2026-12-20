@@ -217,7 +217,7 @@ export async function backgroundFormReady(tab, frameId, answer, seal) {
   const permit = await request(context, {action: 'ready', proof: answer.background.proof, requiredComplete: inspected.requiredComplete, factsOnly: inspected.factsOnly, safe: inspected.safe, pageCurrent});
   if (permit.manual) {
     // The evidence of a hand-back: which check held, and the judge's own number against the app's 0.9. No page word, answer or address.
-    decide('fill', 'form handed back after the check', {reason: permit.reason || 'needs_user', answer: answer.answer, step: answer.step || '', confidence: answer.confidence ?? null, requiredComplete: inspected.requiredComplete, safe: inspected.safe, pageCurrent});
+    decide('fill', 'form handed back after the check', {reason: permit.reason || 'needs_user', answer: answer.answer, step: answer.step || '', confidence: answer.confidence ?? null, requiredComplete: inspected.requiredComplete, safe: inspected.safe, pageCurrent, ...(inspected.held?.length ? {held: inspected.held.join(' ')} : {}), ...(inspected.fileWhy ? {file: inspected.fileWhy} : {})});
     await backgroundChallenge(tab.id, permit.reason || 'needs_user'); return true;
   }
   if (permit.continue) return false; // the existing vetted Next flow runs only after persisting this step's evidence

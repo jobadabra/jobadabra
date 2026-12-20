@@ -15,7 +15,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   // Why (18 Dec 2026, QA N01): an unread required question is unresolved even when the controls the reader recognized are filled.
   const unreadRequired = auto && all('[data-jobadabra-unread]').some(visible);
   const uploads = asked?.uploads?.() || [];
-  const fileGiven = el => !!el.files?.length || (auto ? readBack?.fileState(el) === 'committed' : el.hasAttribute?.('data-jobadabra-filled'));
+  const fileGiven = el => (auto ? readBack?.fileState(el) === 'committed' : !!el.files?.length || el.hasAttribute?.('data-jobadabra-filled'));
   // Why (18 Dec 2026, Codex review on #4887): a required upload group has no checked state. Its own input or file chip proves the attachment.
   const uploadGroupGiven = group => {
     const own = fields.filter(el => el !== group && el.closest?.('[role=group]') === group);
@@ -50,9 +50,21 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   // sent none over an optional open question. An unfinished one (page/fill-marks.js "outline") still waits for the person, and so does any draft in every other mode.
   const unread = mode === 'auto' ? '[data-jobadabra-draft=outline]' : '[data-jobadabra-draft]';
   const letterPending = auto && !!document.documentElement?.hasAttribute?.('data-jobadabra-letter-pending');
-  const lostUpload = auto && (uploads.some(slot => !slot.given) || fields.some(el =>
-    el.type === 'file' && el.dataset?.jobadabraInputFile && readBack?.fileState(el) !== 'committed'));
-  const blocked = letterPending || lostUpload || fields.some(el => el.type === 'password') || all(unread).some(visible);
+  // Why (20 Dec 2026, coordinator 27): an application sent without its CV cannot be taken back. A field that asks for the CV and has none stops the send, whether the page calls it required or not,
+  // unless the CV went in through another field (two ways to give it) or the page drew its chip where the field was.
+  const cvRows = auto ? globalThis.__jobadabraUpload?.rows?.().filter(row => row.field === 'resume') || [] : [];
+  const cvOpen = cvRows.length > 0 && !cvRows.some(row => row.filled) && !uploads.some(slot => slot.given && globalThis.__jobadabraUpload.fileKind(slot.label, globalThis.__jobadabraAliases) !== 'cover_letter');
+  const lostUpload = auto && (cvOpen || fields.some(el => el.type === 'file' && readBack?.fileSilent(el)) || uploads.some(slot => !slot.given) || fields.some(el =>
+    el.type === 'file' && (el.dataset?.jobadabraInputFile || el.files?.length) && readBack?.fileState(el) !== 'committed'));
+  // THE place a reason not to send is added: one line each, named. Any true one stops the press, and the names go to the log of the hand-back, never a page word.
+  const stops = {
+    letter_pending: letterPending,
+    file_not_in: lostUpload,
+    password_field: fields.some(el => el.type === 'password'),
+    unread_draft: all(unread).some(visible),
+  };
+  const fileWhy = !lostUpload ? '' : fields.filter(el => el.type === 'file').map(el => readBack?.fileWhy(el)).find(Boolean) || 'no_file_in_field';
+  const held = Object.keys(stops).filter(name => stops[name]), blocked = held.length > 0;
   const safe = !!button && !button.disabled && button.getAttribute?.('aria-disabled') !== 'true' && (onTop === button || button.contains(onTop)) && !blocked && !globalThis.__jobadabraStopped;
   const factsOnly = all('[data-jobadabra-grounding=unknown], [data-jobadabra-guess]').length === 0 && fields.every(el => {
     if (['submit', 'button', 'reset'].includes(el.type)) return true;
@@ -64,16 +76,16 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   // The values never leave the page: their digest detects edits/site replacement during the server round-trip.
   // A menu's shown choice is part of it: its own box stays empty whatever is chosen.
   const shownChoice = el => (el.getAttribute?.('role') === 'combobox' && clean(globalThis.__jobadabraReadBack?.comboValue(el)?.textContent)) || '';
-  // Why (18 Dec 2026, QA N01): the judge can take a few seconds. Seal the same evidence before asking it and before tagging the submit control.
+  // Why (18 Dec 2026, QA N01): the judge can take a few seconds. Seal the same evidence before asking it and before tagging the submit control, with every reason not to send and the words beside an upload field (20 Dec 2026): an error about the file that shows meanwhile stops the press.
   // The seal stays in the extension and does not depend on the control's name, which the judge has yet to supply.
-  const evidence = JSON.stringify([location?.href || '', requiredComplete, letterPending, lostUpload, fields.map(el => [
+  const evidence = JSON.stringify([location?.href || '', requiredComplete, held, fields.map(el => [
     el.id, el.name, el.type, !!el.required, el.getAttribute?.('aria-required'), el.getAttribute?.('aria-label'), [...(el.labels || [])].map(label => clean(label.textContent)),
-    el.value, !!el.checked, el.getAttribute?.('aria-checked'), shownChoice(el), [...(el.files || [])].map(file => [file.name, file.size, file.lastModified]),
-  ]), uploads.map(slot => [slot.label, slot.required, slot.given, readBack?.namesIn(slot.box.innerText ?? slot.box.textContent)])]);
+    el.value, !!el.checked, el.getAttribute?.('aria-checked'), shownChoice(el), [...(el.files || [])].map(file => [file.name, file.size, file.lastModified]), el.type === 'file' ? readBack?.besideFile(el) : '',
+  ]), uploads.map(slot => [slot.label, slot.required, slot.given, slot.beside, readBack?.namesIn(slot.box.innerText ?? slot.box.textContent)])]);
   const current = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(evidence)))].map(value => value.toString(16).padStart(2, '0')).join('');
   if (action !== 'press') {
     const headings = all('h1, h2').map(el => clean(el.innerText)).filter(Boolean).slice(0, 6);
-    return {requiredComplete, safe, factsOnly, seal: current, snapshot: {title: clean(document.title).slice(0, 180), headings, text: clean(document.body?.innerText).slice(0, 800), inputs: fields.length}};
+    return {requiredComplete, safe, factsOnly, held, fileWhy, seal: current, snapshot: {title: clean(document.title).slice(0, 180), headings, text: clean(document.body?.innerText).slice(0, 800), inputs: fields.length}};
   }
   if (globalThis.__jobadabraStopped || !safe || !requiredComplete || !seal || seal !== current) return {ready: false};
   // Why (10 Nov 2026, owner: "Fix it now (Recommended)"): this check (since 18 Dec 2026 also inside shadow roots, where the tag may sit) runs in the page's own world (it reads Stop there), where page/submit-press.js does not exist, so the floor was skipped and the click was a bare

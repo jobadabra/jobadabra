@@ -65,7 +65,7 @@
   // The file this extension attached to a slot (page/upload.js marks the input and the slot with its name), if any.
   const ours = input => input.dataset?.jobadabraInputFile || input.closest?.('[data-jobadabra-file]')?.dataset.jobadabraFile || '';
   // What an upload slot shows: its area up from the input while no other visible control lives there (at most 10 boxes), and the slot this extension marked when it attached.
-  const slotText = input => {
+  const slotAreas = input => {
     let box = input;
     for (let i = 0; i < 10 && box.parentElement; i++) {
       const up = box.parentElement;
@@ -73,22 +73,70 @@
       box = up;
     }
     const marked = input.closest?.('[data-jobadabra-file]');
-    return `${textOf(box)} ${marked && !box.contains(marked) ? textOf(marked) : ''}`;
+    return marked && !box.contains(marked) ? [box, marked] : [box];
   };
+  // Where a page says something went wrong, by its own structure: an alert, or what a field names as its error. A file name there is no file: "cv.pdf is larger than 2 MB" read as the CV attached (20 Dec 2026).
+  const alarmsIn = area => {
+    const named = [...D.all('[aria-errormessage]')].flatMap(el => String(el.getAttribute('aria-errormessage')).split(/\s+/)).filter(Boolean);
+    return [...area.querySelectorAll('[role=alert], [role=alertdialog], [aria-live=assertive]'), ...[...area.querySelectorAll('[id]')].filter(el => named.includes(el.id))].filter(el => !el.querySelector('input, select, textarea'));
+  };
+  /** The words an area shows outside its alarms: where a file name counts as a file shown. */
+  const shownText = area => alarmsIn(area).reduce((text, alarm) => text.replace(textOf(alarm), ' '), textOf(area));
+  const slotText = input => slotAreas(input).map(shownText).join(' ');
+  // The pieces of text an area shows, a button's or a link's own words apart ("Remove", "Replace"): [words].
+  const piecesIn = area => {
+    const found = [], walk = document.createTreeWalker(area, 4);   // 4: text nodes
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const text = node.textContent.replace(/\s+/g, ' ').trim(), el = node.parentElement;
+      if (text && el && visible(el) && !own(el) && !el.closest('button, a, [role=button], script, style, option')) found.push(text.slice(0, 160));
+    }
+    return found;
+  };
+  /**
+   * The words of an area that were not there before the file went in, its file names and bare sizes ("3.2 MB") apart: what the page may be saying about the file, '' when nothing.
+   * No rule here knows what they mean: the form judge reads them (desktop/lib/form-judge.js). `before`: the pieces seen first; `names`: our own files' names.
+   */
+  const newWords = (areas, before = [], names = []) => [...new Set(areas.flatMap(piecesIn))].filter(text => !before.includes(text))
+    .map(text => names.filter(Boolean).reduce((rest, name) => rest.split(name).join(' '), text).replace(FILE_NAMES, ' ').replace(/\s+/g, ' ').trim())
+    .filter(text => /\p{L}/u.test(text) && !/^\P{L}*\d\P{L}*\p{L}{1,2}\P{L}*$/u.test(text)).join(' ').slice(0, 240);
   // The file names the slot showed at first sight, kept on its input: written by the first reader in either world, and by page/upload.js before it attaches anything.
   const baseline = input => {
     if (!input.hasAttribute('data-jobadabra-names-first')) input.setAttribute('data-jobadabra-names-first', JSON.stringify(namesIn(slotText(input)).slice(0, 8)));
-    try { return JSON.parse(input.getAttribute('data-jobadabra-names-first')) || []; } catch { return []; }
+    if (!input.hasAttribute('data-jobadabra-words-first')) input.setAttribute('data-jobadabra-words-first', JSON.stringify(slotAreas(input).flatMap(piecesIn).slice(0, 60)));
+    return firstOf(input, 'names');
+  };
+  const firstOf = (input, what) => { try { return JSON.parse(input.getAttribute(`data-jobadabra-${what}-first`)) || []; } catch { return []; } };
+  // The file a slot is about: the one this extension attached, else the one in the input (the person's own choice carries no mark of ours, and a page refuses it just the same).
+  const about = input => ours(input) || input.files?.[0]?.name || '';
+  /** What the page wrote beside an upload slot since a file went in (newWords), '' when nothing or when no file did. */
+  const besideFile = input => (about(input) ? (baseline(input), newWords(slotAreas(input), firstOf(input, 'words'), [about(input)])) : '');
+  // The page itself calls the field wrong: by its mark, or by the browser's own check of a field that does hold a file (an emptied field is "required" again, which says nothing of its chip).
+  const refused = input => input.getAttribute('aria-invalid') === 'true' || (input.files?.length ? input.validity?.valid === false : !!input.validity?.customError);
+  // Whether the field's own list of types (`accept`) takes our file, by its name's ending and its type. No list, or one that names no type: everything.
+  const MIME = {pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', rtf: 'application/rtf', txt: 'text/plain', odt: 'application/vnd.oasis.opendocument.text'};
+  const takes = (input, name) => {
+    const list = String(input.getAttribute('accept') || '').toLowerCase().split(',').map(item => item.trim()).filter(Boolean), end = /\.([a-z0-9]+)$/i.exec(name || '')?.[1]?.toLowerCase();
+    if (!list.length || !end) return true;
+    return list.some(item => (item.includes('/') ? item === '*/*' || item === MIME[end] || item.endsWith('/*') && String(MIME[end] || '').startsWith(item.slice(0, -1)) || item.split('/')[1].split(/[-.+]/).includes(end) : item.replace(/^\*?\./, '') === end));
   };
   // committed: the input holds a file, or the slot shows the file this extension attached, or a file name that was not there at first sight (a chip the uploader drew).
   // unknown: only the extension's own mark says a file went in, or the slot showed a name from the start (an example in a hint, a file attached before anyone looked):
   // never counted as filled (cc's review of #507, 12 Oct 2026: "Accepted: resume.pdf" in an empty slot read as a CV). empty: nothing at all (a format hint alone).
+  // Why (20 Dec 2026, coordinator 27: "a CV counts as in only when the page shows it accepted it"): a field the page marks wrong, or one that does not take our file's type, is unknown too, whatever it holds.
   const fileState = input => {
+    if ((input.files?.length || ours(input)) && (refused(input) || !takes(input, ours(input)))) return 'unknown';
     if (input.files?.length) return 'committed';
     const first = baseline(input), name = ours(input), text = slotText(input), shown = namesIn(text);
     if ((name && text.includes(name)) || shown.some(found => !first.includes(found))) return 'committed';
     return name || shown.length ? 'unknown' : 'empty';
   };
+  /** For the check before an automatic Submit only: a hidden field that holds the file while its slot shows neither the file nor anything new says nothing to a person, so it proves nothing. */
+  const fileSilent = input => {
+    if (!input.files?.length || (visible(input) && getComputedStyle(input).opacity !== '0')) return false;
+    return !slotText(input).includes(about(input)) && !besideFile(input);
+  };
+  /** Why a file that went in does not count as in, in a fixed word for the log, never a page word or a file name: 'wrong_type' | 'marked_invalid' | 'emptied' | 'shows_nothing', or '' when it does. */
+  const fileWhy = input => (!about(input) ? '' : !takes(input, ours(input)) ? 'wrong_type' : refused(input) ? 'marked_invalid' : fileState(input) !== 'committed' ? 'emptied' : fileSilent(input) ? 'shows_nothing' : '');
   // A box: empty when it holds nothing or only a calling code (page/typed-check.js); mismatch when the fill typed it and it holds something else now.
   const boxState = el => {
     if (!(window.__jobadabraBoxGiven ? window.__jobadabraBoxGiven(el.value) : !!String(el.value ?? '').trim())) return 'empty';
@@ -195,5 +243,5 @@
     const list = (el.getAttribute('aria-controls') && window.__jobadabraRequired?.reference(el, el.getAttribute('aria-controls'))) || el.parentElement?.parentElement?.querySelector('[role=listbox]');
     return Array.from(list?.querySelectorAll('[role=option]') || [], o => String(o.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 80);
   };
-  window.__jobadabraReadBack = {customSelects, choicesOf, stateOf, MENU, answered, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, fileState, baseline, namesIn, shownSlot, pass};
+  window.__jobadabraReadBack = {customSelects, choicesOf, stateOf, MENU, answered, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, fileState, fileWhy, fileSilent, besideFile, newWords, shownText, baseline, namesIn, shownSlot, pass};
 })();

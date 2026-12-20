@@ -38,6 +38,18 @@ export const BLOCKED_RULE = ` First ask whether the form can be used at all: ans
 export const BOT_RULE = ` Also say bot_check: true when the page asks for a robot or bot check that is not passed yet (a checkbox, a puzzle, a frame for one), whatever its vendor or language, else false; a page with such a check is needs_person, never ready.`;
 // What the number means. Why (13 Dec 2026, owner: "Yes, build it"): nothing told the model, so the same finished form came back at 0.8 one time and 0.9 the next, and the send gate's 0.9 handed it to the person.
 export const CONFIDENCE_RULE = ` Also say confidence, from 0 to 1: how sure you are that your answer, step and submit_control are right for this page, never how complete or how usual the page is. 0.95 or more: the sketch states everything your answer rests on. 0.7 or less: something your answer rests on is missing from the sketch or can be read two ways, such as a question that does not show whether it was answered, or a text that may be an error. An empty control not marked required, that no text asks for, is optional: it never lowers confidence.`;
+// A file the page may have refused. Why (20 Dec 2026, coordinator 27): "cv.pdf is larger than 2 MB" beside the field read as the CV attached, and Full automation could send the application without it. Asked only
+// when the page wrote something beside an upload field after our file went in (extension/page/read-back.js besideFile); anything but a clear "accepted" means the file is not in.
+export const FILE_RULE = ` An upload control may say "the page wrote beside it after our file went in": those are the page's own words since the file was attached. Also say file_state, for all such controls together: accepted only when the words show the file was taken (a confirmation, its name, size or type, a note that it was read) or have nothing to do with a problem; too_large, wrong_type or refused (any other reason) when they say the file was not taken, also when the control says filled; unsure when they can be read two ways. When file_state is not accepted, answer is needs_person, needs is that control's label and needs_kind is upload.`;
+const FILE_STATES = ['accepted', 'too_large', 'wrong_type', 'refused', 'unsure'];
+const withFileState = {...schema, required: [...schema.required, 'file_state'], properties: {...schema.properties, file_state: {type: 'string', enum: FILE_STATES, description: 'Whether the page took the file, from the words it wrote beside the upload control after our file went in'}}};
+/** The judge's answer held to its own reading of the file: not clearly accepted is the person's, whatever else it said. `asked`: the upload controls with words beside them. */
+function heldByFile(answer, found, asked) {
+  if (!asked.length) return answer;
+  const fileState = FILE_STATES.includes(found.file_state) ? found.file_state : 'unsure';
+  if (fileState === 'accepted' || answer.answer === 'blocked') return {...answer, fileState};
+  return {...answer, fileState, answer: 'needs_person', needs: answer.needsKind === 'upload' && answer.needs || asked[0].label, needsKind: 'upload', nextControl: '', submitControl: ''};
+}
 const plain = text => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 80);
 // One of the page's own buttons or links (never a field's label), as the page writes it.
 export const listedButton = (text, sketch) => (plain(text) ? sketch.buttons.find(button => plain(button) === plain(text)) || '' : '');
@@ -51,19 +63,19 @@ function verdictOf(found) {
 }
 export async function judgeForm(client, raw) {
   if (!client) return {error: 'no AI'};
-  const sketch = accountSketch(raw);
+  const sketch = accountSketch(raw), asked = sketch.controls.filter(item => item.beside);
   try {
-    const response = await client.messages.create({model: MODEL, max_tokens: 1000, system: INSTRUCTIONS + STEP_RULE + SUBMIT_RULE + BLOCKED_RULE + BOT_RULE + CONFIDENCE_RULE, output_config: {format: {type: 'json_schema', schema}, effort: 'low'},
+    const response = await client.messages.create({model: MODEL, max_tokens: 1000, system: INSTRUCTIONS + STEP_RULE + SUBMIT_RULE + BLOCKED_RULE + BOT_RULE + CONFIDENCE_RULE + (asked.length ? FILE_RULE : ''), output_config: {format: {type: 'json_schema', schema: asked.length ? withFileState : schema}, effort: 'low'},
       messages: [{role: 'user', content: [`Address path: ${sketch.path || '(none)'}`, `Title: ${sketch.title || '(none)'}`, `Headings: ${sketch.headings.join(' | ') || '(none)'}`,
-        `Controls (type · label · required · state):\n${sketch.controls.map(item => `- ${item.type} · ${item.label || '(no label)'}${item.required ? ' · required' : ''}${item.state ? ` · ${item.state}` : ''}`).join('\n') || '(none)'}`,
+        `Controls (type · label · required · state):\n${sketch.controls.map(item => `- ${item.type} · ${item.label || '(no label)'}${item.required ? ' · required' : ''}${item.state ? ` · ${item.state}` : ''}${item.beside ? ` · the page wrote beside it after our file went in: "${item.beside}"` : ''}`).join('\n') || '(none)'}`,
         `Buttons and links: ${sketch.buttons.join(' | ') || '(none)'}`, ...(sketch.onTop ? [`ON TOP of the form: ${sketch.onTop.shape} (${sketch.onTop.role}): ${sketch.onTop.text || '(no text)'} · buttons: [${sketch.onTop.buttons.join(' | ')}]`] : []), `Visible texts:\n${sketch.texts.map(text => `- ${text}`).join('\n') || '(none)'}`, `Frames: ${sketch.frames.join(' | ') || '(none)'}`].join('\n')}]});
     if (response.stop_reason === 'max_tokens') return {error: 'cut off'};
     const found = JSON.parse(response.content?.find(block => block.type === 'text')?.text || '');
     if (!['ready', 'needs_person', 'blocked', 'unsure'].includes(found?.answer)) return {error: 'not an answer'};
     const blocked = found.answer === 'blocked', robot = found.bot_check === true, said = verdictOf(found);   // a ready that names a robot check is the person's
-    return {answer: said, ...(typeof found.bot_check === 'boolean' ? {botCheck: robot} : {}), ...(typeof found.login_wall === 'boolean' ? {loginWall: found.login_wall} : {}), ...(typeof found.account_to_create === 'boolean' ? {accountCreation: found.account_to_create} : {}), blockedKind: blocked ? (['dialog', 'error', 'overlay', 'gone'].includes(found.blocked_kind) ? found.blocked_kind : 'overlay') : '', needs: blocked ? '' : listed(found.needs, sketch), needsKind: ['consent', 'choice', 'upload', 'field', 'other'].includes(found.needs_kind) ? found.needs_kind : '',
+    return heldByFile({answer: said, ...(typeof found.bot_check === 'boolean' ? {botCheck: robot} : {}), ...(typeof found.login_wall === 'boolean' ? {loginWall: found.login_wall} : {}), ...(typeof found.account_to_create === 'boolean' ? {accountCreation: found.account_to_create} : {}), blockedKind: blocked ? (['dialog', 'error', 'overlay', 'gone'].includes(found.blocked_kind) ? found.blocked_kind : 'overlay') : '', needs: blocked ? '' : listed(found.needs, sketch), needsKind: ['consent', 'choice', 'upload', 'field', 'other'].includes(found.needs_kind) ? found.needs_kind : '',
       confidence: Math.max(0, Math.min(1, Number(found.confidence) || 0)),
       step: ['middle', 'final'].includes(found.step) ? found.step : 'unsure', nextControl: found.step === 'middle' ? listedButton(found.next_control, sketch) : '',
-      submitControl: said === 'ready' && found.step === 'final' ? listedButton(found.submit_control, sketch) : ''};
+      submitControl: said === 'ready' && found.step === 'final' ? listedButton(found.submit_control, sketch) : ''}, found, asked);
   } catch (error) { return {error: String(error?.message || 'AI failed').replace(/\s+/g, ' ').slice(0, 120)}; }
 }
