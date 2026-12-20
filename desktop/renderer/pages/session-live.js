@@ -239,15 +239,18 @@ export function closeLive() {
 onLeaveView('sessions', closeLive);   // Why (2026-10-28, B follow-up 1): going to another page closes the stream too, not only drawing another session
 const button = actionButton;
 const KEEPS_USED = new Set(['filling', 'review', 'ready']);   // the card kinds a written field's "Filled in the page" stays on
+/**
+ * What the person typed in the drawer's boxes belongs to the open view (one per session), not to a block: a redraw while they type or while one field is written, or a card between that asks nothing
+ * (the run going on, a bot check), never empties a box (A01: ae's journey; Codex review on #4971).
+ */
+const keepTyped = v => { v.typed = {...v.typed, ...Object.fromEntries((v.asks?.answers() || []).map(one => [one.question, one.value]))}; };
 // Why (Claude review on #4903): a held form's drawer is drawn again on every page event, and a new block would empty what the person typed; the same questions keep the same block.
 function asksBlock(v, item, card, on) {
   const state = on?.formState?.(item.id) || item.background, key = [item.id, card.kind, ...closedQuestions(state)].join('\n');
   if (v.asks && v.asksKey === key) return v.asks;
-  // A new block (the card's kind or the questions changed) keeps what was typed in the old one for the same form, or a redraw while the person types empties the box (A01, ae's journey).
-  const typed = v.asks && String(v.asksKey).split('\n')[0] === String(item.id) ? Object.fromEntries(v.asks.answers().filter(one => one.value).map(one => [one.question, one.value])) : {};
   v.asksKey = key;
   const use = answersInPage(item) && card.kind !== 'closed' ? (question, value) => answerInPage(item, [{question, value}], on) : null;   // a held page takes one field at a time (A01); a closed one keeps Continue filling
-  return closedQuestionsBlock(state, {place: sessionPlace(item), toast: on?.toast, together: true, closed: card.kind === 'closed', use, typed});
+  return closedQuestionsBlock(state, {place: sessionPlace(item), toast: on?.toast, together: true, closed: card.kind === 'closed', use, typed: v.typed});
 }
 /** The row's "Answer <question>" (session-log.js) opens the drawer on that field: scrolled to it and focused, once. The drawer's first draw uses it up, questions or not: kept, it would take the focus on a later open. */
 function focusAsked(item, asks) {
@@ -296,6 +299,7 @@ function drawCard(item, on = view?.on) {
   busy[0]?.append(el('span', 'spinner'), el('span', '', t('helperFlow.windowBusy')));
   // A closed form keeps what it still asked the person, with a box to answer each (closed-questions.js): the row's "answer 1 question" has its answer here.
   // A field written from here stays said ("Filled in the page") while the same form goes on, is reviewed or is ready (A01); a new question draws a new block.
+  keepTyped(v);
   const asks = card.asks ? asksBlock(v, item, card, on) : KEEPS_USED.has(card.kind) && v.asks?.used?.() ? v.asks : null;
   v.asks = asks;
   $('ss-question').replaceChildren(...busy, ...(card.live ? [v.root] : []), el('p', 'rich-p muted small', card.note), ...(asks ? [asks] : []));
