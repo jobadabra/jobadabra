@@ -167,11 +167,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   };
   // "Show in a window" (owner, 17 Dec 2026, D; "Ship it" on the render): a window opens first and receives the held tab's hand-off.
   // The original closes only after the move succeeds. The job is the person's there; nothing is submitted.
-  const cvFor = url => name => {
-    const tailored = cv.forUrl(storage, url);
-    const kits = [tailored && [cv.finalName(storage, tailored), cv.pdfPath(storage, tailored.job.code)], [storage.settings().cvName || 'CV.pdf', storage.path('cv.pdf')]];
-    return kits.find(kit => kit && kit[0] === name && fs.existsSync(kit[1]))?.[1] || null;   // only the person's own CV, by the name the page held
-  };
+  const cvFor = url => name => cv.fileNamed(storage, url, name);   // only the person's own CV, by the name the page held
   checkedSessions.handle('sessionShowWindow', async (_, id) => {
     const old = terminals.get(String(id));
     if (!old?.background) return {ok: false, error: 'This session is no longer in the list.'};
