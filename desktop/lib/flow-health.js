@@ -8,6 +8,7 @@
 //   - reporting never changes, delays or breaks the flow: every send and file write is caught.
 // Guard: test/unit/main/flow-health.test.js.
 import crypto from 'node:crypto';
+import {awakeNow, sleptMs} from './awake.js';
 
 const MIN = 60_000;
 /** flow -> its steps in order, its own reason codes, and the time after which an attempt with no end is abandoned: longer than the flow's own time limit, so only a hang reaches it. */
@@ -37,7 +38,7 @@ export const FLOWS = {
     notes: ['template-no-pdf', 'template-not-read', 'template-unreadable', 'template-no-text', 'template-few-bullets', 'template-nothing-found', 'template-write-failed', 'template-no-reader']},
   letter: {steps: ['posting', 'write', 'print'], limitMs: 25 * MIN, reasons: ['no-posting', 'refused', 'limit', 'signed-out', 'needs-git', 'did-not-start']},
   kit: {steps: ['draft'], limitMs: 60 * MIN, reasons: ['no-posting', 'offline', 'ai-limit', 'ai-not-ready']},   // lib/everyday-flows.js, with mail and extension; the engine's own watchdog stops a run after 45 min
-  mail: {steps: ['read'], limitMs: 60 * MIN, reasons: ['not-connected', 'ai-limit', 'ai-not-ready', 'google-expired', 'offline', 'unreachable', 'ai-unusable']},
+  mail: {steps: ['read'], limitMs: 60 * MIN, reasons: ['not-connected', 'ai-limit', 'ai-not-ready', 'google-expired', 'offline', 'unreachable', 'ai-unusable', 'slept']},
   extension: {steps: ['store', 'connect'], limitMs: 30 * MIN, reasons: ['no-browser']},   // adding it takes a minute; the site alerts only when the rate falls (many decide not to)
 };
 export const OUTCOMES = ['ok', 'failed', 'cancelled', 'handoff', 'abandoned'];   // the site's shared/flow-report.js OUTCOMES: the same words
@@ -56,11 +57,11 @@ const newId = () => Array.from(crypto.randomBytes(8), byte => (byte % 36).toStri
 export function createFlowHealth({storage, version, record, track, enabled = () => true, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout}) {
   const open = new Map();   // attempt id -> {flow, route, attempt, step, version}
   const save = () => quietly(() => storage.writeText(OPEN_FILE, JSON.stringify([...open.values()])));
-  const send = (act, {flow, route, attempt, step, version: ran}, fields = {}) => {
+  const send = (act, {flow, route, attempt, step, version: ran}, {slept_s, ...fields} = {}) => {
     const said = Object.fromEntries(Object.entries({flow, route, attempt, ...(act === 'end' ? {...fields, step} : {})}).filter(([, value]) => value !== undefined && value !== ''));
     // `version`: the one that ran the attempt, not the one that tells it after an update. `mailTold`: that version's Technical reports words say we see the e-mail address when a main step fails; only then
     // does our alert name it (owner, 15 Dec 2026), so an attempt left by an older version goes without it. Never to PostHog.
-    quietly(() => record('flow', {act, ...said, version: ran, ...(ran === version ? {mailTold: true} : {})}));
+    quietly(() => record('flow', {act, ...said, version: ran, ...(ran === version ? {mailTold: true} : {}), ...(slept_s === undefined ? {} : {slept_s})}));
     quietly(() => track(`flow_${act}`, {...said, flow_version: ran}));
   };
   const reasonOf = (flow, reason) => (!reason || COMMON.includes(reason) || FLOWS[flow].reasons.includes(reason) ? reason : 'other');
@@ -76,18 +77,26 @@ export function createFlowHealth({storage, version, record, track, enabled = () 
     start(flow, route) {
       if (!Object.hasOwn(FLOWS, flow) || !quietly(enabled)) return NO_ATTEMPT;
       const item = {flow, route, attempt: newId(), step: '', version}, began = now();
-      let ended = false, hung = false;
-      const seconds = () => Math.round((now() - began) / 1000);
+      const sleepAtStart = sleptMs(began), deadline = awakeNow(began) + FLOWS[flow].limitMs;
+      let ended = false, hung = false, timer;
+      const timing = () => {
+        const at = now();
+        return {seconds: Math.round((at - began) / 1000), slept_s: Math.round(Math.max(0, sleptMs(at) - sleepAtStart) / 1000)};
+      };
       open.set(item.attempt, item);
       save();
       send('start', item);
-      const timer = setTimer(() => {
+      const arm = ms => { timer = setTimer(expire, ms); timer?.unref?.(); };
+      const expire = () => {
+        // Why (20 Dec 2026, owner): a Gmail request can have almost no awake time to finish when its timer fires on waking.
+        const left = flow === 'mail' ? deadline - awakeNow(now()) : 0;
+        if (left > 0) { arm(left); return; }
         hung = true;
         open.delete(item.attempt);
         save();
-        send('end', item, {outcome: 'abandoned', reason: 'no-answer', seconds: seconds()});
-      }, FLOWS[flow].limitMs);
-      timer?.unref?.();
+        send('end', item, {outcome: 'abandoned', reason: 'no-answer', ...timing()});
+      };
+      arm(FLOWS[flow].limitMs);
       return {
         step(name) { if (!ended && FLOWS[flow].steps.includes(name)) { item.step = name; if (open.has(item.attempt)) save(); } },
         end(outcome, reason = '') {
@@ -96,7 +105,7 @@ export function createFlowHealth({storage, version, record, track, enabled = () 
           if (hung && outcome === 'cancelled') return;   // closing a tab that hung for its whole limit is how a hang ends: as the last end it would hide it (12 Dec 2026, Gitar on #4619)
           clearTimer(timer);
           if (open.delete(item.attempt)) save();
-          send('end', item, {outcome, reason: outcome === 'ok' ? (FLOWS[flow].notes?.includes(reason) ? reason : '') : reasonOf(flow, reason), seconds: seconds()});   // an ok end keeps only its flow's own notes
+          send('end', item, {outcome, reason: outcome === 'ok' ? (FLOWS[flow].notes?.includes(reason) ? reason : '') : reasonOf(flow, reason), ...timing()});   // an ok end keeps only its flow's own notes
         },
       };
     },

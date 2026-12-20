@@ -10,7 +10,7 @@
 //  4. After a fill the AI is asked what the page needs next; a middle step's Next is pressed under the Submit floors, Submit never (app-core/test/form-ready.test.js).
 //  5. A page after this tab's own Submit is never filled while the app judges it, nor after it confirmed it (owner, 10 Dec 2026; after-submit.js afterOwnSubmit; desktop/test/journeys-submit-confirmation.js).
 import {preparePage, readPage, askPage, correctPage, describePage} from './fill-flow-read.js';
-import {pressPosting, correctPosting, climbPosting, lookAtPosting, leavePage, fillPage, afterFill} from './fill-flow-steps.js';
+import {openLeftFrame, pressPosting, correctPosting, climbPosting, lookAtPosting, leavePage, fillPage, afterFill} from './fill-flow-steps.js';
 import {backgroundLook, backgroundMayFill, backgroundPage, backgroundRead} from './background-apply.js';
 import {lookAtForm} from './triage-look.js';
 import {apiFor, settings} from './flow.js';
@@ -281,8 +281,8 @@ export async function consider(tab, jobUrl) {
    * pressed: pressPosting, afterApply, routeAfterApply, climbPosting, pressDigest, lookAtPosting (initial false and later press results);
    * lookAfterPress: pressPosting, routeAfterApply (initial null and the fresh post-press answer). Some assignments carry an unchanged value onward. */
   const step = {tab, jobUrl, key, live, gen, flow: fillFlowParts};
-  // Why (7 Nov 2026, owner, #3519; #3548): a triage read is not an application: it loads the page, reads its controls, presses Apply once on a posting and reports (extension/triage-look.js), skipping the watch, the judge and the plan; `told` gives the app each step.
-  if (await ownSpan(tab.id, `consider ${tab.id}/${gen} backgroundLook`, () => backgroundLook(tab, told => lookAtForm(step, {prepare: preparePage, press: pressPosting, told})))) return;
+  // Why (7 Nov 2026, owner, #3519; #3548): a triage read is not an application: it loads the page, reads its controls, opens a posting's own form frame or presses its Apply once (20 Dec 2026, A26), and reports (extension/triage-look.js), skipping the watch, the judge and the plan; `told` gives the app each step.
+  if (await ownSpan(tab.id, `consider ${tab.id}/${gen} backgroundLook`, () => backgroundLook(tab, told => lookAtForm(step, {prepare: preparePage, press: pressPosting, leftFrame: openLeftFrame, told})))) return;
   await ownSpan(tab.id, `consider ${tab.id}/${gen} preparePage`, () => preparePage(step));
   if (!await ownSpan(tab.id, `consider ${tab.id}/${gen} readPage`, () => readPage(step))) return;
   if (!await ownSpan(tab.id, `consider ${tab.id}/${gen} askPage`, () => askPage(step))) return;

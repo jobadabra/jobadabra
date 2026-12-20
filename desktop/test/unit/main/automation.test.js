@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {handleUpdate} from '../../../shared/app-core/index.js';
+import {resetSleepForTests, watchSleep} from '../../../lib/awake.js';
 import * as pipeline from '../../../lib/pipeline.js';
 import {due, mailDue, nextAt, nextMailAt, startSchedule} from '../../../lib/schedule.js';
 import {createStorage} from '../../../lib/storage.js';
@@ -68,6 +70,27 @@ test('a Gmail check looks back far enough to cover the time since the last good 
   storage.setSecret('TELEGRAM_BOT_TOKEN', '1:abc');
   storage.saveSettings({telegramChatId: '42', lastMailOkAt: '2026-09-28T07:00:00Z'});
   assert.deepEqual(pipeline.mailArgs(storage, now), ['src.ai.mail', '--days', '2', '--send', '--log-run']);
+});
+
+test('an interrupted Gmail check reports its sleep and leaves the last good check in place', async t => {
+  const storage = tempStorage(), power = new EventEmitter(), now = Date.parse('2026-12-20T12:00:00Z');
+  t.mock.timers.enable({apis: ['Date'], now});
+  watchSleep(power);
+  t.after(resetSleepForTests);
+  const lastMailOkAt = new Date(now - 5 * 24 * HOUR).toISOString();
+  storage.saveSettings({lastMailOkAt});
+  const {run} = await pipeline.checkMail(storage, () => {}, 'schedule', {execute: async (_storage, args) => {
+    assert.equal(args[args.indexOf('--days') + 1], '6');
+    power.emit('suspend');
+    t.mock.timers.setTime(now + 14_174_000);
+    power.emit('resume');
+    t.mock.timers.setTime(now + 14_210_000);
+    return {code: 0, stdout: 'Mail check skipped: Gmail did not answer', result: {mail: {skipped: 'silent-gmail'}}};
+  }});
+  assert.equal(run.ok, false);
+  assert.equal(run.sleptMs, 14_174_000);
+  assert.equal(run.awakeAfterSleepMs, 36_000);
+  assert.equal(storage.settings().lastMailOkAt, lastMailOkAt);
 });
 
 test('every mode that runs AI steps has the 3-minute budget (the first run follow-up, mode today, had none)', () => {

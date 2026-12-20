@@ -41,6 +41,8 @@ async function rig(t, options = {}) {
     laterLookIsForm: (first, later) => first?.role !== 'form' && later?.role === 'form', noteNoEffect: record('noEffect'), clickTrace: asyncRecord('clickTrace', {}),
     confirmedBody: record('confirmed', null), verifiedBody: record('verified', null),
     brokenOf: counts => counts?.status === 503 ? 'unavailable' : null, onBrokenPage: asyncRecord('broken'),
+    noJobPage: kind => kind?.kind === 'other',
+    takeFrame: record('takeFrame', options.left || ''), frameShowsForm: async (...args) => { calls.push(['frameShows', ...args]); options.duringFrame?.(options); return options.frameShows === true; }, keepFrame: record('keepFrame'), dropFrame: () => {},
     frameSrcOf: record('frameSrc', options.frame || ''), claimFrame: record('claim', true), moveTab: asyncRecord('move'),
     climbOnStall: asyncRecord('stall', options.stall || null),
     emailReport: () => options.email || null, toldReport: () => options.told || null, closedReport: () => options.closed || null, otherReport: () => options.other || null,
@@ -192,7 +194,7 @@ test('no form: press refused, digest asked, state and dead end reported', async 
   assert.deepEqual(lines(r.calls), ['page kind: posting', 'no Apply button to press', 'no form on this page']);
   assert.deepEqual(named(r.calls, 'press'), [['press', 7, [], '', '', []]]);
   assert.deepEqual(named(r.calls, 'stall'), [['stall', tab, assertFunction(r.calls, 'stall'), '7 https://jobs.example.test/apply', kind]]);
-  assert.deepEqual(order(r.calls).slice(-11), ['backgroundPage', 'late', 'tab', 'say', 'mark', 'late', 'script', 'applyState', 'decide', 'deadEnd', 'report']);
+  assert.deepEqual(order(r.calls).slice(-12), ['backgroundPage', 'late', 'tab', 'say', 'mark', 'late', 'script', 'applyState', 'decide', 'takeFrame', 'deadEnd', 'report']);
   assert.deepEqual(named(r.calls, 'deadEnd')[0][1], {job: 'https://jobs.example.test/job/1', host: 'jobs.example.test', why: 'no-form', tabId: 7, page: tab.url, needs: ''});
   assert.deepEqual(sayings(r.calls), [['say', 7, 'Reading this page…'], ['say', 7, '', '', '']], 'the step is cleared; the verdict is the page-state write\'s');
   assert.deepEqual(named(r.calls, 'applyState'), [['applyState', 7, 'done']], '#2800 try 2: ONE verdict per read (it said your-turn, then done a few ms later)');
@@ -291,6 +293,56 @@ test('a named application frame opens before the stall ladder and releases the s
   assert.deepEqual(order(r.calls).slice(-4), ['frameSrc', 'claim', 'decide', 'move']);
   assert.deepEqual(named(r.calls, 'move'), [['move', 7, 'https://forms.example.test/apply']]);
   assert.equal(r.started.size, 0);
+});
+
+// Why (20 Dec 2026, A26; the owner's log of 18 Dec): the AI named the form's frame, Apply was pressed first and led to the employer's job list, 16 of 16 times; then "no form".
+const FRAME = 'https://forms.example.test/apply', apply = {pressed: 'Apply Now', buttons: ['Apply Now']}, framed = {role: 'no-form', kind: 'posting', form_frame: 0};
+const posting = {counts: [{...shape, fields: 1}], ruled: 'no-form', attempt: apply};
+test('a posting whose named frame shows a form: the frame is opened and Apply is not pressed', async t => {
+  const r = await rig(t, {...posting, answers: [framed], frame: FRAME, frameShows: true});
+  await r.run();
+  assert.deepEqual([named(r.calls, 'press').length, named(r.calls, 'move')], [0, [['move', 7, FRAME]]]);
+  assert.equal(r.started.size, 0);
+});
+
+test('a named frame without a form: Apply is pressed and the frame is kept for the page it leads to', async t => {
+  const r = await rig(t, {...posting, answers: [framed], frame: FRAME, tabs: [tab, {...tab, url: 'https://jobs.example.test/'}]});
+  await r.run();
+  assert.deepEqual([named(r.calls, 'press').length, named(r.calls, 'keepFrame').map(call => call.slice(1, 3)), named(r.calls, 'move')], [1, [[7, FRAME]], []]);
+});
+
+for (const [why, change] of [['the person presses Stop', options => { options.stopped = true; }], ['a newer read takes the tab', options => { options.late = true; }]]) for (const frameShows of [true, false])
+  test(`while the frame is waited for, ${why}: nothing is opened or pressed (the frame ${frameShows ? 'shows a form' : 'shows none'})`, async t => {
+    const r = await rig(t, {...posting, answers: [framed], frame: FRAME, frameShows, duringFrame: change});
+    await r.run();
+    assert.equal(named(r.calls, 'frameShows').length, 1, 'positive control: the wait was reached');
+    assert.deepEqual([named(r.calls, 'press').length, named(r.calls, 'move').length, named(r.calls, 'deadEnd').length], [0, 0, 0]);
+  });
+
+test('Apply led to a job list: the posting\'s frame is opened, and no Apply of another job is pressed there', async t => {
+  const r = await rig(t, {...posting, answers: [{role: 'no-form', kind: 'other'}], left: FRAME});
+  await r.run();
+  assert.deepEqual([named(r.calls, 'press').length, named(r.calls, 'move'), named(r.calls, 'deadEnd').length], [0, [['move', 7, FRAME]], 0]);
+});
+
+test('Apply led to another step that brought no form: its own way on is tried first, then the posting\'s frame, before "no form"', async t => {
+  const r = await rig(t, {...posting, answers: [{role: 'no-form', kind: 'posting'}], attempt: {pressed: '', buttons: []}, left: FRAME});
+  await r.run();
+  const names = order(r.calls);
+  assert.deepEqual([named(r.calls, 'press').length, named(r.calls, 'move'), named(r.calls, 'deadEnd').length], [1, [['move', 7, FRAME]], 0]);
+  assert.ok(names.indexOf('press') < names.indexOf('move'));
+});
+
+test('a bot check after Apply is the person\'s: the posting\'s frame is not opened over it', async t => {
+  const r = await rig(t, {...posting, answers: [{role: 'no-form', kind: 'other', botCheck: true}], attempt: {pressed: '', buttons: []}, left: FRAME});
+  await r.run();
+  assert.equal(named(r.calls, 'move').length, 0);
+});
+
+test('a form frame that exists only after the press is opened from the look after it', async t => {
+  const r = await rig(t, {...posting, clockTick: 1000, answers: [{role: 'no-form', kind: 'posting'}, framed], frame: FRAME});
+  await r.run();
+  assert.deepEqual([named(r.calls, 'press').length, named(r.calls, 'move')], [1, [['move', 7, FRAME]]]);
 });
 
 for (const lateAt of [2, 3, 4, 5]) test(`late answer exits at guard ${lateAt}`, async t => {
