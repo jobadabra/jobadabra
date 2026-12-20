@@ -10,7 +10,7 @@ import {INSTRUCTIONS as FORM_JUDGE} from '../../lib/form-judge.js';
 import {addKitJob, removeJobsByUrl, stageOf} from './seed-data.mjs';
 import {appLogLines} from './app-log.mjs';
 import {OWNED_WORKER} from './own-worker.mjs';
-import {waitForStage} from './wait-on-state.mjs';
+import {POLL_CAP_MS, pollUntil, stepTimeLeft, waitForStage} from './wait-on-state.mjs';
 
 const FOLDER = {darwin: 'chrome-mac-', linux: 'chrome-linux64', win32: 'chrome-win64'};
 /**
@@ -205,7 +205,12 @@ export async function closeHiddenBrowser(profile) {
       socket.onopen = () => socket.send(JSON.stringify({id: 1, method: 'Browser.close'}));
       socket.onmessage = end; socket.onclose = end; socket.onerror = end;
     });
-  } catch { /* none was started */ }
+  } catch { return; /* none was started */ }
+  // Why (21 Dec 2026, ae, the continue suite's refill step): Browser.close answers before Chromium has gone, and the app counts the form page as open while the browser still answers
+  // (lib/continue-application.js pageOf), so a press right after it was refused as busy. The close ends when the browser no longer answers, as it is for a person who closed it.
+  const answering = async () => { try { await fetch(`http://127.0.0.1:${hiddenPort(profile)}/json/version`, {signal: AbortSignal.timeout(1000)}); return 'answering'; } catch { return 'gone'; } };   // refused or no port file: gone
+  const {value} = await pollUntil(answering, seen => seen === 'gone', {capMs: stepTimeLeft() ?? POLL_CAP_MS, log: () => {}, what: 'the hidden browser to close'});
+  if (value !== 'gone') throw new Error('the hidden browser still answered after Browser.close');
 }
 
 /**
