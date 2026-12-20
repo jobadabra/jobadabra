@@ -26,3 +26,15 @@ test('a Stop and a Cancel stop the page in every frame, once; a question does no
   assert.equal(held.length, 2, 'not again on every poll');
   assert.deepEqual(ids.map(id => local.backgroundApplySessions[id].manualRequired), [true, true, true]);
 });
+
+test('a page that cannot be held does not keep the other stopped pages filling', async t => {
+  const {pollBackgroundApply} = await import('../../../../extension/background-apply.js');
+  assert.ok(pollBackgroundApply);
+  for (const id of ids) Object.assign(local.backgroundApplySessions[id], {manualRequired: false, pageHeld: false});
+  held.length = 0;
+  const read = globalThis.chrome.storage.local.get;
+  let reads = 0;
+  t.mock.method(globalThis.chrome.storage.local, 'get', async keys => { if (keys === 'backgroundApplySessions' && reads++ === 0) throw new Error('the storage did not answer'); return read(keys); });
+  assert.equal(await globalThis.__jobPilottoBackgroundSessions.hold(['s-stop', 's-cancel']), 1);
+  assert.deepEqual(held, [[2, true]]);
+});

@@ -1,6 +1,7 @@
 """Guard: READY needs GitHub's own merge state "clean", not only the newest check row per name (web #459, 6 Nov 2026: a push and a body edit started two runs of the gate,
 one cancelled the other; the watcher read the newest row (green) and Gitar approved, GitHub's merge state read BLOCKED beside the cancelled twin, the owner saw a red X).
 Runs the real watcher against the fake gh of tests/fake_gh_rest.py (answers from files, no network)."""
+import importlib.util
 import json
 import os
 import shutil
@@ -103,6 +104,51 @@ class ShipWatchReadyCleanTest(unittest.TestCase):
             asked.unlink()
             self.assertTrue(any('READY' in line for line in self.watch(['clean'], labels='Claude: approved', reviews=[ok], heads=SHA, claude='true')))
             self.assertFalse(asked.exists())
+
+    def codex(self, label, verdict=None, sha=SHA, login='chatgpt-codex-connector[bot]', before=0, then=None):
+        """The watcher's lines for a PR that meets every other condition, with this Codex label and, after `before` other comments, Codex's own state comment: `verdict` (default: the label's) on `sha`.
+        then: the verdicts of later looks. The marker is spaced and its keys reordered: only its meaning counts (tools/codex-label.mjs parses it too)."""
+        flags = {'no findings': ('completed', False, False), 'resolved': ('completed', True, False), 'findings': ('completed', True, True)}
+        def comment(said):
+            status, found, unresolved = flags.get(said, (said, None, None))
+            state = {'security_review': {'commit_sha': SHA}, 'code_review': {'status': status, 'has_any_findings': found, 'has_unresolved_findings': unresolved, 'commit_sha': sha}}
+            return {'node_id': 'c1', 'user': {'login': login}, 'created_at': '2026-12-20T10:00:00Z', 'html_url': 'u', 'body': f'<!-- summary -->\n<!-- codex-review-state:v1 {json.dumps(state)} -->\n\nmore'}
+        (self.tmp / 'rest').mkdir(exist_ok=True)
+        other = [{'node_id': f'o{n}', 'user': {'login': 'github-actions[bot]'}, 'created_at': '2026-12-20T09:00:00Z', 'html_url': 'u', 'body': 'x'} for n in range(before)]
+        said = [verdict or label, *(then or [])]
+        for look, one in enumerate(said, 1):
+            rows = other + [comment(one)]
+            for page in range(1, len(rows) // 100 + 2):
+                name = 'repos_o_r_issues_7_comments_per_page_100' + (f'_page_{page}' if page > 1 else '')
+                (self.tmp / 'rest' / (name if look == 1 else f'{name}.look{look}')).write_text(json.dumps(rows[(page - 1) * 100:page * 100]))
+        return self.watch(['clean'] * len(said), labels=f'Codex: {label},Gitar: approved', heads=SHA)
+
+    def test_a_pr_with_a_codex_label_is_ready_only_with_no_finding_left_on_this_head(self):
+        """20 Dec 2026 (owner: "all the PRs should have no findings from Claude or Codex. Everything should be fixed for the PR to be considered ready")."""
+        ready = lambda *args, **more: any('READY' in line for line in self.codex(*args, **more))
+        self.assertTrue(ready('no findings'))
+        self.assertTrue(ready('resolved', before=100), 'the state comment is on page 2 of the comments')
+        for label in ('findings', 'not re-reviewed'):   # the rule names the two good labels, so every other one holds
+            self.assertFalse(ready(label, 'no findings'), label)
+        self.assertFalse(ready('no findings', sha='b' * 40), 'the label lags a push: Codex reviewed an older head')
+        self.assertFalse(ready('no findings', 'findings'), 'the label lags a second review of the same head')
+        self.assertFalse(ready('no findings', login='someone'), 'a stranger who copies the marker')
+
+    def test_a_failed_codex_review_is_told_once_a_failure_and_wakes_the_session(self):
+        lines = self.codex('no findings', 'failed', then=['failed', 'running', 'failed'])
+        self.assertFalse(any('READY' in line for line in lines), lines)
+        lines = [line for line in lines if 'CODEX' in line]
+        self.assertEqual(len(lines), 2, f'once per failure, again after a new review: {lines}')
+        self.assertRegex(lines[0], r'^ship: CODEX FAILED #7 aaaaaaa \(.*the owner decides\)$')
+        log = self.tmp / 'wait.log'
+        log.write_text(lines[0] + '\n')
+        said = subprocess.run(['sh', str(ROOT / 'tools' / 'ship-wait.sh'), str(log)], env={**os.environ, 'SHIP_WAIT_CAP': '0'}, capture_output=True, text=True, timeout=WATCH_HANG_GUARD_S, check=False)
+        self.assertEqual(said.stdout.strip(), lines[0])
+        for tool in ('claude-pr-events.py', 'codex-pr-events.py'):
+            spec = importlib.util.spec_from_file_location(tool[:-3].replace('-', '_'), ROOT / 'tools' / tool)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            self.assertTrue(getattr(module, 'WAKE', getattr(module, 'EVENT', None)).match(lines[0]), tool)
 
     def test_with_the_reviewer_off_a_leftover_claude_label_never_holds_a_pr_back(self):
         """14 Nov 2026 (owner: "disable Claude for now"; coordinator mac-95): every new PR carried "Claude: not reviewed" and could never be READY. Off (no variable, or not "true") = Gitar's label alone;

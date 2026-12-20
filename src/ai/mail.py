@@ -27,6 +27,7 @@ Usage:
 import argparse
 from datetime import datetime, timezone
 import sys
+import time
 
 from .. import run_log, slow_read, telegram, notification_cards as cards
 from .. import tgcard  # noqa: F401 — desktop/test/fixtures/engine_messages.py reaches mail.tgcard for its engine/parser contract fixtures.
@@ -84,12 +85,16 @@ def _allowed(google, part):
     return granted is None or part in granted
 
 
-def reader():
+def reader(read_budget=None):
     """Where the check reads mail: the Gmail route src/sources/gmail_route.py picks (Truto, then the app password while it is
     switched on), with Calendar through the Google sign-in if there is one; otherwise the Google sign-in alone (Calendar only while
-    google_scopes.GMAIL_THROUGH_GOOGLE is off). None: nothing connected."""
+    google_scopes.GMAIL_THROUGH_GOOGLE is off). None: nothing connected. The desktop supplies a budget for relay reads."""
+    deadline = time.monotonic() + read_budget if read_budget is not None else None
     google = Google.from_env()
-    return mail_reader(google) or google
+    found = mail_reader(google) or google
+    if deadline is not None and isinstance(found, gmail_route.GmailTruto):
+        found.read_deadline = deadline
+    return found
 
 
 def reads_calendar(found):
@@ -122,6 +127,7 @@ def run(tracker, google, *, client=None, model=DEFAULT_MODEL, days=2, send=None,
     stores: the active store (src/stores); by default the one open_stores() picks, on `tracker` when one is given.
     send_reminder: how the interview prep message goes (the CLI: at once, under the person's "Interview reminder" switch, owner 8 Nov 2026); by default `send`.
     send_items: how the recorded items and questions go (the CLI: left to the app's daily message where it has joined, src/notify.py IN_DAILY); by default `send`."""
+    stats = stats if stats is not None else {}
     stores = stores or open_stores(tracker=tracker)
     state = load_state(state_path, ledger_key(stores))
     apps = applications(stores)
@@ -136,9 +142,9 @@ def run(tracker, google, *, client=None, model=DEFAULT_MODEL, days=2, send=None,
         try:
             lines, count = mail_pass(stores, google, client, model, apps, index, state, days, stats, dry_run, now, rejected,
                                      None if dry_run else on_new, linkedin_ledger_path=state_path.with_name(LINKEDIN_LEDGER))
-            if stats is not None:
-                stats.update(pending=count, done=count)
-            sent_pass(stores, google, apps, index, days, stats, dry_run)  # your own replies: for Focus's follow-ups
+            stats.update(pending=count, done=count)
+            if 'read_deferred' not in stats:
+                sent_pass(stores, google, apps, index, days, stats, dry_run)  # your own replies: for Focus's follow-ups
         except MissingScope as gap:
             gaps.append(gap)
     else:
@@ -148,6 +154,8 @@ def run(tracker, google, *, client=None, model=DEFAULT_MODEL, days=2, send=None,
         try:
             cal_lines, notes = calendar_pass(stores, google, client, model, apps, index, state, stats, now, dry_run)
             lines += cal_lines
+        except slow_read.NoAnswer as error:
+            stats.setdefault('read_deferred', error)
         except MissingScope as gap:
             gaps.append(gap)
     elif calendar:
@@ -155,14 +163,13 @@ def run(tracker, google, *, client=None, model=DEFAULT_MODEL, days=2, send=None,
     for gap in gaps:   # the part's own line in the log, the run row and the app; the part that was allowed keeps its results
         print(f'Gmail: {PART_NAMES[gap.part]} was not allowed in the Google sign-in, so {WHAT_IT_LOSES[gap.part]}. '
               'Settings → Connections → Google Calendar → Reconnect.')
-        if stats is not None:
-            stats.setdefault('gaps', []).append(failure_warning(gap))
+        stats.setdefault('gaps', []).append(failure_warning(gap))
     if not dry_run:
         save_state(state, state_path)
         lines += review_rejections(stores, client, rejected, stats)
     if send and lines:
         _send_updates(lines, stats, send_items, send)
-    elif send and always_report and not notes:
+    elif send and always_report and not notes and 'read_deferred' not in stats:
         send(cards.card(cards.words('mail.checked'), cards.words('mail.newEmails', count=count) if count else cards.words('mail.none'),
                          [cards.words('mail.noChanges')] if count else [], emoji='📧'))
     for note in notes:
@@ -198,12 +205,13 @@ def main(argv=None):
     parser.add_argument('--send', action='store_true', help='send the summary and reminders to Telegram')
     parser.add_argument('--dry-run', action='store_true', help='classify and print; write nothing')
     parser.add_argument('--no-calendar', action='store_true')
+    parser.add_argument('--read-budget', type=float, help='seconds available for Gmail relay reads')
     parser.add_argument('--always-report', action='store_true',
                         help='with --send: answer even when nothing is new (a check someone started)')
     parser.add_argument('--log-run', action='store_true',
                         help='log this check to Notion ⏰ Search runs even without --send (the desktop app always does)')
     args = parser.parse_args(argv)
-    google = reader()
+    google = reader(args.read_budget)
     if not google:
         print('Gmail + Calendar is off: Google is not connected or JOBADABRA_DISABLE includes mail. '
               'See README → Gmail and Calendar.')
@@ -225,7 +233,7 @@ def main(argv=None):
     log = run_log.new_run('mail')
 
     def log_check(warning=None):  # one ⏰ Search runs row per check: what it read, what it recorded, the cost
-        log['mail'] = {key: value for key, value in stats.items() if key not in ('updates', 'emails', 'gaps', 'loose')}
+        log['mail'] = {key: value for key, value in stats.items() if key not in ('updates', 'emails', 'gaps', 'loose', 'read_deferred')}
         log['updates'] = stats.get('updates', [])
         log['emails'] = stats.get('emails', [])  # every email read: its subject, its link, and what the check did with it
         log['seconds'] = int((datetime.now(timezone.utc) - datetime.fromisoformat(log['started_at'])).total_seconds())
@@ -236,16 +244,20 @@ def main(argv=None):
         if url:
             print(f'Cronjob run logged: {url}')
 
+    from .. import run_result
     try:
         from ..paths import jobs_db
         from . import added  # jobs tracked from an email get facts and a fit score, like found ones
         print(run(None, google, days=args.days, send=sender, calendar=not args.no_calendar and reads_calendar(google), dry_run=args.dry_run,
                   stats=stats, on_new=added.hook(stores, jobs_db(), log),
                   always_report=args.always_report, stores=stores, send_reminder=reminder_sender, send_items=items_sender))
+        deferred = stats.get('read_deferred')
+        if deferred:
+            run_result.note_mail(failure_cause(deferred))
+            print(skipped_line(deferred))
         if logged:
-            log_check()
+            log_check(failure_warning(deferred) if deferred else None)
     except Exception as error:  # noqa: BLE001 — a spend limit is expected, not a crash
-        from .. import run_result
         # Noted before the run row is written, so the result file carries the code and not only the sentence.
         if failure_cause(error):
             run_result.note_mail(failure_cause(error))

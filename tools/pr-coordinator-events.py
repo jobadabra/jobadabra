@@ -10,7 +10,7 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pr_events_cursor import deliver_pending  # noqa: E402
 
-ACTION = re.compile(r'^ship: (?:FAILED|RED|CONFLICT|COMMENT|READY|MERGED|CLOSED)\b(?! FIXED)')
+ACTION = re.compile(r'^ship: (?:FAILED|CODEX FAILED|RED|CONFLICT|COMMENT|READY|MERGED|CLOSED)\b(?! FIXED)')
 
 
 def deliver(log, surface, cmux, *, run=subprocess.run):

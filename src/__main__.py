@@ -70,4 +70,11 @@ def main():
 
 if __name__ == '__main__':
     from . import run_exit
-    raise SystemExit(run_exit.finish(main()))   # a timed search ends at its deadline, not when its last late read does
+    try:
+        code = main()
+    except SystemExit as error:
+        # Why (20 Dec 2026): a mode's own argument or store refusal otherwise looks like an unexplained exit to the app.
+        if isinstance(error.code, str) and error.code.startswith('--mode '):
+            raise SystemExit(f'Error: {error.code}') from None
+        raise
+    raise SystemExit(run_exit.finish(code))   # a timed search ends at its deadline, not when its last late read does

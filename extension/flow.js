@@ -206,7 +206,13 @@ async function apiCall(config, path, init, retry, trace) {
 }
 
 const inPage = (tabId, func, args = []) => chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', func, args})
-  .then(([result]) => result?.result);
+  .then(([result]) => result?.result, error => {
+    // Only classify a closure from Chrome's scripting API, never from an AI or page response.
+    if (String(error?.message || '').replace(/\.$/, '') === `No tab with id: ${tabId}`) {
+      throw Object.assign(new Error('the form tab closed'), {dropped: true});
+    }
+    throw error;
+  });
 
 // useAI: ask the Worker to answer every open field. force: fill even when the AI says you're not eligible.
 // onStep(text): what's happening now, for the popup and the on-page panel.
