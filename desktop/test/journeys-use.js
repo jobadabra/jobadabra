@@ -47,7 +47,7 @@ test('scenario: a closed human check offers recovery without keeping a challenge
   const held = liveCard(background, null, {asks: questions.length});
   assert.equal(held.kind, 'check');
   const closed = liveCard(background, null, {asks: questions.length, closed: true});
-  assert.deepEqual(liveButtons(closed).row, ['fillAgain', 'openBrowser']);
+  assert.deepEqual(liveButtons(closed).row, ['fillAgain']);
   const unavailable = () => assert.fail('the challenge reached the answer store');
   assert.equal((await remember({settings: unavailable}, label, 'Yes', unavailable)).ok, false);
 });

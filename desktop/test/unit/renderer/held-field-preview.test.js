@@ -50,12 +50,14 @@ test('Open in form shows the held view and focuses its screen without opening or
   assert.deepEqual(scrolled.at(-1).options, {block: 'nearest', inline: 'nearest'});
 });
 
-test('Show it opens and expands the preview without a second Watch live press', async t => {
+test('Finish the form opens and expands the preview without a second Watch live press', async t => {
   t.after(closeLive);
   calls.length = 0;
   renderLive(item, {});
   liveEvent({session: item.id, message: {kind: 'needs', fields: 2, filled: 1, left: [{label: 'Work location', x: 0, y: 0, w: 1, h: 1}]}});
-  const show = [...doc.getElementById('ss-actions').querySelectorAll('button')].find(button => button.textContent === 'Show it');
+  assert.deepEqual([...doc.querySelector('.live-view').querySelectorAll('button')].filter(button => button.textContent === 'Watch live'), [], 'one way to the page: the main button');
+  assert.match(doc.querySelector('.live-empty').textContent, /“Finish the form” shows it here/, 'the note names that button');
+  const show = [...doc.getElementById('ss-actions').querySelectorAll('button')].find(button => button.textContent === 'Finish the form');
   assert.ok(show);
   calls.length = 0;
   show.click();
@@ -64,6 +66,18 @@ test('Show it opens and expands the preview without a second Watch live press', 
   assert.equal(preview.classList.contains('is-watching'), true);
   assert.equal(preview.classList.contains('is-expanded'), true);
   assert.deepEqual(calls, [['open', 'held']]);
+});
+
+test('a card that asks in the drawer names on its banner only the fields it does not ask, and never the page\'s own Submit', async t => {
+  t.after(closeLive);
+  const asks = {...item, id: 'asks', background: {...item.background, reason: 'incomplete_or_uncertain', readyAt: 1, pending: ['Work location']}}, banner = () => doc.querySelector('.live-left');
+  const needs = labels => liveEvent({session: asks.id, message: {kind: 'needs', fields: 4, filled: 4 - labels.length, left: labels.map(label => ({label, x: 0, y: 0, w: 1, h: 1}))}});
+  renderLive(asks, {});
+  assert.ok([...doc.querySelector('.live-view').querySelectorAll('button')].some(button => button.textContent === 'Watch live'), 'the main button is an answer, so the page keeps its own');
+  needs(['Work location']);
+  assert.equal(banner().hidden, true, 'the drawer lists it already');
+  needs(['Work location', 'Portfolio']);
+  assert.deepEqual([banner().hidden, banner().textContent], [false, 'Also open on the page: 2 Portfolio']);
 });
 
 test('an absent held tab brings the recovery controls into view without reopening a form', async t => {
@@ -178,4 +192,69 @@ test('answers typed in the other boxes stay while one field is written, and afte
   renderLive(at('needs_user_handoff', 'captcha_shown', ['Notice period', 'Start date']), {});
   renderLive(at('needs_user_handoff', 'incomplete_or_uncertain', ['Notice period', 'Start date']), {});
   assert.deepEqual(['Notice period', 'Start date'].map(boxes), ['1 month', '1 March'], 'kept through a card that asks nothing');
+});
+
+// Claude review on #5006: the keep question of a later question asked about the earlier answers again, and saved them twice.
+test('a form that asks something new later asks only about the new answer whether to keep it', async t => {
+  const form = {...item, id: 'later', background: {...item.background, reason: 'incomplete_or_uncertain', pending: ['Salary']}}, saved = [], pilot = globalThis.window.pilot;
+  Object.assign(pilot, {sessionAnswerHeld: async () => ({ok: true, written: []}), rememberAnswer: async (question, value) => { saved.push([question, value]); return {ok: true}; }});
+  t.after(() => { closeLive(); delete pilot.sessionAnswerHeld; delete pilot.rememberAnswer; });
+  const settle = async () => { for (let n = 0; n < 5; n++) await new Promise(resolve => setImmediate(resolve)); };
+  const answer = async (question, value) => {
+    const row = [...doc.getElementById('ss-question').querySelectorAll('li')].find(one => one.textContent.includes(question)), input = row.querySelector('.ss-ask-input');
+    input.value = value; input.dispatch('input', {target: input});
+    row.querySelector('button').click();
+    await settle();
+    [...doc.querySelectorAll('button')].find(one => one.textContent === 'Save for next time').click();
+    await settle();
+  };
+  renderLive(form, {});
+  await answer('Salary', '85000');
+  renderLive({...form, background: {...form.background, pending: ['Notice period']}}, {});
+  await answer('Notice period', '1 month');
+  assert.deepEqual(saved, [['Salary', '85000'], ['Notice period', '1 month']]);
+});
+
+// Codex review on #5006: these two open forms take no answer from the app (answers-in-page.js), yet the drawer drew answer boxes and its one button only put the cursor in a box.
+for (const [name, held] of [['a form stopped part-way', {state: 'needs_user_handoff', reason: 'stopped'}], ['a ready form with a required field emptied since', {state: 'ready_for_review', readyAt: 1}]]) {
+  test(`${name} names its open questions without a box, and its one button opens the form`, async t => {
+    t.after(closeLive);
+    const open = {...item, id: `names-${held.state}`, background: {mode: 'fill', ...held, pending: ['Salary', 'Notice period']}}, list = () => doc.querySelector('.ss-asked');
+    renderLive(open, {});
+    for (const facts of [false, true]) {   // before the page's own facts are read, and after
+      if (facts) liveEvent({session: open.id, message: {kind: 'needs', fields: 4, filled: 2, left: ['Salary', 'Notice period'].map(label => ({label, x: 0, y: 0, w: 1, h: 1}))}});
+      assert.deepEqual([...list().querySelectorAll('.ss-need-title')].map(node => node.textContent), ['Salary', 'Notice period']);
+      assert.deepEqual([...list().querySelectorAll('input')], [], 'no box that nothing reads');
+      assert.deepEqual([...doc.getElementById('ss-actions').querySelectorAll('button')].map(button => button.textContent), ['Finish the form']);
+    }
+    calls.length = 0;
+    doc.getElementById('ss-actions').querySelector('button').click();
+    await Promise.resolve();
+    assert.deepEqual(calls, [['open', open.id]]);
+  });
+}
+
+test('an answer typed while the page took answers is still there when it takes them again', t => {
+  t.after(closeLive);
+  const asking = {...item, id: 'typed', background: {mode: 'fill', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', pending: ['Salary', 'Notice period']}}, box = () => doc.querySelector('.ss-asked').querySelector('input');
+  renderLive(asking, {});
+  box().value = '95000';
+  for (const run of box().listeners.input) run({target: box()});
+  renderLive({...asking, background: {...asking.background, reason: 'stopped'}}, {});
+  assert.equal(box(), null);
+  renderLive(asking, {});
+  assert.equal(box().value, '95000');
+});
+
+test('when only the page can take what is left, the one button opens the form (Full automation too)', async t => {
+  t.after(closeLive);
+  const ask = {label: 'Languages', type: 'checkbox-group', options: ['English', 'French', 'German'], multiple: true};
+  const open = {...item, id: 'several', background: {mode: 'auto', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', pending: ['Languages'], asks: [ask], choices: [ask]}};
+  doc.getElementById('ss-actions').replaceChildren();   // tiny-dom has no outerHTML, so drawActions would keep the last test's button
+  renderLive(open, {});
+  assert.deepEqual([...doc.getElementById('ss-actions').querySelectorAll('button')].map(button => button.textContent), ['Finish the form']);
+  calls.length = 0;
+  doc.getElementById('ss-actions').querySelector('button').click();
+  await Promise.resolve();
+  assert.deepEqual(calls, [['open', open.id]], 'nothing is written and nothing goes on');
 });

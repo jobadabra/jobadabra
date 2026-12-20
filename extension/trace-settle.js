@@ -19,8 +19,9 @@ export const readBackCounts = rows => (rows || []).reduce((counts, row) => ({...
 
 // The state of the slots this extension attached the CV to (by its file name; any of ours when the name is not known): committed if one shows it, else unknown if one is
 // unreadable, else empty; '' when none (the operator's row stands).
+const stem = name => String(name || '').replace(/\.[a-z0-9]+$/i, '');   // the PDF and the Word document of one CV differ only in their ending (page/upload.js fitting)
 const fileEnd = (readBack, cvName) => {
-  const ours = (readBack || []).filter(row => row && row.type === 'file' && row.file && (!cvName || row.file === cvName));
+  const ours = (readBack || []).filter(row => row && row.type === 'file' && row.file && (!cvName || stem(row.file) === stem(cvName)));
   return !ours.length ? '' : ours.some(row => row.state === 'committed') ? 'committed' : ours.some(row => row.state === 'unknown') ? 'unknown' : 'empty';
 };
 

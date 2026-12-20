@@ -7,11 +7,19 @@ import {pressedUnsure} from '../ready-groups.js';
 import {shared} from './shared.js';
 import {jobsChanged, renderJobs, startedApplying} from './jobs.js';
 import {openSession} from './session-log.js';
+import {closeDrawer} from './applying-page.js';
 import {toastMessage} from './startup.js';
 import {logChoice, refreshSessions, sessionJob} from './sessions.js';  // cycle by design: used inside functions only
 import {storeName} from '../store-words.js';
-import {NO_PLACE, sessionPlace} from '../targets.js';
+import {jobPlace, NO_PLACE, sessionPlace} from '../targets.js';
 
+// An ended application is no longer the open one, and its drawer closes. Why (20 Dec 2026, Remove tried in the demo app): the drawer stayed open on the next job of the list, with that job's main button
+// where the pressed one had been. Guard: test/unit/renderer/ended-session-drawer.test.js.
+function letGo(item) {
+  if (shared.openSessionId !== item.id) return;
+  shared.openSessionId = null;
+  closeDrawer();
+}
 // Removing a session whose job is still Applying asks whether it was submitted (Applied, or back to Kit ready), so
 // a job never stays stuck as Applying; any other job's session just goes.
 // After each ending (Close, Cancel, Skip) the job list is read again (jobsChanged): its row is patched only when the session's address found it.
@@ -23,7 +31,7 @@ export async function removeSession(item, said) {
     if (!result?.ok) { toastMessage(t('pagesSessionStates.notRemoved'), result?.error || t('pagesDynamicSessionReports.m334', {"storeName": storeName()}), sessionPlace(item), 'bad'); return false; }
     jobsChanged(sessionJob(item), result.submitted ? {stage: 'Applied', status: 'applied'} : {stage: 'Kit ready', status: 'saved', ...(pressedUnsure(item.background) ? {notSent: true} : {})});   // notSent: lib/job-flags.js sets it on every later read
   } else await window.pilot.sessionRemove(item.id);
-  if (shared.openSessionId === item.id) shared.openSessionId = null;
+  letGo(item);
   await refreshSessions();
   if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs();
   return true;
@@ -50,7 +58,7 @@ export async function cancelSession(item) {
   jobsChanged(job, job.stage === 'Applying' ? {stage: 'Kit ready', status: 'saved'} : {});
   // Why (2026-11-05, owner): Localized display keys preserve this rule: cancellation confirms only the result, without internal stages or missing-tab instructions.
   toastMessage(t('pagesSessionStates.cancelled'), '', NO_PLACE.done, 'info');
-  if (shared.openSessionId === item.id) shared.openSessionId = null;
+  letGo(item);
   await refreshSessions();
   if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs();
 }
@@ -59,8 +67,9 @@ export async function skipSession(item) {
   const result = await window.pilot.sessionSkip(item.id);
   if (!result?.ok) { toastMessage(t('pagesSessionStates.notSkipped'), result?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); await refreshSessions(); return; }
   jobsChanged(sessionJob(item), {stage: 'Dismissed', status: 'dismissed'});
-  if (!result.closed) toastMessage(t('pagesSessionStates.roleSkipped'), t('pagesSessionStates.skipMissingTab'), NO_PLACE.outside, 'warn');
-  if (shared.openSessionId === item.id) shared.openSessionId = null;
+  if (item.background?.reason === 'posting_gone') toastMessage(t('pagesReadyTab.postingRemoved'), t('pagesReadyTab.postingRemovedWhere', {jobs: t('screenCommon.jobs'), list: t('helpers.stageDismissed'), save: t('pagesCommon.save')}), jobPlace(sessionJob(item)), 'info');   // words-ok: our own hand-off reason id
+  else if (!result.closed) toastMessage(t('pagesSessionStates.roleSkipped'), t('pagesSessionStates.skipMissingTab'), NO_PLACE.outside, 'warn');
+  letGo(item);
   await refreshSessions();
   if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs();
 }

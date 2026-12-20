@@ -4,7 +4,7 @@
 // Watch live asks once; a page that is gone says why and offers no Try again (here the demo app's own answer, "no hidden browser"; the real closed answer is
 // test/unit/ready-fill/live-view-handlers.test.js and its states test/unit/renderer/live-view-state.test.js). The picture itself: the apply suite's Background step presses Watch live.
 // Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost"; "Ship + hide list (Recommended)" on the render): a page found gone turns the card into "This form was
-// closed" with Fill it again first and Open in my browser beside it (renderer/live-card.js closedCard), instead of a stage note inside the live view.
+// closed" with one main button, Fill it again (renderer/live-card.js closedCard), instead of a stage note inside the live view.
 import assert from 'node:assert/strict';
 import {before, test} from 'node:test';
 import {needsElectron} from '../../test/needs-electron.js';
@@ -44,14 +44,20 @@ before(() => {
       cards.push(document.getElementById('ss-drawer')?.innerText || '');
       [...document.querySelectorAll('.live-view button')].find(button => button.innerText.trim() === 'Watch live').click();
       const pressed = read(await kit.until(() => { const view = document.querySelector('.live-view'); return /no hidden browser/.test(view?.innerText || '') ? view : null; }, 'the answer to Watch live'));
-      // Continue filling (owner, 18 Dec 2026; Claude review on #4903): what the person typed survives the drawer drawing again.
+      // A closed form's questions (owner, 19 Dec 2026, the drawer render; Claude review on #4903): what the person typed survives the drawer drawing again.
       const asksRow = () => [...document.querySelectorAll('#ss-grid .ss-row')].find(one => one.textContent.includes('E2E Asks Co'));
       (await kit.until(asksRow, 'the E2E Asks Co session')).click();
-      const box = await kit.until(() => document.querySelectorAll('.live-closed-questions .ss-ask-input')[0], 'the first answer box');
+      const box = await kit.until(() => document.querySelectorAll('.ss-asked .ss-ask-input')[0], 'the first answer box');
       box.value = '1 month'; box.dispatchEvent(new Event('input', {bubbles: true}));
       asksRow().click();
-      const asks = await kit.until(() => { const boxes = [...document.querySelectorAll('.live-closed-questions .ss-ask-input')]; return boxes.length === 2 ? {values: boxes.map(one => one.value), ...drawer(), row: asksRow().innerText} : null; }, 'the drawn-again questions');
-      return {stopped, filling, pressed, asks, read: cards.map(text => /The page is hidden|This form was closed/.test(text)), tryAgain: [...cards, pressed.text].some(text => /try again/i.test(text))};
+      const asks = await kit.until(() => { const boxes = [...document.querySelectorAll('.ss-asked .ss-ask-input')]; return boxes.length === 2 && /The form closed/.test(document.getElementById('ss-next-title')?.innerText || '') ? {values: boxes.map(one => one.value), ...drawer(), row: asksRow().innerText} : null; }, 'the drawn-again questions');
+      // The list refreshes while the person types: the cursor stays in the box (ar, 20 Dec 2026: every redraw took the box out and put it back, which drops the cursor).
+      const typing = document.querySelector('.ss-asked .ss-ask-input'), {refreshSessions} = await import('./pages/sessions.js');
+      typing.focus();
+      const had = document.activeElement === typing, note = document.querySelector('#ss-question > .rich-p');
+      await refreshSessions();
+      const cursor = {had, redrawn: document.querySelector('#ss-question > .rich-p') !== note, kept: document.activeElement === typing};
+      return {stopped, filling, pressed, asks, cursor, read: cards.map(text => /The page is hidden|This form was closed/.test(text)), tryAgain: [...cards, pressed.text].some(text => /try again/i.test(text))};
     }});
 });
 
@@ -71,16 +77,18 @@ test('a page that is gone says why and offers Fill it again, no Watch live and n
   const {stopped, tryAgain, read} = probe.result;
   assert.deepEqual(read, [true, true], 'positive control: the Try again read sees each card\'s words, not only its header');
   assert.equal(stopped.title, 'This form was closed');
-  assert.ok(stopped.buttons.includes('Fill it again') && stopped.buttons.includes('Open in my browser'), JSON.stringify(stopped.buttons));
+  assert.ok(stopped.buttons.includes('Fill it again') && !stopped.buttons.includes('Open in my browser'), JSON.stringify(stopped.buttons));
   assert.deepEqual(stopped.buttons.filter(text => /watch live|try again/i.test(text)), []);
   assert.equal(tryAgain, false, 'no card says Try again');
 });
 
-test('a form that still asks named questions asks them with Continue filling and Later, and what was typed survives a redraw', live, () => {
+test('a closed form asks each open question once, with Fill it again as its one main button, and what was typed survives a redraw', live, () => {
   const {asks} = probe.result;
   assert.deepEqual(asks.values, ['1 month', ''], 'the typed answer is still in its box after the drawer drew again');
-  assert.ok(asks.buttons.includes('Continue filling') && asks.buttons.includes('Later'), JSON.stringify(asks.buttons));
-  assert.ok(!asks.buttons.includes('Fill it again'), JSON.stringify(asks.buttons));
-  assert.match(asks.text, /Questions the form asks that we couldn't answer/);
+  assert.deepEqual(probe.result.cursor, {had: true, redrawn: true, kept: true}, 'the drawer was drawn again and the cursor is still in the box');
+  assert.ok(asks.buttons.includes('Fill it again'), JSON.stringify(asks.buttons));
+  assert.deepEqual(asks.buttons.filter(text => /Continue filling|Later|Cancel application/.test(text)), [], 'the rest waits in the menu');
+  assert.match(asks.title, /The form closed · 2 left/);
+  for (const question of ['What is your notice period?', 'Do you need a visa?']) assert.equal(asks.text.split(question).length - 1, 1, `"${question}" shows once in the whole drawer`);
   assert.match(asks.row, /2 questions, first: “What is your notice period\?”/, 'the row counts the questions and names the first (owner, 20 Dec 2026, the rows render)');
 });

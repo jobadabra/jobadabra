@@ -10,6 +10,14 @@ export const FILE_NOT_IN = 'file_not_in';
 export const HOLDS = new Set(['letter_pending', FILE_NOT_IN, 'password_field', 'unread_draft', 'declared_without_fact']);
 /** Why a judged form is held: the page check's own words (`named`, from the extension), and the judge's reading of what the page wrote beside the file (form-judge.js file_state). -> [] when nothing is. */
 export const heldWords = (named, answer) => [...new Set([...(Array.isArray(named) ? named : []), ...(answer?.fileState && answer.fileState !== 'accepted' ? [FILE_NOT_IN] : [])])].filter(word => HOLDS.has(word));
+/**
+ * What of `held` is kept with a state: all of it on a form handed over as unfinished, the file alone on a Background form that is ready, nothing on any other. -> {held} or {}.
+ * Why (A39, 20 Dec 2026, coordinator 27): an optional CV field our file does not fit leaves the form ready, and the person could send it without a CV and not know it.
+ */
+export const heldIn = ({state, reason, held = []}) => {
+  const kept = state === 'ready_for_review' ? held.filter(word => word === FILE_NOT_IN) : state === 'needs_user_handoff' && reason === 'incomplete_or_uncertain' ? held : [];   // words-ok: our own hand-off reason id, not page knowledge
+  return kept.length ? {held: kept} : {};
+};
 /** Hand-overs the person makes in the app themselves (Review, Open in my browser, Cancel): they are looking at it, so no notice, e-mail or Telegram says it. */
 export const OWN_STEPS = new Set(['review_requested', 'opened_in_browser', 'opened_in_window', 'cancelled']);   // words-ok: our own hand-off reason ids
 const STOPPED = 'Background application stopped. Review and submit this form yourself.';

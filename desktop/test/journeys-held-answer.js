@@ -7,6 +7,7 @@ import {answerHeld} from '../lib/held-answer.js';
 import {createBackgroundApplyController} from '../lib/background-apply-controller.js';
 import {createBackgroundApplyStore} from '../lib/background-apply-store.js';
 import {pipelineStage} from '../renderer/pipeline-stage.js';
+import {askedItems} from '../renderer/asked-items.js';
 
 const url = 'https://jobs.example.test/lakeside', NOW = Date.parse('2026-12-18T10:00:00Z');
 const proof = {answer: 'ready', step: 'final', requiredComplete: true, safe: true, submitControl: 'Send', signature: 'page-1', botCheck: false};
@@ -29,7 +30,7 @@ function world({held = true, takes = true, goesOn = true, answers = true, refuse
   // The hidden browser, faked at its boundary (lib/background-browser.js): which sessions still have a tab, the extension writing each answer into its one field, then judging the page again.
   const browser = {ready: () => true, start: async () => ({owner: 'o1'}), closeSession: async () => true, wake: () => {},
     sessionsWithPage: async ids => { if (!answers) throw new Error('timed out'); return new Set(held ? ids : []); },
-    answer: async (session, answers) => { calls.push(['answer', session, answers]); return answers.map(each => ({label: each.label, found: takes, ok: takes && each.label !== refuses, armed: false})); },
+    answer: async (session, answers, {more = false} = {}) => { calls.push(['answer', session, answers, ...(more ? ['more'] : [])]); return answers.map(each => ({label: each.label, found: takes, ok: takes && each.label !== refuses, armed: false})); },
     goOn: async session => { calls.push(['goOn', session]); return goesOn; }};
   let ids = 0;
   const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => 'attempt'});
@@ -138,4 +139,37 @@ test('Full automation: an answer in place goes on with the item\'s own stamp, an
   assert.deepEqual([going.mode, going.autoConfirmedAt, going.state, going.attempt || ''], ['auto', 'confirmed-1', 'filling', ''], 'the item keeps its own stamp; no attempt');
   const refused = await w.store.reserve(url, item.id, 'o1', {...proof, signature: going.signature || 'page-1'}, {auto: {waitMin: 0}});
   assert.equal(refused.submit, false, 'still filling: the gate refuses until a fresh judgment says ready');
+});
+
+test('scenario: with more questions left an answer is written and the form stays the person\'s; only the last one lets the run go on', async () => {
+  for (const mode of ['fill', 'auto']) {
+    const w = world({mode}), item = await askedOne(w, mode), SALARY = [{label: 'Salary', value: '85000'}];
+    const before = await w.store.read(url);
+    const first = await answerHeld(item, ANSWER, w.controller.heldParts, {more: true});
+    assert.deepEqual([first.ok, first.more, first.judged], [true, true, false]);
+    assert.deepEqual(await w.store.read(url), before, 'the hand-over and its reason are untouched');
+    const last = await answerHeld(item, SALARY, w.controller.heldParts);
+    assert.deepEqual([last.ok, last.judged], [true, true]);
+    assert.deepEqual(w.calls, [['answer', item.id, ANSWER, 'more'], ['answer', item.id, SALARY], ['goOn', item.id]], 'one resume, one look at the page');
+  }
+});
+
+test('scenario: two answers pressed at once go into the page one after the other', async () => {
+  const w = world(), item = await askedOne(w), order = [];
+  const parts = {...w.controller.heldParts, browser: () => ({...w.controller.heldParts.browser(), answer: async (_id, [one]) => {
+    order.push(`start ${one.label}`); await new Promise(resolve => setImmediate(resolve)); order.push(`end ${one.label}`); return [{label: one.label, found: true, ok: true}]; }})};
+  await Promise.all([answerHeld(item, ANSWER, parts, {more: true}), answerHeld(item, [{label: 'Salary', value: '85000'}], parts)]);
+  assert.deepEqual(order, ['start Notice period', 'end Notice period', 'start Salary', 'end Salary']);
+});
+
+// 27, 19 Dec 2026: "an answer that makes a new required question appear -> it joins the list, nothing counts down". The last answer is the drawer's; whether anything is left is the page's fresh judge's.
+test('scenario: the last answer opens a new required question: it is asked next, and Full automation counts nothing down', async () => {
+  const w = world({mode: 'auto'}), item = await askedOne(w, 'auto');
+  assert.equal((await answerHeld(item, ANSWER, w.controller.heldParts)).judged, true);
+  await w.store.ready(url, item.id, 'o1', {...proof, answer: 'needs_person', requiredComplete: false, safe: false, signature: 'page-2'});   // the fresh judge: the answer opened another field
+  const held = await w.store.read(url);
+  assert.deepEqual([held.state, held.reason, held.dueAt || 0], ['needs_user_handoff', 'incomplete_or_uncertain', 0]);
+  assert.equal(pipelineStage(await w.row()), 'needs');
+  assert.deepEqual(askedItems({pending: ['When does your visa end?']}).map(one => one.label), ['When does your visa end?'], 'the page\'s new report is the whole list');
+  assert.equal((await answerHeld(await w.row(), [{label: 'When does your visa end?', value: '2027'}], w.controller.heldParts)).judged, true, 'and it is answered in place too');
 });

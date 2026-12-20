@@ -6,6 +6,7 @@ import {osText} from '../i18n/platform.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {pdfNameOf} from './cv.js';
 import * as notion from './notion.js';   // Notion-only: the CV and cover letter uploaded to the Notion Profile, only when Notion is the store (notionInUse)
 import {notionInUse} from './notion-gate.js';
 
@@ -61,7 +62,7 @@ export async function syncCv(storage, fetcher) {
   if (!token || !profile || !fs.existsSync(file)) return {skipped: 'nothing to upload'};
   const print = fingerprint(file);
   if (storage.settings().cvInNotion === print) return {skipped: 'already in Notion'};   // about Notion
-  const caption = await cvToProfile(token, profile, file, storage.settings().cvName || 'CV.pdf', new Date(), fetcher);
+  const caption = await cvToProfile(token, profile, file, pdfNameOf(storage.settings().cvName), new Date(), fetcher);
   storage.saveSettings({cvInNotion: print});
   return {uploaded: caption};
 }

@@ -10,14 +10,21 @@ const GOES_ON = 'incomplete_or_uncertain';   // words-ok: our own hand-off reaso
 export const ANSWERS_MAX = 30;   // answers in one press: the most questions a form report keeps pending (lib/review.js); more is refused whole, never cut (Codex on #4935)
 export const ANSWER_MAX = 4000;   // characters of one answer, a long free-text field's room; extension/background-apply.js answerHeld keeps the same
 export {answersInPage};
+const writing = new Map();   // session -> its last write: one session's answers go in one at a time
 
 /**
  * `item`: the Applying list's session. `answers`: [{label, value}] the person typed in the drawer (at most ANSWERS_MAX). `parts`: the controller's {store, owner(), browser(), cache, serial}.
  * -> {ok: true, written: [{label, found, ok, armed}], judged} when at least one answer went in and the run goes on; {ok: false, gone: true} when the page is not held (the caller fills it
  * again from its kept copy); {ok: false, written} when any field did not take its answer (the form stays with the person; `written` says which went in); {ok: false, tooLong: true} for an answer past ANSWER_MAX ({tooMany: true} past ANSWERS_MAX answers)
- * (refused whole, never cut); {ok: false, busy: true} when the hidden browser did not answer (the page may still be open: never a refill, the person tries again).
+ * (refused whole, never cut). `more`: the drawer still asks something else, so the answer is written and the run does not go on (A01 2/2, 19 Dec 2026: going on after each one refused the next); {ok: false, busy: true} when the hidden browser did not answer (the page may still be open: never a refill, the person tries again).
  */
-export async function answerHeld(item, answers, {store, owner, browser, cache, serial}) {
+export async function answerHeld(item, answers, parts, {more = false} = {}) {
+  if (!item?.id) return {ok: false, gone: true};
+  const before = writing.get(item.id), mine = Promise.resolve(before).catch(() => {}).then(() => writeHeld(item, answers, parts, more));
+  writing.set(item.id, mine);
+  try { return await mine; } finally { if (writing.get(item.id) === mine) writing.delete(item.id); }
+}
+async function writeHeld(item, answers, {store, owner, browser, cache, serial}, more) {
   if (!answersInPage(item)) return {ok: false, gone: true};
   const given = (Array.isArray(answers) ? answers : []).map(each => ({label: String(each?.label || '').slice(0, 1000), value: String(each?.value || '')})).filter(each => each.label && each.value);
   if (given.length > ANSWERS_MAX) return {ok: false, tooMany: true};
@@ -26,11 +33,12 @@ export async function answerHeld(item, answers, {store, owner, browser, cache, s
   const pages = await browser().sessionsWithPage([item.id]).catch(() => null);   // a Set of the sessions whose tab is open (lib/background-browser.js); null: the browser did not answer
   if (!pages) return {ok: false, busy: true};
   if (!pages.has(item.id)) return {ok: false, gone: true};
-  const written = await browser().answer(item.id, given).catch(() => null);
+  const written = await browser().answer(item.id, given, {more}).catch(() => null);
   if (!Array.isArray(written)) return {ok: false, busy: true};
   // Codex/27 on #4935: an answer a field refused is never dropped. The run goes on only when every answer went in; otherwise the form stays with the person and the drawer keeps what
   // they typed and names the fields that did not take it (the ones that did are already in the page).
   if (!written.length || written.some(each => !each.ok)) return {ok: false, written};
+  if (more) return {ok: true, written, judged: false, more: true};   // questions are left: the form stays the person's, its hand-over and reason untouched
   const state = await serial(async () => {
     const resumed = await store.resume(item.url, item.id, owner());
     if (resumed) cache(item, resumed);

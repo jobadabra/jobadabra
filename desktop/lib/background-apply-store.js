@@ -11,6 +11,7 @@ import {PRE_READY} from './update-apply-recovery.js';
 import {log as appLog} from './log.js';
 import {BACKGROUND, lowerMode, maxOfReason, storedMax, unreadable, withMax} from '../renderer/max-automation.js';
 import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, reopenedNow} from './background-continue.js';
+import {heldIn} from './background-apply-words.js';
 
 export const BACKGROUND_SECTION = 'Background Apply';
 const RESERVED = 'Background submit reserved';
@@ -82,9 +83,9 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     if (unreadable(text)) lowered.add(app.id);
     return readState(text);
   };
-  // `held` (why the page check held the form, background-apply-words.js heldWords) is true of that one hand-over only. Dropped here, in the one write, so no restart, refill, answer, Stop or press carries it on:
-  // a row would ask about files that are attached by now.
-  const heldOnly = ({held, ...state}) => (held?.length && state.state === 'needs_user_handoff' && state.reason === 'incomplete_or_uncertain' ? {...state, held} : state);   // words-ok: our own hand-off reason id, not page knowledge
+  // `held` (why the page check held the form, background-apply-words.js heldWords) is true of the form as it was last judged. Kept or dropped here, in the one write (heldIn): a hand-over keeps it, and a ready
+  // Background form keeps its file hold until it is judged again; any state that moves on (a restart, a refill, an answer, Stop, a press) drops it, or a row would ask about files that are attached by now.
+  const heldOnly = ({held, ...state}) => ({...state, ...heldIn({...state, held})});
   const save = async (app, given) => { const next = heldOnly(given), state = limited(app, next) ? {...next, maxAutomation: BACKGROUND} : next; await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); return state; };
   const own = (state, session, owner) => !!state && state.session === session && state.owner === owner;
   // Why (19 Dec 2026, owner: "Yes, with these changes"; ae: set it when the captcha is seen, not from the final state): a CAPTCHA met during a fill lowers the job to Background for good.
@@ -188,7 +189,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       // Why (owner, 18 Dec 2026, via coordinator 27, "Only forward": "something from 'Ready to send' can move only forward"): the first Ready of a Background form is stamped, and every
       // later state of this run keeps it (a hand-over, a restore spread the state), so the window keeps it in Ready to send until it is sent (renderer/ready-groups.js wasReady).
       const stamp = state.mode === 'fill' ? {readyToSendAt: state.readyToSendAt || now()} : {};
-      return save(app, {...state, state: state.mode === 'fill' ? 'ready_for_review' : 'waiting_to_submit', signature: proof.signature, submitControl: proof.submitControl,
+      return save(app, {...state, state: state.mode === 'fill' ? 'ready_for_review' : 'waiting_to_submit', signature: proof.signature, submitControl: proof.submitControl, held: proof.held,
         readyAt: changed || !state.readyAt ? now() : state.readyAt, factsOnly: proof.factsOnly === true && state.factsUnknown !== true, ...stamp});
     });
   }

@@ -352,7 +352,7 @@ export const messages = {
   "botNeedsYou": "A bot check needs you",
   "filledThenAsked": "· filled at {time}, then the page asked",
   "pageAsked": "· the page asked",
-  "solveBotYourself": "Solve the check in the page below. Jobadabra never solves bot checks.",
+  "solveBotYourself": "Solve the check on the page yourself. Jobadabra never solves bot checks.",
   "afterBotSubmit": "After the check, use the page's own Submit",
   "requiredFilled": "· every required field is filled",
   "submitIsYou": "Pressing Submit is you submitting. Jobadabra then reads the confirmation page.",

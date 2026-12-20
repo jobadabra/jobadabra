@@ -83,6 +83,7 @@ test('tonight\'s batch is the same from SQLite and from Notion, with the kit\'s 
       assert.deepEqual(batch.jobs[0].kit.answers.map(a => [a.question, a.answer]), [['Why Acme?', 'Because of the on-call culture.']], `${name}: the kit's answers`);
       assert.equal(batch.jobs[0].letter, KIT.cover_letter, `${name}: the kit's letter`);
       assert.ok(found?.id, `${name}: the job is found by its link`);
+      assert.equal(found.location, JOB.location, `${name}: with its place, for a question about where the job is`);
     }
     assert.deepEqual(on.notion.batch, on.sqlite.batch, 'the same batch on both stores');
     assert.deepEqual({...on.notion.found, notion_url: ''}, {...on.sqlite.found, notion_url: ''}, 'the same job record for the night');

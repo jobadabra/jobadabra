@@ -20,11 +20,12 @@ async function offerToKeep(given, on, item, ask) {
 }
 
 /**
- * `item`: the held session; `given`: [{question, value}] typed in the drawer; `on`: the drawer's callbacks (toast); `ask`: the keep question (a test answers it). -> 'done' (written, the run goes on), 'gone' (the page is not held:
+ * `item`: the held session; `given`: [{question, value}] typed in the drawer; `on`: the drawer's callbacks (toast); `ask`: the keep question (a test answers it);
+ * `more`: something else is still asked; `earlier`: what was written before this one, for the one keep question. -> 'done' (written, the run goes on), 'gone' (the page is not held:
  * fill it again), or 'refused' (no field took an answer, or the call failed: said in a toast, the form stays as it was).
  */
-export async function answerInPage(item, given, on, ask = askKeep) {
-  const result = await Promise.resolve(window.pilot.sessionAnswerHeld(item.id, given.map(one => ({label: one.question, value: one.value})))).catch(error => ({ok: false, error: String(error?.message || error)}));
+export async function answerInPage(item, given, on, ask = askKeep, {more = false, earlier = []} = {}) {
+  const result = await Promise.resolve(window.pilot.sessionAnswerHeld(item.id, given.map(one => ({label: one.question, value: one.value})), more)).catch(error => ({ok: false, error: String(error?.message || error)}));
   if (result?.gone) return 'gone';
   if (!result?.ok) {
     const missed = (result?.written || []).filter(each => !each?.ok).map(each => each.label).filter(Boolean);   // the fields that did not take their answer: named, their typed values kept in the drawer
@@ -32,6 +33,7 @@ export async function answerInPage(item, given, on, ask = askKeep) {
     on.toast?.(t('pagesReadyTab.continueFilling'), missed.length ? `${said} ${missed.join(' · ')}` : said, sessionPlace(item), 'warn');
     return 'refused';
   }
-  await offerToKeep(given, on, item, ask);   // asked after the answers went in: the run already goes on in the page
+  if (more) return 'done';   // questions are left: the run waits, and the keep question comes once, after the last
+  await offerToKeep([...earlier, ...given], on, item, ask);   // asked after the answers went in: the run already goes on in the page
   return 'done';
 }

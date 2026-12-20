@@ -26,8 +26,9 @@ test('a stopped or closed form goes on from what was kept, and says fill it agai
   }
 });
 
-test('two named questions: the first is asked by name, plus how many more', () => {
+test('one agreement left is a tick; an agreement beside questions is one more question', () => {
   const item = held('incomplete_or_uncertain');
+  assert.deepEqual(nextStep(item, {left: 1, form: {pending: [], manual: ['I agree']}}), ['Tick', {question: 'I agree', count: 1}]);
   assert.deepEqual(nextStep(item, {left: 3, form: {pending: ['Notice period', 'Salary']}}), ['AnswerNamed', {question: 'Notice period', count: 1}]);
 });
 
@@ -57,6 +58,9 @@ test('a file the person chose and one the page never confirmed: only the person\
   const wasReady = {readyToSendAt: 5};
   assert.deepEqual(readyStep(both('cv.pdf', wasReady)), ['CheckFile', {name: 'cv.pdf'}]);
   assert.deepEqual(readyStep(both('cv.pdf', {...wasReady, state: 'ready_for_review'})), ['CheckFile', {name: 'cv.pdf'}]);
+  const ready = fileLeft => both(fileLeft, {...wasReady, state: 'ready_for_review'});
+  assert.deepEqual(readyStep(ready(undefined)), ['CheckFiles', {}], 'a filled form without a file we had');
+  assert.equal(readyStep(ready(undefined), {sending: true})[0], 'Sending', 'their Submit is already pressed');
   assert.deepEqual(nextStep(both(undefined)), ['CheckFiles', {}], 'their file dealt with: the page\'s hold is what is left');
 });
 

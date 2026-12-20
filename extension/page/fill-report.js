@@ -129,7 +129,7 @@
     const known = rowOf[row.field]?.label, el = D.byId(row.field);
     if (known && known !== row.field) return known;
     const words = text => (text && ![el?.id, el?.name].includes(text) ? text : '');
-    return words(clean(row.label).replace(row.field, '').trim()) || (el && (words(labelOf(el)) || window.__jobadabraPartName?.(el))) || row.field;
+    return words(clean(row.label).replace(row.field, '').trim()) || (el && (words(labelOf(el)) || window.__jobadabraPartName?.(el))) || (row.field.startsWith('unread:') ? '' : row.field);   // our own mark for a box with no words at all is no name
   };
 
   // Return one audited field record after applying reason and mark precedence.

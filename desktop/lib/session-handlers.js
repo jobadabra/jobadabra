@@ -168,11 +168,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   };
   // "Show in a window" (owner, 17 Dec 2026, D; "Ship it" on the render): a window opens first and receives the held tab's hand-off.
   // The original closes only after the move succeeds. The job is the person's there; nothing is submitted.
-  const cvFor = url => name => {
-    const tailored = cv.forUrl(storage, url);
-    const kits = [tailored && [cv.finalName(storage, tailored), cv.pdfPath(storage, tailored.job.code)], [storage.settings().cvName || 'CV.pdf', storage.path('cv.pdf')]];
-    return kits.find(kit => kit && kit[0] === name && fs.existsSync(kit[1]))?.[1] || null;   // only the person's own CV, by the name the page held
-  };
+  const cvFor = url => name => cv.fileNamed(storage, url, name);   // only the person's own CV, by the name the page held
   checkedSessions.handle('sessionShowWindow', async (_, id) => {
     const old = terminals.get(String(id));
     if (!old?.background) return {ok: false, error: 'This session is no longer in the list.'};
@@ -197,9 +193,9 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   // Fill it again: a background application whose form page is gone (lib/fill-again.js); `backgroundRun(url)` only reads the job's stored run (its choice stamp and eligibility).
   checkedSessions.handle('sessionFillAgain', (_, id) => fillAgain(terminals.get(String(id)), {controller: background(), read: backgroundRun, linkedinPaused: () => pausedUntil(storage) > Date.now(), log: appLog}));
   // Continue filling on a held form: the person's answers into the page it holds, then the run goes on there (lib/held-answer.js); {gone: true} sends the window to Fill it again. Logged without values.
-  checkedSessions.handle('sessionAnswerHeld', async (_, id, answers) => {
-    const result = await answerHeld(terminals.get(String(id)), answers, background().heldParts);
-    appLog('apply', 'held form answered in its page', {session: String(id), ok: !!result.ok, gone: !!result.gone, written: (result.written || []).filter(each => each.ok).length, judged: !!result.judged});
+  checkedSessions.handle('sessionAnswerHeld', async (_, id, answers, more = false) => {
+    const result = await answerHeld(terminals.get(String(id)), answers, background().heldParts, {more: more === true});
+    appLog('apply', 'held form answered in its page', {session: String(id), ok: !!result.ok, gone: !!result.gone, written: (result.written || []).filter(each => each.ok).length, more: more === true, judged: !!result.judged});
     return result;
   });
   checkedSessions.handle('sessionRestart', async (_, id) => {

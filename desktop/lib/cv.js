@@ -72,6 +72,17 @@ export async function transcribePdf(pdf, apiKey, client = null) {
 
 const hashOf = bytes => crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 export const pdfHash = storage => { try { return hashOf(fs.readFileSync(storage.path('cv.pdf'))); } catch { return ''; } };
+/** Where the Word CV the person picked is kept (written by lib/cv-docx.js). -> path, whether or not the file is there */
+export const docxFile = storage => path.join(dir(storage), 'cv.docx');
+/** Where the note beside it is kept: which cv.pdf was drawn from that Word file, and by what. -> path, whether or not the file is there */
+export const docxLinkFile = storage => path.join(dir(storage), 'docx.json');
+/** That note, read from disk. -> {pdf: the hash of the drawn cv.pdf, by: 'libreoffice' | 'app'}, or null when it is missing or unreadable */
+export const docxLink = storage => { try { return JSON.parse(fs.readFileSync(docxLinkFile(storage), 'utf8')); } catch { return null; } };
+/** The person's Word CV (lib/cv-docx.js keeps it), when the current cv.pdf was drawn from it. -> path or null */
+export function currentDocx(storage) {
+  const file = docxFile(storage), linked = docxLink(storage);
+  return linked && fs.existsSync(file) && linked.pdf === pdfHash(storage) ? file : null;
+}
 export const importedFrom = storage => { try { return JSON.parse(fs.readFileSync(path.join(dir(storage), 'import.json'), 'utf8')).pdf || ''; } catch { return ''; } };
 /**
  * Whether cv.json was read from today's cv.pdf: its import record names this very file, or, for a CV read before 11 Oct 2026 (no record was written then),
@@ -387,6 +398,16 @@ export function forUrl(storage, url) {
 export function finalName(storage, record) {
   const word = text => String(text || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
   return ['CV', word(baseCv(storage)?.name), word(record.job?.company)].filter(Boolean).join('_').slice(0, 90) + '.pdf';
+}
+/** The name the general CV's PDF goes out under. Why (Codex on #5009): a Word import keeps its .docx name in settings.cvName, so every form got a PDF called .docx. -> a name that ends in .pdf */
+export const pdfNameOf = name => (/\.pdf$/i.test(name || '') ? name : `${String(name || 'CV').replace(/\.docx$/i, '')}.pdf`);
+/** The name its Word document goes out under (currentDocx). -> a name that ends in .docx */
+export const wordNameOf = name => pdfNameOf(name).replace(/\.pdf$/i, '.docx');
+/** The person's own CV file a form shows by `name`: the job's tailored PDF, the general PDF, or the Word document it was drawn from. -> its path, or null for any other name or a missing file */
+export function fileNamed(storage, url, name) {
+  const tailored = forUrl(storage, url), general = storage.settings().cvName;
+  const kits = [tailored && [finalName(storage, tailored), pdfPath(storage, tailored.job.code)], [pdfNameOf(general), storage.path('cv.pdf')], [wordNameOf(general), currentDocx(storage)]];
+  return kits.find(kit => kit?.[1] && kit[0] === name && fs.existsSync(kit[1]))?.[1] || null;
 }
 export function finalCopy(storage, record) {
   const target = path.join(tailoredDir(storage), finalName(storage, record));

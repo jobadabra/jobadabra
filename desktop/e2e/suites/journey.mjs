@@ -117,14 +117,14 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     if (changed.length) throw new Error(`the press changed what was already filled: ${changed.join(', ')}`);
   }, {needs: ctx.needs});
 
-  await step('the amount and "Use for this job" write one field, settle at once and touch nothing else', async row => {
+  await step('the amount and "Use" write one field, settle at once and touch nothing else', async row => {
     state.needed = (await until('the Applying counts never arrived', () => applyingCounts(ctx.page), Boolean)).value.needs;
     await openSessionCard(ctx.page, first);
     const line = ctx.page.getByRole('listitem').filter({hasText: SALARY.question}).filter({has: ctx.page.getByRole('textbox')});   // the asked question, not Before you submit's list of empty fields
     await line.getByRole('textbox').fill(AMOUNT);
     const use = line.getByRole('button', {name: 'Use'});
-    // On a held background form the drawer offers only "Continue filling" for the whole form (the retest's A01): no per-field Use to press, said at once.
-    if (!(await use.count())) throw new Error(`the salary has no "Use for this job" of its own; the drawer offers: ${(await ctx.page.getByRole('button').allTextContents()).filter(text => /continue|use|fill/i.test(text)).join(', ')}`);
+    // Each asked question has its own Use (asked-list.js); a drawer without one is the retest's A01 again, said at once.
+    if (!(await use.count())) throw new Error(`the salary has no "Use" of its own; the drawer offers: ${(await ctx.page.getByRole('button').allTextContents()).filter(text => /continue|use|fill/i.test(text)).join(', ')}`);
     const began = Date.now();
     await use.click();
     row.clicks += 2;
@@ -140,8 +140,8 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     await until('the row never settled after the form held the amount', async () => (await line.count()) === 0 || /filled/i.test(await line.first().textContent() || ''));
     row.ms.validated = Date.now() - began;
     const changed = changedBesides(state.values, after, SALARY.field);
-    if (changed.length) throw new Error(`"Use for this job" refilled other fields: ${changed.join(', ')}`);
-    if (JSON.stringify(await ctx.page.evaluate(() => window.pilot.standardAnswers())) !== JSON.stringify(state.answers)) throw new Error('"Use for this job" changed the saved answers');
+    if (changed.length) throw new Error(`"Use" refilled other fields: ${changed.join(', ')}`);
+    if (JSON.stringify(await ctx.page.evaluate(() => window.pilot.standardAnswers())) !== JSON.stringify(state.answers)) throw new Error('"Use" changed the saved answers');
     if (await sessionOf(ctx.page, second.url)) throw new Error('the second job at the same employer was started');
     if (JSON.stringify((await ctx.data('applications', 'get', {url: second.url}))?.kit || null) !== JSON.stringify(state.secondKit)) throw new Error('the second job\'s answers changed');
     state.written = true;
@@ -178,7 +178,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
       await removeJobsByUrl(ctx, [first.url, second.url]);   // their steps are over; Start takes the first job it finds
       await startJob(ctx, {form: silent, mode, waitMin: 5, seed: form => addKitJob(ctx, {title: form.title, company: form.company, url: form.url, kit: kitOf(form, [{field: SALARY.field, question: SALARY.question, answer: AMOUNT, needs_review: false, declares: 'none'}]), description: POSTING})});
       await until('the application never became ready to send', () => backgroundStateOf(ctx.page, silent.url), value => /^(ready_for_review|waiting_to_submit)$/.test(value || ''));
-      await send(ctx, silent, mode);
+      await send(ctx, silent, mode, {restarts: 0});   // it got no answer, so its wait before Submit never starts again (#4976)
       return mode === 'fill' ? 1 : 0;
     }});
   // A13's order (the owner's 9fin case, 19 Dec 2026): the form check hands the job back first, the person finishes it in the page and presses Send, no receipt comes.
@@ -213,8 +213,10 @@ async function refillStep(ctx, step, {form, mode, before}) {
     await ctx.relaunch({}, undefined, {how: 'quit'});   // the person's quit saves the session list; a crash right after the Stop would lose it, and the card would still call the form Ready
     const old = await sessionOf(ctx.page, form.url);
     await openSessionCard(ctx.page, form);
-    const again = ctx.page.getByRole('button', {name: readyTabWords.fillAgain}).first();
-    await until('Applying never offered Fill it again on the closed form', () => again.isVisible(), Boolean);
+    // The drawer's one button says what the press does: Continue from the answers the app kept, or Fill it again when it kept none (renderer/live-card.js goOn).
+    const word = (await backgroundOf(ctx.page, form.url))?.kept ? stepWords.buttonContinue : stepWords.buttonFillAgain;
+    const again = ctx.page.getByRole('dialog').getByRole('button', {name: word, exact: true});
+    await until(`the closed form's drawer never offered ${word}`, () => again.isVisible(), Boolean);
     const tab = async () => (await ctx.page.getByRole('tab', {selected: true}).first().textContent())?.replace(/\s*\d+\s*$/, '').trim() || '';   // its name without the count, which the refill changes
     const tabBefore = await tab();
     await again.click(); row.clicks++;
@@ -302,9 +304,9 @@ async function verifyShown(ctx, form, where) {
   return (await ctx.page.getByRole('button', {name: `${stepWords.buttonConfirmSent}: ${form.title}`}).count()) > 0;
 }
 
-/** The send: Background waits for the person's Submit (the live view's, as the person presses it); Full automation presses by itself once its wait is moved past. */
-async function send(ctx, form, mode) {
-  if (mode === 'auto') return advancePastDue(ctx, form, {what: ''}, {state: 'submitting', reason: 'authorized'});
+/** The send, `restarts`: the most often this job may restart its wait before Submit (Background has none): Background waits for the person's Submit (the live view's, as the person presses it); Full automation presses by itself once its wait is moved past. */
+async function send(ctx, form, mode, {restarts} = {}) {
+  if (mode === 'auto') return advancePastDue(ctx, form, {what: ''}, {state: 'submitting', reason: 'authorized', allowed: restarts});
   const id = await sessionOf(ctx.page, form.url);
   const sent = await ctx.page.evaluate(session => window.pilot.liveSubmit(session), id);
   if (!sent?.ok && !/unknown|receipt|confirm/i.test(sent?.error || '')) throw new Error(`the person's Submit was refused: ${sent?.error}`);

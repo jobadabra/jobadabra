@@ -127,11 +127,11 @@
       // The upload slots' titles too (page/upload.js): their own rows say filled or left, even while the page redraws a field after the file went in.
       const read = [...form.map(row => row.label), ...(window.__jobadabraOperatedQuestions || []), ...uploads.map(item => item.label).filter(Boolean), ...Object.values(given)];
       for (const item of window.__jobadabraCoverage.unread(document, read, visible)) {
-        item.area.setAttribute('data-jobadabra-unread', item.question);
+        if (!item.own) item.area.setAttribute('data-jobadabra-unread', item.question);   // a box that says "required" itself is read by the check before Submit: ticked by the person, it holds nothing
         unread.push(item);
-        const same = after.find(row => norm(row.label) === norm(item.question));
+        const same = item.question && after.find(row => norm(row.label) === norm(item.question));
         if (same) Object.assign(same, {required: true, unread: true});
-        else after.push({field: `unread:${item.question}`, label: item.question, type: item.kinds[0] || '', required: true,
+        else after.push({field: `unread:${item.question || unread.length}`, label: item.question, type: item.kinds[0] || '', required: true,
           filled: !item.shared && window.__jobadabraCoverage.answered(item.area), legal: LEGAL.test(item.question), unread: true});
       }
     }

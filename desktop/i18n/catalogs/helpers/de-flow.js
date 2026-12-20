@@ -349,7 +349,7 @@ export const messages = {
   "botNeedsYou": "Eine Bot-Prüfung braucht Sie",
   "filledThenAsked": "· um {time} ausgefüllt, dann fragte die Seite",
   "pageAsked": "· die Seite hat gefragt",
-  "solveBotYourself": "Lösen Sie die Prüfung auf der Seite unten. Jobadabra löst niemals Bot-Prüfungen.",
+  "solveBotYourself": "Lösen Sie die Prüfung selbst auf der Seite. Jobadabra löst niemals Bot-Prüfungen.",
   "afterBotSubmit": "Nach der Prüfung auf der Seite selbst absenden",
   "requiredFilled": "· alle Pflichtfelder ausgefüllt",
   "submitIsYou": "Mit Absenden senden Sie selbst ab. Danach liest Jobadabra die Bestätigungsseite.",

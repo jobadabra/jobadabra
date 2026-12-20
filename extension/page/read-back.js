@@ -118,10 +118,11 @@
   const refused = input => input.getAttribute('aria-invalid') === 'true' || !!input.validity?.customError;
   // Whether the field's own list of types (`accept`) takes our file, by its name's ending and its type. No list, or one that names no type: everything.
   const MIME = {pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', rtf: 'application/rtf', txt: 'text/plain', odt: 'application/vnd.oasis.opendocument.text'};
-  const takes = (input, name) => {
+  const takes = (input, name, type = '') => {
     const list = String(input.getAttribute('accept') || '').toLowerCase().split(',').map(item => item.trim()).filter(Boolean), end = /\.([a-z0-9]+)$/i.exec(name || '')?.[1]?.toLowerCase();
     if (!list.length || !end) return true;
-    return list.some(item => (item.includes('/') ? item === '*/*' || item === MIME[end] || item.endsWith('/*') && String(MIME[end] || '').startsWith(item.slice(0, -1)) || item.split('/')[1].split(/[-.+]/).includes(end) : item.replace(/^\*?\./, '') === end));
+    const kinds = [type.toLowerCase(), MIME[end]].filter(Boolean);
+    return list.some(item => (item.includes('/') ? item === '*/*' || kinds.includes(item) || item.endsWith('/*') && kinds.some(kind => kind.startsWith(item.slice(0, -1))) || item.split('/')[1].split(/[-.+]/).includes(end) : item.replace(/^\*?\./, '') === end));
   };
   // committed: the input holds a file, or the slot shows the file this extension attached, or a file name that was not there at first sight (a chip the uploader drew).
   // unknown: only the extension's own mark says a file went in, or the slot showed a name from the start (an example in a hint, a file attached before anyone looked):
@@ -139,8 +140,8 @@
     if (!input.files?.length || (visible(input) && getComputedStyle(input).opacity !== '0')) return false;
     return !slotText(input).includes(about(input)) && !besideFile(input);
   };
-  /** Why a file that went in does not count as in, in a fixed word for the log, never a page word or a file name: 'wrong_type' | 'marked_invalid' | 'emptied' | 'shows_nothing', or '' when it does. */
-  const fileWhy = input => (!about(input) ? '' : !takes(input, ours(input)) ? 'wrong_type' : refused(input) ? 'marked_invalid' : fileState(input) !== 'committed' ? 'emptied' : fileSilent(input) ? 'shows_nothing' : '');
+  /** Why a file that went in does not count as in, or was kept out for its type (page/upload.js fitting), in a fixed word for the log, never a page word or a file name: 'wrong_type' | 'marked_invalid' | 'emptied' | 'shows_nothing', or '' when it does. */
+  const fileWhy = input => (!about(input) ? (input.hasAttribute('data-jobadabra-wrong-type') ? 'wrong_type' : '') : !takes(input, ours(input)) ? 'wrong_type' : refused(input) ? 'marked_invalid' : fileState(input) !== 'committed' ? 'emptied' : fileSilent(input) ? 'shows_nothing' : '');
   // A box: empty when it holds nothing or only a calling code (page/typed-check.js); mismatch when the fill typed it and it holds something else now.
   const boxState = el => {
     if (!(window.__jobadabraBoxGiven ? window.__jobadabraBoxGiven(el.value) : !!String(el.value ?? '').trim())) return 'empty';
@@ -258,10 +259,25 @@
   const severalAt = el => takesSeveral(el) || !!el.closest('[class*="is-multi"]');
   // Our picks, each by its letters and digits (data-jobadabra-picks): data-jobadabra-picked holds one option, or a whole menu's words.
   const picksOf = el => { try { return JSON.parse(el.getAttribute('data-jobadabra-picks') || '[]'); } catch { return []; } };
-  const notePicks = (el, texts) => el.setAttribute('data-jobadabra-picks', JSON.stringify([...new Set([...picksOf(el), ...texts.map(text => alnum(text).slice(0, 160))])]));
-  const choicesShown = el => {
+  // What a chip can say: its text pieces and every run of neighbouring ones joined, so "No" is read in a chip that also holds a button named "Remove" (20 Dec 2026), and never in "None of these".
+  const chipNames = chip => {
+    const pieces = [], walk = chip.ownerDocument.createTreeWalker(chip, 4 /* text nodes */);
+    while (walk.nextNode()) { const piece = alnum(walk.currentNode.data); if (piece) pieces.push(piece); }
+    return new Set(pieces.flatMap((_, from) => pieces.slice(from).map((__, more) => pieces.slice(from, from + more + 1).join('').slice(0, 160))));
+  };
+  const chipsOf = el => {
     const chip = el.matches(MENU) ? null : comboValue(el);
-    if (chip?.matches(CHIP)) return [...chip.parentElement.querySelectorAll(CHIP)].map(one => alnum(one.textContent));
+    return chip?.matches(CHIP) ? [...chip.parentElement.querySelectorAll(CHIP)].filter(one => !one.parentElement.closest(CHIP)).map(chipNames) : [];
+  };
+  const minePicks = el => [...picksOf(el), el.getAttribute('data-jobadabra-picked')].filter(Boolean);
+  // Our pick read in its own chip right after it was made: from then on a chip that no longer names it was replaced (data-jobadabra-picks-read).
+  const notePicks = (el, texts) => {
+    const now = texts.map(text => alnum(text).slice(0, 160));
+    el.setAttribute('data-jobadabra-picks', JSON.stringify([...new Set([...picksOf(el), ...now])]));
+    if (chipsOf(el).some(names => now.some(pick => names.has(pick)))) el.setAttribute('data-jobadabra-picks-read', '');
+  };
+  // The choices the words of a menu name, read against its own list.
+  const choicesShown = el => {
     let left = alnum(shownOf(el));
     return choicesOf(el).map(alnum).filter(Boolean).sort((a, b) => b.length - a.length).filter(choice => {   // the longest first: "No" is not read in "None of these"
       const there = left.includes(choice);
@@ -269,7 +285,14 @@
       return there;
     });
   };
-  const oursAmong = el => { const now = choicesShown(el), mine = [...picksOf(el), el.getAttribute('data-jobadabra-picked')]; return !now.length || now.some(choice => mine.includes(choice.slice(0, 160))); };
+  // Is one of our picks among the choices shown? A chip or words that name no choice of the menu cannot tell, and then it stays ours.
+  const oursAmong = el => {
+    const chips = chipsOf(el), mine = minePicks(el);
+    if (!chips.length) { const now = choicesShown(el); return !now.length || now.some(choice => mine.includes(choice.slice(0, 160))); }
+    if (chips.some(names => mine.some(pick => names.has(pick)))) return true;
+    const known = choicesOf(el).map(choice => alnum(choice).slice(0, 160));
+    return known.length ? !chips.every(names => known.some(choice => names.has(choice))) : !el.hasAttribute('data-jobadabra-picks-read');
+  };
   const shownOf = el => {
     if (el.tagName === 'SELECT') return chosen(el) ? el.options[el.selectedIndex]?.text : '';
     if (el.matches(MENU)) return el.textContent;
@@ -285,8 +308,8 @@
     if (el.type === 'checkbox' || el.type === 'radio') return tickOfOurs(el);
     const shown = shownOf(el), gave = alnum(el.dataset.jobadabraGave);
     if (!alnum(shown)) return false;
-    if (el.hasAttribute('data-jobadabra-picked')) return severalAt(el) ? oursAmong(el) : !pickedOther(el, String(shown).slice(0, 320));
+    if (el.hasAttribute('data-jobadabra-picked')) return severalAt(el) ? oursAmong(el) : !pickedOther(el, String(shown).slice(0, 320)) || chipsOf(el).some(names => minePicks(el).some(pick => names.has(pick)));
     return gave ? gave === alnum(String(shown).slice(0, 160)) : ourMark(el);
   };
-  window.__jobadabraReadBack = {writtenByUs, notePicks, customSelects, choicesOf, optionsOf, takesSeveral, stateOf, MENU, answered, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, fileState, fileWhy, fileSilent, besideFile, newWords, shownText, baseline, namesIn, shownSlot, pass};
+  window.__jobadabraReadBack = {writtenByUs, notePicks, customSelects, choicesOf, optionsOf, takesSeveral, stateOf, MENU, answered, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, takes, fileState, fileWhy, fileSilent, besideFile, newWords, shownText, baseline, namesIn, shownSlot, pass};
 })();

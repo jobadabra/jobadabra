@@ -10,15 +10,18 @@ import {icon} from '../icons.js';
 import {$} from './core.js';
 import {actionButton, drawActions} from './action-row.js';
 import {shared} from './shared.js';
-import {closedQuestions, keyMessage, liveButtons, liveCard, recoveryLabel, toPage} from '../live-card.js';
+import {keyMessage, liveButtons, liveCard, recoveryLabel, toPage} from '../live-card.js';
 import {onLeaveView} from './view-leave.js';
 import {START, step, streaming} from '../live-view-state.js';
 import {createLagMeter, createPictureSink, stageState} from '../live-frames.js';
 import {plainError} from '../run-warnings.js';
-import {closedQuestionsBlock} from './closed-questions.js';
+import {askedList} from './asked-list.js';
+import {askedItems, shortQuestion} from '../asked-items.js';
+import {keyOf} from '../question-filter.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 import {markSending, sending} from '../ready-sending.js';
 import {answersInPage} from '../answers-in-page.js';
+import {buttonOf} from '../next-step.js';
 import {answerInPage} from './held-answer-press.js';
 
 const ZOOMS = [50, 75, 100, 125, 150];
@@ -101,6 +104,9 @@ function viewFor(item) {
 // The stage for the view's state (stageState): the picture, or a note saying what is going on; never a broken image. Drawn again only when it changes, so a press is not lost to a redraw.
 function drawStage(v) {
   const state = stageState({kind: v.state.kind, note: v.state.note, input: !!v.card?.input});
+  // One way to the page (via coordinator 27, 20 Dec 2026): where the card's main button opens it, Watch live did the same, only smaller. A failed open keeps it: its note names it.
+  const step = v.card?.asks ? '' : v.card?.kind === 'check' ? 'SolveCheck' : {signIn: 'SignIn', finishForm: 'FinishForm'}[v.card?.step] || '';   // a card with questions: its main button is an answer, so Watch live stays
+  if (state.kind === 'off' && !v.state.note && step) Object.assign(state, {action: '', text: t('pagesReadyTab.liveByButton', {button: buttonOf([step])})});
   v.address.textContent = plainError(v.facts?.address || '');
   const key = JSON.stringify(state);
   if (key === v.drawn) return;
@@ -244,13 +250,22 @@ const KEEPS_USED = new Set(['filling', 'review', 'ready']);   // the card kinds 
  * (the run going on, a bot check), never empties a box (A01: ae's journey; Codex review on #4971).
  */
 const keepTyped = v => { v.typed = {...v.typed, ...Object.fromEntries((v.asks?.answers() || []).map(one => [one.question, one.value]))}; };
-// Why (Claude review on #4903): a held form's drawer is drawn again on every page event, and a new block would empty what the person typed; the same questions keep the same block.
+// Why (Claude review on #4903): a held form's drawer is drawn again on every page event, and a new list would empty what the person typed; the same questions keep the same list.
 function asksBlock(v, item, card, on) {
-  const state = on?.formState?.(item.id) || item.background, key = [item.id, card.kind, ...closedQuestions(state)].join('\n');
+  const state = on?.formState?.(item.id) || item.background, key = [item.id, card.kind, !!card.names, JSON.stringify(askedItems(state))].join('\n');
   if (v.asks && v.asksKey === key) return v.asks;
   v.asksKey = key;
-  const use = answersInPage(item) && card.kind !== 'closed' ? (question, value) => answerInPage(item, [{question, value}], on) : null;   // a held page takes one field at a time (A01); a closed one keeps Continue filling
-  return closedQuestionsBlock(state, {place: sessionPlace(item), toast: on?.toast, together: true, closed: card.kind === 'closed', use, typed: v.typed});
+  v.given ||= [];   // what was written into this form so far, for the one keep question after the last answer
+  // A held page takes each answer as it is given; the run goes on after the last one. A closed form's answers go in with Fill it again.
+  const write = answersInPage(item) && card.kind !== 'closed' ? async (asked, {value}, {last}) => {
+    if (value === undefined) return 'refused';   // a tick: the extension takes one only from the tick PR on (A01)
+    const given = [{question: asked.label, value}], earlier = v.given;
+    v.given = last ? [] : [...earlier, ...given];   // the last answer's keep question is about all of them; a question the form asks later starts a new one (Claude review on #5006)
+    const result = await answerInPage(item, given, on, undefined, {more: !last, earlier});
+    if (result !== 'done') v.given = earlier;
+    return result;
+  } : null;
+  return askedList(state, {write, namesOnly: !!card.names, showInPage: label => on.showInPage?.(label), typed: v.typed});
 }
 /** The row's "Answer <question>" (session-log.js) opens the drawer on that field: scrolled to it and focused, once. The drawer's first draw uses it up, questions or not: kept, it would take the focus on a later open. */
 function focusAsked(item, asks) {
@@ -258,7 +273,7 @@ function focusAsked(item, asks) {
   if (wanted?.id !== item.id) return;
   shared.focusAsk = null;
   if (!asks) return;
-  const field = asks.answers().find(one => one.question === wanted.question)?.input || asks.answers()[0]?.input;
+  const field = asks.answers().find(one => one.question === wanted.question)?.input || asks.next()?.input;
   // The drawer may still be opening: a box not shown yet cannot take focus, so it is tried again for up to ~1 s until it does (or the drawer is redrawn without it).
   const take = left => {
     if (!field?.isConnected) return;
@@ -269,9 +284,18 @@ function focusAsked(item, asks) {
   take(20);
 }
 // The header, picture marks, note and actions for the current state; `actions` are the session's own (Open in my browser, Skip, Stop).
+/**
+ * Draws `nodes` as the children of `box` without taking out one that stays.
+ * Why (20 Dec 2026, found by ar in the demo window): replaceChildren takes a node out and puts it back, which drops the keyboard cursor: a refresh stole it from a person typing an answer or in the live page.
+ */
+function drawInPlace(box, nodes) {
+  for (const child of [...box.children]) if (!nodes.includes(child)) child.remove();
+  nodes.forEach((node, at) => { if (box.children[at] !== node) box.insertBefore(node, box.children[at] || null); });
+}
+
 function drawCard(item, on = view?.on) {
-  const named = closedQuestions(on?.formState?.(item.id) || item.background).length;   // the named questions the drawer asks (Continue filling)
-  const v = viewFor(item), card = liveCard(item.background || {}, v.facts, {asks: named, note: item.note || '', linkOff: shared.formsOpen?.linkOff, cancelling: !!item.cancelling, inWindow: item.stage === 'window', closed: v.state.kind === 'closed'});
+  const named = askedItems(on?.formState?.(item.id) || item.background).length;   // what the drawer's one list asks: the number said is the number of its rows
+  const v = viewFor(item), card = liveCard(item.background || {}, v.facts, {asks: named, note: item.note || '', linkOff: shared.formsOpen?.linkOff, cancelling: !!item.cancelling, inWindow: item.stage === 'window', closed: v.state.kind === 'closed', takes: answersInPage(item)});
   v.card = card; v.item = item;
   $('ss-decision').className = `ss-next tone-${card.tone}`;
   $('ss-next-title').textContent = card.title;
@@ -292,17 +316,20 @@ function drawCard(item, on = view?.on) {
     if (card.show) mark.append(el('b', 'live-mark-n', String(at + 1)));
     return mark;
   }));
-  v.left.hidden = !(card.show && left.length);
-  v.left.replaceChildren(...(card.show && left.length ? [el('span', '', t('helperFlow.thingsLeft', {count: left.length, list: left.map((box, at) => `${at + 1} ${box.label}`).join(' · ')}))] : []));
+  // A card that asks in the drawer already lists those fields and ends with Send: the banner names only the others, without "press the page's Submit".
+  const listed = new Set(card.asks || card.names ? askedItems(on?.formState?.(item.id) || item.background).map(one => keyOf(one.label)) : []);
+  const others = left.map((box, at) => ({label: box.label, text: `${at + 1} ${box.label}`})).filter(one => !listed.has(keyOf(one.label))), list = others.map(one => one.text).join(' · ');
+  v.left.hidden = !(card.show && others.length);
+  v.left.replaceChildren(...(v.left.hidden ? [] : [el('span', '', card.asks || card.names ? t('pagesReadyTab.alsoOnPage', {list}) : t('helperFlow.thingsLeft', {count: others.length, list}))]));
   // While Show in a window opens (7-8 s measured), a busy line under the title says what happens (owner approved the render, 17 Dec 2026).
   const busy = opening === item.id ? [el('p', 'muted small live-busy')] : [];
   busy[0]?.append(el('span', 'spinner'), el('span', '', t('helperFlow.windowBusy')));
-  // A closed form keeps what it still asked the person, with a box to answer each (closed-questions.js): the row's "answer 1 question" has its answer here.
+  // A closed form keeps what it still asked the person, with a box to answer each (asked-list.js): the row's "answer 1 question" has its answer here.
   // A field written from here stays said ("Filled in the page") while the same form goes on, is reviewed or is ready (A01); a new question draws a new block.
   keepTyped(v);
-  const asks = card.asks ? asksBlock(v, item, card, on) : KEEPS_USED.has(card.kind) && v.asks?.used?.() ? v.asks : null;
+  const asks = card.asks || card.names ? asksBlock(v, item, card, on) : KEEPS_USED.has(card.kind) && v.asks?.used?.() ? v.asks : null;
   v.asks = asks;
-  $('ss-question').replaceChildren(...busy, ...(card.live ? [v.root] : []), el('p', 'rich-p muted small', card.note), ...(asks ? [asks] : []));
+  drawInPlace($('ss-question'), [...busy, ...(card.live ? [v.root] : []), el('p', 'rich-p muted small', card.note), ...(asks ? [asks] : [])]);
   focusAsked(item, asks);
   clearInterval(clock);
   if (card.kind === 'countdown') clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') $('ss-next-title').textContent = liveCard(item.background, v.facts).title; }, 1000);
@@ -316,6 +343,7 @@ export function renderLive(item, on) {
   if (!listening) { listening = true; window.pilot.onLiveEvent(liveEvent); }
   shared.liveMenu = null;   // only the card drawn now fills the drawer's ⋯: a pressed Submit (unsure), a wait or a closed card offers none (Claude review on #4832)
   const card = drawCard(item, on);
+  shared.liveAsks = card.asks ? item.id : null;
   view.on = on;
   // Why (owner, 17 Dec 2026, via coordinator 27: "only the most relevant shows, the rest is hidden"): one primary button; the rest go into the drawer's ⋯ (live-card.js liveButtons says which).
   const asks = viewFor(item).asks;
@@ -332,21 +360,21 @@ export function renderLive(item, on) {
     markSending(item.id);
     document.dispatchEvent(new Event('ready-sending'));
   }));
+  const goOnWords = buttonOf([card.kept ? 'Continue' : 'FillAgain']);   // the row's own words for a closed form (next-step.js)
   // Fill it again (a closed form): the press turns it off until main answers; a refusal says why and the card stays as it was.
-  const again = () => button(t('pagesReadyTab.fillAgain'), 'primary', async event => { event.currentTarget.disabled = true; await on.again?.(); });
+  const again = () => button(goOnWords, 'primary', async event => { event.currentTarget.disabled = true; await on.again?.(); });
   // Show it: the same held page, large, the fields left numbered and named (owner, 16 Dec 2026, approved as rendered); the person clicks and types on it as in the small view.
-  const showIt = () => button(t('helperFlow.showIt'), 'primary', () => revealPreview(item.id, true));
+  const onPage = step => () => button(buttonOf([step]), 'primary', () => revealPreview(item.id, true));
   // No Submit to press: what to do instead stays said ("Use the page's own Submit", "After the check, use the page's own Submit", "Reading the page…"; Claude review on #4832).
   const hint = () => el('span', 'muted small live-hint', card.submit.hint);
   // In the row, Open in my browser is the one way on of a form our servers filled (primary), and the second way of a closed one (secondary).
   const open = () => button(t('pagesSession.openBrowser'), card.kind === 'served' ? 'primary' : 'secondary', on.open, 'external');
-  // Continue filling: a page still held takes the answers in place and goes on (pages/held-answer-press.js, A01); a page that is gone keeps each answer like a Needs-you answer, then the form
+  // Fill it again on a closed form that still asks something: a page found open after all takes the answers in place (pages/held-answer-press.js, A01); a page that is gone keeps each answer like a Needs-you answer, then the form
   // is filled again in the background from its kept copy (lib/fill-again.js: it stops at Ready, nothing is pressed).
-  const carryOn = () => button(t('pagesReadyTab.continueFilling'), 'primary', async event => {
+  const carryOn = () => button(goOnWords, 'primary', async event => {
     const pressed = event.currentTarget, given = asks.answers().filter(one => one.value);
-    if (!given.length) { asks.answers()[0]?.input.focus(); on.toast?.(t('pagesReadyTab.continueFilling'), t('pagesReadyTab.asksEmpty'), sessionPlace(item), 'warn'); return; }
-    pressed.disabled = true;
-    const inPage = answersInPage(item) ? await answerInPage(item, given, on) : 'gone';
+    pressed.disabled = true;   // with nothing answered it still fills the form again: what is left is asked on the new page
+    const inPage = given.length && answersInPage(item) ? await answerInPage(item, given, on) : 'gone';
     if (inPage !== 'gone') { pressed.disabled = inPage === 'done'; return; }
     for (const one of given) {
       const kept = await Promise.resolve(window.pilot.rememberAnswer(one.question, one.value)).catch(error => ({ok: false, error: String(error?.message || error)}));
@@ -354,13 +382,17 @@ export function renderLive(item, on) {
     }
     await on.again?.();
   });
-  const later = () => button(t('pagesReadyTab.later'), 'secondary', () => document.getElementById('ss-drawer-close')?.click());
-  const draw = {stop, submit, fillAgain: again, showIt, hint, openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, later};
+  // The next thing asked, by name: the press goes to its control, it answers nothing itself.
+  // Only the page can take what is left (a file, several answers): the one button opens it.
+  const answerNext = () => { const next = asks?.next(); return next?.kind === 'page' ? onPage('FinishForm')() : next ? button(t(next.kind === 'tick' ? 'pagesPipeline.tickOne' : 'pagesPipeline.answerOne', {name: shortQuestion(next.question)}), 'primary', () => { const now = asks.next() || next; now.input?.scrollIntoView?.({block: 'center'}); now.input?.focus?.(); }) : []; };
+  const draw = {stop, submit, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), hint, openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext,
+    renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.())};
   const actions = row.flatMap(name => [].concat(draw[name]()));
   const items = {
-    openBrowser: {label: t('pagesSession.openBrowser'), icon: 'external', run: on.open},
+    openBrowser: {label: t(card.asks ? 'pagesPipeline.openBrowserAgain' : 'pagesSession.openBrowser'), icon: 'external', run: on.open},
     showIt: {label: t('helperFlow.showIt'), icon: 'maximize', run: () => { setExpanded(view, true); view.screen.focus(); }},
     skip: {label: t('pagesCommon.skipRole'), run: on.skip},
+    renewLinkedin: {label: t('pagesLinkedinServices.renewLabel'), run: () => on.renewLinkedin?.()},
     // Show in a window (owner, 17 Dec 2026: "Ship it" on the render): first in the ⋯, only on a held form with fields left; while it opens it reads "Opening the window…" and is off.
     showWindow: {label: t(opening === item.id ? 'helperFlow.windowOpening' : 'helperFlow.showWindow'), icon: 'maximize', disabled: opening === item.id, run: async () => {
       opening = item.id; renderLive(item, on);
