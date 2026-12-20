@@ -22,7 +22,7 @@ import {createCloudSide} from './background-apply-cloud.js';
 import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as journal from './session-journal.js';
-import {easyApplyBatch} from './easy-apply-batch.js';
+import {easyApplyBatch, wallReason} from './easy-apply-batch.js';
 import {batchSettings, decisionForPoll, dueAtOf, chosenWith} from './background-apply-batch.js';
 import {BROWSER_MISSING, HANDOFF, HELD, NOTICES, OUTCOME_STATUS, OWN_STEPS, SKIPS, nothingStarted, refusedFor, skippedWords, stateWords} from './background-apply-words.js';
 export {watchStalled} from './background-apply-batch.js';   // its old home: background-handlers.js and the wiring test import it from here
@@ -380,7 +380,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       if (!item) return {ok: false};
       progress.sign(item.id);
       if (payload.action === 'manual') {
-        const state = await markManual(item, String(payload.reason || 'needs_user').slice(0, 80));
+        const state = await markManual(item, wallReason(String(payload.reason || 'needs_user').slice(0, 80), {url: item.url, page: String(payload.page || '')}));
         return {ok: state.ok !== false, manual: true, reason: state.reason, reveal: state.reason !== 'captcha_preflight'};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
       }
       if (payload.action !== 'ready') return {ok: false};

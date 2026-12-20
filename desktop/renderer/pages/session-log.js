@@ -76,7 +76,7 @@ function paintCancelAll(button, list) {
   if (closing) button.disabled = true;   // only ever switched on here: pages/session-cancel-all.js owns switching it back on when its call returns
 }
 // A session's mode at a glance (background-status.js sessionModeChip): the list row and the header show the same chip.
-const modeChip = item => { const {glyph, text, tone, title} = sessionModeChip(item), node = pill(text, tone, {title}); node.classList.add('mode-pill'); node.prepend(icon(glyph)); return node; };
+const modeChip = item => { const chip = sessionModeChip(item); if (!chip) return ''; const {glyph, text, tone, title} = chip, node = pill(text, tone, {title}); node.classList.add('mode-pill'); node.prepend(icon(glyph)); return node; };
 
 // The status line takes the state's tone (the dot before it); the box under it shows only when the state has something to say there (a stop, a closed tab,
 // Claude's own words, the hidden browser's live page): the open form's and a filled form's say nothing the status line and the list don't.

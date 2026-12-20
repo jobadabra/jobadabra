@@ -1,16 +1,17 @@
 // Ready to send's "Open in my browser" (private spec jobadabra-lab:docs/specs/2026-10-17-ready-to-send.md, PR 5b; owner 18 Oct 2026: carry the cookies, the normal fill takes over):
 // the hand-off the night's server gave for one job (page address, its browser storage, a snapshot of the filled fields) waits here until the
 // extension, in the tab the app opened for that job, asks for it once. Only that page's own site's cookies leave this module: the night's browser
-// also holds other sites' cookies. Pure apart from the pending map. Guard: test/unit/ready-fill/ready-handoff.test.js.
-import {formUrl} from './form-address.js';
+// also holds other sites' cookies. Pure apart from the kept forms. Guard: test/unit/ready-fill/ready-handoff.test.js.
+import {addressKey, formUrl} from './form-address.js';
 
 const WAIT_MS = 10 * 60 * 1000;   // a hand-off nobody asked for in 10 minutes is dropped (the tab never opened)
-const pending = new Map();        // key -> {handoff, keys, at}
 // The night's own decisions for the page (owner, 18 Oct 2026: "It should be all cached, every read and filled, from the 1st millisecond"; sketch
 // https://claude.ai/artifact/ABDhNT7fNFCD6PmEiSu2hd, option A): the page's role and the AI's answers, replayed for that page instead of judged again.
 // Kept for the morning's visit (2 h), not taken once: the fill asks for them after the tab moved and loaded.
 const NIGHT_MS = 2 * 60 * 60 * 1000;
-const nights = new Map();          // key -> {role, answers, at}
+// Why (#4905, 19 Dec 2026): kept by site and path, a form two jobs share gave the second job's tab the first one's cover letter, page and cookies. One entry is one job's: it is
+// found by the job of the asking tab's session, never by the page alone. No job known: nothing (an empty field is better than another employer's letter).
+const forms = new Map();           // the job's address -> {addresses, handoff (until taken), role, answers, at}
 const MAX_ANSWERS = 200;
 const words = text => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
@@ -83,39 +84,43 @@ export function forExtension(handoff) {
     sessionStorage: handoff.sessionStorage || {}, snapshot: {fields: handoff.snapshot?.fields || [], files: handoff.snapshot?.files || []}, fromNight: true};   // the night's answers stay in the app (nightAnswers): the tab only knows the night filled it
 }
 
-// Kept under every address the tab may first show: the job's link, its form address and the page the night ended on.
-export function keep(handoff, addresses, now = Date.now()) {
-  const ready = forExtension(handoff);
-  if (!ready) return false;
-  const keys = [...new Set([...addresses, ready.url].map(pageKey).filter(Boolean))];
-  const entry = {handoff: ready, keys, at: now};
-  const night = nightOf(handoff.night);
-  for (const key of keys) { pending.set(key, entry); nights.set(key, {...night, at: now}); }
+/** Keeps a hand-off for one job (`jobUrl`: the address its session is opened with), for the pages its tab may show: the job's link, its form address and the page the
+ * night ended on. A later hand-off of the same job replaces it; entries past NIGHT_MS are dropped. -> false when the hand-off has no page or the job no address. */
+export function keepForJob(handoff, jobUrl, now = Date.now()) {
+  const ready = forExtension(handoff), job = addressKey(jobUrl);
+  if (!ready || !job) return false;
+  for (const [key, form] of forms) if (now - form.at > NIGHT_MS) forms.delete(key);
+  forms.set(job, {...nightOf(handoff.night), handoff: ready, addresses: [jobUrl, formUrl(jobUrl), ready.url], at: now});
   return true;
 }
 
-/** Keep a hand-off for one job: under its link and its form address, whichever the reopened tab shows first. Returns false when the hand-off has no page.
- * Why (2026-10-28, #2339): this module owns which addresses a tab may first show; a session reopens from the posting and never names the form address itself. */
-export const keepForJob = (handoff, jobUrl, now = Date.now()) => keep(handoff, [jobUrl, formUrl(jobUrl)], now);
+// The same page: site and path, and every query value the kept address names (one may be the role); a value the site adds later (a tracking tag) changes nothing.
+function samePage(kept, url) {
+  if (!pageKey(url) || pageKey(kept) !== pageKey(url)) return false;
+  const asked = new URL(url).searchParams;
+  return [...new URL(kept).searchParams].every(([name, value]) => asked.getAll(name).includes(value));
+}
+// The form kept for `jobUrl` when the tab at `url` shows one of its pages, else null.
+const formFor = (url, jobUrl) => { const form = forms.get(addressKey(jobUrl)); return form?.addresses.some(kept => samePage(kept, url)) ? form : null; };
 
-// The extension's ask for the tab at `url`: the hand-off once (then it is gone under every key), or null.
-export function take(url, now = Date.now()) {
-  const entry = pending.get(pageKey(url));
-  if (!entry) return null;
-  for (const key of entry.keys) pending.delete(key);
-  return now - entry.at > WAIT_MS ? null : entry.handoff;
+/** The extension's ask for the tab at `url` of the job `jobUrl` (session-job.js jobOfTab): that job's hand-off, its page and cookies, once; else null. */
+export function take(url, jobUrl, now = Date.now()) {
+  const form = formFor(url, jobUrl), handoff = form?.handoff;
+  if (!handoff) return null;
+  form.handoff = null;
+  return now - form.at > WAIT_MS ? null : handoff;
 }
 
-const nightFor = (url, now) => { const night = nights.get(pageKey(url)); return night && now - night.at <= NIGHT_MS ? night : null; };
+const nightFor = (url, jobUrl, now) => { const night = formFor(url, jobUrl); return night && now - night.at <= NIGHT_MS ? night : null; };
 
-// The page kind the night's fill went by, for the app's page-kind route: 'form' only (the night filled it as one), else '' and the normal ask runs.
-export const nightKind = (url, now = Date.now()) => (nightFor(url, now)?.role === 'form' ? 'form' : '');
-export function forgetNightKind(url) { const night = nights.get(pageKey(url)); if (night) night.role = ''; }   // the page said otherwise (fill-flow.js forgetKind): its answers stay
+/** The page kind the night's fill went by for this job, for the app's page-kind route: 'form' only (the night filled it as one), else '' and the normal ask runs. */
+export const nightKind = (url, jobUrl, now = Date.now()) => (nightFor(url, jobUrl, now)?.role === 'form' ? 'form' : '');
+export function forgetNightKind(url, jobUrl) { const night = formFor(url, jobUrl); if (night) night.role = ''; }   // the page said otherwise (fill-flow.js forgetKind): its answers stay
 
 // The extension's questions on that page, answered from the night: a field by its id and question, else by its question alone when one night answer has it.
-// -> null when the night holds nothing for this page; else {answers (under today's field ids), rest (the questions the night did not see: the normal AI asks them)}.
-export function nightAnswers(url, fields, now = Date.now()) {
-  const night = nightFor(url, now);
+// `jobUrl`: the asking tab's own job. -> null when the night holds nothing for this job and page; else {answers (under today's field ids), rest (the questions the night did not see: the normal AI asks them)}.
+export function nightAnswers(url, fields, jobUrl, now = Date.now()) {
+  const night = nightFor(url, jobUrl, now);
   return night?.answers.length ? matchAnswers(night.answers, fields) : null;
 }
 /** Pure: `fields` answered from kept answers ({field, label, answer}), as the night's are matched -> {answers, rest}. Also a restored form's (lib/kept-forms.js). */
@@ -130,4 +135,4 @@ export function matchAnswers(kept, fields) {
   return {answers, rest};
 }
 
-export const clear = () => { pending.clear(); nights.clear(); };   // tests
+export const clear = () => { forms.clear(); };   // tests

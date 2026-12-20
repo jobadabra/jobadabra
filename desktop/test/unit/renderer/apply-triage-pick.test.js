@@ -178,9 +178,10 @@ test('a form nobody could open stays "Not checked" and says why; a page that was
 test('a job with a session shows "In a session", never the earlier check\'s verdict', async () => {
   const {rowChipOf} = await import('../../../renderer/apply-triage-pick.js');
   const read = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: true, simple: true, why: ''};
-  assert.deepEqual(rowChipOf(read, null), chipOf(read), 'no session: the check speaks');
-  assert.deepEqual(rowChipOf(read, {endedAt: '2026-12-18T08:00:00Z'}), chipOf(read), 'a past session leaves the check visible');
-  assert.deepEqual(rowChipOf(read, {live: false}), chipOf(read), 'an explicitly closed session leaves the check visible');
+  const checked = rowChipOf(read, null);
+  assert.equal(checked.label, 'Can send itself', 'no session: the check speaks, as what will happen');
+  assert.deepEqual(rowChipOf(read, {endedAt: '2026-12-18T08:00:00Z'}), checked, 'a past session leaves the check visible');
+  assert.deepEqual(rowChipOf(read, {live: false}), checked, 'an explicitly closed session leaves the check visible');
   const shown = rowChipOf(read, {id: 's1', state: 'needs_user_handoff'});
   assert.equal(shown.label, 'In a session');
   assert.equal(shown.tone, 'neutral');

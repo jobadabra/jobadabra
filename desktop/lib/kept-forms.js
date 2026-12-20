@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {answersFromSnapshot, matchAnswers, pageKey} from './ready-handoff.js';
-import {formUrl} from './form-address.js';
+import {addressKey, formUrl} from './form-address.js';
 import {markedSession} from './session-tab.js';
 import {linkedinAddress} from './submit-proof.js';
 import {settable} from './form-window.js';
@@ -19,15 +19,7 @@ const DAY_MS = 24 * 60 * 60 * 1000, COOKIE_MS = DAY_MS, MAX_ANSWERS = 200;
 const SESSION = /^[\w-]{1,64}$/;
 const keyOf = answer => `${answer.field}\n${answer.label}`;
 
-// Why (18 Dec 2026, QA N16): query values can identify roles that use the same form path.
-function restoreKey(url) {
-  try {
-    const parsed = new URL(String(url || ''));
-    if (markedSession(url)) parsed.hash = '';
-    return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : '';
-  } catch { return ''; }
-}
-const sameJob = (kept, jobUrl) => !!restoreKey(jobUrl) && restoreKey(kept?.jobUrl) === restoreKey(jobUrl);
+const sameJob = (kept, jobUrl) => !!addressKey(jobUrl) && addressKey(kept?.jobUrl) === addressKey(jobUrl);
 
 /**
  * Pure: the next kept form from the last one (or null) and a fresh read of its tab (live.mjs handoffOf). The answers add up across a form's steps, a newer value for
@@ -47,7 +39,7 @@ export function merged(old, {session, jobUrl, handoff}, at) {
   // Older builds still read addresses on a rollback. This build only trusts the complete URLs in pages.
   return {version: 1, session, jobUrl, start: old?.start || page, since: old?.since ?? at, at,
     addresses: [...new Set([...(old?.addresses || []), pageKey(page)].filter(Boolean))],
-    pages: [...new Set([...(old?.pages || []), restoreKey(page)].filter(Boolean))],
+    pages: [...new Set([...(old?.pages || []), addressKey(page)].filter(Boolean))],
     cookies: linkedin ? [] : settable(handoff?.storage?.cookies), answers: [...answers.values()].slice(-MAX_ANSWERS)};
 }
 
@@ -77,10 +69,10 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const savedAt = session => { const kept = load(session); return fresh(kept) ? kept.at : null; };
   /** Apply a manual read to the same known form and checkpoint. Preserves the original cookie capture time. */
   function saveEdit(session, handoff, previousAt) {
-    const kept = load(session), key = restoreKey(handoff?.url);
+    const kept = load(session), key = addressKey(handoff?.url);
     if (!fresh(kept) || kept.session !== session || kept.at !== previousAt || !Array.isArray(kept.answers) || !key) return null;
     const marked = markedSession(handoff.url);
-    if ((marked && marked !== session) || ![kept.start, ...(kept.pages || [])].some(page => restoreKey(page) === key)) return null;
+    if ((marked && marked !== session) || ![kept.start, ...(kept.pages || [])].some(page => addressKey(page) === key)) return null;
     const next = merged(kept, {session, jobUrl: kept.jobUrl, handoff}, now());
     const before = new Map(kept.answers.map(answer => [keyOf(answer), answer.answer.value]));
     if (before.size === next.answers.length && next.answers.every(answer => before.get(keyOf(answer)) === answer.answer.value)) return null;
@@ -99,20 +91,21 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   // A later capture in an older session must never outrank a newer session. Ties provide no order.
   function byJob(key) {
     if (!key) return null;
-    const candidates = sessions().map(load).filter(kept => kept?.version === 1 && restoreKey(kept.jobUrl) === key);
+    const candidates = sessions().map(load).filter(kept => kept?.version === 1 && addressKey(kept.jobUrl) === key);
     candidates.sort((a, b) => b.since - a.since);
     const [newest, previous] = candidates;
     return fresh(newest) && Number.isFinite(newest.since) && (!previous || newest.since > previous.since) ? newest : null;
   }
-  /** Match a named session on its own page and known job, or take the newest session for an exact role URL. */
+  /** Match a named session on its own page and known job. A page that names no session gets the newest form of its address only when the caller says it is that very job:
+   * one job's posting can be the form another job uses too, so an address alone proves no job (#4905). */
   function keptOf(url, jobUrl) {
-    const key = restoreKey(url), session = markedSession(url);
+    const key = addressKey(url), session = markedSession(url);
     if (!key) return null;
     const kept = session ? load(session) : byJob(key);
     if (!fresh(kept)) return null;
-    if (session && jobUrl && !sameJob(kept, jobUrl)) return null;
+    if ((!session || jobUrl) && !sameJob(kept, jobUrl)) return null;
     // Legacy path-only addresses cannot prove page identity. The full start and job URL on those files still can.
-    if (session && (kept.session !== session || ![kept.jobUrl, formUrl(kept.jobUrl), kept.start, ...(kept.pages || [])].some(page => restoreKey(page) === key))) return null;
+    if (session && (kept.session !== session || ![kept.jobUrl, formUrl(kept.jobUrl), kept.start, ...(kept.pages || [])].some(page => addressKey(page) === key))) return null;
     return Array.isArray(kept.answers) && kept.answers.length ? kept : null;
   }
   // Why (#4933, owner: "Re-check dates/numbers" and "Check once, then trust"): a captured value needs one meaning check. Its `recheck` key returns the verdict to that answer,
@@ -137,7 +130,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   }
   /** One job's kept form, by its session id or its job address: {session, start, answers}, or null. Also "Fill it again" on a closed page reads it. */
   function keptAnswers(sessionOrUrl) {
-    const kept = read(sessionOrUrl) || byJob(restoreKey(sessionOrUrl));
+    const kept = read(sessionOrUrl) || byJob(addressKey(sessionOrUrl));
     return kept ? {session: kept.session, start: kept.start, answers: kept.answers} : null;
   }
   return {save, read, savedAt, saveEdit, forget, sweep, answersFor, markChecked, keptAnswers};

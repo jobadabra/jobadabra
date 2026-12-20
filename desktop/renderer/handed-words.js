@@ -5,7 +5,7 @@ import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 
 // Our own hand-over reasons that come before any field is filled (lib/background-apply-controller.js deadEnd, extension/background-session.mjs observe).
-const UNFILLED = {no_form: 'pagesExtraLabels.noForm', posting_gone: 'pagesExtraLabels.jobClosed', captcha_preflight: 'helperTail.triageCaptcha', sign_in_required: 'pagesReadinessTab.needSignIn',   // words-ok: our own hand-off reason ids
+const UNFILLED = {no_form: 'pagesExtraLabels.noForm', posting_gone: 'pagesExtraLabels.jobClosed', captcha_preflight: 'helperTail.triageCaptcha', sign_in_required: 'pagesReadinessTab.needSignIn', linkedin_signed_out: 'pagesReadinessTab.needSignIn',   // words-ok: our own hand-off reason ids
   browser_session_unavailable: 'helperTail.triageNoLoad'};
 // The ones that come only after the form was filled and judged, or that our server gives for a form it filled in part.
 const FILLED = new Set(['incomplete_or_uncertain', 'captcha_runtime', 'server_needs_you']);   // words-ok: our own hand-off reason ids

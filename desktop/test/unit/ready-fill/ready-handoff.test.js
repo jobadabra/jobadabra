@@ -2,7 +2,7 @@
 // and only the page's own site's cookies go with it (the night's browser also held other sites' cookies).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {clear, cookiesFor, forExtension, keep, keepForJob, pageKey, take} from '../../../lib/ready-handoff.js';
+import {clear, cookiesFor, forExtension, keepForJob, pageKey, take} from '../../../lib/ready-handoff.js';
 
 const PAGE = 'https://job-boards.greenhouse.io/doctolib/jobs/7819133003?gh_src=x#jobpilotto-fill=s1';
 const HANDOFF = {url: 'https://job-boards.greenhouse.io/doctolib/jobs/7819133003',
@@ -38,11 +38,12 @@ test('the extension gets the page, its cookies, its own origin\'s storage and th
 });
 
 test('kept under the job link, its form address and the night\'s page; taken once, by any of them', () => {
-  for (const asked of ['https://boards.example.com/acme/123', 'https://boards.example.com/acme/123/apply#jobpilotto-fill=s9', PAGE]) {
+  const job = 'https://jobs.lever.co/acme/5e2e5e2e-0000-4000-8000-00000000a001';   // formUrl maps a Lever posting by its UUID
+  for (const asked of [job, `${job}/apply#jobpilotto-fill=s9`, PAGE]) {
     clear();
-    assert.ok(keep(HANDOFF, ['https://boards.example.com/acme/123', 'https://boards.example.com/acme/123/apply']));
-    assert.equal(take(asked)?.url, HANDOFF.url, asked);
-    for (const again of ['https://boards.example.com/acme/123', PAGE]) assert.equal(take(again), null, `${asked} then ${again}: gone`);
+    assert.ok(keepForJob(HANDOFF, job));
+    assert.equal(take(asked, job)?.url, HANDOFF.url, asked);
+    for (const again of [job, PAGE]) assert.equal(take(again, job), null, `${asked} then ${again}: gone`);
   }
 });
 
@@ -51,12 +52,22 @@ test('keepForJob keeps it under the job link and its form address, so a session 
   for (const asked of [job, `${job}/apply`]) {
     clear();
     assert.ok(keepForJob(HANDOFF, job));
-    assert.equal(take(asked)?.url, HANDOFF.url, asked);
+    assert.equal(take(asked, job)?.url, HANDOFF.url, asked);
   }
+});
+
+// #4905: the query can name the role; a value the site adds (gh_src) changes nothing, another value is another page.
+test('a kept page is matched with its query: an added value still matches, a different or missing one does not', () => {
+  const job = 'https://forms.example.test/apply?job=1';
+  for (const [asked, given] of [[`${job}&gh_src=x`, true], ['https://forms.example.test/apply?job=2', false], ['https://forms.example.test/apply', false]]) {
+    clear(); keepForJob({...HANDOFF, url: job}, job);
+    assert.equal(!!take(asked, job), given, asked);
+  }
+  assert.equal(keepForJob(HANDOFF, ''), false, 'no job to keep it for');
 });
 
 test('a hand-off nobody asked for in 10 minutes is dropped', () => {
   clear();
-  keep(HANDOFF, [], 0);
-  assert.equal(take(PAGE, 11 * 60 * 1000), null);
+  keepForJob(HANDOFF, HANDOFF.url, 0);
+  assert.equal(take(PAGE, HANDOFF.url, 11 * 60 * 1000), null);
 });
