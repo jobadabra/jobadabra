@@ -2,7 +2,7 @@
 import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {CHECK_MS, SESSION_STATE, dockBucket, cancelAllButton, cancellingState, WAIT_MS, dockOrder, firstLine, isLive, isSubmitted, panelAnswered, sessionDuration, sessionReview, sessionState, tabPhase, tabPhases} from '../../../renderer/session-state.js';
+import {CHECK_MS, SESSION_STATE, dockBucket, cancelAllButton, cancellingState, WAIT_MS, dockOrder, firstLine, isLive, isSubmitted, panelAnswered, sessionDuration, sessionReview, sessionState, tabClosed, tabPhase, tabPhases} from '../../../renderer/session-state.js';
 
 // How many sessions each bucket holds (session-state.js dockBucket).
 const tally = (items, gone) => { const count = {active: 0, needs: 0, waiting: 0}; for (const item of items) { const bucket = dockBucket(item, gone); if (bucket) count[bucket]++; } return count; };
@@ -491,4 +491,13 @@ test('a row says Chrome paused its tab only while the app lists it paused', asyn
   assert.equal(chromePaused(item, null), false);
   assert.match(readScreenSource(new URL('../../../renderer/pages/session-needs.js', import.meta.url), 'utf8'), /if \(chromePaused\(item, shared\.formsOpen\)\) return \[/, 'the row\'s pill says it');
   assert.match(readScreenSource(new URL('../../../renderer/pages/activity.js', import.meta.url), 'utf8'), /if \(pausedMoved\) renderDock\(\)/, 'the sidebar\'s Needs you count follows a paused tab (Codex review on #4937)');
+});
+
+// Why (20 Dec 2026, found by ar): with the tab closed, a job that takes applications by email said "The form tab is no longer open · Reopen form". It never had a form; what to do (the address) must stay.
+test('a job that takes applications by email has no form tab to lose: what to do stays, whatever Chrome says', () => {
+  const started = Date.parse('2026-12-20T09:00:00Z'), now = started + 600000, form = {id: 'm1', kind: 'form', status: 'done', url: 'https://jobs.example.test/1', startedAt: new Date(started).toISOString()};
+  const closed = {known: true, ids: []}, unsure = {known: true, ids: [], unsure: ['m1']}, silent = {known: false, ids: []};
+  const says = item => [tabClosed(item, closed, true, now), ...[unsure, silent].map(open => tabPhase(item, open, 600000, now))];
+  assert.deepEqual(says(form), [true, 'lost', 'silent'], 'the control: a form says so');
+  assert.deepEqual(says({...form, stuck: 'email'}), [false, '', '']);
 });
