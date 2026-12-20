@@ -9,6 +9,10 @@
   window.__jobadabraMarkCategories = (answers, rowOf) => {
     for (const item of answers || []) {
       const row = rowOf[item.field];
+      // What the answer call read about the question (app-core/src/declared-facts.js): 'held' = a declaration about the person that nothing they saved states. Kept on the control, so a form
+      // kept for later (desktop/lib/kept-forms.js) is not asked again and the check before an automatic send can see it.
+      const control = row && item.declares && (D.byId(item.field) || D.one(`[name="${CSS.escape(String(item.field).replace(/^(radio|group):/, ''))}"]`));
+      if (control) control.dataset.jobadabraDeclares = item.declares;
       if (!row || !['knockout', 'legal', 'demographic', 'preference', 'office_commitment', 'written', 'unanswered'].includes(item.category)) continue;
       if (item.category === 'preference' && item.use !== 'kind') continue;   // a proposed or typed preference is an ordinary answer; only the empty kind row is the person's own choice
       if (item.category === 'legal') row.legal = true;

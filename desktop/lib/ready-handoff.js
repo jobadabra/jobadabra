@@ -36,15 +36,16 @@ function snapshotValue(field) {
  * Why (16 Dec 2026, owner: "when I try to finish the missing fields/steps, it basically starts a new session from scratch"): only our server's
  * runs carried answers, so a local hand-over's form was read and asked again. */
 export function answersFromSnapshot(fields = [], {includeClears = false} = {}) {
-  const answer = (field, label, value) => ({field: String(field).slice(0, 200), label: String(label || '').slice(0, 300),
-    answer: {field: String(field).slice(0, 200), value: String(value).slice(0, 2000), confidence: 'high', note: 'filled before the hand-over', category: 'normal', use: 'fill', fact: 'none', link_box: 'none'}});
+  const answer = (field, label, value, each) => ({field: String(field).slice(0, 200), label: String(label || '').slice(0, 300),
+    answer: {field: String(field).slice(0, 200), value: String(value).slice(0, 2000), confidence: 'high', note: 'filled before the hand-over', category: 'normal', use: 'fill', fact: 'none', link_box: 'none',
+      ...(each.declares ? {declares: each.declares} : {}), ...(each.ours === false ? {mine: true} : {})}});   // mine: the person's own answer, never asked again (app-core/src/kept-recheck.js)
   const out = [];
   for (const each of Array.isArray(fields) ? fields : []) {
     const key = each?.id || each?.name;
     if (!key || ['hidden', 'submit', 'button', 'checkbox', 'reset', 'image'].includes(each.type)) continue;
-    if (each.type === 'radio') { if (each.value === true && each.name && each.shown) out.push(answer(each.name, each.label, each.shown)); continue; }
+    if (each.type === 'radio') { if (each.value === true && each.name && each.shown) out.push(answer(each.name, each.label, each.shown, each)); continue; }
     const value = snapshotValue(each);
-    if (value || (includeClears && value === '')) out.push(answer(key, each.label, value));
+    if (value || (includeClears && value === '')) out.push(answer(key, each.label, value, each));
   }
   return includeClears ? out : out.slice(0, MAX_ANSWERS);
 }

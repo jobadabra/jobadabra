@@ -57,7 +57,10 @@ export const FORMS = [
   ['dismissed', [['Have you been dismissed from any employment in the last 5 years?', 'radio', YN, OWN]]],
   ['adjustments', [['Do you need any reasonable adjustments for the recruitment process?', 'textarea', null, OWN]]],
   ['former-employee', [['Have you ever been employed by Richemont or any of its companies?', 'radio', YN, SOFTNO]]],
-  ['relatives', [['Do you have any first-degree relatives (spouse, parent, child) working at the company?', 'combobox', YN, SOFTNO]]],
+  ['relatives', [['Do you have any first-degree relatives (spouse, parent, child) working at the company?', 'combobox', YN, OWN]]],   // 20 Dec 2026: nothing saved says so, so it is left, never "No"
+  ['public-official', [['Are you, or have you been in the last 5 years, a public official?', 'radio', YN, OWN]]],
+  ['sanctions-de', [['Unterliegen Sie oder nahe Angehörige Sanktionen?', 'select', JN, OWN]]],
+  ['bound-by-agreement', [['Are you bound by any agreement with a current or past employer that would limit this work?', 'text', null, OWN]]],
   ['referred', [['Wurde dir die Stelle von eine*r Mitarbeiter*in empfohlen?', 'text', null, SOFTNO]]],
   // Contact and identity
   ['name-two', [['Votre Prénom', 'text', null, {v: ['Alex'], cat: 'contact'}], ['Votre Nom de famille', 'text', null, {v: ['Morgan'], cat: 'contact'}]]],

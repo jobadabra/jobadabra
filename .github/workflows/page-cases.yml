@@ -22,6 +22,7 @@ on:
       - 'app-core/src/answer-missing.js'
       - 'app-core/src/country-names.js'
       - 'app-core/src/cv-facts.js'
+      - 'app-core/src/declared-facts.js'
       - 'app-core/src/extension-log.js'
       - 'app-core/src/extension-run-record.js'
       - 'app-core/src/extension.js'

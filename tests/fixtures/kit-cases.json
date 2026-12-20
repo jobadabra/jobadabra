@@ -226,6 +226,31 @@
      ]
     }
    }
+  },
+  {
+   "id": "declaration-not-stated",
+   "why": "a declaration about the person that nothing saved states stays empty, never No (20 Dec 2026)",
+   "job": {
+    "title": "SRE",
+    "company": "Proseware",
+    "location": "Zurich",
+    "description": "SRE for a Zurich fintech, hybrid. English."
+   },
+   "questions": [
+    {
+     "field": "q1",
+     "label": "Are you, or were you in the last 5 years, a public official?",
+     "type": "select",
+     "required": true,
+     "options": ["Yes", "No"],
+     "kind": ""
+    }
+   ],
+   "expect": {
+    "q1": {
+     "not": ["Yes", "No"]
+    }
+   }
   }
  ]
 }

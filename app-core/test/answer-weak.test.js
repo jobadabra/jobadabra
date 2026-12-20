@@ -11,7 +11,7 @@ const PROFILE = 'Name: Alex Doe\nNotice period / earliest start: 1 month, counte
 const notice = { field: 'notice', label: 'What is your notice period?', type: 'text', required: true };
 const city = { field: 'city', label: 'City', type: 'text' };
 const reply = (answers) => ({ stop_reason: 'end_turn', usage: { billing: 'subscription' }, content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', answers }) }] });
-const guess = { field: 'notice', value: '2 weeks', confidence: 'medium', note: 'typical notice', category: 'knockout', use: 'propose', fact: 'none', link_box: 'none' };
+const guess = { field: 'notice', value: '2 weeks', confidence: 'medium', note: 'typical notice', category: 'knockout', use: 'propose', fact: 'none', link_box: 'none', declares: 'none' };
 const town = { field: 'city', value: 'Basel', confidence: 'high', note: '', category: 'contact', use: 'fill', fact: 'home_location', link_box: 'none' };
 const model = (second) => { const asked = []; return { asked, client: { messages: { create: async (request) => { asked.push(request.messages[0].content); return reply(asked.length === 1 ? [guess, town] : second); } } } }; };
 const fill = (client, traces = []) => answerForm({ PROFILE_TEXT: `${PROFILE}\nCity: Basel`, ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', onAnswer: (t) => traces.push(t) }, { url: 'https://forms.example.com/a', fields: [notice, city], page_text: '' }, client);

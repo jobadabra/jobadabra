@@ -12,7 +12,7 @@ import {askEnded, askStarted} from './ladder/silence.js';
 import {ASKING_MAX, PATIENCE, clickCombo} from './combo-click.js';
 import {selectForReplacement} from './text-replace.js';
 import {keysFor} from './fill-verify.js';
-import {kitStance} from './tab-pages.js';
+import {kitForForm, kitStance} from './tab-pages.js';
 import {driving} from './input-gap.js';
 import {PAGE_FILES} from './page-files.js';
 import {hasEarly, keepEarly} from './early-answers.js';
@@ -340,13 +340,14 @@ export async function fillTab(tab, connection, {useAI = true, force = false, kit
   const gate = await prepareFillPage(run);
   if (gate) return gate;
   run.answers = kitAnswers.map(a => ({field: a.field, value: a.answer, question: a.question, source: 'kit',
-    confidence: a.needs_review ? 'low' : 'high', category: a.category || ''}));
+    confidence: a.needs_review ? 'low' : 'high', category: a.category || '', ...(a.declares ? {declares: a.declares} : {})}));
   Object.assign(run, {ai: null, aiError: null, later: [], pendingAI: null, kitSkips: false});   // pendingAI: Claude's answers on their way while the known fields fill (below)
   run.me = await resolveFillContact(run);
   const answerStop = await resolveFillAnswers(run);
   if (answerStop) return answerStop;
   onStep('Filling the form…');
   await recordFillForm(run);
+  if (!useAI) { Object.assign(run, kitForForm(run, run.debug.form)); run.answers.push(...run.offers); }   // no AI to judge an older kit's choices: offered, not typed
   run.useRemembered = rememberedFillChoices(run);
   const first = await fillKnownFields(run);
   if (!first.summary) return first;

@@ -61,8 +61,8 @@ test('a guess is typed and marked (owner, 14 Oct 2026); a low-confidence, knocko
 test('answerForm: the saved-fact answer is typed, the guess is typed and marked', async () => {
   const { answerForm } = await import('../src/extension.js');
   const out = await answerForm(env, { url: 'https://example.test/job/1', fields }, fakeClient([
-    { field: 'permit', value: 'No', confidence: 'high', note: '', category: 'knockout', use: 'fill', fact: 'sponsorship' },
-    { field: 'heard', value: 'Website', confidence: 'medium', note: 'guess', category: 'normal', use: 'fill', fact: 'none' }]));
+    { field: 'permit', value: 'No', confidence: 'high', note: '', category: 'knockout', use: 'fill', fact: 'sponsorship', declares: 'none' },
+    { field: 'heard', value: 'Website', confidence: 'medium', note: 'guess', category: 'normal', use: 'fill', fact: 'none', declares: 'none' }]));
   const use = Object.fromEntries(out.answers.map((a) => [a.field, a.use]));
   assert.deepEqual(use, { permit: 'fill', heard: 'fill' });
   assert.equal(out.answers.find((a) => a.field === 'heard').guess, true);
@@ -122,7 +122,7 @@ test('an office commitment cannot be answered by a saved home address', async ()
 test('an explicit saved office commitment uses only an option the employer offered', async () => {
   const { answerForm } = await import('../src/extension.js');
   const fields = ['matching', 'wrong'].map(field => ({ field, label: 'Can you attend our Cambridge office five days a week?', type: 'radio', options: ['Yes', 'No'] }));
-  const base = { category: 'office_commitment', use: 'fill', fact: 'office_commitment', confidence: 'high' };
+  const base = { category: 'office_commitment', use: 'fill', fact: 'office_commitment', confidence: 'high', declares: 'none' };
   const result = await answerForm({ ...env, ANSWERS_TEXT: 'I can attend the Cambridge office five days a week.' }, { url: 'https://example.test/job/1', fields }, fakeClient([
     { ...base, field: 'matching', value: 'Yes' },
     { ...base, field: 'wrong', value: 'Cambridge' },
