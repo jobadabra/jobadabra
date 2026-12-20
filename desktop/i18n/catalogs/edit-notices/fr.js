@@ -1,6 +1,7 @@
 // Editing notices localize app guidance while stored text, raw errors and control names stay original.
 export default {
   "nothingSave": "Rien à enregistrer.",
+  "savedUnreadable": "Vos réponses enregistrées n’ont pas pu être lues, rien n’a donc été modifié. Réessayez dans un instant.",
   "outlineChanged": {
     "one": "Certaines lignes ont changé entre-temps ({count} enregistrée). L’onglet affiche la page dans son état actuel.",
     "many": "Certaines lignes ont changé entre-temps ({count} enregistrées). L’onglet affiche la page dans son état actuel.",

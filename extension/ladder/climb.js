@@ -7,6 +7,7 @@
 //  3. Only a tell_person answer is reported as told, with the page's own sentence; an email has its own report (app-core/test/ladder-climb.test.js).
 //  4. The picture rung (4) is not offered to the router yet: it is wired for account pages only (lib/ladder/rung4-picture.js).
 //  5. A frame that becomes a form-frame candidate after the judgment makes the page be judged again, once; a candidate the judgment already carried never does (app-core/test/ladder-climb.test.js).
+//  6. A form frame the AI named on a posting is opened before Apply is pressed, but only when that frame shows fields; after a press that left the posting it is tried once (desktop/integration/extension/posting-form-frame.test.mjs).
 import {nextRung} from './core.js';
 
 const signals = new Map();   // tab id -> the last {rung, signal} the app answered with
@@ -15,6 +16,7 @@ const looked = new Set();    // `${tab id} ${page}`: pages whose stall already a
 const OFF = [4];
 const opened = new Set();    // `${tab id} ${page}`: pages whose form frame was already opened (once per tab and page)
 const frames = new Map();    // tab id -> the page's form-frame candidates WITH their addresses (the addresses never leave the extension)
+const leftFrames = new Map();    // tab id -> {src, key}: the form frame of the posting this tab showed, for the page its Apply press leads to
 const pressedProofs = new Map();   // tab id -> the confirmation of an Apply press that moved the tab, for its next page (notePressed)
 
 const sketched = new Map();  // tab id -> the controls the page-kind question carried (the page shape key needs them)
@@ -22,7 +24,8 @@ export const noteSignal = (tabId, answer, controls = []) => { sketched.set(tabId
 export const controlsOf = tabId => sketched.get(tabId) || [];
 export const blindOn = tabId => signals.get(tabId)?.signal === 'blind';   // the digest said the way on is not in its list (core.js 'blind')
 export const blindOr = (tabId, signal) => (blindOn(tabId) ? 'blind' : signal);   // the stop's evidence signal: blind when the digest said so
-export const forgetClimb = tabId => { for (const key of [...digested]) if (key.startsWith(`${tabId} `)) digested.delete(key); pressedProofs.delete(tabId); signals.delete(tabId); sketched.delete(tabId); ended.delete(tabId); frames.delete(tabId); for (const key of [...opened]) if (key.startsWith(`${tabId} `)) opened.delete(key); for (const key of [...looked]) if (key.startsWith(`${tabId} `)) looked.delete(key); };
+/** Forget everything kept about a tab's pages: a new Apply, or the tab is gone. */
+export const forgetClimb = tabId => { for (const key of [...digested]) if (key.startsWith(`${tabId} `)) digested.delete(key); pressedProofs.delete(tabId); leftFrames.delete(tabId); signals.delete(tabId); sketched.delete(tabId); ended.delete(tabId); frames.delete(tabId); for (const key of [...opened]) if (key.startsWith(`${tabId} `)) opened.delete(key); for (const key of [...looked]) if (key.startsWith(`${tabId} `)) looked.delete(key); };
 
 // The numbered candidates of the page (extension/ladder/rung3-candidates.js). The page files live in the page's own (MAIN) world; the finder is injected when this page has not loaded it yet.
 const look = tabId => chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', func: () => window.__jobadabraCandidates?.candidatesOf?.()}).then(rows => rows?.[0]?.result).catch(() => undefined);
@@ -101,6 +104,36 @@ export const noteFrames = (tabId, list) => frames.set(tabId, Array.isArray(list)
 export const frameSketch = list => (Array.isArray(list) ? list : []).map(({host, path, width, height}) => ({host, path, width, height}));
 export const frameSrcOf = (tabId, index) => { const src = Number.isInteger(index) ? frames.get(tabId)?.[index]?.src : ''; return typeof src === 'string' && src.startsWith('https://') ? src : ''; };
 export const claimFrame = key => (opened.has(key) ? false : (opened.add(key), true));
+/** The posting's named form frame, kept for the page its Apply press leads to. Takes the tab, the frame's address and the posting's fill key. */
+export const keepFrame = (tabId, src, key) => leftFrames.set(tabId, {src, key});
+/** Forget the kept frame of a tab: a form was found. */
+export const dropFrame = tabId => { leftFrames.delete(tabId); };
+/** The posting's form frame this tab left behind, once and never on that posting itself -> its address, or ''. */
+export function takeFrame(tabId, key) {
+  const left = leftFrames.get(tabId);
+  if (!left || left.key === key) return '';
+  leftFrames.delete(tabId);
+  return claimFrame(left.key) ? left.src : '';
+}
+// Runs in every frame of the tab (a closed script): where it is, its size, and how many fields a person can see in it.
+function fieldsShown() {
+  const typed = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]), textarea, select')].filter(el => el.getClientRects().length);
+  return {top: window === window.top, page: location.origin + location.pathname, big: innerWidth >= 300 && innerHeight >= 200, fields: typed.length};
+}
+const FRAME_DRAWS_MS = 3000;   // a frame that still draws gets this long to show its first field; then Apply is pressed, as on a posting without one
+/**
+ * Whether the frame at `src` shows a form now. A frame the site sent on to another address is known by being the only candidate on the page.
+ * Why (20 Dec 2026, A26): the AI's index says which frame, not that it has drawn; opening an empty one would lose the posting's own Apply.
+ */
+export async function frameShowsForm(tabId, src, {wait = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now} = {}) {
+  const {origin, pathname} = new URL(src), only = (frames.get(tabId) || []).length === 1, until = now() + FRAME_DRAWS_MS;
+  for (;;) {
+    const rows = await Promise.race([chrome.scripting.executeScript({target: {tabId, allFrames: true}, injectImmediately: true, func: fieldsShown}).catch(() => []), wait(FRAME_DRAWS_MS).then(() => [])]);
+    if ((rows || []).some(({result}) => result && !result.top && result.big && result.fields > 0 && (only || result.page === origin + pathname))) return true;
+    if (now() >= until) return false;
+    await wait(250);
+  }
+}
 const lookFrames = tabId => chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', func: () => window.__jobadabraFrames?.frameCandidates?.()}).then(rows => rows?.[0]?.result).catch(() => undefined);
 // A frame that is a candidate NOW but was not in the list the judgment carried (Datadog, 11 Oct 2026: the hosted board's iframe is born 150 px high, below the finder's
 // size floor, and is 2432 px high 0.6 s later; its host was already counted, so the watch of a page judged without a form never looked again). By address, never by size.

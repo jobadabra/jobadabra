@@ -123,8 +123,9 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
     if (!executable) throw Object.assign(new Error('Download the optional background browser first.'), {code: 'BACKGROUND_BROWSER_MISSING'});
     const {copyForNight} = await copyModule();
     if (claims) {
-      // Why (20 Dec 2026): the first application window can restore Chromium's saved tabs of its own accord, racing the app's kept-form reopen.
-      if (profileBusy()) throw new Error('The background browser still holds its profile.');
+      // Why (20 Dec 2026, #4993): the first application window can restore Chromium's saved tabs of its own accord, racing the app's kept-form reopen, so they are cleared, only once no
+      // process holds the profile. A closing Chromium stops answering at once but ends a moment later (Fill it again, pressed 2 s after the close, was refused): wait for it, as end() and quit() do.
+      if (!await within(10000, () => !profileBusy())) throw new Error('The background browser still holds its profile.');
       clearSavedTabs(profile);
     }
     fs.rmSync(extension, {recursive: true, force: true});

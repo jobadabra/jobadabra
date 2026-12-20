@@ -1,0 +1,71 @@
+// Why a filled form is held (`held`): stored with the hand-over it belongs to, shown to the window, and gone as soon as the run moves on. Why (20 Dec 2026, coordinator 27): the row
+// "Check that your files are attached" could not be told from any unfinished form, and one that stays after the files are in would ask about nothing.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {test} from 'node:test';
+import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
+import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
+import {FILE_NOT_IN, HOLDS, heldWords} from '../../../lib/background-apply-words.js';
+
+const URL_ = 'https://jobs.example.test/held', CONFIG = {mode: 'auto', chosenAt: 'chosen', autoConfirmedAt: 'confirmed', auto: {waitMin: 0}};
+const READY = {answer: 'ready', step: 'final', submitControl: 'Send', confidence: 1, botCheck: false};
+async function rig() {
+  const app = {id: 'app', url: URL_, stage: 'Kit ready'}, sections = new Map([['📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [], records = new Map();
+  const call = async (_storage, entity, method, args) => ({
+    'applications.get': () => app, 'applications.section': () => sections.get(args.name) || '', 'applications.set_section': () => { sections.set(args.name, args.markdown); },
+    'events.list': () => events, 'events.add': () => { events.push(args); },
+  })[`${entity}.${method}`]?.() ?? null;
+  const now = () => 1e12, store = createBackgroundApplyStore({}, {call, now, realNow: now, uuid: () => 'attempt'});
+  const terminals = {list: () => [...records.values()], byUrl: () => null, record: id => records.get(id), report: () => {}, startForm: item => { const record = {...item, startedAt: new Date(now()).toISOString()}; records.set(item.id, record); return record; }};
+  const controller = createBackgroundApplyController({}, {store, now, started: 0, config: () => CONFIG, uuid: () => 's1', terminals, browser: {ready: () => true, start: async () => ({owner: 'o1'})},
+    stop: () => false, reader: {busy: () => false, take: () => null, takeEnded: () => []}, port: 1, token: () => 'fictional', notify: () => {}, log: () => {}});
+  await controller.enqueue([app], 'auto');
+  await controller.handle({action: 'poll', owner: 'o1'});
+  const look = async (page, answer = READY) => controller.handle({action: 'ready', owner: 'o1', session: 's1', ...(await controller.judgment({background: {owner: 'o1', session: 's1'}, sketch: {url: URL_}}, answer)),
+    requiredComplete: true, factsOnly: true, pageCurrent: true, safe: true, ...page});
+  return {store, look, shown: () => records.get('s1').background};
+}
+
+test('a form held for its files says so to the window, with the state and reason it always had', async () => {
+  const r = await rig();
+  assert.equal((await r.look({safe: false, held: [FILE_NOT_IN]})).manual, true);
+  assert.deepEqual([r.shown().state, r.shown().reason, r.shown().held], ['needs_user_handoff', 'incomplete_or_uncertain', ['file_not_in']]);
+});
+
+test('the judge\'s own reading of the file is the same hold; an accepted file is none', async () => {
+  const r = await rig();
+  await r.look({}, {...READY, answer: 'needs_person', submitControl: '', fileState: 'too_large'});
+  assert.deepEqual(r.shown().held, [FILE_NOT_IN]);
+  assert.deepEqual([heldWords([], {fileState: 'accepted'}), heldWords(undefined, {}), heldWords('file_not_in', null), heldWords(['a page word', 'password_field'], {})], [[], [], [], ['password_field']]);
+});
+
+test('a form held for anything else carries no `held`, and neither does one that goes out', async () => {
+  const r = await rig();
+  await r.look({requiredComplete: false});
+  assert.equal('held' in r.shown(), false);
+  const sent = await rig();
+  assert.equal((await sent.look({held: []})).submit, true);
+  assert.equal('held' in (await sent.store.read(URL_)), false);
+});
+
+const ON = {
+  'an answer in the drawer': store => store.resume(URL_, 's1', 'o1'),
+  'a restarted browser': store => store.restore(URL_, 's1'),
+  'Fill it again on a closed page': store => store.carryOn(URL_, 's1', {mode: 'auto', pageGone: true}),
+  'a new run after Fill it again': async store => { await store.endHandoff(URL_, 's1', {pageGone: true}); return store.queue(URL_, 's2', 'auto', CONFIG); },
+  'the person\'s Cancel': store => store.handoff(URL_, 's1', 'o1', 'cancelled'),
+};
+for (const [name, go] of Object.entries(ON)) test(`${name}: the old hold is gone`, async () => {
+  const r = await rig();
+  await r.look({safe: false, held: [FILE_NOT_IN]});
+  assert.ok((await r.store.read(URL_)).held, 'held before');
+  const moved = await go(r.store);
+  assert.ok(moved && moved.ok !== false, 'the run moved on');
+  assert.equal('held' in (await r.store.read(URL_)), false);
+});
+
+test('the words the store keeps are the ones the check before Submit names', () => {
+  const source = fs.readFileSync(new URL('../../../../extension/background-submit.js', import.meta.url), 'utf8');
+  const list = /const stops = \{([\s\S]*?)\n {2}\};/.exec(source)?.[1] || '';
+  assert.deepEqual([...list.matchAll(/^ {4}(\w+):/gm)].map(([, word]) => word).sort(), [...HOLDS].sort(), 'add the new stop to HOLDS (lib/background-apply-words.js)');
+});

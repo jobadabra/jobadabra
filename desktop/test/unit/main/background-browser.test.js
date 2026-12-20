@@ -1,5 +1,7 @@
 // Owned hidden-browser startup contracts: no profile cloning, visible startup page, global process kill, or silent download.
 import assert from 'node:assert/strict';
+import {spawn as spawnProcess} from 'node:child_process';
+import {once} from 'node:events';
 import {test} from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -185,4 +187,35 @@ test('lazy reveal attaches to the running owned browser without launching or clo
   assert.ok(running.owner);
   assert.equal(running.port, browserPort);
   assert.equal(attached, true);
+});
+
+// A closing browser (20 Dec 2026, the 70% test: "The background browser still holds its profile."): it answers no more, and a real process still holds the profile until `leave()`.
+async function closingBrowser(t) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-bb-closing-')), profile = path.join(home, 'background-browser', 'profile'), sessions = path.join(profile, 'Default', 'Sessions');
+  fs.mkdirSync(sessions, {recursive: true});
+  fs.writeFileSync(path.join(sessions, 'Session_1'), 'old tab');
+  const holder = spawnProcess(process.execPath, ['-e', 'process.stdin.resume()'], {stdio: ['pipe', 'ignore', 'ignore']}), lock = path.join(profile, process.platform === 'win32' ? 'lockfile' : 'SingletonLock');
+  await once(holder, 'spawn');
+  if (process.platform === 'win32') fs.writeFileSync(lock, ''); else fs.symlinkSync(`host-${holder.pid}`, lock);
+  t.after(() => { holder.kill(); fs.rmSync(home, {recursive: true, force: true, maxRetries: 5}); });
+  const seen = {launched: 0, tabsAtLaunch: null}, asked = {};
+  const looked = new Promise(resolve => { asked.resolve = resolve; });
+  const browser = createBackgroundBrowser({path: name => path.join(home, name)}, {find: () => { asked.resolve(); return 'a-browser'; }, reaper: () => {},
+    fetchImpl: async () => { throw new Error('a closing browser answers nothing'); },
+    spawn: () => { seen.launched += 1; seen.tabsAtLaunch = fs.readdirSync(sessions); throw new Error('launched'); }});
+  const leave = async () => { const gone = once(holder, 'exit'); holder.stdin.end(); await gone; if (process.platform === 'win32') fs.rmSync(lock); };
+  return {browser, seen, sessions, looked, leave};
+}
+
+test('a start while the old browser is still closing waits for its process, then launches once, also when pressed twice', async t => {
+  const {browser, seen, sessions, looked, leave} = await closingBrowser(t);
+  const presses = [1, 2].map(() => browser.start({port: 47999, token: 'stand-in'}).then(() => 'started', error => error.message));
+  await looked;
+  for (let turn = 0; turn < 20; turn++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(seen.launched, 0, 'nothing is launched over a process that holds the profile');
+  assert.deepEqual(fs.readdirSync(sessions), ['Session_1'], 'nor are its tabs cleared');
+  await leave();
+  assert.deepEqual(await Promise.all(presses), ['launched', 'launched'], 'no press was refused');
+  assert.equal(seen.launched, 1, 'one browser for both presses');
+  assert.deepEqual(seen.tabsAtLaunch, [], 'the old tabs were cleared before the launch');
 });
