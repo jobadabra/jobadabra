@@ -28,7 +28,7 @@ import {NO_PLACE, sessionPlace} from '../targets.js';
 import {offerBrowser, startBrowserProgress} from './browser-progress.js';
 import {needsBrowser} from '../apply-settings-model.js';
 import {drawerOpen, openDrawer, paintApplying, rowsOf as stageRows} from './applying-page.js';
-import {nextLine, pipelineStage} from '../pipeline-stage.js';
+import {nextLine, pipelineStage, rowAnswer} from '../pipeline-stage.js';
 import {formGone as appClosedForm} from '../handed-words.js';
 import {actionButton} from './action-row.js';
 import {formCounts} from '../session-summary.js';
@@ -138,7 +138,7 @@ export function renderSessionPage() {
   paintApplying(sessionList, {titleOf: sessionTitle, companyOf: sessionCompany, stageOf});   // the count line, Did you submit these?, Just sent (pages/applying-page.js)
   // The Filling and Needs you stages (owner, 17 Dec 2026: "which is working by itself … which needs his action"): the same rows, each with one line saying who acts next
   // instead of the state's pill (the stage is the tab). A Submit pressed unconfirmed is under Did you submit these?. The row shown in the drawer is marked while it is open.
-  const rowFacts = entry => ({gone: formGone(entry), paused: pausedNow(entry), ready: formReady(entry), left: formCounts(reviewStates.get(entry.id)).hasForm ? formCounts(reviewStates.get(entry.id)).left : 0});   // the drawer's own count of what is left
+  const rowFacts = entry => ({gone: formGone(entry), paused: pausedNow(entry), ready: formReady(entry), left: formCounts(reviewStates.get(entry.id)).hasForm ? formCounts(reviewStates.get(entry.id)).left : 0, form: reviewStates.get(entry.id) || null});   // the drawer's own count of what is left
   const row = entry => {
     const [label, tone] = stateOf(entry), stage = stageOf(entry);
     const li = el('li', `ss-row tone-${tone}${entry.id === item?.id && drawerOpen() ? ' is-current' : ''}`);
@@ -155,8 +155,17 @@ export function renderSessionPage() {
       node.disabled = true;
       try { await fillAgainSession(entry); } finally { node.disabled = false; }
     });
+    // Why (A01, the 0.9.71 retest, via coordinator 27; owner: "Build it, show me first"): a held form's one action names its question and opens the drawer on that field (session-live.js focusAsked).
+    const asked = !again && stage === 'needs' && rowAnswer(entry, rowFacts(entry));
+    // Owner, 19 Dec 2026 (via 27, "Quiet \"Answer\" button (Recommended)"): a small outlined Answer, the same for one or several questions; the row's line names the question, the button's accessible name carries it too.
+    const answer = asked && actionButton(t('pagesPipeline.answerQuiet'), 'secondary', event => {
+      event.stopPropagation();
+      shared.focusAsk = {id: entry.id, question: asked.question};
+      openSession(entry.id);
+    });
+    if (answer) { answer.title = asked.question; answer.setAttribute('aria-label', asked.label); answer.classList.add('small-btn'); }
     chips.append(modeChip(entry));
-    li.append(...[sessionLogo(entry), words, again, chips, icon('chevron')].filter(Boolean));
+    li.append(...[sessionLogo(entry), words, again || answer, chips, icon('chevron')].filter(Boolean));
     li.addEventListener('click', () => openSession(entry.id));
     return li;
   };

@@ -5,7 +5,7 @@ Why: the 0.9.71 retest rated six areas of the journey (Check → Fill → Needs 
 
 ## Finish line (one test, after merges and nightly)
 An automated e2e journey, "finish yesterday's application", on a local practice form (never an employer; Submit only into the practice catcher). The form has a CV, five answers the profile covers and one missing numeric salary. It runs in Background and in Full automation, live and after a restart, with a second job at the same employer to catch answers leaking between jobs:
-1. Applying shows the row with the employer, the role, the one question left and one action ("Answer salary"). The person needs no knowledge of the browser or of the modes.
+1. Applying shows the row with the employer, the role, the one question left and one quiet action, "Answer" (outlined, the same for one or several questions; its accessible name carries the question; owner, 19 Dec 2026). The person needs no knowledge of the browser or of the modes.
 2. One press: the field is ready to answer at once. The five answers, the CV, manual edits and the application's identity are kept.
 3. The amount plus "Use for this job" means one field written, no refill, no saved-answer change and nothing on the second job. The click is acknowledged at once; a slow check shows progress.
 4. The drawer, the row and the counts agree without a reload. A missing agreement, check or document still blocks Ready.

@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+const {dockBucket, sessionUrgency} = await import('../../../renderer/session-state.js');
 const {pipelineStage, stageCounts, nextLine, turnAction, STAGES} = await import('../../../renderer/pipeline-stage.js');
 const held = (state, extra = {}) => ({mode: 'fill', state, reason: '', ...extra});
 
@@ -112,15 +113,16 @@ test('a form the app closed under never offers review or submit words, whatever 
   }
 });
 
-// Why (owner, 18 Dec 2026, "Yes, ship it" on the Continue filling render): the row said "answer its question" for a background form that named 2; it counts what the drawer asks.
-test('a background form that names its questions says how many on its row, closed or still held', () => {
+// Why (A01, the 0.9.71 retest; owner, 19 Dec 2026, "Ship it (Recommended)" on the row render): a held form names its first question and how many more, where the row only gave a number; a closed
+// one still counts them (Fill it again asks each).
+test('a background form that names its questions says them on its row: by name while held, by count once closed', () => {
   const asks = ['Do you require visa sponsorship?', 'What is your notice period?', '3 more fields'];
   const closed = {id: 'c', kind: 'form', status: 'input', background: {state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1, missing: asks}};
   assert.equal(nextLine('needs', '', closed), 'Your turn: answer 2 questions');
   const held = {id: 'h', kind: 'form', status: 'input', background: {state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1, pending: asks}};
-  assert.equal(nextLine('needs', '', held), 'Your turn: answer 2 questions');
+  assert.equal(nextLine('needs', '', held), 'Your turn: answer “Do you require visa sponsorship?” and 1 more');
   assert.equal(nextLine('needs', '', {...closed, background: {...closed.background, missing: ['3 more fields']}}), 'Your turn: fill it again', 'nothing named: Fill it again, as before');
-  assert.equal(nextLine('needs', '', {...held, status: 'running'}), 'Your turn: answer 2 questions', 'a held form whose session still runs counts them too');
+  assert.equal(nextLine('needs', '', {...held, status: 'running'}), 'Your turn: answer “Do you require visa sponsorship?” and 1 more', 'a held form whose session still runs names them too');
 });
 
 // Owner, 18 Dec 2026 (via coordinator 27, "Only forward"): a form from Ready to send stays there, and its row says what it waits on: sending, its kept copy reopening, a page that is gone,
@@ -164,4 +166,16 @@ test('the badge counts a finished Chrome form under Needs you, as its row does (
   const chrome = {id: 'c1', kind: 'form', status: 'done', url: 'https://jobs.example.test/9', stage: 'form'};
   assert.equal(stageCounts([chrome], () => false, () => false, () => false, () => true).needs, 1);
   assert.equal(stageCounts([chrome], () => false, () => false).filling, 1, 'no form reported yet');
+});
+
+// Why (A01's journey, 19 Dec 2026): a Full automation job counting down to its own Submit stayed in Needs you as "Your turn: review and submit", while its drawer said "Submitting in 1:10".
+// Its process had handed over once (status 'input') or ended ('done'); the run's own state says the app is at work.
+test('a job counting down to its own Submit, or submitting, is the app at work, whatever its process status', () => {
+  for (const status of ['running', 'input', 'done']) for (const state of ['waiting_to_submit', 'submitting']) {
+    const item = {id: 'a', kind: 'form', status, background: {mode: 'auto', state, reason: '', readyAt: 1, dueAt: 9e15}};
+    assert.equal(pipelineStage(item, () => false, true, false, true), 'filling', `${status} ${state}`);
+    assert.equal(dockBucket(item), 'active', `the dock says the same: ${status} ${state}`);
+    assert.equal(sessionUrgency(item, true), 2, `and the menu counts it as working: ${status} ${state}`);
+    assert.equal(pipelineStage({...item, background: {...item.background, state: 'needs_user_handoff', reason: 'stopped'}}), 'needs', 'stopped, it is the person\'s again');
+  }
 });
