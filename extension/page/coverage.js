@@ -74,11 +74,38 @@
       out.push({question: question.slice(0, 120), kinds: kindsIn(area), area, title, read: claimed(q)});
       if (out.length >= 40) break;
     }
+    out.push(...drawn(doc, claimed, shown, out));
     // An area that holds another required question's title is shared (a recorder's title with no control of its own climbs to the form): its controls answer THEIR questions, so
     // whether this one is answered is unknown, never "yes" (13 Oct 2026: a required recorder was traced filled because the form's first name box held a value).
-    for (const item of out) item.shared = titles.some(other => other !== item.title && item.area.contains(other));
+    for (const item of out) item.shared = !item.own && titles.some(other => other !== item.title && item.area.contains(other));
     return out;
   }
+  // Controls the site draws itself that say "required" on themselves (aria-required), with no starred title over them. Why (20 Dec 2026): nothing listed such a box, so the report said "0 left" while the check
+  // before Submit held the job for it. Named by its own name, else the only words beside it ('' when there are none). own: the box is its own area; a title's question over it is that question.
+  const DRAWN = '[role=checkbox], [role=switch], [role=slider], [role=textbox], [role=listbox], [contenteditable=true]';
+  function wordsBeside(el) {
+    for (let box = el.parentElement, up = 0; box && up < 4 && !box.matches('form, body, main'); box = box.parentElement, up++) {
+      if ([...box.querySelectorAll(CONTROL)].some(other => other !== el && !el.contains(other) && !window.__jobadabraReadBack?.hiddenAway(other))) return '';   // the see-through input behind a drawn box is the same question
+      const found = clean(box);
+      if (found) return found;
+    }
+    return '';
+  }
+  function drawn(doc, claimed, shown, titled) {
+    // A title is over the box only when the box is the one control of its area: the area of a title with a field of its own can be the whole form.
+    const over = (item, el) => item.area.contains(el) && [...item.area.querySelectorAll(CONTROL)].every(other => other === el || el.contains(other) || !shown(other));
+    return [...doc.querySelectorAll(DRAWN)].filter(el => el.getAttribute('aria-required') === 'true' && !el.matches('input, select, textarea') && shown(el) && !titled.some(item => over(item, el)))
+      .map(el => ({el, question: (window.__jobadabraOwnName?.(el)?.text || wordsBeside(el)).slice(0, 120)}))
+      .map(({el, question}) => ({question, kinds: [el.getAttribute('role') || 'textbox'], area: el, title: el, own: true, read: claimed(norm(question))})).slice(0, 40);
+  }
+  // A drawn box by its role: a list by its chosen option, a slider by its value, a text box by its text, every other one only when it says it is ticked. Words drawn inside a box are no answer.
+  const drawnAnswered = el => {
+    const role = el.getAttribute('role');
+    if (role === 'listbox') return !!el.querySelector('[role=option][aria-selected=true], [role=option][aria-checked=true]');
+    if (role === 'slider') return !!(el.getAttribute('aria-valuetext') || el.getAttribute('aria-valuenow'));
+    if (role === 'textbox' || !role) return !!String(el.textContent || '').trim();
+    return el.getAttribute('aria-checked') === 'true';
+  };
   // Is the question in this area answered now: a ticked choice, a typed value, a pressed button, a picked option.
   function answered(area) {
     for (const el of area.querySelectorAll(CONTROL)) {
@@ -90,6 +117,6 @@
     return !!area.querySelector('[class*=single-value], [class*=multi-value], [aria-selected=true]');
   }
 
-  const api = {unread, audit, answered, marked, norm, emptyField, TITLE};
+  const api = {unread, audit, answered: area => (area.matches(DRAWN) ? drawnAnswered(area) : answered(area)), marked, norm, emptyField, TITLE};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.__jobadabraCoverage = api;
 })();
