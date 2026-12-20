@@ -10,12 +10,14 @@ import {turnOnShared} from './hosted-email.js';
 import * as mail from './mail-choices.js';
 import {cloudYes} from './cloud-consent.js';
 import {realInstall} from './cloud-on.js';
+import {keptFormsFor} from './kept-forms.js';
 
 const BEFORE_PRESS = new Set(['queued', 'preflight', 'filling', 'ready_for_review', 'waiting_to_submit']);
 
 /** -> 'on' (Always on is on: a quit hands them to the cloud), 'off' (offer to turn it on; the person's address is on file), 'setup' (offer to set it up first), or null (nothing to offer: no Full automation item before its press, not Pro, not a real install). */
-export function offerFor(storage, sessions, {real = realInstall} = {}) {
-  if (!real() || !sessions.some(session => session.background?.mode === 'auto' && BEFORE_PRESS.has(session.background?.state))) return null;
+export function offerFor(storage, sessions, {real = realInstall, ownFile = url => keptFormsFor(storage).files.has(url)} = {}) {
+  // A job with a file the person chose by hand waits for this computer (lib/background-apply-cloud.js ownFile), so it is promised nothing here.
+  if (!real() || !sessions.some(session => session.background?.mode === 'auto' && BEFORE_PRESS.has(session.background?.state) && !ownFile(session.url))) return null;
   if (createPlan(storage).state().plan !== 'pro') return null;
   // Why (13 Dec 2026): all three offers promise that our cloud browser finishes the applications. Without the person's yes, or with Always on on their own GitHub, nothing is sent to us (lib/cloud-on.js maySendApplications), so the dialog
   // is the old one: these stop with the app.

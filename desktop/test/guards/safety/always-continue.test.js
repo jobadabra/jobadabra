@@ -162,3 +162,24 @@ test('a Stop wins over the restart', async () => {
   const other = await world('auto', {state: 'filling'});
   assert.equal(await other.store.interrupted(url, 'someone-else', {quit: true}), null);
 });
+
+// #4977: "Fill it again" goes on with the same run, so the person's press decides what a later restart does with it.
+test('a job the person filled again continues after a restart, also one an older version queued; stopped again, it stays stopped', async () => {
+  const {store} = await world('auto', {...handed('incomplete_or_uncertain'), continues: undefined});
+  assert.equal((await store.carryOn(url, session, {mode: 'auto', pageGone: true})).state, 'queued');
+  const back = await store.interrupted(url, session, {quit: true});
+  assert.deepEqual([back.state, back.mode, back.autoConfirmedAt], ['queued', 'auto', 'confirmed-1']);
+  const ended = await world('auto', handed('stopped'));
+  assert.equal((await ended.store.interrupted(url, session, {quit: true}))?.state === 'queued', false, 'a restart never brings a stopped job back');
+  assert.equal((await ended.store.carryOn(url, session, {mode: 'auto', pageGone: true})).state, 'queued', 'only their own press does');
+});
+
+// #4984: the restarted form starts with the kit's files, so a file the person chose counts as missing until the page is read holding it.
+test('after a restart Full automation sends nothing while the file the person chose is not back in the form', async () => {
+  const {store} = await world('auto', {state: 'waiting_to_submit', readyAt: T0, signature: 'page-1'});
+  assert.equal((await store.interrupted(url, session, {quit: true})).state, 'queued');
+  await store.claim(url, session, 'new-browser');
+  await store.ready(url, session, 'new-browser', final);
+  const answer = await store.reserve(url, session, 'new-browser', {...final, filesLeft: ['my-best-cv.pdf']}, config);
+  assert.deepEqual([answer.submit, (await store.read(url)).reason], [false, 'incomplete_or_uncertain']);
+});

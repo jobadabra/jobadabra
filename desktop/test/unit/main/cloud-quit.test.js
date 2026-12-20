@@ -34,6 +34,12 @@ test('nothing is offered to a Free install, for Fill mode or Claude sessions, a 
   assert.equal(offerFor(store(), [auto], {real: () => false}), null);
 });
 
+test('a job with a file the person chose by hand waits for this computer, so a quit promises nothing for it', () => {
+  const own = {...auto, url: 'https://jobs.example.test/own'}, other = {...auto, url: 'https://jobs.example.test/other'}, ownFile = url => url === own.url;
+  assert.equal(offerFor(store({on: true}), [own], {real: here, ownFile}), null);
+  assert.equal(offerFor(store({on: true}), [own, other], {real: here, ownFile}), 'on', 'the other one still goes');
+});
+
 test('the third button: on quits; off turns Always on on with the address on file and quits, or stays open when it could not; setup stays open', async () => {
   const asked = [];
   const turn = ok => async (_storage, given) => { asked.push(given); return {ok}; };

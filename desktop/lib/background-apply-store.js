@@ -308,7 +308,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   /**
    * The person goes on with a kept form whose page is gone (lib/continue-application.js): the SAME run is queued again, in `mode` (lib/fill-again.js refillMode) or lower when the job is kept at Background,
-   * with its own stamps. Its last judgment is cleared, so the form is judged again and Full automation waits its whole time again. -> the saved state, or null (another session, cancelled, pressed, applied).
+   * with its own stamps. Its last judgment is cleared, so the form is judged again and Full automation waits its whole time again. From this press on it continues after a restart by itself, also when an older version queued it. -> the saved state, or null (another session, cancelled, pressed, applied).
    * Why beside `restore` (20 Dec 2026, agreed with fa): that one is the browser's restart, where Full automation comes back as Background; a press keeps the job's mode (owner, 19 Dec 2026).
    */
   async function carryOn(url, session, {mode, pageGone = false}) {
@@ -317,7 +317,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (state?.session !== session || !mayCarryOn(state, {pageGone}) || await hasReservation(app)) return null;
       const run = state.mode === 'auto' && mode === 'auto' && state.autoConfirmedAt && !limited(app, state) ? 'auto' : 'fill';
       if (!(run === 'auto' ? STARTABLE_STAGES.includes(app.stage) : canStart(app.stage))) return null;
-      return save(app, {...state, mode: run, ...(run === 'fill' ? {autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}), state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0,
+      return save(app, {...state, continues: CONTINUES, mode: run, ...(run === 'fill' ? {autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}), state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0,
         restoredAt: realNow(), resumedAt: 0, manualOverride: false, reason: '', handoffAt: 0});
     });
   }
