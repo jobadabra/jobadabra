@@ -30,10 +30,15 @@ concurrency:
 
 jobs:
   journey:
+    name: ${{ matrix.suite }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false   # each suite writes its own report, also when the other is red
+      matrix:
+        suite: [journey, continue]   # continue: an application stopped at about 70% goes on from there (desktop/e2e/suites/continue.mjs)
     env:
-      E2E_ARTIFACTS: ${{ github.workspace }}/e2e-artifacts/journey
+      E2E_ARTIFACTS: ${{ github.workspace }}/e2e-artifacts/${{ matrix.suite }}
       E2E_STORE: sqlite
       E2E_SEED: '0'
       # Why (tests/tooling/ci/test_ci_free_ai.py, beta 3, 28 Oct 2026): lib/ai-cap.mjs runs in every suite's process and reads these two; the journey asks no real AI (the stand-in answers), so they only keep the cap readable.
@@ -82,15 +87,15 @@ jobs:
       - name: A virtual display and Electron's libraries
         timeout-minutes: 5
         run: bash tools/apt-install.sh xvfb libnss3 libgbm1 libasound2t64 libgtk-3-0 libxss1 fonts-noto-color-emoji fonts-dejavu-core
-      - name: Run the journey on the built app
+      - name: Run the suite on the built app
         timeout-minutes: 30
         working-directory: desktop/e2e
-        run: xvfb-run -a --server-args='-screen 0 1440x900x24 -noreset' node suite.mjs journey
+        run: xvfb-run -a --server-args='-screen 0 1440x900x24 -noreset' node suite.mjs ${{ matrix.suite }}
       - name: Keep the report and the evidence
         if: always()
         timeout-minutes: 5
         uses: actions/upload-artifact@v5
         with:
-          name: apply-journey-report
+          name: apply-${{ matrix.suite }}-report
           path: ${{ env.E2E_ARTIFACTS }}
           retention-days: 14

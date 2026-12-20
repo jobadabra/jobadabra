@@ -5,9 +5,10 @@
 const MAX_BOXES = 60, MAX_WORDS = 8000;   // a longer text is not kept: cut words could never prove the same agreement
 const idOf = box => `${box.key}\n${box.value}`;
 
-/** The next kept boxes from the last ones and a fresh read (live.mjs SNAPSHOT `boxes`: the person's, `seen`: every box the page has): a box now read without their hand is let go, one the page does not show stays. */
-export function keptBoxes(old = [], {boxes = [], seen = []} = {}) {
-  const shown = new Set(seen), next = new Map((old || []).filter(box => !shown.has(box.key)).map(box => [idOf(box), box]));
+/** The next kept boxes from the last ones and a fresh read (live.mjs SNAPSHOT `boxes`: the person's, `seen`: every box the page has): one the page does not show stays, and a box now
+ * read without their hand is let go only when the form was theirs at that read (`byPerson`): a fill that has not put it back yet takes nothing away. */
+export function keptBoxes(old = [], {boxes = [], seen = []} = {}, {byPerson = false} = {}) {
+  const shown = new Set(byPerson ? seen : []), next = new Map((old || []).filter(box => !shown.has(box.key)).map(box => [idOf(box), box]));
   for (const {key, value, words, checked} of boxes || []) {
     if (key && words && String(words).length <= MAX_WORDS) next.set(`${key}\n${value}`, {key: String(key), value: String(value ?? ''), words: String(words), checked: checked === true});
   }

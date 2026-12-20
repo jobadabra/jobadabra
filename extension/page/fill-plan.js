@@ -45,28 +45,31 @@
   const offered = (row, value) => !row?.custom || !row.options?.length || String(value ?? '').split(' && ').every(part => row.options.some(option => norm(option) === norm(part)));
 
   // Describe the form and categories before matching answers and proposals.
-  const describePlan = async (all, answers) => {
+  // `kept`: what the app kept of this form; page/fill-theirs.js decides from it which answers stand, and `open` are the rows any other source may still fill.
+  const describePlan = async (given, kept, profile) => {
+    const read = prepareAnswers(given);
     let proposedOf = {};   // built below, once the answers' fields are matched to the rows
     const form = await window.__jobadabraDescribeForm();
     for (const {boxes: _boxes, members: _members, ...group} of window.__jobadabraCheckboxQuestions()) form.push(group);
     const rowOf = Object.fromEntries(form.map(row => [row.field, row]));
-    window.__jobadabraMarkCategories?.([...answers, ...(all || []).filter(a => a.use === 'kind')], rowOf);   // the AI's reading, any language: legal never filled (page/categories.js)
-    matchCheckboxGroups(answers, form, rowOf);
-    const reach = matchQuestions(all, form, rowOf);
-    proposedOf = Object.fromEntries((all || []).filter(a => a.use === 'propose' && offered(rowOf[a.field], a.value)).map(a => [a.field, a]));
-    return {form, rowOf, reach, proposedOf};
+    window.__jobadabraMarkCategories?.([...read, ...(given || []).filter(a => a.use === 'kind')], rowOf);   // the AI's reading, any language: legal never filled (page/categories.js)
+    matchCheckboxGroups(read, form, rowOf);
+    const reach = matchQuestions(given, form, rowOf), {all, held} = window.__jobadabraFillKit.personFirst(given, form, kept, new Set(window.__jobadabraProfileEntries(form, profile || {}).map(entry => entry.field)));
+    proposedOf = Object.fromEntries(all.filter(a => a.use === 'propose' && offered(rowOf[a.field], a.value)).map(a => [a.field, a]));
+    return {form, open: form.filter(row => !held.has(row.field)), held, rowOf, reach, proposedOf, all, answers: prepareAnswers(all)};
   };
 
   // Prefer the AI contact reading while preserving edits made by the person.
-  const planContact = (answers, form, profile) => {
+  // `held`: the fields the person's answers hold. They still show what the boxes beside them are (a phone's calling code, a first name), so the details are read from the whole form and only then left out.
+  const planContact = (answers, form, profile, held = new Set()) => {
     // Why (#2200, owner): the AI's reading of what a contact box means wins over the quick step's label pattern (owner, 27 Oct 2026; form 103 "Preferred First & Last Name" typed "Tester"):
     // where its answer disagrees, the AI's is typed, now (the pattern's entry is dropped) or over the box the quick step typed earlier (data-jobadabra-contact), never over the person's edit.
     const alnum = text => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
     const byAI = Object.fromEntries(answers.filter(a => a.use === 'fill' && typeof a.value === 'string' && a.value.trim() && !/^(your details|standard answer)/.test(a.source || '')).map(a => [a.field, a.value]));
     const sameReading = (a, b) => a === b || (/^\d{8,}$/.test(a) && /^\d{8,}$/.test(b) && a.slice(-8) === b.slice(-8));   // strict: "Tester" is not "Ada Tester" (a containment test would say it is)
     const disagrees = (field, value) => byAI[field] !== undefined && !sameReading(alnum(value), alnum(byAI[field]));
-    const contact = window.__jobadabraProfileEntries(form, profile || {}).filter(entry => !disagrees(entry.field, entry.value));
-    for (const row of form) {
+    const contact = window.__jobadabraProfileEntries(form, profile || {}).filter(entry => !held.has(entry.field) && !disagrees(entry.field, entry.value));
+    for (const row of form.filter(each => !held.has(each.field))) {
       const el = row.filled && D.byId(row.field), typed = el?.getAttribute?.('data-jobadabra-typed');
       if (typed && el.hasAttribute('data-jobadabra-contact') && disagrees(row.field, typed)) row.filled = false;
     }
@@ -150,10 +153,12 @@
   };
 
   // Arm the unanswered country menu from the saved phone prefix.
-  const armPhoneCountry = (form, profile, answers, answered, armed) => {
+  // `held`: the fields the person's answers hold (page/fill-theirs.js). A number of theirs, or one they cleared, is never typed over later (flow.js types __jobadabraPhone for real, after the fill).
+  const armPhoneCountry = (form, profile, answers, answered, armed, held = new Set()) => {
     const dial = dialOf(profile?.phone);
     const phoneRow = form.find(row => row.type === 'tel' || (/phone|mobile/i.test(row.label || '') && !asksQuestion(row.label) && phoneParts(form).get(row.field) === 'number'));
-    if (dial && phoneRow) {
+    window.__jobadabraPhone = null;
+    if (dial && phoneRow && !held.has(phoneRow.field)) {
       const country = form.find(row => row.type === 'combobox' && /^\s*country\b/i.test(row.label || '') && !answered.has(row.field));
       if (country && armCombo(country.field, DIAL[dial])) {
         armed.push(country.label); answers.push({field: country.field, value: DIAL[dial], source: 'your details (phone prefix)'});
