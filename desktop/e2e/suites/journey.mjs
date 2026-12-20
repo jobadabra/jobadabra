@@ -59,9 +59,9 @@ export async function run(ctx) {
 async function journeyOf(ctx, report, {mode, label, relaunch}) {
   const {first, second, silent, handed, refill} = journeyJobs(mode);
   const state = {};
-  // Why (20 Dec 2026, coordinator 27, from the rules "A quit is a Stop", owner, 30 Oct 2026, and "A quit the person makes stays a Stop", owner, 19 Dec 2026): the person quits and opens the app again in the Full
-  // automation journey, so its job comes back as Background (lib/background-apply-store.js requeue) and waits at Ready to send for their Send. Only the updater's own restart keeps the mode; no step plays that one.
-  const sendsAs = relaunch ? 'fill' : mode;
+  // Why (owner, 19 Dec 2026, asked via AskUserQuestion: "Yes, always continue (Recommended)", replacing "a quit the person makes stays a Stop"): the person's "Quit anyway" leaves the job in its
+  // own mode, so the Full automation journey's job comes back as Full automation after the relaunch, waits its own wait again from its new Ready, and sends once (lib/background-continue.js).
+  const sendsAs = mode, WAIT_MIN = 5;   // the first job's own wait before an automatic Submit (Full automation; Background has none)
   const written = {name: 'the salary written into the form by the step before', get value() { return !!state.written; }};   // read when each later step starts
   const step = async (title, body, options = {}) => {
     const row = {mode: label, step: title, ms: {}, clicks: 0};
@@ -75,7 +75,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
   await step('Start fills the CV and the five answers and leaves only the salary', async row => {
     await removeJobsByUrl(ctx, JOURNEY_JOBS.map(form => form.url));   // an earlier mode's jobs: Start takes the first job it finds
     const began = Date.now();
-    await startJob(ctx, {form: first, mode, waitMin: 5, seed: form => addKitJob(ctx, {title: form.title, company: form.company, url: form.url, kit: kitOf(form), description: POSTING})});
+    await startJob(ctx, {form: first, mode, waitMin: WAIT_MIN, seed: form => addKitJob(ctx, {title: form.title, company: form.company, url: form.url, kit: kitOf(form), description: POSTING})});
     await until('the first job never got its application', () => sessionOf(ctx.page, first.url));
     // The second job at the same employer, listed once the first has started (Start takes the first job it finds): the leak check's job, never started here.
     await addKitJob(ctx, {title: second.title, company: second.company, url: second.url, kit: kitOf(second), description: POSTING});
@@ -103,9 +103,10 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     await closeHiddenBrowser(ctx.profile);
     await ctx.relaunch({}, null, {how: 'quit'});
     state.posted = ctx.forms.journeyPosts.length;
+    state.relaunchedAt = Date.now();
     await until('the held application was gone after the relaunch', () => backgroundStateOf(ctx.page, first.url), value => HANDED.test(value || ''));
     const back = await backgroundOf(ctx.page, first.url);
-    if (back?.mode !== sendsAs) throw new Error(`after the person's quit the job came back in ${back?.mode}, not ${sendsAs}: it could send by itself`);
+    if (back?.mode !== sendsAs) throw new Error(`after the person's quit the job came back in ${back?.mode}, not its own ${sendsAs}`);
     await answerRow(row);
   }, {needs: ctx.needs});
 
@@ -166,7 +167,13 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
 
   await step('Send goes Ready → Sending… → Sent on the employer\'s receipt', async row => {
     const posted = ctx.forms.journeyPosts.length, began = Date.now();
-    if (relaunch && posted !== state.posted) throw new Error(`the app sent ${posted - state.posted} application(s) by itself after the person's quit`);
+    if (relaunch && posted !== state.posted) throw new Error(`the app sent ${posted - state.posted} application(s) after the person's quit, before the form was answered and judged again`);
+    if (relaunch && sendsAs === 'auto') {   // its wait runs again in full from the Ready after the relaunch, never from a Ready before it
+      const due = await backgroundOf(ctx.page, first.url);
+      const readyAt = (due?.readyAt || 0) - (due?.waitClockOffset || 0);   // the app's clock, which a test may move (lib/background-apply-controller.js cache), read as this machine's
+      if (!(readyAt >= state.relaunchedAt)) throw new Error(`the wait before Submit started before the relaunch (ready ${readyAt}, relaunched ${state.relaunchedAt})`);
+      if (due.dueAt - due.readyAt !== WAIT_MIN * 60000) throw new Error(`the job waits ${(due.dueAt - due.readyAt) / 60000} min before its Submit, not its own ${WAIT_MIN}`);
+    }
     await send(ctx, first, sendsAs);
     row.clicks += sendsAs === 'fill' ? 1 : 0;
     await until('the job never became Applied', () => stageOf(ctx, first.url), stage => stage === 'Applied');
