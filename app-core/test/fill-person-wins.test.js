@@ -3,6 +3,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadJsdom, openPage } from './helpers/page.js';
+import { keptBoxes } from '../../desktop/lib/kept-boxes.js';
+import { answersFromSnapshot } from '../../desktop/lib/ready-handoff.js';
+import { handoffOf } from '../../desktop/ready-fill/live.mjs';
 
 const JSDOM = await loadJsdom(), skip = JSDOM ? false : 'jsdom is not installed here';
 const field = (id, label, type = 'text') => `<div class="field"><label for="${id}">${label} *</label><input id="${id}" name="${id}" type="${type}" required></div>`;
@@ -67,4 +70,12 @@ test('with nothing kept a fill types what it always did', { skip }, async () => 
   const window = open();
   await fill(window, KIT, null);
   assert.deepEqual(values(window), { first_name: 'Ada', email: 'ada@example.test', phone: '+41790000000', q1: '3 months', q2: 'Acme' });
+});
+
+test('a later step that is not showing yet takes nothing away: its empty fields and box are not read as emptied', { skip }, async () => {
+  const hidden = `${field('q1', 'Notice period')}<div style="display: none">${field('q2', 'Current company')}<label><input type="checkbox" id="terms"> I agree</label></div>`;
+  const window = open(hidden), cdp = { send: async (method, { expression } = {}) => (method === 'Runtime.evaluate' ? { result: { value: JSON.parse(JSON.stringify(window.eval(expression))) } } : { cookies: [] }) };
+  const { snapshot } = await handoffOf(cdp), box = { key: 'terms', value: 'on', words: 'I agree', checked: true };
+  assert.deepEqual(answersFromSnapshot(snapshot.fields, { includeClears: true }).map(each => each.field), ['q1']);
+  assert.deepEqual(keptBoxes([box], snapshot, { byPerson: true }), [box]);
 });

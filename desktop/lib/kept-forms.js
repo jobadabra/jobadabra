@@ -37,7 +37,7 @@ export function merged(old, {session, jobUrl, handoff, byPerson = false}, at) {
   return {version: 1, session, jobUrl, start: old?.start || page, since: old?.since ?? at, at,
     addresses: [...new Set([...(old?.addresses || []), pageKey(page)].filter(Boolean))],
     pages: [...new Set([...(old?.pages || []), addressKey(page)].filter(Boolean))],
-    cookies: linkedin ? [] : settable(handoff?.storage?.cookies), answers: answers.slice(-MAX_ANSWERS), cleared: cleared.slice(-MAX_ANSWERS), overruled, blanks, ...(old?.lost ? {lost: true} : {}), boxes: keptBoxes(old?.boxes, handoff?.snapshot)};
+    cookies: linkedin ? [] : settable(handoff?.storage?.cookies), answers: answers.slice(-MAX_ANSWERS), cleared: cleared.slice(-MAX_ANSWERS), overruled, blanks, ...(old?.lost ? {lost: true} : {}), boxes: keptBoxes(old?.boxes, handoff?.snapshot, {byPerson})};
 }
 
 /**

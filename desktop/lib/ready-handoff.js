@@ -33,7 +33,7 @@ function snapshotValue(field) {
 /** The answers a hidden-browser page already held (live.mjs SNAPSHOT fields), as the night's answers, so the person's browser types them back with no AI and no
  * retyping. Pure. Text, text area and dropdown with a value, and the checked radio of a group by its name; a checkbox (a consent box) stays the person's, as does
  * every empty field, and a dropdown still on its placeholder, a disabled or hidden option, or the option the page loaded with (live.mjs picked).
- * With includeClears, a captured empty value is returned so the kept-form merge can remove it before capping the stored answers.
+ * With includeClears, a captured empty value is returned so the kept-form merge can remove it before capping the stored answers; not one on a step that is not showing (live.mjs `unseen`), which says nothing.
  * Why (16 Dec 2026, owner: "when I try to finish the missing fields/steps, it basically starts a new session from scratch"): only our server's
  * runs carried answers, so a local hand-over's form was read and asked again. */
 export function answersFromSnapshot(fields = [], {includeClears = false} = {}) {
@@ -45,7 +45,7 @@ export function answersFromSnapshot(fields = [], {includeClears = false} = {}) {
     if (!key || ['hidden', 'submit', 'button', 'checkbox', 'reset', 'image'].includes(each.type)) continue;
     if (each.type === 'radio') { if (each.value === true && each.name && each.shown) out.push(answer(each.name, each.label, each.shown)); continue; }
     const value = snapshotValue(each);
-    if (value || (includeClears && value === '')) out.push(answer(key, each.label, value));
+    if (value || (includeClears && value === '' && !each.unseen)) out.push(answer(key, each.label, value));
   }
   return includeClears ? out : out.slice(0, MAX_ANSWERS);
 }
