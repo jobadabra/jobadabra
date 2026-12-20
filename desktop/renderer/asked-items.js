@@ -25,14 +25,20 @@ function kindOf(label, {agreed, options, asked}) {
   return options.length > 1 ? 'choice' : 'text';
 }
 
+// The agreement as the page reported it (extension/page/open-asks.js, lib/review.js `asks`): only one real checkbox of that name whose whole text is known can be ticked in the drawer.
+function agreementOf(state, key) {
+  const same = (state.asks || []).filter(ask => ask.agreement && keyOf(clean(ask.label)) === key), [one] = same;
+  return same.length === 1 && one.type === 'checkbox' && one.key && one.text ? {key: one.key, label: one.label, text: one.text, links: one.links || []} : null;
+}
+
 /**
  * Pure: `state`: the form's report (lib/review.js) -> [{label, kind: 'text'|'choice'|'tick'|'page', options, suggested, guess, agreement, knockout, personal, unnamed}], each question once, in the form's order.
- * `agreement`: {label, text, links: [{text, url}]}, the box's whole text as the page has it (null until the page reports it).
+ * `agreement`: {key, label, text, links: [{text, url}]}, the box and its whole text as the page has it (null: not known whole, so it is read and ticked on the page).
  * A personal choice never carries a suggested answer. [] for a sign-in page or no report.
  */
 export function askedItems(state) {
   if (!state || state.account) return [];
-  const manual = keysOf(state.manual), personal = keysOf(state.personalChoices), knockouts = keysOf(state.knockouts);
+  const manual = new Set([...keysOf(state.manual), ...keysOf((state.asks || []).filter(ask => ask.agreement).map(ask => ask.label))]), personal = keysOf(state.personalChoices), knockouts = keysOf(state.knockouts);
   const open = (state.pending || state.missing || []).map(clean).filter(Boolean), times = new Map();
   for (const label of open) times.set(keyOf(label), (times.get(keyOf(label)) || 0) + 1);
   // One label in two lists is one question; one label twice in the same list is two fields (27, 19 Dec 2026). Their label cannot say which is meant, so both are answered in the form.
@@ -40,7 +46,7 @@ export function askedItems(state) {
   return [...open, ...agreements].map(label => {
     const key = keyOf(label), twin = times.get(key) > 1, mine = personal.has(key), proposal = mine ? null : named(state.proposals, key);
     const asked = named(state.asks, key), options = asked?.options?.length ? asked.options : named(state.choices, key)?.options || proposal?.options || [];   // `asks` holds the list whole, `choices` its first 60
-    return {label, kind: twin ? 'page' : kindOf(label, {agreed: manual.has(key) || asked?.agreement === true, options, asked}), options, suggested: proposal?.value || '', guess: proposal?.guess === true,
-      agreement: named(state.agreements, key) || null, knockout: knockouts.has(key), personal: mine, unnamed: Number(label.match(UNNAMED)?.[1]) || 0};
+    return {label, kind: twin ? 'page' : kindOf(label, {agreed: manual.has(key), options, asked}), options, suggested: proposal?.value || '', guess: proposal?.guess === true,
+      agreement: agreementOf(state, key), knockout: knockouts.has(key), personal: mine, unnamed: Number(label.match(UNNAMED)?.[1]) || 0};
   });
 }

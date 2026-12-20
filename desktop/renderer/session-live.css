@@ -57,6 +57,7 @@
 .ss-asked .ss-ask-line { gap: var(--sp-2); }
 .ss-asked .ss-ask-input:is(input, select) { flex: 1 1 160px; min-width: 0; max-width: none; }
 .ss-agree { display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3); background: var(--surface-2); border-radius: var(--r-md); font-size: var(--fs-sm); color: var(--ink-2); }
+.ss-agree > span { white-space: pre-line; font-weight: 400; }   /* the page's own paragraphs */
 .ss-agree > input { flex: none; width: 18px; height: 18px; margin: 0; }
 .ss-next:has(.ss-asked) { border: 0; padding: 0; background: none; box-shadow: none; }   /* the rows are the cards: no box around boxes */
 .ss-asked > .ss-need.is-knockout { padding-left: var(--sp-3); }

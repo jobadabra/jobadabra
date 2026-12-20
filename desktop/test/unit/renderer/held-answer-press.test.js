@@ -50,3 +50,14 @@ test('several questions: the keep question comes once, after the last answer, ab
   assert.equal(asked, 1);
   assert.deepEqual(calls.filter(([name]) => name === 'saved').map(([, question]) => question), ['Notice period', 'Salary']);
 });
+
+test('an agreement ticked in the drawer goes in with its key and text, and is never offered for saving', async () => {
+  calls.length = 0; reply = {ok: true, written: [], judged: true};
+  let asked = 0;
+  const ask = async () => { asked += 1; return true; }, tick = {question: 'I certify this is accurate', tick: true, key: 'r-1', text: 'Everything here is accurate.'};
+  assert.equal(await answerInPage(item, [tick], on, ask), 'done');
+  assert.deepEqual([calls, asked], [[['inPage', 's1', [{label: 'I certify this is accurate', tick: true, key: 'r-1', text: 'Everything here is accurate.'}]]], 0], 'written, nothing asked or saved');
+  calls.length = 0;
+  assert.equal(await answerInPage(item, [tick], on, ask, {earlier: given}), 'done');
+  assert.deepEqual([calls.filter(([name]) => name === 'saved'), asked], [[['saved', 'Notice period', 'One month']], 1], 'the typed answer before it is still asked about, alone');
+});
