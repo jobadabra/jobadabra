@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
-import {SECTIONS, STEPS, needSections, nextStep, sectionOf} from '../../../renderer/next-step.js';
+import {SECTIONS, STEPS, buttonOf, lineOf, needSections, nextStep, sectionOf} from '../../../renderer/next-step.js';
+import {SUPPORTED_LOCALES, setLocale} from '../../../i18n/index.js';
 
 const held = (reason, more = {}) => ({id: reason, kind: 'form', status: 'input', background: {mode: 'fill', state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', reason, ...more}});
 const stepOf = (item, facts) => nextStep(item, facts)[0];
@@ -26,7 +27,12 @@ test('a stopped or closed form goes on from what was kept, and says fill it agai
 test('only agreements left is one tick; an agreement beside a question is still a question', () => {
   const item = held('incomplete_or_uncertain');
   assert.deepEqual(nextStep(item, {left: 1, ticks: 1}), ['Tick', {count: 1}]);
-  assert.deepEqual(nextStep(item, {left: 3, ticks: 1}), ['Answer', {count: 3}]);
+  assert.deepEqual(nextStep(item, {left: 3, ticks: 1, form: {pending: ['Notice period', 'Salary']}}), ['AnswerNamed', {question: 'Notice period', count: 1}]);
+});
+
+test('fields left that no one can name are finished on the form, never an Answer button with nothing to answer', () => {
+  assert.deepEqual(nextStep(held('incomplete_or_uncertain'), {left: 2}), ['FinishForm', {count: 2}]);
+  assert.equal(stepOf({id: 'c', kind: 'form', status: 'done', inChrome: true}, {left: 2}), 'Answer', 'a form in Chrome keeps its count');
 });
 
 test('a closed posting is not a form to finish', () => assert.equal(stepOf(held('posting_gone')), 'PostingClosed'));
@@ -48,4 +54,17 @@ test('the sections go from the easiest to the hardest, each job once, an empty s
   assert.deepEqual(found, [['one', ['check', 'sign']], ['answer', ['one-high', 'one-low', 'three']], ['restart', ['unsure', 'restart']]]);
   assert.deepEqual(needSections([entries[0]]).map(({name}) => name), ['restart']);
   assert.deepEqual(needSections([]), []);
+});
+
+test('every step has a button and a line in every language, never a raw key', () => {
+  const samples = STEPS.flatMap(step => (step === 'AnswerNamed' ? [[step, {question: 'Notice period', count: 0}], [step, {question: 'Notice period', count: 2}]] : [[step, {count: 2}]]));
+  try {
+    for (const locale of SUPPORTED_LOCALES) {
+      setLocale(locale);
+      for (const step of samples) for (const words of [buttonOf(step), lineOf(step)]) assert.ok(words && !/pagesNextStep|[{}]/.test(words), `${locale} ${step[0]}: ${words}`);
+    }
+  } finally { setLocale('en'); }
+  assert.equal(buttonOf(['AnswerNamed', {question: 'x', count: 0}]), 'Answer');
+  assert.equal(lineOf(['AnswerNamed', {question: 'Notice period', count: 0}]), '1 question: “Notice period”');
+  assert.equal(lineOf(['AnswerNamed', {question: 'Expected salary', count: 2}]), '3 questions, first: “Expected salary”');
 });
