@@ -347,8 +347,7 @@ def read_page_from(markup, url, fetch_page, part=None, linked=None):
         # handed now. Plain headings still need the posting verdict below, in link order.
         on_declared = getattr(fetch_page, 'on_declared', None)
         read = [None] * len(linked)
-        carried = slots.carry(one)
-        pending = {pool.submit(carried, link): i for i, link in enumerate(linked)}
+        pending = {pool.submit(slots.carry(one), link): i for i, link in enumerate(linked)}
         for future in as_completed(pending):
             declared, headings = future.result()
             read[pending[future]] = declared, headings

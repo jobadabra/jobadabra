@@ -112,7 +112,7 @@ def propose_early(search=None):
     pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='board-proposal')
     country = pool.submit(slots.carry(board_ideas.ideas, slots.FIRST), search, field=False)   # its boards are the slice's local boards
     field = pool.submit(slots.carry(board_ideas.field_ideas, slots.FIRST), search)
-    future = pool.submit(_whole, field, country)
+    future = pool.submit(slots.carry(_whole, slots.FIRST), field, country)
     pool.shutdown(wait=False)
     _early.clear()
     _early.update(search=search, future=future, country=country, field=field)
