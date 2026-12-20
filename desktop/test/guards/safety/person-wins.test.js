@@ -1,0 +1,152 @@
+// Guard: safety — what the person typed or cleared on a hidden form is kept as theirs, given back for their own job only, and Full automation never sends a page that holds something else.
+// The page's side, the order of the sources: app-core/test/fill-person-wins.test.js (a real DOM).
+// Why (20 Dec 2026, the 70% test; coordinator 27: "what the person typed, changed, ticked or cleared wins over everything"): Fill it again typed the kit's answer over an edit and into a cleared field.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {test} from 'node:test';
+import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
+import {createKeptForms} from '../../../lib/kept-forms.js';
+import {createFormKeeper} from '../../../lib/kept-forms-keeper.js';
+import {theirsOf} from '../../../lib/kept-theirs.js';
+import {sessionTabUrl} from '../../../lib/session-tab.js';
+
+const JOB = 'https://jobs.example.test/role-1', PAGE = sessionTabUrl(JOB, 's1');
+const HELD = {id: 's1', url: JOB, background: {state: 'ready_for_review'}}, FILLING = {...HELD, background: {state: 'filling'}};
+const LABELS = {notice: 'Notice period', company: 'Current company', email: 'Email'}, FILLED = {notice: '3 months', company: 'Acme', email: 'ada@example.test'};
+const read = values => ({url: PAGE, snapshot: {fields: Object.entries(values).map(([id, value]) => ({id, type: 'text', label: LABELS[id], value})), files: []}});
+
+// A form filled once and kept, as it stands when the app hands it to the person.
+async function rig(t, first = FILLED) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'person-wins-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  let page = first;
+  const kept = createKeptForms(dir, {now: () => 1000}), answer = async () => read(page);
+  const keeper = createFormKeeper({kept, page: async () => 'ws://held', send: async () => {}, read: answer, readEdit: answer, editMs: 1});
+  await keeper.snap(FILLING);
+  const theirs = () => Object.fromEntries((kept.theirsFor(JOB)?.values || []).filter(each => each.mine || each.cleared).map(each => [each.field, each.cleared ? 'cleared' : each.value]));
+  return {dir, kept, keeper, theirs, file: path.join(dir, 's1.json'), shows: values => { page = {...page, ...values}; }, edit: async values => { page = {...page, ...values}; await keeper.keepEdit('s1', () => HELD); }};
+}
+
+test('an edit and a clear in the live view are theirs; what the fill typed is not', async t => {
+  const r = await rig(t);
+  assert.deepEqual(r.theirs(), {}, 'a fill alone makes nothing theirs');
+  await r.edit({notice: '2 months', company: ''});
+  assert.deepEqual(r.theirs(), {notice: '2 months', company: 'cleared'});
+  assert.equal(r.kept.theirsFor(`${JOB}?role=other`), null, 'never another job');
+  await r.edit({company: 'Beta AG'});
+  assert.deepEqual(r.theirs(), {notice: '2 months', company: 'Beta AG'}, 'a field filled again by hand is no longer cleared');
+});
+
+test('a clear alone is kept, and a field nobody ever filled is not called cleared', async t => {
+  const r = await rig(t, {...FILLED, email: ''});
+  await r.edit({company: ''});
+  assert.deepEqual(r.theirs(), {company: 'cleared'});
+});
+
+test('what they type into an empty field is theirs; a field first seen already filled may be our own late fill and is not', async t => {
+  const r = await rig(t, {notice: '3 months', company: ''});
+  await r.edit({company: 'Beta AG', email: 'ada@example.test'});
+  assert.deepEqual(r.theirs(), {company: 'Beta AG'});
+  assert.equal(r.kept.keptAnswers('s1').answers.length, 3, 'the late one is kept all the same');
+});
+
+test('the last edits before the app closes or the form is closed are theirs too', async t => {
+  const r = await rig(t);
+  r.shows({notice: '2 months'});
+  await r.keeper.snapAll([HELD]);
+  r.shows({company: ''});
+  await r.keeper.snap(HELD, {byPerson: r.keeper.editable(HELD)});
+  assert.deepEqual(r.theirs(), {notice: '2 months', company: 'cleared'});
+});
+
+test('a later fill never takes the place of what is theirs: it is noticed, and over once the page holds it again', async t => {
+  const r = await rig(t);
+  await r.edit({notice: '2 months', company: ''});
+  assert.equal(r.keeper.notTheirs('s1'), '');
+  for (const wrong of [{notice: '3 months'}, {notice: ''}, {company: 'Acme'}]) {
+    r.shows(wrong); await r.keeper.snap(FILLING);
+    assert.equal(r.keeper.notTheirs('s1'), 'overruled', JSON.stringify(wrong));
+    assert.deepEqual(r.theirs(), {notice: '2 months', company: 'cleared'}, 'their answers stay theirs');
+    r.shows({notice: '2  Months', company: ''}); await r.keeper.snap(FILLING);
+    assert.equal(r.keeper.notTheirs('s1'), '', 'the site\'s own spacing or case is the same answer');
+  }
+});
+
+test('a page that loaded again empty clears nothing', async t => {
+  const r = await rig(t);
+  await r.edit({notice: '2 months'});
+  await r.edit({notice: '', company: '', email: ''});
+  assert.deepEqual(r.theirs(), {notice: '2 months'});
+  assert.equal(r.kept.keptAnswers('s1').answers.length, 3, 'every answer is still kept');
+});
+
+test('a long letter they edited comes back whole, and a change at its end is noticed', async t => {
+  const r = await rig(t), letter = `${'I have run platforms for years. '.repeat(250)}Kind regards, Ada`;
+  await r.edit({company: letter});
+  assert.equal(r.theirs().company, letter);
+  r.shows({company: letter.replace('Ada', 'Someone')}); await r.keeper.snap(FILLING);
+  assert.equal(r.keeper.notTheirs('s1'), 'overruled');
+});
+
+test('an answer of theirs is not sent to the AI for a second reading', async t => {
+  const r = await rig(t);
+  await r.edit({notice: '2'});
+  const given = r.kept.answersFor(PAGE, [{field: 'notice', label: LABELS.notice}, {field: 'email', label: LABELS.email}]).answers;
+  assert.deepEqual(given.map(each => [each.value, 'recheck' in each && each.recheck !== undefined]), [['2', false], [FILLED.email, true]]);
+});
+
+test('a kept copy that cannot be read goes on in its own session, and stays the person\'s to send', async t => {
+  const r = await rig(t);
+  await r.edit({notice: '2 months'});
+  fs.writeFileSync(r.file, '{broken');
+  assert.deepEqual([r.keeper.has('s1', JOB), r.keeper.notTheirs('s1')], [true, 'lost']);
+  r.shows({notice: '3 months'});
+  await r.keeper.snap(FILLING); await r.keeper.snap(FILLING);
+  assert.equal(r.keeper.notTheirs('s1'), 'lost', 'a new readable copy does not make the lost edits known');
+  assert.deepEqual([r.keeper.has('s9', JOB), r.keeper.notTheirs('s9')], [false, ''], 'nothing kept is nothing lost');
+});
+
+for (const [why, spoil] of [['the page holds the kit\'s answer instead', async r => { r.shows({notice: '3 months'}); await r.keeper.snap(FILLING); }], ['a field they cleared is filled', async r => { r.shows({company: 'Acme'}); await r.keeper.snap(FILLING); }],
+  ['their copy cannot be read', async r => fs.writeFileSync(r.file, '{broken')], ['', async () => {}]]) {
+  test(why ? `Full automation never sends when ${why}` : 'Full automation still sends a page that holds what they left', async t => {
+    const r = await rig(t), sections = new Map([['job:📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [];
+    const call = async (_, entity, method, args) => {
+      if (method === 'get') return entity === 'applications' ? {id: 'job', url: JOB, stage: 'Kit ready'} : null;
+      if (method === 'section') return sections.get(`job:${args.name}`) || '';
+      if (method === 'set_section') return void sections.set(`job:${args.name}`, args.markdown);
+      if (method === 'add') return void events.push(args);
+      return [];
+    };
+    const store = createBackgroundApplyStore({}, {call, now: () => 5000, realNow: () => 5000, uuid: () => 'a1', stopped: () => false});
+    const config = {mode: 'auto', chosenAt: '2026-12-20T10:00:00Z', autoConfirmedAt: '2026-12-20T10:00:01Z', auto: {waitMin: 0}};
+    const proof = {answer: 'ready', step: 'final', submitControl: 'Send', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'p'};
+    await store.queue(JOB, 's1', 'auto', config); await store.claim(JOB, 's1', 'owned'); await store.ready(JOB, 's1', 'owned', proof);
+    await r.edit({notice: '2 months', company: ''});
+    await spoil(r);
+    const permit = await store.reserve(JOB, 's1', 'owned', {...proof, notTheirs: r.keeper.notTheirs('s1')}, config);
+    assert.equal(permit.submit, !why);
+    if (why) assert.deepEqual([events.length, (await store.read(JOB)).state], [0, 'needs_user_handoff'], 'no press reserved: it waits for the person');
+  });
+}
+
+// Where the person's answers meet #4991's marks (live.mjs `ours`, `declares`): the page's word on whose value it is, and a declaration nothing saved states.
+test('our own unmarked or late fill is never called theirs, so it cannot hold a send; a new value with no mark of ours is', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'person-marks-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const kept = createKeptForms(dir, {now: () => 1000});
+  const marked = (values, byPerson) => kept.save('s1', JOB, {...read({}), snapshot: {files: [], fields: values.map(([id, value, over]) => ({id, type: 'text', label: LABELS[id], value, ...over}))}}, {byPerson});
+  const mine = () => kept.keptAnswers('s1').answers.filter(each => each.answer.mine).map(each => each.field);
+  marked([['notice', '3 months', {ours: false}], ['company', 'Acme', {ours: true}]], false);
+  marked([['notice', '3 months', {ours: false}], ['company', 'Acme AG', {ours: true}]], true);
+  assert.deepEqual(mine(), [], 'the same value without a mark, and a value our late fill changed');
+  marked([['notice', '3 months', {ours: false}], ['company', 'Beta', {ours: false}], ['email', 'me@example.test', {ours: false}]], true);
+  assert.deepEqual(mine().sort(), ['company', 'email'], 'changed by hand, and first seen while the form was theirs');
+});
+
+test('a refill types an earlier value only when it was judged; a declaration left for the person is offered, unless they answered it', () => {
+  const each = (field, answer) => ({field, label: field, answer: {field, value: 'No', use: 'fill', ...answer}});
+  assert.deepEqual(theirsOf({answers: [each('judged', {declares: 'none'}), each('unjudged', {}), each('held', {declares: 'held'}), each('theirs', {declares: 'held', mine: true})]}),
+    [{field: 'judged', label: 'judged', value: 'No', mine: false}, {field: 'held', label: 'held', cleared: true}, {field: 'theirs', label: 'theirs', value: 'No', mine: true}]);
+});

@@ -157,6 +157,8 @@ const snapshotExpression = edits => `(() => {
   const controls = [...document.querySelectorAll('input:not([type=file]):not([type=password]),select,textarea')];
   const usable = e => !e.disabled && !e.readOnly && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'
     && !e.autocomplete?.split(' ').includes('one-time-code') && !e.validity?.badInput && (e.value === '' || e.validity?.valid !== false);
+  // Why (20 Dec 2026, the 70% test): a form of several steps on one page holds its later steps hidden and empty; read as emptied, they took away the person's tick and answers of step 2.
+  const shows = e => [e, ...(e.labels || [])].some(each => !each.getClientRects || each.getClientRects().length > 0);
   // Who answered and what the answer call read (20 Dec 2026, app-core/src/declared-facts.js): a kept form's own answers are never asked again, an unjudged one of ours once (lib/kept-forms.js).
   const all = e => e.type === 'radio' && e.name ? controls.filter(o => o.type === 'radio' && o.name === e.name && o.form === e.form) : [e];
   // Changed since our fill left it (the value stamped then, page/fill-report.js markFilled): the person's answer now, whatever marks are still on the control. A fill of ours stamps it again.
@@ -165,7 +167,7 @@ const snapshotExpression = edits => `(() => {
   const pick = o => o.getAttribute?.('data-jobadabra-picked') || '';
   const changed = e => all(e).some(o => pick(o) && (o.selectedOptions || o.value) ? plain(o.selectedOptions ? o.selectedOptions[0]?.text : o.value).slice(0, 160) !== pick(o) : o.dataset?.jobadabraGave !== undefined && (o.type === 'radio' ? o.dataset.jobadabraGave !== String(o.checked) : plain(o.dataset.jobadabraGave) !== plain(String(o.value).slice(0, 160))));
   const ours = e => !changed(e) && (e.defaultChecked || all(e).some(o => pick(o) || o.hasAttribute?.('data-jobadabra-filled') || o.hasAttribute?.('data-jobadabra-typed')));
-  const fields = (${edits} ? controls.filter(usable) : controls).map(e => ({id: e.id, name: e.name, type: e.type, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value,
+  const fields = (${edits} ? controls.filter(usable) : controls).map(e => ({id: e.id, name: e.name, type: e.type, unseen: shows(e) ? undefined : true, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value,
       label: e.type === 'radio' ? (e.closest('fieldset')?.querySelector('legend')?.innerText || '').trim().slice(0, 300) : said(e),
       ours: ours(e), declares: changed(e) ? '' : all(e).map(o => o.dataset?.jobadabraDeclares || '').find(Boolean) || '',
       shown: e.tagName === 'SELECT' ? (e.selectedOptions?.[0]?.text || '').trim() : e.type === 'radio' ? said(e) : '',
@@ -175,7 +177,7 @@ const snapshotExpression = edits => `(() => {
   const words = globalThis.__jobadabraFillKit?.boxWords;
   const boxes = !words ? [] : controls.filter(e => e.type === 'checkbox' && (e.id || e.name) && (e.checked ? !('jobadabraTicked' in e.dataset) : 'jobadabraTicked' in e.dataset || 'jobadabraTheirs' in e.dataset || e.defaultChecked))
     .map(e => ({key: e.id || e.name, value: e.value, words: safe(() => words(e), ''), checked: e.checked})).filter(box => box.words);
-  const seen = !words ? [] : controls.filter(e => e.type === 'checkbox').map(e => e.id || e.name).filter(Boolean);
+  const seen = !words ? [] : controls.filter(e => e.type === 'checkbox' && shows(e)).map(e => e.id || e.name).filter(Boolean);
   if (${edits}) return {url: location.href, fields, boxes, seen};
   return {fields, boxes, seen, files: [...document.querySelectorAll('input[type=file]')].map(e => ({...(${SLOT_WORDS})(e), name: e.files[0]?.name || '', size: e.files[0]?.size || 0})),
     url: location.href, origin: location.origin,

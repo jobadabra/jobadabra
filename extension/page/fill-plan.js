@@ -45,16 +45,18 @@
   const offered = (row, value) => !row?.custom || !row.options?.length || String(value ?? '').split(' && ').every(part => row.options.some(option => norm(option) === norm(part)));
 
   // Describe the form and categories before matching answers and proposals.
-  const describePlan = async (all, answers) => {
+  // `kept`: what the app kept of this form; page/fill-theirs.js decides from it which answers stand, and `open` are the rows any other source may still fill.
+  const describePlan = async (given, kept, profile) => {
+    const read = prepareAnswers(given);
     let proposedOf = {};   // built below, once the answers' fields are matched to the rows
     const form = await window.__jobadabraDescribeForm();
     for (const {boxes: _boxes, members: _members, ...group} of window.__jobadabraCheckboxQuestions()) form.push(group);
     const rowOf = Object.fromEntries(form.map(row => [row.field, row]));
-    window.__jobadabraMarkCategories?.([...answers, ...(all || []).filter(a => a.use === 'kind')], rowOf);   // the AI's reading, any language: legal never filled (page/categories.js)
-    matchCheckboxGroups(answers, form, rowOf);
-    const reach = matchQuestions(all, form, rowOf);
-    proposedOf = Object.fromEntries((all || []).filter(a => a.use === 'propose' && offered(rowOf[a.field], a.value)).map(a => [a.field, a]));
-    return {form, rowOf, reach, proposedOf};
+    window.__jobadabraMarkCategories?.([...read, ...(given || []).filter(a => a.use === 'kind')], rowOf);   // the AI's reading, any language: legal never filled (page/categories.js)
+    matchCheckboxGroups(read, form, rowOf);
+    const reach = matchQuestions(given, form, rowOf), {all, held} = window.__jobadabraFillKit.personFirst(given, form, kept, new Set(window.__jobadabraProfileEntries(form, profile || {}).map(entry => entry.field)));
+    proposedOf = Object.fromEntries(all.filter(a => a.use === 'propose' && offered(rowOf[a.field], a.value)).map(a => [a.field, a]));
+    return {form, open: form.filter(row => !held.has(row.field)), held, rowOf, reach, proposedOf, all, answers: prepareAnswers(all)};
   };
 
   // Prefer the AI contact reading while preserving edits made by the person.
