@@ -76,6 +76,21 @@ timed('every language the menu offers is picked, what it does not offer is named
   assert.equal(await page.locator('[aria-expanded=true]').count(), 0);
 }));
 
+// A menu that closes after each pick, opens 60 ms after a press and keeps the old list in the page 250 ms for its closing animation (Codex on #4973).
+const CLOSING = `<label for="m">Languages</label><div><button type="button" id="m" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="l" data-jobadabra-several></button></div><script>(() => {
+  const m = document.getElementById('m'), taken = []; let list = null;
+  const close = () => { const old = list; list = null; m.setAttribute('aria-expanded', 'false'); setTimeout(() => old?.remove(), 250); };
+  m.addEventListener('click', () => { if (list) return close(); m.setAttribute('aria-expanded', 'true'); setTimeout(() => {
+    const mine = list = document.createElement('div'); mine.id = 'l'; mine.setAttribute('role', 'listbox');
+    for (const name of ['English', 'French', 'German']) { const o = document.createElement('div'); o.setAttribute('role', 'option'); o.textContent = name;
+      o.addEventListener('click', () => { if (list !== mine) return; taken.push(name); m.textContent = taken.join(', '); close(); }); mine.append(o); }
+    document.body.append(mine); }, 60); });
+})()</script>`;
+timed('a menu that closes after each pick gets every answer, though its old list is still leaving the page', () => on(CLOSING, async page => {
+  const result = await page.evaluate(() => window.__jobadabraControls.setCustomSelect(document.getElementById('m'), 'English && German && French'));
+  assert.deepEqual([result, await page.textContent('#m')], [{ok: true}, 'English, German, French']);
+}));
+
 timed('an agreement drawn as a menu is never picked, whatever the answer says', () => on(RECORDED, async page => {
   await readMenus(page);
   await fill(page, [[POLICY, 'Acknowledge/Confirm'], [BEFORE, 'No']]);

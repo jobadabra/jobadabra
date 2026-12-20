@@ -114,6 +114,9 @@
     const missing = [], taken = [];
     const now = () => (back?.optionsOf?.(trigger).length ? back.optionsOf(trigger) : first.filter(option => option.isConnected));
     const find = value => now().find(option => norm(option.textContent) === norm(value));
+    // Opens the closed menu again: the list just closed leaves the page first (a closing animation keeps it a moment, and a press on it picks nothing), then the new one is drawn.
+    const listDrawn = async drawn => { for (let i = 0; i < 8 && now().some(option => option.getClientRects().length) !== drawn; i++) await wait(100); };
+    const reopen = async () => { await listDrawn(false); press(opener); await listDrawn(true); };
     // Presses one choice -> whether the menu shows it taken.
     const take = async value => {
       const option = find(value);
@@ -125,8 +128,7 @@
     for (const value of values.map(clean).filter(Boolean)) {
       if (taken.length && !isOpen()) {
         if (!back?.takesSeveral(trigger)) { missing.push(value); continue; }
-        press(opener);
-        for (let i = 0; i < 8 && !now().length; i++) await wait(100);
+        await reopen();
       }
       (await take(value) ? taken : missing).push(value);
     }
