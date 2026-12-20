@@ -205,5 +205,32 @@ class PrepareTopMatchesTests(unittest.TestCase):
         self.assertIn('Platform', shown[0])
 
 
+class CommandEndingTests(unittest.TestCase):
+    def test_prepare_without_a_job_has_an_error_line(self):
+        import os
+        import subprocess
+        with tempfile.TemporaryDirectory() as folder:
+            env = {**os.environ, 'JOBADABRA_CONFIG_DIR': str(Path(__file__).resolve().parents[3] / 'config'), 'JOBADABRA_DATA_DIR': folder, 'JOBADABRA_STORE': 'sqlite',
+                   'JOBADABRA_DISABLE': 'notion,telegram', 'JOBADABRA_NO_DOTENV': '1', 'JOBADABRA_SENTRY_DSN': ''}
+            child = subprocess.run([sys.executable, '-m', 'src', 'daily', '--mode', 'prepare', '--job', ''], env=env, capture_output=True, text=True)
+        self.assertEqual(child.returncode, 1, child.stderr)
+        self.assertRegex(child.stderr, r'(?m)^Error: --mode prepare requires --job')
+
+    def test_prepare_signed_out_ends_as_actionable(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from src.ai.providers.contract import AiLimit
+        with tempfile.TemporaryDirectory() as folder:
+            args = SimpleNamespace(job='example', db=Path(folder) / 'jobs.sqlite', send=False, log_run=True)
+            stores = SimpleNamespace(name='sqlite')
+            for why, words in (('signedOut', 'Antigravity is not signed in on this computer'), ('limit', 'AI limit reached')):
+                error = AiLimit(words, stopped=words if why == 'signedOut' else '', why=why)
+                with self.subTest(why=why), mock.patch.object(daily_modes, 'prepare_kit', side_effect=error), \
+                        mock.patch.object(daily_modes, 'log_ai_run') as log:
+                    self.assertEqual(daily_modes.prepare_mode(args, stores), daily_modes.kit.JOB_STOPPED)
+                    self.assertIn(words, log.call_args.args[1]['warnings'][0])
+                    self.assertFalse(log.call_args.kwargs.get('failed', False))
+
+
 if __name__ == '__main__':
     unittest.main()

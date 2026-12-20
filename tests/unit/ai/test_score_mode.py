@@ -209,6 +209,17 @@ class ScoreModeTests(unittest.TestCase):
         told = json.loads(next(line for line in lines if line.startswith('Score queue: '))[len('Score queue: '):])
         self.assertEqual((len(told['queue']), told['left']), (2, 4), 'the app is told who is in the queue and how many are past it')
 
+    def test_a_connection_error_leaves_jobs_for_next_check_with_its_reason(self):
+        from types import SimpleNamespace
+        import anthropic
+
+        error = anthropic.APIConnectionError(request=SimpleNamespace(method='POST', url='https://ai.example.test/'))
+        self.client.create = mock.Mock(side_effect=error)
+        code, lines = self.run_mode(cap=3)
+        self.assertEqual(code, 0)
+        self.assertIn('Warning: AI unavailable (the connection to the AI service was interrupted), 3 job(s) left for the next check', lines)
+        self.assertEqual(self.fits(), {'SRE 1': 80, **{f'SRE {n}': None for n in range(2, 8)}})
+
     def test_the_app_is_told_the_queue_in_order_and_who_is_scored_now(self):
         _, lines = self.run_mode()
         told = json.loads(next(line for line in lines if line.startswith('Score queue: '))[len('Score queue: '):])

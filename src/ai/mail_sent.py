@@ -4,7 +4,7 @@ import re
 import sys
 
 from ..stores import rules
-from .. import notification_cards as cards
+from .. import slow_read, notification_cards as cards
 from .mail_config import YOU_REPLIED
 from .mail_lines import _label, _short
 from .mail_match import ENDED
@@ -64,6 +64,9 @@ def sent_pass(stores, google, apps, index, days, stats, dry_run=False):
             if not existing:
                 recorded += 1
                 _short(stats, YOU_REPLIED, row)
+    except slow_read.NoAnswer as error:
+        if stats is not None:
+            stats.setdefault('read_deferred', error)
     except Exception as error:  # noqa: BLE001 — your sent mail is extra: the check itself goes on
         print(f'Warning: your sent emails not checked: {type(error).__name__}: {error}', file=sys.stderr)
     return recorded

@@ -28,9 +28,9 @@ def _run_store(stores, message):
         try:
             stores = open_run()
         except LookupError:
-            raise SystemExit(message) from None
+            raise SystemExit(f'Error: {message}') from None
     if stores.name == 'notion' and not notion_ready(stores):
-        raise SystemExit(message)
+        raise SystemExit(f'Error: {message}')
     return stores
 
 
@@ -46,8 +46,8 @@ def _gate(stores, message, on_store):
     if stores is not None and stores.name == 'notion' and notion_ready(stores):
         return
     if stores is None or stores.name == 'notion' or not on_store:
-        raise SystemExit(message if stores is None or stores.name == 'notion' else
-                         message.split(' requires')[0] + ' works only with Notion for now (your data is on this Mac)')
+        reason = message if stores is None or stores.name == 'notion' else message.split(' requires')[0] + ' works only with Notion for now (your data is on this Mac)'
+        raise SystemExit(f'Error: {reason}')
 
 def import_mode(args, stores=None):
     # A link the search has not found: read it, score it, and add it to Job Matches as Open. Not an application.
@@ -89,7 +89,7 @@ def apply_mode(args, stores=None):
 
 def prepare_mode(args, stores=None):
     if not args.job:
-        raise SystemExit('--mode prepare requires --job and NOTION_TOKEN')
+        raise SystemExit('Error: --mode prepare requires --job and NOTION_TOKEN')
     _gate(stores, '--mode prepare requires --job and NOTION_TOKEN', on_store=True)
     run = new_cron_run('prepare')
     run['kits'] = {}
@@ -101,6 +101,15 @@ def prepare_mode(args, stores=None):
         run['headline'] = f'⚠️ {error}'[:300]
         log_ai_run(stores, run, args, failed=True)
         print(f'⚠️ {error}')   # the app shows it at the press (desktop/lib/kit-handlers.js stoppedWith)
+        return kit.JOB_STOPPED
+    except Exception as error:  # noqa: BLE001 — only an actionable AI refusal is a paused run
+        if not cost.limit_reached(error):
+            raise
+        message = cost.stop_line(error)
+        run['headline'] = 'Application kit paused'
+        run['warnings'].append(message)
+        print(f'⚠️ {message}', flush=True)
+        log_ai_run(stores, run, args)
         return kit.JOB_STOPPED
     print(log)
     log_ai_run(stores, run, args)

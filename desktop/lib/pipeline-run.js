@@ -23,6 +23,7 @@ import {isProgressStep, quietText} from './pipeline-lines.js';
 import {ticketRunning} from './pipeline-queue.js';
 import {draftsKits, scoresJobs} from './pipeline-args.js';
 import {runWarnings} from '../renderer/run-warnings.js';
+import {errorLineOf, UNSAID_EXIT} from './run-failure.js';
 
 // Design (31 Oct 2026, owner: "the quit-ends-all-children fix is a user bug"; the area was patched before: effa70b reset exit, 6b7fec3 data job): an engine child has three states.
 //   running  → exited, by itself or by one of the two verdicts that end it:
@@ -166,10 +167,16 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
       const seconds = Math.round((Date.now() - started) / 1000);
       const result = readResult(resultFile);
       try { fs.unlinkSync(resultFile); } catch {}
+      const stopped = !timedOut && (endedByTime || stopping.has(child) || !!owner?.stopped);
+      const errorKind = privateOutput && code ? errorKindOf(stdout) : '';
+      if (code === 1 && !stopped && !timedOut && !errorKind && !errorLineOf(tail)) {
+        engineLog.line(UNSAID_EXIT);
+        onLine(UNSAID_EXIT);
+      }
       if (result && code !== 0 && !endedByTime) result.ok = false;   // a time-up keeps what the engine published (it closed its row as ended, not failed)
       engineLog.end({code, seconds, runId});
       appLog('run', `end: python -m ${shown.join(' ')} -> exit ${code} in ${seconds}s`, {run_id: runId, tail: tail.slice(-3)});
-      for (const listener of runEnd) { try { listener({args: shown, code, seconds: Math.round((Date.now() - started) / 1000), tail: [...tail], warned: [...warned], runId, timedOut, endedByTime, stopped: !timedOut && (endedByTime || stopping.has(child) || !!owner?.stopped), result, errorKind: privateOutput && code ? errorKindOf(stdout) : ''}); } catch {} }
+      for (const listener of runEnd) { try { listener({args: shown, code, seconds: Math.round((Date.now() - started) / 1000), tail: [...tail], warned: [...warned], runId, timedOut, endedByTime, stopped, result, errorKind}); } catch {} }
       // Killed (by the watchdog, or from outside: no exit code), so it could not close its own row.
       if ((timedOut || exitCode === null) && rowUrl) {
         const reason = timedOut ? stoppedReason(timedOut) : 'Stopped before it finished. What it saved is kept; the next run continues.';
