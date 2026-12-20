@@ -139,3 +139,16 @@ test('a phone number that is theirs, or that they cleared, is never typed for re
     assert.equal(window.__jobadabraPhone?.national ?? null, number, JSON.stringify(kept));
   }
 });
+
+// Why (Codex on #5008): a consent menu's answer is a kind (use: 'kind', consent: true), which the person's clear leaves as it is, and the consent setting picked it again.
+test('a consent menu the person cleared stays empty, also with consents accepted', { skip }, async () => {
+  const html = `<div class="field"><label for="privacy">Do you accept the privacy notice? *</label><select id="privacy" name="privacy" required><option value="">Select</option><option value="y">Yes</option><option value="n">No</option></select></div>`;
+  const consent = { field: 'privacy', value: 'Yes', question: 'Do you accept the privacy notice?', use: 'kind', category: 'legal', consent: true, source: 'Claude (on the page)' };
+  const picked = {};
+  for (const [name, kept] of [['nothing kept', null], ['cleared', [gone('privacy', 'Do you accept the privacy notice? *')]]]) {
+    const window = open(html);
+    await window.__jobadabraExtensionFill([consent], DETAILS, kept ? { keptAnswers: kept } : null, '', true);
+    picked[name] = window.document.getElementById('privacy').value;
+  }
+  assert.deepEqual(picked, { 'nothing kept': 'y', cleared: '' });
+});

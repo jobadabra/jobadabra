@@ -209,7 +209,7 @@
     const {form, open, held: theirs, rowOf, reach, proposedOf, all, answers} = await describePlan(fromFill, resume?.keptAnswers, profile);   // the person's own answers first (page/fill-theirs.js): no other source is given their fields
     const {contact, contactFields, fromCvFields} = planContact(answers, form, profile, theirs);
     const todo = [], review = [], armed = []; D.all('.jobadabra-badge').forEach(badge => badge.remove());
-    const consentChoices = await gate() ? fillConsentChoices(all, form, acceptConsents) : {filled: [], armed: []};
+    const consentChoices = await gate() ? fillConsentChoices(all.filter(answer => !theirs.has(answer.field)), form, acceptConsents) : {filled: [], armed: []};
     armed.push(...consentChoices.armed.map(field => rowOf[field]?.label || field));
     let filled = consentChoices.filled.length;
     const plain = planPlain(answers, rowOf, contactFields);
