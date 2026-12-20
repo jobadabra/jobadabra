@@ -45,8 +45,8 @@ const linkedinLines = model => model.lines.filter(line => /LinkedIn/.test(line))
 
 // Each state of the spec's table: how the step is brought there, the chip it shows (state, words) and the one Live updates line (the step's own sentence).
 const STATES = [
-  ['done', {}, 'done', /^LinkedIn · 30 jobs read$/, /^LinkedIn: 30 jobs read$/],
-  ['done, none new', {results: [{jobs: 0}, {jobs: 0}, {jobs: 0}]}, 'done', /^LinkedIn · none new$/, /^LinkedIn: none new$/],
+  ['done', {}, 'done', /^LinkedIn · 30 jobs read$/, /^LinkedIn: 30 jobs read, kept 0 for scoring \(no role and place match\)$/],
+  ['done, empty list', {results: [{jobs: 0}, {jobs: 0}, {jobs: 0}]}, 'done', /^LinkedIn · 0 jobs read$/, /^LinkedIn: 0 jobs read, kept 0 for scoring \(the search returned an empty list\)$/],
   ['no-session', {session: null}, 'failed', /^LinkedIn · sign in$/, /^LinkedIn: sign in to LinkedIn/],
   ['signed-out', {results: [{jobs: 0, blocked: 'login'}]}, 'failed', /^LinkedIn · sign in$/, /^LinkedIn: sign in again/],
   ['check', {results: [{jobs: 0, blocked: 'check'}]}, 'failed', /^LinkedIn · asked for a check$/, /^LinkedIn asked for a check/],
@@ -84,7 +84,7 @@ test('LinkedIn jobs on, the sign-in copied again first: the chip works while it 
   assert.deepEqual(linkedinChips(seen).map(chip => [chip.state, chip.label]), [['active', 'LinkedIn']]);
   assert.deepEqual(linkedinLines(seen), ['LinkedIn: copying your sign-in from Chrome again']);
   assert.deepEqual(linkedinChips(card).map(chip => [chip.state, chip.label]), [['done', 'LinkedIn · 30 jobs read']], 'the note never stays as the lane\'s newest line');
-  assert.deepEqual(linkedinLines(card), ['LinkedIn: 30 jobs read']);
+  assert.deepEqual(linkedinLines(card), ['LinkedIn: 30 jobs read, kept 0 for scoring (no role and place match)']);
 });
 
 test('LinkedIn jobs off: the card says nothing about LinkedIn', async () => {

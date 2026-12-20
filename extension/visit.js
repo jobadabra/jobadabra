@@ -48,11 +48,12 @@ async function readOnlyList(tabId, ticket) {
   const deadline = Date.now() + SITE_MS, config = await settings();
   const empty = {jobs: 0, pages: 0, added: 0};
   let nextReport = 0, stopped = 'the page could not be read';
-  while (Date.now() < deadline && mayAct()) {
+  while (Date.now() < deadline && mayAct() && !started.get(tabId)) {
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     if (!tab) return {...empty, stopped: 'the tab was closed'};
     // A redirect can replace the document between the two injections. The next observation belongs to the same ticket.
     const seen = await readPage(tabId, true).catch(() => null);
+    if (started.get(tabId)) break;
     if (seen?.login || seen?.challenge) return {...empty, blocked: seen.login ? 'login' : 'check', stopped: readBlockedReason(seen.login).raw};
     if (seen?.cards.length) return deliverList(config, tabId, ticket, seen);
     if (seen) stopped = seen.blank ? 'the page stayed blank' : 'no readable job cards appeared';
@@ -345,14 +346,14 @@ export const MARK = /#(jp-read(-filter)?|jp-board)(?:-([a-z0-9]{4,16}))?$/;
 // A board the person asked the app to open ("Read this board", #jp-board-<ticket>): nothing is read until they press Read in the popup (startBoard), so they can
 // sign in first, in their own Chrome, themselves. The extension never types a password and never passes a login wall.
 export {ALL_SITES};   // site-allow.js: as declared in manifest.json; asking or checking more is always refused
-const started = new Set();
+const started = new Map();   // tab -> terminal navigation error, if one arrives during a read
 // Sites this worker is reading now: an update of the extension waits for them (a reload ends every reading; 7 Oct 2026: two runs lost their sites).
 export const readingNow = () => started.size;
 export async function autoRead(tabId, url, {board = false} = {}) {
   const posting = POSTING_MARK.exec(String(url));
   const found = posting || MARK.exec(String(url));
   if (!found || found[1] === 'jp-board' || started.has(tabId) || !mayAct()) return;   // stopped by the person: no read starts (stop.js); the next load of the tab asks again
-  started.add(tabId);   // at once: the page-ready and page-complete events can both arrive while the next line waits
+  started.set(tabId, null);   // at once: the page-ready and page-complete events can both arrive while the next line waits
   if (await anotherWorks()) { started.delete(tabId); return; }   // the other Jobadabra extension reads it (one-copy.js)
   const mark = found[0], filter = !posting && !!found[2], ticket = (posting ? found[1] : found[3]) || '';
   if (!(await chrome.permissions.contains(ALL_SITES))) {
@@ -372,6 +373,7 @@ export async function autoRead(tabId, url, {board = false} = {}) {
     const {backgroundReadsOnly} = await chrome.storage.local.get('backgroundReadsOnly');
     const state = backgroundReadsOnly ? await readOnlyList(tabId, ticket).catch(() => ({stopped: 'the read could not reach the app', jobs: 0, pages: 0}))
       : await readSite(tabId, {filter, ticket}).catch(error => ({stopped: error.message, jobs: 0, pages: 0}));
+    if (backgroundReadsOnly) Object.assign(state, started.get(tabId));
     if (board && state.blocked) {   // a sign-in or a check on a board: the tab stays, the person deals with it and presses Read again
       started.delete(tabId);
       const words = `Sign in to ${new URL(start).hostname.replace(/^www\./, '')} in this tab, then press Read`;
@@ -401,10 +403,12 @@ export function unreachableWhy(error) {
 export async function siteUnreachable(tabId, url, error) {
   const found = MARK.exec(String(url));
   const why = unreachableWhy(error);
-  if (!found || !why || started.has(tabId)) return;   // a reading in progress says it itself; an aborted load (a redirect) is not an error
+  if (!found || !why) return;   // an aborted load (a redirect) is not an error
+  const failure = {stopped: `the site could not be reached: ${why} (${String(error).replace(/^net::/, '')})`, unreachable: String(error).replace(/^net::ERR_/, '')};
+  // Why (#3710): the read-only tab can commit a shell before a redirect loop. Its one reader owns the final report.
+  if (started.has(tabId)) { started.set(tabId, failure); return; }
   const ticket = found[3] || '';
-  await api(await settings(), '/extension/visit-done', {method: 'POST', body: JSON.stringify({url: url.slice(0, -found[0].length), ticket, jobs: 0, pages: 0,
-    stopped: `the site could not be reached: ${why} (${String(error).replace(/^net::/, '')})`, unreachable: String(error).replace(/^net::ERR_/, '')})})
+  await api(await settings(), '/extension/visit-done', {method: 'POST', body: JSON.stringify({url: url.slice(0, -found[0].length), ticket, jobs: 0, pages: 0, ...failure})})
     .catch(failure => console.warn('visit-done (site unreachable) not delivered to the app', String(failure)));   // Why (Gitar on #4254): a lost report is the 30 s silence again; it says so
   await chrome.storage.session.remove(`readmark:${tabId}`).catch(() => {});
   await chrome.tabs.remove(tabId).catch(() => {});

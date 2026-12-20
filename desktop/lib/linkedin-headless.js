@@ -25,8 +25,12 @@ function tabOpener({browser, openCdp, end, tabs, sessions, seen}) {
   return url => {
     const ticket = /-([a-z0-9]+)$/.exec(url)?.[1], start = url.split('#')[0];
     const stop = why => end({url: start, ticket, jobs: 0, added: 0, pages: 0, stopped: why});
-    const limited = ({response} = {}) => {
-      if (!LIMITED.has(response?.status) || seen.status) return;
+    const site = new URL(start).hostname.replace(/^www\./, '');
+    const limited = ({type, response} = {}) => {
+      // Why (#3710): the list may load separately, but an image or third-party frame cannot pause searches for a day.
+      if (!LIMITED.has(response?.status) || seen.status || !['Document', 'XHR', 'Fetch'].includes(type)) return;
+      const host = new URL(response.url).hostname;
+      if (host !== site && !host.endsWith(`.${site}`)) return;
       seen.status = response.status;
       stop('LinkedIn asked us to slow down');
     };

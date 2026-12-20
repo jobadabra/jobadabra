@@ -158,3 +158,27 @@ for (const shape of ['empty document with a pending script', 'late list in a loa
     }
   }));
 }
+
+test('#3710 a redirect loop after a read-only tab starts waiting ends the same read', LOOP_CAP, clocked(LOOP_MS, async () => {
+  const {app, context, worker} = rig;
+  app.calls.length = 0;
+  const tab = await context.newPage();
+  onHang(() => tab.close());
+  await worker.evaluate(() => chrome.storage.local.set({backgroundReadsOnly: true}));
+  try {
+    await withGrant(async () => {
+      await tab.route('**/waiting', route => route.fulfill({contentType: 'text/html', body: '<main></main>'}));
+      at('wait for the reader in the first document');
+      await tab.goto(`https://${ALLOWED}/waiting#jp-read-feed1234`);
+      assert.ok(await until(() => app.calls.some(call => call.payload.words === 'waiting for readable job cards'), capOf(LOOP_MS)));
+      at('navigate into the loop without a mark');
+      await assert.rejects(tab.goto(`https://${ALLOWED}/loop-0`), /ERR_TOO_MANY_REDIRECTS/);
+      at('receive the terminal error');
+      assert.ok(await until(() => doneCalls().length, capOf(10000)), 'the active reader lost the navigation error');
+      assert.deepEqual(doneCalls().map(({payload}) => [payload.ticket, payload.unreachable]), [['feed1234', 'TOO_MANY_REDIRECTS']]);
+    });
+  } finally {
+    await tab.close();
+    await worker.evaluate(() => chrome.storage.local.remove('backgroundReadsOnly'));
+  }
+}));

@@ -295,10 +295,22 @@ test('#3710: a page with no readable list fails, and the summary counts only sea
   assert.match(mixed.lines.join('\n'), /7 jobs read.*kept 2.*match/);
 });
 
-test('#3710: a refusal while the list is loading ends all searches, regardless of the response host', async () => {
+test('#3710: a refusal from the search site while the list loads ends all searches', async () => {
+  const searches = SEARCHES.map(({name}) => ({name, url: 'https://www.search.example/jobs'}));
   for (const status of [401, 403, 429, 999]) {
-    const r = rig({status: {1: {type: 'Fetch', response: {status, url: 'https://results.example/list'}}}});
+    const r = rig({searches, status: {1: {type: 'Fetch', response: {status, url: 'https://results.search.example/list'}}}});
     assert.equal((await linkedinStep(r.args)).state, 'limited');
     assert.equal(r.opened.length, 1);
   }
+});
+
+test('#3710: unrelated resource failures cannot skip the list or pause the next day', async () => {
+  const r = rig({status: {
+    1: {type: 'Image', response: {status: 429, url: SEARCHES[0].url}},
+    2: {type: 'Fetch', response: {status: 429, url: 'https://other.example/event'}},
+    3: {type: 'Document', response: {status: 403, url: 'https://other.example/frame'}},
+  }});
+  const result = await linkedinStep(r.args);
+  assert.deepEqual([result.state, result.jobs, result.pauseUntil], ['done', 30, undefined]);
+  assert.equal(r.ended.length, 0);
 });
