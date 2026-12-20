@@ -132,12 +132,13 @@ export function accountSketch() {
   const hiddenSlot = el => el.type === 'file' && !!window.__jobadabraReadBack?.shownSlot(el) && !el.closest('[id^=jobadabra], [id^=jobadabra]');   // a CV slot whose input the page hides, by its visible zone (read-back.js), as the panel counts it
   const listed = [...document.querySelectorAll('input, select, textarea')].filter(el => (shown(el) || hiddenSlot(el)) && !['hidden', 'submit', 'button', 'image', 'reset'].includes(el.type));
   listed.forEach((el, index) => el.setAttribute('data-jobadabra-n', String(index + 1)));   // the number the fill ladder's repair names a control by (page/repair-act.js); the judges number them the same way
+  const besideOf = words => (words ? {beside: words} : {});   // what the page wrote beside an upload field since our file went in: the form judge says what it means
   const controls = listed.map(el => ({
     type: el.type, label: clean(nameOf(el), 80), match: matchOf(el), ...ladderOf(el),
     required: !!el.required || el.getAttribute('aria-required') === 'true',
     at: (box => `${Math.max(0, Math.min(100, Math.round(100 * (box.left + box.width / 2) / innerWidth)))},${Math.max(0, Math.min(100, Math.round(100 * (box.top + box.height / 2) / innerHeight)))}`)((shown(el) ? el : window.__jobadabraReadBack.shownSlot(el)).getBoundingClientRect()),   // where it is on screen (% of the window): the closer look matches the picture to the control
     ...(el.tagName === 'SELECT' ? {options: [...el.options].map(item => clean(item.text, 40)).filter(Boolean).slice(0, 40)} : {}),
-    state: el.type === 'checkbox' || el.type === 'radio' ? (el.checked ? 'checked' : 'unchecked') : (given(el) ? 'filled' : 'empty')}));   // an upload slot: the file it shows (read-back.js), not only the input's own list
+    state: el.type === 'checkbox' || el.type === 'radio' ? (el.checked ? 'checked' : 'unchecked') : (given(el) ? 'filled' : 'empty'), ...besideOf(el.type === 'file' && window.__jobadabraReadBack?.besideFile(el))}));   // an upload slot: the file it shows (read-back.js), not only the input's own list
   // What the page asks that its inputs do not say (page/asked-fields.js). Why (13 Dec 2026, measured): an answered "No" and an unanswered Yes/No pair read the same, and an upload field that
   // dropped its input once the file was in was missing, so the form judge rightly doubted finished forms. A pair's one inner box keeps its place (the number above), any other row goes last.
   for (const pair of window.__jobadabraAsked?.choices() || []) {
@@ -145,7 +146,7 @@ export function accountSketch() {
     if (inner.length === 1) Object.assign(controls[listed.indexOf(inner[0])], row);   // what the fill measured on it (match) stays as it was
     else if (!inner.length) controls.push({match: '', ...row});
   }
-  for (const slot of window.__jobadabraAsked?.uploads() || []) controls.push({type: 'file', label: clean(slot.label, 80), match: '', required: slot.required, state: slot.given ? 'filled' : ''});
+  for (const slot of window.__jobadabraAsked?.uploads() || []) controls.push({type: 'file', label: clean(slot.label, 80), match: '', required: slot.required, state: slot.given ? 'filled' : '', ...besideOf(slot.beside)});
   // A menu that is no input is a question too: unlisted, the judge could not see it was empty (13 Dec 2026). '' : it shows words nobody can vouch for (a placeholder, or a choice that is not ours).
   for (const menu of window.__jobadabraAsked?.menus() || []) controls.push({type: 'menu', label: clean(menu.label, 80), match: '', required: menu.required, state: menu.state});
   const buttons = [...new Set([...document.querySelectorAll('button, input[type=submit], input[type=button], [role=button], a')].filter(shown).map(el => clean(el.innerText || el.value || el.getAttribute('aria-label'), 60)).filter(Boolean))];
