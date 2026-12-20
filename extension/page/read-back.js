@@ -110,8 +110,8 @@
   const about = input => ours(input) || input.files?.[0]?.name || '';
   /** What the page wrote beside an upload slot since a file went in (newWords), '' when nothing or when no file did. */
   const besideFile = input => (about(input) ? (baseline(input), newWords(slotAreas(input), firstOf(input, 'words'), [about(input)])) : '');
-  // The page itself calls the field wrong: by its mark, or by the browser's own check of a field that does hold a file (an emptied field is "required" again, which says nothing of its chip).
-  const refused = input => input.getAttribute('aria-invalid') === 'true' || (input.files?.length ? input.validity?.valid === false : !!input.validity?.customError);
+  // The page itself calls the field wrong: by its mark, or by its own error on the field (never by "required" and empty, which says nothing of a chip the page drew).
+  const refused = input => input.getAttribute('aria-invalid') === 'true' || !!input.validity?.customError;
   // Whether the field's own list of types (`accept`) takes our file, by its name's ending and its type. No list, or one that names no type: everything.
   const MIME = {pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', rtf: 'application/rtf', txt: 'text/plain', odt: 'application/vnd.oasis.opendocument.text'};
   const takes = (input, name) => {

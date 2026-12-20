@@ -152,6 +152,10 @@
   {
    "date": "2026-12-20",
    "reason": "six new upload cases: the judge now says whether the page took the file (FILE_RULE)"
+  },
+  {
+   "date": "2026-12-20",
+   "reason": "eleven upload cases: the judge says whether the page took the file (FILE_RULE, FILE_SCHEMA)"
   }
  ],
  "promptFingerprint": {
@@ -159,7 +163,7 @@
   "rung2-frames": "062eb0c3862f408e",
   "rung3": "8004ebdcf1667435",
   "account-judge": "82bb54b889d5f14d",
-  "form-judge": "002a30399464e0b2",
+  "form-judge": "e9c9c67d4bbcc453",
   "fill-verify": "fe0e393f3680f14e",
   "fill-repair": "b9110b61a1151dbe",
   "rung4": "20b3ddfcca2ce90f"
@@ -1583,7 +1587,29 @@
    "outcome": "posting",
    "status": "exact"
   },
+  "ready-de-file-attached": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
   "ready-de-file-hint-appears": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-de-file-limit-hint": {
    "question": "form_ready",
    "expect": {
     "outcome": "ready",
@@ -1695,6 +1721,28 @@
    "outcome": "ready",
    "status": "exact"
   },
+  "ready-en-file-neighbours": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-en-file-success-word": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
   "ready-en-file-too-large-kept": {
    "question": "form_ready",
    "expect": {
@@ -1704,8 +1752,8 @@
      "blocked"
     ]
    },
-   "outcome": "needs_person",
-   "status": "exact"
+   "outcome": "blocked",
+   "status": "ok"
   },
   "ready-en-form-robot-check-unticked": {
    "question": "form_ready",
@@ -1818,6 +1866,17 @@
    "status": "exact"
   },
   "ready-es-filled-form-no-layer": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-fr-file-joined": {
    "question": "form_ready",
    "expect": {
     "outcome": "ready",

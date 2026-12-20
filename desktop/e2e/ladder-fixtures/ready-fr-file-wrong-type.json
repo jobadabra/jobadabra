@@ -53,9 +53,9 @@
  "answer": {
   "answer": "needs_person",
   "blocked_kind": "",
-  "needs": "CV",
+  "needs": "CV*",
   "needs_kind": "upload",
-  "step": "final",
+  "step": "unsure",
   "next_control": "",
   "submit_control": "",
   "bot_check": false,

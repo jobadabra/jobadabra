@@ -189,6 +189,8 @@ async function pressRefusal(tab, session, generation) {
   if (pageKey(live.url) !== pageKey(tab.url)) return 'page_moved';
   return (await owned().inspect(session))?.manualRequired === true ? 'needs_user' : '';
 }
+/** What held the page back, for the log: the gate's own reason names and why a file is not in, never a page word. */
+const heldWhy = ({held, fileWhy}) => ({...(held?.length ? {held: held.join(' ')} : {}), ...(fileWhy ? {file: fileWhy} : {})});
 /** Accept the current server judgment, inspect the real form, then consume at most one persisted Full automation permit. */
 export async function backgroundFormReady(tab, frameId, answer, seal) {
   const context = await backgroundContext(tab.id);
@@ -217,7 +219,7 @@ export async function backgroundFormReady(tab, frameId, answer, seal) {
   const permit = await request(context, {action: 'ready', proof: answer.background.proof, requiredComplete: inspected.requiredComplete, factsOnly: inspected.factsOnly, safe: inspected.safe, pageCurrent});
   if (permit.manual) {
     // The evidence of a hand-back: which check held, and the judge's own number against the app's 0.9. No page word, answer or address.
-    decide('fill', 'form handed back after the check', {reason: permit.reason || 'needs_user', answer: answer.answer, step: answer.step || '', confidence: answer.confidence ?? null, requiredComplete: inspected.requiredComplete, safe: inspected.safe, pageCurrent, ...(inspected.held?.length ? {held: inspected.held.join(' ')} : {}), ...(inspected.fileWhy ? {file: inspected.fileWhy} : {})});
+    decide('fill', 'form handed back after the check', {reason: permit.reason || 'needs_user', answer: answer.answer, step: answer.step || '', confidence: answer.confidence ?? null, requiredComplete: inspected.requiredComplete, safe: inspected.safe, pageCurrent, ...heldWhy(inspected)});
     await backgroundChallenge(tab.id, permit.reason || 'needs_user'); return true;
   }
   if (permit.continue) return false; // the existing vetted Next flow runs only after persisting this step's evidence

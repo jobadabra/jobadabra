@@ -7,7 +7,7 @@ import {CONFIRMED_BY, EXPECT_FIELDS, FIELDS, JUDGE_SKETCH_FIELDS, LANGS, MOVE_VE
 import {SKETCH_FIELDS} from '../../../lib/page-kind.js';
 import {KINDS, SCHEMA} from '../../../lib/ladder/rung2-sketch.js';
 import {schema as accountSchema, READY, RESULT} from '../../../lib/account-judge.js';
-import {schema as formSchema} from '../../../lib/form-judge.js';
+import {FILE_SCHEMA, schema as formSchema} from '../../../lib/form-judge.js';
 
 const fixtures = loadFixtures();
 const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g, PHONE = /(\+\d[\d\s().-]{8,}\d)|(\b0\d{2}[\s.]\d{3}[\s.]\d{2}[\s.]\d{2}\b)/;
@@ -77,7 +77,7 @@ test('a stored answer is a fixed-values object the page-kind schema knows, and n
     if (questionOf(f) === 'page_kind') assert.ok(KINDS.includes(f.answer.kind), `${f.id}: answer kind`);
     else assert.ok(f.answer.answer !== undefined, `${f.id}: a judge answer has an answer`);
     assert.equal(typeof f.answer.confidence, 'number', `${f.id}: answer confidence`);
-    const allowedAnswer = {page_kind: SCHEMA, account_ready: accountSchema(READY), account_result: accountSchema(RESULT), form_step: formSchema, form_ready: formSchema, form_flags: formSchema}[questionOf(f)];
+    const allowedAnswer = {page_kind: SCHEMA, account_ready: accountSchema(READY), account_result: accountSchema(RESULT), form_step: formSchema, form_ready: 'file_state' in f.answer ? FILE_SCHEMA : formSchema, form_flags: formSchema}[questionOf(f)];
     for (const key of Object.keys(f.answer)) assert.ok(Object.keys(allowedAnswer.properties).includes(key), `${f.id}: answer field ${key} is not in rung 2's SCHEMA`);   // the schema is the one list
   }
 });
