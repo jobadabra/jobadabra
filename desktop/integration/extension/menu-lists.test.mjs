@@ -116,7 +116,7 @@ timed('reporting the open questions changes nothing the form judge or the seal b
   const seen = async () => ({seal: (await page.evaluate(`(${submissionPage})('inspect', {control: 'Send application'})`)).seal, sketch: JSON.stringify(await page.evaluate(functionSource('account-fill.js', 'export function accountSketch')))});
   const report = () => page.evaluate(async () => {
     let writes = 0;
-    const watch = new MutationObserver(list => { writes += list.length; });
+    const watch = new window.MutationObserver(list => { writes += list.length; });
     watch.observe(document.documentElement, {subtree: true, childList: true, attributes: true, characterData: true});
     const rows = window.__jobadabraOpenAsks(window.__jobadabraPanelForm.fields(), () => false).length;
     writes += watch.takeRecords().length;
