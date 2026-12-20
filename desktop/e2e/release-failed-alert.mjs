@@ -3,7 +3,7 @@
 //   node release-failed-alert.mjs stable <version> --step "Promote to stable"                       (a promotion or store step that failed)
 // Why (5 Nov 2026, owner: "I didn't get any notification. I should have"; beta 0.9.12, run 42056409953): release-alert.mjs only speaks when a lane was OFFERED, so a build that failed in both lanes was silent
 // (9 of the last 28 betas failed; a beta started by hand had no alert path at all). This is the other half: the same sender (ci-alert.mjs send, switchboard event `release-failed`, old CI-alerts bot as fallback).
-// A lane that WAS offered is not told here: release-alert.mjs says "offered on Mac only; Windows was not". A cancelled run says it was cancelled, plainly (cancelledRun). A failed alert never fails the release.
+// A lane that WAS offered is not told here: release-alert.mjs says "Windows did not get it: its tests failed". A cancelled run says it was cancelled, plainly (cancelledRun). A failed alert never fails the release.
 // Job: report health
 import path from 'node:path';
 import {card} from './lib/tg-card.mjs';
@@ -29,8 +29,9 @@ export function failedLanes(needs, {gate = true} = {}) {
 
 // A stage as the owner reads it in "Windows did not get it: …" (release-alert.mjs).
 const STOPPED = {Build: 'its build', 'E2E gate': 'its tests', 'Lane check': 'its release check', Offer: 'the last step, offering it to testers,'};
-/** Why one platform missed a beta the other got, in plain words ("its tests failed"); '' when its jobs do not say. */
+/** Why one platform missed a beta the other got, in plain words ("its tests failed"); '' when the run's jobs were not handed in. */
 export function missedWhy(needs, lane, {gate = true} = {}) {
+  if (!Object.keys(needs || {}).length) return '';
   const stop = failedLanes(needs, {gate}).find(one => one.lane === lane);
   return stop ? `${STOPPED[stop.step]} ${said(stop.result)}` : '';
 }
