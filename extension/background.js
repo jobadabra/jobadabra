@@ -114,7 +114,7 @@ async function arm(tabId, why = 'app tab') {
     armedLogged.add(mark);
     decide('panel', 'panel on a tab the app opened', {host, why});
   }
-  await chrome.scripting.executeScript({target: {tabId, allFrames: true}, files: ['page/deep-dom.js', 'page/skeleton.js', 'page/required-mark.js', 'page/typed-check.js', 'page/read-back.js', 'page/label-before.js', 'page/coverage.js', 'page/option-groups.js', 'page/review-payload.js', 'hook.js', 'panel-claude.js', 'page/submit-press.js', ...PANEL_FILES], injectImmediately: true}).catch(() => {});
+  await chrome.scripting.executeScript({target: {tabId, allFrames: true}, files: ['page/deep-dom.js', 'page/skeleton.js', 'page/required-mark.js', 'page/typed-check.js', 'page/read-back.js', 'page/label-before.js', 'page/coverage.js', 'page/option-groups.js', 'page/open-asks.js', 'page/review-payload.js', 'hook.js', 'panel-claude.js', 'page/submit-press.js', ...PANEL_FILES], injectImmediately: true}).catch(() => {});
 }
 // The mark in the address is what makes a page ours. A server redirect keeps it (a browser carries the #fragment through a
 // redirect). When an application tab moves on by itself (a link, a form, a script) and the new address has none, the mark is
@@ -144,6 +144,10 @@ if (chrome.webNavigation) {
       else if (kept[key]) autoRead(details.tabId, `${details.url.split('#')[0]}${kept[key]}`);
     }).catch(() => {});
   };
+  // Why (#3710): a pending script can hold both load events past the read deadline, even with the list already visible.
+  chrome.webNavigation.onCommitted.addListener(async details => {
+    if (details.frameId === 0 && (await chrome.storage.local.get('backgroundReadsOnly')).backgroundReadsOnly) readWhenLoaded(details);
+  });
   chrome.webNavigation.onDOMContentLoaded.addListener(readWhenLoaded);
   chrome.webNavigation.onCompleted.addListener(details => readWhenLoaded({...details, complete: true}));
   // A site the app opened that cannot be reached: the app hears it at once (visit.js siteUnreachable), with the mark kept if it redirected first.
@@ -157,7 +161,7 @@ if (chrome.webNavigation) {
   chrome.webNavigation.onBeforeNavigate.addListener(details => {
     const found = details.frameId === 0 && /#jp-(?:read(?:-filter)?|posting|board)(?:-([a-z0-9]{4,16}))?$/.exec(details.url);
     if (!found) return;
-    chrome.storage.session.set({[`readmark:${details.tabId}`]: found[0]}).catch(() => {});
+    chrome.storage.session.set({[`readmark:${details.tabId}`]: found[0], ...found[1] && {[`read:${details.tabId}`]: found[1]}}).catch(() => {});
     // The app hears at once that the extension has the tab (its site row says so, and it is not silence): "never started reading" then
     // means the extension never saw it (an old version, the extension off), not a slow page.
     if (found[1] && !/^#jp-board/.test(found[0])) settings().then(config => api(config, '/extension/visit-state', {method: 'POST', body: JSON.stringify({ticket: found[1], words: 'the extension has the tab: waiting for the page to load'})})).catch(() => {});

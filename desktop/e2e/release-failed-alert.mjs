@@ -3,7 +3,7 @@
 //   node release-failed-alert.mjs stable <version> --step "Promote to stable"                       (a promotion or store step that failed)
 // Why (5 Nov 2026, owner: "I didn't get any notification. I should have"; beta 0.9.12, run 42056409953): release-alert.mjs only speaks when a lane was OFFERED, so a build that failed in both lanes was silent
 // (9 of the last 28 betas failed; a beta started by hand had no alert path at all). This is the other half: the same sender (ci-alert.mjs send, switchboard event `release-failed`, old CI-alerts bot as fallback).
-// A lane that WAS offered is not told here: release-alert.mjs says "Windows did not get it: its tests failed". A cancelled run says it was cancelled, plainly (cancelledRun). A failed alert never fails the release.
+// A lane that WAS offered is not told here: release-alert.mjs names who got the beta and why the other platform did not (missedWhy below). A cancelled run says it was cancelled, plainly (cancelledRun). A failed alert never fails the release.
 // Job: report health
 import path from 'node:path';
 import {card} from './lib/tg-card.mjs';

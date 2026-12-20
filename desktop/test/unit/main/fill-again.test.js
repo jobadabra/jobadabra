@@ -69,7 +69,7 @@ test('a Full automation job whose form asked a captcha or a bot check is capped 
 test('the old run is handed over first, then the job is queued once, with its own choice stamp and eligibility', async () => {
   const calls = [];
   const result = await fillAgain(item(), {controller: fake(calls), read: async () => ({mode: 'auto', chosenAt: 'c1', autoConfirmedAt: 'a1', allowIneligible: true, state: 'needs_user_handoff', reason: 'app_closed'})});
-  assert.deepEqual(result, {ok: true, sessions: ['s2'], capped: ''});
+  assert.deepEqual(result, {ok: true, how: 'fresh', sessions: ['s2'], mode: 'auto', capped: ''});
   assert.deepEqual(calls, [['stop', 'old'], ['enqueue', [{url, title: 'Analyst', company: 'Example Co', location: 'Geneva', workMode: 'Hybrid'}], 'auto', {chosenAt: 'c1', autoConfirmedAt: 'a1', linkedinConfirmedAt: ''}, {allowIneligible: true}]]);
 });
 

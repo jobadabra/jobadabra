@@ -175,28 +175,38 @@ test('the local port is 47111 (the extension has it built in) unless JOBADABRA_P
   assert.equal(server.PORT, testWithoutOwnPort(process.env) ? 0 : server.portFrom(process.env), 'the server uses the same rule; a test with no port of its own gets 0, never 47111 (guards/safety/real-world-off-under-test.test.js)');
 });
 
-// Why (17 Dec 2026, owner's app.log: "/extension/kit … elapsed_ms=35823" while a batch prepared): the kit's look-up waited for a whole job-list read.
-test('the kit look-up answers from the list the window last read, and reads afresh only for a job not in it', async () => {
+// Why (17 Dec 2026, owner's app.log: "/extension/kit … elapsed_ms=35823" while a batch prepared): the kit's look-up waited for a whole job-list read; 20 Dec: also for a job not in the kept list, so that one is asked of the store.
+test('the kit look-up answers from the list the window last read, and asks the store for the one job not in it', async () => {
   const kept = {at: '2026-12-17T08:00:00Z', workspace: '', result: {jobs: [{url: 'https://jobs.example.com/acme/7', title: 'Platform Engineer', company: 'Acme', status: 'saved'}]}};
   const reads = [];
   const storage = {settings: () => ({}), secret: () => 't', setSecret: strictSetSecret(), path: (...p) => path.join(os.tmpdir(), ...p),
     readText: name => { reads.push(name); if (name === 'view-cache/jobs.json') return JSON.stringify(kept); throw new Error('not kept'); }, writeText: () => {}};
   let fresh = 0;
-  const env = server.localEnv(storage, undefined, {readJobs: async () => { fresh += 1; return {jobs: [{url: 'https://jobs.example.com/acme/8', title: 'SRE', company: 'Acme', status: 'unreviewed'}]}; }});
+  const asked = [], matchOf = async url => { asked.push(url); return url.endsWith('/8') ? {url, title: 'SRE', company: 'Acme', status: 'Open'} : null; };
+  const env = server.localEnv(storage, undefined, {matchOf, readJobs: async () => { fresh += 1; return {jobs: []}; }});
   assert.deepEqual(await env.localJob('https://jobs.example.com/acme/7'), {title: 'Platform Engineer', company: 'Acme', stage: 'saved', url: 'https://jobs.example.com/acme/7', notion_url: ''});
   assert.equal(fresh, 0, 'a job in the kept list waits on no job-list read');
   assert.ok(reads.includes('view-cache/jobs.json'));
-  assert.equal((await env.localJob('https://jobs.example.com/acme/8')).title, 'SRE', 'a job added since the window last read is still found');
-  assert.equal(fresh, 1);
+  assert.deepEqual(asked, [], 'nor on the store');
+  // Why (18-20 Dec 2026, owner's app.log): a form not in the list waited for a whole job-list read (38-107 s); six of them held every connection Chrome gives the extension, so the page-kind ask got no answer in its 40 s.
+  assert.deepEqual(await env.localJob('https://jobs.example.com/acme/8'), {title: 'SRE', company: 'Acme', stage: 'unreviewed', url: 'https://jobs.example.com/acme/8', notion_url: ''}, 'a job added since the window last read is still found');
+  assert.equal(await env.localJob('https://forms.example.com/x'), null);
+  assert.deepEqual(asked, ['https://jobs.example.com/acme/8', 'https://forms.example.com/x']);
+  assert.equal(fresh, 0, 'one job is asked of the store; the whole list is never read for it');
+  // The words of the store, answered as the job list answers them (src/desktop_jobs.py jobs): a posting that is gone is not in the list.
+  const stages = {};
+  for (const status of ['Open', 'Applied', 'Dismissed', 'Closed', 'Not seen']) stages[status] = (await server.localEnv(storage, undefined, {matchOf: async url => ({url, title: 'SRE', company: 'Acme', status})}).localJob('https://jobs.example.com/acme/9'))?.stage ?? null;
+  assert.deepEqual(stages, {Open: 'unreviewed', Applied: 'applied', Dismissed: 'dismissed', Closed: null, 'Not seen': null});
+  assert.equal(await server.localEnv(storage, undefined, {matchOf: async () => { throw new Error('the store did not answer'); }}).localJob('https://jobs.example.com/acme/9'), null, 'a store that fails is a miss, never an error on the form');
 });
 
 // Why (19 Dec 2026, owner's retest of 0.9.71 via 27: seven reopened forms got their kits in waves, each wave released as a whole job-list read ended, five reads back to back of 49-77 s):
 // every kit request that missed the list started a read of its own once the one before it ended.
-test('forms that miss the job list share one fresh read for a minute; none starts a read of its own', async () => {
+test('before the window ever read the list, forms that miss it share one fresh read for a minute; none starts a read of its own', async () => {
   const storage = {settings: () => ({}), secret: () => 't', setSecret: strictSetSecret(), path: (...p) => path.join(os.tmpdir(), ...p), readText: () => { throw new Error('not kept'); }, writeText: () => {}};
   let fresh = 0, clock = Date.parse('2026-12-18T16:21:54Z');
   const readJobs = async () => { fresh += 1; return {jobs: [{url: 'https://jobs.example.com/acme/8', title: 'SRE', company: 'Acme', status: 'saved'}]}; };
-  const envNow = () => server.localEnv(storage, undefined, {readJobs, now: () => clock});   // one env per request, as server.js builds it
+  const envNow = () => server.localEnv(storage, undefined, {readJobs, matchOf: async () => null, now: () => clock});   // one env per request, as server.js builds it
   const first = await Promise.all(['a', 'b', 'c'].map(part => envNow().localJob(`https://forms.example.com/${part}`)));
   assert.deepEqual(first, [null, null, null]);
   assert.equal(fresh, 1, 'the first wave shares one read');
@@ -215,7 +225,7 @@ test('a form finds its job by the whole id in its query string; a tracking id fi
     {url: 'https://jobs.example.com/acme/17345678901', title: 'Data', company: 'Acme', status: 'saved'}]}};
   const storage = {settings: () => ({}), secret: () => 't', setSecret: strictSetSecret(), path: (...p) => path.join(os.tmpdir(), ...p),
     readText: name => { if (name === 'view-cache/jobs.json') return JSON.stringify(kept); throw new Error('not kept'); }, writeText: () => {}};
-  const env = server.localEnv(storage, undefined, {readJobs: async () => kept.result});
+  const env = server.localEnv(storage, undefined, {readJobs: async () => kept.result, matchOf: async () => null});
   assert.equal((await env.localJob('https://apply.example.org/form?lang=en&job=8812345')).title, 'SRE');
   assert.equal(await env.localJob('https://careers.example.org/?ts=1734567890'), null, 'a timestamp, a substring of another job\'s id, is no match');
 });

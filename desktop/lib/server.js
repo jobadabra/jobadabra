@@ -26,7 +26,7 @@ import {pageKey, sessionOfJob, markReportedConfirmations} from './server-pages.j
 import {fillNotice, noticeName, stateSoon} from './fill-notice.js';
 import * as terminals from './terminals.js';
 import {formIssue, notify, tabsHandler, accountPressedHandler, pageHandler, stuckHandler, takeOverHandler,
-  claudeAutoHandler, accountFactHandler, stopAsked, stopHeard, stoppedHandler, startedHandler} from './server-hooks.js';
+  claudeAutoHandler, accountFactHandler, askStop, stopAsked, stopHeard, stoppedHandler, startedHandler} from './server-hooks.js';
 
 export {extensionToken, sessionSubmitted, APPLIED, appliedSessions, reconcileAppliedSessions, localEnv, latestExtension, staleExtension, issueTicket, checkTicket} from './server-env.js';
 export {kept, contactSaved, me} from './server-contact.js';
@@ -34,7 +34,7 @@ export {sessionOfJob, pageKey, markReportedConfirmations, judgeConfirmation, dec
 export {setNotifier, setWindowSignal, setAppliedHook, setRenderer, setTabsHandler, setSharedLogger, setProposalReporter, setAnswerReporter, setSessionReporter,
   setSitePasswordHandler, setReviewHandler, setLearnedHandler, setVisitHandler, setVisitRoute, setVisitFilters, setMissesHandler,
   setControlsHandler, setAliasesHandler, setRecipesHandler, setRememberHandler, setJoinHandler, setFocusHandler, setStuckHandler, setClaudeAutoHandler, setAccountFactHandler, setAccountPressedHandler, setPageHandler, setTakeOverHandler,
-  setErrorWatcher, setFormIssueHandler, setOpenHandler, setAccountCodeHandler, setStoppedHandler, setStartedHandler, requestStop} from './server-hooks.js';
+  setErrorWatcher, setFormIssueHandler, setOpenHandler, setAccountCodeHandler, setStoppedHandler, setStartedHandler} from './server-hooks.js';
 
 export {DEFAULT_PORT, portFrom};   // defined in server-listen.js (the demo's card needs the port without this file's imports; the test-app guard reads portFrom)
 // Why (7 Nov 2026, a test of mine sent fake check-ins to the owner's real app): a test process with no port of its own gets PORT 0, which nothing listens on, so a test that talks to `server.PORT`
@@ -104,7 +104,7 @@ function recordTabs(req, report) {
   heard = {at};   // Why (#2536): any reporter proves the pooled tab knowledge is alive; Chrome version identity remains separate.
   const why = checkInReason(previous?.seen, at, version);
   if (why) appLog('extension', `checked in: ${why}`, {browser: run, owned, version, id, tabs: (report.urls || []).length});   // the id names which copy (store or folder) is the old one
-  seenByBrowser.set(run, {seen: {at, version, id},
+  seenByBrowser.set(run, {seen: {at, version, id}, owned,
     devCopy: owned ? null : noteDevelopmentCopy(report, version, at, previous?.devCopy)});
   if (!owned) {
     personBrowser = run;
@@ -116,9 +116,20 @@ function recordTabs(req, report) {
   return {reread, version, reloadFor};
 }
 
+/**
+ * Ask every connected browser (one that reported in the last 90 s) to stop what its extension does; each is asked until it says it did. `except`: the stopped event of the browser that
+ * already stopped (an older extension names none: then only the hidden browser is asked). -> the request's id, or '' when `except` leaves no browser to ask.
+ */
+export function requestStop(except = null) {
+  const now = Date.now(), open = [...seenByBrowser].filter(([, each]) => now - each.seen.at < 90 * 1000).map(([browser, each]) => ({browser, owned: each.owned === true}));
+  if (!except) return askStop(open);
+  const others = open.filter(each => (except.browser ? each.browser !== except.browser : each.owned));
+  return others.length ? askStop(others) : '';
+}
+
 // Handle an event after acknowledgment, looking up its job only when needed.
 async function reportEvent(storage, event) {
-  if (event.type === 'stopped') { stopHeard(); stoppedHandler(event); return; }
+  if (event.type === 'stopped') { stoppedHandler(event, stopHeard(event)); return; }
   if (event.type === 'started') { startedHandler(event); return; }   // the person started it again on one tab: its session leaves "Stopped" (lib/stop-all.js startForm)
   if (event.type === 'page') { pageHandler(event); return; }   // the page's step, as it happens (extension/page-mark.js)   // the extension stopped: no job lookup, nothing else to do (the person's Stop)
   // The page the panel reports may be the posting's form (Ashby /application, Lever /apply), not the posting itself.
@@ -159,16 +170,18 @@ async function handleTabs(req, res, body, {storage}) {
   if (!request) return;
   const {ok} = request;
   let reread = [];   // read tabs to hand back to an extension that restarted mid-read (lib/visits.js noteTabs)
+  let who = null;   // the browser this report came from, for a Stop asked of it (lib/stop-all.js createStopAsk)
   let version = '', reloadFor = '';   // reloadFor: an old store copy's one more reload (lib/old-store-reload.js); version: this reply describes the reporting copy, independently of the person's Chrome check-in
   if (ok) {
     try {
       const report = JSON.parse(body?.toString() || '{}');
+      who = {browser: String(report.browser || report.boot || report.worker || ''), owned: report.owned === true};
       ({reread, version, reloadFor} = recordTabs(req, report));
       void markReportedConfirmations(storage, report.urls || []).catch(error => appLog('extension', `confirmation check failed: ${error.message}`));
     } catch {}
   }
   jsonHeaders(res, ok ? 200 : 401, POST_CORS);
-  jsonBody(res, ok ? {ok, copies: EXTENSION_IDS, latest: reloadFor || latestExtension(), build: extensionBuild({repo: pipeline.REPO, version, latest: latestExtension(), packaged: developmentCopy() ? null : packagedBuild()}), ...(reread.length ? {reread} : {}), ...(stopAsked() ? {stop: stopAsked()} : {})} : {ok});
+  jsonBody(res, ok ? {ok, copies: EXTENSION_IDS, latest: reloadFor || latestExtension(), build: extensionBuild({repo: pipeline.REPO, version, latest: latestExtension(), packaged: developmentCopy() ? null : packagedBuild()}), ...(reread.length ? {reread} : {}), ...(stopAsked(who) ? {stop: stopAsked(who)} : {})} : {ok});
 }
 
 // Acknowledge an extension event before processing its callbacks.

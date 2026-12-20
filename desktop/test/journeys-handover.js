@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {runInNewContext} from 'node:vm';
 import {answersFromSnapshot, clear, keepForJob, nightAnswers, nightKind} from '../lib/ready-handoff.js';
+import {createAutoSend} from '../lib/ready-auto.js';
+import {buildBatch} from '../lib/ready-batch.js';
+import {send} from '../lib/ready-site.js';
 import {typeBack} from '../lib/form-window.js';
 import {applyOne} from '../lib/apply.js';
 import * as terminals from '../lib/terminals.js';
@@ -69,4 +72,37 @@ test('scenario: Apply on two jobs of one board page, then Open in my browser: tw
   const given = job => nightAnswers(PAGE, [{field: 'why', label: 'Why us?'}], job)?.answers?.map(answer => answer.value) ?? [];
   assert.deepEqual([given(nurse), given(cook), given(board)], [['I care for people.'], [], []]);
   terminals._reset(); clear();
+});
+
+test('scenario: ten finished applications hand over one fitting batch, even with a CV too big to send alone', async () => {
+  const now = () => new Date(2026, 11, 20, 18), saved = {}, posts = [];
+  const storage = {settings: () => saved, saveSettings: patch => Object.assign(saved, patch),
+    secret: name => name === 'READY_OWNER_SECRET' ? 'fictional-owner' : 'JPF1.install.token'};
+  const large = Buffer.alloc(4_700_000).toString('base64'), huge = Buffer.alloc(6_400_000).toString('base64');
+  const codes = ['too-big', 'best', 'next', 'small', ...Array.from({length: 6}, (_, n) => `large-${n}`)];
+  const attachments = {'too-big': huge, small: 'small'};
+  const jobs = codes.map(code => ({code, url: `https://example.test/${code}`}));
+  const build = {store: {findJob: async url => ({id: url}), kit: async () => ({answers: []})},
+    me: async url => ({resume: {data: attachments[new URL(url).pathname.slice(1)] || large}, coverLetterFile: {data: 'letter'}}),
+    facts: async () => ({profile: 'Résumé 📄'})};
+  const fetcher = async (_url, {body}) => {
+    const bytes = Buffer.byteLength(body), ids = JSON.parse(body).jobs.map(job => job.id);
+    posts.push({bytes, ids});
+    return bytes > 8 * 1024 * 1024 ? new Response('{"error":"too large"}', {status: 413})
+      : new Response(JSON.stringify({queued: ids.length}), {status: 200});
+  };
+  const auto = createAutoSend({storage, now, eligible: () => true, tonight: () => jobs, sendNow: async list => {
+    const {batch} = await buildBatch(list, build, {now: now()});
+    return send(storage, batch, {fetcher});
+  }});
+  const result = await auto.check('the Mac sleeps');
+  assert.equal(result.ok, true);
+  assert.equal(result.queued, 2);
+  assert.match(result.skipped.find(job => job.code === 'too-big').why, /too large to send alone/i);
+  assert.match(result.skipped.find(job => job.code === 'next').why, /later handover/i);
+  assert.equal(posts.length, 1);
+  assert.ok(posts[0].bytes <= 8 * 1024 * 1024);
+  assert.deepEqual(posts[0].ids, ['best', 'small']);
+  assert.equal((await auto.check('the app quits')).skipped, 'up to date');
+  assert.equal(posts.length, 1, 'another departure does not replace the accepted batch');
 });

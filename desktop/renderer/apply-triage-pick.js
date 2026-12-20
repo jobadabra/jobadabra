@@ -36,7 +36,7 @@ export const CHIPS = {
 };
 // "Couldn't read" is not a verdict of modeOfRead (a read that gave nothing has no mode), so it stays out of CHIPS.
 // A form nobody tried to open (Apply readiness's own reasons, lib/background-apply-controller.js cannotRead): still "Not checked", with why.
-const NOT_TRIED = {noBrowser: 'whyNoBrowser', busy: 'whyBusy', notStarted: 'whyNotStarted'};
+const NOT_TRIED = {noBrowser: 'whyNoBrowser', busy: 'whyBusy', notStarted: 'whyNotStarted', offline: 'whyOffline'};
 /** Whether a read says only why the form was never opened: the job is still not checked. Pure. */
 export const notTried = read => read?.unreadable === true && Object.hasOwn(NOT_TRIED, String(read.why));
 const UNREADABLE_CHIP = {label: t('helperTail.couldntRead'), tone: 'neutral'};

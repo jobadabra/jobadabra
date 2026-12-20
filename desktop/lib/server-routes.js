@@ -178,8 +178,10 @@ async function handleReview(req, res, body, {storage}) {
   const request = tokenRequest(req, res, body, storage);
   if (!request) return;
   const {ok, payload} = request;
+  // Why (19 Dec 2026, Claude's review of #4969): only the browser still asked hears the Stop; one meant for the hidden browser came back to Chrome's panel and stopped Chrome again at every report.
+  const stop = ok ? stopAsked({browser: String(payload?.browser || ''), owned: payload?.owned === true}) : '';
   jsonHeaders(res, ok ? 200 : 401, POST_CORS);
-  jsonBody(res, ok ? {...reviewHandler(payload), displayLocale: getLocale(), ...(stopAsked() ? {stop: stopAsked()} : {})} : {error: 'Wrong token'});
+  jsonBody(res, ok ? {...reviewHandler(payload), displayLocale: getLocale(), ...(stop ? {stop} : {})} : {error: 'Wrong token'});
 }
 
 // -> the requested judgment promise, retaining the original first-match order.

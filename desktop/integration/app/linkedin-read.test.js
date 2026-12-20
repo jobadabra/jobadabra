@@ -27,7 +27,7 @@ const COPIED = [{name: 'li_at', value: `${MARK}-integration-0001`, domain: '.lin
 const SERVED = 12;   // the jobs the stand-in's list holds
 const OTHER_SITE = {name: 'session', value: 'kept', domain: '.boards.example', path: '/'};   // a cookie of another site, already in the hidden browser
 const searchesOf = count => Array.from({length: count}, (_, n) => ({name: `LinkedIn: photographer ${n + 1} in Genève`,
-  url: `https://www.linkedin.com/jobs/search/?keywords=photographer${n + 1}&location=Gen%C3%A8ve`}));
+  place: 'Genève', url: `https://www.linkedin.com/jobs/search/?keywords=photographer${n + 1}&location=Gen%C3%A8ve`}));
 
 /** The hidden browser as CDP sees it: a cookie jar keyed by name, domain and path (a host-only cookie is addressed by url), and its tabs. */
 function standInBrowser() {
@@ -97,7 +97,11 @@ const TIMED = {
   quiet: {page: READ_AT},                 // one page read, then the extension says nothing more
   silent: {},                             // the tab opened and the extension never answered
 };
-const pageEngine = async () => ({code: 0, stdout: JSON.stringify({ok: true, name: 'LinkedIn', jobs: CARDS, added: CARDS, fits: 0})});
+const pageEngine = async (_, args) => {
+  const page = JSON.parse(fs.readFileSync(args.at(-1), 'utf8'));
+  const fits = page.place === 'Genève' ? 2 : 0;
+  return {code: 0, stdout: JSON.stringify({ok: true, name: 'LinkedIn', jobs: page.cards.length, added: page.cards.length, fits})};
+};
 function playTimed({page, done}, {ticket, storage}) {
   if (page === undefined) return;
   visits.stepOf({ticket, words: 'the extension has the tab: waiting for the page to load'});
@@ -164,7 +168,7 @@ test('LinkedIn on: a press reads the guest list in the app\'s hidden browser wit
   assert.equal(r.linkedin.searches(), 1, 'the one search was read');
   assert.equal(r.linkedin.reads[0].liAt, true, 'the copied session was in the browser when LinkedIn was asked');
   assert.deepEqual([r.mine().last?.state, r.mine().last?.jobs], ['done', SERVED], 'the verdict kept counts what LinkedIn served');
-  assert.ok(run.log.includes(`LinkedIn: ${SERVED} jobs read`), `the run says how many jobs it read (its lines: ${JSON.stringify(run.log.slice(-6))})`);
+  assert.ok(run.log.some(line => line.startsWith(`LinkedIn: ${SERVED} jobs read, kept `)), `the run says how many jobs it read (its lines: ${JSON.stringify(run.log.slice(-6))})`);
   assert.deepEqual(r.browser.linkedinCookies(), [], 'every LinkedIn cookie left the browser, LinkedIn\'s own ones too');
   assert.deepEqual([...r.browser.jar.values()], [OTHER_SITE], 'another site\'s cookie is left as it was');
   assert.equal(r.browser.tabs.size, 0, 'the read\'s tab is closed');
@@ -206,6 +210,7 @@ for (const [kind, name] of [
 ]) {
   test(name, async t => {
     const r = rig(t, {kinds: [kind]});
+    r.storage.saveSettings({aiEngine: 'cli'});   // build the scoring arguments, recorded by the stand-in engine only
     await r.connect();
     const {run} = await pressOverTime(t, r);
     assert.equal(r.linkedin.searches(), 1, 'the control: the one search was opened');
@@ -214,7 +219,9 @@ for (const [kind, name] of [
     assert.ok(applog.includes('"path":"/jobs/search-results/"'), 'the read names the page LinkedIn landed on, by its path');
     assert.equal(/currentJobId|4300000001/.test(applog), false, 'and never its query or an id');
     assert.deepEqual([r.mine().last?.state, r.mine().last?.jobs], ['done', CARDS], `the verdict counts the jobs the page gave (its lines: ${JSON.stringify(run.log.filter(line => /LinkedIn/.test(line)))})`);
-    assert.ok(run.log.includes(`LinkedIn: ${CARDS} jobs read`), 'the run says how many');
+    assert.ok(run.log.includes(`LinkedIn: ${CARDS} jobs read, kept 2 for scoring (matched your role and place)`), 'the run says how many');
+    const score = r.engineCalls.find(args => args.includes('--only-visits'));
+    assert.equal(score?.[score.indexOf('--score-max') + 1], '2', 'the matching cards reach the scoring run');
     assert.equal(run.log.some(line => /none new|no answer from the extension/.test(line)), false, 'never "none new" or "no answer" for a read that answered');
   });
 }

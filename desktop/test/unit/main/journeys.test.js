@@ -12,7 +12,7 @@ import '../../journeys-cover-letter-notice.js';
 import '../../journeys-eligibility.js';
 import '../../journeys-popup.js'; import '../../journeys-form-counts.js';
 import '../../journeys-linkedin-refresh.js';
-import '../../journeys-no-browser.js';
+import '../../journeys-no-browser.js'; import '../../journeys-form-kits.js';
 import '../../journeys-reopen.js';
 import '../../journeys-background-queue.js'; import '../../journeys-apply-admission.js'; import '../../journeys-readiness-progress.js';
 import '../../journeys-ai-need.js'; import '../../journeys-update-gap.js'; import '../../journeys-restart-declined.js'; import '../../journeys-restart-midfill.js'; import '../../journeys-kept-handoff.js'; import '../../journeys-continue-filling.js'; import '../../journeys-ready-forward.js'; import '../../journeys-antigravity.js'; import '../../journeys-handover.js'; import '../../journeys-quit-batch.js'; import '../../journeys-search-retry.js'; import '../../journeys-cancel-row.js'; import '../../journeys-report-retry.js'; import '../../journeys-fill-again.js'; import '../../journeys-open-outside.js'; import '../../journeys-flow-handoff.js'; import '../../journeys-held-answer.js';
@@ -23,7 +23,7 @@ import * as apply from '../../../lib/apply.js';
 import {createSessionFlow} from '../../../lib/session-flow.js';
 import {createAccountCheck} from '../../../lib/account-check.js';
 import {STOPPED, journeyStep} from '../../../lib/application-journey.js';
-import {stopLiveForms} from '../../../lib/stop-all.js';
+import {stopFrom} from '../../../lib/stop-all.js';
 import {classify} from '../../../lib/real-errors.js';
 import {accountRecordLine} from '../../../renderer/session-state.js';
 import fs from 'node:fs';
@@ -394,7 +394,7 @@ test('scenario: the person presses Stop mid-application (an account page, a fill
   terminals.startForm({id: 'f2', url: 'https://apply.example/other', company: 'Other'});
   flow.reported({id: 'f1', url: SIGNIN, total: 1, left: 1, account: true});
   flow.reported({id: 'f2', url: FORM, total: 9, left: 4});
-  assert.equal(stopLiveForms(terminals), 2);
+  assert.equal(stopFrom(terminals, {source: 'user'}).marked.length, 2);
   assert.equal(terminals.get('f1').stuck, 'stopped');
   assert.equal(terminals.get('f2').stuck, 'stopped');
   assert.equal(card().needs, STOPPED);
@@ -451,7 +451,7 @@ test('scenario: Connect while signed out of LinkedIn, sign in, Connect again, sw
 test('scenario: a fill cut short by Stop reports its error late: the card stays Stopped and no fill error is raised (#961)', () => {
   const {flow, card} = journeyOf('f1');
   flow.reported({id: 'f1', url: FORM, total: 9, left: 4});
-  assert.equal(stopLiveForms(terminals), 1);
+  assert.equal(stopFrom(terminals, {source: 'user'}).marked.length, 1);
   flow.stuck({url: FORM, host: 'apply.example', why: 'error', session: 'f1'});
   assert.equal(card().needs, STOPPED);
   assert.equal(classify({kind: 'fill', text: 'the page fill failed', fields: {error: 'Stopped by you.', stopped: true}}), null);

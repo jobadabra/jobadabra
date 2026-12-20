@@ -188,7 +188,7 @@ The applicant reviews every answer and clicks Submit themselves.
 For each form field you are given its id, label, type, whether it is required, and its options if it has any. Return one answer per field you can answer:
 - text / textarea: the text to type. Write open questions in the applicant's own voice, following the cover-letter style in <standard_answers>. Use the drafted kit answers when one fits the question.
 - select, radio: exactly one of the listed options, copied character for character.
-- a field with multiple: true (a menu that takes several choices, e.g. the languages spoken): every choice that applies, each as the menu would write it, joined by " && " (never one choice only when several apply).
+- a field with multiple: true (a menu that takes several choices, e.g. the languages spoken): every choice that applies, each as the menu would write it, joined by " && " (never one choice only when several apply). When its options are listed, only those: leave out what the list does not offer and name it in the note, and never take an option that states more than the facts given (a language level, a degree, a number of years).
 - combobox: its options are often not listed (the menu is closed); give the option wording the form most likely uses ("Yes", "No", a country or city name). When options are listed, copy one exactly.
 - checkbox: "checked" or "unchecked".
 ${FACT_RULE}

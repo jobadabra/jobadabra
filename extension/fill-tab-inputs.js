@@ -78,12 +78,15 @@ export async function resolveFillContact({tab, config, job, early, debug, usesAp
 
 // -> an eligibility stop, or updates the run's answers and pending AI without awaiting that answer.
 export async function resolveFillAnswers(run) {
-  const {tab, config, useAI, kitAnswers, hasKit, withKit, reuse, me, debug, step, readForm, openQuestions, askAnswers} = run;
+  const {tab, config, useAI, kitAnswers, hasKit, withKit, reuse, me, debug, step, inPage, readForm, openQuestions, askAnswers} = run;
   let {answers, ai, later, pendingAI, force, kitSkips} = run;
   // The best of both, like an Apply with Claude session: the kit's answers first (drafted when the kit was made),
   // then Claude only for the questions they don't cover, so nothing is left empty that could be answered. A form
   // the kit covers fully costs nothing (no call when nothing is open).
   if (useAI) {
+    // A fill only: menus that list their choices only while open are opened once and read, so the AI is asked with them (page/menu-lists.js). Nothing is picked.
+    const menus = await inPage(tab.id, () => window.__jobadabraReadMenus?.()).catch(() => null);
+    if (menus?.opened || menus?.stopped) { step('read the choices of closed menus'); decide('fill', 'opened menus to read their choices', menus).catch(() => {}); }
     const form = await readForm(tab);
     step('read the form');
     debug.form = (form || []).map(({field, label, type, required, filled, legal, options}) =>

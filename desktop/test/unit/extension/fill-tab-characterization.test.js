@@ -64,6 +64,7 @@ async function run(options = {}, scenario = {}) {
         } else { assert.equal(target.allFrames, true); if (scenario.bridgeError) throw new Error('bridge refused'); }
         return [{}];
       }
+      if (scenario.tabClosed && func.toString().includes('__jobadabraPageText')) throw new Error(`No tab with id: ${TAB.id}.`);
       if (func.name === 'onTop') return [{result: null}];
       if (func.name === 'openClosedSections') return [{result: record('sections', 0)}];
       if (func.name === 'markCardId') record('card id');
@@ -299,4 +300,13 @@ test('an unavailable settings endpoint keeps the saved consent opt-out in both f
     me: {...ME, acceptConsents: true}});
   assert.ifError(got.error);
   assert.deepEqual(got.fills.map(args => args[4]), [false, false]);
+});
+
+
+test('a tab closed while gathering question context does not become an AI error', async () => {
+  const {result, error, requests} = await run({}, {tabClosed: true});
+  assert.equal(error, undefined);
+  assert.ok(result);
+  assert.equal(result.aiError, null);
+  assert.ok(!requests.some(item => item.path === '/extension/answer'));
 });

@@ -69,6 +69,33 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 /** Whether a failed call means no browser runs on this profile (no port file, or nothing listens on its port), as opposed to one that runs but is not ours or did not answer. */
 export const notRunning = error => error?.code === 'ENOENT' || error?.cause?.code === 'ECONNREFUSED';
 
+// Why (20 Dec 2026): a quiet or missing debugging port can precede Chromium's exit. Its profile lock can still name a live process.
+function profileInUse(folder, profile) {
+  for (const dir of [folder, profile]) {
+    const entry = fs.lstatSync(dir, {throwIfNoEntry: false});
+    if (!entry) return false;
+    if (!entry.isDirectory()) throw new Error('The background browser profile has an unexpected directory.');
+  }
+  if (process.platform === 'win32') return !!fs.lstatSync(path.join(profile, 'lockfile'), {throwIfNoEntry: false});
+  let owner;
+  try { owner = fs.readlinkSync(path.join(profile, 'SingletonLock')); } catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+  const pid = Number(/-(\d+)$/.exec(owner)?.[1]);
+  if (!Number.isSafeInteger(pid) || pid < 1) return true;
+  try { process.kill(pid, 0); return true; } catch (error) { if (error.code === 'EPERM') return true; if (error.code === 'ESRCH') return false; throw error; }
+}
+
+function clearSavedTabs(profile) {
+  const defaultProfile = path.join(profile, 'Default'), sessions = path.join(defaultProfile, 'Sessions');
+  for (const dir of [defaultProfile, sessions]) {
+    const entry = fs.lstatSync(dir, {throwIfNoEntry: false});
+    if (!entry) return;
+    if (!entry.isDirectory()) throw new Error('The background browser profile has an unexpected directory.');
+  }
+  for (const entry of fs.readdirSync(sessions, {withFileTypes: true})) {
+    if (entry.isFile() && /^(Session|Tabs)_\d+$/.test(entry.name)) fs.rmSync(path.join(sessions, entry.name), {force: true});
+  }
+}
+
 /**
  * Own one persistent browser per app profile; reuse only verified processes and it dies with the app (browser-reaper.js).
  * `name`: the folder under the app folder (default the kept 'background-browser'). `claims`: false = its worker never gets the backgroundOwner, so it never polls
@@ -89,11 +116,17 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
     return {port, socket: info.webSocketDebuggerUrl};
   };
   const copyModule = () => import(pathToFileURL(path.join(root, 'desktop', 'ready-fill', 'extension-copy.mjs')).href);
+  const profileBusy = () => (ownChild?.pid && !exited()) || profileInUse(folder, profile);
   // Copies the app's extension, launches the browser on the kept profile and waits for its debugging port.
   async function launch(appPort) {
     const executable = find(storage.path('background-browser-runtime'));
     if (!executable) throw Object.assign(new Error('Download the optional background browser first.'), {code: 'BACKGROUND_BROWSER_MISSING'});
     const {copyForNight} = await copyModule();
+    if (claims) {
+      // Why (20 Dec 2026): the first application window can restore Chromium's saved tabs of its own accord, racing the app's kept-form reopen.
+      if (profileBusy()) throw new Error('The background browser still holds its profile.');
+      clearSavedTabs(profile);
+    }
     fs.rmSync(extension, {recursive: true, force: true});
     copyForNight(appPort, path.join(root, 'extension'), extension, {owned: true});
     fs.mkdirSync(profile, {recursive: true, mode: 0o700});
@@ -151,7 +184,10 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
   async function end(live) {
     await command(live.socket, 'Browser.close').catch(() => {});   // a browser already closing may drop the socket first; the wait below is the check
     const until = Date.now() + 10000;
-    while (Date.now() < until) { if (!(await connect().catch(() => null))) return; await pause(100); }
+    while (Date.now() < until) {
+      if (!(await connect().catch(() => null)) && (!claims || !profileBusy())) return;
+      await pause(100);
+    }
     throw new Error('The background browser runs an old copy of the extension and did not close.');
   }
   async function start({port: appPort, token, reuseOnly = false}) {
@@ -273,5 +309,7 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
   const running = () => connect().then(() => true, error => !notRunning(error));
   return {folder, ready: () => !!find(storage.path('background-browser-runtime')), start, quit, kill, running, pageSocket, sessionsWithPage, send, targetSocket, reveal: (session, label = '') => sessionAction('reveal', [session, label]),
     // Continue filling on a held form (owner, 18 Dec 2026, via coordinator 27): the person's answers into its own page, then the run goes on (extension/background-apply.js answerHeld, goOnAfterAnswer).
-    answer: (session, answers) => sessionAction('answer', [session, answers], {timeout: 120000}), goOn: async session => (await sessionAction('goOn', [session], {timeout: 120000})) === true, closeSession: async session => (await sessionAction('closeSession', [session])) === true, wake, close};
+    answer: (session, answers) => sessionAction('answer', [session, answers], {timeout: 120000}), goOn: async session => (await sessionAction('goOn', [session], {timeout: 120000})) === true, closeSession: async session => (await sessionAction('closeSession', [session])) === true, wake, close,
+    /** The run of these sessions ended (a Stop): their pages stop at once, whatever the app's queue still holds (extension/background-apply.js holdSessions). */
+    hold: sessions => sessionAction('hold', [sessions], {timeout: 30000})};
 }

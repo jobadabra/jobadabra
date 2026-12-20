@@ -108,10 +108,10 @@ test('startAutoSend: a send that hangs never blocks the quit past its limit', as
   stop();
 });
 
-// Why (17 Dec 2026, owner's app.log): "sent by itself … ok:false" every 5 min, each with a full 35 s job-list read, because a refused send was never kept.
-test('a refused list waits an hour on the timer; a changed list, a later hour or the Mac leaving tries again', async () => {
+// Why (17 Dec 2026, 20 Dec review): even a cached 413 should not rebuild the attachments on every periodic check.
+for (const status of [413, 503]) test(`a ${status} waits an hour on the timer; a list change or departure checks again`, async () => {
   let clock = evening().getTime(), tries = 0;
-  const {auto, setList} = setup({now: () => new Date(clock), sendNow: async () => { tries += 1; return {ok: false, status: 503, error: 'The site is busy.'}; }});
+  const {auto, setList} = setup({now: () => new Date(clock), sendNow: async () => { tries += 1; return {ok: false, status, error: 'The site is busy.'}; }});
   await auto.check('every few minutes');
   clock += 5 * 60_000;
   await auto.check('every few minutes');

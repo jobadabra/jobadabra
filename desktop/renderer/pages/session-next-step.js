@@ -137,6 +137,13 @@ function renderLost(item) {
 const STOP_HELP = {user: 'stoppedByYou', browser: 'stoppedByChrome'};
 const stopHelp = item => t(`pagesSessionHelp.${STOP_HELP[item.stopSource] || 'stoppedNeutral'}`);
 
+// What is left for the person on this page, after its label: el() takes one content, so the sentence is appended (guard: integration/app/screen-left-for-you.test.js).
+function needLine(item) {
+  const line = el('p', 'rich-p', el('b', '', t('pagesAuditThird.a189')));
+  line.append(item.accountNeeds);
+  return line;
+}
+
 export function renderNextStep(item) {
   // A hidden-browser session (spec 2026-10-27-background-apply-execution, step B) has no Chrome tab of the person's: its card is the live page.
   if (item.background && !isSubmitted(item)) {
@@ -203,7 +210,7 @@ export function renderNextStep(item) {
       : item.stuck === 'incomplete' ? t('pagesSessionHelp.nothingFilledHelp')
       : t('pagesSessionHelp.noFormHelp')),
       // The next press, in the AI's own words (e.g. 'Solve the check, then press "Créer un compte"'): what is left for you on this page.
-      ...(['account', 'incomplete'].includes(item.stuck) && item.accountNeeds ? [el('p', 'rich-p', el('b', '', t('pagesAuditThird.a189')), item.accountNeeds)] : [])]
+      ...(['account', 'incomplete'].includes(item.stuck) && item.accountNeeds ? [needLine(item)] : [])]
     : stopped ? [el('p', 'rich-p', stopHelp(item))]
     : gone && asking ? [el('p', 'rich-p', t('pagesSessionHelp.closedQuestion'))]
     : gone ? [el('p', 'rich-p', item.kind === 'form' ? t('pagesSessionHelp.closedFormHelp') : t('pagesSessionHelp.closedFilledHelp'))]

@@ -159,7 +159,7 @@ export async function read(storage, page, runEngine = pipeline.run) {
       log('visit', 'page not read', {host: new URL(body.url).hostname, code});
       return {ok: false, error: 'The app could not read this page.'};
     }
-    log('visit', 'read a page the user opened', {host: new URL(body.url).hostname, path: new URL(body.url).pathname.replace(/\d+/g, 'N').slice(0, 60), name: answer.name, jobs: answer.jobs, added: answer.added, fits: answer.fits ?? null, cards: body.cards.length, session: body.session});
+    log('visit', page.ticket ? 'read a requested page' : 'read a page the user opened', {host: new URL(body.url).hostname, path: new URL(body.url).pathname.replace(/\d+/g, 'N').slice(0, 60), name: answer.name, jobs: answer.jobs, added: answer.added, fits: answer.fits ?? null, cards: body.cards.length, session: body.session});
     if (page?.ticket) fitsBy.set(String(page.ticket), answer.fits || 0);   // the site's latest count (pages of one visit add up in the engine)
     watchers.get(page?.ticket)?.({page: answer, url: body.url});
     return answer;
@@ -418,11 +418,11 @@ export async function runAll(sites, {hold = false, atOnce = 2, filter = true, te
     if (hold) { tee(siteLine('waiting', site.name, HELD_WORDS.press)); tee(`${HELD_LINE}${HELD_WORDS.press}`); }
     if (!hold) tee(`⏳ Finding jobs in your browser: ${doneCount} of ${sites.length} done · ${percent(doneCount, sites.length)}% · now ${site.name}`);   // the banner's step while it reads (a held board's step says what waits on the person)
     const state = await finished;
-    mine.delete(ticket);
-    watchers.delete(ticket);
+    // Why (#3710): a late refusal can report zero after the engine already accepted cards for this ticket.
+    Object.keys(sofar).forEach(field => { state[field] = Math.max(sofar[field], Number(state[field]) || 0); });
+    mine.delete(ticket); watchers.delete(ticket);
     heard(ticket); held.delete(ticket);
-    lastNews.delete(ticket);
-    lastStep.delete(ticket); thoughtMs.delete(ticket);
+    lastNews.delete(ticket); lastStep.delete(ticket); thoughtMs.delete(ticket);
     marks.delete(ticket);
     const fits = fitsBy.get(ticket) || 0;
     fitsBy.delete(ticket);

@@ -28,6 +28,18 @@ export function inheritedEntries(stored, opener, tabId) {
   return next;
 }
 
+let browserKept = null;
+/**
+ * This browser (one Chrome profile), the same across its restarts, unlike `boot`: the app keeps each browser's tabs and its Stop apart, so a second profile or a test Chrome with this
+ * extension never makes this one's forms look closed (8 Oct 2026). -> a random id made once and kept in storage, nothing about you; '' when storage cannot be read.
+ */
+export const browserId = () => (browserKept ||= chrome.storage.local.get('browserId').then(async ({browserId: kept}) => {
+  if (kept) return String(kept);
+  const made = crypto.randomUUID();
+  await chrome.storage.local.set({browserId: made});
+  return made;
+}).catch(() => ''));
+
 // The browser run this extension is in (tab-memory.js): the app refuses a job match across runs (#43, #2753), so every report that names a tab sends it.
 export const runId = async () => String((await sessionGet('boot')).boot || '');
 
