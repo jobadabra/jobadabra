@@ -6,10 +6,11 @@ import {test} from 'node:test';
 import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
 import {FILE_NOT_IN, HOLDS, heldWords} from '../../../lib/background-apply-words.js';
+import {nextStep} from '../../../renderer/next-step.js';
 
 const URL_ = 'https://jobs.example.test/held', CONFIG = {mode: 'auto', chosenAt: 'chosen', autoConfirmedAt: 'confirmed', auto: {waitMin: 0}};
 const READY = {answer: 'ready', step: 'final', submitControl: 'Send', confidence: 1, botCheck: false};
-async function rig() {
+async function rig(mode = 'auto') {
   const app = {id: 'app', url: URL_, stage: 'Kit ready'}, sections = new Map([['📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [], records = new Map();
   const call = async (_storage, entity, method, args) => ({
     'applications.get': () => app, 'applications.section': () => sections.get(args.name) || '', 'applications.set_section': () => { sections.set(args.name, args.markdown); },
@@ -17,9 +18,9 @@ async function rig() {
   })[`${entity}.${method}`]?.() ?? null;
   const now = () => 1e12, store = createBackgroundApplyStore({}, {call, now, realNow: now, uuid: () => 'attempt'});
   const terminals = {list: () => [...records.values()], byUrl: () => null, record: id => records.get(id), report: () => {}, startForm: item => { const record = {...item, startedAt: new Date(now()).toISOString()}; records.set(item.id, record); return record; }};
-  const controller = createBackgroundApplyController({}, {store, now, started: 0, config: () => CONFIG, uuid: () => 's1', terminals, browser: {ready: () => true, start: async () => ({owner: 'o1'})},
+  const controller = createBackgroundApplyController({}, {store, now, started: 0, config: () => ({...CONFIG, mode}), uuid: () => 's1', terminals, browser: {ready: () => true, start: async () => ({owner: 'o1'})},
     stop: () => false, reader: {busy: () => false, take: () => null, takeEnded: () => []}, port: 1, token: () => 'fictional', notify: () => {}, log: () => {}});
-  await controller.enqueue([app], 'auto');
+  await controller.enqueue([app], mode);
   await controller.handle({action: 'poll', owner: 'o1'});
   const look = async (page, answer = READY) => controller.handle({action: 'ready', owner: 'o1', session: 's1', ...(await controller.judgment({background: {owner: 'o1', session: 's1'}, sketch: {url: URL_}}, answer)),
     requiredComplete: true, factsOnly: true, pageCurrent: true, safe: true, ...page});
@@ -62,6 +63,24 @@ for (const [name, go] of Object.entries(ON)) test(`${name}: the old hold is gone
   const moved = await go(r.store);
   assert.ok(moved && moved.ok !== false, 'the run moved on');
   assert.equal('held' in (await r.store.read(URL_)), false);
+});
+
+// Why (20 Dec 2026, coordinator 27): a job with a question and a held file shows its question first. Answering it must not let the form go on with the file unproven.
+for (const [mode, proven] of [['auto', 'waiting_to_submit'], ['fill', 'ready_for_review']]) test(`${mode}: the question is answered while a file is held: the form is checked again, and only a proven file lets it go on`, async () => {
+  const r = await rig(mode), row = pending => nextStep({id: 's1', kind: 'form', status: 'input', background: {...r.shown(), pending}})[0];
+  const isOn = async () => (await r.store.read(URL_)).state;
+  await r.look({safe: false, requiredComplete: false, held: [FILE_NOT_IN]});
+  assert.equal(row(['What is your notice period?']), 'AnswerNamed', 'the question first');
+  await r.store.resume(URL_, 's1', 'o1');
+  assert.equal(await isOn(), 'filling', 'the answer alone never makes it ready or sends it');
+  const again = await r.look({safe: false, held: [FILE_NOT_IN]});   // the question is in, the file still is not
+  assert.notEqual(again.submit, true);
+  assert.equal(await isOn(), 'needs_user_handoff');
+  assert.equal(row([]), 'CheckFiles', 'now the row asks for the files');
+  await r.store.resume(URL_, 's1', 'o1');
+  const sent = await r.look({held: []});   // positive control: the same form with its file proven goes on
+  assert.equal(sent.submit === true, mode === 'auto');
+  assert.ok([proven, 'submitting'].includes(await isOn()), await isOn());
 });
 
 test('the words the store keeps are the ones the check before Submit names', () => {
