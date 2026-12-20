@@ -144,6 +144,16 @@ test('reopening: an older "No" to "have you worked here" is not typed back when 
   assert.deepEqual(typed(still.answers).map((a) => a.value), ['No']);
 });
 
+test('reopening: a declaration in a text box or a tick that the AI reads as legal stays open, and is kept as open (Codex review on #4991)', async () => {
+  for (const [kind, value] of [['text', 'No'], ['tick', 'checked']]) {
+    const { answers, checked } = await restore({ value, recheck: 'k' }, said({ value, category: 'legal' }), { field: fieldOf(kind) });
+    assert.deepEqual(answers.map((a) => [a.value, a.category, a.use, a.declares]), [['', 'legal', 'kind', 'held']], kind);
+    assert.deepEqual(checked.map((c) => [c.answer.value, c.answer.declares]), [['', 'held']], kind);
+  }
+  const unmarked = await restore({ value: 'No', recheck: 'k' }, said({ value: '', category: 'legal', declares: 'none' }), { field: fieldOf('text') });
+  assert.deepEqual(typed(unmarked.answers), []);
+});
+
 test('reopening with no AI, or a failed check: a choice never checked is only suggested', async () => {
   const none = await restore({ value: 'No', recheck: 'k' }, null, { ai: false });
   assert.deepEqual(none.answers.map((a) => [a.value, a.use]), [['No', 'propose']]);

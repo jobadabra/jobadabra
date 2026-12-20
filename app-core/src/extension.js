@@ -321,7 +321,7 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
     // (11 Oct 2026, Datadog: "I certify ..." was left out by the AI and missed by the English floor). A floored legal proposal says the same.
     answers: [...raw.filter((a) => known.has(a.field) && a.value !== ''),
       ...[...new Set(all.filter((a) => a.category === 'legal' && known.has(a.field) && !(a.value !== '' && !floored(a))).map((a) => a.field))]
-        .map((field) => { const decision = all.find(a => a.field === field && typeof a.consent === 'boolean'); return {field, value: decision?.value || '', category: 'legal', use: 'kind', ...(decision ? {consent: decision.consent} : typeOf[field] === 'checkbox' ? {consent: false} : {})}; }),
+        .map((field) => { const decision = all.find(a => a.field === field && typeof a.consent === 'boolean'); return {field, value: decision?.value || '', category: 'legal', use: 'kind', ...(all.some(a => a.field === field && a.declares === 'held') ? {declares: 'held'} : {}), ...(decision ? {consent: decision.consent} : typeOf[field] === 'checkbox' ? {consent: false} : {})}; }),
       // An open question in the applicant's own words that nothing given answers (12 Oct 2026, Ashby "why join us?"): the same, as "written" (with its reminders, if any).
       ...writtenKinds(all, raw, known),
       // A salutation, gender or other personal-choice question with nothing in the profile: the person's own choice, never guessed (owner, 11 Oct 2026): the same.
