@@ -10,13 +10,13 @@ import {askedItems} from '../asked-items.js';
 
 const CONTROL = {choice: 'single', text: 'text'};
 
-// One row's way of writing: off while the page answers, then "Filled in the page", or on again when the page refused it. `last`: nothing else is left, so the run may go on.
+// One row's way of writing (`write(item, answer, last)`: askedList's inTurn): off while the page answers, then "Filled in the page", or on again when the page refused it. `last`: nothing else is left, so the run may go on.
 function writer(row, write, isLast) {
   return async (value, parts) => {
     if (row.busy || row.done) return;
     row.busy = true;
     parts.forEach(part => { part.disabled = true; });
-    const result = await Promise.resolve(write(row.item, {value}, {last: isLast(row)})).catch(() => 'refused');
+    const result = await write(row.item, {value}, () => isLast(row));
     row.busy = false;
     if (result !== 'done') { parts.forEach(part => { part.disabled = false; }); return; }
     row.done = true;
@@ -34,7 +34,7 @@ function tickPart(row, write, isLast) {
     const wanted = !!box.checked;
     box.disabled = true;
     row.busy = true;
-    const result = await Promise.resolve(write(row.item, {tick: wanted, text: agreement.text}, {last: wanted && isLast(row)})).catch(() => 'refused');
+    const result = await write(row.item, {tick: wanted, text: agreement.text}, () => wanted && isLast(row));
     box.disabled = false;
     row.busy = false;
     if (result !== 'done') { box.checked = !wanted; return; }
@@ -92,10 +92,14 @@ export function askedList(state, {write = null, showInPage = () => {}, typed = {
   const items = askedItems(state);
   if (!items.length) return null;
   const rows = [], isLast = row => rows.every(other => other === row || other.done), list = el('ol', 'ss-asked');
+  // Why (Codex and Claude review on #5006): two answers given quickly were each written while the other was still open, so neither was the last one and the run never went on. One write at a
+  // time, and whether it is the last is asked when its turn comes.
+  let turn = Promise.resolve();
+  const inTurn = write && ((item, answer, last) => (turn = turn.then(() => write(item, answer, {last: last()})).catch(() => 'refused')));
   for (const item of items) {
     const row = {item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')};
     const line = el('div', 'ss-ask-line');
-    line.append(...controls(row, {write, showInPage, typed, isLast}));
+    line.append(...controls(row, {write: inTurn, showInPage, typed, isLast}));
     row.body.append(...rowHead(item), line);
     if (item.kind === 'tick' && !write) row.body.append(el('span', 'muted small', t('pagesPipeline.tickLater')));
     row.node.append(el('span', 'ss-need-num', String(rows.length + 1)), row.body);

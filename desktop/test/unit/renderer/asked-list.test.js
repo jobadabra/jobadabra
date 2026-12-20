@@ -34,6 +34,30 @@ test('answers go in one at a time, and only the last one lets the run go on', as
   assert.equal(list.used(), true);
 });
 
+// Codex and Claude review on #5006: two quick answers each saw the other still open, so both went as "more to come" and the run never went on.
+test('two answers given before the first is written: one goes in at a time, and the second is the last', async () => {
+  const calls = [], open = [], write = (item, {value}, {last}) => { calls.push([item.label, value, last]); return new Promise(resolve => open.push(resolve)); };
+  const list = askedList({pending: ['Salary', 'Notice period']}, {write}), rows = [...list.querySelectorAll('li')];
+  rows.forEach((row, n) => change(row.querySelector('input'), {value: `answer ${n}`}, 'input'));
+  rows.forEach(row => button(row, /^Use$/).click());
+  await settle();
+  assert.deepEqual(calls, [['Salary', 'answer 0', false]], 'the second waits for the first');
+  open[0]('done'); await settle();
+  assert.deepEqual(calls.at(-1), ['Notice period', 'answer 1', true]);
+  open[1]('done'); await settle();
+  assert.equal(list.left(), 0);
+});
+
+test('when the first of two quick answers is refused, the second is not the last; trying again is', async () => {
+  const calls = [], replies = ['refused', 'done', 'done'], write = async (item, answer, {last}) => { calls.push([item.label, last]); return replies.shift(); };
+  const list = askedList({pending: ['Salary', 'Notice period']}, {write}), rows = [...list.querySelectorAll('li')];
+  rows.forEach(row => change(row.querySelector('input'), {value: 'x'}, 'input'));
+  rows.forEach(row => button(row, /^Use$/).click());
+  await settle(); await settle();
+  button(rows[0], /^Use$/).click(); await settle();
+  assert.deepEqual(calls, [['Salary', false], ['Notice period', false], ['Salary', true]]);
+});
+
 test('an empty answer is never sent, and a refused one stays in its box to be tried again', async () => {
   let reply = 'refused';
   const calls = [], list = askedList({pending: ['City']}, {write: async (item, value) => { calls.push(value); return reply; }});

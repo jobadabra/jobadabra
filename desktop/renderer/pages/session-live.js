@@ -260,7 +260,7 @@ function asksBlock(v, item, card, on) {
   const write = answersInPage(item) && card.kind !== 'closed' ? async (asked, {value}, {last}) => {
     if (value === undefined) return 'refused';   // a tick: the extension takes one only from the tick PR on (A01)
     const given = [{question: asked.label, value}], earlier = v.given;
-    v.given = [...earlier, ...given];
+    v.given = last ? [] : [...earlier, ...given];   // the last answer's keep question is about all of them; a question the form asks later starts a new one (Claude review on #5006)
     const result = await answerInPage(item, given, on, undefined, {more: !last, earlier});
     if (result !== 'done') v.given = earlier;
     return result;

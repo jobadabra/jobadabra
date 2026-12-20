@@ -193,3 +193,24 @@ test('answers typed in the other boxes stay while one field is written, and afte
   renderLive(at('needs_user_handoff', 'incomplete_or_uncertain', ['Notice period', 'Start date']), {});
   assert.deepEqual(['Notice period', 'Start date'].map(boxes), ['1 month', '1 March'], 'kept through a card that asks nothing');
 });
+
+// Claude review on #5006: the keep question of a later question asked about the earlier answers again, and saved them twice.
+test('a form that asks something new later asks only about the new answer whether to keep it', async t => {
+  const form = {...item, id: 'later', background: {...item.background, reason: 'incomplete_or_uncertain', pending: ['Salary']}}, saved = [], pilot = globalThis.window.pilot;
+  Object.assign(pilot, {sessionAnswerHeld: async () => ({ok: true, written: []}), rememberAnswer: async (question, value) => { saved.push([question, value]); return {ok: true}; }});
+  t.after(() => { closeLive(); delete pilot.sessionAnswerHeld; delete pilot.rememberAnswer; });
+  const settle = async () => { for (let n = 0; n < 5; n++) await new Promise(resolve => setImmediate(resolve)); };
+  const answer = async (question, value) => {
+    const row = [...doc.getElementById('ss-question').querySelectorAll('li')].find(one => one.textContent.includes(question)), input = row.querySelector('.ss-ask-input');
+    input.value = value; input.dispatch('input', {target: input});
+    row.querySelector('button').click();
+    await settle();
+    [...doc.querySelectorAll('button')].find(one => one.textContent === 'Save for next time').click();
+    await settle();
+  };
+  renderLive(form, {});
+  await answer('Salary', '85000');
+  renderLive({...form, background: {...form.background, pending: ['Notice period']}}, {});
+  await answer('Notice period', '1 month');
+  assert.deepEqual(saved, [['Salary', '85000'], ['Notice period', '1 month']]);
+});
