@@ -153,10 +153,12 @@
   };
 
   // Arm the unanswered country menu from the saved phone prefix.
-  const armPhoneCountry = (form, profile, answers, answered, armed) => {
+  // `held`: the fields the person's answers hold (page/fill-theirs.js). A number of theirs, or one they cleared, is never typed over later (flow.js types __jobadabraPhone for real, after the fill).
+  const armPhoneCountry = (form, profile, answers, answered, armed, held = new Set()) => {
     const dial = dialOf(profile?.phone);
     const phoneRow = form.find(row => row.type === 'tel' || (/phone|mobile/i.test(row.label || '') && !asksQuestion(row.label) && phoneParts(form).get(row.field) === 'number'));
-    if (dial && phoneRow) {
+    window.__jobadabraPhone = null;
+    if (dial && phoneRow && !held.has(phoneRow.field)) {
       const country = form.find(row => row.type === 'combobox' && /^\s*country\b/i.test(row.label || '') && !answered.has(row.field));
       if (country && armCombo(country.field, DIAL[dial])) {
         armed.push(country.label); answers.push({field: country.field, value: DIAL[dial], source: 'your details (phone prefix)'});

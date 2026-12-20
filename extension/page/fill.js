@@ -220,7 +220,7 @@
     filled += fillAnswerChoices(answers, rowOf, armed, todo, review);
     const answered = new Set([...answers.map(a => a.field), ...theirs]);
     armDemographics(open, answers, answered, armed);
-    armPhoneCountry(form, profile, answers, answered, armed);
+    armPhoneCountry(form, profile, answers, answered, armed, theirs);
     armProfileMenus(open, profile, answers, answered, armed);
     if (armed.length) todo.unshift(`Click the ${armed.length} highlighted dropdown(s); each picks its answer when opened`);
     if (window.__jobadabraControls && await gate()) filled += await fillControls(answers, todo);

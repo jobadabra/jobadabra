@@ -129,3 +129,13 @@ test('an edit late in a long text, or of a mark, is the person\'s', { skip }, as
   const edited = keptTheirs(filled, await read(), { byPerson: true });
   assert.deepEqual(Object.fromEntries(edited.answers.map(each => [each.field, [each.answer.value, !!each.answer.mine]])), { q1: ['15', true], l: [letter.replace('Regards', 'Best'), true] });
 });
+
+// Why (Codex on #5008): a phone widget's number is typed for real after the fill (extension/flow.js __jobadabraPhoneSpot), past the person's answers.
+test('a phone number that is theirs, or that they cleared, is never typed for real after the fill', { skip }, async () => {
+  const html = `<label for="country">Country</label><input id="country" name="country" role="combobox" aria-haspopup="listbox"><label for="tel">Phone</label><input id="tel" name="tel" type="tel" required>`;
+  for (const [kept, number] of [[null, '790000000'], [[mine('tel', 'Phone *', '+41791111111')], null], [[gone('tel', 'Phone *')], null]]) {
+    const window = open(html);
+    await fill(window, [], kept);
+    assert.equal(window.__jobadabraPhone?.national ?? null, number, JSON.stringify(kept));
+  }
+});
