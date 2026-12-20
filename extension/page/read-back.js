@@ -62,8 +62,12 @@
     }
     return null;
   };
-  // The file this extension attached to a slot (page/upload.js marks the input and the slot with its name), if any.
-  const ours = input => input.dataset?.jobadabraInputFile || input.closest?.('[data-jobadabra-file]')?.dataset.jobadabraFile || '';
+  // The file this extension attached to a slot (page/upload.js marks the input and the slot with its name), if any. The mark outlives the file: an input that holds another one now has the person's own
+  // replacement, and ours is gone (Codex on #4992: a DOCX chosen over our refused PDF still read as the PDF, so the CV stayed missing).
+  const ours = input => {
+    const mark = input.dataset?.jobadabraInputFile || input.closest?.('[data-jobadabra-file]')?.dataset.jobadabraFile || '', now = input.files?.[0]?.name;
+    return now && now !== mark ? '' : mark;
+  };
   // What an upload slot shows: its area up from the input while no other visible control lives there (at most 10 boxes), and the slot this extension marked when it attached.
   const slotAreas = input => {
     let box = input;

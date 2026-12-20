@@ -53,6 +53,14 @@ for (const [name, react] of Object.entries(REFUSED)) for (const required of [tru
   });
 }
 
+test('the person replaces our file in the same field: the file it holds now is the one judged, not the one we attached', {skip: !JSDOM}, async () => {
+  const accept = '.doc,.docx', swap = input => { input.files = [{name: 'My_CV.docx', type: ''}]; };
+  assert.equal((await attach(() => {}, {accept})).state, 'unknown');
+  const own = await attach(swap, {accept});
+  assert.deepEqual([own.state, own.why], ['committed', '']);
+  assert.equal((await attach(input => { swap(input); input.setAttribute('aria-invalid', 'true'); }, {accept})).state, 'unknown');
+});
+
 test('a page\'s only upload field takes the CV whatever it is called: sent when the page keeps it, stopped when it does not', {skip: !JSDOM}, async () => {
   const label = 'Additional documents (optional)';
   assert.equal((await attach(() => {}, {label, required: false})).passes, true);
