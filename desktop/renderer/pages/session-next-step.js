@@ -27,6 +27,8 @@ import {closeLive, renderLive} from './session-live.js';
 import {renewLinkedin} from './linkedin-consent.js';
 import {storeName} from '../store-words.js';
 import {INFORM_STUCK} from '../session-steps-list.js';
+import {MAIL_NEEDS} from '../account-mail.js';
+import {lineOf} from '../next-step.js';
 import {openLog, refreshSessions, sessionCompany, sessionTail, ticking} from './sessions.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 
@@ -138,6 +140,15 @@ function renderLost(item) {
 const STOP_HELP = {user: 'stoppedByYou', browser: 'stoppedByChrome'};
 const stopHelp = item => t(`pagesSessionHelp.${STOP_HELP[item.stopSource] || 'stoppedNeutral'}`);
 
+/** What is left on this page: the AI's own words, or for an account's confirmation mail the row's line (where the code goes, in the person's language; the stored need is a fixed English id). */
+const needOf = item => (Object.values(MAIL_NEEDS).includes(item.accountNeeds) ? lineOf([item.accountNeeds === MAIL_NEEDS.code ? 'EnterCode' : 'ConfirmEmail', {}]) : item.accountNeeds);
+// Why (20 Dec 2026, found by integration/app/screen-email-steps.test.js): the need was given to el() as a second content, which it drops, so "Left for you:" stood there with nothing after it.
+function needLine(item) {
+  const line = el('p', 'rich-p', el('b', '', t('pagesAuditThird.a189')));
+  line.append(needOf(item));
+  return line;
+}
+
 export function renderNextStep(item) {
   // A hidden-browser session (spec 2026-10-27-background-apply-execution, step B) has no Chrome tab of the person's: its card is the live page.
   if (item.background && !isSubmitted(item)) {
@@ -205,7 +216,7 @@ export function renderNextStep(item) {
       : item.stuck === 'incomplete' ? t('pagesSessionHelp.nothingFilledHelp')
       : t('pagesSessionHelp.noFormHelp')),
       // The next press, in the AI's own words (e.g. 'Solve the check, then press "Créer un compte"'): what is left for you on this page.
-      ...(['account', 'incomplete'].includes(item.stuck) && item.accountNeeds ? [el('p', 'rich-p', el('b', '', t('pagesAuditThird.a189')), item.accountNeeds)] : [])]
+      ...(['account', 'incomplete'].includes(item.stuck) && item.accountNeeds ? [needLine(item)] : [])]
     : stopped ? [el('p', 'rich-p', stopHelp(item))]
     : gone && asking ? [el('p', 'rich-p', t('pagesSessionHelp.closedQuestion'))]
     : gone ? [el('p', 'rich-p', item.kind === 'form' ? t('pagesSessionHelp.closedFormHelp') : t('pagesSessionHelp.closedFilledHelp'))]
