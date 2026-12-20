@@ -8,6 +8,7 @@ import {fileStep, turnAction} from './pipeline-stage.js';
 import {fixAllOf, readinessOf} from './apply-readiness-view.js';
 import {accountNeed} from './apply-triage-mode.js';
 import {closedQuestions} from './live-card.js';
+import {askedItems} from './asked-items.js';
 import {formGone} from './handed-words.js';
 import {pressedUnsure, wasReady} from './ready-groups.js';
 
@@ -58,7 +59,8 @@ function stepOf(item, facts, now) {
   // A held or closed form names its first question whenever it knows one. One that names none, with or without a count of empty fields, has nothing to answer in the app: its page is
   // finished by hand (sa, 20 Dec 2026).
   if (['Answer', 'AnswerIt'].includes(step) && item?.background) {
-    const named = closedQuestions(facts.form || held);
+    // The same split as the row and the drawer: what only the page can take is not named here (owner, 21 Dec 2026: "Yes, ship it (Recommended)").
+    const pageOnly = new Set(askedItems(facts.form || held).filter(each => each.kind === 'page').map(each => each.label)), named = closedQuestions(facts.form || held).filter(label => !pageOnly.has(label));
     if (named.length) return ['AnswerNamed', {question: named[0], count: named.length - 1}];
     return fileOpen(held) ? ['CheckFiles', {}] : ['FinishForm', values];
   }
@@ -69,7 +71,10 @@ function stepOf(item, facts, now) {
 const ANSWERS = new Set(['Answer', 'AnswerNamed', 'AnswerIt', 'AnswerNew']);   // four ways to know what is asked, one thing to do
 export const WORKING = new Set(['Sending', 'Reopening']);   // the app's own work on a Ready to send row: nothing to press
 /** The words of a step's one button, the same on the row and in the drawer. `step`: [name, values] of nextStep or readyStep; '' when there is nothing to press. */
-export const buttonOf = ([step]) => (WORKING.has(step) ? '' : t(`pagesNextStep.button${ANSWERS.has(step) ? 'Answer' : step}`));
+// A whole form is finished there, whatever is left in it: one word for it everywhere (owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)").
+const WHOLE_FORM = new Set(['CheckFile', 'CheckFileAny', 'CheckFiles']);
+/** A step [name, values] -> its button's words, '' while the app is working. Every way to answer says Answer; a whole form, files included, says Finish the form. */
+export const buttonOf = ([step]) => (WORKING.has(step) ? '' : t(`pagesNextStep.button${ANSWERS.has(step) ? 'Answer' : WHOLE_FORM.has(step) ? 'FinishForm' : step}`));
 /** The row's one line for a step: what is left, with the first question by name when it is known. */
 export function lineOf([step, values]) {
   if (step === 'AnswerNew' && !values.count) return t('pagesNextStep.lineAnswerNew', {question: values.question});

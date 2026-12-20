@@ -93,7 +93,8 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
   if (item.stuck === 'told') return ['ReadPage', {}];
   if (ready || held.state === 'ready_for_review' || sessionReview(item, ready)) return ['ReviewSubmit', {}];
   if (named === 1 && asked[0].kind === 'tick') return ['Tick', {question: questions[0], count: 1}];
-  if (named) return namedOr(questions, 'FinishForm');   // the questions the drawer asks, by name (A01), before the form's own count of empty fields
+  // Only what the drawer can answer is named; a form whose questions only the page takes is finished there, as its drawer says (owner, 21 Dec 2026: "Yes, ship it (Recommended)").
+  if (named) return namedOr(asked.filter(one => one.kind !== 'page').map(one => one.label), 'FinishForm');   // the questions the drawer asks, by name (A01), before the form's own count of empty fields
   if (left > 0) return ['Answer', {count: left}];
   if (item.status === 'input') return answerOr(askedCount(item), 'AnswerIt');
   return ['FinishForm', {}];

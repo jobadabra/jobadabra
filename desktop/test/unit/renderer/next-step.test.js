@@ -47,7 +47,7 @@ test('a file the page never confirmed is the one step, after the questions and n
   for (const word of ['letter_pending', 'password_field', 'unread_draft']) assert.equal(stepOf(held('incomplete_or_uncertain', {held: [word]})), stepOf(held('incomplete_or_uncertain')), word);
   assert.notEqual(nextStep(cv(), {closed: true})[0], 'CheckFiles', 'a closed page has no file to look at');
   assert.equal(stepOf(cv({attempt: 'a1', reason: 'submission_outcome_unknown'})), 'ConfirmSent', 'a pressed Submit still comes first');
-  assert.deepEqual([lineOf(['CheckFiles', {}]), buttonOf(['CheckFiles', {}])], ['Check that your files are attached', 'Open form']);
+  assert.deepEqual([lineOf(['CheckFiles', {}]), buttonOf(['CheckFiles', {}])], ['Check that your files are attached', 'Finish the form']);
 });
 
 // Why (20 Dec 2026, coordinator 27): both can hold for one job. The person's own file wins, in Needs you and in Ready to send, so a job never asks about its files twice.
@@ -143,13 +143,13 @@ test('a Ready to send row has its own step and button, and none while the app wo
 });
 
 test('a file chosen by hand that may not be in the form is the step in both lists, by its name; a pressed Submit, a closed form and a check come first', () => {
-  const file = {fileLeft: 'my-best-cv.pdf'}, said = step => [lineOf(step), buttonOf(step)], words = ['Check that your file is attached: my-best-cv.pdf', 'Open form'];
+  const file = {fileLeft: 'my-best-cv.pdf'}, said = step => [lineOf(step), buttonOf(step)], words = ['Check that your file is attached: my-best-cv.pdf', 'Finish the form'];
   assert.deepEqual(said(nextStep(held('incomplete_or_uncertain', file), {left: 2})), words);
   assert.equal(sectionOf('CheckFile'), 'one');
   const ready = {id: 'r', kind: 'form', status: 'running', background: {mode: 'fill', state: 'ready_for_review', reason: '', readyToSendAt: 5, ...file}};
   assert.deepEqual(said(readyStep(ready)), words, 'before Review and send');
   assert.equal(readyStep(ready, {sending: true})[0], 'Sending');
-  assert.deepEqual(said(readyStep({...ready, background: {...ready.background, fileLeft: true}})), ['Check that your file is attached', 'Open form'], 'a list that cannot be read has no name to say');
+  assert.deepEqual(said(readyStep({...ready, background: {...ready.background, fileLeft: true}})), ['Check that your file is attached', 'Finish the form'], 'a list that cannot be read has no name to say');
   assert.equal(stepOf(held('submission_outcome_unknown', file)), 'ConfirmSent');
   assert.equal(stepOf(held('captcha_runtime', file)), 'SolveCheck');
   assert.equal(stepOf(held('app_closed', {...file, kept: true})), 'Continue');
@@ -164,4 +164,15 @@ test('a checked job with nothing named opens its form, with words for every reas
     assert.match(chipOf(read(why)).detail, / /, `${why}: words, not an id`);
     assert.notEqual(chipOf(read(why)).detail, why);
   }
+});
+
+// Owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)": "Finish the form" for a whole form everywhere, "Answer" only where the drawer can answer.
+test('a row whose questions only the form can take (several answers, a file) says Finish the form, as its drawer does; one the drawer can answer keeps Answer', () => {
+  const asks = [{key: 'l', label: 'Languages you speak', type: 'checkbox-group', options: ['English', 'French'], multiple: true}, {key: 'p', label: 'Portfolio (PDF)', type: 'file', options: [], multiple: false}];
+  const background = {mode: 'fill', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1, pending: asks.map(ask => ask.label), asks};
+  const pageOnly = nextStep({id: 'f', kind: 'form', status: 'input', background});
+  assert.deepEqual([pageOnly[0], buttonOf(pageOnly)], ['FinishForm', 'Finish the form']);
+  const mixed = nextStep({id: 'm', kind: 'form', status: 'input', background: {...background, pending: ['Notice period', ...background.pending]}});
+  assert.deepEqual([mixed[0], mixed[1].question, mixed[1].count, buttonOf(mixed)], ['AnswerNamed', 'Notice period', 0, 'Answer'], 'only what the drawer answers is named and counted');
+  for (const step of ['CheckFile', 'CheckFileAny', 'CheckFiles']) assert.equal(buttonOf([step, {}]), buttonOf(['FinishForm', {}]), `${step}: one word for the whole form`);
 });
