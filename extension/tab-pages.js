@@ -103,10 +103,21 @@ export function pickNamedButton(candidates = [], named = '') {
 // How a fill treats the job's kit. A kit that exists (hasKit: drafted when the job was prepared, eligibility judged then) means
 // applying was the user's decision: fill what is known at once, ask Claude about the form's own questions afterwards, and never
 // stop on an eligibility check. A kit with no answer for any of this form's fields is still a kit.
-// The kit's answers the fill may type. The kit is AI-written, so it never answers a declaration about the person (app-core/src/declared-facts.js): one marked as such, or a short answer of an
-// older kit that says nothing about it (`declares` missing: it may be one), goes to the answer call, which types only what a saved line states. A long text of an older kit is typed as before.
-// Why (20 Dec 2026): on one job the kit typed the answer to whether an employment agreement binds the person. Without the AI such a question is left.
-export const fillableKit = (answers = []) => answers.filter(each => (each.declares ? each.declares === 'none' : !String(each.answer || '').trim() || String(each.answer).length > 200 || ['contact', 'legal', 'demographic'].includes(each.category)));
+// The kit's answers the fill may type. The kit is AI-written, so it never answers a declaration about the person (app-core/src/declared-facts.js). A kit says which ones are (`declares`); an older one does not, so
+// by the form's own shape (`form`: its rows) only what can be a declaration is held back: a choice or a tick, and a short answer to a written question. The answer call judges those; everything else is typed as before,
+// also with the AI off. The same shape as a kept form's (app-core/src/kept-recheck.js mayDeclare). Why (20 Dec 2026): on one job the kit typed the answer to whether an employment agreement binds the person.
+const CHOICES = ['checkbox', 'select', 'radio', 'combobox'];
+const ordinary = (each, row) => !String(each.answer || '').trim() || String(each.answer).length > 200 || ['contact', 'legal', 'demographic'].includes(each.category)
+  || !!row && !CHOICES.includes(row.type) && !row.options?.length && !/[?？؟;]\s*\*?\s*$/.test(row.label || each.question || '');
+/** The kit's answers ({field, question, answer, category, declares?}) a fill may type on the form with these rows. A field the form does not show is held back like a choice. */
+export const fillableKit = (answers = [], form = []) => answers.filter(each => (each.declares ? each.declares === 'none' : ordinary(each, (form || []).find(row => row.field === each.field))));
+// The held-back ones of an older kit, offered for the person to take (shown, never typed): for a fill with no AI to ask, or whose ask failed (Claude review on #4991).
+export const kitOffers = (answers = [], form = []) => answers.filter(each => !each.declares && !fillableKit([each], form).length).map(each => ({field: each.field, value: each.answer, question: each.question, source: 'kit', confidence: 'low', category: each.category || '', use: 'propose'}));
+// A fill's kit once its form is read: what may be typed stays in `answers`, what cannot is in `offers`. -> the fields of the run to set.
+export function kitForForm({kitAnswers, answers}, form) {
+  const fills = fillableKit(kitAnswers, form), may = new Set(fills.map(each => each.field));
+  return {kitAnswers: fills, offers: kitOffers(kitAnswers, form), answers: answers.filter(each => each.source !== 'kit' || may.has(each.field))};
+}
 export const kitStance = ({kitAnswers = [], hasKit = false, matched = 0} = {}) =>
   ({withKit: kitAnswers.length > 0 || hasKit, skipEligibility: matched > 0 || hasKit});
 

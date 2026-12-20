@@ -1,6 +1,6 @@
 // What the desktop AI changed in this app: the one writer of `settings.desktopAiChanges` (a list the person reads and undoes from, 4/6) and the write-rate cap.
 // Spec: docs/superpowers/specs/2026-11-03-desktop-ai-mcp-design.md ("Trust" 2, 3 and 5). Invariants: every accepted write is recorded here before its tool answers; an entry never holds a secret (values are
-// cut and the caller passes answers only); the list is capped (the oldest of 200 leave, except an answer written into Your details: markUnconfirmed needs it); an entry is otherwise never removed, only marked undone, so the person can see what happened.
+// cut and the caller passes answers only); the list is capped (the oldest of 200 leave, except an answer written into Your details whose line is still there: markUnconfirmed needs it, and detailsFull bounds them); an entry is otherwise never removed, only marked undone, so the person can see what happened.
 import crypto from 'node:crypto';
 import {splitMark} from '../renderer/question-kind.js';
 
@@ -15,7 +15,7 @@ const cut = value => String(value ?? '').slice(0, VALUE_CHARS);
 
 /** Records an accepted change. entry: {tool, target (the queue key), question, before, after, undo ('' = Undo can restore it, else the plain reason it cannot)}. -> the stored entry {id, at, client, …}. */
 export function record(storage, entry, now = new Date()) {
-  const stored = {id: crypto.randomBytes(6).toString('hex'), at: now.toISOString(), client: 'Claude Desktop', tool: entry.tool, target: String(entry.target || ''), question: cut(entry.question), before: cut(entry.before), after: cut(entry.after), undo: entry.undo || (tooLong(entry.before) || tooLong(entry.after) ? 'This answer is too long to undo here; change it in Jobadabra.' : '')};
+  const stored = {id: crypto.randomBytes(6).toString('hex'), at: now.toISOString(), client: 'Claude Desktop', tool: entry.tool, target: String(entry.target || ''), question: cut(entry.question), before: cut(entry.before), after: cut(entry.after), ...(entry.undo === MOVED && tooLong(entry.after) ? {whole: String(entry.after)} : {}), undo: entry.undo || (tooLong(entry.before) || tooLong(entry.after) ? 'This answer is too long to undo here; change it in Jobadabra.' : '')};
   storage.saveSettings({[SETTING]: [stored, ...all(storage)].filter((each, at) => at < MAX_ENTRIES || inDetails(each))});
   return stored;
 }
@@ -26,10 +26,21 @@ export function record(storage, entry, now = new Date()) {
  */
 export function markUnconfirmed(storage, text) {
   const words = value => String(value ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const ours = all(storage).filter(inDetails).map(each => words(`${each.question} ${each.after}`)).filter(Boolean);
-  const unchanged = line => { const own = words(splitMark(line).text); return ours.some(each => own === each || (each.length > VALUE_CHARS / 2 && own.startsWith(each))); };   // a long answer is kept cut
+  // Each line of the answer on its own too: a page kept in Notion reads a multiline answer back as several lines (Codex review on #4991).
+  const ours = [...new Set(all(storage).filter(inDetails).flatMap(each => {
+    const said = String(each.whole ?? each.after), rows = said.split(/\r?\n/);
+    return [`${each.question} ${said}`, `${each.question} ${rows[0]}`, ...rows.slice(1)].map(words).filter(Boolean);
+  }))];
+  // Past the cap an entry whose line is gone leaves the list; one still on the page never does, so its line never turns into the person's. An empty text says nothing about what is gone.
+  const lines = new Set(String(text ?? '').split('\n').map(line => words(splitMark(line).text))), holds = each => [...lines].some(line => line.includes(words(each.question)));
+  const left = all(storage).filter((each, at) => at < MAX_ENTRIES || !inDetails(each) || holds(each));
+  if (String(text ?? '').trim() && left.length < all(storage).length) storage.saveSettings({[SETTING]: left});
+  const unchanged = line => { const own = words(splitMark(line).text); return ours.some(each => own === each || (each.length > VALUE_CHARS / 2 && own.startsWith(each))); };   // an older version kept a long answer cut
   return ours.length ? String(text ?? '').split('\n').map(line => (unchanged(line) ? `${line} (new)` : line)).join('\n') : text;
 }
+
+/** True when Your details already hold MAX_ENTRIES answers of the assistant's the person has not changed: the next one is refused, so the list has a limit and no mark is ever dropped to make room. */
+export const detailsFull = storage => all(storage).filter(inDetails).length >= MAX_ENTRIES;
 
 /** The changes, newest first. */
 export const list = storage => all(storage);

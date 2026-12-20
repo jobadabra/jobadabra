@@ -12,7 +12,7 @@ import {askEnded, askStarted} from './ladder/silence.js';
 import {ASKING_MAX, PATIENCE, clickCombo} from './combo-click.js';
 import {selectForReplacement} from './text-replace.js';
 import {keysFor} from './fill-verify.js';
-import {fillableKit, kitStance} from './tab-pages.js';
+import {kitForForm, kitStance} from './tab-pages.js';
 import {driving} from './input-gap.js';
 import {PAGE_FILES} from './page-files.js';
 import {hasEarly, keepEarly} from './early-answers.js';
@@ -317,8 +317,8 @@ export async function askEarly(tab, connection, jobUrl = '') {
 // The page scripts a fill needs, in order (also loaded for one field's "Use" from the app: fill-flow.js).
 export {PAGE_FILES};   // extension/page-files.js
 // Runs one fill through preparation, answers, typing, verification and reporting in that order.
-export async function fillTab(tab, connection, {useAI = true, force = false, kitAnswers: kitDraft = [], hasKit = false, onStep = () => {}, reuse = true, coverLetter = '', jobUrl = '', me: early = null} = {}) {
-  const startedAt = new Date(), kitAnswers = fillableKit(kitDraft);   // never a declaration about the person (tab-pages.js)
+export async function fillTab(tab, connection, {useAI = true, force = false, kitAnswers = [], hasKit = false, onStep = () => {}, reuse = true, coverLetter = '', jobUrl = '', me: early = null} = {}) {
+  const startedAt = new Date();
   const config = await withFillSettings(connection, tab.id);   // the app's switches, read once per fill
   const askedAnyway = force;   // the person's "Fill anyway", kept before a kit turns force on (the log line names who passed a "not eligible": eligibility-verdict.js)
   const job = (jobUrl || tab.url).split('#')[0];
@@ -347,6 +347,7 @@ export async function fillTab(tab, connection, {useAI = true, force = false, kit
   if (answerStop) return answerStop;
   onStep('Filling the form…');
   await recordFillForm(run);
+  if (!useAI) { Object.assign(run, kitForForm(run, run.debug.form)); run.answers.push(...run.offers); }   // no AI to judge an older kit's choices: offered, not typed
   run.useRemembered = rememberedFillChoices(run);
   const first = await fillKnownFields(run);
   if (!first.summary) return first;

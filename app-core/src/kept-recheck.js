@@ -51,8 +51,8 @@ export function settleKept(kept, answers) {
     // No verdict (answer-missing.js 'unanswered': the AI left it out, or start-date.js cleared a passed date): the restored value is only proposed, never
     // typed unconfirmed, and stays unchecked (Codex review on #4933).
     if (a.category === 'unanswered') return { ...held, use: 'propose' };
-    // A choice was asked only whether it is a declaration: one that is not comes back as it was, whatever the AI would answer now.
-    if (choice && !['held', 'stated'].includes(a.declares)) { const verdict = { ...held, declares: 'none' }; checked.push({ ...asked, answer: verdict }); return verdict; }
+    // A choice was asked only whether it is a declaration: one that is not comes back as it was, whatever the AI would answer now. "Worked here before" is one: its answer follows the CV's history, so an older "No" is compared below.
+    if (choice && !['held', 'stated', 'worked_here'].includes(a.declares)) { const verdict = { ...held, declares: 'none' }; checked.push({ ...asked, answer: verdict }); return verdict; }
     // The same value: the person's own text with the check's use, confidence and note, so its doubt stays a proposal (Codex review on #4933).
     if (a.value === '' || String(a.value).trim() === String(held.value).trim()) { const verdict = a.value === '' ? a : { ...a, value: held.value }; checked.push({ ...asked, answer: verdict }); return verdict; }
     // Another value: this page proposes the AI's; the kept form keeps the person's own value, checked but only proposed, never typed unasked (review on #4933).

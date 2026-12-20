@@ -137,6 +137,13 @@ test('reopening: a saved declaration, and an ordinary choice, come back filled; 
   assert.deepEqual([typed(mine.answers).length, mine.calls.form], [1, 0]);
 });
 
+test('reopening: an older "No" to "have you worked here" is not typed back when the CV\'s history no longer says so (Claude review on #4991)', async () => {
+  const asks = said({ value: '', declares: 'worked_here', fact: 'employment_history' });
+  assert.deepEqual(typed((await restore({ value: 'No', recheck: 'k' }, asks)).answers), []);
+  const still = await restore({ value: 'No', recheck: 'k' }, { ...asks, value: 'No' });
+  assert.deepEqual(typed(still.answers).map((a) => a.value), ['No']);
+});
+
 test('reopening with no AI, or a failed check: a choice never checked is only suggested', async () => {
   const none = await restore({ value: 'No', recheck: 'k' }, null, { ai: false });
   assert.deepEqual(none.answers.map((a) => [a.value, a.use]), [['No', 'propose']]);

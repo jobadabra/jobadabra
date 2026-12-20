@@ -69,6 +69,7 @@ export async function answerQuestion(deps, {key, value, home = ''} = {}) {
   const why = checkAnswer(item, value);
   if (why) return refuse(why);
   if (home && !Object.hasOwn(sections.SECTIONS, home)) return refuse(`Unknown place "${home}". Use one of: ${Object.keys(sections.SECTIONS).join(', ')}, or leave it out.`);
+  if (home && changes.detailsFull(deps.storage)) return refuse('Your details already hold too many answers the person has not looked at. Ask them to review Your details, or leave home out.');
   if (!await stillThere(deps, item)) return refuse(STALE);
   const text = value.trim();
   // Why (3 Nov 2026, review of 3/6): a line of Your details with this label is the person's (or confirmed); the drawer's own save replaces it because "you just typed it", which is not true of the AI.

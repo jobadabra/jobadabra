@@ -147,6 +147,8 @@ export async function fillLaterAnswers(run) {
   } catch (error) {
     if (error.dropped) debug.errors.push(error.message);   // the tab closed or left the page, so no AI warning
     else { aiError = plainWhy(error); run.aiErrorDisplay=plainWhyDisplay(error); debug.errors.push(`Claude (after the fill): ${error.message}`); }
+    const offers = (run.offers || []).filter(offer => before.some(field => field.field === offer.field));
+    if (!error.dropped && offers.length) await fillExtraAnswers(run, null, offers).catch(() => {});   // the AI could not judge them: the older kit's answers are offered, never typed
   } finally { Object.assign(run, {ai, aiError}); }
 }
 
