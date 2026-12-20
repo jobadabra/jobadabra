@@ -22,6 +22,7 @@ Usage (the app's Settings → Gmail):
 import argparse
 import html
 import json
+import time
 import os
 import re
 import secrets
@@ -42,6 +43,7 @@ EMAILS = 'messages'
 PAGE = 50
 KEPT = 200   # emails kept in one reader, so snippet() then message() of one id is one call
 TIMEOUT = 30
+RETRY_PAUSE = 1   # seconds between the two attempts
 
 
 class TrutoRefused(RuntimeError):
@@ -52,12 +54,12 @@ class TrutoRefused(RuntimeError):
         super().__init__(f'Gmail through Truto: {said}')
 
 
-def _fetch(method, url, headers=None, body=None):
+def _fetch(method, url, headers=None, body=None, *, timeout=TIMEOUT):
     """(status, parsed JSON) of one HTTP call; the one place this module touches the network (tests pass their own)."""
     data = json.dumps(body).encode() if body is not None else None
     request = urllib.request.Request(url, data=data, method=method, headers={'Content-Type': 'application/json', 'User-Agent': USER_AGENT, **(headers or {})})
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             return response.status, json.loads(response.read() or b'{}')
     except urllib.error.HTTPError as error:
         try:
@@ -133,6 +135,8 @@ class GmailTruto:
         self.site = (site or _site()).rstrip('/')
         self._kept = {}
 
+    read_deadline = float('inf')   # the desktop check supplies its remaining time; standalone readers have only the request budget
+
     def __repr__(self):   # never the tenant
         return f'GmailTruto({self.account!r})'
 
@@ -160,14 +164,32 @@ class GmailTruto:
 
     # ---------- Truto ----------
 
+    def _read_relay(self, route, body, headers=None):
+        """Read-only relay POST. A gateway that lost its upstream answer is the same as a dropped socket."""
+        # Why (20 Dec 2026, CI on #4986): the pause needs its own share, or a full first timeout can use up the window for the retry.
+        deadline = min(time.monotonic() + 2 * TIMEOUT + RETRY_PAUSE, self.read_deadline)
+
+        def ask():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise slow_read.NoAnswer('Gmail')
+            kwargs = {'body': body, **({'headers': headers} if headers else {})}
+            if self._call is _fetch:
+                kwargs['timeout'] = min(TIMEOUT, remaining)
+            status, answer = self._call('POST', f'{self.site}{route}', **kwargs)
+            if status in (502, 504):
+                raise TimeoutError(f'Gmail relay HTTP {status}')
+            return status, answer
+
+        return slow_read.read(ask, 'Gmail', pause=RETRY_PAUSE, deadline=deadline)
+
     def _get(self, path, **params):
         """Truto's answer to GET /unified/emails/<path>, through the site's relay for this tenant's own account."""
-        status, answer = slow_read.read(lambda: self._call('POST', f'{self.site}/api/gmail/read',   # a POST, but only ever a read
-                                                           body={'tenant': self._tenant, 'account': self.account, 'path': path, 'params': params}), 'Gmail')
+        status, answer = self._read_relay('/api/gmail/read', {'tenant': self._tenant, 'account': self.account, 'path': path, 'params': params})
         said = str(answer.get('message') or answer.get('error') or f'the site answered {status}')
         if status in (401, 403, 404) and 'integrated' in json.dumps(answer).lower():
             raise TrutoRefused('account', 'the Gmail connection is gone: connect Gmail again in Settings')
-        if status in (502, 503):
+        if status == 503:
             raise TrutoRefused('site', said)
         if status != 200:
             raise TrutoRefused('http', said)
@@ -236,8 +258,12 @@ class GmailHosted(GmailTruto):
         return 'GmailHosted()'
 
     def _get(self, path, **params):
-        status, answer = slow_read.read(lambda: self._call('POST', f'{self.site}/api/hosted/gmail/read', headers={'Authorization': f'Bearer {self._token}'},
-                                                           body={'path': path, 'params': params}), 'Gmail')
+        try:
+            status, answer = self._read_relay('/api/hosted/gmail/read', {'path': path, 'params': params},
+                                              headers={'Authorization': f'Bearer {self._token}'})
+        except slow_read.NoAnswer as error:
+            # The hosted command handles a relay outage as a deferred check.
+            raise TrutoRefused('site', str(error)) from error
         if status == 404 and answer.get('off'):
             raise TrutoRefused('off', 'Gmail is not read on our servers for this person (switched off)')
         if status == 409 and answer.get('reconnect'):   # the site's kept connection could not be read: it deleted it; the Mac's next hand-over brings it back
@@ -245,7 +271,7 @@ class GmailHosted(GmailTruto):
         if status in (401, 403, 404) and 'integrated' in json.dumps(answer).lower():
             raise TrutoRefused('account', 'the Gmail connection is gone: connect Gmail again in Settings')
         if status != 200:
-            raise TrutoRefused('site' if status in (502, 503) else 'http', str(answer.get('error') or f'the site answered {status}'))
+            raise TrutoRefused('site' if status == 503 else 'http', str(answer.get('error') or f'the site answered {status}'))
         return answer
 
 def check(reader=None):
@@ -258,7 +284,8 @@ def check(reader=None):
     except TrutoRefused as refused:
         return {'ok': False, 'code': refused.code, 'said': refused.said}
     except (OSError, ValueError) as error:
-        return {'ok': False, 'code': 'offline', 'said': str(error)[:200]}
+        code = 'site' if isinstance(error, slow_read.NoAnswer) else 'offline'
+        return {'ok': False, 'code': code, 'said': str(error)[:200]}
 
 
 def test(reader=None):
@@ -275,7 +302,8 @@ def test(reader=None):
     except TrutoRefused as refused:
         return {'ok': False, 'code': refused.code, 'said': refused.said}
     except (OSError, ValueError) as error:
-        return {'ok': False, 'code': 'offline', 'said': str(error)[:200]}
+        code = 'site' if isinstance(error, slow_read.NoAnswer) else 'offline'
+        return {'ok': False, 'code': code, 'said': str(error)[:200]}
 
 
 def main(argv=None):

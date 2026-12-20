@@ -102,6 +102,15 @@ def prepare_mode(args, stores=None):
         log_ai_run(stores, run, args, failed=True)
         print(f'⚠️ {error}')   # the app shows it at the press (desktop/lib/kit-handlers.js stoppedWith)
         return kit.JOB_STOPPED
+    except Exception as error:  # noqa: BLE001 — only an actionable AI refusal is a paused run
+        if not cost.limit_reached(error):
+            raise
+        message = cost.stop_line(error)
+        run['headline'] = 'Application kit paused'
+        run['warnings'].append(message)
+        print(f'⚠️ {message}', flush=True)
+        log_ai_run(stores, run, args)
+        return kit.JOB_STOPPED
     print(log)
     log_ai_run(stores, run, args)
     print('\n\n'.join(messages))  # the kit is saved in Notion; no Telegram message (owner, 5 Oct 2026: not relevant)

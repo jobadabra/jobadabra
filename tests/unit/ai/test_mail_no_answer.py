@@ -6,6 +6,8 @@ import io
 import json
 import socket
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import urllib.error
 import urllib.request
 from unittest import mock
@@ -72,6 +74,7 @@ class NoAnswerTest(unittest.TestCase):
     def setUp(self):
         notion_outage.reset_process()
         self.addCleanup(notion_outage.reset_process)
+        self.enterContext(mock.patch('time.sleep'))
         for name in ('answered', ):   # the outage clock is a file of this install: never touched by a test
             patcher = mock.patch.object(notion_outage, name, side_effect=notion_outage.reset_process)
             patcher.start()
@@ -108,6 +111,53 @@ class NoAnswerTest(unittest.TestCase):
                 notion_outage.reset_process()
                 opener = server(dropped, Answer({'ok': True}))
                 self.assertEqual(Tracker('t', 'db', opener=opener, sleep=lambda _: None)._request('GET', 'pages/x'), {'ok': True})
+
+    def test_windows_reset_and_gateway_truncation_are_retried_after_a_pause(self):
+        reset = OSError(10054, 'connection closed by the remote host')
+        reset.winerror = 10054
+        for dropped in (urllib.error.URLError(reset), http.client.IncompleteRead(b'{}'), (502, {}), (504, {})):
+            with self.subTest(dropped=dropped), mock.patch('time.sleep') as pause:
+                gmail, asked = relay(dropped, (200, {'result': [{'id': 'a1'}]}))
+                self.assertEqual(gmail.search('x'), ['a1'])
+                self.assertEqual(asked, ['messages', 'messages'])
+                pause.assert_called_once()
+                self.assertGreater(pause.call_args.args[0], 0)
+
+    def test_the_relay_reserves_its_pause_between_two_timed_attempts(self):
+        gmail, asked = relay(TimeoutError(), (200, {'result': [{'id': 'a1'}]}))
+        # The first request uses its full timeout and the pause advances the same clock.
+        times = iter([0, 0, 0, 1, 2])
+        with mock.patch('src.sources.gmail_truto.TIMEOUT', 1), mock.patch('time.monotonic', side_effect=times):
+            self.assertEqual(gmail.search('x'), ['a1'])
+        self.assertEqual(asked, ['messages', 'messages'])
+
+    def test_gmail_does_not_ask_again_when_the_check_cannot_fit_the_pause(self):
+        gmail, asked = relay(TimeoutError(), (200, {'result': []}))
+        gmail.read_deadline = 10
+        with mock.patch('time.monotonic', return_value=9.5), mock.patch('time.sleep') as pause:
+            with self.assertRaises(slow_read.NoAnswer):
+                gmail.search('x')
+        self.assertEqual(asked, ['messages'])
+        pause.assert_not_called()
+
+    def test_check_keeps_the_email_read_before_a_later_connection_drop(self):
+        from src.ai import mail_inbox
+        saved = {'id': 'a1', 'date': '2026-12-20', 'from': '', 'subject': '', 'body': ''}
+        google = mock.Mock()
+        google.search.side_effect = [['a1', 'a2'], [], [], []]
+        google.message.side_effect = [saved, slow_read.NoAnswer('Gmail')]
+        stats = {}
+        with TemporaryDirectory() as folder, mock.patch.object(mail_inbox, 'classify', return_value={0: {'relevant': False}}):
+            state_path = Path(folder) / 'mail.json'
+            stores = mock.MagicMock(name='stand-in')
+            stores.name = 'sqlite'
+            google.scopes = [mail.GMAIL]
+            with mock.patch.object(mail, '_events_index', return_value=(set(), {})):
+                out = mail.run(None, google, client=object(), stores=stores, calendar=False, state_path=state_path, stats=stats)
+            self.assertIn('1 new email(s)', out)
+            self.assertEqual(stats['read_deferred'].who, 'Gmail')
+            self.assertEqual(mail.load_state(state_path, 'store:sqlite')['seen'], ['a1'])
+            self.assertEqual([call.args[0] for call in google.message.call_args_list], ['a1', 'a2'])
 
     def test_a_notion_write_whose_connection_was_dropped_is_never_sent_again(self):
         for dropped in DROPPED:
