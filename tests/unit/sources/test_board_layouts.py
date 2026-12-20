@@ -5,6 +5,8 @@ import io
 import json
 import sys
 import tempfile
+import threading
+from concurrent.futures import ThreadPoolExecutor
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -70,6 +72,49 @@ class BoardLayoutTests(unittest.TestCase):
         patch = mock.patch.object(page_words, 'link_words', side_effect=link_words)
         patch.start()
         self.addCleanup(patch.stop)
+
+    def test_a_slow_first_link_cannot_hold_another_declared_posting(self):
+        """#4255, pair 47915199934 p1: the job pages alone took 106 s of a 112 s round."""
+        release, ready, handed = threading.Event(), threading.Event(), []
+
+        def pages(url):
+            if url.endswith('/101'):
+                release.wait(5)
+            return fetch(url) if '/job/' in url else _list([101, 102])
+
+        def hand(jobs):
+            handed.extend(job['url'] for job in jobs)
+            ready.set()
+
+        pages.on_round = hand
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            result = pool.submit(found_boards.read_board, {**BOARD, 'layout': {'kind': 'links', 'prefix': '/job'}}, SEARCH, pages, early=True)
+            try:
+                self.assertTrue(ready.wait(2), 'the second posting waited for the first link')
+                self.assertEqual(handed, ['https://jobs.example/job/102'])
+            finally:
+                release.set()
+            jobs, _, _ = result.result(5)
+        self.assertEqual([job['url'] for job in jobs], ['https://jobs.example/job/101', 'https://jobs.example/job/102'])
+        self.assertCountEqual(handed, [job['url'] for job in jobs])
+
+    def test_page_two_is_handed_before_page_three_is_fetched(self):
+        handed, before_third = [], []
+
+        def pages(url):
+            if 'page=3' in url:
+                before_third.extend(handed)
+                return _posting(103)
+            if 'page=2' in url:
+                return _posting(102) + '<a rel="next" href="?page=3">Next</a>'
+            return _posting(101) + '<a rel="next" href="?page=2">Next</a>'
+
+        pages.on_round = lambda jobs: handed.extend(job['url'].rsplit('/', 1)[1] for job in jobs)
+        with mock.patch.object(found_boards.board_pages, 'PAUSE_S', 0):
+            jobs, _, _ = found_boards.read_board(BOARD, SEARCH, pages)
+        self.assertEqual(before_third, ['101', '102'])
+        self.assertEqual(handed, ['101', '102', '103'])
+        self.assertEqual(len(jobs), 3)
 
     def test_a_board_with_a_served_layout_is_read_with_no_link_question_on_its_first_and_next_page(self):
         jobs, state, _ = found_boards.read_board({**BOARD, 'layout': {'kind': 'links', 'prefix': '/job'}}, SEARCH, fetch=fetch)

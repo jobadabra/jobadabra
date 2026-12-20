@@ -166,5 +166,9 @@
  "L42": {
   "gets": "board jobs read before the search's last judging pass are placed and title-judged in the search; one read after it waits for the queue after the search; the pass starts no AI call in the run's last seconds",
   "hash": "86269c95f855139b"
+ },
+ "L43": {
+  "gets": "a first search gives field boards places before rank-zero pool boards and receives declared jobs and later pages before slower reads finish",
+  "hash": "cfd0586741a72a29"
  }
 }

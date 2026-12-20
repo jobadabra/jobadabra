@@ -92,7 +92,7 @@ def _read(board, search, fetch, route, early, show=None, ai=None):  # noqa: C901
     """ai: {'asks': the AI page reader's reads so far, 'words': the words it read a page for}, one per board read (read_board), so a word's page
     is read by the AI once and AI_ASKS holds for the whole read."""
     jobs, state, asked_routes, ai = [], 'empty', False, {'asks': 0, 'words': set()} if ai is None else ai
-    told = fetch   # the fetch this read was given: its rounds are told on it (board_rounds.py), also after a rendered page replaces `fetch` below
+    progress = board_rounds.Progress(board, fetch)   # the original listener survives a rendered fetch below
     listing = show if board.get('rendered') and show is not None else None   # the list pages after their scripts ran; job pages are fetched as usual
     layout = board_layout.Layout(board)   # Why (13 Nov 2026, owner): a measured board's served layout names its job cards; no AI question per link
     try:
@@ -125,7 +125,7 @@ def _read(board, search, fetch, route, early, show=None, ai=None):  # noqa: C901
                 board_round_log.said(board, term, place, started, jobs, error='the name does not resolve' if isinstance(error, careers.NameNotResolved) else board_round_log.why(error), parts=parts, link=url)
                 continue
             _told(board, term)   # Why (13 Nov 2026, bp): the Scout counts a family only on a board asked its own word (src/scout_board_counts.py)
-            found = layout.read(page, url, fetch, parts.part)
+            found = layout.read(page, url, progress.links(fetch), parts.part)
             if not found and not asked_routes:   # nothing readable on the page (scripts fill the cards, or it is only a frame): what the board declares itself
                 asked_routes = True
                 try:
@@ -147,7 +147,7 @@ def _read(board, search, fetch, route, early, show=None, ai=None):  # noqa: C901
                         careers.note_refusal(url, error)
                         return jobs, board_yield.refused(error), None
                     fetch, how = show, 'read after its scripts ran'   # this board's other searches and next pages are built by scripts too
-                    found = layout.read(page, url, fetch, parts.part)
+                    found = layout.read(page, url, progress.links(fetch), parts.part)
             if not found and ai['asks'] < AI_ASKS and term not in ai['words']:   # an open, readable page no free step reads: the AI reads it (its caps), and the
                 ai['asks'] += 1                                                  # recipe it leaves reads it free from then on (owner, 18 Oct 2026; page_recipes.py).
                 ai['words'].add(term)
@@ -156,15 +156,15 @@ def _read(board, search, fetch, route, early, show=None, ai=None):  # noqa: C901
                 ai['asks'] = AI_ASKS if found else ai['asks']          # (19 Oct 2026: Arbeitsagentur, 0 for "audio producer", 5 for "sound engineer")
             on_page, why = len(found or []), []   # the round line counts the first page apart from its next pages (Gitar, #3952)
             first = _shaped(board, found)
-            board_rounds.ended(told, first)   # Why (#4255): a slow next page must not hold jobs the board already returned.
+            progress.hand(first)   # Why (#4255): hand the first page before paging, skipping postings already handed by their links.
             more = []
             if found and not early:   # the next pages of these results, while they still give relevant jobs (board_pages.py)
-                more = _shaped(board, board_pages.more(url, page, found, fetch, lambda markup, link, fetch=fetch: layout.read(markup, link, fetch),
-                                                      lambda some: board_yield.is_relevant(some), why=why))
+                more = _shaped(board, board_pages.more(url, page, found, fetch, lambda markup, link, fetch=fetch: layout.read(markup, link, progress.links(fetch)),
+                                                      lambda some: board_yield.is_relevant(some), why=why, on_page=progress.page))
             shaped = first + more
             board_round_log.said(board, term, place, started, jobs, shaped, how, on_page=on_page, parts=parts, link=url, rest=''.join(why))
             jobs.extend(shaped)
-            board_rounds.ended(told, more)   # the search takes later pages as the round ends, even when the board's last round has not ended.
+            progress.hand(more)
             state = 'ok' if jobs else state
         new = {job['url'] for job in jobs} - seen
         seen |= new
@@ -315,9 +315,9 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
     19 Oct 2026: a second wave after the first made Finance's first-jobs step wait 35 s; 4 of music's first 6 boards refused). web: a full
     read with no trade or local board that gave a job asks one web search for them and reads what it finds (src/sources/board_web.py).
     since: the boards read since then are skipped (the same search within the scan's spacing, board_yield.not_read_since).
-    Each board is kept (and its titles and places judged) as soon as its own read ends; on_board(jobs) then gets its jobs, once per board kept.
+    on_board gets declared postings and completed pages as they arrive. Each board is judged and kept when its read ends.
     later(): more boards, named while these are read (the AI's proposal beside the measured boards, first_jobs.board_jobs); the ones not
-    being read join this same read in the places left, as soon as they are named: one read, one board memory, one save.
+    being read join this same read in free or provisional places, as soon as they are named: one read, one board memory, one save.
     The jobs returned are in the list's order, whatever the threads' timing. Past the search's read cut nothing is read, asked or tried another way: it waits for the next search (tests/unit/sources/test_three_minutes.py)."""
     resume.ran('job boards')   # this process ran the step: its end-of-run count may say 0 (src/press/resume.py)
     if read_budget.past_cut():
@@ -383,13 +383,16 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
         return result
 
     def one_or_spare(read_item):   # the board's own result; while what was read refuses, the next spare board is read in its place
+        if early and read_budget.past_cut():   # a field board may have queued behind a provisional read
+            return read_budget.LEFT
         first = result = one(read_item)
         name = read_item[0]['name']
         while result[1] in REPLACED:
             with lock:
-                if not spares:
+                if not spares or read_budget.past_cut():
                     break
                 _, spare_item = spares.pop(0)
+                hosts.add(spare_item[0]['host'])
                 order[id(spare_item)] = order.get(id(read_item), -1)   # its rounds are kept at the turn of the board it is read in place of (Gitar, #3985)
             print(f"Job boards: {name} {REPLACED[result[1]]}; reading {spare_item[0]['name']} in its place", flush=True)
             result = one(spare_item)
@@ -460,7 +463,7 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
     # each board, whose future maps to its item so it is kept as it ends (#3892)
     futures = {pool.submit(slots.carry(one_or_spare), read_item): read_item for read_item in reads}
     start = lambda board: board_later.start(item(board), reads, hosts, order, by_turn, futures, lambda read_item: pool.submit(slots.carry(one_or_spare), read_item))
-    feeders = board_later.named(later, lambda named: board_later.join(named, lambda these: board_yield.for_places(these, kept, retry, dropped), hosts, workers - len(reads), start, lambda board: board_yield.why_skipped(board, kept, retry, dropped), [read_item[0]['name'] for read_item in reads]))
+    feeders = board_later.named(later, lambda named: board_later.join_slice(named, reads, hosts, workers, spares, lock, start, kept, retry, dropped))
     # Why (#3892, 12 Nov 2026; rounds 13 Nov 2026, sa): boards are kept as they end (in the list's order a slow first board held the others' titles
     # and places past the AI's time), and a board's rounds are handed as each ends (`between`, board_rounds.py: a board with six rounds never ended
     # inside a search); the boards named meanwhile (feeders) join this same loop as they start, never a second read

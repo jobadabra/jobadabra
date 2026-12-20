@@ -47,7 +47,7 @@ def board_jobs(say=print, search=None, on_board=None):
     boards read at once, AI-named boards fill the rest"): proven boards used to replace the proposal, so one measured board meant a first
     search of 1-3 boards instead of 6 (a France nurse: 16 relevant jobs against 19). Design, one owner each: the measured boards start at
     once, with no AI answer; the proposal is asked beside them (propose_early); when it answers, its boards that are not being read take the
-    places left (SLICE_BOARDS in all) in the same read (found_boards.read `later`), never a second read or a second board memory. Touches no job cache: it runs beside the employer sites' read.
+    places left (SLICE_BOARDS at once) in the same read (found_boards.read `later`), never a second read or a second board memory. Touches no job cache: it runs beside the employer sites' read.
     on_board(jobs): each board's jobs as soon as that board is kept (found_boards.read), so one slow board holds back none of the others."""
     if os.getenv('JOBADABRA_FIXTURE_DIR'):   # the end-to-end fixture mode never reaches a live site (as aggregators.scan)
         return []
@@ -66,14 +66,18 @@ def board_jobs(say=print, search=None, on_board=None):
         # answer (37 s) fills the read's places (board_ideas._in_turn, owner 13 Nov "Country fills, field waits"): Pracuj.pl landed at
         # 120 s, after the search's time. The country's boards start once they are in; the field's join the same read as `later`.
         from .sources import read_budget
-        if _wait_early(search, part='country') is False and read_budget.past_cut():
+        _wait_early(search, part='country')
+        if read_budget.past_cut():
             return []   # the early country call is late or failed: nothing is asked again past the read cut (Gitar, #4412)
-        proposed = _proposed(board_ideas, search, field=False)
-        if proposed:
+        # Why (#3835): the field answered ten seconds before the country for p3. Use both when ready,
+        # so the pool's unmeasured tail fills only the remaining places. Never wait for a slower field.
+        field = _early.get('field')
+        ready = field is not None and field.done()
+        proposed = _named_meanwhile(board_ideas, search) if ready else _proposed(board_ideas, search, field=False)
+        if proposed and not ready:
             later = lambda: _named_meanwhile(board_ideas, search)
-        else:   # no country board: the field's are the read
-            _wait_early(search)
-            proposed = _proposed(board_ideas, search)
+        elif not ready:   # no country board: the field's are the read
+            proposed = _named_meanwhile(board_ideas, search)
         top, spare = proposed[:SLICE_BOARDS], proposed[SLICE_BOARDS:2 * SLICE_BOARDS]
         if not top:
             return []
@@ -107,20 +111,19 @@ def propose_early(search=None):
         return None
     pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='board-proposal')
     country = pool.submit(slots.carry(board_ideas.ideas, slots.FIRST), search, field=False)   # its boards are the slice's local boards
-    future = pool.submit(slots.carry(_whole, slots.FIRST), board_ideas, search, country)
+    field = pool.submit(slots.carry(board_ideas.field_ideas, slots.FIRST), search)
+    future = pool.submit(_whole, field, country)
     pool.shutdown(wait=False)
     _early.clear()
-    _early.update(search=search, future=future, country=country)
+    _early.update(search=search, future=future, country=country, field=field)
     return future
 
 
-def _whole(board_ideas, search, country):
-    """Ask the field's call here, beside the countries' one, and end when both have ended: their answers are cached, so the list built
-    when the boards are read (_named_meanwhile) asks the AI nothing again. Only the answers are taken early, never the list (#2218)."""
-    try:
-        board_ideas.field_ideas(search)
-    finally:   # a failed field call still waits for the countries' one, so no list is built while it runs
-        country.exception()
+def _whole(field, country):
+    """Both calls have ended. Only a successful field answer is cached and safe to include without asking again.
+    Why (#3835): check the field future itself at country arrival. This join can still be queued then."""
+    country.exception()
+    return field.result() is not None
 
 
 def _wait_early(search, part='future'):
@@ -138,9 +141,8 @@ def _wait_early(search, part='future'):
         return None
     from .sources import read_budget
     try:
-        future.result(timeout=read_budget.seconds_left(read_budget.cut_at()))
-        return True
-    except Exception:  # noqa: BLE001 — late or failed: the slice asks itself (a late answer is cached when it comes)
+        return future.result(timeout=read_budget.seconds_left(read_budget.cut_at())) is not False
+    except Exception:  # noqa: BLE001 — a late or failed proposal must not hold the slice
         return False
 
 
@@ -148,8 +150,8 @@ def _named_meanwhile(board_ideas, search):
     """The boards the AI proposed while the measured boards were being read (propose_early), for the places they left; none once the
     search's read cut has come: nothing is asked or started past it."""
     from .sources import read_budget
-    _wait_early(search)
-    return [] if read_budget.past_cut() else _proposed(board_ideas, search)
+    field = _wait_early(search) is not False   # an unanswered field call has no cache entry, never ask it again inline
+    return [] if read_budget.past_cut() else _proposed(board_ideas, search, field=field)
 
 
 def _refused(board_ideas):

@@ -15,7 +15,7 @@ import socket
 import urllib.error
 import urllib.parse
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from . import ats, careers_parse, host_pace, page_bytes
 from . import board_round_log
@@ -343,7 +343,17 @@ def read_page_from(markup, url, fetch_page, part=None, linked=None):
             linked = job_links(markup, url)
     linked = linked[:MAX_JOB_PAGES]
     with part(f'{len(linked)} job pages'), ThreadPoolExecutor(max_workers=6) as pool:
-        read = list(pool.map(slots.carry(one), linked))
+        # Why (#4255): one slow link held every completed posting. Only declared jobs can be
+        # handed now. Plain headings still need the posting verdict below, in link order.
+        on_declared = getattr(fetch_page, 'on_declared', None)
+        read = [None] * len(linked)
+        carried = slots.carry(one)
+        pending = {pool.submit(carried, link): i for i, link in enumerate(linked)}
+        for future in as_completed(pending):
+            declared, headings = future.result()
+            read[pending[future]] = declared, headings
+            if declared and on_declared is not None:
+                on_declared(declared)
     headed = list({job['url']: job for _, jobs in read for job in jobs}.values())
     with part('postings'):
         postings = {job['url'] for job in one_posting.kept(headed, reader() is not None)}

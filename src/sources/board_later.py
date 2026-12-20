@@ -18,13 +18,17 @@ def named(later, join):
     return {future: join}
 
 
-def join(named, pick, hosts, free, start, why=lambda board: None, taken=()):
+def join(named, pick, hosts, free, start, why=lambda board: None, taken=(), provisional=0):
     """The futures of the boards named later that join the read: picked like the first ones, not being read already, as many as places are left.
     Why (14 Nov 2026, sa, c02 Vienna: karriere.at proposed first, never read, no log line): a board named and not started said nothing; the log now says, for each named
     board in the order it came, whether it started or why not (taken: who holds the places)."""
     named = list(named or [])
-    chosen = pick(named)
-    new = [board for board in chosen if board['host'] not in hosts][:max(0, free)]
+    chosen = pick([board for board in named if board['host'] not in hosts])
+    # Why (#3835): rank-zero country boards keep workers busy until the field answers. Only a
+    # field board can take such a place. A submitted read keeps its results and the same pool.
+    new = chosen[:max(0, free)]
+    if provisional:
+        new += [board for board in chosen[len(new):] if board.get('source_kind') == 'sector'][:provisional]
     started = {board['host'] for board in new}
     chosen_hosts = {board['host'] for board in chosen}
     print(f"Job boards named later: places left {max(0, free)}, held by {', '.join(taken) or 'none'}", flush=True)
@@ -36,6 +40,20 @@ def join(named, pick, hosts, free, start, why=lambda board: None, taken=()):
     if new:
         print(f"Job boards: also reading {', '.join(board['name'] for board in new)}, named for your search meanwhile", flush=True)
     return [start(board) for board in new]
+
+
+def join_slice(named, reads, hosts, workers, spares, lock, start, kept, retry, dropped):
+    """Claim hosts together with the refusal replacements. Neither path may start the other's host."""
+    from . import board_yield, read_budget
+    if read_budget.past_cut():
+        return []
+    boards = [item[0] for item in reads]
+    provisional = sum(board.get('rank') == 0 for board in boards)
+    with lock:
+        added = join(named, lambda these: board_yield.for_places(these, kept, retry, dropped), hosts, workers - len(boards), start,
+                     lambda board: board_yield.why_skipped(board, kept, retry, dropped), [board['name'] for board in boards], provisional)
+        spares[:] = [(n, item) for n, item in spares if item[0]['host'] not in hosts]
+    return added
 
 
 def start(read_item, reads, hosts, order, by_turn, futures, submit):

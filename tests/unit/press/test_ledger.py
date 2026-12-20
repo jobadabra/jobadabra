@@ -8,14 +8,14 @@ import unittest
 
 from tests.unit.press import ledger
 # Every proof's module, imported here so the PR test picker (tools/affected-tests.py) sees what the ledger reaches: a change to any file a proof reaches runs it.
-from tests.unit.ai import (test_boards_asked_together, test_daily_search_beside, test_daily_search_phases, test_first_press_boards_early, test_score_floor,  # noqa: F401
+from tests.unit.ai import (test_boards_asked_together, test_daily_search_beside, test_daily_search_phases, test_first_press_boards_early, test_first_press_country_first, test_score_floor,  # noqa: F401
                            test_search_budget, test_step_pace_failures, test_title_one_pass, test_title_queue, test_title_triage_local,
                            test_titles_with_places)
 from tests.unit.engine import test_score_first_from_start, test_scout_carry  # noqa: F401
 from tests.unit.press import test_clock_to_the_end, test_home_region_first, test_ledger_scenarios, test_one_scorer, test_resume, test_resume_run  # noqa: F401
 from tests.unit.stores import test_store_beside  # noqa: F401
 from tests.unit.sources import (test_aggregators, test_api_lane, test_boards_beside, test_boards_early, test_boards_first, test_eures, test_eures_place_fragments, test_eures_titles_in_time,  # noqa: F401
-                                test_board_lane_clock, test_board_pass, test_board_pass_waits, test_pass_queue_timing, test_first_jobs, test_first_jobs_hub, test_first_jobs_slow_boards, test_first_press_order, test_index_place_rank,
+                                test_board_lane_clock, test_board_layouts, test_free_places_named, test_board_pass, test_board_pass_waits, test_pass_queue_timing, test_first_jobs, test_first_jobs_hub, test_first_jobs_slow_boards, test_first_press_order, test_index_place_rank,
                                 test_job_rank, test_read_budget, test_site_turns, test_read_cut, test_three_minutes, test_titles_ai_first, test_unread_systems, test_waiting_jobs)
 
 

@@ -225,6 +225,12 @@ FIXES = (
          'tests/unit/sources/test_board_pass.py::test_d03_refreshed_paces_finish_the_26_second_title_round_before_the_deadline'),
         owner='Judge in search + show both (Recommended)',
         notes=('owner, 14 Nov 2026, asked via AskUserQuestion (relayed by session sa)',)),
+    Fix('L43', '20 Dec 2026 (#3835, #4255)',
+        'a first search gives field boards places before rank-zero pool boards and receives declared jobs and later pages before slower reads finish',
+        ('tests/unit/ai/test_first_press_country_first.py::test_available_field_boards_take_places_before_zero_rank_pool_boards',
+         'tests/unit/sources/test_free_places_named.py::test_late_field_boards_take_only_provisional_places',
+         'tests/unit/sources/test_board_layouts.py::test_a_slow_first_link_cannot_hold_another_declared_posting',
+         'tests/unit/sources/test_board_layouts.py::test_page_two_is_handed_before_page_three_is_fetched')),
 )
 
 

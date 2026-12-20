@@ -38,7 +38,7 @@ def board(n):
 
 
 class FreePlacesTakeNamedBoards(unittest.TestCase):
-    def read(self, kept, named, workers, first_gives=1):
+    def read(self, kept, named, workers, first_gives=1, initial=None):
         data, read = {'boards': kept}, []
 
         def read_board(board, search, fetch, route=None, early=False, show=None):
@@ -54,8 +54,30 @@ class FreePlacesTakeNamedBoards(unittest.TestCase):
         with mock.patch.object(board_ideas, 'load', return_value=data), mock.patch.object(board_ideas, 'save'), \
                 mock.patch.object(found_boards, 'read_board', read_board), mock.patch.object(found_boards, '_dead', return_value=set()), \
                 mock.patch.object(found_boards.board_employers, 'note'), mock.patch('builtins.print'):
-            found_boards.read(SEARCH, [board(1)], early=True, workers=workers, is_relevant=list, dead=set(), later=later)
+            found_boards.read(SEARCH, initial or [board(1)], early=True, workers=workers, is_relevant=list, dead=set(), later=later)
         return read
+
+    def test_late_field_boards_take_only_provisional_places(self):
+        initial = [dict(board(n), rank=0) for n in range(1, 7)]
+        field = [dict(board(n), source_kind='sector') for n in (7, 8)]
+        read = self.read({}, [*field, *initial, dict(board(9), rank=0)], workers=6, initial=initial)
+        self.assertCountEqual(read, [b['host'] for b in initial + field])
+
+    def test_a_claimed_spare_and_a_late_field_board_are_read_once(self):
+        from src.sources import board_later
+        from threading import Lock
+        first, claimed, queued = dict(board(1), rank=0), dict(board(2), source_kind='sector'), dict(board(3), source_kind='sector')
+        hosts = {first['host'], claimed['host']}
+        spares = [(0, (queued,))]
+
+        def start(b):
+            hosts.add(b['host'])
+            return b['host']
+
+        with mock.patch('builtins.print'):
+            added = board_later.join_slice([claimed, queued], [(first,)], hosts, 1, spares, Lock(), start, {}, lambda entry: False, set())
+        self.assertEqual(added, [queued['host']])
+        self.assertEqual(spares, [])
 
     def test_named_boards_fill_the_free_places_after_enough_relevant_jobs(self):
         kept = {'b1.example': {'name': 'Board 1', 'last_read': '2026-11-26T10:00:00+00:00', 'jobs': 36, 'relevant': 11, 'state': 'ok'}}

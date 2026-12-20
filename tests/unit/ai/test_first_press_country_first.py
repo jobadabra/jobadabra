@@ -1,4 +1,4 @@
-"""A first press reads its country's job boards as soon as the country answer is in, never waiting for the field answer, whose boards only take the places the country leaves.
+"""A first press reads its country's job boards as soon as the country answer is in, never waiting for the field answer, using ready field boards before the pool's unmeasured tail.
 Why (14 Nov 2026, benchmark run 43642654233, Krakow chef): the country proposal answered at 37 s and the field one at 53 s; the slice
 read nothing until 53 s, so Pracuj.pl and Aplikuj.pl landed at 120 s, after the search's time, and 0 board jobs were kept (24 on 13 Nov)."""
 import threading
@@ -87,6 +87,20 @@ class TheCountrysBoardsStartBeforeTheFieldAnswers(unittest.TestCase):
             self.assertTrue(self.field_asked.wait(5), 'the field is asked beside the country')
             thread.join(3)
         return thread, out
+
+    def test_available_field_boards_take_places_before_zero_rank_pool_boards(self):
+        """#3835, run 47949805548 p3: field at 23 s, country at 33 s, shared boards took every remaining place."""
+        self.country = []
+        pool = [dict(b, host=f'c{i}.test', rank=0) for i, b in enumerate(COUNTRY)]
+        self.field_release.set()
+        other = dict(FIELD[0], name='Field 1', search_url='https://f1.test/?q={role}')
+        with mock.patch.object(board_ideas, 'served', return_value=pool), mock.patch('builtins.print'), \
+                mock.patch(__name__ + '.FIELD', [*FIELD, other]):
+            first_jobs.propose_early(SEARCH).result(5)
+            first_jobs.board_jobs(lambda line: None, SEARCH)
+        top, spare = self.reads[0]
+        self.assertEqual(top, ['f0.test', 'f1.test', 'c0.test', 'c1.test', 'c2.test', 'c3.test'])
+        self.assertEqual(spare, ['c4.test', 'c5.test'])
 
     def test_the_read_starts_while_the_field_is_still_asked(self):
         thread, out = self.start_slice()

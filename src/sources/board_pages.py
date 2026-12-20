@@ -33,9 +33,10 @@ def _encoded(link):
     return urllib.parse.quote(link, safe=":/?&=%#+@,;~!$'()*[]")
 
 
-def more(url, markup, found, fetch, read, relevant, sleep=time.sleep, why=None):
+def more(url, markup, found, fetch, read, relevant, sleep=time.sleep, why=None, on_page=None):
     """The jobs on the pages after `url` (page 1, already read into `found`): [] when page 1 gave no relevant job. why: a list that gets the
     reason when no next page was read, for the round's log line (board_round_log.said).
+    on_page gets new jobs before judging whether to fetch another page.
     Why (ab, 14 Nov 2026, c12 Graz): a board listing 107 jobs read 15 and its line never said its next pages were not asked, nor why."""
     why = [] if why is None else why
     seen = {job['url'] for job in found}
@@ -61,6 +62,8 @@ def more(url, markup, found, fetch, read, relevant, sleep=time.sleep, why=None):
         fresh = [job for job in read(markup, url) if job['url'] not in seen]
         seen |= {job['url'] for job in fresh}
         jobs += fresh
+        if fresh and on_page is not None:
+            on_page(fresh)
         if not relevant(fresh):
             break
     return jobs
