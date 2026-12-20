@@ -1,6 +1,7 @@
 // Editing notices localize app guidance while stored text, raw errors and control names stay original.
 export default {
   "nothingSave": "Нечего сохранять.",
+  "savedUnreadable": "Не удалось прочитать ваши сохранённые ответы, поэтому ничего не изменено. Попробуйте ещё раз чуть позже.",
   "outlineChanged": {
     "one": "Некоторые строки были изменены за это время (сохранено: {count}). Вкладка показывает текущее состояние страницы.",
     "few": "Некоторые строки были изменены за это время (сохранено: {count}). Вкладка показывает текущее состояние страницы.",
