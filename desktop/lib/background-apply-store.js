@@ -32,6 +32,10 @@ const keptHandoff = state => state.state === 'needs_user_handoff' && KEPT_HANDOF
 // page gone nothing is left to settle, so it is filled again and stops at the check for them. Their "It was not sent" follows endedRun's own rule. Guard: test/unit/main/fill-again.test.js.
 const ALWAYS_THEIRS = new Set(['submission_outcome_unknown', 'opened_in_browser', 'opened_in_window']), ON_ITS_PAGE = new Set(['captcha_runtime', 'bot_check_unknown']);   // words-ok: our own hand-off reason ids
 const refillable = (state, pageGone) => HANDED_STATES.has(state.state) && state.manualOverride === true && noPress(state) && !ALWAYS_THEIRS.has(state.reason) && (pageGone || !ON_ITS_PAGE.has(state.reason));
+// What lib/continue-application.js may carry on in its own session: a hand-off with no press, or a run the browser left behind. A stopped one goes on only by the person's own press (owner, 20 Dec 2026). Never one they cancelled or moved, nor one with no form to reach.
+const NOT_CARRIED = new Set(['cancelled', 'mode_changed', 'posting_gone', 'no_form', 'not_sent']);   // words-ok: our own hand-off reason ids, not page knowledge
+const mayCarryOn = (state, {pageGone = true} = {}) => !!state && RESTORE_MODES.has(state.mode) && noPress(state) && !NOT_CARRIED.has(state.reason) &&
+  (refillable(state, pageGone) || (!state.manualOverride && RESTORE_STATES.has(state.state)));
 const HANDED_STATES = new Set(['needs_user_handoff', 'manual_submit_required']);
 const restorable = state => !!state && RESTORE_MODES.has(state.mode) && ((!state.manualOverride && RESTORE_STATES.has(state.state)) || keptHandoff(state));
 const noPress = state => !state.attempt && !state.submittedAt && !state.humanSubmittedAt && !state.receiptAt && !state.notSentAt;
@@ -292,6 +296,21 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     });
   }
   /**
+   * The person goes on with a kept form whose page is gone (lib/continue-application.js): the SAME run is queued again, in `mode` (lib/fill-again.js refillMode) or lower when the job is kept at Background,
+   * with its own stamps. Its last judgment is cleared, so the form is judged again and Full automation waits its whole time again. -> the saved state, or null (another session, cancelled, pressed, applied).
+   * Why beside `restore` (20 Dec 2026, agreed with fa): that one is the browser's restart, where Full automation comes back as Background; a press keeps the job's mode (owner, 19 Dec 2026).
+   */
+  async function carryOn(url, session, {mode, pageGone = false}) {
+    return serial(url, async app => {
+      const state = await load(app);
+      if (state?.session !== session || !mayCarryOn(state, {pageGone}) || await hasReservation(app)) return null;
+      const run = state.mode === 'auto' && mode === 'auto' && state.autoConfirmedAt && !limited(app, state) ? 'auto' : 'fill';
+      if (!(run === 'auto' ? STARTABLE_STAGES.includes(app.stage) : canStart(app.stage))) return null;
+      return save(app, {...state, mode: run, ...(run === 'fill' ? {autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}), state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0,
+        restoredAt: realNow(), resumedAt: 0, manualOverride: false, reason: '', handoffAt: 0});
+    });
+  }
+  /**
    * "Fill it again" (lib/fill-again.js) on a form handed to the person before any press (`keptHandoff`, `refillable`; `pageGone`: the controller found no tab of it): its run ends as 'stopped', so `queue` starts a new one.
    * Why (coordinator 27, 18 Dec 2026, live): the button said nothing and started nothing, because the held hand-off still answered `queue` as live. -> the saved state, or null (another session's, a bot check, a press).
    */
@@ -391,5 +410,5 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   /** Whether a store error says the job has no Application record: nothing can ever be written for it, so a caller treats the item as gone, not as a failure to retry. A method, not an import, so lib/background-apply-cloud.js does not import this module (arch no-circular). */
   const noApplication = error => error?.code === NO_APPLICATION;
-  return {queue, ended, claim, handoff, ready, checkpoint, reserve, receipt, interrupted, restore, endHandoff, personPress, resume, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication};
+  return {queue, ended, claim, handoff, ready, checkpoint, reserve, receipt, interrupted, restore, carryOn, mayCarryOn, endHandoff, personPress, resume, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication};
 }

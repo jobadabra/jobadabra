@@ -67,6 +67,8 @@ test('an ended job drops its form; a closed app, a check or "Open in my browser"
   assert.deepEqual(await keeper.launch(job, {restoredAt: 1}, 'queued'), {...job, restored: true});
   assert.deepEqual(sent, [['Storage.setCookies', {cookies: [{name: 'sid', value: 'fictional', domain: 'jobs.example.test', path: '/', secure: true, httpOnly: true}]}]]);
   keeper.settle('s1', {state: 'needs_user_handoff', reason: 'stopped', manualOverride: true});
+  assert.equal(keeper.has('s1'), true, 'a Stop keeps it (owner, 20 Dec 2026)');
+  keeper.settle('s1', {state: 'needs_user_handoff', reason: 'cancelled', manualOverride: true});
   assert.equal(keeper.has('s1'), false);
   await keeper.snap({id: 's2', url: JOB});
   keeper.settle('s2', {state: 'receipt_confirmed'});
