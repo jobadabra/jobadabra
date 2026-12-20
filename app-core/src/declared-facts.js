@@ -5,9 +5,11 @@
 // The one exception is the owner's (18 Dec 2026, #4860): "have you worked here before" is "No" from the CV's full employment history (fact "employment_history").
 // Used by extension.js answerForm and kept-recheck.js. Guarded by app-core/test/declared-facts.test.js.
 
+import { regionsOf } from './country-names.js';
+
 /** What the answer call adds to each answer: the AI's reading of the question, and the saved line its answer rests on. */
 export const DECLARES_SCHEMA = { declares: { type: 'string', enum: ['none', 'person', 'worked_here'] }, source: { type: 'string' } };
-export const DECLARES_RULE = `declares: "person" when the question asks the applicant to declare something about themselves that only they can state, in whatever language, wording and kind of control (a public official or close to one, a conflict of interest, a criminal record or proceedings, sanctions, a relative or friend at the company, an agreement or duty that binds them, a registration, a need for accommodation); "worked_here" when it asks whether they work or worked for this employer before; "none" for every other question (work permit, sponsorship, place, pay, notice, languages, skills, voluntary gender, ethnicity, disability or veteran questions, a consent). source: for "person" and "worked_here", the exact line of <profile>, <standard_answers>, the CV facts or the applicant's own answer for this job that states the answer, copied word for word; never the kit, never a line marked (new), (guess) or (two answers: ...), never a conclusion from silence. When no line states it: value "", source "". "" for every other question. This holds for a field with a kept_value too.`;
+export const DECLARES_RULE = `declares: "person" when the question asks the applicant to declare something about themselves that only they can state, in whatever language, wording and kind of control (a public official or close to one, a conflict of interest, a criminal record or proceedings, sanctions, a relative or friend at the company, an agreement or duty that binds them, a registration, a need for accommodation); "worked_here" when it asks whether they work or worked for this employer before; "none" for every other question (work permit, sponsorship, place, pay, notice, languages, skills, voluntary gender, ethnicity, disability or veteran questions, a consent). source: for "person" and "worked_here", the exact line of <profile>, <standard_answers>, the CV facts or the applicant's own answer for this job that states the answer, copied word for word; never the kit, never a line marked (new), (guess) or (two answers: ...), never a conclusion from silence. When no line states it: value "", source "". For a yes/no question answered from fact "home_location", the saved line that holds the home. "" for every other question. This holds for a field with a kept_value too.`;
 
 const CHECK_SCHEMA = { type: 'object', additionalProperties: false, required: ['verdicts'], properties: { verdicts: { type: 'array', items: { type: 'object', additionalProperties: false,
   required: ['id', 'states'], properties: { id: { type: 'integer' }, states: { type: 'string', enum: ['yes', 'no', 'unsure'] } } } } } };
@@ -16,6 +18,7 @@ Judge one thing: does the saved line itself state this answer to this question? 
 - "yes": a reader of the line alone knows the applicant gives this answer to this question, for the whole of what it asks (the same people, time and scope, or wider).
 - "no": the line is about something else, states another answer, or covers only part of the question. A line that does not mention the matter never states "No" to it.
 - "unsure": anything else.
+A line that says where the applicant lives states one thing: where they live now. It states "Yes" or "No" to a question that asks only whether they live or are based in a place ("job_place" is the job's own place, for a question that speaks of the job's location without naming it; with no job_place such a question is "unsure"). It never states anything about a permit, a visa, a citizenship, a legal or permanent residency status, the right to work, how long they have lived there or a move: for a question that asks one of these, alone or together with where they live, judge "no".
 Answer every id.`;
 
 const CHOICES = ['select', 'radio', 'combobox'];
@@ -28,6 +31,9 @@ export function savedLines({ profile = '', standard = '', cvFacts = '', mine = [
   return [profile, standard, cvFacts, ...mine.map(({ question, answer }) => `${question}: ${answer}`)].join('\n').split('\n')
     .map((line) => line.replace(/^\s*[-*•]\s+/, '').trim()).filter((line) => line && !APP_WORDS.test(line));
 }
+// "Do you live in Switzerland?" answered "Yes" from the saved home (20 Dec 2026, two held jobs): one of the form's choices that names no country. The first call's word that the question is about the home is not
+// enough (Claude's review of #5007: a permit question named "home" would be typed): the second question reads the question, the answer and the saved line together.
+const isHome = (a, field) => a.use === 'fill' && a.category === 'knockout' && a.fact === 'home_location' && !!field?.options?.includes(a.value) && !regionsOf(a.value).length;
 /** The whole saved line that holds the quoted words, '' when none does; a quote under 8 characters ("No") shows nothing. */
 export function lineOf(source, lines) {
   const quote = plain(source);
@@ -42,14 +48,15 @@ const held = (a, type) => ({ ...a, value: '', use: 'propose', guess: undefined, 
   category: ['legal', 'consent'].includes(a.category) && !CHOICES.includes(type) ? 'legal' : 'knockout' });   // a lone tick stays the person's own agreement
 
 /**
- * The answers with every declaration either resting on a saved line ('stated') or left ('held', no value).
- * `client`, `model`: the answer call's own AI, asked at most once, and only for declarations whose line is really saved. -> {answers, usage, asked, held}.
+ * The answers with every declaration either resting on a saved line ('stated') or left ('held', no value); a yes/no about where the person lives is 'stated' the same way, or only proposed.
+ * `place`: the job's own place, '' when not known.
+ * `client`, `model`: the answer call's own AI, asked at most once, and only for answers whose line is really saved. -> {answers, usage, asked, held}.
  */
-export async function settleDeclared(answers, { fields, lines, client, model }) {
+export async function settleDeclared(answers, { fields, lines, client, model, place = '' }) {
   const byId = new Map(fields.map((f) => [f.field, f]));
-  const rows = answers.map((a) => (isDeclared(a) ? { line: String(a.value ?? '') === '' ? '' : lineOf(a.source, lines) } : null));
+  const rows = answers.map((a) => (isDeclared(a) || isHome(a, byId.get(a.field)) ? { home: !isDeclared(a), line: String(a.value ?? '') === '' ? '' : lineOf(a.source, lines) } : null));
   const items = rows.flatMap((row, id) => (row?.line ? [{ id, question: byId.get(answers[id].field)?.label || '', options: byId.get(answers[id].field)?.options,
-    answer: byId.get(answers[id].field)?.type === 'checkbox' ? (answers[id].value === 'checked' ? 'ticked (yes)' : 'not ticked (no)') : answers[id].value, saved: row.line }] : []));
+    answer: byId.get(answers[id].field)?.type === 'checkbox' ? (answers[id].value === 'checked' ? 'ticked (yes)' : 'not ticked (no)') : answers[id].value, saved: row.line, ...(place && answers[id].fact === 'home_location' ? { job_place: place } : {}) }] : []));
   let usage = null, stated = new Set();
   if (items.length) {
     const response = await client.messages.create({ model, max_tokens: 2000, system: CHECK_INSTRUCTIONS, messages: [{ role: 'user', content: JSON.stringify(items) }],
@@ -61,7 +68,8 @@ export async function settleDeclared(answers, { fields, lines, client, model }) 
     } catch { stated = new Set(); }   // no readable verdict: nothing is stated
   }
   const out = answers.map((a, id) => {
-    if (!rows[id]) return a;
+    if (!rows[id]) return a.declares === 'stated' ? { ...a, declares: undefined } : a;   // only this function says "stated"
+    if (rows[id].home) return stated.has(id) ? { ...a, declares: 'stated' } : { ...a, use: 'propose', guess: undefined };
     const type = byId.get(a.field)?.type;
     if (!stated.has(id) || (['legal', 'consent'].includes(a.category) && !CHOICES.includes(type))) return held(a, type);
     return { ...a, category: 'knockout', fact: a.fact && a.fact !== 'none' ? a.fact : 'other_saved', declares: 'stated' };

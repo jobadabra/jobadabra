@@ -140,10 +140,27 @@
     back?.notePicks?.(trigger, taken);
     return {ok: true, ...(missing.length ? {missing} : {})};
   }
+  // Does the menu show the option just picked? Its text, or its calling code: a phone country menu may show only its choice's calling code: "Switzerland (+41)" picked, "+41" shown (perhaps beside a flag). Why (20 Dec 2026): that right pick was reported as not taken.
+  // The code is the picked option's own, the whole of it. One that another option has too (+1) proves the pick only when it was not shown before, or when the list marks our option.
+  const codeShown = trigger => (/^\+\d{1,4}$/.exec(String(trigger.textContent || '').replace(/[^\p{L}\p{N}+]/gu, '')) || [''])[0];
+  const showsPick = (trigger, pick, options, codeBefore) => {
+    if (norm(trigger.textContent || trigger.value).includes(norm(pick.textContent))) return true;
+    const code = codeShown(trigger), names = option => new RegExp(`\\${code}(?!\\d)`).test(String(option.textContent).replace(/\s+(?=\d)/g, ''));
+    if (!code || !names(pick)) return false;
+    return code !== codeBefore || pick.getAttribute?.('aria-selected') === 'true' || options.filter(names).length === 1;
+  };
+  // The option an answer names: its text, the start of it, or for a country or a calling code the only option that shows it in another writing (page/value-class.js fits).
+  const optionNamed = (options, value) => {
+    const wanted = norm(value), known = globalThis.window?.__jobadabraValueClass;
+    const named = options.find(option => norm(option.textContent) === wanted) || options.find(option => norm(option.textContent).startsWith(wanted) && !/^\+/.test(clean(value)));
+    if (named || !['dial_code', 'country_name'].includes(known?.of(value))) return named;
+    const fitting = options.filter(option => known.fits(value, option.textContent));
+    return fitting.length === 1 ? fitting[0] : undefined;
+  };
   // A custom dropdown (a button or role=combobox that opens a list): open it, pick the option by its text, confirm the value shown.
   // `several`: a menu of several answers gets every choice of "A && B" (setSeveral below).
   async function setCustomSelect(trigger, value, doc = document, params = {}) {
-    const wanted = norm(value);
+    const codeBefore = codeShown(trigger);
     const opener = (params.trigger && trigger.querySelector?.(params.trigger)) || trigger;
     if (refuses(opener)) return REFUSED;
     (globalThis.__jobadabraPress?.(opener) || opener.click());
@@ -159,7 +176,7 @@
       options = found.filter(option => !found.some(other => other !== option && option.contains(other)));
     }
     if (String(value).includes(SEVERAL) && options.length) return setSeveral(trigger, opener, String(value).split(SEVERAL), options, back);
-    const pick = options.find(option => norm(option.textContent) === wanted) || options.find(option => norm(option.textContent).startsWith(wanted));
+    const pick = optionNamed(options, value);
     if (pick && refuses(pick)) return REFUSED;
     if (!(pick && norm(pick.textContent) === norm(trigger.textContent)) && back?.choiceThere(trigger, options)) {   // the site's or the person's own choice: closed again, never changed
       (globalThis.__jobadabraPress?.(opener) || opener.click());
@@ -168,7 +185,7 @@
     if (!pick) { (globalThis.__jobadabraPress?.(opener) || opener.click()); return {ok: false, why: options.length ? `no option "${clean(value)}"` : 'the list did not open'}; }
     (globalThis.__jobadabraPress?.(pick) || pick.click());
     await wait(150);
-    if (!norm(trigger.textContent || trigger.value).includes(norm(pick.textContent))) return {ok: false, why: 'the choice did not show'};
+    if (!showsPick(trigger, pick, options, codeBefore)) return {ok: false, why: 'the choice did not show'};
     back?.notePick(trigger);   // our own pick: the only sign the check before an automatic send takes from a menu that is no input
     return {ok: true};
   }
