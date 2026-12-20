@@ -18,7 +18,8 @@ test('the store\'s own reason is the error line, never "exit 1, no error line"',
   assert.equal(errorKindOf('{"error": "OperationalError: database is locked"}'), 'OperationalError', 'as before');
   assert.equal(errorKindOf('{"error": "a sentence that names Acme: no class"}'), '', 'only a class name, never the message');
   const failure = runFailure({code: 1, timedOut: '', tail: [], errorKind: errorKindOf(NO_ANSWER)});
-  assert.equal(namelessError(failure.error), 'NoAnswer');
+  assert.equal(namelessError(failure.error, 'NoAnswer'), 'NoAnswer');
+  assert.notEqual(namelessError('McDonald'), 'McDonald', 'a tail line that only looks like a class name is masked (review on #5019)');
 });
 
 test('a run that crossed a sleep, or ended while the computer was still waking, is counted but not sent as an error', () => {
@@ -37,6 +38,8 @@ test('a run that crossed a sleep, or ended while the computer was still waking, 
   const awake = runFailure({code: 1, timedOut: '', tail: [], errorKind: 'NoAnswer'});
   assert.equal(notForSentry('run_failed', awake), false, 'the same failure while awake is still an error');
   assert.equal(notForSentry('run_failed', runFailure({code: 124, timedOut: 'no output for 16 min', slept: true, tail: []})), false, 'the watchdog counts only awake time: never quiet');
+  assert.equal(notForSentry('run_failed', runFailure({code: 1, timedOut: '', slept: true, tail: ['Traceback (most recent call last):', 'KeyError: \'score\'']})), false, 'a crash of ours across a sleep is still reported (review on #5019)');
+  assert.equal(notForSentry('run_failed', runFailure({code: 1, timedOut: '', slept: true, tail: ['requests.exceptions.ConnectionError: connection reset']})), true, 'a connection the sleep broke');
   assert.equal(notForSentry('run_warning', {job: 'extension fill', warning: 'The AI did not answer: Failed to fetch', aroundSleep: true}), true);
   assert.equal(notForSentry('run_warning', {job: 'extension fill', warning: 'The AI did not answer: Failed to fetch'}), false);
   resetSleepForTests();
@@ -53,6 +56,7 @@ test('a store read the sleep broke is asked once more after waking; a write, or 
   const run = async () => answers.shift();
   assert.deepEqual(await engine.call({}, 'applications', 'section', {}, {run, wait: ms => { waits.push(ms); }}), {ok: 1});
   assert.equal(waits.length, 1);
+  assert.ok(waits[0] >= 10_000, 'at least 10 s; longer while the computer is still waking');
   for (const [method, slept] of [['set_section', true], ['section', false]]) {
     let calls = 0;
     const once = async () => { calls++; return {code: 1, stdout: NO_ANSWER, slept}; };
