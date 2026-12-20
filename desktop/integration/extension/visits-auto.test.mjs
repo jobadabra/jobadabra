@@ -182,3 +182,46 @@ test('#3710 a redirect loop after a read-only tab starts waiting ends the same r
     await worker.evaluate(() => chrome.storage.local.remove('backgroundReadsOnly'));
   }
 }));
+
+test('#3710 a navigation error during delivery cannot mark an accepted list unreachable', LOOP_CAP, clocked(LOOP_MS, async () => {
+  const {app, context, worker} = rig;
+  app.calls.length = 0;
+  const tab = await context.newPage();
+  onHang(() => tab.close());
+  let finish;
+  const holdReply = (req, res) => {
+    if (req.method !== 'POST' || req.url !== '/extension/visit-read') return;
+    const end = res.end.bind(res);
+    res.end = (...args) => { finish = () => { finish = null; end(...args); }; };
+  };
+  app.server.prependListener('request', holdReply);
+  await worker.evaluate(() => chrome.storage.local.set({backgroundReadsOnly: true}));
+  try {
+    await withGrant(async () => {
+      at('deliver the list');
+      await tab.goto(`https://${ALLOWED}/list-1.html#jp-read-abcd1234`, {waitUntil: 'commit'});
+      assert.ok(await until(() => finish, capOf(LOOP_MS)));
+      at('lose the connection while the app answers');
+      await worker.evaluate(() => {
+        globalThis.__lostConnection = false;
+        chrome.webNavigation.onErrorOccurred.addListener(function observe(details) {
+          if (details.error !== 'net::ERR_CONNECTION_RESET') return;
+          chrome.webNavigation.onErrorOccurred.removeListener(observe);
+          globalThis.__lostConnection = true;
+        });
+      });
+      await tab.route('**/broken*', route => route.abort('connectionreset'));
+      await assert.rejects(tab.goto(`https://${ALLOWED}/broken#jp-read-abcd1234`), /ERR_CONNECTION_RESET/);
+      assert.ok(await until(() => worker.evaluate(() => globalThis.__lostConnection), capOf(10000)));
+      at('receive the accepted count');
+      finish();
+      assert.ok(await until(() => doneCalls().length, capOf(10000)));
+      assert.deepEqual(doneCalls().map(({payload}) => [payload.jobs, payload.unreachable]), [[2, undefined]]);
+    });
+  } finally {
+    app.server.off('request', holdReply);
+    finish?.();
+    await tab.close();
+    await worker.evaluate(() => { delete globalThis.__lostConnection; return chrome.storage.local.remove('backgroundReadsOnly'); });
+  }
+}));

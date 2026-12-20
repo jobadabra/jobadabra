@@ -373,7 +373,7 @@ export async function autoRead(tabId, url, {board = false} = {}) {
     const {backgroundReadsOnly} = await chrome.storage.local.get('backgroundReadsOnly');
     const state = backgroundReadsOnly ? await readOnlyList(tabId, ticket).catch(() => ({stopped: 'the read could not reach the app', jobs: 0, pages: 0}))
       : await readSite(tabId, {filter, ticket}).catch(error => ({stopped: error.message, jobs: 0, pages: 0}));
-    if (backgroundReadsOnly) Object.assign(state, started.get(tabId));
+    if (backgroundReadsOnly && !state.jobs) Object.assign(state, started.get(tabId));
     if (board && state.blocked) {   // a sign-in or a check on a board: the tab stays, the person deals with it and presses Read again
       started.delete(tabId);
       const words = `Sign in to ${new URL(start).hostname.replace(/^www\./, '')} in this tab, then press Read`;

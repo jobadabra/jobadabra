@@ -23,7 +23,7 @@ async function press({on = true, session = {li_at: 'FAKE-LI-AT-1'}, ready = true
   const listeners = [];
   const browser = {ready: () => ready, start: async () => ({}), targetSocket: async id => `ws://127.0.0.1:1/${id}`,
     send: async method => (method === 'Target.createTarget' ? {targetId: 'T1'} : method === 'Storage.getCookies' ? {cookies: []} : {})};
-  const openCdp = async () => ({send: async method => { if (method === 'Page.navigate' && status) listeners.forEach(fn => fn({type: 'Document', response: {url: 'https://www.linkedin.com/jobs/', status}})); return {}; },
+  const openCdp = async () => ({send: async (method, params) => { if (method === 'Page.navigate' && status) listeners.forEach(fn => fn({type: 'Document', response: {url: params.url, status}})); return {}; },
     on: (event, fn) => listeners.push(fn), detach: async () => {}});
   let n = 0;
   const run = async (sites, options) => {
