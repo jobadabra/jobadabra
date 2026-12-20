@@ -1,0 +1,26 @@
+{
+ "origin": "hand-cut",
+ "shape": "a posting whose application form frame is already on the page, and whose Apply link leads to the employer's job list",
+ "why": "18 Dec 2026, a live run (A26): the page-kind AI named the form's frame on the posting, Apply Now was pressed first and led to the job list (16 presses of 16 on that site on 18 and 19 Dec), and the job ended as 'no form'. The named frame goes first when it shows fields",
+ "control": {"build": "main at 9120b73e (20 Dec 2026)", "result": "Apply Now is pressed, the tab ends on the job list, nothing is filled"},
+ "sample": "embedded-form-frame-1's structure with an Apply link to the employer's job list (constructed; no address, name or token of the live page)",
+ "pages": [
+  {"url": "https://careers.example.com/detail/6", "file": "posting.html"},
+  {"url": "https://www.example.com/jobs", "file": "jobs.html"},
+  {"url": "https://job-boards.example-ats.io/embed/job_app", "file": "form.html"}
+ ],
+ "ai": {
+  "/extension/page-kind": {"byHost": {
+   "careers.example.com": {"ok": true, "kind": "posting", "role": "no-form", "by": "ai", "confidence": 1, "applyBy": "form", "applyButton": "Apply Now", "form_frame": 0},
+   "job-boards.example-ats.io": {"ok": true, "kind": "form", "role": "form", "by": "ai", "confidence": 0.99, "form_frame": -1},
+   "www.example.com": {"ok": true, "kind": "other", "role": "no-form", "by": "ai", "confidence": 1, "form_frame": -1}
+  }}
+ },
+ "expect": {
+  "filled": ["#first_name", "#email"],
+  "attached": ["#resume"],
+  "notTold": ["pressed the submit", "pressed the Apply button"],
+  "maxNewTabs": 0,
+  "seconds": 60
+ }
+}

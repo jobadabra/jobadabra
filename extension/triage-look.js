@@ -47,12 +47,13 @@ async function judged(tab, {broken, askKind, gone, ...page}) {
  */
 export async function lookAtForm(step, parts = {}) {
   const {tab} = step, {askKind, late} = step.flow;
-  const {prepare, press, told = () => {}, shape = pageShape, still = pageStill, now = Date.now, wait = ms => new Promise(resolve => setTimeout(resolve, ms))} = parts;
+  const {prepare, press, leftFrame = async () => false, told = () => {}, shape = pageShape, still = pageStill, now = Date.now, wait = ms => new Promise(resolve => setTimeout(resolve, ms))} = parts;
   const gone = what => late(tab, step.gen, what);
   await prepare(step);   // a cookie popup closed and collapsed sections opened, as a person would, before the controls are counted
   const judge = (broken, name) => judged(tab, {shape, still, now, wait, askKind, broken, gone: () => gone(name)});
   let seen = await judge(brokenOf, 'triage page kind');
   if ('end' in seen) return seen.end;
+  if (seen.verdict.why === 'no form' && await leftFrame({...step, host: hostOf(tab.url)})) return null;   // Apply led off the posting: its form frame gets its own look (fill-flow-steps.js openLeftFrame)
   if (seen.verdict.why === 'posting') {
     Object.assign(step, {kind: seen.kind, role: seen.kind.role, counts: seen.counts, host: hostOf(tab.url)});
     if (await told('pressing') === false) return null;   // the app gave this read up: nothing is pressed for it (Why, 13 Dec 2026: an Apply button was pressed 4.5 s after the read had ended)

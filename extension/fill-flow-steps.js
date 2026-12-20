@@ -19,10 +19,32 @@ import {startRoute} from './start-route.js';
 import {emailReport} from './ladder/outcomes.js';
 import {closedReport, expiredOf} from './ladder/site-broken.js';
 import {noteProgress} from './ladder/progress.js';
-import {blindOn, blindOr, claimFrame, climbOnStall, confirmedBody, controlsOf, frameSrcOf, notePressed, otherReport, toldReport, verifiedBody} from './ladder/climb.js';
+import {blindOn, blindOr, claimFrame, climbOnStall, confirmedBody, controlsOf, dropFrame, frameShowsForm, frameSrcOf, keepFrame, notePressed, otherReport, takeFrame, toldReport, verifiedBody} from './ladder/climb.js';
+
+// The posting's own form frame goes before its Apply button. -> true when the tab was sent to the frame.
+// Why (20 Dec 2026, A26; the owner's log of 18 Dec): the AI had named the frame with the form, Apply was pressed first and led to the employer's job list, 16 of 16 times on that site.
+async function frameFirst(step) {
+  const {tab, key, kind} = step;
+  const src = Number.isInteger(kind?.form_frame) && kind.form_frame >= 0 ? frameSrcOf(tab.id, kind.form_frame) : '';
+  if (src) {
+    if (await frameShowsForm(tab.id, src)) return openFormFrame(step, kind);
+    keepFrame(tab.id, src, key);   // no form in it yet: Apply is pressed, and the frame is tried if that leads to a page without a form
+    return false;
+  }
+  return noJobPage(kind) && kind.botCheck !== true && openLeftFrame(step);   // no job page (a list of jobs, the front page): an Apply pressed here is another job's
+}
+
+// The press led to a page without a form: the frame of the posting it left is opened, once. -> true when the tab was sent there.
+export async function openLeftFrame({tab, key, host, flow}) {
+  const src = takeFrame(tab.id, key);
+  if (!src) return false;
+  decide('fill', 'Apply led to a page without a form: opening the form frame of the posting', {host, frame: new URL(src).hostname});
+  await moveTab(tab.id, src); flow.started.delete(key); return true;
+}
 
 // Press Apply once on a posting, then follow that attempt's result.
 export async function pressPosting(step) {
+  if (await frameFirst(step)) return false;
   const {tab, key, kind, role, host} = step, {triedApply} = step.flow;
   // Tier 2: the posting before its form. Press its "Apply" button once (by rule), then wait for the form.
   let pressed = false, buttonsSeen = [], lookAfterPress = null;   // lookAfterPress: the fresh page-kind answer asked after an Apply that brought no form (the frame it lists may have come with the press)
@@ -206,6 +228,7 @@ export async function leavePage(step) {
   // Why (14 Dec 2026, live check): a plain "no form" waits for the watch too: told while it was on, the app ended a run whose form came 2 s later. What names its own outcome (an email, a closed posting, a bot check, an account) is told at once.
   const plain = !botCheck && !email && !told && !closed;   // only a "no form" page or a bot check is watched (watchPage)
   if (plain && step.watch && (await step.watch) !== false) return; // handled or retired: recovery no longer owns this page
+  if (plain && !step.accountPage && await openLeftFrame(step)) return;
   if (other && await restartFromPosting(tab, jobUrl, {decide})) return;   // a broken page mid-application: from the posting again (restart-from-posting.js)
   if (other) apiFor(tab.id, await settings(), '/extension/page-kind', {method: 'POST', body: JSON.stringify({why: 'other', url: tab.url.split('#')[0], controls: controlsOf(tab.id)})}).catch(() => {});   // the shape is counted by the app (no text): the ladder ended at the person
   if (email || told || closed || other) deadEndHere(tab, jobUrl, host, (email || told || closed || other).why, (email || told || closed || other).needs, {role, ...(closed ? {kind: closed.kind} : {}), rung: said?.rung, signal: blindOr(tab.id, said?.signal)});   // the address is the need: the card says where to send it
@@ -268,6 +291,7 @@ export async function fillPage(step) {
   const {tab, jobUrl, live, gen, kind, pressed, noted, carried, host} = step;
   const {late, writeState, fillOpenedTab, reportFlow} = step.flow;
   forgetGivenUp(tab.id);   // a new fill: its menus are tried afresh
+  dropFrame(tab.id);   // a form was found: a later step of it never goes back to the posting's frame
   decide('fill', 'filling', {host, job: new URL(String(jobUrl || tab.url)).pathname, page: new URL(tab.url).pathname});   // which posting's kit this page uses
   if (late(tab, gen, 'fill start')) return false;   // the closer looks above wait too: only the tab's current read fills it
   const fillToken = crypto.randomUUID(); await writeState(tab.id, {state: 'running'}, fillToken);
