@@ -55,17 +55,18 @@ export async function handsOn(ctx, form, {ownFile}) {
   };
 }
 
-/** What the person does at step 2, and the state it leaves: an edit, a cleared field, a tick, their own file. */
-export async function personWorks(ctx, form, ownFile) {
+/** What the person does at step 2, and the state it leaves: an edit, a cleared field, a tick, their own file; `salary`: also the one answer nobody gave, so the form can go. */
+export async function personWorks(ctx, form, ownFile, {salary = ''} = {}) {
   const hands = await handsOn(ctx, form, {ownFile});
   await hands.type(EDITED.field, EDITED.value);
   await hands.clear(CLEARED);
   await hands.tick(BOX);
   await hands.pick('resume', OWN_CV);
+  if (salary) await hands.type(SALARY, salary);
   const session = await sessionOf(ctx.page, form.url), state = await formState(ctx.profile, form), at = Date.now();
   // The person leaves once the app holds what they did: its own kept form and files, as they stand on disk, never after a fixed time.
   const {value: kept} = await until('the app never kept what the person did', () => keptOf(ctx.profile, session),
-    seen => seen.answers[EDITED.field] === EDITED.value && !(CLEARED in seen.answers) && seen.boxes.includes(BOX) && seen.files.includes(OWN_CV));
+    seen => seen.answers[EDITED.field] === EDITED.value && !(CLEARED in seen.answers) && seen.boxes.includes(BOX) && seen.files.includes(OWN_CV) && (!salary || seen.answers[SALARY] === salary));
   await hands.close();
   return {state, kept, keptMs: Date.now() - at};
 }

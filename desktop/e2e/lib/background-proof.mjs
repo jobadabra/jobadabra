@@ -46,8 +46,21 @@ export const withFormJudge = (previous, submitText) => body => {
   const {judged, text} = askOf(body);
   if (!judged) return previous ? previous(body) : null;
   const empty = /· required · empty/.test(text);
-  return verdict(empty ? 'needs_person' : 'ready', empty ? '' : submitText);
+  return withFileState(verdict(empty ? 'needs_person' : 'ready', empty ? '' : submitText), text);
 };
+
+/**
+ * The file question the real judge answers whenever the sketch says "the page wrote beside it after our file went in" (desktop/lib/form-judge.js FILE_RULE): a problem the words name, else
+ * accepted, as a model reads them. Why (21 Dec 2026, ae, the kit-answers send step): the stand-in left it out, so the app read "unsure" and held every such form for the person.
+ */
+const FILE_WORDS = /the page wrote beside it after our file went in: "([^"]*)"/g;
+function withFileState(said, text) {
+  const beside = [...text.matchAll(FILE_WORDS)].map(found => found[1]);
+  if (!beside.length) return said;
+  const words = beside.join(' ');
+  const fileState = /too large|larger than|exceeds/i.test(words) ? 'too_large' : /file type|not allowed|not supported|format/i.test(words) ? 'wrong_type' : /refused|failed|could not|error/i.test(words) ? 'refused' : 'accepted';
+  return JSON.stringify({...JSON.parse(said), file_state: fileState});
+}
 
 /**
  * The same stand-in for a page that lists a box asking to prove the visitor is no robot (forms.mjs BOT_CHECK): the answer a model gives, needs_person with bot_check true (form-judge.js BOT_RULE);

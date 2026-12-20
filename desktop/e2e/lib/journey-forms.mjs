@@ -3,7 +3,7 @@
 // (lib/forms.mjs startForms) behind a fixture host name: never an employer, never the person's app. A Submit posts here and is kept (field names, never a value but the fictional salary).
 // Job: run the backbone
 
-import {CONTINUE_JOBS, continuePage} from './continue-forms.mjs';
+import {CLEARED, CONTINUE_JOBS, EDITED, continuePage} from './continue-forms.mjs';
 
 export const JOURNEY_HOST = 'e2e.recruitee.com';
 export const SALARY = {field: 'salary', question: 'Expected annual salary (GBP)'};
@@ -43,12 +43,16 @@ ${fields.join('\n')}
 <div class="field"><button type="submit" id="submit_app">Submit Application</button></div></form></body></html>`;
 }
 
-/** The names the posted form carried a value for, and the fictional salary (the one value the journey writes by hand). Multipart is read for names only, never stored whole. */
-export function postedFields(body) {
+/**
+ * The names the posted form carried a value for, and the fictional salary (the one value the journey writes by hand). Multipart is read for names only, never stored whole; `keep`: the few
+ * fields whose fictional value (or file name) a step compares, kept in `values`.
+ */
+export function postedFields(body, keep = []) {
   const names = [...String(body).matchAll(/name="([^"]+)"(?:; filename="([^"]*)")?\r?\n(?:[^\r\n]*\r?\n)*?\r?\n([^\r\n]*)/g)];
   const filled = names.filter(([, , file, value]) => (file ?? value ?? '').trim()).map(([, name]) => name);
   const salary = names.find(([, name]) => name === SALARY.field)?.[3]?.trim() || '';
-  return {filled, salary};
+  const values = Object.fromEntries(names.filter(([, name]) => keep.includes(name)).map(([, name, file, value]) => [name, (file ?? value ?? '').trim()]));
+  return {filled, salary, values};
 }
 
 /**
@@ -67,7 +71,7 @@ export function journeyRoutes() {
     req.setEncoding('latin1');
     req.on('data', chunk => { body += chunk; });
     req.on('end', () => {
-      posts.push({job: form.path, ...postedFields(body)});
+      posts.push({job: form.path, ...postedFields(body, form.steps ? [EDITED.field, CLEARED, 'resume'] : [])});
       if (form.noReceipt) html(journeyPage(form));
       else res.writeHead(303, {location: `${form.path}?sent=1`}).end();
     });
