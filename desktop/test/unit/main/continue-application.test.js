@@ -1,0 +1,133 @@
+// Fill it again on a closed form that was kept: the same session goes on with the kept answers (lib/continue-application.js); only with nothing kept does it start fresh.
+// Why (20 Dec 2026, found by ae, via coordinator 27; in 0.9.74): the press ended the old run as 'stopped', which deletes its kept form, so every answer and the person's own edits were lost.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {test} from 'node:test';
+import {fillAgain} from '../../../lib/fill-again.js';
+import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
+import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
+import {createKeptForms} from '../../../lib/kept-forms.js';
+import {createFormKeeper} from '../../../lib/kept-forms-keeper.js';
+import {sessionTabUrl} from '../../../lib/session-tab.js';
+
+const url = 'https://jobs.example.test/analyst', NOW = Date.parse('2026-12-20T10:00:00Z');
+const field = (name, value) => ({id: name, name, field: name, label: `Question ${name}`, kind: 'text', type: 'text', value});
+const FIRST = ['a', 'b', 'c', 'd', 'e'].map(name => field(name, `answer ${name}`));
+const EDITED = [field('a', 'the person changed this'), field('b', ''), ...FIRST.slice(2)];
+const page = fields => ({url: sessionTabUrl(url, 'old'), storage: {cookies: []}, snapshot: {fields, files: []}});
+
+// The real store, controller, keeper and kept file; only the engine call and the browser are stand-ins. `pages`: the sessions whose tab is open, or null for a browser that does not answer.
+function world(stored, {keep = true, pages = [], reserved = false, readiness = '', stage = 'Kit ready', startedAt = '2026-12-20T08:00:00Z'} = {}) {
+  const app = {id: 'app', url, stage, apply_readiness: readiness}, sections = new Map([['Background Apply', JSON.stringify({version: 1, session: 'old', owner: 'o1', chosenAt: 'c-item', manualOverride: true, state: 'needs_user_handoff', reason: 'app_closed', ...stored})]]);
+  const call = async (_storage, entity, method, args) => {
+    if (entity === 'applications' && method === 'get') return app;
+    if (entity === 'applications' && method === 'section') return sections.get(args.name) || '';
+    if (entity === 'applications' && method === 'set_section') { sections.set(args.name, args.markdown); return null; }
+    if (entity === 'applications' && method === 'update') { Object.assign(app, args.fields); return null; }
+    if (entity === 'events' && method === 'list') return reserved ? [{app_id: 'app', kind: args.kind}] : [];
+    throw new Error(`unexpected ${entity}.${method}`);
+  };
+  const state = () => JSON.parse(sections.get('Background Apply')), first = state(), open = pages && new Set(pages), closed = [];
+  const records = new Map([['old', {id: 'old', url, title: 'Analyst', company: 'Example Co', kind: 'form', outcome: '', startedAt, background: {mode: first.mode, state: first.state, reason: first.reason, manualOverride: first.manualOverride}}]]);
+  const terminals = {list: () => [...records.values()], byUrl: u => [...records.values()].filter(r => r.url === u && !r.outcome).pop() || null, record: id => records.get(id) || null, report: () => {}, remove: id => records.delete(id),
+    startForm: given => (records.set(given.id, {...given, kind: 'form', outcome: ''}), records.get(given.id))};
+  const kept = createKeptForms(fs.mkdtempSync(path.join(os.tmpdir(), 'continue-')), {now: () => NOW});
+  if (keep) { kept.save('old', url, page(FIRST)); kept.save('old', url, page(EDITED)); }
+  const keeper = createFormKeeper({kept, page: async id => (open?.has(id) ? 'ws://x' : null), read: async () => page([...EDITED.slice(0, 4), field('e', 'typed a moment ago')]), send: async () => {}});
+  const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => 'attempt'});
+  const controller = createBackgroundApplyController({}, {store, keeper, terminals, uuid: () => 'new1-xyz', started: NOW - 1000, now: () => NOW, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {}, config: () => ({mode: 'fill', chosenAt: 'c1'}),
+    browser: {ready: () => true, start: async () => ({owner: 'o2'}), wake: () => {}, closeSession: async id => { closed.push(id); return open.delete(id); }, sessionsWithPage: async () => { if (!open) throw new Error('no answer'); return new Set(open); }},
+    reader: {busy: () => false, take: () => null, takeEnded: () => []}});
+  const press = () => fillAgain(records.get('old'), {controller, read: next => store.read(next)});
+  return {state, records, kept, store, controller, press, closed, sections};
+}
+const values = w => Object.fromEntries((w.kept.answersFor(sessionTabUrl(url, 'old'), FIRST)?.answers || []).map(each => [each.field, each.value]));
+
+for (const mode of ['fill', 'auto']) {
+  test(`a kept ${mode === 'auto' ? 'Full automation' : 'Background'} form goes on in its own session and mode with every answer and edit, and no question is left for the AI but the cleared one`, async () => {
+    const w = world({mode, readyAt: 5, signature: 'sig', submitControl: 'Send', readyToSendAt: 7, allowIneligible: true, ...(mode === 'auto' ? {autoConfirmedAt: 'a-item', linkedinConfirmedAt: 'l-item'} : {})});
+    const result = await w.press();
+    assert.deepEqual([result.ok, result.how, result.sessions, result.capped], [true, 'kept', ['old'], ''], result.error);
+    const now = w.state();
+    assert.deepEqual([now.session, now.mode, now.state, now.manualOverride, now.reason], ['old', mode, 'queued', false, '']);
+    assert.deepEqual([now.chosenAt, now.autoConfirmedAt || '', now.linkedinConfirmedAt || '', now.allowIneligible, now.readyToSendAt], ['c-item', mode === 'auto' ? 'a-item' : '', mode === 'auto' ? 'l-item' : '', true, 7], 'the item\'s own choices');
+    assert.deepEqual([now.readyAt, now.signature, now.submitControl, now.restoredAt], [0, '', '', NOW], 'judged again, and the whole wait again');
+    assert.deepEqual(values(w), {a: 'the person changed this', c: 'answer c', d: 'answer d', e: 'answer e'});
+    assert.deepEqual(w.kept.answersFor(sessionTabUrl(url, 'old'), FIRST).rest.map(each => each.field), ['b'], 'the cleared answer never comes back');
+    const polled = await w.controller.handle({action: 'poll', owner: 'o2'});
+    assert.deepEqual(polled.jobs.map(job => [job.session, job.mode, job.restored]), [['old', mode, true]], 'its form opens again, and the poll does not hand it back as cut off');
+    assert.equal(w.records.size, 1, 'one row');
+  });
+}
+
+test('a kept form whose site asked a captcha, or whose job is kept at Background, goes on in Background', async () => {
+  for (const [stored, capped] of [[{reason: 'captcha_runtime', state: 'manual_submit_required'}, 'captcha'], [{maxAutomation: 'background'}, 'limit'], [{autoConfirmedAt: ''}, 'unconfirmed']]) {
+    const w = world({mode: 'auto', autoConfirmedAt: 'a-item', linkedinConfirmedAt: 'l-item', ...stored}), result = await w.press();
+    assert.deepEqual([result.how, result.capped, w.state().mode, w.state().autoConfirmedAt, w.state().linkedinConfirmedAt], ['kept', capped, 'fill', '', '']);
+    assert.equal((await w.store.claim(url, 'old', 'o2')).ok, true);
+    const proof = {answer: 'ready', step: 'final', requiredComplete: true, safe: true, submitControl: 'Send', signature: 'sig'};
+    await w.store.ready(url, 'old', 'o2', proof);
+    assert.equal((await w.store.reserve(url, 'old', 'o2', proof, {mode: 'auto', chosenAt: 'c1', autoConfirmedAt: 'a1'})).submit, false, 'never sent by itself');
+  }
+});
+
+// Owner, 20 Dec 2026, asked in session ar ("Should Stop keep the answers the app had put in the form?"): "Yes, keep them (Recommended)"; Cancel still deletes them.
+test('Stop keeps the form, also what was typed last, and only the person\'s press goes on with it; Cancel deletes it', async () => {
+  const live = {owner: 'o2', mode: 'auto', autoConfirmedAt: 'a-item', state: 'filling', reason: '', manualOverride: false}, recent = {startedAt: '2026-12-20T11:00:00Z', pages: ['old']};
+  const w = world(live, recent);
+  await w.controller.handle({action: 'poll', owner: 'o2'});
+  await w.controller.stopOne('old');
+  await new Promise(resolve => { setImmediate(resolve); });
+  assert.deepEqual([w.state().reason, values(w).e, w.records.get('old').background.kept], ['stopped', 'typed a moment ago', true]);
+  assert.equal(await w.store.restore(url, 'old'), null, 'a browser restart does not bring it back');
+  assert.equal(await w.store.interrupted(url, 'old', {quit: true, kept: true}), null, 'nor does an app restart');
+  const result = await w.press();
+  assert.deepEqual([result.how, w.state().mode, w.state().state], ['kept', 'auto', 'queued']);
+  const cancelled = world(live, recent);
+  await cancelled.controller.handle({action: 'poll', owner: 'o2'});
+  await cancelled.controller.cancel('old');
+  assert.equal(cancelled.kept.read('old'), null);
+  const quick = world(live, recent);
+  await quick.controller.handle({action: 'poll', owner: 'o2'});
+  await quick.controller.stopOne('old');
+  await quick.press();   // before the Stop's own read of the page has landed
+  await new Promise(resolve => { setImmediate(resolve); });
+  assert.deepEqual([quick.state().state, quick.records.get('old').background.state], ['queued', 'queued']);
+});
+
+test('a run the person cancelled, one that was pressed, or a job already applied is never brought back', async () => {
+  for (const [stored, options] of [[{reason: 'cancelled'}], [{reason: 'submission_outcome_unknown'}], [{reason: 'opened_in_browser'}], [{attempt: 'x'}], [{submittedAt: 5}], [{notSentAt: 5}], [{}, {reserved: true}], [{}, {stage: 'Applied'}]]) {
+    const w = world({mode: 'fill', ...stored}, options);
+    assert.equal(await w.store.carryOn(url, 'old', {mode: 'fill', pageGone: true}), null, JSON.stringify([stored, options]));
+    assert.notEqual(w.state().state, 'queued');
+  }
+  const other = world({mode: 'fill', session: 'another'});
+  assert.equal(await other.store.carryOn(url, 'old', {mode: 'fill', pageGone: true}), null, 'another session\'s run');
+});
+
+test('positive control: with nothing kept it starts fresh in a new session, as before', async () => {
+  const w = world({mode: 'fill'}, {keep: false}), result = await w.press();
+  assert.deepEqual([result.ok, result.how, w.state().session === 'old', w.state().state], [true, 'fresh', false, 'queued'], result.error);
+});
+
+test('a page still open is read first, then closed, so what was typed a moment ago comes along', async () => {
+  const w = world({mode: 'fill', reason: 'incomplete_or_uncertain'}, {pages: ['old']}), result = await w.press();
+  assert.deepEqual([result.how, w.closed, values(w).e], ['kept', ['old'], 'typed a moment ago'], result.error);
+});
+
+test('a browser that does not answer changes nothing: the kept form stays', async () => {
+  const w = world({mode: 'fill'}, {pages: null}), result = await w.press();
+  assert.equal(result.ok, false);
+  assert.deepEqual([w.state().state, w.state().reason, values(w).a], ['needs_user_handoff', 'app_closed', 'the person changed this']);
+});
+
+test('the window is told whether a form is kept', async () => {
+  for (const keep of [true, false]) {
+    const w = world({mode: 'fill', state: 'queued', reason: '', manualOverride: false}, {keep, startedAt: '2026-12-20T11:00:00Z'});
+    await w.controller.handle({action: 'poll', owner: 'o2'});
+    await w.controller.handle({action: 'poll', owner: 'o2'});
+    assert.equal(w.records.get('old').background.kept, keep);
+  }
+});

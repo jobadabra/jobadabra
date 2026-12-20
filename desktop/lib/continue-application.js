@@ -1,0 +1,35 @@
+// One application goes on from what was kept of it: the same session, its answers and the person's edits put back; it starts fresh only when nothing was kept.
+// Why (owner, 20 Dec 2026, via coordinator 27: "we should avoid resetting the session or doing the same work twice... We should only continue from that state if possible"): "Fill it again" ended
+// the old run as 'stopped', and that end deleted the kept form (lib/kept-forms-keeper.js settle), so every answer and edit was lost (0.9.74).
+// Invariants: nothing is pressed here. A cancelled or pressed run and an applied job never come back; a stopped one only by the person's press (store.carryOn). A page still open is read and closed first, so a
+// form never has two tabs. A browser that does not answer changes nothing. Guard: test/unit/main/continue-application.test.js.
+
+/** The tab of `session`: 'gone' (also once it was read into its kept form and closed, when `mayClose`), 'open', or 'silent' (the browser did not answer). */
+async function pageOf(item, {browser, keeper, mayClose}) {
+  const look = async () => { const pages = await browser().sessionsWithPage([item.id]).catch(() => null); return !pages ? 'silent' : pages.has(item.id) ? 'open' : 'gone'; };
+  const found = await look();
+  if (found !== 'open' || !mayClose) return found;
+  await keeper.snap(item);   // what was typed since the last kept step
+  await browser().closeSession(item.id).catch(() => false);   // judged by the next look
+  return look();
+}
+
+/**
+ * `item`: the Applying list's session; `kept`: its stored run; `refill` ({mode, capped}): lib/fill-again.js refillMode. `controller`: heldParts ({store, browser, keeper, reopen}) and canQueue.
+ * `fresh()`: today's new run -> enqueue's answer. -> {ok, how: 'kept' | 'fresh', sessions, mode, capped} or {ok: false, error?, busy?}. ('page', its page still open and left as it is, is fa's to add.)
+ */
+export async function continueApplication(item, {kept, refill, controller, fresh}) {
+  const {store, browser, keeper, reopen} = controller.heldParts || {};
+  const anew = async () => { const result = await fresh(); return result?.ok ? {...result, how: 'fresh'} : result; };
+  if (!keeper?.has(item.id, item.url) || !store.mayCarryOn(kept)) return anew();   // asked before anything ends the run: the next run is a new session, which reads no other's kept form
+  const batch = {chosenAt: kept.chosenAt || '', ...(refill.mode === 'auto' ? {autoConfirmedAt: kept.autoConfirmedAt, linkedinConfirmedAt: kept.linkedinConfirmedAt || ''} : {})};
+  const room = await controller.canQueue(refill.mode, batch, [item]);
+  if (!room.ok) return room;
+  const mayClose = store.mayCarryOn(kept, {pageGone: false}), page = await pageOf(item, {browser, keeper, mayClose});   // a captcha or bot check is the person's to solve on its open page
+  if (page === 'open' && !mayClose) return anew();
+  if (page !== 'gone') return {ok: false, busy: true};   // the window says "try again"; the kept form stays
+  const state = await store.carryOn(item.url, item.id, {mode: refill.mode, pageGone: true});
+  if (!state) return anew();   // pressed, applied or ended meanwhile: the fresh start says what holds it
+  await reopen(item, state);
+  return {ok: true, how: 'kept', sessions: [item.id], mode: state.mode, capped: refill.capped || (refill.mode === 'auto' && state.mode === 'fill' ? 'limit' : '')};
+}
