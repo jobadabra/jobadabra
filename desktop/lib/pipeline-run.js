@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import {awakeNow} from './awake.js';
+import {awakeNow, crossedSleep, sleptMs} from './awake.js';
 import {isDemo, pipelineEnv, python, readable, REPO} from './pipeline-env.js';
 import {isProgressStep, quietText} from './pipeline-lines.js';
 import {ticketRunning} from './pipeline-queue.js';
@@ -84,8 +84,8 @@ export const stoppedReason = timedOut => `Stopped by Jobadabra: ${timedOut}. The
 // `logArgs`: what the logs and the run-end listeners see instead of `args` (a store call's arguments are the person's data). `privateOutput`:
 // stdout is the caller's alone, never written to engine.log, onLine, the tail or a report (a store call's answer is the person's records;
 // logs say identities, never content). stderr is still logged: it is the engine's own words.
-// The type of a private run's failure ("OperationalError" of {"error": "OperationalError: …"}); its message may hold the person's data, so only the type is kept.
-export const errorKindOf = stdout => /^"?([A-Za-z_][\w.]*(?:Error|Exception|Exit))\b/.exec(String((() => { try { return JSON.parse(String(stdout).trim().split('\n').pop()).error; } catch { return ''; } })() || ''))?.[1] || '';   // words-ok: matches a Python exception type name in our own engine's error, not page text
+// The type of a private run's failure ("OperationalError" of {"error": "OperationalError: …"}, "NoAnswer" of Notion's "NoAnswer: Notion did not answer", Sentry 6Z); its message may hold the person's data, so only the type is kept.
+export const errorKindOf = stdout => /^"?([A-Za-z_][\w.]*(?:Error|Exception|Exit)\b|[A-Z][a-z]+(?:[A-Z][a-z]+)+(?=:))/.exec(String((() => { try { return JSON.parse(String(stdout).trim().split('\n').pop()).error; } catch { return ''; } })() || ''))?.[1] || '';   // words-ok: matches a Python exception type name in our own engine's error, not page text
 
 /** Runs `python -m <args>` (see runNow) and tells lib/engine-runs-in-flight.js about it, so a store move can wait for the runs already running. */
 export const run = (...call) => inFlight.track(runNow(...call).then(done => { if (!isDemo()) notePausedSafely(call[0], done.result?.ai, appLog); return done; }), {bounded: isWatched(call[1][0])});
@@ -137,7 +137,7 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
     child.on('exit', () => { clearTimeout(stopper); clearTimeout(hardKill); });
     child.on('close', () => { try { fs.unlinkSync(timeUpFile); } catch {} try { if (aboutFile) fs.unlinkSync(aboutFile); } catch {} });
     let stdout = '', buffer = '', lastOutputAt = awakeNow(), timedOut = '', killTimer = null, rowUrl = '';
-    const startedAwake = awakeNow();   // the watchdog's clock leaves out the time the computer slept (lib/awake.js)
+    const startedAwake = awakeNow(), sleptBefore = sleptMs();   // the watchdog's clock leaves out the time the computer slept (lib/awake.js)
     const watch = isWatched(args[0]) ? setInterval(() => {
       if (timedOut) return;
       const quiet = awakeNow() - lastOutputAt, total = awakeNow() - startedAwake;
@@ -169,6 +169,7 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
       try { fs.unlinkSync(resultFile); } catch {}
       const stopped = !timedOut && (endedByTime || stopping.has(child) || !!owner?.stopped);
       const errorKind = privateOutput && code ? errorKindOf(stdout) : '';
+      const slept = crossedSleep(sleptBefore);   // the computer slept during this run, or is still waking: a failure may be the sleep's (lib/run-failure.js runFailure)
       if (code === 1 && !stopped && !timedOut && !errorKind && !errorLineOf(tail)) {
         engineLog.line(UNSAID_EXIT);
         onLine(UNSAID_EXIT);
@@ -176,14 +177,14 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
       if (result && code !== 0 && !endedByTime) result.ok = false;   // a time-up keeps what the engine published (it closed its row as ended, not failed)
       engineLog.end({code, seconds, runId});
       appLog('run', `end: python -m ${shown.join(' ')} -> exit ${code} in ${seconds}s`, {run_id: runId, tail: tail.slice(-3)});
-      for (const listener of runEnd) { try { listener({args: shown, code, seconds: Math.round((Date.now() - started) / 1000), tail: [...tail], warned: [...warned], runId, timedOut, endedByTime, stopped, result, errorKind}); } catch {} }
+      for (const listener of runEnd) { try { listener({args: shown, code, seconds: Math.round((Date.now() - started) / 1000), tail: [...tail], warned: [...warned], runId, timedOut, endedByTime, stopped, result, errorKind, slept}); } catch {} }
       // Killed (by the watchdog, or from outside: no exit code), so it could not close its own row.
       if ((timedOut || exitCode === null) && rowUrl) {
         const reason = timedOut ? stoppedReason(timedOut) : 'Stopped before it finished. What it saved is kept; the next run continues.';
         const closed = await (await import('./run-history.js')).closeStopped(storage, rowUrl, reason).catch(() => false);
         appLog('run', `its run row ${closed ? 'was closed as Failed' : 'was already closed'}`, {run_id: runId});
       }
-      resolve({code, stdout, result, runId, timedOut, endedByTime});
+      resolve({code, stdout, result, runId, timedOut, endedByTime, slept});
     });
   });
   // Why (owner, 28 Oct 2026, D1b; 12 Dec 2026, the fit score): a run that drafts kits or scores jobs gets the CV with the Experience bank from About you, in a file of its own for this run.
