@@ -1,4 +1,5 @@
 // Bridge canonical background state, the actual extension and its owned browser; every submit command is a persisted one-shot reservation.
+import {createEndedRuns} from './background-ended.js';
 import {activityText, activityHandoff} from '../i18n/activity-notices.js';
 import {randomUUID} from 'node:crypto';
 import {backgroundWaitNow, onBackgroundWaitMove} from './background-apply-clock.js';
@@ -110,28 +111,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     tellAway(item, note, reason);
     return state;
   }
-  // Why (5 Nov 2026, owner's screenshot; review of [ap] 2/7): a new run under the old record kept its Stop mark, its start time from an earlier app run and its tab's
-  // reports, so the poll handed it straight back. The finished old session leaves the list and the new run is a session of its own.
-  async function dropFinished(old, state) {
-    if (!old || state.session === old.id) return;
-    await browserOf().closeSession(old.id).catch(() => false);   // a stopped run's tab may still be open: it closes with it
-    terminals.remove(old.id);
-    latest.delete(old.id);
-  }
-  /**
-   * The person pressed Apply (in Chrome) on a job whose hidden-browser run ended without an answer: that run's session leaves the list and its tab closes, so the press starts a session of its own.
-   * Why (7 Nov 2026, owner's HYPE session): the Chrome path reused the ended run's session, which drew the old run's "in Jobadabra's browser" card under the new Chrome tab. Same rule as enqueue (store.ended).
-   * -> whether a session was released; false when none is held or the run still holds something for the person.
-   */
-  async function releaseEnded(url) {
-    const old = terminals.byUrl(url);
-    if (!old?.background || old.outcome || !(await store.ended(url))) return false;
-    await browserOf().closeSession(old.id).catch(() => false);
-    terminals.remove(old.id);
-    latest.delete(old.id);
-    log('apply', 'an ended background run left the list: the job starts afresh', {session: old.id});
-    return true;
-  }
+  const {dropFinished, releaseEnded} = createEndedRuns({terminals, latest, browserOf, store, log});   // ended runs leave the list (lib/background-ended.js)
   /**
    * Queues a batch in the hidden browser. `mode` is 'fill' or 'auto'. `batch` ({autoConfirmedAt}) is the call's own pick from Apply to jobs: the batch runs in `mode` with the Full-automation
    * confirmation given in THIS call; without it the batch follows the saved Apply mode and its saved confirmation. Invariant: a batch's mode and its confirmation come from the call, never from a past save;
