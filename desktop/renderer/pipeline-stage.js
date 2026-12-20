@@ -46,7 +46,7 @@ export function pipelineStage(item, gone = () => false, formReady = false, pause
 const fillEnded = (item, formShown) => formShown && (item?.kind === 'form' || item?.inChrome === true) && item.status === 'done' && !item.background;
 /** "Answer N questions" when there are any, else `otherwise`'s line. */
 const answerOr = (count, otherwise) => (count ? ['Answer', {count}] : [otherwise, {}]);
-// Why (A01, the 0.9.71 retest, via coordinator 27; owner: "Build it, show me first"): "answer 1 question" named no question; the row names the first one by its own label, plus how many more.
+// Why (A01, the 0.9.71 retest, via coordinator 27; owner: "Build it, show me first"): "answer 1 question" named no question; the row names the first one by its own label ("Expected annual salary"), plus how many more.
 const namedOr = (questions, otherwise) => (questions.length ? ['AnswerNamed', {question: questions[0], count: questions.length - 1}] : [otherwise, {}]);
 /** How many questions a Claude session's own message asks (0 without one). */
 const askedCount = item => (item.question ? readSessionMessage(item.question).needs.length : 0);
