@@ -10,7 +10,7 @@ async function pageOf(item, {browser, keeper, mayClose}) {
   const found = await look();
   if (found !== 'open' || !mayClose) return found;
   // What was typed since the last kept step. Why (Codex on #4977, 20 Dec 2026): a read that fails answers null, and closing the tab then lost those edits: the page stays open and the person tries again.
-  if (!(await keeper.snap(item))) return 'silent';
+  if (!(await keeper.snap(item, {byPerson: keeper.editable?.(item) === true}))) return 'silent';
   await browser().closeSession(item.id).catch(() => false);   // judged by the next look
   return look();
 }

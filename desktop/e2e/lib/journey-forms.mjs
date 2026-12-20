@@ -3,6 +3,8 @@
 // (lib/forms.mjs startForms) behind a fixture host name: never an employer, never the person's app. A Submit posts here and is kept (field names, never a value but the fictional salary).
 // Job: run the backbone
 
+import {CONTINUE_JOBS, continuePage} from './continue-forms.mjs';
+
 export const JOURNEY_HOST = 'e2e.recruitee.com';
 export const SALARY = {field: 'salary', question: 'Expected annual salary (GBP)'};
 const KIT = [
@@ -57,10 +59,10 @@ export function journeyRoutes() {
   const posts = [];
   const route = next => (req, res) => {
     const url = new URL(req.url, 'https://x'), host = String(req.headers.host || '').split(':')[0];
-    const form = host === JOURNEY_HOST ? JOURNEY_JOBS.find(item => item.path === url.pathname.replace(/(.)\/$/, '$1')) : null;
+    const form = host === JOURNEY_HOST ? [...JOURNEY_JOBS, ...CONTINUE_JOBS].find(item => item.path === url.pathname.replace(/(.)\/$/, '$1')) : null;
     if (!form) { next(req, res); return; }
     const html = body => { res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); res.end(body); };
-    if (req.method !== 'POST') { html(journeyPage(form, {sent: url.searchParams.get('sent') === '1'})); return; }
+    if (req.method !== 'POST') { html((form.steps ? continuePage : journeyPage)(form, {sent: url.searchParams.get('sent') === '1'})); return; }
     let body = '';
     req.setEncoding('latin1');
     req.on('data', chunk => { body += chunk; });

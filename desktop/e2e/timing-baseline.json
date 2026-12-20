@@ -14,6 +14,11 @@
     "elapsedAssertions": 0,
     "clockWaits": 4
   },
+  "continue": {
+    "fixedWaits": 0,
+    "elapsedAssertions": 0,
+    "clockWaits": 1
+  },
   "explore": {
     "fixedWaits": 4,
     "elapsedAssertions": 0,

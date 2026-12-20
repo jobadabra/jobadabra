@@ -13,6 +13,7 @@ const NIGHT_MS = 2 * 60 * 60 * 1000;
 // found by the job of the asking tab's session, never by the page alone. No job known: nothing (an empty field is better than another employer's letter).
 const forms = new Map();           // the job's address -> {addresses, handoff (until taken), role, answers, at}
 const MAX_ANSWERS = 200;
+export const MAX_VALUE = 20000;   // Why (20 Dec 2026): at 2,000 a letter the person had edited came back cut, and both sides of the check before Submit were cut alike; no form's box takes more than this
 const words = text => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 // Pure: what the hand-off's `night` may carry: a role word and answers with the question they were for (any other key is dropped).
@@ -32,12 +33,12 @@ function snapshotValue(field) {
 /** The answers a hidden-browser page already held (live.mjs SNAPSHOT fields), as the night's answers, so the person's browser types them back with no AI and no
  * retyping. Pure. Text, text area and dropdown with a value, and the checked radio of a group by its name; a checkbox (a consent box) stays the person's, as does
  * every empty field, and a dropdown still on its placeholder, a disabled or hidden option, or the option the page loaded with (live.mjs picked).
- * With includeClears, a captured empty value is returned so the kept-form merge can remove it before capping the stored answers.
+ * With includeClears, a captured empty value is returned so the kept-form merge can remove it before capping the stored answers; not one on a step that is not showing (live.mjs `unseen`), which says nothing.
  * Why (16 Dec 2026, owner: "when I try to finish the missing fields/steps, it basically starts a new session from scratch"): only our server's
  * runs carried answers, so a local hand-over's form was read and asked again. */
 export function answersFromSnapshot(fields = [], {includeClears = false} = {}) {
-  const answer = (field, label, value, each) => ({field: String(field).slice(0, 200), label: String(label || '').slice(0, 300),
-    answer: {field: String(field).slice(0, 200), value: String(value).slice(0, 2000), confidence: 'high', note: 'filled before the hand-over', category: 'normal', use: 'fill', fact: 'none', link_box: 'none',
+  const answer = (field, label, value, each) => ({field: String(field).slice(0, 200), label: String(label || '').slice(0, 300), ...(includeClears && each.ours === true ? {ours: true} : {}),   // ours: still as our fill left it (kept-theirs.js)
+    answer: {field: String(field).slice(0, 200), value: String(value).slice(0, MAX_VALUE), confidence: 'high', note: 'filled before the hand-over', category: 'normal', use: 'fill', fact: 'none', link_box: 'none',
       ...(each.declares ? {declares: each.declares} : {}), ...(each.ours === false ? {mine: true} : {})}});   // mine: the person's own answer, never asked again (app-core/src/kept-recheck.js)
   const out = [];
   for (const each of Array.isArray(fields) ? fields : []) {
@@ -45,9 +46,20 @@ export function answersFromSnapshot(fields = [], {includeClears = false} = {}) {
     if (!key || ['hidden', 'submit', 'button', 'checkbox', 'reset', 'image'].includes(each.type)) continue;
     if (each.type === 'radio') { if (each.value === true && each.name && each.shown) out.push(answer(each.name, each.label, each.shown, each)); continue; }
     const value = snapshotValue(each);
-    if (value || (includeClears && value === '')) out.push(answer(key, each.label, value, each));
+    if (value || (includeClears && value === '' && !each.unseen)) out.push(answer(key, each.label, value, each));
   }
   return includeClears ? out : out.slice(0, MAX_ANSWERS);
+}
+
+/** The places of a page that answersFromSnapshot leaves out: a field on a step that is not showing, a radio group with no choice made, a menu on its first or default choice. -> [{field, label, value: what it holds}],
+ * for the proof of the person's answers (kept-theirs.js): a place left out would say nothing, and an answer gone from it would still count. */
+export function otherPlaces(fields = []) {
+  const list = (Array.isArray(fields) ? fields : []).filter(each => each?.id || each?.name), radio = each => each.type === 'radio';
+  const place = (each, value) => ({field: String(radio(each) ? each.name : each.id || each.name).slice(0, 200), label: String(each.label || '').slice(0, 300), value});
+  const chosen = new Set(list.filter(each => radio(each) && each.value === true).map(each => each.name));
+  const groups = new Map(list.filter(each => radio(each) && each.name && !chosen.has(each.name)).map(each => [each.name, place(each, '')]));
+  return [...groups.values(), ...list.filter(each => each.unseen && each.value === '').map(each => place(each, '')),
+    ...list.filter(each => String(each.type).startsWith('select') && each.picked !== true && each.value !== '').map(each => place(each, String(each.shown || each.value)))];
 }
 
 // A page's identity for matching: its origin and path, no #mark, no query, no trailing slash.

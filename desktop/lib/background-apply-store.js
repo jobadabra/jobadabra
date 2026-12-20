@@ -220,8 +220,9 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (linkedin.stop) return stop(linkedin.stop);
       if (!proofOk(proof) || proof.signature !== state.signature) return stop('page_changed_or_incomplete');
       if (proof.botCheck !== false) return stop('bot_check_unknown');   // Why (2026-10-28, owner: add bot_check to the form judge): only an explicit "no robot check" from the judge lets the automatic press go; a check, or no word about it, is the person's
-      // Why (20 Dec 2026, coordinator 27: "the wrong file sent to an employer"): a form filled again may hold the kit's file where the person had chosen theirs; it waits for them (lib/kept-files.js).
-      if (proof.filesLeft?.length) return stop('incomplete_or_uncertain');   // words-ok: our own hand-off reason id
+      // Why (20 Dec 2026, coordinator 27: "the wrong file sent to an employer"; the same day the kit's answer took the place of the person's): a form filled again may hold the kit's file or answer where the
+      // person had chosen, typed or cleared theirs; it waits for them, also when their copy cannot be read (lib/kept-files.js, lib/kept-theirs.js).
+      if (proof.filesLeft?.length || proof.notTheirs) return stop('incomplete_or_uncertain');   // words-ok: our own hand-off reason id
       const checks = config.auto || {};   // Why (2026-10-29, owner: "remove all checks"): no facts, fit or limit gate here; the wait, the page's proof and the kit's eligibility stay
       const kit = kitOf(await ask('applications', 'section', {app_id: app.id, name: KIT_SECTION}));
       if (!kitAllows({stage: app.stage, kit, allowIneligible: state.allowIneligible})) return stop('not_eligible');   // Why (2026-11-07, owner): stage proof always applies; only explicit false is overridden by this item's saved opt-in (lib/submit-proof.js).

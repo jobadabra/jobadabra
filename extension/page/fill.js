@@ -9,7 +9,7 @@
   window.__jobadabraFillLoaded = true;
   const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const {LEGAL, clean, norm, once, sleep, visible, labelOf, questionOf, radioOps, putBackBoxes, tickConsents, fillConsentChoices, markAttention,
-    prepareAnswers, describePlan, planContact, planPlain, markContact, rearmLostText, fillAnswerChoices, armDemographics, armPhoneCountry, armProfileMenus,
+    describePlan, planContact, planPlain, markContact, rearmLostText, fillAnswerChoices, armDemographics, armPhoneCountry, armProfileMenus,
     buildTrace, nameOf, markReviewAnswers} = window.__jobadabraFillKit;
 
   const letterBoxes = () => Array.from(D.all('textarea')).filter(el => visible(el) && window.__jobadabraUpload.fileKind(`${el.id} ${el.name} ${labelOf(el)}`, window.__jobadabraAliases || []) === 'cover_letter');
@@ -198,7 +198,7 @@
   };
 
   // answers: [{field, value, question?, confidence?, note?}] merged by the extension (AI + kit).
-  const fillPage = async (all, profile, resume, coverLetter = '', acceptConsents = false) => {
+  const fillPage = async (fromFill, profile, resume, coverLetter = '', acceptConsents = false) => {
     if (!('__jobPilottoGuardActive' in window)) return {error: 'The page helpers did not load; nothing was filled.'};
     if (window.__jobadabraStopped) return {error: 'Stopped by you.', stopped: true};
     // The AI's likely answers it was not told (use: "propose", app-core/src/extension.js): shown to you as proposals, never typed.
@@ -206,11 +206,10 @@
     // The popup guard (page/guard-gate.js): between the stages a layer that opened over the form is closed by the extension, or the fill is held and types nothing more.
     let held = false;
     const gate = async () => { if (!held && await (window.__jobadabraGate?.() ?? true) === false) held = true; return !held; };
-    const answers = prepareAnswers(all);
-    const {form, rowOf, reach, proposedOf} = await describePlan(all, answers);
-    const {contact, contactFields, fromCvFields} = planContact(answers, form, profile);
+    const {form, open, held: theirs, rowOf, reach, proposedOf, all, answers} = await describePlan(fromFill, resume?.keptAnswers, profile);   // the person's own answers first (page/fill-theirs.js): no other source is given their fields
+    const {contact, contactFields, fromCvFields} = planContact(answers, form, profile, theirs);
     const todo = [], review = [], armed = []; D.all('.jobadabra-badge').forEach(badge => badge.remove());
-    const consentChoices = await gate() ? fillConsentChoices(all, form, acceptConsents) : {filled: [], armed: []};
+    const consentChoices = await gate() ? fillConsentChoices(all.filter(answer => !theirs.has(answer.field)), form, acceptConsents) : {filled: [], armed: []};
     armed.push(...consentChoices.armed.map(field => rowOf[field]?.label || field));
     let filled = consentChoices.filled.length;
     const plain = planPlain(answers, rowOf, contactFields);
@@ -219,10 +218,10 @@
     markContact(contact, typed, rowOf, review);
     filled = await rearmLostText(contact, plain, typed, rowOf, armed, filled);
     filled += fillAnswerChoices(answers, rowOf, armed, todo, review);
-    const answered = new Set(answers.map(a => a.field));
-    armDemographics(form, answers, answered, armed);
-    armPhoneCountry(form, profile, answers, answered, armed);
-    armProfileMenus(form, profile, answers, answered, armed);
+    const answered = new Set([...answers.map(a => a.field), ...theirs]);
+    armDemographics(open, answers, answered, armed);
+    armPhoneCountry(form, profile, answers, answered, armed, theirs);
+    armProfileMenus(open, profile, answers, answered, armed);
     if (armed.length) todo.unshift(`Click the ${armed.length} highlighted dropdown(s); each picks its answer when opened`);
     if (window.__jobadabraControls && await gate()) filled += await fillControls(answers, todo);
     // The files (page/upload.js): each upload slot is operated by what it asks for; a miss is reported by fingerprint like any control's.
@@ -230,7 +229,7 @@
     const {given, resumeAttached, letterFileAttached} = recordUploads(uploads, resume);
     if (letterFileAttached) filled += 1;
     await gate();   // after the upload's own waits: a layer the page opened meanwhile
-    if (coverLetter && !held && await fillCoverLetter(coverLetter)) filled += 1;
+    if (coverLetter && !held && !theirs.has(letterBoxes()[0]?.id || letterBoxes()[0]?.name) && await fillCoverLetter(coverLetter)) filled += 1;
     if (resume?.keptBoxes && await gate()) filled += putBackBoxes(resume.keptBoxes);
     await sleep(300);
     const after = auditFields(form, rowOf);
