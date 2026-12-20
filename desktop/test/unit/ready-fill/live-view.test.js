@@ -26,6 +26,7 @@ function fakes({nodeAt = () => null, evaluate = () => ({}), cookies = []} = {}) 
         const node = nodeAt.byId?.(objects.get(params.objectId));
         if (/closest\('select'\)/.test(params.functionDeclaration)) return {result: node?.select ? {objectId: params.objectId} : {subtype: 'null'}};
         if (/options\]\.map/.test(params.functionDeclaration)) return {result: {value: node.select}};
+        if (/jobadabraUpload/.test(params.functionDeclaration)) return {result: {value: {slot: 'cv', label: 'Upload your CV'}}};
         return {result: {value: true}};
       }
       return {};
@@ -121,7 +122,8 @@ test('a press anywhere else is the person\'s press on the page', async () => {
 test('a file chooser asks the viewer; only a path the app resolves is set, never one the viewer sends', async () => {
   const f = fakes();
   const resolveFile = choice => (choice === 'cv-2' ? '/app/data/cv/Fictional-CV-2.pdf' : null);
-  await attachLive(f.channel, f.cdp, {resolveFile});
+  const told = [];
+  await attachLive(f.channel, f.cdp, {resolveFile, onFile: (slot, file) => told.push({...slot, file})});
   await f.emit('Page.fileChooserOpened', {backendNodeId: 41, mode: 'selectSingle'});
   const asked = f.sent.find(message => message.kind === 'file');
   assert.equal(asked.multiple, false);
@@ -131,6 +133,7 @@ test('a file chooser asks the viewer; only a path the app resolves is set, never
   const again = f.sent.filter(message => message.kind === 'file').at(-1);
   await f.message({t: 'file', id: again.id, choice: 'cv-2'});
   assert.deepEqual(f.calls.filter(([method]) => method === 'DOM.setFileInputFiles').map(([, params]) => params), [{files: ['/app/data/cv/Fictional-CV-2.pdf'], backendNodeId: 41}]);
+  assert.deepEqual(told, [{slot: 'cv', label: 'Upload your CV', file: '/app/data/cv/Fictional-CV-2.pdf'}], 'the app hears which slot got it, only for a file that went in');
 });
 
 test('closing the channel stops the stream and lets the page go', async () => {
@@ -203,7 +206,7 @@ test('the cloud handoff evaluates the snapshot in the held page and retains its 
     })};
   const kept = await handoff(page);
   assert.deepEqual(JSON.parse(JSON.stringify(kept)), {url, storage, sessionStorage, snapshot: {
-    fields: [{id: 'amount', type: 'number', value: '82', label: 'Amount', ours: false, declares: '', shown: ''}], files: [{slot: 'resume', name: 'fictional.pdf', size: 5}],
+    fields: [{id: 'amount', type: 'number', value: '82', label: 'Amount', ours: false, declares: '', shown: ''}], files: [{slot: 'resume', label: '', name: 'fictional.pdf', size: 5}],
   }});
 });
 

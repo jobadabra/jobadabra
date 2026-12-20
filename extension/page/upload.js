@@ -133,20 +133,36 @@
     return null;
   }
 
+  // Which slot each file the person chose by hand belongs to (`own`: [{slot, label, name, type, data}], desktop/lib/kept-files.js): by the input's own id or name, else by the slot's title, and only
+  // when exactly one slot answers to it. -> {theirs: Map(slot → its file), lost: the files with no slot here}.
+  function placesOf(own, all) {
+    const theirs = new Map(), lost = [];
+    const only = found => (found.length === 1 && !theirs.has(found[0]) ? found[0] : null);
+    for (const file of own) {
+      const slot = only(all.filter(each => file.slot && (each.input?.id || each.input?.name) === file.slot)) || only(all.filter(each => file.label && each.title === file.label));
+      if (slot) theirs.set(slot, file); else lost.push(file);
+    }
+    return {theirs, lost};
+  }
+  const bytesOf = file => Uint8Array.from(atob(file.data), c => c.charCodeAt(0));
+  // Whether the input's file stays: one the person chose, and one of ours unless another is due (`mine`: the file due is the person's own, told from the kit's of the same name by its size).
+  const stays = (input, file, mine) => {
+    const held = input.files?.[0], ours = input.dataset.jobadabraInputFile;
+    return !!held && !(ours && held.name === ours && (ours !== file.name || (mine && held.size !== bytesOf(file).length)));
+  };
+
   // Put the file into the input, tell the page, and check the page took it: the input still holds it, or the page consumed the input, or the
   // slot visibly changed. A file the person chose stays; one this extension attached earlier is replaced by a different file (a CV tailored later).
-  async function attach(slot, input, file, revealed) {
+  async function attach(slot, input, file, revealed, mine = false) {
     window.__jobadabraReadBack?.baseline(input);   // what the slot showed before our file (page/read-back.js): a name there now is not ours
-    const ours = input.dataset.jobadabraInputFile;
-    if (input.files?.length && !(ours && input.files[0].name === ours && ours !== file.name)) return {ok: true, why: 'already holds a file'};
+    if (stays(input, file, mine)) return {ok: true, why: 'already holds a file'};
     const holder = revealed ? input.closest('fieldset, form') || input.parentElement || slot.el : slot.el;   // a revealed input's own area, not the trigger's
     const before = holder.outerHTML.length;
-    const bytes = Uint8Array.from(atob(file.data), c => c.charCodeAt(0));
     const transfer = new DataTransfer();
-    transfer.items.add(new File([bytes], file.name, {type: file.type || 'application/pdf'}));
+    transfer.items.add(new File([bytesOf(file)], file.name, {type: file.type || 'application/pdf'}));
     input.files = transfer.files;
-    input.dataset.jobadabraInputFile = file.name;
-    slot.el.dataset.jobadabraFile = file.name;
+    if (mine) { delete input.dataset.jobadabraInputFile; delete slot.el.dataset.jobadabraFile; }   // the person's own file never carries our mark: it is theirs on the page, as when they chose it
+    else { input.dataset.jobadabraInputFile = file.name; slot.el.dataset.jobadabraFile = file.name; }
     (window.__jobadabraAttached ||= new Set()).add(file.name);   // by name, for a field the page redraws (the mark above is lost with the element)
     input.dispatchEvent(new Event('input', {bubbles: true}));
     input.dispatchEvent(new Event('change', {bubbles: true}));
@@ -161,6 +177,7 @@
   // between them (an optional "Autofill from resume" import box above the form's required CV slot): the required one takes the file, the other is then "already given"
   // (flow-checks' replay checks, 13 Oct 2026: the import box took it and the CV slot stayed empty; recorded cv-to-required-slot-1).
   const fillOrder = all => [...all].sort((a, b) => Number(!!b.required) - Number(!!a.required));
+  // files.own: the files the person chose by hand (placesOf): each goes back into its own slot, and where one finds no slot the kit's file never takes its place. Guard: app-core/test/own-file-in-page.test.js.
   // files: {resume, coverLetter} (each {data: base64, name, type} or absent). -> one result per slot:
   // {meaning, fp, recipe, ok, why, label} where ok is true/false only when the slot was operated (a failure is a miss to report);
   // a slot with no file for it, or with a wording nobody knows, is {ok: undefined, why} and is never touched.
@@ -168,6 +185,7 @@
   async function fill(files, {aliases = window.__jobadabraAliases || [], recipes = window.__jobadabraRecipes || {}, doc = document} = {}) {
     const all = slots(doc);
     const results = [];
+    const {theirs, lost} = placesOf(files.own || [], all);
     const given = new Set();   // a document given by one slot is not given again by another way of giving it (Upload CV, then Copy and paste CV: the second press hid the first's input)
     for (const slot of fillOrder(all)) {
       // A lone slot with a wording nobody knows takes the CV, as a lone file input always did.
@@ -175,21 +193,24 @@
       const label = cleanLabel(slot.title).slice(0, 60);
       const recipe = recipes[slot.fp]?.operator === 'upload' ? recipes[slot.fp] : null;
       const base = {meaning, fp: slot.fp, recipe: recipe ? recipe.version : 0, label};
-      const file = meaning === 'resume' ? files.resume : meaning === 'cover_letter' ? files.coverLetter : null;
-      if (!meaning) { results.push({...base, why: 'wording unknown'}); continue; }
+      const mine = theirs.get(slot);
+      if (mine && !mine.data) { given.add(meaning); results.push({...base, why: 'the file chosen here has to be chosen again'}); continue; }
+      if (!mine && lost.some(each => (fileKind(`${each.label} ${each.slot}`, aliases) || meaning) === meaning)) { results.push({...base, why: 'a file chosen by hand has no place here'}); continue; }
+      const file = mine || (meaning === 'resume' ? files.resume : meaning === 'cover_letter' ? files.coverLetter : null);
+      if (!meaning && !mine) { results.push({...base, why: 'wording unknown'}); continue; }
       if (!file?.data) { results.push({...base, why: 'no file for it'}); continue; }
-      if (given.has(meaning)) { results.push({...base, why: 'already given through another slot'}); continue; }
+      if (!mine && given.has(meaning)) { results.push({...base, why: 'already given through another slot'}); continue; }
       // A slot of buttons only that already shows a file (the chip a page draws after an attach): its button is the remove button, never pressed again (a second pass found "no place to attach it").
       if (!slot.input && slot.filled) { given.add(meaning); results.push({...base, ok: true, why: 'already holds a file'}); continue; }
       // A file input on the page already holds a file (the person chose one, or an earlier pass attached it) and belongs to this meaning or to no known one: a trigger is NOT pressed again,
       // since pressing it opens the system's file dialog over the person's page (owner, 9 Oct 2026: "I uploaded the CV, but then it opened again").
-      if (!slot.input && all.some(item => item.input?.files?.length && (named(item, aliases, all) || meaning) === meaning)) { given.add(meaning); results.push({...base, ok: true, why: 'already holds a file'}); continue; }
+      if (!slot.input && meaning && all.some(item => item.input?.files?.length && (named(item, aliases, all) || meaning) === meaning)) { given.add(meaning); results.push({...base, ok: true, why: 'already holds a file'}); continue; }
       try {
         const near = slot.input ? null : nearbyInput(slot, new Set(all.filter(item => item.input && (named(item, aliases, all) || meaning) !== meaning).map(item => item.input))) || detachedInput(slot, all);
         const revealed = !slot.input && !near;
         const input = slot.input || near || await reveal(slot, recipe?.params || {}, new Set(all.filter(item => item.input && (named(item, aliases, all) || meaning) !== meaning).map(item => item.input)));   // another slot's input only when its wording is known and differs: an unnamed one beside the triggers is the part the trigger reveals
         if (!input) { results.push({...base, ok: false, why: 'no file input appeared'}); continue; }
-        const done = await attach(slot, input, file, revealed);
+        const done = await attach(slot, input, file, revealed, !!mine);
         if (done.ok) given.add(meaning);
         results.push({...base, ...done});
       } catch (error) { results.push({...base, ok: false, why: String(error.message || error).slice(0, 80)}); }

@@ -21,13 +21,13 @@ function rig() {
   };
   const store = createBackgroundApplyStore({}, {call, now: () => 1, realNow: () => 1, uuid: () => `attempt-${++id}`});
   const make = (name, mode = 'auto') => { const job = {id: `job-${name}`, url: `https://jobs.example.test/${name}`, stage: 'Kit ready', company: 'Fictional'}; apps.set(job.url, job); sections.set(`${job.id}:📝 Application kit`, '```json\n{"eligible":true,"answers":[]}\n```'); return {job, mode}; };
-  const records = new Map();
-  const terminals = {list: () => [...records.values()]};
+  const records = new Map(), own = new Set();
+  const terminals = {list: () => [...records.values()], byUrl: url => [...records.values()].find(row => row.url === url) || null};
   const side = createCloudSide({store, terminals, serial: work => work(), cache: (item, state) => cached.push([item.id, state.state]), itemFor: session => records.get(session) || null, closeSession: async session => { closed.push(session); return true; },
-    notify: (title, body, target, kind) => notices.push([kind, session(target)]), tellAway: (item, note) => away.push([item.id, note]), applied: () => ({add: row => mails.push(row.id)}), log: () => {}, now: () => 1});
+    notify: (title, body, target, kind) => notices.push([kind, session(target)]), tellAway: (item, note) => away.push([item.id, note]), applied: () => ({add: row => mails.push(row.id)}), log: () => {}, now: () => 1, ownFile: url => own.has(url)});
   const session = target => target?.session;
   const add = async (name, mode = 'auto') => { const {job} = make(name); const row = await store.queue(job.url, `s-${name}`, mode, {...config, mode}); records.set(row.session, {id: row.session, url: job.url, title: `Job ${name}`, company: 'Fictional', background: {mode}}); return row; };
-  return {store, side, add, notices, mails, away, cached, closed, records, apps};
+  return {store, side, add, notices, mails, away, cached, closed, records, apps, own};
 }
 
 test('only Full automation items before their press are candidates; a sent one stays one for the next send', async () => {
@@ -39,6 +39,18 @@ test('only Full automation items before their press are candidates; a sent one s
   assert.deepEqual((await r.side.candidates()).map(entry => [entry.session, entry.state.state]), [[auto.session, 'cloud']]);
   assert.equal(await r.side.send(fill.session), null, 'a Fill item never goes');
   assert.deepEqual(r.cached, [[auto.session, 'cloud']], 'the Sessions record follows the store');
+});
+
+test('a job with a file the person chose by hand stays on this computer: the server would send the kit\'s CV in its place', async () => {
+  const r = rig(), a = await r.add('a'), b = await r.add('b'), {url} = r.records.get(a.session);
+  r.own.add(url);
+  assert.deepEqual((await r.side.candidates()).map(entry => entry.session), [b.session]);
+  assert.equal(await r.side.send(a.session), null);
+  assert.equal((await r.store.read(url)).state, 'queued', 'left as it was, for the Mac');
+  r.records.delete(a.session);
+  assert.equal(await r.side.adopt({session: 'next', url, title: 'Job a', company: 'Fictional'}, config), null, 'nor in a scheduled run');
+  await r.side.send(b.session); r.own.add(r.records.get(b.session).url);
+  assert.deepEqual((await r.side.candidates()).map(entry => entry.session), [b.session], 'one already sent is still followed');
 });
 
 test('a receipt from the cloud: the item\'s end, the applied mail; a hand-off: the person is told, once, in plain words', async () => {
