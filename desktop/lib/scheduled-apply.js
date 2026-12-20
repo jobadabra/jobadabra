@@ -145,6 +145,8 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
     const {read, made, stop} = await checkOf(step, job, fresh).catch(error => { log('apply', 'scheduled check failed', {error: String(error?.message || error).slice(0, 200)}); return {read: null, made: fresh}; });
     report.step();
     if (stop) return 'stop';
+    // Why (20 Dec 2026, both reviews of #4976): the network was lost under this check, so the form was never tried. It uses up no check, the job keeps its place, and the pool ends here: the next form would fail the same way.
+    if (made && read?.why === 'offline') { spend.offline = true; return 'stop'; }
     if (made) { spend.checks++; if (!read) spend.lost++; }
     if (!read) return fresh ? 'later' : 'no';   // Why (13 Dec 2026, Gitar on #4646): an AI error or no answer may work next time, so the job goes to `later`, behind the others, and never uses up the checks of every run, prepared ahead or not
     if (read.unreadable) return shelfOf(read);
@@ -158,9 +160,9 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
     return cv;
   }
 
-  /** The pool: the best candidates whose form check puts them in one of `groups`, each with its tailored CV and letter, at most `n`. `spent`: what was made ahead for this time; `until`: stop between two jobs. -> {ready: Set of links, checks, tailors, lost (new checks with no answer), untailored}. */
+  /** The pool: the best candidates whose form check puts them in one of `groups`, each with its tailored CV and letter, at most `n`. `spent`: what was made ahead for this time; `until`: stop between two jobs. -> {ready: Set of links, checks, tailors, lost (new checks with no answer), offline (a check lost the network), untailored}. */
   async function pool(jobs, {n, groups, allowIneligible, spent, until = () => false}) {
-    const step = readiness(), found = {ready: [], later: [], unread: [], untailored: []}, spend = {checks: spent?.checks || 0, tailors: spent?.tailors || 0, lost: 0}, fresh = canRead();
+    const step = readiness(), found = {ready: [], later: [], unread: [], untailored: []}, spend = {checks: spent?.checks || 0, tailors: spent?.tailors || 0, lost: 0, offline: false}, fresh = canRead();
     const mayCheck = () => fresh && spend.checks < MAX_CHECKS, checks = mayCheck();
     for (const job of step ? jobs : []) {
       if (found.ready.length >= n || until()) break;
@@ -175,7 +177,7 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
     }
     remember('unread', found.unread);
     if (checks && step) save('later', found.later); else remember('later', found.later);
-    const counts = {checks: spend.checks, tailors: spend.tailors, lost: spend.lost, untailored: found.untailored.length};
+    const counts = {checks: spend.checks, tailors: spend.tailors, lost: spend.lost, offline: spend.offline, untailored: found.untailored.length};
     log('apply', 'scheduled pool', {candidates: jobs.length, ready: found.ready.length, unread: found.unread.length, failed: found.later.length, ...counts, storedOnly: !fresh});
     return {ready: new Set(found.ready), ...counts};
   }
@@ -207,8 +209,8 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
   async function run(kind, slot) {
     const {n, why} = await mayRun(kind);
     if (!n) return log('apply', 'scheduled run skipped', {kind, why});
-    const {ready, candidates, untailored, checks, tailors, lost} = await prepare(kind, n, {spent: madeFor(kind, slot)});
-    if (!ready.size && !(await online())) {   // what was made still counts for this time; a check with no answer is made again
+    const {ready, candidates, untailored, checks, tailors, lost, offline} = await prepare(kind, n, {spent: madeFor(kind, slot)});
+    if (offline || !ready.size && !(await online())) {   // what was made still counts for this time; a check with no answer is made again. A job found ready before the loss is sent then too, not into a dead network
       save('ahead', {kind, slot, at: clock(), checks: checks - lost, tailors, full: false});
       log('apply', 'scheduled run waits', {kind, why: 'the network was lost'});
       return 'offline';
@@ -235,6 +237,21 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
     tell();
   }
 
+  // Whether a due run waits, its time kept: no browser yet, or no network.
+  async function waits(kind) {
+    // Why (13 Dec 2026, the owner's app.log 09:10 UTC): a run skipped for the missing browser used up its time, so it was lost and nobody was told. It stays due, as for a missing network below (20 Dec 2026), and runs when the browser is there (Settings' row offers the download); said once a day (sayOnce).
+    if (browserMissing()) { log('apply', 'scheduled run waits', {kind, why: "Jobadabra's browser is not downloaded yet"}); sayOnce('waitSaid', () => tellWaits(kind)); return true; }
+    // Why (the owner's app.log, 19 Dec 2026 09:08 UTC, via coordinator 27): with no network 7 of 8 checks failed on the name lookup, the run said "no job is ready" and its time was gone. It stays due, as a scheduled search does (lib/schedule.js).
+    if (!(await online())) { log('apply', 'scheduled run waits', {kind, why: 'no network'}); return true; }
+    return false;
+  }
+  // One due run: its time is used before it starts, and given back when the network was lost before anything started.
+  async function runOnce(kind, slot, since) {
+    save(kind, {since: new Date(clock()).toISOString()});
+    const end = await run(kind, slot).catch(error => log('apply', 'scheduled run failed', {kind, error: String(error?.message || error).slice(0, 200)}));
+    if (end === 'offline') save(kind, {since});
+  }
+
   async function check() {
     if (busy) return;
     busy = true;
@@ -250,13 +267,7 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
         if (next !== null && next <= clock() + TICK_MS && browserMissing() && !cloud()?.elsewhere(kind, next)) askBrowser();
         if (slot === null) continue;
         if (cloud() ? cloud().elsewhere(kind, slot) : storage.settings().cloudRuns?.entries?.length) { log('apply', 'scheduled run left alone: our servers have it, or have not answered', {kind}); continue; }
-        // Why (13 Dec 2026, the owner's app.log 09:10 UTC): a run skipped for the missing browser used up its time, so it was lost and nobody was told. It stays due (Settings' row offers the download) and runs when the browser is there; said once a day (sayOnce).
-        if (browserMissing()) { log('apply', 'scheduled run waits', {kind, why: "Jobadabra's browser is not downloaded yet"}); sayOnce('waitSaid', () => tellWaits(kind)); continue; }
-        // Why (the owner's app.log, 19 Dec 2026 09:08 UTC, via coordinator 27): with no network 7 of 8 checks failed on the name lookup, the run said "no job is ready" and its time was gone. It stays due, as a scheduled search does (lib/schedule.js).
-        if (!(await online())) { log('apply', 'scheduled run waits', {kind, why: 'no network'}); continue; }
-        save(kind, {since: new Date(clock()).toISOString()});
-        const end = await run(kind, slot).catch(error => log('apply', 'scheduled run failed', {kind, error: String(error?.message || error).slice(0, 200)}));
-        if (end === 'offline') save(kind, {since});
+        if (!(await waits(kind))) await runOnce(kind, slot, since);
       }
     } finally { busy = false; report.together(false); }
   }
@@ -285,8 +296,8 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
     busy = true;
     let stopped = false;   // then the next look goes on at once, not an hour later
     try {
-      const {ready, checks, tailors} = await prepare(next.kind, next.n, {spent: made, until: () => (stopped ||= giveWay())});
-      save('ahead', {kind: next.kind, slot: next.slot, at: stopped ? 0 : clock(), checks, tailors, full: ready.size >= next.n});
+      const {ready, checks, tailors, offline} = await prepare(next.kind, next.n, {spent: made, until: () => (stopped ||= giveWay())});
+      save('ahead', {kind: next.kind, slot: next.slot, at: stopped || offline ? 0 : clock(), checks, tailors, full: ready.size >= next.n});
       log('apply', 'next scheduled run prepared', {kind: next.kind, ready: ready.size, checks, tailors});
     } catch (error) { log('apply', 'preparing the next scheduled run failed', {error: String(error?.message || error).slice(0, 200)}); } finally { busy = false; }
   }

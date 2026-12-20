@@ -451,10 +451,20 @@ test('with no network a run waits and nothing is prepared; it runs once the netw
   assert.deepEqual(state.batches.map(batch => batch.n), [3], 'it runs, once');
 });
 
-test('a form that failed for the network keeps its job in the next runs', async () => {
-  const {state, check, go} = setup({schedule: {apply: 2}, apply: AUTO}, {jobs: [job(1)], reads: {[job(1).url]: {unreadable: true, why: 'offline'}}});
-  await check(); await go(at(9, 2));
-  assert.deepEqual([state.settings.scheduledApply.unread, state.settings.scheduledApply.later], [undefined, [job(1).url]]);
+// Both reviews of #4976, 20 Dec 2026: a check the network ended counted as one of the 8, so the run that came back could check nobody and used up its time.
+test('a check that lost the network is not used up: the run ends there, stays due, and checks and sends the jobs once the network is back', async () => {
+  const jobs = Array.from({length: 8}, (_, n) => job(n + 1)), reads = Object.fromEntries(jobs.map(each => [each.url, {unreadable: true, why: 'offline'}]));
+  reads[jobs[0].url] = READY;
+  const stored = {}, {state, check, go, ahead} = setup({schedule: {apply: 2}, apply: AUTO}, {jobs, reads, stored});
+  await check(); await ahead();
+  stored[jobs[0].url] = READY;   // its check was kept (lib/apply-readiness.js save)
+  assert.deepEqual([state.settings.scheduledApply.ahead.checks, state.settings.scheduledApply.ahead.at], [1, 0], 'preparing ahead goes on at the next look');
+  await go(at(9, 2));
+  assert.deepEqual([state.batches, nextApplyAt(state.settings, 'apply', at(9, 3)), state.settings.scheduledApply.ahead.checks], [[], at(9), 1], 'still due, one check used');
+  assert.deepEqual([state.settings.scheduledApply.unread || [], state.settings.scheduledApply.later || []], [[], []], 'every job keeps its place');
+  for (const each of jobs) reads[each.url] = READY;
+  await go(at(9, 12));
+  assert.deepEqual(state.batches.map(batch => batch.offered.length), [3]);
 });
 
 test('a network lost during a run gives the run its time back, unless something started', async () => {
