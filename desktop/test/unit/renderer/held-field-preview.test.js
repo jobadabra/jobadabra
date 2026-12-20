@@ -56,6 +56,7 @@ test('Finish the form opens and expands the preview without a second Watch live 
   renderLive(item, {});
   liveEvent({session: item.id, message: {kind: 'needs', fields: 2, filled: 1, left: [{label: 'Work location', x: 0, y: 0, w: 1, h: 1}]}});
   assert.deepEqual([...doc.querySelector('.live-view').querySelectorAll('button')].filter(button => button.textContent === 'Watch live'), [], 'one way to the page: the main button');
+  assert.match(doc.querySelector('.live-empty').textContent, /“Finish the form” shows it here/, 'the note names that button');
   const show = [...doc.getElementById('ss-actions').querySelectorAll('button')].find(button => button.textContent === 'Finish the form');
   assert.ok(show);
   calls.length = 0;
