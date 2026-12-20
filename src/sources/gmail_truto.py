@@ -257,8 +257,12 @@ class GmailHosted(GmailTruto):
         return 'GmailHosted()'
 
     def _get(self, path, **params):
-        status, answer = self._read_relay('/api/hosted/gmail/read', {'path': path, 'params': params},
-                                          headers={'Authorization': f'Bearer {self._token}'})
+        try:
+            status, answer = self._read_relay('/api/hosted/gmail/read', {'path': path, 'params': params},
+                                              headers={'Authorization': f'Bearer {self._token}'})
+        except slow_read.NoAnswer as error:
+            # The hosted command handles a relay outage as a deferred check.
+            raise TrutoRefused('site', str(error)) from error
         if status == 404 and answer.get('off'):
             raise TrutoRefused('off', 'Gmail is not read on our servers for this person (switched off)')
         if status == 409 and answer.get('reconnect'):   # the site's kept connection could not be read: it deleted it; the Mac's next hand-over brings it back
@@ -279,7 +283,8 @@ def check(reader=None):
     except TrutoRefused as refused:
         return {'ok': False, 'code': refused.code, 'said': refused.said}
     except (OSError, ValueError) as error:
-        return {'ok': False, 'code': 'offline', 'said': str(error)[:200]}
+        code = 'site' if isinstance(error, slow_read.NoAnswer) else 'offline'
+        return {'ok': False, 'code': code, 'said': str(error)[:200]}
 
 
 def test(reader=None):
@@ -296,7 +301,8 @@ def test(reader=None):
     except TrutoRefused as refused:
         return {'ok': False, 'code': refused.code, 'said': refused.said}
     except (OSError, ValueError) as error:
-        return {'ok': False, 'code': 'offline', 'said': str(error)[:200]}
+        code = 'site' if isinstance(error, slow_read.NoAnswer) else 'offline'
+        return {'ok': False, 'code': code, 'said': str(error)[:200]}
 
 
 def main(argv=None):

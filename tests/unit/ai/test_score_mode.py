@@ -210,12 +210,17 @@ class ScoreModeTests(unittest.TestCase):
         self.assertEqual((len(told['queue']), told['left']), (2, 4), 'the app is told who is in the queue and how many are past it')
 
     def test_a_connection_error_leaves_jobs_for_next_check_with_its_reason(self):
+        import sys
         from types import SimpleNamespace
-        import anthropic
 
-        error = anthropic.APIConnectionError(request=SimpleNamespace(method='POST', url='https://ai.example.test/'))
-        self.client.create = mock.Mock(side_effect=error)
-        code, lines = self.run_mode(cap=3)
+        # CI leaves the optional provider SDK out. Preserve its type relationships at our import boundary.
+        status_error = type('APIStatusError', (Exception,), {})
+        sdk = SimpleNamespace(APIConnectionError=ConnectionError, APIStatusError=status_error,
+                              RateLimitError=type('RateLimitError', (status_error,), {}),
+                              InternalServerError=type('InternalServerError', (status_error,), {}))
+        self.client.create = mock.Mock(side_effect=ConnectionError())
+        with mock.patch.dict(sys.modules, {'anthropic': sdk}):
+            code, lines = self.run_mode(cap=3)
         self.assertEqual(code, 0)
         self.assertIn('Warning: AI unavailable (the connection to the AI service was interrupted), 3 job(s) left for the next check', lines)
         self.assertEqual(self.fits(), {'SRE 1': 80, **{f'SRE {n}': None for n in range(2, 8)}})
