@@ -51,7 +51,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const unread = mode === 'auto' ? '[data-jobadabra-draft=outline]' : '[data-jobadabra-draft]';
   const letterPending = auto && !!document.documentElement?.hasAttribute?.('data-jobadabra-letter-pending');
   // Why (20 Dec 2026, coordinator 27): an application sent without its CV cannot be taken back. A field that asks for the CV and has none stops the send, whether the page calls it required or not,
-  // unless the CV went in through another field (two ways to give it) or the page drew its chip where the field was.
+  // unless the CV went in through another field (two ways to give it) or the page drew its chip where the field was. A page's only upload field counts as the CV's here because page/upload.js fill() puts the CV there, whatever the field is called.
   const cvRows = auto ? globalThis.__jobadabraUpload?.rows?.().filter(row => row.field === 'resume') || [] : [];
   const cvOpen = cvRows.length > 0 && !cvRows.some(row => row.filled) && !uploads.some(slot => slot.given && globalThis.__jobadabraUpload.fileKind(slot.label, globalThis.__jobadabraAliases) !== 'cover_letter');
   const lostUpload = auto && (cvOpen || fields.some(el => el.type === 'file' && readBack?.fileSilent(el)) || uploads.some(slot => !slot.given) || fields.some(el =>

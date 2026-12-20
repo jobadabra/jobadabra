@@ -14,8 +14,8 @@ const CV = {name: NAME, type: 'application/pdf', data: Buffer.from('%PDF made up
 const TOO_LARGE = 'The file is too large. Maximum size: 2 MB.';
 
 /** One made-up form whose only open question is the CV; `react(input, beside)` is what the page does with the file. -> what the app makes of it. */
-async function attach(react, {accept = '', required = true, hidden = false, later = null} = {}) {
-  const window = openPage(JSDOM, `<form><label for="n">Name *</label><input id="n" required value="Ada"><div class="field"><label for="cv">Resume *</label><input id="cv" type="file" accept="${accept}"${required ? ' required' : ''}${hidden ? ' style="display:none"' : ''}><p id="beside"></p></div><button type="submit">Send application</button></form>`, {url: 'https://jobs.example.test/apply'});
+async function attach(react, {accept = '', required = true, hidden = false, later = null, label = 'Resume *'} = {}) {
+  const window = openPage(JSDOM, `<form><label for="n">Name *</label><input id="n" required value="Ada"><div class="field"><label for="cv">${label}</label><input id="cv" type="file" accept="${accept}"${required ? ' required' : ''}${hidden ? ' style="display:none"' : ''}><p id="beside"></p></div><button type="submit">Send application</button></form>`, {url: 'https://jobs.example.test/apply'});
   try {
     const {document} = window, input = document.getElementById('cv'), button = document.querySelector('button');
     window.DataTransfer = class { constructor() { this.files = []; this.items = {add: file => this.files.push(file)}; } };
@@ -52,6 +52,12 @@ for (const [name, react] of Object.entries(REFUSED)) for (const required of [tru
     assert.equal(got.passes, false);
   });
 }
+
+test('a page\'s only upload field takes the CV whatever it is called: sent when the page keeps it, stopped when it does not', {skip: !JSDOM}, async () => {
+  const label = 'Additional documents (optional)';
+  assert.equal((await attach(() => {}, {label, required: false})).passes, true);
+  assert.equal((await attach(empties, {label, required: false})).passes, false);
+});
 
 test('a file of a type the field does not take is not in', {skip: !JSDOM}, async () => {
   for (const accept of ['.doc,.docx', 'application/msword', 'image/*']) assert.equal((await attach(() => {}, {accept})).passes, false, accept);
