@@ -103,7 +103,7 @@
     const role = el.getAttribute('role');
     if (role === 'listbox') return !!el.querySelector('[role=option][aria-selected=true], [role=option][aria-checked=true]');
     if (role === 'slider') return !!(el.getAttribute('aria-valuetext') || el.getAttribute('aria-valuenow'));
-    if (role === 'textbox' || !role) return !!String(el.textContent || '').trim();
+    if (role === 'textbox' || !role) return !!String(el.textContent || '').trim() || [...el.querySelectorAll('input, textarea')].some(input => !!String(input.value || '').trim());   // a drawn box around an input: its value (#5017)
     return el.getAttribute('aria-checked') === 'true';
   };
   // Is the question in this area answered now: a ticked choice, a typed value, a pressed button, a picked option.

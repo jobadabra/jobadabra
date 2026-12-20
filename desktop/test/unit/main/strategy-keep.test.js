@@ -126,3 +126,9 @@ test('a page read as blocks and written back as Markdown reads the same', () => 
   const shape = items => JSON.stringify(items, (name, value) => (name === 'id' ? undefined : value));
   assert.equal(shape(outline(markdownOf(outline(text)))), shape(outline(text)));
 });
+
+test('an empty saved section takes the draft\'s answers under its heading (#5014)', () => {
+  const edits = answerEdits(outline('## Common questions\n\n## Links\n- Portfolio: example.test\n'), '## Common questions\n- Notice period: 3 months');
+  assert.equal(edits.length, 1);
+  assert.match(JSON.stringify(edits[0].lines), /Notice period: 3 months/);
+});

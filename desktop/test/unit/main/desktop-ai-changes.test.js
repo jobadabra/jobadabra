@@ -64,3 +64,12 @@ test('every line of a multiline answer in Your details reads as "(new)", the one
   assert.deepEqual(marked.map(line => line.endsWith('(new)')), [true, true, true, false]);
   assert.equal(list(storage)[0].after.length, VALUE_CHARS, 'what the person sees stays short');
 });
+
+test('answers the person changed or deleted in Your details stop counting: after the limit, the next answer is taken again (#5015)', () => {
+  const storage = fakeStorage();
+  for (let i = 0; i < MAX_ENTRIES; i++) record(storage, entry({undo: MOVED, question: `d${i}`}));
+  assert.equal(detailsFull(storage), true);
+  assert.equal(markUnconfirmed(storage, '- My own line: kept'), '- My own line: kept');
+  assert.equal(detailsFull(storage), false);
+  assert.equal(list(storage).length, MAX_ENTRIES, 'the history stays: only their count goes');
+});
