@@ -19,7 +19,7 @@ const item = {id: 'ready-1', kind: 'form', url: 'https://jobs.example.test/ready
   background: {mode: 'fill', state: 'ready_for_review', readyAt: 1, readyToSendAt: 1}};
 const buttons = () => [...doc.querySelectorAll('button')].map(node => [node.textContent.trim(), !!node.disabled]);
 
-test('a live page event redrawing the drawer while its Submit is on its way keeps Sending…, never a second Submit', async t => {
+test('a live page event redrawing the drawer while its Submit is on its way keeps saying Sending, never a second Submit', async t => {
   t.after(closeLive);
   const {liveEvent} = await import('../../../renderer/pages/session-live.js');
   const tick = () => new Promise(done => setImmediate(done));
@@ -33,5 +33,6 @@ test('a live page event redrawing the drawer while its Submit is on its way keep
   await tick();
   const after = buttons();
   assert.ok(!after.some(([label, off]) => label === 'Send' && !off), 'no Send to press again ' + JSON.stringify(after));
-  assert.ok(after.some(([label, off]) => label === 'Sending…' && off), JSON.stringify(after));
+  // The band says the step and no button stands in for Send (the owner's approved pictures, 21 Dec 2026).
+  assert.equal(document.getElementById('ss-next-title').textContent, 'Sending your application');
 });
