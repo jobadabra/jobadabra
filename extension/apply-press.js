@@ -4,7 +4,7 @@
 // Invariants (flow core: read before editing; changing one is the owner's call, said in the commit):
 //  1. A control the AI named is pressed by its own text or not at all: never another route found by a phrase while the named one is visible but refused. Find and click in the same open shadow roots the sketch lists (desktop/test/unit/extension/named-controls.test.js; #3425 offline fixture).
 //  2. Never a Submit by another name: a control that submits a form with fields to fill, or that its own code names submit/save, is no candidate (desktop/test/unit/extension/extension-tab-pages.test.js).
-//  3. The press stays in this tab: a link, form or script window aimed elsewhere is pointed here; a sized pop-up (features given) is left to the page.
+//  3. The press stays in this tab: a link, form, script window or new-tab link the page's script clicks (one, http(s) only) is pointed here; a sized pop-up (features given) is left to the page.
 import {api, settings} from './flow.js';
 import {decide} from './log.js';
 import {NAMED_BUTTONS, pickApplyButton, pickNamedButton} from './tab-pages.js';
@@ -114,6 +114,16 @@ export async function pressApply(tabId, phrases = [], named = '', want = '', noE
       Object.defineProperty(later, 'location', {get: () => ({assign: here, replace: here, set href(value) { here(value); }}), set: here});
       return later;
     };
+    // A new-tab link the page's own script clicks after our press, often one it just made and never put in the page (21 Dec 2026, live: a job board counts the press, then sends on this way): refused by
+    // the pop-up blocker like the window above, so it opens in this tab too. One link, http(s) only, within the same 5 s; a Submit never gets here (invariant 2: it is no candidate).
+    const click = HTMLElement.prototype.click;
+    let sent = false;
+    const clicking = function () {
+      if (!sent && Date.now() - clickedAt < 5000 && this instanceof HTMLAnchorElement && this.target.toLowerCase() === '_blank' && /^https?:$/.test(this.protocol) && !this.hasAttribute('download')) { sent = true; noted(); same = 'script'; this.target = '_self'; }
+      return click.apply(this, arguments);
+    };
+    HTMLElement.prototype.click = clicking;
+    setTimeout(() => { if (HTMLElement.prototype.click === clicking) HTMLElement.prototype.click = click; }, 5000);
     const counting = function () { noted(); return open.apply(this, arguments); };   // after the redirect window: the page's own behaviour, only counted
     setTimeout(() => { if (window.open !== open) window.open = counting; }, 5000);
     setTimeout(() => { if (window.open === counting) window.open = open; }, 25000);

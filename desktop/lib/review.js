@@ -377,5 +377,8 @@ export function pausedTabs(ids, now = Date.now()) {
   const waiting = new Set([...fills.values()].map(ask => ask.id));
   return ids.filter(id => (busy.has(id) || waiting.has(id)) && reportAt.has(id) && now - reportAt.get(id) >= PAUSED_AFTER_MS && tabOpen(id) === true);
 }
+/** The ids of `sessions` Chrome paused: only the person's own Chrome (the hidden browser runs with background throttling off), and never a run that ended (`stuck`): nothing runs on its page, so a quiet
+ * tab there is no pause. Why (21 Dec 2026, seen live, via coordinator 27): a run that ended "could not tell how to apply" said "Chrome paused its tab" on its row for as long as the tab stayed open. */
+export const pausedSessions = (sessions, now = Date.now()) => pausedTabs(sessions.filter(session => !session.background && !session.stuck).map(session => session.id), now);
 export const _clock = fn => { clock = fn; };   // tests
 export const _reset = () => { for (const ask of fills.values()) ask.finish('failed'); keptFile = ''; busy.clear(); watches.clear(); commands.clear(); bound.clear(); pageAt.clear(); boundAt.clear(); byReport.clear(); runOf.clear(); runs.clear(); bootId = ''; clock = () => Date.now(); last.clear(); reportAt.clear(); waiting.clear(); focusAnswers.clear(); focusWaiters.clear(); reporter = () => {}; bindLog = () => {}; };  // tests

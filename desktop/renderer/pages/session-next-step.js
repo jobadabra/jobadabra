@@ -11,6 +11,7 @@ import {el, pill} from '../components.js';
 import {icon} from '../icons.js';
 import {PROBLEM, isDevTalk, latestStep, readSessionMessage, sortChecks, splitLabel} from '../session-message.js';
 import {accountProgress, askOutdated, linkOffLine, pageLine, asksYou, leftForYou, firstLine, isLive, isSubmitted, panelAnswered, sessionReview, sessionStage, accountRecordLine} from '../session-state.js';
+import {endingTitle} from '../ending-words.js';
 import {resumeOffered} from '../claude-help.js';
 import {offerParts} from '../claude-offer.js';
 import {$, show} from './core.js';
@@ -183,7 +184,7 @@ export function renderNextStep(item) {
   const brief = item.brief || '';
   const ask = asksYou(item) && /\?$/.test(brief) ? brief : '';
   $('ss-next-title').textContent = submitted ? t('pagesSession.submitted')
-    : stuck ? (item.stuck === 'account' ? (item.accountStep === 'sign_in' ? t('pagesDynamicSessionReports.m364', {"value1": item.accountHost ? t('pagesDynamicSessionReports.toHost', {host: item.accountHost.replace(/^www\./, '')}) : ''}) : t('pagesSession.siteAccount')) : item.stuck === 'incomplete' ? t('pagesSession.nothingFilled') : item.stuck === 'email' ? t('pagesSession.sendByEmail') : item.stuck === 'told' ? t('pagesSession.pageInstructions') : item.stuck === 'other' ? t('pagesSession.cannotTell') : item.stuck === 'site_broken' ? t('pagesSession.siteNoAnswer') : t('pagesSession.cannotReach'))
+    : stuck ? (item.stuck === 'account' ? (item.accountStep === 'sign_in' ? t('pagesDynamicSessionReports.m364', {"value1": item.accountHost ? t('pagesDynamicSessionReports.toHost', {host: item.accountHost.replace(/^www\./, '')}) : ''}) : t('pagesSession.siteAccount')) : endingTitle(item.stuck))
     : stopped ? t('pagesSession.extensionStopped')
     : gone ? t('pagesSession.formClosed')
     : review ? t('pagesSession.reviewFilled')
