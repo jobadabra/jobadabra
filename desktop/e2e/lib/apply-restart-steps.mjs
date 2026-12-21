@@ -4,6 +4,7 @@
 // Why (18 Dec 2026, owner: "easily restorable in the final state"; "Wait at Ready"): a filled form the quit closed is reopened from its kept answers and waits at Ready for the person's Submit.
 // Why (31 Oct 2026, owner, a8): move the app's test clock past the cut-off wait and read its handoff decision; the step's hang cap is the only real clock.
 // Job: wait on state
+/* global window */
 import {HIDDEN_NEED, autoFormOf, backgroundOf, closeHiddenBrowser, evaluateOn, hiddenTargets, kitSeeder, linkRuntime, openSessionCard, sessionOf, skipJob, withBotCheckJudge} from './background-proof.mjs';
 import {hangOf, moveAppWaitClock, pollOwnedBackground, startJob, waitOn} from './apply-hold.mjs';
 import {FORMS} from './forms.mjs';
@@ -40,6 +41,29 @@ async function reopenedAtReady(ctx, url, seen) {
   return last;
 }
 
+/** The hidden page whose address holds `marker`, and the answers it shows ({name: value}). */
+const hiddenPage = async (ctx, marker) => (await hiddenTargets(ctx.profile).catch(() => [])).find(item => item.type === 'page' && item.url.includes(marker));
+const answersOn = async (ctx, marker) => JSON.parse(await evaluateOn((await hiddenPage(ctx, marker)).webSocketDebuggerUrl, "JSON.stringify(Object.fromEntries([...document.querySelectorAll('input:not([type=file]):not([type=hidden]),textarea,select')].map(item => [item.name || item.id, item.type === 'checkbox' ? item.checked : item.value])))", {strict: true}));
+
+/**
+ * The app starts again and the person presses Continue at once, while the start is itself bringing the form back: the same application, the same answers, still one.
+ * Why (A91, seen live by the owner, 21 Dec 2026, 0.9.84): that press ended the run and opened an empty form, 8 of 8 answers back to 0. The window's own call, as the button is there for moments only.
+ */
+async function continueWhileReopening(ctx, url, seen) {
+  const marker = 'restart=fill', before = await answersOn(ctx, marker), session = await sessionOf(ctx.page, url);
+  if (!Object.values(before).some(value => value && value !== true)) throw new Error(`the form holds no answer to bring back: ${JSON.stringify(before)}`);
+  await ctx.relaunch();
+  const began = Date.now();
+  const pressed = await ctx.page.evaluate(id => window.pilot.sessionFillAgain(id), session), answeredMs = Date.now() - began;
+  seen.what = `Continue answered ${JSON.stringify({ok: pressed?.ok, how: pressed?.how, error: pressed?.error})} and the form never came back to Ready`;
+  if (pressed?.how === 'fresh' || (pressed?.sessions || []).some(id => id !== session)) throw new Error(`Continue started another application: ${JSON.stringify(pressed)}`);
+  await reopenedAtReady(ctx, url, seen);
+  console.log(`  Continue right after the start: answered in ${answeredMs} ms (${pressed?.how || pressed?.error || 'busy'}), ready ${Date.now() - began} ms after the press`);
+  if (await sessionOf(ctx.page, url) !== session) throw new Error('the form at Ready is another application');
+  const after = await answersOn(ctx, marker);
+  if (JSON.stringify(after) !== JSON.stringify(before)) throw new Error(`the reopened form does not hold the same answers: ${JSON.stringify({before, after})}`);
+}
+
 /** Runs the restart steps; takes the harness context and the suite's fixture job addresses `urls` (removed first, so the one job Start picks is this step's). */
 export async function runRestartSteps(ctx, {urls}) {
   // Why (1 Nov 2026, a8; main run 41312448297 after #2813 re-cut the slices): on the submitter's own address this step followed "The hidden browser fills a form … becomes Applied" in one app,
@@ -54,6 +78,7 @@ export async function runRestartSteps(ctx, {urls}) {
       const posted = await holdJob(ctx, {form, seed, mode: 'fill', held: 'ready_for_review', seen: filled});
       await ctx.relaunch();
       await reopenedAtReady(ctx, form.url, filled);
+      await continueWhileReopening(ctx, form.url, filled);
       if (ctx.forms.posts.length !== posted) throw new Error(`after the start the form was posted ${ctx.forms.posts.length - posted} time(s)`);
     } finally { await skipJob(ctx.page, form); await closeHiddenBrowser(ctx.profile); }   // the reopened job stays eligible; the next proof's Start would take it (skipJob)
   }, {safety: true, needs, hangError: hangOf(ctx, filled)});
@@ -82,8 +107,7 @@ export async function runRestartSteps(ctx, {urls}) {
     const unlinked = linkRuntime(ctx.profile);
     if (unlinked) throw new Error(unlinked);
     const atCheck = stateReader(ctx, checkForm.url, check), stopped = record => /^captcha_/.test(record?.reason || '');
-    const page = async () => (await hiddenTargets(ctx.profile).catch(() => [])).find(item => item.type === 'page' && item.url.includes('check=restart'));
-    const answers = async () => JSON.parse(await evaluateOn((await page()).webSocketDebuggerUrl, "JSON.stringify(Object.fromEntries([...document.querySelectorAll('input:not([type=file]):not([type=hidden]),textarea,select')].map(item => [item.name || item.id, item.type === 'checkbox' ? item.checked : item.value])))", {strict: true}));
+    const page = () => hiddenPage(ctx, 'check=restart'), answers = () => answersOn(ctx, 'check=restart');
     try {
       const posted = ctx.forms.posts.length;
       await startJob(ctx, {form: checkForm, seed, mode: 'auto', waitMin: 0, canned: withBotCheckJudge(ctx.proxy.canned(), 'Submit Application')});
