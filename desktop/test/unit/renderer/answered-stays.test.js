@@ -62,3 +62,12 @@ test('a row still being written keeps its place when the report is refreshed, an
   assert.deepEqual(calls, [['Sponsorship?', false], ['Directorships?', true]]);
   assert.equal(again.querySelectorAll('li')[0].querySelector('.ss-need-num').textContent, '✓');
 });
+
+test('a kept agreement still says which one it was (Codex review on #5091)', async () => {
+  const memory = {}, write = async () => 'done';
+  const agreement = {key: 'k1', type: 'checkbox', agreement: true, label: 'I agree', text: 'I agree to the privacy notice', links: []};
+  const first = askedList({pending: ['I agree'], asks: [agreement]}, {write, memory});
+  change(first.querySelector('input'), {checked: true}, 'change'); await settle(); await settle();
+  const again = askedList({pending: []}, {write, memory});
+  assert.match(again.querySelectorAll('li')[0].textContent, /I agree/);
+});

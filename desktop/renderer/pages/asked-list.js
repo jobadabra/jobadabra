@@ -121,11 +121,12 @@ function withMemory(items, memory) {
 }
 
 /** A row that was answered here and is no longer asked by the page: its name, the answer given, "Filled in the page"; nothing to press. */
-function renderKept(row, number, {write, namesOnly, shown}) {
+function renderKept(row, number, shown) {
   row.done = true;
   row.shown = shown;
   row.node.classList.add('is-used', 'is-kept');
-  row.body.append(...rowHead(row.item, write && !namesOnly), ...(shown ? [el('span', 'small', shown)] : []), el('span', 'muted small ss-ask-used', t('pagesReadyTab.usedOne')));
+  // No box here to carry an agreement's text, so its name is always said (Codex review on #5091).
+  row.body.append(...rowHead(row.item, false), ...(shown ? [el('span', 'small', shown)] : []), el('span', 'muted small ss-ask-used', t('pagesReadyTab.usedOne')));
   row.node.append(el('span', 'ss-need-num', '✓'), row.body);
 }
 
@@ -148,7 +149,7 @@ export function askedList(state, {write = null, namesOnly = false, showInPage = 
   for (const {id, item, shown, live} of merged) {
     if (live) { rows.push(live); list.append(live.node); continue; }
     const row = {id, item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')};
-    if (shown !== undefined) { renderKept(row, rows.length + 1, {write, namesOnly, shown}); rows.push(row); list.append(row.node); continue; }
+    if (shown !== undefined) { renderKept(row, rows.length + 1, shown); rows.push(row); list.append(row.node); continue; }
     const line = el('div', 'ss-ask-line');
     if (!namesOnly) line.append(...controls(row, {write: inTurn, showInPage, typed, isLast}));
     row.body.append(...rowHead(item, write && !namesOnly), line);
