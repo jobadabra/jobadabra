@@ -143,6 +143,11 @@ export function createSubmitWatch(ctx) {
     checkSaid.set(tabId, pressAt);
     backgroundChallenge(tabId, 'captcha_runtime').catch(error => decide('submitted', `the check could not be told to the app: ${error.message}`, {}));   // words-ok: our own hand-off reason id
   }
+  // The press's watch ended: nothing of it stays, also the check it told (review on #5166).
+  function watchEnded(tabId, pressAt) {
+    if (watching.get(tabId) === pressAt) watching.delete(tabId);
+    if (checkSaid.get(tabId) === pressAt) checkSaid.delete(tabId);
+  }
   // One watch per tab. Samples the page until it changes and settles, or the wait runs out. A second sample
   // is allowed when the first read was a loading state rather than the outcome.
   async function watchSubmission(tabId) {
@@ -196,7 +201,7 @@ export function createSubmitWatch(ctx) {
       }
     } finally {
       await handBack(tabId, pressAt);
-      if (watching.get(tabId) === pressAt) watching.delete(tabId);
+      watchEnded(tabId, pressAt);
     }
   }
   async function onTabSettled(tabId, tab) {
