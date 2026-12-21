@@ -70,8 +70,10 @@
   const inModal = () => !!window.__jobadabraTopLayer?.isModal(host.parentElement);   // no top layer: the panel is never moved into a modal
   let openedInModal = false;   // the person opened the card above this modal (the pill, or the app's "Show it in the form"): it stays open there
   // Why (A137, 22 Dec 2026, seen live on 0.9.87): in the app's hidden browser (`owned`) the person sees the page only in the live view, beside a drawer that lists the same questions; the open card
-  // covered the form there. It stays a pill: nothing the panel or the app does opens it, the person's own press on the pill does.
-  const autoOpen = () => { if (!owned && !yielded && !open && (!inModal() || openedInModal)) setOpen(true); };   // every opening the panel does by itself goes through here
+  // covered the form there. It stays a pill: nothing the panel or the app does opens it, the person's own press on the pill does, except a site's check: the person does it on the page itself, and
+  // the card's Check again goes on from there (A111, check-goes-on.test.mjs).
+  const checkWaits = () => document.documentElement.getAttribute('data-jobadabra-needs') === t('panel.checkNeeds');
+  const autoOpen = () => { if ((!owned || checkWaits()) && !yielded && !open && (!inModal() || openedInModal)) setOpen(true); };   // every opening the panel does by itself goes through here
   window.__jobadabraTopLayer?.onMove(layer => { if (layer !== host) return; if (!inModal()) openedInModal = false; else if (open && !openedInModal) setOpen(false); });   // panel-top-layer.js moved it
   pill.onclick = () => { userMoved = true; setOpen(!open); openedInModal = open && inModal(); };
   const askOpen = () => { yielded = false; autoOpen(); };   // Why (Claude review on #5132): one fold must not keep a later note or check prompt in the pill
@@ -112,6 +114,7 @@
     const handed = handoff(needsNow);
     renderMark(handed);
     const progress = renderSummary(list, account, manual, needsNow);
+    if (!open && owned && !userMoved && checkWaits()) autoOpen();   // the hidden browser's pill opens for a site's check only (A137)
     if (!open) return progress.state;
     // Why (#4896, page case next-step-consent): a manual agreement is named in the pill and progress line; only the AI's word (data-jobadabra-needs) opens the needs-you card, which hides Fill again.
     const heading = view.renderHeader({...progress, needsYou: needsNow || '', job, session, moved, movedTab, filling});
