@@ -101,12 +101,13 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     return {ok: true, reused: !!tabs.find(each => parseMark(each.url) === id), window: win.id, tab: tab.id};
   }
 
-  async function requireManual(session, reason = 'needs_user') { return serial(() => manualOne(session, reason)); }
-  async function manualOne(session, reason) {
+  async function requireManual(session, reason = 'needs_user', since = 0) { return serial(() => manualOne(session, reason, since)); }
+  // `since`: when this hand-over began. One the person's pass of a check overtook speaks of the page before it, and holds nothing (-> false).
+  async function manualOne(session, reason, since = 0) {
     const id = String(session || ''), rows = await all(), row = rows[id];
-    if (!row) return false;
+    if (!row || (since && row.resumedAt >= since)) return false;
     if (row.manualRequired) return true;
-    rows[id] = {...row, manualRequired: true, manualReason: String(reason).slice(0, 80), manualAt: Date.now(), checkDone: false};
+    rows[id] = {...row, manualRequired: true, manualReason: String(reason).slice(0, 80), manualAt: Date.now(), checkDone: false, told: false};
     await save(rows);
     return true;
   }
