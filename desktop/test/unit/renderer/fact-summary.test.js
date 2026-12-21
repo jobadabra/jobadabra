@@ -76,3 +76,36 @@ test('the 3 old ❓ eligibility lines are drawn on no Work eligibility screen', 
   assert.doesNotMatch(view.node.textContent,/Work permit|Iasi|Remote from/);
   assert.equal(view.check, 0);
 });
+
+test('salary summaries keep each scope and its full currency, period and basis; only exact duplicate rows collapse', () => {
+  const salary = (label, value, extra = {}) => ({label, value, kind: 'salary', ...extra});
+  const swiss = salary('Salary expectation, Switzerland', '95000 CHF/year gross');
+  const rows = [salary('Salary expectation, Germany', '65000 EUR/year gross'),
+    salary('Salary expectation, Austria', '65000 EUR/year gross'), swiss, {...swiss, check: true},
+    salary('Salary expectation, Switzerland — Geneva contract', '8000 CHF/month net'),
+    salary('Salary expectation, Switzerland', '96000 CHF/year gross'),
+    salary('Salary expectation, Switzerland', '95000 CHF/year gross', {note: 'Contract only'}),
+    salary('Salary expectation, United Kingdom', '60000 GBP/year gross')];
+  const original = structuredClone(rows);
+  const result = summaryLines(rows);
+  assert.equal(result.length, 7);
+  for (const row of rows) assert.ok(result.some(each => each.label === row.label && each.value === row.value), JSON.stringify(row));
+  assert.equal(result.filter(each => each.label === swiss.label && each.value === swiss.value).length, 2, 'a different note is a distinct record');
+  assert.equal(result.find(each => each.label === swiss.label && each.value === swiss.value).check, true);
+  assert.deepEqual(rows, original, 'display never rewrites the saved records');
+});
+
+test('salary summaries retain long or unreadable values and missing units without inference', () => {
+  const rows = [
+    {label: 'Salary expectation, Switzerland — remote only with a separate contracting scope', value: '95000 CHF', kind: 'salary'},
+    {label: 'Legacy salary, Denmark', value: '72000 DKK/year net'},
+    {label: 'Salary target', value: '65000 EUR/year gross (remote); 8000 CHF/month net (on site)', kind: 'salary'},
+    {label: 'Salary proposal', value: 'Please discuss compensation (including a separate bonus and equity grant)', kind: 'salary'},
+  ];
+  const result = summaryLines(rows);
+  rows.forEach((row, at) => {
+    assert.equal(result[at].label, row.label);
+    assert.equal(result[at].value, row.value);
+  });
+  assert.deepEqual(summaryLines([]), []);
+});
