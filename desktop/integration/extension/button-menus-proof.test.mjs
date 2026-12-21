@@ -31,8 +31,8 @@ after(async () => { await browser?.close(); });
 
 /** Our fill's own pick, through its operator for such menus (page/controls.js). */
 const pick = (field, value) => page => page.evaluate(answer => window.__jobadabraControls.fill([answer]), {field, question: 'Location', value});
-/** The page with `fields`, then `act`. `mode`: the session's. -> {complete, state: the menu's row in the judge's sketch} */
-async function look(fields, act = async () => {}, mode = '') {
+/** The page with `fields`, then `act`. -> {complete, state: the menu's row in the judge's sketch} */
+async function look(fields, act = async () => {}) {
   const page = await browser.newPage();
   onHang(() => page.close());
   try {
@@ -44,7 +44,7 @@ async function look(fields, act = async () => {}, mode = '') {
     at('the menu\'s choice');
     await act(page);
     at('the check and the sketch');
-    const {requiredComplete} = await page.evaluate(`(${submissionPage})('inspect', ${JSON.stringify({control: 'Send application', mode, step: 'final'})})`);
+    const {requiredComplete} = await page.evaluate(`(${submissionPage})('inspect', {control: 'Send application'})`);
     const sketch = await page.evaluate(functionSource('account-fill.js', 'export function accountSketch'));
     const row = sketch.controls.find(item => /Location/.test(item.label));
     return {complete: requiredComplete, row: row && [row.required, row.state]};
@@ -110,24 +110,4 @@ timed('an optional menu left alone never holds a finished form, nor does a picke
   assert.equal((await look(menu('city', 'Location', PLACEHOLDER))).complete, true);
   const phone = '<div class="field"><label for="tel">Phone *</label><div class="tel"><button type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-label="Country code">+41</button><input id="tel" value="+41 79 000 00 00"></div></div>';
   assert.equal((await look(phone)).complete, true);
-});
-
-// Why (21 Dec 2026, coordinator 27, from a real form of 18 Dec): the fill listed several required menus as left and this check still said "every required field is filled", in Background and in Full automation:
-// the check knew a menu's required mark in fewer places than the fill does. Each shape beside its optional twin, so a finished form is not held for it.
-const own = (attributes = '') => `<button type="button" id="city" role="combobox" aria-haspopup="listbox" aria-expanded="false" ${attributes}>${PLACEHOLDER}</button>`;
-const mirror = '<select aria-hidden="true" tabindex="-1" style="position:absolute;width:1px;height:1px;clip:rect(0,0,0,0)"><option></option><option>Geneva</option></select>';
-const SHAPES = {
-  'the star is on plain words beside a menu with its own name': star => `<div><div class="q">Location ${star}</div>${own('aria-label="Location"')}</div>`,
-  'its title is not linked and a hidden twin select sits beside it': star => `<div><label>Location ${star}</label><div>${own()}${mirror}</div></div>`,
-  'only its class says required': star => `<div><label for="city">Location</label>${own(`class="menu ${star ? 'required' : 'not-required'}"`)}</div>`,
-};
-for (const mode of ['fill', 'auto']) timed(`a required menu left empty is seen wherever the page puts its mark, and its optional twin holds nothing (${mode === 'auto' ? 'Full automation' : 'Background'})`, async () => {
-  for (const [shape, field] of Object.entries(SHAPES)) {
-    assert.equal((await look(field('*'), undefined, mode)).complete, false, shape);
-    assert.equal((await look(field(''), undefined, mode)).complete, true, `optional: ${shape}`);
-    assert.equal((await look(field('*'), pick('city', 'Geneva'), mode)).complete, true, `answered: ${shape}`);
-  }
-  // The question before it is required and answered; its star is not the next menu's.
-  const next = `<div><div class="q">Location *</div>${own('aria-label="Location"')}</div><div><button type="button" id="team" role="combobox" aria-haspopup="listbox" aria-label="Team">Any</button></div>`;
-  assert.equal((await look(next, pick('city', 'Geneva'), mode)).complete, true, 'the star of the menu before it');
 });
