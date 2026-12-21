@@ -65,7 +65,7 @@ function world(id) {
 /** The app's answer to one message of the extension, kept for a red's evidence. */
 async function handled(body) {
   const reply = await app.controller.handle(body);
-  if (body?.action !== 'poll') told.push({action: body?.action, reason: body?.reason, requiredComplete: body?.requiredComplete, pageCurrent: body?.pageCurrent, safe: body?.safe, reply: {reason: reply?.reason, state: reply?.state?.state || reply?.state}});
+  if (body?.action !== 'poll') told.push({action: body?.action, reason: body?.reason, detail: body?.detail, requiredComplete: body?.requiredComplete, pageCurrent: body?.pageCurrent, safe: body?.safe, reply: {reason: reply?.reason, state: reply?.state?.state || reply?.state}});
   return reply;
 }
 
@@ -121,7 +121,9 @@ for (const [mode, label, done] of [['fill', 'Background', 'ready_for_review'], [
     at('the poll that hands the job over');
     await worker.evaluate(() => globalThis.__jobPilottoBackgroundSessions.poll());
     const held = await settled(job, onHold, 'the filled form held for its agreement');
-    const page = context.pages().find(each => each.url().startsWith(job.url)), box = page.locator('#certify');
+    const page = context.pages().find(each => each.url().startsWith(job.url));
+    assert.ok(page, `the job was handed over with no page open: ${held.reason}; told: ${JSON.stringify(told.slice(-5))}`);
+    const box = page.locator('#certify');
     assert.equal(await box.isChecked(), false, 'the run left the box empty');
     const [ask, ...more] = await askedOn(held.session);
     assert.deepEqual([ask?.text, ask?.links, more.length], [TERMS, [{text: 'applicant terms', url: 'https://jobs.example.test/terms'}], 0]);
@@ -165,6 +167,7 @@ async function heldForm(id) {
   await worker.evaluate(() => globalThis.__jobPilottoBackgroundSessions.poll());
   const held = await settled(job, onHold, 'the filled form held for its agreement');
   const page = context.pages().find(each => each.url().split('#')[0] === job.url);
+  assert.ok(page, `the job was handed over with no page open: ${held.reason}; told: ${JSON.stringify(told.slice(-5))}`);
   return {job, held, page, box: page.locator('#certify'), report: () => reviews.filter(each => String(each?.url).split('#')[0] === job.url).at(-1)};
 }
 
