@@ -26,6 +26,15 @@ test('only a page that moved on goes to Sent; a form still open and an unknown o
   assert.equal(readyGroups([], list.map(item => ({...item, background: {...item.background, readyToSendAt: 5}}))).held.some(({session}) => session.id === 'moved'), false, 'not on Ready to send either');
 });
 
+test('a form still open after a Send from Ready to send is a Needs you row, not a Ready one (Codex on #5087)', () => {
+  const fromReady = pressed('form', {afterPress: 'form', readyToSendAt: 5});
+  assert.deepEqual(unsureOf([fromReady]).map(item => item.id), ['form']);
+  assert.equal(pipelineStage(fromReady), 'needs');
+  assert.equal(readyGroups([], [fromReady]).held.length, 0, 'not on Ready to send');
+  const unknown = pressed('unknown', {readyToSendAt: 5});
+  assert.equal(readyGroups([], [unknown]).held.length, 1, 'an unknown outcome keeps its place on Ready to send, as before');
+});
+
 test('the Sent tab shows the row with "Not confirmed yet" and "It wasn\'t sent", and no empty box beside it', () => {
   shared.allJobs = []; shared.applyingStage = 'sent';
   paintApplying(list, words);

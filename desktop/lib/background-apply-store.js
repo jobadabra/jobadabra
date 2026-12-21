@@ -221,7 +221,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (reason === UNKNOWN && state.manualOverride && !state.attempt && !LET_GO_REASONS.has(state.reason) && state.reason !== UNKNOWN) {
         const attempt = uuid();
         await reserveFor(app, session, attempt, 'Your Submit on the page');
-        return manual(app, {...state, attempt, submittedAt: now(), humanPressAt: realNow()}, UNKNOWN);
+        return manual(app, {...state, attempt, submittedAt: now(), humanPressAt: realNow(), afterPress}, UNKNOWN);   // the page's word comes with the person's own press too (Codex on #5087)
       }
       return settleHandoff(app, state, {reason, ends, stopSource, afterPress});
     });

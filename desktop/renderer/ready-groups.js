@@ -39,7 +39,7 @@ const LET_GO = new Set(['stopped', 'cancelled', 'mode_changed', 'no_form', 'post
  * This replaces the exception of 18 Dec 2026 ("something from 'Ready to send' can move only forward"), which now holds only for what asks nothing on the form: the app's own reopening, a page found closed, a press with no confirmation.
  * held: a session's background (null-safe) -> true while its run keeps the stamp and has not ended for good (LET_GO).
  */
-export const wasReady = held => Number(held?.readyToSendAt) > 0 && !(HANDED.has(held.state) && (LET_GO.has(held.reason) || leftForPerson(held.reason)));   // the renderer's background has no `attempt`: a Stop after a Submit press lets go too (review on #4917)
+export const wasReady = held => Number(held?.readyToSendAt) > 0 && !(HANDED.has(held.state) && (LET_GO.has(held.reason) || leftForPerson(held.reason))) && !pressedForm(held);   // a form still open after Send asks the person: Needs you, never Ready to send (Codex on #5087)   // the renderer's background has no `attempt`: a Stop after a Submit press lets go too (review on #4917)
 /** A form filled ahead with only Submit left (our server's, or the hidden browser's review): Ready to send's "submit" group, as the reports read it. One that reached Ready and was handed back
  * keeps its real group (needs, unsure) for the reports; the screens place it on Ready to send (readyHeld; Codex review on #4917). */
 export const filledAhead = held => !!held && (filledAway(held) || (held.mode === 'fill' && held.state === 'ready_for_review'));

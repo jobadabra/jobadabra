@@ -65,3 +65,13 @@ test('a Send with no confirmation keeps what the page was after it, only while t
   const late = await quit.make().handoff(q.job.url, q.session, 'owned-browser', 'submission_outcome_unknown', undefined, '', 'moved');
   assert.equal(late.afterPress, 'moved', 'a read that comes after a quit fills the word in once');
 });
+
+// Codex on #5087: a person's own Send on a form that was handed back first (a question, a check) goes through its own branch; the page's word must come with it.
+test('the page\'s word also comes with the upgrade of a handed-back form to an unknown outcome', async () => {
+  const waitNow = {...config, auto: {...config.auto, waitMin: 0}}, r = rig(), {store, job, session} = await prepared(r, r.add('h'), 'auto', waitNow);
+  await store.handoff(job.url, session, 'owned-browser', 'incomplete_or_uncertain');
+  const state = await store.handoff(job.url, session, 'owned-browser', 'submission_outcome_unknown', undefined, '', 'moved');
+  assert.equal(state.reason, 'submission_outcome_unknown');
+  assert.equal(state.afterPress, 'moved');
+  assert.ok(state.attempt, 'its press is reserved: never a second one');
+});
