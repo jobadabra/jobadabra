@@ -66,3 +66,7 @@
 .reference-text { min-width: 0; overflow-wrap: anywhere; }
 .reference-row > button.link { margin-left: auto; }
 .summary-tile-value .ui-pill { margin-left: var(--sp-2); vertical-align: middle; font-weight: 600; }   /* a status beside the value (summaryTiles badge) */
+/* A row that opens something (Applying → Sent). */
+.review-item.is-openable { cursor: pointer; }
+.review-item.is-openable:hover { background: var(--bg); }
+.review-item.is-openable:focus-visible { outline: 2px solid var(--signal-line); outline-offset: -2px; }
