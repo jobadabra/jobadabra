@@ -22,7 +22,8 @@ test('a legal answer comes back as an empty kind for a tick or typed text, every
 test('a box with no saved fact behind it is only proposed; one resting on a saved fact is typed; other field types are unchanged', async () => {
   const box = { field: 'a', label: 'I am happy with this', type: 'checkbox', required: true };
   assert.equal((await ask([box], [answer({ fact: 'none' })]))[0].use, 'propose');
-  assert.equal((await ask([box], [answer({ fact: 'work_permit' })]))[0].use, 'fill');
+  assert.equal((await ask([box], [answer({ fact: 'other_saved' })]))[0].use, 'fill');
+  assert.equal((await ask([box], [answer({ fact: 'work_permit' })]))[0].use, 'propose', 'a permit box needs the second reading too (knockout-check.js), and none came here');
   const text = { field: 'a', label: 'Anything else', type: 'text', required: false };
   const guessed = (await ask([text], [answer({ value: 'x', fact: 'none' })]))[0];
   assert.equal(guessed.use, 'fill');

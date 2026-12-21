@@ -11,7 +11,7 @@ const field = { field: 'q', label: LABEL, type: 'radio', options: ['Yes', 'No'],
 const reply = (body, usage = { billing: 'subscription' }) => ({ stop_reason: 'end_turn', usage, content: [{ type: 'text', text: JSON.stringify(body) }] });
 const said = (over) => ({ field: 'q', note: '', value: 'No', confidence: 'high', category: 'knockout', use: 'fill', fact: 'work_permit', link_box: 'none', declares: 'none', source: '', ...over });
 /** `verdict`: what the second reading says ({says, line}), an error, or 'silent'. */
-async function fill(answer, verdict = { says: 'agrees', line: LINE }, { asked = field, env = {}, test: testing = false } = {}) {
+async function fill(answer, verdict = { says: 'agrees', line: LINE }, { asked = field, env = {}, test: testing = false, job = null, page = '' } = {}) {
   const checks = [], traces = [];
   const client = { messages: { create: async (request) => {
     if (request.output_config.format.schema.properties.answers) return reply({ eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], answers: [answer] });
@@ -19,8 +19,8 @@ async function fill(answer, verdict = { says: 'agrees', line: LINE }, { asked = 
     if (verdict instanceof Error) throw verdict;
     return reply(verdict === 'no list' ? { other: 1 } : { verdicts: verdict === 'silent' ? [] : JSON.parse(request.messages[0].content).answers.map(({ id }) => ({ id, ...verdict })) });
   } } };
-  const { answers } = await answerForm({ PROFILE_TEXT: `# Alex Doe\n- ${LINE}\n- Languages: English C2`, ANSWERS_TEXT: '- Driving licence: (guess)', CV_FACTS_TEXT: '', store: { findJob: async () => null, kit: async () => null }, onAnswer: (trace) => traces.push(trace), ...env },
-    { url: 'https://forms.example.test/a', fields: [asked], page_text: '', test: testing }, client);
+  const { answers } = await answerForm({ PROFILE_TEXT: `# Alex Doe\n- ${LINE}\n- Languages: English C2`, ANSWERS_TEXT: '- Driving licence: (guess)', CV_FACTS_TEXT: '', store: { findJob: async () => job, kit: async () => null }, onAnswer: (trace) => traces.push(trace), ...env },
+    { url: 'https://forms.example.test/a', fields: [asked], page_text: page, test: testing }, client);
   return { answer: answers.find((a) => a.field === 'q'), checks, counts: traces[0].knockouts };
 }
 
@@ -52,6 +52,21 @@ test('a permit question is read twice whatever kind the first reading gave it, a
     const { options, ...bare } = field;
     assert.equal((await fill(said({ value }), { says: 'contradicts', line: LINE }, { asked: { ...bare, type } })).answer.value, '', type);
   }
+});
+
+test('no later rule types an answer the second reading did not agree with, whatever kind the first reading gave it (Codex review on #5080)', async () => {
+  for (const fact of ['work_permit', 'sponsorship']) for (const category of ['normal', 'legal', 'preference']) for (const confidence of ['high', 'medium']) {
+    const { answer } = await fill(said({ value: 'Yes', fact, category, confidence }), { says: 'unsure', line: '' });
+    assert.deepEqual([answer.value, answer.use, answer.guess], ['Yes', 'propose', undefined], `${fact} ${category} ${confidence}`);
+  }
+  const { answer, checks } = await fill(said({ value: 'Yes', category: 'normal', use: 'propose' }));
+  assert.deepEqual([answer.use, checks.length], ['propose', 0], 'one the first reading only suggested is not typed as a guess either');
+});
+
+test('the second reading knows where the job is: its place, or the posting when no place is known (Codex review on #5080)', async () => {
+  const sent = async (options) => JSON.parse((await fill(said({ value: 'Yes' }), undefined, options)).checks[0].messages[0].content).job;
+  assert.deepEqual(await sent({ job: { title: 'Engineer', company: 'Acme', location: 'Lyon, France', url: 'https://forms.example.test/a' }, page: 'A long posting' }), { title: 'Engineer', place: 'Lyon, France' });
+  assert.deepEqual(await sent({ page: 'Our office is in Lyon.' }), { title: '', posting: 'Our office is in Lyon.' });
 });
 
 test('an ordinary answer, one already only suggested, and test mode cost no second reading', async () => {
