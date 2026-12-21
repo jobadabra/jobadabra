@@ -366,7 +366,7 @@ function drawCard(item, on = view?.on) {
  */
 export function renderLive(shown, on) {
   const item = asReopening(shown);   // from the press on Continue, not only once the store has answered (renderer/reopening.js)
-  if (!listening) { listening = true; window.pilot.onLiveEvent(liveEvent); followWindow(fromWindow); }
+  if (!listening) { listening = true; window.pilot.onLiveEvent(liveEvent); window.pilot.onReview?.(report => { if (view?.id === report?.id) view.review?.follow(report); }); followWindow(fromWindow); }
   const card = drawCard(item, on);
   view.on = on;
   // Why (owner, 17 Dec 2026, via coordinator 27: "only the most relevant shows, the rest is hidden"): one primary button; the rest are in the ⋯ (pages/session-menu.js, from the same live-card.js liveButtons).
