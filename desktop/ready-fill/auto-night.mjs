@@ -52,7 +52,7 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
   let answerNeedsReview = false;
   const answerForJob = async body => {
     const result = answer ? await answer(body) : {answers: [], usd: 0};
-    answerNeedsReview ||= Array.isArray(result?.answers) && result.answers.some(each => each?.use === 'kind');
+    answerNeedsReview ||= Array.isArray(result?.answers) && result.answers.some(each => each?.category === 'written' && each?.use === 'kind');
     return result;
   };
   // Why (16 Dec 2026, egress floor 2/2; owner: "Build the full floor now"): under the browser the container's floor refuses every submit-shaped write; the gate's permit is the one moment it may let
@@ -67,7 +67,7 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
       const judged = await auto.formJudge(body);
       if (!answerNeedsReview) return judged;
       auto.end('not_submitted', 'needs_review');
-      return {...judged, answer: 'needs_person', needs: 'Review the unanswered form response before sending.', needsKind: 'written'};
+      return {...judged, answer: 'needs_person', needs: 'Review the unanswered written answer before sending.', needsKind: 'written'};
     }, '/extension/confirmation': body => auto.confirmation(body)}});
   let opened;
   try { opened = await openNightBrowser({chromium, standIn, extensionDir, extraArgs, launchOptions, owned: true, storage: {backgroundOwner: AUTO_OWNER}}); }

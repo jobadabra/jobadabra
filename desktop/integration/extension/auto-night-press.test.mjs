@@ -35,7 +35,7 @@ function site(jobs, {facts = {}, essay = null} = {}) {
     if (/<form_fields>/.test(text)) {
       seen.asked.push('answers');
       const fields = JSON.parse(text.split('<form_fields>')[1].split('</form_fields>')[0]);
-      return reply(said({eligible: true, eligibility_note: '', pay_asks: [], answers: fields.map(({field}) => ({field, note: '', use: 'fill', declares: 'none', ...(field === 'why' ? {category: 'written', fact: 'none', ...essay} : {category: 'normal', fact: 'years_experience', value: '9', confidence: 'high'})}))}));
+      return reply(said({eligible: true, eligibility_note: '', pay_asks: [], answers: fields.map(({field}) => ({field, note: '', use: 'fill', declares: 'none', ...(field === 'why' ? {category: 'written', fact: 'none', ...essay} : field === 'identity' ? {category: 'demographic', fact: 'none', value: '', use: 'kind', confidence: 'low'} : {category: 'normal', fact: 'years_experience', value: '9', confidence: 'high'})}))}));
     }
     if (/JOB APPLICATION form/.test(body.system)) {
       seen.asked.push('form');
@@ -80,4 +80,13 @@ test('an item without its own confirmation is never reserved and the form receiv
   assert.deepEqual(s.seen.reserved, []);
   assert.equal(forms.posts.length - before, 0);
   assert.deepEqual(s.seen.results.map(result => [result.job, result.state, result.why]), [['j2', 'not_submitted', 'not_confirmed']], `asked: ${s.seen.asked.join(',')}`);
+});
+
+test('an optional demographic choice stays blank without stopping a ready submission', {timeout: NIGHT_MS}, async () => {
+  const id = 'j5', url = `${URL_}?identity=1`, job = jobOf(id), before = forms.posts.length;
+  const s = site([{...job, url, kit: {answers: []}, item: {...job.item, url}}], {facts: {profile: 'Keeps Linux servers running: 9 years of experience with Linux.'}});
+  await night(s);
+  assert.deepEqual(s.seen.results.map(result => [result.state, result.why]), [['submitted', 'receipt']], `asked: ${s.seen.asked.join(',')}`);
+  assert.deepEqual(s.seen.reserved, ['j5']);
+  assert.equal(forms.posts.length - before, 1, 'the optional demographic is left blank while the ready form submits');
 });
