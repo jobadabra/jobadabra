@@ -24,7 +24,7 @@ after(async () => { await browser?.close(); server?.close(); });
 // lead 0: the page's own load just before the press would else count; `noted`: how long after the click the extension notes the press.
 async function traffic(press, settled = async () => {}, {lead = 0, noted = 0} = {}) {
   await page.goto(home);
-  const pressAt = await page.evaluate(() => Date.now()) + noted;
+  const pressAt = await page.evaluate(() => Date.now()) + noted;   // clock: relative the browser compares its own requests with this moment
   await Promise.all([settled(), press()]);
   const frames = await Promise.all(page.frames().map(async frame => ({result: await frame.evaluate(([at, sends, early, code]) => new Function(`return (${code})`)()(at, sends, early), [pressAt, SENDS, lead, frameTraffic.toString()])})));
   return trafficOf(frames, {expected: page.frames().length});
