@@ -161,7 +161,7 @@ export function createAppUpdates(ctx) {
   async function checkForUpdatesNow() {
     if (busy() && parentWindow()) { toWindow('updateShow'); return; }   // it is on its way: the window's own pop-up says how far
     const result = await checkForUpdate(true, {told: true}), parent = parentWindow();
-    if (result?.offer && parent) { parent.show?.(); toWindow('updateShow'); return; }   // the window has the offer already ('update'): its one pop-up asks, with the link to what is new (owner, 21 Dec 2026: "why I don't have a button for What's new")
+    if (result?.offer && parent && !parent.webContents?.isLoading?.()) { parent.show?.(); toWindow('updateShow'); return; }   // a window still loading hears nothing, so the native answer below asks; else it has the offer already ('update'): its one pop-up asks, with the link to what is new (owner, 21 Dec 2026: "why I don't have a button for What's new")
     const shown = appMenu.answer(result, app.getVersion());
     const {response} = await dialog.showMessageBox(parent, {popup: 'update-ready', type: shown.type, message: shown.message, detail: shown.detail,
       buttons: shown.buttons, defaultId: 0, cancelId: shown.buttons.length - 1});

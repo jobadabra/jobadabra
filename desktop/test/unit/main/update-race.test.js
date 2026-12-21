@@ -39,6 +39,13 @@ test('with the window open, the menu\'s check opens the window\'s own pop-up (it
   assert.deepEqual(sent.map(([name]) => name).filter(name => name === 'update' || name === 'updateShow'), ['update', 'updateShow'], 'the offer first, then the pop-up');
 });
 
+test('with the window still loading, the menu\'s check asks in its own box: a press is never met by silence', async () => {
+  const {updates, sent, boxes} = harness(undefined, {isDestroyed: () => false, show: () => {}, webContents: {isLoading: () => true}});
+  await updates.checkForUpdatesNow();
+  assert.ok(boxes.length >= 1, 'the native answer');
+  assert.ok(!sent.some(([name]) => name === 'updateShow'));
+});
+
 test('a check during a running install never judges it "did not take effect", and a second Update now joins the first', async () => {
   const {updates, finish, installs} = harness();
   await updates.checkForUpdate(true);                 // 16:17:29 available: 0.9.71
