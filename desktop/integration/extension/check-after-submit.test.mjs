@@ -51,7 +51,7 @@ function world() {
     report: () => {}, remove: id => records.delete(id), startForm: given => (records.set(given.id, {...given, kind: 'form', status: 'running', outcome: ''}), records.get(given.id))};
   const store = createBackgroundApplyStore({}, {call});
   const browser = {ready: () => true, start: async () => ({owner: OWNER}), closeSession: async () => true, wake: () => {}, sessionsWithPage: async ids => new Set(ids)};
-  const controller = createBackgroundApplyController({}, {store, uuid: () => 'check123', terminals, started: Date.now() - 1000, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {},
+  const controller = createBackgroundApplyController({}, {store, uuid: () => 'check123', terminals, started: Date.now() - 1000, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {},   // clock: relative the app started just before this test's own presses
     config: () => ({mode: 'fill', chosenAt: 'c1'}), browser, reader: {busy: () => false, take: () => null, takeEnded: () => []}});
   return {controller, store, url, terminals, events, marked: [], background: () => terminals.list()[0]?.background || {}};
 }
