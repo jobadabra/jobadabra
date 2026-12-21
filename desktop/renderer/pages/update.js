@@ -19,6 +19,7 @@ let notice = null;   // when the pop-up opens by itself, once the window can sho
 
 // A failed install that is over for good: the app now offers another version, and that one is what a press installs.
 const outdated = state => state?.step === 'failed' && !!offered && offered.version !== state.version;
+/** Takes the version the app offers ({version, beta, rollback}; null: none, nothing changes) and says it on the menu foot's button. A running install keeps the button; a failed one of another version gives way. */
 export function offer(update) {
   if (!update) return;
   offered = update;
