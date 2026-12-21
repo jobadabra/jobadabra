@@ -14,7 +14,9 @@ const plain = ({ recheck, mine, ...answer }) => answer;   // the marks never rea
 // question may be a declaration nothing saved states (declared-facts.js) or a knockout read only once (knockout-check.js), so one never judged (no `declares`), or judged by an older build
 // ('none'), is asked once, then 'settled'. By the control's shape only; what the person answered themselves (`mine`) is never asked.
 const mayDeclare = (a, field) => !a.mine && (!a.declares || a.declares === 'none') && canDeclare(a, field);
-const suggested = ({ choice, ...answer }) => (choice ? { ...answer, use: 'propose' } : answer);   // never judged: shown, not typed
+// A permit or sponsorship answer kept from before the code answered those from the person's table (work-answer.js) is worked out again, never brought back as it was. The person's own stays.
+const stale = (a) => !a.mine && ['work_permit', 'sponsorship'].includes(a.fact) && a.computed !== 'work_table';
+const suggested = ({ choice, ...answer }) => (choice || stale(answer) ? { ...answer, use: 'propose' } : answer);   // never judged: shown, not typed
 
 /**
  * The kept answers ({answers, rest}, env.nightAnswers) with the restored dates and numbers moved to the questions asked, when an AI can be asked (`canAsk`).
@@ -23,12 +25,12 @@ const suggested = ({ choice, ...answer }) => (choice ? { ...answer, use: 'propos
 export function recheckKept(kept, all, canAsk) {
   if (!kept) return null;
   const fieldOf = (a) => all.find((each) => each.field === a.field), dated = (a) => a.recheck && DATE_OR_NUMBER.test(String(a.value ?? '').trim());
-  const rows = kept.answers.map((a) => (!dated(a) && mayDeclare(a, fieldOf(a)) ? { ...a, choice: true } : a));
-  const again = canAsk ? rows.filter((a) => dated(a) || a.choice) : [];
+  const rows = kept.answers.map((a) => (!stale(a) && !dated(a) && mayDeclare(a, fieldOf(a)) ? { ...a, choice: true } : a));
+  const again = canAsk ? rows.filter((a) => stale(a) || dated(a) || a.choice) : [];
   // The restored value goes with its question (kept_value, answer-facts.js FACT_RULE): the check judges it, a value typed by hand and saved nowhere is not lost (Codex review on #4933).
-  const fields = again.map((a) => { const f = all.find((each) => each.field === a.field); return f && { ...f, kept_value: String(a.value) }; }).filter(Boolean);
+  const fields = again.map((a) => { const f = all.find((each) => each.field === a.field); return f && (stale(a) ? f : { ...f, kept_value: String(a.value) }); }).filter(Boolean);
   const asked = new Set(fields.map((f) => f.field));
-  return { answers: rows.filter((a) => !asked.has(a.field)).map(plain).map(suggested), rest: [...kept.rest, ...fields], rechecked: fields.map((f) => ({ field: f.field, label: f.label, key: rows.find((a) => a.field === f.field)?.recheck })),
+  return { answers: rows.filter((a) => !asked.has(a.field)).map(plain).map(suggested), rest: [...kept.rest, ...fields], rechecked: fields.map((f) => ({ field: f.field, label: f.label, key: rows.find((a) => a.field === f.field)?.recheck, ...(stale(rows.find((a) => a.field === f.field)) ? { replace: true } : {}) })),
     held: rows.filter((a) => asked.has(a.field)).map(plain) };
 }
 
@@ -53,6 +55,7 @@ export function settleKept(kept, answers) {
     const { choice, ...held } = found;
     // No verdict (answer-missing.js 'unanswered': the AI left it out, or start-date.js cleared a passed date): the restored value is only proposed, never
     // typed unconfirmed, and stays unchecked (Codex review on #4933).
+    if (asked.replace) { checked.push({ ...asked, answer: a }); return a; }   // worked out again from the table: the old value never comes back
     if (a.category === 'unanswered') return { ...held, use: 'propose' };
     // A legal reading (an agreement, a certification, a declaration in a text box or a tick) is never an ordinary answer, with or without `declares`: what it says holds, the old value does not come back (Codex review on #4991).
     if (a.category === 'legal') { checked.push({ ...asked, answer: a }); return a; }

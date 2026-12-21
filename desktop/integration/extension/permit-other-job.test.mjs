@@ -27,7 +27,7 @@ test('a ready form whose "No" came from another job comes back open, with the ot
   const browser = await chromium.launch({headless: true}), context = await browser.newContext();
   onHang(() => browser.close());
   await context.route('**/*', route => route.fulfill({contentType: 'text/html; charset=utf-8', body: FORM}));
-  const kept = createKeptForms(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-permit-')), {placeless: label => label === WORK});
+  const kept = createKeptForms(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-permit-')), {permit: label => label === WORK});
   const open = async () => {
     const page = await context.newPage();
     await page.goto(APPLY);
@@ -47,19 +47,18 @@ test('a ready form whose "No" came from another job comes back open, with the ot
     assert.deepEqual([before.filled.includes(WORK), before.ours.includes(WORK)], [true, true], 'what our fill pressed is ours, never "by you"');
     kept.save('s1', JOB, await handoffOf(first.cdp));
 
-    at('it comes back: the answer call reads the question again, with the lines that name a place');
+    at('it comes back: the answer call reads the question again, and the table answers it');
     const second = await open(), calls = [];
     const aiClient = {messages: {create: async request => {
-      if (!request.output_config.format.schema.properties.answers) { calls.push('check'); return reply({verdicts: [{id: 0, line: ZONE, place: 'named', says: 'agrees'}]}); }
       calls.push('form');
-      return reply({eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], answers: [{field, note: '', value: 'Yes', confidence: 'high', category: 'knockout', use: 'fill', fact: 'work_permit', link_box: 'none', declares: 'none', source: ZONE}]});
+      return reply({eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], permit_asks: [{field, asks: 'work_right', countries: ['DE'], searched: true, yes: 'Yes', no: 'No'}], answers: [{field, note: '', value: 'Yes', confidence: 'high', category: 'knockout', use: 'fill', fact: 'work_permit', link_box: 'none', declares: 'none', source: ZONE}]});
     }}};
-    const env = {EXTENSION_TOKEN: 'fictional', aiClient, PROFILE_TEXT: `- ${ZONE}`, ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', store: {findJob: async () => ({id: 'j', title: 'Engineer', company: 'Acme', location: 'Berlin, Germany', url: JOB}), kit: async () => null},
+    const env = {EXTENSION_TOKEN: 'fictional', aiClient, PROFILE_TEXT: `- ${ZONE}`, WORK_TABLE: {nationality: [], rows: [{codes: ['DE'], status: 'yes, freely'}]}, ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', store: {findJob: async () => ({id: 'j', title: 'Engineer', company: 'Acme', location: 'Berlin, Germany', url: JOB}), kit: async () => null},
       nightAnswers: (url, fields) => kept.answersFor(url, fields, JOB), onKeptChecked: (url, checked) => kept.markChecked(url, checked, JOB)};
     const response = await worker.fetch(new Request('https://bot.test/extension/answer', {method: 'POST', headers: {Authorization: 'Bearer fictional', 'content-type': 'application/json'},
       body: JSON.stringify({url: `${APPLY}#jobpilotto-fill=s1`, fields: second.asked.filter(row => row.label === WORK)})}), env, {});
     const {answers} = await response.json();
-    assert.deepEqual(calls, ['form', 'check']);
+    assert.deepEqual(calls, ['form'], 'the table answers: no second reading');
     await fill(second.page, answers.map(each => ({...each, source: 'the AI'})), kept.theirsFor(JOB)?.values);
 
     at('what the person sees');

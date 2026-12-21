@@ -16,7 +16,7 @@ import {boxesProven, keptBoxes, provenBoxes} from './kept-boxes.js';
 import {allProven, keptTheirs, theirsOf} from './kept-theirs.js';
 import {createKeptFiles} from './kept-files.js';
 import {createKeptQuestions, withQuestions} from './kept-questions.js';
-import {isPlaceless} from './placeless-permits.js';
+import {isPermit} from './placeless-permits.js';
 import {keyOf as asKey} from '../renderer/question-filter.js';
 
 export const KEEP_DAYS = 30;   // a form kept longer is dropped: its posting and its sign-in are most likely gone
@@ -50,7 +50,7 @@ export function merged(old, {session, jobUrl, handoff, byPerson = false}, at) {
  * markChecked(url, checked) for the verdicts of the restored dates and numbers (app-core/src/kept-recheck.js).
  * `seal`/`unseal` (lib/storage.js): the cookies go to disk only sealed; without them no cookie is kept.
  */
-export function createKeptForms(folder, {now = Date.now, seal = null, unseal = null, placeless = () => false} = {}) {
+export function createKeptForms(folder, {now = Date.now, seal = null, unseal = null, permit = () => false} = {}) {
   const file = session => (folder && SESSION.test(String(session || '')) ? path.join(folder, `${session}.json`) : '');
   const questions = createKeptQuestions(folder && path.join(folder, 'questions'), {addressOf: addressKey, now});   // what the AI said about each question, the open ones too
   const files = createKeptFiles(folder && path.join(folder, 'files'), {addressOf: addressKey, now});   // the files the person chose by hand
@@ -125,9 +125,9 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   }
   // Why (#4933, owner: "Re-check dates/numbers" and "Check once, then trust"): a captured value needs one meaning check. Its `recheck` key returns the verdict to that answer,
   // and both the read and verdict use the same session, page and known job identity so one form cannot update a different job's saved answer.
-  // Why (A86, 21 Dec 2026): a permit answer read twice by a build that did not ask where the saved line holds ("No" in Berlin, from an answer given for London) is asked once more, as one read only once.
-  // Only a question that names no place (`placeless`, lib/placeless-permits.js); `placed` says it was. What the person answered themselves is never asked.
-  const again = each => !each.placed && !each.answer.mine && each.answer.declares === 'settled' && placeless(each.label);
+  // Why (owner, 21 Dec 2026: the code answers permit questions from the person's one table): an answer kept from before is asked once more, as one read only once, so the table answers it.
+  // Only a permit or sponsorship question (`permit`, lib/placeless-permits.js isPermit); `tabled` says it was. What the person answered themselves is never asked.
+  const again = each => !each.tabled && !each.answer.mine && each.answer.declares === 'settled' && permit(each.label);
   const reread = kept => (kept?.answers?.some(again) ? {...kept, answers: kept.answers.map(each => (again(each) ? {...each, checked: undefined, answer: {...each.answer, declares: 'none'}} : each))} : kept);
   function answersFor(url, fields, jobUrl) {
     const before = keptOf(url, jobUrl), kept = reread(before);
@@ -148,13 +148,13 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
       const verdict = (checked || []).find(item => item.key === keyOf(each));
       if (!verdict?.answer) return each;
       count += 1;
-      return {...each, answer: {...verdict.answer, field: each.field, recheck: undefined}, checked: true, ...(placeless(each.label) ? {placed: true} : {})};
+      return {...each, answer: {...verdict.answer, field: each.field, recheck: undefined}, checked: true, ...(permit(each.label) ? {tabled: true} : {})};
     });
     if (count) write(kept.session, {...kept, answers});
     return count;
   }
   /**
-   * Keeps an answer the person gave in the app to a question of a form that is closed, for that form alone: the next fill types it as theirs. For a question whose answer is no fact for other jobs (`placeless`).
+   * Keeps an answer the person gave in the app to a question of a form that is closed, for that form alone: the next fill types it as theirs. For a question whose answer is no fact for other jobs (lib/placeless-permits.js).
    * -> true when the form is kept and has exactly this question.
    */
   function answerMine(session, question, value) {
@@ -185,6 +185,6 @@ const instances = new WeakMap();
 /** This app profile's kept forms (its folder `kept-forms`); an inert one for a storage with no folder (tests that pass `{}`). */
 export function keptFormsFor(storage) {
   if (typeof storage?.path !== 'function') return createKeptForms('');
-  if (!instances.has(storage)) instances.set(storage, createKeptForms(storage.path('kept-forms'), {seal: storage.seal, unseal: storage.unseal, placeless: label => isPlaceless(storage, label)}));
+  if (!instances.has(storage)) instances.set(storage, createKeptForms(storage.path('kept-forms'), {seal: storage.seal, unseal: storage.unseal, permit: label => isPermit(storage, label)}));
   return instances.get(storage);
 }
