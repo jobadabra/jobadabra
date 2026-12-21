@@ -49,7 +49,7 @@ export const reviewMeta = review => (review.state === 'read' ? w('meta', {count:
 /** The title while the answers are there to read. */
 export const reviewTitle = () => w('title');
 /** Whether Send may be pressed: the answers were read from the page, and no required question is open. `review`: ready-review.js readyReview, or none yet. */
-export const canSend = review => review?.state === 'read' && !review.open.length;
+export const canSend = review => review?.state === 'read' && !review.left.length;
 /**
  * Send, with the answers the person read. -> main's answer; a form that changed in between is read again, what changed is marked, and nothing was sent.
  */

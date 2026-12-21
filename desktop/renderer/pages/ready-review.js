@@ -37,7 +37,7 @@ function editor(row, value, onChange) {
  */
 export function readyReview({session, knockouts = () => [], unread = () => [], on}) {
   const root = el('div', 'rv'), drafts = new Map();   // drafts: a row's name -> what is being typed there
-  const review = {root, state: 'reading', count: 0, open: [], read, rows: () => (review.state === 'read' ? data.rows : null), 
+  const review = {root, state: 'reading', count: 0, left: [], read, rows: () => (review.state === 'read' ? data.rows : null), 
     regroup() { if (review.state === 'read' && marks !== marksNow()) draw(); },   // the form's report came, or changed, after the read
     markChanged(labels) { changed = new Set(labels.map(keyOf)); draw(); }};
   let data = {rows: [], saved: [], savedAt: null}, changed = new Set(), turn = 0, marks = '';
@@ -51,7 +51,7 @@ export function readyReview({session, knockouts = () => [], unread = () => [], o
     review.state = !result?.ok ? 'silent' : result.closed ? 'closed' : 'read';
     if (result?.ok) data = result;
     review.count = data.rows.length + (data.saved || []).length;
-    review.open = result?.open || [];
+    review.left = result?.open || [];
     draw(); on.changed();
   }
   async function correct(row, value, lock) {
