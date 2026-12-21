@@ -9,12 +9,25 @@ import {net} from './no-submit.mjs';
 import {POLL, pageKindAnswer} from './read-night.mjs';
 import {createStandIn} from './stand-in.mjs';
 import {BLOCKED_STATUS} from './submit-gate.js';
+import {isFormOf} from '../../desktop/lib/form-address.js';
 
 export const JOB_SECONDS = 300;   // hang guard per job before its own wait: the fill, the judge and the receipt (a fill that ends at all does so in 1-3 minutes on the Mac)
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const pageOf = request => { try { return request.frame()?.page() || null; } catch { return null; } };   // a service worker's request has no frame
 
 const mainFrame = request => { try { return !request.frame().parentFrame(); } catch { return false; } };
+
+/** Tracks unresolved written answers by their originating job so a late answer cannot hold the next job. */
+export function createReviewTracker() {
+  const held = new Set();
+  return {
+    record(jobId, answers) {
+      if (jobId && Array.isArray(answers) && answers.some(each => each?.category === 'written' && each?.use === 'kind')) held.add(jobId);
+    },
+    required(jobId) { return held.has(jobId); },
+    clear(jobId) { held.delete(jobId); },
+  };
+}
 // A navigation of the job's own page that answered 401, 403 or 429 tells the line (auto-commands.mjs blocked: before the press the job ends there). An iframe's answer is not the page's.
 function refusedBy(response, auto) {
   const request = response.request();
@@ -49,10 +62,11 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
   const auto = line || createAutoLine({client, reserve: id => tell.reserve(id), stopped: () => tell.stopped(current?.id), sentAt: batch.sentAt, now});
   let current = null;
   // Why (21 Dec 2026, Amboss QA): an unresolved written answer cannot be sent by the overnight flow while awaiting the person's review.
-  let answerNeedsReview = false;
+  const review = createReviewTracker();
   const answerForJob = async body => {
+    const origin = batch.jobs.find(job => isFormOf(body?.url, job.url));
     const result = answer ? await answer(body) : {answers: [], usd: 0};
-    answerNeedsReview ||= Array.isArray(result?.answers) && result.answers.some(each => each?.category === 'written' && each?.use === 'kind');
+    review.record(origin?.id, result?.answers);
     return result;
   };
   // Why (16 Dec 2026, egress floor 2/2; owner: "Build the full floor now"): under the browser the container's floor refuses every submit-shaped write; the gate's permit is the one moment it may let
@@ -65,7 +79,7 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
   const standIn = await createStandIn(batch, {answer: answerForJob, background, pageKind: pageKindAnswer(client),
     routes: {'/extension/account-judge': async body => {
       const judged = await auto.formJudge(body);
-      if (!answerNeedsReview) return judged;
+      if (!review.required(current?.id)) return judged;
       auto.end('not_submitted', 'needs_review');
       return {...judged, answer: 'needs_person', needs: 'Review the unanswered written answer before sending.', needsKind: 'written'};
     }, '/extension/confirmation': body => auto.confirmation(body)}});
@@ -83,7 +97,7 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
     context.on('response', response => { if (pages.has(pageOf(response.request()))) refusedBy(response, auto); });
     for (const job of batch.jobs) {
       const started = now(), onStep = tell.stepper(job.id);
-      current = job; pages = new Set(); answerNeedsReview = false; auto.begin(job); standIn.reset(job.url);
+      current = job; pages = new Set(); review.clear(job.id); auto.begin(job); standIn.reset(job.url);
       try {
         // Why (10 Nov 2026, cs 3/4): the job's own wait is part of its time (the Mac waits the same before its press); jobSeconds is only a hang guard.
         await untilOutcome({auto, onStep, kick, deadline: started + jobSeconds * 1000 + (Number(job.item?.waitMin) || 0) * 60000, tick, now});
