@@ -25,6 +25,7 @@ export const MAX_CHARS = 8000;
  *  `mailTold`: the dialog said that we see the Settings e-mail even when it is cleared; only then does the site name it beside the feedback (owner, 14 Dec 2026). `storage` gives the install id. -> {ok: true, skipped?: [parts the site left out as too big]} | {ok: false, error: <words for the person>}; a 429, a bad status and being offline each have their own error. */
 export async function send({text, contact = '', screen = '', screenshot = '', logs = '', page = '', profile = '', mailTold = false, about = '', attempt = '', chips = []}, {storage, version, platform = platformLine(), fetcher = globalThis.fetch, endpoint = ENDPOINT}) {
   // Why (21 Dec 2026, owner: "very easy ways… to report bugs"): a report from its place needs no words; a reason is enough, and a place with no reasons says it came without words.
+  // With reasons and no words `text` goes out empty on purpose: the site writes the reasons as the text (jobadabra-web api/feedback.js, pickedWords).
   const words = String(text || '').trim() || (about && !chips.length ? feedbackText('feedbackNoWords') : '');
   if (!words && !chips.length) return {ok: false, error: feedbackText('feedbackEmpty')};
   if (words.length > MAX_CHARS) return {ok: false, error: feedbackText('feedbackLength', {limit: number(MAX_CHARS)})};

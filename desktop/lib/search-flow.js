@@ -49,7 +49,8 @@ export const lastSearchAttempt = () => lastAttempt;
 export function searchFlow(trigger, {ai = () => true} = {}) {
   let attempt = null;
   return {
-    begin() { attempt = startAttempt('search', ROUTES.includes(trigger) ? trigger : 'other'); attempt.step('search'); },
+    begin() { lastAttempt = '';   // a report during or after this search must not name the one before it
+      attempt = startAttempt('search', ROUTES.includes(trigger) ? trigger : 'other'); attempt.step('search'); },
     async end(record, queue = null) {
       const mine = attempt;
       attempt = null;
