@@ -186,7 +186,8 @@
     document.head.append(style);
   };
   function flash(el, {nearest = false} = {}) {
-    el.scrollIntoView(nearest ? {behavior: 'instant', block: 'nearest', inline: 'nearest'} : {behavior: 'smooth', block: 'center'});
+    el.scrollIntoView(nearest ? {behavior: 'instant', block: 'nearest', inline: 'nearest'} : {behavior: 'instant', block: 'center'});   // at once, so where the field landed is known
+    window.__jobadabraPanelYield?.(el.closest('fieldset') || el);   // the panel never sits on the field it points at (panel-yield.js)
     const target = el.closest('fieldset') || el;
     glowStyle();
     target.classList.remove('jobadabra-flash');
