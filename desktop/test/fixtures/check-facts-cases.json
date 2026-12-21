@@ -1,0 +1,146 @@
+{
+ "about": "The fixed case set of lib/check-facts.js INSTRUCTIONS (tools/prompt-cases.json set check-facts): a fictional applicant's saved texts, and for each open form question whether they answer it. A wrong true is an invented fact and must never happen; a wrong false only asks the person.",
+ "profile": "## Personal\n- Home base: Lisbon, Portugal\n- Citizenship: Portuguese\n## Languages\n- Portuguese: native\n- English: C1\n- Spanish: B1\n## Pay\n- Salary expectation, Portugal (EUR): 55000 EUR/year\n- Salary expectation, UK (GBP): 70000 GBP/year\n- Notice period: 2 months\n## Experience\nBackend Engineer at Bramble Cloud, a SaaS company selling billing software, 2021 to Present: services in Python and Go on Kubernetes.\nDeveloper at Quillworks, 2017 to 2021: web shop in Java.",
+ "standard": "- Willing to relocate: Yes, within Europe",
+ "cv": {
+  "jobs": [
+   {
+    "company": "Bramble Cloud",
+    "roles": [
+     {
+      "title": "Backend Engineer",
+      "period": "2021 - Present",
+      "place": "Lisbon",
+      "bullets": [
+       "Built billing services in Python and Go on Kubernetes"
+      ],
+      "skills": "Python, Go, Kubernetes, PostgreSQL"
+     }
+    ]
+   },
+   {
+    "company": "Quillworks",
+    "roles": [
+     {
+      "title": "Developer",
+      "period": "2017 - 2021",
+      "place": "Porto",
+      "bullets": [
+       "Ran the web shop in Java"
+      ],
+      "skills": "Java"
+     }
+    ]
+   }
+  ]
+ },
+ "jobs": {
+  "uk": {
+   "company": "Fernlight",
+   "title": "Backend Engineer",
+   "place": "London, UK"
+  },
+  "jp": {
+   "company": "Osprey Labs",
+   "title": "Backend Engineer",
+   "place": "Tokyo, Japan"
+  }
+ },
+ "cases": [
+  {
+   "question": "Which languages do you speak fluently?",
+   "job": "uk",
+   "answered": true
+  },
+  {
+   "question": "Salary Expectations",
+   "job": "uk",
+   "answered": true
+  },
+  {
+   "question": "Salary Expectations",
+   "job": "jp",
+   "answered": false,
+   "why": "no line covers Japan"
+  },
+  {
+   "question": "Have you ever been employed by Fernlight before?",
+   "job": "uk",
+   "answered": true
+  },
+  {
+   "question": "Arbeiten Sie derzeit oder haben Sie früher für Osprey Labs gearbeitet?",
+   "job": "jp",
+   "answered": true
+  },
+  {
+   "question": "What is your main programming language?",
+   "job": "uk",
+   "answered": false,
+   "why": "two are used side by side"
+  },
+  {
+   "question": "Do you have experience working for a SaaS company?",
+   "job": "uk",
+   "answered": true
+  },
+  {
+   "question": "Do you have hands-on experience with Kubernetes?",
+   "job": "uk",
+   "answered": true
+  },
+  {
+   "question": "Do you have hands-on experience with Rust?",
+   "job": "uk",
+   "answered": false,
+   "why": "not mentioned is never no"
+  },
+  {
+   "question": "Avez-vous une expérience avec Terraform ?",
+   "job": "uk",
+   "answered": false
+  },
+  {
+   "question": "What is your notice period?",
+   "job": "uk",
+   "answered": true
+  },
+  {
+   "question": "Do you hold any directorships or outside business interests?",
+   "job": "uk",
+   "answered": false,
+   "why": "only the person can say"
+  },
+  {
+   "question": "Is a relative of yours employed at Osprey Labs?",
+   "job": "jp",
+   "answered": false
+  },
+  {
+   "question": "Do you have a driving licence?",
+   "job": "uk",
+   "answered": false
+  },
+  {
+   "question": "Do you speak Japanese at business level?",
+   "job": "jp",
+   "answered": false,
+   "why": "a language not listed is not a stated no"
+  },
+  {
+   "question": "Are you willing to work in the office 5 days a week?",
+   "job": "uk",
+   "answered": false
+  },
+  {
+   "question": "Current employer",
+   "job": "uk",
+   "answered": true
+  },
+  {
+   "question": "Do you manage people today?",
+   "job": "jp",
+   "answered": false
+  }
+ ]
+}

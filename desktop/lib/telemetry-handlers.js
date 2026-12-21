@@ -23,6 +23,7 @@ import {startTracking} from './tab-expect.js';
 import {applicationReport, startApplicationReport} from './application-report.js';
 import {reportPresses} from './press-line.js';
 import {startKnockoutCounts} from './knockout-counts.js';
+import {startFactCounts} from './check-facts-counts.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
 import {scheduledKind} from './scheduled-sessions.js';
 import {startFlowHealth} from './flow-health.js';
@@ -94,6 +95,7 @@ export function registerTelemetryHandlers(ctx) {
     onSearchDone(info => { void reportSearch(storage, telemetry, info); });   // one report per finished Find jobs run (lib/search-report.js)
     server.setAppliedHook(info => track('applied', info));
     startKnockoutCounts(track);
+    startFactCounts(track);
     startApplicationReport({track, bySchedule: id => scheduledKind(storage, id) === 'apply', formOf: id => review.allStates().find(state => state.id === id)});   // one event per application (lib/application-report.js)
     // Sent only with Technical reports on (analytics.track says so), and then listed in "See what's sent".
     reportPresses(props => { if (analytics?.track('submit_press', props)) telemetry.noteShown({event: 'submit_press', ...props}); });

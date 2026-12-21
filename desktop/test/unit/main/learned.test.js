@@ -96,7 +96,7 @@ test('Use refreshes cached verdicts missing market scope and requires an explici
   const {rememberDefaults} = await import('../../../lib/learned.js');
   const {keyOf} = await import('../../../renderer/question-filter.js');
   const label = 'Notice period', key = keyOf(label);
-  let settings = {questionVerdicts: {[key]: {v: 8, reuse: 'reusable', topic: 'notice period'}}};
+  let settings = {questionVerdicts: {[key]: {v: 9, reuse: 'reusable', topic: 'notice period'}}};
   const storage = {settings: () => settings, saveSettings: next => { settings = {...settings, ...next}; }};
   assert.deepEqual(await rememberDefaults(storage, [label], {client: null, confirmedUse: true}), {[label]: false});
   const client = {messages: {create: async () => ({content: [{type: 'text', text: JSON.stringify({verdicts: [

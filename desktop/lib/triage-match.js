@@ -12,6 +12,9 @@ import * as sharedMeanings from './aliases.js';
 import {keysFor} from './contact-keys.js';
 import {LABELS} from './contact.js';
 import {asksQuestion} from './label-shape.js';
+import {mayLookUp} from './check-facts.js';
+import {savedFactsFor} from './check-facts-given.js';
+import {factsLookedUp} from './check-facts-counts.js';
 
 // Which contact detail each label asks for, from the answers already kept on this computer and the shared label meanings: no AI call of its own.
 async function contactKeys(storage, labels) {
@@ -99,9 +102,21 @@ async function matchOf(storage, parts, reads, judged, facts, contactOf, saved) {
 }
 
 /**
+ * `found` ({[url]: match}) without the questions the person's Profile, Experience, CV or answers settle: what is still missing is looked up once with everything a fill reads (lib/check-facts.js).
+ * Why (A76, 21 Dec 2026, seen live): the verdicts above see only the names of Your details, so languages, a salary per country and work experience came back as missing on jobs the fill answers. A look-up that fails changes nothing.
+ */
+async function withSavedFacts(storage, found, judged, {ai, savedFacts = savedFactsFor}) {
+  const open = Object.entries(found).flatMap(([url, {missing}]) => missing.filter(item => mayLookUp(item, judged[keyOf(item.asked)])).map(item => ({url, label: item.asked})));
+  const looked = open.length ? await savedFacts(storage, open, ai) : null;
+  if (!looked) return found;
+  factsLookedUp(looked.counts);
+  return Object.fromEntries(Object.entries(found).map(([url, match]) => [url, {...match, missing: match.missing.filter(item => !looked.answered.has(`${url}|${item.asked}`))}]));
+}
+
+/**
  * The match of a whole check: `reads` = [{url, questions: string[]}] of its simple forms; returns {[url]: {missing, unjudged}}. One AI call for every question not judged before (nothing when the AI is off:
  * every question is then unjudged). Reads Your details and the standard answers once. Never throws: a failed read of either leaves that part empty, and a failed judgment is logged and leaves every question unjudged (the chip then says "answers not checked", never "can apply automatically").
- * `parts` = {ai, facts, answered, log} in a test.
+ * `parts` = {ai, facts, answered, log, savedFacts} in a test.
  */
 export async function matchReads(storage, reads, parts = {}) {
   const asked = reads.filter(read => Array.isArray(read.questions) && read.questions.length);
@@ -113,7 +128,7 @@ export async function matchReads(storage, reads, parts = {}) {
   // A failed judgment leaves its questions unjudged, which the chip says ("answers not checked"); the cause goes to app.log.
   if (failed) (parts.log || appLog)('apply', 'triage: the question judgment failed', {error: String(failed?.message || failed).slice(0, 300)});
   const contactOf = await contactsOf(storage, labels, parts.contactKeys);
-  return matchOf(storage, parts, asked, judged, facts || [], contactOf, saved);
+  return withSavedFacts(storage, await matchOf(storage, parts, asked, judged, facts || [], contactOf, saved), judged, {ai, savedFacts: parts.savedFacts});
 }
 
 // What is saved now: Your details, the standard answers, and the words of every question the answers page answers. null: not read, so no kept verdict is judged again without them (question-verdicts.js ensure).
@@ -135,8 +150,9 @@ export async function compareReads(storage, reads, parts = {}) {
   const asks = labels.filter(label => settledBy(known[keyOf(label)], {facts, detail: contactOf(label), saved: saved.has(keyOf(label))})).sort((a, b) => waits(b) - waits(a)).slice(0, MOST_ASKED);
   // The open questions judged with today's details go along: ensure asks them again only when the saved answers changed, at most 20 in one call. Those of older details stay out: ensure would ask them all.
   const sig = facts.map(fact => fact.label).sort().join('|'), open = labels.filter(label => factsNow && isOpen(known[keyOf(label)], saved.has(keyOf(label))) && known[keyOf(label)].sig === sig);
-  const {verdicts: judged} = asks.length || open.length ? await verdicts.ensure(storage, [...new Set([...asks, ...open])], {answered, facts: factsNow, ai: parts.ai || claudeAi(storage)}).catch(() => ({verdicts: known})) : {verdicts: known};
-  return matchOf(storage, parts, reads, judged, facts, contactOf, saved);
+  const ai = parts.ai || claudeAi(storage);
+  const {verdicts: judged} = asks.length || open.length ? await verdicts.ensure(storage, [...new Set([...asks, ...open])], {answered, facts: factsNow, ai}).catch(() => ({verdicts: known})) : {verdicts: known};
+  return withSavedFacts(storage, await matchOf(storage, parts, reads, judged, facts, contactOf, saved), judged, {ai, savedFacts: parts.savedFacts});
 }
 
 // Whether a question still open may be settled by a fact saved since it was judged (`sig`: the facts of then): a contact detail settles only the questions that ask for it; any other fact, or a changed right to work, may settle any of them. Pure.
