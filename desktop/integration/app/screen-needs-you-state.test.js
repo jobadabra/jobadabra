@@ -51,8 +51,8 @@ test('a readiness check does not claim an application has started', needsElectro
   assert.deepEqual([rows[job.url].state, rows[job.url].last], ['Readiness only · Application not started', 'Last step: Readiness checked']);
 });
 
-test('a confirmed live page shows the run mode and last form progress', needsElectron, () => {
-  assert.equal(rows.live.state, 'Standard automation · Live page');
+test('a confirmed live page shows last form progress even without a recorded mode', needsElectron, () => {
+  assert.equal(rows.live.state, 'Mode unknown · Live page');
   assert.match(rows.live.last, /2 of 3/i);
 });
 

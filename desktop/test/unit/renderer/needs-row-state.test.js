@@ -5,6 +5,10 @@ import {nextStep, lineOf} from '../../../renderer/next-step.js';
 import {sessionRowState} from '../../../renderer/needs-row-state.js';
 import {askHeldPages, heldPageOpen, pageClosed} from '../../../renderer/pages/held-pages.js';
 
+test('a local form can be confirmed open without a recorded automation mode', () => {
+  assert.equal(sessionRowState({kind: 'form'}, {page: true}).context, 'Mode unknown · Live page');
+});
+
 test('a local handoff only reads as live after confirmation, then says when the page closes', async t => {
   const item = {id: 'synthetic-check', background: {state: 'needs_user_handoff', mode: 'fill', reason: 'captcha_runtime'}}; // words-ok: fixture's own reason id
   const state = () => sessionRowState(item, {page: heldPageOpen(item)});

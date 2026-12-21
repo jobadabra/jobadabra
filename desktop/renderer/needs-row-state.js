@@ -31,7 +31,7 @@ function lastStep(item, {remote, form, time}) {
 export function sessionRowState(item, {page, form, time}) {
   const held = item.background;
   const remote = servedForm(held) || held?.state === 'cloud';
-  const mode = MODES.find(({id}) => id === (held?.mode ?? (item.kind === 'form' && !held ? 'check' : null)))?.title;
+  const mode = MODES.find(({id}) => id === held?.mode)?.title;
   const status = remote ? 'needsRemote' : page === false || formGone(held) ? 'needsClosed' : page === true ? 'needsLive' : 'needsUnverified';
   const last = lastStep(item, {remote, form, time});
   return {
