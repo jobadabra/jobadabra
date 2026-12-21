@@ -362,6 +362,27 @@ test('a form appearing during the empty-page watch fills before restart or dead 
   assert.equal(named(r.calls, 'fill').length, 1, 'new controls must reach the normal fill');
   assert.equal(named(r.calls, 'restart').length, 0, 'an active watch must own the page before fallback navigation');
   assert.equal(named(r.calls, 'deadEnd').length, 0, 'a superseded empty read must not report the filled form as a dead end');
+  assert.deepEqual(states(r.calls), ['working', 'done'], '#3871: one verdict, after the fill; a "done" while the page is watched lifts the dim, which then comes back for the form');
+});
+
+// #3871: the verdict of an empty page waits for its watch, and only that one does.
+const states = calls => named(calls, 'applyState').map(call => call[2]);
+for (const [name, options, before, after] of [
+  ['a page with no form says it once, when the watch ends', {}, [], ['done']],
+  ['a page that restarts from the posting after the watch says none: the run goes on', {other: {why: 'other', needs: ''}, restart: true}, [], []],
+  ['a page that asks for an email says it at once', {email: {why: 'email', needs: 'jobs@example.test'}}, ['done'], ['done']],
+]) test(`the empty-page watch and its verdict (#3871): ${name}`, async t => {
+  let release;
+  const watchWait = new Promise(resolve => { release = resolve; });
+  const r = await rig(t, {answers: [{role: 'no-form', kind: 'posting', by: 'ai'}], counts: [{...shape, fields: 0}], ruled: 'no-form', watchWait, ...options});
+  const running = r.run();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(lines(r.calls).includes('watching a page judged without a form'), 'positive control: the page is being watched');
+  assert.deepEqual(states(r.calls), before, 'while it is watched');
+  assert.equal(named(r.calls, 'mark').at(-1)[2], before.length ? 'no-form' : 'reading', 'the dimmed panel says it reads the page, never "Apply button detected"');
+  release(); await running;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(states(r.calls), after);
 });
 
 

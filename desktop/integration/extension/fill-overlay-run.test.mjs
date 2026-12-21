@@ -8,7 +8,7 @@
 // exactly working -> one verdict (no `done` in between), and between the start verdict and the end verdict a document that has shown its look never loses it. No settle time, no tolerance.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {startRealExtension} from '../../e2e/lib/real-extension.mjs';
+import {FAKE_CONTACT, startRealExtension} from '../../e2e/lib/real-extension.mjs';
 import {extensionWorker} from '../../e2e/lib/own-worker.mjs';
 import {pollUntil} from '../../e2e/lib/wait-on-state.mjs';
 
@@ -63,6 +63,31 @@ test('an Apply from the posting to the fill\'s end is working then one verdict, 
     pageEnd = await app.page.evaluate(() => document.documentElement.dataset.jobpilottoFill || '');
   } finally { await app.close(); }
   assert.deepEqual(judgeRun(states, samples), [], `the Apply broke its one-piece look (issue #2800); the page's end: ${pageEnd}`);
+});
+
+// #3871: a page whose form draws seconds after its load got a verdict while it was still watched: the dim lifted, came back for the form and lifted again.
+test('a job page whose form draws late keeps its dim from the start to one verdict, after the fill', async () => {
+  const LATE = `<!doctype html><title>ML Engineer</title><body><h1>ML Engineer</h1><p>Loading the application</p><script>setTimeout(() => { document.body.insertAdjacentHTML('beforeend', ${JSON.stringify(FORM.slice(FORM.indexOf('<form>')))}); window.__drawn = true; }, 9000);</script>`;
+  const app = await startRealExtension({extensionDir: process.env.REAL_EXTENSION_DIR || undefined, allowAllSites: true});
+  const samples = [];
+  try {
+    const worker = await extensionWorker(app.context);
+    await worker.evaluate(LOG_STATES);
+    await app.context.route('https://jobs.example.test/**', route => route.fulfill({status: 200, contentType: 'text/html', body: LATE}));
+    await app.page.exposeFunction('__rec', sample => { samples.push(sample); });
+    await app.page.addInitScript(SAMPLER);
+    await app.page.goto('https://jobs.example.test/late#jobpilotto-fill');
+    await app.page.waitForFunction(() => window.__drawn, null, {timeout: 30000});
+    assert.equal(await app.page.evaluate(() => document.documentElement.getAttribute('data-jobadabra-page')), 'reading', 'the panel says it reads the page: there is no Apply button to detect');
+    if (process.env.SHOT) await app.page.screenshot({path: process.env.SHOT});
+    await app.page.waitForFunction(() => /"state":"done"/.test(document.documentElement.dataset.jobpilottoFill || ''), null, {timeout: 60000});
+    const states = await runStates(() => worker.evaluate(() => globalThis.__applyLog));
+    assert.deepEqual(states.map(each => each.state), ['working', 'done'], 'one verdict');
+    const first = samples.findIndex(each => each.dim), run = samples.slice(first).filter(each => each.at < states.at(-1).at);
+    assert.ok(first >= 0 && run.length > 100, `positive control: the dimmed page was sampled (${run.length})`);
+    assert.equal(run.filter(each => !each.dim).length, 0, 'the dim never lifts before the verdict');
+    assert.equal(await app.page.locator('[name=e]').inputValue(), FAKE_CONTACT.email, 'the late form was filled');
+  } finally { await app.close(); }
 });
 
 /** The worker's states for the run, read until its verdict is in the log; at the hang guard, what was read (the judge then says the verdict is missing). */

@@ -72,7 +72,7 @@ test('a broken page mid-application goes back to its posting once; never from th
 test('both dead ends of a broken page go through it, and the app reopens a closed tab from the posting', () => {
   const read = name => fs.readFileSync(new URL(`../../../../${name}`, import.meta.url), 'utf8');
   const flow = ['extension/fill-flow.js', 'extension/fill-flow-read.js', 'extension/fill-flow-steps.js'].map(read).join('\n');
-  assert.match(flow, /if \(other && await restartFromPosting\(tab, jobUrl, \{decide\}\)\) return;/);
+  assert.match(flow, /if \(other && await restartFromPosting\(tab, jobUrl, \{decide\}\)\) return false;/);
   assert.match(flow, /report: async need => \(await restartFromPosting\(tab, jobUrl, \{decide\}\)\) \|\| deadEndHere\(tab, jobUrl, host, 'site_broken'/);
   assert.match(read('desktop/lib/session-handlers.js'), /const opened = apply\.openOne\(old\.url, \{session: old\.id, reuse: true\}\);/);
   assert.doesNotMatch(read('desktop/lib/session-handlers.js'), /formUrl/);
