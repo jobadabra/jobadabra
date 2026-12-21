@@ -35,9 +35,9 @@ export function questionsOf(needs) {
 
 /**
  * The parts, in the order shown. `groups`: renderer/ready-groups.js readyGroups(); `focus`: Focus's items; `mail`: what the mail check recorded since the last message (src/focus_mail.py updates); `tailored`, `matches`: [{url, title, company, fit}]; `few`: {run, count} of a check that found few new jobs, or null;
- * `sent`: ids of the applications the app sent since the last message. Pure.
+ * `sent`: ids of the applications the app sent since the last message; `unread`: [{url, title, company}] whose form the schedule gave up reading since then. Pure.
  */
-export function dailyParts({locale = 'en', groups, focus = [], mail = [], tailored = [], matches = [], few = null, sent = []}) {
+export function dailyParts({locale = 'en', groups, focus = [], mail = [], tailored = [], matches = [], few = null, sent = [], unread = []}) {
   const say = (key, count, more = {}) => dailyText(locale, key, {...(count === undefined ? {} : {count}), ...more});
   const names = items => {
     const shown = items.map(nameOf).filter(Boolean).slice(0, NAMES), left = items.length - shown.length;
@@ -93,6 +93,13 @@ export function dailyParts({locale = 'en', groups, focus = [], mail = [], tailor
 
   const others = groups.needs.map(({session, job}) => session || job).filter(item => !held.has(item.url));
   if (others.length) parts.push(part('needs', others.length, 'app-needs-you', 'sessions', {lines: names(others), keys: keysOf('n', others.map(item => item.url))}));
+
+  // Why (bug D12; owner, 21 Dec 2026: "Yes, as shown (Recommended)", also when it is the only news): the run's own report names these jobs, and a channel with the daily message no longer gets that report.
+  const waits = new Set([...held, ...others.map(each => each.url)]), given = unread.filter(each => !waits.has(each.url));
+  if (given.length) {
+    parts.push(part('unread', given.length, 'app-needs-you', 'jobs', {lines: given.slice(0, LINES).map(nameOf).filter(Boolean), keys: keysOf('x', given.map(each => each.url)), once: true,
+      ...(given.length === 1 && {button: {text: press('unread', 1), url: openItem(jobId(given[0].url))}})}));
+  }
 
   if (tailored.length) parts.push(part('tailored', tailored.length, 'app-ready', 'jobs', {lines: names(tailored), keys: keysOf('c', tailored.map(job => job.url)), once: true}));
 

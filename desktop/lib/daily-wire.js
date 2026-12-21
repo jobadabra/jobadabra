@@ -10,6 +10,8 @@ import {notificationLanguage} from './notification-language.js';
 import * as notifyChannel from './notify-channel.js';
 import * as notionGate from './notion-gate.js';
 import * as pipeline from './pipeline.js';
+import {givenUpSince} from './scheduled-unread.js';
+import {startable} from '../renderer/open-to-apply.js';
 import {readyGroups} from '../renderer/ready-groups.js';
 import * as terminals from './terminals.js';
 import {sendBot} from './waiting-message.js';
@@ -25,8 +27,11 @@ export async function gatherParts(storage, {since, sent, few}, {jobs = pipeline.
   const {jobs: rows} = await jobs(storage, WIDE_READ), by = new Map(rows.map(job => [job.url, job]));
   const read = tracking(storage) ? await focus(storage) : {ok: true, focus: {items: []}};
   if (!read.ok) throw new Error('Focus was not read');
+  // The forms given up, of jobs the person can still apply to, as the run's report has them (lib/scheduled-report.js givenUp).
+  const {allowIneligible} = applyOf(storage.settings()), going = new Set(sessions.list().map(session => session.url));
+  const unread = givenUpSince(storage.settings(), since || now() - DAY).map(url => by.get(url)).filter(job => job && startable(job, {allowIneligible}) && !going.has(job.url));
   // Tailored CVs get their line when the app tailors by itself: one the person just made is no news to them.
-  return dailyParts({locale: notificationLanguage(storage), groups: readyGroups(rows, sessions.list(), url => rowCheck(by.get(url)), {allowIneligible: applyOf(storage.settings?.()).allowIneligible}), focus: read.focus.items || [], mail: (read.focus.mail || []).filter(each => Date.parse(each.at) > (since || now() - DAY)), matches: matchesSince(rows, since || now() - DAY), sent, few});
+  return dailyParts({locale: notificationLanguage(storage), groups: readyGroups(rows, sessions.list(), url => rowCheck(by.get(url)), {allowIneligible}), focus: read.focus.items || [], mail: (read.focus.mail || []).filter(each => Date.parse(each.at) > (since || now() - DAY)), matches: matchesSince(rows, since || now() - DAY), sent, few, unread});
 }
 
 /** Starts the looks (main's, once). `app`: Electron's, for "the person used the window". */
