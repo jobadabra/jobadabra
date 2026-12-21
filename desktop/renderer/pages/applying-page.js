@@ -63,7 +63,8 @@ function paintSent(jobs, moved, pending, words) {
     status: {text: word(item.background.receiptWriteFailed ? 'receiptSaveFailed' : 'receiptSaving'), tone: 'neutral'}, actions: []}));
   const rows = receipts.concat(unconfirmed, jobs.map(job => {
     const waiting = ['Applied', 'Confirmation received'].includes(job.stage || 'Applied');
-    return {key: job.url, open: () => deps.sentJob(job), title: job.title || '', why: word('sentLine', {company: job.company || '', date: day(Date.parse(String(job.applied_on).slice(0, 10)))}).replace(/^\s*·\s*/, ''),   // no company known: the date alone
+    // A160: a sent job's Submitted page never opens beside a session's drawer, so the drawer closes first (a press on the backdrop reaches this row too).
+    return {key: job.url, open: () => { closeDrawer(); deps.sentJob(job); }, title: job.title || '', why: word('sentLine', {company: job.company || '', date: day(Date.parse(String(job.applied_on).slice(0, 10)))}).replace(/^\s*·\s*/, ''),   // no company known: the date alone
       status: waiting ? {text: word('waitingReply'), tone: 'neutral'} : {text: stageName(job.stage), tone: stageTone(job.stage)}, actions: []};
   }));
   const link = el('button', 'secondary small-btn ap-see-all', word('seeApplied'));
@@ -124,8 +125,10 @@ export function closeDrawer() {
 // Esc closes it, except inside Claude's terminal (Esc pauses Claude there) or when something above it took the key.
 const escCloses = event => event.key === 'Escape' && !event.defaultPrevented && drawerOpen() && !event.target?.closest?.('.ss-terminal, dialog[open], .ui-menu');
 
-/** -> the application's row under a press on the drawer's backdrop, or null. `stack`: what lies under the pointer, top first (document.elementsFromPoint). */
-export const rowUnder = stack => stack.map(node => node.closest?.('#ss-grid .ss-row:not(.is-job)')).find(Boolean) || null;
+// A160 (owner's live test of 0.9.89): a row of the Sent list is found too, so a press on it opens that job instead of only closing the drawer.
+const sentUnder = node => { const item = node.closest?.('.review-item.is-openable'); return item?.closest?.('#ap-sent') ? item : null; };
+/** -> the application's row (Applying list or Sent list) under a press on the drawer's backdrop, or null. `stack`: what lies under the pointer, top first (document.elementsFromPoint). */
+export const rowUnder = stack => stack.map(node => node.closest?.('#ss-grid .ss-row:not(.is-job)') || sentUnder(node)).find(Boolean) || null;
 // Why (19 Dec 2026, coordinator 27's QA of Applying): the backdrop covers the list, so a press on another row only closed the drawer and the row took a second press. A press on a row opens that row;
 // on the row already shown, or anywhere else, it closes the drawer as before. Only the row itself, never a button on it: a dimmed button is not an offer.
 // Why (22 Dec 2026, A105's neighbour, the owner on 0.9.85: "it blocked the tabs for me"): a press on a stage tab closes the drawer and shows that stage.
