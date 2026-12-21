@@ -65,8 +65,19 @@ class ClaudeReviewTest(unittest.TestCase):
         self.assertEqual(node(f"m.reviewPayload({{summary: 's', findings: {json.dumps(many)}}}, '{HEAD}').comments.length"), 5)
 
     def test_an_approve_the_repository_refuses_is_posted_as_a_comment_then_without_inline_lines(self):
-        calls = node("(() => { const seen = []; m.submitReview({event: 'APPROVE', comments: [{path: 'a', line: 1}]}, p => { seen.push([p.event, p.comments.length]); if (seen.length < 3) throw new Error('refused'); }); return seen; })()")
-        self.assertEqual(calls, [['APPROVE', 1], ['COMMENT', 1], ['COMMENT', 0]])
+        calls = node("(() => { const seen = []; m.submitReview({event: 'APPROVE', comments: [{path: 'a', line: 1}]}, p => { seen.push([p.event, p.comments.length]); if (seen.length < 4) throw new Error('refused'); }); return seen; })()")
+        self.assertEqual(calls, [['APPROVE', 1], ['APPROVE', 0], ['COMMENT', 1], ['COMMENT', 0]], 'an approval is tried without its inline lines before it becomes a comment (D19)')
+
+    def test_a_note_on_a_file_outside_the_diff_leaves_the_approval_a_real_approve(self):
+        """Guard: release — a low note on a file outside the diff turned the approval into a COMMENT, which GitHub does not count as APPROVED on the head (bug D19, 20 Dec 2026)."""
+        posted = node("""(() => { const seen = [];
+          const payload = {event: 'APPROVE', body: 'B', comments: [{path: 'in.js', line: 3, body: 'x'}, {path: 'outside.js', line: 9, body: 'y'}]};
+          const done = m.submitReview(payload, p => { if (p.comments.some(c => c.path === 'outside.js')) throw new Error('422 Line could not be resolved'); seen.push(p); }, {inDiff: ['in.js']});
+          return {done, event: seen[0].event, inline: seen[0].comments.map(c => c.path), body: seen[0].body}; })()""")
+        self.assertEqual(posted['event'], 'APPROVE')
+        self.assertEqual(posted['inline'], ['in.js'], 'the note on a changed file keeps its thread')
+        self.assertIn('outside.js:9', posted['body'], 'the outside note is said in the review body')
+        self.assertEqual(posted['done'], {'event': 'APPROVE', 'inline': 1})
 
     def test_an_approval_dismisses_our_own_older_change_requests_and_never_a_persons(self):
         """#4713, 14 Dec 2026: GitHub kept "Changes requested" from our first review, so an approved, green PR stayed blocked (our approvals are posted as comments). The answer's shape is that PR's."""
