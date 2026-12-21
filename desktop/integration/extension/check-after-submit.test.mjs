@@ -19,7 +19,7 @@ import {openNightBrowser} from '../../ready-fill/night-browser.mjs';
 import {createStandIn} from '../../ready-fill/stand-in.mjs';
 import {keyMessage, liveCard} from '../../renderer/live-card.js';
 
-const CAP_MS = 45000;   // hang guard only: the extension's own watch of a press takes 20 s
+const CAP_MS = 60000;   // hang guard only, for one wait: a fill took 41 s on a busy Mac (21 Dec 2026), and the extension's own watch of a press takes 20 s
 const OWNER = 'stand-in-owner', HOST = 'https://jobs.example.test', CHECK = 'https://check.example.org/', SUBMIT = 'Submit Application';
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n').toString('base64');
 const field = (id, label, type = 'text') => `<p><label for="${id}">${label} *</label> <input id="${id}" name="${id}" type="${type}" required></p>`;
@@ -102,7 +102,7 @@ async function liveOn(tab) {
 }
 
 // Not covered here: the drawer moving to Sent by itself once the site gave its receipt. The app reads the page no more after its verdict (plan: the next PR of docs/superpowers/plans/2026-12-20-continue-an-application.md).
-test('a check in another site\'s frame after Submit: the person\'s clicks, wheel and keys reach it before and after "no confirmation came back", under nothing of ours', {timeout: CAP_MS + 30000}, clocked(CAP_MS + 15000, async () => {
+test('a check in another site\'s frame after Submit: the person\'s clicks, wheel and keys reach it before and after "no confirmation came back", under nothing of ours', {timeout: 2 * CAP_MS + 20000}, clocked(2 * CAP_MS, async () => {
   onHang(() => context?.close()); onHang(() => standIn?.close());
   job = world();
   assert.equal((await job.controller.enqueue([{url: job.url, title: 'Analyst', company: 'Lakeside Payments'}], 'fill')).ok, true);
@@ -111,17 +111,15 @@ test('a check in another site\'s frame after Submit: the person\'s clicks, wheel
   assert.equal((await job.controller.submitControl('check123', () => pressText(cdp, SUBMIT))).ok, true, 'the person\'s Submit in the drawer');
   await until('the check stands over the form', () => tab.frames().length === 2);
   const check = tab.frames()[1], typed = () => check.evaluate(() => document.getElementById('typed').value), scrolled = () => tab.evaluate(() => document.scrollingElement.scrollTop);
-  await sleep(1500); console.error('DBG', JSON.stringify([liveCard(job.background()).kind, liveCard(job.background()).input, await tab.evaluate(() => { const e = document.elementFromPoint(240, 70); return [e?.tagName, e?.id, e?.outerHTML.slice(0, 200), document.scrollingElement.scrollTop, JSON.stringify(document.querySelector("iframe")?.getBoundingClientRect())]; }), await check.evaluate(() => [document.hasFocus(), document.activeElement?.id])]));
   // The person's three ways in: a click into the check's box and a key in it, then the wheel down and up again.
   const works = async (when, key, value) => {
     hand.click(240, 70);
-    await sleep(1500); console.error('DBG click', when, JSON.stringify(await check.evaluate(() => [document.hasFocus(), document.activeElement?.id])));
-    hand.key(key); await sleep(1500); console.error('DBG key', when, JSON.stringify(await typed()));
+    await until(`${when}: the click is in the check's box`, () => check.evaluate(() => document.activeElement?.id === 'typed'));
+    hand.key(key);
     await until(`${when}: the key is in the check's box`, async () => await typed() === value);
-    hand.wheel(300);
-    await until(`${when}: the page scrolled`, async () => await scrolled() > 0);
-    hand.wheel(-3000);
-    await until(`${when}: the page scrolled back`, async () => await scrolled() === 0);
+    // Many steps, as a real wheel sends them: Chrome may drop the first one right after a click (one run in five, 21 Dec 2026). A wheel that never arrives still fails here.
+    await until(`${when}: the page scrolled`, async () => { hand.wheel(120); return await scrolled() > 0; });
+    await until(`${when}: the page scrolled back`, async () => { hand.wheel(-600); return await scrolled() === 0; });
   };
   await works('before the verdict', 'a', 'a');
   assert.equal(job.background().state, 'submitting', 'the first round ran before the verdict');
