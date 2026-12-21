@@ -24,7 +24,7 @@ export function savedRows(kept, rows = []) {
 
 /**
  * `page(session)` -> the held tab's loopback CDP address, null when it is closed; `kept(session)` -> its saved answers; `savedAt(session)`; `ready(session)`: it waits for the person's Send; `keepEdit(session)` saves an edit;
- * `keepFile(session, slot, file)` the person's own file; `handBack(session)`: the form is theirs to finish again (Needs you).
+ * `keepFile(session, slot, file)` the person's own file; `handBack(session)`: the form is theirs to finish again (Needs you), never one whose Send may have been pressed.
  * -> {read(session), set(session, {id, label, value}), setFile(session, {id, label}, file), changedBeforeSend(session, cdp, frames, shown)}.
  */
 export function createReviewAnswers({page, kept = () => null, savedAt = () => null, ready = () => false, keepEdit = async () => null, keepFile = () => null, handBack = async () => false, log = () => {}, openCdp = openCdpSession, core = null, start = startAttempt}) {
@@ -57,9 +57,15 @@ export function createReviewAnswers({page, kept = () => null, savedAt = () => nu
     if (!rows.length || rows.some(row => !row.readable && row.required)) tell(session, rows.length ? 'review-answer-unread' : 'review-no-answers');
     return {ok: true, rows, saved: savedRows(kept(session), rows), savedAt: savedAt(session), open};
   }
-  async function read(session) {
+  // Why (owner's 0.9.85 QA, #5117 part 3): a page can ask something new after the form became Ready to send; it stayed there although it could not be sent. Read in turn: a box is empty for a moment while a
+  // correction is typed into it, and that must never send the form back.
+  const read = session => inTurn(session, () => readNow(session));
+  async function readNow(session) {
     const result = await onPage(session, async (cdp, frames, page) => ({rows: await page.readAnswers(cdp, frames), open: await leftOf(cdp, frames, page)}));
-    if (Array.isArray(result.rows)) return shown(session, result.rows, result.open);
+    if (Array.isArray(result.rows)) {
+      if (result.open.length && ready(session)) await handBack(session);
+      return shown(session, result.rows, result.open);
+    }
     if (result.closed) return {ok: true, closed: true, rows: [], saved: savedRows(kept(session)), savedAt: savedAt(session), open: []};
     tell(session, 'review-page-silent');
     return {ok: false};
