@@ -28,7 +28,7 @@ async function panel(session, needs = '', replies = null) {
   if (root.querySelector('.card').hidden) root.querySelector('.pill').click();   // a closed card keeps its old drawing: read it as the person opens it
   await new Promise((resolve) => setTimeout(resolve, 200));
   const line = root.querySelector('.unknown-note');
-  return { window, tag: root.querySelector('.job-meta .tag')?.textContent, line: line.hidden ? '' : line.textContent, pill: root.querySelector('.pill b').textContent, sub: root.querySelector('.pill small').textContent, fill: !root.querySelector('.fill-box').hidden, again: !root.querySelector('.verify').hidden && !root.querySelector('.verify .v-again').hidden };
+  return { window, tag: root.querySelector('.job-meta .tag')?.textContent, title: root.querySelector('.progress-line b').textContent, line: line.hidden ? '' : line.textContent, pill: root.querySelector('.pill b').textContent, sub: root.querySelector('.pill small').textContent, fill: !root.querySelector('.fill-box').hidden, again: !root.querySelector('.verify').hidden && !root.querySelector('.verify .v-again').hidden };
 }
 
 const about = { id: 's1', url: 'https://jobs.example.com/1', title: 'Role', company: 'Example', status: 'input', note: '', live: false, kind: 'form', stuck: '' };
@@ -59,11 +59,12 @@ test('a lost poll keeps what is known; the app saying it has no such session giv
   } finally { lost.window.close(); gone.window.close(); }
 });
 
-test('the tag never says "Not submitted" while the result is unknown, and does again after "It was not sent"', { skip: !JSDOM }, async () => {
+test('the panel never says "Not submitted" while the result is unknown, and does again after "It was not sent"', { skip: !JSDOM }, async () => {
   const unknown = { matched: about.id, session: { ...about, resultUnknown: true }, watch: [], commands: [] };
   const held = await panel(about, '', [unknown]), answered = await panel(about, '', [unknown, { matched: about.id, session: about, watch: [], commands: [] }]);
   try {
-    assert.deepEqual([held.tag, held.line], ['Not confirmed yet', 'We don’t know if this was sent. Answer in Jobadabra before you send it again.']);
+    // Why-changed: the tag said "Not confirmed yet" — owner, 22 Dec 2026, on the A154 picture ("Yes, ship both"): the panel's first line says it, so the tag beside it is not drawn twice.
+    assert.deepEqual([held.tag, held.title, held.line], [undefined, 'Not confirmed yet', 'We don’t know if this was sent. Answer in Jobadabra before you send it again.']);
     assert.deepEqual([answered.tag, answered.line], ['Not submitted', '']);
   } finally { held.window.close(); answered.window.close(); }
 });
