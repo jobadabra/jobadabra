@@ -183,12 +183,14 @@ test('no other button fills it again: Start again and Open in my browser refuse,
   terminals._reset();
 });
 
-test('only the window says "It was not sent": the extension\'s channel has no such word, and only the two window handlers call it', async () => {
+// A159 (owner, 22 Dec 2026, asked via AskUserQuestion through coordinator 27: "check gmail. if no confirmation email. means not sent. so we can reset the sessinos"): the app itself may say it too, in one place only,
+// lib/unknown-settle.js, a day after the press and only on a Gmail check that read the mail (its own guard: test/unit/main/unknown-settle.test.js). The extension still has no such word.
+test('only the window, or the Gmail evidence a day later, says "It was not sent": the extension\'s channel has no such word, and only these callers exist', async () => {
   const asked = [], controller = createBackgroundApplyController({settings: () => ({}), saveSettings() {}}, {store: {notSent: async url => { asked.push(url); return null; }, read: async () => null}, browser: {ready: () => true, start: async () => ({owner: 'browser'})}, log() {}});
   for (const word of ['notSent', 'not_sent', 'not-sent']) for (const key of ['action', 'op', 'type', 'event']) await Promise.resolve().then(() => controller.handle({[key]: word, url: URL1, session: 'a', owner: 'browser', reason: 'not_sent'})).catch(() => {});
   assert.deepEqual(asked, []);
   const callers = fs.readdirSync(path.join(here, 'lib')).filter(name => name.endsWith('.js') && /\.notSent\(/.test(fs.readFileSync(path.join(here, 'lib', name), 'utf8')));
-  assert.deepEqual(callers.sort(), ['apply-handlers.js', 'background-apply-controller.js', 'session-handlers.js']);
+  assert.deepEqual(callers.sort(), ['apply-handlers.js', 'background-apply-controller.js', 'session-handlers.js', 'unknown-settle.js']);
 });
 
 test('the extension cannot write the person\'s word as a hand-off reason', async () => {
