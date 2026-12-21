@@ -2,6 +2,8 @@
 // box is one, extension/page/fill-checks.js). The app is the source: the extension asks it on every fill (/extension/me). Guarded by test/consent-setting.test.js.
 import {t} from '../../i18n/index.js';
 import {bindSwitch} from '../setting-save.js';
+import {currentReadiness} from '../apply-readiness-read.js';
+import {shared} from './shared.js';
 
 export const consentOn = settings => settings?.acceptConsents !== false;
 /** Explain the actual consent preference in the question drawer. */
@@ -12,5 +14,11 @@ export async function init() {
   const box = document.getElementById('consent-tick');
   if (!box) return;
   box.checked = consentOn((await window.pilot.state().catch(() => null))?.settings);
-  bindSwitch(box, on => window.pilot.saveSettings({acceptConsents: on}), {target: {card: 'consent'}});
+  bindSwitch(box, on => window.pilot.saveSettings({acceptConsents: on}), {target: {card: 'consent'}, done: settings => {
+    const acceptConsents = consentOn(settings);
+    shared.state.settings = {...shared.state.settings, acceptConsents};
+    for (const job of shared.allJobs) job.check = currentReadiness(job.check, shared.state.settings);
+    document.dispatchEvent(new Event('readiness-changed'));
+    document.dispatchEvent(new Event('jobs-rerender'));
+  }});
 }

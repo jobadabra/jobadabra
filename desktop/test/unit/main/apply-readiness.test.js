@@ -49,6 +49,22 @@ test('stored consent readiness follows the current setting in the drawer and lis
   assert.equal(rowCheck({...job, apply_readiness: JSON.stringify({v: 2, posted: job.posted_at, read: {...read, match: {missing: [], unjudged: 0}}})}), null);
 });
 
+test('a compact check keeps consent evidence and hard blockers even when its source questions do not fit', async () => {
+  const label = 'Contact me about this application', manual = 'Signature', job = {...JOB, kit: true};
+  const text = pack({...SIMPLE, questions: [label, ...Array.from({length: 29}, (_, at) => `Question ${at} ${'x'.repeat(110)}`)], consentControls: [0],
+    match: {missing: [{kind: 'answer', label: manual, formOnly: true}], unjudged: 0, consents: [label]}}, {posted: job.posted_at, now: NOW});
+  assert.equal(unpack(text).read.questions, undefined);
+  const {readiness, calls, storage} = make({record: {id: 'r1', apply_readiness: text}, match: async () => assert.fail('no rematch without the source questions')});
+  for (const enabled of [true, false]) {
+    storage.saveSettings({acceptConsents: enabled});
+    const read = await readiness.storedCheck(job);
+    assert.deepEqual(read?.match?.missing.map(item => item.label), enabled ? [manual] : [manual, label]);
+  }
+  assert.equal(calls.read, 0);
+  await readiness.applyReadiness(job, {form: true});
+  assert.equal(calls.read, 1, 'an explicit form check can replace the compact snapshot');
+});
+
 test('a form checked before its menus were read is checked again; an older check with another answer still holds; which questions are choices is kept', async () => {
   const old = read => JSON.stringify({v: 1, at: '2026-11-07T10:00:00Z', posted: '2026-11-01', read});
   assert.equal(unpack(old({...SIMPLE, match: {missing: [], unjudged: 0}})), null);

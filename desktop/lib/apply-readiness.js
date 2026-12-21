@@ -57,14 +57,14 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
 
   /**
    * The stored check of a job as a read (match included), or null when none, another posting's, or not ours. A form that needed the person's details is matched again from its stored questions
-   * (verdicts are kept per question, so this is the saved details compared again, no browser and no new AI); without its questions it is read again.
+   * (verdicts are kept per question, so this is the saved details compared again). A compact read with consent evidence projects the saved match. An explicit form check can refresh that snapshot.
    */
-  async function storedCheck(job) {
+  async function storedCheck(job, {refreshCompact = false} = {}) {
     const entry = unpack((await recordOf(String(job?.url || '')))?.apply_readiness);
     if (!isFresh(entry, job)) return null;
     const {read} = entry;
     if (!read.match?.missing?.length) return current(read);
-    if (!read.questions?.length) return null;
+    if (!read.questions?.length) return !refreshCompact && read.match.consents?.length ? current(read) : null;
     const again = (await compare([askedOf(job.url, read)]).catch(() => ({})))?.[job.url];
     if (!again || again.unjudged !== 0) return current(read);
     const updated = {...read, match: again};
@@ -73,8 +73,8 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
   }
 
   /** storedCheck, or the read that still waits for its match (its answers not compared yet). For what a person looks at and for a check's own read: a batch, a schedule or a server reads storedCheck, a finished check. */
-  async function keptCheck(job) {
-    const stored = await storedCheck(job), entry = stored ? null : pending.of(String(job?.url || ''));
+  async function keptCheck(job, options) {
+    const stored = await storedCheck(job, options), entry = stored ? null : pending.of(String(job?.url || ''));
     return stored || (entry && isFresh(entry, job) && clock().getTime() - entry.at < WAIT_MS ? entry.read : null);
   }
 
@@ -183,7 +183,7 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     if (kit.ok === false) log('apply', 'readiness: the kit was not drafted', {error: String(kit.error || kit.reason || '').slice(0, 200), refused: kit.refused === true});
     if (kit.refused === true) return {kit, check: null, stored: false};   // Why (8 Nov 2026, Gitar on #3578): a gate (Notion, move, allowance, no AI) starts nothing, neither the browser nor the match
     if (cancels !== asked) return {kit, check: null, stored: false, cancelled: true};
-    const stored = await keptCheck(job) || joined;
+    const stored = await keptCheck(job, {refreshCompact: form}) || joined;
     if (stored) return {kit, check: stored, stored: true};
     const read = await readForm(job);
     if (!read && cancels !== asked) return {kit, check: null, stored: false, cancelled: true};   // a read Stop cut short is not a result (jobs-triage.js)
