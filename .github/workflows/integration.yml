@@ -1,6 +1,6 @@
 name: Integration
 # Job: report health
-# The integration layer as its own visible check (owner, 1 Nov 2026, exact option "Yes, own workflow, 3 jobs (Recommended)"): "extension", "app (ubuntu-24.04)", "app (windows-latest)" and "store",
+# The integration layer as its own visible check (owner, 1 Nov 2026, exact option "Yes, own workflow, 3 jobs (Recommended)"): "extension 1/2", "extension 2/2", "app (ubuntu-24.04)", "app (windows-latest)" and "store",
 # so each check name says its layer. A pull request starts it by `paths:` below (each layer's reach: desktop/integration/<layer>/** and what its tests import; desktop/test/guards/release/integration-paths.test.js
 # fails when a file a test imports is missing); on main build.yml calls it as a job of CI · Tests on every push (as it does harness.yml and smoke.yml, owner 1 Nov 2026: "Parallel jobs"),
 # so a red integration test stays that run's red (tests/tooling/ci/test_red_main.py) and its result files are artifacts of that run. Not a required check: a workflow `paths:` skip never reports, and a required one would block the PR
@@ -69,7 +69,12 @@ concurrency:   # a PR's newer push replaces its older run; each commit of main k
 
 jobs:
   extension:
-    name: extension
+    # Two parts side by side (owner, 21 Dec 2026: "let's split PR extension check/tests into 2"); desktop/integration/part.mjs cuts them and says why.
+    name: extension ${{ matrix.part }}/2
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -104,11 +109,14 @@ jobs:
       - name: The extension on recorded pages
         if: hashFiles('desktop/integration/extension/*.test.mjs') != ''
         working-directory: desktop/e2e
-        run: node --import ./test/stdout-to-stderr.mjs --test --test-timeout=180000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=../integration/results-reporter.mjs --test-reporter-destination="$RUNNER_TEMP/integration-results.json" ../integration/extension/*.test.mjs
+        # desktop/integration/extension/*.test.mjs, this part of them; a part that cannot be cut stops the job here.
+        run: |
+          FILES=$(node ../integration/part.mjs ${{ matrix.part }}/2)
+          node --import ./test/stdout-to-stderr.mjs --test --test-timeout=180000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=../integration/results-reporter.mjs --test-reporter-destination="$RUNNER_TEMP/integration-results.json" $FILES
       - uses: actions/upload-artifact@v6
         if: always() && hashFiles('desktop/integration/extension/*.test.mjs') != ''
         with:
-          name: integration-results-extension
+          name: integration-results-extension-${{ matrix.part }}
           path: ${{ runner.temp }}/integration-results.json
           retention-days: 35
 

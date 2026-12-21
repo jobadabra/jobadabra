@@ -13,7 +13,7 @@ import {pathToFileURL} from 'node:url';
 import {LAYERS, MAX_RUNS} from '../lib/integration-intel.mjs';
 import {clockMovedFor} from './clock-moved-intel.mjs';
 import {coverageFor} from './coverage-intel.mjs';
-import {advance, beforePending, countsOf, inOrder, grepCounts, moveRow, parseResult, runRow, slowestOf} from './integration-intel-rows.mjs';
+import {advance, beforePending, countsOf, inOrder, grepCounts, moveRow, parseResult, joinParts, runRow, slowestOf} from './integration-intel-rows.mjs';
 
 const repo = process.env.REPO || process.env.GITHUB_REPOSITORY || 'jobadabra/jobadabra';
 const base = process.env.INTEGRATION_INTEL_URL || 'https://www.jobpilotto.top/integration/data';
@@ -29,7 +29,7 @@ export async function readResults(runId, download = (id, dir) => execAsync('gh',
   const dir = mkdtempSync(path.join(tmpdir(), 'integration-intel-'));
   try {
     try { await download(runId, dir); } catch (error) { return {ok: /no (valid )?artifacts?\b/i.test(`${error?.stderr || ''} ${error?.message || ''}`), results: []}; }
-    return {ok: true, results: readdirSync(dir, {recursive: true}).filter(file => file.endsWith('.json')).flatMap(file => { try { return [parseResult(JSON.parse(readFileSync(path.join(dir, file), 'utf8')))].filter(Boolean); } catch { return []; } })};
+    return {ok: true, results: joinParts(readdirSync(dir, {recursive: true}).filter(file => file.endsWith('.json')).flatMap(file => { try { return [parseResult(JSON.parse(readFileSync(path.join(dir, file), 'utf8')))].filter(Boolean); } catch { return []; } }))};
   } finally { rmSync(dir, {recursive: true, force: true}); }
 }
 
