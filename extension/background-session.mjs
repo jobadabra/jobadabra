@@ -3,6 +3,8 @@ const KEY = 'backgroundApplySessions';
 const MODES = new Set(['fill', 'auto', 'read']);   // read: a triage read, which looks at the form and never fills it (lib/triage-reader.js)
 // The browser may have persisted a gate before its report reached the app. Honor that evidence even after its tab is gone.
 const recoveryRefusal = row => row?.attempt ? 'submission_outcome_unknown' : row?.manualRequired ? row.manualReason || 'needs_user' : '';
+// A form the app holds for the person and opens again by itself (`held`): its hand-over is known, so only what the app may not have heard keeps it theirs: a possible press, a bot check, a Stop.
+const heldRefusal = row => row?.attempt || /^(captcha_|bot_check|stopped|cancelled|opened_in_)/.test(row?.manualReason || '') ? recoveryRefusal(row) : '';   // words-ok: our own hand-off reason prefixes, not page knowledge
 
 // Why (18 Dec 2026, QA N04): the checklist label is the panel's own label. Probe every document before focusing so a repeated question cannot target the wrong control.
 function namedField(label, focus) {
@@ -55,11 +57,11 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
   let tail = Promise.resolve();
   const serial = work => { const result = tail.then(work); tail = result.catch(() => {}); return result; };
   async function start(command) { const result = await serial(() => startOne(command)); if (result.manualRequired && result.reason === 'captcha_runtime' && !result.revealedAt) await reveal(command.session); return result; }
-  async function startOne({session, url, mode, restored = false, resumed = false}) {
+  async function startOne({session, url, mode, restored = false, resumed = false, held = false}) {
     const id = String(session || ''), target = String(url || '');
     if (!id || !target || !MODES.has(mode) || typeof parseMark !== 'function' || parseMark(target) !== id) return {ok: false, error: 'invalid background session'};
     const rows = await all(), old = rows[id];
-    const refusal = resumed === true && recoveryRefusal(old);
+    const refusal = held === true ? heldRefusal(old) : resumed === true && recoveryRefusal(old);
     if (refusal) return {ok: false, reason: refusal};
     const recovery = {...(resumed === true ? {resumed: true} : {}), ...(restored === true ? {reopened: true} : {})};   // reopened: the page puts back the person's own boxes (page/fill-checks.js)
     const live = old && Number.isInteger(old.tab) ? await chrome.tabs.get(old.tab).catch(() => null) : null;

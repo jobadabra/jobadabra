@@ -64,8 +64,11 @@ test('an ended job drops its form; a closed app, a check or "Open in my browser"
   assert.equal(await keeper.launch(job, {state: 'preflight'}, 'queued'), job, 'positive control: a job never restored starts as before, no cookies sent');
   assert.equal(await keeper.launch(job, {restoredAt: 1}, 'preflight'), job, 'a restored job claimed again from preflight is not a reopening');
   assert.equal(sent.length, 0);
-  assert.deepEqual(await keeper.launch(job, {restoredAt: 1}, 'queued'), {...job, restored: true});
+  assert.deepEqual(await keeper.launch(job, {restoredAt: 1}, 'queued'), {...job, restored: true, held: true});
   assert.deepEqual(sent, [['Storage.setCookies', {cookies: [{name: 'sid', value: 'fictional', domain: 'jobs.example.test', path: '/', secure: true, httpOnly: true}]}]]);
+  assert.deepEqual(await keeper.launch(job, {restoredAt: 1, resumedAt: 1}, 'queued'), {...job, resumed: true, restored: true, held: true}, 'it went on once before: consent stays manual');
+  assert.deepEqual(await keeper.launch(job, {restoredAt: 1, reopenedBy: 'person'}, 'queued'), {...job, restored: true}, 'the person\'s own Fill it again');
+  assert.deepEqual(await keeper.launch(job, {resumedAt: 1}, 'queued'), {...job, resumed: true, restored: true}, 'cut off mid-run');
   keeper.settle('s1', {state: 'needs_user_handoff', reason: 'stopped', manualOverride: true});
   assert.equal(keeper.has('s1'), true, 'a Stop keeps it (owner, 20 Dec 2026)');
   keeper.settle('s1', {state: 'needs_user_handoff', reason: 'cancelled', manualOverride: true});

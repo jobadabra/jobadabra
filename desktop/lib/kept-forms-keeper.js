@@ -71,7 +71,8 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
   }
   /**
    * The extension's start `job` of one claimed job (`claimed`: its state after the claim, `from`: its state before). A requeued job gets any matching cookies back
-   * before its tab loads and says `restored` so the extension drops a dead tab's row. `resumed` keeps consent manual across an update recovery. -> the start to send.
+   * before its tab loads and says `restored` so the extension drops a dead tab's row. `resumed` keeps consent manual across an update recovery.
+   * `held`: reopened afresh by itself, not by the person's press, so the extension expects its hand-over and still refuses a possible press or a bot check. -> the start to send.
    */
   async function launch(job, claimed, from) {
     if (from === 'queued') kept.files?.adopt(job.session, job.url);
@@ -80,7 +81,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
     kept.files?.unsee(job.session);
     kept.unprove?.(job.session);
     await reseed(job.session, job.url);
-    return {...command, restored: true};
+    return {...command, restored: true, ...(claimed.restoredAt && claimed.reopenedBy !== 'person' ? {held: true} : {})};
   }
   /**
    * When the computer goes away (quit, sleep, lock): every form of `items` (the sessions) that a tab holds is read in. -> how many were kept.

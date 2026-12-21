@@ -170,6 +170,24 @@ test('an update preserves a possible press or manual gate saved only in the brow
   }
 });
 
+// Why (21 Dec 2026, Codex on #5035): a form that had gone on once, then was held at a question, was refused after the next restart and handed back with its page closed.
+test('a held form the app opens again by itself starts afresh, never over a possible press or a bot check', async () => {
+  for (const [reason, refused] of [['incomplete_or_uncertain', false], ['needs_user', false], ['captcha_runtime', true], ['bot_check_unknown', true], ['stopped', true], ['submission_outcome_unknown', true]]) {
+    for (const resumed of [false, true]) {
+      const fake = browser(), run = createBackgroundSession({chrome: fake.chrome, parseMark});
+      const command = {session: 's1', url: 'https://jobs.example.test/apply#jobpilotto-fill=s1', mode: 'auto'};
+      const {tab} = await run.start(command);
+      if (reason === 'submission_outcome_unknown') await run.patch('s1', {attempt: 'earlier-permit'}); else await run.requireManual('s1', reason);
+      fake.tabs.delete(tab);
+      const again = await run.start({...command, restored: true, held: true, ...(resumed ? {resumed} : {})});
+      if (refused) { assert.deepEqual(again, {ok: false, reason}); assert.equal(fake.windows.size, 1); continue; }
+      assert.equal(again.ok, true, reason);
+      const row = await run.inspect('s1');
+      assert.deepEqual([row.manualRequired, row.reopened, !!row.resumed], [false, true, resumed], 'open again; consent stays the person\'s when it went on once before');
+    }
+  }
+});
+
 test('revealing a held field focuses its unique document in the same owned tab', async () => {
   const fake = browser(), run = createBackgroundSession({chrome: fake.chrome, parseMark}), asked = [];
   const {tab} = await run.start({session: 'held', url: 'https://jobs.example.test/app#jobpilotto-fill=held', mode: 'fill'});

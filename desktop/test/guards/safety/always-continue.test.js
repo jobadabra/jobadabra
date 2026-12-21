@@ -212,5 +212,10 @@ test('a form held at a question reopens afresh after a quit; a run cut off mid-w
     assert.deepEqual([held.state, held.mode, held.restoredAt > 0, !held.resumedAt], ['queued', mode, true, true], `${mode}: held at a question`);
     const filling = await (await world(mode, {state: 'filling'})).store.interrupted(url, session, {quit: true});
     assert.deepEqual([filling.state, filling.mode, !filling.restoredAt, filling.resumedAt > 0], ['queued', mode, true, true], `${mode}: cut off while filling`);
+    // Codex on #5035: a second restart while the reopened form still waits in the queue, and a form that had gone on once before it was held.
+    const again = await (await world(mode, {state: 'queued', restoredAt: T0})).store.interrupted(url, session, {quit: true});
+    assert.deepEqual([again.restoredAt > 0, !again.resumedAt], [true, true], `${mode}: restarted again before it opened`);
+    const before = await (await world(mode, handed('incomplete_or_uncertain', {resumedAt: T0}))).store.interrupted(url, session, {quit: true});
+    assert.deepEqual([before.restoredAt > 0, before.resumedAt], [true, T0], `${mode}: went on once before: reopened afresh, consent still the person's`);
   }
 });
