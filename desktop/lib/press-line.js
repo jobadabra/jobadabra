@@ -12,7 +12,7 @@ const seconds = (from, to) => (from && to > from ? {seconds: Math.round((to - fr
 
 let report = () => {};
 // Why (21 Dec 2026, owner: "yes to all", point 3; asked for every install by coordinator 27): an unconfirmed Send says which kind it was, in `result`, as one of these fixed codes. No new field.
-const AFTER_RESULT = {form: 'form_still', moved: 'moved_on', refused: 'site_refused', spam: 'spam'};
+const AFTER_RESULT = {form: 'form_still', unsent: 'form_still', moved: 'moved_on', refused: 'site_refused', spam: 'spam'};
 /** What goes with the usage data for one line: these five and nothing else, so a new field of the log line never leaves the computer by itself. Pure. */
 export const usageOf = ({host, browser, by, result, after, seconds: took}) => ({site: siteOf(`https://${host}/`), browser, by, result: (result === 'unknown' && AFTER_RESULT[after]) || result, ...(took ? {seconds: took} : {})});
 /** `send(props)` hears every line from now on. */

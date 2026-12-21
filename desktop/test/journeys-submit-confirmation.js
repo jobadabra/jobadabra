@@ -176,6 +176,33 @@ test('J-submit: after an automatic Send is handed over, a late refusal is still 
   assert.match(reads[1].text, /couldn't submit/);
 });
 
+// A128 (owner, 22 Dec 2026: "collect enough data/logs/evidences so that we can answer this question programtically"): the form is still there and nothing left the page, so it was not sent. Said only at the end of the long look.
+test('J-submit: a Send that kept the form open and sent nothing is told as not sent, only at the end; anything that left the page keeps it unknown', async t => {
+  let now = 9_000_000, statuses = [];
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
+  const ext = await extension(t), {createSubmitWatch} = ext, pageRead = fakeChrome.scripting.executeScript;
+  fakeChrome.webNavigation = {getAllFrames: async () => [{frameId: 0}]};
+  fakeChrome.scripting.executeScript = async given => (given.func?.name === 'frameTraffic' ? [{result: {born: 0, listed: 3, statuses, page: 200}}] : pageRead(given));
+  t.after(() => { delete fakeChrome.webNavigation; fakeChrome.scripting.executeScript = pageRead; delete local.backgroundOwner; delete local.backgroundApplySessions; });
+  let told = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const body = JSON.parse(init?.body || '{}');
+    if (body.reason === 'submission_outcome_unknown') told.push({after: body.afterPress || '', at: now});
+    return new Response(JSON.stringify({ok: true, confirmation: false, after: 'form'}), {status: 200, headers: {'content-type': 'application/json'}});
+  });
+  for (const [left, words] of [[[], ['form', 'unsent']], [[200], ['form']]]) {
+    statuses = left; told = [];
+    personSubmitted(now, ext);
+    const pressAt = now;
+    Object.assign(local, {backgroundOwner: 'owned-browser', backgroundApplySessions: {[SESSION]: {mode: 'fill', revealedAt: 1}}});
+    await createSubmitWatch({note: async () => {}, ended: async () => {}}).watchSubmission(7);
+    for (let i = 0; i < 3000; i++) await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(told.map(one => one.after), words, `left the page: ${left.join(' ') || 'nothing'}`);
+    if (!left.length) assert.ok(told[1].at - pressAt >= ext.LATE_CONFIRMATION_MS, 'never before the long look ended: a request still under way is not listed yet');
+  }
+});
+
 // Review on #5105: after the person's own Send, a redirect to a page that is no confirmation is nobody else's to read; and a later "unknown" replaces the earlier word.
 test('J-submit: a redirect after the person\'s Send is read once more, and a later unknown replaces "the form is still there"', async t => {
   let now = 8_000_000, moved = false;

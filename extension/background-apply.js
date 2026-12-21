@@ -153,7 +153,7 @@ export async function backgroundPage(tabId, role, botCheck) {
   const reason = await owned().observe(context.session, role, botCheck);
   return reason ? backgroundChallenge(tabId, reason) : false;
 }
-const AFTER_WORDS = new Set(['form', 'moved', 'refused', 'spam']);
+const AFTER_WORDS = new Set(['form', 'unsent', 'moved', 'refused', 'spam']);   // unsent: the form is still there and nothing left the page (submit-watch.js settleUnsent)
 // Why (22 Dec 2026, CI and a forced order): a read of the check's page was still handing over when the person had passed it; the app counted "asked again" and refused every later pass.
 // Such a late or repeated hand-over is dropped here, before it can stop the fill that goes on. -> true when dropped; else the row is held.
 async function lateHandover(session, reason, began) {

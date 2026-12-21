@@ -370,7 +370,7 @@ export function report(sessions, payload, now = Date.now()) {
 // A form the site kept open or refused has a known result (lib/after-send.js).
 function unknownMark({outcome, background}) {
   const pressed = !!background?.unsurePress || background?.reason === UNKNOWN;
-  return outcome !== 'submitted' && pressed && background.state !== 'receipt_confirmed' && !['form', 'refused', 'spam'].includes(background.afterPress) ? {resultUnknown: true} : {};
+  return outcome !== 'submitted' && pressed && background.state !== 'receipt_confirmed' && !['form', 'unsent', 'refused', 'spam'].includes(background.afterPress) ? {resultUnknown: true} : {};
 }
 // The form's tab is gone and the page can't report (the extension can't reach the app): its cached "18 of 18, ready"
 // describes a form that no longer exists. Forget it, here and on disk.
