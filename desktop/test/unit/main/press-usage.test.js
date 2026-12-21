@@ -17,7 +17,7 @@ test('only the five codes leave, whatever a log line or a stored run holds', () 
   confirmedInChrome(URL, {log: () => {}, now: () => 9000});
   reportPresses(() => {});
   assert.deepEqual(sent, [
-    {site: 'other', browser: 'hidden', by: 'app', result: 'unknown', seconds: 5},
+    {site: 'other', browser: 'hidden', by: 'app', result: 'form_still', seconds: 5},
     {site: 'other', browser: 'own-chrome', by: 'person', result: 'pending'},
     {site: 'other', browser: 'own-chrome', by: 'person', result: 'confirmed', seconds: 7},
   ]);
@@ -36,4 +36,11 @@ test('the event is on the usage list and is not sent with Technical reports off'
   const off = analyticsLib.create({key: 'k', installId: 'i', version: '1.0.0', enabled: () => false, timers: false});
   assert.equal(off.track('submit_press', {result: 'pending'}), false);
   assert.equal(off.pending(), 0);
+});
+
+test('an unconfirmed Send says which kind it was in its result, as a fixed code, and nothing else is added', () => {
+  const told = (after, result = 'unknown') => usageOf({host: 'jobs.example.test', browser: 'hidden', by: 'app', result, ...(after ? {after} : {})});
+  assert.deepEqual(['form', 'moved', 'refused', 'spam', '', 'page text here'].map(after => told(after).result), ['form_still', 'moved_on', 'site_refused', 'spam', 'unknown', 'unknown']);
+  assert.equal(told('form', 'confirmed').result, 'confirmed', 'a confirmation is never renamed');
+  assert.deepEqual(Object.keys(told('spam')), ['site', 'browser', 'by', 'result']);
 });
