@@ -49,10 +49,11 @@ test('Jobs uses each background state, opens the existing session, and labels it
   assert.equal(run.status, 0, run.stderr);
   const result = JSON.parse(JSON.parse(run.stdout.trim().split('\n').pop()));
   assert.equal(result.error, undefined, result.error);
-  // The pipeline's own stage words (#4849) and one button, Open, never Apply (owner's screenshot, 18 Dec 2026: a queued job read "Saved" with "Apply automatically").
-  for (const [index, label] of ['Filling', 'Filling', 'Needs you'].entries()) {
+  // The pipeline's own stage words (#4849) and one button, never Apply (owner's screenshot, 18 Dec 2026: a queued job read "Saved" with "Apply automatically"):
+  // Open while the app works, else the step's own, the same as its Applying row's below (owner, 21 Dec 2026: "Yes, as shown").
+  for (const [index, [label, action]] of [['Filling', 'Open'], ['Filling', 'Open'], ['Needs you', 'Review and submit']].entries()) {
     assert.ok(result.jobs[index].text.includes(label), result.jobs[index].text);
-    assert.equal(result.jobs[index].action, 'Open');
+    assert.equal(result.jobs[index].action, action);
     assert.doesNotMatch(result.jobs[index].text, /Saved|Apply automatically|Apply in Chrome|Apply in the background/);
     assert.doesNotMatch(result.jobs[index].text, /📝 Kit|Kit ready|Application kit/);
   }
