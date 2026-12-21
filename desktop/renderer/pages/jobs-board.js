@@ -14,6 +14,7 @@ import {toastMessage} from './startup.js';
 import {jobsChanged} from './jobs.js';
 import {readOf, triageChip} from './jobs-triage.js';
 import {sessionFor} from './sessions.js';
+import {workOf} from './session-step.js';
 import {pressedUnsure} from '../ready-groups.js';
 import {accountChip, euRightsChip} from '../account-chip.js';
 import {openFromBoard} from './jobs-views.js';
@@ -45,19 +46,19 @@ export async function moveJob(job, stage) {
 }
 
 function card(job) {
-  const live = sessionFor(job.url), verify = pressedUnsure(live?.background);
+  const live = sessionFor(job.url), verify = pressedUnsure(live?.background), atWork = workOf(job, live), work = atWork?.follows ? atWork : null;
   const item = Object.assign(el('li', 'focus-item board-card'), {tabIndex: 0, draggable: !verify, title: t(verify ? 'pagesApplying.verifyOutcome' : 'pagesJobsHelp.dragStage')});
   Object.assign(item.dataset, {code: job.code || '', url: job.url || ''});   // a pop-up's click finds it (pages/open-target.js focusJob)
   const body = el('div', 'focus-body'), parts = rowModel(job);
   body.append(el('span', 'focus-headline', job.title || t('pagesJobs.role')), el('div', `focus-meta muted small${parts.who.blank ? ' is-na' : ''}`, parts.who.name));
   if (job.fit != null) body.append(el('div', 'muted small', `${job.fit} · ${matchLabel(job.fit)}`));   // a narrow column: one fact a line
   if (nextStepOf(job)) body.append(el('div', 'muted small', t('pagesShortJobs.m172', {"nextStepOf": nextStepOf(job)})));
-  // Why (2026-10-30, owner; 2 Nov 2026 only a job still waiting for you; 13 Nov 2026, owner: "Still bad UI. Lack of spacing/margin/padding", picked "B: short chip"): a waiting card shows
+  // Why (2026-10-30, owner; 2 Nov 2026 only a job still waiting for you; 13 Nov 2026, owner: "Still bad UI. Lack of spacing/margin/padding", picked "B: short chip"; 21 Dec 2026, A55: with an application at work, that application's line as in Applying): any other waiting card shows
   // its last read's mode, or "Not checked" (spec 2026-10-30-apply-triage), as the value only ("Needs you"), in one spaced chip row with "Account needed"; the reason stays in the
   // tooltip, the list and the job's page (an applied or inbound card has no apply read).
-  if (parts.triage) {
+  if (work || parts.triage) {
     const chips = el('div', 'chip-row');
-    chips.append(triageChip(job, {detail: false, live}));   // a session wins over the earlier check (QA report item 13, 18 Dec 2026)
+    chips.append(triageChip(job, {detail: false, work}));   // a session wins over the earlier check (QA report item 13, 18 Dec 2026)
     const account = accountChip(readOf(job.url), job.apply_route);
     if (account) chips.append(account);
     const rights = euRightsChip(job);

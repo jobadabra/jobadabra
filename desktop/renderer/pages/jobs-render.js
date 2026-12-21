@@ -24,8 +24,9 @@ import {band, byStat, isStuck, fitTooltip, jobCounts, lastSearchStart, matchSpli
 import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {openSession} from './session-log.js';
-import {formGone, formReady, formShown, pausedTab, refreshSessions, sessionFor, sessionList, sessionsLoaded} from './sessions.js';
-import {rowSession} from '../job-row-session.js';
+import {refreshSessions, sessionFor, sessionList, sessionsLoaded} from './sessions.js';
+import {workOf} from './session-step.js';
+import {buttonOf} from '../next-step.js';
 import {sayRefused, toastMessage} from './startup.js';
 import {rowApply, rowMain, savePlacement} from '../apply-settings-model.js';
 import {postingGone} from '../open-to-apply.js';
@@ -161,7 +162,7 @@ export function renderJobs() {
     const inQueue = parts.fit && job.fit == null && !scoring && !job.place_unclear && drawQueueRing(fit, ring, job, shared.scoreFound || null);   // queued, scoring, or the Score press (pages/score-queue-draw.js)
     if (press?.busy) fit.title = press.label;
     else if (!inQueue) fit.title = !parts.fit ? t('pagesJobsHelp.noScore') : scoring ? t('pagesJobsHelp.scoring') : job.fit == null ? unscoredWhy(job) : `${old ? `${press ? staleTip : t('pagesJobsHelp.oneOld')} ` : ''}${fitTooltip(job.fit, canOpen ? t('pagesControlStatus.clickWhy') : '')}`;
-    const live = sessionFor(job.url), atWork = rowSession(live, {starting: applyStarting(job.url), gone: formGone, formReady: live ? formReady(live) : false, paused: live ? pausedTab(live) : false, formShown: live ? formShown(live) : false});   // job-row-session.js
+    const live = sessionFor(job.url), atWork = workOf(job, live, {starting: applyStarting(job.url)}), work = atWork?.follows ? atWork : null;   // session-step.js: the same step as its Applying row
     const verify = pressedUnsure(live?.background);
     const [statusLabel, statusTone] = atWork ? [atWork.label, atWork.tone] : [statusPill(job).label, statusPill(job).tone];
 
@@ -173,8 +174,8 @@ export function renderJobs() {
     titleLine.append(link);
     for (const also of alsoOnTags(job)) titleLine.append(tag(also.text, {title: also.title}));   // the same posting on another site: one row (src/desktop_job_copies.py)
     role.append(titleLine);
-    // Why (2026-10-30, owner; 2 Nov 2026 N/A for a job with nothing to apply to, the slot stays so every row is built alike): Localized display keys preserve this rule: while the job has a session, "In a session" (newer evidence than any check: QA report item 13, 18 Dec 2026); else the mode of its last read, or "Not checked" (spec 2026-10-30-apply-triage)
-    role.append(parts.triage ? triageChip(job, {live}) : chip(NA, {tone: 'neutral', title: t('pagesJobsHelp.nothingApply')}));
+    // Why (2026-10-30, owner; 2 Nov 2026 N/A for a job with nothing to apply to, the slot stays so every row is built alike): Localized display keys preserve this rule: while the job has an application at work, that application's own line as in Applying (newer evidence than any check: QA report item 13, 18 Dec 2026; A55, 21 Dec 2026); else the mode of its last read, or "Not checked" (spec 2026-10-30-apply-triage)
+    role.append(work || parts.triage ? triageChip(job, {work}) : chip(NA, {tone: 'neutral', title: t('pagesJobsHelp.nothingApply')}));
     // Always: no reason keeps its line, so every row is the same height; Why (2 Nov 2026, owner: "for the content we're missing, we should add N/A"): an empty line read as a hole.
     role.append(Object.assign(el('div', 'reason', job.reason || NA), job.reason ? {title: job.reason} : {className: 'reason is-na'}));
     const chips = el('div', 'tags');
@@ -245,10 +246,10 @@ export function renderJobs() {
       const open = el('button', 'row-main state-apply', t('pagesApplying.verifyOutcome'));
       open.addEventListener('click', () => openSession(live.id));
       box.append(open);
-    } else if (job.status !== 'applied' && job.url && atWork) {
-      const open = el('button', `row-main ${atWork.stage === 'needs' ? 'state-apply' : 'state-opened'}`, t('pagesCommon.open'));
+    } else if (job.url && work) {
+      const press = work.step && buttonOf(work.step), open = el('button', `row-main ${press ? 'state-apply' : 'state-opened'}`, press || t('pagesCommon.open'));
       open.title = live?.note || t('pagesJobs.openSession');
-      if (atWork.ready) open.addEventListener('click', () => openSession(live.id));
+      if (work.ready) open.addEventListener('click', () => (press ? shared.doStep(live, work.step, open) : openSession(live.id)));
       else { open.disabled = true; open.setAttribute('aria-busy', 'true'); }   // the shared spinner (components.css button[aria-busy="true"])
       box.append(open);
     } else if (job.stage === 'Applying' && job.url) {

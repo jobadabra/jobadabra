@@ -174,18 +174,14 @@ test('a form nobody could open stays "Not checked" and says why; a page that was
 });
 
 // Owner's QA report, 18 Dec 2026, item 13 (P1): one row said "Can auto-apply · nothing needed from you" (the last form check) beside "Needs you" (its session, 5 of 8, page closed).
-// The live session is newer evidence: while a job has one, the readiness chip yields to it and says so; the earlier check is kept, not shown as current.
-test('a job with a session shows "In a session", never the earlier check\'s verdict', async () => {
+// The application is newer evidence: while a job has one at work, the row says that application's own step (A55, 21 Dec 2026: #4881 asked for a running Claude terminal, so it never held for a form).
+test('a job with an application at work says its step, never the earlier check\'s verdict', async () => {
   const {rowChipOf} = await import('../../../renderer/apply-triage-pick.js');
   const read = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: true, simple: true, why: ''};
-  const checked = rowChipOf(read, null);
-  assert.equal(checked.label, 'Can send itself', 'no session: the check speaks, as what will happen');
-  assert.deepEqual(rowChipOf(read, {endedAt: '2026-12-18T08:00:00Z'}), checked, 'a past session leaves the check visible');
-  assert.deepEqual(rowChipOf(read, {live: false}), checked, 'an explicitly closed session leaves the check visible');
-  const shown = rowChipOf(read, {id: 's1', state: 'needs_user_handoff'});
-  assert.equal(shown.label, 'In a session');
-  assert.equal(shown.tone, 'neutral');
-  assert.doesNotMatch(`${shown.label} ${shown.detail}`, /nothing needed/i);
+  assert.equal(rowChipOf(read, null).label, 'Can send itself', 'no application: the check speaks, as what will happen');
+  const needs = rowChipOf(read, {stage: 'needs', line: 'Nothing was kept, so it starts from an empty form'});
+  assert.deepEqual([needs.label, needs.tone, needs.short], ['Nothing was kept, so it starts from an empty form', 'warn', '']);
+  const shown = rowChipOf(read, {stage: 'filling', line: ''});
+  assert.deepEqual([shown.label, shown.tone, shown.short], ['In a session', 'neutral', 'see its session'], 'the app is still filling: no step for the person');
   assert.match(shown.detail, /session/i);
-  assert.equal(shown.short, 'see its session', 'the row stays one short line; the whole sentence is the tooltip');
 });

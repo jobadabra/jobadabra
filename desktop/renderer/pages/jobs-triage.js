@@ -35,8 +35,8 @@ export function keepStored(jobs = []) {
 }
 
 /** The tag of a job's row: what will happen to it, from its last check (apply-triage-pick.js rowChipOf); '' (nothing is drawn) before any check. */
-export function triageChip(job, {detail: withDetail = true, live = null} = {}) {   // detail false: the value only (a narrow board card); live: the job's session, which wins over its last read (rowChipOf)
-  const tag = rowChipOf(readOf(job?.url), live, job);
+export function triageChip(job, {detail: withDetail = true, work = null} = {}) {   // detail false: the value only (a narrow board card); work: the job's application at work, which wins over its last read (rowChipOf)
+  const tag = rowChipOf(readOf(job?.url), work, job);
   if (!tag) return '';
   const {label, tone, detail, short} = tag;
   return chip(label, {tone, detail: withDetail ? short ?? detail : '', title: detail || label});   // one short line; the whole detail is the tooltip

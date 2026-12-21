@@ -19,6 +19,7 @@ import {toastMessage} from './startup.js';
 import {showFormCard} from './session-form-card.js';
 import {formCounts, listWords} from '../session-summary.js';
 import {reasonFor} from '../reason-words.js';
+import {wireSteps} from './session-step.js';
 import {readyDrafts} from '../asked-items.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 
@@ -485,3 +486,4 @@ export async function init() {
   $('ss-new').addEventListener('click', () => openView('jobs'));
   $('ss-empty-jobs').addEventListener('click', () => openView('jobs'));  // the empty state's one action
 }
+wireSteps({formGone, formReady, formShown, reviewStates});   // the one step of an application, for every screen that names it
