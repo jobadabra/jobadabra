@@ -42,6 +42,7 @@ export const sentryOnly = (env = process.env) => !!(env.JOBADABRA_E2E && env.GIT
 export const ENDPOINT = 'https://www.jobadabra.top/report/telemetry';
 const QUEUE = 'telemetry-queue.json';
 const MAX_QUEUE = 500, SHOWN = 20, BATCH = 50;
+const SHOWN_PER_EVENT = 10;   // usage events in "See what's sent": the latest of each kind, so a busy one (clicks) never pushes a rare one (a Submit) off the list
 export const KINDS = ['crash', 'run_failed', 'run_warning', 'form_issue', 'stuck', 'health', 'setup', 'control', 'advice', 'tab', 'search', 'flow', 'problem'];   // advice: a recommendation shown / taken / dismissed (renderer/coverage-actions.js)
 
 // Personal or secret data out of any text: keys and tokens, emails, phone numbers, the user's home folder, link
@@ -105,10 +106,17 @@ export function create(storage, {version, fetcher = globalThis.fetch, endpoint =
         return item;
       } catch { return null; }
     },
-    shown: () => load().shown || [],
-    /** Lists in "See what's sent" something that left by another way (a usage event). Never queued as a report; never throws. */
-    noteShown(item) {
-      try { const data = load(); data.shown = [item, ...(data.shown || [])].slice(0, SHOWN); save(data); } catch {}
+    shown: () => { const data = load(); return [...(data.shown || []), ...(data.used || [])]; },
+    /** Lists in "See what's sent" the usage events as they leave (lib/analytics.js), newest first. Never queued as a report; never throws. */
+    noteSent(events) {
+      try {
+        const data = load(), kept = {}, once = new Map();
+        for (const item of [...(events || [])].reverse().concat(data.used || [])) once.set(JSON.stringify(item), item);   // a failed send is tried again: listed once
+        // By their own time, not by when they were handed in: a retried batch holds events the list already dropped, and they must not push newer ones off (review on #5113).
+        const newest = [...once.values()].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+        data.used = newest.filter(item => (kept[item.event] = (kept[item.event] || 0) + 1) <= SHOWN_PER_EVENT);
+        save(data);
+      } catch { /* the list never breaks the app */ }
     },
     // Positive evidence for the release check (tools/canary_promote.py): each finished pipeline run counted per app
     // version, then taken (and reset) by the daily health line as runsOk / runsFailed since the last line.

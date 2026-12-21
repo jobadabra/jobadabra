@@ -64,13 +64,15 @@ export function cleanProps(props = {}, max = 12) {
 }
 
 export function create({key, host = 'https://eu.i.posthog.com', installId, version, platform = process.platform, os = '', enabled = () => true,
-  fetcher = globalThis.fetch, now = () => Date.now(), timers = true} = {}) {
+  fetcher = globalThis.fetch, now = () => Date.now(), timers = true, listed = () => {}} = {}) {
   let queue = [], timer = null, sending = false;
   const active = !!key;
   async function flush() {
     if (!active || !queue.length || sending) return false;
     sending = true;
     const batch = queue.splice(0, 50);
+    // Why (21 Dec 2026, owner: "Add them"): "See what's sent" lists every usage event, recorded here, the one place they leave, so a new event can never be missing. Before the send: a quit right after still shows it.
+    try { listed(batch); } catch { /* the list never stops the send */ }
     try {
       const response = await fetcher(`${host}/batch/`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({api_key: key, batch})});
       if (response && response.ok === false) throw new Error(`HTTP ${response.status}`);

@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as analyticsLib from '../../../lib/analytics.js';
-import {create as createTelemetry} from '../../../lib/telemetry.js';
 import {confirmedInChrome, createPressLines, reportPresses, usageOf} from '../../../lib/press-line.js';
 
 const URL = 'https://careers.acme-widgets.example/jobs/jane-doe-4711?email=jane@example.test';
@@ -37,15 +36,6 @@ test('the event is on the usage list and is not sent with Technical reports off'
   const off = analyticsLib.create({key: 'k', installId: 'i', version: '1.0.0', enabled: () => false, timers: false});
   assert.equal(off.track('submit_press', {result: 'pending'}), false);
   assert.equal(off.pending(), 0);
-});
-
-test('"See what\'s sent" lists the event, and it is never queued as a report', () => {
-  const files = {}, settings = {};
-  const storage = {settings: () => settings, saveSettings: next => Object.assign(settings, next), readText: name => files[name], writeText: (name, text) => { files[name] = text; }};
-  const telemetry = createTelemetry(storage, {version: '1'});
-  telemetry.noteShown({event: 'submit_press', result: 'pending'});
-  assert.deepEqual(telemetry.shown(), [{event: 'submit_press', result: 'pending'}]);
-  assert.doesNotMatch(Object.values(files).join(''), /"queue":\[\{/);
 });
 
 test('an unconfirmed Send says which kind it was in its result, as a fixed code, and nothing else is added', () => {
