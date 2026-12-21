@@ -18,7 +18,7 @@ test('only the five codes leave, whatever a log line or a stored run holds', () 
   confirmedInChrome(URL, {log: () => {}, now: () => 9000});
   reportPresses(() => {});
   assert.deepEqual(sent, [
-    {site: 'other', browser: 'hidden', by: 'app', result: 'unknown', seconds: 5},
+    {site: 'other', browser: 'hidden', by: 'app', result: 'form_still', seconds: 5},
     {site: 'other', browser: 'own-chrome', by: 'person', result: 'pending'},
     {site: 'other', browser: 'own-chrome', by: 'person', result: 'confirmed', seconds: 7},
   ]);
@@ -46,4 +46,11 @@ test('"See what\'s sent" lists the event, and it is never queued as a report', (
   telemetry.noteShown({event: 'submit_press', result: 'pending'});
   assert.deepEqual(telemetry.shown(), [{event: 'submit_press', result: 'pending'}]);
   assert.doesNotMatch(Object.values(files).join(''), /"queue":\[\{/);
+});
+
+test('an unconfirmed Send says which kind it was in its result, as a fixed code, and nothing else is added', () => {
+  const told = (after, result = 'unknown') => usageOf({host: 'jobs.example.test', browser: 'hidden', by: 'app', result, ...(after ? {after} : {})});
+  assert.deepEqual(['form', 'moved', 'refused', 'spam', '', 'page text here'].map(after => told(after).result), ['form_still', 'moved_on', 'site_refused', 'spam', 'unknown', 'unknown']);
+  assert.equal(told('form', 'confirmed').result, 'confirmed', 'a confirmation is never renamed');
+  assert.deepEqual(Object.keys(told('spam')), ['site', 'browser', 'by', 'result']);
 });
