@@ -88,3 +88,12 @@ test('a later press replaces what the page was, a late report of an earlier pres
   assert.equal((await say('', 300)).afterPress, undefined, 'a later press with no clear page is unknown again: "Was this sent?"');
   assert.equal((await say('moved', 150)).afterPress, undefined, 'an earlier read reported late never refills it (Codex on #5087)');
 });
+
+// #5097 brings a kept form with an unknown Submit back after a restart; a page that moved on has no form to bring back and stays in Sent.
+test('a run whose page moved on after the press is not filled again after a restart', async () => {
+  const {unsureComesBack} = await import('../../../lib/unsure-restore.js');
+  const run = afterPress => ({state: 'needs_user_handoff', reason: 'submission_outcome_unknown', mode: 'auto', reopens: [], afterPress});
+  assert.equal(unsureComesBack(run('form'), {now: 1000}), true);
+  assert.equal(unsureComesBack(run(undefined), {now: 1000}), true);
+  assert.equal(unsureComesBack(run('moved'), {now: 1000}), false);
+});

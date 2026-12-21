@@ -10,9 +10,9 @@ const TRIES = 2;   // as background-continue.js: a page that will not stay open 
 const REFILLING = new Set(['queued', 'preflight', 'filling']);   // the reload itself, cut off by one more restart
 const heldUnsure = state => state.state === 'needs_user_handoff' && state.reason === UNKNOWN || !!state.unsurePress && REFILLING.has(state.state);
 
-/** Pure: whether this run, a press with no known result, may be opened again at `now`. The person's "It was not sent" and a press on our servers are not this. */
+/** Pure: whether this run, a press with no known result, may be opened again at `now`. The person's "It was not sent", a press on our servers and a page that moved on (the job sits in Sent, A63) are not this. */
 export const unsureComesBack = (state, {now}) => !!state && heldUnsure(state) && MODES.has(state.mode)
-  && !state.cloudAt && !state.notSentAt && !state.receiptAt && reopenedNow(state, now).length <= TRIES;
+  && !state.cloudAt && !state.notSentAt && !state.receiptAt && state.afterPress !== 'moved' && reopenedNow(state, now).length <= TRIES;
 
 /** The reason a hand-over is saved with: a run filled again after an unknown press stays "check whether it went through", whatever ends it. */
 export const handoffReason = (state, reason) => (state.unsurePress ? UNKNOWN : reason);
