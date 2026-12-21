@@ -1,27 +1,41 @@
 // Keep a single Codex label per PR using only the GitHub connector's code-review summary.
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {compareOwn, unchangedSince} from './review-carry.mjs';
 
 const colors = {
   'not reviewed': 'cfd3d7', 'not re-reviewed': 'cfd3d7', reviewing: '0969da',
   'no findings': '238636', findings: 'e36209', resolved: '1f883d', failed: 'b60205', unknown: 'cfd3d7',
 };
 
-// Why (18 Dec 2026, #4881): the bot edits this marker in place. Reactions and the separate security review carry no code verdict.
-function stateOf(comments, head) {
+/** Our own marker comments, read only from the workflow's account: a clean review carried to a head whose own change is the same, and a reviewed head whose only open notes are late low ones. */
+export const carriedMark = (head, from) => `<!-- codex-carried: ${head} from=${from} -->`;
+export const laterMark = head => `<!-- codex-later: ${head} -->`;
+const said = (comments, mark) => comments.some(c => c.user?.login === 'github-actions[bot]' && (c.body || '').includes(mark));
+
+/** The code review in the newest summary comment: null when there is none, {} when it cannot be read. */
+function reviewOf(comments) {
   const summary = [...comments].reverse().find(c => c.user?.login === BOT && c.body.includes('<!-- codex-review-state:'));
-  if (!summary) return 'not reviewed';
-  let review;
-  try { review = JSON.parse(summary.body.match(/<!-- codex-review-state:v1 (.+?) -->/)?.[1]).code_review; }
-  catch { return 'unknown'; }
+  if (!summary) return null;
+  try { return JSON.parse(summary.body.match(/<!-- codex-review-state:v1 (.+?) -->/)?.[1]).code_review || null; }
+  catch { return {unreadable: true}; }
+}
+
+// Why (18 Dec 2026, #4881): the bot edits this marker in place. Reactions and the separate security review carry no code verdict.
+// Why (21 Dec 2026, review-carry.mjs): a clean review also stands for a later head with the same own change, as the carried marker says.
+function stateOf(comments, head) {
+  const review = reviewOf(comments);
+  if (review?.unreadable) return 'unknown';
   if (!review?.commit_sha) return 'not reviewed';
-  if (review.commit_sha !== head) return 'not re-reviewed';
+  const carried = review.commit_sha !== head && said(comments, carriedMark(head, review.commit_sha));
+  if (review.commit_sha !== head && !carried) return 'not re-reviewed';
   if (review.status === 'running') return 'reviewing';
   if (review.status === 'failed') return 'failed';
   if (review.status !== 'completed') return 'unknown';
-  if (review.has_unresolved_findings === true) return 'findings';
+  const later = carried && said(comments, laterMark(review.commit_sha));
+  if (review.has_unresolved_findings === true) return later ? 'resolved' : 'findings';
   if (review.has_any_findings === false) return 'no findings';
-  if (review.has_any_findings === true) return review.has_unresolved_findings === false ? 'resolved' : 'findings';
+  if (review.has_any_findings === true) return review.has_unresolved_findings === false || later ? 'resolved' : 'findings';
   return 'unknown';
 }
 
@@ -49,6 +63,43 @@ export function askFor(pull, comments, pushedAt) {
     !comments.some(c => c.user?.login !== BOT && /@codex\s+review\b/i.test(c.body || '') && Date.parse(c.created_at) >= since);
 }
 
+const THREADS = `query($owner: String!, $name: String!, $pr: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
+  reviews(first: 100) { nodes { author { login } commit { oid } } }
+  reviewThreads(last: 100) { nodes { id isResolved path originalLine comments(first: 1) { nodes { author { login } body pullRequestReview { commit { oid } } } } } } } } }`;
+const CODEX = 'chatgpt-codex-connector';   // the same account as BOT, as GraphQL names it
+
+/**
+ * The open Codex threads when every one of them is a late low note: a P3, from a review after the PR's first, about code unchanged since the review before it; else [].
+ * Why (owner, 21 Dec 2026, asked by the coordinator: "Don't hold"; "Codex: P3 = low, P2 and up = holding"). Any doubt is [], so it holds.
+ */
+export function lateNotes(repo, pr, base, run) {
+  try {
+    const [owner, name] = repo.split('/');
+    const data = JSON.parse(run('api', 'graphql', '-f', `query=${THREADS}`, '-F', `owner=${owner}`, '-F', `name=${name}`, '-F', `pr=${pr}`)).data.repository.pullRequest;
+    const heads = [...new Set(data.reviews.nodes.filter(r => r.author?.login === CODEX).map(r => r.commit?.oid))];
+    const open = data.reviewThreads.nodes.filter(t => !t.isResolved && t.comments.nodes[0]?.author?.login === CODEX);
+    const diffs = new Map();
+    const late = t => {
+      const first = t.comments.nodes[0], at = first.pullRequestReview?.commit?.oid, i = heads.indexOf(at);
+      if (!/!\[P3 Badge\]/.test(first.body) || i < 1) return false;
+      if (!diffs.has(at)) diffs.set(at, compareOwn(run, repo, base, heads[i - 1], at));
+      return unchangedSince(diffs.get(at), t.path, t.originalLine);
+    };
+    return open.length && open.every(late) ? open : [];
+  } catch (error) { console.error(`codex-label: late notes not told, so they hold: ${error.message}`); return []; }
+}
+
+/** Lists late low notes "For later" once per head and resolves their threads where the token may (the marker alone keeps them from holding). */
+function setAside(repo, pr, head, threads, comments, run) {
+  if (said(comments, laterMark(head))) return;
+  const lines = threads.map(t => `- \`${t.path}:${t.originalLine}\` ${String(t.comments.nodes[0].body).replace(/<[^>]+>|!\[[^\]]*\]\([^)]*\)|\*\*/g, '').replace(/\s+/g, ' ').trim()}`);
+  run('api', `repos/${repo}/issues/${pr}/comments`, '-f', `body=**For later** (new low Codex notes about code unchanged since its last review; nothing to do before the merge):\n\n${lines.join('\n')}\n\n${laterMark(head)}`);
+  for (const t of threads) {
+    try { run('api', 'graphql', '-f', 'query=mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { id } } }', '-F', `id=${t.id}`); }
+    catch (error) { console.error(`codex-label: thread not resolved: ${error.message}`); }
+  }
+}
+
 const retry = fileURLToPath(new URL('./gh_retry.py', import.meta.url));
 const gh = (...args) => execFileSync('python3', [retry, ...args], {encoding: 'utf8', maxBuffer: 16 * 1024 * 1024});
 
@@ -65,7 +116,9 @@ export function sync(repo, pr, run = gh) {
     const pull = JSON.parse(run('api', base + '/pulls/' + pr));
     if (pull.state !== 'open') return;
     const comments = JSON.parse(run('api', issue + '/comments?per_page=100', '--paginate', '--slurp')).flat();
-    const wanted = wantedLabel(comments, pull.head.sha);
+    let wanted = wantedLabel(comments, pull.head.sha);
+    const late = wanted === 'Codex: findings' && reviewOf(comments)?.commit_sha === pull.head.sha ? lateNotes(repo, pr, pull.base.ref, run) : [];
+    if (late.length) { setAside(repo, pr, pull.head.sha, late, comments, run); wanted = 'Codex: resolved'; }
     const have = pull.labels.map(l => l.name).filter(n => n.startsWith('Codex: '));
     console.log('#' + pr, wanted);
     if (have.length === 1 && have[0] === wanted) return;
@@ -95,6 +148,14 @@ export function ask(repo, pr, run = gh, pushed = '') {
   const sha = pull.head?.sha, suites = JSON.parse(run('api', base + '/commits/' + sha + '/check-suites?per_page=100')).check_suites;
   const pushedAt = pushTimeOf(suites, JSON.parse(run('api', base + '/commits/' + sha)).commit?.committer?.date);
   if (!askFor(pull, comments, pushedAt)) { console.log('#' + pr, 'no Codex ask'); return false; }
+  // The same own change as a clean reviewed commit: that review carries over, and no allowance is spent.
+  const reviewed = reviewOf(comments).commit_sha, clean = ['no findings', 'resolved'].includes(stateOf(comments, reviewed)) || said(comments, laterMark(reviewed));
+  const diff = clean ? compareOwn(run, repo, pull.base?.ref || 'main', reviewed, sha) : null;
+  if (diff && !diff.changed.length) {
+    run('api', base + '/issues/' + pr + '/comments', '-f', `body=Codex's review of \`${reviewed.slice(0, 7)}\` carries over to \`${sha.slice(0, 7)}\`: the PR's own change is the same.\n\n${carriedMark(sha, reviewed)}`);
+    console.log('#' + pr, 'Codex review carried over from', reviewed.slice(0, 8));
+    return false;
+  }
   run('api', base + '/issues/' + pr + '/comments', '-f', 'body=' + ASK(pull.head.sha));
   console.log('#' + pr, 'asked Codex to review', pull.head.sha.slice(0, 8));
   return true;
