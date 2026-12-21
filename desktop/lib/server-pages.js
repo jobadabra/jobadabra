@@ -76,7 +76,7 @@ export async function judgeConfirmation(storage, body, {judge = judgePage, clien
     await (background || backgroundApplyFor(storage)).handle({...body.background, action: 'manual', reason: 'captcha_runtime'});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     return {ok: true, confirmation: false, manual: true, reason: 'captcha_runtime'};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
   }
-  if (!verdict.confirmation) return {ok: true, confirmation: false, error: verdict.error || '', ...(typeof verdict.botCheck === 'boolean' ? {botCheck: verdict.botCheck} : {})};
+  if (!verdict.confirmation) return {ok: true, confirmation: false, error: verdict.error || ''};
   if (body?.background && !(await (background || backgroundApplyFor(storage)).outcome(body.background, true)).ok) return {ok: false, confirmation: false, error: 'No matching submission attempt.'};
   const marker = mark || (url => localEnv(storage).markApplied(url, `submit, then a page change read as a confirmation (${verdict.host}${verdict.path})`));
   const result = await marker(job);

@@ -90,7 +90,7 @@ export const events = {
   'account-pressed': {host: 'string', url: 'string?', job: 'string?', state: 'string', session: 'string?', boot: 'string?'},
   'account-fact': {fact: 'string', text: 'string?', host: 'string?', url: 'string?', job: 'string?', session: 'string?', boot: 'string?'},
   'submit-pressed': {press: 'number', url: 'string?', job: 'string?', session: 'string?', boot: 'string?'},
-  'submit-refused': {press: 'number', why: 'string?', url: 'string?', job: 'string?', session: 'string?', boot: 'string?'},
+  'submit-refused': {press: 'number', url: 'string?', job: 'string?', session: 'string?', boot: 'string?'},
   'ai-failed': {url: 'string?', host: 'string', why: 'string'},
   'take-over': {url: 'string', page: 'string?', host: 'string?', consent: 'boolean?'},
   'claude-auto': {on: 'boolean'},

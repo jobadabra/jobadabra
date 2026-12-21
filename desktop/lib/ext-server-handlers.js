@@ -279,10 +279,10 @@ export function registerExtServerHandlers(ctx) {
   });
   server.setStartedHandler(event => { const id = startForm(terminals, review.sessionOfTab, event?.tab); if (id) appLog('extension', 'started again on its tab: the session is no longer stopped', {id, who: String(event?.who || '').slice(0, 40)}); });
   // The person's own Submit in Chrome (A34): marked on its application, so neither the hidden browser nor our servers send it too. A job with no application record has no automatic send to hold.
-  server.setPersonPressHandler(({type, press, why, session: carried, job, url, boot}) => {
+  server.setPersonPressHandler(({type, press, session: carried, job, url, boot}) => {
     const session = resolveSession({session: carried, job, url, boot}, ids), record = session && terminals.record(String(session));
     if (!record?.url) { appLog('apply', 'a Submit in Chrome belongs to no session here: not marked', {type}); return; }
-    void backgroundApplyFor(storage).personPress(type, record.url, {session: String(session), press}, why).catch(error => appLog('apply', 'a Submit in Chrome could not be marked', {session, type, error: String(error?.message || error).slice(0, 200)}));
+    void backgroundApplyFor(storage).personPress(type, record.url, {session: String(session), press}).catch(error => appLog('apply', 'a Submit in Chrome could not be marked', {session, type, error: String(error?.message || error).slice(0, 200)}));
   });
   server.setStuckHandler(event => {   // tier 3: the extension can't reach a form (lib/session-flow.js)
     // Why (8 Nov 2026, owner: "please debug all the applying sessions, find the bugs"): a hidden application's own run is handed over too, or its card kept "Filling" with Stop.

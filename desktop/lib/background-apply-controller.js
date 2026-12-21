@@ -471,11 +471,11 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const state = await store.read(item.url);
     return state?.session === item.id && state.state === 'ready_for_review' && !state.manualOverride && typeof state.submitControl === 'string' ? state.submitControl : '';
   }
-  /** The person's Submit in Chrome ('submit-pressed'), or the page's proof that it sent nothing ('submit-refused', `why`): the store's mark, which holds every automatic send of the job. */
-  const personPress = async (type, url, press, why = '') => {
+  /** The person's Submit in Chrome ('submit-pressed'), or the page's refusal of it ('submit-refused'): the store's mark, which holds every automatic send of the job. */
+  const personPress = async (type, url, press) => {
     const settled = type === 'submit-refused';
     await (settled ? store.pressRefused : store.pressedInChrome)(url, press);
-    log('apply', settled ? 'the Submit pressed in Chrome sent nothing' : 'Submit pressed in Chrome: no automatic send of this job', {session: press.session, ...(settled ? {why} : {})});
+    log('apply', settled ? 'the page refused the Submit pressed in Chrome' : 'Submit pressed in Chrome: no automatic send of this job', {session: press.session});
   };
   // A destination move runs before the hand-off commits so a failure leaves the original form open.
   async function handOver(id, read, {reason = 'opened_in_browser', needed = false, prepare} = {}) {

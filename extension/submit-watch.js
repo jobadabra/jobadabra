@@ -1,7 +1,6 @@
 // Did the person submit? (moved out of background.js, 8 Oct 2026): the submit press starts a short watch; a redirect or a change on the same page is read by the app, which decides
 // if it is the site's confirmation. The address alone is not a submission, and a press that leaves the page unchanged is not one either. A FLOW FILE (docs/flows/applying.md).
 // Guards: the confirmation, submit-outcome and tab-pages tests in desktop/test and the e2e row "the person submits a form" (npm run flows).
-import {settleNextStep} from './person-press.js';
 import {backgroundContext, backgroundChallenge, setBackgroundWatcher} from './background-apply.js';
 import {plainWhy} from './ai-reply.js';
 import {KEY} from './tab-identity.js';
@@ -77,7 +76,6 @@ export function createSubmitWatch(ctx) {
       if (verdict.manual) { await backgroundChallenge(tabId, verdict.reason || 'captcha_runtime'); return {done: true}; }   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
       if (!verdict.confirmation) {
         if (!verdict.error) notConfirmation.set(tabId, pressAt);
-        void settleNextStep(tab, submit, verdict, reading?.inputs || 0);   // person-press.js: a Continue sent nothing
         decide('submitted?', verdict.error ? `page not read (${verdict.error}): not marked` : 'page is not a confirmation: not marked', {host: gate.host, path: gate.path});
         return {done: false};
       }

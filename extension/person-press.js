@@ -1,7 +1,7 @@
 // The person's Submit in their own browser, told to the app: that it was pressed, and what settles it. No automatic send follows a press that may have arrived (desktop/lib/background-apply-store.js
-// openPress), so only the page's own proof settles one: it refused the press (panel-learn.js refusal), or the same application goes on at its next step (goesOn). The hidden browser's own tabs keep their
+// openPress), so only the page's own refusal settles one (panel-learn.js refusal). The hidden browser's own tabs keep their
 // path (its watcher, submission_outcome_unknown). Guards: desktop/integration/extension/person-press-told.test.mjs, app-core/test/person-press.test.js.
-import {onAccountPage, roleOf} from './account.js';
+import {onAccountPage} from './account.js';
 import {backgroundContext} from './background-apply.js';
 import {apiFor, settings} from './flow.js';
 import {decide} from './log.js';
@@ -22,31 +22,16 @@ async function told(tab, press, send) {
 }
 /** Tells the app the person pressed Submit in `tab` at `press`. Rejects when the app cannot be reached. */
 export const tellPressed = (tab, press) => told(tab, press, (config, id) => apiFor(tab.id, config, '/extension/event', {method: 'POST', body: JSON.stringify({type: 'submit-pressed', press, url: id.url, job: id.job, session: id.session, boot: id.boot})}));
-/** Tells the app that press sent nothing (`why`: 'refused' by the page, or 'next-step'). Rejects when the app cannot be reached. */
-export const tellSettled = (tab, press, why) => told(tab, press, (config, id) => apiFor(tab.id, config, '/extension/event', {method: 'POST', body: JSON.stringify({type: 'submit-refused', press, why, url: id.url, job: id.job, session: id.session, boot: id.boot})}));
+/** Tells the app the page refused that press, so it sent nothing. Rejects when the app cannot be reached. */
+export const tellRefused = (tab, press) => told(tab, press, (config, id) => apiFor(tab.id, config, '/extension/event', {method: 'POST', body: JSON.stringify({type: 'submit-refused', press, url: id.url, job: id.job, session: id.session, boot: id.boot})}));
 
-/**
- * Whether the page a press led to is the same application's next step, so nothing was sent yet: the AI read it as no confirmation and saw no robot check (`verdict`, /extension/confirmation), and it is the
- * application's form (`role`, the page-kind AI) with fields to fill. Anything unknown is no proof. Why (Codex review on #5044): Continue on a form of several steps is a submit press too, and held the job for good.
- */
-export const goesOn = (verdict, inputs, role) => !!verdict && !verdict.error && verdict.confirmation === false && verdict.botCheck === false && inputs > 0 && role === 'form';
-
-const ROLE_TRIES = 10, ROLE_EVERY_MS = 2000;   // a new page is read a few seconds after it loads
-/** After a press of the person's whose page was judged no confirmation: settles it once the page shows the application goes on. `submit` is the tab's stored press ({press}). Never throws. */
-export async function settleNextStep(tab, submit, verdict, inputs, {role = roleOf, tell = tellSettled, wait = ms => new Promise(resolve => setTimeout(resolve, ms))} = {}) {
-  if (!goesOn(verdict, inputs, 'form')) return false;
-  for (let i = 0; i < ROLE_TRIES; i++) {
-    const seen = await role(tab.id, tab.url);
-    if (seen) return goesOn(verdict, inputs, seen) && tell(tab, submit?.press, 'next-step').then(() => true, () => false);
-    await wait(ROLE_EVERY_MS);
-  }
-  return false;
-}
+// Why no other proof settles a press (21 Dec 2026, coordinator 27 on #5044, both shown with the real extension): "no confirmation read, and a form with fields to fill" was tried for a Continue on a form of
+// several steps, and it also fits a sent application whose form comes back empty, or that is followed by a survey or a talent pool. A wrong hold ends in one question, "did it go?"; a wrong lift sends twice.
 
 /** The page's refusal of the person's Submit (panel-learn.js refusal): that press no longer holds the automatic send. Never from a sign-in or sign-up page. */
 export function pressRefusedMessages(message, sender, reply) {
   if (message?.type !== 'submitRefused' || !sender.tab) return undefined;
-  onAccountPage(sender.tab, message.account, message.url).then(account => (account ? null : tellSettled(sender.tab, message.press, 'refused')))
+  onAccountPage(sender.tab, message.account, message.url).then(account => (account ? null : tellRefused(sender.tab, message.press)))
     .catch(error => decide('submitted', `the app did not hear that the page refused the press: ${error.message}`, {}));
   reply({ok: true});
   return false;

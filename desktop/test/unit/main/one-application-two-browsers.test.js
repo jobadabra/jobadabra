@@ -177,3 +177,13 @@ test('a second press more than a second after the refused one stays open: no aut
   assert.equal(await hiddenPress(w), 0);
   assert.equal((await w.store.read(url)).reason, 'submission_outcome_unknown');
 });
+
+test('a Continue on a form of several steps holds the job too, and ends in one question: "It was not sent" lets it be filled again, for the person to send', async () => {
+  const w = await live();
+  await w.store.ready(url, 'hidden01', 'o1', PROOF);
+  await w.store.pressedInChrome(url, inChrome);   // no page sign tells a Continue from a send (extension/person-press.js), so it counts as one
+  assert.equal(await hiddenPress(w), 0);
+  assert.deepEqual([(await w.store.read(url)).state, (await w.store.read(url)).reason], ['needs_user_handoff', 'submission_outcome_unknown']);
+  assert.equal((await w.store.notSent(url)).reason, 'not_sent', 'the person answers: it was not sent');
+  assert.equal((await w.store.queue(url, 'hidden02', 'fill', {...AUTO, mode: 'fill'})).state, 'queued');
+});
