@@ -153,3 +153,17 @@ test('Background: a form handed back with fields left is the person\'s turn; not
   assert.deepEqual(ended().at(-1), ['failed', 'fill', 'incomplete-or-uncertain'], 'nothing was filled in c3');
   assert.equal(ended().length, 3);
 });
+
+// Why (21 Dec 2026, the owner's Telegram 10:50: "Apply in the background is broken in 0.9.74 · queue: never-started ×1 · 1 person tried"): the Mac was asleep with dark wakes (Power Nap), the app's store
+// call hung through it, and the job's 10-minute queue wait ended as a failure. A wait that the computer slept through proves nothing about the browser: it waits again.
+test('Background: a queue wait the computer slept through waits again; one fully awake still fails', async () => {
+  let asleep = 0;
+  const own = createApplyFlowWatch({setTimer: (fn, ms) => { const timer = {fn, ms, on: true}; timers.push(timer); return timer; }, clearTimer: () => {}, slept: () => asleep});
+  terminals.onChange(own.session);
+  await queued('s1');
+  asleep += 14 * 60_000;   // the store call and the browser waited out a sleep
+  pass(10 * 60_000);
+  assert.deepEqual(ended(), [], 'slept through: no failure, the wait starts again');
+  pass(10 * 60_000);
+  assert.deepEqual(ended(), [['failed', 'queue', 'never-started']], 'awake for the whole wait and still not taken: Jobadabra\'s browser took nothing');
+});

@@ -19,7 +19,7 @@ test('the time asleep is left out of the awake clock', () => {
   assert.equal(sleptMs(clock + 5000), 20 * 60_000);
   assert.equal(awakeNow(clock + 5000), clock + 5000 - 20 * 60_000);
   assert.equal(awakeSinceWake(clock + 5000), 5000);
-  assert.equal(logged[0][2].slept_s, 1200);
+  assert.equal(logged.find(line => /slept/.test(line[1]))[2].slept_s, 1200);
   resetSleepForTests();
 });
 
