@@ -44,8 +44,8 @@ export async function run(ctx) {
 
   await ctx.run('the pop-up about it opens by itself with the link to what is new, and Later installs nothing', async () => {
     await pollUntil(() => page.evaluate(() => !!document.querySelector('#update-dialog[open] #update-now:not([disabled])')), ready => ready, {capMs: stepTimeLeft(), what: 'the pop-up opening by itself'});
-    const link = await page.getAttribute('#update-all', 'href');
-    if (!link.endsWith(`/changelog/${STABLE}`)) throw new Error(`the link does not lead to ${STABLE}: ${link}`);
+    // The link is the list first and the version's page once the site has it (A156); the e2e reaches no site, so the page counts as there.
+    await pollUntil(() => page.getAttribute('#update-all', 'href'), link => link?.endsWith(`/changelog/${STABLE}`), {capMs: stepTimeLeft(), what: `the link leading to ${STABLE}`});
     await page.click('#update-later');
     await pollUntil(() => page.evaluate(() => !document.getElementById('update-dialog')), gone => gone, {capMs: stepTimeLeft(), what: 'the pop-up closing after Later'});
   });

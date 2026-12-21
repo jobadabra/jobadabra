@@ -14,6 +14,7 @@ export const EVENTS = ['app_start', 'page_view', 'setup_step', 'search_done', 'f
   'popup',   // a pop-up shown, a button in it pressed, or closed without one: names only (renderer/popup-events.js; owner, 15 Dec 2026)
   'discovery',   // a pop-up inviting the person to turn a feature on: shown, accepted or Not now, with the settings' version (lib/discovery-popups.js; owner, 15 Dec 2026)
   'flow_start', 'flow_end',   // one attempt at a key flow and how it ended (lib/flow-health.js; owner, 12 Dec 2026)
+  'application_after',   // what came of a hand-over within a day: finished, left or returned (lib/application-report.js; owner, 21 Dec 2026)
   'application',   // one application: its mode, how it ended, how far it came and why it stopped (lib/application-report.js; owner, 21 Dec 2026)
   'submit_press',   // one Submit and each later result: form system or "other", browser, who pressed, result, seconds (lib/press-line.js usageOf; owner, 21 Dec 2026)
   'knockout_check', 'work_table_answer', 'knockout_answer',   // the second reading of a work-permit or other knockout answer, and what the person did with one they were asked: counts and fixed words (lib/knockout-counts.js; 21 Dec 2026)

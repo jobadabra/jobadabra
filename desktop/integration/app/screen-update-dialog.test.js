@@ -19,6 +19,7 @@ before(() => {
     out.later = await way(() => document.getElementById('update-later').click());
     out.esc = await way(() => box().close());
     const last = window.__jp.askUpdate({version: '0.9.58'});
+    await kit.until(() => document.getElementById('update-all').href.endsWith('/0.9.58'), 'the link to that version (the site has its page)');   // the list first, the page once the site answers (A156)
     Object.assign(out, {title: box().querySelector('h2').innerText, link: document.getElementById('update-all').href});
     box().close(); await last;
     // The owner's update of 21 Dec 2026 as the app reports it: the pop-up closed in the middle, opened from the button, a stand-still, a lost connection, a new try.
@@ -43,7 +44,8 @@ before(() => {
     say({started: 3, step: 'failed', why: 'lost'});   // 0.9.79 failed and its pop-up is open; the menu's check then finds 0.9.80
     window.__jp.updateShow(); out.sameFailure = seenNow();
     window.__jp.updateOffer({version: '0.9.80', url: 'https://www.jobadabra.top/changelog/0.9.80'}); document.getElementById('update-page').click();   // the background check, with the old pop-up still open
-    window.__jp.updateShow(); out.newer = {...seenNow(), link: document.getElementById('update-all')?.href};
+    window.__jp.updateShow(); await kit.until(() => document.getElementById('update-all')?.href.endsWith('/0.9.80'), 'the link to the newer version');
+    out.newer = {...seenNow(), link: document.getElementById('update-all')?.href};
     box()?.close(); await kit.until(() => !box(), 'the pop-up to close');
     return out;
   }});
