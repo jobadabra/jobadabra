@@ -25,10 +25,11 @@ import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as journal from './session-journal.js';
 import {easyApplyBatch, wallReason} from './easy-apply-batch.js';
+import {createEnqueue} from './background-enqueue.js';
 import {stopBackground} from './background-stop.js';
 import {mayContinue} from './background-continue.js';
-import {batchSettings, decisionForPoll, dueAtOf, chosenWith, formSignature} from './background-apply-batch.js';
-import {BROWSER_MISSING, HANDOFF, HELD, NOTICES, OUTCOME_STATUS, OWN_STEPS, SKIPS, nothingStarted, refusedFor, skippedWords, stateWords, heldWords} from './background-apply-words.js';
+import {batchSettings, decisionForPoll, dueAtOf, formSignature} from './background-apply-batch.js';
+import {BROWSER_MISSING, HANDOFF, NOTICES, OWN_STEPS, refusedFor, stateWords, heldWords} from './background-apply-words.js';
 export {watchStalled} from './background-apply-batch.js';   // its old home: background-handlers.js and the wiring test import it from here
 const instances = new WeakMap(), READ_NEWS = new Set(['triage-step', 'triage-read']);
 /** Return this app profile's single serialized controller; settings and store are rechecked for each proposed submit. */
@@ -123,53 +124,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
    * Why (7 Nov 2026, owner, #3363: "We don't want to change the settings from the Apply to jobs"; "The batch should continue with the setting it was set once the batch has been started"): a pick in the dialog
    * is that batch's mode only, never Settings'; the person's way to stop a running batch is Stop or Cancel all.
    */
-  async function enqueue(jobs, mode, batch = null, eligibility = null) {
-    return serial(async () => {
-      // Why (7 Nov 2026, #3424, review): a preflight refusal has no queue row; distinguish it from a failed kit so the dialog says the selected job never started; canQueue answers the same through refusedFor (fa, #3564).
-      const refused = (error, extra = {}) => refusedFor(jobs, error, extra);
-      const configured = batchSettings(config(), mode, batch);
-      const {error} = configured;
-      if (error) return refused(error);
-      const chosen = chosenWith(configured.chosen, eligibility);
-      if (!browserOf().ready()) return refused(BROWSER_MISSING, {code: 'BACKGROUND_BROWSER_MISSING'});   // before any store write, so nothing waits on a browser that is not there
-      const full = await fullFor(jobs); if (full) return refused(full);
-      const enrolled = [], outcomes = [];
-      const tally = {skipped: 0, busy: 0, live: 0};
-      for (const job of jobs) {
-        const old = terminals.byUrl(job.url);
-        const details = {url: job.url, title: job.title || '', company: job.company || ''};
-        // Why (7 Nov 2026, owner screenshot #3363; #3424): skip an already-open job with its reason and count, keep other jobs starting, and preserve the reason in the batch result.
-        if (old && !old.background) { tally.busy++; outcomes.push({...details, status: 'busy', reason: 'This job already has an application session open.'}); continue; }
-        // Why (2026-10-28, owner screenshot): a job the store refuses as not eligible (its stage moved on since the list was read) is skipped and said, not a thrown error that reaches the window
-        // as an IPC string; the other jobs still start. Any other failure (a write, a wrong mode) stops the batch with its own words.
-        let state;
-        // A new id each time: the store keeps an old run (its state and session) when that run still holds something for the person, and starts a new run under this id otherwise.
-        try { state = await store.queue(job.url, uuid().slice(0, 8), mode, chosen, id => { const item = terminals.record(id); return !!item && !item.outcome; }); } catch (error) {
-          const kind = SKIPS[error?.code];   // Gitar on #3409: a live Full automation job is skipped and said like a not-eligible one, never a refusal after earlier jobs of the batch were queued
-          const reason = String(error?.message || 'Could not start this application.');
-          if (!kind) { outcomes.push({...details, status: 'failed', reason, fault: 'not-saved'}); return {ok: false, error: reason, outcomes}; }
-          tally[kind]++; outcomes.push({...details, status: OUTCOME_STATUS[error?.code] || 'skipped', reason}); continue;
-        }
-        // Why (8 Nov 2026, owner: "Yes, build it (Recommended)"; the twin's GLOCK said "queued" while its run was open in the person's browser): the store returns a run the person
-        // holds (opened in their browser, a CAPTCHA, an unknown submit) instead of a new one; it is theirs to finish, never counted as started.
-        // Its card stays, or comes back when the person removed it (Gitar on #3612: else the run the store holds has no way back into Sessions).
-        if (state.manualOverride) {
-          if (old?.id !== state.session) { await dropFinished(old, state); begin(terminals.startForm({id: state.session, url: job.url, title: details.title, company: details.company, location: job.location || '', workMode: job.workMode || ''}), state); }
-          tally.busy++; outcomes.push({...details, status: 'busy', reason: HELD[state.reason] || HELD.other}); continue;
-        }
-        await dropFinished(old, state);
-        const item = terminals.startForm({id: state.session, url: job.url, title: job.title || '', company: job.company || '', location: job.location || '', workMode: job.workMode || ''});
-        begin(item, state); enrolled.push(item.id); outcomes.push({...details, status: 'started', reason: '', session: item.id});
-      }
-      if (!enrolled.length) return {ok: false, error: nothingStarted(tally), outcomes};   // nothing queued: no browser starts
-      ({owner} = await browserOf().start({port, token: token()}));
-      // Why (10 Nov 2026, hw): start() returns at once when the hidden browser already runs, and on a launch it hands the worker its owner after the worker's first report,
-      // so a queued job was claimed only by the 30 s tab report: up to 30 s before its form opened. Test: test/unit/main/background-apply-wake.test.js.
-      wakeBrowser('queued jobs');
-      log('apply', 'queued owned background browser sessions', {mode, sessions: enrolled.length, ...tally});
-      return {ok: true, mode, sessions: enrolled, outcomes, message: `${enrolled.length} application${enrolled.length === 1 ? '' : 's'} queued in the background. Review filled forms in Applying.${skippedWords(tally)}`};
-    });
-  }
+  const {enqueue, queueing} = createEnqueue({serial, config, browserOf, fullFor: jobs => fullFor(jobs), store, terminals, dropFinished, begin, uuid, log, forget: id => latest.delete(id),
+    startBrowser: async () => { ({owner} = await browserOf().start({port, token: token()})); }, wake: () => wakeBrowser('queued jobs')});
   /**
    * Whether `jobs` in `mode` (with `batch`, as enqueue takes them) could be queued now: {ok: true}, or the very refusal enqueue would answer (no Full automation confirmation, no browser), each job 'not-started'.
    * Why (7 Nov 2026, spec 2026-11-07-full-automation-check-first): a Full automation batch is held for its form check first; a batch that could never queue is refused before the check, not after it. Full slots too (18 Dec 2026).
@@ -178,7 +134,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const {error} = batchSettings(config(), mode, batch);
     if (error) return refusedFor(jobs, error);
     if (!browserOf().ready()) return refusedFor(jobs, BROWSER_MISSING, {code: 'BACKGROUND_BROWSER_MISSING'});
-    const full = await fullFor(jobs); return full ? refusedFor(jobs, full) : {ok: true};
+    const full = await fullFor(jobs); return full ? refusedFor(jobs, full, {code: 'no-room'}) : {ok: true};
   }
   // The slots are for forms holding a page in the hidden browser (lib/background-slots.js): a handed-over form whose page is closed keeps its row, not a slot.
   const fullFor = jobs => roomRefusal({open: terminals.list().filter(item => item.background && !item.outcome), stateOf: item => latest.get(item.id)?.state || item.background?.state, pagesOf: browserOf().sessionsWithPage, jobs, isOpen: job => !!terminals.byUrl(job.url)});
@@ -198,23 +154,40 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     return state.ok === false ? null : {state, current};
   }
   // Collect launches (every queued job, up to MAX_BACKGROUND_SESSIONS filling at once), due rechecks and permanent handoffs without ever reissuing a reserved press.
-  async function commandsForPoll(item, found, commands, via) {
+  function commandsForPoll(item, found, commands, via) {
     if (!found) return;
-    let {state} = found;
+    const {state} = found;
     const dueAt = dueAtOf(state, found.current);
     const decision = decisionForPoll(state, dueAt, via, now());
     if (HANDOFF.has(state.state)) { commands.handoffs.push({session: item.id, reason: state.reason, reveal: state.reason !== 'captcha_preflight'}); cache(item, state, decision); return; }   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     if (state.state === 'submitting') return;
     if (state.state === 'waiting_to_submit' && now() >= dueAt) commands.checks.push({session: item.id});
     const full = state.state === 'queued' && commands.active >= MAX_BACKGROUND_SESSIONS, claimable = state.state === 'preflight' || (state.state === 'queued' && !full);
-    if (claimable && !reader.busy()) {
-      const claim = await store.claim(item.url, item.id, owner);
-      if (claim.ok) {
-        if (state.state === 'queued') commands.active++;
-        commands.filling = true; commands.jobs.push(await keeper.launch({session: item.id, url: sessionTabUrl(item.url, item.id), mode: claim.state.mode}, claim.state, state.state)); state = claim.state;
-      }
+    if (!claimable || reader.busy()) { cache(item, state, decision, full); return; }
+    if (state.state === 'queued') commands.active++;   // its place is taken here, in the list's order, before any store call: claims side by side never pass the limit. A failed claim's place is free at the next poll, which counts again
+    commands.claims.push({item, state, decision});
+  }
+  // The person's Stop or Cancel that came while the claims were out: its own turn follows this poll, so the form is not handed to the browser first.
+  const stopAsked = ({id}) => { const record = terminals.record(id); return stop() || !!record && (!!record.outcome || !!record.cancelling || record.stuck === 'stopped'); };
+  // Why (21 Dec 2026, seen live by fa): two reopened forms stood at "queued" for minutes, their claims refused at every poll with no trace. Said once per form and reason, as a poll comes every few seconds.
+  const refusals = new Map();   // session -> the reason last said
+  const tellClaim = (session, {ok, why = 'unknown'}) => {
+    if (ok) { refusals.delete(session); return; }
+    if (refusals.get(session) !== why) log('apply', 'a background form was not handed to the browser', {session, why});
+    refusals.set(session, why);
+  };
+  // Why (21 Dec 2026, A57, the owner's 5-job batch): each claim is 3 store calls and they ran one job after another, 39 s in which no form opened. Side by side the store still runs 3 calls at a time.
+  // One answer for all of them (fa, 21 Dec 2026): a job claimed but handed out by a later poll would lose its `restored` mark (keeper.launch reads the state it was claimed from).
+  async function claimAll(claims) {
+    const at = now(), claimed = await Promise.all(claims.map(each => alone(each.item, () => store.claim(each.item.url, each.item.id, owner, at)))), jobs = [];
+    for (const [i, {item, state, decision}] of claims.entries()) {
+      const claim = claimed[i];
+      if (!claim) continue;   // its store call threw: skipped this poll, read again at the next
+      tellClaim(item.id, claim);
+      cache(item, claim.ok ? claim.state : state, decision);
+      if (claim.ok && !stopAsked(item)) jobs.push([item, await alone(item, () => keeper.launch({session: item.id, url: sessionTabUrl(item.url, item.id), mode: claim.state.mode}, claim.state, state.state))]);
     }
-    cache(item, state, decision, full);
+    return jobs.filter(([item, job]) => job && !stopAsked(item)).map(([, job]) => job);
   }
   // One job's store failure (its Application record gone, an engine error) skips only that job this poll, and its kept state is dropped so the next poll reads the
   // store again. Why (5 Nov 2026, review of [ap] 6/7): with every job claimed from the kept state, one bad record rejected the whole poll: no launch, hand-off or due check for the others.
@@ -236,11 +209,11 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     // replaces #2646's one job at a time): every queued job fills at once, each in its own hidden window (extension/background-session.mjs). A job already claimed
     // (preflight) or past a multi-step form's middle step (filling) counts against the limit, whatever the list order; states are read first.
     const active = found.filter(([, each]) => each && ['preflight', 'filling'].includes(each.state.state)).length;
-    const commands = {jobs: [], checks: [], handoffs: [], filling: false, active};
+    const commands = {checks: [], handoffs: [], claims: [], active};
     for (const [item, each] of found) await alone(item, () => commandsForPoll(item, each, commands, via));
-    const {jobs, checks, handoffs, filling} = commands;
-    // Why (2026-10-30, owner: triage read, PR C2a): a form read never runs beside an application at work: a read waits until none is being opened, filled or sent, and an application waits (at most the read's timeout) for a read that is queued or out (Gitar, #2602).
-    jobs.push(...readCommands({filling}));
+    const {checks, handoffs, claims} = commands, jobs = await claimAll(claims);
+    // Why (2026-10-30, owner: triage read, PR C2a; 21 Dec 2026, A57: jobs being claimed count as opened): a form read never runs beside an application at work: a read waits until none is being opened, filled or sent, and an application waits (at most the read's timeout) for a read that is queued or out (Gitar, #2602).
+    jobs.push(...readCommands({filling: jobs.length > 0}));
     return {ok: true, jobs, checks, handoffs, closes: reader.takeEnded().map(session => ({session}))};   // pages of reads Cancel or a timeout ended: the extension closes them (#2624)
   }
   const {readCommands, cannotRead, canRead, triageRead, cancelTriage, readNews} = createBackgroundReads({reader, terminals, latest, browserOf, startBrowser: async () => { ({owner} = await browserOf().start({port, token: token()})); }});
@@ -468,5 +441,5 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   // cs 4/4 (lib/background-apply-cloud.js): which items the cloud may hold, the move of one, the site's outcome written back.
   const cloud = createCloudSide({store, terminals, serial, cache, itemFor, closeSession: id => browserOf().closeSession(id), notify, tellAway, applied: () => (applied ||= appliedMessageFor(storage)), log, now, ownFile: keeper.ownFile});
-  return {continuing: () => reopened.size, heldParts: {store, lastRun: id => latest.get(id) || null, owner: () => owner, browser: browserOf, cache, serial, keeper, reopen: async (item, state) => { restored(item, state); terminals.clearStuck?.(item.id); ({owner} = await browserOf().start({port, token: token()})); wakeBrowser('a continued form'); }}, cloud, personPress, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => { progress.sign(id); held.sign(id); }, keepForms, keepEdit, cancel, notSent, stopOne, stopMany: ids => stopBackground(ids, {itemFor, browser: browserOf, stopOne}), endHandoff, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, cannotRead, triageRead, cancelTriage};
+  return {continuing: () => reopened.size, heldParts: {store, lastRun: id => latest.get(id) || null, owner: () => owner, browser: browserOf, cache, serial, keeper, reopen: async (item, state) => { restored(item, state); terminals.clearStuck?.(item.id); ({owner} = await browserOf().start({port, token: token()})); wakeBrowser('a continued form'); }}, cloud, personPress, enqueue, queueing, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => { progress.sign(id); held.sign(id); }, keepForms, keepEdit, cancel, notSent, stopOne, stopMany: ids => stopBackground(ids, {itemFor, browser: browserOf, stopOne}), endHandoff, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, cannotRead, triageRead, cancelTriage};
 }

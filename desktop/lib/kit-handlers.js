@@ -2,6 +2,7 @@
 // its Notion row, tailoring a CV for a job or for the top matches. It hands back prepareKitFor and tailorCv for the groups that use them
 // (apply, the CV handlers). main.js passes in the services they share. Guards: the kit, tailor and apply tests in desktop/test.
 import {t} from '../i18n/kit-notices.js';
+import {kitChanged} from './shown-list.js';
 import * as apply from './apply.js';
 import * as atUpload from './cv-import-at-upload.js';
 import * as claudeCode from './claude-code.js';
@@ -84,7 +85,9 @@ export function registerKitHandlers(ctx) {
     // Quietly: the result comes as a notification (and the row's Apply), not as log output.
     const lines = [];
     const {code: exit, result} = await trackKit(quiet ? 'batch' : 'you', async said => {   // Flow health
-      const ran = await engineRun(storage, pipeline.dailyArgs(storage, {mode: 'prepare', job: code}), line => lines.push(line), pipeline.triggerEnv('you'));
+      let ran;
+      try { ran = await engineRun(storage, pipeline.dailyArgs(storage, {mode: 'prepare', job: code}), line => lines.push(line), pipeline.triggerEnv('you')); }
+      finally { kitChanged(storage); }   // also when the run throws: it may have written the kit first
       said(ran.code, lines, ran.result);
       return ran;
     });

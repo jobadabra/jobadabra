@@ -54,6 +54,16 @@ const FINISHED_REASONS = new Set(['stopped', 'cancelled', 'app_closed', 'app_upd
 export const finishedHandoff = state => state?.state === 'needs_user_handoff' && !state.attempt && FINISHED_REASONS.has(state.reason);
 const readState = text => { try { const state = JSON.parse(text || '{}'); return state?.version === 1 ? state : null; } catch { return null; } };
 
+/** Why a browser (`owner`) may not take the stored run `state` for `session`, as a fixed code, or '' when it may. */
+function unclaimable(state, session, owner) {
+  if (!owner) return 'no-browser';
+  if (!state) return 'not-read';   // nothing stored, or a record that does not parse
+  if (state.session !== session) return 'other-run';
+  if (state.manualOverride) return 'handed-over';
+  if (state.state === 'cloud') return 'in-cloud';
+  return state.owner && state.owner !== owner ? 'other-browser' : '';
+}
+
 const CALLS = 3;   // store calls in flight at once (see `ask`)
 const NO_APPLICATION = 'no_application';   // the code of `appOf`'s error: no Application record, so nothing can ever be written for the job
 /** Build a serialized controller over Applications sections/events; failed store writes reject before any launch or submit is authorized. */
@@ -163,12 +173,13 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       return save(app, {version: 1, continues: CONTINUES, session, mode: run, ...(kept ? {maxAutomation: BACKGROUND} : {}), ...(old?.notSentAt ? {notSentAt: old.notSentAt} : {}), ...(run === 'fill' && config.readyToSendAt ? {readyToSendAt: config.readyToSendAt} : {}), chosenAt: config.chosenAt, allowIneligible: config.allowIneligible === true, ...(run === 'auto' ? {autoConfirmedAt: config.autoConfirmedAt || '', linkedinConfirmedAt: config.linkedinConfirmedAt || ''} : {}), state: 'queued', owner: '', manualOverride: false, queuedAt: realNow()});   // Why (7 Nov 2026, owner, #3363; 14 Nov 2026, plan 4b-1): a batch keeps its confirmation, its LinkedIn yes and its eligibility choice on its item, and (13 Dec 2026) the person's "It was not sent", so no later run sends it by itself; and (owner, 18 Dec 2026, "Only forward") a Ready to send form filled again keeps its Ready stamp, so it stays in Ready to send; and (owner, 19 Dec 2026) a job kept at Background runs as Background under a Full automation pick, carrying no Full automation confirmation; and (owner, 19 Dec 2026, "Yes, always continue (Recommended)") `continues` lets a restart go on with it (lib/background-continue.js).
     });
   }
-  async function claim(url, session, owner) {
+  async function claim(url, session, owner, at = now()) {   // `at`: the poll's own time, one for all it hands out together
     return serial(url, async app => {
       const state = await load(app);
-      if (!owner || !state || state.session !== session || state.manualOverride || state.state === 'cloud' || (state.owner && state.owner !== owner)) return {ok: false};
-      if (state.state !== 'queued') return {ok: own(state, session, owner), state};
-      const next = await save(app, {...state, owner, state: 'preflight', launchedAt: now()});
+      const why = unclaimable(state, session, owner);
+      if (why) return {ok: false, why};
+      if (state.state !== 'queued') return own(state, session, owner) ? {ok: true, state} : {ok: false, why: 'not-owned', state};
+      const next = await save(app, {...state, owner, state: 'preflight', launchedAt: at});
       return {ok: true, state: next};
     });
   }

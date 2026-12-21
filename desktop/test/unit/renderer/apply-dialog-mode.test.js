@@ -12,16 +12,20 @@ import {guard} from '../../../lib/apply-choice-gate.js';
 const desktop = path.resolve(import.meta.dirname, '../../..');
 const read = file => readScreenSource(path.join(desktop, file), 'utf8');
 
-function register(mode, {chosen = true} = {}) {
-  const handles = new Map(), starts = [], saves = [];
+function register(mode, {chosen = true, queue = false} = {}) {
+  const handles = new Map(), starts = [], saves = [], queued = [];
   let settings = {apply: {mode, chosenAt: chosen ? '2026-10-27T00:00:00.000Z' : ''}};
   const storage = {settings: () => settings, saveSettings: patch => { saves.push(patch); }};
   const ipcMain = {handle: guard((name, handler) => handles.set(name, handler), () => storage)};
   registerApplyHandlers({DEMO: false, extensionGate: () => null, allowanceBlock: async () => null, needsNotion: () => null,
     claudeConsent: async () => true, ipcMain, log: () => {}, here: desktop, storage, toWindow: () => {}, track: () => {}, shell: {},
-    prepareKitFor: async () => ({}), startClaude: async () => ({ok: true}), getRecipeReporter: () => null, cloud: {}, background: {canQueue: () => ({ok: true})},   // Jobadabra's browser is there (without it: browser-first.test.js)
-    applyRunner: {start: async (_storage, options) => { starts.push(options); return {ok: true}; }}});
-  return {handles, starts, saves, setSettings: value => { settings = value; }};
+    prepareKitFor: async () => ({}), startClaude: async () => ({ok: true}), getRecipeReporter: () => null, cloud: {}, clock: () => Date.parse('2026-12-21T10:00:00Z'),
+    background: {canQueue: () => ({ok: true}), enqueue: async (...args) => { queued.push(args); return {ok: true}; }},   // Jobadabra's browser is there (without it: browser-first.test.js)
+    applyRunner: {start: async (_storage, options, _open, _list, _launch, _next, _prepare, _report, hooks) => {
+      starts.push(options);
+      return queue ? hooks.enqueue([{url: 'https://jobs.example.test/queue'}], options.applyMode, {allowIneligible: true}) : {ok: true};
+    }}});
+  return {handles, starts, saves, queued, setSettings: value => { settings = value; }};
 }
 
 test('the primary button applies to jobs: "Apply to N jobs" from the count, never a settings action', () => {
@@ -106,8 +110,24 @@ test('a mode is built exactly when it names its batch runner; Standard\'s is the
   for (const mode of MODES) assert.equal(modeBuilt(mode.id), !!modeRunner(mode.id), mode.id);
   const handlers = read('lib/apply-handlers.js');
   assert.match(handlers, /applyMode = fromSettings \? picked \|\| applyOf\(settings\)\.mode/, 'main reads the dialog\'s pick, else the saved (built) mode');
-  assert.match(handlers, /background\.enqueue\(jobs, which, batch, eligibility\)/, 'the batch\'s mode, confirmation and captured eligibility reach the queue');
+  assert.match(handlers, /background\.enqueue\(jobs, which, batch, eligibility, \{signal: hooks\.signal\}\)/, 'the queue also receives the batch cancellation signal');
   assert.match(handlers, /fromSettings \? modeRunner\(applyMode\)/, 'main starts the runner that mode names');
+});
+
+test('the handler forwards the batch mode, confirmations, captured eligibility and cancellation signal to the queue', async () => {
+  const registered = register('fill', {queue: true});
+  const stamp = '2026-12-21T09:59:00.000Z';
+  const result = await registered.handles.get('apply')({}, {n: 1, mode: 'settings', pick: 'auto', autoConfirmedAt: stamp, linkedinConfirmedAt: stamp, checkFirst: false});
+  assert.equal(result.ok, true);
+  assert.equal(registered.queued.length, 1);
+  const [jobs, mode, batch, eligibility, options] = registered.queued[0];
+  assert.deepEqual(jobs, [{url: 'https://jobs.example.test/queue'}]);
+  assert.equal(mode, 'auto');
+  assert.deepEqual(batch, {autoConfirmedAt: stamp, linkedinConfirmedAt: stamp, chosenAt: '2026-12-21T10:00:00.000Z'});
+  assert.deepEqual(eligibility, {allowIneligible: true});
+  assert.ok(options.signal instanceof AbortSignal);
+  assert.equal(options.signal.aborted, false);
+  assert.deepEqual(registered.saves, [], 'a batch pick never writes Settings');
 });
 
 // Why (8 Nov 2026, owner: "bad UI" on the three full-width Inspect buttons): the job's title is the link that opens the Jobs drawer, as in the Jobs list; no button per row.

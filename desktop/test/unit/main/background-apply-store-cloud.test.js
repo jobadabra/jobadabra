@@ -38,7 +38,7 @@ test('an item before its press goes to the cloud and keeps its own stamp; the Ma
     assert.equal(sent.state, 'cloud', step);
     assert.equal(r.state().autoConfirmedAt, config.autoConfirmedAt, 'the item keeps its own confirmation');
     assert.ok(r.state().cloudAt > 0);
-    assert.deepEqual(await r.store.claim(r.job.url, row.session, 'owned-2'), {ok: false}, `${step}: no local claim`);
+    assert.deepEqual(await r.store.claim(r.job.url, row.session, 'owned-2'), {ok: false, why: 'in-cloud'}, `${step}: no local claim`);
     await r.store.ready(r.job.url, row.session, 'owned', ready);
     assert.equal(r.state().state, 'cloud', `${step}: a local ready moves nothing`);
     const verdict = await r.store.reserve(r.job.url, row.session, 'owned', ready, {auto: {waitMin: 0}});

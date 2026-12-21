@@ -37,6 +37,7 @@ import {pressedUnsure} from '../renderer/ready-groups.js';
 import {appliedAgain, leaveOut, skipCancelled} from './scheduled-apply.js';
 import {applicationReport} from './application-report.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
+import {hadAnswers, openFlow, storeRoute} from './open-flow.js';
 import {fillAgain} from './fill-again.js';
 import {answerHeld} from './held-answer.js';
 import {createBackgroundApplyStore} from './background-apply-store.js';
@@ -51,6 +52,7 @@ export function watchSessions(toWindow, storage) {
   return (event, payload) => {
     if (event === 'update') { journal.observe(payload); appliedAgain(storage, payload); }   // before the window hears it: the job list it reads has no old mark
     applyFlowWatch.session(event, payload);   // how each application ends, for Flow health
+    openFlow.session(event, payload);   // and how long the person waited for the form to open
     applicationReport.session(event, payload);
     toWindow('session', event, payload);
   };
@@ -112,9 +114,15 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   // application not finished yet (filling, queued, waiting on the person, ready) is cancelled the one way Cancel application does it, after one question. The Stop
   // switch is not pressed: closing each tab ends its work, and a Stop would hold the next batch for STOP_ASK_MS (lib/server-hooks.js). Stop stays in ⌘K and ⋯.
   checkedSessions.handle('sessionsCancelAll', async () => {
-    const open = cancellable(terminals.list()).filter(item => !item.cancelling);   // a second press while the first works asks and cancels nothing twice
+    let open = cancellable(terminals.list()).filter(item => !item.cancelling);   // a second press while the first works asks and cancels nothing twice
     if (!open.length) return {ok: true, count: 0};
+    const batch = DEMO ? null : background().queueing?.();   // the batch still being queued at the press
     if (!await ask(quitDialog.cancelAll(open), 'cancel-all-applications')) return {ok: false, cancelled: true};
+    // Why (21 Dec 2026, A57): a batch's rows appear one by one while it queues, and those that came after the press started although the person had said Cancel all.
+    batch?.stop();
+    for (const url of batch?.urls() || []) skipCancelled(storage, url);   // a job ended before it had a row is cancelled all the same: no schedule sends it by itself
+    const late = new Set(batch?.ids() || []), asked = new Set(open.map(item => item.id));
+    open = cancellable(terminals.list()).filter(item => !item.cancelling && (asked.has(item.id) || late.has(item.id)));
     // Why (7 Nov 2026, owner: "Cancel all gives no feedback while it works… only a greyed button and the old list still showing"): the store is written one job at a time, so the last
     // row leaves seconds after the yes. Every row says "Cancelling…" from the yes (the window reads it in the session list) and leaves, or goes back to its state, at its own end.
     for (const old of open) terminals.setCancelling(old.id, true);
@@ -198,7 +206,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     return {ok: true, kept: moved.kept, of: moved.of};
   });
   // Fill it again: a background application whose form page is gone (lib/fill-again.js); `backgroundRun(url)` only reads the job's stored run (its choice stamp and eligibility).
-  checkedSessions.handle('sessionFillAgain', (_, id) => fillAgain(terminals.get(String(id)), {controller: background(), read: backgroundRun, linkedinPaused: () => pausedUntil(storage) > Date.now(), log: appLog}));
+  checkedSessions.handle('sessionFillAgain', (_, id) => fillAgain(terminals.get(String(id)), {controller: background(), read: backgroundRun, told: work => openFlow.continued(storeRoute(storage.settings()), () => hadAnswers(terminals.get(String(id)), background().heldParts?.keeper), work), linkedinPaused: () => pausedUntil(storage) > Date.now(), log: appLog}));
   // Continue filling on a held form: the person's answers into the page it holds, then the run goes on there (lib/held-answer.js); {gone: true} sends the window to Fill it again. Logged without values.
   checkedSessions.handle('sessionAnswerHeld', async (_, id, answers, more = false) => {
     const result = await answerHeld(terminals.get(String(id)), answers, background().heldParts, {more: more === true});
