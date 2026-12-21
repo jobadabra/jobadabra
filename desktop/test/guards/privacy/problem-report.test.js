@@ -36,6 +36,19 @@ test('sent at once, once per application and cause, also after a restart, and sh
   assert.equal(one.telemetry.shown()[0].kind, 'problem');
 });
 
+test('a report made while a send is on its way leaves in that same send, not at the next tick', async () => {
+  const files = {}, settings = {}, posts = [], answers = [];
+  const storage = {settings: () => settings, saveSettings: next => Object.assign(settings, next), readText: name => files[name], writeText: (name, text) => { files[name] = text; }};
+  const telemetry = create(storage, {version: '1', now: () => Date.parse('2026-12-21T10:00:00Z'), fetcher: (_url, init) => { posts.push(JSON.parse(init.body).events.map(item => item.code)); return new Promise(resolve => { answers.push(() => resolve({ok: true})); }); }});
+  const report = createProblemReporter({storage, record: telemetry.record, flush: telemetry.flush, enabled: telemetry.enabled, now: () => Date.parse('2026-12-21T10:00:00Z')});
+  report(A69);
+  report({...A69, code: 'answer'});
+  assert.deepEqual(posts, [['answer-named']], 'the second waits for the first');
+  answers[0]();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(posts, [['answer-named'], ['answer']]);
+});
+
 test('at most 20 a day; nothing sent or written with reports off; a full disk never reaches the caller', () => {
   const one = app();
   for (let i = 0; i < DAY_CAP + 5; i++) one.report({...A69, key: `s${i}`});
@@ -52,7 +65,7 @@ test('a problem of the window gets the flow attempt it belongs to, never its ses
   const one = app(), direct = {storage: one.storage, record: one.telemetry.record, flush: one.telemetry.flush, enabled: one.telemetry.enabled}, session = 'harbor-mobility';
   startFlowHealth({...direct, version: '1', track: () => {}, setTimer: () => null, clearTimer: () => {}});
   startProblemReports(direct);
-  applyFlowWatch.session('update', {id: session, kind: 'form', startedAt: new Date().toISOString(), background: {state: 'ready_for_review', mode: 'fill', reason: ''}});   // words-ok: our own state
+  applyFlowWatch.session('update', {id: session, kind: 'form', startedAt: new Date().toISOString(), background: {state: 'ready_for_review', mode: 'fill', reason: ''}});   // words-ok: our own state; clock: relative the app's one watcher runs on the real clock and takes only a session started now
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(reportProblem({signal: 'state', key: session, check: 'ready-open-question', code: 'fields-left', seconds: 5}), true);
   startFlowHealth(null); startProblemReports(null);

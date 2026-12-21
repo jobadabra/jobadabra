@@ -13,8 +13,8 @@ export const CHECKS = {
   'step-without-page': ['front-tab', 'solve-check', 'sign-in', 'make-account', 'tick', 'finish-form', 'check-file', 'check-file-any', 'check-files', 'review-submit'],
 };
 const START_MS = 60_000, HOLD_MS = 5000, LONG_MS = 60_000, GAP_MS = 30_000;
-/** How soon a suspicion is read again. */
-export const AGAIN_MS = HOLD_MS;
+/** How soon the rows are read again: with a suspicion, and with none (a form's own report or the jobs may change with no event of the list). Both under GAP_MS. */
+export const AGAIN_MS = HOLD_MS, IDLE_MS = 15_000;
 // Our own background states while the app works on the form or sends it.
 const AT_WORK = new Set(['queued', 'preflight', 'filling', 'waiting_to_submit', 'submitting', 'cloud']);   // words-ok: our own states, not page knowledge
 // Ready to send rows readyStep draws on purpose, whatever their form's count: a draft or a file to look at, the app's own work, a page found closed, a press with no confirmation (#5060).
