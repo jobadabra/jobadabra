@@ -1,4 +1,4 @@
-// Guard: safety — "Open the form" on a job that was only checked (Applying → Needs you) opens it in Chrome for the person and never queues a run, also while Settings holds a confirmed Full automation.
+// Guard: safety — explicit Apply retains its mode, while checked jobs open saved details without starting an application.
 // Plays the real press: the window's own start (pages/jobs-apply-row.js), handed to the real handler (lib/apply-handlers.js) and runner (lib/apply.js). Only the queue and the browser are fakes that record.
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -43,8 +43,11 @@ test('control: the same press without that pick does queue a Full automation run
   assert.deepEqual(await start({}), {queued: ['auto'], opened: 0, sessions: []});
 });
 
-test('Needs you starts Open the form, and the queue\'s way out to the form, with that pick', () => {
+test('Needs you opens saved details and the answers queue without a browser fallback', () => {
   const app = readScreenSource(path.join(here, 'renderer/app.js'), 'utf8');
-  assert.match(app, /form: job => rowApply\(job\)\.start\(null, \{pick: \{mode: 'check'\}\}\)/);
-  assert.match(app, /answer: \(job, missing\) => openReadinessQueue\(job, missing, \{fallback: \(\) => rowApply\(job\)\.start\(null, \{pick: \{mode: 'check'\}\}\), stay: true\}\)/);
+  const readiness = app.match(/readyTab\(\{sessions:[\s\S]*?\}\}\);/)[0];
+  assert.match(readiness, /details: job => .*openJobPanel\(job, 'application'\)/);
+  assert.match(readiness, /answer: \(job, missing\) => openReadinessQueue\(job, missing, \{stay: true\}\)/);
+  assert.match(readiness, /apply: job => rowApply\(job\)\.start\(null\)/);
+  assert.doesNotMatch(readiness, /fallback|form: job =>|mode: 'check'/);
 });
