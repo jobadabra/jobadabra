@@ -217,6 +217,8 @@ const EDIT_KEYS = new Set(['Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'Arrow
 const canEdit = message => (message.t === 'key' && !message.up && (message.text || EDIT_KEYS.has(message.key))) ||
   (message.t === 'mouse' && message.type === 'mouseReleased' && message.button === 'left');
 
+// A file just chosen in the live view: its input is known to have held it, as a read would say (snapshotExpression `held`). Why (Codex on #5031): removed as the next action, no read ever saw it there.
+export const HOLDS = `function() { const file = this.files?.[0]; if (file) (globalThis.__jobadabraHeldFiles ||= new WeakMap()).set(this, file.name); }`;
 const SLOT_OF = `function() { return (${SLOT_WORDS})(this); }`;
 
 /**
@@ -260,9 +262,12 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     const {result} = await cdp.send('Runtime.callFunctionOn', {objectId: object.objectId, functionDeclaration: SELECT_OF}).catch(() => ({}));
     return result?.objectId || null;
   };
-  const slotOf = async backendNodeId => {
+  const onInput = async (backendNodeId, functionDeclaration) => {
     const {object} = await cdp.send('DOM.resolveNode', {backendNodeId}).catch(() => ({}));
-    const {result} = object?.objectId ? await cdp.send('Runtime.callFunctionOn', {objectId: object.objectId, functionDeclaration: SLOT_OF, returnByValue: true}).catch(() => ({})) : {};
+    return object?.objectId ? cdp.send('Runtime.callFunctionOn', {objectId: object.objectId, functionDeclaration, returnByValue: true}).catch(() => ({})) : {};
+  };
+  const slotOf = async backendNodeId => {
+    const {result} = await onInput(backendNodeId, SLOT_OF);
     return {slot: String(result?.value?.slot || ''), label: String(result?.value?.label || '')};
   };
   const choose = async message => {
@@ -286,6 +291,7 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
       if (!file) return;
       const slot = await slotOf(backendNodeId);   // before the file goes in: a page may take the file and drop the input
       await cdp.send('DOM.setFileInputFiles', {files: [file], backendNodeId});
+      await onInput(backendNodeId, HOLDS);
       onFile(slot, file);
       return;
     }

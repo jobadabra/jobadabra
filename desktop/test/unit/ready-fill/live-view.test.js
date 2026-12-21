@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {runInNewContext} from 'node:vm';
-import {attachLive, handoff, handoffOf, pageFacts, pressText} from '../../../ready-fill/live.mjs';
+import {attachLive, handoff, handoffOf, pageFacts, pressText, HOLDS} from '../../../ready-fill/live.mjs';
 
 function fakes({nodeAt = () => null, evaluate = () => ({}), cookies = []} = {}) {
   const sent = [], calls = [], handlers = new Map();
@@ -132,6 +132,8 @@ test('a file chooser asks the viewer; only a path the app resolves is set, never
   await f.emit('Page.fileChooserOpened', {backendNodeId: 41, mode: 'selectSingle'});
   const again = f.sent.filter(message => message.kind === 'file').at(-1);
   await f.message({t: 'file', id: again.id, choice: 'cv-2'});
+  const at = f.calls.findIndex(([method]) => method === 'DOM.setFileInputFiles');
+  assert.ok(f.calls.findIndex(([, params]) => params?.functionDeclaration === HOLDS) > at, 'the input is marked as holding it, after it went in');
   assert.deepEqual(f.calls.filter(([method]) => method === 'DOM.setFileInputFiles').map(([, params]) => params), [{files: ['/app/data/cv/Fictional-CV-2.pdf'], backendNodeId: 41}]);
   assert.deepEqual(told, [{slot: 'cv', label: 'Upload your CV', file: '/app/data/cv/Fictional-CV-2.pdf'}], 'the app hears which slot got it, only for a file that went in');
 });
@@ -305,6 +307,12 @@ test('a file input that held a file and is empty now says emptied, on the edit r
   assert.deepEqual(await files(), [['resume', '', false]], 'the site took the file and reset its input');
   delete context.document.body;
   input.files = [{name: 'cv.pdf', size: 5}]; await files();
+  // Codex on #5031: chosen in the live view and removed as the next action, with no read between.
+  const picked = {id: 'resume', files: [{name: 'mine.pdf', size: 5}], getAttribute: () => null};
+  inputs = [picked];
+  runInNewContext(`(${HOLDS})`, context).call(picked);
+  picked.files = [];
+  assert.deepEqual(await files(), [['resume', '', true]], 'chosen, then removed at once');
   inputs = [{id: 'resume', files: [], getAttribute: () => null}];
   assert.deepEqual(await files(), [['resume', '', false]], 'a page that loaded again has a new input');
 });

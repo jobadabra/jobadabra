@@ -178,3 +178,11 @@ test('an empty slot is never theirs from our own read, nor from a page that load
   r.reads(); r.holds(empty); await r.keeper.snap(ITEM, {byPerson: true});
   assert.deepEqual(r.kept.files.forJob(JOB), [], 'reloaded, with no text answer at all');
 });
+
+test('a file chosen in the live view and removed as the next action is kept emptied, not put back', async t => {
+  const r = rig(t);
+  await r.keeper.snap(ITEM);
+  r.kept.files.add('s1', JOB, {slot: 'cv', label: ''}, r.chosen);
+  r.holds({slot: 'cv', name: '', size: 0, emptied: true}); await r.keeper.snap(ITEM, {byPerson: true});
+  assert.deepEqual(r.kept.files.forJob(JOB).map(each => [each.name, each.cleared]), [['', true]]);
+});
