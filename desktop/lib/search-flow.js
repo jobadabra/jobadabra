@@ -42,18 +42,19 @@ export function queueEnding(record) {
 export const searchDoneFacts = ({code, seconds, timedOut, endedByTime}, mode) => ({ok: code === 0 || (!!endedByTime && !timedOut), seconds: Math.round(seconds / 10) * 10, mode, timed_out: !!timedOut});
 
 let lastAttempt = '';
-/** The attempt id of the search that ran last in this app, '' when none did or reports are off: a report about it carries it. */
+/** The attempt id of the search that finished last in this app, '' when none did or reports are off: a report about it carries it. */
 export const lastSearchAttempt = () => lastAttempt;
 
 /** One search's report: `begin()` when it really starts (not while it waits its turn), `end(record, queue)` with the finished run and the promise of the scoring queue it started ({run}), or null. A press that joined a running search begins nothing, so it ends nothing. */
 export function searchFlow(trigger, {ai = () => true} = {}) {
   let attempt = null;
   return {
-    begin() { attempt = startAttempt('search', ROUTES.includes(trigger) ? trigger : 'other'); attempt.step('search'); lastAttempt = attempt.about?.().attempt || ''; },
+    begin() { attempt = startAttempt('search', ROUTES.includes(trigger) ? trigger : 'other'); attempt.step('search'); },
     async end(record, queue = null) {
       const mine = attempt;
       attempt = null;
       if (!mine) return;
+      lastAttempt = mine.about?.().attempt || '';
       try {
         let ending = searchEnding(record, {ai: ai()});
         const unscored = ending.reason === 'nothing-scored' || (ending.outcome === 'ok' && !(record.scored > 0));

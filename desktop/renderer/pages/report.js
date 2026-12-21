@@ -10,13 +10,11 @@ import {placeOf} from '../report-places.js';
 import {plainError} from '../run-warnings.js';
 import {NO_PLACE} from '../targets.js';
 import {$, runWhen} from './core.js';
-import {openSession} from './session-log.js';
 import {shared} from './shared.js';
-import {sessionList} from './sessions.js';
-import {toastMessage} from './startup.js';
 
 const STRATEGY_WAIT = 700;
 let open = null;
+let app = {};   // what app.js hands in (init): the session opener, the list, a form's reported state, the toast. Imported here they would close import cycles.
 let strategyRead = null;
 /** Reads the roles and places ahead, as soon as a search's report button is on screen. Takes nothing; returns the one shared read (null when it failed, then read again next time). */
 export function warmStrategy() {
@@ -45,11 +43,13 @@ function preview({identity, page, logs, shot}) {
 
 /** Opens the window for `about` (a place of ../report-places.js or a page's key). `line`: what it is about, in words; `data`: what that place knows; `run`: the search's run, for its log; `key`: the session or search it was pressed on. */
 export async function openReport({about, line = '', data = null, run = null, sessionId = '', latestSearch = false}) {
-  const place = placeOf(about), mine = open = {about, sessionId, latestSearch, chips: new Set()};
+  const place = placeOf(about), mine = open = {about, captureId: '', chips: new Set()};
   const shown = data || readScreenData(about).data;
   // The picture is taken now, before this window draws over what the person is reporting.
-  const held = await window.pilot.feedbackPrepare(about, {screen: about, source: 'report', data: shown}, {run}).catch(() => null);
+  // Its own held copy (captureId): Send feedback opened on top takes another, and the attempt is the one of this moment.
+  const held = await window.pilot.feedbackPrepare(about, {screen: about, source: 'report', data: shown}, {run, report: {sessionId, latestSearch}}).catch(() => null);
   if (open !== mine) return;
+  mine.captureId = held?.captureId || '';
   $('report-title').textContent = t(`pagesReport.${place.title}`);
   $('report-about').textContent = line;
   $('report-about').hidden = !line;
@@ -80,20 +80,30 @@ export async function reportSearch(run, {failed = false, few = false, latest = t
     run: {id: run.pageId, kind: 'search', trigger: run.trigger, where: run.where, startedAt: run.startedAt, endedAt: run.endedAt, summary: run.summary || run.result, log: run.log || []}});
 }
 
-/** The report of one application, from its row or the drawer: the drawer is opened first, so what is sent and pictured is what the person sees of it. */
+const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07/g, LOG_TAIL = 6000;
+// What the report of an application is judged by: the form's state, the answers the app can read (the open page of a held form, else its saved copy) and the end of its log.
+async function evidenceOf(item, id) {
+  const read = item?.background?.state === 'ready_for_review' ? await window.pilot.reviewRead(id).catch(() => null) : null;
+  const answers = [...(read?.rows || []), ...(read?.saved || [])].map(({label, value}) => ({question: label, answer: value}));
+  const output = await window.pilot.sessionOutput(id).catch(() => '');
+  return {form: app.form(id) || null, answers, log: String(output || '').replace(ANSI, '').slice(-LOG_TAIL)};
+}
+
+/** The report of one application, from its row or the drawer: the drawer is opened first, so what is sent and pictured is what the person sees of it. `id`: the session's; returns when the window is open. */
 export async function reportApplication(id, about = 'application') {
-  await openSession(id);   // already open: it stays as it is
-  const item = sessionList.find(each => each.id === id), words = node => $(node)?.textContent.trim() || '';
+  await app.openSession(id);   // already open: it stays as it is
+  const item = app.sessions().find(each => each.id === id), words = node => $(node)?.textContent.trim() || '';
   await openReport({about, sessionId: id, line: [words('ss-title'), words('ss-role').replace(/^·\s*/, ''), words('ss-next-title')].filter(Boolean).join(' · '),
     data: {application: {url: item?.url || '', status: item?.status || '', stopped: item?.stuck || '', state: item?.background?.state || '', reason: item?.background?.reason || '', mode: item?.background?.mode || ''},
-      shown: ($('ss-drawer')?.innerText || '').replace(/\n{3,}/g, '\n\n')}});
+      shown: ($('ss-drawer')?.innerText || '').replace(/\n{3,}/g, '\n\n'), ...await evidenceOf(item, id)}});
 }
 
 /** Report whatever page is open: ⌘K. */
 export const reportPage = () => openReport({about: screenKey().split(':')[0]});
 
-/** Called once by app.js: wires Send, the drawer's flag, the Needs you rows' event and the ⌘K command. Takes nothing, returns nothing; a send that fails says why in the window. */
-export function init() {
+/** Called once by app.js: wires Send, the drawer's flag, the Needs you rows' event and the ⌘K command. Takes {openSession, sessions(), form(id), toast}; returns nothing; a send that fails says why in the window. */
+export function init(deps) {
+  app = deps;
   addCommand({group: 'Go to', name: () => t('pagesReport.problemTitle'), hint: '', keywords: 'report bug broken wrong problem feedback', run: () => void reportPage()});
   const flag = $('ss-report');
   flag.title = t('pagesReport.applicationButton');
@@ -106,9 +116,9 @@ export function init() {
     const mine = open, button = $('report-send'), text = $('report-words').value.trim();
     button.disabled = true;
     const result = await window.pilot.sendFeedback(text, '', {screenshot: true, logs: true, page: true, profile: false},
-      {about: mine.about, chips: [...mine.chips], sessionId: mine.sessionId, latestSearch: mine.latestSearch}).catch(error => ({ok: false, error: error.message}));
+      {about: mine.about, chips: [...mine.chips], captureId: mine.captureId}).catch(error => ({ok: false, error: error.message}));
     if (!result?.ok) { button.disabled = false; $('report-message').textContent = plainError(result?.error || t('pagesStatus.notSent')); return; }
     $('report-dialog').close();
-    toastMessage(t('pagesReport.sent'), t('pagesReport.answerHere'), NO_PLACE.done, 'good');
+    app.toast(t('pagesReport.sent'), t('pagesReport.answerHere'), NO_PLACE.done, 'good');
   });
 }
