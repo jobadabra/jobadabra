@@ -102,6 +102,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     const missing = [first.company, SALARY.question].filter(word => !seen.text.includes(word));
     if (missing.length) throw new Error(`the row does not name ${missing.join(' and ')}: "${seen.text}"`);
     if (!(seen.buttons.length === 1 && /answer.*salary/i.test(seen.buttons[0]))) throw new Error(`the row's one action is not "Answer salary": [${seen.buttons.join(', ')}]`);
+    if (seen.menus !== 1) throw new Error(`the row has ${seen.menus} ⋯ menus, not one`);
   };
   await step('Applying shows the employer, the role, the salary question and one action "Answer salary"', answerRow, {needs: ctx.needs});
 

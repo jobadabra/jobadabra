@@ -1,6 +1,6 @@
 // The drawer of an application the person is ending (Cancel application, Dismiss job, Cancel all): it says "Cancelling…" from the yes until it is gone, with nothing in it to press.
 // Why (owner, 21 Dec 2026: "Cancelling an application, doesn't show any loading/progress state. Let's fix this"): the store write takes 6-9 s; the app told the window at once, but only a small pill
-// and the Cancel all entry in ⋯ read it, while the title and every button stayed as before. Its close stays usable. Guard: integration/app/screen-cancelling.test.js.
+// and the Cancel all entry in ⋯ read it, while the title and every button stayed as before. Its close stays usable. Guard: integration/app/screen-row-menu.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
