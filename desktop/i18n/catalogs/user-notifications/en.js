@@ -11,7 +11,7 @@ export default {
   "waitUnsure": "Check whether it was sent ({shown})",
   "waitCaptcha": "Solve the CAPTCHA, then Submit ({shown})",
   "waitReview": "Check the form, then Submit ({shown})",
-  "waitRestarted": "Closed by a restart: fill it again ({shown})",
+  "waitRestarted": "Closed by a restart: press Continue ({shown})",
   "waitLinkedin": "Apply on LinkedIn yourself ({shown})",
   "waitOnSite": "Apply on the site yourself ({shown})",
   "waitGone": "Posting gone, nothing was sent ({shown})",

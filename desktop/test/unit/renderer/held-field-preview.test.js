@@ -93,12 +93,12 @@ test('an absent held tab brings the recovery controls into view without reopenin
   await showInForm(item, 'Work location');
   assert.deepEqual(calls, [['focus', 'held', 'Work location'], ['page', 'held']]);
   assert.match(doc.getElementById('toasts').textContent, /Form tab not found/);
-  assert.equal(doc.getElementById('ss-actions').querySelector('button.primary').textContent, 'Fill it again');
+  assert.equal(doc.getElementById('ss-actions').querySelector('button.primary').textContent, 'Continue');
   assert.match(focused.at(-1).name, /primary/);
   assert.deepEqual(scrolled.at(-1).options, {block: 'nearest', inline: 'nearest'});
   initialCheck({open: true});
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(doc.getElementById('ss-actions').querySelector('button.primary').textContent, 'Fill it again', 'the older check cannot undo the more recent absence');
+  assert.equal(doc.getElementById('ss-actions').querySelector('button.primary').textContent, 'Continue', 'the older check cannot undo the more recent absence');
 });
 
 test('a tab closed in a running browser is rechecked after a failed reveal', async t => {
@@ -112,7 +112,7 @@ test('a tab closed in a running browser is rechecked after a failed reveal', asy
   await showInForm(item, 'Work location');
   assert.deepEqual(calls, [['focus', 'held', 'Work location'], ['page', 'held']]);
   assert.match(doc.getElementById('toasts').textContent, /Form tab not found/);
-  assert.equal(doc.getElementById('ss-actions').querySelector('button.primary').textContent, 'Fill it again');
+  assert.equal(doc.getElementById('ss-actions').querySelector('button.primary').textContent, 'Continue');
   assert.match(focused.at(-1).name, /primary/);
 });
 
@@ -126,7 +126,7 @@ test('an inconclusive tab check preserves the live card and does not offer recov
 
   await showInForm(item, 'Work location');
   assert.deepEqual(calls, [['focus', 'held', 'Work location'], ['page', 'held']]);
-  assert.notEqual(doc.getElementById('ss-actions').querySelector('button.primary')?.textContent, 'Fill it again');
+  assert.notEqual(doc.getElementById('ss-actions').querySelector('button.primary')?.textContent, 'Continue');
   assert.ok(doc.querySelector('.live-view'));
 });
 

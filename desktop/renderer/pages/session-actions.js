@@ -1,6 +1,7 @@
 // Session actions: remove, close, cancel, skip, restart, fill again, resume and pause one application session.
 // Moved out of sessions.js (which re-exports them). Guarded by test/unit/main/terminals.test.js and test/unit/main/form-tab-closed.test.js.
 import {whileReopening} from '../reopening.js';
+import {endSending} from '../ready-sending.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {pressedUnsure} from '../ready-groups.js';
@@ -109,13 +110,14 @@ export async function restartSession(item) {
   if (result.session?.id) openSession(result.session.id);
 }
 const CAPPED_WORDS = {captcha: 'pagesReadyTab.cappedCaptcha', limit: 'pagesReadyTab.cappedLimit', unconfirmed: 'pagesReadyTab.cappedUnconfirmed'};   // lib/fill-again.js refillMode
-// Fill it again: a background application whose form page is gone, queued again in its own mode (lib/fill-again.js); the new session opens. Shared by the drawer and Ready to send.
+// Continue: a background application whose form page is gone goes on in its own mode and under its own id (lib/fill-again.js). Shared by the drawer and Ready to send.
 // Why (owner's live test on 0.9.72, via coordinator 27, 19 Dec 2026): the press said nothing for ~10 s (the store reads before the answer), then moved the view to the new session's
 // stage (openSession's stage event: the Filling tab), so the person's next click landed on another session. It says so at once, and the view never moves: a drawer showing the old run follows the new one.
 export async function fillAgainSession(item) {
   const result = await whileReopening(item.id, () => { const answer = window.pilot.sessionFillAgain(item.id); void refreshSessions(); return answer; });
   if (result?.cancelled || result?.needsExtension) { await refreshSessions(); return; }
   if (!result?.ok) { toastMessage(t('pagesReadyTab.fillAgainFailed'), result?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); await refreshSessions(); return; }
+  endSending(item.id);
   startedApplying(sessionJob(item));
   // Owner, 19 Dec 2026, via 27: a Full automation job filled again in Background says why (lib/fill-again.js refillMode).
   if (result.capped) toastMessage({title: t('pagesReadyTab.fillingAgain'), body: t(CAPPED_WORDS[result.capped]), target: sessionPlace(item), tone: 'info', kept: true});

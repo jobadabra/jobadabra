@@ -12,7 +12,7 @@ export default {
   "waitUnsure": "Verifica se è stata inviata ({shown})",
   "waitCaptcha": "Risolvi il CAPTCHA, poi invia ({shown})",
   "waitReview": "Controlla il modulo, poi invia ({shown})",
-  "waitRestarted": "Chiusa da un riavvio: compilala di nuovo ({shown})",
+  "waitRestarted": "Chiusa da un riavvio: premi Continua ({shown})",
   "waitLinkedin": "Candidati tu stesso su LinkedIn ({shown})",
   "waitOnSite": "Candidati tu stesso sul sito ({shown})",
   "waitGone": "Annuncio rimosso, non è stato inviato nulla ({shown})",

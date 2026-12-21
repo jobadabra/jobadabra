@@ -93,8 +93,7 @@ export async function runRestartSteps(ctx, {urls}) {
       if (!Object.values(before).some(value => value && value !== true)) throw new Error(`the form at the check holds no answer to bring back: ${JSON.stringify(before)}`);
       await ctx.relaunch();
       await openSessionCard(ctx.page, checkForm);
-      // The drawer's one button says what the press does: Continue from the kept answers, or Fill it again when none were kept (renderer/live-card.js goOn).
-      const word = (await atCheck())?.kept ? stepWords.buttonContinue : stepWords.buttonFillAgain, again = ctx.page.getByRole('dialog').getByRole('button', {name: word, exact: true});
+      const word = stepWords.buttonContinue, again = ctx.page.getByRole('dialog').getByRole('button', {name: word, exact: true});
       check.what = `the form at the check offered no ${word} after the start`;
       await waitOn(ctx, check, () => again.isVisible().catch(() => false), Boolean);
       if (!stopped(await atCheck()) || await page()) throw new Error(`after the start the form at the check was opened with nobody there: ${JSON.stringify(check.state)}`);

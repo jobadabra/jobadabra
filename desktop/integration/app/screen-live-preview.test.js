@@ -4,7 +4,7 @@
 // Watch live asks once; a page that is gone says why and offers no Try again (here the demo app's own answer, "no hidden browser"; the real closed answer is
 // test/unit/ready-fill/live-view-handlers.test.js and its states test/unit/renderer/live-view-state.test.js). The picture itself: the apply suite's Background step presses Watch live.
 // Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost"; "Ship + hide list (Recommended)" on the render): a page found gone turns the card into "This form was
-// closed" with one main button, Fill it again (renderer/live-card.js closedCard), instead of a stage note inside the live view.
+// closed" with one main button, Continue (renderer/live-card.js closedCard), instead of a stage note inside the live view.
 import assert from 'node:assert/strict';
 import {before, test} from 'node:test';
 import {needsElectron} from '../../test/needs-electron.js';
@@ -73,20 +73,20 @@ test('a hidden application\'s card streams nothing until Watch live, and Watch l
   assert.equal(pressed.stage, 'off', 'the demo app\'s refusal leaves the note with Watch live, not a broken picture');
 });
 
-test('a page that is gone says why and offers Fill it again, no Watch live and no Try again', live, () => {
+test('a page that is gone says why and offers Continue, no Watch live and no Try again', live, () => {
   const {stopped, tryAgain, read} = probe.result;
   assert.deepEqual(read, [true, true], 'positive control: the Try again read sees each card\'s words, not only its header');
   assert.equal(stopped.title, 'This form was closed');
-  assert.ok(stopped.buttons.includes('Fill it again') && !stopped.buttons.includes('Open in my browser'), JSON.stringify(stopped.buttons));
+  assert.ok(stopped.buttons.includes('Continue') && !stopped.buttons.includes('Open in my browser'), JSON.stringify(stopped.buttons));
   assert.deepEqual(stopped.buttons.filter(text => /watch live|try again/i.test(text)), []);
   assert.equal(tryAgain, false, 'no card says Try again');
 });
 
-test('a closed form asks each open question once, with Fill it again as its one main button, and what was typed survives a redraw', live, () => {
+test('a closed form asks each open question once, with Continue as its one main button, and what was typed survives a redraw', live, () => {
   const {asks} = probe.result;
   assert.deepEqual(asks.values, ['1 month', ''], 'the typed answer is still in its box after the drawer drew again');
   assert.deepEqual(probe.result.cursor, {had: true, redrawn: true, kept: true}, 'the drawer was drawn again and the cursor is still in the box');
-  assert.ok(asks.buttons.includes('Fill it again'), JSON.stringify(asks.buttons));
+  assert.ok(asks.buttons.includes('Continue'), JSON.stringify(asks.buttons));
   assert.deepEqual(asks.buttons.filter(text => /Continue filling|Later|Cancel application/.test(text)), [], 'the rest waits in the menu');
   assert.match(asks.title, /The form closed · 2 left/);
   for (const question of ['What is your notice period?', 'Do you need a visa?']) assert.equal(asks.text.split(question).length - 1, 1, `"${question}" shows once in the whole drawer`);

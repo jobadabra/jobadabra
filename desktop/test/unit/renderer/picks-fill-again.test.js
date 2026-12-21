@@ -1,4 +1,4 @@
-// Fill it again in the drawer with the options of a "pick all that apply" question ticked: they never travel or are saved as text (Claude review on #5041), through the real renderer over fictional IPC.
+// Continue in the drawer with the options of a "pick all that apply" question ticked: they never travel or are saved as text (Claude review on #5041), through the real renderer over fictional IPC.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
@@ -28,7 +28,7 @@ globalThis.window.pilot = new Proxy({
 const {renderLive, closeLive, liveEvent} = await import('../../../renderer/pages/session-live.js');
 const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 
-test('Fill it again on a form that closed under the person\'s picks saves the typed answer only, and the form is filled again', async t => {
+test('Continue on a form that closed under the person\'s picks saves the typed answer only, and the form is filled again', async t => {
   t.after(closeLive);
   const tools = ['Excel', 'Python (pandas, NumPy)', 'SQL'];
   const item = {id: 'held', kind: 'form', url: 'https://jobs.example.test/held', company: 'Northwind', background: {mode: 'fill', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1,
@@ -48,7 +48,7 @@ test('Fill it again on a form that closed under the person\'s picks saves the ty
   open = false;
   liveEvent({session: item.id, message: {kind: 'closed'}});
   await settle();
-  const again = buttons().find(button => ['Fill it again', 'Continue filling'].includes(button.textContent));
+  const again = buttons().find(button => button.textContent === 'Continue');
   assert.ok(again, buttons().map(button => button.textContent).join(' | '));
   again.run({currentTarget: again}); await settle();   // the stand-in's click names no target
   assert.deepEqual(calls.filter(([kind]) => kind !== 'inPage'), [['saved', 'Notice period', 'One month'], ['again']]);

@@ -57,7 +57,7 @@ export function rowOf({key, step, fit, title, company, identity = company, tell 
   Object.assign(li.dataset, {stage: 'needs', step: step[0], key});
   role.title = title;   // one line in the list; the whole title on hover
   const opens = reopening(key);   // pressed here or in its drawer: the row stays where it is and says so until the app answers
-  const said = opens ? (step[0] === 'FillAgain' ? t('pagesCommon.starting') : word('lineReopening')) : line || lineOf(step), next = el('span', `small ss-row-next ${mine ? 'is-needs' : 'is-filling'}`, said);
+  const said = opens ? (step[1]?.fresh ? t('pagesCommon.starting') : word('lineReopening')) : line || lineOf(step), next = el('span', `small ss-row-next ${mine ? 'is-needs' : 'is-filling'}`, said);
   const question = expanded && !opens && !line && step[1]?.question;
   if (!question) next.title = said;
   words.append(role, el('span', 'muted small ss-row-top', [identity, tell, Number.isFinite(fit) ? t('pagesReadyTab.match', {fit}) : ''].filter(Boolean).join(' · ')),

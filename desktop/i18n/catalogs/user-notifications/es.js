@@ -12,7 +12,7 @@ export default {
   "waitUnsure": "Comprueba si se envió ({shown})",
   "waitCaptcha": "Resuelve el CAPTCHA y luego envía ({shown})",
   "waitReview": "Revisa el formulario y luego envía ({shown})",
-  "waitRestarted": "Cerrada por un reinicio: rellénala de nuevo ({shown})",
+  "waitRestarted": "Cerrada por un reinicio: pulsa Continuar ({shown})",
   "waitLinkedin": "Postúlate tú en LinkedIn ({shown})",
   "waitOnSite": "Postúlate tú en el sitio ({shown})",
   "waitGone": "Oferta retirada, no se envió nada ({shown})",

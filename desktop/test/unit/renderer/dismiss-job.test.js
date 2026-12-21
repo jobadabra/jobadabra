@@ -66,7 +66,7 @@ for (const [name, press, reason] of [['Cancel application', cancelSession, /the 
   assert.match(told(), reason);
   assert.equal(calls.filter(([call]) => call === 'sessions').length, 1);
   const item = sessions.sessionList.find(one => one.id === 'a');
-  const row = rowOf({key: 'a', step: ['FillAgain', {stopped: true}], title: 'Engineer', company: 'Contoso', press() {}, menu: () => [], ending: !!item.cancelling}, () => {});
+  const row = rowOf({key: 'a', step: ['Continue', {stopped: true}], title: 'Engineer', company: 'Contoso', press() {}, menu: () => [], ending: !!item.cancelling}, () => {});
   assert.ok([...row.querySelectorAll('button')].every(button => !button.disabled), 'both its button and its ⋯');
 });
 

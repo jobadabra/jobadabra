@@ -17,10 +17,10 @@ import {pressedUnsure, wasReady} from './ready-groups.js';
 /** The sections of Needs you, in the order shown: a known single step, questions to answer, then what to check or start again. */
 export const SECTIONS = ['one', 'answer', 'restart'];
 // Every step and its section. Why a map and no fallback: a new step without a section fails its test instead of landing in a wrong place.
-// Why (21 Dec 2026, owner): OpenForm belongs under Check or restart because opening a form to see what it asks gives no estimate of the work left.
+// Why (21 Dec 2026, owner): Apply belongs under Check or restart because a form that was only looked at gives no estimate of the work left.
 const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', MakeAccount: 'one', ConfirmEmail: 'one', EnterCode: 'one', ApplyByEmail: 'one', Tick: 'one', CheckFile: 'one', CheckFileAny: 'one', CheckFiles: 'one', FrontTab: 'one', ReviewSubmit: 'one',
   Answer: 'answer', AnswerNamed: 'answer', AnswerIt: 'answer', FinishForm: 'answer',
-  ConfirmSent: 'restart', Continue: 'restart', FillAgain: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart', OpenPage: 'restart', OpenBrowser: 'restart', OpenForm: 'restart', CancelRun: 'restart'};
+  ConfirmSent: 'restart', Continue: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart', OpenPage: 'restart', OpenBrowser: 'restart', Apply: 'restart', CancelRun: 'restart'};
 export const STEPS = Object.keys(SECTION_OF);
 /** The section of a step (a name of STEPS): 'one' | 'answer' | 'restart'. Throws for a step it does not know. */
 export function sectionOf(step) {
@@ -40,8 +40,11 @@ const ON_FORM = new Set(['Answer', 'AnswerIt', 'FinishForm', 'ReviewSubmit']);  
 const LINKEDIN_PAUSE_MS = 24 * 3600 * 1000;
 const linkedinStep = (held, now) => (!held.handoffAt || now < held.handoffAt + LINKEDIN_PAUSE_MS ? ['RenewLinkedin', {}] : goOn(held));
 const ENDED = new Set(['stopped', 'cancelled']);   // words-ok: our own hand-off reason ids, not page knowledge
-/** Going on with a form that is gone: from what the app kept, else from an empty form. `kept` is read at each draw: a Cancel, a send or 30 days drop the copy. */
-const goOn = (held, stopped = false) => [held.kept === true ? 'Continue' : 'FillAgain', stopped ? {stopped} : {}];
+/**
+ * Going on with a form that is gone, always the same application and one word for it (owner, 21 Dec 2026, on the picture: "Yes, as shown (Recommended)"): from what the app kept, else (`fresh`) from the saved answers and the kit.
+ * `kept` is read at each draw: a Cancel, a send or 30 days drop the copy.
+ */
+const goOn = (held, stopped = false) => ['Continue', {...(held.kept === true ? {} : {fresh: true}), ...(stopped ? {stopped} : {})}];
 /**
  * The one step of a Needs you row: [step, values]. `facts`: turnAction's ({gone, ready, left, paused}), plus `closed`: a held form's page is known to be gone (pages/held-pages.js).
  * A pressed Submit with no confirmation wins over everything: any other step could send the application twice.
@@ -55,15 +58,20 @@ export function nextStep(item, facts = {}, now = Date.now()) {
 const NOTHING_FILLED = new Set(['other', 'no-form', 'site_broken', 'incomplete']);   // words-ok: our own ending ids (application-journey.js STUCK), not page knowledge
 // A run nothing can go on from: its posting is closed, or its saved record cannot be read (lib/run-unreadable.js), which only the person ends.
 const ONLY_STEP = {posting_gone: 'PostingClosed', run_unreadable: 'CancelRun'};   // words-ok: our own hand-off reason ids, not page knowledge
+/** The step of a page that stands behind a check or a sign-in, or null. */
+function wallStep(held, reason, now) {
+  if (isCheck(reason)) return ['SolveCheck', {}];
+  if (reason === 'linkedin_signed_out') return linkedinStep(held, now);   // words-ok: our own hand-off reason id, not page knowledge
+  return reason === 'sign_in_required' ? ['SignIn', {}] : null;   // words-ok: our own hand-off reason id, not page knowledge
+}
 function stepOf(item, facts, now) {
   const held = item?.background || {}, reason = String(held.reason || '');
   if (pressedUnsure(held)) return ['ConfirmSent', {}];
   if (Object.hasOwn(ONLY_STEP, reason)) return [ONLY_STEP[reason], {}];
   if (reason === 'not_started') return goOn(held);   // words-ok: our own hand-off reason id. It never left the queue: no page is open, whatever it asked before
   if (ENDED.has(reason)) return goOn(held, reason === 'stopped' && (held.stopSource || item.stopSource) === 'user');   // "You stopped it" only when the person pressed Stop (application-journey.js stopSource)
-  if (isCheck(reason)) return ['SolveCheck', {}];
-  if (reason === 'linkedin_signed_out') return linkedinStep(held, now);   // words-ok: our own hand-off reason id, not page knowledge
-  if (reason === 'sign_in_required') return ['SignIn', {}];   // words-ok: our own hand-off reason id, not page knowledge
+  const wall = wallStep(held, reason, now);
+  if (wall) return wall;
   if (reason === 'no_form') return ['OpenBrowser', {ending: item.stuck || 'no-form'}];   // words-ok: our own hand-off reason id, not page knowledge
   if (!item?.background && !facts.gone && NOTHING_FILLED.has(item?.stuck)) return ['OpenPage', {ending: item.stuck}];   // a closed tab is reopened first, as the drawer says
   const [step, values] = turnAction(item, facts);
@@ -76,7 +84,7 @@ function stepOf(item, facts, now) {
     return fileOpen(held) ? ['CheckFiles', {}] : ['FinishForm', values];
   }
   if (ON_FORM.has(step) && fileOpen(held)) return ['CheckFiles', {}];
-  return step === 'FillAgain' ? goOn(held) : [step, values];
+  return step === 'Continue' || (step === 'StartAgain' && item?.background) ? goOn(held) : [step, values];   // a hidden-browser application is never started a second time
 }
 
 const ANSWERS = new Set(['Answer', 'AnswerNamed', 'AnswerIt']);   // three ways to know what is asked, one thing to do
@@ -94,7 +102,7 @@ export function lineOf([step, values]) {
   if (values.ending || step === 'OpenPage') return endingTitle(values.ending);
   if (step === 'ReadDraft') return t(`pagesNextStep.lineReadDraft${values.count ? 'More' : ''}`, {question: values.question, count: values.count + 1});
   if (step !== 'AnswerNamed') {
-    const line = t(`pagesNextStep.line${LINE_AS[step] || step}`, values);
+    const line = t(`pagesNextStep.line${values.fresh ? 'ContinueSaved' : values.check ? 'ApplyCheck' : LINE_AS[step] || step}`, values);
     return values.stopped ? `${t('pagesNextStep.youStopped')} ${line}.` : line;   // two sentences, so the second ends with its stop too
   }
   return namedLine(values);
@@ -103,7 +111,7 @@ export function lineOf([step, values]) {
 const REOPENING = new Set(['queued', 'preflight', 'filling']);   // words-ok: our own states of a form whose kept copy is being reopened (lib/kept-forms.js)
 /**
  * The one step of a Ready to send row: [step, values]; Sending and Reopening are the app's own work and have no button (buttonOf: ''). `facts`: nextStep's, plus `sending`: its Submit was just
- * pressed in the drawer. Why (owner, 18 Dec 2026, via coordinator 27, "Only forward"): a form from here is never filled again, so one whose page is gone is opened in the person's browser.
+ * pressed in the drawer. Why-changed: one whose page was gone opened in the person's browser (18 Dec 2026) — owner, 21 Dec 2026: "We should never have to 'Open in my browser' because this opens the session from scrtach". It goes on here and keeps its place (lib/background-apply-store.js carryOn).
  */
 export function readyStep(item, facts = {}) {
   const held = item?.background || {};
@@ -114,23 +122,22 @@ export function readyStep(item, facts = {}) {
   const drafts = facts.sending ? [] : readyDrafts(held, facts.form);
   if (drafts.length) return ['ReadDraft', {question: drafts[0], count: drafts.length - 1}];
   if (!wasReady(held) || held.state === 'ready_for_review') return [facts.sending ? 'Sending' : 'ReviewSend', {}];
-  if (formGone(held)) return ['OpenBrowser', {}];
+  if (formGone(held)) return goOn(held);
   if (REOPENING.has(held.state)) return ['Reopening', {}];
-  const step = nextStep(item, facts);
-  return ['Continue', 'FillAgain', 'ReopenForm', 'StartAgain'].includes(step[0]) ? ['OpenBrowser', {}] : step;
+  return nextStep(item, facts);
 }
 
-/** The one step of a job that was checked but not started, from its stored check (`read`): a sign-in, a check, the first question it has no answer for, else its form to open. */
+/** The one step of a job that was checked but not started, from its stored check (`read`): the first question it has no answer for, else Apply, which starts it as its Jobs row does; `check`: the site was seen asking for a check.
+ * Why-changed: it said Sign in, Solve the check or Open form, and nothing was open to do that on — owner, 21 Dec 2026, on the picture: "Yes, as shown (Recommended)". */
 export function jobStep(read) {
-  const account = accountNeed(read)?.why;
-  if (account) return [account === 'create' ? 'MakeAccount' : 'SignIn', {}];
-  if (read?.captcha === true) return ['SolveCheck', {}];   // words-ok: the read's own flag, not page knowledge
+  if (read?.captcha === true) return ['Apply', {check: true}];   // words-ok: the read's own flag, not page knowledge
+  if (accountNeed(read)?.why) return ['Apply', {}];
   const missing = readinessOf(read).blocked ? null : askedHere(read);
-  return missing ? ['AnswerNamed', {question: missing.first.label, count: missing.count - 1}] : ['OpenForm', {}];
+  return missing ? ['AnswerNamed', {question: missing.first.label, count: missing.count - 1}] : ['Apply', {}];
 }
 
 /** How much is left for the person: the questions of an Answer step, else one action; a form nobody could read into questions comes last. */
-const workOf = ([step, values]) => (['Answer', 'FinishForm'].includes(step) ? values.count || 1 : step === 'OpenForm' ? Infinity : step === 'AnswerNamed' ? (values.count || 0) + 1 : 1);
+const workOf = ([step, values]) => (['Answer', 'FinishForm'].includes(step) ? values.count || 1 : step === 'Apply' ? Infinity : step === 'AnswerNamed' ? (values.count || 0) + 1 : 1);
 const byWork = (a, b) => { const x = workOf(a.step), y = workOf(b.step); return x === y ? 0 : x - y; };   // Infinity - Infinity is not a number
 const best = fit => (Number.isFinite(fit) ? fit : -1);
 /**

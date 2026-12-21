@@ -29,8 +29,8 @@ function readyRow({session}) {
 let drawnNeeds = '[]';
 /** A checked job that waits for the person before it can start, as a row of Needs you (pages/needs-list.js): its step, and the press that does it. */
 function needRowOf({job, read}) {
-  const step = jobStep(read), run = step[0].startsWith('Answer') ? () => deps.open.answer(job, askedHere(read).first) : () => deps.open.details(job);
-  return {key: job.url, step, fit: job.fit, title: job.title || '', company: job.company || '', logo: deps.logo(job), tell: t('pagesApplying.readinessOnly'), open: () => deps.open.details(job), press: run, ending: deps.open.dismissing(job), menu: () => jobMenu({view: () => deps.open.view(job), cv: deps.open.cv(job), dismiss: () => deps.open.dismiss(job)})};
+  const step = jobStep(read), run = step[0].startsWith('Answer') ? () => deps.open.answer(job, askedHere(read).first) : () => deps.open.apply(job);   // the Jobs row's own Apply: the saved mode, its confirmation and its daily limits
+  return {key: job.url, step, fit: job.fit, title: job.title || '', company: job.company || '', logo: deps.logo(job), tell: t(`pagesApplying.${step[0] === 'Apply' ? 'onlyChecked' : 'readinessOnly'}`), open: () => deps.open.details(job), press: run, ending: deps.open.dismissing(job), menu: () => jobMenu({view: () => deps.open.view(job), cv: deps.open.cv(job), dismiss: () => deps.open.dismiss(job)})};
 }
 function readyCard(entries) {
   const card = el('section', 'card ready-group ap-now'), head = el('div', 'ready-group-head'), list = el('ol', 'ss-list');
