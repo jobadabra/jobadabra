@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {assertCatalogs} from '../../../../app-core/test/catalog-parity.js';
+import {botMessage} from '../../../lib/daily-message.js';
 import {dailyParts, jobId, questionsOf} from '../../../lib/daily-parts.js';
 
 const LOCALES = ['en', 'de', 'fr', 'it', 'es', 'ro', 'ru'];
@@ -67,7 +68,7 @@ test('the five best matches are listed with their fit, then "See all"', () => {
 });
 
 test('a Submit the site did not confirm comes first', () => {
-  const parts = dailyParts({...ALL, groups: {...ALL.groups, unsure: [form(20)]}});
+  const parts = dailyParts({...ALL, unread: [job(21), job(22)], groups: {...ALL.groups, unsure: [form(20)]}});
   assert.deepEqual([parts[0].id, parts[0].title, parts[0].button.text], ['unsure', 'Application that may have been sent: check it', 'Check what happened']);
 });
 
@@ -93,10 +94,28 @@ test('keys are short hashes: the same thing keeps its key, and no address or nam
   for (const key of keys) assert.match(key, /^[a-z]:[0-9a-f]{10}$/);
 });
 
+// Bug D12 (owner, 21 Dec 2026, both pictures shown: "Yes, as shown (Recommended)"): the forms given up were named in the app only.
+test('forms that could not be read: each job named on its own line, once, with the way to apply; the count is the whole number', () => {
+  const [one, ...others] = dailyParts({groups: none, unread: [job(1)]});
+  assert.deepEqual(others, []);
+  assert.deepEqual({...one, keys: one.keys.length}, {id: 'unread', row: 'app-needs-you', n: 1, short: '1 form could not be read', title: 'Job to apply to yourself', lines: ['Nurse 1 · Demo 1'], keys: 1, once: true,
+    button: {text: 'Open the job', url: `${OPEN}&item=${jobId(job(1).url)}`}});
+  const many = part(dailyParts({...ALL, unread: [job(11), job(12), job(13), job(14)]}), 'unread');
+  assert.deepEqual([many.n, many.short, many.title, many.lines, many.button], [4, '4 forms could not be read', 'Jobs to apply to yourself', ['Nurse 11 · Demo 11', 'Nurse 12 · Demo 12', 'Nurse 13 · Demo 13'], {text: 'Open the jobs', url: OPEN}]);
+  const {text, reply_markup} = botMessage(dailyParts({groups: none, unread: [job(1), job(2)]}));
+  assert.match(text, /• <a href="[^"]+">2 forms could not be read<\/a>: Nurse 1 · Demo 1, Nurse 2 · Demo 2$/);
+  assert.equal(reply_markup.inline_keyboard[0][0].text, 'Open the jobs');
+});
+
+test('a job that already waits for the person in another part is not also a form that could not be read', () => {
+  const groups = {...none, needs: [asks(4, PERMIT), {job: job(6), read: {captcha: true}}]};
+  assert.deepEqual(part(dailyParts({groups, unread: [job(4), job(6), job(7)]}), 'unread').lines, ['Nurse 7 · Demo 7']);
+});
+
 test('seven languages, every plural; each part fits what the site takes and opens our own site only', async () => {
   await assertCatalogs(LOCALES, locale => import(`../../../i18n/catalogs/daily-message/${locale}.js`));
   for (const locale of LOCALES) {
-    for (const each of [...dailyParts({...ALL, ...MAIL, locale, groups: {...ALL.groups, unsure: [form(20)]}}), ...dailyParts({locale, groups: none, few: {run: 'r', count: 2}})]) {
+    for (const each of [...dailyParts({...ALL, ...MAIL, locale, unread: [job(21), job(22)], groups: {...ALL.groups, unsure: [form(20)]}}), ...dailyParts({locale, groups: none, few: {run: 'r', count: 2}, unread: [job(21)]})]) {
       assert.ok(each.title.length <= 120 && each.short.length <= 60 && (each.button?.text.length ?? 0) <= 60, `${locale} ${each.id}`);
       assert.ok(!/\{\w+\}/.test(JSON.stringify(each.lines) + each.title + each.short + (each.button?.text || '')), `${locale} ${each.id}: a placeholder is left`);
       for (const url of [each.button?.url, each.more?.url, ...each.lines.flatMap(line => [line.url, line.see?.url])].filter(Boolean)) assert.match(url, /^https:\/\/www\.jobadabra\.top\/open\?view=(sessions|jobs)$|\?view=jobs&item=(?:[0-9a-f]{16}|[0-9a-f]{32})$/);

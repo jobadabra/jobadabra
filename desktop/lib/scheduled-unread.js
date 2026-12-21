@@ -25,6 +25,9 @@ export function noteReads(storage, {unread = [], gone = [], read = []}, now = Da
   write(storage, [...before.filter(entry => !seen.has(entry.url)), ...unread.map(url => ({url, at: now, times: times(url)})), ...gone.map(url => ({url, at: now, times: TRIES, gone: true}))]);
 }
 
+/** The links given up after `since` (ms), for the daily message (lib/daily-wire.js): each of its channels names them by its own last message, so the report's `said` is not read or written. Pure. */
+export const givenUpSince = (settings, since) => entriesOf(settings).filter(entry => over(entry) && !entry.gone && entry.at > since).map(entry => entry.url);
+
 /** The links no longer tried and not named yet; from here they count as named. */
 export function takeGivenUp(storage) {
   const entries = entriesOf(storage.settings()), found = entries.filter(entry => over(entry) && !entry.gone && !entry.said).map(entry => entry.url);

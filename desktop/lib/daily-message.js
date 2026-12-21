@@ -51,7 +51,7 @@ export function botDue({now, cameAt, botAt, cadence}) {
 
 const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const link = (url, text) => (url ? `<a href="${esc(url).replace(/"/g, '&quot;')}">${esc(text)}</a>` : esc(text));
-const TODO = ['reply', 'unsure', 'which', 'forms', 'questions', 'needs', 'tailored'];   // the person waiting comes first (owner, 15 Dec 2026)
+const TODO = ['reply', 'unsure', 'which', 'forms', 'questions', 'needs', 'unread', 'tailored'];   // the person waiting comes first (owner, 15 Dec 2026)
 const SHOWN = 3;   // item lines a part shows in the chat; "+ N more" opens the rest
 /** The parts as one Telegram message: {text (HTML), reply_markup}, in the one look of every Telegram message (src/tgcard.py; owner, 19 Dec 2026, via coordinator 27: "Yes, build it"):
  * one emoji and a bold title, the counts on one plain line; "To do today" first, one line an item (company in bold, its name opening it, then what happened); a part of names only is its count;

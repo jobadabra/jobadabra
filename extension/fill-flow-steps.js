@@ -226,18 +226,34 @@ export async function leavePage(step) {
   const {deadEndHere, reportFlow, BOT_CHECK_NEED} = step.flow;
   if (!await watchPage(step)) return;
   const {botCheck} = step;
-  const {said, email, told, closed, other} = nonFormReports(step);
+  const {said, email, told, closed, other} = step.reports;
   describeEnd(step, {botCheck, email, told, closed, other});
-  // Why (14 Dec 2026, live check): a plain "no form" waits for the watch too: told while it was on, the app ended a run whose form came 2 s later. What names its own outcome (an email, a closed posting, a bot check, an account) is told at once.
-  const plain = !botCheck && !email && !told && !closed;   // only a "no form" page or a bot check is watched (watchPage)
-  if (plain && step.watch && (await step.watch) !== false) return; // handled or retired: recovery no longer owns this page
-  if (plain && !step.accountPage && await openLeftFrame(step)) return;
-  if (other && await restartFromPosting(tab, jobUrl, {decide})) return;   // a broken page mid-application: from the posting again (restart-from-posting.js)
+  if (!await staysHere(step)) return;
   if (other) apiFor(tab.id, await settings(), '/extension/page-kind', {method: 'POST', body: JSON.stringify({why: 'other', url: tab.url.split('#')[0], controls: controlsOf(tab.id)})}).catch(() => {});   // the shape is counted by the app (no text): the ladder ended at the person
   if (email || told || closed || other) deadEndHere(tab, jobUrl, host, (email || told || closed || other).why, (email || told || closed || other).needs, {role, ...(closed ? {kind: closed.kind} : {}), rung: said?.rung, signal: blindOr(tab.id, said?.signal)});   // the address is the need: the card says where to send it
   else if (!(role === 'account' && kind?.accountStep)) deadEndHere(tab, jobUrl, host, role === 'account' ? 'account' : 'no-form', botCheck ? BOT_CHECK_NEED : '', {role, botCheck, pressed: !!pressed, rung: kind?.rung, signal: kind?.signal});   // tier 3: the app offers Apply with Claude; an account page the AI has a step for is the account step's (it reports when it cannot finish)
   reportFlow(tab, {role, pressed}, {buttons: pressed ? [] : buttonsSeen});
   return;
+}
+
+// The run ends on this page: the watch brought no form, and neither the posting's frame nor a restart takes over. -> false when another page or read owns the run now.
+async function staysHere(step) {
+  const {tab, jobUrl, reports: {other}} = step;
+  // Why (14 Dec 2026, live check): a plain "no form" waits for the watch too: told while it was on, the app ended a run whose form came 2 s later; the page's own verdict waits with it (#3871). What names its own outcome (an email, a closed posting, a bot check, an account) is told at once.
+  const plain = plainEnd(step);   // only a "no form" page or a bot check is watched (watchPage)
+  if (plain && step.watch && (await step.watch) !== false) return false; // handled or retired: recovery no longer owns this page
+  if (plain && !step.accountPage && await openLeftFrame(step)) return false;
+  if (other && await restartFromPosting(tab, jobUrl, {decide})) return false;   // a broken page mid-application: from the posting again (restart-from-posting.js)
+  return sayWaited(step);
+}
+
+// The watch ended with no form and nothing else to try: the page's one verdict, when watchPage left it to the watch. -> false when a newer read (a refresh) owns the page and its verdict.
+async function sayWaited(step) {
+  const {tab, gen, role} = step, {late, writeState} = step.flow;
+  if (!step.verdictWaits) return true;
+  if (late(tab, gen, 'page state after the watch')) return false;
+  await writeState(tab.id, {state: role});
+  return true;
 }
 
 // Mark or watch a non-form page before writing its final state.
@@ -254,14 +270,21 @@ async function watchPage(step) {
   const watching = botCheck || (role === 'no-form' && counts && emptyShape(counts));   // judged while still empty, or a check: look again if fields come
   // No verdict while the flow still works (owner, 27 Oct 2026: "don't show a verdict" ... "IF the extension didn't stop thinking"): stopped and sure, the verdict now; a watch that
   // may judge the page again keeps "Reading this page…" and says the verdict only when it ends with no form (Greenhouse: "no application", then filled seconds later).
-  await markPage(tab.id, role, pressed, kind, {working: !!watching});
-  // Why (30 Oct 2026, applyflows 40992748380): only recovery waits for the watch; bot-check requests and page state must reach the person immediately.
+  step.botCheck = botCheck;
+  step.reports = nonFormReports(step);
+  step.verdictWaits = !!watching && plainEnd(step);
+  if (step.verdictWaits) await markPage(tab.id, 'reading');   // whatever its kind: a posting's mark says "Apply button detected" for the whole watch, dimmed since #3871, on a page with no button
+  else await markPage(tab.id, role, pressed, kind, {working: !!watching});
+  // Why (30 Oct 2026, applyflows 40992748380): a bot-check request and its page state must reach the person immediately; so must a page that names its own outcome. A plain "no form" says its
+  // state when the watch ends (leavePage): said at once, a form that drew late got two verdicts, so the dim lifted, came back for the fill and lifted again (#3871).
   if (watching) step.watch = watchForFields(tab, jobUrl, undefined, botCheck ? 60 : 10, counts?.frameHosts || [], () => markPage(tab.id, role, pressed, kind)).catch(async () => { await markPage(tab.id, role, pressed, kind); return false; });
   if (late(tab, gen, 'page state')) return false;   // a stale read never writes the page's state (app-core/test/read-generation.test.js): checked again here, nothing between it and the write
-  await writeState(tab.id, {state: role});
-  step.botCheck = botCheck;
+  if (!step.verdictWaits) await writeState(tab.id, {state: role});
   return true;
 }
+
+// A non-form page that names no outcome of its own (a bot check, an email, an instruction, a closed posting): what it is may still change while it is watched.
+const plainEnd = ({botCheck, reports: {email, told, closed}}) => !botCheck && !email && !told && !closed;
 
 // Return the page's existing email, instruction, closed or other reports.
 function nonFormReports(step) {
