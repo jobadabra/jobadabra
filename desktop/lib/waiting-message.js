@@ -1,7 +1,7 @@
 // The message to the person's e-mail and Telegram when an application waits for them (spec docs/superpowers/specs/2026-11-02-waiting-message-design.md): until now only the app's own
 // notification said it, and a person who is away heard nothing. One message an hour at most; a burst (the jobs an earlier run held, handed over at start) is one message; none
 // without a working channel. Never for a Claude session's own question (lib/app-reminders.js sessionNeedsYou: the 1 Oct 2026 noise reason). Guard: test/unit/main/waiting-message.test.js.
-import {notificationText} from '../i18n/user-notifications.js';
+import {waitingWords} from '../i18n/user-notifications.js';
 import {notificationLanguage} from './notification-language.js';
 import * as notifyChannel from './notify-channel.js';
 import {allowed} from './mail-choices.js';
@@ -17,7 +17,7 @@ export const WINDOW_MS = 60 * 1000;   // Why (2 Nov 2026): the first waiting app
 export const waitingMessageFor = perStorage(storage => createWaitingMessage(storage));
 
 /**
- * -> {add({id, title, company, reason, note, open?})} (`reason`: the hand-over's reason id, which decides the group the job is listed under, lib/waiting-groups.js). `add` queues an application that needs the person; the window (WINDOW_MS) and the hour since `settings.waitingMessageAt` (the only persisted state,
+ * -> {add({id, title, company, reason, background?, note, open?})} (`reason` and `background`, the hand-over's reason id and saved state, decide the group the job is listed under, lib/waiting-groups.js). `add` queues an application that needs the person; the window (WINDOW_MS) and the hour since `settings.waitingMessageAt` (the only persisted state,
  * so a restart keeps the cap) decide when the one message goes. Invariants: at most one message an hour; an application the person handled meanwhile (`item.open`) is left out; with no
  * working channel nothing is sent and the hour is not used up; a failed send is logged and dropped (the app's own notification already showed it). Everything else is injectable for tests.
  */
@@ -30,10 +30,10 @@ export function createWaitingMessage(storage, {now = Date.now, setTimer = defaul
     if (!items.length) return;
     const by = channels(), mail = by.includes('email'), bot = by.includes('telegram');
     if (!mail && !bot) { log('apply', 'waiting application not sent: no e-mail or Telegram works', {count: items.length}); return; }
-    const locale = notificationLanguage(storage), textOf = (key, variables) => notificationText(locale, key, variables);
+    const locale = notificationLanguage(storage), textOf = waitingWords(locale);
     const subject = textOf('waiting', {count: items.length});
-    // Why (owner, 18 Dec 2026, via coordinator 27: "too hard to read this message", "this email the same"): grouped by what to do, the same for Telegram and the e-mail (lib/waiting-groups.js).
-    const groups = groupWaiting(items), count = items.length, body = {title: false};   // the e-mail's card has the subject as its title
+    // Why (owner, 18 Dec 2026, via coordinator 27: "too hard to read this message", "this email the same"): grouped by what to do, the same for Telegram and the e-mail (lib/waiting-groups.js); a job is grouped where the Applying screen puts it (owner's Telegram, 21 Dec 2026).
+    const groups = groupWaiting(items, placeOf || undefined), count = items.length, body = {title: false};   // the e-mail's card has the subject as its title
     const buttons = [{text: textOf('open'), url: 'https://www.jobadabra.top/open?view=sessions'}];
     const done = await Promise.all([mail && sendEmail({subject, text: waitingPlain(groups, textOf, count, body), html: waitingHtml(groups, textOf, count, body), buttons}),
       bot && sendTelegram(waitingHtml(groups, textOf, count), waitingPlain(groups, textOf, count), buttons)].map(sent => Promise.resolve(sent).catch(() => false)));
@@ -56,9 +56,11 @@ export function createWaitingMessage(storage, {now = Date.now, setTimer = defaul
 }
 
 // The person's own bot, as app-notify's few-new-jobs line sends it. -> true when Telegram took it.
-// Why (2 Nov 2026): telegram.js is not imported here (not even lazily): the analysis behind tests/tooling/ci/test_workflow_paths.py follows it into app-core/src and would widen page-cases' paths, and the apply
-// controller imports this file. The app registers the sender once (lib/app-notify.js createAppNotify); until then Telegram is not available here and the message goes by e-mail only.
-let botApi = null;
+// Why (2 Nov 2026; 21 Dec 2026 for the screen's placement, lib/waiting-place.js, which loads renderer modules): telegram.js is not imported here (not even lazily): the analysis behind tests/tooling/ci/test_workflow_paths.py follows it into app-core/src and would widen page-cases' paths, and the apply
+// controller imports this file. The app registers the sender and the placement once (lib/app-notify.js createAppNotify); until then Telegram is not available here and the message goes by e-mail only.
+let botApi = null, placeOf = null;
+/** Registers where the Applying screen puts a row (lib/waiting-place.js placeOf), for the message's groups; until then a job of an unlisted reason is told "answer questions", never as ready. */
+export const usePlaceOf = fn => { placeOf = fn; };
 /** Registers the Telegram sender (`telegram.api`: token, method, body -> a promise); null clears it. Takes effect at the next send; without one a send to Telegram is skipped, never thrown. */
 export const useBotApi = fn => { botApi = fn; };
 /** The waiting message to the person's own bot: its HTML with the buttons under it, or, when Telegram refuses the HTML (an entity it cannot read), the same message as plain text. */

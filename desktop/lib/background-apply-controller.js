@@ -85,9 +85,9 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   };
   // The person who is away: the app's own notification is not enough, so the chosen e-mail and Telegram hear it too (lib/waiting-message.js: one an hour, a burst is one message).
   // It never breaks the hand-over: a failure to queue it is logged.
-  const tellAway = (item, note, reason = '') => {
+  const tellAway = (item, note, reason = '', background = null) => {
     try {
-      (waiting ||= waitingMessageFor(storage)).add({id: item.id, title: item.title, company: item.company, reason, note, open: () => { const record = terminals.record(item.id); return !!record && !record.outcome; }});
+      (waiting ||= waitingMessageFor(storage)).add({id: item.id, title: item.title, company: item.company, reason, ...(background ? {background} : {}), note, open: () => { const record = terminals.record(item.id); return !!record && !record.outcome; }});
     } catch (error) { log('apply', 'waiting message not queued', {error: error.message}); }
   };
   const itemFor = session => { const item = terminals.record(String(session || '')); return item?.background ? item : null; };
@@ -107,7 +107,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (OWN_STEPS.has(reason)) return state;
     const note = NOTICES[reason] || 'Review and submit this application yourself.';
     notify(activityText('needsYou'), activityHandoff(reason), {view: 'sessions', session: item.id}, 'warn');
-    tellAway(item, note, reason);
+    tellAway(item, note, reason, state);
     return state;
   }
   // Why (5 Nov 2026, owner's screenshot; review of [ap] 2/7): a new run under the old record kept its Stop mark, its start time from an earlier app run and its tab's
@@ -299,7 +299,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     cache(item, state);
     const note = NOTICES[state.reason] || NOTICES.submission_outcome_unknown;
     notify(activityText('needsYou'), activityHandoff(state.reason, 'outcomeUnknown'), {view: 'sessions', session: item.id}, 'warn');
-    tellAway(item, note, state.reason);
+    tellAway(item, note, state.reason, state);
     log('apply', 'background application cut off handed to the person', {session: item.id, mode: state.mode, reason: state.reason, afterMs: options.afterMs || 0});
     return state;
   }

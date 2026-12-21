@@ -5,7 +5,7 @@
 // improve formatting, text style"; of the e-mail: "this email the same"). Guard: test/unit/main/waiting-groups.test.js.
 import {companyName, shortTitle as cutTitle, TITLE_MAX} from './tg-text.js';
 
-// What the person does, by the reason the run was handed over (lib/background-apply-words.js NOTICES), most pressing first. An unlisted reason is "check the form, then Submit".
+// What the person does, by the reason the run was handed over (lib/background-apply-words.js NOTICES), most pressing first. Any other reason is placed as the Applying screen places its row (lib/waiting-place.js placeOf).
 const GROUP_OF = {
   submission_outcome_unknown: 'unsure',
   captcha_preflight: 'captcha', captcha_runtime: 'captcha',   // words-ok: our own hand-off reason ids
@@ -14,14 +14,18 @@ const GROUP_OF = {
   no_form: 'onSite',
   posting_gone: 'gone',
 };   // words-ok: our own hand-off reason ids
-const ORDER = ['unsure', 'captcha', 'review', 'restarted', 'linkedin', 'onSite', 'gone'];   // words-ok: our own group keys
-/** The catalog key of a group's heading (desktop/i18n/catalogs/user-notifications: "{shown}" is its count). */
+const ORDER = ['unsure', 'captcha', 'review', 'one', 'answer', 'restart', 'restarted', 'linkedin', 'onSite', 'gone'];   // words-ok: our own group keys
+/** The catalog key of a group's heading (desktop/i18n/catalogs/user-notifications: "{shown}" is its count; one, answer and restart are the screen's own section titles, i18n/user-notifications.js waitingWords). */
 export const headingKey = group => `wait${group[0].toUpperCase()}${group.slice(1)}`;
 
-/** items: [{company, title, reason}] -> [{key, items}] in ORDER, each group's jobs in the order they came. */
-export function groupWaiting(items = []) {
+/**
+ * items: [{company, title, reason, background?}] -> [{key, items}] in ORDER, each group's jobs in the order they came. A listed reason gives its group; any other, `placeOf(item)`: where the Applying screen
+ * puts its row (lib/waiting-place.js). Without it, "answer": never told as ready on a guess.
+ * Why (owner's Telegram, 21 Dec 2026, via coordinator 27): every unlisted reason was "check the form, then Submit", so a form handed back for no_progress with a required question left was told as ready while it stood in Needs you.
+ */
+export function groupWaiting(items = [], placeOf = () => 'answer') {
   const groups = new Map(ORDER.map(key => [key, []]));
-  for (const item of items) groups.get(GROUP_OF[item?.reason] || 'review').push(item);
+  for (const item of items) groups.get(GROUP_OF[item?.reason] || placeOf(item)).push(item);
   return ORDER.filter(key => groups.get(key).length).map(key => ({key, items: groups.get(key)}));
 }
 
