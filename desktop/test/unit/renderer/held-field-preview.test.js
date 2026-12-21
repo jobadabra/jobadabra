@@ -58,7 +58,7 @@ test('Finish the form opens and expands the preview without a second Watch live 
   renderLive(item, {});
   liveEvent({session: item.id, message: {kind: 'needs', fields: 2, filled: 1, left: [{label: 'Work location', x: 0, y: 0, w: 1, h: 1}]}});
   assert.deepEqual([...doc.querySelector('.live-view').querySelectorAll('button')].filter(button => button.textContent === 'Watch live'), [], 'one way to the page: the main button');
-  assert.match(doc.querySelector('.live-empty').textContent, /“Finish the form” shows it here/, 'the note names that button');
+  assert.equal(doc.querySelector('.live-view').hidden, true, 'no box of words where the picture would be: the band says the state (owner, 21 Dec 2026)');
   const show = [...doc.getElementById('ss-actions').querySelectorAll('button')].find(button => button.textContent === 'Finish the form');
   assert.ok(show);
   calls.length = 0;
@@ -75,7 +75,7 @@ test('a card that asks in the drawer names on its banner only the fields it does
   const asks = {...item, id: 'asks', background: {...item.background, reason: 'incomplete_or_uncertain', readyAt: 1, pending: ['Work location']}}, banner = () => doc.querySelector('.live-left');
   const needs = labels => liveEvent({session: asks.id, message: {kind: 'needs', fields: 4, filled: 4 - labels.length, left: labels.map(label => ({label, x: 0, y: 0, w: 1, h: 1}))}});
   renderLive(asks, {});
-  assert.ok([...doc.querySelector('.live-view').querySelectorAll('button')].some(button => button.textContent === 'Watch live'), 'the main button is an answer, so the page keeps its own');
+  assert.ok([...doc.getElementById('ss-question').querySelectorAll('.status-head button')].some(button => button.textContent === 'Watch live'), 'the main button is an answer, so the page keeps its own');
   needs(['Work location']);
   assert.equal(banner().hidden, true, 'the drawer lists it already');
   needs(['Work location', 'Portfolio']);

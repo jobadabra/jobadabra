@@ -35,13 +35,14 @@ test('a new session id for the same job keeps the drawer on it; a job that is go
   assert.equal(layer.hidden, true, 'never another job in the open drawer');
 });
 
-test('a session asked for before it is listed keeps the request: the job fallback does not take it back', async () => {
+test('a session asked for before it is listed keeps the request: the job fallback does not take it back', async t => {
+  t.mock.timers.enable({apis: ['Date'], now: Date.parse('2026-12-21T12:00:00Z')});
   list = [item('a', 'first')];
   await refreshSessions();
   shared.openSessionId = 'a';
   layer.hidden = false;
   renderSessionPage();
-  Object.assign(shared, {openSessionId: 'b', openWanted: {id: 'b', at: Date.now()}});
+  Object.assign(shared, {openSessionId: 'b', openWanted: {id: 'b', at: Date.parse('2026-12-21T12:00:00Z')}});
   renderSessionPage();
   assert.equal(shared.openSessionId, 'b');
 });

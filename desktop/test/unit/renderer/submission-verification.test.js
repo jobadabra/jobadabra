@@ -48,7 +48,7 @@ test('the drawer keeps verification when a page is gone and records only an indi
   const [sent, notSent] = actions.querySelectorAll('button');
   const input = actions.querySelector('input');
   assert.equal(input.getAttribute('value'), '2026-12-15');
-  assert.match(actions.textContent, /Attempted 2026-12-16 · No confirmation received/);
+  assert.doesNotMatch(actions.textContent, /Attempted/, 'the band says it, with the time of the press');
   input.value = '2026-12-16';
   assert.equal(input.parentNode.hidden, true, 'the day is asked only after Yes');
   sent.click();

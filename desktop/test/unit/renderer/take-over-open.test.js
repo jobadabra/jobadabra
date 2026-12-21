@@ -15,5 +15,5 @@ test('panel events find their job in the Jobs screen\'s last list before reading
 test('a session opened a moment ago is not swapped for another by a render with an older list', () => {
   const source = read('renderer/pages/session-log.js');
   assert.match(source, /shared\.openWanted = \{id, at: Date\.now\(\)\}/);
-  assert.match(source, /shared\.openSessionId !== wanted\) \{ shared\.openSessionId = item\.id/);
+  assert.match(source, /shared\.openSessionId !== wanted\(\)\) \{ shared\.openSessionId = item\.id/);
 });

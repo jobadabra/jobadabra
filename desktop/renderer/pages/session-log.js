@@ -95,7 +95,7 @@ const wanted = () => (shared.openWanted && Date.now() - shared.openWanted.at < 1
 // The session the drawer is on: the open one, or after its job got a new id (Continue) or was sent, that same job's.
 function openItem() {
   const open = sessionList.find(entry => entry.id === shared.openSessionId);
-  if (open || !drawerOpen() || !shown.job) return open;
+  if (open || !shown.job || !drawerOpen()) return open;
   if (wanted() && wanted() !== shown.id) return undefined;   // another session was just asked for and is not in this list yet: that request stands
   const item = sessionList.find(entry => entry.url === shown.job) || sentSessions.find(entry => entry.url === shown.job);
   if (item) { shared.openSessionId = item.id; shared.termShownFor = null; } else closeDrawer();

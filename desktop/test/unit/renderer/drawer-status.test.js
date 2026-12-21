@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {drawerStatus, rowStatus, sendOf, elapsedLabel} from '../../../renderer/drawer-status.js';
 import {sessionCard} from '../../../renderer/live-card.js';
 
-const AT = Date.now() - 20000;
+const AT = Date.parse('2026-12-21T12:00:00Z');
 const itemOf = background => ({id: 'a', kind: 'form', url: 'https://jobs.example.test/a', company: 'Northwind', title: 'Engineer', status: 'done', background: {mode: 'fill', ...background}});
 const of = (background, more = {}) => drawerStatus({background: itemOf(background).background, card: sessionCard(itemOf(background)), ...more});
 const marks = status => status.path.map(step => step.mark);

@@ -278,7 +278,7 @@ function watchButton(v, card) {
 // The band's status, with the questions still open by name: the form's own list, or else the fields the page shows empty.
 function statusOf(v, item, card, form, drafts) {
   const open = askedItems(form).map(one => one.label).filter(label => !drafts.includes(label));
-  return drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id), facts: v.facts, names: open.length ? open : (v.facts?.left || []).map(box => box.label)});
+  return drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id), facts: v.facts, names: [...new Set([...open, ...(v.facts?.left || []).map(box => box.label)])]});
 }
 function drawCard(item, on = view?.on) {
   const form = on?.formState?.(item.id) || item.background, drafts = readyDrafts(item.background, form);
