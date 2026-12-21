@@ -54,7 +54,10 @@ function setZoom(view, step) {
 const nativePasteKey = event => !event.altKey && (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v')
   || (event.shiftKey && event.key === 'Insert'));
 function wireInput(v) {
-  const send = message => { if (v.takes()) window.pilot.liveInput(v.id, message); };
+  const send = message => {
+    if (!v.takes()) return;
+    Promise.resolve(window.pilot.liveInput(v.id, message)).then(answer => { if (answer?.held && !(message.t === 'mouse' && message.type === 'mouseMoved')) noteHeld(v); }, () => {});
+  };
   const mouse = type => event => {
     if (!v.w || !v.h) return;
     const at = toPage(event.clientX, event.clientY, v.img.getBoundingClientRect(), v.w, v.h);
@@ -79,6 +82,18 @@ function wireInput(v) {
     event.preventDefault();
     send({t: 'paste', text});
   });
+}
+/** The words for input the app held back while it fills: with the page's own count of fields when it is known. `progress`: {filled, fields} from the page's last "needs". */
+export const heldWords = progress => (progress?.fields ? t('helperFlow.fillingHeldCount', {filled: progress.filled || 0, fields: progress.fields}) : t('helperFlow.fillingHeld'));
+/** The page's latest field count, for the words above (the drawer's and the window's "needs" events). */
+export const noteProgress = (v, message) => { v.progress = {filled: message.filled, fields: message.fields}; };
+// A click, key or scroll the app held back says why on the picture for a few seconds, never silently (A96, owner via coordinator 27, 22 Dec 2026).
+export function noteHeld(v) {
+  v.hold ||= v.screen.parentNode.appendChild(el('div', 'live-hold'));
+  v.hold.replaceChildren(el('span', 'spinner'), el('span', '', heldWords(v.progress)));
+  v.hold.hidden = false;
+  clearTimeout(v.holdTimer);
+  v.holdTimer = setTimeout(() => { v.hold.hidden = true; }, 4000);
 }
 // The page asked for a choice the hidden browser cannot draw: a dropdown's list, or a file. The person answers here; nothing is picked for them.
 export function showAsk(v, message) {
