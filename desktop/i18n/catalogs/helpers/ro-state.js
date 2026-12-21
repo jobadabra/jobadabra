@@ -314,7 +314,7 @@ export const messages = {
   "yourTurnSubmit": "E rândul tău: verifică și trimite în Chrome",
   "openedHeld": "Job deschis în Jobadabra{when}",
   "yourTurnSubmitGo": "E rândul tău: verifică și apasă {button}",
-  "yourTurnFieldsGo": {"one": "E rândul tău: a rămas {count} câmp, apoi apasă {button}", "other": "E rândul tău: au rămas {count} câmpuri, apoi apasă {button}"},
+  "yourTurnFieldsGo": {"one": "E rândul tău: a rămas {count} câmp, apoi apasă {button}", "few": "E rândul tău: au rămas {count} câmpuri, apoi apasă {button}", "other": "E rândul tău: au rămas {count} de câmpuri, apoi apasă {button}"},
   "unsaved": {
     "one": "{count} modificare nesalvată",
     "few": "{count} modificări nesalvate",
