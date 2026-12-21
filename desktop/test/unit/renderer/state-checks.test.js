@@ -85,5 +85,32 @@ test('the answer codes of Ready to send are next-step.js\'s own answer section',
 
 test('every code of a step is a step the app knows', () => {
   const steps = new Set([...STEPS, 'WasItSent'].map(step => step.replace(/(?!^)[A-Z]/g, letter => `-${letter}`).toLowerCase()));
-  for (const code of Object.values(CHECKS).flat()) assert.ok(code === 'fields-left' || steps.has(code), code);
+  for (const check of ['ready-open-question', 'sent-asked-no-press', 'step-without-page']) for (const code of CHECKS[check]) assert.ok(code === 'fields-left' || steps.has(code), code);   // the other checks say their own words
+});
+
+// Why (A55, A66, and the rows of Filling nobody works on): the four checks that read what the window draws, not one row's step. Each planted failure is told once with its code; a healthy draw stays silent.
+const TWO = {workStage: 'needs', jobsStep: 'Answer', applyingStep: 'Answer', jobStatus: 'saved', jobStage: 'Applying', starting: false};
+test('A55: Jobs and Applying naming two steps for one application, or an applied job whose application is not sent, is told once', () => {
+  assert.deepEqual(told([row(null, {...TWO, jobsStep: 'ReviewSubmit', applyingStep: 'StartAgain'})]), [['two-states', 'step-differs']]);
+  assert.deepEqual(told([row(null, {...TWO, jobStatus: 'applied', jobStage: 'Applied'})]), [['two-states', 'applied-not-sent']]);
+  for (const healthy of [TWO, {...TWO, jobsStep: '', applyingStep: 'StartAgain'}, {...TWO, jobStatus: 'applied', jobStage: 'Applying'}, {...TWO, jobStatus: 'applied', jobStage: 'Applied', workStage: 'sent'}, {...TWO, jobsStep: 'Answer', applyingStep: 'Apply', starting: true}, {...TWO, workStage: ''}]) assert.deepEqual(told([row(null, healthy)]), [], JSON.stringify(healthy));
+});
+
+test('A66: a tab whose number differs from the rows drawn under it is told once, in the direction it is off; a number or rows not there to read are no verdict', () => {
+  const tab = (tabNumber, tabRows) => ({id: 'tab:needs', tabNumber, tabRows});
+  assert.deepEqual(told([tab(3, 2)]), [['counter-rows', 'number-above']]);
+  assert.deepEqual(told([tab(1, 2)]), [['counter-rows', 'number-below']]);
+  assert.deepEqual([tab(2, 2), tab(0, 0), tab(null, 2), tab(2, null)].flatMap(one => told([one])), []);
+});
+
+test('A66: a cancelled job back in Needs you with nothing pressed since is told once', () => {
+  assert.deepEqual(told([{id: 'cancelled:https://jobs.example/1', returned: true}]), [['cancelled-returns', 'back-in-needs']]);
+  assert.deepEqual(told([{id: 'cancelled:https://jobs.example/1', returned: false}]), []);
+});
+
+test('a row in Filling that nothing works on is told after three awake minutes, and not before; a live session, a queued job and a fill at work are not', () => {
+  const idle = row(null, {stage: 'filling', live: false});
+  assert.deepEqual(stay([idle], 170_000), []);
+  assert.deepEqual(stay([idle], 190_000).map(({check, code}) => [check, code]), [['filling-nobody', 'no-work']]);
+  for (const healthy of [row(null, {stage: 'filling', live: true}), row({state: 'queued', manualOverride: false}, {stage: 'filling', live: false}), row({state: 'filling', manualOverride: false}, {stage: 'filling', live: false}), row(null, {stage: 'needs', live: false})]) assert.deepEqual(stay([healthy], 190_000), []);
 });

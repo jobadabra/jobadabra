@@ -37,14 +37,20 @@ before(() => {
     reviewStates.set('open-question', {...reviewStates.get('open-question'), left: 1, ready: false, missing: ['Do you need a visa?']});   // the form's own report, as session-needs.js keeps it
     // Each pass of the watcher asks for the next one in 15 s, and in 5 s while it suspects something: a suspicion, then two passes with none, is a report made.
     await kit.until(() => passes.includes(5000) && passes.slice(-2).join() === '15000,15000', 'the watcher to suspect, then report', 90000);
+    // A tab that says one more than the rows drawn (A66), planted by the number alone: the window's own draw does not run again until the check draws it again and finds the number and the rows agree (`repaired`).
+    const mark = passes.length, pill = document.getElementById('pl-needs-count');
+    pill.textContent = String(document.querySelectorAll('#ap-needs-sections .ss-row[data-key]').length + 1);
+    pill.hidden = false;
+    await kit.until(() => passes.slice(mark).includes(5000) && passes.slice(-2).join() === '15000,15000', 'the watcher to suspect the tab, then report', 90000);
+    document.dispatchEvent(new Event('answer-refused'));   // a press on a row's question that the app refused (A61)
     await window.pilot.telemetryShown();   // an answer of the app after the report: its log line is written
     return document.querySelectorAll('[data-group=submit] .ss-row').length;
   }});
 });
 
-test('a required field that opens on a form in Ready to send, told only by the form\'s own report, is reported once with its cause; the healthy rows stay silent and every row stays where it was', live, () => {
+test('a required field that opens on a form in Ready to send, told only by the form\'s own report, and a tab whose number the rows under it do not match, are each reported once with their cause; the healthy rows stay silent and every row stays where it was', live, () => {
   const said = screen.log.filter(line => line.includes('[problem]')).map(line => JSON.parse(line.slice(line.indexOf('{'))));
-  assert.deepEqual(said.map(({seconds, ...fields}) => fields), [{session: 'open-question', signal: 'state', check: 'ready-open-question', code: 'fields-left'}]);
-  assert.ok(said[0].seconds >= 5 && said[0].seconds < 60, `held ${said[0].seconds} s`);
+  assert.deepEqual(said.map(({seconds, ...fields}) => fields).sort((a, b) => a.check.localeCompare(b.check)),   // by check: the three come at their own moments [{signal: 'state', check: 'answer-not-asked', code: 'refused-press'}, {session: 'tab:needs', signal: 'state', check: 'counter-rows', code: 'repaired'}, {session: 'open-question', signal: 'state', check: 'ready-open-question', code: 'fields-left'}]);
+  assert.ok(said.filter(one => one.seconds !== undefined).every(one => one.seconds >= 5 && one.seconds < 60), `held ${said.map(one => one.seconds)} s`);
   assert.equal(screen.result, 2);
 });

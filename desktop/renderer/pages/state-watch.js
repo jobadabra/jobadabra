@@ -5,19 +5,54 @@ import {pressedUnsure} from '../ready-groups.js';
 import {sending} from '../ready-sending.js';
 import {formCounts} from '../session-summary.js';
 import {AGAIN_MS, IDLE_MS, createStateChecks} from '../state-checks.js';
+import {isLive} from '../session-state.js';
 import {factsOf, stepAt, workOf} from './session-step.js';
+import {applyStarting} from './jobs-apply-row.js';
 import {pageKey} from './jobs.js';
 import {formGone, formReady, formShown, pausedTab, sessionList, sessionsFromCache} from './sessions.js';
 import {shared} from './shared.js';
 
-/** One session as its rows show it: its Applying row's stage and step, and whether its Jobs row asks "Was it sent?" (pages/jobs-render.js asks a job at Applying whose own application does not lead its row). */
-function rowOf(item, atApplying) {
-  const facts = factsOf(item), stage = pipelineStage(item, formGone, formReady(item), pausedTab(item), formShown(item)), job = atApplying.get(pageKey(item.url));
-  return {id: item.id, stage, step: stepAt(item, stage)?.[0] || '', left: facts.left, total: formCounts(facts.form).total, closed: facts.closed || facts.gone,
-    jobAsks: !!job && !pressedUnsure(item.background) && !workOf(job, item)?.follows, sending: sending(item.id), stuck: item.stuck, cancelling: item.cancelling, background: item.background};
+/** One session as its rows show it: its Applying row's stage and step, the step its Jobs row says, and whether that row asks "Was it sent?" (pages/jobs-render.js asks a job at Applying whose own application does not lead its row). */
+function rowOf(item, jobs) {
+  const facts = factsOf(item), stage = pipelineStage(item, formGone, formReady(item), pausedTab(item), formShown(item)), job = jobs.get(pageKey(item.url)), atWork = job && workOf(job, item, {starting: applyStarting(job.url)});
+  const atApplying = job?.stage === 'Applying', step = stepAt(item, stage)?.[0] || '';
+  return {id: item.id, stage, step, left: facts.left, total: formCounts(facts.form).total, closed: facts.closed || facts.gone,
+    jobAsks: atApplying && !pressedUnsure(item.background) && !workOf(job, item)?.follows, sending: sending(item.id), stuck: item.stuck, cancelling: item.cancelling, background: item.background,
+    live: isLive(item), workStage: atWork?.stage || '', jobsStep: atWork?.follows ? atWork.step?.[0] || '' : '', applyingStep: step, jobStatus: job?.status || '', jobStage: job?.stage || '', starting: applyStarting(item.url)};
 }
-/** The jobs at Applying by address, read once a pass: only they can ask, and one search of a list of thousands per row would be felt. */
-const applyingJobs = () => new Map((shared.allJobs || []).filter(job => job.stage === 'Applying').map(job => [pageKey(job.url), job]));
+/** The jobs by address, read once a pass: one search of a list of thousands per row would be felt. */
+const jobsByAddress = () => new Map((shared.allJobs || []).map(job => [pageKey(job.url), job]));
+/** The Needs you tab's number and the rows drawn under it, from the one draw of the window: an integer each, or null when either is not there to read. */
+function needsCounter() {
+  const pill = document.getElementById('pl-needs-count'), box = document.getElementById('ap-needs-sections');
+  if (!pill || !box) return {tabNumber: null, tabRows: null};
+  const text = pill.hidden ? '0' : pill.textContent.trim();
+  return {tabNumber: /^\d+$/.test(text) ? Number(text) : null, tabRows: box.querySelectorAll('.ss-row[data-key]').length};
+}
+// The jobs whose application the person cancelled, by address: what their job said then (its check, as text) and since when. A job back among the checked jobs of Needs you with that check unchanged and no application since came back by itself (A66).
+const cancelled = new Map();
+function cancelledRows(sessions, jobs, now) {
+  const present = new Set(sessions.map(item => pageKey(item.url)));
+  for (const item of sessions) if (item.cancelling && !cancelled.has(pageKey(item.url))) cancelled.set(pageKey(item.url), {check: JSON.stringify(jobs.get(pageKey(item.url))?.check ?? null), at: now});
+  const listed = new Set((shared.needRows || []).map(row => pageKey(row.key)));
+  for (const [key, gone] of cancelled) {
+    const job = jobs.get(key);
+    if (present.has(key) && !sessions.some(item => pageKey(item.url) === key && item.cancelling)) cancelled.delete(key);   // a new application: its own rows say it
+    else if (job && JSON.stringify(job.check ?? null) !== gone.check) cancelled.delete(key);   // checked again: a new press
+  }
+  return [...cancelled.keys()].filter(key => listed.has(key) && !present.has(key)).map(key => ({id: `cancelled:${key}`, returned: true}));
+}
+// Section 4 of the plan: what may repair itself does, once, and says so. A tab that counts other than its rows is drawn again from the same list; the report then says `repaired` if the number and the rows agree, else what was wrong.
+let repairing = false;
+function repair(problem) {
+  if (problem.check !== 'counter-rows' || repairing) return problem;
+  repairing = true;
+  try {
+    document.dispatchEvent(new Event('applying-stage'));
+    const {tabNumber, tabRows} = needsCounter();
+    return tabNumber === tabRows ? {...problem, code: 'repaired'} : problem;
+  } catch (error) { console.warn(`state-watch: ${error.message}`); return problem; } finally { repairing = false; }   // repairing never breaks a screen
+}
 const checks = createStateChecks();
 let timer = null;
 /** One pass over every row, then the next one by itself. */
@@ -26,13 +61,19 @@ function look() {
   timer = setTimeout(look, IDLE_MS);
   if (sessionsFromCache) return;   // the last run's list, until the app answers
   try {
-    const atApplying = applyingJobs();
-    const {found, waiting} = checks.read(sessionList.map(item => rowOf(item, atApplying)), performance.now());
-    for (const problem of found) window.pilot.telemetryRecord('problem', {signal: 'state', ...problem}).catch(() => {});
+    const jobs = jobsByAddress(), now = performance.now();
+    const rows = [...sessionList.map(item => rowOf(item, jobs)), {id: 'tab:needs', ...needsCounter()}, ...cancelledRows(sessionList, jobs, now)];
+    const {found, waiting} = checks.read(rows, now);
+    for (const problem of found) window.pilot.telemetryRecord('problem', {signal: 'state', ...repair(problem)}).catch(() => {});
     if (waiting) { clearTimeout(timer); timer = setTimeout(look, AGAIN_MS); }
   } catch (error) { console.warn(`state-watch: ${error.message}`); }   // watching never breaks a screen
 }
-/** Starts watching; called once by app.js. */
+/** A press on a row's question that the app itself refused (A61: "is not in your questions … Press Apply"): the row offered what the form's own list does not hold, the second witness of a state the row cannot prove alone. Told once a day. */
+function refused() {
+  window.pilot.telemetryRecord('problem', {signal: 'state', check: 'answer-not-asked', code: 'refused-press'}).catch(() => {});
+}
+/** Starts watching; called once by app.js. A page that refuses an answer says `answer-refused` on the document. */
 export function init() {
   for (const name of ['sessions-loaded', 'applying-stage']) document.addEventListener(name, look);
+  document.addEventListener('answer-refused', refused);
 }
