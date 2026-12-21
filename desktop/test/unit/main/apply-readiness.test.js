@@ -119,6 +119,16 @@ test('a stored form that needed details is matched again from its questions, so 
   assert.equal((await readiness.storedCheck({...JOB, kit: true})).match.missing.length, 0, 'and the new match is what is stored');
 });
 
+test('a stored ready verdict based on CV evidence is compared again without opening the form', async () => {
+  let answer = {missing: [], unjudged: 0, evidenceCovered: true};
+  const {readiness, calls, record} = make({match: async () => ({[JOB.url]: answer})});
+  await readiness.checkOne(JOB);
+  assert.equal(unpack(record().apply_readiness).read.match.evidenceCovered, true);
+  answer = {missing: [{kind: 'answer', label: 'Notice period', asked: 'Notice period'}], unjudged: 0};
+  assert.deepEqual((await readiness.storedCheck(JOB)).match, answer);
+  assert.equal(calls.read, 1);
+});
+
 test('a Stop while the kit drafts ends the check before the browser opens; a kit that failed still reads the form', async () => {
   let release;
   const calls = {read: 0};

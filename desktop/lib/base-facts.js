@@ -12,7 +12,7 @@ export async function factsOf(storage, fetcher) {
   const [details, extra] = await Promise.all([contact.read(storage, fetcher).catch(() => ({})), sections.read(storage, fetcher).catch(() => ({}))]);
   const own = Object.entries(contact.LABELS).filter(([key]) => details[key]).map(([key, label]) => ({label, value: details[key]}));
   // A salary confirmed in the readiness drawer writes back to the section that supplied it.
-  const located = Object.entries(extra).flatMap(([home, lines]) => lines.map(line => line.kind === 'salary' ? {...line, home} : line));
+  const located = Object.entries(extra).flatMap(([home, lines]) => lines.map(line => line.kind === 'salary' || home === 'languages' ? {...line, home} : line));
   // Why (#2322 review, #4897): keep older eligibility facts until Save folds them. For an answered salary, carry its section through
   // the same flattening so the drawer can confirm the original Profile line.
   const lines = located.map(item => (/^❓/.test(String(item.value || '').trim()) ? {label: item.label, value: ''} : item)).filter(item => item.value || item.label);

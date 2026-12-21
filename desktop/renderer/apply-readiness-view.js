@@ -37,14 +37,16 @@ function todoOf(read) {
   for (const item of read.match?.missing || []) {   // Why (14 Nov 2026, #4325): the match's items are {kind, label} (lib/triage-match.js missingOf), so the label is read, never `name`
     if (!item?.label) continue;
     const answer = item.kind === 'answer';
-    out.push({kind: answer ? 'answer' : 'detail', words: String(item.label), action: {type: 'queue', queue: answer ? 'learned' : 'details', label: String(item.label), asked: String(item.asked || item.label), ...(item.formOnly === true ? {formOnly: true} : {})}});   // Why (17 Dec 2026, owner; formOnly 21 Dec 2026, so a Needs you row can leave those out): keep the short fact label for display and the full asked wording for the queue's question/also lookup
+    // Why (17 Dec 2026, owner; 21 Dec 2026, review): the queue matches the full question, while the readiness row shows its short label and keeps form-only questions outside Fix all.
+    out.push({kind: answer ? 'answer' : 'detail', words: String(item.label), ...(item.suggestion ? {suggestion: item.suggestion} : {}),
+      action: {type: 'queue', queue: answer ? 'learned' : 'details', label: String(item.label), asked: String(item.asked || item.label), ...(item.formOnly === true ? {formOnly: true} : {})}});
   }
   return out;
 }
 
 /** The to-dos the queue can close: {count, first: {queue, label, labels, others}}, or null when none. `first` is the drawer to open (Your details before the questions) with the labels of this job's items in it; `others` the labels of the other drawer, which follows in the same queue (#4421 Gitar: the count covers both). */
 export function fixAllOf(todo) {
-  const queued = (todo || []).filter(item => item.action?.type === 'queue');
+  const queued = (todo || []).filter(item => item.action?.type === 'queue' && !item.action.formOnly);
   const queue = queued.some(item => item.action.queue === 'details') ? 'details' : queued[0]?.action.queue;
   const labelOf = item => item.action.queue === 'details' ? item.action.label : item.action.asked || item.action.label;
   const labels = queued.filter(item => item.action.queue === queue).map(labelOf);
@@ -55,7 +57,7 @@ export function fixAllOf(todo) {
 }
 
 /** What Needs you asks of a checked job: fixAllOf without the questions only the form can take (a consent, a one-job question). null when none is left to answer here, so its step is to open the form. */
-export const askedHere = read => fixAllOf(readinessOf(read).todo.filter(item => !item.action.formOnly));
+export const askedHere = read => fixAllOf(readinessOf(read).todo);
 
 /**
  * The form's required questions as counts: {questions, answered, unjudged}, each null when the check did not read or match them (never a guess).

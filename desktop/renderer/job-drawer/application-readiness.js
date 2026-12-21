@@ -28,11 +28,22 @@ const checkButton = (ctx, redraw, label, secondary = false) => {   // secondary:
 };
 
 const TODO_ICON = {'sign-in': 'key', account: 'user', check: 'shield', detail: 'edit', answer: 'edit'};   // what each kind of to-do asks of the person
+const EVIDENCE_SOURCE = {Profile: 'pagesCommon.profile', Experience: 'pagesDetails.experience', 'What we learned': 'pagesCommon.learned'};
 
 /** One "What's missing" row with the one button it gets: the site for a sign-in, an account or a check only the person passes; the queue for a saved detail ("Add it") or a question ("Answer it"). */
 function todoRow(ctx, item) {
   const row = iconRow(TODO_ICON[item.kind] || 'edit', item.words);
-  const {action} = item;
+  const {action, suggestion} = item;
+  const words = row.lastElementChild;
+  if (action.formOnly) {
+    words.append(el('br'), el('span', 'muted small', t('pagesReadinessTab.formOnlyShort')));
+    return row;
+  }
+  if (suggestion) {
+    const source = EVIDENCE_SOURCE[suggestion.source];
+    words.append(el('br'), el('span', 'muted small', `${t('pagesStatus.suggestedAnswer')} · ${suggestion.value}`),
+      el('br'), el('span', 'muted small', `${source ? t(source) : 'CV'} · “${suggestion.quote}”`));
+  }
   row.classList.add('has-action');
   if (action.type === 'site') row.append(button(t('pagesReadinessTab.openSite'), () => window.pilot.openExternal(ctx.job.url)));   // the app never types a password or solves a check
   else row.append(button(t(item.kind === 'answer' ? 'pagesReadinessTab.answerIt' : 'pagesReadinessTab.addIt'), () => drawerActions.openQueue(ctx.job, {queue: action.queue, labels: [action.label], asked: [action.asked]})));   // keep fact label and full asked question for the two queue lookups

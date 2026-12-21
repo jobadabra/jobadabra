@@ -46,6 +46,20 @@ test('a queue action keeps the full question while the row keeps its short fact 
   assert.deepEqual(fixAllOf([todo]).first, {queue: 'details', label: 'Salary expectation', labels: ['Salary expectation'], asked: [asked], others: [], otherAsked: []});
 });
 
+test('readiness shows a suggestion with its source and counts only queueable questions in Fix all', () => {
+  const programming = 'What is your main development language?', employer = 'Have you worked for us before?';
+  const suggestion = {value: 'Python', source: 'Experience', quote: 'Built deployment tooling in Python.'};
+  const read = {...clean, simple: true, questions: [programming, employer], match: {missing: [
+    {kind: 'answer', label: programming, asked: programming, suggestion},
+    {kind: 'answer', label: employer, asked: employer, formOnly: true},
+  ]}};
+  const {todo, counts} = readinessOf(read);
+  assert.deepEqual(todo[0].suggestion, suggestion);
+  assert.equal(todo[1].action.formOnly, true);
+  assert.equal(counts.answered, 0, 'a suggestion still needs the person to confirm');
+  assert.deepEqual(fixAllOf(todo).first.labels, [programming]);
+});
+
 test('Account / Credentials: what the site asks, and the saved sign-in by the job\'s link, then its host, then its company; never a password', () => {
   const job = {url: 'https://jobs.migros.ch/x', company: 'Migros'};
   const rows = [{host: 'career2.successfactors.eu', email: 'you@example.com', job: 'https://jobs.migros.ch/x', state: 'confirmed', companies: ['Migros'], password: 'never-shown'},

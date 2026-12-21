@@ -27,8 +27,11 @@ export const storable = read => postingGone(read) || !!read && read.unreadable !
 export function pack(read, {posted = '', now = new Date()} = {}) {
   const core = Object.fromEntries(CORE.filter(key => read[key] !== undefined).map(key => [key, read[key]]));
   const make = extra => JSON.stringify({v: VERSION, at: now.toISOString(), posted: String(posted || ''), read: {...core, ...extra}});
-  const match = read.match ? {unjudged: read.match.unjudged || 0, unnamed: read.match.unnamed || 0, missing: (read.match.missing || [])} : undefined;
-  for (const extra of [{questions: read.questions, picks: read.picks, match}, {match}, {match: match && {...match, missing: match.missing.slice(0, 5).map(item => ({...item, label: String(item.label).slice(0, 60)}))}}, {}]) {
+  const match = read.match ? {unjudged: read.match.unjudged || 0, unnamed: read.match.unnamed || 0, missing: (read.match.missing || []),
+    ...(read.match.evidenceCovered ? {evidenceCovered: true} : {})} : undefined;
+  const withoutSuggestions = match && {...match, missing: match.missing.map(({suggestion, ...item}) => item)};
+  for (const extra of [{questions: read.questions, picks: read.picks, match}, {questions: read.questions, picks: read.picks, match: withoutSuggestions},
+    {match: withoutSuggestions}, {match: withoutSuggestions && {...withoutSuggestions, missing: withoutSuggestions.missing.slice(0, 5).map(item => ({...item, label: String(item.label).slice(0, 60)}))}}, {}]) {
     const text = make(Object.fromEntries(Object.entries(extra).filter(([, value]) => value !== undefined)));
     if (text.length <= MAX_CHARS && (extra.match || !read.match)) return text;
   }
@@ -36,7 +39,15 @@ export function pack(read, {posted = '', now = new Date()} = {}) {
 }
 
 // The same answer? By content: the stored match has its keys in another order (pack), so comparing the texts found a change every time and wrote the store for nothing.
-const sameMatch = (a, b) => JSON.stringify([a.missing, a.unjudged || 0, a.unnamed || 0]) === JSON.stringify([b.missing, b.unjudged || 0, b.unnamed || 0]);
+const matchParts = match => [match.missing, match.unjudged || 0, match.unnamed || 0, Boolean(match.evidenceCovered)];
+const sameMatch = (a, b) => JSON.stringify(matchParts(a)) === JSON.stringify(matchParts(b));
+const needsComparison = read => read.match?.missing?.length || read.match?.evidenceCovered;
+// A quote that could not fit in the store can still be shown on read. It must not cause another identical write on each read.
+const changedMatch = (before, read) => {
+  if (sameMatch(before, read.match)) return false;
+  const kept = unpack(pack(read))?.read.match;
+  return Boolean(kept && !sameMatch(before, kept));
+};
 
 /**
  * Builds the step. `prepareKit(code, name, {notices})` drafts a kit ({ok, error?}; `notices`: which of its notices show); `readForm(job)` reads the form in the hidden browser (the L1 read, null when nothing was read);
@@ -53,19 +64,19 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
   const recordOf = url => call(storage, 'applications', 'get', {url}).catch(error => { log('apply', 'readiness: the record was not read', {error: String(error?.message || error).slice(0, 200)}); return null; });
 
   /**
-   * The stored check of a job as a read (match included), or null when none, another posting's, or not ours. A form that needed the person's details is matched again from its stored questions
-   * (verdicts are kept per question, so this is the saved details compared again, no browser and no new AI); without its questions it is read again.
+   * The stored check of a job as a read (match included), or null when none, another posting's, or not ours. A form with pending answers or coverage based on evidence
+   * is compared from its stored questions without a browser. A changed source may need another judgment. Without the questions, the stored read cannot be compared.
    */
   async function storedCheck(job) {
     const entry = unpack((await recordOf(String(job?.url || '')))?.apply_readiness);
     if (!isFresh(entry, job)) return null;
     const {read} = entry;
-    if (!read.match?.missing?.length) return read;
+    if (!needsComparison(read)) return read;
     if (!read.questions?.length) return null;
     const again = (await compare([askedOf(job.url, read)]).catch(() => ({})))?.[job.url];
-    if (!again || again.unjudged !== 0) return read;
+    if (!again || again.unjudged !== 0) return read.match.evidenceCovered ? null : read;
     const updated = {...read, match: again};
-    if (!sameMatch(again, read.match)) await save(job, updated);
+    if (changedMatch(read.match, updated)) await save(job, updated);
     return updated;
   }
 
@@ -107,15 +118,16 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
    */
   async function compareAgain() {
     const rows = (await call(storage, 'applications', 'list', {stages: NOT_SENT}) || []).map(record => ({record, entry: unpack(record.apply_readiness)}))
-      .filter(({record, entry}) => record.url && entry?.read.match?.missing?.length && entry.read.questions?.length)
+      .filter(({record, entry}) => record.url && entry && needsComparison(entry.read) && entry.read.questions?.length)
       .sort((a, b) => b.entry.at.localeCompare(a.entry.at)).slice(0, AT_ONCE);
     if (!rows.length) return 0;
     const found = await compare(rows.map(({record, entry}) => askedOf(record.url, entry.read))) || {};
     let changed = 0;
     for (const {record, entry} of rows) {
       const again = found[record.url];
-      if (!again || again.unjudged !== 0 || sameMatch(again, entry.read.match)) continue;
-      if (await save({url: record.url, posted_at: entry.posted}, {...entry.read, match: again})) changed += 1;
+      if (!again || again.unjudged !== 0) continue;
+      const updated = {...entry.read, match: again};
+      if (changedMatch(entry.read.match, updated) && await save({url: record.url, posted_at: entry.posted}, updated)) changed += 1;
     }
     return changed;
   }

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {matchReads, missingOf} from '../../../lib/triage-match.js';
+import {compareReads, matchReads, missingOf} from '../../../lib/triage-match.js';
 import {createStorage} from '../../../lib/storage.js';
 import {keyOf} from '../../../renderer/question-filter.js';
 
@@ -122,4 +122,53 @@ test('a contact detail the form asks for and Your details lacks is that detail; 
     ai: {client: {messages: {create: async () => { throw new Error('busy'); }}}}});
   assert.equal(found.u.unjudged, 2, 'no verdict: never guessed from a contact word');
   assert.deepEqual(asked, labels);
+});
+
+test('readiness checks saved language and experience before asking, and leaves ambiguous or employer-specific answers pending', async () => {
+  const kept = storage();
+  kept.saveSettings({store: 'sqlite', questionVerdicts: judged({'Do you coach new hires?': {reuse: 'reusable', sensitive: false}})});
+  const {openStore} = await import('../../../lib/store/index.js');
+  const {addCorrection} = await import('../../../lib/experience-added.js');
+  await openStore(kept).page('profile').write('## Languages\n\nFrench: B2');
+  await openStore(kept).page('answers').write('## Learned from forms\n\n- Do you coach new hires?: Yes, in onboarding sessions');
+  fs.mkdirSync(kept.path('cv'), {recursive: true});
+  fs.writeFileSync(path.join(kept.path('cv'), 'cv.json'), JSON.stringify({languages: 'Spanish: C1', skills: 'Python, Go', jobs: [{company: 'Example Studio', roles: [{title: 'Engineer', bullets: []}]}]}));
+  addCorrection(kept, 'Built product deployment tooling using Python extensively.');
+
+  const labels = ['Can you work in French at B2?', 'Do you speak Spanish at C1?', 'Have you coached new hires?', 'What is your main development language?',
+    'Have you worked for us before?', 'How many years have you used Rust?', 'Have you built product deployment tooling?', 'Do you speak Swedish?'];
+  const quotes = ['French: B2', 'Spanish: C1', 'Yes, in onboarding sessions', 'Built product deployment tooling using Python extensively.'];
+  const calls = [];
+  const client = {messages: {create: async request => {
+    calls.push(request);
+    const raw = request.messages[0].content.match(/<readiness_evidence>\n(.*)\n<\/readiness_evidence>/);
+    const rows = raw ? JSON.parse(raw[1]) : [];
+    return {content: [{type: 'text', text: JSON.stringify({verdicts: labels.map((label, at) => ({
+      label, verdict: at === 4 ? 'one_job' : 'reusable', topic: '', fact: '', asks: '', country: '', sensitive: false, person_only: false,
+      covered_by: '', value: at === 3 ? 'Python' : 'Yes',
+      readiness: at === 3 ? 'suggestion' : at < 3 || at >= 6 ? 'direct' : 'unknown',
+      source: at === 7 ? 1 : rows.findIndex(row => row.text.includes(quotes[at === 6 ? 3 : at])) + 1,
+      quote: at === 7 ? 'Swedish: C1' : quotes[at === 6 ? 3 : at] || '',
+    }))})}]};
+  }}};
+  const reads = [{url: 'https://jobs.example/one', questions: labels, picks: [0, 1, 2, 4]}];
+  const parts = {ai: {client}, contactKeys: async () => ({})};
+  const [read] = Object.values(await matchReads(kept, reads, parts));
+  assert.equal(calls.length, 1);
+  assert.deepEqual(read.missing, [
+    {kind: 'answer', label: labels[3], asked: labels[3], suggestion: {value: 'Python', source: 'Experience', quote: quotes[3]}},
+    {kind: 'answer', label: labels[4], asked: labels[4], formOnly: true},
+    {kind: 'answer', label: labels[5], asked: labels[5]},
+    {kind: 'answer', label: labels[7], asked: labels[7]},
+  ]);
+  assert.equal(read.unjudged, 0);
+  assert.equal(read.evidenceCovered, true);
+  assert.deepEqual((await compareReads(kept, reads, parts))[reads[0].url], read);
+  assert.equal(calls.length, 1, 'the same evidence does not need judging again');
+
+  fs.rmSync(path.join(kept.path('cv'), 'cv.json'));
+  const updated = (await compareReads(kept, reads, {...parts, ai: {}}))[reads[0].url];
+  assert.equal(updated.evidenceCovered, undefined, 'a changed evidence snapshot cannot reuse its old coverage');
+  assert.ok(updated.missing.some(item => item.label === labels[1]), 'the removed CV no longer settles Spanish');
+  assert.equal(updated.missing.find(item => item.label === labels[3]).suggestion, undefined, 'the stale suggestion is removed');
 });

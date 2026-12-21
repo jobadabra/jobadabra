@@ -80,3 +80,16 @@ test('a consent short label is left for the form while a long degree question is
   assert.equal(text.includes(consent), false, 'do not leave a dead ❓ line that the person cannot open');
   assert.ok(text.includes(degree), 'write the full form wording for the question the answer queue can hold');
 });
+
+test('an unknown reusable answer goes to the queue while an unstorable question stays pending even without a cached verdict', async () => {
+  const s = fresh(), employer = 'Have you ever worked for this employer?', years = 'How many years have you used Rust?';
+  s.saveSettings({questionVerdicts: {[keyOf(years)]: {reuse: 'reusable', question: years}}});
+  const read = {match: {missing: [
+    {kind: 'answer', label: employer, asked: employer, formOnly: true},
+    {kind: 'answer', label: years, asked: years},
+  ]}};
+  const result = await queueMissing(s, JOB, parts(async () => read));
+  assert.deepEqual(result.unavailable, [employer]);
+  assert.deepEqual(result.skipped, []);
+  assert.deepEqual((await questions.list(s)).map(item => item.question), [years]);
+});

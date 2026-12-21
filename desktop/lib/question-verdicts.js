@@ -28,7 +28,7 @@ const AGAIN_FOR_ANSWERS = 20;   // open questions asked again in one call becaus
  * marketScope: refresh older reusable verdicts for the labels being confirmed in the app.
  * A group the AI could not answer leaves its labels unjudged and comes back as `failed`; it throws only when no group was answered.
  */
-export async function ensure(storage, labels, {answered: answersNow = null, facts: factsNow = null, company = '', host = '', ai = {}, marketScope = false} = {}) {
+export async function ensure(storage, labels, {answered: answersNow = null, facts: factsNow = null, company = '', host = '', ai = {}, marketScope = false, evidence} = {}) {
   const answered = answersNow || [], facts = factsNow || [], answersAt = answersNow ? answersSig(answersNow) : undefined;
   const known = cached(storage), now = new Map(answered.map(a => [a.question, a.answer])), sig = sigOf(facts), have = new Set(facts.map(fact => fact.label));
   const values = new Map(facts.map(fact => [fact.label, String(fact.value ?? '')]));
@@ -37,7 +37,8 @@ export async function ensure(storage, labels, {answered: answersNow = null, fact
   // judged again: never judged, judged before answers could be deduced (no v: once), the saved answer its proposal came from changed (or is gone),
   // its Your details fact was emptied, or a fact was added since it was judged (a question kept as asked may now be answered from there)
   const missingScope = entry => marketScope && ['reusable', 'details'].includes(entry.reuse) && !isJobOnly(entry) && typeof entry.marketPay !== 'boolean';
-  const stale = entry => entry && (entry.v !== VERSION || missingScope(entry) || (answersNow && entry.covered_by && now.get(entry.covered_by) !== entry.from)
+  const stale = entry => entry && (entry.v !== VERSION || missingScope(entry) || (evidence?.key && entry.evidenceKey !== evidence.key)
+    || (answersNow && entry.covered_by && now.get(entry.covered_by) !== entry.from)
     || (factsNow && (moved(entry) || (entry.reuse === 'details' ? !have.has(entry.fact) : (entry.sig || '') !== sig))));
   // A question still open when it was judged may be what the person just answered in other words (13 Dec 2026: "Notice period" saved, "When can you start?" stayed open on every other form).
   // No signature (kept by an older version, or judged with the answers unread) counts as changed: asked once more, within the same limit.
@@ -45,9 +46,10 @@ export async function ensure(storage, labels, {answered: answersNow = null, fact
   const real = [...new Set(labels.filter(label => label && !looksLikeFieldId(label)))], isNew = label => !known[keyOf(label)] || stale(known[keyOf(label)]);
   const fresh = [...real.filter(isNew), ...real.filter(label => !isNew(label) && mayBeAnswered(known[keyOf(label)])).slice(0, AGAIN_FOR_ANSWERS)];
   if (!fresh.length || !(ai.client || ai.apiKey)) return {verdicts: known, usage: null};
-  const found = await classify({labels: fresh, answered, facts, company, host, apiKey: ai.apiKey, client: ai.client});
+  const found = await classify({labels: fresh, answered, facts, company, host, apiKey: ai.apiKey, client: ai.client, evidence: evidence?.rows});
   const next = {...cached(storage)};
-  for (const [label, verdict] of found) next[keyOf(label)] = {...next[keyOf(label)], ...verdict, v: VERSION, sig: factsNow ? sig : 'not read', answers: answersAt, question: label, asked: next[keyOf(label)]?.asked || 0, at: new Date().toISOString().slice(0, 10)};
+  for (const [label, verdict] of found) next[keyOf(label)] = {...next[keyOf(label)], ...verdict, ...(evidence ? {support: verdict.support || null, evidenceKey: evidence.key} : {}),
+    v: VERSION, sig: factsNow ? sig : 'not read', answers: answersAt, question: label, asked: next[keyOf(label)]?.asked || 0, at: new Date().toISOString().slice(0, 10)};
   const keys = Object.keys(next);
   for (const key of keys.slice(0, Math.max(0, keys.length - MAX))) delete next[key];
   storage.saveSettings({questionVerdicts: next});
