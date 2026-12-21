@@ -160,6 +160,6 @@ test('readiness and fill never reach the gate: the auto night\'s line is its one
   assert.doesNotMatch(read('read-night.mjs') + read('fill-job.mjs'), /auto-commands|auto-night/, 'the read and the fill never load the auto line');
   // Why (10 Nov 2026, cs 3/4 review): the fill's net is in night.mjs (fillAll), not fill-job.mjs; every net( call but the auto night's is the bare full net.
   const nets = fs.readdirSync(dir).filter(name => /\.m?js$/.test(name) && name !== 'no-submit.mjs').flatMap(name => [...read(name).matchAll(/\bnet\(context([^)]*)\)/g)].map(match => [name, match[1]]));
-  assert.deepEqual(nets.filter(([, args]) => args).map(([name]) => name), ['auto-night.mjs'], 'only the auto night opens the net');
+  assert.deepEqual(nets.filter(([, args]) => args).map(([name]) => name), ['auto-night.mjs', 'night.mjs'], 'only the auto night, and a held run for the person\'s own press (held-press.test.js), open the net');
   assert.ok(nets.filter(([, args]) => !args).length >= 2, 'the fill and the read still call the full net');
 });

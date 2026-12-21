@@ -276,9 +276,10 @@ export const SLOT_OF = `function() {
  * onEdited() signals input that might change fields after CDP accepted the command. The caller reads the result; no answer is taken from the message.
  * resolveFile(choice) -> a path the APP allows (the person's CVs, a file they picked in the app's own dialog) or null; a path from the channel is never used.
  * onFile({slot, label, alone}, path) tells which upload slot got the person's file (its id or name, and its title as page/upload.js reads it).
+ * onHand(message): each mouse or key message, just before the page gets it (ready-fill/held-press.mjs learns of the person's press from it).
  * Invariant: every page change here follows one message from the person; nothing presses, picks or uploads on its own.
  */
-export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => [], onEdited = () => {}, onFile = () => {}, firstOpen = false} = {}) {
+export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => [], onEdited = () => {}, onFile = () => {}, onHand = () => {}, firstOpen = false} = {}) {
   const frames = {worlds: new Map(), targets: frameTargets};   // the iframes' worlds, kept for the whole view
   let seq = 0, nextId = 0, swallowRelease = false, lastFacts = '', factsTimer = null, closed = false;
   const selects = new Map(), choosers = new Map();
@@ -370,6 +371,7 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     if (message?.t === 'mouse' && message.type === 'mouseReleased' && swallowRelease) { swallowRelease = false; return; }
     const call = inputToCdp(message);
     if (call) {
+      onHand(message);
       await cdp.send(...call);
       if (canEdit(message)) onEdited();
     }
@@ -385,8 +387,8 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
 }
 
 // ws: a WebSocket (the `ws` package); page: the held tab (Playwright). Ready to send's server (main.mjs) calls this.
-export async function attach(ws, page) {
-  return attachLive(wsChannel(ws), await page.context().newCDPSession(page));
+export async function attach(ws, page, options = {}) {
+  return attachLive(wsChannel(ws), await page.context().newCDPSession(page), options);
 }
 
 // The hand-off for a held tab. The snapshot has field identity and value, never read back anywhere but the owner's own browser.
