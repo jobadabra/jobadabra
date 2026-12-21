@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {afterEach, beforeEach, test} from 'node:test';
 import {trackBatch} from '../../../lib/batch-flow.js';
 import {FLOWS, startAttempt, startFlowHealth} from '../../../lib/flow-health.js';
+import {answersOffered} from '../../../lib/continue-report.js';
 import {createOpenFlow} from '../../../lib/open-flow.js';
 
 let sent, at;
@@ -63,4 +64,11 @@ test('a throw is a failure and still reaches the caller; a report that breaks ne
 test('one job of a batch the store did not take is told, though the batch worked', async () => {
   await trackBatch('fill', () => {}, async () => ({ok: true, sessions: ['a'], outcomes: [{status: 'started'}, {status: 'failed', fault: 'not-saved', company: 'Acme'}]}));
   assert.deepEqual(ends().sort(), ['background failed not-saved 0 queue', 'batch ok  0 prepare']);
+});
+
+test('answers typed before a restart and only offered after it are a failed Continue; none says nothing', () => {
+  answersOffered('sqlite', 0);
+  assert.deepEqual(sent, []);
+  answersOffered('sqlite', 3);
+  assert.deepEqual(ends(), ['continue failed answers-lost 0 ']);
 });

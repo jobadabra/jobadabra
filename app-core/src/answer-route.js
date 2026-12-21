@@ -28,7 +28,7 @@ export async function answerRoute(env, body, { answerForm, answerContext, json, 
   const night = recheckKept(still, all, !!aiClient);   // a restored date or number is asked once (kept-recheck.js)
   const fields = night ? night.rest : all, back = still?.back || [];
   for (const said of still?.restamp || []) await env.onAsked?.(body.url, said);
-  if (night) await env.onNightAnswers?.({ fields: all.length, fromNight: night.answers.length, asked: fields.length, open: still.stays?.length || 0 });
+  if (night) await env.onNightAnswers?.({ fields: all.length, fromNight: night.answers.length, asked: fields.length, open: still.stays?.length || 0, ...(still.again ? { again: still.again } : {}) });
   if (night && !fields.length) return json({ answers: [...night.answers, ...back], eligible: true, usd: 0, night: true });
   // The desktop app can answer with the user's own Claude Code (env.aiClient); the Worker needs its key.
   if (!aiClient) return json({ error: 'AI is not set up on this Worker (ANTHROPIC_API_KEY)' }, 503);

@@ -203,3 +203,15 @@ test('an earlier answer read only once, by an older build, is not typed over a k
     assert.equal(values(window).q1, shown, JSON.stringify(kept));
   }
 });
+
+test('a survey option the person unticked stays unticked on the reopened form, in this pass and a later one; with nothing unticked our answer is ticked', { skip }, async () => {
+  const window = await open(tools()), box = window.document.querySelectorAll('[name=tools]')[2], words = window.__jobadabraFillKit.boxWords(box);
+  const keptBoxes = [{ key: 'tools', value: box.value, words, checked: false }];
+  await window.__jobadabraExtensionFill(KIT_TOOLS, DETAILS, { keptAnswers: [], keptBoxes }, '', false);
+  assert.deepEqual(ticked(window), [false, false, false]);
+  await fill(window, KIT_TOOLS);
+  assert.deepEqual(ticked(window), [false, false, false], 'a later pass');
+  const other = await open(tools());
+  await other.__jobadabraExtensionFill(KIT_TOOLS, DETAILS, { keptAnswers: [], keptBoxes: [] }, '', false);
+  assert.deepEqual(ticked(other), [false, false, true], 'control');
+});

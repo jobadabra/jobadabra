@@ -15,7 +15,7 @@ import {writePrivate} from './private-file.js';
 import {boxesProven, keptBoxes, provenBoxes} from './kept-boxes.js';
 import {allProven, keptTheirs, theirsOf} from './kept-theirs.js';
 import {createKeptFiles} from './kept-files.js';
-import {createKeptQuestions, withQuestions} from './kept-questions.js';
+import {createKeptQuestions, onlyOffered, withQuestions} from './kept-questions.js';
 import {isPermit} from './placeless-permits.js';
 import {keyOf as asKey} from '../renderer/question-filter.js';
 
@@ -35,14 +35,14 @@ const sameJob = (kept, jobUrl) => !!addressKey(jobUrl) && addressKey(kept?.jobUr
  */
 export function merged(old, {session, jobUrl, handoff, byPerson = false}, at) {
   const page = String(handoff?.url || '');
-  const read = handoff?.snapshot?.fields, {answers, cleared, proven, blanks} = keptTheirs(old, answersFromSnapshot(read, {includeClears: true}), {byPerson, others: otherPlaces(read)});
+  const read = handoff?.snapshot?.fields, {answers, cleared, proven, blanks, emptied} = keptTheirs(old, answersFromSnapshot(read, {includeClears: true}), {byPerson, others: otherPlaces(read)});
   const boxes = keptBoxes(old?.boxes, handoff?.snapshot, {byPerson});
   const linkedin = linkedinAddress(jobUrl) || linkedinAddress(page) || linkedinAddress(old?.start);
   // Older builds still read addresses on a rollback. This build only trusts the complete URLs in pages.
   return {version: 1, session, jobUrl, start: old?.start || page, since: old?.since ?? at, at,
     addresses: [...new Set([...(old?.addresses || []), pageKey(page)].filter(Boolean))],
     pages: [...new Set([...(old?.pages || []), addressKey(page)].filter(Boolean))],
-    cookies: linkedin ? [] : settable(handoff?.storage?.cookies), answers: answers.slice(-MAX_ANSWERS), cleared: cleared.slice(-MAX_ANSWERS), proven: [...proven, ...provenBoxes(old?.proven, boxes, handoff?.snapshot)], blanks, ...(old?.lost || [...answers.slice(0, -MAX_ANSWERS).filter(each => each.answer.mine), ...cleared.slice(0, -MAX_ANSWERS)].length ? {lost: true} : {}), boxes};
+    cookies: linkedin ? [] : settable(handoff?.storage?.cookies), answers: answers.slice(-MAX_ANSWERS), cleared: cleared.slice(-MAX_ANSWERS), proven: [...proven, ...provenBoxes(old?.proven, boxes, handoff?.snapshot)], blanks, emptied, ...(old?.lost || [...answers.slice(0, -MAX_ANSWERS).filter(each => each.answer.mine), ...cleared.slice(0, -MAX_ANSWERS)].length ? {lost: true} : {}), boxes};
 }
 
 /**
@@ -86,8 +86,8 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     const next = merged(kept, {session, jobUrl: kept.jobUrl, handoff, byPerson: true}, now());
     const said = ({answer}) => `${answer.draft || ''}\n${answer.value}`, before = new Map(kept.answers.map(answer => [keyOf(answer), said(answer)]));   // a draft that was read is a change too
     if (before.size === next.answers.length && next.answers.every(answer => before.get(keyOf(answer)) === said(answer)) &&
-      ['boxes', 'cleared', 'proven'].every(part => JSON.stringify(next[part]) === JSON.stringify(kept[part] || []))) return null;
-    return write(session, {...kept, at: next.at, answers: next.answers, cleared: next.cleared, proven: next.proven, ...(next.lost ? {lost: true} : {}), blanks: next.blanks, boxes: next.boxes, cookiesAt: kept.cookiesAt ?? kept.at}) === 'saved' ? next.at : null;
+      ['boxes', 'cleared', 'emptied', 'proven'].every(part => JSON.stringify(next[part]) === JSON.stringify(kept[part] || []))) return null;
+    return write(session, {...kept, at: next.at, answers: next.answers, cleared: next.cleared, proven: next.proven, ...(next.lost ? {lost: true} : {}), blanks: next.blanks, emptied: next.emptied, boxes: next.boxes, cookiesAt: kept.cookiesAt ?? kept.at}) === 'saved' ? next.at : null;
   }
   function write(session, next) {
     fs.mkdirSync(folder, {recursive: true, mode: 0o700});
@@ -134,8 +134,14 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     const said = kept ? questions.of(kept.session, kept.jobUrl) : [];
     if (!kept?.answers.length && !said.length) return null;   // a form left with every question open still has those (Codex on #4984)
     const found = matchAnswers(kept.answers.map(each => (each.checked || each.answer.mine ? each : {...each, answer: {...each.answer, recheck: keyOf(each)}})), fields);
-    const asks = new Set((before?.answers || []).filter(again).map(keyOf));
-    return withQuestions(found, said.filter(each => !asks.has(keyOf(each))));   // what was said of it before is no check of it
+    const asks = new Set((before?.answers || []).filter(again).map(keyOf)), held = new Set((before?.answers || []).map(keyOf));
+    const unplaced = each => !held.has(keyOf(each)) && !!each.answer && again(each);   // one not on the page is filled again from this record (app-core/src/kept-open.js), so it is asked first
+    return withQuestions(found, said.filter(each => !asks.has(keyOf(each)) && !unplaced(each)), [...(kept.emptied || []), ...(kept.cleared || [])]);   // what was said of it before is no check of it
+  }
+  /** How many of our own answers a finished fill (`run`: {pageUrl, trace}) of a restored form only offered (kept-questions.js onlyOffered); 0 for a first fill. */
+  function offeredAgain(run, jobUrl) {
+    const kept = keptOf(run?.pageUrl, jobUrl);
+    return kept ? onlyOffered(run.trace, questions.of(kept.session, kept.jobUrl), {emptied: [...(kept.emptied || []), ...(kept.cleared || [])], unticked: (kept.boxes || []).some(box => !box.given && box.checked === false)}) : 0;
   }
   /** Keeps what one answer call said ({asked, facts}: app-core/src/answer-route.js onAsked) for the session the page's mark names; a page with no mark keeps nothing. */
   const noteAsked = (url, said, jobUrl) => questions.note(markedSession(url), jobUrl, said);
@@ -178,7 +184,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const notTheirs = session => { const kept = load(session); return unread(session) || kept?.lost ? 'lost' : allProven(kept) && boxesProven(kept) ? '' : 'unproven'; };
   /** The form opens again, or its page cannot be read: nothing of theirs is known to be in it. */
   const unprove = session => { const kept = load(session); if (kept?.version === 1 && kept.proven?.length) write(session, {...kept, proven: []}); };
-  return {files, boxesFor, theirsFor, unread, notTheirs, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, noteAsked, markChecked, answerMine, keptAnswers};
+  return {files, boxesFor, theirsFor, unread, notTheirs, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, offeredAgain, noteAsked, markChecked, answerMine, keptAnswers};
 }
 
 const instances = new WeakMap();
