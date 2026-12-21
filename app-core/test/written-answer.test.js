@@ -26,6 +26,19 @@ test('a drafted written question is typed and marked draft; a thin-facts one is 
   assert.ok(!JSON.stringify(out.answers.map((a) => a.value)).includes('Add:'), 'no value holds a reminder line');
 });
 
+test('question echoes and low-confidence optional examples stay out of the form', async () => {
+  const question = 'Describe a real technical decision you made and what changed afterward.';
+  const echo = 'The closest I can point to for describing a real technical decision you made and what changed afterward is maintaining Terraform modules.';
+  const supported = 'I replaced two manual release steps with a Terraform plan and a peer approval.';
+  for (const [text, confidence, required, expected] of [[echo, 'medium', false, ''], [echo, 'high', true, ''],
+    ['I maintained Terraform modules.', 'low', false, ''], [supported, 'medium', false, supported]]) {
+    const fields = [{ field: 'q0', label: `${question} (${required ? 'required' : 'optional'})`, type: 'textarea', required }];
+    const out = await answerForm(env, { url: 'https://example.test/job/1', fields },
+      { messages: { create: async () => reply([one(text, confidence)]) } });
+    assert.deepEqual([out.answers[0].value, out.answers[0].use], [expected, expected ? 'fill' : 'kind']);
+  }
+});
+
 test('splitReminders: every "• Add:" piece leaves the text, on its own line or inline', () => {
   assert.deepEqual(splitReminders('I once traced a failing rollout. • Add: the root cause'), { text: 'I once traced a failing rollout.', remind: ['the root cause'] });
   assert.deepEqual(splitReminders('First.\n\n• Add: a number\n\nSecond paragraph.'), { text: 'First.\n\nSecond paragraph.', remind: ['a number'] });

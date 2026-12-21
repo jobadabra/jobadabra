@@ -295,8 +295,10 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   // A legal question is never answered, whatever use the AI gave (16 Oct 2026: a legal answer with use "fill" passed this floor and only the page's category mark held it); a proposal on a demographic one never is either.
   const floored = (a) => a.category === 'legal' || (a.use === 'propose' && a.category === 'demographic');
   // A written question (the person's own words) is DRAFTED from their facts and typed marked draft (owner, 16 Oct 2026, reversing 11 Oct); with no text it comes back as an empty kind.
-  // low confidence = an outline to complete, never a finished answer. Never a proposal: the box gets it. Its "• Add: ..." reminders are never typed (written-answer.js draftWritten).
-  const raw = all.filter((a) => !floored(a)).map((a) => (a.category === 'written' && a.value !== '' ? draftWritten(a) : a)).filter((a) => a.category !== 'written' || a.value !== '' || a.remind);
+  // Why (21 Dec 2026, Amboss QA): a prompt echo goes back for review, as does a weak draft for an optional question.
+  const formFields = new Map(fields.map((field) => [field.field, field]));
+  const raw = all.filter((a) => !floored(a)).map((a) => (a.category === 'written' && a.value !== '' ? draftWritten(a, formFields.get(a.field)) : a))
+    .filter((a) => a.category !== 'written' || a.value !== '' || a.use === 'kind');
   // What this call did, in counts and field ids (never an answer or the profile's text): with 0 answers it tells "nothing to go on"
   // (an empty profile) from "answered, but under other ids" from "answered nothing" (8 Oct 2026: Coop, 11 fields sent, 0 back, no trace).
   await env.onAnswer?.({ fields: fields.length, returned: raw.length, kept: raw.filter((a) => known.has(a.field) && a.value !== '').length,

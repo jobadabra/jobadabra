@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {runNight} from '../../../ready-fill/night.mjs';
 import {AUTO_OWNER, createAutoLine} from '../../../ready-fill/auto-commands.mjs';
+import {createReviewTracker} from '../../../ready-fill/auto-night.mjs';
 
 const NOW = Date.now();   // clock: relative every item time is minutes or days before this one reading, compared with the night's own clock
 const item = (id, change = {}) => ({job: id, url: `https://jobs.example.com/acme/${id}`, session: `s-${id}`, state: 'cloud', manualOverride: false, mode: 'auto', chosenAt: new Date(NOW - 86400000).toISOString(),
@@ -13,6 +14,16 @@ const job = (id, change = {}, itemChange = {}) => ({id, url: `https://jobs.examp
 const SKETCH = {url: 'https://jobs.example.com/acme/j1/apply', title: 'Apply: SRE', headings: ['Apply'], controls: [{type: 'text', label: 'Name', required: true, state: 'filled'}], buttons: ['Submit application']};
 const FORM = {answer: 'ready', blocked_kind: '', needs: '', needs_kind: '', step: 'final', next_control: '', submit_control: 'Submit application', bot_check: false, login_wall: false, account_to_create: false, confidence: 0.95};
 const said = text => ({content: [{type: 'text', text: JSON.stringify(text)}], stop_reason: 'end_turn', usage: {}});
+
+test('a late written-answer response stays with its originating job', async () => {
+  const review = createReviewTracker(), pending = Promise.withResolvers(), origin = 'earlier', current = 'current';
+  const answer = pending.promise.then(result => review.record(origin, result));
+  review.clear(current);
+  pending.resolve([{category: 'written', use: 'kind', field: 'why', value: ''}]);
+  await answer;
+  assert.equal(review.required(origin), true);
+  assert.equal(review.required(current), false);
+});
 
 // The site: the batch, the live line (a Stop per job), /reserve, /result, and its AI (the form judge and the confirmation judge, by their system prompts).
 function site({jobs, reserve = () => ({ok: true, attempt: 'a-1'}), stops = new Set(), form = FORM, confirmed = true}) {

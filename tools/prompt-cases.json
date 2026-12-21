@@ -10,7 +10,7 @@
     "open-questions": {"live": false, "about": "Which open questions of a restored form a newly saved line bears on (app-core/src/kept-open.js; coordinator 27, 20 Dec 2026): offline checks with a stub client that only the new lines are sent, only the named questions are asked again, and a busy AI leaves every one open.", "cases": ["desktop/test/unit/main/kept-forms-questions.test.js"], "prompts": {"app-core/src/kept-open.js": ["TOUCHED_PROMPT"]}},
     "declared-facts": {
       "live": false,
-      "about": "A declaration about the person (public official, conflict of interest, criminal record, relatives) is written only from a line they saved (20 Dec 2026: answered on 4 forms with nothing saved): offline checks with a stub client that the quoted line is found, that a second question must say yes, and that no, unsure, busy or silent leaves it; the live readings are in the form set (criminal-record, relatives, public-official, sanctions-de, bound-by-agreement).",
+      "about": "A declaration about the person (public official, conflict of interest, criminal record, relatives) is written only from a line they saved (20 Dec 2026: answered on 4 forms with nothing saved); Amboss experience-depth choices distinguish direct operation, supporting teams that use a tool, and no hands-on experience, then require a second reading of the saved line. Offline stub-client cases check the actual prompt and that supported experience is kept while unsupported direct-operation and no-hands-on choices are left for review.",
       "cases": ["app-core/test/declared-facts.test.js"],
       "prompts": {"app-core/src/declared-facts.js": ["DECLARES_RULE", "CHECK_INSTRUCTIONS"]}
     },

@@ -8,7 +8,9 @@ import {after, before, test} from 'node:test';
 import {chromium} from '../../e2e/lib/visit-page.mjs';
 import {CONTACT} from '../../e2e/lib/apply-fixtures.mjs';
 import {FORMS, hostRules, startForms} from '../../e2e/lib/forms.mjs';
-import {runNight} from '../../ready-fill/night.mjs';
+import {EXTENSION_DIR, runNight} from '../../ready-fill/night.mjs';
+import {autoAll} from '../../ready-fill/auto-night.mjs';
+import {answererFor, siteClient} from '../../ready-fill/night-ai.mjs';
 
 const NIGHT_MS = 240000;   // hang guard only: one form fills, is judged and sent in under a minute on the Mac
 const FORM = FORMS.submitter, URL_ = `https://${FORM.host}${FORM.path}`;
@@ -35,7 +37,7 @@ function site(jobs, {facts = {}, essay = null} = {}) {
     if (/<form_fields>/.test(text)) {
       seen.asked.push('answers');
       const fields = JSON.parse(text.split('<form_fields>')[1].split('</form_fields>')[0]);
-      return reply(said({eligible: true, eligibility_note: '', pay_asks: [], answers: fields.map(({field}) => ({field, note: '', use: 'fill', declares: 'none', ...(field === 'why' ? {category: 'written', fact: 'none', ...essay} : {category: 'normal', fact: 'years_experience', value: '9', confidence: 'high'})}))}));
+      return reply(said({eligible: true, eligibility_note: '', pay_asks: [], answers: fields.map(({field}) => ({field, note: '', use: 'fill', declares: 'none', ...(field === 'why' ? {category: 'written', fact: 'none', ...essay} : field === 'identity' ? {category: 'demographic', fact: 'none', value: '', use: 'kind', confidence: 'low'} : {category: 'normal', fact: 'years_experience', value: '9', confidence: 'high'})}))}));
     }
     if (/JOB APPLICATION form/.test(body.system)) {
       seen.asked.push('form');
@@ -80,4 +82,44 @@ test('an item without its own confirmation is never reserved and the form receiv
   assert.deepEqual(s.seen.reserved, []);
   assert.equal(forms.posts.length - before, 0);
   assert.deepEqual(s.seen.results.map(result => [result.job, result.state, result.why]), [['j2', 'not_submitted', 'not_confirmed']], `asked: ${s.seen.asked.join(',')}`);
+});
+
+test('an optional demographic choice stays blank without stopping a ready submission', {timeout: NIGHT_MS}, async () => {
+  const id = 'j5', url = `${URL_}?identity=1`, job = jobOf(id), before = forms.posts.length;
+  const s = site([{...job, url, kit: {answers: []}, item: {...job.item, url}}], {facts: {profile: 'Keeps Linux servers running: 9 years of experience with Linux.'}});
+  await night(s);
+  assert.deepEqual(s.seen.results.map(result => [result.state, result.why]), [['submitted', 'receipt']], `asked: ${s.seen.asked.join(',')}`);
+  assert.deepEqual(s.seen.reserved, ['j5']);
+  assert.equal(forms.posts.length - before, 1, 'the optional demographic is left blank while the ready form submits');
+});
+
+test('a late written answer from the timed-out job does not hold the next job', {timeout: NIGHT_MS}, async () => {
+  const firstUrl = `${URL_}?essay=1&case=late-first`, secondUrl = `${URL_}?identity=1&case=late-second`;
+  const first = {...jobOf('j6'), url: firstUrl, item: itemOf('j6', {url: firstUrl})};
+  const second = {...jobOf('j7'), url: secondUrl, kit: {answers: []}, item: itemOf('j7', {url: secondUrl})};
+  const s = site([first, second]);
+  const firstAnswer = Promise.withResolvers();
+  const batch = {sentAt: new Date(NOW - 600000).toISOString(), jobs: [first, second], facts: {profile: '9 years of Linux experience'}};
+  const ordinaryAnswer = await answererFor({batch, site: 'https://site.example', token: 't', fetchImpl: s.fetchImpl});
+  let delayedAnswer;
+  const isAt = (body, url) => String(body?.url || '').split('#')[0] === url;
+  const results = [];
+  const answer = async body => {
+    if (isAt(body, firstUrl)) { delayedAnswer = await ordinaryAnswer(body); return firstAnswer.promise; }
+    if (isAt(body, secondUrl)) {
+      const currentAnswer = await ordinaryAnswer(body);
+      firstAnswer.resolve(delayedAnswer);
+      return currentAnswer;
+    }
+    return {answers: [], usd: 0};
+  };
+  const tell = {result: async row => { results.push(row); return {}; }, reserve: async id => ({ok: true, attempt: `attempt-${id}`}),
+    stopped: async () => false, stepper: () => async () => false, over: async () => false, costMicro: () => 0};
+  const run = autoAll({batch, chromium,
+    extensionDir: EXTENSION_DIR, tell, client: siteClient({site: 'https://site.example', token: 't', fetchImpl: s.fetchImpl}), answer,
+    extraArgs: [`--host-resolver-rules=${hostRules(forms.port)}`, '--ignore-certificate-errors'], launchOptions: {ignoreHTTPSErrors: true}, jobSeconds: 5, tick: 10});
+  await run;
+  assert.deepEqual(results.map(row => row.job), ['j6', 'j7']);
+  assert.deepEqual([results[0].state, results[0].why], ['not_submitted', 'timeout']);
+  assert.notEqual(results[1].why, 'needs_review', 'the earlier written answer does not mark the next job for review');
 });
