@@ -6,6 +6,7 @@ import {sessionOf} from './tab-identity.js';
 import {api, settings, planAnswers} from './flow.js';
 import {isStopped, stopGeneration} from './stop-state.js';
 import {automaticPress, submissionPage} from './background-submit.js';
+import {checkOpen} from './check-over.js';
 import {decide} from './log.js';
 import {formAfterAnswer, formNext, forgetJudged} from './form-ready.js';
 import {allFactsSavedOf} from './triage-facts.js';
@@ -279,8 +280,9 @@ async function pressOnce(tab, frameId, context, inspected, permit, generation) {
   // be the tab's own address and nobody asked to stop; the press itself (background-submit.js) then re-checks the value seal, the visible enabled Submit on top, the required fields and Stop. The same seal also binds the original judgment to this form.
   const refusal = await pressRefusal(tab, context.session, generation);
   if (refusal) { await backgroundChallenge(tab.id, refusal); return true; }
-  const at = Date.now();
-  await chrome.storage.session.set({[`submit:${tab.id}`]: {at, url: pageKey(tab.url), fingerprint: pageFingerprint(inspected.snapshot), calls: 0, automation: true, attempt: permit.attempt}});
+  // Looked at before the press, as the panel does for the person's own: a widget already over the page never holds it (review on #5103).
+  const over = await checkOpen(tab.id), at = Date.now();
+  await chrome.storage.session.set({[`submit:${tab.id}`]: {at, url: pageKey(tab.url), fingerprint: pageFingerprint(inspected.snapshot), calls: 0, automation: true, attempt: permit.attempt, ...(over ? {overAtPress: true} : {})}});
   const tagged = await script(tab.id, frameId, submissionPage, ['press', {control: permit.control, seal: inspected.seal, mode: context.mode}]).catch(() => null);
   const pressed = tagged?.ready && !isStopped() && stopGeneration() === generation ? await own(tab.id, frameId, automaticPress, [tagged.token]).catch(() => null) : null;
   if (!pressed?.pressed) { await backgroundChallenge(tab.id, 'submit_not_pressed'); return true; }

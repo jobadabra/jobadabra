@@ -156,7 +156,8 @@
       if (invalid.length) send({type: 'formLearning', url: location.href, invalid, fillId: document.documentElement.dataset.jobadabraFillId || '', account: accountNow()}).catch(() => {});
     }, 2500);
   };
-  const noteSubmit = () => { const press = Date.now(); noteLearned(); noteMissed(press); send({type: 'submitted', url: location.href, press, snapshot: snapshot(), account: accountNow()}).catch(() => {}); };
+  // Why (review on #5103): read here, before the site's own handlers answer the press, so a chat or consent frame already over the page is never taken for a check the press raised.
+  const noteSubmit = () => { const press = Date.now(), over = window.__jobadabraDrawnOver?.() === true; noteLearned(); noteMissed(press); send({type: 'submitted', url: location.href, press, snapshot: snapshot(), account: accountNow(), over}).catch(() => {}); };
   document.addEventListener('submit', event => { submitAt = Date.now(); if (window.__jobadabraSubmitPress?.person(event) !== false) noteSubmit(); }, true);   // a form the extension's own press submitted is not the person's submit
   document.addEventListener('click', event => {
     const button = event.target?.closest?.('button, input[type=submit], [role=button]');
