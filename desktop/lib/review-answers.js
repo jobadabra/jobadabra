@@ -75,7 +75,17 @@ export function createReviewAnswers({page, kept = () => null, savedAt = () => nu
     return change(session, (cdp, frames, page) => page.setFile(cdp, {id: String(ask?.id || ''), label: String(ask?.label || '')}, file, {...frames, onSlot: slot => keepFile(session, slot, file)}));
   }
   // One change of the held page, saved, and what it left open. A required answer emptied by it makes the form the person's to finish (owner, 21 Dec 2026: Ready to send has nothing left to do but Send).
-  async function change(session, work) {
+  // Why (21 Dec 2026, Codex on #5083): a correction focuses a control and then types into whichever has the focus, so two at once could put one answer into the other's field. One at a time per session.
+  const lines = new Map();
+  const inTurn = (session, job) => {
+    const run = (lines.get(session) || Promise.resolve()).then(job, job);
+    const tail = run.catch(() => {});
+    lines.set(session, tail);
+    tail.then(() => { if (lines.get(session) === tail) lines.delete(session); });
+    return run;
+  };
+  const change = (session, work) => inTurn(session, () => changeNow(session, work));
+  async function changeNow(session, work) {
     const done = await onPage(session, async (cdp, frames, page) => { const result = await work(cdp, frames, page); return result.ok ? {...result, open: await leftOf(cdp, frames, page)} : result; });
     log('apply', 'an answer corrected in the review', {session, ok: !!done.ok, why: done.why || ''});
     if (done.ok) {

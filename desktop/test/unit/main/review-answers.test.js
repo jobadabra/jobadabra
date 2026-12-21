@@ -73,3 +73,13 @@ test('Send presses only when the page still holds exactly what the person read',
 test('every code the review reports is one flow health knows, so none leaves as "other"', async () => {
   for (const code of ['review-page-silent', 'review-no-answers', 'review-answer-unread', 'review-correction-refused', 'send-form-changed']) assert.ok(FLOWS.background.reasons.includes(code), code);
 });
+
+test('two corrections made at once run one after the other, so no answer is typed into the other\'s field', async () => {
+  const trail = [], cdp = {send: async () => ({}), on() {}, detach: async () => {}};
+  const slow = name => async () => { trail.push(`${name} start`); await new Promise(done => setTimeout(done, 15)); trail.push(`${name} end`); return {ok: true, value: name}; };
+  const core = {readAnswers: async () => ROWS, pageFacts: async () => ({left: []}), changedSince, setAnswer: async (_, ask) => slow(ask.label)()};
+  const review = createReviewAnswers({page: async () => 'ws://127.0.0.1:9/devtools/page/A', ready: () => true, openCdp: async () => cdp, core, start: () => ({step() {}, end() {}})});
+  const [a, b] = await Promise.all([review.set('s1', {id: 'page:A', label: 'A', value: 'x'}), review.set('s1', {id: 'page:B', label: 'B', value: 'y'})]);
+  assert.deepEqual(trail, ['A start', 'A end', 'B start', 'B end']);
+  assert.deepEqual([a.ok, b.ok], [true, true]);
+});
