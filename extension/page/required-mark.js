@@ -109,7 +109,7 @@
   // Why (A145, 21 Dec 2026): a search-and-pick box stood empty while Send was offered. Its question's <label for> pointed at no control and the star was drawn by the page's CSS, so no reader saw it.
   // The title above a box no label or name is tied to asks it; its star counts, in the words or drawn before or after them.
   const untied = el => {
-    if (el.labels?.length || el.getAttribute?.('aria-labelledby') || el.getAttribute?.('aria-label') || /^(radio|checkbox|hidden|file|submit|button)$/.test(el.type || '')) return null;
+    if (el.labels?.length || el.getAttribute?.('aria-labelledby') || el.getAttribute?.('aria-label') || ['radio', 'checkbox', 'hidden', 'file', 'submit', 'button'].includes(el.type)) return null;
     const title = window.__jobadabraTitleAbove?.(el, 'label, legend');
     return title?.matches('label, legend') ? title : null;
   };
