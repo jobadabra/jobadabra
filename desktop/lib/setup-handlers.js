@@ -27,6 +27,7 @@ import {t as words} from '../i18n/index.js';
 import {ENGINE, isKeyEngine, isPlanEngine} from '../renderer/ai-engines.js';
 const keyNameOf = engine => ENGINE[engine]?.key || '';   // the secret an API key AI reads ('' for a plan's program)
 import {trackFlow} from './flow-health.js';
+import {connectRead} from './connect-tries.js';
 import {log as appLog} from './log.js';
 import {registerNoticeHistory} from './notice-handlers.js';   // the bell's list
 import {registerNotifyHandlers} from './notify-handlers.js';   // Settings → Notifications
@@ -83,16 +84,24 @@ export function registerSetupHandlers(ctx) {
   handleImportant('notionConnect', 'Connecting Notion', async (_, pasted) => {   // about Notion
     const cleaned = cleanSecret(pasted), {value: token, error} = cleaned;
     if (error) return {ok: false, error: displayText(cleaned, error)};
-    return connectNotion(token);
+    return trackFlow('notion', 'token', attempt => { attempt.step('connect'); return connectNotion(token); }, connectRead);
   });
   // "Connect with Notion": Notion's consent page in the browser, then the same connect as above.
   handleImportant('notionOAuth', 'Connecting Notion', async (_, options = {}) => {   // about Notion
     setNotionFrom(typeof options?.from === 'string' ? options.from.slice(0, 40) : 'unknown');  // for the log: wizard, gate:<reason>, settings
-    const signedIn = await notionOAuth.connect(url => openOrThrow(shell, url));
-    if (!signedIn.ok) return {...signedIn, error: displayText(signedIn, signedIn.error)};
-    getWindow()?.show();
-    getWindow()?.focus();
-    return {...await connectNotion(signedIn.access_token, {templateRoot: notionOAuth.templateRoot(signedIn)}), workspace: signedIn.workspace_name};
+    // The reason code for the tally and the Report button, from the sign-in's own canonical words; the answer itself stays as it was.
+    let why = '';
+    return trackFlow('notion', 'oauth', async attempt => {
+      attempt.step('connect');
+      const signedIn = await notionOAuth.connect(url => openOrThrow(shell, url));
+      if (!signedIn.ok) {
+        why = signedIn.error === 'Cancelled.' ? 'cancelled' : /could not be opened/.test(signedIn.error) ? 'browser' : /didn't answer/.test(signedIn.error) ? 'timeout' : '';
+        return {...signedIn, error: displayText(signedIn, signedIn.error)};
+      }
+      getWindow()?.show();
+      getWindow()?.focus();
+      return {...await connectNotion(signedIn.access_token, {templateRoot: notionOAuth.templateRoot(signedIn)}), workspace: signedIn.workspace_name};
+    }, answer => connectRead(why ? {...answer, code: why} : answer));
   });
   ipcMain.handle('notionOAuthCancel', () => notionOAuth.cancel());
   ipcMain.handle('saveSettings', (_, patch) => {

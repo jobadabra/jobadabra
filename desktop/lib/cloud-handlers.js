@@ -1,6 +1,8 @@
 // The Always on and Telegram IPC (moved out of main.js, 8 Oct 2026): connecting and turning off Always on (the user's GitHub repo), the Telegram buttons
 // in the cloud, and connecting or disconnecting the Telegram bot. main.js passes in the services they share. Guards: the github, telegram and
 // cloud tests in desktop/test.
+import {connectRead} from './connect-tries.js';
+import {trackFlow} from './flow-health.js';
 import * as aiFree from './ai-free.js';
 import * as github from './github.js';
 import * as aonTest from './always-on-test.js';
@@ -24,6 +26,8 @@ export function registerCloudHandlers(ctx) {
   handleImportant('cloudConnect', 'Setting up Always on', async (_, chosen = '') => {
     if (DEMO) return {ok: true, repo: storage.settings().cloud?.repo || 'alexmorgan/jobadabra-personal-always-on', existing: null,
       secrets: ['ANTHROPIC_API_KEY', 'NOTION_TOKEN', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'], variables: []};  // never the real GitHub
+    return trackFlow('cloud', 'github', async attempt => {
+    attempt.step('set-up');
     const gate = needsNotion('cloud');
     if (gate) return gate;
     try {
@@ -42,9 +46,10 @@ export function registerCloudHandlers(ctx) {
       return {ok: true, ...result};
     } catch (error) {
       if (error.status === 401) storage.setSecret('GITHUB_TOKEN', '');  // revoked: sign in again next time
-      return {ok: false, error: error.message, ...(error.needsRepo ? {needsRepo: true, createUrl: await github.createUrl(undefined, storage.secret('GITHUB_TOKEN')), installUrl: github.INSTALL_URL} : {}),
+      return {ok: false, error: error.message, ...(error.code === 'timeout' ? {code: 'timeout'} : {}), ...(error.needsRepo ? {needsRepo: true, createUrl: await github.createUrl(undefined, storage.secret('GITHUB_TOKEN')), installUrl: github.INSTALL_URL} : {}),
         ...(error.needsChoice ? {needsChoice: true, repos: error.repos} : {})};
     }
+    }, connectRead);
   });
   // Always on's Test button on your own GitHub (renderer/pages/always-on-test.js): every link looked at from the app in about 5 s (lib/always-on-test.js); no run is started in the person's repository.
   // The demo answers with fixed steps and never reaches GitHub, Notion, an AI provider or a bot.
@@ -76,7 +81,7 @@ export function registerCloudHandlers(ctx) {
     return {ok: true};
   });
   // Telegram buttons, always on: the user's own Cloudflare Worker (lib/telegram-cloud.js).
-  handleImportant('telegramCloudOn', 'Setting up the Telegram buttons', async (_, token) => { const gate = needsNotion('telegramCloud'); if (gate) return gate; const result = await telegramCloud.turnOn(storage, token); restartTelegram(); return result; });
+  handleImportant('telegramCloudOn', 'Setting up the Telegram buttons', async (_, token) => trackFlow('tg-cloud', 'worker', async attempt => { attempt.step('set-up'); const gate = needsNotion('telegramCloud'); if (gate) return gate; const result = await telegramCloud.turnOn(storage, token); restartTelegram(); return result; }, connectRead));
   handleImportant('telegramCloudOff', 'Turning off the Telegram buttons', async () => { const result = await telegramCloud.turnOff(storage); restartTelegram(); return result; });
   // Settings → Connections → ⋯ → Disconnect Telegram (owner, 7 Oct 2026, after Gmail's): the bot token and chat are forgotten, the Telegram
   // buttons' Worker goes (it answers for this bot), the app stops listening, and with Always on the repo's two Telegram secrets go too.
@@ -99,6 +104,8 @@ export function registerCloudHandlers(ctx) {
     if (gate) return gate;
     const {value: token, error} = cleanSecret(pasted);
     if (error) return {ok: false, error};
+    return trackFlow('telegram', 'token', async attempt => {
+    attempt.step('press-start');
     // A new bot: the old one's Worker goes (pairing needs getUpdates, which a webhook blocks); turn it on again after.
     if (storage.settings().telegramCloud) await telegramCloud.turnOff(storage);
     try {
@@ -110,7 +117,8 @@ export function registerCloudHandlers(ctx) {
       restartTelegram();
       return {ok: true, username: bot.username};
     } catch (error) {
-      return {ok: false, error: error.code === 401 ? 'Telegram rejected this token. Copy it again from @BotFather.' : error.message};
+      return {ok: false, code: error.code === 401 ? 'refused' : error.code === 'timeout' ? 'timeout' : 'failed', error: error.code === 401 ? 'Telegram rejected this token. Copy it again from @BotFather.' : error.message};
     }
+    }, connectRead);
   });
 }

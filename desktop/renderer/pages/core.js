@@ -20,7 +20,7 @@ export const aiReady = () => {
   const engine = shared.state?.settings?.aiEngine, secrets = shared.state?.secrets || {};
   return isPlanEngine(engine) || !!secrets[ENGINE[engine]?.key || 'ANTHROPIC_API_KEY'];
 };
-export function message(id, text, tone = '') { const el = $(id); el.textContent = plainError(text); el.className = `message ${tone}`; }
+export function message(id, text, tone = '') { const el = $(id); el.textContent = plainError(text); el.className = `message ${tone}`; document.dispatchEvent?.(new CustomEvent('message-said', {detail: {id, tone}})); }   // pages/connect-report.js listens
 // Regex fragments from the draft ("z[uü]rich", "\\bsre\\b") shown as plain words.
 export {fragmentWords as readable} from '../fragment-words.js';   // a crawl pattern as words (one rule for every screen)
 

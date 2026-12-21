@@ -204,6 +204,8 @@ Site PRs are in jobadabra-web and land first. No step costs money, except the op
 - **3/7 to 7/7 wait** (owner, 21 Dec 2026, through coordinator 27: "Wait until the applying bugs are done"): they start after the next beta.
 - **Cost of the checks:** one pass over 200 Applying rows is measured in 2/7's PR; a pass a person could notice runs off the draw.
 
+- **A connection that did not connect** (owner, 21 Dec 2026): Report sits beside the button that tries again and under a setup step's error line; a failed try (or one stalled a minute) only, or a sign-in that stopped working. Sent: connection, step, reason code, seconds, versions, the app's log; no picture of the screen. The last try is kept until the app quits. Not covered: the saved search keys (no connect step).
+
 ## Decisions for the owner
 1. The plan as a whole: build PRs 1 to 7 in this order?
 2. The new kind of data (section 5's table) may leave the computer while Technical reports are on?
@@ -224,6 +226,7 @@ Site PRs are in jobadabra-web and land first. No step costs money, except the op
 - [ ] 1/7 web: accept problem reports, `about` and `attempt` on a feedback, Problems card, alert per cause
 - [x] 2/7 app: reporter, trail, send at once, checks 1, 3, 4 (the call is `pages/state-watch.js`, started by `app.js`, on the window's own list events) (proof: desktop/integration/app/state-watch.test.js)
 - [x] 3/7 app: Report this search, report this application, ⌘K; the owner approved the real screens (proof: desktop/integration/app/screen-report.test.js)
+- [x] Added by the owner (21 Dec 2026): a Report button after a connection that did not connect, ⌘K, and each failed try counted (proof: desktop/test/unit/main/connect-tries.test.js)
 - [ ] 4/7 app: checks 2, 5 to 10, safe repairs
 - [ ] 5/7 app: silent and slow presses; update, answer, cancel as flows
 - [ ] 6/7 app: hand-over reasons and endings; struggle counts; the ask after a detector trips
