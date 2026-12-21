@@ -4,20 +4,25 @@
 const SENDS = ['fetch', 'xmlhttprequest', 'beacon', 'iframe', 'other'];   // what can carry an application; pictures, scripts and styles cannot
 const LIST_FULL = 250;   // the browser's own limit for the list: a full one has stopped recording
 
-/** Runs inside each frame (executeScript): it names nothing from this module. A request is in the list only once it has ended. */
-export function frameTraffic(pressAt, sends) {
-  const all = performance.getEntriesByType('resource'), since = all.filter(one => performance.timeOrigin + one.startTime >= pressAt && sends.includes(one.initiatorType));
-  const page = performance.getEntriesByType('navigation')[0];
-  return {born: performance.timeOrigin, listed: all.length, statuses: since.map(one => one.responseStatus || 0), page: page?.responseStatus || 0};
+const LEAD_MS = 15_000;   // the press is noted by the extension a moment after the click (its worker may have to wake), and the click itself may already have sent the form: what left just before counts too
+
+/**
+ * Runs inside each frame (executeScript): it names nothing from this module. A request is in the list only once it has ended.
+ * Ages are compared, not times: a page's own clock stands still while the computer sleeps, so after a sleep its requests carry times from long before the press.
+ */
+export function frameTraffic(pressAt, sends, lead) {
+  const now = performance.now(), reach = Date.now() - pressAt + lead, all = performance.getEntriesByType('resource');
+  const since = all.filter(one => now - one.startTime <= reach && sends.includes(one.initiatorType)), page = performance.getEntriesByType('navigation')[0];
+  return {fresh: now <= reach, listed: all.length, statuses: since.map(one => one.responseStatus || 0), page: page?.responseStatus || 0};
 }
 
 /**
- * Pure: the frames' lists as one answer. `frames`: [{result}]; `expected`: how many frames the tab has; `pressAt`: when Submit was pressed.
- * -> {left: 'none' | 'some' | 'unknown', statuses}. 'none' needs every frame read, no list full and no document that began after the press; a status is 0 when the browser hides it.
+ * Pure: the frames' lists as one answer. `frames`: [{result}]; `expected`: how many frames the tab has.
+ * -> {left: 'none' | 'some' | 'unknown', statuses}. 'none' needs every frame read, no list full and no document that began since the press; a status is 0 when the browser hides it.
  */
-export function trafficOf(frames, {expected, pressAt}) {
+export function trafficOf(frames, {expected}) {
   const read = frames.map(frame => frame?.result).filter(Boolean);
-  const pages = read.filter(one => one.born > pressAt).map(one => one.page), statuses = [...pages, ...read.flatMap(one => one.statuses)].slice(0, 20);
+  const pages = read.filter(one => one.fresh).map(one => one.page), statuses = [...pages, ...read.flatMap(one => one.statuses)].slice(0, 20);
   if (statuses.length) return {left: 'some', statuses};
   const whole = read.length > 0 && expected > 0 && read.length >= expected && read.every(one => one.listed < LIST_FULL);
   return {left: whole ? 'none' : 'unknown', statuses};
@@ -27,7 +32,7 @@ export function trafficOf(frames, {expected, pressAt}) {
 export async function trafficSince(tabId, pressAt) {
   try {
     const [frames, all] = await Promise.all([
-      chrome.scripting.executeScript({target: {tabId, allFrames: true}, func: frameTraffic, args: [pressAt, SENDS]}), chrome.webNavigation.getAllFrames({tabId})]);
-    return trafficOf(frames, {expected: all?.length || 0, pressAt});
+      chrome.scripting.executeScript({target: {tabId, allFrames: true}, func: frameTraffic, args: [pressAt, SENDS, LEAD_MS]}), chrome.webNavigation.getAllFrames({tabId})]);
+    return trafficOf(frames, {expected: all?.length || 0});
   } catch { return {left: 'unknown', statuses: []}; }   // a closed tab or a page that may not be read: the evidence is missing, the watch goes on
 }

@@ -21,21 +21,26 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.close(); });
 
-async function traffic(press, settled = async () => {}) {
+// lead 0: the page's own load just before the press would else count; `noted`: how long after the click the extension notes the press.
+async function traffic(press, settled = async () => {}, {lead = 0, noted = 0} = {}) {
   await page.goto(home);
-  const pressAt = await page.evaluate(() => performance.timeOrigin + performance.now());
+  const pressAt = await page.evaluate(() => Date.now()) + noted;
   await Promise.all([settled(), press()]);
-  const frames = await Promise.all(page.frames().map(async frame => ({result: await frame.evaluate(([at, sends, code]) => new Function(`return (${code})`)()(at, sends), [pressAt, SENDS, frameTraffic.toString()])})));
-  return trafficOf(frames, {expected: page.frames().length, pressAt});
+  const frames = await Promise.all(page.frames().map(async frame => ({result: await frame.evaluate(([at, sends, early, code]) => new Function(`return (${code})`)()(at, sends, early), [pressAt, SENDS, lead, frameTraffic.toString()])})));
+  return trafficOf(frames, {expected: page.frames().length});
 }
 
-test('a press the page holds back for a required field sends nothing', () => clocked(30_000, async () => {
+test('a press the page holds back for a required field sends nothing', clocked(30_000, async () => {
   assert.deepEqual(await traffic(() => page.click('button')), {left: 'none', statuses: []});
 }));
-test('a form posted to a new page says how the site answered', () => clocked(30_000, async () => {
+test('a form posted to a new page says how the site answered', clocked(30_000, async () => {
   assert.deepEqual(await traffic(() => page.evaluate(() => document.forms[0].submit()), () => page.waitForURL('**/refuse')), {left: 'some', statuses: [422]});
 }));
-test('a request made in the page says how the site answered', () => clocked(30_000, async () => {
+test('a request made in the page says how the site answered', clocked(30_000, async () => {
   assert.deepEqual(await traffic(() => page.evaluate(() => window.fetch('/refuse', {method: 'POST', body: '1'}).then(reply => reply.text()).then(() => {}))), {left: 'some', statuses: [422]});
   assert.equal((await traffic(() => page.evaluate(() => { navigator.sendBeacon('/ok', '1'); return window.fetch('/ok').then(reply => reply.text()).then(() => {}); }))).left, 'some');
+}));
+test('a request the click sent before the press was noted is seen', clocked(30_000, async () => {
+  const send = () => page.evaluate(() => window.fetch('/refuse', {method: 'POST', body: '1'}).then(reply => reply.text()).then(() => {}));
+  assert.deepEqual((await traffic(send, undefined, {lead: 15_000, noted: 5_000})).statuses.at(-1), 422);
 }));
