@@ -48,6 +48,13 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
   let pages = new Set();
   const auto = line || createAutoLine({client, reserve: id => tell.reserve(id), stopped: () => tell.stopped(current?.id), sentAt: batch.sentAt, now});
   let current = null;
+  // Why (21 Dec 2026, Amboss QA): an unresolved written answer cannot be sent by the overnight flow while awaiting the person's review.
+  let answerNeedsReview = false;
+  const answerForJob = async body => {
+    const result = answer ? await answer(body) : {answers: [], usd: 0};
+    answerNeedsReview ||= Array.isArray(result?.answers) && result.answers.some(each => each?.use === 'kind');
+    return result;
+  };
   // Why (16 Dec 2026, egress floor 2/2; owner: "Build the full floor now"): under the browser the container's floor refuses every submit-shaped write; the gate's permit is the one moment it may let
   // exactly one through, for the permitted job only: to the form page's own host, sent by that page, for the permit's own time (coordinator: scoped, never any host). No permit, no opening.
   const background = async body => {
@@ -55,8 +62,13 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
     if (reply?.submit && egress && /^https?:\/\//i.test(page)) egress.allowOnce(page, PRESS_WINDOW_MS);   // no page address: nothing is opened, the floor refuses the press (fail closed)
     return reply;
   };
-  const standIn = await createStandIn(batch, {answer, background, pageKind: pageKindAnswer(client),
-    routes: {'/extension/account-judge': body => auto.formJudge(body), '/extension/confirmation': body => auto.confirmation(body)}});
+  const standIn = await createStandIn(batch, {answer: answerForJob, background, pageKind: pageKindAnswer(client),
+    routes: {'/extension/account-judge': async body => {
+      const judged = await auto.formJudge(body);
+      if (!answerNeedsReview) return judged;
+      auto.end('not_submitted', 'needs_review');
+      return {...judged, answer: 'needs_person', needs: 'Review the unanswered form response before sending.', needsKind: 'written'};
+    }, '/extension/confirmation': body => auto.confirmation(body)}});
   let opened;
   try { opened = await openNightBrowser({chromium, standIn, extensionDir, extraArgs, launchOptions, owned: true, storage: {backgroundOwner: AUTO_OWNER}}); }
   catch (error) { await standIn.close().catch(() => {}); throw error; }
@@ -71,7 +83,7 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
     context.on('response', response => { if (pages.has(pageOf(response.request()))) refusedBy(response, auto); });
     for (const job of batch.jobs) {
       const started = now(), onStep = tell.stepper(job.id);
-      current = job; pages = new Set(); auto.begin(job); standIn.reset(job.url);
+      current = job; pages = new Set(); answerNeedsReview = false; auto.begin(job); standIn.reset(job.url);
       try {
         // Why (10 Nov 2026, cs 3/4): the job's own wait is part of its time (the Mac waits the same before its press); jobSeconds is only a hang guard.
         await untilOutcome({auto, onStep, kick, deadline: started + jobSeconds * 1000 + (Number(job.item?.waitMin) || 0) * 60000, tick, now});

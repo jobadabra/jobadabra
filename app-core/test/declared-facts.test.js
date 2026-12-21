@@ -20,9 +20,9 @@ const reply = (body) => ({ stop_reason: 'end_turn', usage: { billing: 'subscript
 const said = (over) => ({ field: 'q', value: 'No', confidence: 'high', note: '', category: 'knockout', use: 'fill', fact: 'other_saved', link_box: 'none', declares: 'person', source: '', ...over });
 // The model: the form's answers first; the line check (its own schema) gets `states` ('yes' | 'no' | 'unsure'), an error, or junk.
 function model(answers, states = 'yes') {
-  const calls = { form: 0, check: [] };
+  const calls = { form: 0, formRequests: [], check: [] };
   return { calls, client: { messages: { create: async (request) => {
-    if (!request.output_config.format.schema.properties.verdicts) { calls.form += 1; return reply({ eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], answers }); }
+    if (!request.output_config.format.schema.properties.verdicts) { calls.form++; calls.formRequests.push(request); return reply({ eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], answers }); }
     if (request.output_config.format.schema.properties.verdicts.items.properties.says) {   // the reading of a knockout answer has its own test (knockout-check.test.js): here it agrees
       const { saved, answers: given } = JSON.parse(request.messages[0].content);
       return reply({ verdicts: given.map(({ id }) => ({ id, line: saved.find((line) => line.length > 12), place: 'named', says: 'agrees' })) });
@@ -82,7 +82,8 @@ test('the whole kind of question, whatever its category or wording: conflict, cr
 });
 
 test('experience choices need saved evidence for the scope they claim', async () => {
-  assert.match(DECLARES_RULE, /scope of their experience/);
+  assert.match(DECLARES_RULE, /supporting teams that use a technology, operating it, and having no hands-on experience are distinct/);
+  assert.match(DECLARES_RULE, /No mention of direct operation does not establish no experience/);
   const label = 'Which best describes your experience with production AI infrastructure?';
   const choices = ['I operate production models', 'I support teams running models', 'No hands-on experience'];
   const saved = 'I maintained Terraform modules for teams running language models';
@@ -92,6 +93,9 @@ test('experience choices need saved evidence for the scope they claim', async ()
       { url: 'https://forms.example.test/a', fields: [{ ...fieldOf('radio', label), options: choices }] }, client);
     assert.equal(done.answers[0].value, expected, value);
     assert.equal(calls.check.length, 1);
+    const prompt = calls.formRequests[0].system.map(part => part.text).join('\n');
+    assert.match(prompt, /supporting teams that use a technology, operating it, and having no hands-on experience are distinct/);
+    assert.match(prompt, /No mention of direct operation does not establish no experience/);
   }
 });
 
