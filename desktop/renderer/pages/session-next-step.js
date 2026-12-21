@@ -24,6 +24,7 @@ import {toastMessage} from './startup.js';
 import {sentQuestion} from './session-sent-question.js';
 import {cancelSession, fillAgainSession, markSubmitted, removeSession, restartSession, skipSession} from './session-actions.js';
 import {closeLive, renderLive} from './session-live.js';
+import {showsReview} from './ready-drawer.js';
 import {paintEnding} from './session-ending.js';
 import {renewLinkedin} from './linkedin-consent.js';
 import {storeName} from '../store-words.js';
@@ -186,9 +187,9 @@ function drawStep(item) {
     show($('ss-full-toggle'), false); $('ss-full').hidden = true;
     const {checks, needs: forYou, audit, done} = readSessionMessage(item.question);
     // A closed form has no page for the list's Use or Open in form (owner, 18 Dec 2026: "Ship + hide list (Recommended)"): only Fill it again and Open in my browser are left.
-    // Why (18 Dec 2026, QA N07): an unresolved send stays in verification even if old field actions are still cached; and a card with questions left (A01, the 0.9.71 retest) asks them all
-    // itself (asked-list.js), so the needs list under it would ask each one a second time.
-    renderCards(item, {checks, forYou, audit, done, review: true, asking: false, gone: card.kind === 'closed' || card.kind === 'unsure' || !!(card.asks || card.names)});
+    // Why (18 Dec 2026, QA N07; 21 Dec 2026, the review of a ready form): an unresolved send stays in verification even if old field actions are still cached; and a card with questions left (A01, the 0.9.71 retest) asks them all
+    // itself (asked-list.js), so the needs list under it would ask each one a second time. So does the review of a form ready to send (ready-review.js), which lists every answer.
+    renderCards(item, {checks, forYou, audit, done, review: true, asking: false, gone: card.kind === 'closed' || card.kind === 'unsure' || !!(card.asks || card.names) || showsReview(item, card)});
     return;
   }
   closeLive();

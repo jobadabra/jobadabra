@@ -13,6 +13,7 @@ import {messages as session} from './catalogs/pages/session.js';
 import {messages as jobs} from './catalogs/pages/jobs.js';
 import {messages as findRow} from './catalogs/pages/find-row.js';
 import {messages as readyTab} from './catalogs/pages/ready-tab.js';
+import {messages as readyReview} from './catalogs/pages/ready-review.js';
 import {messages as scheduleApply} from './catalogs/pages/schedule-apply.js';
 import {messages as checkBrowser} from './catalogs/pages/check-browser.js';
 import {messages as featureHints} from './catalogs/pages/feature-hints.js';
@@ -92,6 +93,7 @@ for (const [locale, messages] of Object.entries(session)) registerMessages(local
 for (const [locale, messages] of Object.entries(jobs)) registerMessages(locale, 'pagesJobs', messages);
 for (const [locale, messages] of Object.entries(findRow)) registerMessages(locale, 'pagesFindRow', messages);
 for (const [locale, messages] of Object.entries(readyTab)) registerMessages(locale, 'pagesReadyTab', messages);
+for (const [locale, messages] of Object.entries(readyReview)) registerMessages(locale, 'pagesReadyReview', messages);
 for (const [locale, messages] of Object.entries(scheduleApply)) registerMessages(locale, 'pagesScheduleApply', messages);
 for (const [locale, messages] of Object.entries(checkBrowser)) registerMessages(locale, 'pagesCheckBrowser', messages);
 for (const [locale, messages] of Object.entries(featureHints)) registerMessages(locale, 'pagesFeatureHints', messages);

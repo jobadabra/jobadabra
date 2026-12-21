@@ -415,9 +415,6 @@ export const messages = {
   "filledOf": "{done} von insgesamt {of} Feldern ausgefüllt",
   "showIt": "Anzeigen",
   "showWindow": "In einem Fenster zeigen",
-  "windowOpening": "Fenster wird geöffnet…",
-  "windowBusy": "Dieses Formular öffnet in einem Fenster: dieselbe Seite, dieselben Antworten…",
-  "windowFailed": "Das Fenster hat sich nicht geöffnet",
   "inWindowTitle": "In einem Fenster offen: dort fertigstellen",
   "inWindowNote": "Senden Sie es aus diesem Fenster. Sagen Sie es hier, wenn es gesendet ist.",
   "thingsLeft": {"one": "Noch {count} Punkt: {list}. Dann den Absenden-Knopf der Seite drücken.", "other": "Noch {count} Punkte: {list}. Dann den Absenden-Knopf der Seite drücken."}

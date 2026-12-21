@@ -286,10 +286,6 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   await cdp.send('Page.enable').catch(() => {});
   for (const [method, params] of [['Page.addScriptToEvaluateOnNewDocument', {source: BY_HAND}], ['Runtime.evaluate', {expression: BY_HAND}]]) cdp.send(method, params).catch(() => {});   // before the first key can go in; a page slow to answer holds nothing up
   await cdp.send('Page.setInterceptFileChooserDialog', {enabled: true}).catch(() => {});   // a hidden browser opens no dialog: the viewer is asked instead
-  const {cssVisualViewport: view = {}} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
-  send('first', {data: (await cdp.send('Page.captureScreenshot', {format: 'jpeg', quality: 60})).data, w: view.clientWidth || 0, h: view.clientHeight || 0});
-  await readFacts();
-  await cdp.send('Page.startScreencast', {format: 'jpeg', quality: 60, everyNthFrame: 1});
   // -> the objectId of the native <select> under (x, y), or null
   const selectAt = async (x, y) => {
     const {backendNodeId} = await cdp.send('DOM.getNodeForLocation', {x: Math.round(x), y: Math.round(y), includeUserAgentShadowDOM: false}).catch(() => ({}));
@@ -366,6 +362,12 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   };
   channel.onMessage(message => handle(message).catch(fail));
   channel.onClose(() => { closed = true; clearTimeout(factsTimer); cdp.send('Page.stopScreencast').catch(() => {}); cdp.detach().catch(() => {}); });
+  // Why (21 Dec 2026, the own window's test on a busy Mac): the listening came after the first picture and the read of the page's facts, so a press made as soon as the picture showed was lost.
+  const {cssVisualViewport: view = {}} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
+  send('first', {data: (await cdp.send('Page.captureScreenshot', {format: 'jpeg', quality: 60})).data, w: view.clientWidth || 0, h: view.clientHeight || 0});
+  await readFacts();
+  if (closed) return;   // the viewer left meanwhile: its connection is gone
+  await cdp.send('Page.startScreencast', {format: 'jpeg', quality: 60, everyNthFrame: 1});
 }
 
 // ws: a WebSocket (the `ws` package); page: the held tab (Playwright). Ready to send's server (main.mjs) calls this.

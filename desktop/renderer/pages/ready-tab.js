@@ -1,5 +1,5 @@
 // Applying → Ready to send (owner, 13 Dec 2026: "put it as a new tab in the Applying screen"): the one place a check or a scheduled run ends, as four groups (renderer/ready-groups.js).
-// Invariant: nothing here submits. Review and send opens the filled form in its drawer, where its own Submit is, so nobody sends answers they have not seen.
+// Invariant: nothing here submits. Send opens the filled form in its drawer, where its own Submit is, so nobody sends answers they have not seen.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, pill} from '../components.js';

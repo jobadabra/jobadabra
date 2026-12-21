@@ -1,0 +1,97 @@
+// The live page as it is drawn: its strip (address, zoom, the buttons its owner gives), the picture, and the person's mouse and keys on it. One builder for the drawer (session-live.js) and the page's
+// own window (live-window.js), so the same form looks and behaves the same in both (owner, 21 Dec 2026: "opening in a new/separate window. But preserving the state").
+// Invariants: pictures reach the image only through the sink (renderer/live-frames.js); the person's input is sent only while its owner takes it (`takes()`); nothing is picked for them.
+// Guard: test/unit/renderer/live-stage.test.js.
+import '../../i18n/screens-pages.js';
+import {t} from '../../i18n/index.js';
+import {el, liveDot} from '../components.js';
+import {keyMessage, toPage} from '../live-card.js';
+import {createLagMeter, createPictureSink} from '../live-frames.js';
+
+const ZOOMS = [50, 75, 100, 125, 150];
+
+/**
+ * `id`: the session; `buttons`: the strip's own, after the zoom; `takes()`: the page takes the person's input now; `streams()`: pictures count now; `onPicture()`: one was painted.
+ * -> {id, root, img, marks, ask, filling, address, zoomText, screen, page, empty, left, w, h, zoom, pictures, takes, streams}; `left`: the "2 things left" banner while fields are the person's.
+ */
+export function buildStage({id, buttons = [], takes, streams, onPicture = () => {}}) {
+  const img = Object.assign(el('img', 'live-img'), {alt: t('pagesFinalLabels.livePage'), draggable: false});
+  const marks = el('div', 'live-marks'), page = el('div', 'live-page'), screen = el('div', 'live-screen'), strip = el('div', 'live-strip');
+  const empty = el('div', 'live-empty');
+  const ask = el('div', 'live-ask'), filling = el('div', 'live-filling'), zoomText = el('span', 'live-zoom-text', '100%'), address = el('span', 'live-url', '');
+  ask.hidden = true; filling.hidden = true;
+  page.append(img, marks);
+  screen.append(empty, page);
+  screen.tabIndex = 0;
+  const stage = el('div', 'live-stage');   // the strip and an ask stay put while the picture scrolls
+  stage.append(screen, filling, ask);
+  const zoomButton = (text, label, step) => Object.assign(el('button', 'secondary live-zoom', text), {ariaLabel: label, onclick: () => setZoom(view, step)});
+  strip.append(liveDot('live'), el('b', '', t('pagesSession.live')), address, el('span', 'live-gap'), zoomButton('−', t('pagesFinalLabels.zoomOut'), -1), zoomText, zoomButton('+', t('pagesFinalLabels.zoomIn'), 1), ...buttons);
+  const left = el('div', 'alert tone-warn live-left');
+  left.hidden = true;
+  const root = el('div', 'live-view');
+  root.append(strip, left, stage);
+  const view = {id, root, img, marks, ask, filling, address, zoomText, screen, page, empty, left, w: 0, h: 0, zoom: 100, takes, streams};
+  const lag = createLagMeter();
+  let reported = Date.now();
+  // Pictures reach the image only through the sink: the newest, once per display refresh (renderer/live-frames.js).
+  view.pictures = createPictureSink(img, requestAnimationFrame, message => {
+    if (!streams()) return;   // a picture still in flight after Hide is not shown
+    if (message.w && message.h) { view.w = message.w; view.h = message.h; }
+    onPicture();
+    lag.record(message.at);
+    if (Date.now() - reported > 10000) { reported = Date.now(); window.pilot.uiLog('live view: picture age at paint (ms) and pictures a second', lag.take()).catch(() => {}); }   // the app log has the numbers when it feels slow
+  });
+  wireInput(view);
+  return view;
+}
+function setZoom(view, step) {
+  view.zoom = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(view.zoom) + step))];
+  view.page.style.width = `${view.zoom}%`;
+  view.zoomText.textContent = `${view.zoom}%`;
+}
+// The person's mouse, wheel and keys on the picture go to the page as theirs; while the fill runs they wait (the card says so).
+const nativePasteKey = event => !event.altKey && (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v')
+  || (event.shiftKey && event.key === 'Insert'));
+function wireInput(v) {
+  const send = message => { if (v.takes()) window.pilot.liveInput(v.id, message); };
+  const mouse = type => event => {
+    if (!v.w || !v.h) return;
+    const at = toPage(event.clientX, event.clientY, v.img.getBoundingClientRect(), v.w, v.h);
+    send({t: 'mouse', type, ...at, button: type === 'mouseMoved' ? 'none' : 'left', buttons: event.buttons, clickCount: type === 'mouseMoved' ? 0 : 1});
+  };
+  let moved = 0;
+  v.img.addEventListener('mousedown', event => { v.screen.focus(); mouse('mousePressed')(event); });
+  v.img.addEventListener('mouseup', mouse('mouseReleased'));
+  v.img.addEventListener('mousemove', event => { if (Date.now() - moved > 50) { moved = Date.now(); mouse('mouseMoved')(event); } });
+  v.img.addEventListener('wheel', event => {
+    if (!v.takes() || !v.w) return;
+    event.preventDefault();
+    const at = toPage(event.clientX, event.clientY, v.img.getBoundingClientRect(), v.w, v.h);
+    send({t: 'mouse', type: 'mouseWheel', ...at, deltaX: event.deltaX, deltaY: event.deltaY});
+  }, {passive: false});
+  v.screen.addEventListener('keydown', event => { if (v.takes() && !event.metaKey && !nativePasteKey(event)) { event.preventDefault(); send(keyMessage(event)); } });
+  v.screen.addEventListener('keyup', event => { if (v.takes() && !event.metaKey && !nativePasteKey(event)) { event.preventDefault(); send(keyMessage(event, true)); } });
+  v.screen.addEventListener('paste', event => {
+    if (!v.takes() || !v.streams() || event.target !== v.screen) return;
+    const text = event.clipboardData?.getData('text/plain');
+    if (!text) return;
+    event.preventDefault();
+    send({t: 'paste', text});
+  });
+}
+// The page asked for a choice the hidden browser cannot draw: a dropdown's list, or a file. The person answers here; nothing is picked for them.
+export function showAsk(v, message) {
+  const done = () => { v.ask.hidden = true; v.ask.replaceChildren(); };
+  if (message.kind === 'select') {
+    const list = Object.assign(el('select', 'live-ask-list'), {size: Math.min(8, Math.max(2, message.options.length)), ariaLabel: message.label || t('pagesSession.chooseOne')});
+    list.append(...message.options.map(option => Object.assign(el('option', '', option.label || option.value), {value: option.value, disabled: option.disabled, selected: option.value === message.value})));
+    list.onchange = () => { window.pilot.liveInput(v.id, {t: 'choose', id: message.id, value: list.value}); done(); };
+    v.ask.replaceChildren(el('b', '', message.label || t('pagesSession.chooseOne')), list, Object.assign(el('button', 'secondary', t('pagesCommon.cancel')), {onclick: done}));
+  } else {
+    const answer = choice => () => { window.pilot.liveInput(v.id, {t: 'file', id: message.id, choice}); done(); };
+    v.ask.replaceChildren(el('b', '', t('pagesSession.pageFile')), Object.assign(el('button', 'primary', t('pagesSession.yourCv')), {onclick: answer('cv')}),
+      Object.assign(el('button', 'secondary', t('pagesSession.chooseFile')), {onclick: answer('pick')}), Object.assign(el('button', 'secondary', t('pagesCommon.cancel')), {onclick: answer('')}));
+  }
+  v.ask.hidden = false;
+}

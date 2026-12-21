@@ -17,20 +17,21 @@ import {KIT_SECTION} from '../../lib/store/kit-section.js';
 import {attachLive, pressText} from '../../ready-fill/live.mjs';
 import {openNightBrowser} from '../../ready-fill/night-browser.mjs';
 import {createStandIn} from '../../ready-fill/stand-in.mjs';
-import {liveCard} from '../../renderer/live-card.js';
+import {keyMessage, liveCard} from '../../renderer/live-card.js';
 
-const CAP_MS = 120000;   // hang guard only: the extension's own watch of a press takes 20 s
+const CAP_MS = 45000;   // hang guard only: the extension's own watch of a press takes 20 s
 const OWNER = 'stand-in-owner', HOST = 'https://jobs.example.test', CHECK = 'https://check.example.org/', SUBMIT = 'Submit Application';
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n').toString('base64');
 const field = (id, label, type = 'text') => `<p><label for="${id}">${label} *</label> <input id="${id}" name="${id}" type="${type}" required></p>`;
 const page = (title, body) => `<!doctype html><html lang="en"><head><title>${title}</title></head><body><h1>${title}</h1>${body}</body></html>`;
 // Submit draws the check over the form; the check's word lets that same submit go on to the site's receipt.
 const FORM = page('Apply for Analyst', `<form id="form">${field('first_name', 'First name')}${field('last_name', 'Last name')}${field('email', 'Email', 'email')}
-<p><label for="resume">Resume *</label> <input id="resume" name="resume" type="file" required></p><button type="submit">${SUBMIT}</button></form>
+<p><label for="resume">Resume *</label> <input id="resume" name="resume" type="file" required></p><button type="submit">${SUBMIT}</button></form><div style="height:3000px"></div>
 <script>document.getElementById('form').addEventListener('submit', event => { event.preventDefault(); const frame = document.createElement('iframe');
   frame.src = '${CHECK}'; frame.style = 'position:absolute;left:40px;top:40px;width:400px;height:300px;z-index:2000000000;border:0;background:#fff'; document.body.append(frame); });
 addEventListener('message', event => { if (event.origin === '${CHECK.slice(0, -1)}' && event.data === 'passed') location.href = '/thanks'; });</script>`);
-const CHECK_PAGE = '<!doctype html><title>check</title><body style="margin:0"><button style="width:400px;height:300px" onclick="parent.postMessage(\'passed\', \'*\')">I am a person</button></body>';
+const CHECK_PAGE = `<!doctype html><title>check</title><body style="margin:0"><input id="typed" style="width:400px;height:60px;box-sizing:border-box">
+<button style="position:absolute;left:0;top:100px;width:400px;height:200px" onclick="parent.postMessage('passed', '*')">I am a person</button></body>`;
 const THANKS = page('Thank you', '<p>We received your application.</p>');
 
 let standIn, context, profile, worker, job;
@@ -50,7 +51,7 @@ function world() {
     report: () => {}, remove: id => records.delete(id), startForm: given => (records.set(given.id, {...given, kind: 'form', status: 'running', outcome: ''}), records.get(given.id))};
   const store = createBackgroundApplyStore({}, {call});
   const browser = {ready: () => true, start: async () => ({owner: OWNER}), closeSession: async () => true, wake: () => {}, sessionsWithPage: async ids => new Set(ids)};
-  const controller = createBackgroundApplyController({}, {store, uuid: () => 'checkaftersubmit1', terminals, started: Date.now() - 1000, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {},
+  const controller = createBackgroundApplyController({}, {store, uuid: () => 'check123', terminals, started: Date.now() - 1000, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {},
     config: () => ({mode: 'fill', chosenAt: 'c1'}), browser, reader: {busy: () => false, take: () => null, takeEnded: () => []}});
   return {controller, store, url, terminals, events, marked: [], background: () => terminals.list()[0]?.background || {}};
 }
@@ -66,7 +67,7 @@ before(async () => {
   standIn = await createStandIn({contact: CONTACT, jobs: [{id: 'form', url: `${HOST}/form`, title: 'Analyst', company: 'Lakeside Payments', kit: {answers: []}, cv: PDF, letterPdf: ''}]},
     {answer: () => ({answers: [], usd: 0}), background: body => job.controller.handle(body), pageKind: () => ({role: 'form', kind: 'form', botCheck: false, by: 'ai'}), routes: {'/extension/account-judge': judge, '/extension/confirmation': confirmation}});
   ({context, worker, profile} = await openNightBrowser({chromium, standIn, extensionDir: EXTENSION_DIR, owned: true, extraArgs: ['--site-per-process'], storage: {backgroundOwner: OWNER}}));
-  await context.route(/example\.(test|org)/, route => {   // the fictional employer and the check's own site: nothing reaches a network
+  await context.route(url => [HOST, new URL(CHECK).origin].includes(url.origin), route => {   // the fictional employer and the check's own site: nothing reaches a network
     const url = new URL(route.request().url());
     return route.fulfill({contentType: 'text/html; charset=utf-8', body: url.origin === new URL(CHECK).origin ? CHECK_PAGE : url.pathname === '/thanks' ? THANKS : FORM});
   });
@@ -88,26 +89,47 @@ async function until(what, seen) {
   }
   throw new Error(`${what}: last state ${JSON.stringify(await job.store.read(job.url))}`);
 }
-/** The live view on `tab`, as the drawer wires it: a press goes in only when the card of the application takes it. */
+/** The live view on `tab`, as the drawer wires it (renderer/pages/live-stage.js): the mouse, the wheel and the keys go in only while the application's card takes them. */
 async function liveOn(tab) {
   let input = () => {};
   await attachLive({send: () => {}, onMessage: fn => { input = fn; }, onClose: () => {}}, await context.newCDPSession(tab));
-  return async (x, y) => {
-    for (const type of ['mousePressed', 'mouseReleased']) if (liveCard(job.background()).input) input({t: 'mouse', type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1});
+  const send = message => { if (liveCard(job.background()).input) input(message); };
+  return {
+    click: (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) send({t: 'mouse', type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1}); },
+    wheel: deltaY => send({t: 'mouse', type: 'mouseWheel', x: 700, y: 300, deltaX: 0, deltaY}),
+    key: key => { send(keyMessage({key, keyCode: key.toUpperCase().charCodeAt(0)})); send(keyMessage({key, keyCode: key.toUpperCase().charCodeAt(0)}, true)); },
   };
 }
 
-test('a check in another site\'s frame after Submit: the person\'s click in the live view reaches it, and the site\'s receipt makes it Sent', {timeout: CAP_MS + 30000}, clocked(CAP_MS + 15000, async () => {
+// Not covered here: the drawer moving to Sent by itself once the site gave its receipt. The app reads the page no more after its verdict (plan: the next PR of docs/superpowers/plans/2026-12-20-continue-an-application.md).
+test('a check in another site\'s frame after Submit: the person\'s clicks, wheel and keys reach it before and after "no confirmation came back", under nothing of ours', {timeout: CAP_MS + 30000}, clocked(CAP_MS + 15000, async () => {
   onHang(() => context?.close()); onHang(() => standIn?.close());
   job = world();
   assert.equal((await job.controller.enqueue([{url: job.url, title: 'Analyst', company: 'Lakeside Payments'}], 'fill')).ok, true);
   await until('filled, waiting for Submit', () => job.background().state === 'ready_for_review');
-  const tab = context.pages().find(each => each.url().startsWith(job.url)), cdp = await context.newCDPSession(tab), click = await liveOn(tab);
-  assert.equal((await job.controller.submitControl('checkaftersubmit1', () => pressText(cdp, SUBMIT))).ok, true, 'the person\'s Submit in the drawer');
+  const tab = context.pages().find(each => each.url().startsWith(job.url)), cdp = await context.newCDPSession(tab), hand = await liveOn(tab);
+  assert.equal((await job.controller.submitControl('check123', () => pressText(cdp, SUBMIT))).ok, true, 'the person\'s Submit in the drawer');
+  await until('the check stands over the form', () => tab.frames().length === 2);
+  const check = tab.frames()[1], typed = () => check.evaluate(() => document.getElementById('typed').value), scrolled = () => tab.evaluate(() => document.scrollingElement.scrollTop);
+  await sleep(1500); console.error('DBG', JSON.stringify([liveCard(job.background()).kind, liveCard(job.background()).input, await tab.evaluate(() => { const e = document.elementFromPoint(240, 70); return [e?.tagName, e?.id, e?.outerHTML.slice(0, 200), document.scrollingElement.scrollTop, JSON.stringify(document.querySelector("iframe")?.getBoundingClientRect())]; }), await check.evaluate(() => [document.hasFocus(), document.activeElement?.id])]));
+  // The person's three ways in: a click into the check's box and a key in it, then the wheel down and up again.
+  const works = async (when, key, value) => {
+    hand.click(240, 70);
+    await sleep(1500); console.error('DBG click', when, JSON.stringify(await check.evaluate(() => [document.hasFocus(), document.activeElement?.id])));
+    hand.key(key); await sleep(1500); console.error('DBG key', when, JSON.stringify(await typed()));
+    await until(`${when}: the key is in the check's box`, async () => await typed() === value);
+    hand.wheel(300);
+    await until(`${when}: the page scrolled`, async () => await scrolled() > 0);
+    hand.wheel(-3000);
+    await until(`${when}: the page scrolled back`, async () => await scrolled() === 0);
+  };
+  await works('before the verdict', 'a', 'a');
+  assert.equal(job.background().state, 'submitting', 'the first round ran before the verdict');
   await until('no confirmation came', () => job.background().reason === 'submission_outcome_unknown');   // words-ok: our own hand-off reason id
-  assert.deepEqual([tab.frames().length, await tab.title()], [2, 'Apply for Analyst'], 'the check stands over the form');
-  await click(240, 190);
+  await works('after the verdict', 'b', 'ab');
+  const {attempt} = await job.store.read(job.url);
+  hand.click(240, 240);
   await until('the site went on after the check', async () => await tab.title() === 'Thank you');
-  await until('the receipt was read', () => job.marked.length === 1);
-  assert.deepEqual([job.background().state, job.events.length], ['receipt_confirmed', 1], 'Sent, on the one press');
+  const after = await job.store.read(job.url);
+  assert.deepEqual([after.attempt, after.reason], [attempt, 'submission_outcome_unknown'], 'the one attempt stays used: nothing of ours pressed again');   // words-ok: our own hand-off reason id
 }));

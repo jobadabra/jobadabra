@@ -17,7 +17,7 @@ import {shared} from './shared.js';
 
 let on = {};
 /** Hands in what each entry runs: {viewJob, cv(item), showIt, showWindow, openBrowser, submitted, reload, renewLinkedin, startAgain, pause, resume, stopClaude, log, cancel, dismiss} (each takes the application),
- * and what the list cannot know: form(id) its fields' report, page(id) {facts, closed} of the page open in the drawer or null, opening(id) its window is on its way, panelDead(id), logShown(item). */
+ * and what the list cannot know: form(id) its fields' report, page(id) {facts, closed} of the page open in the drawer or null, panelDead(id), logShown(item). */
 export function init(given) { on = given; }
 
 /** Dismiss job, named and drawn as Jobs does it (owner, 21 Dec 2026: "Dismiss job (Recommended)"). */
@@ -28,12 +28,12 @@ const over = item => !!item.cancelling || isSubmitted(item) || pressedUnsure(ite
 
 /** The entries of an application in the hidden browser, by its card (live-card.js liveButtons). */
 function heldEntries(item) {
-  const form = on.form(item.id) || item.background, drafts = readyDrafts(item.background, form), page = on.page(item.id), opening = on.opening(item.id);
+  const form = on.form(item.id) || item.background, drafts = readyDrafts(item.background, form), page = on.page(item.id);
   const card = sessionCard(item, {facts: page?.facts, asks: askedItems(form).filter(one => !drafts.includes(one.label)).length, closed: page ? page.closed : pageClosed(item), linkOff: shared.formsOpen?.linkOff});
   const {menu} = liveButtons(card, {window: true});
   const entry = {showIt: () => ({icon: 'maximize', label: t('helperFlow.showIt'), run: () => on.showIt(item)}),
-    // Show in a window (owner, 17 Dec 2026: "Ship it" on the render): while it opens it says so and is off.
-    showWindow: () => ({icon: 'copy', label: t(opening ? 'helperFlow.windowOpening' : 'helperFlow.showWindow'), disabled: opening, run: () => on.showWindow(item)}),
+    // The same page in its own window (owner, 21 Dec 2026: "opening in a new/separate window. But preserving the state").
+    showWindow: () => ({icon: 'copy', label: t('helperFlow.showWindow'), run: () => on.showWindow(item)}),
     openBrowser: () => ({icon: 'globe', label: t(card.asks ? 'pagesPipeline.openBrowserAgain' : 'pagesSession.openBrowser'), run: () => on.openBrowser(item)}),
     renewLinkedin: () => ({icon: 'link', label: t('pagesLinkedinServices.renewLabel'), run: () => on.renewLinkedin(item)})};
   return ['showIt', 'showWindow', 'openBrowser', 'renewLinkedin'].filter(name => menu.includes(name)).map(name => entry[name]());

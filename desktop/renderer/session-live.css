@@ -66,3 +66,7 @@
 .ss-next:has(.ss-asked) { border: 0; padding: 0; background: none; box-shadow: none; }   /* the rows are the cards: no box around boxes */
 .ss-asked > .ss-need.is-knockout { padding-left: var(--sp-3); }
 .ss-asked .segmented { flex: 0 1 280px; width: 280px; }
+/* The page in its own window (live-window.html): the stage is the whole window. */
+body.live-window { margin: 0; overflow: hidden; }
+body.live-window .live-view.is-expanded { inset: 0; border: 0; border-radius: 0; box-shadow: none; }
+.live-strip > button, .live-strip > b { flex: none; white-space: nowrap; }

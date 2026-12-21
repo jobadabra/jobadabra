@@ -403,12 +403,6 @@ export function finalName(storage, record) {
 export const pdfNameOf = name => (/\.pdf$/i.test(name || '') ? name : `${String(name || 'CV').replace(/\.docx$/i, '')}.pdf`);
 /** The name its Word document goes out under (currentDocx). -> a name that ends in .docx */
 export const wordNameOf = name => pdfNameOf(name).replace(/\.pdf$/i, '.docx');
-/** The person's own CV file a form shows by `name`: the job's tailored PDF, the general PDF, or the Word document it was drawn from. -> its path, or null for any other name or a missing file */
-export function fileNamed(storage, url, name) {
-  const tailored = forUrl(storage, url), general = storage.settings().cvName;
-  const kits = [tailored && [finalName(storage, tailored), pdfPath(storage, tailored.job.code)], [pdfNameOf(general), storage.path('cv.pdf')], [wordNameOf(general), currentDocx(storage)]];
-  return kits.find(kit => kit?.[1] && kit[0] === name && fs.existsSync(kit[1]))?.[1] || null;
-}
 export function finalCopy(storage, record) {
   const target = path.join(tailoredDir(storage), finalName(storage, record));
   fs.copyFileSync(pdfPath(storage, record.job.code), target);

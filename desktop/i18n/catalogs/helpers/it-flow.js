@@ -391,9 +391,6 @@ export const messages = {
   "filledOf": "{done} di {of} campi totali compilati",
   "showIt": "Mostra",
   "showWindow": "Mostra in una finestra",
-  "windowOpening": "Apertura della finestra…",
-  "windowBusy": "Questo modulo si apre in una finestra: stessa pagina, stesse risposte…",
-  "windowFailed": "La finestra non si è aperta",
   "inWindowTitle": "Aperto in una finestra: finiscilo lì",
   "inWindowNote": "Invialo da quella finestra. Quando è inviato, dillo qui.",
   "thingsLeft": {"one": "Manca {count} cosa: {list}. Poi premi Invia sulla pagina.", "other": "Mancano {count} cose: {list}. Poi premi Invia sulla pagina.", "many": "Mancano {count} cose: {list}. Poi premi Invia sulla pagina."}
