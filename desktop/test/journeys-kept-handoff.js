@@ -47,13 +47,13 @@ test('scenario: a form left with one question comes back after a restart, and wi
   assert.deepEqual([on.session, on.state], ['old', 'queued'], 'the same application, never a second one');
 });
 
-test('scenario: a form whose Submit has no known result is filled again after a restart, still asks, and never becomes Ready', async () => {
+test('scenario: a form whose Submit has no known result stays closed after a restart and still asks', async () => {
   const w = world();
   const state = await w.store.read(url);
   await w.force({...state, reason: 'submission_outcome_unknown', attempt: 'a1', submittedAt: NOW - 5000});
   w.records.get('old').background.reason = 'submission_outcome_unknown';
-  assert.deepEqual(await w.controller.sweepInterrupted(), [], 'not handed over again: it is queued');
+  assert.deepEqual(await w.controller.sweepInterrupted(), [], 'not handed over again');
   const back = await w.store.read(url);
-  assert.deepEqual([back.state, back.mode, back.unsurePress, back.attempt], ['queued', 'fill', true, 'a1']);
+  assert.deepEqual([back.state, back.reason, back.attempt], ['needs_user_handoff', 'submission_outcome_unknown', 'a1']);
   assert.equal(liveCard(back, null).kind, 'unsure', 'the drawer keeps asking whether the first Submit went through');
 });
