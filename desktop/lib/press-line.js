@@ -12,7 +12,7 @@ const seconds = (from, to) => (from && to > from ? {seconds: Math.round((to - fr
 export function resultOf(state) {
   if (state.state === 'receipt_confirmed') return 'confirmed';
   if (state.state === 'submitting') return 'pending';
-  if (/^(captcha_|bot_check)/.test(state.reason || '')) return 'check';
+  if (/^(captcha_|bot_check)/.test(state.reason || '')) return 'check';   // words-ok: our own hand-off reason ids, not page knowledge
   return state.reason === UNKNOWN ? 'unknown' : '';
 }
 
