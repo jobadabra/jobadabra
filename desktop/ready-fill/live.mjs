@@ -118,6 +118,17 @@ async function withFrames(cdp, main, {worlds = new Map(), targets = async () => 
   return merged;
 }
 
+// The first field of the form with the most answerable fields, scrolled to the top of the view (a site search above the application is a form of one box and a search field: never it); a page with none stays where it is.
+export const FIRST_FIELD = `(() => {
+  const shown = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+  const fields = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=search]), textarea, select, [role=combobox]')].filter(e => !e.disabled && shown(e) && !e.closest('[role=search]'));
+  const groups = new Map();
+  for (const field of fields) { const home = field.closest('form') || document; groups.set(home, [...(groups.get(home) || []), field]); }
+  const best = [...groups.values()].sort((one, two) => two.length - one.length)[0];
+  best?.[0].scrollIntoView({block: 'start', behavior: 'instant'});
+  return !!best;
+})()`;
+
 // The one button whose words are `text` (the form judge's submit_control, copied from the page's own Buttons list), scrolled into view: its centre, or why not.
 const BUTTON_AT = text => `(() => {
   const plain = t => String(t ?? '').replace(/\\s+/g, ' ').trim().toLowerCase().slice(0, 80), want = plain(${JSON.stringify(String(text || ''))});
@@ -267,7 +278,7 @@ export const SLOT_OF = `function() {
  * onFile({slot, label, alone}, path) tells which upload slot got the person's file (its id or name, and its title as page/upload.js reads it).
  * Invariant: every page change here follows one message from the person; nothing presses, picks or uploads on its own.
  */
-export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => [], onEdited = () => {}, onFile = () => {}} = {}) {
+export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => [], onEdited = () => {}, onFile = () => {}, firstOpen = false} = {}) {
   const frames = {worlds: new Map(), targets: frameTargets};   // the iframes' worlds, kept for the whole view
   let seq = 0, nextId = 0, swallowRelease = false, lastFacts = '', factsTimer = null, closed = false;
   const selects = new Map(), choosers = new Map();
@@ -286,6 +297,9 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   await cdp.send('Page.enable').catch(() => {});
   for (const [method, params] of [['Page.addScriptToEvaluateOnNewDocument', {source: BY_HAND}], ['Runtime.evaluate', {expression: BY_HAND}]]) cdp.send(method, params).catch(() => {});   // before the first key can go in; a page slow to answer holds nothing up
   await cdp.send('Page.setInterceptFileChooserDialog', {enabled: true}).catch(() => {});   // a hidden browser opens no dialog: the viewer is asked instead
+  // Why (21 Dec 2026, A80 met live): the fill leaves the held page wherever its last field was, so a ready form was first shown at its end (an optional survey, empty). The first time a session's view opens it starts at the
+  // first answer; every later opening keeps the place the person left (same page, nothing reloaded).
+  if (firstOpen) await cdp.send('Runtime.evaluate', {expression: FIRST_FIELD}).catch(() => {});
   // -> the objectId of the native <select> under (x, y), or null
   const selectAt = async (x, y) => {
     const {backendNodeId} = await cdp.send('DOM.getNodeForLocation', {x: Math.round(x), y: Math.round(y), includeUserAgentShadowDOM: false}).catch(() => ({}));
