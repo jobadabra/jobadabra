@@ -1,5 +1,6 @@
 // Which page the extension is on: the open session of a job, the confirmation-page check that marks an application Applied, and the AI's
 // "what kind of page is this". Re-exported by server.js. Guarded by desktop/test/unit/main/confirmation.test.js, page-kind.test.js and targets.test.js.
+import {startAttempt} from './flow-health.js';
 import {engineOf} from './ai/names.js';
 import {notePausedSafely, pausedNow} from './ai-paused.js';
 import * as terminals from './terminals.js';
@@ -90,6 +91,7 @@ function tellReceiptSaveFailed(sessions, id, result) {
   const record = sessions.record?.(id);
   if (record?.background?.state !== 'receipt_confirmed') return;
   record.background = {...record.background, receiptWriteFailed: true};
+  try { const attempt = startAttempt('background', record.background.mode === 'auto' ? 'auto' : 'fill'); attempt.step('send'); attempt.end('failed', 'not-saved'); } catch { /* reporting never breaks applying */ }   // the site said yes and our list may not: we hear it before the person does
   sessions.report(id, {event: 'note', message: 'Employer receipt confirmed; the Applied record could not be saved.'});
 }
 
