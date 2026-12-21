@@ -24,7 +24,7 @@ async function reading(html, answer, {where = () => page.mainFrame(), wait = 400
   body = html;
   await page.goto(PAGE);
   for (const frame of page.frames()) await frame.addScriptTag({content: SCRIPT});
-  const pressAt = await page.evaluate(() => Date.now());
+  const pressAt = await page.evaluate(() => Date.now());   // clock: relative, compared only with when this page's own documents began
   await where().evaluate(() => window.__jobadabraAfterPress.start());
   if (answer) await where().evaluate(answer);
   await page.waitForTimeout(wait);
