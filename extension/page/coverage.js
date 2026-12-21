@@ -99,11 +99,12 @@
       .map(({el, question}) => ({question, kinds: [el.getAttribute('role') || 'textbox'], area: el, title: el, own: true, read: claimed(norm(question))})).slice(0, 40);
   }
   // A drawn box by its role: a list by its chosen option, a slider by its value, a text box by its text, every other one only when it says it is ticked. Words drawn inside a box are no answer.
+  const TYPED = /^(text|textarea|email|tel|url|number|search|date|month|week|time|datetime-local)$/;   // an input whose value is typed, not a tick box's "on" or a hidden token (Claude review on #5022)
   const drawnAnswered = el => {
     const role = el.getAttribute('role');
     if (role === 'listbox') return !!el.querySelector('[role=option][aria-selected=true], [role=option][aria-checked=true]');
     if (role === 'slider') return !!(el.getAttribute('aria-valuetext') || el.getAttribute('aria-valuenow'));
-    if (role === 'textbox' || !role) return !!String(el.textContent || '').trim();
+    if (role === 'textbox' || !role) return !!String(el.textContent || '').trim() || [...el.querySelectorAll('input, textarea')].some(input => TYPED.test(input.type || 'text') && !!String(input.value || '').trim());   // a drawn box around a text input: its typed value (#5017)
     return el.getAttribute('aria-checked') === 'true';
   };
   // Is the question in this area answered now: a ticked choice, a typed value, a pressed button, a picked option.
