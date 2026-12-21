@@ -103,6 +103,10 @@ export const reportConnection = (service, tried, why) => openReport({about: 'con
   data: {connection: service.id, step: tried.step, reason: tried.reason, seconds: tried.seconds, at: new Date(tried.at).toISOString()}});
 
 /** Report whatever page is open: ⌘K. */
+/** The report of an update that did not finish, from its pop-up: its own facts and no picture. `state`: the install as the app last said it (lib/app-updates.js). */
+export const reportUpdate = state => openReport({about: 'update', only: 'app', title: t('pagesReport.updateTitle', {version: state.version}), include: {screenshot: false, logs: true, page: true, profile: false},
+  data: {update: {version: String(state.version || ''), from: String(state.from || ''), beta: !!state.beta, why: String(state.why || ''), error: String(state.error || '').slice(0, 200), bytes: Number(state.bytes) || 0, total: Number(state.total) || 0}}});
+
 export const reportPage = () => openReport({about: screenKey().split(':')[0]});
 
 /** Called once by app.js: wires Send, the drawer's flag, the Needs you rows' event and the ⌘K command. Takes {openSession, sessions(), form(id), toast}; returns nothing; a send that fails says why in the window. */

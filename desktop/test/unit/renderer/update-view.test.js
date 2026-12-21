@@ -39,7 +39,7 @@ test('a failure says why, that the old version still works, and how to go on', (
   assert.equal(updateButton({...base, step: 'failed'}), 'Update failed');
   assert.match(lost.lead, /connection was lost.*68 of 161 MB/);
   assert.match(lost.note, /still have 0\.9\.78/);
-  assert.deepEqual([other.lead, lost.buttons], ['Move Jobadabra to Applications first, then update.', ['page', 'again']]);
+  assert.deepEqual([other.lead, lost.buttons], ['Move Jobadabra to Applications first, then update.', ['report', 'page', 'again']]);
 });
 
 test('Windows: its installer shows the rest, and nothing is said of a Keychain', () => {
