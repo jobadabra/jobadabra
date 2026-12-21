@@ -44,6 +44,7 @@ async function choiceGroups(tabId) {
 // (never its value), and the buttons and short links a person could press. In the page's own language: nothing here matches words.
 // The label right before a box (page/label-before.js) and the required mark (page/required-mark.js) must be in this world when the sketch asks for them.
 export const labelReaderIn = tabId => chrome.scripting.executeScript({target: {tabId}, files: ['page/deep-dom.js', 'page/required-mark.js', 'page/label-before.js']}).catch(() => {});
+/** The tab's headings, controls (type, label cut at 80 or `labelMax`, never a value) and buttons; null when the page cannot be read. */
 export async function pageSketchOf(tabId, {labelMax = 0} = {}) {
   // The form check matches the whole question, not the usual 80 characters (A114). Set in the page, cleared again, so the closed script below keeps taking no arguments.
   const cap = max => chrome.scripting.executeScript({target: {tabId}, args: [max], func: value => { globalThis.__jobadabraLabelMax = value; }}).catch(() => {});
