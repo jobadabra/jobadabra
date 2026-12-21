@@ -64,17 +64,34 @@
   // Menus drawn with no input of their own: [{el, label, required, proven, state}]. Why (13 Dec 2026, seen live): four such menus, empty, were in nobody's list, so a form missing them read as complete.
   // Invariants: proven only for our own pick, still shown (page/read-back.js ownPick), the one thing the send check takes; state "filled" also for a choice the page showed among its options, and '' (not
   // known) for any other words, which may be a placeholder. A box beside the menu proves
-  // nothing about it: it may be another question. Required: aria-required, any star in its own label (a label names one control, so a star with a tail is no legend), or a starred
-  // title over menus only.
+  // nothing about it: it may be another question. Required: aria-required, any star in its own label (a label names one control, so a star with a tail is no legend), a starred
+  // title over menus only, the words right before a menu no label names, or its own class. Why (21 Dec 2026, coordinator 27, from a real form): the last two were missing here while the fill knew them, so a
+  // form with empty required menus read as complete in every mode.
   const ANY_STAR = /[*\u2217\uFF0A\u2731\u2733]/;
+  const OTHERS = `${FIELDS}, ${back.MENU}`;
+  // The words right before a menu, in its own row: never another control's label, never past another question. A select the page hides beside the menu is the same question (aria-hidden).
+  const wordsBefore = el => {
+    const other = node => node !== el && !node.contains(el) && node.getAttribute('aria-hidden') !== 'true' && shown(node);
+    const holds = box => (box.matches(OTHERS) && other(box)) || [...box.querySelectorAll(OTHERS)].some(other);
+    for (let node = el, up = 0; node?.parentElement && up < 4; node = node.parentElement, up++) {
+      for (let prev = node.previousElementSibling; prev; prev = prev.previousElementSibling) {
+        if (holds(prev)) return null;
+        if (R.clean(prev)) return prev.control && prev.control !== el ? null : prev;
+      }
+      if (holds(node.parentElement)) return null;
+    }
+    return null;
+  };
+  // A class of its own that is the word itself; "not-required" is another class.
+  const classed = el => ['required', 'is-required'].some(name => el.classList.contains(name));
   const menus = () => {
     const titled = auditQuestions().filter(item => !item.shared && starred(item.title));
     const alone = area => [...area.querySelectorAll(`${FIELDS}, [role=radio], [role=checkbox], [aria-pressed]`)].every(el => !shown(el));
     return [...D.all(back.MENU)].filter(el => shown(el) && !el.disabled && !el.closest('[role=toolbar]')).map(el => {
       const labels = [...(el.labels || []), ...String(el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => R.reference(el, id))].filter(Boolean);
       const title = titled.find(item => item.area.contains(el) && alone(item.area));
-      const proven = back.ownPick(el);
-      return {el, label: R.clean(labels[0] || title?.title || el.getAttribute('aria-label') || ''), required: el.getAttribute('aria-required') === 'true' || labels.some(label => starred(label) || ANY_STAR.test(label.textContent)) || !!title,
+      const beside = labels.length ? null : wordsBefore(el), proven = back.ownPick(el);
+      return {el, label: R.clean(labels[0] || title?.title || el.getAttribute('aria-label') || beside || ''), required: el.getAttribute('aria-required') === 'true' || labels.some(label => starred(label) || ANY_STAR.test(label.textContent)) || !!title || starred(beside) || classed(el),
         proven, state: proven || back.answered(el) ? 'filled' : String(el.textContent || '').trim() ? '' : 'empty'};
     });
   };
