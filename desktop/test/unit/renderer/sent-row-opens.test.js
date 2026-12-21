@@ -42,3 +42,13 @@ test('a Send not confirmed yet opens its session, never the job\'s Submitted pag
   rows.find(row => row.dataset.key.endsWith('/done')).click();
   assert.deepEqual([session, submitted], [['moved'], ['https://jobs.example/done']]);
 });
+
+// A160 (owner's live test of 0.9.89): with a drawer open, a press on a Sent row closed the drawer and opened nothing. The backdrop covers the list, so the press
+// lands on it; the row under the press must be found for a Sent row as for a Needs you row (pages/applying-page.js rowUnder).
+test('A160: a press over a Sent row, with the drawer open, finds that row under the backdrop', async () => {
+  const {rowUnder} = await import('../../../renderer/pages/applying-page.js');
+  const rows = [...globalThis.document.getElementById('ap-sent').querySelectorAll('li')];
+  const backdrop = globalThis.document.getElementById('ss-drawer-backdrop');
+  for (const row of rows) assert.equal(rowUnder([backdrop, row.querySelector('b') || row, row]), row, row.dataset.key);
+  assert.equal(rowUnder([backdrop]), null, 'a press on nothing still only closes');
+});

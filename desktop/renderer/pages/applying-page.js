@@ -124,14 +124,21 @@ export function closeDrawer() {
 // Esc closes it, except inside Claude's terminal (Esc pauses Claude there) or when something above it took the key.
 const escCloses = event => event.key === 'Escape' && !event.defaultPrevented && drawerOpen() && !event.target?.closest?.('.ss-terminal, dialog[open], .ui-menu');
 
-/** -> the application's row under a press on the drawer's backdrop, or null. `stack`: what lies under the pointer, top first (document.elementsFromPoint). */
-export const rowUnder = stack => stack.map(node => node.closest?.('#ss-grid .ss-row:not(.is-job)')).find(Boolean) || null;
+// A160 (owner's live test of 0.9.89): a row of the Sent list is found too, so a press on it opens that job instead of only closing the drawer.
+const sentUnder = node => { const item = node.closest?.('.review-item.is-openable'); return item?.closest?.('#ap-sent') ? item : null; };
+/** -> the application's row (Applying list or Sent list) under a press on the drawer's backdrop, or null. `stack`: what lies under the pointer, top first (document.elementsFromPoint). */
+export const rowUnder = stack => stack.map(node => node.closest?.('#ss-grid .ss-row:not(.is-job)') || sentUnder(node)).find(Boolean) || null;
 // Why (19 Dec 2026, coordinator 27's QA of Applying): the backdrop covers the list, so a press on another row only closed the drawer and the row took a second press. A press on a row opens that row;
 // on the row already shown, or anywhere else, it closes the drawer as before. Only the row itself, never a button on it: a dimmed button is not an offer.
 // Why (22 Dec 2026, A105's neighbour, the owner on 0.9.85: "it blocked the tabs for me"): a press on a stage tab closes the drawer and shows that stage.
 function backdropPress(event) {
   const stack = document.elementsFromPoint(event.clientX, event.clientY), row = rowUnder(stack), tab = tabUnder(stack);
-  if (row && !row.classList.contains('is-current')) row.click(); else { closeDrawer(); tab?.click(); }
+  if (row && !row.classList.contains('is-current')) openUnder(row); else { closeDrawer(); tab?.click(); }
+}
+// A sent job opens its own Submitted page, not a session: the drawer closes first so it never stays open beside it; a session row switches the drawer.
+function openUnder(row) {
+  if (row.closest('#ap-sent')) closeDrawer();
+  row.click();
 }
 
 /** -> the Applying stage's tab under a press on the backdrop, or null. */
