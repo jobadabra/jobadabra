@@ -286,3 +286,17 @@ test('a box that now names another option, or one the site adds and ticks in the
   save([excel, sql], true);
   assert.equal(r.kept.notTheirs('s1'), '', 'as they answered again');
 });
+
+// Coordinator 27, 21 Dec 2026; the page's side with the real reader: app-core/test/kept-boxes.test.js.
+test('the kept form of a cleared box whose words changed is not proven theirs, and one with the same words is', async t => {
+  const r = await rig(t), box = (words, checked) => ({key: 'news', value: 'on', words, checked});
+  const save = (one, theirs, byPerson = false) => { const page = read(FILLED); r.kept.save('s1', JOB, {...page, snapshot: {...page.snapshot, boxes: theirs ? [one] : [], seen: ['news'], every: [one]}}, {byPerson}); };
+  save(box('News', false), true, true);
+  assert.equal(r.kept.notTheirs('s1'), '');
+  for (const [words, checked, verdict] of [['Offers', true, 'unproven'], ['Offers', false, 'unproven'], ['News', true, 'unproven'], ['News', false, '']]) {
+    r.kept.unprove('s1');
+    assert.equal(r.kept.notTheirs('s1'), 'unproven', 'opened again');
+    save(box(words, checked), checked);
+    assert.deepEqual([r.kept.boxesFor(JOB).map(each => [each.words, each.checked]), r.kept.notTheirs('s1')], [[['News', false]], verdict], `${words}, ${checked}`);
+  }
+});
