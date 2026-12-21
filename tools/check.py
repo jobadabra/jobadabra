@@ -206,7 +206,8 @@ def print_plan(args):
     if picked == 'all' and args.affected_from:   # a picker outage must not look like a chosen full run
         reasons = plan.get('reasons') or {}
         print(f'check: plan: every test ({reasons.get("desktop") or reasons.get("all") or "the picker gave no answer"})', file=sys.stderr)
-    # Why (5 Nov 2026, owner: "Yes: reached tests, every PR"): a PR whose change reaches no desktop test ends its Windows job green in seconds, before the install.
+    # Why (5 Nov 2026, owner: "Yes: reached tests, every PR"): a PR whose change reaches no desktop test ends its Windows job green in seconds, before the install; so does part 2 when a small pick is
+    # part 1's alone (owner, 21 Dec 2026: "Should we split them into 2 also ?").
     print(part_files(picked, args.part) if args.part else picked if picked == 'all' else len(picked))
     return 0
 
