@@ -1,24 +1,11 @@
 // Is something another site drew standing over the page right now, the shape a site's check takes after Submit? Read by structure, so the press's watch can wait before it says "no confirmation came back".
 // Why (owner, 21 Dec 2026, live on 0.9.81 and 0.9.82): the site put its picture check over the form after the press, the page's words did not change, and 20 s later the application was called unknown, under a toast.
 // Invariants: it only delays a verdict, it never says what the frame is, never presses, types or reads inside it; a frame it misses leaves today's behaviour.
+import './page/drawn-over.js';
 import {SUBMIT_WAIT_MS, samePage} from './tab-pages.js';
 
-/** Injected into the page (self-contained). -> true when another site's frame, big enough to be worked in, is drawn on top at its own centre, in a layer above the page. */
-export function drawnOver() {
-  const layered = node => {
-    for (let at = node; at && at !== document.body; at = at.parentElement) {
-      const style = getComputedStyle(at);
-      if (['fixed', 'absolute'].includes(style.position) && Number(style.zIndex) > 0) return true;
-    }
-    return false;
-  };
-  const elsewhere = frame => { try { return new URL(frame.src, location.href).origin !== location.origin; } catch { return false; } };
-  return [...document.querySelectorAll('iframe[src]')].some(frame => {
-    const box = frame.getBoundingClientRect();
-    if (box.width < 250 || box.height < 200 || !frame.checkVisibility({visibilityProperty: true, opacityProperty: true}) || !elsewhere(frame)) return false;
-    return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === frame && layered(frame);
-  });
-}
+/** The page's own read (page/drawn-over.js, shared with the panel, which looks as Submit is pressed). */
+export const {__jobadabraDrawnOver: drawnOver} = globalThis;
 
 /** -> whether `tabId` shows such a layer now; a page that cannot be read says false. */
 export async function checkOpen(tabId) {
@@ -37,7 +24,7 @@ export const CHECK_WAIT_MS = 150 * 1000;
  * -> {submit, since}: the press, and when the outcome's own time starts.
  */
 export async function holdForCheck(tabId, {submit, url, print, waiting = () => {}, read = async () => {}}) {
-  const asIs = print === submit.fingerprint && samePage(submit.url, url) && Date.now() - submit.at < CHECK_WAIT_MS && await checkOpen(tabId);
+  const asIs = !submit.overAtPress && print === submit.fingerprint && samePage(submit.url, url) && Date.now() - submit.at < CHECK_WAIT_MS && await checkOpen(tabId);
   if (!asIs) return {submit, since: submit.heldAt || submit.at};
   waiting();
   const due = !submit.heldRead && Date.now() - submit.at >= SUBMIT_WAIT_MS;

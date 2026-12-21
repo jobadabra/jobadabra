@@ -183,3 +183,17 @@ test('J-submit: a second press while the first is being looked at is never overw
   assert.deepEqual(store['submit:7'], second);
 });
 
+test('J-submit: a widget already over the page at the press holds nothing: the press is judged at the usual time (review on #5103)', async t => {
+  const ext = await extension(t), {createSubmitWatch} = ext;
+  let now = 7_000_000;
+  const pressed = now;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ok: true, confirmation: false}), {status: 200, headers: {'content-type': 'application/json'}}));
+  personSubmitted(now, ext);
+  store['submit:7'].overAtPress = true;
+  landed = {...FORM, check: () => true};
+  await createSubmitWatch({note: async () => {}}).watchSubmission(7);
+  assert.ok(now - pressed < 30_000, `no hold: the watch ended ${now - pressed} ms after the press`);
+});
+

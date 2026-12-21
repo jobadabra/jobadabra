@@ -127,7 +127,8 @@ test('a check in another site\'s frame after Submit: the person\'s clicks, wheel
   const {submittedAt} = await job.store.read(job.url);
   await until('25 s after the press', () => Date.now() - submittedAt > 25_000);
   assert.deepEqual([job.background().state, job.background().reason], ['submitting', ''], 'no verdict while the check is open');
-  await tab.evaluate(() => document.body.prepend('We are looking at your application.'));   // the site's words change: the page is no longer as it was at the press
+  // A frame below the size the read counts stands for a check it does not see: the verdict then falls with the check still open, and the person's input must still reach it.
+  await tab.evaluate(() => { document.querySelector('iframe').style.width = '249px'; });
   await until('no confirmation came', () => job.background().reason === 'submission_outcome_unknown');   // words-ok: our own hand-off reason id
   await works('after the verdict', 'b', 'ab');
   const {attempt} = await job.store.read(job.url);
