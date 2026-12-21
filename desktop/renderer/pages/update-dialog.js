@@ -50,7 +50,7 @@ export function askUpdate(update) {
  * `actions`: {again(), page()}. -> {draw(state), open()}: the same pop-up changed in place at every report; nothing is drawn once the person closed it.
  */
 export function showUpdate(state, actions) {
-  const {box, head, title, close, foot} = frame(''), progress = el('div', 'progress'), lead = el('p', 'dialog-lead'), note = el('p', 'dialog-lead');
+  const {box, head, title, close, foot} = frame(''), progress = el('div', 'progress'), lead = el('p', 'dialog-lead'), note = el('p', 'dialog-lead update-note');
   progress.setAttribute('role', 'status');
   close.addEventListener('click', () => box.close());
   box.addEventListener('close', () => box.remove());

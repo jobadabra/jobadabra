@@ -64,7 +64,7 @@ export async function init() {
   offer(await window.pilot.updateState().catch(() => null));
   window.pilot.onUpdate(offer);
   window.pilot.onUpdateProgress(report);
-  window.pilot.onUpdateShow(() => { if (running && !popup?.open()) openRunning(); });
+  window.pilot.onUpdateShow(() => { if ($('update-dialog')) return; if (running) openRunning(); else if (offered) $('nav-update').click(); });   // the menu's Check for Updates… opens what the button opens
   const now = await window.pilot.updateProgress().catch(() => null);
   if (now && !running) { running = now; report(now); }   // the window was reloaded in the middle: the button says so, no pop-up by itself
   $('nav-update').addEventListener('click', async () => {
