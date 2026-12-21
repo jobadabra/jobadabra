@@ -104,6 +104,30 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(desktop.set_status(self.db, 'https://x.test/elsewhere', 'applied', stores)['stage'], 'Applied')
         self.assertFalse(desktop.set_status(self.db, 'https://x.test/none', 'applied', stores)['ok'])
 
+    # A132 (owner, live on 0.9.89, 22 Dec 2026: every job the app sent said "No application snapshot captured" in Submitted): the app's own
+    # Applied (our Send, "I submitted it", the cloud) freezes the application record once, as the CLI's mark_applied does; a failure never blocks the mark.
+    def test_an_applied_from_the_app_freezes_the_application_record_once(self):
+        from src import ledger_store
+        from src.ai import kit as kit_module
+        from src.notion.ledger_record import RECORD_HEADING
+        stores = memory.open_store()
+        app = stores.applications.create({'url': 'https://x.test/1', 'title': 'Site Reliability Engineer', 'company': 'Acme'}, 'Kit ready')
+        stores.applications.set_section(app['id'], kit_module.KIT_HEADING,
+                                        '```json\n{"answers": [{"question": "Notice period", "answer": "1 month"}], "cover_letter": "Dear Acme"}\n```')
+        self.assertEqual(desktop.set_status(self.db, 'https://x.test/1', 'applied', stores)['stage'], 'Applied')
+        record = json.loads(stores.applications.section(app['id'], RECORD_HEADING).split('```json\n')[1].split('\n```')[0])
+        self.assertEqual(([a['question'] for a in record['answers']], record['answers'][0]['answer'], record['cover_letter']), (['Notice period'], '1 month', 'Dear Acme'))
+        frozen = stores.applications.section(app['id'], RECORD_HEADING)
+        desktop.set_status(self.db, 'https://x.test/1', 'applied', stores)
+        self.assertEqual(stores.applications.section(app['id'], RECORD_HEADING), frozen, 'written once: a second Applied keeps what was sent')
+        original = ledger_store.record
+        ledger_store.record = lambda *args, **kwargs: (_ for _ in ()).throw(OSError('disk'))
+        try:
+            stores.applications.create({'url': 'https://x.test/elsewhere', 'title': 'SRE', 'company': 'Beta'}, 'Saved')
+            self.assertEqual(desktop.set_status(self.db, 'https://x.test/elsewhere', 'applied', stores)['stage'], 'Applied', 'a record that fails never blocks Applied')
+        finally:
+            ledger_store.record = original
+
     def test_saving_a_job_only_in_job_matches_makes_its_applications_row(self):
         stores = memory.open_store()
         stores.matches.upsert({'url': 'https://x.test/found', 'title': 'Platform Engineer', 'company': 'Gamma',

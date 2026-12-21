@@ -3,6 +3,7 @@ delete_job() with the Notion pages first (it moves to the store with Job Matches
 
 Guarded by tests/unit/stores/test_desktop.py and tests/unit/stores/test_import_url.py.
 """
+import sys
 from datetime import date
 
 from . import store
@@ -52,6 +53,18 @@ def _day(on):
     return (None, 'That day has not come yet.') if day.isoformat() > base.local_today() else (day.isoformat(), '')
 
 
+def _freeze(stores, url, status, outcome):
+    """A job newly Applied from the app (our Send, "I submitted it", the cloud) freezes its application record once, as the CLI's mark_applied
+    does: what Application -> Submitted shows (A132, owner live on 0.9.89, 22 Dec 2026). Never blocks the mark; a failure is said on stderr."""
+    if status != 'applied' or outcome in (None, 'unchanged'):
+        return
+    from . import ledger_store
+    try:
+        ledger_store.record(stores, url, posting=lambda _url: None)   # no site visit while a Send waits: the posting text is the search's own copy
+    except Exception as error:  # noqa: BLE001 — Applied stands; the record can be redone (`record --force`)
+        print(f'application record not frozen: {type(error).__name__}', file=sys.stderr)
+
+
 def set_status(db, url, status, stores=None, on=None):
     """Record the status as the job's stage in the store (the truth; Saved/Dismissed never overwrite a real application
     stage, src/stores/rules.py), then in the local job cache. If the store can't be written, nothing changes.
@@ -74,6 +87,7 @@ def set_status(db, url, status, stores=None, on=None):
             return {'ok': False, 'error': str(error)}
         except Exception as error:  # noqa: BLE001
             return _failed(stores, error)
+        _freeze(stores, url, status, outcome)
         return {'ok': True, 'notion': outcome, 'stage': stage, **_before(status, was)}
     if not row:
         return {'ok': False, 'error': 'job not found'}
@@ -87,6 +101,8 @@ def set_status(db, url, status, stores=None, on=None):
             return {'ok': False, 'error': str(error)}
         except Exception as error:  # noqa: BLE001 — shown to the user; the local cache stays as it was
             return _failed(stores, error)
+    if stores:
+        _freeze(stores, row['url'], status, outcome)
     store.set_application_status(db, row['id'], 'dismissed' if stage == 'Closed' else status)
     db.commit()
     return {'ok': True, 'notion': outcome, 'stage': stage, **_before(status, was)} if outcome else {'ok': True}
