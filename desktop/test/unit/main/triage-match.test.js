@@ -157,3 +157,12 @@ test('consent readiness follows the desktop fill preference in Background and Fu
     assert.ok(matched.mixed.missing.every(item => item.formOnly));
   }
 });
+
+test('a consent menu stays a blocker while drop-down clicking is off; a checkbox is still covered (#5072)', () => {
+  const judged = {[keyOf('Privacy notice')]: {reuse: 'consent', ordinaryConsent: true, person_only: false, sensitive: false},
+    [keyOf('Terms menu')]: {reuse: 'consent', ordinaryConsent: true, person_only: false, sensitive: false}};
+  const run = clickDropdowns => missingOf(['Privacy notice', 'Terms menu'], judged, [], () => '', new Set(), [1], {consentControls: [0, 1], acceptConsents: true, clickDropdowns});
+  assert.deepEqual(run(true).missing, []);
+  const off = run(false);
+  assert.deepEqual(off.missing.map(item => item.label), ['Terms menu']);
+});

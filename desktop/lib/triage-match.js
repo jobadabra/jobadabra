@@ -61,10 +61,10 @@ function missingAnswer(label, verdict, {picked, has, contactOf, saved}) {
  *   the person's own words; the answers page never takes a contact field, so "Answer it" opened nothing. Empty, it blocks as that detail.
  * @param {Set<string>} saved the questions the answers page answers in these very words (lib/questions.js answeredKeys): a reusable one is covered, with no judgment needed
  * @param {number[]} picks places of questions answered by choosing (a menu, a Yes/No pair, options). A one_job choice needs a saved answer.
- * @param {{consentControls?: number[], acceptConsents?: boolean}} fill positions of controls covered by the consent setting, and the current setting
+ * @param {{consentControls?: number[], acceptConsents?: boolean, clickDropdowns?: boolean}} fill positions of controls covered by the consent setting, the current setting, and whether menus are clicked
  * @returns {{missing: {kind: 'detail'|'answer', label: string, asked: string, formOnly?: true}[], unjudged: number, unnamed: number}}
  */
-export function missingOf(labels, judged, facts, contactOf = () => '', saved = new Set(), picks = [], {consentControls = [], acceptConsents = true} = {}) {
+export function missingOf(labels, judged, facts, contactOf = () => '', saved = new Set(), picks = [], {consentControls = [], acceptConsents = true, clickDropdowns = true} = {}) {
   const has = new Set(facts.filter(fact => String(fact.value ?? '').trim()).map(fact => fact.label));
   const missing = [], consents = [];
   let unjudged = 0, unnamed = 0;
@@ -74,7 +74,7 @@ export function missingOf(labels, judged, facts, contactOf = () => '', saved = n
     const verdict = judged[keyOf(label)];
     if (!verdict || !verdict.reuse) { unjudged += 1; continue; }
     if (verdict.reuse === 'consent') {
-      if (verdict.ordinaryConsent === true && verdict.person_only !== true && verdict.sensitive === false && consentControls.includes(at)) consents.push(label);
+      if (verdict.ordinaryConsent === true && verdict.person_only !== true && verdict.sensitive === false && consentControls.includes(at) && (clickDropdowns || !picks.includes(at))) consents.push(label);   // Why (#5072 Codex): a consent menu is only armed for a click, which Settings → Filling → drop-downs off skips, so the person still answers it
       else add(answerOf(label, verdict));
       continue;
     }
@@ -85,8 +85,8 @@ export function missingOf(labels, judged, facts, contactOf = () => '', saved = n
 }
 
 const matchOf = (storage, reads, judged, facts, contactOf, saved) => {
-  const {acceptConsents} = fillSettingsOf(storage.settings());
-  return Object.fromEntries(reads.map(({url, questions, picks, consentControls}) => [url, missingOf(questions, judged, facts, contactOf, saved, picks, {acceptConsents, consentControls})]));
+  const {acceptConsents, clickDropdowns} = fillSettingsOf(storage.settings());
+  return Object.fromEntries(reads.map(({url, questions, picks, consentControls}) => [url, missingOf(questions, judged, facts, contactOf, saved, picks, {acceptConsents, consentControls, clickDropdowns})]));
 };
 
 /**
