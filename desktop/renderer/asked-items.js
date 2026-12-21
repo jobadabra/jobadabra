@@ -46,7 +46,7 @@ export function askedItems(state) {
   return [...open, ...agreements].map(label => {
     const key = keyOf(label), twin = times.get(key) > 1, mine = personal.has(key), proposal = mine ? null : named(state.proposals, key);
     const asked = named(state.asks, key), options = asked?.options?.length ? asked.options : named(state.choices, key)?.options || proposal?.options || [];   // `asks` holds the list whole, `choices` its first 60
-    return {label, kind: twin ? 'page' : kindOf(label, {agreed: manual.has(key), options, asked}), options, suggested: proposal?.value || '', guess: proposal?.guess === true,
+    return {label, kind: twin ? 'page' : kindOf(label, {agreed: manual.has(key), options, asked}), options, type: asked?.type || '', suggested: proposal?.value || '', guess: proposal?.guess === true,
       agreement: agreementOf(state, key), knockout: knockouts.has(key), personal: mine, unnamed: Number(label.match(UNNAMED)?.[1]) || 0};
   });
 }
