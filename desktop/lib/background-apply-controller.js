@@ -19,6 +19,8 @@ import {FILL_HANDOVER, createBrowserHealth, createFillWatch, createHeldWatch, lo
 import {createFillProgress} from './fill-progress.js';
 import {keptFormsFor} from './kept-forms.js';
 import {createFormKeeper} from './kept-forms-keeper.js';
+import {reportProblem} from './problem-report.js';
+import {sendRefused} from './state-checks.js';
 import {createBackgroundReads} from './background-reads.js';
 import {MAX_BACKGROUND_SESSIONS, roomRefusal} from './background-slots.js';
 import {extensionToken} from './server-env.js';
@@ -63,7 +65,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   store ||= createBackgroundApplyStore(storage, {stopped: stop, now});
   // Why (2026-10-28, CI #2324): the controller is created when the apply handlers register, before any background job exists; the browser reads storage.path, so it is built on first use.
   const browserOf = () => (browser ||= createBackgroundBrowser(storage));
-  keeper ||= createFormKeeper({kept: keptFormsFor(storage), page: id => browserOf().pageSocket(id), send: (method, params) => browserOf().send(method, params), log});
+  keeper ||= createFormKeeper({kept: keptFormsFor(storage), page: id => browserOf().pageSocket(id), send: (method, params) => browserOf().send(method, params), log, missing: (item, code) => reportProblem({key: item.id, signal: 'state', check: 'kept-missing', code})});
   const linkedin = easyApplyBatch({storage, send: (method, params) => browserOf().send(method, params), readSession, log, now});
   // Asks the owned worker to poll now (lib/background-browser.js wake), never waited for: that poll is served on the serial turn that may have asked for it. Two unanswered
   // in a row stop the hung browser and start a verified one (lib/browser-unanswered.js); a job it held is retried once there, then handed back.
@@ -133,6 +135,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (reason === 'stopped') keepStopped(item); else if (keeper.outlives?.(reason)) await keeper.snap?.(item, {byPerson: known, handed: true});   // at the hand-over itself nothing is theirs yet
     cloudAutoOf(storage)?.stopFor(item.id);   // the person's Stop or Cancel reaches the cloud too: it stops that job (cs 4/4). Asked of the persisted list, not of this run's cache: after a restart nothing is cached
     cache(item, state);
+    const refused = sendRefused(state);   // a Send the page did not take, read within a minute of the press (lib/state-checks.js): the evidence of what the press did
+    if (refused) reportProblem({key: item.id, signal: 'state', check: 'send-refused', code: refused});
     if (known) return state;
     log('apply', 'background application handed to the person', {session: item.id, mode: state.mode, reason, ...(state.afterPress ? {afterPress: state.afterPress} : {})});   // afterPress (form | moved): how often a Send ends on each, in the app log beside the judge's own line (A63/A65)
     if (OWN_STEPS.has(reason)) return state;
