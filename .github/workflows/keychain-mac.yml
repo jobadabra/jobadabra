@@ -3,18 +3,30 @@ name: Guard
 # Guard: privacy. The one test that saves into the real macOS `security` tool, in a throwaway keychain file in the runner's temp folder
 # (owner, 8 Dec 2026: "Yes, CI runner only (Recommended)"): it proves `security -i` reads src/secret_store.py's quoting, which a fake
 # `security` cannot. The test refuses to run anywhere but here (tests/guards/privacy/test_secret_store_real_keychain.py).
+# Second job (21 Dec 2026): a real Electron moves the app's saved keys to "Jobadabra Safe Storage", in a throwaway keychain file too
+# (desktop/integration/app/keychain-name.test.js): our fake had Electron's name and account wrong, so the move never worked on any Mac.
 on:
   pull_request:
     branches: [main]
     paths:
       - 'src/secret_store.py'
       - 'tests/guards/privacy/test_secret_store_real_keychain.py'
+      - 'desktop/lib/keychain-migration.js'
+      - 'desktop/lib/keychain.js'
+      - 'desktop/lib/app-identity.js'
+      - 'desktop/integration/app/keychain-name*.js'
+      - 'desktop/package-lock.json'
       - '.github/workflows/keychain-mac.yml'
   push:
     branches: [main]
     paths:
       - 'src/secret_store.py'
       - 'tests/guards/privacy/test_secret_store_real_keychain.py'
+      - 'desktop/lib/keychain-migration.js'
+      - 'desktop/lib/keychain.js'
+      - 'desktop/lib/app-identity.js'
+      - 'desktop/integration/app/keychain-name*.js'
+      - 'desktop/package-lock.json'
       - '.github/workflows/keychain-mac.yml'
 
 permissions:
@@ -39,3 +51,30 @@ jobs:
         run: |
           python -m unittest -v tests.guards.privacy.test_secret_store_real_keychain 2>&1 | tee "$RUNNER_TEMP/keychain.txt"
           grep -qx 'OK' "$RUNNER_TEMP/keychain.txt" && ! grep -q 'skipped' "$RUNNER_TEMP/keychain.txt"
+
+  keychain-name:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Electron from the cache
+        uses: ./.github/actions/electron-cache
+      - name: The app's packages
+        working-directory: desktop
+        run: npm ci
+      - name: Electron's binary and the app's shared files
+        working-directory: desktop
+        run: |
+          node node_modules/electron/install.js
+          node scripts/stage.mjs --files-only
+      - name: Move saved keys with a real Electron in a throwaway keychain
+        working-directory: desktop
+        env:
+          JOBADABRA_THROWAWAY_KEYCHAIN: '1'
+        run: |
+          set -o pipefail
+          node --test --test-reporter=tap integration/app/keychain-name.test.js | tee "$RUNNER_TEMP/name.txt"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/name.txt"

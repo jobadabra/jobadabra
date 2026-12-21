@@ -168,7 +168,8 @@ test('the data folder is Jobadabra; a test, Windows or Linux start still seals o
 test('on macOS a fresh start is named Jobadabra before the first seal, so the Keychain item is "Jobadabra Safe Storage"', async () => {
   const {app, log, ready} = fakeApp(tmp());
   const safeStorage = {isEncryptionAvailable: () => true, encryptString: () => { log.push(`seal under:${app.name}`); return Buffer.from('x'); }};
-  keepLegacyIdentity({app, safeStorage, platform: 'darwin'});
+  keepLegacyIdentity({app, safeStorage, platform: 'darwin'}).chooseName();
+  assert.equal(app.name, DATA_NAME, 'before ready: Electron takes the name when the main script has loaded');
   ready(); await new Promise(resolve => setImmediate(resolve));
   assert.equal(log.some(line => line.includes('Job Pilotto') && line.startsWith('seal')), false);
   assert.equal(app.name, DATA_NAME);
@@ -208,4 +209,13 @@ test('the Mac bundle name is the product name the helper apps are named after', 
   const build = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).build;
   const bundleName = build.mac.extendInfo?.CFBundleName;
   assert.ok(bundleName === undefined || bundleName === build.productName, `CFBundleName ${bundleName} must be absent or ${build.productName}: the helpers are "${build.productName} Helper"`);
+});
+
+// Why (21 Dec 2026): Electron takes the Keychain item's name when main.js has loaded, so the choice must run in its top level, after a pending Reset or Import changed the folder.
+test('main.js chooses the Keychain item while it loads, after a pending reset or import', () => {
+  const lines = fs.readFileSync(new URL('../../../main.js', import.meta.url), 'utf8').split('\n');
+  const at = start => lines.findIndex(line => line.startsWith(start));
+  assert.ok(at('try { resetDone = reset.applyPending(') > 0, 'positive control');
+  assert.ok(at('chooseName();') > at('try { resetDone = reset.applyPending('));
+  assert.ok(at('startWhenReady({app, ready,') > at('chooseName();'), 'the app starts on the identity\'s own ready');
 });

@@ -7,11 +7,13 @@ import path from 'node:path';
 import {rollDay, capDay} from './log-days.js';
 
 let file = null, write = null, logger = null;
+const early = [], EARLY_MAX = 50;
 export const DAY_MAX = 5_000_000, TOTAL_MAX = 100_000_000;
 export function logTo(folder, electronLog = null) {
   try { fs.mkdirSync(folder, {recursive: true}); file = path.join(folder, 'app.log'); } catch { file = null; }
   logger = file && electronLog ? electronLog : null;
   write = logger ? throughLogger(logger, file) : null;
+  if (file) for (const line of early.splice(0)) put(line);
 }
 // electron-log writes the lines this module formats, as they are (one greppable format for every area); a day past
 // DAY_MAX keeps its newest half.
@@ -44,7 +46,14 @@ export function log(area, message, data) {
   const line = format(area, message, data);
   // The terminal (npm start) shows only what went wrong; everything is in logs/app.log. JOBADABRA_VERBOSE=1: all of it.
   if (process.env.JOBADABRA_VERBOSE || data?.error || /\b(fail|error|refused|429)\b/i.test(message)) console.log(line);
-  if (!file) return;
+  if (file) put(line);
+}
+/** A line of the start, before the log file is open: kept, and written first when it opens. Why (21 Dec 2026, the owner's update): the Keychain move spoke to the console only, so app.log said nothing about it. */
+export function logEarly(area, message, data) {
+  if (!file && early.length < EARLY_MAX) early.push(format(area, message, data));
+  log(area, message, data);
+}
+function put(line) {
   newDay(new Date());
   if (write) { try { write(line); return; } catch {} }
   capDay(file, DAY_MAX);

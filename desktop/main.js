@@ -73,7 +73,7 @@ import * as installSource from './lib/install-source.js';
 import * as review from './lib/review.js';
 import * as sessionRuns from './lib/session-runs.js';
 import {closeFormTab} from './lib/form-tab.js';
-import {log as appLog, logTo} from './lib/log.js';
+import {log as appLog, logEarly, logTo} from './lib/log.js';
 import electronLog from 'electron-log/main.js';
 import {versionLine} from './lib/window-log.js';
 import * as viewCache from './lib/view-cache.js';
@@ -316,9 +316,8 @@ function handlers() {
 for (const stream of [process.stdout, process.stderr]) stream?.on?.('error', () => {});
 
 // A separate data folder for tests and demos (JOBADABRA_USER_DATA), so they never touch the real one (nor move it: lib/app-identity.js moves a pre-rename folder).
-const ready = helperReady({app, session, log: text => appLog('app', text)}), sealer = keepLegacyIdentity({app, ready, safeStorage, isFirstCopy: () => firstCopy, userDataOverride: DEMO_FOLDER || process.env.JOBADABRA_USER_DATA || '', log: text => console.log(`[data folder] ${text}`)});   // macOS: the Keychain item is "Jobadabra Safe Storage", an older one is moved (lib/keychain-migration.js)
-if (DEMO_FOLDER) app.setPath('userData', DEMO_FOLDER);
-else if (process.env.JOBADABRA_USER_DATA) app.setPath('userData', process.env.JOBADABRA_USER_DATA);
+const {sealer, chooseName, ready} = keepLegacyIdentity({app, ready: helperReady({app, session, log: text => logEarly('app', text)}), safeStorage, isFirstCopy: () => firstCopy, userDataOverride: DEMO_FOLDER || process.env.JOBADABRA_USER_DATA || '', log: text => logEarly('data', text), restart: args => { logTo(path.join(app.getPath('userData'), 'logs'), electronLog); restartApp('the saved keys need the old Keychain item', {args}); }});   // macOS: the Keychain item is "Jobadabra Safe Storage", an older one is moved (lib/keychain-migration.js)
+if (DEMO_FOLDER || process.env.JOBADABRA_USER_DATA) app.setPath('userData', DEMO_FOLDER || process.env.JOBADABRA_USER_DATA);
 // A live-test twin (lib/twin.js) on the real folder, or without the mirror's Notion token, stops here, before anything opens it.
 if (twinRefusal()) { console.error(`Jobadabra twin refused: ${twinRefusal()}`); app.exit(3); }
 // A reset asked for in Settings → Danger zone: the data folder is moved aside (or deleted) now, before anything
@@ -330,6 +329,7 @@ const cvOf = url => ({tailored: !!cvlib.forUrl(storage, url), working: tailoring
 const syncCv = createCvSync({DEMO, getStorage: () => storage});   // lib/cv-sync.js
 const {dataJob, backupNow} = createDataJob({toWindow, backupWith: options => backup.run(storage, {version: about?.label || '', ...options}), appLog});   // one export, import or backup at a time, its progress for the window (lib/data-job.js)
 try { resetDone = reset.applyPending(app.getPath('userData')); } catch (error) { console.error('Reset failed:', error.message); resetDone = {failed: error.message}; }
+chooseName();   // the Keychain item, from the folder as it is now: Electron takes the name when this file has loaded (lib/app-identity.js)
 
 // An IPC handler whose work quitting must not cut off half-way (lib/critical.js): the quit check names it and offers to wait.
 function handleImportant(channel, label, handler) {
