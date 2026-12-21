@@ -1,6 +1,6 @@
 // Register the real session IPC flows with injected app services, so scenarios exercise the same handlers as Electron.
 import fs from 'node:fs';
-import {chromeMove} from './one-place-wiring.js';
+import {chromeMove} from './one-live-form-wiring.js';
 import path from 'node:path';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import * as terminals from './terminals.js';
@@ -11,7 +11,7 @@ import {sessionIpc} from './session-contracts.js';
 import {closeFormTab, openFormTab} from './form-tab.js';
 import {sessionsNamedIn} from './session-tab.js';
 import {keepForJob} from './ready-handoff.js';
-import {UNSURE, beingSentNow, moveOut} from './one-place.js';
+import {UNSURE, beingSentNow, moveOut} from './one-live-form.js';
 import {cloudRunsOf} from './cloud-runs.js';
 import {readHandoff} from './live-view-handlers.js';
 import {createFormWindow} from './form-window.js';

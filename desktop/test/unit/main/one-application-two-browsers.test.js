@@ -6,7 +6,7 @@ import {createBackgroundApplyController} from '../../../lib/background-apply-con
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
 import {applyOne} from '../../../lib/apply.js';
 import {registerSessionHandlers} from '../../../lib/session-handlers.js';
-import {moveOut} from '../../../lib/one-place.js';
+import {moveOut} from '../../../lib/one-live-form.js';
 import * as realTerminals from '../../../lib/terminals.js';
 
 const url = 'https://jobs.example.test/captain', NOW = Date.parse('2026-12-20T12:00:00Z');

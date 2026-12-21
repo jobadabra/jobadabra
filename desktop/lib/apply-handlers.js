@@ -3,7 +3,7 @@
 // extension's state and the learned answers. It hands back showForm for the browser handlers. A FLOW FILE (docs/flows/applying.md): changing
 // it runs the whole scenario matrix (npm run flows). Guards: the apply, review and credentials tests in desktop/test and the e2e rows.
 import {featureUsed} from './feature-steps.js';
-import {chromeMove} from './one-place-wiring.js';
+import {chromeMove} from './one-live-form-wiring.js';
 import * as applicationOutcomes from './outcomes.js';
 import * as apply from './apply.js';
 import {trackBatch} from './batch-flow.js';

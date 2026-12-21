@@ -22,7 +22,7 @@ import {expectTab} from './tab-expect.js';
 import * as review from './review.js';
 import {openFormTab} from './form-tab.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
-import {clearForChrome, refuseMove} from './one-place.js';
+import {clearForChrome, refuseMove} from './one-live-form.js';
 import {applyOf} from '../renderer/apply-settings-model.js';
 import {closedPosting, openToApply, startable} from '../renderer/open-to-apply.js';
 import {allLeft, applyingNote} from './apply-left.js';
@@ -190,7 +190,7 @@ export function openOne(url, {session = '', open = openBrowser, log = appLog, re
   return {ok: true};
 }
 
-/** Before a Chrome session starts for each job: its ended hidden-browser run leaves the list, a live one is moved out (one-place.js). -> Map(url -> the refusal) of the jobs Chrome must not open. */
+/** Before a Chrome session starts for each job: its ended hidden-browser run leaves the list, a live one is moved out (one-live-form.js). -> Map(url -> the refusal) of the jobs Chrome must not open. */
 const clearRuns = async (urls, way) => new Map((await Promise.all(urls.map(async job => [job, await clearForChrome(jobAddress(job), way)]))).filter(([, refused]) => refused));
 
 // The Apply button: the form tab, and a form session for it in the Applying page (the job goes to Applying in Notion, like an
