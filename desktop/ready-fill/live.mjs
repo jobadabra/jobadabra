@@ -159,7 +159,7 @@ const STAY = `(e, chosen) => {
   return stays.get(e);
 }`;
 // Which controls the person emptied by hand, kept by the page from the live view's start (attachLive): a real key or press left it empty. A site's own script that empties a field sends no such event, and a page
-// that loaded again has new controls: neither is their doing, so the kept answer stays (lib/kept-theirs.js).
+// that loaded again has new controls: neither is their doing, so the kept answer stays (lib/kept-theirs.js). Spaces alone are empty, as the kept answers read them (lib/ready-handoff.js snapshotValue).
 // Why (#5026, 21 Dec 2026): a reload was told by counting the empty fields, so a person who emptied every field got the old answers back.
 const BY_HAND = `(() => {
   const by = globalThis.__jobadabraByHand ||= new WeakSet();
@@ -167,13 +167,13 @@ const BY_HAND = `(() => {
   globalThis.__jobadabraHandsSeen = true;
   addEventListener('input', event => {
     const e = event.composedPath()[0];
-    if (event.isTrusted && e && 'value' in e) by[e.value === '' && !e.validity?.badInput ? 'add' : 'delete'](e);
+    if (event.isTrusted && typeof e?.value === 'string') by[!e.value.trim() && !e.validity?.badInput ? 'add' : 'delete'](e);
   }, true);
 })()`;
 const EMPTIED = `e => {
   const by = globalThis.__jobadabraByHand;
-  if (e.value !== '') by?.delete(e);
-  return e.value === '' && !!by?.has(e);
+  if (e.value.trim()) by?.delete(e);
+  return !!by?.has(e);
 }`;
 const snapshotExpression = edits => `(() => {
   const safe = (read, none) => { try { return read(); } catch { return none; } };   // an opaque origin throws on its storage

@@ -28,7 +28,8 @@ async function liveView(page, cdp) {
     const box = await page.locator(`#${id}`).boundingBox(), point = {x: box.x + box.width / 2, y: box.y + box.height / 2, button: 'left', clickCount: 1};
     for (const type of ['mousePressed', 'mouseReleased']) hand({t: 'mouse', type, ...point});
   };
-  return async function empty(id) {
+  // `leave`: what they type last, a space left behind for one.
+  return async function empty(id, leave = '') {
     const lists = () => sent.filter(message => message.kind === 'select'), before = lists().length;
     await press(id);
     if (id === 'country') {
@@ -39,12 +40,14 @@ async function liveView(page, cdp) {
       hand({t: 'key', key: 'End', code: 35});
       for (let left = TYPED[id].length; left; left -= 1) { hand({t: 'key', key: 'Backspace', code: 8}); hand({t: 'key', key: 'Backspace', code: 8, up: true}); }
     }
-    await until(`${id} is empty`, () => page.evaluate(field => document.getElementById(field).value === '', id));
+    if (leave && id !== 'country') hand({t: 'key', key: leave, text: leave});
+    await until(`${id} is empty`, () => page.evaluate(([field, left]) => document.getElementById(field).value === left, [id, id === 'country' ? '' : leave]));
   };
 }
 
 const HOW = {
   'the person empties every field': async ({ids, empty}) => { for (const id of ids) await empty(id); },
+  'the person empties every field and leaves a space': async ({ids, empty}) => { for (const id of ids) await empty(id, ' '); },
   'the person empties every field of a page opened after the view': async ({page, ids, empty}) => { await page.reload(); await page.evaluate(fillIn, TYPED); for (const id of ids) await empty(id); },
   'the page loads again': async ({page}) => { await page.reload(); },
   'the site empties its form': async ({page}) => { await page.evaluate(() => { for (const e of document.querySelectorAll('input,select')) { e.value = ''; e.dispatchEvent(new Event('input', {bubbles: true})); } }); },
