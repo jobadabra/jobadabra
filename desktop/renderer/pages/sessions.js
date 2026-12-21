@@ -52,10 +52,12 @@ export const sessionCompany = item => item.company || sessionJob(item).company |
 // (owner, 7 Oct 2026: "this is only for applying to jobs"): its result is in Recent activity. This list feeds the page, the badge, the dock and
 // "N sessions need you", so leaving it out here leaves it out of all of them.
 const stillOpen = items => (items || []).filter(item => !isSubmitted(item) && item.kind !== 'read');
-/** An application that read "Cancelling…" and is gone was cancelled: its job says so at once, one or all of them. Why (A66, seen live 21 Dec 2026): until the job list was read again its row came back under Needs you as a job only checked. */
+/** An application that read "Cancelling…" and is gone was cancelled: its job says so at once, one or all of them. Why (A66, seen live 21 Dec 2026): until the job list was read again its row came back under Needs you as a job only checked.
+ * An application open again ends that (lib/scheduled-apply.js appliedAgain): when it ends, the job stands where its check puts it. */
 function markCancelled(before, now) {
   const left = new Set(now.map(item => item.id));
   for (const item of before) if (item.cancelling && !left.has(item.id)) Object.assign(sessionJob(item), {cancelled: true});
+  for (const item of now) if (!item.cancelling && !item.outcome) { const job = sessionJob(item); if (job.cancelled) job.cancelled = false; }
 }
 export async function refreshSessions() {
   const fresh = await window.pilot.sessions().catch(() => null);

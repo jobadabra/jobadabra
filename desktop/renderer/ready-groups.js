@@ -45,7 +45,7 @@ export function readyGroups(jobs = [], sessions = [], readOf = () => null, {allo
   // Screens only (readyHeld): every other state of a Ready form, reopening included; not enumerable, so the reports' groups keep their shape.
   Object.defineProperty(groups, 'held', {value: inState(held => wasReady(held) && !(filledAhead(held) && !pressedUnsure(held)))});
   for (const job of jobs) {
-    if (job.cancelled) continue;   // the person cancelled its application: it stays on Jobs until they apply again, and then its session shows (A66, seen live 21 Dec 2026)
+    if (job.cancelled) continue;   // the person cancelled its application: it stays on Jobs until they apply again, which ends the mark (lib/scheduled-apply.js appliedAgain; A66, seen live 21 Dec 2026)
     const read = startable(job, {allowIneligible}) && !going.has(job.url) ? readOf(job.url) : null;
     if (!read || read.unreadable === true) continue;
     if (awaitsMatch(read)) { groups.waiting.push({job, read}); continue; }

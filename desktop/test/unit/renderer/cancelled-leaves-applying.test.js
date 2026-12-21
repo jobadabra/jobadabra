@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import {beforeEach, test} from 'node:test';
 import {markCancelled} from '../../../lib/job-flags.js';
-import {registerSessionHandlers} from '../../../lib/session-handlers.js';
+import {registerSessionHandlers, watchSessions} from '../../../lib/session-handlers.js';
 import * as terminals from '../../../lib/terminals.js';
 import {install} from '../../tiny-dom.js';
 
@@ -36,7 +36,8 @@ const {readyGroups} = await import('../../../renderer/ready-groups.js'), {shared
 let drawn = [];
 const waiting = () => readyGroups(shared.allJobs, sessionList(), url => shared.allJobs.find(job => job.url === url).check).needs.filter(entry => entry.job).map(({job}) => job.url);
 const settle = async () => { for (let turn = 0; turn < 30; turn++) await new Promise(setImmediate); };
-terminals.onChange(async () => { await refreshSessions(); drawn.push(waiting()); });
+const heard = watchSessions(() => {}, storage);   // the app's own listener, as main.js wires it
+terminals.onChange(async (event, payload) => { heard(event, payload); await refreshSessions(); drawn.push(waiting()); });
 const applyTo = async n => { terminals.startForm({id: `s${n}`, url: urlOf(n), company: 'Birch'}); await settle(); };
 
 beforeEach(async () => { settings = {}; terminals._reset(); await refreshSessions(); shared.allJobs = listNow().jobs; });
@@ -64,6 +65,22 @@ test('Cancel all with three applications: none flashes back', async () => {
   assert.ok(drawn.length >= 3 && drawn.every(urls => !urls.length), JSON.stringify(drawn));
   shared.allJobs = listNow().jobs;
   assert.deepEqual(waiting(), []);
+});
+
+// Review of #5059: the mark was never cleared, so a job applied to again stayed hidden once that application ended without a cancel.
+test('cancelled, applied to again, and that application ends by itself: the job stands where its check puts it; a new check alone never brings it back', async () => {
+  await applyTo(1);
+  await cancelSession(terminals.get('s1'));
+  await settle();
+  shared.allJobs = listNow().jobs.map(job => ({...job, check: {...CHECK, at: 'a newer check'}}));
+  assert.deepEqual(waiting(), [2, 3].map(urlOf), 'checked again, still cancelled');
+  await applyTo(1);
+  assert.deepEqual(settings.scheduledApply.cancelled, [], 'the new application ends the mark');
+  terminals.remove('s1');
+  await settle();
+  assert.deepEqual(waiting(), [1, 2, 3].map(urlOf), 'at once');
+  shared.allJobs = listNow().jobs;
+  assert.deepEqual(waiting(), [1, 2, 3].map(urlOf), 'and after the list is read again');
 });
 
 test('an application that only leaves the list was not cancelled: its job stands there again', async () => {

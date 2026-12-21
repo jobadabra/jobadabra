@@ -27,6 +27,7 @@ import {linkedinAddress, readableAddress} from './submit-proof.js';
 import {applyOf} from '../renderer/apply-settings-model.js';
 import {splitBatch} from '../renderer/apply-split.js';
 import {postingGone} from '../renderer/open-to-apply.js';
+import {sameJob} from '../renderer/same-job.js';
 
 // Why (13 Dec 2026, owner): 3 jobs a run, 70 or more, Ready to send keeps at most 3 forms waiting. 70 is the Jobs screen's Strong match (renderer/jobs-view.js STRONG_FIT; a test ties them).
 export const PER_RUN = 3, MIN_FIT = 70;
@@ -104,6 +105,17 @@ export function leaveOut(storage, url) {
 export function skipCancelled(storage, url) {
   const mine = saved(storage.settings()), add = (list = []) => (list.includes(url) ? list : [...list, url].slice(-KEEP_TAKEN));
   storage.saveSettings({scheduledApply: {...mine, taken: add(mine.taken), cancelled: add(mine.cancelled)}});   // cancelled: the person's own cancels only (`taken` also holds what a run started); lib/job-flags.js marks the job with it
+}
+/**
+ * A session's change (lib/session-handlers.js watchSessions hears every one): an application open on a job ends that job's cancelled mark, so when it ends the job stands where its check puts it.
+ * Every way in creates its session in lib/terminals.js (Apply, a batch, a schedule, Continue, our servers); a form check creates none, so it never brings a cancelled job back.
+ * `startedSince`: applied to since the update, for the one pass over older cancels (lib/old-cancels.js), which would read the job's earlier cancelled run. Review of #5059.
+ */
+export function appliedAgain(storage, session) {
+  if (!session?.url || session.removed || session.outcome || session.cancelling || session.kind === 'read') return;
+  const mine = saved(storage.settings()), {cancelled = [], startedSince = [], taken = [], cancelsRead} = mine, isIt = url => sameJob(url, session.url);
+  const marked = cancelled.some(isIt), noted = cancelsRead ? [] : taken.filter(url => isIt(url) && !startedSince.includes(url));
+  if (marked || noted.length) storage.saveSettings({scheduledApply: {...mine, cancelled: cancelled.filter(url => !isIt(url)), ...(cancelsRead ? {} : {startedSince: [...startedSince, ...noted]})}});
 }
 /** What a run on our servers changes in the schedule: `used` = this run's time is taken and its jobs are not picked again, `again` = these may be. */
 export const cloudMarks = (storage, clock = Date.now) => {

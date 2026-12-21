@@ -34,7 +34,7 @@ import {SHOW_RESUME_CLAUDE} from '../renderer/claude-help.js';
 import {beingSent, cancellable} from '../renderer/session-state.js';
 import * as journal from './session-journal.js';
 import {pressedUnsure} from '../renderer/ready-groups.js';
-import {leaveOut, skipCancelled} from './scheduled-apply.js';
+import {appliedAgain, leaveOut, skipCancelled} from './scheduled-apply.js';
 import {applicationReport} from './application-report.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
 import {fillAgain} from './fill-again.js';
@@ -45,11 +45,11 @@ import {WINDOW_MS} from './tab-expect.js';
 const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };   // a job's site, '' for no address
 
 /** -> the session listener for terminals.onChange: each change also writes the live step log, and a new step of the log tells the window ('journal': the Sessions page redraws if shown). */
-export function watchSessions(toWindow) {
+export function watchSessions(toWindow, storage) {
   journal.onChange(() => toWindow('session', 'journal', {}));
   applicationReport.restored(terminals.list());   // main.js calls this once, after the kept sessions and their forms are back
   return (event, payload) => {
-    if (event === 'update') journal.observe(payload);
+    if (event === 'update') { journal.observe(payload); appliedAgain(storage, payload); }   // before the window hears it: the job list it reads has no old mark
     applyFlowWatch.session(event, payload);   // how each application ends, for Flow health
     applicationReport.session(event, payload);
     toWindow('session', event, payload);

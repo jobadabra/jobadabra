@@ -30,7 +30,7 @@ test('a hidden Full automation form: started, waiting, opening, Apply pressed, f
   journal._reset();
   const told = [];
   journal.onChange(() => {}, {later: fn => fn()});   // the timer only: watchSessions sets who is told
-  terminals.onChange(watchSessions((...args) => told.push(args)));
+  terminals.onChange(watchSessions((...args) => told.push(args), {settings: () => ({}), saveSettings: () => {}}));
   const controller = createBackgroundApplyController({}, {store: createBackgroundApplyStore({}, {call: storeCall(), now: () => NOW, realNow: () => NOW, uuid: () => 'attempt'}),
     uuid: () => 'live0001-fictional', config: () => ({mode: 'auto', chosenAt: 'c1', autoConfirmedAt: '2026-11-05T09:00:00Z', auto: {waitMin: 1}}), terminals, started: NOW - 1000,
     stop: () => false, browser: {ready: () => true, start: async () => ({owner: 'o1'}), closeSession: async () => true}, reader: {busy: () => false, take: () => null, takeEnded: () => []},
