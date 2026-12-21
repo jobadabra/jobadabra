@@ -27,6 +27,8 @@ import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as journal from './session-journal.js';
 import {easyApplyBatch, wallReason} from './easy-apply-batch.js';
+import {checkStep, createCheckFlow} from './check-resume.js';
+import {storeRoute} from './continue-report.js';
 import {isUnreadable, NOT_STARTED, reportStanding, UNREAD} from './run-unreadable.js';
 import {createEnqueue} from './background-enqueue.js';
 import {stopBackground} from './background-stop.js';
@@ -62,7 +64,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   const health = createBrowserHealth({wake: () => browserOf().wake?.(), restart: async () => (await serial(async () => ((await browserOf().kill?.()) || !(await browserOf().running?.())) && Boolean(({owner} = await browserOf().start({port, token: token()})).owner))) && restoreOpen(), busy: () => held.busy(), now, log});   // a dead one is only started
   const wakeBrowser = what => { health.wake(what); };
   reader.onReady?.(() => wakeBrowser('triage'));   // a read that can be handed out (lib/triage-reader.js onReady)
-  const judgments = new Map();
+  const judgments = new Map(), checks = createCheckFlow({log, route: () => storeRoute(storage.settings?.())});
   const latest = new Map();   // session id -> the background state this controller last wrote or read (cache, stateForPoll)
   let owner = '', pending = Promise.resolve();
   const serial = work => { const value = pending.then(work); pending = value.catch(() => {}); return value; };
@@ -74,12 +76,13 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const record = terminals.record(item.id);
     if (!record || !state || state.ok === false) return;   // a store refusal is not a state: the next poll reads the store again (review of [ap] 6/7)
     latest.set(item.id, state);
+    checks.seen(item.id, state);
     keeper.settle(item.id, state);   // an ended job's kept form goes with it
     const previous = record.background?.waitDecision, before = record.background?.state;
     const verdict = previous?.reason === 'authorized' ? previous : decision || previous;
     const testClock = process.env.JOBADABRA_E2E === '1' ? {waitClockOffset: now() - Date.now(), ...(verdict ? {waitDecision: verdict} : {})} : {};
     record.background = {...testClock, mode: state.mode, state: state.state, submittedAt: state.submittedAt || 0, reason: state.reason || '', handoffAt: state.handoffAt || 0, stopSource: state.reason === 'stopped' ? state.stopSource || 'unknown' : '', readyAt: state.readyAt || 0,
-      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, unsurePress: !!state.unsurePress, restored: !!state.restoredAt || (!!state.resumedAt && !!keeper.has?.(item.id, item.url)), pressed: state.reopenedBy === 'person', kept: !!keeper.has?.(item.id, item.url), fileLeft: state.manualOverride || state.state === 'ready_for_review' ? keeper.fileLeft?.(item.id) || '' : '', readyToSendAt: state.readyToSendAt || 0, ...(refillMode(state).mode === 'auto' ? {refillSends: true} : {}), ...(state.held ? {held: state.held} : {}), ...(state.reason === 'submission_outcome_unknown' ? {afterPress: state.afterPress || ''} : {}), waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
+      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, unsurePress: !!state.unsurePress, restored: !!state.restoredAt || (!!state.resumedAt && !!keeper.has?.(item.id, item.url)), pressed: state.reopenedBy === 'person', kept: !!keeper.has?.(item.id, item.url), fileLeft: state.manualOverride || state.state === 'ready_for_review' ? keeper.fileLeft?.(item.id) || '' : '', readyToSendAt: state.readyToSendAt || 0, ...(refillMode(state).mode === 'auto' ? {refillSends: true} : {}), ...(state.check ? {check: state.check} : {}), ...(state.held ? {held: state.held} : {}), ...(state.reason === 'submission_outcome_unknown' ? {afterPress: state.afterPress || ''} : {}), waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
     const words = stateWords(state);
     if (state.state !== before) { progress.sign(item.id); held.sign(item.id); }
     if (state.state !== before) journal.note(item.id, journal.backgroundStep(state.state, words));   // the live step log: each new state once (lib/session-journal.js)
@@ -337,6 +340,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       const item = itemFor(payload.session);
       if (!item) return {ok: false};
       progress.sign(item.id);
+      if (payload.action === 'check-passed' || payload.action === 'check-still') return checkStep(payload, {item, store, owner, checks, stopped: stopAsked(item), cache});
       if (payload.action === 'manual') {   loggedHandBack(log, item.id, payload);   // the launch's own words, when a tab could not open
         const state = await markManualFor(item, payload);
         return {ok: state.ok !== false, manual: true, reason: state.reason, reveal: state.reason !== 'captcha_preflight'};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge

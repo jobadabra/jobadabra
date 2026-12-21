@@ -18,6 +18,7 @@ import {handoffReason, unsureComesBack} from './unsure-restore.js';
 import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, olderRun, reopenedNow} from './background-continue.js';
 import {handedWord, keptAfter, replacesWord, UNKNOWN} from './after-send.js';
 import {heldIn} from './background-apply-words.js';
+import {checkAfter, stillAsked, wentOn} from './check-resume.js';
 import {isUnreadable, unreadableRun} from './run-unreadable.js';
 
 export const BACKGROUND_SECTION = 'Background Apply';
@@ -125,7 +126,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     const reason = handoffReason(state, asked), lowers = maxOfReason(reason) === BACKGROUND;
     if (lowers) lowered.add(app.id);
     try {
-      return await save(app, {...state, state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now(), ...(state.readyToSendAt && leftForPerson(reason) ? {readyToSendAt: 0} : {})});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+      return await save(app, {...state, ...checkAfter(state, reason), state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now(), ...(state.readyToSendAt && leftForPerson(reason) ? {readyToSendAt: 0} : {})});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     } finally { if (lowers && storedMax(app.apply_readiness) !== BACKGROUND) await markBackground(app); }
   };
   // The person's own press, held like Full automation's: one reserved attempt (personPress, and handoff's page Submit).
@@ -236,7 +237,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       // Why (owner, 18 Dec 2026, via coordinator 27, "Only forward": "something from 'Ready to send' can move only forward"): the first Ready of a Background form is stamped, and every
       // later state of this run keeps it (a hand-over, a restore spread the state), so the window keeps it in Ready to send until it is sent (renderer/ready-groups.js wasReady).
       const stamp = state.mode === 'fill' ? {readyToSendAt: state.readyToSendAt || now()} : {};
-      return save(app, {...state, state: state.mode === 'fill' ? 'ready_for_review' : 'waiting_to_submit', signature: proof.signature, submitControl: proof.submitControl, held: proof.held,
+      return save(app, {...state, state: state.mode === 'fill' ? 'ready_for_review' : 'waiting_to_submit', signature: proof.signature, submitControl: proof.submitControl, held: proof.held, check: undefined,
         readyAt: changed || !state.readyAt ? now() : state.readyAt, factsOnly: proof.factsOnly === true && state.factsUnknown !== true, ...stamp});
     });
   }
@@ -410,6 +411,11 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       return asked ? save(app, {...state, state: 'filling', manualOverride: false, reason: '', handoffAt: 0, resumedAt: now()}) : null;
     });
   }
+  /** The person did the check or signed in on the held page (lib/check-resume.js): the run goes on; `still`: a new page asks for the check again, counted. -> the saved state, or null. */
+  const afterCheck = (url, session, owner, {solved = false, still = false} = {}) => serial(url, async app => {
+    const state = await load(app), next = own(state, session, owner) ? (still ? stillAsked(state) : wentOn(state, {solved, now: now()})) : null;
+    return next && save(app, next);
+  });
   async function notSent(url) {
     return serial(url, async app => {
       const state = await load(app);
@@ -487,5 +493,5 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   /** Whether a store error says the job has no Application record: nothing can ever be written for it, so a caller treats the item as gone, not as a failure to retry. A method, not an import, so lib/background-apply-cloud.js does not import this module (arch no-circular). */
   const noApplication = error => error?.code === NO_APPLICATION;
-  return {queue, ended, claim, handoff, ready, checkpoint, reserve, pressedInChrome, pressRefused, receipt, interrupted, restore, carries, carryOn, mayCarryOn, endHandoff, personPress, resume, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication};
+  return {queue, ended, claim, handoff, ready, checkpoint, reserve, pressedInChrome, pressRefused, receipt, interrupted, restore, carries, carryOn, mayCarryOn, endHandoff, personPress, resume, afterCheck, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication};
 }

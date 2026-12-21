@@ -11,7 +11,7 @@
 //  5. A page after this tab's own Submit is never filled while the app judges it, nor after it confirmed it (owner, 10 Dec 2026; after-submit.js afterOwnSubmit; desktop/test/journeys-submit-confirmation.js).
 import {preparePage, readPage, askPage, correctPage, describePage} from './fill-flow-read.js';
 import {openLeftFrame, pressPosting, correctPosting, climbPosting, lookAtPosting, leavePage, fillPage, afterFill} from './fill-flow-steps.js';
-import {backgroundLook, backgroundMayFill, backgroundPage, backgroundRead} from './background-apply.js';
+import {backgroundLook, backgroundMayFill, backgroundPage, backgroundRead, setBackgroundReader} from './background-apply.js';
 import {lookAtForm} from './triage-look.js';
 import {apiFor, settings} from './flow.js';
 import {aiStoppedOn, noteAiAnswer} from './ai-stopped.js';
@@ -50,6 +50,7 @@ let started = new Set(), fillOpenedTab = async () => null, reportFlow = async ()
 export function initFillFlow(shared) {
   ({started, fillOpenedTab, reportFlow, onPage, fillsNow = new Set(), arm = async () => {}, progress = async () => {}} = shared);
   chrome.runtime.onMessage.addListener(onFillOne);
+  setBackgroundReader({askKind, readAgain});   // a check or a sign-in the person did on a held page (check-passed.js)
 }
 
 // "Use" on the app's Needs your attention row, passed on by the form's panel (review.js stays read only): that one field is filled
