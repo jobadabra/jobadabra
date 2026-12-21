@@ -151,4 +151,6 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
       return pressed.ok ? {ok: true} : {ok: false, error: PRESS_FAILED[pressed.why] || PRESS_FAILED.not_found};
     } finally { await frames.close(); await cdp.detach().catch(() => {}); }
   });
+  // Why (21 Dec 2026, review of #5083): a window that closes after the drawer has moved on is the last viewer of its page; nothing else would end its stream.
+  return {retireOwnedBy: (session, owner) => { const id = String(session || ''); if (owner && viewers.get(id) === owner) close(id); }};
 }

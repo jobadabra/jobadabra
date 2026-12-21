@@ -68,6 +68,25 @@ test('the window that shows the page gets its picture; the drawer closing its ow
   assert.equal(await call('liveWindowSession', drawer), '');
 });
 
+test('closing the window ends its stream when the drawer has moved on, and leaves a stream the drawer took back', async () => {
+  let views = null;
+  const {live} = windows({onClosed: (id, owner) => views.retireOwnedBy(id, owner)}), handles = new Map(), channels = [];
+  views = registerLiveViewHandlers({storage: {path: name => name}, ipcMain: {handle: (name, fn) => handles.set(name, fn)}, toWindow() {}, page: async () => 'ws://127.0.0.1:9/devtools/page/A',
+    openCdp: async () => ({on() {}, detach: async () => {}}), liveWindow: live, attach: async channel => { const row = {closed: false}; channel.onMessage(() => {}); channel.onClose(() => { row.closed = true; }); channels.push(row); }});
+  const drawer = {sender: {}}, call = (name, event, ...args) => handles.get(name)(event, ...args);
+  await call('liveWindowOpen', drawer, 's1', 'Acme');
+  const [win] = FakeWindow.all, own = {sender: win.webContents};
+  await call('liveOpen', own, 's1');
+  await call('liveClose', drawer, 's1');
+  win.close();
+  assert.deepEqual(channels.map(row => row.closed), [true], 'the last viewer left: the stream ends');
+  await call('liveWindowOpen', drawer, 's1', 'Acme');
+  await call('liveOpen', {sender: FakeWindow.all[1].webContents}, 's1');
+  await call('liveOpen', drawer, 's1');
+  FakeWindow.all[1].close();
+  assert.deepEqual(channels.map(row => row.closed), [true, true, false], 'the drawer has the page: closing the window leaves it');
+});
+
 test('an earlier version\'s form windows: a profile a day old is removed with its sign-in cookies, a newer one may still be open and stays', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-old-windows-')), now = Date.UTC(2026, 11, 21, 12), storage = {path: name => path.join(dir, name)};
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));

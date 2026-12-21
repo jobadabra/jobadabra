@@ -71,10 +71,11 @@ export function registerSetupHandlers(ctx) {
     if (row?.background) { row.background.fileLeft = fileLeftOf(files.left(id)); terminals.report(id, {event: 'note', message: ''}); }   // the row stops asking for the file at once
   };
   sweepOldWindows(storage);
-  registerLiveViewHandlers({DEMO, storage, ipcMain, toWindow, dialog, getWindow, log: appLog, page: heldPage,   // a hidden-browser session's held tab, in the app
+  let liveViews = null;   // the live view's handlers: a closing window gives its stream up through them
+  liveViews = registerLiveViewHandlers({DEMO, storage, ipcMain, toWindow, dialog, getWindow, log: appLog, page: heldPage,   // a hidden-browser session's held tab, in the app
     // submitControl with `press`: the person's Send, held as a press (store.personPress).
     submitControl: (id, press) => backgroundApplyFor(storage).submitControl(id, press), stop: id => stopSession(storage, id),
-    keepEdit, savedAt, liveWindow: ctx.BrowserWindow ? createLiveWindow({BrowserWindow: ctx.BrowserWindow, here: ctx.here, hidden: ctx.HIDDEN, getMain: getWindow, background: ctx.windowBackground, onClosed: session => toWindow('liveWindow', {session, open: false})}) : null,
+    keepEdit, savedAt, liveWindow: ctx.BrowserWindow ? createLiveWindow({BrowserWindow: ctx.BrowserWindow, here: ctx.here, hidden: ctx.HIDDEN, getMain: getWindow, background: ctx.windowBackground, onClosed: (session, owner) => { liveViews?.retireOwnedBy(session, owner); toWindow('liveWindow', {session, open: false}); }}) : null,
     review: createReviewAnswers({page: heldPage, kept: id => keptFormsFor(storage).keptAnswers(id), savedAt, keepEdit, keepFile, handBack: id => handBack(terminals.record(id), backgroundApplyFor(storage).heldParts), log: appLog, ready: id => terminals.record(id)?.background?.state === 'ready_for_review'}),
     keepFile, filling: id => fillingHidden(terminals.record(id) || {})});
   handleImportant('notionConnect', 'Connecting Notion', async (_, pasted) => {   // about Notion

@@ -16,7 +16,7 @@ export function sweepOldWindows(storage, now = Date.now) {
   }
 }
 
-/** `here`: the app's folder; `hidden()`: an e2e run never shows a window; `onClosed(session)`: the page is the drawer's again. -> {open(session, title), close(session), session(), owns(webContents)}. */
+/** `here`: the app's folder; `hidden()`: an e2e run never shows a window; `onClosed(session, owner)`: the page is the drawer's again; `owner` is the window's own webContents, which asked for the view it was showing. -> {open(session, title), close(session), session(), owns(webContents)}. */
 export function createLiveWindow({BrowserWindow, here, hidden = false, getMain = () => null, background = () => undefined, onClosed = () => {}}) {
   let current = null;   // {session, win}
   const alive = () => !!current && !current.win.isDestroyed();
@@ -26,13 +26,13 @@ export function createLiveWindow({BrowserWindow, here, hidden = false, getMain =
     if (alive()) current.win.close();
     const win = new BrowserWindow({width: 1100, height: 860, minWidth: 520, minHeight: 420, title, show: !hidden, backgroundColor: background(),
       webPreferences: {preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: !hidden}});
-    const mine = {session, win}, main = getMain(), withMain = () => { if (!win.isDestroyed()) win.close(); };
+    const mine = {session, win}, owner = win.webContents, main = getMain(), withMain = () => { if (!win.isDestroyed()) win.close(); };
     current = mine;
     main?.once('closed', withMain);
     win.on('page-title-updated', event => event.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
     win.webContents.on('will-navigate', event => event.preventDefault());
-    win.on('closed', () => { if (current === mine) current = null; if (main && !main.isDestroyed()) main.removeListener('closed', withMain); onClosed(session); });
+    win.on('closed', () => { if (current === mine) current = null; if (main && !main.isDestroyed()) main.removeListener('closed', withMain); onClosed(session, owner); });
     win.loadFile(path.join(here, 'renderer', 'live-window.html'), {query: {session}});
   }
   const close = session => { if (alive() && (session === undefined || current.session === session)) current.win.close(); };
