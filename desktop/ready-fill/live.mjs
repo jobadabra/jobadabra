@@ -227,7 +227,11 @@ const canEdit = message => (message.t === 'key' && !message.up && (message.text 
 
 // A file just chosen in the live view: its stay is known at once. Why (Codex on #5031): removed as the next action, no read ever saw it there.
 export const HOLDS = `function() { (${STAY})(this, true); }`;
-const SLOT_OF = `function() { return (${SLOT_WORDS})(this); }`;
+// `alone`: no other file input of the page has this one's id or name, so the id alone says which slot it is, whatever its label says now.
+export const SLOT_OF = `function() {
+  const said = (${SLOT_WORDS})(this), same = [...(this.ownerDocument?.querySelectorAll('input[type=file]') || [])].filter(e => (e.id || e.name) === said.slot);
+  return {...said, alone: !!said.slot && same.length === 1};
+}`;
 
 /**
  * The live view of one held tab over any channel ({send, onMessage, onClose}: the Mac app's screen now, a phone later) and any CDP session
@@ -236,7 +240,7 @@ const SLOT_OF = `function() { return (${SLOT_WORDS})(this); }`;
  * frameTargets() -> [{id, cdp}] the page's iframes that run in their own process, with their own sessions (lib/frame-targets.js), read for the facts.
  * onEdited() signals input that might change fields after CDP accepted the command. The caller reads the result; no answer is taken from the message.
  * resolveFile(choice) -> a path the APP allows (the person's CVs, a file they picked in the app's own dialog) or null; a path from the channel is never used.
- * onFile({slot, label}, path) tells which upload slot got the person's file (its id or name, and its title as page/upload.js reads it).
+ * onFile({slot, label, alone}, path) tells which upload slot got the person's file (its id or name, and its title as page/upload.js reads it).
  * Invariant: every page change here follows one message from the person; nothing presses, picks or uploads on its own.
  */
 export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => [], onEdited = () => {}, onFile = () => {}} = {}) {
@@ -276,7 +280,7 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   };
   const slotOf = async backendNodeId => {
     const {result} = await onInput(backendNodeId, SLOT_OF);
-    return {slot: String(result?.value?.slot || ''), label: String(result?.value?.label || '')};
+    return {slot: String(result?.value?.slot || ''), label: String(result?.value?.label || ''), alone: result?.value?.alone === true};
   };
   const choose = async message => {
     const objectId = selects.get(message.id); selects.delete(message.id);

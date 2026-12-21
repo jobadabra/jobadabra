@@ -198,3 +198,14 @@ test('a removal is known by the file\'s own stay in its input, whatever the labe
     assert.deepEqual(r.kept.files.forJob(JOB).map(each => [each.name, each.cleared]), [['', true]]);
   }
 });
+
+// Codex on #5031: the slot's label changed after the removal, so its cleared mark outlived the file chosen next and the job waited for a file it had.
+test('a file chosen for an emptied slot ends the hold though its label changed; another slot of the same name keeps its own', async t => {
+  for (const [alone, left] of [[true, []], [false, ['']]]) {
+    const r = rig(t), chosen = {...MINE, label: 'Upload CV'};
+    r.holds({slot: 'cv', label: 'CV', name: '', size: 0, emptied: 'stay-1'}); await r.keeper.snap(ITEM, {byPerson: true});
+    r.kept.files.add('s1', JOB, {slot: 'cv', label: 'Upload CV', alone}, r.chosen);
+    r.holds(...(alone ? [chosen] : [chosen, {slot: 'cv', label: 'CV', name: '', size: 0}])); await r.keeper.snap(ITEM);
+    assert.deepEqual(r.keeper.filesLeft('s1'), left, `alone: ${alone}`);
+  }
+});

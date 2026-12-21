@@ -29,14 +29,17 @@ export function createKeptFiles(folder, {addressOf, now = Date.now}) {
       return {size, copy: name};
     } catch { return {size: -1, copy: ''}; }
   }
-  /** The person put the file at `from` into the slot {slot, label} of `session`'s page: copied now, as the one on their disk can change or go. A second choice for the slot replaces the first. */
-  function add(session, jobUrl, {slot = '', label = ''}, from) {
+  /**
+   * The person put the file at `from` into the slot {slot, label} of `session`'s page: copied now, as the one on their disk can change or go. A second choice for the slot replaces the first, and
+   * ends its `cleared` (emptied). `alone`: no other slot of the page has this id, so a changed label is the same slot. Why (Codex on #5031): the old label's `cleared` stayed, and the job waited for a file it had.
+   */
+  function add(session, jobUrl, {slot = '', label = '', alone = false}, from) {
     if (!dir(session) || !addressOf(jobUrl)) return null;
     const at = now(), old = load(session), where = {slot: String(slot).slice(0, 200), label: String(label).slice(0, 160)};
     fs.mkdirSync(dir(session), {recursive: true, mode: 0o700});
     const {size, copy} = copied(session, from, `${at}-${(old?.files || []).length}.bin`);
     const entry = {...where, name: path.basename(from), type: TYPES[path.extname(from).toLowerCase()] || 'application/octet-stream', size, copy, seen: true};
-    const files = [...(old?.files || []).filter(each => !sameSlot(each, where)), entry].slice(-MAX_FILES);
+    const files = [...(old?.files || []).filter(each => !sameSlot(each, where) && !(alone && where.slot && each.slot === where.slot)), entry].slice(-MAX_FILES);
     write(session, {version: 1, session, jobUrl, at, files, ours: old?.ours || []});
     for (const name of fs.readdirSync(dir(session))) if (name.endsWith('.bin') && !files.some(each => each.copy === name)) fs.rmSync(path.join(dir(session), name), {force: true});
     return entry;

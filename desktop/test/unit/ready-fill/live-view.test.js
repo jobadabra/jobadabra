@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {runInNewContext} from 'node:vm';
-import {attachLive, handoff, handoffOf, pageFacts, pressText, HOLDS} from '../../../ready-fill/live.mjs';
+import {attachLive, handoff, handoffOf, pageFacts, pressText, HOLDS, SLOT_OF} from '../../../ready-fill/live.mjs';
 
 function fakes({nodeAt = () => null, evaluate = () => ({}), cookies = []} = {}) {
   const sent = [], calls = [], handlers = new Map();
@@ -135,7 +135,7 @@ test('a file chooser asks the viewer; only a path the app resolves is set, never
   const at = f.calls.findIndex(([method]) => method === 'DOM.setFileInputFiles');
   assert.ok(f.calls.findIndex(([, params]) => params?.functionDeclaration === HOLDS) > at, 'the input is marked as holding it, after it went in');
   assert.deepEqual(f.calls.filter(([method]) => method === 'DOM.setFileInputFiles').map(([, params]) => params), [{files: ['/app/data/cv/Fictional-CV-2.pdf'], backendNodeId: 41}]);
-  assert.deepEqual(told, [{slot: 'cv', label: 'Upload your CV', file: '/app/data/cv/Fictional-CV-2.pdf'}], 'the app hears which slot got it, only for a file that went in');
+  assert.deepEqual(told, [{slot: 'cv', label: 'Upload your CV', alone: false, file: '/app/data/cv/Fictional-CV-2.pdf'}], 'the app hears which slot got it, only for a file that went in');
 });
 
 test('closing the channel stops the stream and lets the page go', async () => {
@@ -320,4 +320,10 @@ test('a file input that held a file and is empty now says emptied, on the edit r
   assert.deepEqual(await files(), [['resume', '', true]], 'chosen, then removed at once');
   inputs = [{id: 'resume', files: [], getAttribute: () => null}];
   assert.deepEqual(await files(), [['resume', '', false]], 'a page that loaded again has a new input');
+});
+
+test('a chosen file\'s slot says whether its id is the only one on the page', () => {
+  const inputs = [{id: 'cv'}, {name: 'files[]'}, {name: 'files[]'}, {}], document = {querySelectorAll: () => inputs};
+  const slotOf = runInNewContext(`(${SLOT_OF})`, {});
+  assert.deepEqual(inputs.map(input => slotOf.call(Object.assign(input, {ownerDocument: document})).alone), [true, false, false, false]);
 });
