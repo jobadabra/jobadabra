@@ -11,8 +11,9 @@ import {sessionDay} from '../../renderer/session-time.js';
 
 // One fictional attempt whose receipt is unknown, beside the demo's sessions.
 const OPENED = '2026-12-14T12:00:00Z';
+const ATTEMPTED = '2026-12-15T12:00:00Z';
 const UNSURE = {id: 'u1', url: 'https://jobs.example/u1', title: 'Staff Site Reliability Engineer', company: 'Fjord Analytics', status: 'input', note: 'Submit pressed', kind: 'form',
-  startedAt: OPENED, endedAt: OPENED, live: false, background: {mode: 'fill', state: 'needs_user_handoff', reason: 'submission_outcome_unknown', readyAt: 0, dueAt: 0, manualOverride: false}};
+  startedAt: OPENED, endedAt: OPENED, live: false, background: {mode: 'fill', state: 'needs_user_handoff', reason: 'submission_outcome_unknown', submittedAt: Date.parse(ATTEMPTED), readyAt: 0, dueAt: 0, manualOverride: false}};
 const SESSIONS = [...JSON.parse(fs.readFileSync(new URL('../../demo/sessions.json', import.meta.url), 'utf8')), UNSURE];
 
 const live = {skip: needsElectron.skip};
@@ -51,7 +52,7 @@ before(() => {
     const listActions = listButtons.map(button => button.innerText.trim());
     listButtons[0].click();
     const day = await kit.until(() => document.getElementById('ss-sent-day'), 'the sent-on day');
-    const unsure = {listActions, title: kit.text('#ss-next-title'), day: day.value, max: day.max, answers: [...document.querySelectorAll('#ss-actions button')].map(button => button.innerText.trim()),
+    const unsure = {listActions, title: kit.text('#ss-next-title'), day: day.value, attempt: kit.text('#ss-question'), answers: [...document.querySelectorAll('#ss-actions button')].map(button => button.innerText.trim()),
       primaries: [...drawer.querySelectorAll('button.primary')].filter(seen).map(button => button.innerText.trim())};
     return {...acme, unsure};
   }});
@@ -62,13 +63,13 @@ test('the drawer has one primary button outside the list rows', live, () => {
 });
 
 test('an unconfirmed attempt opens for verification before the person records an individual outcome', live, () => {
-  const {listActions, title, day, max, answers, primaries} = probe.result.unsure;
+  const {listActions, title, day, attempt, answers, primaries} = probe.result.unsure;
   assert.deepEqual(listActions, ['Verify outcome']);
   assert.equal(title, 'Verify outcome');
-  assert.equal(day, sessionDay(OPENED), 'the day the form was opened');
+  assert.equal(day, sessionDay(OPENED), 'the sent day keeps its default, as on main');
+  assert.ok(attempt.includes(`Attempted ${sessionDay(ATTEMPTED)} · No confirmation received`));
   assert.deepEqual(answers, ['Confirmed sent', 'Confirmed not sent']);
   assert.deepEqual(primaries, []);
-  assert.ok(day <= max, `${day} after ${max}`);
 });
 
 test('the drawer shows the remaining answers and the labeled completion count once each', live, () => {

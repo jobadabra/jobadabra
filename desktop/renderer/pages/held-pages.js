@@ -15,11 +15,11 @@ export async function askHeldPages(list, changed, now = Date.now) {
   const due = held.filter(item => now() - (seen.get(item.id)?.at || 0) >= AGAIN_MS);
   if (!due.length) return;
   for (const item of due) seen.set(item.id, {open: seen.get(item.id)?.open ?? null, at: now()});
-  const answers = await Promise.all(due.map(async item => [item.id, await Promise.resolve(window.pilot.livePage?.(item.id)).catch(() => null)]));
+  const answers = await Promise.all(due.map(async item => [item.id, seen.get(item.id), await Promise.resolve(window.pilot.livePage?.(item.id)).catch(() => null)]));
   let differs = false;
-  for (const [id, answer] of answers) {
+  for (const [id, request, answer] of answers) {
     const before = seen.get(id);
-    if (!before || typeof answer?.open !== 'boolean' || answer.demo) continue;
+    if (!before || before !== request || typeof answer?.open !== 'boolean' || answer.demo) continue;
     if ((before.open === false) !== (answer.open === false)) differs = true;
     seen.set(id, {...before, open: answer.open});
   }

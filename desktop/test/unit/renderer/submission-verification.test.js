@@ -12,7 +12,7 @@ const {sentDay, sentQuestion} = await import('../../../renderer/pages/session-se
 const {liveCard, liveButtons} = await import('../../../renderer/live-card.js');
 
 const item = {id: 'unsure', title: 'Engineer', company: 'Northwind', startedAt: '2026-12-15T09:00:00Z', background: {
-  state: 'needs_user_handoff', reason: 'submission_outcome_unknown', attempt: 'reserved-1',
+  submittedAt: Date.parse('2026-12-16T09:00:00Z'), state: 'needs_user_handoff', reason: 'submission_outcome_unknown', attempt: 'reserved-1',
 }};
 const mount = id => { const node = document.createElement('div'); node.id = id; document.body.append(node); return node; };
 
@@ -46,6 +46,8 @@ test('the drawer keeps verification when a page is gone and records only an indi
   assert.deepEqual(recorded, []);
   const [sent, notSent] = actions.querySelectorAll('button');
   const input = actions.querySelector('input');
+  assert.equal(input.getAttribute('value'), '2026-12-15');
+  assert.match(actions.textContent, /Attempted 2026-12-16 · No confirmation received/);
   input.value = '2026-12-16';
   sent.click();
   notSent.click();

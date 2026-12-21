@@ -99,11 +99,11 @@ export function accountOf(job, read, rows = []) {
 
 /**
  * Where a queue press goes (#4850 review). `hidden`: a wanted question held on the form only (a consent or one-job verdict), `keys`: the wanted items the queue holds,
- * `fallback`: the caller can open the form (Ready to send). -> 'queue' | 'queue-and-name' (the queue for the rest, a toast names the form-only one) | 'form' | 'elsewhere'.
+ * -> 'queue' | 'queue-and-name' (the queue for the rest, a toast names the form-only one) | 'elsewhere' (pending, never a new application).
  */
-export function queueRoute({hidden, keys, fallback}) {
-  if (keys.length) return fallback && hidden ? 'queue-and-name' : 'queue';
-  return fallback && hidden ? 'form' : 'elsewhere';
+export function queueRoute({hidden, keys}) {
+  if (keys.length) return hidden ? 'queue-and-name' : 'queue';
+  return 'elsewhere';
 }
 
 /** Match a fact or the question's wording. Prefer the active employer among duplicate form rows, including pooled wordings. */

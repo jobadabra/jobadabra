@@ -138,7 +138,7 @@ test('Stop during the 10-minute wait hands the job to the person, and the elapse
 
 test('at start every background job left mid-press is handed to the person with its words, and nothing launches or presses', async () => {
   const records = {s1: {id: 's1'}, s2: {id: 's2'}, s3: {id: 's3'}}, reports = [], notices = [], launched = [];
-  const interrupted = {s1: {state: 'needs_user_handoff', reason: 'submission_outcome_unknown', mode: 'auto', manualOverride: true}};
+  const interrupted = {s1: {state: 'needs_user_handoff', reason: 'submission_outcome_unknown', submittedAt: 1797325200000, mode: 'auto', manualOverride: true}};
   interrupted.s5 = interrupted.s1;   // a press this run started: in flight, not cut off
   const controller = createBackgroundApplyController({}, {
     store: {interrupted: async (url, session) => interrupted[session] || null, ready: spy('store.ready'), reserve: spy('store.reserve')},
@@ -151,6 +151,7 @@ test('at start every background job left mid-press is handed to the person with 
   assert.deepEqual(await controller.sweepInterrupted(), ['s1'], 'only the job whose press was cut off; a finished job and a visible session are not asked');
   assert.match(notices[0][1], /Check whether it went through/);
   assert.match(reports[0][1].message, /Check whether it went through/);
+  assert.equal(records.s1.background.submittedAt, 1797325200000, 'the attempt time survives for outcome verification, without implying a receipt');
   assert.deepEqual(launched, [], 'no browser starts');
   assert.deepEqual(touched, [], 'nothing is reserved or readied');
 });

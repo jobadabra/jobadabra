@@ -1,6 +1,5 @@
-// The pop-up before Answer opens a Chrome application: the question the answers queue cannot hold, a box to answer it here, or "Open and fill in Chrome" (named before the press).
-// Why (owner's 0.9.71 retest, 18 Dec 2026, A05): on 9fin, Answer started a Chrome application and its autofill, and only a toast afterwards said why. A pop-up asks, a toast informs
-// (owner, 13 Dec 2026): one question, two choices, no extra paragraph. Used by pages/jobs-readiness-queue.js; guard test/unit/renderer/answer-here-choice.test.js.
+// Answer a reusable factual question without starting an application: the question the answers queue cannot hold, with a box to save it here.
+// Why (21 Dec 2026, owner audit): Answer must never open or fill a new employer page.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
@@ -18,12 +17,12 @@ export function askAnswerHere(question, job = {}) {
   let typed = '';
   const input = answerControl(formatFor({}), '', next => { typed = next; }, {ariaLabel: question, placeholder: t('pagesCommon.yourAnswer')}), foot = el('div', 'dialog-foot');
   input.classList.add('ss-ask-input');
-  const chrome = el('button', 'secondary', t('pagesReadinessTab.openFillChrome')), save = el('button', 'primary', t('pagesReadinessTab.saveAnswer'));
+  const save = el('button', 'primary', t('pagesReadinessTab.saveAnswer'));
   box.id = 'answer-here-dialog'; title.id = 'answer-here-title'; box.setAttribute('aria-labelledby', title.id);
   close.append(icon('close')); close.title = t('pagesCommon.close'); close.setAttribute('aria-label', t('pagesCommon.close'));
-  for (const button of [close, chrome, save]) button.type = 'button';
+  for (const button of [close, save]) button.type = 'button';
   head.append(title, close);
-  foot.append(chrome, save);
+  foot.append(save);
   const which = [job.company, job.title].filter(Boolean).join(' · ');
   box.append(head, ...(which ? [el('p', 'small muted', which)] : []), input, foot);
   document.body.append(box);
@@ -34,7 +33,6 @@ export function askAnswerHere(question, job = {}) {
     const answer = () => typed || input.value || '';
     save.addEventListener('click', () => { if (!answer().trim()) { input.focus(); return; } how = 'save'; box.close(); });
     input.addEventListener('keydown', event => { if (event.key === 'Enter') save.click(); });
-    chrome.addEventListener('click', () => { how = 'chrome'; box.close(); });
     close.addEventListener('click', () => box.close());
     box.addEventListener('close', () => { box.remove(); resolve(choiceOf(how, answer())); });
   });

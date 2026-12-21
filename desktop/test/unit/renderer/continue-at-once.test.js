@@ -49,7 +49,11 @@ test('from the press on, every redraw says it is reopening and keeps Continue of
 });
 
 test('a form with nothing kept says it is starting, never that answers come back; an item not pressed is left as it is', async () => {
-  const item = held(false), done = fillAgainSession(item);
+  const item = held(false);
+  renderLive(item, {again: () => fillAgainSession(item)});
+  const [button] = buttons();
+  assert.equal(button.textContent, 'Fill it again');
+  const done = button.run({currentTarget: button});
   assert.equal(asReopening(item).background.restored, false);
   renderLive(item, {});
   assert.equal(title(), 'Starting…');
