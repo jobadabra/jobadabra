@@ -32,7 +32,8 @@ test('a form still open after a Send from Ready to send is a Needs you row, not 
   assert.equal(pipelineStage(fromReady), 'needs');
   assert.equal(readyGroups([], [fromReady]).held.length, 0, 'not on Ready to send');
   const unknown = pressed('unknown', {readyToSendAt: 5});
-  assert.equal(readyGroups([], [unknown]).held.length, 1, 'an unknown outcome keeps its place on Ready to send, as before');
+  assert.equal(readyGroups([], [unknown]).held.length, 0, 'nor one whose result is unknown (A103)');
+  assert.deepEqual([pipelineStage(unknown), unsureOf([unknown]).length], ['needs', 1]);
 });
 
 test('the Sent tab shows the row with "Not confirmed yet" and "It wasn\'t sent", and no empty box beside it', () => {

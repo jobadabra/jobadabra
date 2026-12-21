@@ -46,3 +46,24 @@ test('a session asked for before it is listed keeps the request: the job fallbac
   renderSessionPage();
   assert.equal(shared.openSessionId, 'b');
 });
+
+// A106 (21 Dec 2026, seen live): after a confirmed Send the drawer showed another application. It stays on the sent one and says Sent, whoever confirmed it.
+for (const [who, last, stage, text] of [['the site', {state: 'receipt_confirmed'}, '', /The site received it|Sent/], ['the person', {state: 'needs_user_handoff', reason: 'submission_outcome_unknown'}, 'Applied', /Sent/]]) {
+  test(`an application recorded as sent by ${who} keeps the open drawer, on Sent, when it leaves the list`, async () => {
+    list = [item('other', 'other'), {...item('mine', 'mine'), background: {...last, mode: 'fill', submittedAt: 1}}];
+    await refreshSessions();
+    shared.openSessionId = 'mine';
+    layer.hidden = false;
+    renderSessionPage();
+    shared.allJobs = stage ? [{url: list[1].url, stage}] : [];
+    list = [list[0]];
+    await refreshSessions();
+    renderSessionPage();
+    renderSessionPage();
+    assert.deepEqual([shared.openSessionId, layer.hidden], ['mine', false]);
+    assert.match(doc.getElementById('ss-question').textContent, text);
+    assert.equal(doc.getElementById('ss-actions').querySelectorAll('button').length, 0, 'nothing left to press');
+    if (who === 'the person') assert.doesNotMatch(doc.getElementById('ss-question').textContent, /The site received it/);
+    shared.allJobs = [];
+  });
+}

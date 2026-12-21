@@ -66,7 +66,7 @@
     // Return the AI session line after the moved-page and extension-only session checks.
     function claudeWords({pageMark, moved, session}) {
       return pageMark ? '' : moved ? t("panel.movedSentence", 'This application continues in another tab.')   // an older tab of the session: it no longer reports
-        : session?.kind === 'form' ? ''   // the Apply button's session: the extension fills it, there is no Claude to name
+        : session?.kind === 'form' || session?.resultUnknown ? ''   // the Apply button's session has no Claude to name; after a Send with no result nothing says to submit
         : liveClaudeWords(session);
     }
 
@@ -132,7 +132,7 @@
       const claudeFilling = session?.live && session.status === 'running';
       // A sign-in or sign-up page (a password box) is not the application: no CV goes there, so no CV line (owner, 8 Oct 2026).
       const canTailor = !!session && !!connection?.connected && !!connection.app && !!cv && !account && !pageMark;
-      $('.fill-box').hidden = moved || claudeFilling || (ready && !filling);  // nothing left to fill
+      $('.fill-box').hidden = !!session?.resultUnknown || moved || claudeFilling || (ready && !filling);  // nothing left to fill, or Send was pressed and its result is unknown
       $('.fill').disabled = filling;
       return canTailor;
     }

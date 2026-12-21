@@ -32,6 +32,7 @@ export async function removeSession(item, said) {
     if (result?.cancelled) return false;
     if (!result?.ok) { toastMessage(t('pagesSessionStates.notRemoved'), result?.error || t('pagesDynamicSessionReports.m334', {"storeName": storeName()}), sessionPlace(item), 'bad'); return false; }
     jobsChanged(sessionJob(item), result.submitted ? {stage: 'Applied', status: 'applied'} : {stage: 'Kit ready', status: 'saved', ...(pressedUnsure(item.background) ? {notSent: true} : {})});   // notSent: lib/job-flags.js sets it on every later read
+    if (result.submitted) { await refreshSessions(); if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs(); return true; }   // the drawer stays on it and says Sent (A106)
   } else await window.pilot.sessionRemove(item.id);
   letGo(item);
   await refreshSessions();

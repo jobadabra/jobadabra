@@ -6,7 +6,7 @@ import {t} from '../../i18n/index.js';
 import {date as displayDate} from '../../i18n/format.js';
 import {el, pill} from '../components.js';
 import {emptyState, reviewList} from '../page-parts.js';
-import {pressedMoved, pressedUnsure, wasReady} from '../ready-groups.js';
+import {pressedMoved, pressedUnsure} from '../ready-groups.js';
 import {isSent} from '../jobs-view.js';
 import {jobKeyOf} from '../same-job.js';
 import {stageTone} from '../jobs-board-rules.js';
@@ -21,7 +21,7 @@ export const WEEK_MS = 7 * 24 * 3600 * 1000;
 let deps = {open: () => {}, applied: () => {}, sentJob: () => {}};
 
 /** Submit was pressed and no confirmation came back (ready-groups.js pressedUnsure): the person says whether it went. -> those sessions of the Applying list (none for a missing list). */
-export const unsureOf = list => (list || []).filter(item => pressedUnsure(item.background) && !pressedMoved(item.background) && !wasReady(item.background));   // one from Ready to send asks it on Ready to send's own row (only forward)
+export const unsureOf = list => (list || []).filter(item => pressedUnsure(item.background) && !pressedMoved(item.background) && !item.outcome);
 /** Submit was pressed, the page went on with no error and no form, and no confirmation was read: drawn in Sent as "Not confirmed yet" (A63/A65). */
 export const movedOf = list => (list || []).filter(item => pressedMoved(item.background) && !item.outcome);
 /** The Applying list's other sessions, drawn under Applying now (none for a missing list). */

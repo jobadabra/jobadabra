@@ -348,6 +348,7 @@ export const messages = {
   "pageAsked": "· la page a demandé",
   "solveBotYourself": "Résolvez la vérification vous-même sur la page. Jobadabra ne résout jamais les contrôles anti-robot.",
   "afterBotSubmit": "Après la vérification, utilisez le bouton d’envoi de la page",
+  "checkThenGoesOn": "Résolvez la vérification, puis Jobadabra continue. Vous cliquez sur Envoyer.",
   "requiredFilled": "· tous les champs obligatoires remplis",
   "submitIsYou": "En cliquant sur Envoyer, vous envoyez vous-même. Jobadabra lit ensuite la confirmation.",
   "reviewFilled": "Vérifier la candidature remplie",

@@ -7,6 +7,7 @@
 //  1. A form page is matched to its session by the job, the company, or neither (never a guess) (desktop/test/unit/main/review.test.js).
 //  2. The last form states come back after a restart only for sessions that still exist (desktop/test/unit/main/review.test.js).
 //  3. A job address alone never moves a session to a tab of another browser run that still reports; the tab's own session mark still does (desktop/test/unit/main/session-tab.test.js). The same holds for every other job-address match (focus report, account handlers, stuck report): they ask this file's heldElsewhere (desktop/test/guards/rules/tab-match-class.test.js).
+import {UNKNOWN} from './after-send.js';
 import fs from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {markedSession} from './session-tab.js';
@@ -352,10 +353,16 @@ export function report(sessions, payload, now = Date.now()) {
   if (JSON.stringify(last.get(session.id)) !== JSON.stringify(state)) { last.set(session.id, state); save(); reporter({...state, at: now}); for (const fn of stateListeners) { try { fn(state); } catch {} } }
   const due = takeCommands(session.id, payload, tab, boot, now);
   // The panel's header: which job this is and what Claude is doing on it (no answers, no personal data).
-  const about = {id: session.id, url: session.url, title: session.title || '', company: session.company || '', status: session.status,
+  const about = {id: session.id, url: session.url, title: session.title || '', company: session.company || '', status: session.status, ...unknownMark(session),
     note: session.note || '', live: session.live ?? !session.endedAt, kind: session.kind || 'claude', stuck: session.stuck || ''};   // kind + stuck: the panel's Take over shows only when stuck (claude-help.js)
   return {matched: session.id, session: about, watch: watches.get(session.id) || [],
     commands: due.map(({focus, close, reload, fill}) => (close ? {close: true} : reload ? {reload: true} : fill ? {fill} : {focus}))};
+}
+// Send was pressed and what came of it is not known (a quit, no reply, an unclear page, or the page moved on): the panel offers no Fill, which could send the application twice.
+// A form the site kept open or refused has a known result (lib/after-send.js).
+function unknownMark({outcome, background}) {
+  const pressed = !!background?.unsurePress || background?.reason === UNKNOWN;
+  return !outcome && pressed && background.state !== 'receipt_confirmed' && !['form', 'refused', 'spam'].includes(background.afterPress) ? {resultUnknown: true} : {};
 }
 // The form's tab is gone and the page can't report (the extension can't reach the app): its cached "18 of 18, ready"
 // describes a form that no longer exists. Forget it, here and on disk.

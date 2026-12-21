@@ -1,0 +1,39 @@
+// The panel after a Send whose result is unknown (A103, owner's 0.9.85 report): no Fill and no "Ready to submit", which would send the application twice. The app says so with its session (desktop/lib/review.js).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { loadJsdom, openPage } from './helpers/page.js';
+import { evalPanel } from './helpers/panel.js';
+
+const read = (path) => fs.readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+const JSDOM = await loadJsdom();
+
+async function panel(session) {
+  const { window } = openPage(JSDOM, `<form>
+  <label for="a">First name *</label><input id="a" required value="Ada">
+  <label for="b">Email *</label><input id="b" type="email" required value="ada@example.com">
+  <label for="c">Why us? *</label><textarea id="c" required>Because.</textarea>
+</form>`);
+  const reply = { matched: session.id, session, watch: [], commands: [] };
+  window.chrome = { runtime: { id: 'test', getManifest: () => ({ version: 'test' }), sendMessage: async (message) => (message.type === 'panelAllowed' ? { ok: true } : message.type === 'review' ? reply : {}), onMessage: { addListener() {} } } };
+  window.eval(read('extension/page/skeleton.js'));
+  window.eval(read('extension/page/review-payload.js'));   // injected beside the panel: what a sync sends to the app
+  window.document.documentElement.setAttribute('data-jobadabra-page', 'form');
+  evalPanel(window);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const root = window.document.getElementById('jobadabra-review-host').shadowRoot;
+  root.querySelector('.pill').click();
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  return { window, pill: root.querySelector('.pill b').textContent, sub: root.querySelector('.pill small').textContent, fill: !root.querySelector('.fill-box').hidden };
+}
+
+const about = { id: 's1', url: 'https://jobs.example.com/1', title: 'Role', company: 'Example', status: 'input', note: '', live: false, kind: 'form', stuck: '' };
+
+test('after a Send with no result the panel offers no Fill and says nothing about submitting', { skip: !JSDOM }, async () => {
+  const before = await panel(about), after = await panel({ ...about, resultUnknown: true });
+  try {
+    assert.match(before.pill, /Ready to submit/, 'positive control: the same full form is ready');
+    assert.doesNotMatch(`${after.pill} ${after.sub}`, /submit|ready|0 left/i);
+    assert.equal(after.fill, false);
+  } finally { before.window.close(); after.window.close(); }
+});

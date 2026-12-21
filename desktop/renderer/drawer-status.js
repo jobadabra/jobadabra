@@ -55,7 +55,7 @@ function kindOf(background, card, send, submitted, names) {
 
 // done | now | failed | todo, for Filled → Send pressed → Site's answer.
 function marks(kind, background, send) {
-  if (kind === 'sent') return ['done', 'done', 'done'];
+  if (kind === 'sent') return ['done', 'done', background.state === 'receipt_confirmed' ? 'done' : 'todo'];
   if (kind === 'refused') return pressedRefused(background) ? ['done', 'done', 'failed'] : ['failed', 'todo', 'todo'];
   if (kind === 'sending') return send.step === 'waiting' ? ['done', 'done', 'now'] : ['done', 'now', 'todo'];
   if (kind === 'unknown' || pressedUnsure(background)) return ['done', 'done', 'now'];
@@ -70,10 +70,13 @@ function reopenStep(background, facts) {
   return facts.filled < facts.fields ? word('stepAnswersCount', {done: facts.filled, total: facts.fields}) : word('stepChecking');
 }
 
+// The receipt's own words (#5118) say whether the Applied record is still being saved, or could not be. An application the person said was sent never claims the site received it.
+const sentWords = (background, card) => (card?.kind === 'receipt' ? {title: card.title, text: card.note} : {title: word('sentTitle'), text: background.state === 'receipt_confirmed' ? word('sentNote') : ''});
+
 // The headline and sentence of each kind; any other kind (a bot check, a sign-in, a closed form) keeps its card's own (live-card.js).
 function words(kind, {background, card, send, facts, names}) {
   // The receipt's own words (#5118) say whether the Applied record is still being saved, or could not be.
-  if (kind === 'sent') return card?.kind === 'receipt' ? {title: card.title, text: card.note} : {title: word('sentTitle'), text: word('sentNote')};   // the time under Send pressed is the press's: when the site confirmed is not known
+  if (kind === 'sent') return sentWords(background, card);
   if (kind === 'sending') return {title: word('sendingTitle'), text: word(SEND_WORDS[send.step])};
   if (kind === 'reopening') return {title: card?.kind === 'filling' ? t('helperFlow.reopeningTitle') : card?.title || '', text: reopenStep(background, facts)};
   if (kind === 'ready') return {title: t('pagesPipeline.ready'), text: word('readyNote')};

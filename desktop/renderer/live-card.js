@@ -190,7 +190,7 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
   }
   if (HANDOFF.has(background.state) && /^captcha_/.test(background.reason || '')) {   // words-ok: our own hand-off reason id, not page knowledge
     return {kind: 'check', live: true, title: t('helperFlow.botNeedsYou'), meta: filled ? t('helperFlow.filledThenAsked', {time: filled}) : t('helperFlow.pageAsked'), pill: pillOf(background, cancelling), tone: 'warn', frame: 'warn',
-      note: t('helperFlow.solveBotYourself'), input: true, filling: '', submit: {on: false, hint: t('helperFlow.afterBotSubmit')}, marks: true};
+      ...(goesOnAfterCheck(background) ? {note: t('helperFlow.checkThenGoesOn'), submit: null} : {note: t('helperFlow.solveBotYourself'), submit: {on: false, hint: t('helperFlow.afterBotSubmit')}}), input: true, filling: '', marks: true};
   }
   if (background.state === 'ready_for_review' && left === 0) {
     return {kind: 'ready', live: true, title: t('helperState.readySubmit'), meta: t('helperFlow.requiredFilled'), pill: pillOf(background, cancelling, {ready: true}), tone: 'good', frame: 'good',
@@ -235,6 +235,9 @@ export function liveButtons(card, {window = false} = {}) {
   if (window && (card.step === 'finishForm' || card.step === 'signIn')) menu.unshift('showWindow');   // by the step, which a row knows before the page's facts, so the drawer and the row offer it alike
   return {row, menu};
 }
+
+// Whether a solved check lets the app's own run fill on (main's lib/check-resume.js wentOn, which decides it): then nothing sends the person to the page's Submit (#5127's words).
+const goesOnAfterCheck = background => !!background.manualOverride && !background.submittedAt && (background.check?.again || 0) < 2;
 
 /** Pure: a press at (x, y) on a picture drawn at `box` ({left, top, width, height}) -> the page's own CSS pixels, for a viewport of w × h. */
 export const toPage = (x, y, box, w, h) => ({x: Math.round(((x - box.left) / box.width) * w), y: Math.round(((y - box.top) / box.height) * h)});
