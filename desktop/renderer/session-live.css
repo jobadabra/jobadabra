@@ -102,7 +102,7 @@ body.live-window .live-view.is-expanded { inset: 0; border: 0; border-radius: 0;
 .status-text { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--ink); }
 .status-path { grid-column: 2; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-1) var(--sp-2); margin: 0; padding: var(--sp-1) 0 0; list-style: none; font-size: var(--fs-sm); }
 .status-path li { display: flex; align-items: flex-start; gap: var(--sp-1); color: var(--muted); min-width: 0; }
-.status-path li + li::before { content: ''; align-self: flex-start; width: 14px; height: 2px; margin: 8px var(--sp-1) 0 0; background: var(--line); }
+.status-path li + li::before { content: ''; align-self: flex-start; width: 14px; height: 2px; margin: var(--sp-2) var(--sp-1) 0 0; background: var(--line); }
 .status-step small { display: block; color: var(--muted); font-weight: 400; }
 .status-dot { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); flex: none; }
 .status-dot svg { width: 11px; height: 11px; }
