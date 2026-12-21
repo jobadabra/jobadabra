@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import fs from 'node:fs';
 import {ContractError, assertSession, sessionContracts, sessionIpc, validateSessionCall, validateSessionResult} from '../../../lib/session-contracts.js';
+import {registerSessionHandlers} from '../../../lib/session-handlers.js';
 import * as terminals from '../../../lib/terminals.js';
 import {conversation} from '../../../lib/transcript.js';
 import {mainSource} from '../../main-source.js';
@@ -54,4 +55,24 @@ test('demo sessions, transcript and terminal snapshots conform to the same rende
   validateSessionResult('sessionSubmitted', null);
   validateSessionResult('sessionsLeftOpen', {choice: 'reset', kept: 0, reset: [], failed: []});
   validateSessionCall('sessionResize', ['s1', 120, 32]);
+});
+
+test('sessions expose a posting code that survives a new session and omit it without an address', async t => {
+  terminals._reset();
+  t.after(() => terminals._reset());
+  const handlers = new Map();
+  registerSessionHandlers({ipcMain: {handle: (name, handler) => handlers.set(name, handler)}, appLog() {}});
+  const sessions = () => handlers.get('sessions')({});
+  terminals.startForm({id: 'original', url: session.url});
+  const [original] = await sessions();
+  assert.match(original.jobCode, /^[a-f0-9]{8}$/);
+
+  terminals.remove(original.id);
+  terminals.startForm({id: 'retry', url: session.url});
+  terminals.startForm({id: 'similar', url: 'https://example.com/job-2'});
+  terminals.startForm({id: 'unknown-address', url: ''});
+  const byId = new Map((await sessions()).map(item => [item.id, item]));
+  assert.equal(byId.get('retry').jobCode, original.jobCode);
+  assert.notEqual(byId.get('similar').jobCode, original.jobCode);
+  assert.equal(byId.get('unknown-address').jobCode, undefined);
 });
