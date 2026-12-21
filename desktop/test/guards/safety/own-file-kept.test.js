@@ -109,6 +109,7 @@ test('a list that cannot be read and a file that cannot be copied both count as 
   assert.deepEqual(r.keeper.filesLeft('s1'), ['gone.pdf']);
   assert.equal(r.kept.files.forJob(JOB)[0].data, '');
   fs.writeFileSync(file, '{broken');
+  r.holds(KITS); await r.keeper.snap(ITEM);   // a later read never replaces it with an empty list (Codex on #5031)
   assert.equal(r.keeper.filesLeft('s1').length, 1);
   assert.equal(r.keeper.fileLeft('s1'), true, 'the row still asks to check the file, with no name to say');
 });
@@ -171,6 +172,8 @@ test('an empty slot is never theirs from our own read, nor from a page that load
   r.holds(KITS); await r.keeper.snap(ITEM);
   r.holds({...empty, emptied: true}); await r.keeper.snap(ITEM);
   assert.deepEqual(r.kept.files.forJob(JOB), [], 'a read of ours');
+  await r.keeper.snap(ITEM, {byPerson: true});
+  assert.deepEqual(r.kept.files.forJob(JOB), [], 'it was empty before the form was theirs, so it is not their doing');
   r.holds(KITS); await r.keeper.snap(ITEM);
   r.reads(); r.holds(empty); await r.keeper.snap(ITEM, {byPerson: true});
   assert.deepEqual(r.kept.files.forJob(JOB), [], 'reloaded, with no text answer at all');

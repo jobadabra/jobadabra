@@ -180,12 +180,13 @@ const snapshotExpression = edits => `(() => {
   const boxes = !words ? [] : controls.filter(e => e.type === 'checkbox' && (e.id || e.name) && (e.checked ? !('jobadabraTicked' in e.dataset) : 'jobadabraTicked' in e.dataset || 'jobadabraTheirs' in e.dataset || e.defaultChecked))
     .map(e => ({key: e.id || e.name, value: e.value, words: safe(() => words(e), ''), checked: e.checked})).filter(box => box.words);
   const seen = !words ? [] : controls.filter(e => e.type === 'checkbox' && shows(e)).map(e => e.id || e.name).filter(Boolean);
-  // The file slots; \`emptied\`: this very input held a file at an earlier read and holds none now (kept-files.js emptied). A page that loaded again or drew the step anew has new inputs.
-  const held = globalThis.__jobadabraHeldFiles ||= new WeakSet();
+  // The file slots; \`emptied\`: this very input held a file at an earlier read, holds none now, and the page shows that file's name nowhere (a site that uploads a file may reset its input).
+  // It is said on every read until a file is back, so a read that failed loses nothing; kept-files.js emptied counts it once. A page that loaded again or drew the step anew has new inputs.
+  const held = globalThis.__jobadabraHeldFiles ||= new WeakMap(), shown = document.body?.innerText || '';
   const files = [...document.querySelectorAll('input[type=file]')].map(e => {
-    const was = held.has(e), file = e.files?.[0];
-    if (file) held.add(e); else held.delete(e);
-    return {...(${SLOT_WORDS})(e), name: file?.name || '', size: file?.size || 0, ...(was && !file ? {emptied: true} : {})};
+    const file = e.files?.[0], was = held.get(e);
+    if (file) held.set(e, file.name);
+    return {...(${SLOT_WORDS})(e), name: file?.name || '', size: file?.size || 0, ...(was && !file && !shown.includes(was) ? {emptied: true} : {})};
   });
   if (${edits}) return {url: location.href, fields, boxes, seen, files};
   return {fields, boxes, seen, files,

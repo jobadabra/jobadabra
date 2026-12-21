@@ -300,6 +300,10 @@ test('a file input that held a file and is empty now says emptied, on the edit r
   assert.deepEqual(await files(), [['resume', 'cv.pdf', false]]);
   input.files = [];
   assert.deepEqual(await files(), [['resume', '', true]], 'the person removed it');
+  assert.deepEqual(await files(), [['resume', '', true]], 'said again: a read that failed loses nothing');
+  context.document.body = {innerText: 'Uploaded: cv.pdf'};
+  assert.deepEqual(await files(), [['resume', '', false]], 'the site took the file and reset its input');
+  delete context.document.body;
   input.files = [{name: 'cv.pdf', size: 5}]; await files();
   inputs = [{id: 'resume', files: [], getAttribute: () => null}];
   assert.deepEqual(await files(), [['resume', '', false]], 'a page that loaded again has a new input');

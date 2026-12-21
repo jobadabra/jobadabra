@@ -66,7 +66,7 @@ export function createKeptFiles(folder, {addressOf, now = Date.now}) {
     const gone = byPerson ? page.filter(one => !one.name && one.emptied === true).map(slotOf).filter(one => on(was, one)) : [];
     const files = [...(old?.files || []).filter(each => !on(gone, each) && !(byPerson && each.cleared && on(held, each))),
       ...gone.map(one => ({...one, name: '', type: '', size: 0, copy: '', seen: false, cleared: true}))].slice(-MAX_FILES);
-    if (!old && !held.length) return;
+    if (!old && (!held.length || fs.existsSync(dir(session)))) return;   // a list that cannot be read stays as it is: what they chose is unknown and the Submit gate waits (left)
     fs.mkdirSync(dir(session), {recursive: true, mode: 0o700});
     write(session, {version: 1, session, jobUrl: old?.jobUrl || jobUrl, at: old?.at ?? now(), files, held});
   }
