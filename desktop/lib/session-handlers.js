@@ -76,6 +76,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   // Ends one application's fill and its tab. -> {closed}, or {why: 'sending'} when its Submit is out: then nothing was touched.
   async function endRun(old) {
     const retired = old.background ? await background().cancel(old.id) : null;
+    if (retired?.why === 'unsure') return retired;   // its saved run could not be read and a Submit was pressed: it is asked about, nothing of it ends
     if (retired?.why === 'sending') return retired;   // the store knows better than this list: its press is out, so nothing of it is stopped or closed (A34)
     terminals.stop(old.id);
     review.queueClose(old.id);
@@ -94,6 +95,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     const started = Date.now();
     const ended = await endRun(old);
     if (ended.why === 'sending') { say.leftAlone(); return {ok: true, skipped: true}; }
+    if (ended.why === 'unsure') { say.leftAlone(); return UNSURE; }
     const closed = ended.closed;
     say.store();
     const reset = DEMO ? {ok: true} : await storeTurn(() => pipeline.unapply(storage, old.url)).catch(error => ({ok: false, error: error.message}));
@@ -160,6 +162,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   async function skipOne(old, say) {
     const started = Date.now(), ended = await endRun(old);
     if (ended.why === 'sending') { say.leftAlone(); return beingSentNow(old.company); }
+    if (ended.why === 'unsure') { say.leftAlone(); return UNSURE; }
     say.store();
     const closed = ended.closed;
     // Applying is undone first (back to what it was: Kit ready), then the job is dismissed.

@@ -209,10 +209,12 @@ class Applications(_Database):
         return found
 
     def _body(self, heading, blocks, name=None):
-        from .notion_blocks import to_markdown, to_record
+        from .notion_blocks import to_lines, to_markdown, to_record
         if blocks is None:
             blocks = self._children(heading['id']) if heading.get('has_children') else []
-        return to_record(blocks) if name in base.RECORD_SECTIONS else to_markdown(blocks, children=self._children)
+        if name in base.RECORD_SECTIONS:
+            return to_record(blocks)
+        return to_lines(blocks) if name == base.JOB_ANSWERS_SECTION else to_markdown(blocks, children=self._children)
 
     def section(self, app_id, name):
         try:
@@ -225,9 +227,10 @@ class Applications(_Database):
         return self._body(*found, name) if found else None
 
     def set_section(self, app_id, name, markdown):
-        from .notion_blocks import record_blocks, to_blocks
+        from .notion_blocks import line_blocks, record_blocks, to_blocks
         self._page(app_id)
-        blocks = record_blocks(markdown) if name in base.RECORD_SECTIONS else to_blocks(markdown)
+        plain = record_blocks if name in base.RECORD_SECTIONS else line_blocks if name == base.JOB_ANSWERS_SECTION else to_blocks
+        blocks = plain(markdown)
         found = next(((heading, body) for title, heading, body in self._sections(app_id) if title == name), None)
         if found is None:  # a new section, in the shape it always had on a Notion page (PLAIN_SECTIONS)
             folded = name not in PLAIN_SECTIONS

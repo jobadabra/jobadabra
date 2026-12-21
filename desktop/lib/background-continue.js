@@ -11,7 +11,7 @@ export const CONTINUES = 1;
 export const olderRun = state => state?.continues !== CONTINUES;
 const LIVE = new Set([...PRE_READY, 'ready_for_review', 'waiting_to_submit']);
 // The hand-overs that only say the page needs something, or was lost. Not here: a Stop or Cancel, a settled end, a form taken to the person's own browser (they may have sent it there), and a captcha or bot check: that one opens again only when the person presses (lib/fill-again.js), so no site that asked for a person is visited with nobody there.
-const UNFINISHED = new Set(['incomplete_or_uncertain', 'needs_user', 'browser_session_unavailable', 'judgment_unavailable', 'page_unavailable', 'page_moved', 'page_changed_or_incomplete']);   // words-ok: our own hand-off reason ids, not page knowledge
+const UNFINISHED = new Set(['incomplete_or_uncertain', 'needs_user', 'browser_session_unavailable', 'not_started', 'judgment_unavailable', 'page_unavailable', 'page_moved', 'page_changed_or_incomplete']);   // words-ok: our own hand-off reason ids, not page knowledge
 
 // A handed-over page that is lost again and again (a browser that keeps dying, a site that keeps closing it) is the person's after this many tries.
 const TRIES = 2, TRIES_MS = 10 * 60 * 1000;

@@ -71,6 +71,13 @@ class NotionRecordTests(unittest.TestCase):
     def test_every_character_comes_back(self):
         check(self, self.make())
 
+    def test_an_answer_for_one_job_reaches_the_form_as_it_was_given(self):
+        store = self.make()
+        row = store.applications.create(JOB, 'Saved')
+        text = '- Share or folder? [path] — C:\\new\\share [team] *read only* `ro`\n- Notice period — 3 months'
+        store.applications.set_section(row['id'], base.JOB_ANSWERS_SECTION, text)
+        self.assertEqual(store.applications.section(row['id'], base.JOB_ANSWERS_SECTION), text)
+
     def test_a_saved_run_is_replaced_in_one_request_so_no_read_finds_it_gone(self):
         store = self.make()
         row = store.applications.create(JOB, 'Saved')

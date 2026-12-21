@@ -3,16 +3,17 @@
 import {sameJob} from '../renderer/same-job.js';
 import {batchSettings, chosenWith} from './background-apply-batch.js';
 import {BROWSER_MISSING, HELD, OUTCOME_STATUS, SKIPS, nothingStarted, refusedFor, skippedWords} from './background-apply-words.js';
+import {isUnreadable} from './run-unreadable.js';
 
 const STOPPED = 'Stopped';
 const detailsOf = job => ({url: job.url, title: job.title || '', company: job.company || ''});
 const BUSY = 'This job already has an application session open.';
 
 /**
- * The controller's own parts: `serial` (its one turn at a time), `fullFor` (the free slots), `begin(item, state)` (a row's first state), `startBrowser()`, `wake()`, `forget(id)` (drops a kept state).
+ * The controller's own parts: `serial` (its one turn at a time), `fullFor` (the free slots), `begin(item, state)` (a row's first state), `startBrowser()`, `wake()`, `forget(id)` (drops a kept state), `unread(row)` (a row whose saved run cannot be read).
  * -> {enqueue(jobs, mode, batch, eligibility, {signal}), queueing()}.
  */
-export function createEnqueue({serial, config, browserOf, fullFor, store, terminals, dropFinished, begin, startBrowser, wake, forget, uuid, log}) {
+export function createEnqueue({serial, config, browserOf, fullFor, store, terminals, dropFinished, begin, startBrowser, wake, forget, unread = () => {}, uuid, log}) {
   const live = new Set();   // the batches being queued now, or waiting for their turn
   const rowFor = (job, id) => terminals.startForm({id, url: job.url, title: job.title || '', company: job.company || '', location: job.location || '', workMode: job.workMode || ''});
   // A run queued by a batch that was stopped meanwhile: ended in the store, so no browser ever claims it. One that cannot be ended has no row either, and only a row is ever claimed.
@@ -69,17 +70,23 @@ export function createEnqueue({serial, config, browserOf, fullFor, store, termin
     return {chosen};
   }
 
+  /** One job the store refused -> the words for it (refusedJob). An unreadable run's row is the way to cancel it: one the person removed comes back. */
+  function refusedOne(failed, {job, old, id}, details, tally, outcomes) {
+    if (isUnreadable(failed)) unread(old || rowFor(job, id));
+    return refusedJob(failed, details, tally, outcomes);
+  }
+
   async function queueAll(jobs, mode, batch, eligibility, own, stopped) {
     const {refusal, chosen} = await beforeStore(jobs, mode, batch, eligibility, stopped);
     if (refusal) return refusal;
-    const outcomes = [], enrolled = [], tally = {skipped: 0, busy: 0, live: 0};
+    const outcomes = [], enrolled = [], tally = {skipped: 0, busy: 0, live: 0, unread: 0};
     let failure = '';
     const asked = askAll(jobs, mode, chosen);
     for (const {job, old, id, busy, answer} of asked) {
       const details = detailsOf(job);
       if (busy) { tally.busy++; outcomes.push({...details, status: 'busy', reason: BUSY}); continue; }
       const {state, failed} = await answer;
-      if (failed) { const words = refusedJob(failed, details, tally, outcomes); failure ||= words; continue; }
+      if (failed) { const words = refusedOne(failed, {job, old, id}, details, tally, outcomes); failure ||= words; continue; }
       if (stopped() && state.session === id) { await endRun(job, id); outcomes.push({...details, status: 'not-started', reason: STOPPED}); continue; }
       // Why (8 Nov 2026, owner: "Yes, build it (Recommended)"; the twin's GLOCK said "queued" while its run was open in the person's browser): the store returns a run the person
       // holds (opened in their browser, a CAPTCHA, an unknown submit) instead of a new one; it is theirs to finish, never counted as started.

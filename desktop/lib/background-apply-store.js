@@ -9,11 +9,12 @@ import {kitAllows, linkedinAddress, proofOk, readableAddress, sendAllowedAt} fro
 import {notePress, sendTurn} from './easy-apply-limits.js';
 import {PRE_READY} from './update-apply-recovery.js';
 import {log as appLog} from './log.js';
-import {BACKGROUND, lowerMode, maxOfReason, storedMax, unreadable, withMax} from '../renderer/max-automation.js';
+import {BACKGROUND, lowerMode, maxOfReason, storedMax, withMax} from '../renderer/max-automation.js';
 import {leftForPerson} from '../renderer/left-for-person.js';
 import {refillMode} from './refill-mode.js';
 import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, olderRun, reopenedNow} from './background-continue.js';
 import {heldIn} from './background-apply-words.js';
+import {isUnreadable, unreadableRun} from './run-unreadable.js';
 
 export const BACKGROUND_SECTION = 'Background Apply';
 const RESERVED = 'Background submit reserved', PRESSED = 'Submit pressed in Chrome', REFUSED = 'Submit refused by the page';
@@ -65,6 +66,7 @@ function unclaimable(state, session, owner) {
   return state.owner && state.owner !== owner ? 'other-browser' : '';
 }
 
+const UNREADABLE_RUN = Symbol('unreadable run');
 const CALLS = 3;   // store calls in flight at once (see `ask`)
 const NO_APPLICATION = 'no_application';   // the code of `appOf`'s error: no Application record, so nothing can ever be written for the job
 /** Build a serialized controller over Applications sections/events; failed store writes reject before any launch or submit is authorized. */
@@ -95,8 +97,10 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   const limited = (app, state) => lowered.has(app.id) || state?.maxAutomation === BACKGROUND || storedMax(app.apply_readiness) === BACKGROUND;
   const load = async app => {
     const text = await ask('applications', 'section', {app_id: app.id, name: BACKGROUND_SECTION});
-    if (unreadable(text)) lowered.add(app.id);
-    return readState(text);
+    const state = readState(text);
+    // Why (21 Dec 2026, seen live): a text that cannot be read counted as "no run", so the job could never go on and a new application could start beside it. It stops every step but the person's Cancel (cancelUnread).
+    if (!state && String(text || '').trim()) { lowered.add(app.id); throw unreadableRun(app.id, String(text).length, {log}); }
+    return state;
   };
   // `held` (why the page check held the form, background-apply-words.js heldWords) is true of the form as it was last judged. Kept or dropped here, in the one write (heldIn): a hand-over keeps it, and a ready
   // Background form keeps its file hold until it is judged again; any state that moves on (a restart, a refill, an answer, Stop, a press) drops it, or a row would ask about files that are attached by now.
@@ -184,10 +188,13 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       return {ok: true, state: next};
     });
   }
+  // The person's Cancel of a run that cannot be read: a new record in its place, so they can apply again. One whose Submit may have been pressed asks "did it go?" instead.
+  const cancelUnread = async (app, session) => manual(app, {version: 1, continues: CONTINUES, session, mode: 'fill', chosenAt: '', owner: '', queuedAt: now()}, await hasReservation(app) || await openPress(app) ? UNKNOWN : 'cancelled');   // words-ok: our own hand-off reason id, not page knowledge
   // A prepared window move holds this application's turn until its destination confirms the handoff.
   async function handoff(url, session, owner, reason = 'needs_user', prepare, stopSource = '') {
     return serial(url, async app => {
-      const state = await load(app);
+      const state = await load(app).catch(error => { if (isUnreadable(error)) return UNREADABLE_RUN; throw error; });
+      if (state === UNREADABLE_RUN) return reason === 'cancelled' ? cancelUnread(app, session) : {ok: false, why: 'unreadable'};   // words-ok: our own hand-off reason id, not page knowledge
       if (!state || state.session !== session || state.state === 'receipt_confirmed') return {ok: false};
       if (TAKES_AWAY.has(reason) && state.state === 'submitting' || OPENED.has(reason) && state.state === 'cloud') return {ok: false, why: 'sending'};
       if (OPENED.has(reason) && state.reason === UNKNOWN) return {ok: false, why: 'unsure'};

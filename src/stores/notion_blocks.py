@@ -121,6 +121,17 @@ def to_record(blocks):
     return ''.join(plain_text((block.get(block['type']) or {}).get('rich_text')) for block in blocks)
 
 
+def line_blocks(text):
+    """One plain answer per '- ' line → bullets holding its characters (to_lines reads them back): what a form gets typed is never read as Markdown."""
+    return [{'object': 'block', 'type': 'bulleted_list_item', 'bulleted_list_item': record_blocks(line.strip().removeprefix('- '))[0]['paragraph']}
+            for line in text.splitlines() if line.strip()]
+
+
+def to_lines(blocks):
+    """The blocks of such a section → its text, one '- ' line each, characters as stored; '' for none."""
+    return '\n'.join('- ' + plain_text((block.get(block['type']) or {}).get('rich_text')) for block in blocks)
+
+
 # ---------- blocks → Markdown ----------
 
 def _guard(line):
