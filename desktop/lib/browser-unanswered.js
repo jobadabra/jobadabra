@@ -140,3 +140,11 @@ export function createFillWatch({terminals, progress, running = async () => null
     },
   };
 }
+
+/**
+ * A job the hidden browser handed back (`payload`: the extension's {action: 'manual', reason, detail}) is logged with the launch's own words when it sent them; without them, nothing.
+ * Why (21 Dec 2026, coordinator 27 after #5027's red): a tab that could not open said only browser_session_unavailable, so the run could not tell why.
+ */
+export function loggedHandBack(log, session, {reason, detail} = {}) {
+  if (detail) log('apply', 'the hidden browser handed a job back', {session, reason: String(reason || '').slice(0, 80), detail: String(detail).slice(0, 120)});
+}
