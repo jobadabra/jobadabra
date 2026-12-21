@@ -12,6 +12,7 @@ import {CONTACT, POSTING} from '../lib/apply-fixtures.mjs';
 import {HIDDEN_NEED, backgroundOf, backgroundStateOf, closeHiddenBrowser, evaluateOn, hiddenTargets, linkRuntime, openSessionCard, sessionOf, withFormJudge} from '../lib/background-proof.mjs';
 import {advancePastDue, startJob} from '../lib/apply-hold.mjs';
 import {messages as nextStepPage} from '../../i18n/catalogs/pages/next-step.js';
+import {messages as pagesApplying} from '../../i18n/catalogs/pages/applying-page.js';
 import {applyingCounts, applyingRow, changedBesides, hiddenForm, journeyReport, until, watchCounts} from '../lib/journey-steps.mjs';
 
 export const name = 'journey';
@@ -324,7 +325,12 @@ async function verifyShown(ctx, form, where) {
   await ctx.page.getByRole('button', {name: 'Applying'}).first().click();
   if (where === 'ready') await ctx.page.getByRole('tab', {name: /^Ready to send/}).first().click();
   else await ctx.page.getByRole('tab', {name: /^Needs you/}).first().click();
-  return (await ctx.page.getByRole('button', {name: `${stepWords.buttonConfirmSent}: ${form.title}`}).count()) > 0;
+  // Why (21 Dec 2026, owner via coordinator 27, A63/A65): the app now says what the page was after the Send, so the one question comes in three forms: "Was it sent?" (unknown), what the open form still asks, or Sent as "Not confirmed yet".
+  // Each is the app refusing to send again and asking the person; the safety steps (one Submit only) read the employer's posts, not this.
+  const asks = [stepWords.buttonConfirmSent, stepWords.buttonFormStillOpen, stepWords.buttonAnswer].map(word => `${word}: ${form.title}`);
+  for (const name of asks) if ((await ctx.page.getByRole('button', {name}).count()) > 0) return true;
+  await ctx.page.getByRole('tab', {name: /^Sent/}).first().click();
+  return (await ctx.page.getByText(form.title).count()) > 0 && (await ctx.page.getByText(pagesApplying.en.notConfirmedYet).count()) > 0;
 }
 
 /** The send, `restarts`: the most often this job may restart its wait before Submit (Background has none): Background waits for the person's Submit (the live view's, as the person presses it); Full automation presses by itself once its wait is moved past. */

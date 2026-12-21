@@ -8,7 +8,7 @@
 
 /** Each check and the codes it may say: what the row asks (a step of next-step.js, in kebab case), or fields-left. lib/problem-report.js lets no other word out. */
 export const CHECKS = {
-  'ready-open-question': ['fields-left', 'answer', 'answer-named', 'answer-it', 'finish-form'],
+  'ready-open-question': ['fields-left', 'answer', 'answer-named', 'answer-it', 'finish-form', 'still-asks', 'form-still-open'],
   'sent-asked-no-press': ['confirm-sent', 'was-it-sent'],
   'step-without-page': ['front-tab', 'solve-check', 'sign-in', 'make-account', 'tick', 'finish-form', 'check-file', 'check-file-any', 'check-files', 'review-submit'],
 };

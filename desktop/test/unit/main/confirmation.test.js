@@ -145,3 +145,15 @@ test('a background job is marked Applied only after the judge reads the page as 
   const yes = await run({confirmation: true, botCheck: false, host: 'jobs.example.test', path: '/result'});
   assert.deepEqual([yes.receipts, yes.marked.length, yes.answer.confirmation], [[true], 1, true]);
 });
+
+// A63/A65: a page that is no confirmation is "moved on" only when the model says so outright; a sign-in, a check, an error page, an unclear or missing word is unknown, and a confirmation or a bot check carries none.
+test('what a non-confirmation page is: moved or form only when said, anything else is unknown', async () => {
+  const ask = text => judgePage({messages: {create: async () => ({content: [{type: 'text', text}], usage: {}})}}, {url: 'https://jobs.example/a', title: 'Hello', text: 'Some page'});
+  assert.equal((await ask('{"confirmation":false,"bot_check":false,"after":"moved"}')).after, 'moved');
+  assert.equal((await ask('{"confirmation":false,"bot_check":false,"after":"form"}')).after, 'form');
+  for (const text of ['{"confirmation":false,"bot_check":false,"after":"other"}', '{"confirmation":false,"bot_check":false}', '{"confirmation":false,"bot_check":false,"after":"sent"}', '{"confirmation":false,"bot_check":true,"after":"moved"}', '{"confirmation":true,"bot_check":false,"after":"moved"}']) {
+    assert.equal((await ask(text)).after, '', text);
+  }
+  const verdict = await judgeConfirmation({}, {job: JOB, page: JOB, title: 'Hello', text: 'x'}, {client: null, judge: async () => ({confirmation: false, after: 'moved', host: 'h', path: '/p', inputs: 0}), mark: async () => ({ok: true})});
+  assert.equal(verdict.after, 'moved', 'the extension is told, to hand the form over with it');
+});

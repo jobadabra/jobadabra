@@ -91,7 +91,7 @@ export async function startSessionKit({settings = {}} = {}) {
     await new Promise(resolve => running.close(resolve));
     globalThis.fetch = realFetch;
     terminals._reset(); review._reset(); server.setTabsHandler(() => []);
-    fs.rmSync(dir, {recursive: true, force: true});
+    fs.rmSync(dir, {recursive: true, force: true, maxRetries: 10, retryDelay: 100});   // the app's last writes can still land in the folder (ENOTEMPTY on CI, #5087)
   };
   /** The Apply press for a job: a form session, and the form tab opened through the recorder (lib/apply.js applyOne with the kit's door; the store write behind it is not played). */
   const applyOne = (url, details = {}, id = undefined) => apply.applyOne(storage, url, details, {open: browser.open, run: async () => ({code: 0}), ...(id ? {id: () => id} : {}), focus: async () => 'none'});

@@ -247,9 +247,11 @@ export function renderJobs() {
       open.addEventListener('click', () => openSession(live.id));
       box.append(open);
     } else if (job.url && work) {
-      const press = work.step && buttonOf(work.step), open = el('button', `row-main ${press ? 'state-apply' : 'state-opened'}`, press || t('pagesCommon.open'));
+      // Why (21 Dec 2026, owner via coordinator 27, A63/A65 round): for the 6-9 s an application is being cancelled the row said Continue or Fill it again, and a press could start a new fill while the job went back to Kit ready.
+      const ending = !!live?.cancelling, press = !ending && work.step && buttonOf(work.step), open = el('button', `row-main ${press ? 'state-apply' : 'state-opened'}`, ending ? t('pagesSessionStates.cancelling') : press || t('pagesCommon.open'));
       open.title = live?.note || t('pagesJobs.openSession');
-      if (work.ready) open.addEventListener('click', () => (press ? shared.doStep(live, work.step, open) : openSession(live.id)));
+      if (ending) { open.disabled = true; open.setAttribute('aria-busy', 'true'); }
+      else if (work.ready) open.addEventListener('click', () => (press ? shared.doStep(live, work.step, open) : openSession(live.id)));
       else { open.disabled = true; open.setAttribute('aria-busy', 'true'); }   // the shared spinner (components.css button[aria-busy="true"])
       box.append(open);
     } else if (job.stage === 'Applying' && job.url) {

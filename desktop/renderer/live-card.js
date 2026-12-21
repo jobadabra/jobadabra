@@ -6,7 +6,7 @@ import '../i18n/activity-notices.js';
 import {t} from '../i18n/index.js';
 import {date} from '../i18n/format.js';
 import {backgroundStatus} from './background-status.js';
-import {pressedUnsure} from './ready-groups.js';
+import {pressedForm, pressedUnsure} from './ready-groups.js';
 import {endingTitle} from './ending-words.js';
 import {formGone} from './handed-words.js';
 import {servedForm, serverReason} from './server-form.js';
@@ -58,7 +58,12 @@ function serverCard(background, cancelling) {
 // Why (13 Dec 2026, the end-to-end run): Submit was pressed and no confirmation came, so nothing here offers to fill or submit. While its page is open in this app, the person's own mouse and keys reach it: a site may
 // ask for a check after the press, and only the person can do it. Why-changed (owner, 21 Dec 2026, live on 0.9.81: "I cannot click, cannot solve the captcha in this live preview"; "Can't we make the clicks propagate?"): it was only to be looked at.
 function unsureCard(background, cancelling) {
-  return {kind: 'unsure', live: !background.cloudAt, title: t('pagesApplying.verifyOutcome'), meta: '', pill: cancelling ? pillOf(background, cancelling) : null, tone: 'warn', frame: '', note: t('pagesApplying.verifyHelp'), input: !background.cloudAt, filling: '', submit: null, marks: false};
+  // Why (21 Dec 2026, owner via coordinator 27, A63/A65; the picture approved): a form still open after Send says what it still asks and that Send was pressed (the person's own Send comes after reading that);
+  // every other case asks plainly "Was this sent?" with the press time. Neither draws a Submit: the person's own Send is on the page.
+  const form = pressedForm(background), at = background.submittedAt, when = at ? t('pagesApplying.pressedAt', {date: date(at, {day: 'numeric', month: 'short'}), time: new Date(at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}) : '';
+  return {kind: 'unsure', live: !background.cloudAt, title: t(form ? 'pagesApplying.formStillTitle' : 'pagesApplying.wasItSent'), meta: when, pill: cancelling ? pillOf(background, cancelling) : null, tone: 'warn', frame: '',
+    note: t(form ? 'pagesApplying.formStillNote' : 'pagesApplying.verifyHelp'), input: !background.cloudAt, filling: '', marks: false,
+    submit: form ? {on: false, hint: t('helperFlow.usePageSubmit')} : null};
 }
 
 // Why (A01, 20 Dec 2026): LinkedIn's own sign-in page ended this run. The general card ("The form closed", Fill it again) hid that, and a new fill inside LinkedIn's 24 h pause
@@ -146,6 +151,7 @@ export const sessionCard = (item, {facts = null, asks = 0, closed = false, linkO
 /** The card for a session's state, before liveCard words its pill: a gone page, questions to ask, or the page as it stands. */
 function cardOf(background, facts, options) {
   const card = openCard(background, facts, options), asks = options.asks || 0;
+  if (card.kind === 'unsure' && pressedForm(background) && asks) return {...card, names: asks};   // Codex on #5087: the drawer names what the form still asks (names only: the page takes the answer, the person's own Send comes after)
   if (['submitting', 'receipt_confirmed'].includes(background.state)) return card;   // never "closed, nothing sent yet, Fill it again", nor questions: its Submit is out, and only the site's reply or the person settles it
   if (GONE_KINDS.has(card.kind) && (options.closed || formGone(background))) {
     const closed = closedCard(card, background, !!options.cancelling);

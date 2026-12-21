@@ -118,3 +118,18 @@ test('J-submit: background.js resets the job and spins "Starting…" only on a p
   assert.match(source, /info\.status === 'loading' && !\(await afterOwnSubmit\(tabId, tab\.url\)\)\) noteStart\(/);
   assert.match(source, /createSubmitWatch\(\{note, ended:/);
 });
+
+// A63/A65 + review on #5087: a Send whose page did not change is read by the AI too; the watch must reach the app (a helper out of scope once threw before it asked), and a word it gets is for the hand-over.
+test('J-submit: a Send that leaves the page unchanged is asked to the app once, and the watch ends without throwing', async t => {
+  let now = 5_000_000;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
+  const ext = await extension(t), {createSubmitWatch} = ext;
+  const asked = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => { asked.push({path: new URL(url).pathname, body: JSON.parse(init?.body || '{}')}); return new Response(JSON.stringify({ok: true, confirmation: false, after: 'form'}), {status: 200, headers: {'content-type': 'application/json'}}); });
+  personSubmitted(now, ext);
+  landed = FORM;   // the same form, the same fingerprint: nothing changed after the press
+  await createSubmitWatch({note: async () => {}, ended: async () => {}}).watchSubmission(7);
+  assert.equal(asked.filter(call => call.path === '/extension/confirmation').length, 1, `the app read the unchanged page once: ${JSON.stringify(asked.map(call => call.path))}`);
+  assert.equal(store['submit:7'].closed, true, 'the watch is over: the same press is never watched again');
+});
