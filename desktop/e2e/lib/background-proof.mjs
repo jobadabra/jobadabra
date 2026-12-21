@@ -10,7 +10,7 @@ import {INSTRUCTIONS as FORM_JUDGE} from '../../lib/form-judge.js';
 import {addKitJob, removeJobsByUrl, stageOf} from './seed-data.mjs';
 import {appLogLines} from './app-log.mjs';
 import {OWNED_WORKER} from './own-worker.mjs';
-import {waitForStage} from './wait-on-state.mjs';
+import {pollUntil, stepTimeLeft, waitForStage} from './wait-on-state.mjs';
 
 const FOLDER = {darwin: 'chrome-mac-', linux: 'chrome-linux64', win32: 'chrome-win64'};
 /**
@@ -195,7 +195,11 @@ export async function describeHidden(profile) {
   }
 }
 
-/** Closes the app's hidden browser of `profile` (it dies with the app, lib/browser-reaper.js; a run closes it itself so it does not wait for that): Browser.close over its own debugging port. Never throws. */
+/**
+ * Closes the app's hidden browser of `profile` (it dies with the app, lib/browser-reaper.js; a run closes it itself so it does not wait for that): Browser.close over its own debugging port, then
+ * waits until the browser no longer answers. Never throws: it runs in steps' cleanup (apply-stop, apply-restart, apply-triage-cancel, apply-read), where a throw would hide the step's own failure.
+ * -> true once the browser is gone (or none ran), false when it still answered when the step's time ran out (logged).
+ */
 export async function closeHiddenBrowser(profile) {
   try {
     const port = hiddenPort(profile);
@@ -205,7 +209,14 @@ export async function closeHiddenBrowser(profile) {
       socket.onopen = () => socket.send(JSON.stringify({id: 1, method: 'Browser.close'}));
       socket.onmessage = end; socket.onclose = end; socket.onerror = end;
     });
-  } catch { /* none was started */ }
+  } catch { return true; /* none was started */ }
+  // Why (21 Dec 2026, ae, the continue suite's refill step): Browser.close answers before Chromium has gone, and the app counts the form page as open while the browser still answers
+  // (lib/continue-application.js pageOf), so a press right after it was refused as busy. The close ends when the browser no longer answers, as it is for a person who closed it. Every step that
+  // closes it shares this: journey, continue, apply-stop, apply-restart, apply-triage-cancel, apply-read and the Full automation proofs. It waits under the step's own hang cap (stepTimeLeft), with no bound of its own.
+  const answering = async () => { try { await fetch(`http://127.0.0.1:${hiddenPort(profile)}/json/version`, {signal: AbortSignal.timeout(1000)}); return 'answering'; } catch { return 'gone'; } };   // refused or no port file: gone
+  const {value} = await pollUntil(answering, seen => seen === 'gone', {capMs: stepTimeLeft(), log: () => {}, what: 'the hidden browser to close'});
+  if (value !== 'gone') console.log('  the hidden browser still answered when the step\'s time ran out after Browser.close: the next press may find its page open');
+  return value === 'gone';
 }
 
 /**
