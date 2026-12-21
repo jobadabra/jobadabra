@@ -58,6 +58,9 @@ test('scenario: a job handed over at a site\'s check says so on its page, and "C
   const said = () => [sessionCard(run()).kind, attributes.get('data-jobadabra-needs') || ''];
   let wall = true;
   try {
+    const stop = await import('../../extension/stop-state.js'), wasStopped = stop.isStopped();
+    stop.restart();   // an earlier journey may have left the extension stopped (module state): this one starts it as the person does, and gives it back
+    t.after(() => { if (wasStopped) stop.markStopped(Date.now()); });
     const {backgroundPage, backgroundCheckAgain, setBackgroundReader} = await import('../../extension/background-apply.js?site-check');   // its own copy: it keeps the first Chrome it saw, and earlier journeys have theirs
     setBackgroundReader({askKind: async () => ({botCheck: wall}), readAgain: async () => { read.push(wall); }});
     assert.equal(await backgroundPage(7, 'no-form', true), true);
