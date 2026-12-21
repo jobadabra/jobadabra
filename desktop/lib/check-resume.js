@@ -32,6 +32,20 @@ export function checkEnd({state, reason = '', check}) {
   if (['no_form', 'judgment_unavailable', 'page_unavailable', 'no_progress'].includes(reason)) return ['failed', reason.replace(/_/g, '-'), 'solved'];   // words-ok: our own hand-off reason ids, not page knowledge
   return ['ok', '', 'fill'];
 }
+/** Pure: the person pressed Try again on a held check (also one asked twice): counted from the start. null when it is not held at a check, or a Submit was pressed. */
+export const retried = state => (state?.manualOverride && isCheck(state.reason) && !state.attempt && !state.submittedAt ? {...state, check: {again: 0, solved: false}} : null);
+/**
+ * Continue or Try again on a form held at a check: another look at its open page, in the same session; never an empty form in its place.
+ * `parts`: the controller's {askAgain(item), browser()}. -> null when it is not such a form or its page is gone (the usual way goes on), else continueApplication's answer.
+ */
+export async function lookAgain(item, kept, {askAgain, browser} = {}) {
+  if (!retried(kept) || !askAgain) return null;
+  const pages = await browser().sessionsWithPage([item.id]).catch(() => null);
+  if (pages && !pages.has(item.id)) return null;
+  if (!pages || !(await askAgain(item))) return {ok: false, busy: true};   // a browser or a store that does not answer changes nothing
+  browser().checkLook(item.id).catch(() => {});   // not awaited: the look asks the AI; what it finds arrives as the session's next state
+  return {ok: true, how: 'running', sessions: [item.id], mode: 'fill', capped: ''};
+}
 /** The extension's 'check-passed' | 'check-still' about a held page (extension/check-passed.js): stored, then shown and reported. {ok: false} when the run may not take it (stopped, a press, asked too often). */
 export async function checkStep({action, solved}, {item, store, owner, checks, stopped, cache}) {
   const still = action === 'check-still', state = stopped ? null : await store.afterCheck(item.url, item.id, owner, {still, solved: solved === true});

@@ -4,6 +4,7 @@
 // the old run as 'stopped', and that end deleted the kept form (lib/kept-forms-keeper.js settle), so every answer and edit was lost (0.9.74).
 // Invariants: nothing is pressed here. A cancelled or pressed run and an applied job never come back; a stopped one only by the person's press (store.carryOn). A page still open is read and closed first, so a
 // form never has two tabs. A browser that does not answer changes nothing. A run a restart is bringing back is at work: never ended for a new one. Guard: test/unit/main/continue-application.test.js.
+import {lookAgain} from './check-resume.js';
 
 /** The tab of `session`: 'gone' (also once it was read into its kept form and closed, when `mayClose`; one that cannot be read is closed only when there is no earlier copy, `hasCopy`, to offer a second try for), 'open', 'silent' (the browser did not answer, or the open page could not be read), or 'ended' (the store no longer lets the run go on: `carries`, asked before anything is closed). */
 async function pageOf(item, {browser, keeper, mayClose, hasCopy, carries}) {
@@ -33,6 +34,8 @@ export async function continueApplication(item, {kept, refill, controller, fresh
   const {store, browser, keeper, reopen, lastRun} = controller.heldParts || {};
   const known = lastRun?.(item.id);
   if (await atWork(kept, browser)) return {ok: true, how: 'running', sessions: [kept.session || item.id], mode: kept.mode, capped: ''};
+  const held = await lookAgain(item, kept, controller.heldParts);   // at a site's check with its page open (lib/check-resume.js)
+  if (held) return held;
   const anew = async () => { const result = await fresh(); return result?.ok ? {...result, how: 'fresh'} : result; };
   if (!store?.mayCarryOn(kept)) return anew();   // asked before anything ends the run
   const hasCopy = !!keeper?.has(item.id, item.url);

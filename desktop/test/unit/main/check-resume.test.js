@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
-import {checkEnd, createCheckFlow, wentOn} from '../../../lib/check-resume.js';
+import {checkEnd, createCheckFlow, lookAgain, wentOn} from '../../../lib/check-resume.js';
 
 const URL_ = 'https://jobs.example.test/held', CONFIG = {mode: 'auto', chosenAt: 'chosen', autoConfirmedAt: 'confirmed', auto: {waitMin: 0}};
 async function rig() {
@@ -56,3 +56,19 @@ test('the report: went on, asked again after it was solved, still asked with no 
   const end = (reason, check) => checkEnd({state: 'needs_user_handoff', reason, check}).slice(0, 2);
   assert.deepEqual([end('captcha_runtime', {solved: true}), end('captcha_runtime', {solved: false}), end('cancelled'), end('no_form')], [['failed', 'check-again'], ['handoff', 'still-asked'], ['cancelled', ''], ['failed', 'no-form']]);
 });
+
+test('Try again on a held check: the same open page is looked at, also after it was asked twice; a gone page or a silent browser changes nothing', async () => {
+  const r = await rig();
+  await r.tell({action: 'manual', reason: 'captcha_preflight'});
+  await r.tell({action: 'check-still'});
+  await r.tell({action: 'check-still'});
+  const looked = [], browser = pages => () => ({sessionsWithPage: async () => pages, checkLook: async id => { looked.push(id); }});
+  const askAgain = item => r.store.afterCheck(item.url, item.id, 'o1', {retry: true}), item = {id: 's1', url: URL_}, kept = await r.saved();
+  assert.equal(await lookAgain(item, kept, {askAgain, browser: browser(new Set())}), null, 'page gone: the usual way goes on');
+  assert.deepEqual(await lookAgain(item, kept, {askAgain, browser: browser(null)}), {ok: false, busy: true});
+  assert.equal((await lookAgain(item, kept, {askAgain, browser: browser(new Set(['s1']))})).how, 'running');
+  assert.deepEqual([looked, (await r.saved()).check], [['s1'], {again: 0, solved: false}]);
+  assert.equal((await r.tell({action: 'check-passed', solved: true})).ok, true, 'and it may go on again');
+  assert.equal(await lookAgain(item, {manualOverride: true, reason: 'captcha_runtime', attempt: 'a'}, {askAgain, browser: browser(new Set(['s1']))}), null);
+});
+

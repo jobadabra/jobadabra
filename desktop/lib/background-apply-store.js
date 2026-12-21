@@ -18,7 +18,7 @@ import {handoffReason, unsureComesBack} from './unsure-restore.js';
 import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, olderRun, reopenedNow} from './background-continue.js';
 import {handedWord, keptAfter, replacesWord, UNKNOWN} from './after-send.js';
 import {heldIn} from './background-apply-words.js';
-import {checkAfter, stillAsked, wentOn} from './check-resume.js';
+import {checkAfter, stillAsked, wentOn, retried} from './check-resume.js';
 import {isUnreadable, unreadableRun} from './run-unreadable.js';
 
 export const BACKGROUND_SECTION = 'Background Apply';
@@ -412,8 +412,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     });
   }
   /** The person did the check or signed in on the held page (lib/check-resume.js): the run goes on; `still`: a new page asks for the check again, counted. -> the saved state, or null. */
-  const afterCheck = (url, session, owner, {solved = false, still = false} = {}) => serial(url, async app => {
-    const state = await load(app), next = own(state, session, owner) ? (still ? stillAsked(state) : wentOn(state, {solved, now: now()})) : null;
+  const afterCheck = (url, session, owner, {solved = false, still = false, retry = false} = {}) => serial(url, async app => {
+    const state = await load(app), next = own(state, session, owner) ? (retry ? retried(state) : still ? stillAsked(state) : wentOn(state, {solved, now: now()})) : null;
     return next && save(app, next);
   });
   async function notSent(url) {
