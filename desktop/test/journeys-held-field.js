@@ -62,3 +62,19 @@ test('scenario: a cold reveal reports when its held browser is unavailable and l
   });
   assert.deepEqual(await controller.reveal(item.id, 'Location'), {ok: false, unavailable: true});
 });
+
+// The panel's card over the page the person is sent to (extension/panel-yield.js; A113): run as the page runs it, with stand-in boxes.
+test('scenario: "Show on form" on a field under the panel folds the card; a field beside it, or words being typed in the card, leave it open', async () => {
+  const {readFileSync} = await import('node:fs'), {runInNewContext} = await import('node:vm');
+  const at = (left, top) => ({getBoundingClientRect: () => ({left, top, right: left + 100, bottom: top + 30, width: 100, height: 30}), closest: () => null});
+  const box = {type: 'textarea', value: '', defaultValue: '', closest: () => null}, window = {};
+  let folded = 0;
+  const card = {...at(500, 500), isConnected: true, hidden: false, getRootNode: () => ({activeElement: null, host: {}}), querySelectorAll: () => [box], querySelector: () => null};
+  runInNewContext(readFileSync(new URL('../../extension/panel-yield.js', import.meta.url), 'utf8'), {window, document: {addEventListener: () => {}}});
+  window.__jobadabraPanelYields({card, fold: () => { folded += 1; }});
+  assert.equal(window.__jobadabraPanelYield(at(10, 500)), false, 'clear of the card');
+  assert.equal(window.__jobadabraPanelYield(at(550, 510)), true);
+  box.value = 'half an answer';
+  assert.equal(window.__jobadabraPanelYield(at(550, 510)), false, 'nothing typed is folded away');
+  assert.equal(folded, 1);
+});

@@ -67,9 +67,11 @@
   // moves the panel into it) the open card covers the dialog's own buttons (LinkedIn's Next), so there it shows as its pill until the person opens it; "above a modal" is panel-top-layer.js's isModal (false on a DOM that cannot read :modal; #4104).
   const inModal = () => !!window.__jobadabraTopLayer?.isModal(host.parentElement);   // no top layer: the panel is never moved into a modal
   let openedInModal = false;   // the person opened the card above this modal (the pill, or the app's "Show it in the form"): it stays open there
-  const autoOpen = () => { if (!open && (!inModal() || openedInModal)) setOpen(true); };   // every opening the panel does by itself goes through here
+  const autoOpen = () => { if (!yielded && !open && (!inModal() || openedInModal)) setOpen(true); };   // every opening the panel does by itself goes through here
   window.__jobadabraTopLayer?.onMove(layer => { if (layer !== host) return; if (!inModal()) openedInModal = false; else if (open && !openedInModal) setOpen(false); });   // panel-top-layer.js moved it
-  pill.onclick = () => { userMoved = true; setOpen(!open); openedInModal = open && inModal(); };
+  pill.onclick = () => { userMoved = true; yielded = false; setOpen(!open); openedInModal = open && inModal(); };
+  let yielded = false;   // the card gave way to a field or a check (panel-yield.js): it stays a pill until the person opens it
+  window.__jobadabraPanelYields?.({card, fold: () => { yielded = true; setOpen(false); }});
   $('.min').onclick = () => { userMoved = true; setOpen(false); openedInModal = false; };   // minimise: back to the pill
   $('.x').onclick = () => { userMoved = true; setOpen(false); host.hidden = true; look(false); if (applyWorking) send({type: 'applyVerdict', verdict: 'your-turn'}).catch(() => {}); };   // close: the panel is out of the way until the page loads again; the overlay goes with it and a later step does not bring it back, as the Stop is on the panel (#1558)
   const stopButtons = [...root.querySelectorAll('.stop-btn, .pill-stop')], stopsBack = () => { for (const button of stopButtons) { button.disabled = false; button.textContent = t("panel.stop", 'Stop'); } };
