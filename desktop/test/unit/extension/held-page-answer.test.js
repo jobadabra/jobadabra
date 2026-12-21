@@ -9,11 +9,11 @@ const SESSION = 'hp12345678';
 let current = null;
 const pick = (store, keys) => { const names = typeof keys === 'string' ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys || {}); return Object.fromEntries(names.filter(name => name in store).map(name => [name, store[name]])); };
 // One page (one document): its own window, kept between calls, so the stop flag a call sets is what the next call sees.
-function page({takes = () => true} = {}) {
+function page({takes = () => true, labels = ['Notice period', 'Salary']} = {}) {
   const ctx = {written: []};
   ctx.window = ctx;
   ctx.__jobadabraStopped = true;   // as backgroundChallenge left it
-  ctx.__jobadabraPanelForm = {clean: text => String(text).replace(/\s+/g, ' ').trim(), fields: () => [{label: 'Notice period'}, {label: 'Salary'}], flash() {}};
+  ctx.__jobadabraPanelForm = {clean: text => String(text).replace(/\s+/g, ' ').trim(), fields: () => labels.map(label => ({label})), flash() {}};
   ctx.__jobadabraFillOne = (label, value) => {   // page/propose.js over page/fill.js: refused while the page is stopped
     if (ctx.__jobadabraStopped) return {ok: false, error: 'Stopped by you.', stopped: true};
     if (!takes(label)) return {ok: false};
@@ -33,8 +33,8 @@ globalThis.chrome = {
   }},
 };
 
-function install(t, {reason = 'incomplete_or_uncertain', takes} = {}) {
-  current = {page: page({takes}), session: {'session:7': SESSION},
+function install(t, {reason = 'incomplete_or_uncertain', takes, labels} = {}) {
+  current = {page: page({takes, ...(labels ? {labels} : {})}), session: {'session:7': SESSION},
     local: {backgroundOwner: 'o1', workerUrl: 'http://127.0.0.1:47111', token: 'fictional',
       backgroundApplySessions: {[SESSION]: {session: SESSION, mode: 'fill', tab: 7, window: 3, url: `https://jobs.example.test/a#jobpilotto-fill=${SESSION}`, manualRequired: true, manualReason: reason}}}};
   t.mock.method(globalThis, 'fetch', async () => ({ok: true, status: 200, json: async () => ({ok: true})}));
@@ -63,4 +63,16 @@ test('a page that did not take every answer is stopped again, as the hand-over l
   const done = await (await sessions()).answer(SESSION, [{label: 'Notice period', value: 'One month'}, {label: 'Salary', value: '90000'}]);
   assert.deepEqual(done.map(each => [each.label, each.ok]), [['Notice period', true], ['Salary', false]]);
   assert.equal(held.__jobadabraStopped, true);
+});
+
+// A114: two questions with the same first 120 characters. The whole wording picks its own field; the cut key, as saved before, fills neither.
+const LEAD = 'Please describe, with a concrete example from your own work, how you have designed a crawler that stays polite to the sites it';
+const TWINS = [`${LEAD} reads while keeping its index fresh?`, `${LEAD} reads and what you would change today?`];
+test('two long questions: the whole wording fills its own field, the cut key fills neither', async t => {
+  const {page: held} = install(t, {labels: TWINS});
+  const own = await (await sessions()).answer(SESSION, [{label: TWINS[1], value: 'second'}]);
+  assert.equal(own[0].ok, true);
+  assert.deepEqual(held.written, [[TWINS[1], 'second']]);
+  const cut = await (await sessions()).answer(SESSION, [{label: TWINS[1].slice(0, 120), value: 'lost'}]);
+  assert.deepEqual([cut[0].found, cut[0].ok, held.written.length], [false, false, 1]);
 });

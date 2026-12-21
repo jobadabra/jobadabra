@@ -4,7 +4,7 @@ import { keptOnly, recheckKept, settleKept } from './kept-recheck.js';
 import { factLines, openAgain } from './kept-open.js';
 
 const askedOf = (fields) => fields.slice(0, 80).map((f) => ({
-  field: String(f.field || '').slice(0, 200), label: String(f.label || '').slice(0, 300),
+  field: String(f.field || '').slice(0, 200), label: String(f.label || '').slice(0, 500),
   type: String(f.type || '').slice(0, 30), required: !!f.required, ...(f.multiple ? { multiple: true } : {}),
   ...(Array.isArray(f.options) && f.options.length ? { options: f.options.slice(0, 60).map((o) => String(o).slice(0, 150)) } : {}),
 }));
