@@ -22,14 +22,14 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
  * `openInChrome(jobs)` the Standard batch opener (lib/apply.js), `chromeBlocked()` the extension gate (null when Chrome may open), `match(asked)` the check's one question match (L2b, lib/triage-match.js:
  * [{url, questions}] -> {url: {missing, unjudged, unnamed}}).
  */
-export function createCheckFirst({read, stored = async () => null, match = async () => ({}), acceptConsents = () => undefined, enqueue, openInChrome, chromeBlocked = () => null, now = Date.now, uuid = () => randomUUID().slice(0, 8)}) {
+export function createCheckFirst({read, stored = async () => null, match = async () => ({}), settings = () => undefined, enqueue, openInChrome, chromeBlocked = () => null, now = Date.now, uuid = () => randomUUID().slice(0, 8)}) {
   const plans = new Map();
   const live = id => {
     const plan = plans.get(String(id || ''));
     if (plan && now() - plan.at > HOLD_MS) plans.delete(plan.id);
     return plans.get(String(id || '')) || null;
   };
-  const currentRead = (plan, url) => consentRead(plan.reads.get(url) || null, acceptConsents());
+  const currentRead = (plan, url) => consentRead(plan.reads.get(url) || null, settings());
   const splitOf = plan => splitBatch(plan.jobs, url => currentRead(plan, url), {allowIneligible: plan.eligibility?.allowIneligible === true});
 
   /**
@@ -54,7 +54,7 @@ export function createCheckFirst({read, stored = async () => null, match = async
     if (!job) return null;
     const result = (await read(job)) || null;
     if (live(id) === plan) plan.reads.set(job.url, result);
-    return consentRead(result, acceptConsents());
+    return consentRead(result, settings());
   }
 
   /**

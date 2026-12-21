@@ -3,8 +3,7 @@ import {consentRead} from './apply-triage-mode.js';
 
 /** Project a held check against the current window preference once the desktop has supplied it. */
 export function currentReadiness(read, settings) {
-  const enabled = settings?.acceptConsents;
-  return typeof enabled === 'boolean' ? consentRead(read, enabled) : read;
+  return settings ? consentRead(read, settings) : read;
 }
 /**
  * The Jobs page's read of one job through Apply readiness (`pilot.applyReadiness`): the check as a read (`stored` when it came from the record), a kit that could not be drafted, when no form was read either, as an unreadable read that says why,

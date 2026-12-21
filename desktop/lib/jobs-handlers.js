@@ -26,9 +26,9 @@ import {consentRead} from '../renderer/apply-triage-mode.js';
 
 /** Each row's stored apply check as `check` (lib/apply-readiness.js rowCheck), or its read that still waits for its match, read here so the window never parses the record's format (renderer/pages/jobs-triage.js keepStored); the raw text is not sent. Returns `result`. */
 function withChecks(result, storage) {
-  const acceptConsents = storage.settings?.().acceptConsents;
+  const settings = storage.settings?.();
   for (const job of result?.jobs || []) {
-    job.check = rowCheck(job, acceptConsents) || pendingCheck(storage, job);
+    job.check = rowCheck(job, settings) || pendingCheck(storage, job);
     job.maxAutomation = storedMax(job.apply_readiness);   // kept for good, whatever posting the check was made for (renderer/max-automation.js)
     delete job.apply_readiness;
   }
@@ -121,8 +121,8 @@ export function registerJobsHandlers(ctx) {
   ipcMain.handle('cached', (_, name) => {
     const cached = DEMO ? null : viewCache.recall(storage, name);
     if (name === 'jobs' && cached?.result?.jobs) {
-      const acceptConsents = storage.settings?.().acceptConsents;
-      for (const job of cached.result.jobs) job.check = cached.result.checkVersion !== CHECK_VERSION && job.check?.match ? null : consentRead(job.check, acceptConsents);
+      const settings = storage.settings?.();
+      for (const job of cached.result.jobs) job.check = cached.result.checkVersion !== CHECK_VERSION && job.check?.match ? null : consentRead(job.check, settings);
     }
     return cached;
   });

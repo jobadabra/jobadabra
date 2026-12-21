@@ -58,8 +58,8 @@ const checkAll = async (ipc, check) => { for (const item of check.jobs) await ip
 test('turning ordinary consent off while a Full automation check is open makes its old confirmation stale', async () => {
   let enabled = true;
   const item = JOBS[0], label = 'May we contact you about your interview?';
-  const batch = createCheckFirst({acceptConsents: () => enabled,
-    stored: async () => ({...simple, questions: [label], match: {missing: [], unjudged: 0, consents: [label]}}),
+  const batch = createCheckFirst({settings: () => ({acceptConsents: enabled}),
+    stored: async () => ({...simple, questions: [label], match: {missing: [], unjudged: 0, consents: [{label, ordinary: true, control: 'tick'}]}}),
     read: async () => assert.fail('no reread'), enqueue: async () => assert.fail('no stale confirmation'), openInChrome: async () => assert.fail('no external browser')});
   const {check} = await batch.hold([item]);
   assert.equal(batch.splitOf(check.plan).auto.length, 1);

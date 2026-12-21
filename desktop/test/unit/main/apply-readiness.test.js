@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {MAX_CHARS, createReadiness, isFresh, pack, rowCheck, storable, unpack} from '../../../lib/apply-readiness.js';
 import {createPendingMatch, pendingCheck} from '../../../lib/pending-match.js';
+import {prepared} from '../../../lib/scheduled-apply.js';
 import {modeOfRead} from '../../../renderer/apply-triage-mode.js';
 
 const JOB = {url: 'https://jobs.example/a', code: 'ab12', title: 'SRE', kit: false, posted_at: '2026-11-01'};
@@ -33,12 +34,12 @@ test('pack and unpack round trip; a text that is not ours is null; another posti
 test('stored consent readiness follows the current setting in the drawer and list without another form read', async () => {
   const label = 'Contact me to arrange an interview', job = {...JOB, kit: true};
   const read = {...SIMPLE, questions: [label], consentControls: [0]};
-  const {readiness, calls, storage, record} = make({read, match: async () => ({[job.url]: {missing: [], unjudged: 0, consents: [label]}})});
+  const {readiness, calls, storage, record} = make({read, match: async () => ({[job.url]: {missing: [], unjudged: 0, consents: [{label, ordinary: true, control: 'tick'}]}})});
   await readiness.checkOne(job);
   const text = record().apply_readiness;
   for (const enabled of [true, false, true]) {
     storage.saveSettings({acceptConsents: enabled});
-    const listed = rowCheck({...job, apply_readiness: text}, enabled);
+    const listed = rowCheck({...job, apply_readiness: text}, {acceptConsents: enabled});
     const stored = await readiness.storedCheck(job);
     assert.deepEqual(listed.match, stored.match);
     assert.equal(modeOfRead(stored).mode, enabled ? 'auto' : 'fill');
@@ -49,10 +50,28 @@ test('stored consent readiness follows the current setting in the drawer and lis
   assert.equal(rowCheck({...job, apply_readiness: JSON.stringify({v: 2, posted: job.posted_at, read: {...read, match: {missing: [], unjudged: 0}}})}), null);
 });
 
+// Guard: safety — Apply for me must never send a job whose stored check was cleared under settings that no longer hold (Codex on #5072, 21 Dec 2026).
+test('settings flipped after the check change what Apply for me takes, with no new check', async () => {
+  const when = new Date('2026-12-21T08:00:00Z').toISOString(), AUTO = {mode: 'auto', chosenAt: when, autoConfirmedAt: when};
+  const job = {...JOB, kit: true, tailored: true, letter: true, status: 'unreviewed', stage: 'Kit ready', fit: 80, company: 'Example'};
+  const read = {...SIMPLE, questions: ['Contact me', 'Terms menu'], picks: ['Terms menu'], consentControls: [0, 1]};
+  const facts = [{label: 'Contact me', ordinary: true, control: 'tick'}, {label: 'Terms menu', ordinary: true, control: 'choice'}];
+  const {readiness, calls, storage, record} = make({read, match: async () => ({[job.url]: {missing: [], unjudged: 0, consents: facts}})});
+  await readiness.checkOne(job);
+  const text = record().apply_readiness, sessions = {list: () => [], byUrl: () => null};
+  const takes = async settings => { storage.saveSettings({schedule: {apply: 1}, apply: AUTO, acceptConsents: true, clickDropdowns: true, ...settings}); return (await prepared(storage, 'apply', [job], {sessions, readiness})).length; };
+  assert.equal(await takes({}), 1);
+  assert.equal(await takes({clickDropdowns: false}), 0, 'drop-downs turned off after the check: the menu is not clicked, so the person is needed');
+  assert.equal(await takes({acceptConsents: false}), 0, 'Consent boxes turned off after the check');
+  assert.equal(await takes({}), 1, 'both back on: taken again');
+  assert.equal(calls.read, 1);
+  assert.equal(record().apply_readiness, text, 'the stored check never changed');
+});
+
 test('a compact check keeps consent evidence and hard blockers even when its source questions do not fit', async () => {
   const label = 'Contact me about this application', manual = 'Signature', job = {...JOB, kit: true};
   const text = pack({...SIMPLE, questions: [label, ...Array.from({length: 29}, (_, at) => `Question ${at} ${'x'.repeat(110)}`)], consentControls: [0],
-    match: {missing: [{kind: 'answer', label: manual, formOnly: true}], unjudged: 0, consents: [label]}}, {posted: job.posted_at, now: NOW});
+    match: {missing: [{kind: 'answer', label: manual, formOnly: true}], unjudged: 0, consents: [{label, ordinary: true, control: 'tick'}]}}, {posted: job.posted_at, now: NOW});
   assert.equal(unpack(text).read.questions, undefined);
   const {readiness, calls, storage} = make({record: {id: 'r1', apply_readiness: text}, match: async () => assert.fail('no rematch without the source questions')});
   for (const enabled of [true, false]) {

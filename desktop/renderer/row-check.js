@@ -3,7 +3,7 @@
 import {consentRead, readsQuestions} from './apply-triage-mode.js';
 
 // 2 (13 Dec 2026): a form's menus, Yes/No pairs and options are in its questions; a version 1 check of a form never saw them.
-// 3 (21 Dec 2026): a matched check distinguishes ordinary consent from owner-only questions and retains the labels that depend on the setting.
+// 3 (21 Dec 2026): a matched check distinguishes ordinary consent from owner-only questions and keeps each consent as a fact; the current settings decide at read time.
 export const VERSION = 3;
 
 /** The stored text back to {at, posted, read}, or null when it is empty or not ours. Pure. */
@@ -24,7 +24,7 @@ export const isFresh = (entry, job) => !!entry && entry.posted === String(job?.p
  * A Jobs list row's stored check as a read ({...read, stored: true}), or null when it has none, it is not ours, or it was made for another posting. Takes the row ({apply_readiness, posted_at}). Pure.
  * Why (13 Nov 2026, owner: "Fix it in this PR"): the window kept its checks only in memory, so a restart put every checked row back to "Not checked" and hid "Account needed".
  */
-export function rowCheck(job, acceptConsents) {
+export function rowCheck(job, settings) {
   const entry = unpack(job?.apply_readiness);
-  return isFresh(entry, job) ? {...consentRead(entry.read, acceptConsents), stored: true} : null;
+  return isFresh(entry, job) ? {...consentRead(entry.read, settings), stored: true} : null;
 }

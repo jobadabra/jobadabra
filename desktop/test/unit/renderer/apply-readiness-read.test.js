@@ -22,7 +22,7 @@ test('a read made in this window wins over the list', () => {
 
 test('a read checked in this window uses the saved consent switch even when it wins over a newer list snapshot', () => {
   const label = 'Contact me about the interview', legal = {kind: 'answer', label: 'Signature', formOnly: true};
-  const held = {...madeHere, match: {missing: [legal], consents: [label]}};
+  const held = {...madeHere, match: {missing: [legal], consents: [{label, ordinary: true, control: 'tick'}]}};
   for (const acceptConsents of [false, true, false]) {
     const current = readiness.currentReadiness(heldAfterList(held, newer), {acceptConsents});
     assert.deepEqual(current.match.missing.map(item => item.label), acceptConsents ? [legal.label] : [legal.label, label]);

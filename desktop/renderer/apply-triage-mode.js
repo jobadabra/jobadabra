@@ -12,17 +12,27 @@ export const needsMatch = read => readsQuestions(read) && read.questions?.length
 /** A read's required questions and the positions of choice controls and consent-capable controls. Every caller of the match builds its input here. */
 export const askedOf = (url, read) => ({url, questions: read.questions, ...(read.picks?.length ? {picks: read.picks} : {}), ...(read.consentControls?.length ? {consentControls: read.consentControls} : {})});
 
-/** Project a readiness match using the current consent setting. The stored labels let the preference change without rereading a form. */
-export function consentMatch(match, enabled) {
+/** The two saved settings a consent depends on, read one way: an absent one is on. */
+export const consentSettings = settings => ({acceptConsents: settings?.acceptConsents !== false, clickDropdowns: settings?.clickDropdowns !== false});
+/**
+ * The one rule: whether a stored consent fact `{label, ordinary, control}` is covered by the CURRENT settings. A tick box needs Consent boxes on; a choice (a native select or a custom menu: the read cannot tell them apart, so
+ * the person answers a native one too while drop-downs are off) needs it and Click drop-downs on; any other or unknown control, and any consent that is not ordinary, stays the person's. Pure.
+ */
+export function consentCovered(fact, settings) {
+  const {acceptConsents, clickDropdowns} = consentSettings(settings);
+  return fact?.ordinary === true && acceptConsents && (fact.control === 'tick' || (fact.control === 'choice' && clickDropdowns));
+}
+/** A readiness match as the current settings see it: the stored consent facts the rule does not cover join `missing`. Nothing about the settings is ever stored. */
+export function consentMatch(match, settings) {
   if (!match?.consents?.length) return match;
-  const missing = match.missing.filter(item => item.consentSetting !== true);
-  if (enabled === false) missing.push(...match.consents.map(label => ({kind: 'answer', label, asked: label, formOnly: true, consentSetting: true})));
-  return {...match, missing};
+  const kept = new Set(match.consents.map(fact => fact.label));   // a consent is either a fact here or an owner-only item in `missing`, never both: an earlier projection is replaced
+  const open = match.consents.filter(fact => !consentCovered(fact, settings)).map(({label}) => ({kind: 'answer', label, asked: label, formOnly: true}));
+  return {...match, missing: [...match.missing.filter(item => !kept.has(item.label)), ...open]};
 }
 
 /** Apply the preference to a fresh or stored check while leaving the form read intact. */
-export function consentRead(read, enabled) {
-  const match = consentMatch(read?.match, enabled);
+export function consentRead(read, settings) {
+  const match = consentMatch(read?.match, settings);
   return match === read?.match ? read : {...read, match};
 }
 
