@@ -45,11 +45,11 @@ function reportEdits(id, keepEdit, channel, stale, log) {
  * or null; submitControl(session) -> the page's own sending button the form judge named while its ready stands, else ''; stop(session) marks that one stopped.
  * Invariants: one view per session; input reaches only the session it names; a file is answered only from the person's CV or the app's own Open dialog;
  * a view belongs to the window that opened it (the app's, or the page's own window: lib/live-window.js), hears only that one's close, and the newest open takes the picture;
- * a second press of a Send joins the first (`beingSent`: clicked, the site has not answered);
+ * a Send says where it is through sendStep(session, {step: 'checking' | 'pressing', at, since}, or null once it is over), and a second press of it joins the first (`beingSent`: clicked, the site has not answered);
  * Submit presses only the judge's button, only after a fresh read of the page finds no required field empty (the person's press: never retried).
  */
 export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWindow, page, submitControl = async () => '', stop = () => false, getWindow = () => null, dialog, log = () => {},
-  openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null, keepFile = () => null, liveWindow = null, review = null, filling = () => false, beingSent = () => false, clock = Date.now}) {
+  openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null, keepFile = () => null, liveWindow = null, review = null, filling = () => false, sendStep = () => {}, beingSent = () => false, clock = Date.now}) {
   // Why (2026-10-28, Gitar on #2339, twice): a close or a newer open can land at ANY await of an open (the page's address, the CDP session, the attach). Each open takes
   // its token BEFORE the first await and re-checks it after each; a stale open detaches what it opened and attaches nothing. Guard: the class test in test/unit/ready-fill/live-view-handlers.test.js.
   const tokens = new Map();  // session -> the token of the open (or close) that is current
@@ -142,15 +142,17 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     if (!DEMO && beingSent(id)) return {ok: true, sending: true};   // clicked already, the site has not answered: nothing is pressed again
     const at = clock();
     let clickAt = 0;
-    const clicking = () => { clickAt = clock(); };
+    const clicking = () => { clickAt = clock(); sendStep(id, {step: 'pressing', at, since: clickAt}); };
     const work = async () => {
       let result = null;
       try { return (result = await sendNow(id, shown, clicking)); } finally {
         const over = clock();
+        sendStep(id, null);
         if (over - at > SLOW_SEND_MS) review?.tell?.(id, 'send-slow');
         log('apply', 'the person\'s Send', {session: id, sent: result ? result.ok : !!clickAt, checkMs: (clickAt || over) - at, pressMs: clickAt ? over - clickAt : 0});
       }
     };
+    if (!DEMO) sendStep(id, {step: 'checking', at, since: at});
     const run = DEMO ? sendNow(id, shown, clicking) : review?.turn ? review.turn(id, work) : work();
     sends.set(id, run);
     return run.finally(() => sends.delete(id));
