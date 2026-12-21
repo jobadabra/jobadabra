@@ -43,3 +43,11 @@ test('only lib/analytics.js sends usage events, and every sender it makes is giv
   assert.deepEqual(sources.filter(([, text]) => text.includes('/batch/')).map(([name]) => name), ['analytics.js']);
   for (const [name, text] of sources) for (const call of text.match(/analyticsLib\.create\(\{.*/g) || []) assert.match(call, /listed:/, `${name} makes a sender with no list`);
 });
+
+test('a retried batch with more than ten of one kind keeps the newest ten', () => {
+  const {telemetry} = setup();
+  const batch = Array.from({length: 20}, (_, i) => ({event: 'ui_click', timestamp: `2030-01-01T00:00:${String(i).padStart(2, '0')}.000Z`, properties: {x: i}}));
+  telemetry.noteSent(batch);
+  telemetry.noteSent(batch);
+  assert.deepEqual(telemetry.shown().map(item => item.properties.x), [19, 18, 17, 16, 15, 14, 13, 12, 11, 10]);
+});

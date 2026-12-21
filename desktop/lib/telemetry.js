@@ -110,9 +110,11 @@ export function create(storage, {version, fetcher = globalThis.fetch, endpoint =
     /** Lists in "See what's sent" the usage events as they leave (lib/analytics.js), newest first. Never queued as a report; never throws. */
     noteSent(events) {
       try {
-        const data = load(), seen = new Set((data.used || []).map(item => JSON.stringify(item))), kept = {};
-        const fresh = [...(events || [])].reverse().filter(item => !seen.has(JSON.stringify(item)));   // a failed send is tried again: listed once
-        data.used = [...fresh, ...(data.used || [])].filter(item => (kept[item.event] = (kept[item.event] || 0) + 1) <= SHOWN_PER_EVENT);
+        const data = load(), kept = {}, once = new Map();
+        for (const item of [...(events || [])].reverse().concat(data.used || [])) once.set(JSON.stringify(item), item);   // a failed send is tried again: listed once
+        // By their own time, not by when they were handed in: a retried batch holds events the list already dropped, and they must not push newer ones off (review on #5113).
+        const newest = [...once.values()].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+        data.used = newest.filter(item => (kept[item.event] = (kept[item.event] || 0) + 1) <= SHOWN_PER_EVENT);
         save(data);
       } catch { /* the list never breaks the app */ }
     },
