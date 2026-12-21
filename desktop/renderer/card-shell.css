@@ -39,10 +39,10 @@ button.card-edit:hover { border-color: var(--ink-2); }
 .tabs button.has-drafts::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: var(--sp-1); border-radius: var(--r-pill);
   background: var(--signal); vertical-align: middle; }
 /* The bottom dock (index.html #profile-dock): ONE row for Profile's fold bar and page save bar (owner, 25 Oct 2026): the drafts' words at the left, Expand all /
-   Collapse all centred, Discard all / Save all changes at the right; with no drafts only the fold controls. One sticky box (so neither covers the other, 18 Oct 2026)
-   on the page's --bg, not the cards' --surface, with a shadow up: it reads as floating on top. A page with only a save bar (Strategy) gets the same look from .save-bar. */
-.page-dock { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--sp-3);
-  margin-top: var(--sp-4); padding: var(--sp-3) var(--sp-5); background: var(--bg); border: 1px solid var(--line-strong); border-top: 2px solid var(--field-line); border-radius: var(--r-md); box-shadow: var(--shadow-up); }
+   Collapse all centred, Discard all / Save all changes at the right; with no drafts only the fold controls.
+   Why (21 Dec 2026, owner screenshot): the sticky dock floated above Application sessions and covered Profile answers. A separate app grid row reserves its height. */
+.page-dock { grid-column: 2; grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--sp-3);
+  margin-inline: var(--sp-5); padding: var(--sp-3) var(--sp-5); background: var(--bg); border: 1px solid var(--line-strong); border-top: 2px solid var(--field-line); border-radius: var(--r-md); box-shadow: var(--shadow-up); }
 .page-dock:not(:has(> .foldbar:not([hidden]), > .save-bar:not([hidden]))) { display: none; }
 .page-dock > .foldbar { grid-column: 2; grid-row: 1; position: static; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; }
 .page-dock > .save-bar { display: contents; }

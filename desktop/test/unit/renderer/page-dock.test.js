@@ -1,14 +1,17 @@
 // A sticky page save bar never covers another bar or a button (owner, 18 Oct 2026; the Profile save bar slid over Expand all / Collapse all on a short tab):
-// Profile's fold bar and save bar sit in one sticky dock, stacked; every page's save bar sticks at the bottom edge, never lifted for a bar that is not there.
+// Profile's fold and save controls share a grid row outside the scroll area. Other pages' standalone save bar sticks at the bottom edge.
 import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
 const read = file => readScreenSource(new URL(`../../../renderer/${file}`, import.meta.url), 'utf8');
 
-test('Profile: the fold bar and the save bar share one sticky dock, neither sticky on its own inside it', () => {
+test('Profile: the fold and save controls share a row between the scroll area and the sessions tray', () => {
   const html = read('index.html'), dock = html.indexOf('id="profile-dock"');
   assert.ok(dock > 0 && html.indexOf('id="profile-foldbar"') > dock, 'the fold bar sits inside the dock');
+  assert.ok(html.indexOf('</main>') < dock && dock < html.indexOf('id="sessions-dock"'), 'scrolling content ends above the dock');
+  assert.match(read('card-shell.css'), /\.page-dock \{[^}]*grid-column: 2; grid-row: 2;/);
+  assert.match(read('profile-page.css'), /main:not\(:has\(> \.is-profile:not\(\[hidden\], \.notion-locked\)[^}]*\+ #profile-dock \{ display: none; \}/);
   assert.match(read('pages/profile-save-bar.js'), /host: document\.getElementById\('profile-dock'\)/, 'the save bar is put in the same dock');
   assert.match(read('card-shell.css'), /\.page-dock > \.foldbar \{[^}]*position: static;/);
   assert.match(read('card-shell.css'), /\.page-dock > \.save-bar \{ display: contents; \}/, 'the save bar adds no box of its own inside the dock: one row');
