@@ -196,6 +196,25 @@ class ClaudeReviewTest(unittest.TestCase):
                 self.assertNotEqual(failed([{**weekly, 'result': words}]).returncode, 0, words)
             self.assertNotEqual(failed([{**weekly, 'is_error': False}]).returncode, 0, 'a result without an error is not a plan limit')
 
+    def test_a_limit_on_the_first_plan_moves_the_review_to_the_second_and_nothing_else_does(self):
+        """Guard: money — the owner's second plan is spent only when the first one is at its limit (owner, 21 Dec 2026: "make an automatic switch for the Github PR review, when one has reached the limit")."""
+        with tempfile.TemporaryDirectory() as tmp:
+            def second(result, token='true'):
+                file, out = Path(tmp) / 'execution.json', Path(tmp) / 'out'
+                file.write_text(json.dumps([{'type': 'result', 'is_error': True, 'result': result}]), encoding='utf-8')
+                out.write_text('', encoding='utf-8')
+                env = {**os.environ, 'EXECUTION_FILE': str(file), 'SECOND': token, 'GITHUB_OUTPUT': str(out), 'GITHUB_STEP_SUMMARY': str(Path(tmp) / 'summary.md')}
+                subprocess.run(['node', TOOL, 'second'], capture_output=True, text=True, env=env, timeout=30, check=True)
+                return out.read_text(encoding='utf-8').strip()
+            weekly = "You've hit your weekly limit · resets Dec 24"
+            self.assertEqual(second(weekly), 'second=true')
+            self.assertEqual(second(weekly, 'false'), 'second=false', 'no second token: skipped as before')
+            self.assertEqual(second('OAuth token has expired'), 'second=false', 'a real failure stays red and visible')
+        text = (ROOT / '.github' / 'workflows' / 'claude-review-shared.yml').read_text(encoding='utf-8')
+        self.assertEqual(text.count('claude_args: ${{ env.REVIEW_ARGS }}'), 2, 'both plans review with the same model and read-only tools')
+        self.assertEqual(text.count('allowed_bots: github-actions'), 2)
+        self.assertIn("steps.claude2.outcome == 'failure' && (steps.claude2.outputs.execution_file || 'none')", text, "a broken second token is red, never read as the first plan's limit")
+
     def test_a_skipped_review_leaves_one_note_on_the_pr_per_head(self):
         """Gitar's finding on #4119: nothing on the PR said why READY never came. The note carries a marker, so a second skip of the same head posts nothing."""
         pr = lambda comments: {'data': {'repository': {'pullRequest': {'number': 7, 'state': 'OPEN', 'isDraft': False, 'title': 't', 'headRefOid': HEAD, 'baseRefName': 'main', 'headRepository': {'nameWithOwner': 'o/r'},

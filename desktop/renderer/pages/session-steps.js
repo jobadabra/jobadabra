@@ -8,7 +8,8 @@ import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
 import {resumeOffered} from '../claude-help.js';
 import {isSubmitted} from '../session-state.js';
-import {sessionSteps} from '../session-steps-list.js';
+import {goName, sessionSteps} from '../session-steps-list.js';
+import {shared} from './shared.js';
 import {clockTime} from './activity.js';
 import {$, show} from './core.js';
 import {reviewStates} from './session-needs.js';
@@ -22,7 +23,7 @@ export function renderSteps(item) {
   const steps = !(resumeOffered() && (item.kind || 'claude') === 'claude');
   show($('ss-steps-card'), steps);
   $('ss-steps-title').textContent = t('pagesSessionSimple.whatHappened');
-  if (steps) $('ss-steps').replaceChildren(...sessionSteps(item, reviewStates.get(item.id), {submitted: isSubmitted(item), time: clockTime, clock: secondsTime}).map(step => el('li', step.tone, step.text)));
+  if (steps) $('ss-steps').replaceChildren(...sessionSteps(item, reviewStates.get(item.id), {submitted: isSubmitted(item), time: clockTime, clock: secondsTime, go: goName(item, shared.held)}).map(step => el('li', step.tone, step.text)));
   $('ss-steps-log').textContent = logAsked.has(item.id) ? t('pagesCommon.hideLog') : t('pagesCommon.technicalLog');
 }
 export function toggleTechnicalLog(item) { if (logAsked.has(item.id)) logAsked.delete(item.id); else logAsked.add(item.id); }
