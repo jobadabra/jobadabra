@@ -136,7 +136,7 @@ export function createSubmitWatch(ctx) {
         const reading = await readLandedPage(tabId);
         const after = pageFingerprint(reading || {});
         if (after !== last) { last = after; stableSince = Date.now(); }
-        ({submit, since} = await holdForCheck(tabId, {submit, url: tab.url, print: after, waiting: () => logOnce(tabId, 'submit, a check stands over the page: waiting for it', {})})); deadline = since + SUBMIT_WAIT_MS;
+        ({submit, since} = await holdForCheck(tabId, {submit, url: tab.url, print: after, waiting: () => logOnce(tabId, 'submit, a check stands over the page: waiting for it', {}), read: () => askAboutOutcome(tabId, tab, reading, {why: 'held', host: new URL(tab.url).hostname}, pressAt)})); deadline = since + SUBMIT_WAIT_MS;
         const now = Math.min(Date.now(), deadline);
         const gate = submissionOutcome({
           at: since, now, from: submit.url, to: tab.url, before: submit.fingerprint, after, stableFor: now - stableSince,

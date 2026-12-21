@@ -146,8 +146,9 @@ test('J-submit: while a check stands over the page nothing is said about the pre
   landed = {...FORM, check: () => now - pressed < 60_000};   // the person takes a minute over the check
   await createSubmitWatch({note: async () => {}}).watchSubmission(7);
   const reads = asked.filter(call => call.path === '/extension/confirmation');
-  assert.equal(reads.length, 1, 'read once');
-  assert.ok(reads[0].after >= 79_000, `no read while the check was open, then the page's 20 s again: ${reads[0].after} ms`);
+  assert.equal(reads.length, 2, 'read once while held, once after');
+  assert.ok(reads[0].after >= 20_000 && reads[0].after < 30_000, `the held page is read at the usual time: ${reads[0].after} ms`);
+  assert.ok(reads[1].after >= 79_000, `no verdict while the check was open, then the page's 20 s again: ${reads[1].after} ms`);
 });
 
 test('J-submit: a check solved late: the fill stays held all that time, and the confirmation it leads to is read at once, a widget over it or not (review on #5103)', async t => {
@@ -168,5 +169,17 @@ test('J-submit: a check solved late: the fill stays held all that time, and the 
   const reads = asked.filter(call => call.path === '/extension/confirmation');
   assert.equal(reads.length, 1);
   assert.ok(reads[0].after < 50_000, `the confirmation is not held by what lies over it: ${reads[0].after} ms`);
+});
+
+test('J-submit: a second press while the first is being looked at is never overwritten by it (review on #5103)', async t => {
+  const ext = await extension(t), {createSubmitWatch} = ext;
+  let now = 6_000_000;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
+  personSubmitted(now, ext);
+  const second = {...store['submit:7'], at: now + 500};
+  landed = {...FORM, check: () => { store['submit:7'] = second; return true; }};   // pressed again between the watch's read and its write
+  await createSubmitWatch({note: async () => {}}).watchSubmission(7);
+  assert.deepEqual(store['submit:7'], second);
 });
 
