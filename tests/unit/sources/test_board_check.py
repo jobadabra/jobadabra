@@ -85,6 +85,15 @@ class KindTests(unittest.TestCase):
                          ask=self.ask('job board'), evidence={'listing_seen': True, 'listing_companies': ['Employer A']})
         self.assertIn('Employer A', self.asked[0][2][:decide.MAX_TEXT])
 
+    def test_a_long_listing_url_cannot_hide_the_check_day(self):
+        from src.ai import decide
+        long = {**board(1), 'search_url': board(1)['search_url'] + '&filter=' + 'x' * decide.MAX_TEXT}
+        for day in ('2026-12-21', '2026-12-22'):
+            board_check.kind(long, lambda url: HAULIER, ask=self.ask('one employer'),
+                             evidence={'listing_seen': True, 'check_day': day})
+        self.assertNotEqual(self.asked[0][1][:decide.MAX_TEXT], self.asked[1][1][:decide.MAX_TEXT])
+        self.assertNotEqual(self.asked[0][2][:decide.MAX_TEXT], self.asked[1][2][:decide.MAX_TEXT])
+
     def test_no_address_or_no_home_page_is_gone_without_asking_the_ai(self):
         for error in (ValueError('not a public web address'), http(404), http(410), urllib.error.URLError(socket.gaierror(8, 'nodename'))):
             with self.subTest(error=error):

@@ -133,12 +133,12 @@ def kind(board, fetch, ask=None, evidence=None):
         ask = decide.one
     # Why (21 Dec 2026, p8): the institutional home alone hid the public job-search section being classified.
     key = urllib.parse.urlsplit(address).hostname
-    text = f"Requested job listing: {board['search_url']}\n"
+    text = ''
     if evidence and evidence.get('listing_seen'):
         day = evidence.get('check_day', '')
-        key = f"{key}|listing:{board['search_url']}|{day}"
+        key = f"{day}|{key}|listing:{board['search_url']}"
         text += f"Identity check: {day}. Previously returned jobs. Observed company names (may be subsidiaries or inconsistent names): " + json.dumps(evidence.get('listing_companies', []), ensure_ascii=False) + '\n'
-    text += f"Site home:\n{digest(page)}"
+    text += f"Requested job listing: {board['search_url']}\nSite home:\n{digest(page)}"
     answer = ask(TOPIC, key, text, KINDS, INSTRUCTIONS)
     return (answer if answer in KINDS else None), page
 
