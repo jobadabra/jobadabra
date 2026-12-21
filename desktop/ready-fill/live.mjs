@@ -56,7 +56,7 @@ const PAGE_FACTS = `(() => {
   const all = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]),select,textarea')].filter(e => !e.disabled && shown(e));
   const units = [], radios = new Map();
   for (const e of all) { if (e.type === 'radio' && e.name) { if (!radios.has(e.name)) { radios.set(e.name, []); units.push(radios.get(e.name)); } radios.get(e.name).push(e); } else units.push([e]); }
-  const required = u => u.some(e => e.required || e.getAttribute('aria-required') === 'true');
+  const required = u => u.some(e => e.required || e.getAttribute('aria-required') === 'true' || (globalThis.__jobadabraRequired?.untied?.(e) && globalThis.__jobadabraRequired.marked(e)));   // a star drawn over a label tied to no box (A145)
   const filled = u => u.some(e => (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.type === 'file' ? e.files.length > 0 : String(e.value).trim() !== ''));
   const labelOf = e => { const l = e.labels?.[0]?.cloneNode(true); l?.querySelectorAll('select,option,input,textarea,button').forEach(x => x.remove()); return (l?.textContent || e.getAttribute('aria-label') || e.placeholder || e.name || '').replace(/\\s+/g, ' ').trim().slice(0, 80); };
   const W = innerWidth || 1, H = innerHeight || 1, r4 = n => Math.round(n * 1e4) / 1e4;

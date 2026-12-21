@@ -38,7 +38,7 @@ function inPage(ask) {
   const wordsOf = node => { const copy = node?.cloneNode(true); copy?.querySelectorAll('select,option,input,textarea,button').forEach(each => each.remove()); return flat(copy?.textContent); };
   const byIds = (e, name) => flat(String(e.getAttribute(name) || '').split(/\s+/).filter(Boolean).map(id => wordsOf(e.getRootNode().getElementById?.(id))).join(' '));
   // The question of one control: its <label>s, the words it points to, its own name.
-  const own = e => flat([...(e.labels || [])].map(wordsOf).join(' ')) || byIds(e, 'aria-labelledby') || flat(e.getAttribute('aria-label') || e.placeholder) || fillKitLabel(e) || flat(e.name);
+  const own = e => flat([...(e.labels || [])].map(wordsOf).join(' ')) || byIds(e, 'aria-labelledby') || flat(e.getAttribute('aria-label')) || flat(globalThis.__jobadabraRequired?.untied?.(e)?.textContent) || flat(e.placeholder) || fillKitLabel(e) || flat(e.name);
   const question = unit => { const [e] = unit, set = e.closest('fieldset, [role=radiogroup], [role=group]'); return ((unit.length > 1 || e.type === 'radio') && (flat(set?.querySelector('legend')?.innerText) || (set && (byIds(set, 'aria-labelledby') || flat(set.getAttribute('aria-label')))))) || own(e); };
   const label = unit => (chosen.has(unit[0]) ? flat(chosen.get(unit[0]).label) : question(unit)).slice(0, 500);
   const required = unit => unit.some(e => e.required || e.getAttribute('aria-required') === 'true' || e.closest('[role=radiogroup]')?.getAttribute('aria-required') === 'true');
