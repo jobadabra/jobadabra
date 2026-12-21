@@ -28,7 +28,7 @@ export async function jobCore(storage, url, {call = engine.call, links = false, 
   // check: the job's stored apply check (lib/apply-readiness.js, the one owner of its format) while it is this posting's, so the header shows "Account needed" after a restart too.
   // Why (#3997 review): the list's one rule (rowCheck) with the posting date the list row carries (src/desktop_store_jobs.py: the match's, else the record's), so the header never disagrees with its row; both also show a read whose answers still wait for the AI (pendingCheck, 13 Dec 2026).
   const posted_at = match?.posted || app?.posted || '';
-  const check = rowCheck({apply_readiness: app?.apply_readiness, posted_at}) || pendingCheck(storage, {url: String(url || ''), posted_at});
+  const check = rowCheck({apply_readiness: app?.apply_readiness, posted_at}, storage.settings?.()) || pendingCheck(storage, {url: String(url || ''), posted_at});
   return {app: app?.id ? app : null, match: match || null, links, check, ...places};
 }
 

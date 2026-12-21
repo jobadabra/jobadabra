@@ -7,7 +7,7 @@
 import * as engine from './store/engine.js';
 import {KEEP_MS as WAIT_MS, createPendingMatch} from './pending-match.js';
 import {compareReads, matchReads} from './triage-match.js';
-import {askedOf, needsMatch, readsQuestions} from '../renderer/apply-triage-mode.js';
+import {askedOf, consentMatch, consentRead, needsMatch, readsQuestions} from '../renderer/apply-triage-mode.js';
 import {postingGone} from '../renderer/open-to-apply.js';
 import {BACKGROUND, FULL, maxOfRead, storedMax, withMax} from '../renderer/max-automation.js';
 
@@ -27,8 +27,8 @@ export const storable = read => postingGone(read) || !!read && read.unreadable !
 export function pack(read, {posted = '', now = new Date()} = {}) {
   const core = Object.fromEntries(CORE.filter(key => read[key] !== undefined).map(key => [key, read[key]]));
   const make = extra => JSON.stringify({v: VERSION, at: now.toISOString(), posted: String(posted || ''), read: {...core, ...extra}});
-  const match = read.match ? {unjudged: read.match.unjudged || 0, unnamed: read.match.unnamed || 0, missing: (read.match.missing || [])} : undefined;
-  for (const extra of [{questions: read.questions, picks: read.picks, match}, {match}, {match: match && {...match, missing: match.missing.slice(0, 5).map(item => ({...item, label: String(item.label).slice(0, 60)}))}}, {}]) {
+  const match = read.match ? {unjudged: read.match.unjudged || 0, unnamed: read.match.unnamed || 0, missing: (read.match.missing || []).filter(item => !(read.match.consents || []).some(fact => fact.label === item.label)), ...(read.match.consents?.length ? {consents: read.match.consents} : {})} : undefined;
+  for (const extra of [{questions: read.questions, picks: read.picks, consentControls: read.consentControls, match}, {match}, {match: match && {...match, missing: match.missing.slice(0, 5).map(item => ({...item, label: String(item.label).slice(0, 60)}))}}, {}]) {
     const text = make(Object.fromEntries(Object.entries(extra).filter(([, value]) => value !== undefined)));
     if (text.length <= MAX_CHARS && (extra.match || !read.match)) return text;
   }
@@ -36,7 +36,8 @@ export function pack(read, {posted = '', now = new Date()} = {}) {
 }
 
 // The same answer? By content: the stored match has its keys in another order (pack), so comparing the texts found a change every time and wrote the store for nothing.
-const sameMatch = (a, b) => JSON.stringify([a.missing, a.unjudged || 0, a.unnamed || 0]) === JSON.stringify([b.missing, b.unjudged || 0, b.unnamed || 0]);
+const matchContent = match => [match.missing, match.unjudged || 0, match.unnamed || 0, match.consents || []];
+const sameMatch = (a, b) => JSON.stringify(matchContent(a)) === JSON.stringify(matchContent(b));
 
 /**
  * Builds the step. `prepareKit(code, name, {notices})` drafts a kit ({ok, error?}; `notices`: which of its notices show); `readForm(job)` reads the form in the hidden browser (the L1 read, null when nothing was read);
@@ -51,27 +52,29 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
   const atWork = new Map();   // url -> the last check of that job still under way
   const pending = createPendingMatch(storage, clock);   // the forms whose questions no match has judged yet
   const recordOf = url => call(storage, 'applications', 'get', {url}).catch(error => { log('apply', 'readiness: the record was not read', {error: String(error?.message || error).slice(0, 200)}); return null; });
+  const current = read => consentRead(read, storage.settings?.());
 
   /**
    * The stored check of a job as a read (match included), or null when none, another posting's, or not ours. A form that needed the person's details is matched again from its stored questions
-   * (verdicts are kept per question, so this is the saved details compared again, no browser and no new AI); without its questions it is read again.
+   * (verdicts are kept per question, so this is the saved details compared again). A compact read with consent evidence projects the saved match. An explicit form check can refresh that snapshot.
    */
-  async function storedCheck(job) {
+  async function storedCheck(job, {refreshCompact = false} = {}) {
     const entry = unpack((await recordOf(String(job?.url || '')))?.apply_readiness);
     if (!isFresh(entry, job)) return null;
     const {read} = entry;
-    if (!read.match?.missing?.length) return read;
-    if (!read.questions?.length) return null;
+    const shown = current(read);   // Why (#5072 Codex): a blocker the settings leave on a consent is compared with the saved answers too, so a saved answer clears it
+    if (!shown.match?.missing?.length) return shown;
+    if (!read.questions?.length) return !refreshCompact && read.match.consents?.length ? shown : null;
     const again = (await compare([askedOf(job.url, read)]).catch(() => ({})))?.[job.url];
-    if (!again || again.unjudged !== 0) return read;
+    if (!again || again.unjudged !== 0) return current(read);
     const updated = {...read, match: again};
     if (!sameMatch(again, read.match)) await save(job, updated);
-    return updated;
+    return current(updated);
   }
 
   /** storedCheck, or the read that still waits for its match (its answers not compared yet). For what a person looks at and for a check's own read: a batch, a schedule or a server reads storedCheck, a finished check. */
-  async function keptCheck(job) {
-    const stored = await storedCheck(job), entry = stored ? null : pending.of(String(job?.url || ''));
+  async function keptCheck(job, options) {
+    const stored = await storedCheck(job, options), entry = stored ? null : pending.of(String(job?.url || ''));
     return stored || (entry && isFresh(entry, job) && clock().getTime() - entry.at < WAIT_MS ? entry.read : null);
   }
 
@@ -107,7 +110,7 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
    */
   async function compareAgain() {
     const rows = (await call(storage, 'applications', 'list', {stages: NOT_SENT}) || []).map(record => ({record, entry: unpack(record.apply_readiness)}))
-      .filter(({record, entry}) => record.url && entry?.read.match?.missing?.length && entry.read.questions?.length)
+      .filter(({record, entry}) => record.url && current(entry?.read || {}).match?.missing?.length && entry.read.questions?.length)
       .sort((a, b) => b.entry.at.localeCompare(a.entry.at)).slice(0, AT_ONCE);
     if (!rows.length) return 0;
     const found = await compare(rows.map(({record, entry}) => askedOf(record.url, entry.read))) || {};
@@ -141,8 +144,8 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     }
     const stage = close ? {stage: CLOSED} : {};
     const stored = await call(storage, 'applications', 'update', {app_id: record.id, fields: {apply_readiness: text, ...stage}}).then(() => true, unsaved);
-    // Why (13 Dec 2026, the end-to-end run): the schedule stores checks with nobody pressing, and the window kept the list it read before them: the report said 8 jobs, Ready to send showed 6.
-    if (stored) onStored(job.url, read);
+    // Why (13 and 21 Dec 2026): scheduled checks must reach the window even with nobody pressing, with the consent preference in effect when the check is published.
+    if (stored) onStored(job.url, current(read));
     return true;
   }
 
@@ -180,7 +183,7 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     if (kit.ok === false) log('apply', 'readiness: the kit was not drafted', {error: String(kit.error || kit.reason || '').slice(0, 200), refused: kit.refused === true});
     if (kit.refused === true) return {kit, check: null, stored: false};   // Why (8 Nov 2026, Gitar on #3578): a gate (Notion, move, allowance, no AI) starts nothing, neither the browser nor the match
     if (cancels !== asked) return {kit, check: null, stored: false, cancelled: true};
-    const stored = await keptCheck(job) || joined;
+    const stored = await keptCheck(job, {refreshCompact: form}) || joined;
     if (stored) return {kit, check: stored, stored: true};
     const read = await readForm(job);
     if (!read && cancels !== asked) return {kit, check: null, stored: false, cancelled: true};   // a read Stop cut short is not a result (jobs-triage.js)
@@ -190,14 +193,16 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
   }
 
   /** The check's one match of the fresh simple forms; each form it judged whole is then stored with its match, the others wait for the app's next try. → {[url]: {missing, unjudged}}. Never throws. */
-  const settle = async asked => (await matchForms(asked)).found;
+  // Why (#5072 Codex): a fresh match is a stored fact; the caller (a batch, Apply for me) sees it through the current settings, as a stored read does.
+  const settle = async asked => Object.fromEntries(Object.entries((await matchForms(asked)).found).map(([url, match]) => [url, consentMatch(match, storage.settings?.())]));
 
   /** One job from start to verdict: applyReadiness, then its own questions matched and stored. For a job checked alone; a check of several matches them in one call (settle). → applyReadiness's answer, `check` with its match. */
   async function checkOne(job, options) {
     const done = await applyReadiness(job, options);
-    if (!needsMatch(done.check)) return done;
+    const seen = result => (result.check ? {...result, check: current(result.check)} : result);
+    if (!needsMatch(done.check)) return seen(done);
     const matched = (await matchForms([askedOf(job.url, done.check)])).found[job.url];
-    return matched ? {...done, check: {...done.check, match: matched}} : done;
+    return seen(matched ? {...done, check: {...done.check, match: matched}} : done);
   }
 
   return {storedCheck, keptCheck, compareAgain, applyReadiness, checkOne, askedNow, settle, retry, cancel: () => { cancels += 1; }};

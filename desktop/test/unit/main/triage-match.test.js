@@ -7,11 +7,16 @@ import {test} from 'node:test';
 import {matchReads, missingOf} from '../../../lib/triage-match.js';
 import {createStorage} from '../../../lib/storage.js';
 import {keyOf} from '../../../renderer/question-filter.js';
+import {askedOf, consentCovered, consentMatch, consentRead, modeOfRead} from '../../../renderer/apply-triage-mode.js';
+import {readFromLook} from '../../../lib/triage-read.js';
+import {requiredQuestions} from '../../../../extension/triage-look.js';
+import {fillSettingsRoute} from '../../../lib/fill-settings.js';
+import {mayAcceptConsents, readFillSettings, withValues} from '../../../../extension/fill-settings.js';
 
 const FACTS = [{label: 'Phone', value: '+41 79 000 00 00'}, {label: 'Notice period', value: ''}, {label: 'Street', value: 'Rue du Lac 1'}];
 const judged = rows => Object.fromEntries(Object.entries(rows).map(([label, verdict]) => [keyOf(label), verdict]));
 
-test('what blocks a form: a Your details fact with no value, a reusable question nothing covers, a private one; what does not: consent, one job\'s, covered, a saved fact', () => {
+test('what blocks a form: a missing detail, a reusable question nothing covers, an unverified consent or a private question', () => {
   const verdicts = judged({
     'Mobile number': {reuse: 'details', fact: 'Phone', sensitive: false},
     'When can you start?': {reuse: 'details', fact: 'Notice period', sensitive: false},
@@ -22,15 +27,17 @@ test('what blocks a form: a Your details fact with no value, a reusable question
     'Your gender': {reuse: 'reusable', covered_by: '', sensitive: true},
   });
   const labels = ['Mobile number', 'When can you start?', 'Do you speak French?', 'Years with Kubernetes?', 'Why this company?', 'I accept the privacy terms', 'Your gender'];
-  assert.deepEqual(missingOf(labels, verdicts, FACTS), {
-    missing: [{kind: 'detail', label: 'Notice period', asked: 'When can you start?'}, {kind: 'answer', label: 'Do you speak French?', asked: 'Do you speak French?'}, {kind: 'answer', label: 'Your gender', asked: 'Your gender'}], unjudged: 0, unnamed: 0});
+  assert.deepEqual(consentMatch(missingOf(labels, verdicts, FACTS), {}), {
+    consents: [{label: 'I accept the privacy terms', ordinary: false}],
+    missing: [{kind: 'detail', label: 'Notice period', asked: 'When can you start?'}, {kind: 'answer', label: 'Do you speak French?', asked: 'Do you speak French?'}, {kind: 'answer', label: 'Your gender', asked: 'Your gender'}, {kind: 'answer', label: 'I accept the privacy terms', asked: 'I accept the privacy terms', formOnly: true}], unjudged: 0, unnamed: 0});
 });
 
-test('a choice about this one job, or a consent in a menu, is the person\'s unless a saved answer covers it; the same words in a text box or a tick never block', () => {
+test('a choice about this one job needs a saved answer; a privacy acknowledgment stays with the person on any control', () => {
   const verdicts = judged({'Did you work here before?': {reuse: 'one_job', sensitive: false}, 'I have read the privacy policy': {reuse: 'consent', sensitive: false}, 'How did you hear about us?': {reuse: 'one_job', covered_by: 'How did you find us?', sensitive: false}, 'Mobile number': {reuse: 'details', fact: 'Phone', sensitive: false}});
   const labels = ['Mobile number', 'Did you work here before?', 'I have read the privacy policy', 'How did you hear about us?'];
-  assert.deepEqual(missingOf(labels, verdicts, FACTS, undefined, undefined, [0, 1, 2, 3]).missing.map(item => item.label), ['Did you work here before?', 'I have read the privacy policy']);
-  assert.deepEqual(missingOf(labels, verdicts, FACTS).missing, []);
+  const pending = match => consentMatch(match, {}).missing.map(item => item.label);
+  assert.deepEqual(pending(missingOf(labels, verdicts, FACTS, undefined, undefined, [0, 1, 2, 3])), ['Did you work here before?', 'I have read the privacy policy']);
+  assert.deepEqual(pending(missingOf(labels, verdicts, FACTS)), ['I have read the privacy policy']);
 });
 
 // Why (14 Dec 2026, a real form): "Name" is no single fact, so the AI called it a question of the person's own words; the job waited for an answer Your details already had.
@@ -93,8 +100,8 @@ test('a required box the page gave no question text (only a field id) is counted
   assert.deepEqual(missingOf(['text-3219', 'Anything new'], {}, FACTS), {missing: [], unjudged: 1, unnamed: 1});
 });
 
-// Why (14 Nov 2026, owner; Canonical's Greenhouse form): "I confirm I did not use AI..." is a consent only the person can give; readiness said "can be filled" while the form still needed them.
-test('a required question only the person can answer (an own-words consent, an in-person one) is a to-do, whatever its verdict; a plain privacy consent and a drafted essay are not', async () => {
+// Why (14 Nov and 21 Dec 2026, owner): readiness previously treated a factual certification as fillable. Both a factual certification and a legal acknowledgment belong with the applicant.
+test('a factual attestation, an in-person question and a privacy acknowledgment stay with the person', async () => {
   const verdicts = judged({
     'I confirm I did not use AI to write this application': {reuse: 'consent', sensitive: false, person_only: true},
     'Can you attend an interview in our office on 3 Dec?': {reuse: 'one_job', sensitive: false, person_only: true},
@@ -102,13 +109,14 @@ test('a required question only the person can answer (an own-words consent, an i
     'Why this company?': {reuse: 'one_job', sensitive: false},
   });
   const asked = ['I confirm I did not use AI to write this application', 'Can you attend an interview in our office on 3 Dec?', 'I accept the privacy terms', 'Why this company?'];
-  assert.deepEqual(missingOf(asked, verdicts, FACTS).missing, [{kind: 'answer', label: asked[0], asked: asked[0], formOnly: true}, {kind: 'answer', label: asked[1], asked: asked[1], formOnly: true}], 'both are answered on the form only (A61)');
+  const formOnly = label => ({kind: 'answer', label, asked: label, formOnly: true});
+  assert.deepEqual(consentMatch(missingOf(asked, verdicts, FACTS), {}).missing, asked.slice(0, 3).map(formOnly));
   // the real path: the AI's person_only flag survives classify and the kept verdict
   const client = {messages: {create: async () => ({content: [{type: 'text', text: JSON.stringify({verdicts: [
     {label: asked[0], verdict: 'consent', covered_by: '', value: '', topic: 'no ai', fact: '', asks: '', country: '', sensitive: false, person_only: true},
     {label: asked[2], verdict: 'consent', covered_by: '', value: '', topic: 'privacy', fact: '', asks: '', country: '', sensitive: false, person_only: false}]})}], usage: {}})}};
   const found = await matchReads(storage(), [{url: 'https://a.example/1', questions: [asked[0], asked[2]]}], {ai: {client}, facts: FACTS, answered: []});
-  assert.deepEqual(found['https://a.example/1'].missing, [{kind: 'answer', label: asked[0], asked: asked[0], formOnly: true}]);
+  assert.deepEqual(consentMatch(found['https://a.example/1'], {}).missing, [asked[0], asked[2]].map(formOnly));
 });
 
 // Seen in the staging app (13 Dec 2026): "Phone *" with no phone saved came back as a question in the person's own words; the answers page takes no contact field, so "Answer it" opened nothing.
@@ -122,4 +130,65 @@ test('a contact detail the form asks for and Your details lacks is that detail; 
     ai: {client: {messages: {create: async () => { throw new Error('busy'); }}}}});
   assert.equal(found.u.unjudged, 2, 'no verdict: never guessed from a contact word');
   assert.deepEqual(asked, labels);
+});
+
+test('consent readiness follows the desktop fill preference in Background and Full automation', async () => {
+  const checkbox = 'You may contact me to arrange an interview', menu = 'Contact about this application';
+  const legal = 'I acknowledge the mandatory privacy policy', factual = 'I attest that my application is accurate', sensitive = 'May we share your health information?';
+  const radio = 'Contact me about interview scheduling', labels = [checkbox, menu, legal, factual, sensitive, radio];
+  const read = async questions => readFromLook({simple: true, ...await requiredQuestions(1, {
+    sketch: async () => ({controls: [{type: 'select', label: menu, required: true}]}), labels: async () => {}, shown: async () => questions,
+  })});
+  const ordinary = [{label: checkbox, consentControl: true}, {label: menu, pick: true, consentControl: true}];
+  const simple = await read(ordinary);
+  const mixed = await read([...ordinary, {label: legal, consentControl: true}, {label: factual, consentControl: true}, {label: sensitive, consentControl: true}, {label: radio, pick: true}]);
+  const kept = storage();
+  const parts = {facts: [], answered: [], contactKeys: async () => ({}), ai: {client: {messages: {create: async () => ({content: [{type: 'text', text: JSON.stringify({verdicts: labels.map(label => ({
+    label, verdict: 'consent', ordinary_consent: label !== legal, sensitive: label === sensitive, person_only: label === factual,
+  }))})}]})}}}};
+  for (const mode of ['fill', 'auto']) for (const acceptConsents of [true, false]) {
+    kept.saveSettings({acceptConsents});
+    const preference = await readFillSettings({storage: {get: async () => ({})}, ask: async (route, {body}) => {
+      assert.equal(route, '/extension/fill-settings');
+      return fillSettingsRoute(kept)(JSON.parse(body));
+    }});
+    assert.equal(mayAcceptConsents(withValues({mode}, preference), {acceptConsents}), acceptConsents);
+    const matched = await matchReads(kept, [askedOf('simple', simple), askedOf('mixed', mixed)], parts);
+    assert.equal(modeOfRead(consentRead({...simple, match: matched.simple}, {acceptConsents})).mode, acceptConsents ? 'auto' : 'fill', `${mode}, consent ${acceptConsents}`);
+    assert.deepEqual(consentMatch(matched.mixed, {acceptConsents}).missing.map(item => item.label).sort(), [...(acceptConsents ? [] : [checkbox, menu]), legal, factual, sensitive, radio].sort());
+    assert.ok(consentMatch(matched.mixed, {acceptConsents}).missing.every(item => item.formOnly));
+  }
+});
+
+// Why (#5072, three review rounds on one cause): the check keeps facts only; this table is the one rule, with both settings against every control kind.
+test('a stored consent is covered only by the current settings: both settings x tick box, choice, unknown, not ordinary', () => {
+  const kinds = {tick: {ordinary: true, control: 'tick'}, choice: {ordinary: true, control: 'choice'}, unknown: {ordinary: true}, notOrdinary: {ordinary: false, control: 'tick'}};
+  const covered = (kind, acceptConsents, clickDropdowns) => consentCovered({label: kind, ...kinds[kind]}, {acceptConsents, clickDropdowns});
+  for (const acceptConsents of [true, false]) for (const clickDropdowns of [true, false]) {
+    assert.equal(covered('tick', acceptConsents, clickDropdowns), acceptConsents, 'a tick box follows Consent boxes only');
+    assert.equal(covered('choice', acceptConsents, clickDropdowns), acceptConsents && clickDropdowns, 'a choice needs both');
+    assert.equal(covered('unknown', acceptConsents, clickDropdowns), false, 'an unknown control is the person\'s');
+    assert.equal(covered('notOrdinary', acceptConsents, clickDropdowns), false, 'a consent that is not ordinary is the person\'s');
+  }
+  assert.equal(consentCovered({label: 'x', ordinary: true, control: 'choice'}, undefined), true, 'unsaved settings are the defaults: both on');
+});
+
+test('the match stores each consent as a fact and reads no setting; a consent a saved answer covers is settled as before', () => {
+  const ordinary = {reuse: 'consent', ordinaryConsent: true, person_only: false, sensitive: false};
+  const verdicts = judged({'Contact me': ordinary, 'Terms menu': ordinary, 'Other box': ordinary, 'Covered notice': {...ordinary, ordinaryConsent: false, covered_by: 'Saved notice'}, 'Saved box': {...ordinary, ordinaryConsent: false}});
+  const found = missingOf(['Contact me', 'Terms menu', 'Other box', 'Covered notice', 'Saved box'], verdicts, [], () => '', new Set([keyOf('Saved box')]), [1], {consentControls: [0, 1]});
+  assert.deepEqual(found, {missing: [], unjudged: 0, unnamed: 0, consents: [{label: 'Contact me', ordinary: true, control: 'tick'}, {label: 'Terms menu', ordinary: true, control: 'choice'}, {label: 'Other box', ordinary: true}]});
+});
+
+test('flipping each setting after the check changes the read without a new check', () => {
+  const stored = {simple: true, eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: true, questions: ['Contact me', 'Terms menu'],
+    match: {missing: [], unjudged: 0, unnamed: 0, consents: [{label: 'Contact me', ordinary: true, control: 'tick'}, {label: 'Terms menu', ordinary: true, control: 'choice'}]}};
+  const pending = settings => consentRead(stored, settings).match.missing.map(item => item.label);
+  assert.deepEqual(pending({}), []);
+  assert.deepEqual(pending({clickDropdowns: false}), ['Terms menu'], 'drop-downs off after the check: the menu is the person\'s again');
+  assert.deepEqual(pending({acceptConsents: false}), ['Contact me', 'Terms menu'], 'Consent boxes off after the check');
+  assert.deepEqual(pending({acceptConsents: false, clickDropdowns: false}), ['Contact me', 'Terms menu']);
+  assert.deepEqual(pending({}), [], 'turned back on: covered again, nothing was stored');
+  assert.equal(modeOfRead(consentRead(stored, {clickDropdowns: false})).mode, 'fill');
+  assert.equal(modeOfRead(consentRead(stored, {})).mode, 'auto');
 });

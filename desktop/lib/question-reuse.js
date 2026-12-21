@@ -19,14 +19,15 @@ export const DETAILS = 'details';
 const CHUNK = 10, AT_ONCE = 3;   // labels per call, calls at the same time
 
 const SCHEMA = {type: 'object', additionalProperties: false, required: ['verdicts'], properties: {verdicts: {type: 'array', items: {type: 'object', additionalProperties: false,
-  required: ['label', 'verdict', 'covered_by', 'value', 'topic', 'fact', 'asks', 'country', 'sensitive', 'person_only', 'market_pay'], properties: {label: {type: 'string'}, verdict: {type: 'string', enum: VERDICTS}, covered_by: {type: 'string'}, value: {type: 'string'},
-  topic: {type: 'string'}, fact: {type: 'string'}, asks: {type: 'string', enum: ['', ...ASKS]}, country: {type: 'string'}, sensitive: {type: 'boolean'}, person_only: {type: 'boolean'}, market_pay: {type: 'boolean'}}}}}};
+  required: ['label', 'verdict', 'covered_by', 'value', 'topic', 'fact', 'asks', 'country', 'sensitive', 'person_only', 'market_pay', 'ordinary_consent'], properties: {label: {type: 'string'}, verdict: {type: 'string', enum: VERDICTS}, covered_by: {type: 'string'}, value: {type: 'string'},
+  topic: {type: 'string'}, fact: {type: 'string'}, asks: {type: 'string', enum: ['', ...ASKS]}, country: {type: 'string'}, sensitive: {type: 'boolean'}, person_only: {type: 'boolean'}, market_pay: {type: 'boolean'}, ordinary_consent: {type: 'boolean'}}}}}};
 // Why (#4891): `pay amount, range, or expectation for this role or market` — a confirmed form edit must keep market-specific pay in its application.
 const INSTRUCTIONS = `A job-application form asked these questions. For each decide its verdict:
 - "reusable": a fact about the applicant or a stable stance they will want to give again on OTHER employers' forms (notice period, visa, salary, willingness to relocate, a degree).
 - "one_job": it belongs to this one job or employer, even when it does not name it (it names the company or its product, asks why this company, how they heard about this job or employer, whether they applied to this employer before, which of its offices or teams, a motivation or essay written for this role, a trivia or skill test).
   Whether they worked for this employer before is "reusable" (topic "worked for employer before"): its usual "no" says the applicant's listed employment history is complete, a fact for any other employer; the learnings keep a "yes" to this one employer (owner, 18 Dec 2026).
-- "consent": a legal or privacy consent / agreement checkbox or statement.
+- "consent": a consent, agreement, or acknowledgment checkbox or statement.
+And ordinary_consent: true only for unambiguous permission for routine handling of this application (such as contact to arrange its next step). False for legal or privacy acknowledgments, signatures, attestations, statements of fact, sensitive decisions, retention or sharing beyond this application, and marketing. False when unsure or when the wording mixes two kinds. This is only a readiness prediction.
 Then covered_by: when one of the applicant's saved answers already settles it, the EXACT saved question (a differently worded notice-period question is covered by the notice period answer; "Do you need visa sponsorship?" by a saved work permit); otherwise "".
 And value: the answer to THIS question that saved answer gives: "" when the saved answer answers it as it is; otherwise the short answer it implies (a permanent permit -> "No" to needing sponsorship). Only when it follows for sure: otherwise covered_by "" and value "".
 And topic: 2-4 lowercase English words naming what it asks, the SAME words for the same question however it is worded or in whatever language ("notice period", "visa sponsorship"). Always name an expected or requested pay amount "salary expectation", whatever its market, currency or period.
@@ -90,11 +91,12 @@ async function classifyChunk(ai, {labels, answered, facts, company, host}) {
   return out;
 }
 
-const reuseFlags = ({sensitive, person_only: personOnly, market_pay: marketPay}) => ({
+const reuseFlags = ({sensitive, person_only: personOnly, market_pay: marketPay, verdict, ordinary_consent: ordinaryConsent}) => ({
   // Why (PR D1a, 28 Oct 2026, owner): About you lets sensitive answers reach only their own form field. Require an explicit false before allowing other readers.
   sensitive: sensitive !== false,
   // Why (#4364, 14 Nov 2026, owner): readiness lists an answer as personal only when the classifier explicitly marks it for the applicant.
   person_only: personOnly === true,
+  ...(verdict === 'consent' ? {ordinaryConsent: ordinaryConsent === true && personOnly === false && sensitive === false} : {}),
   ...(typeof marketPay === 'boolean' ? {marketPay} : {}),
 });
 

@@ -9,8 +9,32 @@ export const readsQuestions = read => read?.simple === true || (read?.simple ===
 /** Whether a read still has to be matched: it has required questions and nobody compared them with the saved details yet. The one rule of every check (one job, a held batch, the Jobs check). Pure. */
 export const needsMatch = read => readsQuestions(read) && read.questions?.length > 0 && !read.match;
 
-/** A read's part of the one match: its required questions, and which of them (places in the list) are answered by choosing. Every caller of the match builds it here. Pure. */
-export const askedOf = (url, read) => ({url, questions: read.questions, ...(read.picks?.length ? {picks: read.picks} : {})});
+/** A read's required questions and the positions of choice controls and consent-capable controls. Every caller of the match builds its input here. */
+export const askedOf = (url, read) => ({url, questions: read.questions, ...(read.picks?.length ? {picks: read.picks} : {}), ...(read.consentControls?.length ? {consentControls: read.consentControls} : {})});
+
+/** The two saved settings a consent depends on, read one way: an absent one is on. */
+export const consentSettings = settings => ({acceptConsents: settings?.acceptConsents !== false, clickDropdowns: settings?.clickDropdowns !== false});
+/**
+ * The one rule: whether a stored consent fact `{label, ordinary, control}` is covered by the CURRENT settings. A tick box needs Consent boxes on; a choice (a native select or a custom menu: the read cannot tell them apart, so
+ * the person answers a native one too while drop-downs are off) needs it and Click drop-downs on; any other or unknown control, and any consent that is not ordinary, stays the person's. Pure.
+ */
+export function consentCovered(fact, settings) {
+  const {acceptConsents, clickDropdowns} = consentSettings(settings);
+  return fact?.ordinary === true && acceptConsents && (fact.control === 'tick' || (fact.control === 'choice' && clickDropdowns));
+}
+/** A readiness match as the current settings see it: the stored consent facts the rule does not cover join `missing`. Nothing about the settings is ever stored. */
+export function consentMatch(match, settings) {
+  if (!match?.consents?.length) return match;
+  const kept = new Set(match.consents.map(fact => fact.label));   // a consent is either a fact here or an owner-only item in `missing`, never both: an earlier projection is replaced
+  const open = match.consents.filter(fact => !consentCovered(fact, settings)).map(({label}) => ({kind: 'answer', label, asked: label, formOnly: true}));
+  return {...match, missing: [...match.missing.filter(item => !kept.has(item.label)), ...open]};
+}
+
+/** Apply the preference to a fresh or stored check while leaving the form read intact. */
+export function consentRead(read, settings) {
+  const match = consentMatch(read?.match, settings);
+  return match === read?.match ? read : {...read, match};
+}
 
 /** Whether a simple form only waits for that comparison: its questions are read, nothing is known to be missing, and the AI has not judged them all (it was busy, or Stop came first). The app asks again by itself (lib/pending-match.js), so the person has nothing to do. Pure. */
 export const awaitsMatch = read => read?.questions?.length > 0 && modeOfRead(read).reason === 'answers not checked';

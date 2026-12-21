@@ -68,6 +68,12 @@
       "cases": ["desktop/test/unit/main/option-pick.test.js"],
       "prompts": {"desktop/lib/option-pick.js": ["CONSENT_INSTRUCTIONS"]}
     },
+    "consent-readiness": {
+      "live": false,
+      "about": "Readiness projects ordinary application consent from the saved setting while keeping legal, factual, sensitive, and unverified controls pending in synthetic forms.",
+      "cases": ["desktop/test/unit/main/triage-match.test.js"],
+      "prompts": {"desktop/lib/question-reuse.js": ["INSTRUCTIONS"]}
+    },
     "form": {
       "live": true,
       "about": "the form answers call (app-core/src/extension.js answerForm): real-sized forms, each field's expected answer; availability questions use start_asks for dates, durations and unclear wording, and start-date-en's box gets the date the code counted from the saved notice (QA #06, 18 Dec 2026: a past saved date is asked again, app-core/test/start-date.test.js)",

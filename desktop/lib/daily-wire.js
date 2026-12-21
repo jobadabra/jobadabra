@@ -31,7 +31,8 @@ export async function gatherParts(storage, {since, sent, few}, {jobs = pipeline.
   const going = new Set(sessions.list().map(session => session.url));
   const unread = givenUpSince(storage.settings(), since || now() - DAY).map(url => by.get(url)).filter(job => job && startable(job, {allowIneligible: applyOf(storage.settings()).allowIneligible}) && !going.has(job.url));
   // Tailored CVs get their line when the app tailors by itself: one the person just made is no news to them.
-  return dailyParts({locale: notificationLanguage(storage), groups: readyGroups(rows, sessions.list(), url => rowCheck(by.get(url)), {allowIneligible: applyOf(storage.settings?.()).allowIneligible}), focus: read.focus.items || [], mail: (read.focus.mail || []).filter(each => Date.parse(each.at) > (since || now() - DAY)), matches: matchesSince(rows, since || now() - DAY), sent, few, unread});
+  const settings = storage.settings?.();
+  return dailyParts({locale: notificationLanguage(storage), groups: readyGroups(rows, sessions.list(), url => rowCheck(by.get(url), settings), {allowIneligible: applyOf(settings).allowIneligible}), focus: read.focus.items || [], mail: (read.focus.mail || []).filter(each => Date.parse(each.at) > (since || now() - DAY)), matches: matchesSince(rows, since || now() - DAY), sent, few, unread});
 }
 
 /** Starts the looks (main's, once). `app`: Electron's, for "the person used the window". */
