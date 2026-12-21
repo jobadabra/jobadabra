@@ -138,29 +138,40 @@ for (const [when, ...pages] of [['was never in the form', [KITS]], ['was there a
 
 // Why (20 Dec 2026, ae on #5008, coordinator 27): files went by their own list, so "Fill it again" put our CV back into a field the person had emptied on purpose.
 test('a file field the person emptied stays empty through Fill it again, and the job waits for them', async t => {
-  const r = rig(t), empty = {...KITS, name: '', size: 0};
+  const r = rig(t), removed = {...KITS, name: '', size: 0, emptied: true};
   r.holds(KITS); await r.keeper.snap(ITEM);   // our fill put the kit's CV in
   assert.deepEqual(r.kept.files.forJob(JOB), [], 'our own file is nothing to give back');
-  r.holds(empty); await r.keeper.snap(ITEM, {byPerson: true});   // the person took it out
+  r.holds(removed); await r.keeper.snap(ITEM, {byPerson: true});   // the person took it out
   assert.deepEqual(r.kept.files.forJob(JOB), [{slot: 'cv', label: '', name: '', type: '', data: '', cleared: true}], 'kept empty for every fill');
   assert.deepEqual([r.keeper.filesLeft('s1').length, r.keeper.fileLeft('s1')], [1, true], 'the one Submit gate waits for the person');
   r.keeper.settle('s1', {state: 'needs_user_handoff', manualOverride: true, reason: 'stopped'});
   await r.keeper.launch({session: 's2', url: sessionTabUrl(JOB, 's2')}, {}, 'queued');   // Fill it again
   assert.equal(r.kept.files.forJob(JOB)[0]?.cleared, true, 'the new session keeps it empty');
-  r.holds(empty); await r.keeper.snap({id: 's2', url: JOB});
+  r.holds({...KITS, name: '', size: 0}); await r.keeper.snap({id: 's2', url: JOB});
   assert.equal(r.keeper.filesLeft('s2').length, 1, 'an empty slot never proves it');
   r.kept.files.add('s2', JOB, {slot: 'cv', label: ''}, r.chosen);   // they choose a file for it
   assert.deepEqual([r.kept.files.forJob(JOB).map(each => each.name), r.keeper.filesLeft('s2')], [['my-best-cv.pdf'], []]);
 });
 
-test('an emptied field is read only from the person\'s own edit, never from our read or a page that loaded again', async t => {
+// Codex on #5031: the live edit read carried no file slots, so a CV removed in the live view was never kept.
+test('a CV the person removes in the live view is kept emptied by the edit checkpoint', async t => {
+  const r = rig(t), item = {...ITEM, background: {state: 'ready_for_review'}};
+  let edit = null;
+  const keeper = createFormKeeper({kept: r.kept, page: async () => 'ws://held', send: async () => {}, editMs: 1,
+    read: async () => ({url: `${JOB}/apply`, snapshot: {fields: [{id: 'first', type: 'text', label: 'First name', value: 'Ada'}], files: [KITS]}}), readEdit: async () => edit});
+  await keeper.snap(item);
+  edit = {url: `${JOB}/apply`, snapshot: {fields: [{id: 'first', type: 'text', label: 'First name', value: 'Ada'}], files: [{...KITS, name: '', size: 0, emptied: true}]}};
+  await keeper.keepEdit('s1', () => item);
+  assert.equal(r.kept.files.forJob(JOB)[0]?.cleared, true);
+});
+
+// Claude review on #5031: a count of text answers read empty could not tell a reload on a form with fewer than two of them.
+test('an empty slot is never theirs from our own read, nor from a page that loaded again (a new input, no emptied mark)', async t => {
   const r = rig(t), empty = {...KITS, name: '', size: 0};
   r.holds(KITS); await r.keeper.snap(ITEM);
-  r.holds(empty); await r.keeper.snap(ITEM);
+  r.holds({...empty, emptied: true}); await r.keeper.snap(ITEM);
   assert.deepEqual(r.kept.files.forJob(JOB), [], 'a read of ours');
-  r.reads({id: 'first', type: 'text', label: 'First name', value: 'Ada'}, {id: 'last', type: 'text', label: 'Last name', value: 'Lovelace'});
   r.holds(KITS); await r.keeper.snap(ITEM);
-  r.reads({id: 'first', type: 'text', label: 'First name', value: ''}, {id: 'last', type: 'text', label: 'Last name', value: ''});
-  r.holds(empty); await r.keeper.snap(ITEM, {byPerson: true});
-  assert.deepEqual(r.kept.files.forJob(JOB), [], 'every field empty at once: the page loaded again');
+  r.reads(); r.holds(empty); await r.keeper.snap(ITEM, {byPerson: true});
+  assert.deepEqual(r.kept.files.forJob(JOB), [], 'reloaded, with no text answer at all');
 });

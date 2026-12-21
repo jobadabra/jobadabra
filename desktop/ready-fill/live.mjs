@@ -180,20 +180,27 @@ const snapshotExpression = edits => `(() => {
   const boxes = !words ? [] : controls.filter(e => e.type === 'checkbox' && (e.id || e.name) && (e.checked ? !('jobadabraTicked' in e.dataset) : 'jobadabraTicked' in e.dataset || 'jobadabraTheirs' in e.dataset || e.defaultChecked))
     .map(e => ({key: e.id || e.name, value: e.value, words: safe(() => words(e), ''), checked: e.checked})).filter(box => box.words);
   const seen = !words ? [] : controls.filter(e => e.type === 'checkbox' && shows(e)).map(e => e.id || e.name).filter(Boolean);
-  if (${edits}) return {url: location.href, fields, boxes, seen};
-  return {fields, boxes, seen, files: [...document.querySelectorAll('input[type=file]')].map(e => ({...(${SLOT_WORDS})(e), name: e.files[0]?.name || '', size: e.files[0]?.size || 0})),
+  // The file slots; \`emptied\`: this very input held a file at an earlier read and holds none now (kept-files.js emptied). A page that loaded again or drew the step anew has new inputs.
+  const held = globalThis.__jobadabraHeldFiles ||= new WeakSet();
+  const files = [...document.querySelectorAll('input[type=file]')].map(e => {
+    const was = held.has(e), file = e.files?.[0];
+    if (file) held.add(e); else held.delete(e);
+    return {...(${SLOT_WORDS})(e), name: file?.name || '', size: file?.size || 0, ...(was && !file ? {emptied: true} : {})};
+  });
+  if (${edits}) return {url: location.href, fields, boxes, seen, files};
+  return {fields, boxes, seen, files,
     url: location.href, origin: location.origin,
     local: safe(() => Object.entries(localStorage).map(([name, value]) => ({name, value})), []), session: safe(() => Object.fromEntries(Object.entries(sessionStorage)), {})};
 })()`;
 const SNAPSHOT = snapshotExpression(false), EDIT_SNAPSHOT = snapshotExpression(true);
 
 const boxesOf = page => (page.boxes ? {boxes: page.boxes, seen: page.seen} : {});
-/** Read a hidden tab for hand-off. With edits enabled, return only visible, editable field readings, without files or browser storage. */
+/** Read a hidden tab for hand-off. With edits enabled, return only visible, editable field readings and the file slots, without browser storage. */
 export async function handoffOf(cdp, {edits = false} = {}) {
   const {result} = await cdp.send('Runtime.evaluate', {expression: edits ? EDIT_SNAPSHOT : SNAPSHOT, returnByValue: true});
   const page = result?.value;
   if (!page?.url) return null;
-  if (edits) return {url: page.url, snapshot: {fields: page.fields, ...boxesOf(page)}};
+  if (edits) return {url: page.url, snapshot: {fields: page.fields, files: page.files, ...boxesOf(page)}};   // the file slots too: a CV the person removed live is kept (Codex on #5031)
   const {cookies = []} = await cdp.send('Network.getCookies', {urls: [page.url]}).catch(() => ({}));
   return {url: page.url, storage: {cookies, origins: [{origin: page.origin, localStorage: page.local}]}, sessionStorage: page.session, snapshot: {fields: page.fields, files: page.files, ...boxesOf(page)}};
 }

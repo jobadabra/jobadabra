@@ -54,15 +54,16 @@ export function createKeptFiles(folder, {addressOf, now = Date.now}) {
   });
   const slotOf = ({slot = '', label = ''}) => ({slot: String(slot).slice(0, 200), label: String(label).slice(0, 160)});
   /**
-   * One read of the page's file slots (live.mjs SNAPSHOT files: [{slot, label, name, size}]): which hold a file is kept (`held`). A slot that held one at the last read and is read empty while the
-   * form was the person's (`byPerson`, never a page that loaded again: kept-forms.js) is one they emptied: kept as `cleared`, so no fill puts a file there (forJob) and the one Submit gate
-   * waits for them (left). A file back in that slot, or one they choose for it (add), ends it.
+   * One read of the page's file slots (live.mjs SNAPSHOT files: [{slot, label, name, size, emptied}]): which hold a file is kept (`held`). A slot that held one at the last read and is read empty
+   * while the form was the person's (`byPerson`) is one they emptied, but only when the page says the very input that held it is empty now (`emptied`): a page that loaded again, or a step it drew
+   * anew, has new inputs and says nothing. Why (Claude review on #5031): a count of the text answers read empty could not tell a reload on a form with fewer than two of them.
+   * Kept as `cleared`, so no fill puts a file there (forJob) and the one Submit gate waits for them (left). A file back in that slot, or one they choose for it (add), ends it.
    * Why (20 Dec 2026, ae on #5008, coordinator 27): files went by their own list, so "Fill it again" put our CV back into a field the person had emptied on purpose. Guard: test/guards/safety/own-file-kept.test.js.
    */
   function emptied(session, jobUrl, page, {byPerson = false} = {}) {
     if (!dir(session) || !Array.isArray(page)) return;
     const old = load(session), was = old?.held || [], held = page.filter(one => one.name).map(slotOf), on = (list, one) => list.some(each => sameSlot(each, one));
-    const gone = byPerson ? page.filter(one => !one.name).map(slotOf).filter(one => on(was, one)) : [];
+    const gone = byPerson ? page.filter(one => !one.name && one.emptied === true).map(slotOf).filter(one => on(was, one)) : [];
     const files = [...(old?.files || []).filter(each => !on(gone, each) && !(byPerson && each.cleared && on(held, each))),
       ...gone.map(one => ({...one, name: '', type: '', size: 0, copy: '', seen: false, cleared: true}))].slice(-MAX_FILES);
     if (!old && !held.length) return;

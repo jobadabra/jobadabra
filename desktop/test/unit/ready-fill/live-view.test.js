@@ -289,3 +289,18 @@ test('an iframe in its own process is read over its own session and placed by th
   const broken = await pageFacts(cdp, {targets: async () => [{id: 'oopif', cdp: {send: async () => { throw new Error('gone'); }}}]});
   assert.equal(broken.fields, 1, 'an unreadable iframe is skipped');
 });
+
+// Codex and Claude review on #5031: a CV the person removed live was never read (the edit read had no files), and a reload could pass for a removal.
+test('a file input that held a file and is empty now says emptied, on the edit read too; a new input says nothing', async () => {
+  const url = 'https://jobs.example.test/apply/1', input = {id: 'resume', files: [{name: 'cv.pdf', size: 5}], getAttribute: () => null};
+  let inputs = [input];
+  const context = {document: {querySelectorAll: selector => (selector === 'input[type=file]' ? inputs : [])}, getComputedStyle: () => ({visibility: 'visible'}), location: {href: url, origin: new URL(url).origin}, localStorage: {}, sessionStorage: {}};
+  const f = fakes({evaluate: expression => ({result: {value: runInNewContext(expression, context)}})});
+  const files = async () => JSON.parse(JSON.stringify((await handoffOf(f.cdp, {edits: true})).snapshot.files.map(({slot, name, emptied}) => [slot, name, emptied ?? false])));
+  assert.deepEqual(await files(), [['resume', 'cv.pdf', false]]);
+  input.files = [];
+  assert.deepEqual(await files(), [['resume', '', true]], 'the person removed it');
+  input.files = [{name: 'cv.pdf', size: 5}]; await files();
+  inputs = [{id: 'resume', files: [], getAttribute: () => null}];
+  assert.deepEqual(await files(), [['resume', '', false]], 'a page that loaded again has a new input');
+});
