@@ -33,6 +33,7 @@ const TODO_ICON = {'sign-in': 'key', account: 'user', check: 'shield', detail: '
 function todoRow(ctx, item) {
   const row = iconRow(TODO_ICON[item.kind] || 'edit', item.words);
   const {action} = item;
+  if (action.formOnly) return row;   // asked when the application runs: no button before then (21 Dec 2026, owner audit)
   row.classList.add('has-action');
   if (action.type === 'site') row.append(button(t('pagesReadinessTab.openSite'), () => window.pilot.openExternal(ctx.job.url)));   // the app never types a password or solves a check
   else row.append(button(t(item.kind === 'answer' ? 'pagesReadinessTab.answerIt' : 'pagesReadinessTab.addIt'), () => drawerActions.openQueue(ctx.job, {queue: action.queue, labels: [action.label], asked: [action.asked]})));   // keep fact label and full asked question for the two queue lookups

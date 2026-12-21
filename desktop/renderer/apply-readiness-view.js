@@ -44,7 +44,8 @@ function todoOf(read) {
 
 /** The to-dos the queue can close: {count, first: {queue, label, labels, others}}, or null when none. `first` is the drawer to open (Your details before the questions) with the labels of this job's items in it; `others` the labels of the other drawer, which follows in the same queue (#4421 Gitar: the count covers both). */
 export function fixAllOf(todo) {
-  const queued = (todo || []).filter(item => item.action?.type === 'queue');
+  // Why (21 Dec 2026, owner audit): a question only the application's own form can take (a consent, a one-job question) has no queue to open; it is asked when the application runs.
+  const queued = (todo || []).filter(item => item.action?.type === 'queue' && !item.action.formOnly);
   const queue = queued.some(item => item.action.queue === 'details') ? 'details' : queued[0]?.action.queue;
   const labelOf = item => item.action.queue === 'details' ? item.action.label : item.action.asked || item.action.label;
   const labels = queued.filter(item => item.action.queue === queue).map(labelOf);
@@ -54,8 +55,8 @@ export function fixAllOf(todo) {
   return queued.length ? {count: queued.length, first: {queue, label: labels[0], labels, asked, others, otherAsked}} : null;
 }
 
-/** What Needs you asks of a checked job: fixAllOf without the questions only the form can take (a consent, a one-job question). null when none is left to answer here, so its step is to open the form. */
-export const askedHere = read => fixAllOf(readinessOf(read).todo.filter(item => !item.action.formOnly));
+/** What Needs you asks of a checked job: fixAllOf, which leaves out the questions only the form can take (a consent, a one-job question). null when none is left to answer here, so its step is to open the saved details. */
+export const askedHere = read => fixAllOf(readinessOf(read).todo);
 
 /**
  * The form's required questions as counts: {questions, answered, unjudged}, each null when the check did not read or match them (never a guess).
