@@ -59,8 +59,18 @@ CREATE INDEX IF NOT EXISTS jobs_state_idx ON jobs(state);
 """
 
 
-NEWER = (('posted_at', 'TEXT'), ('description', 'TEXT'), ('identity', 'TEXT'), ('apply_route', 'TEXT'))   # columns added after the first jobs files: an older file gets them at its next open
+NEWER = (('posted_at', 'TEXT'), ('description', 'TEXT'), ('identity', 'TEXT'), ('apply_route', 'TEXT'), ('found_via', 'TEXT'))   # columns added after the first jobs files: an older file gets them at its next open
 # apply_route: where a job is applied to, as its own page says: 'linkedin' (LinkedIn's Easy Apply), 'employer' (the employer's site), '' not known (src/sources/linkedin_guest.py apply_route).
+
+
+# found_via: the public name of the board or feed that FIRST found the job ('added by hand' for one the person added), '' for a job found before this column
+# existed: never guessed, never changed by a later source (A146, owner, 22 Dec 2026: "track it down exactly how did we get/reach that job").
+def public_source(name, kind=''):
+    """The source's name as found_via keeps it: a plain board or feed name; '' for a URL or anything with parameters or punctuation that carries a query. Callers pass a fixed board, feed or alert name (src/sources/*: aggregators, google_jobs.SOURCE, job_alerts, employer feeds), never a search text: this guard only stops a URL or a query string from slipping in."""
+    if kind == 'you':
+        return 'added by hand'
+    name = (name or '').strip()
+    return name if name and len(name) <= 80 and not re.search(r'[:/?=&@#\\]', name) else ''
 
 
 def _missing(db):
@@ -224,8 +234,8 @@ def upsert_job(db, item, source_name, source_url='', source_kind='job board', no
         status = 'changed' if item.get('status') == 'changed' else 'seen'
     else:
         cur = db.execute("""INSERT INTO jobs (canonical_key, source_id, company_id, title, url, location, city,
-            work_mode, first_seen_at, last_seen_at, classification, confidence, salary_json, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (key, *fields))
+            work_mode, first_seen_at, last_seen_at, classification, confidence, salary_json, notes, found_via)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (key, *fields, public_source(source_name, source_kind)))
         job_id = cur.lastrowid; status = 'new'
     if key_identity:
         db.execute("UPDATE jobs SET identity=? WHERE id=?", (key_identity, job_id))

@@ -46,6 +46,7 @@ import {WINDOW_MS} from './tab-expect.js';
 import {jobCode} from './job-page-handlers.js';
 import {draftKeeping} from './draft-keeping.js';
 import {keptFormsFor} from './kept-forms.js';
+import {trackHeld, trackUse} from './answer-flow.js';
 
 const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };   // a job's site, '' for no address
 
@@ -213,7 +214,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   checkedSessions.handle('sessionDraft', (_, id, question, value, why, was) => draftOf.put(String(id), question, value, why, terminals.get(String(id))?.background?.asks, was));
   // Continue filling on a held form: the person's answers into the page it holds, then the run goes on there (lib/held-answer.js); {gone: true} sends the window to Fill it again. Logged without values.
   checkedSessions.handle('sessionAnswerHeld', async (_, id, answers, more = false) => {
-    const result = await answerHeld(terminals.get(String(id)), answers, background().heldParts, {more: more === true});
+    const result = await trackHeld(() => answerHeld(terminals.get(String(id)), answers, background().heldParts, {more: more === true}));   // lib/answer-flow.js: the page taking the answers, or not, is counted (A122)
     appLog('apply', 'held form answered in its page', {session: String(id), ok: !!result.ok, gone: !!result.gone, written: (result.written || []).filter(each => each.ok).length, more: more === true, judged: !!result.judged});
     return {...result, formOnly: (Array.isArray(answers) ? answers : []).map(each => String(each?.label || '')).filter(label => isPlaceless(storage, label))};   // never offered for later applications (lib/placeless-permits.js)
   });
@@ -245,7 +246,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     const row = terminals.get(id);
     if (!row) return {ok: false, error: 'This session is no longer in the list.'};
     appLog('review', 'fill one field asked from the session page', {id, field: label.slice(0, 60)});
-    const outcome = await review.waitForFill(id, label, value);
+    const outcome = await trackUse(() => review.waitForFill(id, label, value));   // lib/answer-flow.js: a Use the page did not take is counted (A122)
     if (outcome === 'unavailable') return {ok: false, unavailable: true};
     if (outcome !== 'filled') return {ok: false};
     if (contactEdit) return {ok: true};

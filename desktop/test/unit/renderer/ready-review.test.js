@@ -51,6 +51,17 @@ test('each answer is said as it stands in the form, or said to be unreadable, em
   assert.match(text(rowsOf(review).find(node => /Full name/.test(text(node)))), /Changed since you read it/);
 });
 
+test('a text answer too long for one line is edited in a multi-line box, a short one in a one-line box (A144)', async () => {
+  const saved = answer, why = 'Why do you want to work here?', longText = 'Because of the work. '.repeat(15);
+  answer = {ok: true, rows: [row('Full name', 'Mara'), row(why, longText)], saved: [], open: []};
+  const {review} = made();
+  await review.read();
+  const find = label => rowsOf(review).find(each => text(each).includes(label)), open = label => { find(label).querySelector('button').click(); return find(label); };   // the row is drawn anew when it opens
+  assert.ok(open(why).querySelector('textarea'), 'a 300-character answer gets a text area');
+  assert.ok(open('Full name').querySelector('input'), 'a name stays a one-line box');
+  answer = saved;
+});
+
 test('a correction is written into the form; what is typed survives a new read; a refused one stays in its box', async () => {
   const {review, said} = made();
   await review.read();

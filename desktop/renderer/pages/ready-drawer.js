@@ -8,6 +8,7 @@ import {el} from '../components.js';
 import {icon} from '../icons.js';
 import {actionButton} from './action-row.js';
 import {readyReview} from './ready-review.js';
+import {pressed} from './press-watch.js';
 
 const w = (key, values) => t(`pagesReadyReview.${key}`, values);
 let away = '';   // the session whose live page is in its own window (lib/live-window.js), '' for none
@@ -54,6 +55,7 @@ export const canSend = review => review?.state === 'read' && !review.left.length
  * Send, with the answers the person read. -> main's answer; a form that changed in between is read again, what changed is marked, and nothing was sent.
  */
 export async function sendRead(v, problem) {
+  pressed('send');
   const result = await Promise.resolve(window.pilot.liveSubmit(v.id, v.review.rows())).catch(error => ({ok: false, error: error.message}));
   if (result?.ok) return result;
   if (result?.changed) { await v.review.read(); v.review.markChanged(result.changed); problem(w('notSent'), w('notSentHint', {questions: result.changed.join(' · ')})); return result; }
