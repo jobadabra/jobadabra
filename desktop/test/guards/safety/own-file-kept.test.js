@@ -19,11 +19,11 @@ function rig(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'own-file-')), chosen = path.join(dir, 'my-best-cv.pdf');
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   fs.writeFileSync(chosen, 'the CV Ada chose');
-  let now = 1000, files = [];
+  let now = 1000, files = [], fields = [{id: 'first', type: 'text', label: 'First name', value: 'Ada'}];
   const kept = createKeptForms(path.join(dir, 'kept'), {now: () => now});
   const keeper = createFormKeeper({kept, page: async () => 'ws://held', send: async () => {},
-    read: async () => ({url: `${JOB}/apply`, snapshot: {fields: [{id: 'first', type: 'text', label: 'First name', value: 'Ada'}], files}})});
-  return {dir, chosen, kept, keeper, holds: (...held) => { files = held; }, later: ms => { now += ms; }, restore: () => keeper.launch({session: 's1', url: JOB}, {restoredAt: 1}, 'queued')};
+    read: async () => ({url: `${JOB}/apply`, snapshot: {fields, files}})});
+  return {dir, chosen, kept, keeper, holds: (...held) => { files = held; }, reads: (...read) => { fields = read; }, later: ms => { now += ms; }, restore: () => keeper.launch({session: 's1', url: JOB}, {restoredAt: 1}, 'queued')};
 }
 const MINE = {slot: 'cv', name: 'my-best-cv.pdf', size: 16}, KITS = {slot: 'cv', name: KIT.name, size: 10};
 
@@ -134,4 +134,33 @@ for (const [when, ...pages] of [['was never in the form', [KITS]], ['was there a
   const refused = await store.reserve(JOB, 's1', 'owned', {...proof, filesLeft: r.keeper.filesLeft('s1')}, config);
   assert.equal(refused.submit, false);
   assert.deepEqual([events.length, (await store.read(JOB)).state], [0, 'needs_user_handoff'], 'no press reserved: it waits for the person');
+});
+
+// Why (20 Dec 2026, ae on #5008, coordinator 27): files went by their own list, so "Fill it again" put our CV back into a field the person had emptied on purpose.
+test('a file field the person emptied stays empty through Fill it again, and the job waits for them', async t => {
+  const r = rig(t), empty = {...KITS, name: '', size: 0};
+  r.holds(KITS); await r.keeper.snap(ITEM);   // our fill put the kit's CV in
+  assert.deepEqual(r.kept.files.forJob(JOB), [], 'our own file is nothing to give back');
+  r.holds(empty); await r.keeper.snap(ITEM, {byPerson: true});   // the person took it out
+  assert.deepEqual(r.kept.files.forJob(JOB), [{slot: 'cv', label: '', name: '', type: '', data: '', cleared: true}], 'kept empty for every fill');
+  assert.deepEqual([r.keeper.filesLeft('s1').length, r.keeper.fileLeft('s1')], [1, true], 'the one Submit gate waits for the person');
+  r.keeper.settle('s1', {state: 'needs_user_handoff', manualOverride: true, reason: 'stopped'});
+  await r.keeper.launch({session: 's2', url: sessionTabUrl(JOB, 's2')}, {}, 'queued');   // Fill it again
+  assert.equal(r.kept.files.forJob(JOB)[0]?.cleared, true, 'the new session keeps it empty');
+  r.holds(empty); await r.keeper.snap({id: 's2', url: JOB});
+  assert.equal(r.keeper.filesLeft('s2').length, 1, 'an empty slot never proves it');
+  r.kept.files.add('s2', JOB, {slot: 'cv', label: ''}, r.chosen);   // they choose a file for it
+  assert.deepEqual([r.kept.files.forJob(JOB).map(each => each.name), r.keeper.filesLeft('s2')], [['my-best-cv.pdf'], []]);
+});
+
+test('an emptied field is read only from the person\'s own edit, never from our read or a page that loaded again', async t => {
+  const r = rig(t), empty = {...KITS, name: '', size: 0};
+  r.holds(KITS); await r.keeper.snap(ITEM);
+  r.holds(empty); await r.keeper.snap(ITEM);
+  assert.deepEqual(r.kept.files.forJob(JOB), [], 'a read of ours');
+  r.reads({id: 'first', type: 'text', label: 'First name', value: 'Ada'}, {id: 'last', type: 'text', label: 'Last name', value: 'Lovelace'});
+  r.holds(KITS); await r.keeper.snap(ITEM);
+  r.reads({id: 'first', type: 'text', label: 'First name', value: ''}, {id: 'last', type: 'text', label: 'Last name', value: ''});
+  r.holds(empty); await r.keeper.snap(ITEM, {byPerson: true});
+  assert.deepEqual(r.kept.files.forJob(JOB), [], 'every field empty at once: the page loaded again');
 });

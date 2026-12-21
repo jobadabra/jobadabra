@@ -10,7 +10,7 @@ const MAX_BYTES = 15 * 1024 * 1024, MAX_FILES = 10, SESSION = /^[\w-]{1,64}$/;  
 const TYPES = {'.pdf': 'application/pdf', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
 const sameSlot = (one, other) => one.slot === other.slot && one.label === other.label;
 
-/** `addressOf`: a job address's identity (kept-questions.js has the same). The files in `folder`, one folder per session: add, adopt, has, seen, unsee, left, forJob, forget, sweep. */
+/** `addressOf`: a job address's identity (kept-questions.js has the same). The files in `folder`, one folder per session: add, adopt, has, seen, emptied, unsee, left, forJob, forget, sweep. */
 export function createKeptFiles(folder, {addressOf, now = Date.now}) {
   const dir = session => (folder && SESSION.test(String(session || '')) ? path.join(folder, session) : '');
   const load = session => { try { const kept = JSON.parse(fs.readFileSync(path.join(dir(session), 'files.json'), 'utf8')); return kept?.version === 1 ? kept : null; } catch { return null; } };
@@ -33,7 +33,7 @@ export function createKeptFiles(folder, {addressOf, now = Date.now}) {
     const {size, copy} = copied(session, from, `${at}-${(old?.files || []).length}.bin`);
     const entry = {...where, name: path.basename(from), type: TYPES[path.extname(from).toLowerCase()] || 'application/octet-stream', size, copy, seen: true};
     const files = [...(old?.files || []).filter(each => !sameSlot(each, where)), entry].slice(-MAX_FILES);
-    write(session, {version: 1, session, jobUrl, at, files});
+    write(session, {version: 1, session, jobUrl, at, files, held: [...(old?.held || []).filter(each => !sameSlot(each, where)), where]});   // the slot now holds a file (emptied)
     for (const name of fs.readdirSync(dir(session))) if (name.endsWith('.bin') && !files.some(each => each.copy === name)) fs.rmSync(path.join(dir(session), name), {force: true});
     return entry;
   }
@@ -45,12 +45,30 @@ export function createKeptFiles(folder, {addressOf, now = Date.now}) {
    * put back by its title was never known to be there, so Full automation waited for the person for nothing.
    */
   const seen = (session, held) => change(session, each => {
+    if (each.cleared) return each;   // a slot the person emptied is never in the form: it waits for them (emptied)
     const only = found => (found.length === 1 ? found[0] : null), page = held || [], holds = one => one.name === each.name && one.size === each.size;
     const byId = page.filter(one => each.slot && one.slot === each.slot), byTitle = page.filter(one => each.label && one.label === each.label), there = only(byId) || only(byTitle);
     if (there) return {...each, seen: holds(there)};
     const alike = [...byId, ...byTitle];   // several answer to it: they confirm nothing, but none holding the file means it is gone
     return alike.length && !alike.some(holds) ? {...each, seen: false} : each;
   });
+  const slotOf = ({slot = '', label = ''}) => ({slot: String(slot).slice(0, 200), label: String(label).slice(0, 160)});
+  /**
+   * One read of the page's file slots (live.mjs SNAPSHOT files: [{slot, label, name, size}]): which hold a file is kept (`held`). A slot that held one at the last read and is read empty while the
+   * form was the person's (`byPerson`, never a page that loaded again: kept-forms.js) is one they emptied: kept as `cleared`, so no fill puts a file there (forJob) and the one Submit gate
+   * waits for them (left). A file back in that slot, or one they choose for it (add), ends it.
+   * Why (20 Dec 2026, ae on #5008, coordinator 27): files went by their own list, so "Fill it again" put our CV back into a field the person had emptied on purpose. Guard: test/guards/safety/own-file-kept.test.js.
+   */
+  function emptied(session, jobUrl, page, {byPerson = false} = {}) {
+    if (!dir(session) || !Array.isArray(page)) return;
+    const old = load(session), was = old?.held || [], held = page.filter(one => one.name).map(slotOf), on = (list, one) => list.some(each => sameSlot(each, one));
+    const gone = byPerson ? page.filter(one => !one.name).map(slotOf).filter(one => on(was, one)) : [];
+    const files = [...(old?.files || []).filter(each => !on(gone, each) && !(byPerson && each.cleared && on(held, each))),
+      ...gone.map(one => ({...one, name: '', type: '', size: 0, copy: '', seen: false, cleared: true}))].slice(-MAX_FILES);
+    if (!old && !held.length) return;
+    fs.mkdirSync(dir(session), {recursive: true, mode: 0o700});
+    write(session, {version: 1, session, jobUrl: old?.jobUrl || jobUrl, at: old?.at ?? now(), files, held});
+  }
   /** The form opens again: none of its files is in the new page yet. */
   const unsee = session => change(session, each => ({...each, seen: false}));
   /** The names of the chosen files not known to be in the form; a list that cannot be read counts as one (''). */
@@ -59,7 +77,7 @@ export function createKeptFiles(folder, {addressOf, now = Date.now}) {
     return kept ? kept.files.filter(each => !each.seen).map(each => each.name) : dir(session) && fs.existsSync(dir(session)) ? [''] : [];
   };
   const sessions = () => { try { return fs.readdirSync(folder); } catch { return []; } };
-  const newest = key => (key ? sessions().map(load).filter(each => each && addressOf(each.jobUrl) === key).sort((a, b) => b.at - a.at)[0] || null : null);
+  const newest = key => (key ? sessions().map(load).filter(each => each?.files?.length && addressOf(each.jobUrl) === key).sort((a, b) => b.at - a.at)[0] || null : null);
   /**
    * The job starts again as a new session: the files chosen for it move there, none known to be in its page yet. A session with files of its own keeps those.
    * Why (Codex on #4984, 20 Dec 2026): "Fill it again" ends the old session before the new one starts, so the chosen file went with it and the kit's CV could be sent.
@@ -68,17 +86,17 @@ export function createKeptFiles(folder, {addressOf, now = Date.now}) {
     const kept = dir(session) && !fs.existsSync(dir(session)) ? newest(addressOf(jobUrl)) : null;
     if (!kept) return;
     fs.renameSync(dir(kept.session), dir(session));
-    write(session, {...kept, session, files: kept.files.map(each => ({...each, seen: false}))});
+    write(session, {...kept, session, files: kept.files.map(each => ({...each, seen: false})), held: []});   // a new page: what it holds is read again
   }
   /** Whether a file was chosen by hand for this very job. */
   const has = jobUrl => !!newest(addressOf(jobUrl))?.files.length;
-  /** The newest form of this very job: its files for the fill, [{slot, label, name, type, data: base64, or '' when no copy was kept}]. */
+  /** The newest form of this very job: its files for the fill, [{slot, label, name, type, data: base64, or '' when no copy was kept}], and {slot, label, cleared: true} for a slot the person emptied. */
   function forJob(jobUrl) {
     const kept = newest(addressOf(jobUrl));
     const data = file => { try { return file ? fs.readFileSync(path.join(dir(kept.session), file)).toString('base64') : ''; } catch { return ''; } };
-    return (kept?.files || []).map(({slot, label, name, type, copy}) => ({slot, label, name, type, data: data(copy)}));
+    return (kept?.files || []).map(({slot, label, name, type, copy, cleared}) => (cleared ? {slot, label, name: '', type: '', data: '', cleared: true} : {slot, label, name, type, data: data(copy)}));
   }
   /** Drops the files of every session not written to for `keepMs`, or unreadable. */
   const sweep = keepMs => { for (const session of sessions()) { const kept = load(session); if (!kept || now() - kept.at >= keepMs) forget(session); } };
-  return {add, adopt, has, seen, unsee, left, forJob, forget, sweep};
+  return {add, adopt, has, seen, emptied, unsee, left, forJob, forget, sweep};
 }
