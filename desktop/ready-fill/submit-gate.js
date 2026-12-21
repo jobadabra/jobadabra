@@ -67,3 +67,25 @@ export async function gateSubmit(input, {reserve}) {
   if (!taken?.ok || !taken.attempt) return {submit: false, reason: taken?.error === 'ceiling' ? 'ceiling' : taken?.error === 'already' ? 'attempt_already_reserved' : 'reserve_failed', final: true};
   return {submit: true, attempt: String(taken.attempt), control: input.proof.submitControl, signature: input.proof.signature};
 }
+
+export const PRESSED_MS = 10000;   // how long after the person's own press a held page may start its send: a slow page checks its fields first
+const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };
+/**
+ * Pure: may a page our server holds open for the person send now? '' or the refusal. The person's own press in its live view is the permission (owner, 21 Dec 2026: "Build it.."); no saved mode, stamp, timer or AI word is.
+ * `from` the sending page's address, `to` where it sends, `pressedAt` the person's last press there, `status` the page's last refused answer (401, 403, 429) if any.
+ * The page checks its own required fields, as in the person's browser. `other_host`: the container's floor refuses it anyway (egress-floor.mjs, coordinator 16 Dec 2026: "keep it strict"), so no attempt is spent on it.
+ */
+export function personRefusal({from, to, pressedAt, status = 0, now = Date.now()}) {
+  if (!Number.isFinite(pressedAt) || now < pressedAt || now - pressedAt > PRESSED_MS) return 'not_pressed';
+  if (BLOCKED_STATUS.includes(Number(status))) return 'blocked_status';
+  if (!sendAllowedAt(from, to)) return 'send_not_allowed_here';
+  return hostOf(from) === hostOf(to) ? '' : 'other_host';
+}
+/** The person's press through the gate: the refusal above, then the job's one attempt reserved at the site, the same lock as gateSubmit's. -> {submit: true, attempt} or {submit: false, reason, final}; only an attempt already taken is `final`: after any other refusal nothing was reserved, so the person's next press may ask again. */
+export async function gatePersonPress(input, {reserve}) {
+  const reason = personRefusal(input);
+  if (reason) return {submit: false, reason, final: false};
+  const taken = await Promise.resolve().then(() => reserve(input.job)).catch(() => null);
+  if (taken?.ok && taken.attempt) return {submit: true, attempt: String(taken.attempt)};
+  return {submit: false, reason: taken?.error === 'already' ? 'attempt_already_reserved' : taken?.error === 'ceiling' ? 'ceiling' : 'reserve_failed', final: taken?.error === 'already'};
+}
