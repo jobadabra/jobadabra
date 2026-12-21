@@ -40,7 +40,7 @@ export function markUnconfirmed(storage, text) {
   const lines = new Set(String(text ?? '').split('\n').map(line => words(splitMark(line).text))), holds = each => [...lines].some(line => line.includes(words(each.question)));
   const gone = new Date().toISOString(), before = all(storage);
   const mark = each => { if (!inDetails(each)) return each; if (!holds(each)) return each.goneAt ? each : {...each, goneAt: gone}; const {goneAt: _back, ...kept} = each; return kept; };
-  const left = before.map(mark).filter((each, at) => at < MAX_ENTRIES || !inDetails(each) || holds(each));
+  const left = before.map(mark).filter((each, at) => at < MAX_ENTRIES || (inDetails(each) && holds(each)));   // past the cap only an answer still on the page stays, as record() keeps it
   if (String(text ?? '').trim() && JSON.stringify(left) !== JSON.stringify(before)) storage.saveSettings({[SETTING]: left});
   const unchanged = line => { const own = words(splitMark(line).text); return ours.some(each => own === each || (each.length > VALUE_CHARS / 2 && own.startsWith(each))); };   // an older version kept a long answer cut
   return ours.length ? String(text ?? '').split('\n').map(line => (unchanged(line) ? `${line} (new)` : line)).join('\n') : text;

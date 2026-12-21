@@ -84,3 +84,13 @@ test('a text that lacks the lines marks nothing for good: when they are back the
   markUnconfirmed(storage, back);
   assert.equal(detailsFull(storage), true, 'all lines back: they count again');
 });
+
+test('past the 200, an entry that is no longer an answer in Your details leaves the list, as record() does (Claude review on #5022)', () => {
+  const storage = fakeStorage();
+  const visa = record(storage, entry({undo: MOVED, question: 'Visa', after: 'No'}));
+  for (let i = 0; i < MAX_ENTRIES; i++) record(storage, entry({question: `q${i}`}));
+  assert.equal(markUndone(storage, visa.id), true);
+  markUnconfirmed(storage, '- Visa: No');
+  assert.equal(find(storage, visa.id), null, 'an undone entry past the 200 is trimmed');
+  assert.equal(list(storage).length, MAX_ENTRIES);
+});
