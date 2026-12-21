@@ -93,7 +93,8 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
     kept.files?.unsee(job.session);
     kept.unprove?.(job.session);
     await reseed(job.session, job.url);
-    return {...command, restored: true, ...(claimed.restoredAt && claimed.reopenedBy !== 'person' ? {held: true} : {})};
+    // A form filled again after a Submit with no result (lib/unsure-restore.js) is not `held`: the extension's own row still remembers that press and would turn it back; this run is a Background fill and never presses.
+    return {...command, restored: true, ...(claimed.restoredAt && claimed.reopenedBy !== 'person' && !claimed.unsurePress ? {held: true} : {})};
   }
   /**
    * When the computer goes away (quit, sleep, lock): every form of `items` (the sessions) that a tab holds is read in. -> how many were kept.

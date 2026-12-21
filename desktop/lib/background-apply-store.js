@@ -13,6 +13,7 @@ import {BACKGROUND, lowerMode, maxOfReason, storedMax, withMax} from '../rendere
 import {leftForPerson} from '../renderer/left-for-person.js';
 import {wasReady} from '../renderer/ready-groups.js';
 import {refillMode} from './refill-mode.js';
+import {handoffReason, unsureComesBack} from './unsure-restore.js';
 import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, olderRun, reopenedNow} from './background-continue.js';
 import {heldIn} from './background-apply-words.js';
 import {isUnreadable, unreadableRun} from './run-unreadable.js';
@@ -118,8 +119,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       await ask('applications', 'update', {app_id: app.id, fields: {apply_readiness: withMax(fresh.apply_readiness, BACKGROUND)}});
     } catch (error) { log('apply', 'background: the job\'s automation limit was not stored on its check; its hand-off keeps it', {app: app.id, error: String(error?.message || error).slice(0, 200)}); }
   };
-  const manual = async (app, state, reason) => {
-    const lowers = maxOfReason(reason) === BACKGROUND;
+  const manual = async (app, state, asked) => {
+    const reason = handoffReason(state, asked), lowers = maxOfReason(reason) === BACKGROUND;
     if (lowers) lowered.add(app.id);
     try {
       return await save(app, {...state, state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now(), ...(state.readyToSendAt && leftForPerson(reason) ? {readyToSendAt: 0} : {})});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
@@ -221,6 +222,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       let state = await load(app);
       if (!own(state, session, owner)) return {ok: false};
       if (HELD.has(state.state)) return state;
+      if (state.unsurePress) return manual(app, {...state, held: proof?.held}, UNKNOWN);   // a filled-again form with an unknown press is never Ready: the person says whether it went through
       if (state.mode === 'auto' && limited(app, state)) state = {...state, mode: 'fill', autoConfirmedAt: '', linkedinConfirmedAt: ''};   // limited after it was queued (a check, a CAPTCHA): it waits for the person's Submit
       if (!proofOk(proof, state.mode === 'auto')) return manual(app, {...state, held: proof?.held}, proof?.botCheck ? 'captcha_runtime' : 'incomplete_or_uncertain');   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
       const changed = state.signature !== proof.signature;
@@ -291,6 +293,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   async function recoverBeforePress(app, state, {updated, kept, wasStopped, resumeOnUpdate}) {
     const stoppedOnQuit = wasStopped || stopped();
+    if (!stoppedOnQuit && kept && canStart(app.stage) && unsureComesBack(state, {now: realNow()})) return requeue(app, {...state, unsurePress: true, reopens: reopenedNow(state, realNow())});   // lib/unsure-restore.js
     if (!stoppedOnQuit && continuesAfterRestart(state, app.stage, {now: realNow()})) return goOn(app, state);
     if (!stoppedOnQuit && state.manualOverride && !olderRun(state)) return null;   // refused: it stays the person's with its own reason; what follows is for older runs
     if (!stoppedOnQuit && olderRun(state) && noPress(state) && canStart(app.stage)) {
@@ -403,11 +406,12 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   async function notSent(url) {
     return serial(url, async app => {
       const state = await load(app);
-      if (state?.state !== 'needs_user_handoff' || state.reason !== 'submission_outcome_unknown') return null;
+      // While it is filled again the question stays open (unsurePress): their answer then ends the mark and the run goes on as a Background fill, which never presses.
+      if (!state?.unsurePress && (state?.state !== 'needs_user_handoff' || state.reason !== 'submission_outcome_unknown')) return null;
       if (!(await ask('events', 'list', {kind: RESERVED})).some(event => event.app_id === app.id)) {
         await ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source: 'Full automation', source_id: `background:${state.session}:not-sent`, changes: {session: state.session}});
       }
-      return save(app, {...state, reason: 'not_sent', notSentAt: realNow()});
+      return save(app, {...state, unsurePress: false, notSentAt: realNow(), ...(HANDED_STATES.has(state.state) ? {reason: 'not_sent'} : {})});
     });
   }
   /**

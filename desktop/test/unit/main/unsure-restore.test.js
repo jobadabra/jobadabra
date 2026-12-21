@@ -1,0 +1,100 @@
+// Guard: safety — a kept form whose Submit has no known result comes back after a restart, filled, and can never be pressed by itself again (A85, lib/unsure-restore.js).
+// Why (owner, 21 Dec 2026, live: a site check met the press; after a restart the form was gone, only "Confirmed sent / not sent"): the kept copy was whole and nothing reopened it.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
+import {pressedUnsure} from '../../../renderer/ready-groups.js';
+
+const NOW = Date.parse('2026-12-19T12:00:00Z');
+const URL = 'https://jobs.example.test/a13', SESSION = 's-a13', OWNER = 'hidden-browser';
+const judged = {answer: 'ready', step: 'final', submitControl: 'Send application', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'p1'};
+function rig() {
+  const sections = new Map(), events = [];
+  const call = async (_s, entity, method, args) => {
+    if (entity === 'applications' && method === 'get') return args.url === URL ? {id: 'job-a13', url: URL, stage: 'Kit ready'} : null;
+    if (method === 'section') return sections.get(`${args.app_id}:${args.name}`) || '';
+    if (method === 'set_section') { sections.set(`${args.app_id}:${args.name}`, args.markdown); return null; }
+    if (entity === 'events' && method === 'list') return events.filter(e => !args.kind || e.kind === args.kind);
+    if (entity === 'events' && method === 'add') { events.push(args); return args; }
+    throw new Error(`unexpected ${entity}.${method}`);
+  };
+  let n = 0;
+  const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => `attempt-${++n}`});
+  return {store, events};
+}
+async function readyForm() {
+  const r = rig(), config = {mode: 'fill', chosenAt: '2026-12-19T11:00:00Z'};
+  await r.store.queue(URL, SESSION, 'fill', config);
+  await r.store.claim(URL, SESSION, OWNER);
+  assert.equal((await r.store.ready(URL, SESSION, OWNER, judged)).state, 'ready_for_review');
+  return r;
+}
+
+async function pressedUnknown() {
+  const r = await readyForm();
+  await r.store.personPress(URL, SESSION, async () => ({ok: true}));
+  const state = await r.store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown');
+  assert.equal(state.reason, 'submission_outcome_unknown');
+  return r;
+}
+const restart = r => r.store.interrupted(URL, SESSION, {quit: true, kept: true});
+const unsure = state => pressedUnsure({state: state.state, reason: state.reason, unsurePress: state.unsurePress});
+
+test('after a restart the form is queued again in Background, keeps its attempt and still asks whether it went through', async () => {
+  const r = await pressedUnknown(), back = await restart(r);
+  assert.deepEqual([back.state, back.mode, back.unsurePress, !!back.attempt, back.manualOverride], ['queued', 'fill', true, true, false]);
+  assert.equal(unsure(back), true, 'the drawer keeps saying a first Submit has no known result');
+  assert.equal(r.events.filter(e => e.kind === 'Background submit reserved').length, 1);
+});
+
+test('filled again it is never Ready, never pressed; every end of it is "check whether it went through"', async () => {
+  const r = await pressedUnknown();
+  await restart(r);
+  await r.store.claim(URL, SESSION, OWNER);
+  const done = await r.store.ready(URL, SESSION, OWNER, judged);
+  assert.deepEqual([done.state, done.reason, done.manualOverride], ['needs_user_handoff', 'submission_outcome_unknown', true]);
+  assert.deepEqual(await r.store.personPress(URL, SESSION, async () => ({ok: true})), {ok: false, why: 'not_ready'});
+  assert.equal((await r.store.reserve(URL, SESSION, OWNER, judged, {})).submit, false);
+  for (const reason of ['stopped', 'incomplete_or_uncertain', 'captcha_runtime']) {
+    const again = await pressedUnknown();
+    await restart(again); await again.store.claim(URL, SESSION, OWNER);
+    assert.equal((await again.store.handoff(URL, SESSION, OWNER, reason)).reason, 'submission_outcome_unknown', reason);
+  }
+});
+
+test('a Full automation run comes back as Background: it cannot press', async () => {
+  const r = rig();
+  await r.store.queue(URL, SESSION, 'auto', {mode: 'auto', chosenAt: '2026-12-19T11:00:00Z', autoConfirmedAt: '2026-12-19T11:00:00Z'});
+  await r.store.claim(URL, SESSION, OWNER);
+  await r.store.handoff(URL, SESSION, OWNER, 'incomplete_or_uncertain');
+  assert.equal((await r.store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown')).mode, 'auto');   // the person's own press on the page, no receipt
+  const back = await restart(r);
+  assert.deepEqual([back.state, back.mode], ['queued', 'fill']);
+});
+
+test('no kept copy, a settled answer or a server press: it stays where it is', async () => {
+  const none = await pressedUnknown();
+  assert.equal(await none.store.interrupted(URL, SESSION, {quit: true, kept: false}), null);
+  const said = await pressedUnknown();
+  await said.store.notSent(URL);
+  assert.equal(await restart(said), null);
+});
+
+test('their "It was not sent" while it is filled again settles it: the run goes on as an ordinary Background fill', async () => {
+  const r = await pressedUnknown();
+  await restart(r);
+  const settled = await r.store.notSent(URL);
+  assert.deepEqual([settled.unsurePress, unsure(settled)], [false, false]);
+  await r.store.claim(URL, SESSION, OWNER);
+  assert.equal((await r.store.ready(URL, SESSION, OWNER, judged)).state, 'ready_for_review');
+});
+
+test('a page that will not stay open is the person\'s after two reopenings', async () => {
+  const r = await pressedUnknown();
+  for (let n = 0; n < 2; n += 1) {
+    assert.equal((await restart(r)).state, 'queued');
+    await r.store.claim(URL, SESSION, OWNER);
+    await r.store.handoff(URL, SESSION, OWNER, 'page_unavailable');
+  }
+  assert.equal(await restart(r), null);
+});

@@ -17,7 +17,7 @@ const filledAway = held => HANDED.has(held.state) && held.reason === 'filled_on_
  * Whether Submit was pressed on an application and no confirmation came back (a session's `background`): the person checks whether it went through. Never sent, and never a form to fill or send.
  * Why (13 Dec 2026, the end-to-end run): three of them stood under "Needs you first" as "its filled form waits for you", which asks for the same application twice.
  */
-export const pressedUnsure = held => HANDED.has(held?.state) && held.reason === 'submission_outcome_unknown';
+export const pressedUnsure = held => !!held?.unsurePress || HANDED.has(held?.state) && held.reason === 'submission_outcome_unknown';   // unsurePress: the form is being filled again after it (lib/unsure-restore.js)
 
 /** The hand-overs that end a Ready form's run for good (a subset of lib/background-apply-store.js FINISHED_REASONS): the person's Stop or Cancel, a mode change, or a posting
  * or form that went away. A closed app or an update restart keeps it in Ready to send: its kept copy reopens (review on #4917). */

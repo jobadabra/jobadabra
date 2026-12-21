@@ -27,7 +27,7 @@ function world() {
   const controller = createBackgroundApplyController({}, {store, keeper, uuid: () => 'new1-xyz', terminals, started: NOW - 1000, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {},
     config: () => ({mode: 'fill', chosenAt: 'c1'}), browser: {ready: () => true, start: async () => ({owner: 'o1'}), closeSession: async () => true, sessionsWithPage: async () => new Set(), wake: () => {}},
     reader: {busy: () => false, take: () => null, takeEnded: () => []}});
-  return {store, controller, records, kept};
+  return {store, controller, records, kept, force: next => sections.set('Background Apply', JSON.stringify(next))};
 }
 
 test('scenario: a form left with one question comes back after a restart, and with nothing kept Continue goes on with the same application', async () => {
@@ -45,4 +45,15 @@ test('scenario: a form left with one question comes back after a restart, and wi
   assert.equal(result.ok, true, result.error);
   const on = await v.store.read(url);
   assert.deepEqual([on.session, on.state], ['old', 'queued'], 'the same application, never a second one');
+});
+
+test('scenario: a form whose Submit has no known result is filled again after a restart, still asks, and never becomes Ready', async () => {
+  const w = world();
+  const state = await w.store.read(url);
+  await w.force({...state, reason: 'submission_outcome_unknown', attempt: 'a1', submittedAt: NOW - 5000});
+  w.records.get('old').background.reason = 'submission_outcome_unknown';
+  assert.deepEqual(await w.controller.sweepInterrupted(), [], 'not handed over again: it is queued');
+  const back = await w.store.read(url);
+  assert.deepEqual([back.state, back.mode, back.unsurePress, back.attempt], ['queued', 'fill', true, 'a1']);
+  assert.equal(liveCard(back, null).kind, 'unsure', 'the drawer keeps asking whether the first Submit went through');
 });
