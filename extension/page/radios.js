@@ -57,12 +57,13 @@
     };
     const nativeKeys = groups => new Map([...groups].flatMap(([key, options]) => options.map(option => [option, `radio:${key}`])));
     const nativeOptions = key => nativeGroups().get(key) || [];
-    const nativeOptionOf = (key, answer) => {
+    // `consent`: the person's Accept consents setting stands behind this press and the AI read the question as an agreement (page/fill-checks.js fillConsentChoices); any other press refuses a legal option.
+    const nativeOptionOf = (key, answer, consent = false) => {
       const match = optionFor(nativeOptions(key).filter(option => visible(option) && !option.disabled), answer, labelOf);
-      return match && !LEGAL.test(`${questionOf(match)} ${labelOf(match)}`) ? match : null;
+      return match && (consent || !LEGAL.test(`${questionOf(match)} ${labelOf(match)}`)) ? match : null;
     };
-    const pickRadio = (name, answer) => {
-      const match = nativeOptionOf(name, answer);
+    const pickRadio = (name, answer, consent = false) => {
+      const match = nativeOptionOf(name, answer, consent);
       if (!match) return false;
       if (!match.checked) (globalThis.__jobadabraPress?.(match) || match.click());
       return match.checked;
@@ -107,10 +108,10 @@
     const chosenOf = group => { const on = radiosOf(group).find(isOn); return on ? nameOf(on) : ''; };
     /** Marks a group as answered by our fill with what it shows now, however it was pressed (by the fill, or for real: page/press-real.js), so a later read tells ours from the person's (page/fill-checks.js choicesNow). */
     const stampChoice = group => { group.setAttribute('data-jobadabra-filled', ''); group.dataset.jobadabraGave = chosenOf(group).slice(0, 160); };
-    const pickAriaRadio = (key, answer) => {
+    const pickAriaRadio = (key, answer, consent = false) => {
       const group = groupOf(key);
       const match = group && optionFor(radiosOf(group), answer, nameOf);
-      if (!match || LEGAL.test(`${groupName(group, radiosOf(group))} ${nameOf(match)}`)) return false;
+      if (!match || (!consent && LEGAL.test(`${groupName(group, radiosOf(group))} ${nameOf(match)}`))) return false;
       if (isOn(match)) return true;
       // A press is a try in the group's one attempt log (page/attempts.js); the press says whether it worked (the one reader cannot read a group).
       const log = window.__jobadabraAttempts;

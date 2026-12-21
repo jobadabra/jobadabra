@@ -1,0 +1,22 @@
+{
+ "origin":"hand-cut",
+ "shape":"a consent asked as native Yes/No radios and as Ashby-style Yes/No buttons, beside a factual Yes/No question that stays the person's",
+ "why":"A163 (22 Dec 2026, live, Doctolib): Accept consents was on, yet the required Data Consent radio was left on every fill (legal/consent: always your choice): the consent step handled only checkboxes, selects and menus. Invented labels and controls only.",
+ "control":{"build":"0.9.891","failed":"the Data Consent radios and the Yes/No consent buttons stayed unchosen; traced left (legal/consent: always your choice)"},
+ "sample":"invented labels, controls and options only; no applicant facts or private screenshot content",
+ "pages":[{"url":"https://consent-radio.example.test/apply","file":"form.html"}],
+ "ai":{
+  "/extension/page-kind":{"ok":true,"kind":"form","role":"form","by":"ai","confidence":0.95,"rung":2},
+  "/extension/answer":{"ok":true,"eligible":true,"eligibility_note":"","answers":[
+   {"field":"radio:data_consent","category":"legal","use":"kind","consent":true,"value":"Yes, I consent."},
+   {"field":"aria:g1","category":"legal","use":"kind","consent":true,"value":"Yes"},
+   {"field":"radio:official","category":"legal","use":"kind","consent":false,"value":""}
+  ]}
+ },
+ "expect":{
+  "chosen":["#dc-yes"],
+  "pressed":["#keep-yes"],
+  "notTold":["pressed the submit"],
+  "seconds":45
+ }
+}

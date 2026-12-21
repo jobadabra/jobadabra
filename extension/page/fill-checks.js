@@ -131,27 +131,44 @@
     }
     return ticked;
   };
+  // A Yes/No consent drawn as radios or buttons: the option the AI chose is pressed by the operator an answer uses, with the consent allowance (A163).
+  const pickConsentRadio = item => {
+    const ops = window.__jobadabraFillKit.radioOps;
+    window.__jobadabraHandOver?.();
+    if (item.field.startsWith('aria:')) return ops.pickAriaRadio(item.field.slice(5), item.value, true) === true;
+    return item.field.startsWith('radio:') && ops.pickRadio(item.field.slice(6), item.value, true) === true;
+  };
+  // Consent choices use the same saved authorization as tickConsents. Meaning comes only from the validated AI kind, never option count or words.
+  // The row an AI-read agreeing consent belongs to, or null (not an agreement, already answered, a statement of fact, several choices).
+  const consentRowOf = (item, form) => {
+    const row = form.find(each => each.field === item.field);
+    const agrees = item.category === 'legal' && item.use === 'kind' && item.consent === true && !!item.value;
+    return row && agrees && !row.filled && !ATTESTS.test(row.label || '') && !row.multiple ? row : null;
+  };
+  // A consent shown as a menu or a select; true when it was answered, false when not, null when its control is not there to press.
+  const pickConsentMenu = (item, row) => {
+    const el = D.byId(item.field) || D.one(`[name="${CSS.escape(item.field)}"]`);
+    if (!el || !visible(el) || el.disabled || el.getAttribute('aria-disabled') === 'true') return null;
+    if (row.type === 'combobox' || row.custom) return window.__jobadabraFillKit.armCombo(item.field, 'Accept this privacy notice or application terms', {consent: true}) ? 'armed' : null;
+    if (row.type !== 'select' || el.tagName !== 'SELECT') return null;
+    const choices = Array.from(el.options).filter(option => option.text.trim() === item.value && option.value !== '' && !option.disabled && !option.hidden);
+    if (choices.length !== 1) return null;
+    window.__jobadabraHandOver?.();
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, choices[0].value);
+    el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true}));
+    el.setAttribute('data-jobadabra-picked', item.value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''));
+    return window.__jobadabraReadBack?.holds(el) ? 'filled' : null;
+  };
   // Consent choices use the same saved authorization as tickConsents. Meaning comes only from the validated AI kind, never option count or words.
   const fillConsentChoices = (all, form, enabled) => {
     const result = {filled: [], armed: []};
     for (const control of D.all('[data-jobadabra-consent]')) if (!enabled) control.__jobadabraDisarm?.();
     if (!enabled) return result;
     for (const item of all || []) {
-      const row = form.find(row => row.field === item.field);
-      if (!row || row.filled || item.category !== 'legal' || item.use !== 'kind' || item.consent !== true || !item.value || ATTESTS.test(row.label || '') || row.multiple) continue;
-      const el = D.byId(item.field) || D.one(`[name="${CSS.escape(item.field)}"]`);
-      if (!el || !visible(el) || el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
-      if (row.type === 'combobox' || row.custom) {
-        if (window.__jobadabraFillKit.armCombo(item.field, 'Accept this privacy notice or application terms', {consent: true})) result.armed.push(row.field);
-      } else if (row.type === 'select' && el.tagName === 'SELECT') {
-        const choices = Array.from(el.options).filter(option => option.text.trim() === item.value && option.value !== '' && !option.disabled && !option.hidden);
-        if (choices.length !== 1) continue;
-        window.__jobadabraHandOver?.();
-        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, choices[0].value);
-        el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true}));
-        el.setAttribute('data-jobadabra-picked', item.value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''));
-        if (window.__jobadabraReadBack?.holds(el)) result.filled.push(row.field);
-      }
+      const row = consentRowOf(item, form);
+      if (!row) continue;
+      const done = row.type === 'radio' ? (pickConsentRadio(item) ? 'filled' : null) : pickConsentMenu(item, row);
+      if (done) result[done].push(row.field);
     }
     return result;
   };
