@@ -32,6 +32,14 @@ const HANDED = /^(needs_user_handoff|manual_submit_required|ready_for_review|wai
 const stepWords = nextStepPage.en, readyTabWords = readyTabPage.en;
 const kitOf = (form, extra = []) => ({answers: [...form.kit, ...extra], cover_letter: '', check_before_sending: [], eligible: true});
 
+/** The first Sent opens "Your first application is in" with Connect Gmail, whenever its receipt lands: the person says Not now, as nothing here reads mail (it covered the next step's click, 20 Dec 2026). */
+const sayNotNow = ctx => ctx.page.addLocatorHandler(ctx.page.getByRole('dialog').getByRole('button', {name: 'Not now'}), button => button.click());
+/** The person quits and opens the app again: a new window, so Not now is said there too (21 Dec 2026: Full automation run alone sent its first job after a relaunch, and the pop-up took the next click). */
+async function quitAndReopen(ctx) {
+  await ctx.relaunch({}, null, {how: 'quit'});
+  await sayNotNow(ctx);
+}
+
 /**
  * Plays the application journey in Background, then in Full automation, on the suite's own practice forms (ctx.forms, lib/journey-forms.mjs) with the stand-in AI.
  * Takes the harness context; returns nothing; each step records its own result (a known finding as expected red) and a refusal in setup stops the suite.
@@ -39,8 +47,7 @@ const kitOf = (form, extra = []) => ({answers: [...form.kit, ...extra], cover_le
 export async function run(ctx) {
   const report = journeyReport(), urls = JOURNEY_JOBS.map(form => form.url);
   await ensureSetUp(ctx);
-  // The first Sent opens "Your first application is in" with Connect Gmail, whenever its receipt lands: the person says Not now, as nothing here reads mail (it covered the next step's click, 20 Dec 2026).
-  await ctx.page.addLocatorHandler(ctx.page.getByRole('dialog').getByRole('button', {name: 'Not now'}), button => button.click());
+  await sayNotNow(ctx);
   await ctx.run('journey: the app has an applicant with a CV and the practice jobs', async () => {
     if (!ctx.forms?.journeyPosts) throw new Error('no practice forms server: the hidden browser would reach real sites (export const browser = true)');
     await ctx.page.evaluate(contact => window.pilot.saveContact(contact), CONTACT);
@@ -102,7 +109,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
   if (relaunch) await step('after a relaunch the held application still offers its salary question', async row => {
     await closeHiddenBrowser(ctx.profile);
     state.quitAt = Date.now();   // the wait before Submit runs from a Ready after this, never from one before the quit
-    await ctx.relaunch({}, null, {how: 'quit'});
+    await quitAndReopen(ctx);
     state.posted = ctx.forms.journeyPosts.length;
     await until('the held application was gone after the relaunch', () => backgroundStateOf(ctx.page, first.url), value => HANDED.test(value || ''));
     const back = await backgroundOf(ctx.page, first.url);
@@ -223,7 +230,7 @@ async function refillStep(ctx, step, {form, mode, before}) {
     const stopped = await ctx.page.evaluate(id => window.pilot.liveStop(id), await sessionOf(ctx.page, form.url));   // the live view's Stop (lib/live-view-handlers.js)
     if (!stopped?.ok) throw new Error(`the app refused the person's Stop on the filled form: ${JSON.stringify(stopped)}`);
     await until('the Stop never handed the form over', () => backgroundOf(ctx.page, form.url), held => held?.reason === 'stopped');
-    await ctx.relaunch({}, undefined, {how: 'quit'});   // the person's quit saves the session list; a crash right after the Stop would lose it, and the card would still call the form Ready
+    await quitAndReopen(ctx);   // the person's quit saves the session list; a crash right after the Stop would lose it, and the card would still call the form Ready
     const old = await sessionOf(ctx.page, form.url);
     await openSessionCard(ctx.page, form);
     // The drawer's one button says what the press does: Continue from the answers the app kept, or Fill it again when it kept none (renderer/live-card.js goOn).
@@ -278,7 +285,7 @@ async function noReceiptSteps(ctx, step, state, {label, form, mode, mark, where,
   }, {needs: [...ctx.needs, once], ...mark});
   await step(`${label} nothing is sent again after a relaunch`, async () => {
     await closeHiddenBrowser(ctx.profile);
-    await ctx.relaunch({}, null, {how: 'quit'});
+    await quitAndReopen(ctx);
     await ctx.page.getByRole('button', {name: 'Applying'}).first().click();
     await until('the application was gone after the relaunch', () => backgroundStateOf(ctx.page, form.url));
     if (sent() !== 1) throw tooMany();
