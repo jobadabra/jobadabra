@@ -91,7 +91,7 @@ test('a live key updates cold recovery through its own session and publishes onl
 test('a session with no held tab, or the demo app, opens nothing', async () => {
   const gone = await setup().call('liveOpen', 'other');
   assert.deepEqual([gone.ok, gone.closed], [false, true], 'a page that is gone is said as closed: the card offers no way to ask again');
-  assert.match(gone.error, /no longer open in Jobadabra's browser.*Open in my browser/);
+  assert.match(gone.error, /no longer open in Jobadabra's browser.*Continue/);
   assert.ok(!/try again/i.test(gone.error));
   const demo = setup({DEMO: true});
   assert.equal((await demo.call('liveOpen', 's1')).ok, false);
@@ -335,4 +335,12 @@ test('the window gets the step beside the stored run, and it is never saved', as
   const source = fs.readFileSync(new URL('../../../lib/terminals.js', import.meta.url), 'utf8');
   assert.match(source, /background: withSend\(s\.id, s\.background\), cancelling/);
   assert.match(source, /const saved = s => \(\{\n  background: s\.background \|\| null,/);
+});
+
+test('A131: a page that is gone or cannot be shown never names "Open in my browser", which the drawer does not offer', async () => {
+  const silent = setup({page: async () => { throw new Error('no answer'); }}), said = [
+    (await setup().call('livePage', 'other')).error, (await setup().call('liveOpen', 'other')).error,
+    (await silent.call('liveOpen', 's1')).error, (await setup({failAttach: true}).call('liveOpen', 's1')).error];
+  for (const words of said) { assert.ok(words); assert.doesNotMatch(words, /Open in my browser/); }
+  assert.match(said[0], /Continue/, 'a closed form names the one button it has');
 });
