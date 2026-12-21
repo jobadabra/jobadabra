@@ -10,7 +10,7 @@ const MAX_BYTES = 15 * 1024 * 1024, MAX_FILES = 10, SESSION = /^[\w-]{1,64}$/;  
 const TYPES = {'.pdf': 'application/pdf', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
 const sameSlot = (one, other) => one.slot === other.slot && one.label === other.label;
 
-/** `addressOf`: a job address's identity (kept-questions.js has the same). The files in `folder`, one folder per session: add, adopt, has, seen, unsee, left, forJob, forget, sweep. */
+/** `addressOf`: a job address's identity (kept-questions.js has the same). The files in `folder`, one folder per session: add, adopt, has, seen, unsee, left, own, forJob, forget, sweep. */
 export function createKeptFiles(folder, {addressOf, now = Date.now}) {
   const dir = session => (folder && SESSION.test(String(session || '')) ? path.join(folder, session) : '');
   const load = session => { try { const kept = JSON.parse(fs.readFileSync(path.join(dir(session), 'files.json'), 'utf8')); return kept?.version === 1 ? kept : null; } catch { return null; } };
@@ -80,5 +80,7 @@ export function createKeptFiles(folder, {addressOf, now = Date.now}) {
   }
   /** Drops the files of every session not written to for `keepMs`, or unreadable, whose form is not kept either (`held`). */
   const sweep = (keepMs, held = () => false) => { for (const session of sessions()) { const kept = load(session); if (!held(session) && (!kept || now() - kept.at >= keepMs)) forget(session); } };
-  return {add, adopt, has, seen, unsee, left, forJob, forget, sweep};
+  /** Whether the person chose a file by hand for the job at `url` or in `session` (also when its list cannot be read): only this computer has it, so the job never goes to our servers. */
+  const own = (url, session) => has(url) || left(session).length > 0;
+  return {add, adopt, has, seen, unsee, left, own, forJob, forget, sweep};
 }

@@ -24,7 +24,8 @@ import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as journal from './session-journal.js';
 import {easyApplyBatch, wallReason} from './easy-apply-batch.js';
-import {stopBackground} from './background-stop.js'; import {mayContinue} from './background-continue.js';
+import {stopBackground} from './background-stop.js';
+import {mayContinue} from './background-continue.js';
 import {batchSettings, decisionForPoll, dueAtOf, chosenWith, formSignature} from './background-apply-batch.js';
 import {BROWSER_MISSING, HANDOFF, HELD, NOTICES, OUTCOME_STATUS, OWN_STEPS, SKIPS, nothingStarted, refusedFor, skippedWords, stateWords, heldWords} from './background-apply-words.js';
 export {watchStalled} from './background-apply-batch.js';   // its old home: background-handlers.js and the wiring test import it from here
@@ -276,7 +277,11 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (options.quit) unsaved[threw ? 'add' : 'delete'](item.id);
     if (state?.state === 'queued') return restored(item, state);
     // Why (19 Dec 2026, ae via coordinator 27): a Stop saved just before the app was killed was missing from the list (saved 1.5 s later), whose card still said Ready. Nothing to hand over on a card that looks live: the store's record wins.
-    if (!state) { if (options.quit && !threw && item.background?.state && !item.background.manualOverride) cache(item, await store.read(item.url).then(found => (found?.session === item.id ? found : null), () => null)); return null; }
+    if (!state) {
+      const looksLive = item.background?.state && !item.background.manualOverride;
+      if (options.quit && !threw && looksLive) cache(item, await store.read(item.url).then(found => (found?.session === item.id ? found : null), () => null));
+      return null;
+    }
     cache(item, state);
     const note = NOTICES[state.reason] || NOTICES.submission_outcome_unknown;
     notify(activityText('needsYou'), activityHandoff(state.reason, 'outcomeUnknown'), {view: 'sessions', session: item.id}, 'warn');
@@ -296,7 +301,10 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   const comesBack = item => !!item && !item.outcome && item.stuck !== 'stopped' && mayContinue(item.background);
   async function restoreOpen() {
     // Side by side: each job's own store chain keeps its steps in order (lib/background-apply-store.js); 7 forms took 56 s one after another (owner's app.log, 18 Dec 2026).
-    await Promise.all(terminals.list().filter(comesBack).map(async item => { const state = await store.restore(item.url, item.id, {kept: keeper.has(item.id, item.url)}).catch(() => null); if (state) restored(item, state); }));
+    await Promise.all(terminals.list().filter(comesBack).map(async item => {
+      const state = await store.restore(item.url, item.id, {kept: keeper.has(item.id, item.url)}).catch(() => null);
+      if (state) restored(item, state);
+    }));
     return true;
   }
   /** When the computer goes away (quit, sleep, lock): every form the hidden browser holds is read into its kept form. -> how many were kept. */
