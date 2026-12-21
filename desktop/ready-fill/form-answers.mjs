@@ -31,10 +31,12 @@ function inPage(ask) {
   try { for (const each of kit?.choicesNow?.() || []) { const group = kit.radioOps.groupOf(each.id.slice(5)); if (group && !controls.some(e => group.contains(e))) chosen.set(group, each); } } catch { /* a page mid-redraw: the next read has them */ }
   for (const group of chosen.keys()) units.push([group]);
   units.sort(([a], [b]) => (a === b ? 0 : a.getRootNode() !== b.getRootNode() ? 0 : a.compareDocumentPosition(b) & 4 ? -1 : 1));
+  // A title the page draws in a sibling block, no <label> (page/fill-labels.js blockTitle): the fill's own reader finds it; '' when it only has the field's name to give.
+  const fillKitLabel = e => { try { const text = flat(kit?.labelOf?.(e)); return text && text !== flat(e.name) && text !== e.id ? text : ''; } catch { return ''; } };
   const wordsOf = node => { const copy = node?.cloneNode(true); copy?.querySelectorAll('select,option,input,textarea,button').forEach(each => each.remove()); return flat(copy?.textContent); };
   const byIds = (e, name) => flat(String(e.getAttribute(name) || '').split(/\s+/).filter(Boolean).map(id => wordsOf(e.getRootNode().getElementById?.(id))).join(' '));
   // The question of one control: its <label>s, the words it points to, its own name.
-  const own = e => flat([...(e.labels || [])].map(wordsOf).join(' ')) || byIds(e, 'aria-labelledby') || flat(e.getAttribute('aria-label') || e.placeholder || e.name);
+  const own = e => flat([...(e.labels || [])].map(wordsOf).join(' ')) || byIds(e, 'aria-labelledby') || flat(e.getAttribute('aria-label') || e.placeholder) || fillKitLabel(e) || flat(e.name);
   const question = unit => { const [e] = unit, set = e.closest('fieldset, [role=radiogroup], [role=group]'); return ((unit.length > 1 || e.type === 'radio') && (flat(set?.querySelector('legend')?.innerText) || (set && (byIds(set, 'aria-labelledby') || flat(set.getAttribute('aria-label')))))) || own(e); };
   const label = unit => (chosen.has(unit[0]) ? flat(chosen.get(unit[0]).label) : question(unit)).slice(0, 500);
   const required = unit => unit.some(e => e.required || e.getAttribute('aria-required') === 'true' || e.closest('[role=radiogroup]')?.getAttribute('aria-required') === 'true');

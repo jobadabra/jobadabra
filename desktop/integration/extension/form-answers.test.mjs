@@ -96,3 +96,19 @@ test('a question answered with the page\'s own buttons is in the review with wha
   assert.deepEqual(tops, [...tops].sort((a, b) => a - b), 'the form\'s order');
   assert.equal((await setAnswer(cdp, {id: (await row()).id, label: WORK, value: 'No'})).why, 'refused', 'the page\'s own buttons are pressed in the live page');
 }));
+
+// Lever draws a question's title in a block beside its box, no <label>: the review once showed the field's name ("cards[…][field0]") beside "No".
+test('a question titled by a block beside its box is read by that title, never by the field name', {timeout: TEST_MS + CLOSE_MS + 5000}, clocked(TEST_MS, async t => {
+  const root = new URL('../../../', import.meta.url), form = fs.readFileSync(new URL('desktop/e2e/recorded/lever-sibling-title-1/form.html', root), 'utf8');
+  const browser = await chromium.launch({headless: true});
+  onHang(() => browser.close());
+  t.after(() => browser.close());
+  const page = await browser.newPage(), cdp = await page.context().newCDPSession(page);
+  await page.route('**/*', route => route.fulfill({contentType: 'text/html; charset=utf-8', body: form}));
+  await page.goto('http://jobs.example.test/apply');
+  await page.evaluate(() => { globalThis.__jobadabraNoGuard = true; });
+  for (const file of PAGE_FILES) await page.evaluate(fs.readFileSync(new URL(`extension/${file}`, root), 'utf8'));
+  at('reading');
+  const labels = (await readAnswers(cdp)).map(row => row.label);
+  assert.deepEqual(labels.filter(label => /cards\[|\[field\d/.test(label)), [], `no field name shown as a question: ${labels.join(' | ')}`);
+}));
