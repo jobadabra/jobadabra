@@ -90,16 +90,23 @@ function syncStatus() {
   $('ss-status-line').className = `ss-subtitle ss-status-line tone-${tone}`;
   show($('ss-decision'), [...$('ss-question').childNodes].some(node => node.nodeType !== 3 ? node.textContent.trim() || node.children?.length || node.classList?.contains('skeleton') : node.textContent.trim()));
 }
-let shown = {id: '', job: ''};   // the session and job the drawer shows, so the job is found again under a new session id
+let shown = {id: '', job: '', item: null};   // the session and job the drawer shows, so the job is found again under a new session id
 const wanted = () => (shared.openWanted && Date.now() - shared.openWanted.at < 15000 ? shared.openWanted.id : null);
 // The session the drawer is on: the open one, or after its job got a new id (Continue) or was sent, that same job's.
 function openItem() {
   const open = sessionList.find(entry => entry.id === shared.openSessionId);
   if (open || !shown.job || !drawerOpen()) return open;
   if (wanted() && wanted() !== shown.id) return undefined;   // another session was just asked for and is not in this list yet: that request stands
-  const item = sessionList.find(entry => entry.url === shown.job) || sentSessions.find(entry => entry.url === shown.job);
+  const item = sessionList.find(entry => entry.url === shown.job) || sentSessions.find(entry => entry.url === shown.job) || keptAsSent();
   if (item) { shared.openSessionId = item.id; shared.termShownFor = null; } else closeDrawer();
   return item;
+}
+// The application shown, once it is recorded as sent and has left the list: the drawer stays on it and says Sent.
+// Why (A106, 21 Dec 2026, seen live): after a confirmed Send the drawer showed another application; the owner's rule is that it stays on the sent job and never closes by itself.
+function keptAsSent() {
+  const last = shown.item;
+  if (!last || (last.background?.state !== 'receipt_confirmed' && !shared.saidSent?.has(last.id) && sessionJob(last).stage !== 'Applied')) return undefined;
+  return {...last, outcome: 'submitted', status: 'done', live: false, endedAt: last.endedAt || new Date().toISOString()};
 }
 // A list row's one line with the status mark; a Send is said in the drawer's words.
 function rowNext(entry, stage, label, status) {
@@ -116,7 +123,7 @@ export function renderSessionPage() {
   // A session opened a moment ago (Take over, a notification) may not be in this list yet: keep it asked for; the next list has it.
   // (9 Oct 2026: after Take over the app showed the oldest session, Manor, instead of the new one.)
   if (item && item.id !== shared.openSessionId && shared.openSessionId !== wanted()) { shared.openSessionId = item.id; shared.termShownFor = null; }
-  if (item && item.id === shared.openSessionId) shown = {id: item.id, job: item.url};
+  if (item && item.id === shared.openSessionId) shown = {id: item.id, job: item.url, item};
   if (item) remembered('session', item.id);
   // Nothing read yet → the spinner. A remembered list, even an empty one, is the page (Updating… until the app
   // answers). The app's own empty list → the empty state. The shell never paints before one of those is known.

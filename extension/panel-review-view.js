@@ -47,12 +47,15 @@
       $('.job').hidden = !title;
       $('.job-title').textContent = title || '';
       $('.job-meta').replaceChildren(...[company && Object.assign(document.createElement('span'), {textContent: company}),
-        Object.assign(document.createElement('span'), {className: `tag ${/applied/i.test(job?.stage || '') ? 'good' : ''}`, textContent: job?.stage || t("panel.notSubmitted", 'Not submitted')})].filter(Boolean));
+        Object.assign(document.createElement('span'), {className: `tag ${/applied/i.test(job?.stage || '') ? 'good' : ''}`, textContent: session?.resultUnknown ? t('panel.notConfirmed', 'Not confirmed yet') : job?.stage || t("panel.notSubmitted", 'Not submitted')})   // never claims either way after a Send with no result (owner, 22 Dec 2026)
+       ].filter(Boolean));
+      $('.unknown-note').hidden = !session?.resultUnknown;
       $('.go-there').hidden = !(moved && Number.isInteger(movedTab));
       const verify = $('.verify');
       verify.hidden = !needsYou || moved || filling;
       if (!verify.hidden) { stoppedCard(false); $('.verify .v-title').textContent = needsYou === '1' ? t("panel.yourAction", 'Your action is needed') : needsYou; }   // the AI's own words for what the page waits on
       $('.verify .v-show').hidden = needsYou === t('panel.checkNeeds');   // a site's check is no field of the form: nothing to show on it
+      for (const part of ['.verify .v-again', '.verify .v-text']) $(part).hidden = !!session?.resultUnknown;   // Check again fills the form
       renderClaude({pageMark, moved, session});
       return {title, company};
     }
@@ -67,7 +70,7 @@
     // Return the AI session line after the moved-page and extension-only session checks.
     function claudeWords({pageMark, moved, session}) {
       return pageMark ? '' : moved ? t("panel.movedSentence", 'This application continues in another tab.')   // an older tab of the session: it no longer reports
-        : session?.kind === 'form' ? ''   // the Apply button's session: the extension fills it, there is no Claude to name
+        : session?.kind === 'form' || session?.resultUnknown ? ''   // the Apply button's session has no Claude to name; after a Send with no result nothing says to submit
         : liveClaudeWords(session);
     }
 
@@ -133,7 +136,7 @@
       const claudeFilling = session?.live && session.status === 'running';
       // A sign-in or sign-up page (a password box) is not the application: no CV goes there, so no CV line (owner, 8 Oct 2026).
       const canTailor = !!session && !!connection?.connected && !!connection.app && !!cv && !account && !pageMark;
-      $('.fill-box').hidden = moved || claudeFilling || (ready && !filling);  // nothing left to fill
+      $('.fill-box').hidden = !!session?.resultUnknown || moved || claudeFilling || (ready && !filling);  // nothing left to fill, or Send was pressed and its result is unknown
       $('.fill').disabled = filling;
       return canTailor;
     }

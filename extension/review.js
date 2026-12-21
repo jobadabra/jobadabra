@@ -181,10 +181,10 @@
     const letterMissing = renderLetter(list, account);
     // Why (14 Nov 2026; QA N11): the ring and bar share required-count.js. A known agreement or page veto can still require the person even when every counted answer is full.
     const tally = window.__jobadabraRequiredCount(list.map(f => ({required: f.required, filled: f.filled, type: f.el?.type, blocks: !!(f.ai || f.changed || f.draft)})));
-    const total = needed.length, left = shown.length, pageMark = needsNow ? '' : (m => (['form', 'account', 'sign-up'].includes(m) ? '' : m || 'reading'))(document.documentElement.getAttribute('data-jobadabra-page') || ''), ready = !moved && !pageMark && total > 0 && left === 0 && !letterMissing, needsYou = needsNow || manual[0]?.label || '';
+    const total = needed.length, left = shown.length, pageMark = needsNow ? '' : (m => (['form', 'account', 'sign-up'].includes(m) ? '' : m || 'reading'))(document.documentElement.getAttribute('data-jobadabra-page') || ''), ready = !moved && !pageMark && total > 0 && left === 0 && !session?.resultUnknown && !letterMissing, needsYou = needsNow || manual[0]?.label || '';
     counts = {total: tally.total, left: tally.left};   // Why: the stopped note reads total − left as the answers held, which the filled required ones still are
     const done = tally.total ? Math.round(100 * (tally.total - tally.left) / tally.total) : 0;
-    const readyWords = view.drawPill({moved, pageMark, ready, needsYou, total: tally.total, left: tally.left, done, account, job, session, letterMissing});
+    const readyWords = view.drawPill({moved, pageMark, ready, needsYou, total: session?.resultUnknown && !tally.left ? 0 : tally.total, left: tally.left, done, account, job, session, letterMissing});
     // A fill running (this panel's, Claude's, the popup's) or over: a field filled after it is yours.
     const busy = filling || (session?.live && session.status === 'running') || $('.fill').classList.contains('is-busy');
     jp.classList.toggle('busy', busy);   // the Stop beside the minimised pill shows while a fill runs
@@ -378,7 +378,7 @@
       moved = !!reply?.moved; movedTab = Number.isInteger(reply?.tab) ? reply.tab : null;
       // Why (21 Dec 2026, Haystack QA): the receipt can be known while the confirmation request still waits for Applied to save.
       if (reply?.receiptConfirmed) { receiptConfirmed = true; render([]); return; }
-      session = reply?.session || null; claudeAsk = {takeover: reply?.claudeTakeover !== false, help: !!reply?.claudeHelp, always: !!reply?.claudeAlways, auto: !!reply?.claudeAuto, consent: !!reply?.claudeConsent}; claudeAsk.aiStopped = reply?.aiStopped || null;   // the app's Claude readiness and choices (lib/claude-ready.js)
+      session = reply && 'session' in reply ? reply.session : session?.resultUnknown ? session : null; claudeAsk = {takeover: reply?.claudeTakeover !== false, help: !!reply?.claudeHelp, always: !!reply?.claudeAlways, auto: !!reply?.claudeAuto, consent: !!reply?.claudeConsent}; claudeAsk.aiStopped = reply?.aiStopped || null;   // the app's Claude readiness and choices (lib/claude-ready.js)
       cv = reply?.cv || null;
       coverLetterStatus = reply?.coverLetterStatus || null;
       if (reply?.theme === 'light' || reply?.theme === 'dark') jp.dataset.theme = reply.theme; else delete jp.dataset.theme;   // the app's setting, live; 'system' or no app: the system's (panel-markup.js)

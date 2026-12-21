@@ -352,6 +352,7 @@ export const messages = {
   "pageAsked": "· pagina a cerut",
   "solveBotYourself": "Rezolvă verificarea chiar tu, în pagină. Jobadabra nu rezolvă niciodată verificări anti-bot.",
   "afterBotSubmit": "După verificare, folosește Trimite din pagină",
+  "checkThenGoesOn": "Rezolvă verificarea, apoi Jobadabra continuă. Tu apeși Trimite.",
   "requiredFilled": "· toate câmpurile obligatorii completate",
   "submitIsYou": "Apăsând Trimite, trimiți personal. Jobadabra citește apoi confirmarea.",
   "reviewFilled": "Verifică candidatura completată",

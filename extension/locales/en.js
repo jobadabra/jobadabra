@@ -81,6 +81,8 @@ export default {
   "panel.letterSetup": "Cover letter needs setup",
   "panel.required": "required fields",
   "panel.notSubmitted": "Not submitted",
+  "panel.notConfirmed": "Not confirmed yet",
+  "panel.unknownSend": "We don’t know if this was sent. Answer in Jobadabra before you send it again.",
   "panel.yourAction": "Your action is needed",
   "panel.movedSentence": "This application continues in another tab.",
   "panel.working": "working",
