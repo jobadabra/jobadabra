@@ -102,7 +102,7 @@ async function liveOn(tab) {
 }
 
 // Not covered here: the drawer moving to Sent by itself once the site gave its receipt. The app reads the page no more after its verdict (plan: the next PR of docs/superpowers/plans/2026-12-20-continue-an-application.md).
-test('a check in another site\'s frame after Submit: the person\'s clicks, wheel and keys reach it before and after "no confirmation came back", under nothing of ours', {timeout: 2 * CAP_MS + 20000}, clocked(2 * CAP_MS, async () => {
+test('a check in another site\'s frame after Submit: the person\'s clicks, wheel and keys reach it before and after "no confirmation came back", under nothing of ours', {timeout: 3 * CAP_MS + 20000}, clocked(3 * CAP_MS, async () => {
   onHang(() => context?.close()); onHang(() => standIn?.close());
   job = world();
   assert.equal((await job.controller.enqueue([{url: job.url, title: 'Analyst', company: 'Lakeside Payments'}], 'fill')).ok, true);
@@ -123,6 +123,11 @@ test('a check in another site\'s frame after Submit: the person\'s clicks, wheel
   };
   await works('before the verdict', 'a', 'a');
   assert.equal(job.background().state, 'submitting', 'the first round ran before the verdict');
+  // While the check stands over the page the verdict waits (extension/check-over.js): past the watch's own 20 s nothing is said.
+  const {submittedAt} = await job.store.read(job.url);
+  await until('25 s after the press', () => Date.now() - submittedAt > 25_000);
+  assert.deepEqual([job.background().state, job.background().reason], ['submitting', ''], 'no verdict while the check is open');
+  await tab.evaluate(() => document.body.prepend('We are looking at your application.'));   // the site's words change: the page is no longer as it was at the press
   await until('no confirmation came', () => job.background().reason === 'submission_outcome_unknown');   // words-ok: our own hand-off reason id
   await works('after the verdict', 'b', 'ab');
   const {attempt} = await job.store.read(job.url);
