@@ -36,6 +36,15 @@ let view = null;   // the one open live view: {id, root, img, marks, ask, w, h, 
 let listening = false;
 let clock = 0;   // the once-a-second redraw of the title while a card counts down; one at most
 
+// What they picked or typed in this drawer before (A112: after a switch or a restart) is read from disk once, and the questions are drawn again with it. What was changed meanwhile wins.
+async function loadDrafts(v) {
+  const {drafts} = await Promise.resolve(window.pilot.sessionDrafts?.(v.item.id)).catch(() => null) || {};
+  if (view !== v || !drafts || !Object.keys(drafts).length) return;
+  keepTyped(v);
+  v.typed = {...v.typed, ...drafts, ...v.picked};
+  v.asks = null;
+  if (v.on) renderLive(v.item, v.on);
+}
 // The session's live view, built once per session and kept across redraws (its picture never reloads while the card redraws).
 /** Expand or collapse the live page (its Expand button and Show it); the button's icon follows. */
 function setExpanded(v, on) {
@@ -92,6 +101,8 @@ function viewFor(item) {
   // state: what the view is doing (renderer/live-view-state.js, its one owner); checked: the card kind whose page was last asked about (livePage); drawn: the stage last drawn.
   const mine = Object.assign(stage, {expand, facts: null, item, state: START, checked: '', drawn: ''});
   setExpanded(mine, false);
+  mine.picked = {};
+  loadDrafts(mine);
   expand.onclick = () => setExpanded(mine, !mine.root.classList.contains('is-expanded'));
   hide.onclick = () => dispatch(mine, {type: 'hide'});
   view = mine;
@@ -215,6 +226,11 @@ const asksIfSent = card => card.kind === 'unsure' && !card.refused;   // a refus
  * (the run going on, a bot check), never empties a box (A01: ae's journey; Codex review on #4971).
  */
 const keepTyped = v => { v.typed = {...v.typed, ...Object.fromEntries((v.asks?.answers() || []).map(one => [one.question, one.value]))}; };
+function keepDraft(v, item, asked, value, why) {
+  v.picked[asked.label] = value ?? '';
+  v.typed = {...v.typed, [asked.label]: value ?? ''};
+  window.pilot.sessionDraft?.(item.id, asked.label, value, why);
+}
 // Why (Claude review on #4903): a held form's drawer is drawn again on every page event, and a new list would empty what the person typed; the same questions keep the same list.
 function asksBlock(v, item, card, on) {
   const state = on?.formState?.(item.id) || item.background, key = [item.id, card.kind, !!card.names, JSON.stringify(askedItems(state))].join('\n');
@@ -229,7 +245,7 @@ function asksBlock(v, item, card, on) {
     if (result !== 'done') v.given = earlier;
     return result;
   } : null;
-  return askedList(state, {write, namesOnly: !!card.names, showInPage: label => on.showInPage?.(label), typed: v.typed, memory: v.askedMemory ||= {}});   // an answered row keeps its place until the drawer closes (A77)
+  return askedList(state, {write, namesOnly: !!card.names, showInPage: label => on.showInPage?.(label), typed: v.typed, memory: v.askedMemory ||= {}, keep: (asked, value, why) => keepDraft(v, item, asked, value, why)});   // an answered row keeps its place until the drawer closes (A77)
 }
 /** The row's "Answer <question>" (session-log.js) opens the drawer on that field: scrolled to it and focused, once. The drawer's first draw uses it up, questions or not: kept, it would take the focus on a later open. */
 function focusAsked(item, asks) {

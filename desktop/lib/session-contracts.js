@@ -53,6 +53,8 @@ export const sessionContracts = Object.freeze({
   sessionSkip: {args: [id], response: result},
   sessionRestart: {args: [id], response: result},
   sessionAnswerHeld: {args: [id, array(shape({label: string, value: optional(string), key: optional(string), picks: optional(array(string)), tick: optional(boolean), text: optional(string)})), optional(boolean)], response: object},   // Continue filling on a held form: the answers into its own page (lib/held-answer.js)
+  sessionDrafts: {args: [id], response: value => !!value && typeof value.drafts === 'object'},   // what they picked or typed in this session's drawer (lib/kept-drafts.js)
+  sessionDraft: {args: [id, string, value => value === null || typeof value === 'string', string], response: result},
   sessionFillAgain: {args: [id], response: result},   // Fill it again: a background application whose form page is gone, filled again to wait at Ready for the person's Submit (lib/fill-again.js)
   sessionReopen: {args: [id, boolean], response: result},
   sessionsCancelAll: {args: [], response: result},   // the header's Cancel all applications: every unfinished session, after one question (lib/session-handlers.js)

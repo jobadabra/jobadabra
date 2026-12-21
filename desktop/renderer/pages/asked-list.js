@@ -22,7 +22,9 @@ function writer(row, write, isLast) {
     parts.forEach(part => { part.disabled = true; });
     const result = await write(row.item, answer, () => isLast(row));
     row.busy = false;
+    if (result === 'refused') row.refused?.();   // a pick the page did not take must not look chosen (A112)
     if (result !== 'done') { parts.forEach(part => { part.disabled = false; }); return; }
+    row.placed?.();
     row.done = true;
     row.node.classList.add('is-used');
     row.node.querySelector('.ss-need-num').textContent = '✓';
@@ -55,12 +57,12 @@ function tickPart(row, write, isLast) {
   return [line, ...links];
 }
 
-function answerPart(row, send, typed) {
+function answerPart(row, send, typed, keep) {
   const {item} = row, choice = item.kind === 'choice';
   row.value = String(typed[item.label] ?? (item.kind === 'several' ? exactPicks.value(item.options.filter(option => item.suggested.split(' && ').includes(option))) : item.suggested) ?? '');
   const parts = [];
   // The form's own long-text box and date picker get the app's paragraph box and date picker (owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)").
-  const input = answerControl({control: item.kind === 'text' && ['textarea', 'date', 'number'].includes(item.type) ? item.type : CONTROL[item.kind], options: item.options}, row.value, next => { row.value = next; if (choice && next && send) send({value: next}, parts); },
+  const input = answerControl({control: item.kind === 'text' && ['textarea', 'date', 'number'].includes(item.type) ? item.type : CONTROL[item.kind], options: item.options}, row.value, next => { row.value = next; keep?.(row.item, next, 'kept'); if (choice && next && send) send({value: next}, parts); },
     {ariaLabel: item.shown, placeholder: t('pagesCommon.yourAnswer'), exact: item.kind === 'several'});
   if (item.kind === 'several') input.focus = () => input.querySelector('button').focus();   // a group of buttons takes no focus itself
   input.classList.add('ss-ask-input');
@@ -78,9 +80,9 @@ function answerPart(row, send, typed) {
 }
 
 /** What a row is answered with: its control, or "Open in form" for what only the page can take; an agreement whose whole text is not known here is read and ticked on the page. */
-function controls(row, {write, showInPage, typed, isLast}) {
+function controls(row, {write, showInPage, typed, isLast, keep}) {
   const {item} = row, here = item.kind === 'tick' ? write && item.agreement?.text : item.kind === 'several' ? !!write : item.kind !== 'page';
-  if (here) return item.kind === 'tick' ? tickPart(row, write, isLast) : answerPart(row, write && writer(row, write, isLast), typed);
+  if (here) return item.kind === 'tick' ? tickPart(row, write, isLast) : answerPart(row, write && writer(row, write, isLast), typed, keep);
   if (!write) return [];
   row.input = actionButton(t('pagesSession.openInForm'), 'secondary', () => showInPage(item.label));
   row.onPage = true;
@@ -138,10 +140,10 @@ function writeInTurn(write, turns) {
 
 /**
  * `state`: the form's report. `write(item, {value} | {key, picks} | {tick, key, text}, {last})` -> 'done' | 'gone' | 'refused': puts one answer, or the person's tick of exactly that text, into the held page; null on a closed form, whose answers go
- * in with Fill it again. `namesOnly`: an open page that takes no answer from here: the questions are lines to read, with no box (Codex review on #5006). `showInPage(label)`: opens the page at a field only it can take. `typed`: {label: text} kept from an earlier drawing.
+ * in with Fill it again. `namesOnly`: an open page that takes no answer from here: the questions are lines to read, with no box (Codex review on #5006). `showInPage(label)`: opens the page at a field only it can take. `keep(item, value|null, why)`: the draft of what they pick or type (A112). `typed`: {label: text} kept from an earlier drawing.
  * -> the list, or null when nothing is asked. `.answers()`: [{question, value, input}] of the rows not written yet, with {key, picks} for the options of a several-choice question (its `value` is only what a redraw needs, never an answer to write or save); `.next()`: the first row still open, one answered here before one only the page takes, {question, kind, input, onPage: only the page can take it} or null; `.used()`: whether one is being or was written; `.left()`: how many rows are still open.
  */
-export function askedList(state, {write = null, namesOnly = false, showInPage = () => {}, typed = {}, memory = null} = {}) {
+export function askedList(state, {write = null, namesOnly = false, showInPage = () => {}, typed = {}, memory = null, keep = null} = {}) {
   const shownItems = askedItems(state), merged = memory ? withMemory(shownItems, memory) : shownItems.map(item => ({item}));
   if (!shownItems.length && !merged.some(each => each.shown !== undefined || each.live)) return null;
   const rows = [], isLast = row => (memory?.list?.rows || rows).every(other => other === row || other.done), list = el('ol', 'ss-asked');
@@ -151,7 +153,10 @@ export function askedList(state, {write = null, namesOnly = false, showInPage = 
     const row = {id, item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')};
     if (shown !== undefined) { renderKept(row, rows.length + 1, shown); rows.push(row); list.append(row.node); continue; }
     const line = el('div', 'ss-ask-line');
-    if (!namesOnly) line.append(...controls(row, {write: inTurn, showInPage, typed, isLast}));
+    if (!namesOnly) line.append(...controls(row, {write: inTurn, showInPage, typed, isLast, keep}));
+    row.placed = () => keep?.(item, null, 'placed');
+    // A text stays in its box to be tried again; a pick goes back to unchosen, as the page has it.
+    if (item.kind === 'choice' || item.kind === 'several') row.refused = () => { keep?.(item, null, 'refused'); line.replaceChildren(...controls(row, {write: inTurn, showInPage, typed: {[item.label]: ''}, isLast, keep})); };
     row.body.append(...rowHead(item, write && !namesOnly), line);
     if (item.kind === 'tick' && !write && !namesOnly) row.body.append(el('span', 'muted small', t('pagesPipeline.tickLater')));
     if (item.kind === 'several' && write && !namesOnly) line.before(el('span', 'muted small', t('pagesReadyTab.pickAll')));

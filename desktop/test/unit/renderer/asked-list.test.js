@@ -221,3 +221,11 @@ test('a number of the form is asked in a number box', () => {
   const list = askedList({pending: ['Years'], asks: [{key: 'n', label: 'Years', type: 'number', options: [], multiple: false}]}, recorder());
   assert.equal(list.querySelector('input').type, 'number');
 });
+
+// A112: a pick the open page refused looked chosen although the page did not have it.
+test('a choice the page refuses is not shown as chosen, and its draft is taken back', async () => {
+  const kept = [], list = askedList({pending: ['Visa'], choices: [{label: 'Visa', options: ['Yes', 'No']}]}, {write: async () => 'refused', keep: (item, value, why) => kept.push([item.label, value, why])});
+  button(list, /^No$/).click(); await settle(); await settle();
+  assert.deepEqual([...list.querySelectorAll('button')].filter(one => one.getAttribute('aria-pressed') === 'true'), []);
+  assert.deepEqual(kept, [['Visa', 'No', 'kept'], ['Visa', null, 'refused']]);
+});
