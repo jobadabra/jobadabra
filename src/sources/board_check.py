@@ -25,7 +25,7 @@ INSTRUCTIONS = ("Say what this website is, from its name, description and the te
                 "from many different employers (a job portal, a job search site, a staffing agency's list of its clients' jobs). 'one "
                 "employer': it is one company's or organisation's own site, even with a careers page. 'other': anything else (a directory, "
                 "news, a parked or empty domain).")
-LISTING_INSTRUCTIONS = ("Classify the requested job listing, using the site's name, description, links and any observed listing facts as context. "
+LISTING_INSTRUCTIONS = ("Classify the requested listing using its URL, observed jobs and home page. Company strings may name subsidiaries. "
                 "The organisation's home page may describe its own work while its job listing serves many employers. 'job board': it lists job offers "
                 "from many different employers (a job portal, a job search site, a staffing agency's list of its clients' jobs). 'one "
                 "employer': it is one company's or organisation's own site, even with a careers page. 'other': anything else (a directory, "
@@ -153,10 +153,11 @@ def kind(board, fetch, ask=None, evidence=None):
         instructions = LISTING_INSTRUCTIONS
         day = evidence.get('check_day', '')
         key = f"{day}|{key}|listing:{board['search_url']}"
-        parts = [f"Identity check: {day}. Previously returned jobs. Company strings (may be subsidiaries): " + json.dumps(evidence.get('listing_companies', []), ensure_ascii=False)[:decide.MAX_TEXT // 6],
-                 f"Requested job listing: {board['search_url']}"[:decide.MAX_TEXT // 3]]
-        # Why (21 Dec 2026, p8): cap added context, leaving the rest for the home; unobserved boards keep their original question.
-        prefix = '\n'.join(parts) + '\nSite home:\n'
+        companies = json.dumps(evidence.get('listing_companies', []), ensure_ascii=False)[:decide.MAX_TEXT // 12]
+        context = f"{day}; prior jobs; company strings: {companies}\nListing: {board['search_url']}"
+        # Why (21 Dec 2026, p8): all added facts share one quarter of the allowance, preserving at least three quarters for the home.
+        home_label = '\nHome:\n'
+        prefix = context[:decide.MAX_TEXT // 4 - len(home_label)] + home_label
         text = prefix + text[:decide.MAX_TEXT - len(prefix)]
     answer = ask(TOPIC, key, text, KINDS, instructions)
     return (answer if answer in KINDS else None), page

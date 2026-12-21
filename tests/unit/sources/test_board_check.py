@@ -116,6 +116,19 @@ class KindTests(unittest.TestCase):
         self.kind(lambda url: page)
         self.assertEqual(self.asked[-1][2], board_check.digest(page))
 
+    def test_observed_listing_context_preserves_dense_home_links_even_with_long_inputs(self):
+        from src.ai import decide
+        page = HAULIER.replace('Ihr Partner für Megatrailer-Transporte', 'x' * 310)
+        long = {**board(1), 'search_url': board(1)['search_url'] + '&filter=' + 'x' * decide.MAX_TEXT}
+        board_check.kind(long, lambda url: page, ask=self.ask('one employer'), evidence={
+            'listing_seen': True, 'check_day': '2026-12-21',
+            'listing_companies': [f'Employer {n} with a full legal company name' for n in range(40)]})
+        text = self.asked[-1][2][:decide.MAX_TEXT]
+        self.assertIn('Frachtanfrage', text)
+        self.assertIn('Offene Stellenangebote', text)
+        self.assertIn('Employer 0', text)
+        self.assertIn('https://b1.example/jobs', text)
+
     def test_no_address_or_no_home_page_is_gone_without_asking_the_ai(self):
         for error in (ValueError('not a public web address'), http(404), http(410), urllib.error.URLError(socket.gaierror(8, 'nodename'))):
             with self.subTest(error=error):
