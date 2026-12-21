@@ -83,6 +83,7 @@ function profileInUse(folder, profile) {
   if (!Number.isSafeInteger(pid) || pid < 1) return true;
   try { process.kill(pid, 0); return true; } catch (error) { if (error.code === 'EPERM') return true; if (error.code === 'ESRCH') return false; throw error; }
 }
+export {profileInUse};   // the e2e close helper waits for the same fact (desktop/e2e/lib/background-proof.mjs)
 
 function clearSavedTabs(profile) {
   const defaultProfile = path.join(profile, 'Default'), sessions = path.join(defaultProfile, 'Sessions');

@@ -14,21 +14,26 @@ const KIT = [
 export const EDITED = {field: 'question_6002', value: '2 months'}, CLEARED = 'question_6003', OWN_CV = 'ada-own-cv.pdf';
 /** The entries back into an application, each its own job so they share no state. */
 export const ENTRIES = ['refill'];
-const jobOf = (mode, entry, n) => ({title: `Site Reliability Engineer ${n}`, company: 'E2E Continue Works', host: CONTINUE_HOST, path: `/o/continue-${mode}-${entry}`, url: `https://${CONTINUE_HOST}/o/continue-${mode}-${entry}`, kit: KIT, steps: 3});
+const jobOf = (mode, entry, n, shape = '') => ({title: `Site Reliability Engineer ${n}`, company: 'E2E Continue Works', host: CONTINUE_HOST, path: `/o/continue-${mode}-${entry}`, url: `https://${CONTINUE_HOST}/o/continue-${mode}-${entry}`, kit: KIT, steps: 3, shape});
 /** One mode's jobs ('fill' Background, 'auto' Full automation), by entry. */
 export const continueJobs = mode => Object.fromEntries(ENTRIES.map((entry, n) => [entry, jobOf(mode, entry, n + 1)]));
-export const CONTINUE_JOBS = ['fill', 'auto'].flatMap(mode => Object.values(continueJobs(mode)));
+/**
+ * The Full automation sends (coordinator 27, 21 Dec 2026: "Full automation, a form with kit answers, sends by itself, receipt read, job in Sent, exactly one send"; and a reopened form that
+ * must really send): `kit`, a form without the box and the salary, which the kit and the details answer whole; `reopened`, the form whose cleared answer is optional, so it can go.
+ */
+export const SENDS = {kit: jobOf('auto', 'kit', 8, 'kit'), reopened: jobOf('auto', 'reopened', 9, 'optional')};
+export const CONTINUE_JOBS = [...['fill', 'auto'].flatMap(mode => Object.values(continueJobs(mode))), ...Object.values(SENDS)];
 
 const esc = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-const input = (id, label, type = 'text') => `<div class="field"><label for="${id}">${esc(label)} *</label><input id="${id}" name="${id}" type="${type}" required></div>`;
-const asked = ({field, question}, type) => input(field, question, type);
+const input = (id, label, type = 'text', required = true) => `<div class="field"><label for="${id}">${esc(label)}${required ? ' *' : ''}</label><input id="${id}" name="${id}" type="${type}"${required ? ' required' : ''}></div>`;
+const asked = ({field, question}, type, required) => input(field, question, type, required);
 
 /** The page of one continue job; `sent`: the employer's receipt above it. */
 export function continuePage(form, {sent = false} = {}) {
   const steps = [
     [input('first_name', 'First name'), input('last_name', 'Last name'), input('email', 'Email', 'email'), input('phone', 'Phone', 'tel')],
-    [input('resume', 'Resume/CV', 'file'), asked(KIT[0], 'number'), asked(KIT[1]), asked(KIT[2]),
-      `<div class="field"><input id="${BOX}" name="${BOX}" type="checkbox" required><label for="${BOX}" style="display:inline">I can work from the London office two days a week *</label></div>`, input(SALARY, 'Expected annual salary (GBP)', 'number')],
+    [input('resume', 'Resume/CV', 'file'), asked(KIT[0], 'number'), asked(KIT[1]), asked(KIT[2], 'text', form.shape !== 'optional'),
+      ...(form.shape === 'kit' ? [] : [`<div class="field"><input id="${BOX}" name="${BOX}" type="checkbox" required><label for="${BOX}" style="display:inline">I can work from the London office two days a week *</label></div>`, input(SALARY, 'Expected annual salary (GBP)', 'number')])],
     [asked(KIT[3], 'url'), '<div class="field"><button type="submit" id="submit_app">Submit Application</button></div>'],
   ];
   const section = (fields, n) => `<section data-step="${n + 1}"${n ? ' hidden' : ''}><h2>Step ${n + 1} of 3</h2>${fields.join('\n')}${n < 2 ? `<div class="field"><button type="button" class="next">${NEXT}</button></div>` : ''}</section>`;

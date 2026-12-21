@@ -121,10 +121,21 @@ export function reviewPayload(result, sha, {from = '', approveAllowed = true, pa
   return {event, body: lines.join('\n'), comments};
 }
 
-/** Posts the review, falling back twice: GitHub refuses an APPROVE from Actions when the repository setting is off (-> a COMMENT with the same verdict), and refuses the whole review when an inline line is outside
- * the diff (-> the same review without inline comments, its body already lists every finding). `post(payload)` throws on a refusal. -> what was posted: {event, inline}. */
-export function submitReview(payload, post) {
-  const attempts = [payload, {...payload, event: payload.event === 'APPROVE' ? 'COMMENT' : payload.event}, {...payload, event: payload.event === 'APPROVE' ? 'COMMENT' : payload.event, comments: []}];
+/**
+ * Posts the review. GitHub refuses the whole review when an inline line is outside the diff, and an APPROVE from Actions when the repository setting is off. So: the review as it is; then the same
+ * verdict with only the inline notes on changed files (`inDiff`: the PR's changed paths), the others said in its body; then with no inline note; only then a COMMENT with the same verdict, with and
+ * without its inline notes. `post(payload)` throws on a refusal. -> what was posted: {event, inline}.
+ * Why (bug D19, 20 Dec 2026): a low note on a file outside the diff made the approval a COMMENT, which GitHub does not count as APPROVED on the head. Guard: tests/tooling/ci/test_claude_review.py.
+ */
+export function submitReview(payload, post, {inDiff = null} = {}) {
+  const changed = inDiff ? new Set(inDiff) : null;
+  const outside = changed ? payload.comments.filter(c => !changed.has(c.path)) : [];
+  const said = list => (list.length ? `${payload.body}\n\n_Not inline (outside this diff): ${list.map(c => `\`${c.path}:${c.line}\``).join(', ')}; listed above._` : payload.body);
+  const asComment = payload.event === 'APPROVE' ? 'COMMENT' : payload.event;
+  const attempts = [payload,
+    ...(outside.length ? [{...payload, body: said(outside), comments: payload.comments.filter(c => changed.has(c.path))}] : []),
+    {...payload, body: said(payload.comments), comments: []},
+    {...payload, event: asComment}, {...payload, event: asComment, body: said(payload.comments), comments: []}];
   let last;
   for (const a of attempts) {
     try { post(a); return {event: a.event, inline: a.comments.length}; } catch (error) { last = error; }
@@ -254,7 +265,9 @@ export function post(env = process.env, run = gh) {
   const part = env.PART ? JSON.parse(env.PART) : null;
   const payload = reviewPayload(result, head, {from: env.FROM || '', part});
   const file = path.join(os.tmpdir(), `claude-review-${process.pid}.json`);
-  const posted = submitReview(payload, p => { fs.writeFileSync(file, JSON.stringify({commit_id: head, ...p})); run('api', '-X', 'POST', `repos/${repo}/pulls/${number}/reviews`, '--input', file); });
+  let inDiff = null;   // the PR's changed paths: an inline note elsewhere is refused by GitHub (D19); unknown, the fallbacks still post the review
+  try { inDiff = run('api', '--paginate', `repos/${repo}/pulls/${number}/files?per_page=100`, '--jq', '.[].filename').split('\n').filter(Boolean); } catch { /* the fallbacks below */ }
+  const posted = submitReview(payload, p => { fs.writeFileSync(file, JSON.stringify({commit_id: head, ...p})); run('api', '-X', 'POST', `repos/${repo}/pulls/${number}/reviews`, '--input', file); }, {inDiff});
   summary(`Claude review of #${number} posted on ${head.slice(0, 7)}: ${posted.event}, ${posted.inline} inline comment(s), ${(result.findings || []).length} finding(s).`);
   if (!part && verdictOf(result.findings) === 'APPROVE') { const cleared = clearBlocks(repo, number, head, run); if (cleared) summary(`Claude review of #${number}: ${cleared} older "Changes requested" of ours dismissed.`); }
   try { const line = usageLine(JSON.parse(fs.readFileSync(env.EXECUTION_FILE, 'utf8'))); if (line) summary(line); } catch { /* no execution file: no usage line */ }
