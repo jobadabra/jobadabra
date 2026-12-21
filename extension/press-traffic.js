@@ -4,7 +4,8 @@
 const SENDS = ['fetch', 'xmlhttprequest', 'beacon', 'iframe', 'other'];   // what can carry an application; pictures, scripts and styles cannot
 const LIST_FULL = 250;   // the browser's own limit for the list: a full one has stopped recording
 
-const LEAD_MS = 15_000;   // the press is noted by the extension a moment after the click (its worker may have to wake), and the click itself may already have sent the form: what left just before counts too
+// The click itself may send the form before the press is noted, so what left just before counts too: a little when the page told the time of its click, more when only the worker's time is known (it may have had to wake).
+const LEAD_MS = 15_000, CLICK_LEAD_MS = 2000;
 
 /**
  * Runs inside each frame (executeScript): it names nothing from this module. A request is in the list only once it has ended.
@@ -28,11 +29,11 @@ export function trafficOf(frames, {expected}) {
   return {left: whole ? 'none' : 'unknown', statuses};
 }
 
-/** What left the tab since the press at `pressAt`. A frame that cannot be read makes it 'unknown', never 'none'. */
-export async function trafficSince(tabId, pressAt) {
+/** What left the tab since the press at `pressAt`, or since the page's own click (`clickedAt`) when it is known. A frame that cannot be read makes it 'unknown', never 'none'. */
+export async function trafficSince(tabId, pressAt, clickedAt = 0) {
   try {
     const [frames, all] = await Promise.all([
-      chrome.scripting.executeScript({target: {tabId, allFrames: true}, func: frameTraffic, args: [pressAt, SENDS, LEAD_MS]}), chrome.webNavigation.getAllFrames({tabId})]);
+      chrome.scripting.executeScript({target: {tabId, allFrames: true}, func: frameTraffic, args: clickedAt ? [clickedAt, SENDS, CLICK_LEAD_MS] : [pressAt, SENDS, LEAD_MS]}), chrome.webNavigation.getAllFrames({tabId})]);
     return trafficOf(frames, {expected: all?.length || 0});
   } catch { return {left: 'unknown', statuses: []}; }   // a closed tab or a page that may not be read: the evidence is missing, the watch goes on
 }

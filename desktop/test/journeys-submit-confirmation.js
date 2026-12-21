@@ -184,7 +184,7 @@ test('J-submit: a Send that kept the form open and sent nothing is told as not s
   const ext = await extension(t), {createSubmitWatch} = ext, pageRead = fakeChrome.scripting.executeScript;
   fakeChrome.webNavigation = {getAllFrames: async () => [{frameId: 0}]};
   const askedFrom = [];
-  fakeChrome.scripting.executeScript = async given => { if (given.func?.name !== 'frameTraffic') return pageRead(given); askedFrom.push(given.args[0]); return [{result: {fresh: false, listed: 3, statuses, page: 200}}]; };
+  fakeChrome.scripting.executeScript = async given => { if (given.func?.name !== 'frameTraffic') return pageRead(given); askedFrom.push([given.args[0], given.args[2]]); return [{result: {fresh: false, listed: 3, statuses, page: 200}}]; };
   t.after(() => { delete fakeChrome.webNavigation; fakeChrome.scripting.executeScript = pageRead; delete local.backgroundOwner; delete local.backgroundApplySessions; });
   let told = [];
   t.mock.method(globalThis, 'fetch', async (url, init) => {
@@ -201,7 +201,7 @@ test('J-submit: a Send that kept the form open and sent nothing is told as not s
     await createSubmitWatch({note: async () => {}, ended: async () => {}}).watchSubmission(7);
     for (let i = 0; i < 3000; i++) await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(told.map(one => one.after), words, `left the page: ${left.join(' ') || 'nothing'}`);
-    assert.equal(askedFrom.at(-1), pressAt - 40_000, 'what left is counted from the click in the page, not from when the worker heard of it');
+    assert.deepEqual(askedFrom.at(-1), [pressAt - 40_000, 2000], 'counted from the click in the page, not from when the worker heard of it, and then with a short lead: older requests of the page are not the press');
     if (!left.length) assert.ok(told[1].at - pressAt >= ext.LATE_CONFIRMATION_MS, 'never before the long look ended: a request still under way is not listed yet');
   }
 });

@@ -131,7 +131,7 @@ export function createSubmitWatch(ctx) {
   }
   // A128: the AI said the form is still there, the page never changed, and nothing left it: it was not sent. Asked only at the end of the long look: a request still under way is not in the page's list yet.
   async function settleUnsent(tabId, gate, pressAt) {
-    const {[`submit:${tabId}`]: submit} = await sessionGet(`submit:${tabId}`), {left, statuses} = await trafficSince(tabId, submit?.clickedAt || pressAt);   // from the click in the page: this worker may have heard of it much later
+    const {[`submit:${tabId}`]: submit} = await sessionGet(`submit:${tabId}`), {left, statuses} = await trafficSince(tabId, pressAt, submit?.clickedAt);   // from the click in the page: this worker may have heard of it much later
     decide('submitted?', 'what left the page by the end of the look', {host: gate.host, path: gate.path, left, statuses: statuses.join(' ')});
     if (left === 'none' && submit?.at === pressAt) await backgroundChallenge(tabId, 'submission_outcome_unknown', 'unsent', Date.now());
   }
