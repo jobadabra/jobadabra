@@ -46,6 +46,7 @@ export function createPressLines({log = appLog, now = Date.now} = {}) {
   function chrome(url, press, refused) {
     const line = {press: String(press), host: hostOf(url), mode: 'standard', browser: 'own-chrome', by: 'person'};
     if (refused) { chromePresses.delete(url); write({...line, result: 'refused', ...seconds(press, now())}); return; }
+    if (chromePresses.get(url)?.press === line.press) return;   // a button's click and its form's submit event are one press, told twice
     chromePresses.set(url, line);
     write({...line, result: 'pending'});
   }

@@ -58,6 +58,7 @@ test('a button that could not be clicked says not_pressed, and a form open in it
 test('the person\'s Submit in their own Chrome: pending, then the page\'s refusal or the site\'s confirmation', async () => {
   const r = await readyForm(), own = {host: 'jobs.example.test', mode: 'standard', browser: 'own-chrome', by: 'person'};
   await r.store.pressedInChrome(URL, {session: SESSION, press: r.clock.at});
+  await r.store.pressedInChrome(URL, {session: SESSION, press: r.clock.at});   // the click and the form's submit event
   r.clock.at += 3000;
   await r.store.pressRefused(URL, {session: SESSION, press: r.clock.at - 3000});
   assert.deepEqual(said(r.lines), [{...own, result: 'pending'}, {...own, result: 'refused', seconds: 3}]);
