@@ -54,6 +54,16 @@ const FINISHED_REASONS = new Set(['stopped', 'cancelled', 'app_closed', 'app_upd
 export const finishedHandoff = state => state?.state === 'needs_user_handoff' && !state.attempt && FINISHED_REASONS.has(state.reason);
 const readState = text => { try { const state = JSON.parse(text || '{}'); return state?.version === 1 ? state : null; } catch { return null; } };
 
+/** Why a browser (`owner`) may not take the stored run `state` for `session`, as a fixed code, or '' when it may. */
+function unclaimable(state, session, owner) {
+  if (!owner) return 'no-browser';
+  if (!state) return 'not-read';   // nothing stored, or a record that does not parse
+  if (state.session !== session) return 'other-run';
+  if (state.manualOverride) return 'handed-over';
+  if (state.state === 'cloud') return 'in-cloud';
+  return state.owner && state.owner !== owner ? 'other-browser' : '';
+}
+
 const CALLS = 3;   // store calls in flight at once (see `ask`)
 const NO_APPLICATION = 'no_application';   // the code of `appOf`'s error: no Application record, so nothing can ever be written for the job
 /** Build a serialized controller over Applications sections/events; failed store writes reject before any launch or submit is authorized. */
@@ -166,8 +176,9 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   async function claim(url, session, owner, at = now()) {   // `at`: the poll's own time, one for all it hands out together
     return serial(url, async app => {
       const state = await load(app);
-      if (!owner || !state || state.session !== session || state.manualOverride || state.state === 'cloud' || (state.owner && state.owner !== owner)) return {ok: false};
-      if (state.state !== 'queued') return {ok: own(state, session, owner), state};
+      const why = unclaimable(state, session, owner);
+      if (why) return {ok: false, why};
+      if (state.state !== 'queued') return own(state, session, owner) ? {ok: true, state} : {ok: false, why: 'not-owned', state};
       const next = await save(app, {...state, owner, state: 'preflight', launchedAt: at});
       return {ok: true, state: next};
     });

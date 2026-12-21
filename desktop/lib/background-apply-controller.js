@@ -169,6 +169,13 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   // The person's Stop or Cancel that came while the claims were out: its own turn follows this poll, so the form is not handed to the browser first.
   const stopAsked = ({id}) => { const record = terminals.record(id); return stop() || !!record && (!!record.outcome || !!record.cancelling || record.stuck === 'stopped'); };
+  // Why (21 Dec 2026, seen live by fa): two reopened forms stood at "queued" for minutes, their claims refused at every poll with no trace. Said once per form and reason, as a poll comes every few seconds.
+  const refusals = new Map();   // session -> the reason last said
+  const tellClaim = (session, {ok, why = 'unknown'}) => {
+    if (ok) { refusals.delete(session); return; }
+    if (refusals.get(session) !== why) log('apply', 'a background form was not handed to the browser', {session, why});
+    refusals.set(session, why);
+  };
   // Why (21 Dec 2026, A57, the owner's 5-job batch): each claim is 3 store calls and they ran one job after another, 39 s in which no form opened. Side by side the store still runs 3 calls at a time.
   // One answer for all of them (fa, 21 Dec 2026): a job claimed but handed out by a later poll would lose its `restored` mark (keeper.launch reads the state it was claimed from).
   async function claimAll(claims) {
@@ -176,6 +183,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     for (const [i, {item, state, decision}] of claims.entries()) {
       const claim = claimed[i];
       if (!claim) continue;   // its store call threw: skipped this poll, read again at the next
+      tellClaim(item.id, claim);
       cache(item, claim.ok ? claim.state : state, decision);
       if (claim.ok && !stopAsked(item)) jobs.push([item, await alone(item, () => keeper.launch({session: item.id, url: sessionTabUrl(item.url, item.id), mode: claim.state.mode}, claim.state, state.state))]);
     }

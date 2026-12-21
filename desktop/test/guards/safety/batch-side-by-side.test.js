@@ -10,7 +10,7 @@ const NOW = Date.parse('2026-12-21T10:00:00Z'), turn = () => new Promise(resolve
 const url = i => `https://jobs.example.test/${i}`, jobs = (n, from = 0) => Array.from({length: n}, (_, i) => ({url: url(i + from), title: `Role ${i + from}`, company: 'Example Co'}));
 
 /** `hook(entity.method, args)`: runs before each store call answers; throwing fails that call. */
-function world({hook = async () => {}, mode = 'fill', held = {}} = {}) {
+function world({hook = async () => {}, mode = 'fill', held = {}, log = () => {}} = {}) {
   const sections = new Map(Object.entries(held).map(([i, state]) => [url(i), JSON.stringify(state)])), records = new Map(), calls = [], closed = [], launches = [];
   let most = 0, now = 0, made = 0, woken = 0, clock = NOW;
   const call = async (_storage, entity, method, args) => {
@@ -28,7 +28,7 @@ function world({hook = async () => {}, mode = 'fill', held = {}} = {}) {
     startForm: given => { const open = list().find(item => sameJob(item.url, given.url) && !item.outcome); if (open) return open; const item = {...given, kind: 'form', outcome: '', startedAt: new Date(NOW).toISOString()}; records.set(given.id, item); return item; }};
   const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW});
   const keeper = {settle: () => {}, has: () => false, snap: async () => {}, outlives: () => false, launch: async (job, claimed, from) => { launches.push([job.session, from]); return {...job, from}; }};
-  const controller = createBackgroundApplyController({}, {store, terminals, keeper, notify: () => {}, log: () => {}, stop: () => false, now: () => ++clock, uuid: () => `run-${String(++made).padStart(4, '0')}`, token: () => 'fictional', port: 1,
+  const controller = createBackgroundApplyController({}, {store, terminals, keeper, notify: () => {}, log, stop: () => false, now: () => ++clock, uuid: () => `run-${String(++made).padStart(4, '0')}`, token: () => 'fictional', port: 1,
     config: () => ({mode, chosenAt: 'c1', autoConfirmedAt: 'a1'}), waiting: {add: () => {}},
     browser: {ready: () => true, start: async () => ({owner: 'o1'}), wake: () => { woken++; }, closeSession: async id => { closed.push(id); return true; }, sessionsWithPage: async () => new Set()}});
   return {controller, terminals, records, calls, launches, store, most: () => most, woken: () => woken, states: () => [...sections].map(([key, text]) => [key, JSON.parse(text)]), state: i => JSON.parse(sections.get(url(i)) || 'null'),
@@ -50,6 +50,24 @@ test('one job that cannot be queued says why on its own outcome; the others star
   const result = await w.controller.enqueue(jobs(4), 'fill');
   assert.deepEqual(result.outcomes.map(each => each.status), ['started', 'failed', 'started', 'started']);
   assert.deepEqual([result.ok, result.outcomes[1].reason, result.outcomes[1].fault, w.records.size, w.woken()], [true, 'Notion did not save it', 'not-saved', 3, 1]);
+});
+
+test('a claim the store refuses is logged once, with its form and the reason, and again after the reason changes', async () => {
+  const lines = [], w = world({log: (_area, text, detail) => { if (/not handed to the browser/.test(text)) lines.push(detail); }}), {sessions} = await w.controller.enqueue(jobs(2), 'fill');
+  const real = w.store.claim, refuse = why => { w.store.claim = async (address, ...rest) => (address === url(1) ? {ok: false, why} : real(address, ...rest)); };
+  refuse('not-read');
+  assert.deepEqual((await w.poll()).jobs.map(job => job.session), [sessions[0]]);
+  await w.poll();
+  refuse('other-run');
+  await w.poll();
+  assert.deepEqual(lines, [{session: sessions[1], why: 'not-read'}, {session: sessions[1], why: 'other-run'}]);
+});
+
+test('the store names why it refuses a claim', async () => {
+  const w = world(), {sessions: [session]} = await w.controller.enqueue(jobs(1), 'fill');
+  assert.deepEqual([await w.store.claim(url(5), session, 'o1'), await w.store.claim(url(0), 'another', 'o1'), await w.store.claim(url(0), session, '')].map(each => each.why), ['not-read', 'other-run', 'no-browser']);
+  assert.equal((await w.store.claim(url(0), session, 'o1')).ok, true);
+  assert.equal((await w.store.claim(url(0), session, 'o2')).why, 'other-browser');
 });
 
 test('one job whose claim fails waits for the next poll; the others open now', async () => {

@@ -85,8 +85,9 @@ export function registerKitHandlers(ctx) {
     // Quietly: the result comes as a notification (and the row's Apply), not as log output.
     const lines = [];
     const {code: exit, result} = await trackKit(quiet ? 'batch' : 'you', async said => {   // Flow health
-      const ran = await engineRun(storage, pipeline.dailyArgs(storage, {mode: 'prepare', job: code}), line => lines.push(line), pipeline.triggerEnv('you'));
-      kitChanged(storage);
+      let ran;
+      try { ran = await engineRun(storage, pipeline.dailyArgs(storage, {mode: 'prepare', job: code}), line => lines.push(line), pipeline.triggerEnv('you')); }
+      finally { kitChanged(storage); }   // also when the run throws: it may have written the kit first
       said(ran.code, lines, ran.result);
       return ran;
     });
