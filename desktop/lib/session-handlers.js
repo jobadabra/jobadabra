@@ -44,6 +44,8 @@ import {answerHeld} from './held-answer.js';
 import {createBackgroundApplyStore} from './background-apply-store.js';
 import {WINDOW_MS} from './tab-expect.js';
 import {jobCode} from './job-page-handlers.js';
+import {draftKeeping} from './draft-keeping.js';
+import {keptFormsFor} from './kept-forms.js';
 
 const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };   // a job's site, '' for no address
 
@@ -205,6 +207,10 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   // Fill it again: a background application whose form page is gone (lib/fill-again.js); `backgroundRun(url)` only reads the job's stored run (its choice stamp and eligibility).
   // Why (21 Dec 2026, owner via coordinator 27, A63/A65 round): while an application is being cancelled (6-9 s) a press on Continue or Fill it again could start a new fill while the job goes back to Kit ready; the cancel finishes first, then the person may apply again.
   checkedSessions.handle('sessionFillAgain', (_, id) => (terminals.get(String(id))?.cancelling ? {ok: false, cancelled: true} : fillAgain(terminals.get(String(id)), {controller: background(), read: backgroundRun, told: work => openFlow.continued(storeRoute(storage.settings()), () => hadAnswers(terminals.get(String(id)), background().heldParts?.keeper), work), linkedinPaused: () => pausedUntil(storage) > Date.now(), log: appLog})));
+  // What they pick or type in the drawer, kept with its session at once (A112, lib/kept-drafts.js).
+  const draftOf = draftKeeping(() => keptFormsFor(storage).drafts, appLog);
+  checkedSessions.handle('sessionDrafts', (_, id) => ({drafts: draftOf.of(String(id))}));
+  checkedSessions.handle('sessionDraft', (_, id, question, value, why, was) => draftOf.put(String(id), question, value, why, terminals.get(String(id))?.background?.asks, was));
   // Continue filling on a held form: the person's answers into the page it holds, then the run goes on there (lib/held-answer.js); {gone: true} sends the window to Fill it again. Logged without values.
   checkedSessions.handle('sessionAnswerHeld', async (_, id, answers, more = false) => {
     const result = await answerHeld(terminals.get(String(id)), answers, background().heldParts, {more: more === true});
