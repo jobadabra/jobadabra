@@ -26,3 +26,17 @@ test('the extension fills by the shared meanings and this Mac\'s own answers (sh
   const list = await forExtension(storage, {fetcher: async () => { throw new Error('offline'); }});
   assert.deepEqual(list.map(item => `${item.key}:${item.phrase}`).sort(), ['location:localité', 'street:rue et numéro']);
 });
+
+// Why (A110, 21 Dec 2026, seen live): "Exercise Submission (Shared URL)" had been judged "website", here and in the shared pack, so the quick step typed a profile link into it.
+test('a link judgment made before is made once more, and a shared link meaning fills only when this Mac judged the same', async () => {
+  const box = 'exercise submission (shared url)', sent = [], settings = {};
+  const storage = memory({'contact-label-keys.json': JSON.stringify({[box]: 'website', 'rue et numéro': 'street'}), 'aliases-cache.json': JSON.stringify({at: Date.now(), aliases: [{key: 'website', phrase: box}]})});   // clock: relative (a shared pack read just now)
+  storage.settings = () => settings; storage.saveSettings = more => Object.assign(settings, more);
+  const offline = {fetcher: async () => { throw new Error('offline'); }};
+  const keys = await keysFor(storage, ['Exercise Submission (Shared URL)', 'Rue et numéro'], {client: claude([{label: box, key: 'none'}], sent), aliases: [{key: 'website', phrase: box}]});
+  assert.deepEqual(keys, {'Exercise Submission (Shared URL)': '', 'Rue et numéro': 'street'});
+  assert.deepEqual(JSON.parse(sent[0].messages[0].content), [box], 'the old link judgment and the shared one are not taken: judged here');
+  assert.deepEqual((await forExtension(storage, offline)).map(item => item.phrase), ['rue et numéro'], 'the shared link meaning does not reach the page');
+  await keysFor(storage, ['Exercise Submission (Shared URL)'], {client: claude([], sent)});
+  assert.equal(sent.length, 1, 'judged once');
+});
