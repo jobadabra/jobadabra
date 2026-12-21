@@ -22,7 +22,8 @@ async function cvRow(html, judged) {
       return Response.json(at.pathname === '/extension/me' ? {contact: {email: 'ada@example.test', first_name: 'Ada'}, resume: {name: 'cv.pdf', type: 'application/pdf', data: 'JVBERi0='}} : {});
     };
     const {fillTab} = await import('../../extension/flow.js');
-    const summary = await fillTab({id: 77, url}, {workerUrl: API, token: 'fictional', clickDropdowns: false}, {useAI: false});
+    const {judgedPage} = await import('../../extension/account.js');
+    const summary = await fillTab({id: 77, url}, {workerUrl: API, token: 'fictional', clickDropdowns: false}, {useAI: false, judged: await judgedPage(77, url)});   // as background.js fillOpenedTabNow gives it
     const of = trace => trace.find(row => row.source === 'your CV')?.reason;
     assert.ok(Array.isArray(summary.trace), `the fill reported its fields: ${JSON.stringify(summary)}`);
     assert.equal(of(runs[0].trace), of(summary.trace), 'the run the app keeps says the same');
