@@ -29,10 +29,9 @@ import {offerBrowser, startBrowserProgress} from './browser-progress.js';
 import {needsBrowser} from '../apply-settings-model.js';
 import {drawerOpen, openDrawer, paintApplying, rowsOf as stageRows, unsureOf} from './applying-page.js';
 import {nextLine, pipelineStage} from '../pipeline-stage.js';
-import {nextStep} from '../next-step.js';
+import {stepAt} from './session-step.js';
 import {paintNeeds} from './needs-list.js';
-import {askHeldPages, pageClosed} from './held-pages.js';
-import {formCounts} from '../session-summary.js';
+import {askHeldPages} from './held-pages.js';
 
 /** The pipeline stage of a session (pipeline-stage.js), with this page's knowledge of its Chrome tab; Applying's rows and counts use it. */
 const pausedNow = item => chromePaused(item, shared.formsOpen);
@@ -140,7 +139,6 @@ export function renderSessionPage() {
   if (panels.loading) { clearHeader(); return; }  // nothing to describe yet
   paintApplying(sessionList, {titleOf: sessionTitle, companyOf: sessionCompany, stageOf});   // the count line, Did you submit these?, Just sent (pages/applying-page.js)
   // The Filling stage (owner, 17 Dec 2026: "which is working by itself … which needs his action"): each row has one line saying that the app works, instead of the state's pill (the stage is the tab).
-  const rowFacts = entry => ({gone: formGone(entry), paused: pausedNow(entry), ready: formReady(entry), left: formCounts(reviewStates.get(entry.id)).hasForm ? formCounts(reviewStates.get(entry.id)).left : 0, form: reviewStates.get(entry.id) || null, closed: pageClosed(entry)});   // the drawer's own count of what is left
   const row = entry => {
     const [label, tone] = stateOf(entry), stage = stageOf(entry);
     const li = el('li', `ss-row tone-${tone}${entry.id === item?.id && drawerOpen() ? ' is-current' : ''}`);
@@ -158,7 +156,7 @@ export function renderSessionPage() {
   $('ss-list').replaceChildren(...rowsOf(sessionList, 'filling').reverse().map(row));
   // Needs you (owner, 20 Dec 2026): every application that waits for the person and every checked job that can't start without them, in three sections, one button each (needs-list.js).
   // The row shown in the drawer is marked while it is open. Two postings of one role at one company are told apart by the place or the posting number (rowTell).
-  const needRow = entry => ({key: entry.id, step: nextStep(entry, rowFacts(entry)), fit: sessionJob(entry).fit, title: sessionTitle(entry), company: sessionCompany(entry), tell: rowTell(entry, sessionList),
+  const needRow = entry => ({key: entry.id, step: stepAt(entry, 'needs'), fit: sessionJob(entry).fit, title: sessionTitle(entry), company: sessionCompany(entry), tell: rowTell(entry, sessionList),
     logo: sessionLogo(entry), open: () => openSession(entry.id), press: (step, button) => shared.doStep(entry, step, button), current: entry.id === item?.id && drawerOpen()});
   void askHeldPages(sessionList, () => document.dispatchEvent(new Event('applying-stage')));
   paintNeeds($('ap-needs-sections'), [...unsureOf(sessionList), ...rowsOf(sessionList, 'needs')].map(needRow).concat(shared.needRows || []), reason => toastMessage(t('pagesReadyTab.actionFailed'), reason, null, 'bad'));

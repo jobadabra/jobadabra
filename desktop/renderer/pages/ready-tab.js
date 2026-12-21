@@ -10,11 +10,9 @@ import {toastMessage} from './startup.js';
 import {$, show} from './core.js';
 import {shared} from './shared.js';
 import {readOf} from './jobs-triage.js';
-import {jobStep, readyStep} from '../next-step.js';
+import {jobStep} from '../next-step.js';
+import {stepAt} from './session-step.js';
 import {rowOf} from './needs-list.js';
-import {pageClosed} from './held-pages.js';
-import {sending} from '../ready-sending.js';
-import {reviewStates} from './session-needs.js';
 import {savedApply} from './apply-settings.js';
 
 const word = (key, values) => t(`pagesReadyTab.${key}`, values);
@@ -24,7 +22,7 @@ let tab = 'filling', picked = false, deps = {sessions: () => [], open: {}};
 const stepFailed = reason => toastMessage(word('actionFailed'), reason, null, 'bad');
 /** One saved form's row (pages/needs-list.js), with the one step it waits on and the press that does it. */
 function readyRow({session}) {
-  const step = readyStep(session, {sending: sending(session.id), form: reviewStates.get(session.id), closed: pageClosed(session)}), job = shared.allJobs.find(each => each.url === session.url);
+  const step = stepAt(session, 'ready'), job = shared.allJobs.find(each => each.url === session.url);
   return rowOf({key: session.id, step, fit: session.fit ?? job?.fit, title: session.title || '', company: session.company || '', logo: deps.logo(session), open: () => deps.open.session(session), press: (what, button) => deps.open.step(session, what, button)}, stepFailed);
 }
 let drawnNeeds = '[]';

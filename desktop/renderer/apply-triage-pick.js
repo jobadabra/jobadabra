@@ -1,6 +1,6 @@
 import '../i18n/screens-helpers.js';
 import '../i18n/screens-pages.js';
-import {isLive} from './session-state.js';
+import {lineOf} from './next-step.js';
 import {t} from '../i18n/index.js';
 // Apply triage's pure parts (spec 2026-10-30-apply-triage, PR B): which jobs the popup picks (the best N not checked before), and the chip each read shows. No window, no I/O.
 import {awaitsMatch, modeOfRead} from './apply-triage-mode.js';
@@ -67,12 +67,14 @@ export function chipOf(read) {
 }
 
 /**
- * The chip a job row shows: its session's word when it has one (`live`, the job's session or null), else what will happen to it (renderer/outcome-tag.js) with the short reason, else
+ * The chip a job row shows: with an application at work (`work`: {stage, step}, renderer/pages/session-step.js; else null) that application's own line, else what will happen to it (renderer/outcome-tag.js) with the short reason, else
  * chipOf(read) for a check that found no way to apply. null before any check: no tag (owner, 19 Dec 2026). `job` carries the automation limit. Pure.
  * Why (owner's QA report, 18 Dec 2026, item 13): "nothing needed from you" from an earlier check sat beside the session's "Needs you"; the session is the newer evidence.
+ * Why (A55, 21 Dec 2026): it won only while `isLive`, which is a running Claude terminal, never a form application; so the old check always spoke (sessions as lib/terminals.js lists them: the guard's).
  */
-export function rowChipOf(read, live, job = null) {
-  if (live && isLive(live)) return {label: t('pagesJobsHelp.inSession'), tone: 'neutral', short: t('pagesJobsHelp.inSessionShort'), detail: t('pagesJobsHelp.inSessionHelp')};
+export function rowChipOf(read, work, job = null) {
+  if (work?.step) return {label: lineOf(work.step), tone: work.stage === 'ready' ? 'info' : 'warn', short: '', detail: ''};
+  if (work) return {label: t('pagesJobsHelp.inSession'), tone: 'neutral', short: t('pagesJobsHelp.inSessionShort'), detail: t('pagesJobsHelp.inSessionHelp')};
   if (!read || notTried(read)) return null;
   const chip = chipOf(read), tag = read.unreadable === true || postingGone(read) ? null : jobOutcome(read, job);
   if (!tag) return chip;
