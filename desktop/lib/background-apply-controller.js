@@ -292,9 +292,11 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     return null;
   }
   // After the hidden browser restarted under them (lib/browser-unanswered.js): every unfinished form it held is queued again in its own mode (lib/background-continue.js). -> true, for the health check.
+  /** Whether restoreOpen brings this list item back: the one pick, which the lost-browser watch reads too (createFillWatch kept). */
+  const comesBack = item => !!item && !item.outcome && item.stuck !== 'stopped' && mayContinue(item.background);
   async function restoreOpen() {
     // Side by side: each job's own store chain keeps its steps in order (lib/background-apply-store.js); 7 forms took 56 s one after another (owner's app.log, 18 Dec 2026).
-    await Promise.all(terminals.list().filter(entry => !entry.outcome && entry.stuck !== 'stopped' && mayContinue(entry.background)).map(async item => { const state = await store.restore(item.url, item.id, {kept: keeper.has(item.id, item.url)}).catch(() => null); if (state) restored(item, state); }));
+    await Promise.all(terminals.list().filter(comesBack).map(async item => { const state = await store.restore(item.url, item.id, {kept: keeper.has(item.id, item.url)}).catch(() => null); if (state) restored(item, state); }));
     return true;
   }
   /** When the computer goes away (quit, sleep, lock): every form the hidden browser holds is read into its kept form. -> how many were kept. */
@@ -426,7 +428,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
    */
   // The one guarded hand-over of a hidden run (Stop, a dead end): this item's own run, not already handed over, in a state `allowed` accepts. -> the saved state, or null.
   // kept(id): restoreOpen's own pick, kept form or not: an unfinished form comes back after its browser died (owner, 19 Dec 2026: "Yes, always continue").
-  const fills = createFillWatch({terminals, progress, running: () => browserOf().running?.(), check: () => health.check(), revive: () => health.revive(), kept: id => { const item = itemFor(id); return !!item && item.stuck !== 'stopped' && mayContinue(item.background); }, log, handOver: id => handOverIf(id, state => FILL_HANDOVER.includes(state), 'no_progress')});
+  const fills = createFillWatch({terminals, progress, running: () => browserOf().running?.(), check: () => health.check(), revive: () => health.revive(), kept: id => comesBack(itemFor(id)), log, handOver: id => handOverIf(id, state => FILL_HANDOVER.includes(state), 'no_progress')});
   const held = createHeldWatch({now, terminals, past: id => progress.past(id), check: () => health.check(), handOver: id => handOverIf(id, state => ['queued', 'preflight'].includes(state), 'browser_session_unavailable')});
   const handOverIf = (id, allowed, reason, by) => serial(async () => {
     const item = itemFor(id);
