@@ -48,8 +48,7 @@ export function pipelineStage(item, gone = () => false, formReady = false, pause
 const fillEnded = (item, formShown) => formShown && (item?.kind === 'form' || item?.inChrome === true) && item.status === 'done' && !item.background;
 /** "Answer N questions" when there are any, else `otherwise`'s line. */
 const answerOr = (count, otherwise) => (count ? ['Answer', {count}] : [otherwise, {}]);
-// Why (A01, the 0.9.71 retest, via coordinator 27; owner: "Build it, show me first"): "answer 1 question" named no question; the row names the first one by its own label ("Expected annual salary"), plus how many more.
-// `all`: how many the drawer lists, the ones only the page can take included (A105: the row said 2, the drawer listed 3).
+// Why (A01, the 0.9.71 retest, via coordinator 27; owner: "Build it, show me first"): "answer 1 question" named no question; the row names the first one by its own label ("Expected annual salary"), plus how many more: `all`, what the drawer lists, the ones only the page can take included (A105, 22 Dec 2026: the row said 2, the drawer listed 3).
 const namedOr = (questions, otherwise, all = questions.length) => (questions.length ? ['AnswerNamed', {question: questions[0], count: all - 1}] : [otherwise, {}]);
 /**
  * The step of a file the person chose by hand that is not known to be in the reopened form (lib/kept-files.js): check it, by its name, or with none when the list cannot be read. Null without one.

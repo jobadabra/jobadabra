@@ -93,3 +93,22 @@ test('A142: a question the form shows empty is no longer open once it is filled 
   assert.equal(body().match(/Changed since you read it/g).length, 1, 'only the one that changed');
   assert.equal(!!button('Send').disabled, false);
 });
+
+test('A142: the mark is not lost when another read overtakes, or when the page does not answer once', async t => {
+  t.after(closeLive);
+  const waits = [], landed = known.reviewRead;
+  read = {ok: true, rows: [ROW], saved: [], open: []};
+  renderLive(itemOf('g'), {}); await tick();
+  known.reviewRead = () => new Promise(done => waits.push(done));
+  t.after(() => { known.reviewRead = landed; });
+  const other = {ok: true, rows: [{...ROW, value: 'b@example.test'}], saved: [], open: []};
+  formReport({id: 'g', filled: [{label: 'Email'}], left: 1});
+  formReport({id: 'g', filled: [{label: 'Email'}], left: 0});
+  waits[0](other); await tick();
+  waits[1]({ok: false}); await tick();
+  assert.equal(!!button('Send').disabled, true, 'a page that did not answer is not sent');
+  formReport({id: 'g', filled: [{label: 'Email'}], left: 0});
+  assert.equal(waits.length, 3, 'the next report asks again');
+  waits[2](other); await tick();
+  assert.match(body(), /Changed since you read it.*b@example\.test/);
+});

@@ -21,7 +21,7 @@ export async function readHandoff(address, openCdp = openCdpSession, options) {
 /** Read only the editable fields for a recovery checkpoint, over a short session independent of the preview. */
 export const readFormEdit = address => readHandoff(address, undefined, {edits: true});
 
-// Why (5 Nov 2026, owner: the preview is "sometimes broken (\"Try again\")"; spec 2026-11-05-applying-redesign, decision 4): a page that is gone never comes back by asking again, so the card says why and points to the way out.
+// Why (5 Nov 2026, owner: the preview is "sometimes broken (\"Try again\")"; spec 2026-11-05-applying-redesign, decision 4): a page that is gone never comes back by asking again, so the card says why and names the way on it really has, Continue (A131, 22 Dec 2026: it named a button the drawer does not offer).
 const CLOSED = 'This application\'s form is no longer open in Jobadabra\'s browser: it was stopped, cancelled or the app restarted. Once nothing is left to answer, Continue opens it again.';
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const SLOW_SEND_MS = 20000;   // from the press to the click done: past it we hear of it (flow-health.js), on any computer
