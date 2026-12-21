@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import * as appFeedback from './app-feedback.js';
+import {connectTries} from './connect-tries.js';
 import {feedbackText} from '../i18n/feedback-notices.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
 import {lastSearchAttempt} from './search-flow.js';
@@ -32,7 +33,7 @@ export function supportState({app, storage, getPlan, screen = ''}) {
 }
 
 /** The attempt id of what a report is about, read when its window opens (a later search must not take it): this session's application, or the search that finished last; '' when neither. */
-export const attemptOf = ({sessionId = '', latestSearch = false} = {}) => (sessionId ? applyFlowWatch.about(sessionId)?.attempt : latestSearch ? lastSearchAttempt() : '') || '';
+export const attemptOf = ({sessionId = '', latestSearch = false, attempt = ''} = {}) => attempt || (sessionId ? applyFlowWatch.about(sessionId)?.attempt : latestSearch ? lastSearchAttempt() : '') || '';
 const placeFields = ({about = '', chips = []}, attempt) => ({about: String(about).slice(0, 40), chips: Array.isArray(chips) ? chips.slice(0, 4) : [], attempt});
 
 /** What every feedback carries, shown in "See what's sent": app version, the platform line (OS, version, architecture), the install id and the e-mail the person set for notifications (the dialog puts it in
@@ -61,6 +62,8 @@ export function registerFeedbackHandlers({DEMO, app, ipcMain, storage, track, ge
         aiEngine: state.aiEngine, store: state.store, mode: focused?.background?.mode, source: tester()?.source}), 'app.jpg': keep.shot?.dataUrl || ''},
     names: namesOf({sessions, jobs, email: emailOf(storage)})};
   };
+  // The connections that were tried and did not connect (lib/connect-tries.js). Demo mode reads them from the environment, for screenshots.
+  ipcMain.handle('connectTries', () => (DEMO ? JSON.parse(process.env.JOBADABRA_DEMO_TRIES || '{}') : connectTries()));
   // The dialog is about to open: take the picture first. -> {shot, logs, page, identity}
   ipcMain.handle('feedbackPrepare', async (_, screen = '', pageData = null, onScreen = null) => {
     const win = getWindow?.();
@@ -68,9 +71,10 @@ export function registerFeedbackHandlers({DEMO, app, ipcMain, storage, track, ge
     try { if (win && !win.isDestroyed()) shot = shotDataUrl(await win.webContents.capturePage()); } catch { /* no picture: the note still goes */ }
     const folder = logFile() ? path.dirname(logFile()) : path.join(app.getPath('userData'), 'logs');
     const runs = withWarningLines(pipeline.runs(storage));
-    const logs = buildLogs({folder, runs, run: onScreen?.run, dialogs: onScreen?.dialogs, state: supportState({app, storage, getPlan, screen: String(screen).slice(0, 60)})});
+    const mine = onScreen?.report?.only === 'app';   // a connection's report: the app's own log, no search's summary and no engine log
+    const logs = buildLogs({folder, runs: mine ? [] : runs, engine: !mine, run: onScreen?.run, dialogs: onScreen?.dialogs, state: supportState({app, storage, getPlan, screen: String(screen).slice(0, 60)})});
     let page = null;
-    try { if (pageData && typeof pageData === 'object') page = pageText(pageData, {runs}); } catch { /* a page that cannot be written sends nothing */ }
+    try { if (pageData && typeof pageData === 'object') page = pageText(pageData, {runs: mine ? [] : runs}); } catch { /* a page that cannot be written sends nothing */ }
     const keep = {shot, logs, page, profile: null, screen: String(screen).slice(0, 60), at: new Date()};
     if (onScreen?.report) {
       Object.assign(keep, {captureId: randomUUID(), attempt: attempts(onScreen.report)});

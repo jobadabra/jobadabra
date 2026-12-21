@@ -6,7 +6,8 @@
 // Guard: test/unit/main/everyday-flows.test.js.
 import {featureUsed} from './feature-steps.js';
 import {WAKE_SETTLE_MS} from './awake.js';
-import {FLOWS, NO_ATTEMPT, startAttempt, trackFlow} from './flow-health.js';
+import {connected} from './connect-tries.js';
+import {FLOWS, startAttempt, trackFlow} from './flow-health.js';
 import {JOB_STOPPED, runFailure} from './run-failure.js';
 import {MAIL_WORDS} from './run-result.js';
 
@@ -73,9 +74,9 @@ let adding = null, addingAt = 0;   // the one "Add to Chrome" whose extension ha
  * but not past the flow's limit (the first was told as abandoned by then: a late success would hide it and the new try) nor when the first was not reported (reports were off). (Gitar on #4637) */
 export function extensionPressed({opened, seen}, now = Date.now()) {
   if (seen) return;
-  if (!adding || adding === NO_ATTEMPT || now - addingAt >= FLOWS.extension.limitMs) { adding = startAttempt('extension', 'store'); addingAt = now; }
+  if (!adding || !adding.reported || now - addingAt >= FLOWS.extension.limitMs) { adding = startAttempt('extension', 'store'); addingAt = now; }
   adding.step(opened ? 'connect' : 'store');
   if (!opened) { adding.end('failed', 'no-browser'); adding = null; }
 }
 /** The person's extension reached the app (lib/server.js recordTabs, on every check-in): the press before it worked. */
-export function extensionConnected() { adding?.end('ok'); adding = null; featureUsed('extension'); }
+export function extensionConnected() { adding?.end('ok'); adding = null; connected('extension'); featureUsed('extension'); }

@@ -135,9 +135,9 @@ export const screenDialogs = dialogs => (Array.isArray(dialogs) ? dialogs : []).
   ...(Array.isArray(dialog?.says) ? dialog.says : []).slice(0, 5).map(text => `says: ${String(text).replace(/\s+/g, ' ').slice(0, LINE_CHARS)}`), '']);
 
 /** The whole logs text, redacted, newest lines kept when it is over the cap. -> {text, bytes, parts: [names of the sections]} */
-export function buildLogs({folder, runs = [], run = null, dialogs = [], state = {}, appLines = APP_LINES, engineLines = ENGINE_LINES, home = os.homedir(), max = MAX_LOGS_BYTES}) {
+export function buildLogs({folder, runs = [], run = null, dialogs = [], state = {}, appLines = APP_LINES, engineLines = ENGINE_LINES, engine = true, home = os.homedir(), max = MAX_LOGS_BYTES}) {
   const head = ['== Support state ==', ...stateLines(state), '', '== Last runs (newest first) ==', ...(runLines(runs).length ? runLines(runs) : ['none yet']), '', ...screenDialogs(dialogs), ...screenRun(run)];
-  const sections = [['app.log', newestLog(folder, 'app', appLines)], ['engine.log', newestLog(folder, 'engine', engineLines)]].filter(([, lines]) => lines.length);
+  const sections = [['app.log', newestLog(folder, 'app', appLines)], ['engine.log', engine ? newestLog(folder, 'engine', engineLines) : []]].filter(([, lines]) => lines.length);
   const parts = ['state', 'runs', ...sections.map(([name]) => name)];
   const body = sections.flatMap(([name, lines]) => [`== ${name} (last ${lines.length} lines) ==`, ...lines, '']);
   let text = redact([...head, ...body].join('\n'), {home});

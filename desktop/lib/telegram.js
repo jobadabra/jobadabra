@@ -52,7 +52,7 @@ export async function pair(token, seconds = 120, fetcher, locale = 'en') {
       }
     }
   }
-  throw new Error(`No Start received. Open t.me/${bot.username}, press Start, then try again.`);
+  throw Object.assign(new Error(`No Start received. Open t.me/${bot.username}, press Start, then try again.`), {code: 'timeout'});
 }
 
 // Inputs from a button or command -> the pipeline, in the background (Telegram gets its reply now).

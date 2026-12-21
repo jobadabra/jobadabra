@@ -101,7 +101,7 @@ export async function finishSignIn(start, {fetcher = globalThis.fetch, sleep = m
     if (data.error === 'slow_down') interval = data.interval || interval + 5;
     else if (data.error !== 'authorization_pending') throw new Error(data.error_description || data.error || 'GitHub sign-in failed');
   }
-  throw new Error('The GitHub code expired. Start again.');
+  throw Object.assign(new Error('The GitHub code expired. Start again.'), {code: 'timeout'});
 }
 
 export function client(token, fetcher = globalThis.fetch) {
