@@ -4,7 +4,11 @@
 #   Windows: Build · Windows -> E2E · Windows (the same suites) -> Release · Windows beta ("Beta-approved (Windows):")
 #   then Clean up old builds
 # Each platform gets its own approval line, but both need every gate suite of BOTH lanes green (owner, 30 Oct 2026): one red leaves all testers on their current beta. Never call tools/beta-approve.sh by hand: it skips the gate.
-#   tools/beta-release.sh [--no-watch] [--force "<why>"] [--head | --commit <sha>]
+#   tools/beta-release.sh [--hot] [--no-watch] [--force "<why>"] [--head | --commit <sha>]
+# --hot (owner, 21 Dec 2026: "why not assuming the master commit tests as being the truth? … I'd like a hot path for beta to just release. To have it in max 5 mins a new release"):
+# no test runs in the beta. It takes the newest commit of main whose CI · Tests AND own journeys are already green (tools/beta_pick.py --hot), always from a tag at that commit (main may move between
+# the pick and the start), builds, starts the built app once (the smoke test) and offers each platform the moment its own build is done. No such commit: it says so and starts nothing; never
+# main's head. Its notes say "hot: tested on main at <sha>, not again on the built app", and it never becomes stable without the full gate (tools/release-stable.sh).
 # Built from the newest commit of main whose CI · Tests run finished fully green (tools/beta_pick.py; "N commits behind main" is printed): main already proved it, so the beta
 # neither waits for main's queue nor runs those jobs again (owner, 1 Nov 2026: "it's not so imperialistically necessary to be the latest, latest commit. It can be 2-3-4 commits olds... or 5"). --head builds main's head as before
 # (the nightly always does); --commit <sha> names one green commit. An older commit runs on a tag beta-pick-<sha7> at that commit (GitHub runs the workflow file of the ref it is started on, so the
@@ -14,30 +18,42 @@
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/repos.sh"
 repo=$JOBADABRA_PUBLIC_REPO
-watch=1 force="" at="" commit=""
+watch=1 force="" at="" commit="" hot=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-watch) watch=0 ;;
     --force) force="${2:?--force needs a reason}"; shift ;;
     --head) at=head ;;
+    --hot) hot=1 ;;
     --commit) commit="${2:?--commit needs a sha}"; shift ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
 done
-# Why (1 Nov 2026, owner: "Safety strict, rest tolerant"): the gate stops a beta only for a failed safety or data step; any other red goes on and its line goes to the release notes (-f red_not_blocking).
-gate_log="$(mktemp)"; trap 'rm -f "$gate_log"' EXIT
+if [ -n "$hot" ] && [ "$at" = head ]; then echo "--hot takes a commit main already tested, never the head as it is: drop --head. Nothing started." >&2; exit 2; fi
+title="Beta by hand"; [ -z "$hot" ] || title="Hot beta by hand"
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+# The pick beside the gate (each only reads GitHub): the gate's read alone took 25 s of a 5-minute release (measured 21 Dec 2026).
+if [ -n "$hot" ]; then python3 "$(dirname "$0")/beta_pick.py" "$repo" --hot ${commit:+--commit "$commit"} > "$tmp/pick" 2> "$tmp/pick.err" & picking=$!; fi
+[ -z "$hot" ] || echo "Hot beta: no tests in this release. If main's e2e is red and its fix has landed, the red suites run once more on main first (10-15 min)."
+# Why (1 Nov 2026, owner: "Safety strict, rest tolerant"; 21 Dec 2026): a failed safety or data step stops any beta, hot or not; a red of another kind goes on, named in the release notes (-f red_not_blocking).
+gate_log="$tmp/gate"
 if [ -n "$force" ]; then bash "$(dirname "$0")/red-main-gate.sh" "$repo" --force "$force" | tee "$gate_log"; else bash "$(dirname "$0")/red-main-gate.sh" "$repo" | tee "$gate_log" || exit 1; fi
 red_note="$(grep '^Red on main, not safety or data: ' "$gate_log" | tail -1 || true)"
 ref=main
 pick=""
-if [ "$at" != head ]; then
+if [ -n "$hot" ]; then
+  wait "$picking" || { cat "$tmp/pick.err" >&2; echo "No hot beta: no commit of main is fully tested right now. Nothing started. Wait for main's tests, or run tools/beta-release.sh without --hot."; exit 1; }
+  cat "$tmp/pick.err" >&2; pick="$(cat "$tmp/pick")"
+  busy="$(gh run list -R "$repo" --workflow desktop.yml -L 5 --json status,displayTitle,url -q '[.[] | select(.status != "completed")][0] | select(. != null) | "\(.displayTitle) \(.url)"' 2>/dev/null || true)"
+  [ -z "$busy" ] || echo "Another release run is going, so this one starts when it ends: $busy"
+elif [ "$at" != head ]; then
   # Why (1 Nov 2026, a8; beta 9): the first real use found no eligible commit, because main's head had just added a workflow file and so differs from every green run (24 of the last 60 main commits change a workflow file). With no commit named, the beta then builds main's head, as before #2883: its Release waits for that commit's CI. A named --commit still stops.
   pick="$(python3 "$(dirname "$0")/beta_pick.py" "$repo" ${commit:+--commit "$commit"})" || { [ -n "$commit" ] && exit 1; echo "Building main's head instead: its Release waits for that commit's CI · Tests (tools/beta_pick.py found no eligible green commit)."; pick=""; }
 fi
 if [ -n "$pick" ]; then
   sha=${pick%% *}; behind=${pick#* }
-  if [ "$behind" -gt 0 ]; then
+  if [ "$behind" -gt 0 ] || [ -n "$hot" ]; then
     # A tag at the green commit itself: the run is that commit's own pipeline, so its tests and its workflows agree (an overlay of main's workflow files on an older commit failed beta 13's unit test).
     ref="beta-pick-${sha:0:7}"
     git push -q -f origin "$sha:refs/tags/$ref"
@@ -46,13 +62,14 @@ if [ -n "$pick" ]; then
     echo "Beta built from main's head ${sha:0:7} (fully green CI · Tests)"
   fi
 fi
-gh workflow run desktop.yml -R "$repo" --ref "$ref" -f beta=true ${force:+-f over_red_main="$force"} ${red_note:+-f red_not_blocking="$red_note"}
+gh workflow run desktop.yml -R "$repo" --ref "$ref" -f beta=true ${hot:+-f hot=true} ${force:+-f over_red_main="$force"} ${red_note:+-f red_not_blocking="$red_note"}
 sleep 5
 run=$(gh run list -R "$repo" --workflow desktop.yml --event workflow_dispatch -L 5 --json databaseId,displayTitle,url \
-  -q '[.[] | select(.displayTitle == "Beta by hand")][0] | "\(.databaseId) \(.url)"')
-echo "Beta by hand started: ${run#* }"
+  -q "[.[] | select(.displayTitle == \"$title\")][0] | \"\(.databaseId) \(.url)\"")
+echo "$title started: ${run#* }"
 # Watched to the end (7 Oct 2026: a refused release went unnoticed): which version it published, and which platforms approved it. --no-watch returns at once.
 if [ "$watch" = 0 ]; then
+  if [ -n "$hot" ]; then echo "Build, a start of the built app, then the offer: each platform by itself, no tests. The notes get 'Beta-approved: hot:' (Mac) and 'Beta-approved (Windows): hot:'."; exit 0; fi
   # Why (2 Nov 2026, owner: "why 45 mins? We made it to be 15-25mins"): the time is measured on the last finished betas (tools/beta_took.py), never typed; none found says none.
   took="$(python3 "$(dirname "$0")/beta_took.py" "$repo" 2>/dev/null || true)"
   echo "Build, then both gates, in that one run${took:+ ($took)}; a pass adds 'Beta-approved:' (Mac) and 'Beta-approved (Windows):' to the release notes."

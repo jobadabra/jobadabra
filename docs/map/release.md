@@ -8,6 +8,7 @@ updated: 2026-11-03
 
 ## Rules
 - Nightly at 04:00 Zurich, if the app changed, a build is made and the gate runs on it; red or no build changes nothing. A build on demand (`gh workflow run desktop.yml`) is only a pre-release to try. Timers come from the Worker's scheduler, not GitHub cron.
+- A hot beta is `tools/beta-release.sh --hot`: a commit main already tested, no test of its own, never made stable without the full gate.
 - A beta by hand is `tools/beta-release.sh`. No beta starts while main's e2e is red; the fix of the latest red beta starts first.
 - Only proven steps block a beta. A red on code unchanged since its last green is called flaky, opens an issue and does not hold the beta.
 - No AI calls and no AI review in the beta pipeline: the screenshot review runs separately, nightly, report only.

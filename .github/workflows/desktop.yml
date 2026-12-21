@@ -11,8 +11,9 @@ name: Release · Build, test, beta
 # offers it to that platform's beta testers ("Beta-approved:" / "Beta-approved (Windows):", desktop/lib/updater.js). A lane never waits for the other. The same suite on both platforms takes turns (it owns one Notion test page: concurrency group e2e-<suite>).
 # The run is red when a lane is red; that platform's testers are then not offered it.
 # Names: the Worker's cron (app-core/src/scheduler.js) starts the one "Nightly beta" a day; tools/beta-release.sh (-f beta=true) a "Beta by hand"; a plain
+# A "Hot beta by hand" (tools/beta-release.sh --hot; owner, 21 Dec 2026: "To have it in max 5 mins a new release") runs no test: main already tested the commit. Build → smoke → offer, each lane alone.
 # gh workflow run desktop.yml is a "Build only": built and published as a pre-release for trying, never tested here, offered to nobody.
-run-name: ${{ inputs.nightly && 'Nightly beta' || inputs.beta && 'Beta by hand' || 'Build only (by hand, not tested)' }}
+run-name: ${{ inputs.nightly && 'Nightly beta' || inputs.hot && 'Hot beta by hand' || inputs.beta && 'Beta by hand' || 'Build only (by hand, not tested)' }}
 
 # Builds the Mac app (Apple Silicon .dmg + .zip, bundled Python and pipeline) and publishes it as a
 # GitHub Release: nightly at 04:00 Zurich (only when something that goes into the app changed on main since the last release) or on
@@ -37,6 +38,10 @@ on:
         default: false
       beta:
         description: 'A beta by hand, in one shot: always builds, then the same e2e gate as the nightly (every gate suite, unit suites green, no high-severity finding, additive Notion schema) approves it for beta testers. Empty = a build for trying, offered to nobody'
+        type: boolean
+        default: false
+      hot:
+        description: 'Set by tools/beta-release.sh --hot, with beta=true: no tests in this run; the commit must be one main already tested in full. Each platform is offered when its own build starts and runs. Never becomes stable without the full gate'
         type: boolean
         default: false
       over_red_main:
@@ -70,6 +75,7 @@ jobs:
       extension_version: ${{ steps.version.outputs.extension_version }}   # stamped into the app's extension copy (desktop/scripts/extension-stamp.mjs): counted here, on the full clone
       released: ${{ steps.release.outputs.released }}
       gate: ${{ steps.plan.outputs.gate }}                 # a nightly or a beta by hand that released: both lanes test it
+      hot: ${{ steps.hot.outputs.hot }}                    # a hot beta whose commit main proved: no test job runs, each lane offers its own build
       mac_matrix: ${{ steps.plan.outputs.matrix }}
       windows_matrix: ${{ steps.plan.outputs.windows_matrix }}
       count: ${{ steps.plan.outputs.count }}
@@ -93,6 +99,20 @@ jobs:
         timeout-minutes: 5
         with:
           fetch-depth: 0
+      # First, before a version, a tag or a release exists: a hot run tests nothing, so its commit must be one main tested in full. The same rule as the script's pick, asked again here because a run can
+      # be started from the Actions page on any ref. A refusal ends the run red with nothing made.
+      - name: Hot beta, only from a commit main already tested
+        id: hot
+        if: inputs.hot
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BETA: ${{ inputs.beta }}
+          NIGHTLY: ${{ inputs.nightly }}
+        run: |
+          if [ "$BETA" != true ] || [ "$NIGHTLY" = true ]; then echo "::error::hot goes with beta=true, never with the nightly, which keeps its full tests."; exit 1; fi
+          python3 tools/beta_pick.py "$GITHUB_REPOSITORY" --hot --commit "$GITHUB_SHA" || { echo "::error::${GITHUB_SHA:0:7} is not a fully tested commit of main: no hot beta."; exit 1; }
+          echo "hot=true" >> "$GITHUB_OUTPUT"
       - name: Which commit this run is built from (an annotation on the run)
         id: built
         timeout-minutes: 5
@@ -126,10 +146,11 @@ jobs:
           if [ "$NIGHTLY" != true ]; then echo "build=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           # Against the newest release that reached someone (a stable, or a build a platform's gate approved as beta), never a build that failed
           # its gate: 9 Oct 2026 the failed 0.6.12 counted as "the last release", the nightly built nothing and the fix waited for a manual beta.
+          # A hot beta does not count either: it was never tested as a built app, and the night's full tests must still run on that commit (21 Dec 2026).
           # Why-changed: the pick — newest by published_at (created_at is the commit's date), not the list's first: GitHub lists the release marked Latest (the stable) first, so from 15 to 21 Nov 2026
           # every night diffed against stable 0.9.29 and built a new beta (0.9.30-0.9.34) of the same commit a80a6dd (owner, 21 Nov 2026: "releasing beta every day, even if there are no new commits").
           tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
-            --jq '[.[] | select(.draft | not) | select((.prerelease | not) or ((.body // "") | test("(^|\n)Beta-approved")))] | sort_by(.published_at) | last | .tag_name // empty' || true)
+            --jq '[.[] | select(.draft | not) | select((.prerelease | not) or ((.body // "") | split("\n") | any(test("^Beta-approved") and (test("^Beta-approved( \\(Windows\\))?: hot:") | not))))] | sort_by(.published_at) | last | .tag_name // empty' || true)
           sha=$([ -n "$tag" ] && git rev-list -n 1 "$tag" 2>/dev/null || true)
           # The tests of the app (desktop/test, desktop/e2e) are not in the app: a night when only they changed builds nothing.
           paths=(desktop src config templates tools extension app-core/src requirements.txt requirements-transcribe.txt
@@ -226,6 +247,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.tag_app.outputs.token || github.token }}   # the App's token may tag a commit whose workflows differ from main's (see the mint step above)
           version: ${{ steps.version.outputs.version }}
+          HOT: ${{ steps.hot.outputs.hot }}
         run: |
           # GitHub refuses (HTTP 403) to let this run's token tag a commit whose workflow files differ from main's.
           # When workflows changed on main during the build, a fresh build of main releases instead.
@@ -233,6 +255,7 @@ jobs:
           # Tagged at the start (above): nothing to refuse. Only a build that could not tag then still needs main's workflows to match.
           git fetch -q origin main
           if [ "$(git ls-remote --tags origin "refs/tags/$tag" | cut -f1)" != "$GITHUB_SHA" ] && [ "$GH_TOKEN" = "${{ github.token }}" ] && ! git diff --quiet "$GITHUB_SHA" origin/main -- .github/workflows; then
+            if [ "$HOT" = true ]; then echo "::error::Workflows changed on main and this run may not tag its commit: no hot beta (a new build would take main's untested head). Run tools/beta-release.sh --hot again."; exit 1; fi
             echo "::warning::Workflows changed on main during this build: not released; a new build of main starts."
             echo "### ⚠️ ${version} not released: superseded by a new build of main (workflows changed on main during the build)."
             # what this run was, as below: a beta stays a beta, a nightly a nightly
@@ -262,6 +285,7 @@ jobs:
             git fetch -q origin main
             if grep -q 'HTTP 403' release-error.txt && ! grep -qi 'rate limit' release-error.txt && [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then   # a spent budget is not a moved main: a new build would only spend more
               gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true   # a half-made draft, if any
+              if [ "$HOT" = true ]; then echo "::error::Release refused (403) after main moved: no hot beta (a new build would take main's untested head). Run tools/beta-release.sh --hot again."; exit 1; fi
               echo "::warning::Release refused (403) after main moved: not released; a new build of main starts."
               # Keep what this build was (6 Oct 2026: a beta by hand came back as a plain build, which no gate approves): a beta stays a beta, a nightly a nightly.
               gh workflow run desktop.yml --ref main -f beta=${{ inputs.beta && 'true' || 'false' }} -f nightly=${{ inputs.nightly && 'true' || 'false' }}
@@ -277,7 +301,7 @@ jobs:
       - name: Today's e2e AI budget
         timeout-minutes: 5
         id: spend
-        if: steps.release.outputs.released == 'true' && (inputs.nightly || inputs.beta)
+        if: steps.release.outputs.released == 'true' && (inputs.nightly || inputs.beta) && !inputs.hot
         working-directory: desktop/e2e
         env:
           AI_COST_PUBLISH_KEY: ${{ secrets.AI_COST_PUBLISH_KEY }}
@@ -288,7 +312,7 @@ jobs:
       - name: Plan the E2E suites for both lanes
         timeout-minutes: 5
         id: plan
-        if: steps.release.outputs.released == 'true' && (inputs.nightly || inputs.beta)
+        if: steps.release.outputs.released == 'true' && (inputs.nightly || inputs.beta) && !inputs.hot
         working-directory: desktop/e2e
         env:
           GH_TOKEN: ${{ github.token }}
@@ -359,7 +383,7 @@ jobs:
       # A run that is NOT tested (no gate) runs the unit tests here; a tested run has them as a leg of the Test matrix, "Unit tests · Mac" (see the comment above `build:`).
       - name: Unit tests · desktop app (Python pipeline and app, side by side)
         id: unit
-        if: needs.changes.outputs.gate != 'true'
+        if: needs.changes.outputs.gate != 'true' && needs.changes.outputs.hot != 'true'   # a hot beta: main tested this commit
         continue-on-error: true
         timeout-minutes: 17
         uses: ./.github/actions/unit-tests
@@ -380,6 +404,14 @@ jobs:
         run: |
           if [ -z "$CLIENT" ]; then echo "::error::GOOGLE_SHARED_CLIENT_JSON is not set: this build would ship without Connect Google. Set the secret, then build again."; exit 1; fi
           printf '%s' "$CLIENT" > config/google_oauth_client.json
+      # The compiled recorder, kept by its build script's hash (the script pins AudioTee's commit): 41 s of a 5-minute beta (run 50779193029). GitHub lets a run on a tag read only caches saved on
+      # main or on that tag, so the nightly, which runs on main, is what keeps this one warm; a cold cache only compiles as before.
+      - name: AudioTee from the cache
+        timeout-minutes: 5
+        uses: actions/cache@v5
+        with:
+          path: desktop/build/bin
+          key: audiotee-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('desktop/scripts/audiotee.sh') }}
       - name: Compile · AudioTee (the call's audio, Core Audio taps)
         timeout-minutes: 5
         working-directory: desktop
@@ -408,7 +440,7 @@ jobs:
             || { echo "::error::The app has no Icon Composer icon (Assets.car + CFBundleIconName=Icon)"; exit 1; }
       # Smoke tests only in beta mode (the nightly, a beta by hand: owner, 10 Oct 2026); a "Build only" run is compile + unit tests.
       - name: Smoke test · the built app (bundled Python, Keychain, signature, the binary, the Jobs screen)
-        if: needs.changes.outputs.gate == 'true'
+        if: needs.changes.outputs.gate == 'true' || needs.changes.outputs.hot == 'true'
         timeout-minutes: 5
         working-directory: desktop
         run: node scripts/mac-smoke.mjs "dist/Jobadabra-${VERSION}-arm64.zip" smoke
@@ -428,7 +460,7 @@ jobs:
             desktop/smoke
         run: python "$GITHUB_WORKSPACE/tools/scan-e2e-artifacts.py"
       - name: Keep the Mac screenshot
-        if: (always() && needs.changes.outputs.gate == 'true') && steps.artifact_scan_1.outcome == 'success'
+        if: (always() && (needs.changes.outputs.gate == 'true' || needs.changes.outputs.hot == 'true')) && steps.artifact_scan_1.outcome == 'success'
         timeout-minutes: 5
         continue-on-error: true   # Why (8 Nov 2026, run 42435765170): a lost upload (runner DNS) is evidence missing, not the suite's verdict
         uses: actions/upload-artifact@v6
@@ -506,7 +538,7 @@ jobs:
       # A run that is NOT tested (no gate) runs the unit tests here; a tested run has them as a leg of the Test matrix, "Unit tests · Windows" (see the comment above `build:`).
       - name: Unit tests · desktop app (Python pipeline and app, side by side)
         id: unit
-        if: needs.changes.outputs.gate != 'true'
+        if: needs.changes.outputs.gate != 'true' && needs.changes.outputs.hot != 'true'   # a hot beta: main tested this commit
         continue-on-error: true
         timeout-minutes: 17
         uses: ./.github/actions/unit-tests
@@ -542,7 +574,7 @@ jobs:
           npm version "$VERSION" --no-git-tag-version --allow-same-version >/dev/null
           npm run build:win -- -c.buildVersion="${{ github.run_number }}"
       - name: Smoke test · the installed app (install, bundled Python, Credential Manager, the Jobs screen)
-        if: needs.changes.outputs.gate == 'true'
+        if: needs.changes.outputs.gate == 'true' || needs.changes.outputs.hot == 'true'
         timeout-minutes: 7
         working-directory: desktop
         run: node scripts/windows-smoke.mjs "dist/Jobadabra-${VERSION}-x64.exe" smoke smoke
@@ -560,7 +592,7 @@ jobs:
             desktop/smoke
         run: python "$GITHUB_WORKSPACE/tools/scan-e2e-artifacts.py"
       - name: Keep the Windows screenshots
-        if: (always() && needs.changes.outputs.gate == 'true') && steps.artifact_scan_2.outcome == 'success'
+        if: (always() && (needs.changes.outputs.gate == 'true' || needs.changes.outputs.hot == 'true')) && steps.artifact_scan_2.outcome == 'success'
         timeout-minutes: 5
         continue-on-error: true   # Why (8 Nov 2026, run 42435765170): a lost upload (runner DNS) is evidence missing, not the suite's verdict
         uses: actions/upload-artifact@v6
@@ -1680,11 +1712,67 @@ jobs:
           phase: end
         timeout-minutes: 5
 
+  # HOT BETA (tools/beta-release.sh --hot; owner, 21 Dec 2026: "Let's make the beta release have a hot path. With not test running … max 5 mins"): each platform is offered the moment its own build
+  # compiled and started; neither waits for the other (the "both lanes green" rule above is about tests, and none run here). It never makes a build stable, whatever the soak switch says.
+  hot-mac:
+    name: Release · Mac beta · hot
+    needs: [changes, build]
+    if: needs.changes.outputs.hot == 'true' && needs.build.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # the approval line
+    concurrency:
+      group: release-promote   # one writer of a release's notes at a time: both lanes edit the same body
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: desktop-v${{ needs.changes.outputs.version }}
+      REF: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        timeout-minutes: 5
+      - name: Offer it to Mac beta testers (the Notion schema still additive over stable)
+        timeout-minutes: 5
+        env:
+          JOBADABRA_SOAK: 'on'   # a hot beta is only ever offered to testers, so the schema check always runs
+          RED_ON_MAIN_NOTE: ${{ needs.changes.outputs.red_note }}
+        run: |
+          tools/release-checks.sh --after-ci "$TAG" "$REF"
+          tools/beta-approve.sh --hot "$TAG"
+
+  hot-windows:
+    name: Release · Windows beta · hot
+    needs: [changes, windows]
+    if: needs.changes.outputs.hot == 'true' && needs.windows.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # the approval line
+    concurrency:
+      group: release-promote   # one writer of a release's notes at a time: both lanes edit the same body
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: desktop-v${{ needs.changes.outputs.version }}
+      REF: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        timeout-minutes: 5
+      - name: Offer it to Windows beta testers (the Notion schema still additive over stable)
+        timeout-minutes: 5
+        env:
+          JOBADABRA_SOAK: 'on'   # a hot beta is only ever offered to testers, so the schema check always runs
+          RED_ON_MAIN_NOTE: ${{ needs.changes.outputs.red_note }}
+        run: |
+          tools/release-checks.sh --after-ci "$TAG" "$REF"
+          tools/beta-approve.sh --hot --windows "$TAG"
+
   # Keep the release list short: stable releases stay, plus the newest 3 test builds (tools/prune-releases.sh) and each platform's newest beta. After both lanes, so
   # tonight's approvals are already written when it decides what to keep.
   prune:
     name: ${{ format('Beta {0} · clean up old builds', needs.changes.outputs.version) }}   # the version is on the graph (owner, 1 Nov 2026: "I see nowhere the version just published")
-    needs: [changes, build, windows, test-mac, test-windows, release-mac, release-windows, release-mac-offer, release-windows-offer]
+    needs: [changes, build, windows, test-mac, test-windows, release-mac, release-windows, release-mac-offer, release-windows-offer, hot-mac, hot-windows]
     if: always() && needs.changes.outputs.released == 'true'
     runs-on: ubuntu-24.04
     permissions:
@@ -1713,10 +1801,10 @@ jobs:
         env:
           VERSION: ${{ needs.changes.outputs.version }}
           BUILT_FROM: ${{ needs.changes.outputs.built_from }}
-          MAC: ${{ needs.release-mac.result }}
-          MAC_OFFER: ${{ needs.release-mac-offer.result }}
-          WINDOWS: ${{ needs.release-windows.result }}
-          WINDOWS_OFFER: ${{ needs.release-windows-offer.result }}
+          MAC: ${{ needs.changes.outputs.hot == 'true' && needs.build.result || needs.release-mac.result }}
+          MAC_OFFER: ${{ needs.changes.outputs.hot == 'true' && needs.hot-mac.result || needs.release-mac-offer.result }}
+          WINDOWS: ${{ needs.changes.outputs.hot == 'true' && needs.windows.result || needs.release-windows.result }}
+          WINDOWS_OFFER: ${{ needs.changes.outputs.hot == 'true' && needs.hot-windows.result || needs.release-windows-offer.result }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           mark() { case "$1" in success) echo "✅ done";; failure) echo "❌ failed";; skipped) echo "⏭️ skipped";; cancelled) echo "🚫 cancelled";; *) echo "$1";; esac; }
@@ -1758,7 +1846,7 @@ jobs:
       # Why (1 Nov 2026, owner: "I'd like to receive on Telegram, CI Alerts, when a new version (beta or stable) is released"): one alert per beta, from the run's last job, when at least one lane was offered to testers.
       # A stable release alerts from tools/release-stable.sh. Never a hold: a failed alert does not fail the run.
       - name: Tell the owner on Telegram that a beta was released
-        if: always() && (needs.release-mac-offer.result == 'success' || needs.release-windows-offer.result == 'success')   # the offer jobs hand the build to testers; the Release jobs only check the lane (Gitar on #2923)
+        if: always() && (needs.release-mac-offer.result == 'success' || needs.release-windows-offer.result == 'success' || needs.hot-mac.result == 'success' || needs.hot-windows.result == 'success')   # the offer jobs hand the build to testers; the Release jobs only check the lane (Gitar on #2923)
         continue-on-error: true
         timeout-minutes: 5
         env:
@@ -1767,7 +1855,7 @@ jobs:
           CI_ALERTS_TELEGRAM_CHAT_ID: ${{ secrets.CI_ALERTS_TELEGRAM_CHAT_ID }}
           SELFHEAL_PUBLISH_KEY: ${{ secrets.SELFHEAL_PUBLISH_KEY }}
           TAG: desktop-v${{ needs.changes.outputs.version }}
-          LANES: Mac=${{ needs.release-mac-offer.result }},Windows=${{ needs.release-windows-offer.result }}
+          LANES: Mac=${{ needs.changes.outputs.hot == 'true' && needs.hot-mac.result || needs.release-mac-offer.result }},Windows=${{ needs.changes.outputs.hot == 'true' && needs.hot-windows.result || needs.release-windows-offer.result }}
           NEEDS: ${{ toJSON(needs) }}   # why a platform did not get it
         run: node desktop/e2e/release-alert.mjs beta "$TAG" --lanes "$LANES"
       # Why (5 Nov 2026, owner: "I didn't get any notification. I should have"; beta 0.9.12, run 42056409953; nt 3/4): the step above speaks only when a lane was OFFERED, so a beta whose build or E2E gate failed in every lane

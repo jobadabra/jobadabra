@@ -29,6 +29,18 @@ test('failedLanes: the first stage that is not green names the step; a skipped s
   assert.deepEqual(failedLanes({...OWNERS_RUN, build: ok, 'test-mac': ok, 'release-mac': failure}).map(l => [l.lane, l.step])[0], ['Mac', 'Lane check']);
 });
 
+// Owner, 21 Dec 2026, the hot path: no test job runs, so a skipped one must not read as the failure, and one platform offered is not a failed release.
+test('a hot beta: each platform is judged by its own build and offer, never by the tests it does not run', async () => {
+  const hot = {...OWNERS_RUN, changes: {result: 'success', outputs: {hot: 'true'}}, 'test-windows': skipped, 'hot-mac': skipped, 'hot-windows': ok};
+  assert.deepEqual(failedLanes(hot, {gate: false}), [{lane: 'Mac', step: 'Build', result: 'failure'}]);
+  assert.deepEqual(failedLanes({...hot, build: ok, 'hot-mac': failure}).map(l => [l.lane, l.step]), [['Mac', 'Offer']]);
+  const quiet = net();
+  assert.match(await alertReleaseFailed({kind: 'beta', version: '0.9.90', needs: hot, env: RUN, fetcher: quiet.fetcher}), /nothing to tell/);
+  const n = net();
+  await alertReleaseFailed({kind: 'beta', version: '0.9.90', needs: {...hot, windows: failure, 'hot-windows': skipped}, env: RUN, fetcher: n.fetcher});
+  assert.ok(!/E2E gate/.test(n.site()[0].body.text), n.site()[0].body.text);
+});
+
 test('the owner\'s run: a beta whose build fails sends ONE alert naming the version, the lane, the step and the run link', async () => {
   const n = net({site: 503});
   const line = await alertReleaseFailed({kind: 'beta', version: '0.9.12', needs: OWNERS_RUN, env: RUN, fetcher: n.fetcher});

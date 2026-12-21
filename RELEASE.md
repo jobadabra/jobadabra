@@ -5,6 +5,7 @@
 > (`gh workflow run desktop.yml`) is only a pre-release to try. **Promote the latest beta by hand in GitHub:** Actions → "Release · Promote to stable" → Run workflow →
 > tick "Promote the latest beta", untick "Only print the decision" (or `tools/release-stable.sh` with no tag, which starts that run); the run is listed there and its Telegram alerts go out.
 > **A beta by hand, in one shot: `tools/beta-release.sh`** (= `gh workflow run desktop.yml -f beta=true`): always builds, then the nightly's gate approves it for beta testers or leaves it a pre-release.
+> **A hot beta, about 5 minutes to Mac testers: `tools/beta-release.sh --hot`** (owner, 21 Dec 2026: "Let's make the beta release have a hot path. With not test running … why not assuming the master commit tests as being the truth? … To have it in max 5 mins a new release"): no test runs in it; it takes the newest commit main already tested in full, builds it, starts it once and offers each platform when its own build is done. It never becomes stable: for that, run the full gate on its tag (`gh workflow run e2e.yml --ref main -f gate_tag=<tag>`, which starts Windows too) or make a normal beta.
 
 ## 1 · Channels
 

@@ -238,8 +238,8 @@ class ReleaseChecks(unittest.TestCase):
         # desktop.yml: the Main's CI job waits for it once (--wait-ci); the two Release jobs run the rest (--after-ci) and read that job's result.
         desktop = code_lines((ROOT / '.github' / 'workflows' / 'desktop.yml').read_text())
         self.assertEqual(desktop.count('tools/release-checks.sh --wait-ci "$TAG" "$REF"'), 1)
-        self.assertEqual(desktop.count('tools/release-checks.sh --after-ci "$TAG" "$REF"'), 2)
-        self.assertEqual(len(re.findall(r'tools/release-checks\.sh', desktop)), 3)
+        self.assertEqual(desktop.count('tools/release-checks.sh --after-ci "$TAG" "$REF"'), 4, 'the two Release jobs and the two lanes of a hot beta')
+        self.assertEqual(len(re.findall(r'tools/release-checks\.sh', desktop)), 5)
         self.assertIn('tools/release-checks.sh "$TAG" "$REF"', (ROOT / '.github' / 'workflows' / 'beta-approve.yml').read_text())
         for path in sorted((ROOT / '.github' / 'workflows').glob('*.yml')):
             if path.name == 'build.yml':
@@ -250,7 +250,7 @@ class ReleaseChecks(unittest.TestCase):
         # Why (30 Oct 2026, a8; beta 41090972183): the 20-minute Windows release job was cancelled at 1080 s of the checks' 3600 s wait while main's build ran 46 min.
         wait = int(re.search(r'RELEASE_CI_WAIT:-(\d+)', SCRIPT.read_text()).group(1))
         review = int(re.search(r'timeout (\d+) node review-ui\.mjs', (ROOT / '.github' / 'actions' / 'e2e-review' / 'action.yml').read_text()).group(1))
-        waiting, after = [], []
+        waiting, after, hot = [], [], []
         for name in ['desktop.yml', 'beta-approve.yml']:
             text = (ROOT / '.github' / 'workflows' / name).read_text()
             for job in re.split(r'\n  (?=[\w-]+:\n)', text):
@@ -258,9 +258,10 @@ class ReleaseChecks(unittest.TestCase):
                 if re.search(r'tools/release-checks\.sh(?! --after-ci)', code):
                     waiting.append((name, job))
                 elif 'tools/release-checks.sh --after-ci' in code:
-                    after.append((name, job))
+                    (hot if job.startswith('hot-') else after).append((name, job))   # a hot lane has no review and no suite: the schema check and one line
         self.assertEqual(len(waiting), 2, "desktop.yml's Main's CI job and beta-approve.yml")
         self.assertEqual(len(after), 2, 'the Mac and the Windows Release jobs')
+        self.assertEqual(len(hot), 2, 'the Mac and the Windows lane of a hot beta')
         for name, job in waiting:
             minutes = int(re.search(r'\n    timeout-minutes: (\d+)', job).group(1))
             needed = wait + (review if 'e2e-review' in job else 0) + 600   # 10 min for downloads, rates and the release itself
