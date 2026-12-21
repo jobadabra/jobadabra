@@ -86,7 +86,7 @@ export async function openReadinessQueue(job, {queue, labels, asked = labels, ot
   await loadQuestions({force: true});
   step('read');
   if (latest !== token) return;
-  if (!queued?.ok) toastMessage(t('pagesReadyTab.answerNotSaved'), plainError(queued?.reason || queued?.error || 'The question queue could not be read. No application was started.'), null, 'warn');
+  if (!queued?.ok) toastMessage(t('pagesApplying.queueWriteFailed'), plainError(queued?.reason || queued?.error || t('pagesCommon.tryAgain')), null, 'warn');
   window.pilot?.uiLog?.('readiness: answer press', JSON.stringify({...steps, early: early.keys.length > 0}));   // ms from the press to each step; no question words
   const wanted = [...labels, ...asked, ...others, ...otherAsked];
   const hidden = (queued?.unavailable || []).find(question => wanted.includes(question));   // held on the form only (a consent or one-job verdict)

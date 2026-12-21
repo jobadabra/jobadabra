@@ -16,11 +16,10 @@ let answer = null, presses = 0;
 const held = kept => ({id: kept ? 'kept' : 'empty', kind: 'form', url: 'https://jobs.example.test/held', title: 'Platform Engineer', company: 'Iris Cloud', background: {mode: 'fill', state: 'needs_user_handoff', reason: 'app_closed', manualOverride: true, kept}});
 globalThis.window.pilot = new Proxy({state: async () => ({settings: {}}), sessions: async () => [held(true)], sessionFillAgain: () => { presses++; return new Promise(resolve => { answer = resolve; }); }}, {get: (all, key) => all[key] || (async () => null)});
 const {renderLive, closeLive} = await import('../../../renderer/pages/session-live.js');
+const {fillAgainSession} = await import('../../../renderer/pages/session-actions.js');
 const {rowOf} = await import('../../../renderer/pages/needs-list.js');
-const {asReopening, reopening, whileReopening} = await import('../../../renderer/reopening.js');
+const {asReopening, reopening} = await import('../../../renderer/reopening.js');
 
-// Exercise the render state with an in-flight operation, without wiring recovery back to a fresh fill.
-const opening = item => whileReopening(item.id, () => globalThis.window.pilot.sessionFillAgain(item.id));
 const buttons = () => [...doc.getElementById('ss-actions').querySelectorAll('button')], title = () => doc.getElementById('ss-next-title').textContent;
 const press = () => { const [button] = buttons(); if (!button.disabled) button.run({currentTarget: button}); };   // as a browser does: a button that is off hears nothing
 const row = item => rowOf({key: item.id, step: [item.background.kept ? 'Continue' : 'FillAgain', {}], title: item.title, company: item.company, logo: doc.createElement('span'), press: async () => {}}, () => {});
@@ -28,7 +27,7 @@ const said = node => [node.querySelector('.ss-row-next').textContent, node.query
 
 test('from the press on, every redraw says it is reopening and keeps Continue off; once the app answers, the drawer is as its state says', async t => {
   t.after(closeLive);
-  const item = held(true), on = {again: () => opening(item)}, draw = () => renderLive(item, on);
+  const item = held(true), on = {again: () => fillAgainSession(item)}, draw = () => renderLive(item, on);
   draw();
   assert.deepEqual([title(), buttons().map(button => [button.textContent, button.disabled])], ['This form was closed', [['Continue', false]]], 'positive control: before the press');
   assert.equal(said(row(item))[1], false);
@@ -50,7 +49,11 @@ test('from the press on, every redraw says it is reopening and keeps Continue of
 });
 
 test('a form with nothing kept says it is starting, never that answers come back; an item not pressed is left as it is', async () => {
-  const item = held(false), done = opening(item);
+  const item = held(false);
+  renderLive(item, {again: () => fillAgainSession(item)});
+  const [button] = buttons();
+  assert.equal(button.textContent, 'Fill it again');
+  const done = button.run({currentTarget: button});
   assert.equal(asReopening(item).background.restored, false);
   renderLive(item, {});
   assert.equal(title(), 'Starting…');

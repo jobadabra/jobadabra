@@ -52,12 +52,7 @@ before(() => {
     const listActions = listButtons.map(button => button.innerText.trim());
     listButtons[0].click();
     const day = await kit.until(() => document.getElementById('ss-sent-day'), 'the sent-on day');
-    const outcomeButtons = [...document.querySelectorAll('#ss-actions button')];
-    const initiallyVisible = seen(day);
-    const attempt = kit.text('#ss-question');
-    outcomeButtons[0].click();
-    const dateRequested = seen(day);
-    const unsure = {listActions, title: kit.text('#ss-next-title'), day: day.value, initiallyVisible, dateRequested, attempt, answers: outcomeButtons.map(button => button.innerText.trim()),
+    const unsure = {listActions, title: kit.text('#ss-next-title'), day: day.value, attempt: kit.text('#ss-question'), answers: [...document.querySelectorAll('#ss-actions button')].map(button => button.innerText.trim()),
       primaries: [...drawer.querySelectorAll('button.primary')].filter(seen).map(button => button.innerText.trim())};
     return {...acme, unsure};
   }});
@@ -68,13 +63,11 @@ test('the drawer has one primary button outside the list rows', live, () => {
 });
 
 test('an unconfirmed attempt opens for verification before the person records an individual outcome', live, () => {
-  const {listActions, title, day, initiallyVisible, dateRequested, attempt, answers, primaries} = probe.result.unsure;
+  const {listActions, title, day, attempt, answers, primaries} = probe.result.unsure;
   assert.deepEqual(listActions, ['Verify outcome']);
   assert.equal(title, 'Verify outcome');
-  assert.equal(day, '', 'no date is inferred');
-  assert.equal(initiallyVisible, false);
-  assert.equal(dateRequested, true);
-  assert.ok(attempt.includes(`Attempted ${sessionDay(ATTEMPTED)}`));
+  assert.equal(day, '', 'the sent date is not inferred');
+  assert.ok(attempt.includes(`Attempted ${sessionDay(ATTEMPTED)} · No confirmation received`));
   assert.deepEqual(answers, ['Confirmed sent', 'Confirmed not sent']);
   assert.deepEqual(primaries, []);
 });

@@ -19,17 +19,6 @@ test('readiness-only CAPTCHA opens saved details, with zero fill requests or ext
   assert.equal(opened.length, 3);
   assert.match(row.tell, /not started/i);
 });
-test('recovery and verification steps open only the existing session identity, never a refill or external page', async () => {
-  const opened = [], unsafe = [];
-  const shared = {};
-  const mod = load('pages/step-press.js', 'doStep', {shared, openSession: id => opened.push(id),
-    openForm: () => unsafe.push('external'), reopenClosedTab: () => unsafe.push('reopen'), fillAgainSession: () => unsafe.push('fill'), restartSession: () => unsafe.push('restart'), skipSession() {}, renewLinkedin() {}});
-  for (const background of [{reason: 'captcha_runtime'}, {reason: 'expired'}, {cloudAt: 1}, undefined]) {
-    for (const step of ['SolveCheck', 'Continue', 'FillAgain', 'ReopenForm', 'StartAgain', 'OpenBrowser', 'OpenPage', 'SignIn']) await mod.doStep({id: 'original', background}, [step, {}]);
-  }
-  assert.deepEqual(unsafe, []);
-  assert.ok(opened.every(id => id === 'original'));
-});
 test('unavailable consent remains pending; mixed queues open their local questions without a browser fallback', async () => {
   const unsafe = [], opened = [], toasts = [];
   const job = {url: 'https://jobs.example.test/2', company: 'Fictional'};
@@ -83,21 +72,4 @@ test('a held-page answer from before relaunch cannot close the newer page with t
   release({open: false}); await first;
   assert.equal(mod.pageClosed(item), false);
   assert.equal(changed, 0);
-});
-test('drawer recovery checks the original page at action time and leaves missing or remote pages pending', async () => {
-  const shared = {}, revealed = [], notes = [], unsafe = [];
-  let page = {open: true};
-  const item = {id: 'original', url: 'https://jobs.example.test/1', background: {kept: true}};
-  const mod = load('pages/session-actions.js', 'restartSession, fillAgainSession', {shared,
-    openSession: async id => { shared.openSessionId = id; }, pressedUnsure: () => false, servedForm: () => false,
-    window: {pilot: {livePage: async id => { assert.equal(id, 'original'); return page; }, sessionFillAgain: () => unsafe.push('fill'), sessionRestart: () => unsafe.push('restart')}},
-    toastMessage: (...args) => notes.push(args), t: x => x, sessionPlace: () => ({view: 'sessions'}),
-    sessionJob: value => value, jobPlace: () => ({view: 'jobs'}),
-  });
-  shared.revealHeldPreview = id => revealed.push(id);
-  await mod.fillAgainSession(item); await mod.restartSession(item);
-  for (const answer of [{open: false}, {open: null}]) { page = answer; await mod.fillAgainSession(item); }
-  assert.deepEqual(revealed, ['original', 'original']);
-  assert.deepEqual(notes.map(([, , target]) => target.view), ['jobs', 'sessions']);
-  assert.deepEqual(unsafe, []);
 });

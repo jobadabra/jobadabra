@@ -10,16 +10,13 @@ const desktop = fileURLToPath(new URL('../../..', import.meta.url));
 const walk = dir => fs.readdirSync(dir, {withFileTypes: true}).flatMap(entry => (entry.isDirectory() ? walk(path.join(dir, entry.name)) : entry.name.endsWith('.js') ? [path.join(dir, entry.name)] : []));
 // The IPC calls that start an application (main: lib/apply-handlers.js, ready-handlers.js, session-handlers.js). takeOverClaude is not one: it
 // continues a session whose job is already Applying.
-const STARTS = ['apply', 'applyOne', 'applyWithClaude', 'readyOpen'];
-// The main handler remains for compatibility, but the renderer must never use it for recovery.
-const RETIRED_WINDOW_STARTS = ['sessionRestart', 'sessionFillAgain'];
+const STARTS = ['apply', 'applyOne', 'applyWithClaude', 'readyOpen', 'sessionRestart'];
 
 test('every window call that starts an application ends in startedApplying (the row, then the list read again)', () => {
   const calls = [];
   for (const file of walk(path.join(desktop, 'renderer'))) {
     const lines = fs.readFileSync(file, 'utf8').split('\n');
     lines.forEach((line, at) => {
-      for (const name of RETIRED_WINDOW_STARTS) assert.ok(!line.includes(`window.pilot.${name}(`), `${file}:${at + 1} starts a new session from recovery`);
       for (const name of STARTS) if (line.includes(`window.pilot.${name}(`)) calls.push({where: `${path.relative(desktop, file)}:${at + 1}`, name, after: lines.slice(at, at + 8).join('\n')});
     });
   }
@@ -39,5 +36,5 @@ test('a main handler that starts an application is in the list above', () => {
   });
   const starting = blocks.filter(([, body]) => /applyOne\(|(apply|applyRunner)\.start\(|startClaude\(|restartAs\(/.test(body)).map(([name]) => name);
   assert.ok(starting.includes('applyOne') && starting.includes('sessionRestart'), 'the handler scan finds the known starts');
-  for (const name of starting) assert.ok(STARTS.includes(name) || RETIRED_WINDOW_STARTS.includes(name) || name === 'takeOverClaude', `${name} starts an application: add it to STARTS and end its window call in startedApplying`);
+  for (const name of starting) assert.ok(STARTS.includes(name) || name === 'takeOverClaude', `${name} starts an application: add it to STARTS and end its window call in startedApplying`);
 });

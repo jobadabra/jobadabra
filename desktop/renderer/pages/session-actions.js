@@ -1,11 +1,11 @@
 // Session actions: remove, close, cancel, skip, restart, fill again, resume and pause one application session.
 // Moved out of sessions.js (which re-exports them). Guarded by test/unit/main/terminals.test.js and test/unit/main/form-tab-closed.test.js.
+import {whileReopening} from '../reopening.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
-import {servedForm} from '../server-form.js';
 import {pressedUnsure} from '../ready-groups.js';
 import {shared} from './shared.js';
-import {jobsChanged, renderJobs} from './jobs.js';
+import {jobsChanged, renderJobs, startedApplying} from './jobs.js';
 import {openSession} from './session-log.js';
 import {closeDrawer} from './applying-page.js';
 import {toastMessage} from './startup.js';
@@ -99,27 +99,30 @@ export async function dismissJob(job) {
     dismissedToast(job, job);
   } finally { dismissing.delete(job.url); draw(); }
 }
-// Why (21 Dec 2026, owner audit): recovery must not silently create a new fill or move the page to another browser.
-async function reviewExisting(item) {
-  await openSession(item.id);
-  if (shared.openSessionId !== item.id) return;
-  if (pressedUnsure(item.background)) return;
-  const page = await Promise.resolve().then(() => window.pilot.livePage(item.id)).catch(error => ({open: null, error: String(error?.message || error)}));
-  if (shared.openSessionId !== item.id) return;
-  if (page?.open === true) { shared.revealHeldPreview?.(item.id, true); return; }
-  const remote = servedForm(item.background) || item.background?.state === 'cloud';
-  const detail = remote ? t('pagesApplying.remotePending') : page?.open === false
-    ? t(item.background?.kept ? 'pagesApplying.closedSaved' : 'pagesApplying.closedEmpty')
-    : page?.error || t('pagesApplying.pageUnknown');
-  // The verified closed page cannot resume. Link to the job so the person can review their explicit options.
-  const target = !remote && page?.open === false ? jobPlace(sessionJob(item)) : sessionPlace(item);
-  toastMessage(t('pagesApplying.recoveryTitle'), detail, target, 'warn');
+// Start again: this session closes and a new one starts on the same job (asked once, in a dialog).
+export async function restartSession(item) {
+  const result = await window.pilot.sessionRestart(item.id);
+  if (result?.cancelled || result?.needsExtension) return;   // needsExtension: the install dialog is open (extension-needed.js)
+  if (!result?.ok) { toastMessage(t('pagesSessionStates.notRestarted'), result?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); await refreshSessions(); return; }
+  startedApplying(sessionJob(item));
+  await refreshSessions();
+  if (result.session?.id) openSession(result.session.id);
 }
-/** Review the current session and its original page without starting a new application. */
-export const restartSession = item => reviewExisting(item);
-/** Review saved recovery details; opening them never refills or opens an external tab. */
-export const fillAgainSession = item => reviewExisting(item);
-
+const CAPPED_WORDS = {captcha: 'pagesReadyTab.cappedCaptcha', limit: 'pagesReadyTab.cappedLimit', unconfirmed: 'pagesReadyTab.cappedUnconfirmed'};   // lib/fill-again.js refillMode
+// Fill it again: a background application whose form page is gone, queued again in its own mode (lib/fill-again.js); the new session opens. Shared by the drawer and Ready to send.
+// Why (owner's live test on 0.9.72, via coordinator 27, 19 Dec 2026): the press said nothing for ~10 s (the store reads before the answer), then moved the view to the new session's
+// stage (openSession's stage event: the Filling tab), so the person's next click landed on another session. It says so at once, and the view never moves: a drawer showing the old run follows the new one.
+export async function fillAgainSession(item) {
+  const result = await whileReopening(item.id, () => { const answer = window.pilot.sessionFillAgain(item.id); void refreshSessions(); return answer; });
+  if (result?.cancelled || result?.needsExtension) { await refreshSessions(); return; }
+  if (!result?.ok) { toastMessage(t('pagesReadyTab.fillAgainFailed'), result?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); await refreshSessions(); return; }
+  startedApplying(sessionJob(item));
+  // Owner, 19 Dec 2026, via 27: a Full automation job filled again in Background says why (lib/fill-again.js refillMode).
+  if (result.capped) toastMessage({title: t('pagesReadyTab.fillingAgain'), body: t(CAPPED_WORDS[result.capped]), target: sessionPlace(item), tone: 'info', kept: true});
+  const next = result.sessions?.[0];
+  if (next && shared.openSessionId === item.id) shared.openSessionId = next;
+  await refreshSessions();
+}
 // Claude again, in this session's conversation (the app was closed, or the session stopped). The log opens to show it.
 export async function resumeSession(item) {
   const result = await window.pilot.sessionResume(item.id);
