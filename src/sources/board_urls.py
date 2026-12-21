@@ -15,22 +15,26 @@ def _bare(url):
 
 
 
-def with_working(board, entry, read):
-    """Read the working query first; a proposal replaces it only after returning jobs.
+def with_working(board, entry, read, history=None, planned=()):
+    """Read an unambiguous working query first; adopt a replacement only after jobs return.
     read(board, proposed) preserves the base link when a per-install form answers for it.
+    history is the cache snapshot before readers start; distinct planned queries keep their own addresses.
     Refusals and the existing read cut end this step; an empty read retains URL evidence.
     """
     from . import board_check, read_budget
-    working = (entry.get('search_url') if entry.get('jobs') else None) or entry.get('working_url')
-    if entry.get('form_url') and entry.get('form_for') == board['search_url']:
+    known = entry if history is None else history
+    distinct = any(host == board['host'] and url != board['search_url'] for host, url in planned)
+    # Why (#5056): one host cache cannot choose between distinct explicit queries; another item's result must not redirect this one.
+    working = None if distinct else ((known.get('search_url') if known.get('jobs') else None) or known.get('working_url'))
+    if not distinct and known.get('form_url') and known.get('form_for') == board['search_url']:
         working = board['search_url']
     if working:
         entry['working_url'] = working
 
     def at(url):
-        chosen = {**board, 'search_url': entry['form_url'] if entry.get('form_url') and entry.get('form_for') == url else url}
-        if url != board['search_url'] and entry.get('source_kind'):
-            chosen['source_kind'] = entry['source_kind']
+        chosen = {**board, 'search_url': known['form_url'] if known.get('form_url') and known.get('form_for') == url else url}
+        if url != board['search_url'] and known.get('source_kind'):
+            chosen['source_kind'] = known['source_kind']
         result = read(chosen, url)
         if chosen.get('charset'):
             board['charset'] = chosen['charset']
@@ -45,7 +49,7 @@ def with_working(board, entry, read):
         print(f"Job boards: {board['name']}: kept address listed no jobs; testing its proposed address", flush=True)
         result = at(used)
     if result[0]:
-        if used != board['search_url'] and entry.get('source_kind'):
-            board['source_kind'] = entry['source_kind']
+        if used != board['search_url'] and known.get('source_kind'):
+            board['source_kind'] = known['source_kind']
         entry.update(search_url=used, working_url=used)
     return result
