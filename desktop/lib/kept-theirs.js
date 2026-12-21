@@ -47,6 +47,9 @@ function take(kept, each, byPerson) {
   // What the page says of it (live.mjs `ours`): `ours` = still as our fill left it, so a change is our own late fill's (a text longer than the stamp cannot say so, and then it is theirs); `mine` = no fill of ours shows on it. That last one counts only for a value first seen
   // while the form is theirs: a control of the site's own that we filled may carry no mark either.
   const {mine, ...answer} = each.answer, {ours, ...row} = each, theirs = byPerson && !(ours && value.length <= STAMPED) && (changed || (!before && mine === true));
+  // Why (A152, 22 Dec 2026, live): a page that renames its ids at each load left one entry per load for the same question. One entry a question, the newest; the person's own earlier answer is never replaced by ours.
+  const older = each.label ? [...kept.answers].filter(([other, one]) => other !== key && one.label === each.label && one.field !== each.field) : [];
+  for (const [other, one] of older) if (!(one.answer.mine && !theirs)) kept.answers.delete(other);
   kept.answers.delete(key);
   kept.answers.set(key, {...row, answer: theirs ? {...answer, mine: true} : answer});
   return undefined;
