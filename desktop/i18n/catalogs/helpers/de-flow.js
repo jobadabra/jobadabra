@@ -351,6 +351,7 @@ export const messages = {
   "pageAsked": "· die Seite hat gefragt",
   "solveBotYourself": "Lösen Sie die Prüfung selbst auf der Seite. Jobadabra löst niemals Bot-Prüfungen.",
   "afterBotSubmit": "Nach der Prüfung auf der Seite selbst absenden",
+  "checkThenGoesOn": "Löse die Prüfung, dann macht Jobadabra weiter. Du klickst auf Senden.",
   "requiredFilled": "· alle Pflichtfelder ausgefüllt",
   "submitIsYou": "Mit Absenden senden Sie selbst ab. Danach liest Jobadabra die Bestätigungsseite.",
   "reviewFilled": "Ausgefüllte Bewerbung prüfen",

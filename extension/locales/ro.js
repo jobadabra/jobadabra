@@ -83,6 +83,8 @@ export default {
   "panel.letterSetup": "Scrisoarea de intenție trebuie pregătită",
   "panel.required": "câmpuri obligatorii",
   "panel.notSubmitted": "Netrimis",
+  "panel.notConfirmed": "Încă neconfirmată",
+  "panel.unknownSend": "Nu știm dacă a fost trimisă. Răspunde în Jobadabra înainte să o trimiți din nou.",
   "panel.yourAction": "Este necesară intervenția ta",
   "panel.movedSentence": "Această aplicație continuă în altă filă.",
   "panel.working": "în lucru",

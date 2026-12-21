@@ -81,6 +81,8 @@ export default {
   "panel.letterSetup": "Lettre de motivation à préparer",
   "panel.required": "champs obligatoires",
   "panel.notSubmitted": "Non envoyé",
+  "panel.notConfirmed": "Pas encore confirmé",
+  "panel.unknownSend": "Nous ne savons pas si elle a été envoyée. Répondez dans Jobadabra avant de l’envoyer à nouveau.",
   "panel.yourAction": "Votre intervention est nécessaire",
   "panel.movedSentence": "Cette candidature continue dans un autre onglet.",
   "panel.working": "en cours",

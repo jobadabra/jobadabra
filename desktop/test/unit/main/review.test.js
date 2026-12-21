@@ -454,3 +454,12 @@ test('a form whose page stops reporting while its fill runs is paused by Chrome;
   review._reset();
   assert.equal(await use, 'failed');
 });
+
+// A103: after a Send whose result is unknown the page's panel offers no Fill, which could send the application twice.
+test('the panel is told when a Send has no known result, and not when the site kept the form or refused it', () => {
+  review._reset();
+  const told = (background, more = {}) => review.report([{...sessions[0], ...more, background}], form()).session.resultUnknown === true;
+  const lost = {state: 'needs_user_handoff', reason: 'submission_outcome_unknown'};
+  assert.deepEqual([told(lost), told({...lost, afterPress: 'moved'}), told({state: 'filling', unsurePress: true})], [true, true, true]);
+  assert.deepEqual([told({...lost, afterPress: 'form'}), told({...lost, afterPress: 'refused'}), told({state: 'receipt_confirmed', unsurePress: true}), told(lost, {outcome: 'submitted'}), told(undefined)], [false, false, false, false, false]);
+});

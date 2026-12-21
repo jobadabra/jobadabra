@@ -81,6 +81,8 @@ export default {
   "panel.letterSetup": "Hay que preparar la carta de presentación",
   "panel.required": "campos obligatorios",
   "panel.notSubmitted": "Sin enviar",
+  "panel.notConfirmed": "Aún sin confirmar",
+  "panel.unknownSend": "No sabemos si se envió. Responde en Jobadabra antes de enviarla otra vez.",
   "panel.yourAction": "Se necesita tu intervención",
   "panel.movedSentence": "Esta solicitud continúa en otra pestaña.",
   "panel.working": "en curso",
