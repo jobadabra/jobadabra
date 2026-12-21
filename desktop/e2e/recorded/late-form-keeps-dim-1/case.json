@@ -1,0 +1,78 @@
+{
+ "origin": "hand-cut",
+ "shape": "a job page with no field at all that draws its application form some seconds after the load: the page stays dimmed from the start until the form is filled",
+ "why": "Issue #3871 (12 Nov 2026; owner, 27 Oct 2026: one state until a very clear verdict). The empty page is watched for its form, but its end state was written as the watch began: the dim lifted, came back when the form drew and lifted again after the fill",
+ "control": {
+  "build": "0.9.860",
+  "failed": "absent: #dim-lifted-early is on the page (replay on main's extension, 21 Dec 2026)"
+ },
+ "rung": 2,
+ "sample": "hand-cut page of the shape (invented host and text); the page's own script notes a dim that goes before the form is drawn",
+ "pages": [
+  {
+   "url": "https://careers.late-form.example/jobs/ml-engineer-3871",
+   "file": "page.html"
+  }
+ ],
+ "ai": {
+  "/extension/page-kind": [
+   {
+    "whenFilled": [
+     "controls"
+    ],
+    "answer": {
+     "ok": true,
+     "by": "ai",
+     "rung": 2,
+     "signal": "confident",
+     "applyButton": "",
+     "applyRoute": "",
+     "applyBy": "",
+     "applyEmail": "",
+     "accountStep": "",
+     "registerControl": "",
+     "signinControl": "",
+     "accountButton": "",
+     "form_frame": -1,
+     "kind": "form",
+     "role": "form",
+     "confidence": 0.95
+    }
+   },
+   {
+    "answer": {
+     "ok": true,
+     "by": "ai",
+     "rung": 2,
+     "signal": "confident",
+     "applyButton": "",
+     "applyRoute": "",
+     "applyBy": "",
+     "applyEmail": "",
+     "accountStep": "",
+     "registerControl": "",
+     "signinControl": "",
+     "accountButton": "",
+     "form_frame": -1,
+     "kind": "posting",
+     "role": "no-form",
+     "confidence": 0.9
+    }
+   }
+  ]
+ },
+ "expect": {
+  "told": [
+   "fields appeared on a page judged without a form: looking again"
+  ],
+  "filled": [
+   "#first_name",
+   "#email"
+  ],
+  "absent": [
+   "#dim-lifted-early"
+  ],
+  "maxNewTabs": 0,
+  "seconds": 60
+ }
+}

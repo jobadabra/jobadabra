@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>ML Engineer | Example Careers</title>
+<style>body{font-family:sans-serif;margin:0;padding:24px}form{max-width:520px}label{display:block;margin-top:12px}input,textarea{width:100%;padding:6px}</style></head>
+<body>
+<!-- Hand-cut (21 Dec 2026, #3871): the posting has no field when it is read; its form draws 9 s after the load, at the same address. The first script notes a dim that was
+     there and went before the form came: #dim-lifted-early. -->
+<h1>ML Engineer</h1><p>Company background and project description.</p><p id="wait">Loading the application</p>
+<script>
+var dimmed = false;
+var look = setInterval(function () {
+  var dim = !!document.getElementById('jobadabra-fill-overlay');
+  if (dimmed && !dim && !document.getElementById('dim-lifted-early')) document.body.appendChild(Object.assign(document.createElement('i'), {id: 'dim-lifted-early'}));
+  dimmed = dimmed || dim;
+}, 50);
+setTimeout(function () {
+  clearInterval(look);
+  document.getElementById('wait').remove();
+  var form = document.createElement('form');
+  form.innerHTML = '<h2>Apply</h2>'
+    + '<label for="first_name">First name *</label><input id="first_name" name="first_name" required>'
+    + '<label for="last_name">Last name *</label><input id="last_name" name="last_name" required>'
+    + '<label for="email">Email *</label><input id="email" name="email" type="email" required>'
+    + '<label for="motivation">Anything else?</label><textarea id="motivation" name="motivation"></textarea>'
+    + '<button type="submit">Submit application</button>';
+  document.body.appendChild(form);
+}, 9000);
+</script>
+</body></html>
