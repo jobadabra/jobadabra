@@ -7,15 +7,17 @@
 <form id="apply" onsubmit="return false">
 <label for="location">Location</label>
 <select id="location" name="location" required>
-  <option value="">Select...</option><option value="ams">Amsterdam, North Holland, Netherlands</option><option value="lon">London, England, United Kingdom</option><option value="zur">Zürich, Zurich, Switzerland</option>
+  <option>Select...</option><option>Amsterdam, North Holland, Netherlands</option><option>London, England, United Kingdom</option><option>Zürich, Zurich, Switzerland</option>
 </select>
-<label for="contact-mail">Contact e-mail</label> <input id="contact-mail" name="contact-mail" type="email" value="someone@example.test">
+<label for="contact-mail">Contact e-mail</label> <input id="contact-mail" name="contact-mail" type="email">
 <label for="why">Why us?</label> <textarea id="why" name="why">I have long admired the team and its open work on large model training clusters.</textarea>
 <label for="sponsor">If hired, will you require immigration assistance or employer sponsorship?</label>
-<select id="sponsor" name="sponsor" required><option value="">Select...</option><option>Yes</option><option>No</option></select>
+<select id="sponsor" name="sponsor" required><option>Select...</option><option>Yes</option><option>No</option></select>
 </form>
 <script>
 // The person chose Zurich before the fill started (the page's own default is "Select...").
-document.getElementById('location').value = 'zur';
+document.getElementById('location').selectedIndex = 3;
+// Answers already on the form that must never go with the questions: an e-mail box and a free-text answer.
+document.getElementById('contact-mail').value = 'someone@example.com';
 </script>
 </body></html>
