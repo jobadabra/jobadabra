@@ -391,7 +391,7 @@ export function renderLive(shown, on) {
   const onPage = step => () => button(buttonOf([step]), 'primary', () => revealPreview(item.id, true));
   // In the row, Open in my browser is the one way on of a form our servers filled or whose form was never found; a closed one goes on here.
   const open = () => button(t('pagesSession.openBrowser'), ['served', 'noform'].includes(card.kind) ? 'primary' : 'secondary', on.open, 'external');
-  // Fill it again on a closed form that still asks something: a page found open after all takes the answers in place (pages/held-answer-press.js, A01); a page that is gone keeps each answer like a Needs-you answer, then the form
+  // Fill it again on a closed form that still asks something: a page found open after all takes the answers in place (pages/held-answer-press.js, A01); a page that is gone keeps each answer by the app's own judgment (lib/answer-keeping.js: saved for next time, or with this form), then the form
   // is filled again in the background from its kept copy (lib/fill-again.js: it stops at Ready, nothing is pressed).
   const carryOn = () => button(goOnWords, 'primary', async event => {
     const pressed = event.currentTarget, open = view, given = asks.answers().filter(one => (one.picks ? one.picks.length : one.value));

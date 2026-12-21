@@ -9,11 +9,12 @@ import {sessionPlace} from '../targets.js';
  * After the answers went into the page, with no question to the person (owner, 22 Dec 2026: "The saving decision should happen automatically"): main keeps each one (lib/answer-keeping.js), saved for the next
  * applications when the app's own verdict says reusable, else with this application. One toast informs about what was saved for next time and names it; a failure is one toast too. `given`: [{question, value}].
  */
-export async function keepAnswers(given, on, item) {
+export async function keepAnswers(given, on, item, {inPage = false} = {}) {
   const saved = [];
   for (const one of given) {
     const kept = await Promise.resolve(window.pilot.keepAnswer(one.question, one.value, item.id)).catch(error => ({ok: false, error: String(error?.message || error)}));
-    if (!kept?.ok || kept.error) { on.toast?.(t('pagesReadyTab.answerNotSaved'), kept?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); return false; }
+    // A one-job answer of a closed form that no kept copy could hold would be lost at the refill (Claude review on #5147): said, and the drawer keeps what was typed. In the live page it is already there.
+    if (!kept?.ok || kept.error || (!inPage && !kept.saved && kept.here === false)) { on.toast?.(t('pagesReadyTab.answerNotSaved'), kept?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); return false; }
     if (kept.saved) saved.push(one.question);
   }
   if (saved.length) on.toast?.(t('pagesReadyTab.answerSaved'), saved.join(' · '), sessionPlace(item), 'good');
@@ -40,6 +41,6 @@ export async function answerInPage(item, given, on, {more = false, earlier = []}
   for (const one of given) if (result.formOnly?.includes(one.question)) one.formOnly = true;   // remembered on the answer: the keep question may come only after a later one
   if (more) return 'done';   // questions are left: the run waits, and the keeping comes once, after the last
   const keep = [...earlier, ...given].filter(one => one.value !== undefined && !one.formOnly);   // an agreement's tick, this form's own options, or a permit question that names no place (A86) are never kept for another application
-  if (keep.length) await keepAnswers(keep, on, item);   // after the answers went in: the run already goes on in the page
+  if (keep.length) await keepAnswers(keep, on, item, {inPage: true});   // after the answers went in: the run already goes on in the page
   return 'done';
 }

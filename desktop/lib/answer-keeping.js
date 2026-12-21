@@ -12,7 +12,7 @@ export function reusable(storage, question) {
 
 /**
  * One answer after it went into the page. `deps`: remember(storage, question, answer, undefined, options) saves it as a standard answer, `forms.answerMine(session, question, answer)` keeps it with its application,
- * `log(area, text, fields)`. -> {ok: true, saved: true} saved for next time; {ok: true, saved: false} kept with this application (with `error` when a save that should have happened failed).
+ * `log(area, text, fields)`. -> {ok: true, saved: true} saved for next time; {ok: true, saved: false, here} kept with this application (`here`: false when that form has no one place for it, so nothing holds it; `error` when a save that should have happened failed).
  * The log line carries the scope only, never a word of the question or of the answer (catch-problems-first: a stranger's failed save is found without asking them).
  */
 export async function keepAnswer(storage, question, answer, session, {remember, forms, log, options = {}}) {
@@ -23,7 +23,7 @@ export async function keepAnswer(storage, question, answer, session, {remember, 
     if (result?.ok !== false) { log('answers', 'drawer answer kept', {scope: 'next'}); return {ok: true, saved: true}; }
     failed = result.error || 'not saved';
   }
-  if (session) forms.answerMine(session, question, answer);
-  log('answers', failed ? 'drawer answer not saved for next time' : 'drawer answer kept', {scope: 'job'});
-  return failed ? {ok: true, saved: false, error: failed} : {ok: true, saved: false};
+  const here = Boolean(session) && forms.answerMine(session, question, answer) === true;
+  log('answers', failed ? 'drawer answer not saved for next time' : here ? 'drawer answer kept' : 'drawer answer held nowhere', {scope: 'job'});
+  return failed ? {ok: true, saved: false, here, error: failed} : {ok: true, saved: false, here};
 }

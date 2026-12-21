@@ -121,7 +121,7 @@ test('scenario: after Continue, a reusable answer is saved for next time and a o
   const storage = {settings: () => ({questionVerdicts: verdicts})}, saved = [], lines = [];
   const deps = () => ({remember: async (_, question) => { saved.push(question); return {ok: true}; }, forms: createKeptForms(folder), log: (...args) => lines.push(args)});
   assert.deepEqual(await keepAnswer(storage, notice, 'One month', 's7', deps()), {ok: true, saved: true});
-  assert.deepEqual(await keepAnswer(storage, why, 'I like it', 's7', deps()), {ok: true, saved: false});
+  assert.deepEqual(await keepAnswer(storage, why, 'I like it', 's7', deps()), {ok: true, saved: false, here: true});
   assert.deepEqual(saved, [notice], 'only the reusable one became a standard answer');
   assert.equal(JSON.stringify(createKeptForms(folder).keptAnswers('s7')).includes('I like it'), true, 'the one-job answer is still with its application after a restart');
   assert.equal(lines.length, 2, 'one log line each');

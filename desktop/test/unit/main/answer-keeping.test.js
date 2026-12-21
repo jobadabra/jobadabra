@@ -25,7 +25,7 @@ test('keepAnswer saves a reusable one through the saved-answer store and keeps t
   const storage = {settings: () => ({questionVerdicts: {[keyOf('Notice period')]: SURE, [keyOf('Why this company?')]: {...SURE, reuse: 'one_job'}}})};
   const deps = {remember: async (...args) => { saved.push(args.slice(0, 3)); return {ok: true}; }, forms: {answerMine: (...args) => { mine.push(args); return true; }}, log: (...args) => lines.push(args)};
   assert.deepEqual(await keepAnswer(storage, 'Notice period', 'One month', 's1', deps), {ok: true, saved: true});
-  assert.deepEqual(await keepAnswer(storage, 'Why this company?', 'I like it', 's1', deps), {ok: true, saved: false});
+  assert.deepEqual(await keepAnswer(storage, 'Why this company?', 'I like it', 's1', deps), {ok: true, saved: false, here: true});
   assert.deepEqual(saved, [[storage, 'Notice period', 'One month']]);
   assert.deepEqual(mine, [['s1', 'Why this company?', 'I like it']]);
   assert.equal(lines.length, 2);
@@ -36,6 +36,12 @@ test('keepAnswer saves a reusable one through the saved-answer store and keeps t
 test('a save that fails says so and keeps the answer in its own application', async () => {
   const storage = {settings: () => ({questionVerdicts: {[keyOf('Notice period')]: SURE}})}, mine = [];
   const deps = {remember: async () => ({ok: false, error: 'Notion: down'}), forms: {answerMine: (...args) => { mine.push(args); return true; }}, log: () => {}};
-  assert.deepEqual(await keepAnswer(storage, 'Notice period', 'One month', 's1', deps), {ok: true, saved: false, error: 'Notion: down'});
+  assert.deepEqual(await keepAnswer(storage, 'Notice period', 'One month', 's1', deps), {ok: true, saved: false, here: true, error: 'Notion: down'});
   assert.equal(mine.length, 1);
+});
+
+test('a one-job answer that its form cannot hold says so (here: false), so nothing is lost at the refill', async () => {
+  const storage = {settings: () => ({})}, deps = {remember: async () => ({ok: true}), forms: {answerMine: () => false}, log: () => {}};
+  assert.deepEqual(await keepAnswer(storage, 'Why this company?', 'I like it', 's1', deps), {ok: true, saved: false, here: false});
+  assert.deepEqual(await keepAnswer(storage, 'Why this company?', 'I like it', '', deps), {ok: true, saved: false, here: false});
 });

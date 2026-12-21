@@ -11,7 +11,7 @@ globalThis.window.pilot = {
   sessionAnswerHeld: async (id, answers) => { calls.push(['inPage', id, answers]); return reply; },
   keepAnswer: async (question, value, session) => { calls.push(['kept', question, value, session]); return keepReply || {ok: true, saved: reusable.has(question)}; },
 };
-const {answerInPage} = await import('../../../renderer/pages/held-answer-press.js');
+const {answerInPage, keepAnswers} = await import('../../../renderer/pages/held-answer-press.js');
 const item = {id: 's1', url: 'https://jobs.example.test/lakeside', company: 'Lakeside Payments'}, given = [{question: 'Notice period', value: 'One month'}];
 const toasts = [], on = {toast: (...args) => toasts.push(args)};
 const names = () => calls.map(([name]) => name);
@@ -102,4 +102,13 @@ test('a keeping that failed says so in one toast and stops; the answer is in the
   assert.deepEqual(calls.filter(([name]) => name === 'kept').length, 1, 'stopped at the first failure');
   assert.equal(toasts.length, 1);
   assert.deepEqual([toasts[0][0], toasts[0][1], toasts[0].at(-1)], ['Answer not saved', 'Notion: down', 'bad']);
+});
+
+test('on a closed form, an answer no kept copy could hold is said, not dropped; in the live page it is already there', async () => {
+  reset(); keepReply = {ok: true, saved: false, here: false};
+  assert.equal(await keepAnswers(given, on, item), false);
+  assert.deepEqual([toasts[0][0], toasts.at(-1).at(-1)], ['Answer not saved', 'bad']);
+  reset(); keepReply = {ok: true, saved: false, here: false};
+  assert.equal(await keepAnswers(given, on, item, {inPage: true}), true);
+  assert.equal(toasts.length, 0);
 });
