@@ -79,3 +79,8 @@ test('a site check says what to do on the page and after it; a countdown keeps i
   const waiting = {mode: 'auto', state: 'waiting_to_submit', dueAt: AT};
   assert.match(of(waiting).text, /Nothing is sent until the timer ends\. Stop keeps the filled form/);
 });
+
+test('A127: a reopened page that already counts its fields says the count, not "Opening the page"', () => {
+  assert.equal(of({state: 'queued', restored: true}, {facts: {filled: 5, fields: 7}}).text, 'Putting back your answers, 5 of 7');
+  assert.equal(of({state: 'preflight', restored: true}, {facts: {filled: 3, fields: 7}}).text, 'Putting back your answers, 3 of 7');
+});
