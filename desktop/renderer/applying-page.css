@@ -21,7 +21,10 @@
 /* The main button never leaves the drawer and ⋯ stays beside it, whatever the label and the language (owner, 21 Dec 2026: "button to wide. Overflows"): the actions take the width that is left, a longer label ends in "…". */
 .ss-drawer-foot > #ss-actions { flex: 1 1 0; min-width: 0; }
 .ss-drawer-foot > #ss-more { flex: none; display: flex; align-items: center; gap: var(--sp-1); }
-.icon-actions-gap { width: 1px; height: 20px; margin-inline: var(--sp-1); background: var(--line); }
+/* A149 (owner, 22 Dec 2026: "we can make the buttons a bit bigger. We have space enough"): the footer's icon buttons 34 px with an 18 px icon; the main buttons stay in one row. */
+#ss-more > .icon-btn { width: 34px; height: 34px; }
+#ss-more > .icon-btn svg { width: 18px; height: 18px; }
+.icon-actions-gap { width: 1px; height: 20px; margin-inline: 0; background: var(--line); }
 #ss-more > .is-danger { color: var(--bad); }
 #ss-actions > button { max-width: 100%; }
 #ss-actions > button, #ss-actions > button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -66,3 +69,8 @@
 /* Report from the place (pages/report.js): the drawer's flag beside View job, and a dead-end row's link under its next step. */
 .ss-tell { margin-inline-start: var(--sp-2); }
 .ss-row-report { align-self: flex-start; margin-top: var(--sp-1); }
+/* A138 (22 Dec 2026): the Report flag stays in the title row; a long title is cut with an ellipsis instead. */
+.ss-drawer-head .ss-title-row { flex-wrap: nowrap; }
+.ss-drawer-head .ss-title-row h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-drawer-head .ss-title-row .ss-view-job, .ss-drawer-head .ss-title-row .ss-tell { flex: none; white-space: nowrap; }
+.ss-drawer-head .ss-title-row .ss-title-role { flex: 0 1 auto; }
