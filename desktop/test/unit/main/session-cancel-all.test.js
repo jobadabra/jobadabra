@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import {test} from 'node:test';
 import * as terminals from '../../../lib/terminals.js';
+import {startFlowHealth} from '../../../lib/flow-health.js';
 import {registerSessionHandlers} from '../../../lib/session-handlers.js';
 import {cancellable} from '../../../renderer/session-state.js';
 
@@ -183,4 +184,22 @@ test('with a slow store, Dismiss job says so from the press and ignores a second
   assert.equal((await again).ok, true);
   assert.equal(terminals.get('chrome'), null, 'done: it left');
   assert.equal(s.dialogs.length, 0, 'no question');
+});
+
+test('each application cancelled or dismissed reports its own start and end, the refused one says why, one left alone or not agreed to reports nothing (Flow health)', async t => {
+  const sent = [];
+  startFlowHealth({storage: {readText: () => '', writeText: () => {}}, version: '0.9.80', record: (_kind, fields) => sent.push(fields), track: () => {}, setTimer: () => null, clearTimer: () => {}});
+  t.after(() => startFlowHealth(null));
+  const ends = () => sent.splice(0).filter(item => item.act === 'end').map(item => [item.flow, item.route, item.outcome, item.reason || ''].join(' ')).sort();
+  await setup({unapply: async url => (url.endsWith('/2') ? {ok: false, error: 'offline'} : {ok: true})}).cancelAll();
+  assert.deepEqual(ends(), ['cancel background failed store-refused', 'cancel chrome ok ', 'cancel chrome ok ']);
+  await setup().dismissJob('hidden');
+  assert.deepEqual(ends(), ['dismiss background ok ']);
+  await setup({dismiss: async () => ({ok: false, error: 'offline'})}).dismissJob('chrome');
+  assert.deepEqual(ends(), ['dismiss chrome failed store-refused']);
+  await setup({hiddenCancel: async () => ({ok: false, why: 'sending', closed: false})}).dismissJob('hidden');
+  assert.deepEqual(ends(), ['dismiss background cancelled ']);
+  await setup({choice: 1}).cancel('chrome');
+  await setup().cancel('sending');
+  assert.deepEqual(sent, []);
 });

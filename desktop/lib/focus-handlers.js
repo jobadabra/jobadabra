@@ -1,6 +1,7 @@
 // The jobs, focus and status IPC (moved out of main.js, 8 Oct 2026): the theme and automation switches, deleting a job and setting its status, the Focus
 // page's list, the daily target and audience, interview prep, describing a job, reassigning an email, focus history, outcomes and the rejection
 // review. main.js passes in the services they share. Guards: the focus, targets and status tests in desktop/test.
+import {trackEnding} from './ending-flow.js';
 import {cloudAutoOf} from './cloud-auto.js';
 import {copyMessage, copyFields} from '../i18n/display-copy.js';
 import {focusDisplayReply} from './pipeline-commands.js';
@@ -58,7 +59,8 @@ export function registerFocusHandlers(ctx) {
     const gate = reason && needsNotion(reason);
     if (gate) return gate;
     if (status !== 'applied') {
-      return pipeline.setStatus(storage, url, status);   // pipeline-commands.js mirrors it in the view cache
+      const write = () => pipeline.setStatus(storage, url, status);   // pipeline-commands.js mirrors it in the view cache
+      return status === 'dismissed' ? trackEnding('dismiss', 'job', say => { say.store(); return write(); }) : write();
     }
     const job = String(url);
     appLog('applied', `asked from the app (you): ${job}`);
