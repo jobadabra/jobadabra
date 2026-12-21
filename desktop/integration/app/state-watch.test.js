@@ -50,7 +50,7 @@ before(() => {
 
 test('a required field that opens on a form in Ready to send, told only by the form\'s own report, and a tab whose number the rows under it do not match, are each reported once with their cause; the healthy rows stay silent and every row stays where it was', live, () => {
   const said = screen.log.filter(line => line.includes('[problem]')).map(line => JSON.parse(line.slice(line.indexOf('{'))));
-  assert.deepEqual(said.map(({seconds, ...fields}) => fields).sort((a, b) => a.check.localeCompare(b.check)),   // by check: the three come at their own moments [{signal: 'state', check: 'answer-not-asked', code: 'refused-press'}, {session: 'tab:needs', signal: 'state', check: 'counter-rows', code: 'repaired'}, {session: 'open-question', signal: 'state', check: 'ready-open-question', code: 'fields-left'}]);
+  assert.deepEqual(said.map(({seconds, ...fields}) => fields).sort((a, b) => a.check.localeCompare(b.check)), [{session: '', signal: 'state', check: 'answer-not-asked', code: 'refused-press'}, {session: 'tab:needs', signal: 'state', check: 'counter-rows', code: 'repaired'}, {session: 'open-question', signal: 'state', check: 'ready-open-question', code: 'fields-left'}]); // sorted by check: the three come at their own moments
   assert.ok(said.filter(one => one.seconds !== undefined).every(one => one.seconds >= 5 && one.seconds < 60), `held ${said.map(one => one.seconds)} s`);
   assert.equal(screen.result, 2);
 });
