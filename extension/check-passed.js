@@ -1,0 +1,101 @@
+// A site's check the person did on a held page: this sees it, looks at the page again, and lets the same fill go on in the same tab.
+// Why (owner, 21 Dec 2026, via coordinator 27): "we should do all the things (even solving a captcha) within app … We just want to continue/resume until we get it done." The hand-over was for good before, so the person finished the form by hand.
+// Invariants: nothing here solves, types or presses; only the person does the check or signs in. The page is looked at BEFORE the hand-over is lifted, so a person still busy with it is never cut off.
+// A sign-in wall is not handled here yet (its own change: what the person types there needs its own guards).
+// Never after a Submit press (attempt), a Stop or a Cancel. What goes on waits for the person's own Submit (desktop/lib/check-resume.js).
+// Guard: desktop/test/unit/extension/check-passed.test.js.
+import {atWall} from './check-wall.js';
+import {decide} from './log.js';
+
+/** New pages looked at with no press by the person: a check page that loads itself again and again is not asked about for ever. */
+export const LOOKS = 4;
+/** In the page: `remember` notes the checks shown and not done yet -> whether there is one; later -> whether those very ones are done now. One the page took away or drew anew says nothing. */
+export function widgetIn(remember) {
+  const panel = globalThis.__jobadabraPanelForm;
+  if (!panel) return false;
+  const shown = panel.fields().filter(panel.isSyntheticCaptcha);   // words-ok: the panel reader's own field identity, not page knowledge
+  if (remember) {
+    const open = shown.filter(field => !field.filled);
+    globalThis.__jobadabraHeldCheck = new Set(open.map(field => field.el));
+    return open.length > 0;
+  }
+  const held = globalThis.__jobadabraHeldCheck;
+  return !!held?.size && shown.filter(field => held.has(field.el) && field.filled === true).length === held.size;
+}
+
+/** The tab's page now: {doc: its top document's id, widget: widgetIn of any frame}, or null when it cannot be read. */
+async function pageNow(tabId, remember = false) {
+  const frames = await chrome.scripting.executeScript({target: {tabId, allFrames: true}, func: widgetIn, args: [remember]}).catch(() => []);
+  const top = (frames || []).find(frame => (frame.frameId ?? 0) === 0);
+  return top?.documentId ? {doc: top.documentId, widget: frames.some(frame => frame.result === true)} : null;
+}
+
+/**
+ * `owned()`: the session owner (background-session.mjs). `tell(session, payload)`: a report to the app -> its answer. `go(tabId)` / `hold(tabId)`: the page's own stop flag off / on.
+ * `reader()`: {askKind(tab, {fresh}), readAgain(tab, job)} of fill-flow.js; `judge(tab, frameId, before)`: form-ready.js formAfterAnswer. `jobOf(tab)`: the job's address.
+ */
+export function createCheckPassed({owned, tell, go, hold, done, reader, judge, jobOf, isStopped}) {
+  const busy = new Set();
+  /** At the hand-over: which page the person got, and whether the filled form's judge (`judged`) or the page's first look named the check. */
+  async function held(session, tabId, judged) {
+    if (!atWall(await owned().inspect(session))) return;
+    const now = await pageNow(tabId, true);
+    await owned().patch(session, {check: {doc: now?.doc || '', judged: !!judged}});
+  }
+  // The page after the person's step, by the AI's fresh look: 'wall' (still a check), 'on', or '' (it could not say).
+  async function lookAt(tab) {
+    const kind = await reader().askKind(tab, {fresh: true}).catch(() => null);
+    if (!kind) return '';
+    return kind.botCheck === true ? 'wall' : 'on';
+  }
+  async function goOn(row, tab, solved) {
+    const {session} = row, told = await tell(session, {action: 'check-passed', solved}).catch(() => null);
+    if (told?.ok !== true) { decide('apply', 'after the check: the app did not take the form back', {session}); return ''; }
+    if (isStopped() || !(await owned().resumeAfterCheck(session, solved))) {
+      await tell(session, {action: 'manual', reason: isStopped() ? 'stopped' : row.manualReason}).catch(() => null);
+      return '';
+    }
+    decide('apply', solved ? 'the check was solved: the fill goes on' : 'the check is behind us: the fill goes on', {session});
+    await go(tab.id);
+    if (!(solved && row.check?.judged)) { await reader().readAgain(tab, await jobOf(tab)); return 'on'; }
+    if (await judge(tab, row.frameId || 0, async () => !isStopped()).catch(() => false)) {
+      if (!(await owned().inspect(session))?.manualRequired) done(tab.id);   // the judge writes no verdict of the run: without one the page stays covered (review on #5112)
+      return 'on';
+    }
+    await owned().requireManual(session, 'judgment_unavailable');   // words-ok: our own hand-off reason id, not page knowledge
+    await hold(tab.id);
+    await tell(session, {action: 'manual', reason: 'judgment_unavailable'}).catch(() => null);   // words-ok: our own hand-off reason id, not page knowledge
+    return '';
+  }
+  async function lookOnce(session, pressed) {
+    const row = await owned().inspect(session), tab = atWall(row) && !isStopped() ? await chrome.tabs.get(row.tab).catch(() => null) : null;
+    if (!tab || tab.pendingUrl || tab.status === 'loading') return '';
+    const now = await pageNow(tab.id), check = row.check || {};
+    if (!now) return '';
+    if (now.widget && now.doc === check.doc) return goOn(row, tab, true);
+    const moved = !!check.doc && now.doc !== check.doc && now.doc !== check.looked, looks = pressed ? 0 : check.looks || 0;
+    if (!pressed && (!moved || looks >= LOOKS)) return '';
+    const seen = await lookAt(tab);
+    if (seen === 'on') return goOn(row, tab, false);
+    // An AI that did not answer leaves the page unexamined: the next poll looks again, within LOOKS (review on #5112).
+    if (!seen) { await owned().patch(session, {check: {...check, looks: looks + 1}}); return ''; }
+    await pageNow(tab.id, true);   // a check on the new page is remembered too, so solving it is seen
+    await owned().patch(session, {check: {...check, doc: now.doc, looked: now.doc, looks: looks + 1}});
+    await tell(session, {action: 'check-still'}).catch(() => null);
+    return 'still';
+  }
+  /** One look at a held page. `pressed`: the person's Continue asks, whatever changed. -> 'on' (the fill goes on), 'still' (the page still asks) or '' (nothing to say). One at a time per session. */
+  async function look(session, {pressed = false} = {}) {
+    if (busy.has(session)) return '';
+    busy.add(session);
+    try { return await lookOnce(session, pressed); } finally { busy.delete(session); }
+  }
+  /** Before a bot check is judged: the pass a solved check gave ends on another document, or once a check is open on this one (review on #5112: it would have stayed for the whole session). */
+  async function expire(session, tabId) {
+    const row = await owned().inspect(session);
+    if (!row?.checkDone) return;
+    const now = await pageNow(tabId, true);
+    if (now && (now.doc !== row.check?.doc || now.widget)) await owned().patch(session, {checkDone: false});
+  }
+  return {held, look, expire};
+}

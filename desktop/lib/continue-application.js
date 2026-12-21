@@ -4,6 +4,7 @@
 // the old run as 'stopped', and that end deleted the kept form (lib/kept-forms-keeper.js settle), so every answer and edit was lost (0.9.74).
 // Invariants: nothing is pressed here. A cancelled or pressed run and an applied job never come back; a stopped one only by the person's press (store.carryOn). A page still open is read and closed first, so a
 // form never has two tabs. A browser that does not answer changes nothing. A run a restart is bringing back is at work: never ended for a new one. Guard: test/unit/main/continue-application.test.js.
+import {lookAgain} from './check-resume.js';
 
 /** The tab of `session`: 'gone' (also once it was read into its kept form and closed, when `mayClose`; one that cannot be read is closed only when there is no earlier copy, `hasCopy`, to offer a second try for), 'open', 'silent' (the browser did not answer, or the open page could not be read), or 'ended' (the store no longer lets the run go on: `carries`, asked before anything is closed). */
 async function pageOf(item, {browser, keeper, mayClose, hasCopy, carries}) {
@@ -25,6 +26,12 @@ async function atWork(kept, browser) {
   return kept.state !== 'filling' || !!(await browser?.().sessionsWithPage([kept.session]).catch(() => null))?.has(kept.session);
 }
 
+/** A run that needs no reopening: already at work, or held at a site's check with its page open (lib/check-resume.js lookAgain). -> continueApplication's answer, or null. */
+async function goingOn(item, kept, parts) {
+  if (await atWork(kept, parts?.browser)) return {ok: true, how: 'running', sessions: [kept.session || item.id], mode: kept.mode, capped: ''};
+  return lookAgain(item, kept, parts);
+}
+
 /**
  * `item`: the Applying list's session; `kept`: its stored run; `refill` ({mode, capped}): lib/fill-again.js refillMode. `controller`: heldParts ({store, browser, keeper, reopen}) and canQueue.
  * `fresh()`: a new run, for one the store may not carry on -> enqueue's answer. -> {ok, how: 'kept' | 'fresh' (its form is filled from the start, under the same id when `sessions` says so) | 'running' (already at work: nothing changed), sessions, mode, capped} or {ok: false, error?, busy?}. ('page', its page still open and left as it is, is fa's to add.)
@@ -32,7 +39,8 @@ async function atWork(kept, browser) {
 export async function continueApplication(item, {kept, refill, controller, fresh}) {
   const {store, browser, keeper, reopen, lastRun} = controller.heldParts || {};
   const known = lastRun?.(item.id);
-  if (await atWork(kept, browser)) return {ok: true, how: 'running', sessions: [kept.session || item.id], mode: kept.mode, capped: ''};
+  const there = await goingOn(item, kept, controller.heldParts);
+  if (there) return there;
   const anew = async () => { const result = await fresh(); return result?.ok ? {...result, how: 'fresh'} : result; };
   if (!store?.mayCarryOn(kept)) return anew();   // asked before anything ends the run
   const hasCopy = !!keeper?.has(item.id, item.url);

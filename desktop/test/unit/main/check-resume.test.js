@@ -1,0 +1,75 @@
+// The stored run after the person did a site's check on the held page (lib/check-resume.js): it goes on for their own Submit, and what the site answered is counted and reported.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
+import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
+import {checkEnd, createCheckFlow, lookAgain, wentOn} from '../../../lib/check-resume.js';
+
+const URL_ = 'https://jobs.example.test/held', CONFIG = {mode: 'auto', chosenAt: 'chosen', autoConfirmedAt: 'confirmed', auto: {waitMin: 0}};
+async function rig() {
+  const app = {id: 'app', url: URL_, stage: 'Kit ready'}, sections = new Map([['📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [], records = new Map(), logged = [];
+  const call = async (_storage, entity, method, args) => ({
+    'applications.get': () => app, 'applications.section': () => sections.get(args.name) || '', 'applications.set_section': () => { sections.set(args.name, args.markdown); },
+    'events.list': () => events, 'events.add': () => { events.push(args); },
+  })[`${entity}.${method}`]?.() ?? null;
+  const now = () => 1e12, store = createBackgroundApplyStore({}, {call, now, realNow: now, uuid: () => 'attempt'});
+  const terminals = {list: () => [...records.values()], byUrl: () => null, record: id => records.get(id), report: () => {}, startForm: item => { const record = {...item, startedAt: new Date(now()).toISOString()}; records.set(item.id, record); return record; }, sessionFor: () => null};
+  const controller = createBackgroundApplyController({}, {store, now, started: 0, config: () => CONFIG, uuid: () => 's1', terminals, browser: {ready: () => true, start: async () => ({owner: 'o1'})},
+    stop: () => false, reader: {busy: () => false, take: () => null, takeEnded: () => []}, port: 1, token: () => 'fictional', notify: () => {}, log: (_, words) => logged.push(words)});
+  await controller.enqueue([app], 'auto');
+  await controller.handle({action: 'poll', owner: 'o1'});
+  const tell = payload => controller.handle({owner: 'o1', session: 's1', ...payload});
+  return {store, tell, logged, shown: () => records.get('s1').background, saved: () => store.read(URL_)};
+}
+
+test('a solved check: the same run goes on, for the person\'s own Submit; asked again is counted and said', async () => {
+  const r = await rig();
+  await r.tell({action: 'manual', reason: 'captcha_preflight'});
+  assert.equal((await r.tell({action: 'check-passed', solved: true})).ok, true);
+  const {state, mode, autoConfirmedAt, manualOverride, session} = await r.saved();
+  assert.deepEqual([state, mode, autoConfirmedAt, manualOverride, session], ['preflight', 'fill', '', false, 's1'], 'never Full automation after a check');
+  await r.tell({action: 'manual', reason: 'captcha_preflight'});
+  assert.deepEqual([r.shown().reason, r.shown().check], ['captcha_preflight', {again: 1, solved: true}]);
+  await r.tell({action: 'check-still'});
+  assert.deepEqual(r.shown().check, {again: 2, solved: false}, 'a new page that still asks is never called solved');
+  assert.equal((await r.tell({action: 'check-passed', solved: false})).ok, false, 'asked twice after the person\'s step: left to them, no loop');
+  const later = await rig();
+  await later.tell({action: 'manual', reason: 'captcha_preflight'});
+  await later.tell({action: 'check-passed', solved: false});
+  await later.tell({action: 'manual', reason: 'incomplete_or_uncertain'});
+  assert.equal(later.shown().check, undefined, 'past the check, its story ends');
+  assert.deepEqual(r.logged.filter(line => line.startsWith('check:')), ['check: solved by the person, the fill goes on', 'check: the filling did not go on', 'check: a new page still asks for it, solving was not seen']);
+});
+
+test('a pressed, stopped, cancelled or asked application never goes on, nor a sign-in wall (its own change)', () => {
+  const held = {manualOverride: true, mode: 'auto', state: 'needs_user_handoff'};
+  for (const state of [{...held, reason: 'captcha_runtime', attempt: 'a'}, {...held, reason: 'captcha_runtime', submittedAt: 1}, {...held, reason: 'captcha_runtime', check: {again: 2}},
+    ...['stopped', 'cancelled', 'submission_outcome_unknown', 'incomplete_or_uncertain', 'linkedin_signed_out', 'sign_in_required'].map(reason => ({...held, reason})), null])
+    assert.equal(wentOn(state), null);
+  assert.equal(wentOn({...held, reason: 'captcha_runtime'}).state, 'filling');
+});
+
+test('the report: went on, asked again after it was solved, still asked with no solving seen, or the person\'s own end', () => {
+  const sent = [], flow = createCheckFlow({route: () => 'sqlite', start: (name, route) => ({step: step => sent.push([name, route, step]), end: (...end) => sent.push(end)})});
+  flow.passed('s1', true); flow.seen('s1', {state: 'filling'}); flow.seen('s1', {state: 'ready_for_review'}); flow.seen('s1', {state: 'ready_for_review'});
+  assert.deepEqual(sent, [['check', 'sqlite', 'solved'], ['check', 'sqlite', 'fill'], ['ok', undefined]]);
+  const end = (reason, check) => checkEnd({state: 'needs_user_handoff', reason, check}).slice(0, 2);
+  assert.deepEqual([end('captcha_runtime', {solved: true}), end('captcha_runtime', {solved: false}), end('cancelled'), end('no_form')], [['failed', 'check-again'], ['handoff', 'still-asked'], ['cancelled', ''], ['failed', 'no-form']]);
+});
+
+test('Try again on a held check: the same open page is looked at, also after it was asked twice; a gone page or a silent browser changes nothing', async () => {
+  const r = await rig();
+  await r.tell({action: 'manual', reason: 'captcha_preflight'});
+  await r.tell({action: 'check-still'});
+  await r.tell({action: 'check-still'});
+  const looked = [], browser = pages => () => ({sessionsWithPage: async () => pages, checkLook: async id => { looked.push(id); }});
+  const askAgain = item => r.store.afterCheck(item.url, item.id, 'o1', {retry: true}), item = {id: 's1', url: URL_}, kept = await r.saved();
+  assert.equal(await lookAgain(item, kept, {askAgain, browser: browser(new Set())}), null, 'page gone: the usual way goes on');
+  assert.deepEqual(await lookAgain(item, kept, {askAgain, browser: browser(null)}), {ok: false, busy: true});
+  assert.equal((await lookAgain(item, kept, {askAgain, browser: browser(new Set(['s1']))})).how, 'running');
+  assert.deepEqual([looked, (await r.saved()).check], [['s1'], {again: 0, solved: false}]);
+  assert.equal((await r.tell({action: 'check-passed', solved: true})).ok, true, 'and it may go on again');
+  for (const not of [{attempt: 'a', check: {again: 2}}, {check: {again: 1}}, {}])
+    assert.equal(await lookAgain(item, {manualOverride: true, reason: 'captcha_runtime', ...not}, {askAgain, browser: browser(new Set(['s1']))}), null);
+});
+

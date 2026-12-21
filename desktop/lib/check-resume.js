@@ -1,0 +1,79 @@
+// A form held at a site's check, once the person did it on its page in the app: the stored run goes on, and what the site answered to it is counted and reported.
+// Why (owner, 21 Dec 2026, via coordinator 27): "we should do all the things (even solving a captcha) within app". Nobody knew whether a site accepts a check solved in Jobadabra's browser, so it is written down each time.
+// Invariants: a run with a Submit press never goes on here; one that does waits for the person's own Submit (mode fill), since a check lowers the job to Background for good (renderer/max-automation.js).
+// "Solved" is said only when the page itself showed its check as done (extension/check-passed.js). Guard: test/unit/main/check-resume.test.js.
+import {startAttempt} from './flow-health.js';
+
+const isCheck = reason => /^captcha_/.test(reason || '');   // words-ok: our own hand-off reason ids, not page knowledge
+/** A site that asks again this often after the person's step is left to them: no loop (owner's rule, via coordinator 27, 21 Dec 2026). */
+export const CHECK_TRIES = 2;
+
+/** Pure: the stored run going on after the person's step, or null when it may not. A page met before its form is `preflight` again, so one with no form behind it still ends as such. */
+export function wentOn(state, {solved = false, now = 0} = {}) {
+  if (!state?.manualOverride || !isCheck(state.reason) || state.attempt || state.submittedAt || (state.check?.again || 0) >= CHECK_TRIES) return null;
+  const check = {check: {again: state.check?.again || 0, solved: solved === true, going: true}};
+  return {...state, ...check, mode: 'fill', autoConfirmedAt: '', linkedinConfirmedAt: '', state: state.reason === 'captcha_runtime' ? 'filling' : 'preflight',   // words-ok: our own hand-off reason id, not page knowledge
+    manualOverride: false, reason: '', handoffAt: 0, resumedAt: now};
+}
+/** Pure: what a hand-over keeps of the check: asked again after the person's step is counted; any other hand-over, or a form that got ready, ends the story. */
+export function checkAfter(state, reason) {
+  if (!isCheck(reason)) return {check: undefined};
+  return state.check ? {check: {again: (state.check.again || 0) + (state.check.going ? 1 : 0), solved: state.check.going === true && state.check.solved === true}} : {};
+}
+/** Pure: the held run after a look that found the check still there on a new page: counted, never called solved. null when it is not held at a check. */
+export const stillAsked = state => (state?.manualOverride && isCheck(state.reason) && !state.attempt ? {...state, check: {again: (state.check?.again || 0) + 1, solved: false}} : null);
+
+const BY_PERSON = new Set(['stopped', 'cancelled']), WORKING = new Set(['queued', 'preflight', 'filling']);   // words-ok: our own hand-off reason ids, not page knowledge
+/** How the wait after a check ended, from the run's state: null while it is still filling, else [outcome, reason, the step reached]. Pure. */
+export function checkEnd({state, reason = '', check}) {
+  if (WORKING.has(state)) return null;
+  if (isCheck(reason)) return check?.solved ? ['failed', 'check-again', 'solved'] : ['handoff', 'still-asked', 'solved'];
+  if (BY_PERSON.has(reason)) return ['cancelled', '', 'solved'];
+  if (['no_form', 'judgment_unavailable', 'page_unavailable', 'no_progress'].includes(reason)) return ['failed', reason.replace(/_/g, '-'), 'solved'];   // words-ok: our own hand-off reason ids, not page knowledge
+  return ['ok', '', 'fill'];
+}
+/** Pure: the person pressed Try again on a held check (also one asked twice): counted from the start. null when it is not held at a check, or a Submit was pressed. */
+export const retried = state => (state?.manualOverride && isCheck(state.reason) && !state.attempt && !state.submittedAt ? {...state, check: {again: 0, solved: false}} : null);
+/**
+ * Try again (Continue) on a form whose check was asked twice: another look at its open page, in the same session; never an empty form in its place.
+ * `parts`: the controller's {askAgain(item), browser()}. -> null when it is not such a form or its page is gone (the usual way goes on), else continueApplication's answer.
+ */
+export async function lookAgain(item, kept, {askAgain, browser} = {}) {
+  // Only where the automatic way stopped: before that the page is looked at by itself, and Continue answers that the check is the person's (guard: test/unit/main/fill-again.test.js).
+  if (!retried(kept) || (kept.check?.again || 0) < CHECK_TRIES || !askAgain) return null;
+  const pages = await browser().sessionsWithPage([item.id]).catch(() => null);
+  if (pages && !pages.has(item.id)) return null;
+  if (!pages || !(await askAgain(item))) return {ok: false, busy: true};   // a browser or a store that does not answer changes nothing
+  browser().checkLook(item.id).catch(() => {});   // not awaited: the look asks the AI; what it finds arrives as the session's next state
+  return {ok: true, how: 'running', sessions: [item.id], mode: 'fill', capped: ''};
+}
+/** The extension's 'check-passed' | 'check-still' about a held page (extension/check-passed.js): stored, then shown and reported. {ok: false} when the run may not take it (stopped, a press, asked too often). */
+export async function checkStep({action, solved}, {item, store, owner, checks, stopped, cache}) {
+  const still = action === 'check-still', state = stopped ? null : await store.afterCheck(item.url, item.id, owner, {still, solved: solved === true});
+  if (!state) return {ok: false};
+  if (still) checks.still(item.id, state.check.again); else if (state.check) checks.passed(item.id, state.check.solved);
+  cache(item, state);
+  return {ok: true};
+}
+/** The reports of one app run (flow "check", jobadabra-web shared/flow-report.js): {passed(id, solved), still(id), seen(id, state)}. Reporting never breaks applying. */
+export function createCheckFlow({start = startAttempt, route = () => 'notion', log = () => {}} = {}) {
+  const going = new Map(), quietly = work => { try { return work(); } catch { return undefined; } };
+  return {
+    passed(id, solved) {
+      log('apply', solved ? 'check: solved by the person, the fill goes on' : 'check: no longer on the page, the fill goes on', {session: id});
+      quietly(() => { const attempt = start('check', route()); attempt.step('solved'); going.set(id, attempt); });
+    },
+    still(id, again) {
+      log('apply', 'check: a new page still asks for it, solving was not seen', {session: id, again});
+      quietly(() => { const attempt = start('check', route()); attempt.step('solved'); attempt.end('handoff', 'still-asked'); });
+    },
+    seen(id, state) {
+      const attempt = going.get(id), end = attempt && checkEnd(state);
+      if (!end) return;
+      going.delete(id);
+      const [outcome, reason, step] = end;
+      log('apply', outcome === 'ok' ? 'check: accepted, the filling went on' : 'check: the filling did not go on', {session: id, why: reason, again: state.check?.again || 0});
+      quietly(() => { if (step === 'fill') attempt.step('fill'); attempt.end(outcome, reason || undefined); });
+    },
+  };
+}

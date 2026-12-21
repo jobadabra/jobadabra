@@ -1,8 +1,8 @@
-// Background modes use the real extension fill/judge/submit watcher in an owned browser; manual handoff is permanent for this application, except a Background or Full automation form's question
-// the person answered in the app (a Full automation item then submits only on the Mac's permit, pressOnce) (answerHeld below, background-session.mjs resumeAfterAnswer).
+// Background modes use the real extension fill/judge/submit watcher in an owned browser; a manual handoff ends only by the person: they answered a form's question in the app
+// (a Full automation item then submits only on the Mac's permit, pressOnce) (answerHeld below, background-session.mjs resumeAfterAnswer), or did the page's check or sign-in themselves (check-passed.js).
 import {createBackgroundSession} from './background-session.mjs';
 import {parseMark, pageFingerprint, pageKey} from './tab-pages.js';
-import {sessionOf} from './tab-identity.js';
+import {jobOf, sessionOf} from './tab-identity.js';
 import {api, settings, planAnswers} from './flow.js';
 import {isStopped, stopGeneration} from './stop-state.js';
 import {automaticPress, submissionPage} from './background-submit.js';
@@ -11,13 +11,15 @@ import {decide} from './log.js';
 import {formAfterAnswer, formNext, forgetJudged} from './form-ready.js';
 import {allFactsSavedOf} from './triage-facts.js';
 import {fillOne} from './fill-one.js';
+import {createCheckPassed} from './check-passed.js';
+import {setApply, WORKING} from './apply-state.js';
 
-let runner = null, watcher = () => {}, polling = null;
+let runner = null, watcher = () => {}, polling = null, reader = null;
 const owned = () => (runner ||= createBackgroundSession({chrome, parseMark}));
 globalThis.__jobPilottoBackgroundSessions = {reveal: (session, label) => owned().reveal(session, label), targetsFor: sessions => owned().targetsFor(sessions), closeSession: session => owned().closeSession(session),
   // The app asks for the alarm's ordinary poll now: a Jobs-check read it queued (lib/background-browser.js wake, 10 Nov 2026: reads waited 24-27 s for the 30 s report), and after its e2e clock moved.
   // The poll still checks ownership and every submit guard. Never gate it to e2e: every read would wait for the report again.
-  answer: (session, answers, options) => answerHeld(session, answers, options), goOn: session => goOnAfterAnswer(session), hold: sessions => holdSessions(sessions),
+  answer: (session, answers, options) => answerHeld(session, answers, options), goOn: session => goOnAfterAnswer(session), checkLook: session => checks.look(session, {pressed: true}), hold: sessions => holdSessions(sessions),
   poll: async () => {
     const config = await settings();
     if (polling) await polling;   // the alarm may already be running; its reply cannot acknowledge a new poll after the clock move
@@ -79,6 +81,11 @@ async function pickHeld(session, ask) {
 const pageGo = target => chrome.scripting.executeScript({target, world: 'MAIN', func: () => { delete window.__jobadabraStopped; }}).catch(() => {});
 const pageHold = tabId => chrome.scripting.executeScript({target: {tabId, allFrames: true}, world: 'MAIN', func: () => { window.__jobadabraStopped = true; }}).catch(() => {});
 // The hand-overs that end the run: its page stops too, so a fill already running there ends at its next stage. Any other one keeps the page, so a question can be answered in place.
+// The person's own step on a held page, a check or a sign-in (check-passed.js). `reader`: fill-flow.js's page readers, which imports this file, so it hands them over (initFillFlow).
+const checks = createCheckPassed({owned, done: tabId => setApply(tabId, 'done'), go: async tabId => { setApply(tabId, WORKING); await pageGo({tabId, allFrames: true}); }, hold: async tabId => { setApply(tabId, 'your-turn'); await pageHold(tabId); }, reader: () => reader, judge: formAfterAnswer, jobOf, isStopped,
+  tell: async (session, payload) => request({owner: (await chrome.storage.local.get('backgroundOwner')).backgroundOwner, session}, payload)});
+/** fill-flow.js hands its page readers over ({askKind, readAgain}): it imports this file, so this file cannot import it. */
+export function setBackgroundReader(parts) { reader = parts; }
 const ENDS_RUN = new Set(['stopped', 'cancelled']);
 async function holdPage(row) {
   await pageHold(row.tab);
@@ -128,7 +135,7 @@ export async function backgroundContext(tabId) {
   const session = await sessionOf(tabId), row = session && await owned().inspect(session);
   return row ? {session, owner, mode: row.mode || '', attempt: row.attempt || '', manual: row.manualRequired === true} : null;
 }
-/** A terminal per-job handoff never resumes through a reload, solved CAPTCHA, or changed mode; ordinary mode 1 keeps its existing behavior. */
+/** A per-job handoff never resumes through a reload or a changed mode; a check the person solved goes on only through check-passed.js. Ordinary mode 1 keeps its existing behavior. */
 export async function backgroundMayFill(tabId) {
   // Why (#3711, 10 Nov 2026): the LinkedIn read's own hidden browser has no backgroundOwner (it must never claim a queued application), and with no owner a worker
   // fills like the person's own extension. backgroundReadsOnly (lib/background-browser.js claims: false) marks a browser that reads pages and never fills or submits.
@@ -141,16 +148,20 @@ export async function backgroundMayFill(tabId) {
 export async function backgroundPage(tabId, role, botCheck) {
   const context = await backgroundContext(tabId);
   if (!context || context.mode === 'read') return false;   // a triage read reports what it sees (backgroundRead); it never hands a page to the person
+  if (botCheck) await checks.expire(context.session, tabId);
   const reason = await owned().observe(context.session, role, botCheck);
   return reason ? backgroundChallenge(tabId, reason) : false;
 }
 const AFTER_WORDS = new Set(['form', 'moved', 'refused', 'spam']);
-/** Persist a job's manual override before yielding; runtime challenges reveal its existing live form, while preflight goes to manual review. `afterPress` ('form' | 'moved' | 'refused' | 'spam'): only with an unknown outcome, what the page was after the press (A63/A65); anything else is sent as unknown. `readAt` is when the page was read, so a later read replaces an earlier one. */
-export async function backgroundChallenge(tabId, reason = 'captcha_runtime', afterPress = '', readAt = 0) {   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+/** Persist a job's manual override before yielding; runtime challenges reveal its existing live form, while preflight goes to manual review. `afterPress` ('form' | 'moved' | 'refused' | 'spam'): only with an unknown outcome, what the page was after the press (A63/A65); anything else is sent as unknown. `readAt` is when the page was read, so a later read replaces an earlier one. `judged`: the filled form's judge named the check, not the page's first look. */
+export async function backgroundChallenge(tabId, reason = 'captcha_runtime', afterPress = '', readAt = 0, judged = false) {   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
   const context = await backgroundContext(tabId);
   if (!context || context.mode === 'read') return false;   // a triage read reports what it sees, whoever asks for the hand-over: the panel's password-box message came first on a sign-in page and silenced the read (13 Dec 2026)
   await owned().requireManual(context.session, reason);
   await chrome.scripting.executeScript({target: {tabId, allFrames: true}, world: 'MAIN', func: () => { window.__jobadabraStopped = true; }}).catch(() => {});
+  // Why (21 Dec 2026, check-goes-on.test.mjs): a check or sign-in page never got a verdict, so the fill's dim stayed and dropped the person's own clicks there: they could not do the check in the app.
+  setApply(tabId, 'your-turn');
+  await checks.held(context.session, tabId, judged);
   // The page that showed the sign-in, so the app can tell LinkedIn's own (the person's session ran out) from a wall on the job's site (lib/easy-apply-batch.js wallReason).
   const page = reason === 'sign_in_required' ? await chrome.tabs.get(tabId).then(tab => tab?.url || '', () => '') : '';   // words-ok: our own hand-off reason id, not page knowledge
   await request(context, {action: 'manual', reason, ...(page ? {page} : {}), ...(reason === 'submission_outcome_unknown' ? {...(AFTER_WORDS.has(afterPress) ? {afterPress} : {}), ...(readAt ? {readAt} : {})} : {})}).catch(() => null);
@@ -204,16 +215,17 @@ export function pollBackgroundApply(config) {
   polling = (async () => {
     const {backgroundOwner: owner} = await chrome.storage.local.get('backgroundOwner').catch(() => ({}));
     if (!owner) return false;
-    const result = await api(config, '/extension/background-apply', {method: 'POST', body: JSON.stringify({action: 'poll', owner})});
+    const asked = Date.now(), result = await api(config, '/extension/background-apply', {method: 'POST', body: JSON.stringify({action: 'poll', owner})});
     if (result?.ok !== true) return false;
     for (const command of result.jobs || []) await startCommand(owner, command);
     for (const end of result.closes || []) await owned().closeSession(end.session).catch(() => false);   // a read the app ended without a report (Cancel, a timeout, #2624)
     for (const handoff of result.handoffs || []) {
       const row = await owned().inspect(handoff.session);
-      if (!row) continue;
+      if (!row || row.resumedAt >= asked) continue;   // the person's step took this form back after the app wrote this answer
       await owned().requireManual(handoff.session, handoff.reason);
       if (ENDS_RUN.has(handoff.reason) && !row.pageHeld) await holdPage(row);
       if (handoff.reveal && !row.revealedAt) await owned().reveal(handoff.session);
+      checks.look(handoff.session).catch(() => decide('apply', 'the page after a check could not be looked at', {session: handoff.session}));   // not awaited: an AI look must not hold the poll
     }
     for (const check of result.checks || []) {
       const row = await owned().inspect(check.session);
@@ -254,7 +266,7 @@ export async function backgroundFormReady(tab, frameId, answer, seal) {
   }
   const row = await owned().inspect(context.session);
   if (row.manualRequired || row.attempt || isStopped()) return true;
-  if (answer.botCheck) { await backgroundChallenge(tab.id); return true; }
+  if (answer.botCheck) { await backgroundChallenge(tab.id, 'captcha_runtime', '', 0, true); return true; }   // words-ok: our own hand-off reason id, not page knowledge
   if (!answer.background?.proof) { await backgroundChallenge(tab.id, 'judgment_unavailable'); return true; }
   const generation = stopGeneration();
   const inspected = await script(tab.id, frameId, submissionPage, ['inspect', {control: (answer.step === 'middle' ? answer.nextControl : answer.submitControl) || '', mode: context.mode, step: answer.step || ''}]).catch(() => null);

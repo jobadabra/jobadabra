@@ -1,4 +1,6 @@
 // Own the hidden browser's Apply tabs in the installed extension so a hand-off keeps the very same live tab.
+import {atWall} from './check-wall.js';
+
 const KEY = 'backgroundApplySessions';
 const MODES = new Set(['fill', 'auto', 'read']);   // read: a triage read, which looks at the form and never fills it (lib/triage-reader.js)
 // The browser may have persisted a gate before its report reached the app. Honor that evidence even after its tab is gone.
@@ -102,7 +104,7 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     const id = String(session || ''), rows = await all(), row = rows[id];
     if (!row) return false;
     if (row.manualRequired) return true;
-    rows[id] = {...row, manualRequired: true, manualReason: String(reason).slice(0, 80), manualAt: Date.now()};
+    rows[id] = {...row, manualRequired: true, manualReason: String(reason).slice(0, 80), manualAt: Date.now(), checkDone: false};
     await save(rows);
     return true;
   }
@@ -154,6 +156,17 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     });
   }
 
+  /** After the person did the check or the sign-in on the held page (check-passed.js): that hand-over is lifted, as resumeAfterAnswer lifts a question's. `solved`: the page showed its check as done, so its first look does not hand the same form over for it. -> true when lifted. */
+  async function resumeAfterCheck(session, solved = false) {
+    return serial(async () => {
+      const id = String(session || ''), rows = await all(), row = rows[id];
+      if (!atWall(row)) return false;
+      rows[id] = {...row, manualRequired: false, manualReason: '', resumedAt: Date.now(), checkDone: solved === true};
+      await save(rows);
+      return true;
+    });
+  }
+
   /** Reveal the verified owned tab. A named field also returns whether it was located and shown. */
   async function reveal(session, label = '') {
     const row = (await all())[String(session || '')];
@@ -191,7 +204,7 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
   async function observe(session, role, botCheck) {
     const row = await inspect(session);
     if (!row) return '';
-    if (botCheck) return row.formSeen || row.attempt ? 'captcha_runtime' : 'captcha_preflight';
+    if (botCheck && !(row.checkDone && role === 'form')) return row.formSeen || row.attempt ? 'captcha_runtime' : 'captcha_preflight';
     if (role === 'account') return 'sign_in_required';
     if (role === 'form') await patch(session, {formSeen: true});
     return '';
@@ -208,5 +221,5 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
   /** Whether this session's hand-over is one the person's answer may lift (answerable), read without changing it: answerHeld asks before it lets the page take an answer. */
   const mayAnswer = async session => answerable((await all())[String(session || '')]);
 
-  return {start, requireManual, reveal, fieldIn, agreementIn, mayAnswer, resumeAfterAnswer, targetsFor, mayContinue, inspect, observe, patch, closeSession, all};
+  return {start, requireManual, reveal, fieldIn, agreementIn, mayAnswer, resumeAfterAnswer, resumeAfterCheck, targetsFor, mayContinue, inspect, observe, patch, closeSession, all};
 }
