@@ -144,6 +144,20 @@ class ReadTests(unittest.TestCase):
         self.assertNotIn(self.data['boards']['b1.example'].get('site_kind'), board_check.NOT_A_BOARD,
                          'an empty read cannot erase the earlier relevant-job evidence')
 
+    def test_legacy_relevant_jobs_confirm_identity_across_empty_reads(self):
+        self.data['boards']['b1.example'] = {'name': 'Board 1', 'search_url': board(1)['search_url'],
+                                            'state': 'ok', 'last_read': '2026-12-20T00:00:00+00:00', 'relevant': 17}
+        self.read([board(1)])
+        self.read([board(1)])
+        self.assertEqual(self.data['boards']['b1.example'].get('site_kind'), 'job board')
+
+    def test_board_identity_proof_is_not_limited_to_the_current_role(self):
+        self.data['boards']['b1.example'] = {'name': 'Board 1', 'search_url': board(1)['search_url'],
+                                            'state': 'empty', 'last_read': '2026-12-20T00:00:00+00:00',
+                                            'relevant': 0, 'paid_for': ['healthcare']}
+        self.read([board(1)])
+        self.assertEqual(self.data['boards']['b1.example'].get('site_kind'), 'job board')
+
     def test_shared_measured_jobs_also_outweigh_a_contrary_home_verdict(self):
         proved = {**board(1), 'rank': 17, 'measured': True}
         self.read([proved])

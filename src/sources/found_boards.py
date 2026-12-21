@@ -373,8 +373,10 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
         if board.get('charset'):   # learned on this read (board_paths.read): its next searches ask in it at once
             entry['charset'] = board['charset']
         # Why (21 Dec 2026, owner, p8): an empty search and an organisation's home page cannot undo relevant jobs already read.
-        proved = entry.get('paid_for') or entry.get('relevant') or board_ideas._proved(board)
-        if not result[0] and result[1] not in ('browser', 'abroad') and entry.get('site_kind') in (None, 'gone') and not proved:
+        # Site identity holds across role changes; the ordinary yield history still decides whether to read it.
+        if entry.get('paid_for') or entry.get('relevant') or board_ideas._proved(board):
+            entry['site_kind'] = 'job board'
+        if not result[0] and result[1] not in ('browser', 'abroad') and entry.get('site_kind') in (None, 'gone'):
             site, page = board_check.kind(board, fetch)
             if site:
                 entry['site_kind'], entry['site_page'] = site, board_check.name_of(page, board['host']) if site == 'one employer' else ''
