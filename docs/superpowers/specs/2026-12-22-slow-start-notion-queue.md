@@ -11,7 +11,7 @@ Measured on 0.9.88 from the app's own request log (start 21 Dec 2026, 19:19 UTC,
 
 ## The plan
 1. The Jobs list keeps Job Matches on this computer (`src/notion/kept_table.py`) and asks for what changed: two requests a load instead of one for every 100 rows.
-2. Fewer requests for each read of an application's saved state (`src/stores/notion.py` `section`, `set_section`).
+2. A saved run is read in 2 requests instead of 3 and replaced in 2 instead of 4 (`src/stores/notion_records.py`): the app remembers where it lies on the job's page, never what it says. The section is asked before its text, so a section deleted in Notion is noticed. How often the app reads it stays: those reads keep an application from being sent twice.
 
 ## When the copy is wrong
 Notion stays the truth. Notion never says that a row was deleted, so each load also looks at one block of 100 rows again, the next block each time:
@@ -21,8 +21,10 @@ The local log says how many rows changed, were gone, and were wrong without Noti
 
 ## The number
 Requests of the first 5 minutes after a start: 585 before. After 1/2, counted from the same log with the same 4 loads: 116 → 8 for this table on a computer that has the copy.
-The real number is read from the log of the first version that has it, before 2/2 opens.
+2/2, counted from the same log: 54 reads and writes of 9 applications took 219 requests; at most about 60 fewer.
+The real numbers are read from the log of the first version that has them. The log names who asked, so 1/2 and 2/2 are told apart there; 2/2 does not wait for the number of 1/2.
 
 ## Progress
-- [ ] 1/2 the Jobs list reads what changed
-- [ ] 2/2 fewer requests for each saved-state read
+- [x] 1/2 the Jobs list reads what changed (#5155) (proof: tests/unit/notion/test_kept_table.py @450b405f)
+- [x] 2/2 fewer requests for each saved-state read (proof: tests/unit/stores/test_store_record_sections.py)
+- [ ] the real request counts, read from the first version that has both
