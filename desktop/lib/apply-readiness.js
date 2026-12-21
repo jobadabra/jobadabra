@@ -62,8 +62,9 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     const entry = unpack((await recordOf(String(job?.url || '')))?.apply_readiness);
     if (!isFresh(entry, job)) return null;
     const {read} = entry;
-    if (!read.match?.missing?.length) return current(read);
-    if (!read.questions?.length) return !refreshCompact && read.match.consents?.length ? current(read) : null;
+    const shown = current(read);   // Why (#5072 Codex): a blocker the settings leave on a consent is compared with the saved answers too, so a saved answer clears it
+    if (!shown.match?.missing?.length) return shown;
+    if (!read.questions?.length) return !refreshCompact && read.match.consents?.length ? shown : null;
     const again = (await compare([askedOf(job.url, read)]).catch(() => ({})))?.[job.url];
     if (!again || again.unjudged !== 0) return current(read);
     const updated = {...read, match: again};
@@ -109,7 +110,7 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
    */
   async function compareAgain() {
     const rows = (await call(storage, 'applications', 'list', {stages: NOT_SENT}) || []).map(record => ({record, entry: unpack(record.apply_readiness)}))
-      .filter(({record, entry}) => record.url && entry?.read.match?.missing?.length && entry.read.questions?.length)
+      .filter(({record, entry}) => record.url && current(entry?.read || {}).match?.missing?.length && entry.read.questions?.length)
       .sort((a, b) => b.entry.at.localeCompare(a.entry.at)).slice(0, AT_ONCE);
     if (!rows.length) return 0;
     const found = await compare(rows.map(({record, entry}) => askedOf(record.url, entry.read))) || {};
