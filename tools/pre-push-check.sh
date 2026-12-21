@@ -61,7 +61,7 @@ if [ -n "$last_cd" ]; then
   case "$last_cd" in /*) dir="$last_cd" ;; *) dir="$dir/$last_cd" ;; esac
 fi
 repo="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || exit 0
-# Why (22 Dec 2026, owner: "I waited for you 10 minutes, with no clue what's going on, no feedback, no progress, no logs"): a plain a plain push to a branch to a pull request
+# Why (22 Dec 2026, owner: "I waited for you 10 minutes, with no clue what's going on, no feedback, no progress, no logs"): a plain push to a pull-request branch
 # ran every suite here, 463 s inside a hook that shows nothing until it ends, then refused, although CI runs the same suites on the PR. A push whose every target is a branch other than
 # main is a pull-request push, the same as ship.sh's SHIP_PR=1. A target that cannot be read (--all, --mirror, --tags, an unknown shape) keeps the full check.
 if [ "$ship_push" = 0 ] && [[ $command != *CI_GATES=1* ]]; then   # CI's own run keeps its checks
@@ -79,7 +79,7 @@ if any(w in ("--all", "--mirror", "--tags") for w in rest): sys.exit()
 plain = [w for w in rest if not w.startswith("-")]
 refs = [r.lstrip("+").split(":")[-1].removeprefix("refs/heads/") for r in plain[1:]] or [sys.argv[2]]
 print("main" if "main" in refs or "" in refs else refs[0])
-' "$command" "$(git -C "$repo" rev-parse --abbrev-ref HEAD 2>/dev/null)")"
+' "$command" "$(git -C "$repo" rev-parse --abbrev-ref '@{push}' 2>/dev/null | sed 's#^[^/]*/##')")"   # no refspec: where the branch really pushes (an upstream of main stays main)
   [ -n "$target" ] && [ "$target" != main ] && [ "$target" != HEAD ] && ship_push=1
 fi
 [ -f "$repo/src/daily.py" ] && [ -d "$repo/app-core" ] || exit 0   # only this project
