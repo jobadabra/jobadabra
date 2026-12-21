@@ -29,7 +29,7 @@ test('the card folds for the field it would cover, and stays for one it does not
     for (const name of ['panel-form.js', 'panel-yield.js']) await page.addScriptTag({content: source(name)});
     await page.evaluate(() => {
       const card = document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.card');
-      window.__jobadabraPanelYields({card, fold: () => { card.hidden = true; }});
+      window.__jobadabraPanelYields({card, fold: () => { card.hidden = true; }, wake: () => { window.woken = (window.woken || 0) + 1; card.hidden = false; }});
       window.cardOpen = () => !card.hidden;
       window.reopen = () => { card.hidden = false; };
     });
@@ -59,5 +59,9 @@ test('the card folds for the field it would cover, and stays for one it does not
     await page.evaluate(() => window.reopen());
     await page.evaluate(() => { document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.verify').hidden = false; });
     await page.waitForFunction(() => !window.cardOpen());
+    at('a folded card is woken for the prompt; with no frame under it, it stays open');
+    await page.evaluate(() => { document.getElementById('check').remove(); const verify = document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.verify'); verify.hidden = true; });
+    await page.evaluate(() => { document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.card').hidden = true; document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.verify').hidden = false; });
+    await page.waitForFunction(() => window.woken >= 2 && window.cardOpen());
   } finally { await browser.close(); }
 }));

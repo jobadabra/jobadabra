@@ -3,7 +3,7 @@
 // review.js calls it once with its card; panel-form.js flash() asks it after scrolling. Guarded by desktop/integration/extension/panel-yields.test.mjs.
 /* global window, document, MutationObserver */
 (() => {
-  window.__jobadabraPanelYields = ({card, fold}) => {
+  window.__jobadabraPanelYields = ({card, fold, wake = () => {}}) => {
     const covers = el => {
       if (!card.isConnected || card.hidden) return false;
       const a = card.getBoundingClientRect(), b = el.getBoundingClientRect();
@@ -17,7 +17,7 @@
     document.addEventListener('focusin', event => { if (event.target !== card.getRootNode().host) give(event.target); }, true);
     // The page waits for the person ("Your action needed"): a human check is drawn in a frame, so no frame stays under the card.
     const verify = card.querySelector('.verify');
-    if (verify) new MutationObserver(() => { if (!verify.hidden) [...document.querySelectorAll('iframe')].some(give); }).observe(verify, {attributes: true, attributeFilter: ['hidden']});
+    if (verify) new MutationObserver(() => { if (verify.hidden) return; wake(); [...document.querySelectorAll('iframe')].some(give); }).observe(verify, {attributes: true, attributeFilter: ['hidden']});
     return give;
   };
 })();
