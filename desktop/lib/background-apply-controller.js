@@ -7,6 +7,7 @@ import {createBackgroundApplyStore} from './background-apply-store.js';
 import {createBackgroundBrowser} from './background-browser.js';
 import {createTriageReader, logAddress} from './triage-reader.js';
 import {applyOf, AUTO_DEFAULTS} from '../renderer/apply-settings-model.js';
+import {pressedUnsure} from '../renderer/ready-groups.js';
 import * as terminalsDefault from './terminals.js';
 import {sessionTabUrl} from './session-tab.js';
 import {answeringNow} from './ext-http-timing.js';
@@ -32,6 +33,7 @@ import {refillMode} from './refill-mode.js';
 import {mayContinue} from './background-continue.js';
 import {batchSettings, decisionForPoll, dueAtOf, formSignature} from './background-apply-batch.js';
 import {BROWSER_MISSING, HANDOFF, NOTICES, OWN_STEPS, refusedFor, stateWords, heldWords} from './background-apply-words.js';
+const afterWord = word => (word === 'form' || word === 'moved' ? word : '');   // A63/A65: what the page was after a Send with no confirmation; anything else is unknown ''
 export {watchStalled} from './background-apply-batch.js';   // its old home: background-handlers.js and the wiring test import it from here
 const instances = new WeakMap(), READ_NEWS = new Set(['triage-step', 'triage-read']);
 /** Return this app profile's single serialized controller; settings and store are rechecked for each proposed submit. */
@@ -77,7 +79,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const verdict = previous?.reason === 'authorized' ? previous : decision || previous;
     const testClock = process.env.JOBADABRA_E2E === '1' ? {waitClockOffset: now() - Date.now(), ...(verdict ? {waitDecision: verdict} : {})} : {};
     record.background = {...testClock, mode: state.mode, state: state.state, submittedAt: state.submittedAt || 0, reason: state.reason || '', handoffAt: state.handoffAt || 0, stopSource: state.reason === 'stopped' ? state.stopSource || 'unknown' : '', readyAt: state.readyAt || 0,
-      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, unsurePress: !!state.unsurePress, restored: !!state.restoredAt || (!!state.resumedAt && !!keeper.has?.(item.id, item.url)), pressed: state.reopenedBy === 'person', kept: !!keeper.has?.(item.id, item.url), fileLeft: state.manualOverride || state.state === 'ready_for_review' ? keeper.fileLeft?.(item.id) || '' : '', readyToSendAt: state.readyToSendAt || 0, ...(refillMode(state).mode === 'auto' ? {refillSends: true} : {}), ...(state.held ? {held: state.held} : {}), waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
+      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, unsurePress: !!state.unsurePress, restored: !!state.restoredAt || (!!state.resumedAt && !!keeper.has?.(item.id, item.url)), pressed: state.reopenedBy === 'person', kept: !!keeper.has?.(item.id, item.url), fileLeft: state.manualOverride || state.state === 'ready_for_review' ? keeper.fileLeft?.(item.id) || '' : '', readyToSendAt: state.readyToSendAt || 0, ...(refillMode(state).mode === 'auto' ? {refillSends: true} : {}), ...(state.held ? {held: state.held} : {}), ...(state.reason === 'submission_outcome_unknown' ? {afterPress: state.afterPress || ''} : {}), waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
     const words = stateWords(state);
     if (state.state !== before) { progress.sign(item.id); held.sign(item.id); }
     if (state.state !== before) journal.note(item.id, journal.backgroundStep(state.state, words));   // the live step log: each new state once (lib/session-journal.js)
@@ -110,16 +112,16 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   // The filled form waits for the person's Submit: said when it becomes so, not at each judgment of the same page (`before`: its state until now).
   const tellFilled = (item, before) => { if (before !== 'ready_for_review') notify(activityText('readyTitle'), activityText('readyBody'), {view: 'sessions', session: item.id}, 'warn'); };
   const keepStopped = item => { void keeper.snap?.(item, {handed: true})?.then(() => cache(item, latest.get(item.id))); };   // The Stop lands first, then its page is read; the state by then is kept, so a Continue stands and a Cancel still deletes the copy.
-  async function markManual(item, reason, prepare, by = item.stuck === 'stopped' ? item.stopSource : '') {
+  async function markManual(item, reason, prepare, by = item.stuck === 'stopped' ? item.stopSource : '', afterPress = '') {
     const known = isTheirs(item);
-    const state = await store.handoff(item.url, item.id, owner, reason, prepare, reason === 'stopped' ? by || 'unknown' : '');
+    const state = await store.handoff(item.url, item.id, owner, reason, prepare, reason === 'stopped' ? by || 'unknown' : '', afterPress);
     if (state.ok === false) return state;
     // Why (20 Dec 2026, a captcha in a real run; 21 Dec 2026, seen live, A58: 4 of 5 answers lost after 'no_progress'): only a judged step was kept, so a form handed over between two steps came back empty. Its page is read now, whatever the reason: a quit or a dead browser may leave no later moment. A Stop answers first and is read after.
     if (reason === 'stopped') keepStopped(item); else if (keeper.outlives?.(reason)) await keeper.snap?.(item, {byPerson: known, handed: true});   // at the hand-over itself nothing is theirs yet
     cloudAutoOf(storage)?.stopFor(item.id);   // the person's Stop or Cancel reaches the cloud too: it stops that job (cs 4/4). Asked of the persisted list, not of this run's cache: after a restart nothing is cached
     cache(item, state);
     if (known) return state;
-    log('apply', 'background application handed to the person', {session: item.id, mode: state.mode, reason});
+    log('apply', 'background application handed to the person', {session: item.id, mode: state.mode, reason, ...(state.afterPress ? {afterPress: state.afterPress} : {})});   // afterPress (form | moved): how often a Send ends on each, in the app log beside the judge's own line (A63/A65)
     if (OWN_STEPS.has(reason)) return state;
     const note = NOTICES[reason] || 'Review and submit this application yourself.';
     notify(activityText('needsYou'), activityHandoff(reason), {view: 'sessions', session: item.id}, 'warn');
@@ -229,6 +231,13 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   const {readCommands, cannotRead, canRead, triageRead, cancelTriage, readNews} = createBackgroundReads({reader, terminals, latest, browserOf, startBrowser: async () => { ({owner} = await browserOf().start({port, token: token()})); }});
   const unsaved = new Set();   // jobs an earlier run held whose quit hand-over write threw: the poll leaves them out until one saves (Gitar on #2598)
+  // Why (21 Dec 2026, owner audit, from 27's branch ny27-sent): a card that looks live (a Stop saved just before the kill), or an unknown outcome whose cached copy lacks the stored press time that the drawer and the Sent row say, is read from the store.
+  async function refreshAfterQuit(item) {
+    const looksLive = item.background?.state && !item.background.manualOverride, lacksPressTime = pressedUnsure(item.background) && !item.background.submittedAt;
+    if (!looksLive && !lacksPressTime) return;
+    const found = await store.read(item.url).catch(error => { log('apply', 'could not refresh the restored background application', {session: item.id, error: String(error?.message || error)}); return null; });
+    if (found?.session === item.id && (!lacksPressTime || (pressedUnsure(found) && found.submittedAt > 0))) cache(item, found);
+  }
   // Hands one background job to the person through the store's interrupted check (`options`: afterMs, quit) with its own words; -> the saved state, or null when it was not handed over.
   async function handOverInterrupted(item, options) {
     let threw = false;
@@ -238,8 +247,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (state?.state === 'queued') return restored(item, state);
     // Why (19 Dec 2026, ae via coordinator 27): a Stop saved just before the app was killed was missing from the list (saved 1.5 s later), whose card still said Ready. Nothing to hand over on a card that looks live: the store's record wins.
     if (!state) {
-      const looksLive = item.background?.state && !item.background.manualOverride;
-      if (options.quit && !threw && looksLive) cache(item, await store.read(item.url).then(found => (found?.session === item.id ? found : null), () => null));
+      if (options.quit && !threw) await refreshAfterQuit(item);
       return null;
     }
     cache(item, state);
@@ -317,6 +325,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     for (const [key, value] of judgments) if (now() - value.at > 120000) judgments.delete(key);
     return {proof, signature};
   }
+  /** The extension's hand-over (`manual`): the reason it gives, the wall page it met and, for an unknown outcome, what the page was after the press (A63/A65). */
+  const markManualFor = (item, payload) => markManual(item, wallReason(String(payload.reason || 'needs_user').slice(0, 80), {url: item.url, page: String(payload.page || '')}), undefined, undefined, afterWord(payload.afterPress));
   async function handle(payload = {}) {
     if (owner && payload.owner === owner && READ_NEWS.has(payload.action)) return readNews(payload);   // Why (13 Dec 2026): behind a poll of 18-27 s a read's news came too late for its 30 s
     return serial(async () => {
@@ -328,7 +338,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       if (!item) return {ok: false};
       progress.sign(item.id);
       if (payload.action === 'manual') {   loggedHandBack(log, item.id, payload);   // the launch's own words, when a tab could not open
-        const state = await markManual(item, wallReason(String(payload.reason || 'needs_user').slice(0, 80), {url: item.url, page: String(payload.page || '')}));
+        const state = await markManualFor(item, payload);
         return {ok: state.ok !== false, manual: true, reason: state.reason, reveal: state.reason !== 'captcha_preflight'};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
       }
       if (payload.action !== 'ready') return {ok: false};

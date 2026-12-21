@@ -203,7 +203,8 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     return restartAs(old, 'chrome');
   };
   // Fill it again: a background application whose form page is gone (lib/fill-again.js); `backgroundRun(url)` only reads the job's stored run (its choice stamp and eligibility).
-  checkedSessions.handle('sessionFillAgain', (_, id) => fillAgain(terminals.get(String(id)), {controller: background(), read: backgroundRun, told: work => openFlow.continued(storeRoute(storage.settings()), () => hadAnswers(terminals.get(String(id)), background().heldParts?.keeper), work), linkedinPaused: () => pausedUntil(storage) > Date.now(), log: appLog}));
+  // Why (21 Dec 2026, owner via coordinator 27, A63/A65 round): while an application is being cancelled (6-9 s) a press on Continue or Fill it again could start a new fill while the job goes back to Kit ready; the cancel finishes first, then the person may apply again.
+  checkedSessions.handle('sessionFillAgain', (_, id) => (terminals.get(String(id))?.cancelling ? {ok: false, cancelled: true} : fillAgain(terminals.get(String(id)), {controller: background(), read: backgroundRun, told: work => openFlow.continued(storeRoute(storage.settings()), () => hadAnswers(terminals.get(String(id)), background().heldParts?.keeper), work), linkedinPaused: () => pausedUntil(storage) > Date.now(), log: appLog})));
   // Continue filling on a held form: the person's answers into the page it holds, then the run goes on there (lib/held-answer.js); {gone: true} sends the window to Fill it again. Logged without values.
   checkedSessions.handle('sessionAnswerHeld', async (_, id, answers, more = false) => {
     const result = await answerHeld(terminals.get(String(id)), answers, background().heldParts, {more: more === true});
@@ -213,6 +214,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   checkedSessions.handle('sessionRestart', async (_, id) => {
     const old = terminals.get(String(id));
     if (!old) return {ok: false, error: 'This session is no longer in the list.'};
+    if (old.cancelling) return {ok: false, cancelled: true};   // being cancelled: the cancel finishes first (the Jobs row says Cancelling…)
     if (pressedUnsure(old.background)) return UNSURE;
     // Always in Chrome, no question (owner, 9 Oct 2026: "start with Chrome always; Claude should be only a safety net"): the extension fills the
     // form; where it can't finish, the card and the panel offer Claude as they already do.

@@ -6,7 +6,7 @@ import {MAIL_NEEDS} from './account-mail.js';
 import {aboutToSend, dockBucket, isLive, isSubmitted, sessionReview, sessionState} from './session-state.js';
 import {readSessionMessage} from './session-message.js';
 import {formGone as appClosedForm} from './handed-words.js';
-import {filledAhead, pressedUnsure, wasReady} from './ready-groups.js';
+import {filledAhead, pressedForm, pressedMoved, pressedUnsure, wasReady} from './ready-groups.js';
 import {closedQuestions} from './live-card.js';
 import {askedItems} from './asked-items.js';
 
@@ -30,6 +30,7 @@ export const STAGES = [
  */
 export function pipelineStage(item, gone = () => false, formReady = false, paused = false, formShown = false) {
   if (isSubmitted(item) || item?.background?.state === 'receipt_confirmed') return 'sent';
+  if (pressedMoved(item?.background)) return 'sent';   // the page went on after Send: Sent, "not confirmed yet" (A63/A65)
   if (wasReady(item?.background)) return 'ready';   // reached Ready to send and nothing is left for the person (owner, 21 Dec 2026: ready-groups.js wasReady)
   if (pressedUnsure(item?.background)) return 'needs';   // "Did you send this application?" is the person's answer
   if (appClosedForm(item?.background)) return 'needs';   // the app closed with its hidden browser: no page waits at Ready, the person fills it again
@@ -70,6 +71,8 @@ const askedOn = (item, form) => {
   const state = form || item?.background || {};
   return item?.background ? askedItems(state).filter(one => !one.unnamed) : closedQuestions(state).map(label => ({label, kind: 'text'}));
 };
+/** The step of a form still open after Send: its first question by name (and how many), else only that the site kept it open. */
+const stillAsks = questions => (questions.length ? ['StillAsks', {question: questions[0], count: questions.length}] : ['FormStillOpen', {}]);
 /**
  * What the person does next on a Needs you row, as an action (owner, 17 Dec 2026: "use action verbs … 'Your turn: answer 1 question', 'Your turn: review and submit'"): [key, values]
  * of pagesPipeline.do<Key>, read from the session's facts in one order, the first that holds wins. `facts` = {gone: its Chrome tab was closed, ready: its form judged ready to
@@ -78,7 +81,8 @@ const askedOn = (item, form) => {
  */
 export function turnAction(item, {gone = false, ready = false, left = 0, paused = false, form = null} = {}) {
   const held = item?.background || {};
-  if (pressedUnsure(held)) return ['ConfirmSent', {}];
+  // Why (21 Dec 2026, owner via coordinator 27, A63/A65): after a Send the form is still there: the row says what it still asks (the page's own questions), never a second automatic send. Anything else is the person's question "was it sent?".
+  if (pressedUnsure(held)) return pressedForm(held) ? stillAsks(askedOn(item, form).map(one => one.label)) : ['ConfirmSent', {}];
   // Why (A01, the 0.9.71 retest; owner, 19 Dec 2026, "Ship it (Recommended)" on the row render): the questions a background form still names lead its row, by name, from the drawer's own list, so an agreement is counted too.
   const asked = askedOn(item, form);
   const questions = asked.map(one => one.label), named = questions.length;

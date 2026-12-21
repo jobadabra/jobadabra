@@ -18,6 +18,7 @@ import {sessionGet} from './tab-memory.js';
 import {settings} from './flow.js';
 import {submissionOutcome} from './tab-pages.js';
 import {tabArmed} from './tab-pages.js';
+const AFTER = new Set(['form', 'moved']);   // what the app's read says a page that is no confirmation is (A63/A65); anything else is unknown ''
 export {afterOwnSubmit} from './after-submit.js';   // the gate fill-flow.js and background.js read: its own module, below the flow (no import cycle)
 
 export function createSubmitWatch(ctx) {
@@ -63,7 +64,7 @@ export function createSubmitWatch(ctx) {
     }
     if (await accountOutcomePending(tabId)) {   // the sign-up before this page has not been judged yet: this is its next page, not an application's confirmation
       logOnce(tabId, 'submit, then the page changed: an account step is waiting for its outcome, not asking whether it confirms', {host: gate.host, path: gate.path});
-      return {done: false};
+      return {done: false, after: ''};
     }
     decide('submitted?', `submit, then the page changed (${gate.why}): asking whether it confirms`, {host: gate.host, path: gate.path});
     try {
@@ -77,7 +78,7 @@ export function createSubmitWatch(ctx) {
       if (!verdict.confirmation) {
         if (!verdict.error) notConfirmation.set(tabId, pressAt);
         decide('submitted?', verdict.error ? `page not read (${verdict.error}): not marked` : 'page is not a confirmation: not marked', {host: gate.host, path: gate.path});
-        return {done: false};
+        return {done: false, after: AFTER.has(verdict.after) ? verdict.after : ''};   // what the app's read says the page is (A63/A65); '' when unread or unclear
       }
       if (!verdict.ok) {
         decide('submitted', `the app refused it: ${verdict.error || 'not marked'}`, {host: gate.host, path: gate.path});
@@ -131,7 +132,7 @@ export function createSubmitWatch(ctx) {
         });
         if (gate.why === 'unchanged') {
           await chrome.storage.session.set({[key]: {...submit, closed: true}});
-          await backgroundChallenge(tabId, 'submission_outcome_unknown');
+          await backgroundChallenge(tabId, 'submission_outcome_unknown', 'form');   // the form is still there: the person is shown what it asks, never a second automatic send
           logOnce(tabId, 'submit, page unchanged: not marked', {host: gate.host, path: gate.path});
           return;
         }
@@ -142,7 +143,7 @@ export function createSubmitWatch(ctx) {
         submit = {...submit, fingerprint: after, calls, ...(calls >= ASK_LIMIT ? {closed: true} : {})};
         await chrome.storage.session.set({[key]: submit});
         const result = await askAboutOutcome(tabId, tab, reading, gate, pressAt);
-        if (!result.done && calls >= ASK_LIMIT) await backgroundChallenge(tabId, 'submission_outcome_unknown');
+        if (!result.done && calls >= ASK_LIMIT) await backgroundChallenge(tabId, 'submission_outcome_unknown', result.after);   // the last read's word for the page (form, moved or '' = unknown)
         if (result.done) {
           const latest = await sessionGet(key);
           if (latest[key]?.at === pressAt) await chrome.storage.session.set({[key]: {...latest[key], closed: true}});

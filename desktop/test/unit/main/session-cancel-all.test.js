@@ -37,7 +37,7 @@ function setup({choice = 0, unapply = async () => ({ok: true}), hiddenCancel = a
   // Full automation pressed Submit on this one and waits for the site's reply: only that reply (or the person) settles it.
   terminals.startForm({id: 'sending', url: 'https://jobs.example.test/5', company: 'Tailspin'});
   terminals.record('sending').background = {mode: 'auto', state: 'submitting'};
-  return {cancelAll: () => handles.get('sessionsCancelAll')({}), cancel: id => handles.get('sessionCancel')({}, id), dismissJob: id => handles.get('sessionSkip')({}, id), settings, calls, dialogs, logs, writes};
+  return {fillAgain: id => handles.get('sessionFillAgain')({}, id), restart: id => handles.get('sessionRestart')({}, id), cancelAll: () => handles.get('sessionsCancelAll')({}), cancel: id => handles.get('sessionCancel')({}, id), dismissJob: id => handles.get('sessionSkip')({}, id), settings, calls, dialogs, logs, writes};
 }
 
 test('one question names every unfinished application; after yes each is cancelled its own way and the submitted one stays', async () => {
@@ -202,4 +202,13 @@ test('each application cancelled or dismissed reports its own start and end, the
   await setup({choice: 1}).cancel('chrome');
   await setup().cancel('sending');
   assert.deepEqual(sent, []);
+});
+
+// A63/A65 round (owner via coordinator 27, 21 Dec 2026): for the seconds an application is being cancelled, Continue, Fill it again and Open in my browser start nothing; the cancel finishes first.
+test('an application that is being cancelled is not filled or reopened by a press in those seconds', async () => {
+  const {fillAgain, restart, calls} = setup();
+  terminals.record('hidden').cancelling = true;
+  assert.deepEqual(await fillAgain('hidden'), {ok: false, cancelled: true});
+  assert.deepEqual(await restart('hidden'), {ok: false, cancelled: true});
+  assert.deepEqual(calls, [], 'nothing was started, stopped or written');
 });

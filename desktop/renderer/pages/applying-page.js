@@ -6,7 +6,7 @@ import {t} from '../../i18n/index.js';
 import {date as displayDate} from '../../i18n/format.js';
 import {el, pill} from '../components.js';
 import {emptyState, reviewList} from '../page-parts.js';
-import {pressedUnsure, wasReady} from '../ready-groups.js';
+import {pressedMoved, pressedUnsure, wasReady} from '../ready-groups.js';
 import {isSent} from '../jobs-view.js';
 import {stageTone} from '../jobs-board-rules.js';
 import {stageName} from './page-labels.js';
@@ -20,7 +20,9 @@ export const WEEK_MS = 7 * 24 * 3600 * 1000;
 let deps = {open: () => {}, applied: () => {}};
 
 /** Submit was pressed and no confirmation came back (ready-groups.js pressedUnsure): the person says whether it went. -> those sessions of the Applying list (none for a missing list). */
-export const unsureOf = list => (list || []).filter(item => pressedUnsure(item.background) && !wasReady(item.background));   // one from Ready to send asks it on Ready to send's own row (only forward)
+export const unsureOf = list => (list || []).filter(item => pressedUnsure(item.background) && !pressedMoved(item.background) && !wasReady(item.background));   // one from Ready to send asks it on Ready to send's own row (only forward)
+/** Submit was pressed, the page went on with no error and no form, and no confirmation was read: drawn in Sent as "Not confirmed yet" (A63/A65). */
+export const movedOf = list => (list || []).filter(item => pressedMoved(item.background) && !item.outcome);
 /** The Applying list's other sessions, drawn under Applying now (none for a missing list). */
 export const nowOf = list => (list || []).filter(item => !pressedUnsure(item.background));
 /**
@@ -40,23 +42,29 @@ function sectionHead(title, count, tone) {
   return head;
 }
 // Just sent (mockup states 1 and 6): the last 7 days, each with its stage (a reply the Gmail check recorded) or "Waiting for a reply".
-function paintSent(jobs) {
-  const box = $('ap-sent');
-  show(box, jobs.length > 0);
-  if (!jobs.length) { box.replaceChildren(); return; }
-  const rows = jobs.map(job => {
+function paintSent(jobs, moved = [], words = {}) {
+  const box = $('ap-sent'), total = jobs.length + moved.length;
+  show(box, total > 0);
+  if (!total) { box.replaceChildren(); return; }
+  // Why (21 Dec 2026, owner via coordinator 27, A63/A65): the page moved on after Send, so it is probably sent; it says it was not confirmed and the person can say it was not sent. Never counted as confirmed.
+  const unconfirmed = moved.map(item => {
+    const when = item.background.submittedAt;
+    return {key: item.id, title: words.titleOf?.(item) || '', why: [words.companyOf?.(item), when ? word('pressedAt', {date: day(when), time: new Date(when).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}) : ''].filter(Boolean).join(' · '),
+      status: {text: word('notConfirmedYet'), tone: 'warn'}, actions: [{label: word('itWasNotSent'), kind: 'secondary', run: () => deps.notSent?.(item)}]};
+  });
+  const rows = unconfirmed.concat(jobs.map(job => {
     const waiting = ['Applied', 'Confirmation received'].includes(job.stage || 'Applied');
     return {key: job.url, title: job.title || '', why: word('sentLine', {company: job.company || '', date: day(Date.parse(String(job.applied_on).slice(0, 10)))}).replace(/^\s*·\s*/, ''),   // no company known: the date alone
       status: waiting ? {text: word('waitingReply'), tone: 'neutral'} : {text: stageName(job.stage), tone: stageTone(job.stage)}, actions: []};
-  });
+  }));
   const link = el('button', 'secondary small-btn ap-see-all', word('seeApplied'));
   link.addEventListener('click', () => deps.applied());
-  box.replaceChildren(sectionHead(word('justSent'), jobs.length, 'good'), reviewList(rows, {joined: true}), link);   // "the last 7 days" is the Sent stage's lead
+  box.replaceChildren(sectionHead(word('justSent'), total, 'good'), reviewList(rows, {joined: true}), link);   // "the last 7 days" is the Sent stage's lead
 }
 
 /** How many are in each stage: Needs you adds the unconfirmed Submits and Ready to send's "Needs you first" jobs (ready-tab.js keeps that count in shared.readyNeeds). */
 export function pipelineCounts(list, stageOf) {
-  return {filling: rowsOf(list, 'filling', stageOf).length, needs: rowsOf(list, 'needs', stageOf).length + unsureOf(list).length + (shared.readyNeeds || 0), sent: justSent(shared.allJobs || []).length};
+  return {filling: rowsOf(list, 'filling', stageOf).length, needs: rowsOf(list, 'needs', stageOf).length + unsureOf(list).length + (shared.readyNeeds || 0), sent: justSent(shared.allJobs || []).length + movedOf(list).length};
 }
 const countPill = (id, count) => { $(id).textContent = count ? String(count) : ''; show($(id), count > 0); };
 // The first stage shown, until the person picks a tab: theirs to act on first, then what runs, then what is ready, then what went.
@@ -71,7 +79,7 @@ function stageEmpty(stage) {
 
 /** Draws the stage shown (shared.applyingStage: 'filling', 'needs' or 'sent') and every stage's count. `list` = the Applying sessions; `words` = {titleOf, companyOf, stageOf} (session-log.js). */
 export function paintApplying(list, words) {
-  const counts = pipelineCounts(list, words.stageOf), stage = shared.applyingStage || 'filling', sent = justSent(shared.allJobs || []);
+  const counts = pipelineCounts(list, words.stageOf), stage = shared.applyingStage || 'filling', sent = justSent(shared.allJobs || []), moved = movedOf(list);
   countPill('pl-filling-count', counts.filling);
   countPill('pl-needs-count', counts.needs);
   countPill('pl-sent-count', counts.sent);
@@ -82,8 +90,8 @@ export function paintApplying(list, words) {
   show($('ss-empty'), filling && !counts.filling && !applyingProgress(shared) && shared.applyBatch?.state !== 'check');   // Nothing in progress (mockup state 7) is the Filling stage's empty page
   show($('ap-now'), filling && counts.filling > 0);
   show($('ap-needs-sections'), needs && counts.needs > 0);   // its rows: session-log.js paintNeeds
-  if (stage === 'sent') paintSent(sent); else show($('ap-sent'), false);
-  stageEmpty(needs && !counts.needs ? 'needs' : stage === 'sent' && !sent.length ? 'sent' : null);
+  if (stage === 'sent') paintSent(sent, moved, words); else show($('ap-sent'), false);
+  stageEmpty(needs && !counts.needs ? 'needs' : stage === 'sent' && !sent.length && !moved.length ? 'sent' : null);
   // Why (#4851): ready-tab.js can synchronously select a stage and repaint. Let that paint finish last.
   document.dispatchEvent(new CustomEvent('pipeline-first', {detail: firstStage(counts, shared.readyCount || 0)}));
 }

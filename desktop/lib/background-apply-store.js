@@ -23,6 +23,8 @@ export const BACKGROUND_SECTION = 'Background Apply';
 const RESERVED = 'Background submit reserved', PRESSED = 'Submit pressed in Chrome', REFUSED = 'Submit refused by the page';
 const ONE_PRESS_MS = 1000;   // a button's click and its form's submit event are one press
 const UNKNOWN = 'submission_outcome_unknown';   // words-ok: our own hand-off reason id, not page knowledge
+const wordFor = (reason, word) => (reason === UNKNOWN ? word : '');   // the page's word after a Send (A63/A65) belongs only to an unknown outcome
+const fillsWord = (state, reason, word) => reason === UNKNOWN && !!word && state.reason === UNKNOWN && !!state.manualOverride && !state.afterPress;   // a word that arrives after a quit already handed it over: filled in once
 // The reasons of the person's own buttons that take a form out of the hidden browser. Invariant: none of them ever replaces `submitting` (A34, 21 Dec 2026: "Open in my browser" during the press opened a second form to send).
 const OPENED = new Set(['opened_in_browser', 'opened_in_window']), TAKES_AWAY = new Set([...OPENED, 'cancelled']);   // words-ok: our own hand-off reason ids
 const LET_GO_REASONS = new Set(['stopped', 'cancelled', 'not_sent']);   // the person let the form go: a later press report never turns it into a press
@@ -108,7 +110,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   };
   // `held` (why the page check held the form, background-apply-words.js heldWords) is true of the form as it was last judged. Kept or dropped here, in the one write (heldIn): a hand-over keeps it, and a ready
   // Background form keeps its file hold until it is judged again; any state that moves on (a restart, a refill, an answer, Stop, a press) drops it, or a row would ask about files that are attached by now.
-  const heldOnly = ({held, ...state}) => ({...state, ...heldIn({...state, held})});
+  const heldOnly = ({held, afterPress, ...state}) => ({...state, ...heldIn({...state, held}), ...(state.reason === UNKNOWN && state.state === 'needs_user_handoff' && (afterPress === 'form' || afterPress === 'moved') ? {afterPress} : {})});   // afterPress ('form' | 'moved', A63/A65) lives only while the outcome is unknown, as `held` lives only with its hand-over
   const save = async (app, given) => { const next = heldOnly(given), state = limited(app, next) ? {...next, maxAutomation: BACKGROUND} : next; await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); pressLines.saved(app, state); return state; };
   const own = (state, session, owner) => !!state && state.session === session && state.owner === owner;
   // Why (19 Dec 2026, owner: "Yes, with these changes"; ae: set it when the captcha is seen, not from the final state): a CAPTCHA met during a fill lowers the job to Background for good.
@@ -194,8 +196,13 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   // The person's Cancel of a run that cannot be read: a new record in its place, so they can apply again. One whose Submit may have been pressed asks "did it go?" instead.
   const cancelUnread = async (app, session) => manual(app, {version: 1, continues: CONTINUES, session, mode: 'fill', chosenAt: '', owner: '', queuedAt: now()}, await hasReservation(app) || await openPress(app) ? UNKNOWN : 'cancelled');   // words-ok: our own hand-off reason id, not page knowledge
+  // Why (21 Dec 2026, owner via coordinator 27, A63/A65): the page's word after the press (form, moved) reaches a form already handed over as unknown (a quit came first), once; never over a reason that is not unknown.
+  const settleHandoff = (app, state, {reason, ends, stopSource, afterPress}) => {
+    if (fillsWord(state, reason, afterPress)) return manual(app, {...state, afterPress}, UNKNOWN);
+    return state.manualOverride && !ends ? state : manual(app, {...state, stopSource, afterPress: wordFor(reason, afterPress)}, String(reason).slice(0, 80));   // stopSource: who or what stopped it (user, browser, refill, unknown), for the row's words
+  };
   // A prepared window move holds this application's turn until its destination confirms the handoff.
-  async function handoff(url, session, owner, reason = 'needs_user', prepare, stopSource = '') {
+  async function handoff(url, session, owner, reason = 'needs_user', prepare, stopSource = '', afterPress = '') {
     return serial(url, async app => {
       const state = await load(app).catch(error => { if (isUnreadable(error)) return UNREADABLE_RUN; throw error; });
       if (state === UNREADABLE_RUN) return reason === 'cancelled' ? cancelUnread(app, session) : {ok: false, why: 'unreadable'};   // words-ok: our own hand-off reason id, not page knowledge
@@ -216,7 +223,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
         await reserveFor(app, session, attempt, 'Your Submit on the page');
         return manual(app, {...state, attempt, submittedAt: now(), humanPressAt: realNow()}, UNKNOWN);
       }
-      return state.manualOverride && !ends ? state : manual(app, {...state, stopSource}, String(reason).slice(0, 80));   // stopSource: who or what stopped it (user, browser, refill, unknown), for the row's words
+      return settleHandoff(app, state, {reason, ends, stopSource, afterPress});
     });
   }
   async function ready(url, session, owner, proof) {

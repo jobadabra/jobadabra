@@ -19,6 +19,16 @@ const filledAway = held => HANDED.has(held.state) && held.reason === 'filled_on_
  */
 export const pressedUnsure = held => !!held?.unsurePress || HANDED.has(held?.state) && held.reason === 'submission_outcome_unknown';   // unsurePress: the form is being filled again after it (lib/unsure-restore.js)
 
+/**
+ * What the page was after the press that came with no confirmation (A63/A65, owner via coordinator 27, 21 Dec 2026): 'form' = the form is still there (shown with what it still asks), 'moved' = the page
+ * went on and the AI read neither an error nor a form (Sent, "not confirmed yet"), '' = not known (a quit, no reply, an older record, an unclear read): the person is asked.
+ */
+export const afterPressOf = held => (pressedUnsure(held) && (held.afterPress === 'form' || held.afterPress === 'moved') ? held.afterPress : '');
+/** The page moved on after Send with no error and no form: its job is in Sent as "Not confirmed yet" (never counted as confirmed). */
+export const pressedMoved = held => afterPressOf(held) === 'moved';
+/** The form is still open after Send: the person is shown what it still asks. */
+export const pressedForm = held => afterPressOf(held) === 'form';
+
 /** The hand-overs that end a Ready form's run for good (a subset of lib/background-apply-store.js FINISHED_REASONS): the person's Stop or Cancel, a mode change, or a posting
  * or form that went away. A closed app or an update restart keeps it in Ready to send: its kept copy reopens (review on #4917). */
 const LET_GO = new Set(['stopped', 'cancelled', 'mode_changed', 'no_form', 'posting_gone', 'no_progress']);   // words-ok: our own hand-off reason ids, not page knowledge
@@ -45,7 +55,7 @@ export function readyGroups(jobs = [], sessions = [], readOf = () => null, {allo
   // The groups say each form's real state (the scheduled report and the daily message read them; Codex review on #4917); only the screens place one from Ready to send there (readyHeld).
   const groups = {unsure: inState(pressedUnsure), submit: inState(held => filledAhead(held) && !pressedUnsure(held)), auto: [], needs: [], waiting: []};
   // Screens only (readyHeld): every other state of a Ready form, reopening included; not enumerable, so the reports' groups keep their shape.
-  Object.defineProperty(groups, 'held', {value: inState(held => wasReady(held) && !(filledAhead(held) && !pressedUnsure(held)))});
+  Object.defineProperty(groups, 'held', {value: inState(held => wasReady(held) && !pressedMoved(held) && !(filledAhead(held) && !pressedUnsure(held)))});   // a moved-on one is in Sent
   for (const job of jobs) {
     if (job.cancelled) continue;   // the person cancelled its application: it stays on Jobs until they apply again, which ends the mark (lib/scheduled-apply.js appliedAgain; A66, seen live 21 Dec 2026)
     const read = startable(job, {allowIneligible}) && !going.has(job.url) ? readOf(job.url) : null;

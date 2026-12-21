@@ -64,11 +64,11 @@ test('the drawer has one primary button outside the list rows', live, () => {
 
 test('an unconfirmed attempt opens for verification before the person records an individual outcome', live, () => {
   const {listActions, title, day, attempt, answers, primaries} = probe.result.unsure;
-  assert.deepEqual(listActions, ['Verify outcome']);
-  assert.equal(title, 'Verify outcome');
+  assert.deepEqual(listActions, ['Check']);
+  assert.equal(title, 'Was this sent?');
   assert.equal(day, sessionDay(OPENED), 'the sent day keeps its default, as on main');
   assert.ok(attempt.includes(`Attempted ${sessionDay(ATTEMPTED)} · No confirmation received`));
-  assert.deepEqual(answers, ['Confirmed sent', 'Confirmed not sent']);
+  assert.deepEqual(answers, ['Yes, it was sent', 'No, it wasn’t']);
   assert.deepEqual(primaries, []);
 });
 

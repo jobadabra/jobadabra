@@ -25,23 +25,24 @@ test('Needs you asks about every uncertain application first in Check or restart
   assert.deepEqual([...box.querySelectorAll('section')].map(each => each.dataset.section), ['restart']);
   assert.doesNotMatch(box.textContent, /no session|mark all|not sent|yes, applied/i);
   const buttons = [...box.querySelectorAll('button')];
-  assert.deepEqual(buttons.map(button => button.textContent), ['Verify outcome', 'Verify outcome', 'Continue']);
+  assert.deepEqual(buttons.map(button => button.textContent), ['Check', 'Check', 'Continue']);
   buttons[1].click();
   assert.deepEqual(pressed, [['cloud', 'ConfirmSent']]);
 });
 
-test('the drawer keeps verification when a page is gone and records only an individual confirmed outcome', () => {
+test('the drawer keeps verification when a page is gone and records only an individual confirmed outcome', async () => {
   const card = liveCard(item.background, null, {closed: true});
   assert.equal(card.kind, 'unsure');
-  assert.match(card.note, /confirmation email or the employer’s application portal/);
+  assert.match(card.note, /confirmation email or check their application portal/);
+  assert.equal(card.title, 'Was this sent?');
   assert.deepEqual(liveButtons(card), {row: ['unsure'], menu: []});
   const actions = mount('ss-actions'), recorded = [];
-  actions.append(sentDay(item), ...sentQuestion({
+  actions.append(sentDay(item), ...sentQuestion(item.id, {
     sent: date => recorded.push(['sent', date]),
     notSent: () => recorded.push(['not sent']),
     again: () => assert.fail('verification must never offer retry'),
   }));
-  assert.deepEqual([...actions.querySelectorAll('button')].map(button => button.textContent), ['Confirmed sent', 'Confirmed not sent']);
+  assert.deepEqual([...actions.querySelectorAll('button')].map(button => button.textContent), ['Yes, it was sent', 'No, it wasn’t']);
   assert.equal(actions.querySelector('.primary'), null);
   assert.deepEqual(recorded, []);
   const [sent, notSent] = actions.querySelectorAll('button');
@@ -49,7 +50,14 @@ test('the drawer keeps verification when a page is gone and records only an indi
   assert.equal(input.getAttribute('value'), '2026-12-15');
   assert.match(actions.textContent, /Attempted 2026-12-16 · No confirmation received/);
   input.value = '2026-12-16';
+  assert.equal(input.parentNode.hidden, true, 'the day is asked only after Yes');
   sent.click();
+  assert.equal(input.parentNode.hidden, false);
+  assert.deepEqual(recorded, []);
+  sent.click();
+  notSent.click();   // the same instant: one write at a time per application, so two clicks never record two outcomes
+  assert.deepEqual(recorded, [['sent', '2026-12-16']]);
+  await new Promise(resolve => setTimeout(resolve, 0));
   notSent.click();
   assert.deepEqual(recorded, [['sent', '2026-12-16'], ['not sent']]);
 });

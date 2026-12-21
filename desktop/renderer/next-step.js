@@ -19,7 +19,7 @@ export const SECTIONS = ['one', 'answer', 'restart'];
 // Every step and its section. Why a map and no fallback: a new step without a section fails its test instead of landing in a wrong place.
 // Why (21 Dec 2026, owner): Apply belongs under Check or restart because a form that was only looked at gives no estimate of the work left.
 const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', MakeAccount: 'one', ConfirmEmail: 'one', EnterCode: 'one', ApplyByEmail: 'one', Tick: 'one', CheckFile: 'one', CheckFileAny: 'one', CheckFiles: 'one', FrontTab: 'one', ReviewSubmit: 'one',
-  Answer: 'answer', AnswerNamed: 'answer', AnswerIt: 'answer', FinishForm: 'answer',
+  Answer: 'answer', AnswerNamed: 'answer', AnswerIt: 'answer', FinishForm: 'answer', StillAsks: 'answer', FormStillOpen: 'answer',
   ConfirmSent: 'restart', Continue: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart', OpenPage: 'restart', OpenBrowser: 'restart', Apply: 'restart', CancelRun: 'restart'};
 export const STEPS = Object.keys(SECTION_OF);
 /** The section of a step (a name of STEPS): 'one' | 'answer' | 'restart'. Throws for a step it does not know. */
@@ -66,7 +66,7 @@ function wallStep(held, reason, now) {
 }
 function stepOf(item, facts, now) {
   const held = item?.background || {}, reason = String(held.reason || '');
-  if (pressedUnsure(held)) return ['ConfirmSent', {}];
+  if (pressedUnsure(held)) return turnAction(item, facts);   // a pressed Send: "was it sent?", or what the open form still asks (pipeline-stage.js)
   if (Object.hasOwn(ONLY_STEP, reason)) return [ONLY_STEP[reason], {}];
   if (reason === 'not_started') return goOn(held);   // words-ok: our own hand-off reason id. It never left the queue: no page is open, whatever it asked before
   if (ENDED.has(reason)) return goOn(held, reason === 'stopped' && (held.stopSource || item.stopSource) === 'user');   // "You stopped it" only when the person pressed Stop (application-journey.js stopSource)
@@ -87,7 +87,7 @@ function stepOf(item, facts, now) {
   return step === 'Continue' || (step === 'StartAgain' && item?.background) ? goOn(held) : [step, values];   // a hidden-browser application is never started a second time
 }
 
-const ANSWERS = new Set(['Answer', 'AnswerNamed', 'AnswerIt']);   // three ways to know what is asked, one thing to do
+const ANSWERS = new Set(['Answer', 'AnswerNamed', 'AnswerIt', 'StillAsks']);   // three ways to know what is asked, one thing to do
 export const WORKING = new Set(['Sending', 'Reopening']);   // the app's own work on a Ready to send row: nothing to press
 /** The words of a step's one button, the same on the row and in the drawer. `step`: [name, values] of nextStep or readyStep; '' when there is nothing to press. */
 // A whole form is finished there, whatever is left in it: one word for it everywhere (owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)").
@@ -101,6 +101,7 @@ const namedLine = ({count, question}) => (count ? t('pagesNextStep.lineNamedMore
 export function lineOf([step, values]) {
   if (values.ending || step === 'OpenPage') return endingTitle(values.ending);
   if (step === 'ReadDraft') return t(`pagesNextStep.lineReadDraft${values.count ? 'More' : ''}`, {question: values.question, count: values.count + 1});
+  if (step === 'StillAsks') return t(`pagesNextStep.lineStillAsks${values.count > 1 ? 'More' : ''}`, values);
   if (step !== 'AnswerNamed') {
     const line = t(`pagesNextStep.line${values.fresh ? 'ContinueSaved' : values.check ? 'ApplyCheck' : values.account ? 'ApplySignIn' : LINE_AS[step] || step}`, values);
     return values.stopped ? `${t('pagesNextStep.youStopped')} ${line}.` : line;   // two sentences, so the second ends with its stop too
@@ -115,7 +116,7 @@ const REOPENING = new Set(['queued', 'preflight', 'filling']);   // words-ok: ou
  */
 export function readyStep(item, facts = {}) {
   const held = item?.background || {};
-  if (pressedUnsure(held)) return ['ConfirmSent', {}];
+  if (pressedUnsure(held)) return turnAction(item, facts);
   if (held.state !== 'ready_for_review' && !facts.sending && leftForPerson(held.reason)) return nextStep(item, facts);   // something is left for the person: a Needs you row (ready-groups.js wasReady), never "only Send is left"
   if (wasReady(held) && held.state === 'ready_for_review' && !facts.sending && held.fileLeft) return fileStep(held);   // their own file first: it may not be in the form
   if (held.state === 'ready_for_review' && !facts.sending && fileOpen(held)) return ['CheckFiles', {}];   // a file of ours the form did not take: it would go without it
