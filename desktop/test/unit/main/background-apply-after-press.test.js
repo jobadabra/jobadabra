@@ -89,17 +89,8 @@ test('a later press replaces what the page was, a late report of an earlier pres
   assert.equal((await say('moved', 150)).afterPress, undefined, 'an earlier read reported late never refills it (Codex on #5087)');
 });
 
-// #5097 brings a kept form with an unknown Submit back after a restart; a page that moved on has no form to bring back and stays in Sent.
-test('a run whose page moved on after the press is not filled again after a restart', async () => {
-  const {unsureComesBack} = await import('../../../lib/unsure-restore.js');
-  const run = afterPress => ({state: 'needs_user_handoff', reason: 'submission_outcome_unknown', mode: 'auto', reopens: [], afterPress});
-  assert.equal(unsureComesBack(run('form'), {now: 1000}), true);
-  assert.equal(unsureComesBack(run(undefined), {now: 1000}), true);
-  assert.equal(unsureComesBack(run('moved'), {now: 1000}), false);
-});
-
-// #5097 fills a refused form again after a restart: it must still say it was refused, through the refill and its hand-over.
-test('a refused application filled again after a restart keeps its word', async () => {
+// A version before A128 filled a refused form again after a restart: it must still say it was refused, through that refill and its hand-over.
+test('a refused application an earlier version filled again keeps its word', async () => {
   const {handedWord, keptAfter} = await import('../../../lib/after-send.js');
   const refilling = {state: 'queued', reason: '', unsurePress: true};
   assert.deepEqual(keptAfter(refilling, {afterPress: 'spam', afterAt: 5}), {afterPress: 'spam', afterAt: 5});
