@@ -7,7 +7,7 @@ let tip = null, timer = 0, current = null;
 export function tipOf(button) {
   if (!button?.matches?.('button, [role="button"]') || button.textContent.trim()) return '';
   const title = button.getAttribute('title');
-  if (title) { button.dataset.tip = button.dataset.tip || title; button.removeAttribute('title'); }
+  if (title) { button.dataset.tip = title; button.removeAttribute('title'); }   // a title set again later (Pause → Resume) replaces the words kept before
   return (button.dataset.tip || button.getAttribute('aria-label') || '').replace(/^[^\p{L}\p{N}]+/u, '');   // the icon is already on the button: no glyph at the start of the words
 }
 /** Where the tooltip goes: under the button, centred, inside the window; above it when there is no room below. */

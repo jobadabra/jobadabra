@@ -11,6 +11,9 @@ test('an icon-only button says its aria-label; a native title is moved so there 
   const titled = fake({title: 'Scales', 'aria-label': 'Scales'});
   assert.equal(tipOf(titled), 'Scales');
   assert.equal(titled.attrs.title, undefined, 'the native title is gone');
+  titled.attrs.title = 'Resumes';
+  assert.equal(tipOf(titled), 'Resumes', 'a title set again later replaces the words kept before');
+  assert.equal(titled.attrs.title, undefined, 'and is moved again');
   assert.equal(tipOf(fake({'aria-label': 'Save'}, 'Save')), '', 'a button with words has no tooltip');
   assert.equal(tipOf(fake({'aria-label': '↺ Start again'})), 'Start again', 'no glyph before the words');
 });
