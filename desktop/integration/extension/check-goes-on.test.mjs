@@ -128,6 +128,11 @@ test('a check inside a filled form: once it shows as done, the form is ready, an
   await tab.evaluate(() => { document.querySelector('textarea').value = 'done by the person'; });
   await filledAndWaiting(job, held, tab);
   assert.deepEqual([await tab.locator('#last_name').inputValue(), await tab.evaluate(() => globalThis.__written)], ['Edited-By-Hand', []]);
+  // The form is the person's now: our cover is gone, so their keys reach it (review on #5112).
+  await new Promise(resolve => setTimeout(resolve, 1500));
+  await tab.locator('#last_name').press('End');
+  await tab.keyboard.type('!');
+  assert.equal(await tab.locator('#last_name').inputValue(), 'Edited-By-Hand!');
   assert.deepEqual(job.logged(), ['check: solved by the person, the fill goes on', 'check: accepted, the filling went on']);
 }));
 

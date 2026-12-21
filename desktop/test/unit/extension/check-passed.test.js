@@ -15,7 +15,7 @@ async function rig({reason = 'captcha_preflight', judged = false, kind = {role: 
     scripting: {executeScript: async ({args: [remember]}) => [{frameId: 0, documentId: page.doc, result: remember ? !page.widget : page.widget}]}};
   const run = createBackgroundSession({chrome: globalThis.chrome, parseMark});
   await run.start({session: 's1', url: URL_, mode: 'auto'});
-  const checks = createCheckPassed({owned: () => run, go: async () => did.push('go'), hold: async () => did.push('hold'), isStopped: () => stopped, jobOf: async () => 'job',
+  const checks = createCheckPassed({owned: () => run, go: async () => did.push('go'), hold: async () => did.push('hold'), done: () => did.push('done'), isStopped: () => stopped, jobOf: async () => 'job',
     tell: async (_, payload) => { told.push(payload); return {ok: !refuse}; }, judge: async () => { did.push('judge'); return judge; },
     reader: () => ({askKind: async () => { did.push('look'); return page.kind; }, readAgain: async () => { did.push('read'); }})});
   await run.requireManual('s1', reason);
@@ -39,7 +39,7 @@ test('the check shows as done on the same page: solved, and the same tab is fill
   const after = await rig({reason: 'captcha_runtime', judged: true});
   after.page.widget = true;
   assert.equal(await after.checks.look('s1'), 'on');
-  assert.deepEqual(after.did, ['go', 'judge']);
+  assert.deepEqual(after.did, ['go', 'judge', 'done'], 'the judged form is uncovered for the person\'s Submit');
 });
 
 test('a new page after the check goes on without a word of "solved"; a new page that still asks stays the person\'s', async () => {
@@ -96,3 +96,26 @@ test('in the page: only the very checks that were open at the hand-over count as
   assert.equal(widgetIn(false), false, 'a check drawn anew says nothing');
   assert.deepEqual([widgetIn(true), widgetIn(false)], [false, false], 'one that was done already is no new solving');
 });
+
+test('the pass of a solved check ends with its page: a later check, open on it or on another document, is handed over', async () => {
+  for (const later of [{widget: false}, {doc: 'd2'}]) {
+    const r = await rig();
+    r.page.widget = true;
+    assert.equal(await r.checks.look('s1'), 'on');
+    await r.checks.expire('s1', 7);
+    assert.equal(await r.run.observe('s1', 'form', true), '', 'the same solved check stays passed');
+    Object.assign(r.page, later);
+    await r.checks.expire('s1', 7);
+    assert.equal(await r.run.observe('s1', 'form', true), 'captcha_runtime', JSON.stringify(later));
+  }
+});
+
+test('an AI that did not answer is asked again on the next poll, a few times at most', async () => {
+  const r = await rig({kind: null});
+  r.page.doc = 'd2';
+  for (let poll = 0; poll < 6; poll++) assert.equal(await r.checks.look('s1'), '');
+  assert.deepEqual([r.did.length, r.told], [4, []]);
+  r.page.kind = {role: 'form'};
+  assert.equal(await r.checks.look('s1', {pressed: true}), 'on');
+});
+
