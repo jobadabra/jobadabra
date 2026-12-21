@@ -139,6 +139,7 @@ on:
       - 'desktop/renderer/find-card-model.js'
       - 'desktop/renderer/fragment-words.js'
       - 'desktop/renderer/human-log.js'
+      - 'desktop/renderer/left-for-person.js'
       - 'desktop/renderer/max-automation.js'
       - 'desktop/renderer/notion-reason.js'
       - 'desktop/renderer/open-to-apply.js'
