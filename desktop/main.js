@@ -476,7 +476,7 @@ startWhenReady({app, ready, firstCopy, getWindows: () => BrowserWindow.getAllWin
   // Sessions that ended before this was saved (or while Notion was busy): at start-up, none of them is running.
   if (!DEMO) for (const session of terminals.list()) { const record = terminals.record(session.id); if (record) saveConversation(record); }
   createWindow();
-  terminals.onChange(watchSessions(toWindow));   // lib/session-journal.js: the live step log
+  terminals.onChange(watchSessions(toWindow, storage));   // lib/session-journal.js: the live step log
   registerExtServerHandlers({DEMO, app, createWindow, cvOf, flow, ipcMain, notify, readSites, scoreVisitJobs, sessionNeedsYou, storage, getTelemetry: () => telemetry, toWindow, getWindow: () => window,
     setRecipeReporter: value => { recipeReporterRef = value; }});   // lib/ext-server-handlers.js
   registerBackgroundHandlers({BrowserWindow, DEMO, announceRuns, app, applyBatch, tailorFor, backupNow, checkForUpdate, cloud, dialog, focusReminder, log, notify, powerMonitor, restartTelegram, resumeQueue, shell, skipUntilNotion, storage, syncCv, toWindow, updatedAtStart: /updated from/.test(firstStart || '')});   // lib/background-handlers.js

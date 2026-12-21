@@ -6,6 +6,7 @@ import path from 'node:path';
 import {test} from 'node:test';
 import * as pipeline from '../../../lib/pipeline.js';
 import {markFinished} from '../../../lib/job-flags.js';
+import {pack, rowCheck} from '../../../lib/apply-readiness.js';
 import {complete} from '../../../lib/ready.js';
 import * as cvlib from '../../../lib/cv.js';
 import * as jobLetter from '../../../lib/job-letter.js';
@@ -33,4 +34,17 @@ test('every caller of pipeline.jobs gets the flags, not only the Jobs page', asy
   const result = await pipeline.jobs(storage, 77, run);
   assert.equal(result.jobs[0].letter, true);
   assert.equal(result.jobs[0].tailored, false);
+});
+
+// Why (A61 and A66, seen live 21 Dec 2026): a check stored before the update named a consent on Needs you, and a cancelled job came back there. Both marks reach every caller of the list; nothing is written.
+test('every caller of pipeline.jobs gets the cancelled mark and the form-only questions of an older stored check', async () => {
+  const known = {'data consent': {reuse: 'consent'}, 'notice period': {reuse: 'reusable'}}, saved = [];
+  const storage = {...folder(), settings: () => ({questionVerdicts: known, scheduledApply: {taken: ['u1', 'u2'], cancelled: ['u2']}}), saveSettings: patch => saved.push(patch)};
+  const check = pack({eligible: true, simple: true, questions: ['Data Consent', 'Notice period'], match: {missing: [{kind: 'answer', label: 'Data Consent', asked: 'Data Consent'}, {kind: 'answer', label: 'Notice period', asked: 'Notice period'}], unjudged: 0, unnamed: 0}});
+  const run = async () => ({code: 0, stdout: `${JSON.stringify({ok: true, jobs: [{url: 'u1', apply_readiness: check}, {url: 'u2', apply_readiness: '{"missing":[{ not a check'}, {url: 'u3'}]})}\n`});
+  const {jobs} = await pipeline.jobs(storage, 78, run);
+  assert.deepEqual(rowCheck({...jobs[0], posted_at: ''}).match.missing.map(item => [item.label, item.formOnly === true]), [['Data Consent', true], ['Notice period', false]]);
+  assert.deepEqual(jobs.map(job => job.cancelled === true), [false, true, false], 'a job a schedule started is not one the person cancelled');
+  assert.equal(jobs[1].apply_readiness, '{"missing":[{ not a check', 'a text that is not ours is left alone');
+  assert.deepEqual(saved, []);
 });

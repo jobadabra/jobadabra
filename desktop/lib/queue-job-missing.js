@@ -3,7 +3,7 @@
 // filling it, so no fill ever offered its questions to the queue ("Seen twice", lib/question-verdicts.js judge, stays as it is for fills). This is the ONE other way in, one press on one job:
 // a missing question is written as a ❓ line with the fill's own writer (lib/questions.js collect) and marked as blocking this job (verdicts.record), which also puts a Your details
 // fact at the front of Fill your details (lib/missing-facts.js pick: a blocking fact is asked at once). Never a second queue.
-import {keyOf} from '../renderer/question-filter.js';
+import {keyOf, onForm} from '../renderer/question-filter.js';
 
 /**
  * Queues the missing items of `job`'s stored check. `check` = (job) => the stored check or null (lib/apply-readiness.js storedCheck, which compares the saved details again, no browser).
@@ -23,7 +23,7 @@ export async function queueMissing(storage, job, {check, questions, verdicts, fe
   const withAsked = missing.filter(item => item.asked);
   const asked = [...new Set(withAsked.map(item => item.asked))];
   const fresh = asked.filter(label => !(known[keyOf(label)]?.jobs || []).some(each => each.url === url));
-  const unavailable = [...new Set(withAsked.filter(item => item.kind === 'answer' && ['consent', 'one_job'].includes(known[keyOf(item.asked)]?.reuse)).map(item => item.asked))];   // Why (17 Dec 2026, owner): the answers queue intentionally hides consent and one-job questions, so leave these to the form instead of writing an inaccessible ❓ line
+  const unavailable = [...new Set(withAsked.filter(item => item.kind === 'answer' && onForm(known[keyOf(item.asked)])).map(item => item.asked))];   // Why (17 Dec 2026, owner; one rule with the Needs you rows since 21 Dec 2026, onForm): the answers queue intentionally hides consent and one-job questions, so leave these to the form instead of writing an inaccessible ❓ line
   const trace = withAsked.filter(item => item.kind === 'answer' && !unavailable.includes(item.asked)).map(item => ({label: item.asked, required: true, reason: questions.NO_ANSWER}));
   const added = trace.length ? await questions.collect(storage, {trace}, company, fetcher, null, null, null) : 0;
   const skipped = fresh.filter(label => !known[keyOf(label)]);   // a verdict the store no longer holds (its cap) cannot be marked: said, never silently "queued" (Gitar on #4396)

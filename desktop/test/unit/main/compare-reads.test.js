@@ -104,7 +104,7 @@ test('the same words on the answers page settle a reusable question only: one em
   assert.deepEqual(await one(LICENCE, {reuse: 'reusable'}), {missing: [], unjudged: 0, unnamed: 0});
   assert.deepEqual(await one(HEALTH, {reuse: 'reusable', sensitive: true}), {missing: [], unjudged: 0, unnamed: 0}, 'the person\'s own saved answer covers a sensitive question');
   assert.deepEqual(await one(TRUE, {reuse: 'reusable', person_only: true}), blocks(TRUE));
-  assert.deepEqual(await one(WHY, {reuse: 'one_job', person_only: true}), blocks(WHY));
+  assert.deepEqual(await one(WHY, {reuse: 'one_job', person_only: true}), {...blocks(WHY), missing: [{...blocks(WHY).missing[0], formOnly: true}]}, 'still open, and marked as its form\'s own (A61)');
   assert.deepEqual(await one(NEW, null), {missing: [], unjudged: 1, unnamed: 0}, 'never judged: still not compared');
   await queueMissing(s, {url: 'u', company: 'Acme'}, {check: async () => ({questions: [OPEN], match: blocks(OPEN)}), questions, verdicts: {...verdicts, cached: () => ({[keyOf(OPEN)]: {reuse: 'reusable', covered_by: '', question: OPEN}})}});
   assert.deepEqual(await one(OPEN, {reuse: 'reusable'}, false), blocks(OPEN));

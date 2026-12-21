@@ -4,7 +4,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, pill} from '../components.js';
 import {emptyState} from '../page-parts.js';
-import {fixAllOf, readinessOf} from '../apply-readiness-view.js';
+import {askedHere} from '../apply-readiness-view.js';
 import {readyCount, readyGroups, readyHeld} from '../ready-groups.js';
 import {toastMessage} from './startup.js';
 import {$, show} from './core.js';
@@ -28,7 +28,7 @@ function readyRow({session}) {
 let drawnNeeds = '[]';
 /** A checked job that waits for the person before it can start, as a row of Needs you (pages/needs-list.js): its step, and the press that does it. */
 function needRowOf({job, read}) {
-  const step = jobStep(read), run = step[0].startsWith('Answer') ? () => deps.open.answer(job, fixAllOf(readinessOf(read).todo).first) : () => deps.open.form(job);
+  const step = jobStep(read), run = step[0].startsWith('Answer') ? () => deps.open.answer(job, askedHere(read).first) : () => deps.open.form(job);
   return {key: job.url, step, fit: job.fit, title: job.title || '', company: job.company || '', logo: deps.logo(job), press: run};
 }
 function readyCard(entries) {

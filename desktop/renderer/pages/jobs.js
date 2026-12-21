@@ -61,10 +61,10 @@ import {showOutdatedJobs} from './jobs-outdated.js';
 // (renderer/job-writes.js: a read older than the write is never painted). The other reads of the list go through writes.read for the same reason.
 const writes = jobWrites({read: options => window.pilot.jobs(options), paint: fresh => { showJobsData(fresh); renderJobs(); }});
 export const jobsChanged = (job = null, patch = {}) => writes.changed(job, patch);
-/** What main did to the list by itself: new open questions, or a job it marked Applied (lib/server-env.js markApplied): the page reads them again. */
+/** What main did to the list by itself: new open questions, a job it marked Applied (lib/server-env.js markApplied), or old cancels it marked (lib/old-cancels.js): the page reads them again. */
 export const hearMoves = () => window.pilot.onMoved(steps => {
   if (steps.includes('open questions')) loadQuestions({force: true});
-  if (steps.includes('applied')) jobsChanged();
+  if (steps.includes('applied') || steps.includes('cancelled')) jobsChanged();
 });
 // An application started (Apply, a night's form, Start again, a batch): main marked its job Applying before answering, so the row says so at once
 // and the list is read again (#1737: eight forms open, the chips said "Applying 0"). Guarded by test/guards/data/apply-starts-reread.test.js.

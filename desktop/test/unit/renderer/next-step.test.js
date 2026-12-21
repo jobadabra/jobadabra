@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
 import {SECTIONS, STEPS, buttonOf, jobStep, lineOf, needSections, nextStep, readyStep, sectionOf} from '../../../renderer/next-step.js';
+import {missingOf} from '../../../lib/triage-match.js';
+import {keyOf} from '../../../renderer/question-filter.js';
 import {chipOf} from '../../../renderer/apply-triage-pick.js';
 import {SUPPORTED_LOCALES, setLocale, t} from '../../../i18n/index.js';
 import {FILE_NOT_IN} from '../../../lib/background-apply-words.js';
@@ -164,6 +166,18 @@ test('a checked job with nothing named opens its form, with words for every reas
     assert.match(chipOf(read(why)).detail, / /, `${why}: words, not an id`);
     assert.notEqual(chipOf(read(why)).detail, why);
   }
+});
+
+// Why (A61, seen live 21 Dec 2026): a checked job's row named "Data Consent" with an Answer button, and the app has no place to answer a consent.
+test('a checked job names and counts only the questions the app can take; with only a consent left its step is to open the form', () => {
+  const NOTICE = 'What is your notice period?', CONSENT = 'Data Consent', ESSAY = 'Pick your office for this role';
+  const judged = {[keyOf(NOTICE)]: {reuse: 'reusable', covered_by: ''}, [keyOf(CONSENT)]: {reuse: 'consent', covered_by: ''}, [keyOf(ESSAY)]: {reuse: 'one_job', covered_by: ''}};
+  const read = labels => ({eligible: true, captcha: false, login: false, accountCreation: false, simple: true, questions: labels, match: missingOf(labels, judged, [], () => '', new Set(), labels.map((_, at) => at))});   // words-ok: our own read's fields
+  assert.equal(read([CONSENT, NOTICE]).match.missing.length, 2, 'the check still knows both');
+  assert.deepEqual(jobStep(read([CONSENT, ESSAY, NOTICE])), ['AnswerNamed', {question: NOTICE, count: 0}], 'mixed');
+  assert.deepEqual(jobStep(read([CONSENT])), ['OpenForm', {}], 'only form-only ones left');
+  assert.deepEqual([lineOf(jobStep(read([CONSENT, ESSAY]))), buttonOf(jobStep(read([CONSENT, ESSAY])))], ['Open the form to see what it asks', 'Open form']);
+  assert.equal(needSections([{item: {}, step: jobStep(read([CONSENT])), fit: 1}])[0].name, 'one');
 });
 
 // Owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)": "Finish the form" for a whole form everywhere, "Answer" only where the drawer can answer.

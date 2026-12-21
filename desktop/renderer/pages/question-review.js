@@ -250,7 +250,7 @@ function otherDrawer() {
 // The questions asked for are all answered (state.scope, the ONE state of a job's queue; its one owner is this file).
 // Why (14 Nov 2026, #4325, owner: "When it finishes, the user should have 2 options: return back to the job apply readiness, or continue with other (general) questions in the queue" · "if he chooses the 2nd, then we bring the global pool of questions"): Back closes (the opener's onClose reads the check again); Continue drops the scope, so the normal ranked queue shows every open question.
 function finishCard() {
-  const actions = [button(t('pagesReadinessTab.backToJob'), () => closeQuestionReview(), 'primary')];
+  const actions = [button(t(state.scope.stay ? 'pagesCommon.done' : 'pagesReadinessTab.backToJob'), () => closeQuestionReview(), 'primary')];
   // Why (#4427): the other questions may all be in the other drawer (a job scoped to its details, general questions still open): Continue opens the drawer that holds some, this one first.
   const next = [state.kind, state.kind === 'details' ? 'learned' : 'details'].find(kind => (questionsNow()[kind] || []).length);
   if (!state.readFailed && !state.counting && next) {
@@ -289,7 +289,7 @@ export function draw() {
   if (state.loading) { const body = el('div', 'jd-body qr-body'); body.append(...skeleton()); panel.replaceChildren(header(), body); return; }
   if (state.failed) {
     panel.replaceChildren(header(), el('div', 'jd-body qr-body', stateCard({icon: 'alert', tone: 'bad', title: t('pagesProfileMore.questionsFailed'), text: state.failed,
-      actions: [button(t('pagesCommon.retry'), () => openQuestionReview({force: true, queue: state.kind, jobKeys: state.scope ? [...state.scope.keys] : null, job: state.scope?.job, onClose: state.onClose}))]})));   // the drawer that was open (Gitar on #2325)
+      actions: [button(t('pagesCommon.retry'), () => openQuestionReview({force: true, queue: state.kind, jobKeys: state.scope ? [...state.scope.keys] : null, job: state.scope?.job, stay: state.scope?.stay, onClose: state.onClose}))]})));   // the drawer that was open (Gitar on #2325)
     return;
   }
   const q = current();
@@ -322,8 +322,8 @@ const drawerOf = (now, key, kind) => (key && (now.learned || []).some(q => q.key
 // Opens a drawer (queue: 'details' | 'learned') on its questions (read once if Jobs has not read them yet). start: a question's key to show first.
 // job: the active posting, when this drawer was opened by Apply readiness.
 // jobKeys: the keys of the questions the opener asked for (one row's, or a job's missing items): the drawer shows only them, and a finish card (Back / Continue with the other questions) follows the last; onClose({away}): called once when it closes (away: another screen took over, so the opener does not bring its own drawer back).
-// Why (14 Nov 2026, #4325, owner: "make it easy for him to fix all the issues"): the job drawer opens with the posting that asked the questions, and reads its stored check again when it closes.
-export async function openQuestionReview({force = false, start = '', queue = 'details', jobKeys = null, job = null, onClose = null} = {}) {
+// Why (14 Nov 2026, #4325, owner: "make it easy for him to fix all the issues"; `stay`, 21 Dec 2026): the job drawer opens with the posting that asked the questions, and reads its stored check again when it closes; from Needs you nothing opens after it.
+export async function openQuestionReview({force = false, start = '', queue = 'details', jobKeys = null, job = null, stay = false, onClose = null} = {}) {
   claimOverlay('review');
   state.open = true;
   state.settings = null;
@@ -335,7 +335,7 @@ export async function openQuestionReview({force = false, start = '', queue = 'de
     if (note) note.textContent = consentHelp(state.settings);
   }).catch(() => {});   // The form's manual instruction is safe while the preference is unknown.
   state.onClose = onClose;
-  state.scope = jobKeys?.length ? {keys: new Set(jobKeys), job} : null;
+  state.scope = jobKeys?.length ? {keys: new Set(jobKeys), job, stay} : null;   // stay: opened from Needs you, where closing leaves the person (A61, 21 Dec 2026)
   state.readFailed = false;
   state.saves = 0;
   $('review-drawer-layer').hidden = false;
@@ -400,8 +400,8 @@ export function closeQuestionReview(options) {
   releaseOverlay('review');
   $('review-drawer-layer').hidden = true;
   const done = state.onClose;
-  // Why (15 Nov 2026, #4421 Gitar): another overlay that takes the slot may give it back (its Back); restore the active job with its scoped keys when that overlay gives the queue back.
-  parked = options?.away === true && state.scope ? {jobKeys: [...state.scope.keys], job: state.scope.job, onClose: done} : null;
+  // Why (15 Nov 2026, #4421 Gitar): another overlay that takes the slot may give it back (its Back); restore the active job with its scoped keys, and where its closing leads (stay, 21 Dec 2026), when that overlay gives the queue back.
+  parked = options?.away === true && state.scope ? {jobKeys: [...state.scope.keys], job: state.scope.job, stay: state.scope.stay, onClose: done} : null;
   state.onClose = null;
   state.scope = null;
   done?.({away: options?.away === true});

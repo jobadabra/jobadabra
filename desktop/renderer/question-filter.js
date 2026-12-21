@@ -26,6 +26,8 @@ export const looksLikeFieldId = text => {
 // One score, used inside each drawer (owner, 18 Oct 2026: "sorted by the most important/urgent. Basically scored"; two drawers since 28 Oct 2026, lib/question-lists.js). A form question: a fill it blocked first, then
 // how many forms asked. A Your details item ("From its form questions"): the sum of the form questions the AI mapped to its fact; one no form asked yet ranks
 // right after the blocked questions. Guarded by test/unit/main/queue-score.test.js.
+/** Whether a judged question is answered on its own form only: a consent, or a question for this one job. The answers page never holds one (lib/queue-job-missing.js), so no row offers to answer it (A61, 21 Dec 2026). */
+export const onForm = verdict => ['consent', 'one_job'].includes(verdict?.reuse);
 export const BLOCKED = 1e6;
 export const MUST = 1e12;   // a detail the AI rates as needed by nearly every form (lib/contact-review.js): above any fill it blocked
 export const weightOf = verdict => (verdict?.blocked ? BLOCKED : 0) + (verdict?.asked || 0);

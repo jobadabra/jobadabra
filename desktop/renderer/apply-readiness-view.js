@@ -37,7 +37,7 @@ function todoOf(read) {
   for (const item of read.match?.missing || []) {   // Why (14 Nov 2026, #4325): the match's items are {kind, label} (lib/triage-match.js missingOf), so the label is read, never `name`
     if (!item?.label) continue;
     const answer = item.kind === 'answer';
-    out.push({kind: answer ? 'answer' : 'detail', words: String(item.label), action: {type: 'queue', queue: answer ? 'learned' : 'details', label: String(item.label), asked: String(item.asked || item.label)}});   // Why (17 Dec 2026, owner): keep the short fact label for display and the full asked wording for the queue's question/also lookup
+    out.push({kind: answer ? 'answer' : 'detail', words: String(item.label), action: {type: 'queue', queue: answer ? 'learned' : 'details', label: String(item.label), asked: String(item.asked || item.label), ...(item.formOnly === true ? {formOnly: true} : {})}});   // Why (17 Dec 2026, owner; formOnly 21 Dec 2026, so a Needs you row can leave those out): keep the short fact label for display and the full asked wording for the queue's question/also lookup
   }
   return out;
 }
@@ -53,6 +53,9 @@ export function fixAllOf(todo) {
   const otherAsked = queued.filter(item => item.action.queue !== queue).map(item => item.action.asked || item.action.label);
   return queued.length ? {count: queued.length, first: {queue, label: labels[0], labels, asked, others, otherAsked}} : null;
 }
+
+/** What Needs you asks of a checked job: fixAllOf without the questions only the form can take (a consent, a one-job question). null when none is left to answer here, so its step is to open the form. */
+export const askedHere = read => fixAllOf(readinessOf(read).todo.filter(item => !item.action.formOnly));
 
 /**
  * The form's required questions as counts: {questions, answered, unjudged}, each null when the check did not read or match them (never a guess).
