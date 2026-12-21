@@ -1,7 +1,7 @@
 // App updates: when a newer stable release exists (lib/updater.js), the menu's foot offers it; one click downloads
 // it, asks first (pages/update-dialog.js, which also opens by itself once per version), and Update now swaps the app and restarts (the quit dialog still asks if a job is running).
 // Invariants (owner, 21 Dec 2026: "right now the button is disabled. Not clickable" · "And no way to figure out what's going on"): the button is never disabled; while an install runs, or after it failed, it says that
-// install's step and opens its pop-up, and no offer replaces it. The app holds the state (lib/app-updates.js), so a reloaded window shows it too. Guard: integration/app/screen-update-dialog.test.js.
+// install's step and opens its pop-up, and no offer replaces it, except another version's offer after a failure (Try again would install that one). The app holds the state (lib/app-updates.js), so a reloaded window shows it too. Guard: integration/app/screen-update-dialog.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {$, show} from './core.js';
@@ -14,12 +14,16 @@ import {askUpdate, showUpdate} from './update-dialog.js';
 
 let offered = null;
 let running = null;   // the install under way or failed, as the app last said it; null: only an offer
-let popup = null;   // its pop-up ({draw, open()}), when one was opened
+let popup = null;   // its pop-up ({draw, open, close}), when one was opened
 let notice = null;   // when the pop-up opens by itself, once the window can show it (tellReady)
 
-function offer(update) {
+// A failed install that is over for good: the app now offers another version, and that one is what a press installs.
+const outdated = state => state?.step === 'failed' && !!offered && offered.version !== state.version;
+/** Takes the version the app offers ({version, beta, rollback}; null: none, nothing changes) and says it on the menu foot's button. A running install keeps the button; a failed one of another version gives way. */
+export function offer(update) {
   if (!update) return;
   offered = update;
+  if (outdated(running)) running = null;
   if (running) return;
   $('nav-update-text').textContent = updateLabel(update);
   $('nav-update').title = updateTooltip(update);
@@ -27,8 +31,9 @@ function offer(update) {
   notice?.hold(update);
   void notice?.tell();
 }
+// Its buttons read the state at the press: a newer version may have replaced the failure while the pop-up stood open, and both ways on are then that version's.
 const openRunning = () => {
-  popup = showUpdate(running, {again: () => void install({again: true}), page: () => window.pilot.openExternal(running.url)});
+  popup = showUpdate(running, {again: () => (running ? void install({again: true}) : $('nav-update').click()), page: () => window.pilot.openExternal((running || offered).url)});
 };
 // One report of the install. Its first one opens the pop-up, whoever started it (this window's Update now, the menu's, Back to stable); one that fails with the pop-up closed says so in a toast too.
 export function report(state) {
@@ -60,13 +65,20 @@ export function tellReady(quiet) {
   again();
 }
 
+/** The menu's Check for Updates… opens what the button opens. A pop-up of a failure that a newer version replaced gives way to that version's. */
+export function showFromMenu() {
+  if (!running && popup?.open()) popup.close();
+  if ($('update-dialog')?.open) return;
+  if (running) openRunning(); else if (offered) $('nav-update').click();
+}
+
 export async function init() {
   offer(await window.pilot.updateState().catch(() => null));
   window.pilot.onUpdate(offer);
   window.pilot.onUpdateProgress(report);
-  window.pilot.onUpdateShow(() => { if (running && !popup?.open()) openRunning(); });
+  window.pilot.onUpdateShow(showFromMenu);
   const now = await window.pilot.updateProgress().catch(() => null);
-  if (now && !running) { running = now; report(now); }   // the window was reloaded in the middle: the button says so, no pop-up by itself
+  if (now && !running && !outdated(now)) { running = now; report(now); }   // the window was reloaded in the middle: the button says so, no pop-up by itself
   $('nav-update').addEventListener('click', async () => {
     notice?.seen();
     if (running?.step === 'restart') { await install(); return; }   // still here: the quit was called off, so the press asks for the restart again

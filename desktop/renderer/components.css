@@ -74,6 +74,7 @@ button.ui-tag.is-action:hover { border-color: var(--signal-edge); }
 /* The running update (pages/update-dialog.js showUpdate): the shared download block between two dialog lines, its own fine line unused. */
 #update-dialog .progress { padding: var(--sp-5) 0 0; }
 #update-dialog .progress .fine { display: none; }
+#update-dialog .progress:not([hidden]) + .update-note { margin-top: var(--sp-5); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
 
 /* Log job activity, step 2: what was read (icon tile, bold line, muted meta), then the questions. */
 .lead-found { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-4); padding: var(--sp-3);

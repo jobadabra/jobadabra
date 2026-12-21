@@ -160,14 +160,15 @@ export function createAppUpdates(ctx) {
   // Menu → Check for Updates…: always answers (up to date, an update to install, or why it couldn't check).
   async function checkForUpdatesNow() {
     if (busy() && parentWindow()) { toWindow('updateShow'); return; }   // it is on its way: the window's own pop-up says how far
-    const shown = appMenu.answer(await checkForUpdate(true, {told: true}), app.getVersion());
-    const parent = parentWindow();
+    const result = await checkForUpdate(true, {told: true}), parent = parentWindow();
+    if (result?.offer && parent && !parent.webContents?.isLoading?.()) { parent.show?.(); toWindow('updateShow'); return; }   // a window still loading hears nothing, so the native answer below asks; else it has the offer already ('update'): its one pop-up asks, with the link to what is new (owner, 21 Dec 2026: "why I don't have a button for What's new")
+    const shown = appMenu.answer(result, app.getVersion());
     const {response} = await dialog.showMessageBox(parent, {popup: 'update-ready', type: shown.type, message: shown.message, detail: shown.detail,
       buttons: shown.buttons, defaultId: 0, cancelId: shown.buttons.length - 1});
     if (!shown.install || response !== 0) return;
-    const result = await installUpdate();
-    if (result.manual && result.url) openExternal(result.url);
-    if (!result.ok && !(parent && progress?.step === 'failed')) dialog.showMessageBox(parent, {popup: 'update-install-failed', type: 'warning', message: t('native.updateInstallFailed'), detail: result.text, buttons: [t('native.ok')]});
+    const installed = await installUpdate();
+    if (installed.manual && installed.url) openExternal(installed.url);
+    if (!installed.ok && !(parent && progress?.step === 'failed')) dialog.showMessageBox(parent, {popup: 'update-install-failed', type: 'warning', message: t('native.updateInstallFailed'), detail: installed.text, buttons: [t('native.ok')]});
   }
   return {getUpdateProgress: () => progress, getUpdateOffer: () => updateOffer, setUpdateOffer: value => { updateOffer = value; }, getUpdateCheckedAt: () => updateCheckedAt, FROM_SOURCE, FROM_STORE, betaOn, testerOn, testerLogsOn, checkForUpdate, buildMenu, trackSetup, installUpdate, checkForUpdatesNow, channels};
 }
