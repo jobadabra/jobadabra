@@ -197,7 +197,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   // Why (21 Dec 2026, owner via coordinator 27, A63/A65, A88): the page's word after a press reaches a form already handed over as unknown (a quit came first), and a later read replaces it; never over a reason that is not unknown (after-send.js).
   const settleHandoff = (app, state, {reason, ends, stopSource, afterPress, readAt}) => {
     if (replacesWord(state, reason, afterPress, readAt)) return manual(app, {...state, afterPress, afterAt: readAt || state.afterAt}, UNKNOWN);
-    return state.manualOverride && !ends ? state : manual(app, {...state, stopSource, afterPress: handedWord(state, reason, afterPress), afterAt: readAt || state.afterAt}, String(reason).slice(0, 80));   // stopSource: who or what stopped it (user, browser, refill, unknown), for the row's words
+    return state.manualOverride && !ends ? state : manual(app, {...state, stopSource, afterPress: handedWord(state, reason, afterPress, readAt), afterAt: readAt || state.afterAt}, String(reason).slice(0, 80));   // stopSource: who or what stopped it (user, browser, refill, unknown), for the row's words
   };
   // A prepared window move holds this application's turn until its destination confirms the handoff.
   async function handoff(url, session, owner, reason = 'needs_user', prepare, stopSource = '', afterPress = '', readAt = 0) {

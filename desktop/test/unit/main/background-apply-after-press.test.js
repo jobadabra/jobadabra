@@ -104,6 +104,8 @@ test('a refused application filled again after a restart keeps its word', async 
   const refilling = {state: 'queued', reason: '', unsurePress: true};
   assert.deepEqual(keptAfter(refilling, {afterPress: 'spam', afterAt: 5}), {afterPress: 'spam', afterAt: 5});
   assert.equal(handedWord({unsurePress: true, afterPress: 'spam'}, 'review_requested', ''), 'spam');
+  assert.equal(handedWord({unsurePress: true, afterPress: 'spam'}, 'submission_outcome_unknown', '', 0), 'spam', 'the hand-over of the refill itself reads no page');
+  assert.equal(handedWord({unsurePress: true, afterPress: 'spam'}, 'submission_outcome_unknown', '', 9), '', 'a read of a later press replaces the old word, also with unknown');
   assert.equal(handedWord({afterPress: 'spam'}, 'review_requested', ''), '', 'a run that is not filled again after a press keeps none');
   assert.deepEqual(keptAfter({state: 'queued', reason: ''}, {afterPress: 'spam', afterAt: 5}), {});
 });

@@ -15,8 +15,8 @@ export function keptAfter(state, {afterPress, afterAt}) {
   return {...((handed || state.unsurePress) && WORDS.has(afterPress) ? {afterPress} : {}), ...((state.reason === UNKNOWN || state.unsurePress) && afterAt ? {afterAt} : {})};
 }
 
-/** The word a hand-over is saved with: only an unknown outcome carries one, and a run filled again after an unknown press keeps the one it had. */
-export const handedWord = (state, reason, word) => (reason === UNKNOWN && word ? word : state.unsurePress ? state.afterPress : '');
+/** The word a hand-over is saved with: only an unknown outcome carries one. A read of the page (it has a time) says what it says, also nothing; a run filled again after an unknown press keeps its word until then. */
+export const handedWord = (state, reason, word, at) => (reason === UNKNOWN && (word || at) ? word : state.unsurePress ? state.afterPress : '');
 
 // Once a read is timed, only a newer one counts, also over an empty word (Codex on #5087). Untimed, a word that arrives after a quit already handed the run over is filled in once.
 const newerRead = (state, word, at) => (state.afterAt ? at > state.afterAt : !!word && !state.afterPress);
