@@ -38,11 +38,30 @@ before(() => {
       needs: [...document.querySelectorAll('#ap-needs-sections .ss-row[data-key^="https://jobs.ready-tab.example/roles/"]')].map(row => [row.querySelector('b').textContent, row.querySelector('.ss-row-do').textContent, row.closest('section').dataset.section]),
       words: document.getElementById('ss-ready').innerText};
     const {heardStored} = await import('./pages/jobs-triage.js');
-    const LONG = ['What was your degree result, or the result you expect if you have not graduated?', 'How did you perform in mathematics at high school?', 'Please share your rationale or evidence for the performance you selected above'];
-    heardStored({url: 'https://jobs.ready-tab.example/roles/2', read: {...later.read, match: {missing: LONG.map(label => ({kind: 'answer', label})), unjudged: 0, unnamed: 0}}});   // real questions are long
+    const question = 'Describe how you diagnosed a reliability problem. Explain the signals you used, how you tested your assumptions and what you learned from the incident. '
+      + `Use the sample identifier ${'ExampleServiceIdentifier'.repeat(8)} in your example.`;
+    heardStored({url: 'https://jobs.ready-tab.example/roles/2', read: {...later.read, match: {missing: [{kind: 'answer', label: question}], unjudged: 0, unnamed: 0}}});
     document.querySelector('[data-applying-tab="needs"]').click();   // the Needs-you-first jobs sit under the pipeline's Needs you tab (17 Dec 2026), hidden while Ready to send shows
-    seen.wide = await kit.until(() => { const row = document.querySelector('#ap-needs-sections .ss-row[data-key$="/roles/2"]'), label = row?.querySelector('.ss-row-next');
-      return label?.textContent.includes('degree result') && {window: document.documentElement.clientWidth, cards: Math.max(...[...document.querySelectorAll('.ready-group')].map(card => card.getBoundingClientRect().right)), button: row.querySelector('.ss-row-do').getBoundingClientRect().right, cut: label.getBoundingClientRect().right <= row.querySelector('.ss-row-do').getBoundingClientRect().left && label.title.includes('degree result')}; }, 'the long questions on the row');
+    const row = await kit.until(() => {
+      const candidate = document.querySelector('#ap-needs-sections .ss-row[data-key$="/roles/2"]');
+      return candidate?.querySelector('.ss-row-next')?.textContent.includes(question) && candidate;
+    }, 'the long question on the row');
+    const section = document.getElementById('ap-needs-sections');
+    section.style.width = '500px';
+    const bounds = section.getBoundingClientRect();
+    const label = row.querySelector('.ss-row-next'), toggle = row.querySelector('button[aria-expanded]');
+    const collapsed = label.clientHeight, startsClosed = toggle?.getAttribute('aria-expanded') === 'false';
+    toggle?.click();
+    const button = row.querySelector('.ss-row-do').getBoundingClientRect();
+    seen.preview = {
+      width: bounds.width, edge: bounds.right, button: button.right, startsClosed,
+      expands: toggle?.getAttribute('aria-expanded') === 'true' && label.clientHeight > collapsed,
+      fits: label.getBoundingClientRect().right <= button.left && label.scrollWidth <= label.clientWidth && label.scrollHeight === label.clientHeight,
+      complete: label.textContent.includes(question),
+    };
+    toggle?.click();
+    seen.preview.collapses = toggle?.getAttribute('aria-expanded') === 'false' && label.clientHeight === collapsed;
+    section.style.width = '';
     document.querySelector('[data-applying-tab="ready"]').click();   // back to Ready to send: a check that now finds nothing to do still lists nothing there
     heardStored({url: later.url, read: later.read});   // what the app sends when its own next try worked
     await new Promise(done => setTimeout(done, 300));
@@ -83,10 +102,11 @@ test('a job already applied to is not offered, and a form the AI could not compa
   assert.equal(moved, true, 'its comparison done, it still is not listed in Ready to send');
 });
 
-test('long questions of a form stay inside the window: the line stops before the button, its whole text is on hover, the button is in view', live, () => {
-  const {window: width, cards, button, cut} = screen.result.wide;
-  assert.ok(cards <= width && button <= width, `cards end at ${cards}, the button at ${button}, the window at ${width}`);
-  assert.equal(cut, true);
+test('a long question expands before Answer, wraps in the narrow list and folds again', live, () => {
+  const {width, edge, button, startsClosed, expands, fits, complete, collapses} = screen.result.preview;
+  assert.equal(width, 500);
+  assert.ok(button <= edge, `the Answer button ends at ${button}, the list at ${edge}`);
+  assert.deepEqual({startsClosed, expands, fits, complete, collapses}, {startsClosed: true, expands: true, fits: true, complete: true, collapses: true});
 });
 
 test('an application opened from the menu shows on Applications, and the palette entry comes back to the tab', live, () => {
