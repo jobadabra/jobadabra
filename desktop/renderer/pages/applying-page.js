@@ -18,7 +18,7 @@ import {$, show} from './core.js';
 
 const word = (key, values) => t(`pagesApplying.${key}`, values);
 export const WEEK_MS = 7 * 24 * 3600 * 1000;
-let deps = {open: () => {}, applied: () => {}};
+let deps = {open: () => {}, applied: () => {}, sentJob: () => {}};
 
 /** Submit was pressed and no confirmation came back (ready-groups.js pressedUnsure): the person says whether it went. -> those sessions of the Applying list (none for a missing list). */
 export const unsureOf = list => (list || []).filter(item => pressedUnsure(item.background) && !pressedMoved(item.background) && !wasReady(item.background));   // one from Ready to send asks it on Ready to send's own row (only forward)
@@ -53,16 +53,17 @@ function paintSent(jobs, moved, pending, words) {
   show(box, total > 0);
   if (!total) { box.replaceChildren(); return; }
   // Why (21 Dec 2026, owner via coordinator 27, A63/A65): the page moved on after Send, so it is probably sent; it says it was not confirmed and the person can say it was not sent. Never counted as confirmed.
+  // Why (22 Dec 2026, owner via coordinator 27, A104: "clicking on a sent application should show the form filled"): a confirmed row opens the job's drawer on what was sent; one not confirmed yet opens its session, where the form is.
   const unconfirmed = moved.map(item => {
     const when = item.background.submittedAt;
-    return {key: item.id, title: words.titleOf?.(item) || '', why: [words.companyOf?.(item), when ? word('pressedAt', {date: day(when), time: new Date(when).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}) : ''].filter(Boolean).join(' · '),
+    return {key: item.id, open: () => deps.open(item), title: words.titleOf?.(item) || '', why: [words.companyOf?.(item), when ? word('pressedAt', {date: day(when), time: new Date(when).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}) : ''].filter(Boolean).join(' · '),
       status: {text: word('notConfirmedYet'), tone: 'warn'}, actions: [{label: word('itWasNotSent'), kind: 'secondary', run: () => deps.notSent?.(item)}]};
   });
-  const receipts = pending.map(item => ({key: item.url, title: item.title || '', why: item.company || '',
+  const receipts = pending.map(item => ({key: item.url, open: () => deps.open(item), title: item.title || '', why: item.company || '',
     status: {text: word(item.background.receiptWriteFailed ? 'receiptSaveFailed' : 'receiptSaving'), tone: 'neutral'}, actions: []}));
   const rows = receipts.concat(unconfirmed, jobs.map(job => {
     const waiting = ['Applied', 'Confirmation received'].includes(job.stage || 'Applied');
-    return {key: job.url, title: job.title || '', why: word('sentLine', {company: job.company || '', date: day(Date.parse(String(job.applied_on).slice(0, 10)))}).replace(/^\s*·\s*/, ''),   // no company known: the date alone
+    return {key: job.url, open: () => deps.sentJob(job), title: job.title || '', why: word('sentLine', {company: job.company || '', date: day(Date.parse(String(job.applied_on).slice(0, 10)))}).replace(/^\s*·\s*/, ''),   // no company known: the date alone
       status: waiting ? {text: word('waitingReply'), tone: 'neutral'} : {text: stageName(job.stage), tone: stageTone(job.stage)}, actions: []};
   }));
   const link = el('button', 'secondary small-btn ap-see-all', word('seeApplied'));
