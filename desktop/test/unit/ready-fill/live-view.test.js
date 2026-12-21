@@ -49,6 +49,13 @@ test('a press made as soon as the first picture shows reaches the page, also whi
   await attached;
 });
 
+test('the first opening of a session starts at the first field; a later one keeps the place', async () => {
+  const scrolls = async firstOpen => { const f = fakes(); await attachLive(f.channel, f.cdp, {firstOpen}); return f.calls.filter(([method, params]) => method === 'Runtime.evaluate' && /scrollIntoView\(\{block: 'start'/.test(params.expression)).length; };
+  assert.equal(await scrolls(true), 1, 'first opening: one scroll to the first field');
+  assert.equal(await scrolls(false), 0, 'later openings never move the page');
+  assert.equal(await scrolls(undefined), 0, 'a viewer that does not say is left where it is');
+});
+
 test('frames go out as plain messages, each acknowledged; the first is a screenshot at once', async () => {
   const f = fakes();
   await attachLive(f.channel, f.cdp);

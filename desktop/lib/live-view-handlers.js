@@ -52,6 +52,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   // its token BEFORE the first await and re-checks it after each; a stale open detaches what it opened and attaches nothing. Guard: the class test in test/unit/ready-fill/live-view-handlers.test.js.
   const tokens = new Map();  // session -> the token of the open (or close) that is current
   const views = new Map();   // session -> {input, close}
+  const opened = new Set();   // sessions whose view was shown once: the first opening starts at the first field, every later one keeps the place
   const viewers = new Map();   // session -> the window that asked for the current view (its webContents)
   const sayTo = sender => (liveWindow?.owns(sender) ? (channel, payload) => { if (!sender.isDestroyed()) sender.send(channel, payload); } : toWindow);
   const stale = (id, mine) => tokens.get(id) !== mine;
@@ -94,7 +95,8 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     cdp.on?.('Session.closed', () => { if (views.get(id) !== view) return; views.delete(id); view.close(); say('liveEvent', {session: id, message: {kind: 'closed'}}); });
     try {
       const onEdited = reportEdits(id, keepEdit, channel, () => stale(id, mine), log);
-      await (attach || (await liveModule()).attachLive)(channel, cdp, {resolveFile, frameTargets: frames.list, onEdited,
+      const firstOpen = !opened.has(id);
+      await (attach || (await liveModule()).attachLive)(channel, cdp, {resolveFile, frameTargets: frames.list, onEdited, firstOpen,
         onFile: (slot, file) => { try { keepFile(id, slot, file); } catch (error) { log('apply', 'the chosen file could not be kept', {session: id, error: String(error?.code || 'failed')}); } }});
     } catch (error) {
       if (!stale(id, mine)) views.delete(id);
@@ -104,6 +106,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
       return {ok: false, error: 'The live page could not be opened. Press Watch live to ask again, or use Open in my browser.'};
     }
     if (stale(id, mine)) { ended(); frames.close(); await cdp.detach().catch(() => {}); return dropped; }
+    opened.add(id);
     return {ok: true};
   });
   // Why (21 Dec 2026): the page's own window does not follow the card, so main itself keeps the person's hands off a form the app is filling or sending.
