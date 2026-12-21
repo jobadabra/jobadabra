@@ -145,6 +145,16 @@ test('scenario: after Continue, a reusable answer is saved for next time and a o
   assert.equal(lines.length, 2, 'one log line each');
 });
 
+// A157, 22 Dec 2026 (met live on 0.9.89, Nebius): a sponsorship question left open stayed open after every restart, because the work table is not a saved line; it is now asked again.
+test('scenario: a sponsorship question left open on a restored form goes back to the answer call', async () => {
+  const {openAgain} = await import('../../app-core/src/kept-open.js');
+  const label = 'If hired, will you require immigration assistance or employer sponsorship?', field = {field: 's', label, type: 'select'};
+  const known = {answers: [], rest: [field], open: [{field: 's', label, answer: null, facts: []}]};
+  const back = await openAgain({isPermit: each => each === label}, known, {context: async () => ({}), client: null});
+  assert.deepEqual(back.rest.map(each => each.field), ['s'], 'asked again, so the table answers it');
+  assert.ok(!(back.stays || []).includes('s'), 'not kept open');
+});
+
 // A146, 22 Dec 2026 (owner: "track it down exactly how did we get/reach that job"): "How did you first hear about this job?" is typed only when it names the source the search recorded for that job, whatever fact the answer named; otherwise it is left for the person.
 test('scenario: how-did-you-hear is typed from the job\'s recorded source and left open when none is true', async () => {
   const {floorJobSource} = await import('../../app-core/src/answer-facts.js');

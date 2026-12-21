@@ -115,3 +115,12 @@ test('a permit question left to the person says why, in fixed words (A101)', () 
   assert.deepEqual(applyPermits([guess], [read], [{ ...radio, type: 'checkbox' }], table('yes, freely')).counts.why, { noTick: 1 });
   assert.equal(applyPermits([guess], [read], [radio], table('yes, freely')).counts.why, undefined);
 });
+
+// A157, 22 Dec 2026 (Nebius, met live on 0.9.89): the posting lists Amsterdam, London and Zurich; the person chose Zurich and holds a Swiss B permit. Read for Zurich alone, the table
+// answers the sponsorship question No. Read for the posting's three countries it cannot say (they disagree), so it is the person's. Not yet in the code: the answer call does not see the
+// form's chosen Location (app-core/src/answer-route.js askedOf sends no field values), so the reading takes the job's place, NL/GB/CH, and the log says why ("table").
+test('a posting in three countries, applied to for Zurich with a Swiss B permit: the table says No for Zurich and cannot say for all three', () => {
+  const swiss = { nationality: [], rows: [{ codes: ['CH'], status: 'yes, with a permit' }, { codes: ['NL', 'GB'], status: 'no, needs sponsorship' }] };
+  assert.equal(fromTable(ask('sponsorship', ['CH'], true), swiss), false, 'Zurich: no sponsorship needed');
+  assert.equal(fromTable(ask('sponsorship', ['NL', 'GB', 'CH'], true), swiss), null, 'the three countries disagree: asked of the person');
+});

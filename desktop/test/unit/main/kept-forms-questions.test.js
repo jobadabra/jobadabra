@@ -15,7 +15,7 @@ const said = (field, value, use = 'fill') => ({field, value, use, confidence: us
 const FIRST = [said('first', 'Ada'), said('years', '6'), said('notice', '1 month'), said('visa', 'No', 'propose')];   // languages: left out, nothing known
 
 /** One fill through the real route. `ai`: what the AI answers. -> {open: the questions left to the person, asked: the fields the AI was asked, typed: what the page now holds}. */
-async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = '', touched = [], failPart = 0, fields: FORM = FIELDS} = {}) {
+async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = '', touched = [], failPart = 0, fields: FORM = FIELDS, permit = null} = {}) {
   const asked = [], judged = [];
   let running = 0, together = 0;
   const reply = said => ({stop_reason: 'end_turn', usage: {input_tokens: 1, output_tokens: 1, billing: 'subscription'}, content: [{type: 'text', text: JSON.stringify(said)}]});
@@ -36,7 +36,7 @@ async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = 
     return reply({eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], answers: ai.filter(each => fields.includes(each.field))});
   }}};
   const env = {EXTENSION_TOKEN: 'fictional', aiClient, PROFILE_TEXT: `Name: Ada\nPython: 6 years\nNotice: ${notice}${more}`, ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', store: {findJob: async () => null},
-    nightAnswers: (page, fields) => kept.answersFor(page, fields, job), onKeptChecked: (page, checked) => { kept.markChecked(page, checked, job); }, onAsked: (page, what) => { kept.noteAsked(page, what, job); }};
+    nightAnswers: (page, fields) => kept.answersFor(page, fields, job), onKeptChecked: (page, checked) => { kept.markChecked(page, checked, job); }, onAsked: (page, what) => { kept.noteAsked(page, what, job); }, ...(permit ? {isPermit: permit} : {})};
   const response = await handleExtension(new Request('http://127.0.0.1/extension/answer', {method: 'POST', headers: {Authorization: 'Bearer fictional', 'content-type': 'application/json'}, body: JSON.stringify({url, fields: FORM})}), env);
   const body = await response.json();
   assert.equal(response.status, 200, JSON.stringify(body));
@@ -198,4 +198,13 @@ test('a field cleared by hand before any read held its answer stays cleared afte
   assert.ok(kept.saveEdit('s1', snapshot({first: ''}), kept.savedAt('s1')), 'the clear reaches the disk');
   assert.equal((await fill(createKeptForms(folder), FIRST)).typed.first, undefined, 'and the answer is not typed again');
   assert.equal(kept.saveEdit('s1', snapshot({first: ''}), kept.savedAt('s1')), null, 'the same read again writes nothing');
+});
+
+// A157, 22 Dec 2026 (met live on 0.9.89, Nebius): a sponsorship question left open stayed open after every restart, because only a changed saved LINE asks an open question again and the
+// work table (Nationality and the zones) is not one: saving a permit never reached it. A permit or sponsorship question is never kept open: it is asked again, and the code answers it from the table.
+test('a permit or sponsorship question left open is asked again after a restart, though no saved line changed', async () => {
+  const {kept} = await filledThenRestarted(), permit = label => label === 'Do you need a visa?';
+  const again = await fill(kept, [...FIRST.filter(each => each.field !== 'visa'), said('visa', 'No', 'propose')], {permit});
+  assert.deepEqual(again.judged, [], 'no AI call about which lines changed');
+  assert.deepEqual(again.asked, ['visa'], 'the permit question goes back to the answer call; the other open question stays as it was');
 });

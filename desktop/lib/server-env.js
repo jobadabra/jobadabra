@@ -11,7 +11,7 @@ import * as experience from './experience.js';
 import * as pipeline from './pipeline.js';
 import * as viewCache from './view-cache.js';
 import {markUnconfirmed} from './desktop-ai-changes.js';
-import {withoutPlaceless} from './placeless-permits.js';
+import {isPermit, withoutPlaceless} from './placeless-permits.js';
 import * as notion from './notion.js';   // Notion-only: the extension's Notion calls only when Notion is the store (notionTexts); this Mac's go through env.store
 import * as notionGate from './notion-gate.js';
 import {openStore} from './store/index.js';
@@ -210,6 +210,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     // Each AI answer for a form's questions (app-core/src/extension.js answerForm): counts and field ids only, in the log; counts only to the site.
     ownerValues: OWNER_VALUES,   // the e2e harness's list of the owner's own values (answers matching it are never typed); null outside the harness
     onAnswerCall: call => { captureAnswer(call); },
+    isPermit: label => isPermit(storage, label),   // a permit or sponsorship question is never kept open by a restore (A157, app-core/src/kept-open.js)
     nightAnswers: (url, fields) => nightAnswers(url, fields, jobOfTab(url)) || keptFormsFor(storage).answersFor(url, fields, jobOfTab(url)),   // Ready to send's answers, or a restarted session's own kept form; only this tab's own job (#4905)
     onKeptChecked: (url, checked) => { keptFormsFor(storage).markChecked(url, checked, jobOfTab(url)); },   // a restored date or number checked once (app-core/src/kept-recheck.js), then trusted
     onAsked: (url, said) => { keptFormsFor(storage).noteAsked(url, said, jobOfTab(url)); },   // each question's answer, so a restart gives the open ones back as they were (lib/kept-questions.js)

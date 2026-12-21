@@ -1,5 +1,6 @@
 // The questions a restored form still had open (an AI proposal, or no answer), given back as they were, with no AI call: a second read of the same facts may word or judge them differently, so a
-// question vanished or appeared by itself after a restart. They are asked again only when a saved line is new since, and only those the AI says that line bears on.
+// question vanished or appeared by itself after a restart. They are asked again only when a saved line is new since, and only those the AI says that line bears on;
+// a permit or sponsorship question is always asked again, because the work table that answers it is not a saved line (A157, openAgain).
 // Why (20 Dec 2026, coordinator 27): two restored forms came back with other question counts (2 to 3, 2 to 1) with nothing saved in between.
 // The app keeps the record (desktop/lib/kept-questions.js): fingerprints of the saved lines, never their text. Guard: desktop/test/unit/main/kept-forms-questions.test.js.
 
@@ -59,6 +60,11 @@ const asOpen = (each) => (each.answer && each.answer.use === 'fill' ? { ...each.
  * -> known with `rest` less the questions that stay open, our own answers to fill again added to `answers`, `stays` (the open fields), `back` (their answers) and `restamp` ([{asked, facts}] for env.onAsked): the new lines that were read and do not concern them.
  */
 export async function openAgain(env, known, { context, client }) {
+  // Why (A157, 22 Dec 2026, met live on 0.9.89): a sponsorship question left open stayed open after every restart: only a changed saved line asks again, and the work table
+  // (env.WORK_TABLE) is not a line, so saving a permit never reached it. A permit or sponsorship question (env.isPermit, the test kept-forms uses) is never kept open: it stays
+  // among the questions asked, and the code answers it from the table (work-answer.js applyPermits), or leaves it to the person again.
+  const permits = known.open.filter((each) => env.isPermit?.(each.label));
+  if (permits.length) known = { ...known, open: known.open.filter((each) => !permits.includes(each)) };
   if (!known.open.length) return known;
   const lines = factLines(await context()), stays = [], restamp = [];
   const groups = new Map();   // questions asked on the same saved lines are judged together
