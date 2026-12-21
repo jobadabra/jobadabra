@@ -103,6 +103,28 @@ class HandedPerRound(unittest.TestCase):
             self.assertLess(time.monotonic() - started, 4, 'the read did not wait for the open board past the cut')
         self.assertEqual(handed, [['1', '2']], 'the round that ended is this search\'s; the rest of the board is the next one\'s')
 
+    def test_a_partial_page_keeps_listing_facts_before_the_read_finishes(self):
+        self.addCleanup(time_budget.start, 0)
+        time_budget.start(180)
+        arrived = threading.Event()
+        def read_board(b, search, fetch, route=None, early=False, show=None):
+            board_rounds.ended(fetch, [dict(job(1), company='Employer A'), dict(job(2), company='Employer B')])
+            arrived.set()
+            self.second_round.wait(5)
+            return [], 'empty', None
+        with mock.patch.object(found_boards, 'read_board', read_board), \
+                mock.patch.object(read_budget, 'BETWEEN_S', 0.01), \
+                mock.patch.object(read_budget, 'seconds_left', side_effect=lambda at: 0 if arrived.is_set() else 1), \
+                mock.patch.object(late_reads, 'when_done'), mock.patch.object(board_ideas, 'save') as saved:
+            found_boards.read(SEARCH, [BOARD], early=True, web=False, fetch=lambda url: '', is_relevant=list,
+                              dead=set(), on_board=lambda jobs: None)
+        self.assertNotIn('listing_seen', board_ideas.load.return_value['boards'][BOARD['host']],
+                         'the unfinished reader entry must stay separate from the saved observation snapshot')
+        entry = saved.call_args.args[0]['boards'][BOARD['host']]
+        self.assertTrue(entry.get('listing_seen'), 'the unfinished listing must be remembered')
+        self.assertEqual(entry.get('listing_companies'), ['Employer A', 'Employer B'])
+        self.assertNotIn('site_kind', entry, 'company strings do not decide what a site means')
+
     def test_a_board_read_in_place_of_a_refusing_one_keeps_its_rounds_at_that_boards_turn(self):
         """Gitar on #3985: a spare board's rounds went to the end of the list while the rest of its jobs sat at the refusing board's turn."""
         second, spare = dict(BOARD, name='Board 2', host='b2.example', search_url='https://b2.example/?q={role}'), \

@@ -1,13 +1,14 @@
 """Whether a proposed job board is one (owner, 19 Oct 2026, step 1 of the local-sources sketch: two of a driver's three trade boards were
-made up: fahrerjobs.de is one haulage company's own site, trucker.jobs has no address). Asked once per board, only when its read gave no
-job: its home page is fetched (structure only: no address, or a home page that is not there, is 'gone'; a refusal is left to the read),
-and the AI says what the site is from its name, description and link texts, one fixed answer (src/ai/decide.py). Nothing is checked
+made up: fahrerjobs.de is one haulage company's own site, trucker.jobs has no address). Empty reads check an identity that still needs
+confirmation; an observed listing needs a contrary verdict corroborated on a later day before retirement. Its home page is fetched (structure only: no address, or a home page that is not there, is 'gone'; a refusal is left to the read),
+and the AI gives one fixed answer from that summary, with prior listing facts when available (src/ai/decide.py). Nothing is checked
 while the AI page reader is off (careers.READER None: tests, a user who keeps pages from the AI). found_boards.read reads a spare board in place of one
 that is not a board, hands 'one employer' to the scout with its website (board_employers.note_site) and skips them later
 (board_yield.pick). Tests: tests/unit/sources/test_board_check.py.
 field_kind: the same question for THIS search's field, asked before a board the web search found joins the list (owner's yes, 26 Oct 2026, discovery
 sketch "AI judges the page": a pilot search's web search returned a recruiter, a news site's search page and an empty board as trade boards).
 Tests: tests/unit/sources/test_board_judge.py."""
+import json
 import re
 import socket
 import urllib.error
@@ -21,6 +22,11 @@ KINDS = ('job board', 'one employer', 'other')
 NOT_A_BOARD = ('gone', 'one employer', 'other', 'abroad')   # what is read in place of a board, not as one
 TOPIC = 'job site kind'
 INSTRUCTIONS = ("Say what this website is, from its name, description and the texts of its links. 'job board': it lists job offers "
+                "from many different employers (a job portal, a job search site, a staffing agency's list of its clients' jobs). 'one "
+                "employer': it is one company's or organisation's own site, even with a careers page. 'other': anything else (a directory, "
+                "news, a parked or empty domain).")
+LISTING_INSTRUCTIONS = ("Classify the requested listing using its URL, observed jobs and home page. Company strings may name subsidiaries. "
+                "The organisation's home page may describe its own work while its job listing serves many employers. 'job board': it lists job offers "
                 "from many different employers (a job portal, a job search site, a staffing agency's list of its clients' jobs). 'one "
                 "employer': it is one company's or organisation's own site, even with a careers page. 'other': anything else (a directory, "
                 "news, a parked or empty domain).")
@@ -80,7 +86,47 @@ def home(board):
     return f'{parts.scheme}://{parts.netloc}/'
 
 
-def kind(board, fetch, ask=None):
+
+def remember(board, entry, jobs=()):
+    """Keep observed listing facts before a partial read can end; only the AI assigns site_kind."""
+    from ..ai import board_ideas
+    if jobs or entry.get('paid_for') or entry.get('relevant') or board_ideas._proved(board):
+        entry['listing_seen'] = True
+    if jobs:
+        entry['listing_companies'] = list(dict.fromkeys(job['company'] for job in jobs if job.get('company')))[:LINKS]
+        entry.pop('site_doubt', None)
+
+
+def with_rounds(data, rounds):
+    """Add streamed listing facts to the save snapshot, never to an entry an unfinished reader owns."""
+    if rounds is None:
+        return data
+    saved = json.loads(json.dumps(data))
+    for read_item, jobs in rounds.observed:
+        board = read_item[0]
+        remember(board, saved['boards'][board['host']], jobs)
+    return saved
+
+
+def checked(board, entry, fetch, day):
+    """Keep an observed listing eligible until a contrary AI verdict is corroborated on a later day.
+    Explicit earlier identities retain their existing handling; an unknown or busy answer confirms nothing.
+    """
+    site, page = kind(board, fetch, evidence={**entry, 'check_day': day})
+    if site == 'job board':
+        entry.pop('site_doubt', None)
+    elif site in ('one employer', 'other') and entry.get('listing_seen') and entry.get('site_kind') is None:
+        prior = entry.get('site_doubt', {})
+        # Why (21 Dec 2026, owner, p8): one contrary verdict must not erase a listing that already gave jobs.
+        if prior.get('kind') != site or prior.get('day', '') >= day or not prior.get('day'):
+            entry['site_doubt'] = {'kind': site, 'day': day}
+            entry.pop('site_page', None)
+            entry.pop('gone_days', None)
+            return None, page
+    return site, page
+
+
+def kind(board, fetch, ask=None, evidence=None):
     """(kind, home page): kind 'gone', 'job board', 'one employer', 'other', or None when unknown (no AI, a refusal, a passing error)."""
     if careers.READER is None:   # the AI page reader is off (tests, a user who keeps pages from the AI): no check at all
         return None, ''
@@ -97,10 +143,23 @@ def kind(board, fetch, ask=None):
         return None, ''
     if not page.strip():
         return None, page
+    from ..ai import decide
     if ask is None:
-        from ..ai import decide
         ask = decide.one
-    answer = ask(TOPIC, urllib.parse.urlsplit(address).hostname, digest(page), KINDS, INSTRUCTIONS)
+    # Why (21 Dec 2026, p8): the institutional home alone hid the public job-search section being classified.
+    key = urllib.parse.urlsplit(address).hostname
+    text, instructions = digest(page), INSTRUCTIONS
+    if evidence and evidence.get('listing_seen'):
+        instructions = LISTING_INSTRUCTIONS
+        day = evidence.get('check_day', '')
+        key = f"{day}|{key}|listing:{board['search_url']}"
+        companies = json.dumps(evidence.get('listing_companies', []), ensure_ascii=False)[:decide.MAX_TEXT // 12]
+        context = f"{day}; prior jobs; company strings: {companies}\nListing: {board['search_url']}"
+        # Why (21 Dec 2026, p8): all added facts share one quarter of the allowance, preserving at least three quarters for the home.
+        home_label = '\nHome:\n'
+        prefix = context[:decide.MAX_TEXT // 4 - len(home_label)] + home_label
+        text = prefix + text[:decide.MAX_TEXT - len(prefix)]
+    answer = ask(TOPIC, key, text, KINDS, instructions)
     return (answer if answer in KINDS else None), page
 
 

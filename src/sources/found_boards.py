@@ -343,6 +343,8 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
     def item(board):
         entry = kept.setdefault(board['host'], {'name': board['name'], 'search_url': board['search_url']})
         proposed = board['search_url']
+        # Why (21 Dec 2026, owner, p8): retain previous listing facts before the worker can ask about an empty search.
+        board_check.remember(board, entry)
         if entry.get('form_url') and entry.get('form_for') == proposed:   # the board's own search form gave relevant jobs for this link
             board = {**board, 'search_url': entry['form_url']}
         if entry.get('rendered'):   # its lists are built by scripts: read in the headless browser from now on (_rendered)
@@ -372,8 +374,8 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
             or read_board(board, search, via, entry.get('route'), early=early, show=show)   # a general board's link with no word: its own search first
         if board.get('charset'):   # learned on this read (board_paths.read): its next searches ask in it at once
             entry['charset'] = board['charset']
-        if not result[0] and result[1] not in ('browser', 'abroad') and entry.get('site_kind') in (None, 'gone'):   # nothing read: a board at all? (board_check)
-            site, page = board_check.kind(board, fetch)
+        if not result[0] and result[1] not in ('browser', 'abroad') and entry.get('site_kind') in (None, 'gone'):
+            site, page = board_check.checked(board, entry, fetch, stamp[:10])
             if site:
                 entry['site_kind'], entry['site_page'] = site, board_check.name_of(page, board['host']) if site == 'one employer' else ''
                 day = (now or datetime.now(timezone.utc)).date().isoformat()   # gone on two days: a Mac offline for one search keeps its boards
@@ -402,6 +404,7 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
         board, entry, _, fetched, proposed = read_item
         turn = by_turn[order.get(id(after or read_item), -1)]
         found, state, route = result
+        board_check.remember(board, entry, found)
         if early:   # the full read shares this cache with the lane's read-on, including pages added after the slice
             _early[board['host']] = (time.monotonic(), fetched)
         entry.pop('route', None)
@@ -483,7 +486,7 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
     for read_item in reads:   # a board still open at the cut: its replacements read before it
         board_later.kept_spares(taken, lock, [read_item], keep)
     more = board_web.finish(searching, proposed, data=data)   # its web search, started with the run or the read: its boards are read now, in this run
-    board_ideas.save_read(data, base)
+    board_ideas.save_read(board_check.with_rounds(data, rounds), base)
     jobs = [job for turn in by_turn for job in turn]
     board_employers.note(jobs, 'Job boards found')
     if more and read_budget.past_cut():   # found too late for this search: kept with the web search's boards, read by the next one
