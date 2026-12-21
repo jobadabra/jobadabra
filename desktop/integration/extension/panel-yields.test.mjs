@@ -60,11 +60,17 @@ test('the card folds for the field it would cover, and stays for one it does not
     at('the page waits for the person with a check under the card');
     await page.evaluate(() => { document.activeElement.blur(); window.scrollTo(0, 0); });
     await page.evaluate(() => window.reopen());
-    await page.evaluate(() => { document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.verify').hidden = false; });
+    await page.evaluate(() => { document.documentElement.setAttribute('data-jobadabra-needs', 'captcha'); document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.verify').hidden = false; });
     await page.waitForFunction(() => !window.cardOpen());
     at('a folded card is woken when the page says it needs the person');
-    await page.evaluate(() => { document.getElementById('check').remove(); const verify = document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.verify'); verify.hidden = true; });
+    await page.evaluate(() => { document.getElementById('check').remove(); const verify = document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.verify'); verify.hidden = true; document.documentElement.removeAttribute('data-jobadabra-needs'); window.woken = 0; });
     await page.evaluate(() => { document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.card').hidden = true; document.documentElement.setAttribute('data-jobadabra-needs', 'captcha'); });
     await page.waitForFunction(() => window.woken === 1 && window.cardOpen());
+    at('the person opens a card that folded for a check: it stays open, whatever the page draws again');
+    await page.evaluate(() => { const root = document.getElementById('jobadabra-review-host').shadowRoot, frame = document.createElement('iframe'); frame.id = 'check'; frame.style.cssText = 'position:fixed;right:40px;bottom:40px;width:300px;height:80px'; document.body.append(frame); root.querySelector('.verify').hidden = true; root.querySelector('.verify').hidden = false; });
+    await page.waitForFunction(() => !window.cardOpen());
+    await page.evaluate(() => document.getElementById('jobadabra-review-host').dispatchEvent(new MouseEvent('mousedown', {bubbles: true})));   // the person presses the pill
+    await page.evaluate(() => { window.reopen(); const verify = document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.verify'); verify.hidden = true; verify.hidden = false; });
+    assert.equal(await after(() => {}), true);
   } finally { await browser.close(); }
 }));

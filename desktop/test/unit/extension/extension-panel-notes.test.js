@@ -40,3 +40,15 @@ test('a page mark of posting or opening is never Ready and never counts; the fil
   assert.deepEqual([markOf('no-form'), markOf('no-form', true), markOf('form'), markOf('account'), markOf('account', false, 'sign_up'), markOf('reading'), markOf('signing-in'), markOf('other')],
     ['posting', 'opening', 'form', 'account', 'sign-up', 'reading', 'signing-in', '']);
 });
+
+// A card folded out of the way (panel-yield.js) stays a pill for progress only (Claude review on #5132): opening it by any route ends the fold, and what needs the person reopens it.
+test('a folded panel: progress leaves it a pill; a note, a Stop, a started fill and a "needs you" reopen it', () => {
+  const panel = read('review.js');
+  assert.match(panel, /const setOpen = value => \{ open = value; if \(open\) yielded = false;/, 'opened by any route');
+  assert.match(panel, /const askOpen = \(\) => \{ yielded = false; autoOpen\(\); \};/);
+  assert.match(panel, /const autoOpen = \(\) => \{ if \(!yielded && !open/);
+  assert.match(panel, /note\(String\(message\.text \|\| ''\), !!message\.anyway\); askOpen\(\);/, 'a note');
+  assert.match(panel, /stoppedCard\(true\);\n\s*if \(!host\.hidden\) askOpen\(\);/, 'a Stop');
+  assert.match(panel, /if \(!answer\.text\) stepped = was;\n\s*askOpen\(\);/, 'a started fill');
+  assert.match(panel, /wake: \(\) => \{ if \(yielded\) askOpen\(\); \}, busy: \(\) => filling \|\| applyWorking \|\| stepShowing\(\)/);
+});

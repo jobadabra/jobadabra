@@ -20,12 +20,21 @@
     document.addEventListener('mousedown', () => { tabbed = false; }, true);
     document.addEventListener('focusin', event => { if (tabbed && !busy() && event.target !== card.getRootNode().host) give(event.target); }, true);
     // The page waits for the person ("Your action needed"): a human check is drawn in a frame, so no frame stays under the card.
-    // Why (Codex on #5132): a folded card draws nothing, so a new "needs you" is read from the page's own mark, where the form judge writes it.
-    const page = document.documentElement;
-    if (page && typeof MutationObserver === 'function') new MutationObserver(records => { const now = page.getAttribute('data-jobadabra-needs'); if (now && records[0].oldValue !== now) wake(); })
-      .observe(page, {attributeFilter: ['data-jobadabra-needs'], attributeOldValue: true});
-    const verify = card.querySelector('.verify');
-    if (verify) new MutationObserver(() => { if (!verify.hidden) [...document.querySelectorAll('iframe')].some(give); }).observe(verify, {attributes: true, attributeFilter: ['hidden']});
+    // Why (Codex on #5132): a folded card draws nothing, so a new "needs you" is read from the page's own mark, where the form judge writes it. It folds for that mark ONCE,
+    // and never after the person pressed something on our panel: a card they open stays open.
+    const page = document.documentElement, verify = card.querySelector('.verify');
+    let woken = '', done = '';
+    const mark = () => page?.getAttribute('data-jobadabra-needs') || '';
+    const prompt = () => {
+      const now = mark();
+      if (!now) { woken = done = ''; return; }
+      if (now !== woken) { woken = now; wake(); }
+      if (now !== done && !card.hidden && !verify?.hidden) { done = now; [...document.querySelectorAll('iframe')].some(give); }
+    };
+    document.addEventListener('mousedown', event => { if (event.target === card.getRootNode().host) done = mark(); }, true);
+    if (!page || typeof MutationObserver !== 'function') return give;
+    new MutationObserver(prompt).observe(page, {attributeFilter: ['data-jobadabra-needs']});
+    if (verify) new MutationObserver(prompt).observe(verify, {attributes: true, attributeFilter: ['hidden']});
     return give;
   };
 })();
