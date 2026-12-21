@@ -28,7 +28,7 @@ export const CHECKED = 'incomplete_or_uncertain';   // words-ok: our own hand-of
 /** Our own reason id as its reported word. Pure. */
 export const codeOf = reason => String(reason || '').replace(/_/g, '-');
 
-/** The watcher of one app run. `start(flow, route)` is lib/flow-health.js startAttempt; now, setTimer, clearTimer and soon are a test's clock, `slept` the time asleep (lib/awake.js sleptMs). -> {session(event, view), form(state)} */
+/** The watcher of one app run. `start(flow, route)` is lib/flow-health.js startAttempt; now, setTimer, clearTimer and soon are a test's clock, `slept` the time asleep (lib/awake.js sleptMs). -> {session(event, view), form(state), about(id)} */
 export function createApplyFlowWatch({start = startAttempt, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, soon = queueMicrotask, slept = sleptMs} = {}) {
   let takenAt = 0;   // when a background job last left the queue
   const items = new Map();   // session id -> {view, kind: '' | 'chrome' | 'background', attempt, settle, dead}
@@ -37,6 +37,7 @@ export function createApplyFlowWatch({start = startAttempt, now = Date.now, setT
     clearTimer(item.settle);
     item.settle = null;
     item.attempt?.end(outcome, reason);
+    item.last = item.attempt || item.last;
     item.attempt = null;
     item.over = true;
   };
@@ -152,7 +153,9 @@ export function createApplyFlowWatch({start = startAttempt, now = Date.now, setT
     if (fields && state.left < state.total) end(item, 'ok');   // the card's own rule of "something was filled" (lib/session-flow.js reported)
   }
 
-  return {session: (...args) => quietly(() => session(...args)), form: state => quietly(() => form(state))};
+  /** The flow attempt of a session of this run, for a problem seen on its row (lib/problem-report.js): {flow, attempt, step, trail}, {} for none. */
+  const about = id => { const item = items.get(id); return (item?.attempt || item?.last)?.about?.() || {}; };
+  return {session: (...args) => quietly(() => session(...args)), form: state => quietly(() => form(state)), about};
 }
 const quietly = work => { try { work(); } catch { /* watching never breaks applying */ } };
 

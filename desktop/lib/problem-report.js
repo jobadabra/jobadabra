@@ -5,15 +5,12 @@
 //   - one report per attempt and cause, kept across a restart; at most 20 a day per install; nothing sent or written while Technical reports are off;
 //   - it never throws into its caller and never waits. `key` (which application) stays in this computer's own file.
 // Guard: test/guards/privacy/problem-report.test.js. The site keeps the same fields (jobadabra-web shared/problem-report.js clean).
+import {CHECKS} from '../renderer/state-checks.js';
+import {applyFlowWatch} from './apply-flow-watch.js';
 import {FLOWS} from './flow-health.js';
+import {log} from './log.js';
 
 export const SIGNALS = ['state', 'silent', 'struggle'];
-/** A state that cannot be: the check's id -> its own codes. */
-export const CHECKS = {
-  'ready-open-question': ['fields-left', 'answer', 'answer-named', 'answer-new', 'answer-it', 'tick', 'finish-form', 'check-file', 'check-file-any', 'check-files', 'solve-check', 'sign-in', 'renew-linkedin', 'open-browser', 'posting-closed'],
-  'sent-asked-no-press': ['no-form'],
-  'step-without-page': ['front-tab', 'solve-check', 'sign-in', 'make-account', 'tick', 'finish-form', 'check-file', 'check-file-any', 'check-files', 'review-submit'],
-};
 export const BUTTONS = ['apply', 'continue', 'answer', 'use', 'send', 'cancel', 'stop', 'update'];
 export const DAY_CAP = 20;
 const FILE = 'problems-told.json', KEPT = 500, TRAIL = 10, STEPS = new Set(Object.values(FLOWS).flatMap(flow => flow.steps));
@@ -55,4 +52,18 @@ export function createProblemReporter({storage, record, flush, enabled, now = Da
       return true;
     } catch { return false; }
   };
+}
+
+// The one reporter of this app (started by lib/telemetry-handlers.js once reporting is on); without it nothing is sent, as in demo mode and in tests.
+let reporter = null;
+/** Starts this app's reporter with createProblemReporter's deps; null stops it. */
+export const startProblemReports = deps => { reporter = deps ? createProblemReporter(deps) : null; };
+/** A problem a check of the window found (`said.key`: its session). The flow attempt it belongs to is added here; the app's own log keeps the line, reports on or off. -> true when it was sent. */
+export function reportProblem(said) {
+  try {
+    const key = String(said?.key || ''), full = {...applyFlowWatch.about(key), ...said, key}, fields = cleanProblem(full);
+    if (!fields) return false;
+    log('problem', 'a state that cannot be', {session: key, ...fields});
+    return reporter?.(full) || false;
+  } catch { return false; }
 }

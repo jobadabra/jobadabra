@@ -181,3 +181,32 @@ test('a flow timeout consumes only awake time and its end reports the seconds sl
   one.pass(1);
   assert.deepEqual(one.ends().map(({outcome, reason, slept_s}) => [outcome, reason, slept_s]), [['abandoned', 'no-answer', 14_174]]);
 });
+
+// Owner, 21 Dec 2026 ("detect all bugs/failures/problems/errors on every installation"): a bad end says the way there, and leaves at once: the app's tick is 10 minutes and a person may close it before.
+test('a failed or abandoned end carries its last ten steps with the seconds between them and is sent at once; a good end carries none', () => {
+  const one = app(), flushed = [];
+  const flows = createFlowHealth({...one.deps, flush: () => { flushed.push(one.ends().length); }});
+  const bad = flows.start('background', 'fill');
+  one.pass(2000); bad.step('queue');
+  one.pass(5000); bad.step('fill'); bad.step('fill');
+  one.pass(1000); bad.step('nonsense');
+  assert.deepEqual(flushed, [], 'a start waits for the tick');
+  bad.end('failed', 'no-form');
+  assert.deepEqual([one.ends()[0].trail, flushed], [[['queue', 2], ['fill', 5]], [1]]);
+  const long = flows.start('background', 'fill');
+  for (let i = 0; i < 7; i++) { long.step('fill'); long.step('ready'); }
+  assert.deepEqual([long.about().flow, long.about().step, long.about().trail.length], ['background', 'ready', 10]);
+  long.end('ok');
+  assert.deepEqual([one.ends()[1].trail, flushed.length], [undefined, 1]);
+  assert.ok(one.sent.events.every(({props}) => !('trail' in props)), 'never to PostHog');
+});
+
+test('an attempt cut off by a quit keeps its trail, and only its flow\'s own steps', () => {
+  const one = app();
+  createFlowHealth(one.deps).start('gmail', 'truto').step('consent');
+  const [left] = JSON.parse(one.files['flow-open.json']);
+  one.files['flow-open.json'] = JSON.stringify([{...left, trail: [...left.trail, ['https://sam.example', 1], ['save', 'x'], ['save', 3]]}]);
+  const next = app({files: one.files});
+  createFlowHealth(next.deps);
+  assert.deepEqual(next.ends()[0].trail, [['consent', 0], ['save', 3]]);
+});

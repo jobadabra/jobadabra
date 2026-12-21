@@ -1,7 +1,10 @@
 // Guard: privacy — a problem report (lib/problem-report.js) carries only fixed words, whole numbers and a random id: never a sentence, an address, a path or an employer.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {CHECKS, DAY_CAP, createProblemReporter} from '../../../lib/problem-report.js';
+import {DAY_CAP, createProblemReporter, reportProblem, startProblemReports} from '../../../lib/problem-report.js';
+import {CHECKS} from '../../../renderer/state-checks.js';
+import {applyFlowWatch} from '../../../lib/apply-flow-watch.js';
+import {startFlowHealth} from '../../../lib/flow-health.js';
 import {create} from '../../../lib/telemetry.js';
 
 function app({files = {}, settings = {}} = {}) {
@@ -10,7 +13,7 @@ function app({files = {}, settings = {}} = {}) {
   const telemetry = create(storage, {version: '1', now: () => clock.at, fetcher: async (_url, init) => { posts.push(...JSON.parse(init.body).events); return {ok: true}; }});
   return {posts, files, settings, clock, storage, telemetry, report: createProblemReporter({storage, record: telemetry.record, flush: telemetry.flush, enabled: telemetry.enabled, now: () => clock.at})};
 }
-const A69 = {signal: 'state', check: 'ready-open-question', code: 'answer-new', flow: 'background', step: 'ready', key: 's1'};
+const A69 = {signal: 'state', check: 'ready-open-question', code: 'answer-named', flow: 'background', step: 'ready', key: 's1'};
 
 test('nothing a person wrote or read leaves, whichever field it is put in; a report made while another is being sent is not lost', async () => {
   const one = app(), leaks = ['Do you need a visa?', 'https://jobs.harbor.example/42', '/Users/sam/cv.pdf', 'harbor-mobility'];
@@ -43,6 +46,21 @@ test('at most 20 a day; nothing sent or written with reports off; a full disk ne
   assert.deepEqual([off.report(A69), off.posts, off.files], [false, [], {}]);
   const full = createProblemReporter({storage: {readText: () => '', writeText: () => { throw new Error('disk full'); }}, record: () => assert.fail('sent'), flush: () => {}, enabled: () => true});
   assert.equal(full(A69), false);
+});
+
+test('a problem of the window gets the flow attempt it belongs to, never its session', async () => {
+  const one = app(), direct = {storage: one.storage, record: one.telemetry.record, flush: one.telemetry.flush, enabled: one.telemetry.enabled}, session = 'harbor-mobility';
+  startFlowHealth({...direct, version: '1', track: () => {}, setTimer: () => null, clearTimer: () => {}});
+  startProblemReports(direct);
+  applyFlowWatch.session('update', {id: session, kind: 'form', startedAt: new Date().toISOString(), background: {state: 'ready_for_review', mode: 'fill', reason: ''}});   // words-ok: our own state
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reportProblem({signal: 'state', key: session, check: 'ready-open-question', code: 'fields-left', seconds: 5}), true);
+  startFlowHealth(null); startProblemReports(null);
+  assert.equal(reportProblem({...A69, key: 's9'}), false, 'reporting never started: demo, a run from source');
+  await new Promise(resolve => setImmediate(resolve));
+  const flow = one.posts[0], problem = one.posts.at(-1);
+  assert.deepEqual([problem.kind, problem.check, problem.code, problem.flow, problem.step, problem.attempt, problem.seconds, problem.trail], ['problem', 'ready-open-question', 'fields-left', 'background', 'ready', flow.attempt, 5, [['queue', 0], ['ready', 0]]]);
+  assert.ok(!JSON.stringify(one.posts).includes(session));
 });
 
 test('every code has the shape the site keeps', () => {

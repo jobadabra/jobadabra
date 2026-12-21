@@ -56,8 +56,8 @@ All ten only watch, as `apply-flow-watch.js` does: nothing in applying reads the
 |---|---|---|---|---|---|
 | 1 | `ready-open-question` | A row in Ready to send whose form has something left, or whose step is not Send | `renderer/pages/session-step.js` stepAt(entry, 'ready') and factsOf().left | waits for the restored form's own report (60 s) | A69 |
 | 2 | `two-states` | Jobs and Applying name different steps for one job, or a job is "applied" while its application is not sent | `session-step.js` workOf against stepAt (what `integration/app/screen-one-state.test.js` asserts, on real data) | not while the Apply press is being queued | A55 |
-| 3 | `sent-asked-no-press` | The row asks "Was it sent?" and no Submit was pressed and no form reached | `renderer/next-step.js` (ConfirmSent) with `ready-groups.js` pressedUnsure and the form report's total | Chrome mode only when the form was never reached: the person may press Submit in the page | A56 |
-| 4 | `step-without-page` | The step must be done on the form's page (next-step.js ON_PAGE, FrontTab) but the run ended and its page is closed | `next-step.js` + `pages/held-pages.js` pageClosed | only when "closed" is known, not unknown | A52 |
+| 3 | `sent-asked-no-press` | The row in Applying, or the job's row in Jobs (where A56 was), asks "Was it sent?" and no Submit was pressed and no form reached | `renderer/next-step.js` (ConfirmSent) with `ready-groups.js` pressedUnsure and the form report's total | Chrome mode only when the form was never reached: the person may press Submit in the page | A56 |
+| 4 | `step-without-page` | The step must be done on the form's page (next-step.js ON_PAGE, FrontTab) but its page is closed; or it says "bring its tab to the front" and the run has ended, tab open or not (what A52 was) | `next-step.js` + `pages/held-pages.js` pageClosed | only when "closed" is known, not unknown | A52 |
 | 5 | `counter-rows` | A tab's number differs from the rows drawn under it | `renderer/pipeline-stage.js` counts against `pages/needs-list.js`, inside one draw | same draw only, so a refresh in flight cannot trip it | A66 |
 | 6 | `cancelled-returns` | A job whose application the person cancelled is listed in Needs you again without a new press | `needs-list.js` with the cancel time | a new Apply or check press clears it | A66 |
 | 7 | `kept-missing` | At a hand-over or a quit, a background form with answers filled has no kept form | `lib/kept-forms.js` against `lib/review.js` allStates() | background runs only; not a form with nothing filled | A58 |
@@ -214,7 +214,7 @@ Site PRs are in jobadabra-web and land first. No step costs money, except the op
 - [x] The owner's yes to build (21 Dec 2026); card words, pictures and optional 8 still come to him one by one
 - [ ] Call lines agreed with ae, sa, ar, fa, fr; alert card agreed with tg (done 21 Dec: rules in section 3)
 - [ ] 1/7 web: accept problem reports, `about` and `attempt` on a feedback, Problems card, alert per cause
-- [ ] 2/7 app: reporter, trail, send at once, checks 1, 3, 4
+- [x] 2/7 app: reporter, trail, send at once, checks 1, 3, 4 (the call is `pages/state-watch.js`, started by `app.js`, on the window's own list events)
 - [ ] 3/7 app: Report this search, report this application, ⌘K (pictures first)
 - [ ] 4/7 app: checks 2, 5 to 10, safe repairs
 - [ ] 5/7 app: silent and slow presses; update, answer, cancel as flows

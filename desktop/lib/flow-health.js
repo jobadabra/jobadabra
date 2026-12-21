@@ -5,6 +5,7 @@
 // Invariants:
 //   - only a flow, a route, a step, an outcome and a reason from the lists here, seconds, and a random attempt id leave; any other reason is "other", never its text;
 //   - an attempt sends one start and one end; only one that finishes after it was called abandoned sends a second end, and the last end counts (the site's rule); a late Cancel is not one;
+//   - a failed or abandoned end carries the attempt's last ten steps with the seconds between them (`trail`, to the site only) and is sent at once;
 //   - reporting never changes, delays or breaks the flow: every send and file write is caught.
 // Guard: test/unit/main/flow-health.test.js.
 import crypto from 'node:crypto';
@@ -48,6 +49,7 @@ export const FLOWS = {
 };
 export const OUTCOMES = ['ok', 'failed', 'cancelled', 'handoff', 'abandoned'];   // the site's shared/flow-report.js OUTCOMES: the same words
 const COMMON = ['failed', 'no-answer', 'app-closed', 'other'];
+const TRAIL = 10;   // the site's shared/flow-report.js cleanTrail keeps as many
 const OPEN_FILE = 'flow-open.json';   // the attempts running now, so the next start can tell the ones a quit cut off
 
 const quietly = work => { try { return work(); } catch { return undefined; } };
@@ -56,34 +58,38 @@ export const NO_ATTEMPT = {step() {}, end() {}};
 const newId = () => Array.from(crypto.randomBytes(8), byte => (byte % 36).toString(36)).join('');
 
 /**
- * The tracker of one app run. `record(kind, fields)` is lib/telemetry.js, `track(name, props)` PostHog's (lib/analytics.js), `enabled()` the Technical reports switch.
- * Creating it reports the attempts the last run left open. -> {start(flow, route) -> {step(name), end(outcome, reason)}}; neither ever throws.
+ * The tracker of one app run. `record(kind, fields)` is lib/telemetry.js, `track(name, props)` PostHog's (lib/analytics.js), `flush()` sends the queue now, `enabled()` the Technical reports switch.
+ * Creating it reports the attempts the last run left open. -> {start(flow, route) -> {step(name), end(outcome, reason), about()}}; neither ever throws.
  */
-export function createFlowHealth({storage, version, record, track, enabled = () => true, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout}) {
-  const open = new Map();   // attempt id -> {flow, route, attempt, step, version}
+export function createFlowHealth({storage, version, record, track, flush = () => {}, enabled = () => true, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout}) {
+  const open = new Map();   // attempt id -> {flow, route, attempt, step, version, trail: [[step, seconds since the one before]]}
   const save = () => quietly(() => storage.writeText(OPEN_FILE, JSON.stringify([...open.values()])));
-  const send = (act, {flow, route, attempt, step, version: ran}, {slept_s, ...fields} = {}) => {
+  const send = (act, {flow, route, attempt, step, version: ran, trail = []}, {slept_s, ...fields} = {}) => {
+    const bad = ['failed', 'abandoned'].includes(fields.outcome);
     const said = Object.fromEntries(Object.entries({flow, route, attempt, ...(act === 'end' ? {...fields, step} : {})}).filter(([, value]) => value !== undefined && value !== ''));
     // `version`: the one that ran the attempt, not the one that tells it after an update. `mailTold`: that version's Technical reports words say we see the e-mail address when a main step fails; only then
     // does our alert name it (owner, 15 Dec 2026), so an attempt left by an older version goes without it. Never to PostHog.
-    quietly(() => record('flow', {act, ...said, version: ran, ...(ran === version ? {mailTold: true} : {}), ...(slept_s === undefined ? {} : {slept_s})}));
+    quietly(() => record('flow', {act, ...said, version: ran, ...(ran === version ? {mailTold: true} : {}), ...(slept_s === undefined ? {} : {slept_s}), ...(bad && trail.length ? {trail} : {})}));
     quietly(() => track(`flow_${act}`, {...said, flow_version: ran}));
+    if (bad) quietly(() => Promise.resolve(flush()).catch(() => {}));
   };
   const reasonOf = (flow, reason) => (!reason || COMMON.includes(reason) || FLOWS[flow].reasons.includes(reason) ? reason : 'other');
 
+  const stepOf = (flow, step) => (FLOWS[flow].steps.includes(step) ? step : '');
+  const keptTrail = ({flow, trail}) => (Array.isArray(trail) ? trail : []).filter(pair => Array.isArray(pair) && stepOf(flow, pair[0]) && Number.isInteger(pair[1]) && pair[1] >= 0).slice(-TRAIL).map(([step, seconds]) => [step, seconds]);
   const left = quietly(() => JSON.parse(storage.readText(OPEN_FILE) || '[]'));
   const cut = (Array.isArray(left) ? left : []).filter(item => item && Object.hasOwn(FLOWS, item.flow) && /^[a-z0-9]{8}$/.test(item.attempt));
   if (cut.length) {
     save();
-    if (quietly(enabled)) for (const item of cut) send('end', {...item, step: FLOWS[item.flow].steps.includes(item.step) ? item.step : ''}, {outcome: 'abandoned', reason: 'app-closed'});
+    if (quietly(enabled)) for (const item of cut) send('end', {...item, step: stepOf(item.flow, item.step), trail: keptTrail(item)}, {outcome: 'abandoned', reason: 'app-closed'});
   }
 
   return {
     start(flow, route) {
       if (!Object.hasOwn(FLOWS, flow) || !quietly(enabled)) return NO_ATTEMPT;
-      const item = {flow, route, attempt: newId(), step: '', version}, began = now();
+      const item = {flow, route, attempt: newId(), step: '', version, trail: []}, began = now();
       const sleepAtStart = sleptMs(began), deadline = awakeNow(began) + FLOWS[flow].limitMs;
-      let ended = false, hung = false, timer;
+      let ended = false, hung = false, timer, stepAt = began;
       const timing = () => {
         const at = now();
         return {seconds: Math.round((at - began) / 1000), slept_s: Math.round(Math.max(0, sleptMs(at) - sleepAtStart) / 1000)};
@@ -103,7 +109,15 @@ export function createFlowHealth({storage, version, record, track, enabled = () 
       };
       arm(FLOWS[flow].limitMs);
       return {
-        step(name) { if (!ended && FLOWS[flow].steps.includes(name)) { item.step = name; if (open.has(item.attempt)) save(); } },
+        step(name) {
+          if (ended || name === item.step || !stepOf(flow, name)) return;   // a form reports its step again and again: only a change is a step
+          const at = now();
+          item.step = name;
+          item.trail = [...item.trail, [name, Math.max(0, Math.round((at - stepAt) / 1000))]].slice(-TRAIL);
+          stepAt = at;
+          if (open.has(item.attempt)) save();
+        },
+        about: () => ({flow, attempt: item.attempt, step: item.step, trail: item.trail}),
         end(outcome, reason = '') {
           if (ended || !OUTCOMES.includes(outcome)) return;
           ended = true;
