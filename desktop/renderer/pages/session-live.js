@@ -36,6 +36,19 @@ let view = null;   // the one open live view: {id, root, img, marks, ask, w, h, 
 let listening = false;
 let clock = 0;   // the once-a-second redraw of the title while a card counts down; one at most
 
+// What they picked or typed in this drawer before (A112: after a switch or a restart) is read from disk once, and the questions are drawn again with it. What was changed meanwhile wins.
+async function loadDrafts(v) {
+  const {drafts} = await Promise.resolve(window.pilot.sessionDrafts?.(v.item.id)).catch(() => null) || {};
+  if (view !== v || !drafts || !Object.keys(drafts).length) return;
+  keepTyped(v);
+  v.typed = {...v.typed, ...drafts, ...v.picked};
+  // The list is drawn again: the box the person is in (or was brought to) keeps the focus and its caret (Codex review on #5141).
+  const here = document.activeElement, inside = v.asks?.answers().find(one => one.input === here || one.input?.contains?.(here)), caret = here?.selectionStart;
+  v.asks = null;
+  if (v.on) renderLive(v.item, v.on);
+  const again = inside && v.asks?.answers().find(one => one.question === inside.question)?.input;
+  if (again && again !== here) { again.focus?.(); if (caret != null) again.setSelectionRange?.(caret, caret); }
+}
 // The session's live view, built once per session and kept across redraws (its picture never reloads while the card redraws).
 /** Expand or collapse the live page (its Expand button and Show it); the button's icon follows. */
 function setExpanded(v, on) {
@@ -92,6 +105,8 @@ function viewFor(item) {
   // state: what the view is doing (renderer/live-view-state.js, its one owner); checked: the card kind whose page was last asked about (livePage); drawn: the stage last drawn.
   const mine = Object.assign(stage, {expand, facts: null, item, state: START, checked: '', drawn: ''});
   setExpanded(mine, false);
+  mine.picked = {};
+  loadDrafts(mine);
   expand.onclick = () => setExpanded(mine, !mine.root.classList.contains('is-expanded'));
   hide.onclick = () => dispatch(mine, {type: 'hide'});
   view = mine;
@@ -215,6 +230,14 @@ const asksIfSent = card => card.kind === 'unsure' && !card.refused;   // a refus
  * (the run going on, a bot check), never empties a box (A01: ae's journey; Codex review on #4971).
  */
 const keepTyped = v => { v.typed = {...v.typed, ...Object.fromEntries((v.asks?.answers() || []).map(one => [one.question, one.value]))}; };
+async function keepDraft(v, item, question, value, why, was) {
+  v.picked[question] = value ?? '';
+  v.typed = {...v.typed, [question]: value ?? ''};
+  const kept = await Promise.resolve(window.pilot.sessionDraft?.(item.id, question, value, why, was)).catch(error => ({ok: false, error: String(error?.message || error)}));
+  if (!kept || kept.ok || v.draftWarned) return;
+  v.draftWarned = true;   // once per open drawer: it is said, not repeated a letter
+  v.on?.toast?.(t('pagesReadyTab.answerNotSaved'), kept.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad');
+}
 // Why (Claude review on #4903): a held form's drawer is drawn again on every page event, and a new list would empty what the person typed; the same questions keep the same list.
 function asksBlock(v, item, card, on) {
   const state = on?.formState?.(item.id) || item.background, key = [item.id, card.kind, !!card.names, JSON.stringify(askedItems(state))].join('\n');
@@ -229,7 +252,7 @@ function asksBlock(v, item, card, on) {
     if (result !== 'done') v.given = earlier;
     return result;
   } : null;
-  return askedList(state, {write, namesOnly: !!card.names, showInPage: label => on.showInPage?.(label), typed: v.typed, memory: v.askedMemory ||= {}});   // an answered row keeps its place until the drawer closes (A77)
+  return askedList(state, {write, namesOnly: !!card.names, showInPage: label => on.showInPage?.(label), typed: v.typed, memory: v.askedMemory ||= {}, keep: (asked, value, why, was) => keepDraft(v, item, asked.label, value, why, was)});   // an answered row keeps its place until the drawer closes (A77)
 }
 /** The row's "Answer <question>" (session-log.js) opens the drawer on that field: scrolled to it and focused, once. The drawer's first draw uses it up, questions or not: kept, it would take the focus on a later open. */
 function focusAsked(item, asks) {
@@ -371,13 +394,15 @@ export function renderLive(shown, on) {
   // Fill it again on a closed form that still asks something: a page found open after all takes the answers in place (pages/held-answer-press.js, A01); a page that is gone keeps each answer like a Needs-you answer, then the form
   // is filled again in the background from its kept copy (lib/fill-again.js: it stops at Ready, nothing is pressed).
   const carryOn = () => button(goOnWords, 'primary', async event => {
-    const pressed = event.currentTarget, given = asks.answers().filter(one => (one.picks ? one.picks.length : one.value));
+    const pressed = event.currentTarget, open = view, given = asks.answers().filter(one => (one.picks ? one.picks.length : one.value));
     pressed.disabled = true;   // with nothing answered it still fills the form again: what is left is asked on the new page
     const inPage = given.length && answersInPage(item) ? await answerInPage(item, given, on) : 'gone';
-    if (inPage !== 'gone') { pressed.disabled = inPage === 'done'; return; }
+    const taken = one => keepDraft(open, item, one.question, null, 'placed', one.value);   // saved or in the page: no draft any more (A112)
+    if (inPage !== 'gone') { if (inPage === 'done') given.forEach(taken); pressed.disabled = inPage === 'done'; return; }
     for (const one of given.filter(each => !each.picks)) {   // this form's own options are never kept as an answer (Claude review on #5041): they are asked again
       const kept = await Promise.resolve(window.pilot.rememberAnswer(one.question, one.value, item.id)).catch(error => ({ok: false, error: String(error?.message || error)}));
       if (!kept?.ok) { pressed.disabled = false; on.toast?.(t('pagesReadyTab.answerNotSaved'), kept?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); return; }
+      taken(one);
     }
     await on.again?.();
   });

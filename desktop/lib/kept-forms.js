@@ -14,6 +14,7 @@ import {linkedinAddress} from './submit-proof.js';
 import {writePrivate} from './private-file.js';
 import {boxesProven, keptBoxes, provenBoxes} from './kept-boxes.js';
 import {allProven, keptTheirs, theirsOf} from './kept-theirs.js';
+import {createKeptDrafts} from './kept-drafts.js';
 import {createKeptFiles} from './kept-files.js';
 import {createKeptQuestions, onlyOffered, withQuestions} from './kept-questions.js';
 import {isPermit} from './placeless-permits.js';
@@ -54,6 +55,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const file = session => (folder && SESSION.test(String(session || '')) ? path.join(folder, `${session}.json`) : '');
   const questions = createKeptQuestions(folder && path.join(folder, 'questions'), {addressOf: addressKey, now});   // what the AI said about each question, the open ones too
   const files = createKeptFiles(folder && path.join(folder, 'files'), {addressOf: addressKey, now});   // the files the person chose by hand
+  const drafts = createKeptDrafts(folder && path.join(folder, 'drafts'), {now});   // what they picked or typed in the drawer and nothing has taken yet
   const fresh = kept => kept?.version === 1 && now() - kept.at < KEEP_DAYS * DAY_MS;
   const load = session => { try { return JSON.parse(fs.readFileSync(file(session), 'utf8')); } catch { return null; } };
   const signedIn = kept => now() - (kept.cookiesAt ?? kept.at) < COOKIE_MS;
@@ -94,12 +96,12 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     return writePrivate(file(session), JSON.stringify(next));   // 0600, whole or not at all: a quit mid-write never leaves half a file
   }
   /** Drops a session's kept form, with the files the person chose for it unless `keepFiles` (the job may start again: kept-files.js adopt). */
-  const forget = (session, {keepFiles = false} = {}) => { questions.forget(session); if (!keepFiles) files.forget(session); if (file(session)) fs.rmSync(file(session), {force: true}); };
+  const forget = (session, {keepFiles = false} = {}) => { questions.forget(session); if (!keepFiles) { files.forget(session); drafts.forget(session); } if (file(session)) fs.rmSync(file(session), {force: true}); };
   /** Drops every kept form older than KEEP_DAYS, or unreadable, and removes the cookies of one older than a day. -> how many were dropped. */
   function sweep() {
     // Why (20 Dec 2026, found by fa): a file chosen 30 days ago went while its form, saved again since, was still kept, and the reopened form would have taken the kit's CV instead.
     const held = session => fresh(load(session));
-    questions.sweep(KEEP_DAYS * DAY_MS, held); files.sweep(KEEP_DAYS * DAY_MS, held);
+    questions.sweep(KEEP_DAYS * DAY_MS, held); files.sweep(KEEP_DAYS * DAY_MS, held); drafts.sweep(KEEP_DAYS * DAY_MS, held);
     for (const session of sessions()) stale(session, load(session));
     return sessions().filter(session => !fresh(load(session))).map(session => forget(session, {keepFiles: true})).length;
   }
@@ -187,7 +189,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const notTheirs = session => { const kept = load(session); return unread(session) || kept?.lost ? 'lost' : allProven(kept) && boxesProven(kept) ? '' : 'unproven'; };
   /** The form opens again, or its page cannot be read: nothing of theirs is known to be in it. */
   const unprove = session => { const kept = load(session); if (kept?.version === 1 && kept.proven?.length) write(session, {...kept, proven: []}); };
-  return {files, boxesFor, theirsFor, unread, notTheirs, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, offeredAgain, noteAsked, markChecked, answerMine, keptAnswers};
+  return {drafts, files, boxesFor, theirsFor, unread, notTheirs, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, offeredAgain, noteAsked, markChecked, answerMine, keptAnswers};
 }
 
 const instances = new WeakMap();
