@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply · Example</title></head>
+<body>
+<!-- Invented form: a native Yes/No consent, an Ashby-style Yes/No button consent and a factual Yes/No question that is the person's. No real site or applicant data. -->
+<form id="apply" onsubmit="return false">
+  <div><label for="fn">First name</label><input id="fn" name="fn" type="text"></div>
+  <fieldset id="dc"><legend>Data Consent</legend>
+    <label><input type="radio" name="data_consent" id="dc-yes" value="y"> Yes, I consent.</label>
+    <label><input type="radio" name="data_consent" id="dc-no" value="n"> No, I do not consent.</label>
+  </fieldset>
+  <div class="field-entry"><label for="keep">May we keep your data for two years?</label>
+    <div class="yesno"><button type="button" id="keep-yes" aria-pressed="false" data-option="yes">Yes</button><button type="button" id="keep-no" aria-pressed="false" data-option="no">No</button><input type="checkbox" name="keep" tabindex="-1" style="display:none"></div></div>
+  <fieldset id="po"><legend>Are you a public official?</legend>
+    <label><input type="radio" name="official" id="po-yes" value="y"> Yes</label>
+    <label><input type="radio" name="official" id="po-no" value="n"> No</label>
+  </fieldset>
+  <button type="submit" id="send">Submit application</button>
+</form>
+<script>for (const button of document.querySelectorAll('button[data-option]')) button.onclick = () => { for (const other of button.parentElement.querySelectorAll('button')) other.setAttribute('aria-pressed', String(other === button)); };</script>
+</body></html>

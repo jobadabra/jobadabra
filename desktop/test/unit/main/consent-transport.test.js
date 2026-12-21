@@ -39,7 +39,7 @@ test('consent off does not add legal-only AI work, including a kit-covered form 
   for (const kit of [[],rows.map(row=>({field:row.field,category:'legal'}))]) {
     const {open}=await openQuestions({},rows,kit,{acceptConsents:false},{acceptConsents:true});
     assert.deepEqual(open,[]);
-    assert.deepEqual((await openQuestions({},rows,kit,{acceptConsents:true},{acceptConsents:true,resumed:true})).open,[]);
+    assert.deepEqual((await openQuestions({},rows,kit,{acceptConsents:true},{acceptConsents:true,resumed:true})).open, (await openQuestions({},rows,kit,{acceptConsents:true},{acceptConsents:true})).open, 'a resumed form is asked like any other (owner, 22 Dec 2026)');
   }
 });
 

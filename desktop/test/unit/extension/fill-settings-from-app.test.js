@@ -57,8 +57,11 @@ test('the filling code gets each value from the app: settings() carries none of 
   for (const file of files) for (const key of OLD_KEYS) assert.doesNotMatch(source(file), new RegExp(`storage\\.local\\.get\\([^)]*${key}`), `${file} reads ${key} from chrome.storage`);
 });
 
-test('an update-resumed fill cannot agree to consent even if both settings allow it', () => {
+// Why (22 Dec 2026, owner, AskUserQuestion "Should Accept consents also apply to reopened forms? Boxes you changed by hand stay yours either way.": "Yes, reopened too (Recommended)"): the setting is a standing yes after a restart or an update.
+test('an update-resumed fill follows the Accept consents setting; an opt-out still wins', () => {
   const saved = {acceptConsents: true};
-  assert.equal(fill.mayAcceptConsents({...saved, resumed: true}, saved), false);
+  assert.equal(fill.mayAcceptConsents({...saved, resumed: true}, saved), true);
+  assert.equal(fill.mayAcceptConsents({acceptConsents: false, resumed: true}, saved), false);
+  assert.equal(fill.mayAcceptConsents({...saved, resumed: true}, {acceptConsents: false}), false);
   assert.equal(fill.mayAcceptConsents(saved, saved), true);
 });
