@@ -135,9 +135,12 @@ test('a check inside a filled form: once it shows as done, the form is ready, an
   await filledAndWaiting(job, held, tab);
   assert.deepEqual([await tab.locator('#last_name').inputValue(), await tab.evaluate(() => globalThis.__written)], ['Edited-By-Hand', []]);
   // The form is the person's now: our cover is gone, so their keys reach it (review on #5112).
-  await new Promise(resolve => setTimeout(resolve, 1500));
-  await tab.locator('#last_name').press('End');
-  await tab.keyboard.type('!');
+  // Wait for the cover to go by what it does (the person's key reaches the field), never a fixed time (27, A148).
+  for (let tries = 0; tries < 40 && (await tab.locator('#last_name').inputValue()) !== 'Edited-By-Hand!'; tries++) {
+    await tab.locator('#last_name').press('End');
+    await tab.keyboard.type('!');
+    if ((await tab.locator('#last_name').inputValue()) !== 'Edited-By-Hand!') await tab.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)));   // clock: relative the page's own timer, not our test clock
+  }
   assert.equal(await tab.locator('#last_name').inputValue(), 'Edited-By-Hand!');
   assert.deepEqual(job.logged(), ['check: solved by the person, the fill goes on', 'check: accepted, the filling went on']);
 }));

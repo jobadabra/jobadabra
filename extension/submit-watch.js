@@ -22,7 +22,7 @@ import {settings} from './flow.js';
 import {submissionOutcome} from './tab-pages.js';
 import {tabArmed} from './tab-pages.js';
 const LATE_STEP_MS = 5000;
-const AFTER = new Set(['form', 'moved', 'refused', 'spam']);   // what the app's read says a page that is no confirmation is (A63/A65); anything else is unknown ''
+const AFTER = new Set(['form', 'moved', 'refused', 'spam', 'check_failed']);   // what the app's read says a page that is no confirmation is (A63/A65); anything else is unknown ''
 export {afterOwnSubmit} from './after-submit.js';   // the gate fill-flow.js and background.js read: its own module, below the flow (no import cycle)
 
 export function createSubmitWatch(ctx) {
@@ -42,6 +42,7 @@ export function createSubmitWatch(ctx) {
   // that leaves the page unchanged is not one either.
   const loggedMiss = new Set();
   const watching = new Map(); // tab id -> the submit press (its timestamp) this watch belongs to
+  const checkSaid = new Map(); // tab id -> the press whose check the app was told about: once per press
   const ASK_LIMIT = 2;
   function logOnce(tabId, text, fields) {
     const key = `${tabId}:${text}:${fields.host || ''}/${fields.path || ''}/${fields.id || ''}`;
@@ -135,6 +136,18 @@ export function createSubmitWatch(ctx) {
     decide('submitted?', 'what left the page by the end of the look', {host: gate.host, path: gate.path, left, statuses: statuses.join(' ')});
     if (left === 'none' && submit?.at === pressAt) await backgroundChallenge(tabId, 'submission_outcome_unknown', 'unsent', Date.now());
   }
+  // Why (A148, owner, 22 Dec 2026, live on 0.9.87: the card said "Sending your application" for 3 minutes over a check the site had opened): a check standing over the page after the press is told to the app at once, with the check's own
+  // reason, so the card, the row and the notice ask the person for it. The press stays the one attempt: nothing here presses, and its result is still followed.
+  function tellCheck(tabId, pressAt) {
+    if (checkSaid.get(tabId) === pressAt) return;
+    checkSaid.set(tabId, pressAt);
+    backgroundChallenge(tabId, 'captcha_runtime').catch(error => decide('submitted', `the check could not be told to the app: ${error.message}`, {}));   // words-ok: our own hand-off reason id
+  }
+  // The press's watch ended: nothing of it stays, also the check it told (review on #5166).
+  function watchEnded(tabId, pressAt) {
+    if (watching.get(tabId) === pressAt) watching.delete(tabId);
+    if (checkSaid.get(tabId) === pressAt) checkSaid.delete(tabId);
+  }
   // One watch per tab. Samples the page until it changes and settles, or the wait runs out. A second sample
   // is allowed when the first read was a loading state rather than the outcome.
   async function watchSubmission(tabId) {
@@ -164,7 +177,7 @@ export function createSubmitWatch(ctx) {
         const reading = await readAfterPress(tabId, pressAt);
         const after = pageFingerprint(reading || {});
         if (after !== last) { last = after; stableSince = Date.now(); }
-        ({submit, since} = await holdForCheck(tabId, {submit, url: tab.url, print: after, waiting: () => logOnce(tabId, 'submit, a check stands over the page: waiting for it', {}), read: () => askAboutOutcome(tabId, tab, reading, {why: 'held', host: new URL(tab.url).hostname}, pressAt)})); deadline = since + SUBMIT_WAIT_MS;
+        ({submit, since} = await holdForCheck(tabId, {submit, url: tab.url, print: after, waiting: () => { logOnce(tabId, 'submit, a check stands over the page: waiting for it', {}); tellCheck(tabId, pressAt); }, read: () => askAboutOutcome(tabId, tab, reading, {why: 'held', host: new URL(tab.url).hostname}, pressAt)})); deadline = since + SUBMIT_WAIT_MS;
         const now = Math.min(Date.now(), deadline);
         const gate = submissionOutcome({
           at: since, now, from: submit.url, to: tab.url, before: submit.fingerprint, after, stableFor: now - stableSince,
@@ -188,7 +201,7 @@ export function createSubmitWatch(ctx) {
       }
     } finally {
       await handBack(tabId, pressAt);
-      if (watching.get(tabId) === pressAt) watching.delete(tabId);
+      watchEnded(tabId, pressAt);
     }
   }
   async function onTabSettled(tabId, tab) {

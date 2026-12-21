@@ -81,7 +81,7 @@ export function createCheckPassed({owned, tell, go, hold, done, reader, judge, j
     if (!seen) { await owned().patch(session, {check: {...check, looks: looks + 1}}); return ''; }
     await pageNow(tab.id, true);   // a check on the new page is remembered too, so solving it is seen
     await owned().patch(session, {check: {...check, doc: now.doc, looked: now.doc, looks: looks + 1}});
-    await tell(session, {action: 'check-still'}).catch(() => null);
+    await tell(session, {action: 'check-still', pressed, looks: looks + 1}).catch(() => null);
     return 'still';
   }
   /** One look at a held page. `pressed`: the person's Continue asks, whatever changed. -> 'on' (the fill goes on), 'still' (the page still asks) or '' (nothing to say). One at a time per session. */

@@ -51,7 +51,7 @@ test('a new page after the check goes on without a word of "solved"; a new page 
     const again = await rig({reason, kind: {role: 'no-form', botCheck: true}});
     again.page.doc = 'd2';
     assert.equal(await again.checks.look('s1'), 'still');
-    assert.deepEqual([again.told, again.did, (await again.row()).manualRequired], [[{action: 'check-still'}], ['look'], true]);
+    assert.deepEqual([again.told, again.did, (await again.row()).manualRequired], [[{action: 'check-still', pressed: false, looks: 1}], ['look'], true]);
     assert.equal(await again.checks.look('s1'), '', 'the same page is not asked about twice');
   }
 });
