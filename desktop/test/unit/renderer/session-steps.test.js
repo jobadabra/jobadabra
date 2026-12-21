@@ -76,3 +76,16 @@ test('an application our servers worked on was never opened in Chrome, and its s
   assert.deepEqual(texts(sessionSteps({background: {state: 'needs_user_handoff', reason: 'filled_on_server', server}}, null, {time})), ['done: Handed to our servers · a', 'done: Filled on our servers · b']);
   assert.deepEqual(texts(sessionSteps({background: {state: 'needs_user_handoff', reason: 'server_needs_you', server}}, null, {time})), ['done: Handed to our servers · a', 'warn: Our servers stopped · b']);
 });
+
+// A78 (21 Dec 2026, 0.9.81, met live): a form held in Jobadabra's own browser said "Opened the job in Chrome" and "then submit in Chrome"; nothing is in Chrome. The next button comes from the drawer's card:
+// Send while its page is held, Continue or Fill it again when the form is closed (pages/session-steps.js goName).
+test('a form in Jobadabra\'s browser says so, never Chrome, and names the card\'s own next button', () => {
+  const time = () => '14:45', held = {startedAt: 'x', status: 'running', note: 'Filling the form…', background: {mode: 'fill', state: 'needs_user_handoff'}};
+  assert.deepEqual(texts(sessionSteps(held, null, {time}))[0], 'done: Opened the job in Jobadabra · 14:45');
+  const last = (go, left = 1) => texts(sessionSteps({...held, status: 'done'}, {total: 3, left}, {time, go})).at(-1);
+  assert.equal(last('Send'), 'now: Your turn: 1 field left, then press Send', 'a held page');
+  assert.equal(last('Fill it again', 2), 'now: Your turn: 2 fields left, then press Fill it again', 'a closed form with nothing kept');
+  assert.equal(last('Continue', 0), 'now: Your turn: review and press Continue', 'a closed form with its copy kept');
+  for (const go of ['Send', 'Continue']) assert.ok(!/Chrome/.test(texts(sessionSteps({...held, status: 'done'}, {total: 3, left: 1}, {time, go})).join(' | ')));
+  assert.equal(last(''), 'now: Your turn: 1 field left, then submit in Chrome', 'a Chrome session (no card of ours) reads as before');
+});

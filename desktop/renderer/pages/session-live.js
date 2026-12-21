@@ -70,6 +70,13 @@ export const showHeld = id => revealPreview(id, true);
 /** Show in a window: the page kept for `id`, in its own window; a page that is gone brings its card's way back into view. */
 export const showInWindow = id => (view?.id === id && view.card?.live ? toWindow(view) : showHeldRecovery(id));
 
+/** The drawer's card is the one source for whether a form's page is held in Jobadabra (A78): Details reads `shared.held`, and is drawn again once when it changes. */
+function holdTold(id, held) {
+  if (shared.held?.id === id && shared.held.live === held) return;
+  shared.held = {id, live: held};
+  document.dispatchEvent(new Event('applying-stage'));
+}
+
 function viewFor(item) {
   if (view?.id === item.id) return view;
   closeLive();
@@ -212,7 +219,7 @@ function asksBlock(v, item, card, on) {
     if (result !== 'done') v.given = earlier;
     return result;
   } : null;
-  return askedList(state, {write, namesOnly: !!card.names, showInPage: label => on.showInPage?.(label), typed: v.typed});
+  return askedList(state, {write, namesOnly: !!card.names, showInPage: label => on.showInPage?.(label), typed: v.typed, memory: v.askedMemory ||= {}});   // an answered row keeps its place until the drawer closes (A77)
 }
 /** The row's "Answer <question>" (session-log.js) opens the drawer on that field: scrolled to it and focused, once. The drawer's first draw uses it up, questions or not: kept, it would take the focus on a later open. */
 function focusAsked(item, asks) {
@@ -256,6 +263,7 @@ function drawCard(item, on = view?.on) {
   const named = askedItems(form).filter(one => !drafts.includes(one.label)).length;   // what the drawer's one list asks: the number said is the number of its rows
   const v = viewFor(item), card = sessionCard(item, {facts: v.facts, asks: named, closed: v.state.kind === 'closed', linkOff: shared.formsOpen?.linkOff});
   v.card = card; v.item = item;
+  holdTold(item.id, card.live === true);
   $('ss-decision').className = `ss-next tone-${card.tone}`;
   $('ss-next-title').textContent = card.title;
   // Why (18 Dec 2026, coordinator 27 and QA N17): clear the previous session ticker so it cannot overwrite the current session status or its last recovery time.

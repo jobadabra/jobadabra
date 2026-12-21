@@ -9,6 +9,8 @@ import {el} from '../components.js';
 import {resumeOffered} from '../claude-help.js';
 import {isSubmitted} from '../session-state.js';
 import {sessionSteps} from '../session-steps-list.js';
+import {buttonOf} from '../next-step.js';
+import {shared} from './shared.js';
 import {clockTime} from './activity.js';
 import {$, show} from './core.js';
 import {reviewStates} from './session-needs.js';
@@ -18,11 +20,13 @@ const secondsTime = at => displayDate(new Date(at), {hour: '2-digit', minute: '2
 // The terminal only for a Claude conversation with Claude help on; else the steps, and the terminal when "Technical log" was pressed for this session.
 const logAsked = new Set();
 export const terminalShown = item => (resumeOffered() && (item.kind || 'claude') === 'claude') || logAsked.has(item.id);
+/** The name of the drawer's own next button for a session in Jobadabra's browser, from its card (A78): Send while its page is held, else what the closed card offers. */
+export const goName = item => (!item.background ? '' : shared.held?.id === item.id && shared.held.live ? buttonOf(['ReviewSend']) : buttonOf([item.background.kept === true ? 'Continue' : 'FillAgain']));
 export function renderSteps(item) {
   const steps = !(resumeOffered() && (item.kind || 'claude') === 'claude');
   show($('ss-steps-card'), steps);
   $('ss-steps-title').textContent = t('pagesSessionSimple.whatHappened');
-  if (steps) $('ss-steps').replaceChildren(...sessionSteps(item, reviewStates.get(item.id), {submitted: isSubmitted(item), time: clockTime, clock: secondsTime}).map(step => el('li', step.tone, step.text)));
+  if (steps) $('ss-steps').replaceChildren(...sessionSteps(item, reviewStates.get(item.id), {submitted: isSubmitted(item), time: clockTime, clock: secondsTime, go: goName(item)}).map(step => el('li', step.tone, step.text)));
   $('ss-steps-log').textContent = logAsked.has(item.id) ? t('pagesCommon.hideLog') : t('pagesCommon.technicalLog');
 }
 export function toggleTechnicalLog(item) { if (logAsked.has(item.id)) logAsked.delete(item.id); else logAsked.add(item.id); }

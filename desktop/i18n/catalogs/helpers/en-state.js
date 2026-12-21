@@ -312,6 +312,9 @@ export const messages = {
   "submittedMarked": "Submitted · marked Applied",
   "workingEllipsis": "Working…",
   "yourTurnSubmit": "Your turn: review and submit in Chrome",
+  "openedHeld": "Opened the job in Jobadabra{when}",
+  "yourTurnSubmitGo": "Your turn: review and press {button}",
+  "yourTurnFieldsGo": {"one": "Your turn: {count} field left, then press {button}", "other": "Your turn: {count} fields left, then press {button}"},
   "unsaved": {
     "one": "{count} unsaved change",
     "other": "{count} unsaved changes"

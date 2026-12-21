@@ -18,8 +18,8 @@ const journalSteps = (item, submitted, time) => {
 
 // → [{tone: 'done'|'warn'|'now', text}], oldest first. Pure: the test feeds it sessions and form reports.
 // `clock` writes a live-log step's time (to the second; default `time`).
-export function sessionSteps(item, state = null, {submitted = false, time = at => at, clock = time} = {}) {
-  return item.background && item.journal?.length ? journalSteps(item, submitted, clock) : derivedSteps(item, state, submitted, time);
+export function sessionSteps(item, state = null, {submitted = false, time = at => at, clock = time, go = ''} = {}) {
+  return item.background && item.journal?.length ? journalSteps(item, submitted, clock) : derivedSteps(item, state, submitted, time, go);
 }
 
 // The words of the reason a session stopped and needs the person; '' when it is not stuck.
@@ -37,10 +37,18 @@ function stuckStep(item) {
 const EARLIER = {stopped: () => t('helperState.stoppedYou'), 'stopped-other': () => t('helperState.stoppedOther'),
   reopened: (step, time) => t('helperState.reopenedChrome', {when: step.at ? ` · ${time(step.at)}` : ''})};
 
+// A session in Jobadabra's browser was never in Chrome (A78): its steps say so and name the card's own next button (`go`); a Chrome session's words are unchanged.
+const openedWords = (item, time) => t(item.background ? 'helperState.openedHeld' : 'helperState.openedChrome', {when: item.startedAt ? ` · ${time(item.startedAt)}` : ''});
+function yourTurnWords(item, left, go) {
+  const own = !!item.background && !!go;
+  if (left) return own ? t('helperState.yourTurnFieldsGo', {count: left, button: go}) : t('helperState.yourTurnFields', {count: left});
+  return own ? t('helperState.yourTurnSubmitGo', {button: go}) : t('helperState.yourTurnSubmit');
+}
 // The steps the window derives from the session and its form report: a Chrome session, or a hidden one whose log is gone (the app restarted).
-function derivedSteps(item, state, submitted, time) {
+// `go`: the name of the drawer's own next button for a session in Jobadabra's browser (Send when its page is held, Continue or Fill it again when it is closed), from the card (pages/session-steps.js).
+function derivedSteps(item, state, submitted, time, go) {
   const there = serverSteps(item, time);   // no Chrome tab ever opened for an application our servers worked on
-  const steps = there.length ? there : [{tone: 'done', text: t('helperState.openedChrome', {when: item.startedAt ? ` · ${time(item.startedAt)}` : ''})}];
+  const steps = there.length ? there : [{tone: 'done', text: openedWords(item, time)}];
   for (const step of item.earlier || []) if (EARLIER[step.what]) steps.push({tone: 'done', text: EARLIER[step.what](step, time)});
   const stuck = stuckStep(item);
   if (stuck) steps.push({tone: 'warn', text: stuck});
@@ -53,7 +61,7 @@ function derivedSteps(item, state, submitted, time) {
   }
   if (submitted) steps.push({tone: 'done', text: t('helperState.submittedMarked')});
   else if (item.status === 'running' && (item.note || t('helperState.workingEllipsis')) !== steps.at(-1).text) steps.push({tone: 'now', text: item.note || t('helperState.workingEllipsis')});   // never the line just said (an email posting's note is its warning)
-  else if (total && !state.account) steps.push({tone: 'now', text: left ? t('helperState.yourTurnFields', {count: left}) : t('helperState.yourTurnSubmit')});
+  else if (total && !state.account) steps.push({tone: 'now', text: yourTurnWords(item, left, go)});
   return steps;
 }
 

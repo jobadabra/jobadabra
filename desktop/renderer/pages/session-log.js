@@ -34,6 +34,8 @@ import {applicationMenu, listMenu} from './session-menu.js';
 import {askHeldPages} from './held-pages.js';
 
 /** The pipeline stage of a session (pipeline-stage.js), with this page's knowledge of its Chrome tab; Applying's rows and counts use it. */
+// The words before a session's tab address. In Jobadabra's browser it is never a "Chrome tab": held says so, a closed form is just the address (A78; the card says which, session-live.js holdTold).
+const heldTabWords = item => (!item.background ? t('pagesAuditThird.a182') : shared.held?.id === item.id && shared.held.live ? t('pagesAuditThird.heldTab') : '');
 const pausedNow = item => chromePaused(item, shared.formsOpen);
 const stageOf = item => pipelineStage(item, formGone, formReady(item), pausedNow(item), formShown(item));   // the drawer's own form report (A03)
 const rowsOf = (list, stage) => stageRows(list, stage, stageOf);
@@ -156,7 +158,7 @@ export function renderSessionPage() {
     const opened = tab.tabAt ? displayDate(new Date(tab.tabAt), {hour: '2-digit', minute: '2-digit'}) : '';
     // Unknown while Chrome is checked or silent: its last address, never "open for" a tab nobody can see (owner, 8 Oct 2026).
     const unknown = checkingTab(item) || waitingChrome(item) || silentChrome(item) || tabLost(item);
-    line.append(formGone(item) ? t('pagesAuditThird.a180') : unknown ? t('pagesAuditThird.a181') : t('pagesAuditThird.a182'), link);
+    line.append(formGone(item) ? t('pagesAuditThird.a180') : unknown ? t('pagesAuditThird.a181') : heldTabWords(item), link);
     if (opened) line.append(t('pagesShortSettings.m309', {"opened": opened}));
     if (opened && !formGone(item) && !unknown) line.append(ticking(el('span'), t('pagesAuditThird.a183'), new Date(tab.tabAt).toISOString()));
     words.append(line);
