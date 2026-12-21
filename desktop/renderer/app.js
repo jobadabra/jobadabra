@@ -58,7 +58,7 @@ import {init as runsPage} from './pages/runs-page.js';
 import {init as openItem} from './pages/open-item.js';
 import {init as reassign} from './pages/reassign.js';
 import {init as prep} from './pages/prep.js';
-import {init as update, tellReady, report as updateReport} from './pages/update.js';
+import {init as update, tellReady, report as updateReport, offer as updateOffer, showFromMenu as updateShow} from './pages/update.js';
 import {init as build} from './pages/build.js';
 import {init as extensionUpdate} from './pages/extension-update.js';
 import {init as telemetry} from './pages/telemetry.js';
@@ -194,7 +194,7 @@ featureHints({filling: fillingNow, openDraft, toast: toastMessage, tour: showTou
 tellReady(() => quiet() || applyingNow());   // a newer version: its pop-up, once per version
 
 // For checks and debugging (npm run shot -- --eval, the DevTools console): the window's state, read-only by convention.
-window.__jp = {showTour, drawHint, drawNews, tellUpdate, askUpdate, updateReport, miniStops: stopsNow, showApplyingTab, liveEvent, browserProgress: event => { offerBrowser(document.getElementById('ss-browser'), true); showBrowserProgress(event); }, findCard: renderFindCard, paletteCommands, shared, openJob: (url, tab) => { const job = shared.allJobs.find(each => each.url === url); return job ? openJobPanel(job, tab) : null; }, get sessions() { return sessionList; }, get openSession() { return sessionList.find(item => item.id === shared.openSessionId) || null; },
+window.__jp = {showTour, drawHint, drawNews, tellUpdate, askUpdate, updateReport, updateOffer, updateShow, miniStops: stopsNow, showApplyingTab, liveEvent, browserProgress: event => { offerBrowser(document.getElementById('ss-browser'), true); showBrowserProgress(event); }, findCard: renderFindCard, paletteCommands, shared, openJob: (url, tab) => { const job = shared.allJobs.find(each => each.url === url); return job ? openJobPanel(job, tab) : null; }, get sessions() { return sessionList; }, get openSession() { return sessionList.find(item => item.id === shared.openSessionId) || null; },
   terminal: () => { const term = shared.xterm; if (!term) return null; const buffer = term.buffer.active;
     return {rows: term.rows, cols: term.cols, screen: buffer.type, mouse: term.modes.mouseTrackingMode, viewportY: buffer.viewportY,
       lines: Array.from({length: term.rows}, (_, i) => buffer.getLine(buffer.viewportY + i)?.translateToString(true) || '')}; }};

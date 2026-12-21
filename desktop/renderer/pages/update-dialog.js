@@ -47,7 +47,7 @@ export function askUpdate(update) {
 
 /**
  * The running (or failed) update: its steps, percent, MB and time left, or why it stopped (renderer/update-view.js says the words). Closing it stops nothing.
- * `actions`: {again(), page()}. -> {draw(state), open()}: the same pop-up changed in place at every report; nothing is drawn once the person closed it.
+ * `actions`: {again(), page()}. -> {draw(state), open(), close()}: the same pop-up changed in place at every report; nothing is drawn once the person closed it.
  */
 export function showUpdate(state, actions) {
   const {box, head, title, close, foot} = frame(''), progress = el('div', 'progress'), lead = el('p', 'dialog-lead'), note = el('p', 'dialog-lead update-note');
@@ -77,5 +77,5 @@ export function showUpdate(state, actions) {
   draw(state);
   box.showModal();
   foot.lastElementChild?.focus();
-  return {draw, open: () => box.open};
+  return {draw, open: () => box.open, close: () => box.close()};
 }
