@@ -61,6 +61,7 @@ jobs:
             tools/codex-label.mjs
             tools/claude-label.mjs
             tools/claude-review.mjs
+            tools/review-carry.mjs
             tools/gh_retry.py
           sparse-checkout-cone-mode: false
       - name: Label the open PRs that conflict

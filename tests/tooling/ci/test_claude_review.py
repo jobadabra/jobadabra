@@ -234,10 +234,14 @@ class ClaudeReviewTest(unittest.TestCase):
             self.assertEqual(broke([]), [True, [True]])
             self.assertEqual(broke([f'failed\n<!-- claude-review-failed sha={HEAD} -->']), [True, []])
 
-    def test_a_push_is_reviewed_on_the_diff_since_the_last_reviewed_head_only_when_it_is_an_ancestor(self):
-        self.assertEqual(node("m.diffBase('abc', 'ahead')"), 'abc')
-        self.assertEqual(node("m.diffBase('abc', 'diverged')"), '')
-        self.assertEqual(node("m.diffBase('', 'ahead')"), '')
+    def test_a_push_is_reviewed_only_where_the_prs_own_change_differs(self):
+        approved, differs = "last: {sha: 'abc', verdict: 'APPROVE'}", "diff: {changed: ['a.js']}"
+        self.assertEqual(node(f"m.rereview({{{approved}, {differs}, linear: true}})"), {'from': 'abc'})
+        self.assertEqual(node(f"m.rereview({{{approved}, {differs}}})"), {'files': ['a.js']}, 'a merge or a rebase: only the files, never main\'s commits')
+        self.assertEqual(node(f"m.rereview({{{approved}, diff: {{changed: []}}}})"), {'carry': True})
+        self.assertEqual(node(f"m.rereview({{{approved}, diff: {{changed: []}}, notes: 1}})"), {}, 'an open note: nothing carries over')
+        self.assertEqual(node("m.rereview({last: {sha: 'abc', verdict: 'REQUEST_CHANGES'}, diff: {changed: []}})"), {})
+        self.assertEqual(node(f"m.rereview({{{approved}, diff: null, linear: true}})"), {}, 'not compared: the whole PR')
 
     def test_the_prompt_carries_the_repositorys_own_rules_read_at_run_time(self):
         with tempfile.TemporaryDirectory() as tmp:

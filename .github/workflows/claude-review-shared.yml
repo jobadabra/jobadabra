@@ -3,7 +3,7 @@ name: CI · Claude review (reusable)
 # "With Claude Code review", and "A+B+D": the Claude review is the pass BEFORE Gitar's first review). A repo's claude-review.yml is only the caller (its triggers and permissions); called with
 # `uses: jobadabra/jobadabra/.github/workflows/claude-review-shared.yml@main`, `secrets: inherit`. The scripts are read from this repo's main, never from a PR; the rules are the caller repo's own `.gitar/review/*.md` on its base branch.
 # Design: one review per PR head = one GitHub review (APPROVE when no high/medium finding, else REQUEST_CHANGES; tools/claude-review.mjs decide()/reviewPayload()). Sonnet on the owner's Claude plan token, read-only tools,
-#   structured output; the script alone posts. A later push is reviewed on the diff since the last reviewed head. A daily cap (repository variable CLAUDE_REVIEW_DAILY_CAP, default 60) stops the plan being drained.
+#   structured output; the script alone posts. A later push is reviewed only where the PR's own change differs from the last reviewed head's; the same change carries the approval over with no run. A daily cap (repository variable CLAUDE_REVIEW_DAILY_CAP, default 60) stops the plan being drained.
 #   It is a reviewer, not a required check. The action refuses events it does not know ("Unsupported event type: push", run 43512820604), so the callers use workflow_dispatch and issue_comment.
 # Why (13 Nov 2026, cr): GitHub's setting "Allow GitHub Actions to create and approve pull requests" is off, so an APPROVE is posted as a COMMENT whose first line reads "Claude review: ✅ Approve" and carries the reviewed sha; that line is what the label and READY read.
 on:
@@ -57,6 +57,7 @@ jobs:
           path: cr-tools
           sparse-checkout: |
             tools/claude-review.mjs
+            tools/review-carry.mjs
             tools/claude-label.mjs
             tools/claude-review-prompt.md
             tools/gh_retry.py
@@ -138,6 +139,7 @@ jobs:
           PR: ${{ steps.gate.outputs.pr }}
           HEAD: ${{ steps.gate.outputs.head }}
           FROM: ${{ steps.gate.outputs.from }}
+          REVIEWED: ${{ steps.gate.outputs.reviewed }}
           PART: ${{ steps.gate.outputs.part }}
         run: node cr-tools/tools/claude-review.mjs post
       - name: Review failed (a plan limit is skipped, anything else stays red)
@@ -149,7 +151,7 @@ jobs:
           EXECUTION_FILE: ${{ steps.claude2.outcome == 'failure' && (steps.claude2.outputs.execution_file || 'none') || steps.claude.outputs.execution_file }}
         run: node cr-tools/tools/claude-review.mjs failed
       - name: The PR's Claude label
-        if: ${{ !cancelled() && steps.gate.outputs.go == 'true' && steps.token.outputs.ok == 'true' }}   # also after a skipped or failed review: the label is the same function of the reviews and the head
+        if: ${{ !cancelled() && (steps.gate.outputs.carried == 'true' || (steps.gate.outputs.go == 'true' && steps.token.outputs.ok == 'true')) }}   # also after a carried approval, and a skipped or failed review: the label is the same function of the reviews and the head
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR: ${{ steps.gate.outputs.pr }}
