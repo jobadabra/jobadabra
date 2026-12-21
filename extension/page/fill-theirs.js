@@ -32,7 +32,7 @@
       if (!each.mine && (given.some(answer => answer.source !== 'kit') || !(given.length || details.has(row.field)))) continue;
       held.add(row.field);
       rest = rest.filter(answer => answer.field !== row.field);
-      mine.push({field: row.field, value: each.value, question: each.label, source: each.mine ? 'you' : 'the earlier fill', confidence: 'high', use: 'fill', category: 'normal'});
+      mine.push({field: row.field, value: each.value, question: each.label, source: each.mine ? 'you' : 'the earlier fill', confidence: 'high', use: 'fill', category: 'normal', ...(each.draft && !each.mine ? {draft: each.draft} : {})});
     }
     return {all: [...mine, ...rest], held};
   };

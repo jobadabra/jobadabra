@@ -39,7 +39,11 @@ function take(kept, each, byPerson) {
   }
   kept.blanks.delete(key); kept.cleared.delete(key);
   // A checked answer read again with the same value keeps its verdict: the next restore asks no AI (markChecked).
-  if (before && !changed && (before.checked || before.answer.mine)) return undefined;
+  if (before && !changed && (before.checked || before.answer.mine)) {
+    const {draft, ...verdict} = before.answer;   // read since ("Keep as is" changes no word): the page's own mark is the last word on it
+    if (draft !== each.answer.draft) kept.answers.set(key, {...before, answer: each.answer.draft && !verdict.mine ? {...verdict, draft: each.answer.draft} : verdict});
+    return undefined;
+  }
   // What the page says of it (live.mjs `ours`): `ours` = still as our fill left it, so a change is our own late fill's (a text longer than the stamp cannot say so, and then it is theirs); `mine` = no fill of ours shows on it. That last one counts only for a value first seen
   // while the form is theirs: a control of the site's own that we filled may carry no mark either.
   const {mine, ...answer} = each.answer, {ours, ...row} = each, theirs = byPerson && !(ours && value.length <= STAMPED) && (changed || (!before && mine === true));
@@ -70,5 +74,5 @@ const judged = ({answer}) => answer.mine === true || !!answer.declares;
 const offered = ({answer}) => answer.mine !== true && answer.declares === 'held';
 /** A kept form's values for the page (extension/page/fill-theirs.js): [{field, label, value, mine}] and, for a field only to be offered (cleared, or a held declaration), {field, label, cleared: true}. */
 export const theirsOf = kept => [...(kept?.answers || []).filter(each => each.answer.value !== '' && each.answer.use !== 'propose' && judged(each))
-  .map(each => (offered(each) ? {field: each.field, label: each.label, cleared: true} : {field: each.field, label: each.label, value: each.answer.value, mine: each.answer.mine === true})),
+  .map(each => (offered(each) ? {field: each.field, label: each.label, cleared: true} : {field: each.field, label: each.label, value: each.answer.value, mine: each.answer.mine === true, ...(each.answer.draft ? {draft: each.answer.draft} : {})})),
   ...(kept?.cleared || []).map(({field, label}) => ({field, label, cleared: true}))];

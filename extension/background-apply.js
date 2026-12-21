@@ -255,7 +255,7 @@ export async function backgroundFormReady(tab, frameId, answer, seal) {
   if (answer.botCheck) { await backgroundChallenge(tab.id); return true; }
   if (!answer.background?.proof) { await backgroundChallenge(tab.id, 'judgment_unavailable'); return true; }
   const generation = stopGeneration();
-  const inspected = await script(tab.id, frameId, submissionPage, ['inspect', {control: (answer.step === 'middle' ? answer.nextControl : answer.submitControl) || '', mode: context.mode}]).catch(() => null);
+  const inspected = await script(tab.id, frameId, submissionPage, ['inspect', {control: (answer.step === 'middle' ? answer.nextControl : answer.submitControl) || '', mode: context.mode, step: answer.step || ''}]).catch(() => null);
   if (!inspected) { await backgroundChallenge(tab.id, 'page_unavailable'); return true; }
   await owned().patch(context.session, {frameId: frameId || 0});
   const pageCurrent = !!seal && seal === inspected.seal;

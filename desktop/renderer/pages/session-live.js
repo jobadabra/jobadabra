@@ -16,7 +16,7 @@ import {START, step, streaming} from '../live-view-state.js';
 import {createLagMeter, createPictureSink, stageState} from '../live-frames.js';
 import {plainError} from '../run-warnings.js';
 import {askedList} from './asked-list.js';
-import {askedItems, shortQuestion} from '../asked-items.js';
+import {askedItems, shortQuestion, readyDrafts} from '../asked-items.js';
 import {keyOf} from '../question-filter.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 import {markSending, sending} from '../ready-sending.js';
@@ -293,7 +293,8 @@ function drawInPlace(box, nodes) {
 }
 
 function drawCard(item, on = view?.on) {
-  const named = askedItems(on?.formState?.(item.id) || item.background).length;   // what the drawer's one list asks: the number said is the number of its rows
+  const form = on?.formState?.(item.id) || item.background, drafts = readyDrafts(item.background, form);
+  const named = askedItems(form).filter(one => !drafts.includes(one.label)).length;   // what the drawer's one list asks: the number said is the number of its rows
   const v = viewFor(item), card = liveCard(item.background || {}, v.facts, {asks: named, note: item.note || '', linkOff: shared.formsOpen?.linkOff, cancelling: !!item.cancelling, inWindow: item.stage === 'window', closed: v.state.kind === 'closed', takes: answersInPage(item)});
   v.card = card; v.item = item;
   $('ss-decision').className = `ss-next tone-${card.tone}`;

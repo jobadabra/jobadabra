@@ -8,6 +8,12 @@ const clean = label => String(label || '').replace(/^\s*\*\s*|\s*\*\s*$/g, '').t
 const keysOf = list => new Set((list || []).map(label => keyOf(clean(label))));
 const named = (list, key) => (list || []).find(one => keyOf(clean(one?.label)) === key);
 
+/**
+ * The finished answers the AI wrote on a form in Ready to send that the person has not read yet, by question: named there ("Read this first"), never asked again.
+ * `held`: the application's background; `form`: its report. An outline is not one: it is still theirs to complete. [] for a form anywhere else.
+ */
+export const readyDrafts = (held, form) => (held?.state !== 'ready_for_review' ? [] : (form?.drafts || []).filter(one => one.outline !== true).map(one => clean(one.label)).filter(Boolean));   // words-ok: our own state, not page knowledge
+
 /** A field's label as a button's short name: without its bracketed parts and its end marks ("Expected annual salary (GBP) *" → "Expected annual salary"); a label that is all brackets keeps itself. */
 export function shortQuestion(label) {
   const short = String(label || '').replace(/\s*[([{][^)\]}]*[)\]}]/g, ' ').replace(/[\s*:?.!¿¡]+$/u, '').replace(/\s+/g, ' ').trim();

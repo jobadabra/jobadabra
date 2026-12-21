@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {test} from 'node:test';
 import {SECTIONS, STEPS, buttonOf, jobStep, lineOf, needSections, nextStep, readyStep, sectionOf} from '../../../renderer/next-step.js';
 import {chipOf} from '../../../renderer/apply-triage-pick.js';
-import {SUPPORTED_LOCALES, setLocale} from '../../../i18n/index.js';
+import {SUPPORTED_LOCALES, setLocale, t} from '../../../i18n/index.js';
 import {FILE_NOT_IN} from '../../../lib/background-apply-words.js';
 
 const held = (reason, more = {}) => ({id: reason, kind: 'form', status: 'input', background: {mode: 'fill', state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', reason, ...more}});
@@ -175,4 +175,23 @@ test('a row whose questions only the form can take (several answers, a file) say
   const mixed = nextStep({id: 'm', kind: 'form', status: 'input', background: {...background, pending: ['Notice period', ...background.pending]}});
   assert.deepEqual([mixed[0], mixed[1].question, mixed[1].count, buttonOf(mixed)], ['AnswerNamed', 'Notice period', 0, 'Answer'], 'only what the drawer answers is named and counted');
   for (const step of ['CheckFile', 'CheckFileAny', 'CheckFiles']) assert.equal(buttonOf([step, {}]), buttonOf(['FinishForm', {}]), `${step}: one word for the whole form`);
+});
+
+// Why (owner, 21 Dec 2026, asked via AskUserQuestion with the picture: "Yes, as shown (Recommended)"): a Background form with a finished AI answer waits in Ready to send, and its row names that answer.
+test('a Ready to send row names the answer the AI wrote until it is read, and its button stays Review and send', () => {
+  const item = {id: 'd', background: {mode: 'fill', state: 'ready_for_review', readyToSendAt: 1}}, form = (...drafts) => ({form: {drafts}});
+  const why = {label: 'Why do you want to work here? *', outline: false}, story = {label: 'Tell us about a project', outline: false};
+  const row = facts => { const step = readyStep(item, facts); return [lineOf(step), buttonOf(step)]; };
+  assert.deepEqual(row(form(why)), ['Read this first: “Why do you want to work here?”', 'Review and send']);
+  assert.deepEqual(row(form(why, story)), ['Read these 2 first: “Why do you want to work here?”', 'Review and send']);
+  assert.deepEqual(row(form()), ['Filled. Only Send is left.', 'Review and send'], 'read (edited or kept): nothing to name');
+  assert.equal(readyStep(item, {...form(why), sending: true})[0], 'Sending', 'their Submit is already pressed');
+  assert.equal(readyStep({...item, background: {...item.background, held: ['file_not_in']}}, form(why))[0], 'CheckFiles', 'a file that is not in comes first');
+  assert.equal(nextStep({id: 'n', background: {mode: 'fill', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain'}}, {form: {drafts: [{...why, outline: true}], pending: [why.label]}})[0], 'AnswerNamed', 'an outline still waits in Needs you');
+  try {
+    for (const locale of SUPPORTED_LOCALES) {
+      setLocale(locale);
+      for (const words of [...row(form(why)), ...row(form(why, story)), t('pagesNextStep.readDraftTitle', {count: 1}), t('pagesNextStep.readDraftTitle', {count: 3})]) assert.ok(words && !/pagesNextStep|[{}]/.test(words), `${locale}: ${words}`);
+    }
+  } finally { setLocale('en'); }
 });

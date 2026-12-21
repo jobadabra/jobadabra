@@ -2,7 +2,7 @@
 // Fictional labels, no page, no AI call.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {askedItems} from '../../../renderer/asked-items.js';
+import {askedItems, readyDrafts} from '../../../renderer/asked-items.js';
 
 const labels = items => items.map(item => item.label);
 
@@ -68,4 +68,10 @@ test('a several-choice question is answered here only when the page says each op
   assert.deepEqual([kindOf({}), askedItems({pending: ['Languages'], asks: [ask]})[0].key], ['several', 'g-1']);
   for (const [why, more] of [['a menu or boxes the page draws itself', {pickable: false}], ['an older extension', {pickable: undefined}], ['a list not sent whole', {options: []}], ['no name to find it by', {key: ''}]]) assert.equal(kindOf(more), 'page', why);
   assert.equal(kindOf({agreement: true}), 'tick', 'an agreement is never a list of picks');
+});
+
+test('the answers to read first are the finished ones of a form in Ready to send, never an outline and never elsewhere', () => {
+  const form = {pending: ['Why us? *', 'A project'], drafts: [{label: 'Why us? *', outline: false}, {label: 'A project', outline: true}]};
+  assert.deepEqual(readyDrafts({state: 'ready_for_review'}, form), ['Why us?']);
+  for (const [held, state] of [[{state: 'needs_user_handoff'}, form], [undefined, form], [{state: 'ready_for_review'}, null], [{state: 'ready_for_review'}, {}]]) assert.deepEqual(readyDrafts(held, state), []);
 });

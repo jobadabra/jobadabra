@@ -8,7 +8,7 @@ import {fileStep, turnAction} from './pipeline-stage.js';
 import {fixAllOf, readinessOf} from './apply-readiness-view.js';
 import {accountNeed} from './apply-triage-mode.js';
 import {closedQuestions} from './live-card.js';
-import {askedItems} from './asked-items.js';
+import {askedItems, readyDrafts} from './asked-items.js';
 import {formGone} from './handed-words.js';
 import {pressedUnsure, wasReady} from './ready-groups.js';
 
@@ -74,10 +74,11 @@ export const WORKING = new Set(['Sending', 'Reopening']);   // the app's own wor
 // A whole form is finished there, whatever is left in it: one word for it everywhere (owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)").
 const WHOLE_FORM = new Set(['CheckFile', 'CheckFileAny', 'CheckFiles']);
 /** A step [name, values] -> its button's words, '' while the app is working. Every way to answer says Answer; a whole form, files included, says Finish the form. */
-export const buttonOf = ([step]) => (WORKING.has(step) ? '' : t(`pagesNextStep.button${ANSWERS.has(step) ? 'Answer' : WHOLE_FORM.has(step) ? 'FinishForm' : step}`));
+export const buttonOf = ([step]) => (WORKING.has(step) ? '' : t(`pagesNextStep.button${ANSWERS.has(step) ? 'Answer' : WHOLE_FORM.has(step) ? 'FinishForm' : step === 'ReadDraft' ? 'ReviewSend' : step}`));
 /** The row's one line for a step: what is left, with the first question by name when it is known. */
 export function lineOf([step, values]) {
   if (step === 'AnswerNew' && !values.count) return t('pagesNextStep.lineAnswerNew', {question: values.question});
+  if (step === 'ReadDraft') return t(`pagesNextStep.lineReadDraft${values.count ? 'More' : ''}`, {question: values.question, count: values.count + 1});
   if (!['AnswerNamed', 'AnswerNew'].includes(step)) {
     const line = t(`pagesNextStep.line${step}`, values);
     return values.stopped ? `${t('pagesNextStep.youStopped')} ${line}.` : line;   // two sentences, so the second ends with its stop too
@@ -95,6 +96,8 @@ export function readyStep(item, facts = {}) {
   if (pressedUnsure(held)) return ['ConfirmSent', {}];
   if (wasReady(held) && held.state === 'ready_for_review' && !facts.sending && held.fileLeft) return fileStep(held);   // their own file first: it may not be in the form
   if (held.state === 'ready_for_review' && !facts.sending && fileOpen(held)) return ['CheckFiles', {}];   // a file of ours the form did not take: it would go without it
+  const drafts = facts.sending ? [] : readyDrafts(held, facts.form);
+  if (drafts.length) return ['ReadDraft', {question: drafts[0], count: drafts.length - 1}];
   if (!wasReady(held) || held.state === 'ready_for_review') return [facts.sending ? 'Sending' : 'ReviewSend', {}];
   if (formGone(held)) return ['OpenBrowser', {}];
   if (REOPENING.has(held.state)) return ['Reopening', {}];

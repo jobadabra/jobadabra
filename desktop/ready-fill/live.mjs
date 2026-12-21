@@ -180,7 +180,7 @@ const snapshotExpression = edits => `(() => {
   const ours = e => !changed(e) && (e.defaultChecked || all(e).some(o => pick(o) || o.hasAttribute?.('data-jobadabra-filled') || o.hasAttribute?.('data-jobadabra-typed')));
   const fields = (${edits} ? controls.filter(usable) : controls).map(e => ({id: e.id, name: e.name, type: e.type, unseen: shows(e) ? undefined : true, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value,
       label: e.type === 'radio' ? (e.closest('fieldset')?.querySelector('legend')?.innerText || '').trim().slice(0, 300) : said(e),
-      ours: ours(e), declares: changed(e) ? '' : all(e).map(o => o.dataset?.jobadabraDeclares || '').find(Boolean) || '',
+      ours: ours(e), declares: changed(e) ? '' : all(e).map(o => o.dataset?.jobadabraDeclares || '').find(Boolean) || '', draft: e.dataset?.jobadabraDraft || undefined,   // an answer the AI wrote that nobody has read yet (page/fill-marks.js): a reopened form still says so
       shown: e.tagName === 'SELECT' ? (e.selectedOptions?.[0]?.text || '').trim() : e.type === 'radio' ? said(e) : '',
       picked: e.tagName === 'SELECT' ? e.value !== '' && e.selectedIndex > 0 && !e.selectedOptions?.[0]?.disabled && !e.selectedOptions?.[0]?.hidden && !e.selectedOptions?.[0]?.defaultSelected : undefined}));   // a dropdown on its placeholder or first default is no answer (Claude review on #4819)
   // The boxes as the person left them, in the words the extension's own reader gives (page/fill-checks.js boxWords; without it none is kept): ticked by hand, or cleared where the page or the

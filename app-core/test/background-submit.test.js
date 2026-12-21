@@ -46,8 +46,9 @@ test('final click requires one visible named control, valid fields, unchanged se
   assert.equal(clicks, 0);
 });
 
-// Why (14 Dec 2026, owner: "Send it (Recommended)"): the first Apply for me run on our servers filled 3 forms and sent none: an optional "Why do you want to work here?" the AI had answered stopped each one.
-test('an answer the AI wrote goes with a Full automation send; an unfinished one, and any in another mode, waits for the person', async () => {
+// Why (owner, 14 Dec 2026 "Send it (Recommended)" and 21 Dec 2026 "Yes, Ready to send (Recommended)"): one finished answer the AI wrote stopped every form it was in: Full automation sent none of its first 3, and a
+// Background form with nothing left to fill came back as unfinished.
+test('an answer the AI wrote goes with a Full automation send; a Background form is ready with a finished one on its last page; an unfinished one waits for the person', async () => {
   const button = {tagName: 'BUTTON', textContent: 'Send application', disabled: false, getClientRects: () => [1], getBoundingClientRect: () => ({left: 0, top: 0, width: 20, height: 20}), contains: el => el === button, setAttribute: () => {}};
   const why = {tagName: 'TEXTAREA', type: 'textarea', name: 'why', id: 'why', value: 'I like this work.', disabled: false, getClientRects: () => [1], checkValidity: () => true, getAttribute: () => null};
   let kind = 'draft';
@@ -59,10 +60,14 @@ test('an answer the AI wrote goes with a Full automation send; an unfinished one
   const sent = await look('auto');
   assert.equal(sent.safe, true);
   assert.equal((await submissionPage('press', {control: 'Send application', seal: sent.seal, mode: 'auto'})).ready, true);
-  assert.equal((await look('fill')).safe, false, 'Background automation: the person reads it first');
+  const last = step => submissionPage('inspect', {control: 'Send application', mode: 'fill', step});
+  assert.deepEqual([(await last('final')).safe, (await last('final')).held], [true, []], 'Background: ready to send, where the person reads it and presses Submit');
+  assert.deepEqual([(await last('middle')).safe, (await last('middle')).held], [false, ['unread_draft']], 'on an earlier page nobody could read it from the last one');
+  assert.equal((await look('fill')).safe, false, 'a page whose step nobody named is not the last one');
   assert.equal((await look(undefined)).safe, false, 'an unknown mode is never an automatic send');
   kind = 'outline';
   assert.equal((await look('auto')).safe, false, 'an unfinished answer is the person\'s');
+  assert.deepEqual([(await last('final')).safe, (await last('final')).held], [false, ['unread_draft']], 'in Background too');
 });
 
 // Found by the Full automation e2e (28 Oct 2026): extension/page/upload.js marks the input it filled as dataset.jobadabraInputFile (attribute data-jobadabra-input-file) and only the slot with
