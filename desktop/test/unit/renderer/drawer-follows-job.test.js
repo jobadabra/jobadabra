@@ -82,3 +82,35 @@ test('the person\'s own "sent" keeps the drawer even before the Jobs list says A
   assert.deepEqual([shared.openSessionId, layer.hidden], ['mine', false]);
   shared.saidSent.clear();
 });
+
+// A126 (owner, 22 Dec 2026: "If we opened a session in the drawer, we should follow that session", "Focus the new tab"; again on 0.9.88: while the drawer is open, every move of its job changes the tab).
+const BACKGROUNDS = {
+  filling: {mode: 'fill', state: 'filling', readyAt: 0},
+  needs: {mode: 'fill', state: 'needs_user_handoff', reason: 'submission_outcome_unknown', submittedAt: Date.now() - 60000},
+  ready: {mode: 'fill', state: 'ready_for_review', readyToSendAt: Date.now() - 1000},
+  sent: {mode: 'fill', state: 'receipt_confirmed', submittedAt: Date.now() - 1000},
+};
+let sink = [];
+doc.addEventListener('session-opened', event => sink.push(event.detail.stage));
+const MOVES = [['filling', 'needs'], ['needs', 'ready'], ['ready', 'sent'], ['sent', 'filling'], ['filling', 'ready'], ['needs', 'filling']];
+for (const [from, to] of MOVES) {
+  test(`the list follows the open session from ${from} to ${to}, once, with the drawer open`, async () => {
+    const stages = sink = [];
+    const at = stage => [{...item('s1', 'follow'), status: 'done', background: BACKGROUNDS[stage]}];
+    layer.hidden = true;
+    renderSessionPage();   // a closed drawer forgets the stage it saw
+    list = at(from);
+    await refreshSessions();
+    shared.openSessionId = 's1';
+    layer.hidden = false;
+    renderSessionPage();
+    renderSessionPage();
+    assert.deepEqual(stages, [], 'a redraw in the same stage changes no tab');
+    list = at(to);
+    await refreshSessions();
+    renderSessionPage();
+    renderSessionPage();
+    assert.deepEqual([stages, layer.hidden], [[to], false], 'one switch to the new stage, the drawer stays open');
+    await new Promise(resolve => setImmediate(resolve));   // the scroll into view runs on the next frame
+  });
+}
