@@ -3,6 +3,7 @@
 // Invariants: an item sent is never acted on by the Mac again (the store refuses its claims, `ready` and `reserve`); an outcome never overwrites a receipt; a refused or failed send puts the item back where it was.
 // A job with a file the person chose by hand never goes (`ownFile`): that file stays on this computer (lib/kept-files.js), so the server would send the kit's in its place (20 Dec 2026, #4984).
 // Guard: test/unit/main/background-apply-cloud.test.js.
+import {namedNotice} from './fill-notice.js';
 import {activityText, activityHandoff} from '../i18n/activity-notices.js';
 
 const RETRY = Object.freeze({ok: false, retry: true});   // take(): the store write failed, the outcome is still owed
@@ -98,7 +99,7 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
         // Why (8 Nov 2026, owner: "an e-mail for every automation"): the cloud's send is Full automation sending too; its attempt is the site's own reservation (store.fromCloud keeps it).
         try { applied().add({id: item.id, title: item.title, company: item.company, at: now()}); } catch (error) { log('apply', `applied message not queued: ${error.message}`); }
       } else {
-        notify(activityText('needsYou'), activityHandoff(state.reason, state.reason === 'submission_outcome_unknown' ? 'outcomeUnknown' : 'reviewSelf'), {view: 'sessions', session: item.id}, 'warn');
+        notify(activityText('needsYou'), namedNotice(item, activityHandoff(state.reason, state.reason === 'submission_outcome_unknown' ? 'outcomeUnknown' : 'reviewSelf')), {view: 'sessions', session: item.id}, 'warn');
         tellAway(item, activityHandoff(state.reason, state.reason === 'submission_outcome_unknown' ? 'outcomeUnknown' : 'reviewSelf'), state.reason);
       }
       log('apply', 'cloud outcome written', {session: item.id, state: state.state, reason: state.reason || ''});
