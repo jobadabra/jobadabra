@@ -28,7 +28,7 @@ globalThis.window.pilot = new Proxy({
   sessionDrafts: async id => ({drafts: {...stored[id]}}),
   sessionDraft: async (id, label, value, why) => { logged.push([id, label, why]); stored[id] ||= {}; if (value === null) delete stored[id][label]; else stored[id][label] = value; return {ok: true}; },
   sessionAnswerHeld: async () => reply,
-  rememberAnswer: async () => ({ok: true}),
+  keepAnswer: async () => ({ok: true, saved: false}),
 }, {get: (all, key) => all[key] || (async () => null)});
 const {renderLive, closeLive} = await import('../../../renderer/pages/session-live.js');
 await import('../../quiet-menu.js');
