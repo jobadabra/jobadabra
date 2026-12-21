@@ -7,7 +7,7 @@
    * @param {{run: () => void, waiting: () => boolean, busy: () => boolean, wait?: number, timers?: object}} parts run: Check again; waiting: the page waits for the person; busy: a fill runs or the person stopped it
    * @returns {(event: Event) => void} for an input or change listener: only the person's own event (trusted) on a waiting page, never during a fill, starts the wait; each edit moves it
    */
-  window.__jobadabraRecheckAfterEdit = ({run, waiting, busy, wait = 2500, timers = {set: setTimeout, clear: clearTimeout}}) => {
+  window.__jobadabraRecheckAfterEdit = ({run, waiting, busy, wait = 2500, timers = {set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id)}}) => {   // not bare setTimeout/clearTimeout as methods: a window method called on this object throws Illegal invocation (Claude review on #5173)
     let timer = 0;
     return event => {
       if (event?.isTrusted !== true || !waiting() || busy()) return;

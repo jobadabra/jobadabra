@@ -38,3 +38,17 @@ test('scenario: review.js feeds the re-check what the person did: waiting state,
   assert.match(review, /addEventListener\('change', afterEdit, true\)/);
   assert.ok(fs.readFileSync(new URL('../../extension/panel-files.js', import.meta.url), 'utf8').includes("'panel-recheck.js'"), 'the helper is injected before review.js');
 });
+
+test("scenario: the default timers are called the way a window needs (never as methods of another object)", async () => {
+  const real = {set: globalThis.setTimeout, clear: globalThis.clearTimeout}, calls = [];
+  const strict = name => function (...args) { if (this !== undefined && this !== globalThis) throw new TypeError(`Illegal invocation: ${name}`); calls.push(name); return real[name === 'setTimeout' ? 'set' : 'clear'](...args); };
+  globalThis.setTimeout = strict('setTimeout'); globalThis.clearTimeout = strict('clearTimeout');
+  try {
+    let runs = 0;
+    const edit = recheck({run: () => { runs++; }, waiting: () => true, busy: () => false, wait: 5});
+    edit({isTrusted: true}); edit({isTrusted: true});
+    await new Promise(done => real.set(done, 30));
+    assert.equal(runs, 1);
+    assert.deepEqual(calls.slice(0, 4), ['clearTimeout', 'setTimeout', 'clearTimeout', 'setTimeout']);
+  } finally { globalThis.setTimeout = real.set; globalThis.clearTimeout = real.clear; }
+});
