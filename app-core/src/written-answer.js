@@ -38,19 +38,27 @@ export function splitReminders(value) {
   return { text, remind };
 }
 
-// One written answer of the answers call, drafted: its finished sentences go in the box (draft, or outline when the facts were thin or reminders remain), its reminders beside it
-// (remind). A draft that is only reminders types nothing: a kind with them (owner, 27 Oct 2026).
-export function draftWritten(a) {
+// Why (21 Dec 2026, Amboss QA): the fallback copied the question with its opening verb inflected. Compare the remaining words to distinguish a copied question from its subject.
+const words = value => String(value || '').toLowerCase().match(/\p{L}+/gu) || [];
+function echoesQuestion(text, question) {
+  const label = String(question || '').replace(/\s*\([^()]*\)\s*$/u, '');
+  const [, ...body] = words(label);
+  return body.length >= 6 && ` ${words(text).join(' ')} `.includes(` ${body.join(' ')} `);
+}
+
+/** Builds the draft and its reminders. A question echo or low-confidence optional draft stays out of the form. */
+export function draftWritten(a, field) {
   const { text, remind } = splitReminders(a.value);
   const extra = remind.length ? { remind } : {};
-  if (!text) return { ...a, use: 'kind', value: '', ...extra };
+  const weakOptional = field?.required === false && a.confidence === 'low';
+  if (!text || weakOptional || echoesQuestion(text, field?.label)) return { ...a, use: 'kind', value: '', ...extra };
   return { ...a, value: text, use: 'fill', draft: a.confidence === 'low' || remind.length ? 'outline' : 'draft', ...extra };
 }
 
-// The written questions nothing typed answers, one kind each: the AI's empty ones and the reminder-only drafts (with their reminders).
+// The written questions nothing typed answers, one kind each: the AI's empty ones and drafts held for review, with their reminders.
 export function writtenKinds(all, drafted, known) {
   const kinds = new Map(all.filter((a) => a.category === 'written' && a.value === '' && known.has(a.field)).map((a) => [a.field, {}]));
-  for (const a of drafted) if (a.category === 'written' && a.use === 'kind' && a.remind && known.has(a.field)) kinds.set(a.field, { remind: a.remind });
+  for (const a of drafted) if (a.category === 'written' && a.use === 'kind' && known.has(a.field)) kinds.set(a.field, a.remind ? { remind: a.remind } : {});
   return [...kinds].map(([field, extra]) => ({ field, value: '', category: 'written', use: 'kind', ...extra }));
 }
 

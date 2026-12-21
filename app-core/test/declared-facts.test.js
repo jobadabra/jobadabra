@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { answerForm } from '../src/extension.js';
 import worker from '../src/index.js';
-import { savedLines } from '../src/declared-facts.js';
+import { DECLARES_RULE, savedLines } from '../src/declared-facts.js';
 
 const LABEL = 'Are you, or were you in the last 5 years, a public official?';
 const TYPES = {
@@ -78,6 +78,20 @@ test('the whole kind of question, whatever its category or wording: conflict, cr
       const { answers } = await fill('radio', said({ category, fact: 'relatives_at_this_company' }), { label });
       assert.deepEqual(typed(answers), [], `${label} ${category}`);
     }
+  }
+});
+
+test('experience choices need saved evidence for the scope they claim', async () => {
+  assert.match(DECLARES_RULE, /scope of their experience/);
+  const label = 'Which best describes your experience with production AI infrastructure?';
+  const choices = ['I operate production models', 'I support teams running models', 'No hands-on experience'];
+  const saved = 'I maintained Terraform modules for teams running language models';
+  for (const [value, states, expected] of [[choices[0], 'no', ''], [choices[1], 'yes', choices[1]], [choices[2], 'no', '']]) {
+    const { client, calls } = model([said({ category: 'normal', value, source: saved })], states);
+    const done = await answerForm(envOf({ ANSWERS_TEXT: saved }),
+      { url: 'https://forms.example.test/a', fields: [{ ...fieldOf('radio', label), options: choices }] }, client);
+    assert.equal(done.answers[0].value, expected, value);
+    assert.equal(calls.check.length, 1);
   }
 });
 
