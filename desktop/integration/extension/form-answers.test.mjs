@@ -132,3 +132,26 @@ test('a frame is read with the fill kit too: its sibling title is the question, 
   assert.ok(labels.length > 3, `the frame's questions are read: ${labels.join(' | ')}`);
   assert.deepEqual(labels.filter(label => /cards\[|\[field\d/.test(label)), [], `no field name shown as a question: ${labels.join(' | ')}`);
 }));
+
+// Why (A107, 22 Dec 2026, live): the list before Send asked one question twice ("Left empty" and "Yes") and showed our own panel's "Remember" box as the form's. A yes/no pair whose two buttons
+// share no name is one question, and nothing of ours is ever read as the form.
+const PAIRS = `<!doctype html><title>Apply</title><form>
+<fieldset><legend>Do you have the right to work in France?</legend><label><input type="radio" id="a-0"> Yes</label><label><input type="radio" id="a-1"> No</label></fieldset>
+<div role="radiogroup" aria-label="Are you over 18?"><label><input type="radio" name="x1" checked> Yes</label><label><input type="radio" name="x2"> No</label></div>
+<fieldset><legend>Two questions in one box</legend><fieldset><legend>Remote?</legend><label><input type="radio" name="r" checked> Yes</label><label><input type="radio" name="r"> No</label></fieldset>
+<fieldset><legend>Relocate?</legend><label><input type="radio" name="m"> Yes</label><label><input type="radio" name="m" checked> No</label></fieldset></fieldset></form>
+<div id="jobadabra-review-host"></div><script>document.getElementById('jobadabra-review-host').attachShadow({mode: 'open'}).innerHTML = '<label><input type="checkbox" checked> Remember</label>';</script>`;
+
+test('a yes/no pair is one question, and our own panel is never read as the form', {timeout: TEST_MS + CLOSE_MS + 5000}, clocked(TEST_MS, async t => {
+  const browser = await chromium.launch({headless: true});
+  onHang(() => browser.close());
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent(PAIRS);
+  const cdp = await page.context().newCDPSession(page), rows = await readAnswers(cdp);
+  assert.deepEqual(rows.map(row => [row.label, row.value]), [['Do you have the right to work in France?', ''], ['Are you over 18?', 'Yes'], ['Remote?', 'Yes'], ['Relocate?', 'No']]);
+  assert.deepEqual(rows.map(row => row.kind), ['page', 'page', 'choice', 'choice']);
+  // Buttons with no shared name stay the live page's: a click from here would leave both chosen.
+  assert.equal((await setAnswer(cdp, {id: rows[1].id, label: rows[1].label, value: 'No'})).why, 'refused');
+  assert.equal(await page.evaluate(() => document.querySelectorAll('[name=x2]:checked').length), 0, 'nothing was clicked');
+}));
