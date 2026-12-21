@@ -196,6 +196,7 @@ export async function runApply(ctx, parts) {
     return result.state;
   };
   const fail = problems => { if (problems.length) throw new Error(problems.join('; ')); };
+  const logTail = () => { try { return extensionTail(appLogLines(ctx.profile)).join('\n    '); } catch { return '(no log)'; } };   // before every step: `until` below is hoisted and reads it
 
   await ctx.run('a Greenhouse-like form: every kit answer and your details are filled, the CV is attached, the legal box is left, Submit untouched', async () => {
     const form = FORMS.greenhouse;
@@ -262,7 +263,6 @@ export async function runApply(ctx, parts) {
   await runJourneys(ctx, {cv, dumpExtension, fail, forms, page});   // lib/apply-journeys.mjs
 
   const sessionsOf = url => page.evaluate(target => window.pilot.sessions().then(list => list.filter(item => String(item.url || '').replace(/\/$/, '') === target.replace(/\/$/, '')).map(item => `${item.kind}:${item.id}`)), url);
-  const logTail = () => { try { return extensionTail(appLogLines(ctx.profile)).join('\n    '); } catch { return '(no log)'; } };
   async function until(what, check, ms = 60000) {
     const result = await waitForFill({capMs: ms, pickTab: () => ({tab: page, tabs: ctx.browser.context.pages().length}), readState: check, accept: state => !!state});
     if (!result.ok) throw new Error(`${what}. The app's last extension lines:\n    ${logTail()}`);

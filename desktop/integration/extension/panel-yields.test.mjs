@@ -51,17 +51,20 @@ test('the card folds for the field it would cover, and stays for one it does not
     assert.deepEqual(await draft('words'), [true, 'half an answer'], 'nothing typed is lost');
     assert.equal(await after(show, 'left'), true, 'clear of the field, it never folds');
     assert.equal(await after(show, 'under'), false);
-    at('a field the person tabs into');
+    at('a field the person tabs into, not one the app moves the cursor to');
     await page.evaluate(() => document.activeElement.blur());
-    assert.equal(await after(() => document.getElementById('under').focus({preventScroll: true})), false);
+    assert.equal(await after(() => document.getElementById('under').focus({preventScroll: true})), true, 'the fill moves the cursor itself');
+    await page.evaluate(() => { window.reopen(); document.getElementById('left').focus({preventScroll: true}); });
+    await page.keyboard.press('Tab');
+    assert.deepEqual(await page.evaluate(() => [document.activeElement.id, window.cardOpen()]), ['under', false]);
     at('the page waits for the person with a check under the card');
     await page.evaluate(() => { document.activeElement.blur(); window.scrollTo(0, 0); });
     await page.evaluate(() => window.reopen());
     await page.evaluate(() => { document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.verify').hidden = false; });
     await page.waitForFunction(() => !window.cardOpen());
-    at('a folded card is woken for the prompt; with no frame under it, it stays open');
+    at('a folded card is woken when the page says it needs the person');
     await page.evaluate(() => { document.getElementById('check').remove(); const verify = document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.verify'); verify.hidden = true; });
-    await page.evaluate(() => { document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.card').hidden = true; document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.verify').hidden = false; });
-    await page.waitForFunction(() => window.woken >= 2 && window.cardOpen());
+    await page.evaluate(() => { document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.card').hidden = true; document.documentElement.setAttribute('data-jobadabra-needs', 'captcha'); });
+    await page.waitForFunction(() => window.woken === 1 && window.cardOpen());
   } finally { await browser.close(); }
 }));

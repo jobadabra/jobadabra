@@ -3,7 +3,7 @@
 // review.js calls it once with its card; panel-form.js flash() asks it after scrolling. Guarded by desktop/integration/extension/panel-yields.test.mjs.
 /* global window, document, MutationObserver */
 (() => {
-  window.__jobadabraPanelYields = ({card, fold, wake = () => {}}) => {
+  window.__jobadabraPanelYields = ({card, fold, wake = () => {}, busy = () => false}) => {
     const covers = el => {
       if (!card.isConnected || card.hidden) return false;
       const a = card.getBoundingClientRect(), b = el.getBoundingClientRect();
@@ -14,10 +14,18 @@
       && (box === card.getRootNode().activeElement || box.value !== box.defaultValue));
     const give = el => { const gave = Boolean(el) && covers(el) && !writing(); if (gave) fold(); return gave; };
     window.__jobadabraPanelYield = give;
-    document.addEventListener('focusin', event => { if (event.target !== card.getRootNode().host) give(event.target); }, true);
+    // Only a field the person tabbed into, and never while a fill runs: the fill moves the cursor itself, and a fold then left the card shut over its own warnings (CI on #5132).
+    let tabbed = false;
+    document.addEventListener('keydown', event => { tabbed = event.key === 'Tab'; }, true);
+    document.addEventListener('mousedown', () => { tabbed = false; }, true);
+    document.addEventListener('focusin', event => { if (tabbed && !busy() && event.target !== card.getRootNode().host) give(event.target); }, true);
     // The page waits for the person ("Your action needed"): a human check is drawn in a frame, so no frame stays under the card.
+    // Why (Codex on #5132): a folded card draws nothing, so a new "needs you" is read from the page's own mark, where the form judge writes it.
+    const page = document.documentElement;
+    if (page && typeof MutationObserver === 'function') new MutationObserver(records => { const now = page.getAttribute('data-jobadabra-needs'); if (now && records[0].oldValue !== now) wake(); })
+      .observe(page, {attributeFilter: ['data-jobadabra-needs'], attributeOldValue: true});
     const verify = card.querySelector('.verify');
-    if (verify) new MutationObserver(() => { if (verify.hidden) return; wake(); [...document.querySelectorAll('iframe')].some(give); }).observe(verify, {attributes: true, attributeFilter: ['hidden']});
+    if (verify) new MutationObserver(() => { if (!verify.hidden) [...document.querySelectorAll('iframe')].some(give); }).observe(verify, {attributes: true, attributeFilter: ['hidden']});
     return give;
   };
 })();
