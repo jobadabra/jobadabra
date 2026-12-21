@@ -65,3 +65,11 @@ test('a permit verdict kept from before, which names no country, is judged once 
   await judge();
   assert.equal(asked, 1);
 });
+
+test('a location written as several parts is read part by part, and only one country counts (A101: "Berlin; Germany")', async () => {
+  const storage = fresh();
+  storage.writeText('data/geo.json', JSON.stringify({berlin: {kind: 'city', cc: 'DE'}, london: {kind: 'city', cc: 'GB'}}));
+  const about = async at => (await permitCheck(storage, 'u', {table, locationOf: async () => at}))(asks(''));
+  for (const at of ['Berlin; Germany', 'Berlin | Germany', 'Germany; Berlin']) assert.equal(await about(at), 'covered', at);
+  for (const at of ['Berlin; London', 'Berlin; Somewhere', 'Remote']) assert.equal(await about(at), null, at);
+});

@@ -70,3 +70,51 @@
 body.live-window { margin: 0; overflow: hidden; }
 body.live-window .live-view.is-expanded { inset: 0; border: 0; border-radius: 0; box-shadow: none; }
 .live-strip > button, .live-strip > b { flex: none; white-space: nowrap; }
+
+/* The one status of an application (renderer/drawer-status.js): colour always with its icon and words. */
+.status-band { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-2) var(--sp-3); padding: var(--sp-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface-2); }
+.status-band.tone-info { background: var(--info-soft); border-color: var(--info-line); }
+.status-band.tone-warn { background: var(--warn-soft); border-color: var(--warn-line); }
+.status-band.tone-good { background: var(--good-soft); border-color: var(--good); }
+.status-band.tone-bad { background: var(--bad-soft); border-color: var(--bad-line); }
+.status-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface); flex: none; }
+.status-icon svg { width: 22px; height: 22px; }
+.status-icon.is-small { width: 22px; height: 22px; }
+.status-icon.is-small svg { width: 13px; height: 13px; }
+.status-icon.tone-info { color: var(--info); }
+.status-icon.tone-warn { color: var(--warn); }
+.status-icon.tone-good { color: var(--good); }
+.status-icon.tone-bad { color: var(--bad); }
+.status-icon.is-small.tone-info { background: var(--info-soft); }
+.status-icon.is-small.tone-warn { background: var(--warn-soft); }
+.status-icon.is-small.tone-good { background: var(--good-soft); }
+.status-icon.is-small.tone-bad { background: var(--bad-soft); }
+.status-icon.is-moving svg { animation: status-move 1.6s linear infinite; }
+.status-icon.is-moving:has(svg) { overflow: hidden; }
+@keyframes status-move { 50% { transform: translateX(3px) translateY(-3px); opacity: .6; } }
+.status-band[data-kind='working'] .status-icon svg { animation-name: status-turn; }
+@keyframes status-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .status-icon.is-moving svg { animation: none; } }
+.status-words { min-width: 0; align-self: center; }
+.status-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+.status-title { font-size: var(--fs-md); color: var(--ink); }
+.status-time { font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+.status-text { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--ink); }
+.status-path { grid-column: 2; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-1) var(--sp-2); margin: 0; padding: var(--sp-1) 0 0; list-style: none; font-size: var(--fs-sm); }
+.status-path li { display: flex; align-items: flex-start; gap: var(--sp-1); color: var(--muted); min-width: 0; }
+.status-path li + li::before { content: ''; align-self: flex-start; width: 14px; height: 2px; margin: var(--sp-2) var(--sp-1) 0 0; background: var(--line); }
+.status-step small { display: block; color: var(--muted); font-weight: 400; }
+.status-dot { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); flex: none; }
+.status-dot svg { width: 11px; height: 11px; }
+.status-path li.is-done { color: var(--ink); }
+.status-path li.is-done .status-dot { border-color: var(--good); color: var(--good); }
+.status-path li.is-now { color: var(--ink); font-weight: 600; }
+.status-path li.is-now .status-dot { border-color: var(--info); color: var(--info); }
+.status-band.tone-warn .status-path li.is-now .status-dot { border-color: var(--warn); color: var(--warn); }
+.status-path li.is-failed { color: var(--bad); font-weight: 600; }
+.status-path li.is-failed .status-dot { border-color: var(--bad); color: var(--bad); }
+.ss-status-line[data-band='1'] { display: none; }
+.ss-main.has-band > .ss-next { border: 0; padding: 0; background: transparent; box-shadow: none; }
+.ss-main.is-app-working > #ss-needs-card, .ss-main.is-app-working > #ss-details-card { display: none; }
+.ss-row-next .status-icon.is-small { margin-right: var(--sp-1); vertical-align: middle; }
+.status-head > button { margin-left: auto; flex: none; align-self: center; }

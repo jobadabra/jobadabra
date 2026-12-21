@@ -50,6 +50,7 @@
 #ap-needs-sections .ss-row-top { white-space: normal; overflow-wrap: anywhere; }
 .ss-row-next.is-filling { color: var(--muted); }
 .ss-row-next.is-needs { color: var(--warn); font-weight: 600; }
+.ss-row-next.is-needs.is-bad { color: var(--bad); }
 .ss-question-text { overflow-wrap: anywhere; white-space: pre-line; }
 .ss-question-preview { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--sp-1); }
 .ss-question-preview:not(.is-open) .ss-question-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }

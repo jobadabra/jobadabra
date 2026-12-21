@@ -22,6 +22,14 @@ const button = (label, className, run, aria = '') => {
 // detail: the whole row opens it ("View details ›" at the row's right end, the detail under the row, in line with the title), mockup 08.
 // Options: statusAt 'end' (default) | 'first' (a priority, fixed width, mockup 08) | 'title' (beside the name, mockup 06); joined: one bordered list with
 // row dividers (mockup 06); doneSummary(doneItems): a muted line beside "Reviewed · N" ("OpenTelemetry confirmed · Vault dismissed"); doneOpen.
+// A row that opens something: a press or Enter/Space on the row itself; its buttons and links keep their own press.
+function openable(node, item) {
+  node.classList.add('is-openable');
+  node.tabIndex = 0;
+  node.addEventListener('click', event => { if (!event.target.closest?.('button, a, summary')) item.open(item); });
+  node.addEventListener('keydown', event => { if (event.target === node && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); item.open(item); } });
+}
+
 export function reviewList(items = [], {doneLabel = t('helpers.reviewed'), empty = t('helpers.nothingReview'), statusAt = 'end', joined = false, doneSummary = null, doneOpen = false} = {}) {
   const box = el('div', `review-list status-${statusAt}${joined ? ' is-joined' : ''}`);
   let lead = false;   // the list's one orange button is drawn
@@ -29,6 +37,7 @@ export function reviewList(items = [], {doneLabel = t('helpers.reviewed'), empty
     const node = el('li', `review-item${item.done ? ' is-done' : ''}`);
     node.dataset.key = item.key || '';
     const main = el('div', 'review-main'), title = el('div', 'review-title');
+    if (item.open) openable(node, item);
     const status = item.status ? pill(item.status.text, item.status.tone || 'neutral', {title: item.status.title || ''}) : el('span');
     title.append(el('b', '', item.title || ''));
     if (statusAt === 'title' && item.status) title.append(status);

@@ -1,0 +1,72 @@
+// One status per application state (renderer/drawer-status.js): the band, its path and the list row never contradict each other (seen live on 0.9.84, 21 Dec 2026).
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {drawerStatus, rowStatus, sendOf, elapsedLabel} from '../../../renderer/drawer-status.js';
+import {sessionCard} from '../../../renderer/live-card.js';
+
+const AT = Date.parse('2026-12-21T12:00:00Z');
+const itemOf = background => ({id: 'a', kind: 'form', url: 'https://jobs.example.test/a', company: 'Northwind', title: 'Engineer', status: 'done', background: {mode: 'fill', ...background}});
+const of = (background, more = {}) => drawerStatus({background: itemOf(background).background, card: sessionCard(itemOf(background)), ...more});
+const marks = status => status.path.map(step => step.mark);
+
+const STATES = {
+  reopening: {background: {state: 'filling', restored: true}, kind: 'reopening', tone: 'info', path: ['now', 'todo', 'todo']},
+  ready: {background: {state: 'ready_for_review', readyToSendAt: AT}, kind: 'ready', tone: 'good', path: ['done', 'todo', 'todo']},
+  checking: {background: {state: 'ready_for_review', send: {step: 'checking', at: AT, since: AT}}, kind: 'sending', tone: 'info', path: ['done', 'now', 'todo']},
+  waiting: {background: {state: 'submitting', submittedAt: AT}, kind: 'sending', tone: 'info', path: ['done', 'done', 'now']},
+  unknown: {background: {state: 'needs_user_handoff', reason: 'submission_outcome_unknown', submittedAt: AT}, kind: 'unknown', tone: 'warn', path: ['done', 'done', 'now']},
+  refused: {background: {state: 'needs_user_handoff', reason: 'submission_outcome_unknown', submittedAt: AT, afterPress: 'spam'}, kind: 'refused', tone: 'bad', path: ['done', 'done', 'failed']},
+  sent: {background: {state: 'receipt_confirmed', submittedAt: AT}, kind: 'sent', tone: 'good', path: ['done', 'done', 'done']},
+};
+for (const [name, want] of Object.entries(STATES)) {
+  test(`${name}: one kind, one colour, and the path, the words and the row agree`, () => {
+    const status = of(want.background);
+    assert.deepEqual([status.kind, status.tone, marks(status)], [want.kind, want.tone, want.path]);
+    assert.ok(status.title && status.text, 'it says what is going on');
+    const said = `${status.title} ${status.text}`;
+    if (status.working) assert.doesNotMatch(said, /your turn|ready to send|press Send|submit it yourself/i, 'the app at work asks nothing of the person');
+    assert.equal(status.kind === 'sent', /^(Sent|Submission confirmed)/.test(status.title), 'only a sent one says it went out');
+    assert.doesNotMatch(said, /Chrome|page is hidden/i);
+    const row = rowStatus(itemOf(want.background));
+    assert.deepEqual([row.kind, row.tone, row.icon], [status.kind, status.tone, status.icon], 'the list row shows the same');
+  });
+}
+
+test('a reopening form names its step from what the page said, never a made-up one', () => {
+  const background = {state: 'filling', restored: true};
+  assert.equal(of({state: 'queued', restored: true}).text, 'Opening the page');
+  assert.equal(of(background).text, 'Putting back your answers');
+  assert.equal(of(background, {facts: {filled: 5, fields: 8}}).text, 'Putting back your answers, 5 of 8');
+  assert.equal(of(background, {facts: {filled: 8, fields: 8}}).text, 'Checking');
+  assert.equal(of(background).path[0].label, 'Reopening');
+});
+
+test('a form with answers left names them and does not send the person to the site to submit', () => {
+  const status = drawerStatus({background: {state: 'ready_for_review'}, card: {kind: 'review', step: 'finishForm', title: 'Finish the fields', note: 'submit it yourself'}, names: ['Salary expectation', 'Notice period']});
+  assert.equal(status.title, '2 left to answer: Salary expectation, Notice period');
+  assert.doesNotMatch(status.text, /yourself/i);
+});
+
+test('a press reads as sending before the app has said so, and then follows the app', () => {
+  assert.deepEqual(sendOf({state: 'ready_for_review'}, AT), {step: 'checking', at: AT});
+  assert.equal(sendOf({send: {step: 'pressing', at: AT}}, AT).step, 'pressing');
+  assert.equal(sendOf({state: 'submitting', submittedAt: AT}, AT).step, 'waiting');
+  assert.equal(sendOf({state: 'ready_for_review'}), null);
+  assert.equal(elapsedLabel(0), '');
+  assert.equal(elapsedLabel(1000, 68000), '1:07');
+});
+
+test('an outcome the app already has beats this window\'s own press', () => {
+  assert.equal(sendOf({state: 'needs_user_handoff', reason: 'submission_outcome_unknown'}, AT), null);
+});
+
+test('Full automation says it sends after the last answer; a form our servers filled claims nothing to read here', () => {
+  const asked = drawerStatus({background: {state: 'needs_user_handoff', mode: 'auto'}, card: {kind: 'review', step: 'finishForm', title: 't', note: 'sends it by itself', asks: 1}, names: ['Salary']});
+  assert.equal(asked.text, 'sends it by itself');
+  const served = drawerStatus({background: {state: 'needs_user_handoff', reason: 'filled_on_server'}, card: {kind: 'served', tone: 'good', title: 'Filled on our servers', note: 'Kept until Friday.'}});
+  assert.deepEqual([served.title, served.text, marks(served)], ['Filled on our servers', 'Kept until Friday.', ['done', 'todo', 'todo']]);
+});
+
+test('a Sent band does not give the press time as the time the site received it', () => {
+  assert.doesNotMatch(of({state: 'receipt_confirmed', submittedAt: AT}).text, /\d:\d\d/);
+});
