@@ -359,6 +359,8 @@ export const messages = {
   "checkThenGoesOn": "Solve the check, then Jobadabra goes on. You press Send.",
   "checkAfterSendTitle": "Solve the site’s check",
   "checkAfterSendNote": "Solve it here, and your application goes on by itself.",
+  "checkOnFormNote": "Solve it on the page here first. Then answer what is left and send your application.",
+  "checkOnFormNoteAuto": "Solve it on the page here first. After your last answer, Jobadabra checks the form and sends it by itself.",
   "requiredFilled": "· every required field is filled",
   "submitIsYou": "Pressing Submit is you submitting. Jobadabra then reads the confirmation page.",
   "reviewFilled": "Review the filled application",

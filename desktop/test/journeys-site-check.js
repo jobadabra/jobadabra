@@ -6,6 +6,8 @@ import {test} from 'node:test';
 import {createBackgroundApplyController} from '../lib/background-apply-controller.js';
 import {createBackgroundApplyStore} from '../lib/background-apply-store.js';
 import {sessionCard} from '../renderer/live-card.js';
+import * as review from '../lib/review.js';
+import {askedItems} from '../renderer/asked-items.js';
 
 // The controller and store over a fictional engine store, one job queued and taken by the browser. -> {tell, run}.
 async function held(mode) {
@@ -86,4 +88,18 @@ test('scenario: a check after the Send is the check\'s card; a check the site co
   const card = sessionCard(run());
   assert.match(card.note, /It was not sent\. The site could not verify the check/);
   assert.equal(run().background.afterPress, 'check_failed', 'kept for the drawer and the row');
+});
+
+// Why (A166, owner live on 0.9.89, 22 Dec 2026: "the 'Click you are a human' not showed/detected in the drawer"; approved the render "Yes, ship it (Recommended)"): a check on the
+// form before any Send reaches the app as one fixed flag, never as a question, the form is not ready while it stands, and the drawer's first step is the check.
+test('scenario: a site check on the form before Send is the drawer\'s first step, with the question left under it', async () => {
+  const {run} = await held('auto');
+  review._reset();
+  const sessions = [{id: 's1', url: 'https://jobs.example.test/held', company: 'Example'}];
+  review.report(sessions, {url: 'https://jobs.example.test/held', session: 's1', left: 2, total: 5, watch: [], check: true, missing: ['Notice period'], pending: ['Notice period']});
+  const form = review.allStates().find(state => state.id === 's1');
+  assert.deepEqual([form.check, form.ready, askedItems(form).map(one => one.label)], [true, false, ['Notice period']], 'counted, never ready, never a question');
+  const card = sessionCard({...run(), background: {...run().background, state: 'ready_for_review'}}, {facts: {left: [{label: 'Notice period'}], fields: 5, filled: 3}, asks: 1, check: form.check});
+  assert.deepEqual([card.kind, card.title, card.names], ['check', 'Solve the site’s check', 1]);
+  review._reset();
 });

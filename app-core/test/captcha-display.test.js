@@ -78,3 +78,31 @@ test('fresh synthetic reads retain response-box readiness and private identity w
     } finally { window.close(); }
   }
 });
+
+// A166 (owner, live on 0.9.89, 22 Dec 2026: a "Verify you are human" box above Submit was never listed, and the drawer said the form would send by itself):
+// the check's own frame sits in a closed shadow root, so no iframe is found beside its response box; the box's visible container stands for it.
+test('a site check whose frame is hidden in a closed shadow root is still a field the person must do', async () => {
+  const page = `<form><input id="name" required><div id="check"><input type="hidden" name="cf-turnstile-response" value=""></div><button type="submit">Submit</button></form>`;
+  const {window} = openPage(JSDOM, page), {document} = window;
+  try {
+    const shadow = document.getElementById('check').attachShadow({mode: 'closed'});
+    shadow.innerHTML = '<iframe title="Fictional check"></iframe>';
+    window.chrome = {runtime: {sendMessage: async () => ({locale: 'en', messages: catalogs.en, english: catalogs.en})}, storage: {onChanged: {addListener: () => {}}}};
+    for (const file of ['i18n-format.js', 'panel-i18n.js', 'panel-form.js']) window.eval(read(file));
+    const form = window.__jobadabraPanelForm, check = form.fields().find(form.isSyntheticCaptcha);
+    assert.ok(check, 'the check is a field');
+    assert.deepEqual([check.el.id, check.required, check.filled], ['check', true, false]);
+    document.querySelector('input[name="cf-turnstile-response"]').value = 'token';
+    assert.equal(form.fields().find(form.isSyntheticCaptcha).filled, true, 'done once the site wrote its answer');
+    window.eval(read('page/review-payload.js'));
+    const sent = window.__jobadabraReviewPayload({list: form.fields()}, [], {agree: /^$/, find: () => null});
+    assert.deepEqual([sent.check, sent.missing.length], [false, 1], 'a done check is not open; the check is never a question');
+    document.querySelector('input[name="cf-turnstile-response"]').value = '';
+    const open = window.__jobadabraReviewPayload({list: form.fields()}, [], {agree: /^$/, find: () => null});
+    assert.equal(open.check, true, 'an open check goes as the fixed flag');
+    assert.equal(open.missing.length, 1, 'only the real question is asked');
+    document.getElementById('check').remove();
+    document.querySelector('form').insertAdjacentHTML('afterbegin', '<input type="hidden" name="cf-turnstile-response" value="">');
+    assert.equal(form.fields().find(form.isSyntheticCaptcha), undefined, 'a response box loose in the form, with no check drawn, is no field');
+  } finally { window.close(); }
+});

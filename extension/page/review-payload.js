@@ -6,15 +6,19 @@
   window.__jobadabraReviewPayload = (state, watch, {agree, find}) => {
     const visible = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
     const personalChoice = f => ['preference', 'office_commitment'].includes(f.category);
+    // Why (A166, owner live on 0.9.89, 22 Dec 2026): the site's own check is no question with an answer: it goes as one fixed word, `check`, so the app shows its own step.
+    const siteCheck = f => window.__jobadabraPanelForm?.isSyntheticCaptcha?.(f) === true;   // words-ok: the panel reader's own field identity, not page knowledge
+    const asked = state.list.filter(f => !siteCheck(f));
     const letterGiven = state.list.some(f => f.el?.getAttribute('data-jobadabra-letter') === '1' && f.filled);
     const letterFailed = !letterGiven && (state.list.some(f => f.el?.hasAttribute('data-jobadabra-letter-error') && !f.filled) || Array.from(D.all('[data-jobadabra-letter-manual][data-jobadabra-letter-error]')).some(visible));
     return {letterFailed, letterAsked: state.list.some(f => f.el?.getAttribute('data-jobadabra-letter') === '1') || Array.from(D.all('[data-jobadabra-letter-manual]')).some(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden'), letterGiven: state.list.some(f => f.el?.getAttribute('data-jobadabra-letter') === '1' && f.filled), url: location.href, title: document.title, page: (mark => mark || 'reading')(document.documentElement.getAttribute('data-jobadabra-page') || ''), left: state.left, total: state.total, needs: state.needsYou || document.documentElement.getAttribute('data-jobadabra-needs') || '',   // the AI's veto of "ready" (form-ready.js)
         manual: (state.manual || []).slice(0, 30).map(field => String(field.label || '').slice(0, 500)).filter(Boolean),
-        missing: state.list.filter(f => f.required && !f.filled).slice(0, 30).map(f => String(f.label || 'A required field').slice(0, 500)),
+        check: state.list.some(f => siteCheck(f) && !f.filled),
+        missing: asked.filter(f => f.required && !f.filled).slice(0, 30).map(f => String(f.label || 'A required field').slice(0, 500)),
         // What is filled, so the app can tick each field off as it happens (it keeps the time it first saw each one).
         // What is left, counted as the ring counts it: required, or an answer Claude wrote that is empty again.
         drafts: state.list.filter(f => f.draft).slice(0, 30).map(f => ({label: String(f.label || '').slice(0, 500), outline: f.draft === 'outline'})),   // typed by us, not yet read by the person: counted as left, said as drafted
-        pending: state.list.filter(f => (f.required || f.ai || f.draft) && !f.filled).slice(0, 30).map(f => String(f.label || 'A required field').slice(0, 500)),
+        pending: asked.filter(f => (f.required || f.ai || f.draft) && !f.filled).slice(0, 30).map(f => String(f.label || 'A required field').slice(0, 500)),
         busy: !!state.busy, over: !!state.over, account: !!state.account, /* optional: the session page's "Optional questions" card, never a consent (owner, 9 Oct 2026) */ optional: state.list.filter(f => !f.required && !f.ai && !f.filled && !(agree.test(f.label) || f.category === 'legal')).slice(0, 30).map(f => String(f.label || '').slice(0, 500)).filter(Boolean), proposals: state.list.filter(f => !f.filled && (f.suggested || f.wants) && !(state.manual || []).includes(f) && (f.required || f.ai || !(agree.test(f.label) || f.category === 'legal'))).filter(f => !personalChoice(f)).slice(0, 30).map(f => ({label: String(f.label || '').slice(0, 500), value: String(f.suggested || '').slice(0, 200), key: f.wants || '', guess: !!f.guess, options: (() => { try { return JSON.parse(f.options || '[]').slice(0, 60).map(o => String(o).slice(0, 80)); } catch { return []; } })()})),
         filled: state.list.filter(f => (f.required || f.ai) && f.filled).slice(0, 40).map(f => String(f.label || 'A required field').slice(0, 500)), ours: state.list.filter(f => (f.required || f.ai) && f.filled && f.byUs).slice(0, 40).map(f => String(f.label || 'A required field').slice(0, 500)), knockouts: state.list.filter(f => f.category === 'knockout').slice(0, 30).map(f => String(f.label || '').slice(0, 500)),   // ours: what the extension filled itself, whenever (the account step's passwords come after the fill); knockouts: the AI's reading, any language
         personalChoices: state.list.filter(f => !f.filled && personalChoice(f)).slice(0, 30).map(f => String(f.label || '').slice(0, 500)),
@@ -23,6 +27,6 @@
         asks: window.__jobadabraOpenAsks?.(state.list, label => agree.test(label)) || [],   // each open question as the form draws it (page/open-asks.js)
         watch: watch.map(({id, label}) => { const field = find(label, state.list); return {id, filled: field ? field.filled : null}; }),
       // Why each left control is left, as fixed words: the fill's cause (page/ marks it, ladder/control-marks.js), the attempt log's give-up, an unread question; the app turns them into the reason class (lib/review.js).
-      why: state.list.filter(f => (f.required || f.ai) && !f.filled && !f.draft).slice(0, 30).map(f => ({label: String(f.label || 'A required field').slice(0, 500), cause: f.cause || '', tries: !!f.gaveUp, unread: !!f.unread}))};
+      why: asked.filter(f => (f.required || f.ai) && !f.filled && !f.draft).slice(0, 30).map(f => ({label: String(f.label || 'A required field').slice(0, 500), cause: f.cause || '', tries: !!f.gaveUp, unread: !!f.unread}))};
   };
 })();

@@ -151,12 +151,15 @@ export function liveCard(background = {}, facts = null, options = {}) {
   return wasReady(background) && card.pill ? {...card, pill: [t('pagesPipeline.ready'), 'neutral']} : card;
 }
 /** Pure: the card of the application `item` (`pageOpen`: the drawer found the hidden page of a reopening form open, so it offers Watch live); the drawer passes what its open page said (`facts`, `closed`), a row of the list what it knows, so both read one state. */
-export const sessionCard = (item, {facts = null, asks = 0, open = 0, left, closed = false, linkOff = null, pageOpen = false} = {}) => liveCard(item.background || {}, facts, {asks, open, left, note: item.note || '', stuck: item.stuck, linkOff, cancelling: !!item.cancelling,
+export const sessionCard = (item, {facts = null, asks = 0, open = 0, left, closed = false, linkOff = null, pageOpen = false, check = false} = {}) => liveCard(item.background || {}, facts, {asks, open, left, check, note: item.note || '', stuck: item.stuck, linkOff, cancelling: !!item.cancelling,
   inWindow: item.stage === 'window', closed, pageOpen, takes: answersInPage(item)});
 /** A closed card that still asks: the questions left in its title, and words that name the button it shows (A140). */
 const askingClosed = (closed, background, {asks, open = 0, left = asks}) => ({...closed, asks, open, title: left ? t('pagesPipeline.asksClosedTitle', {count: left}) : closed.title,
   note: closedWords(background, open ? 'pagesPipeline.asksNoteClosedOpen' : 'pagesPipeline.asksNoteClosed')});
 /** The card for a session's state, before liveCard words its pill: a gone page, questions to ask, or the page as it stands. */
+/** The card of a form whose site check is still open before any Send (A166): the check first, the questions left listed under it (`names`). */
+const checkOnForm = (card, auto, asks) => ({...card, kind: 'check', live: true, title: t('helperFlow.checkAfterSendTitle'), tone: 'warn', frame: 'warn',
+  note: t(auto ? 'helperFlow.checkOnFormNoteAuto' : 'helperFlow.checkOnFormNote'), input: true, submit: null, marks: false, ...(asks ? {names: asks} : {})});
 function cardOf(background, facts, options) {
   const card = openCard(background, facts, options), asks = options.asks || 0;
   if (card.kind === 'unsure' && pressedForm(background) && asks) return {...card, names: asks};   // Codex on #5087: the drawer names what the form still asks (names only: the page takes the answer, the person's own Send comes after)
@@ -166,6 +169,9 @@ function cardOf(background, facts, options) {
     // Why-changed: a closed form from Ready to send offered only Open in my browser (18 Dec 2026) — owner, 21 Dec 2026: "We should never have to 'Open in my browser'". It goes on here like any other and keeps its place in Ready to send.
     return asks && card.kind !== 'check' && !wasReady(background) ? askingClosed(closed, background, options) : closed;
   }
+  // Why (A166, owner live on 0.9.89, 22 Dec 2026: "the 'Click you are a human' not showed/detected in the drawer"): a site's check on the form before any Send is the drawer's first step, in
+  // the owner's approved words ("Solve the site’s check"), on the live page; the questions left stay listed under it, and the form is never ready while it stands.
+  if (options.check && !background.submittedAt && ['review', 'ready'].includes(card.kind)) return checkOnForm(card, background.mode === 'auto', asks);
   // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): a held page with fields left and named questions asks them in the drawer, one main button to the next one (owner, 19 Dec 2026, "Build it (Recommended)"); Show it waits in the ⋯.
   // Codex review on #4903: the page's facts come only once the live preview opens, so a held form asks its named questions before them (card.show waits on the facts).
   // Why (27, 19 Dec 2026): Full automation sends by itself once nothing is left, so the panel says it before the last answer.

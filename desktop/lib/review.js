@@ -328,7 +328,8 @@ export function report(sessions, payload, now = Date.now()) {
   const states = {};
   for (const item of Array.isArray(payload.watch) ? payload.watch : []) if (typeof item?.filled === 'boolean') states[String(item.id)] = item.filled;
   const state = {letterFailed: payload.letterFailed === true, letterAsked: payload.letterAsked === true, letterGiven: payload.letterGiven === true, id: session.id, url: page.url.split(/[?#]/)[0].slice(0, 300), tab: tabId, boot: Number.isInteger(tab) ? boot : before?.boot || '', tabAt, left: Math.max(0, Number(payload.left) || 0), total: Math.max(0, Number(payload.total) || 0), needs: String(payload.needs || '').replace(/\s+/g, ' ').trim().slice(0, 80), states,
-    missing: (Array.isArray(payload.missing) ? payload.missing : []).slice(0, 30).map(label => String(label).slice(0, 120)).filter(Boolean)};
+    missing: (Array.isArray(payload.missing) ? payload.missing : []).slice(0, 30).map(label => String(label).slice(0, 120)).filter(Boolean),
+    check: payload.check === true};   // the site's own check is open on the form (A166): counted in `left`, never a question
   // Pending tracks the ring, including fields filled and then emptied. Optional items stay outside that count.
   // The AI's knockouts and personal choices drive the session card's emphasis and manual action.
   for (const key of ['pending', 'optional', 'knockouts', 'personalChoices', 'manual']) {

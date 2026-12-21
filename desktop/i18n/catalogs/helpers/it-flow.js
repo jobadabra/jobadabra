@@ -353,6 +353,8 @@ export const messages = {
   "checkThenGoesOn": "Risolvi la verifica, poi Jobadabra continua. Premi tu Invia.",
   "checkAfterSendTitle": "Completa la verifica del sito",
   "checkAfterSendNote": "Risolvila qui e la tua candidatura prosegue da sola.",
+  "checkOnFormNote": "Risolvila prima qui sulla pagina. Poi rispondi a ciò che manca e invia la tua candidatura.",
+  "checkOnFormNoteAuto": "Risolvila prima qui sulla pagina. Dopo la tua ultima risposta, Jobadabra controlla il modulo e lo invia da solo.",
   "requiredFilled": "· tutti i campi obbligatori compilati",
   "submitIsYou": "Premendo Invia, sei tu a inviare. Jobadabra legge poi la conferma.",
   "reviewFilled": "Controlla la candidatura compilata",
