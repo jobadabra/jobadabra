@@ -1,0 +1,41 @@
+// Owner, 22 Dec 2026: "The saving decision should happen automatically". An answer typed in the drawer is saved for the next applications only when the app's own verdict on that question says reusable,
+// sure of itself (not sensitive, not the person's own words, not this role's pay) and not marked Only this job; anything else, and any question never judged, stays with this application.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {keepAnswer, reusable} from '../../../lib/answer-keeping.js';
+import {keyOf} from '../../../renderer/question-filter.js';
+
+const verdict = (question, entry) => ({settings: () => ({questionVerdicts: {[keyOf(question)]: entry}})});
+const SURE = {reuse: 'reusable', sensitive: false, person_only: false};
+
+test('a reusable, sure, ordinary question is saved for next time; every other kind stays with this application', () => {
+  const only = (question, entry) => reusable(verdict(question, entry), question);
+  assert.equal(only('Notice period', SURE), true);
+  assert.equal(only('Why this company?', {...SURE, reuse: 'one_job'}), false, 'one job\'s question');
+  assert.equal(only('Gender', {...SURE, sensitive: true}), false, 'sensitive');
+  assert.equal(only('I confirm I wrote this myself', {...SURE, person_only: true}), false, 'the person\'s own words');
+  assert.equal(only('Expected salary for this role', {...SURE, marketPay: true}), false, 'this role\'s pay');
+  assert.equal(only('Notice period', {...SURE, onlyJob: true}), false, 'the person said Only this job');
+  assert.equal(only('I agree to the terms', {...SURE, reuse: 'consent'}), false, 'an agreement');
+  assert.equal(reusable({settings: () => ({})}, 'Never judged'), false, 'not judged = not saved on a guess');
+});
+
+test('keepAnswer saves a reusable one through the saved-answer store and keeps the others in their own application, each with one log line without the answer', async () => {
+  const lines = [], saved = [], mine = [];
+  const storage = {settings: () => ({questionVerdicts: {[keyOf('Notice period')]: SURE, [keyOf('Why this company?')]: {...SURE, reuse: 'one_job'}}})};
+  const deps = {remember: async (...args) => { saved.push(args.slice(0, 3)); return {ok: true}; }, forms: {answerMine: (...args) => { mine.push(args); return true; }}, log: (...args) => lines.push(args)};
+  assert.deepEqual(await keepAnswer(storage, 'Notice period', 'One month', 's1', deps), {ok: true, saved: true});
+  assert.deepEqual(await keepAnswer(storage, 'Why this company?', 'I like it', 's1', deps), {ok: true, saved: false});
+  assert.deepEqual(saved, [[storage, 'Notice period', 'One month']]);
+  assert.deepEqual(mine, [['s1', 'Why this company?', 'I like it']]);
+  assert.equal(lines.length, 2);
+  assert.doesNotMatch(JSON.stringify(lines), /One month|I like it|Notice period|Why this company/, 'a log line never carries the answer or the question words');
+  assert.deepEqual(lines.map(line => line[2].scope), ['next', 'job']);
+});
+
+test('a save that fails says so and keeps the answer in its own application', async () => {
+  const storage = {settings: () => ({questionVerdicts: {[keyOf('Notice period')]: SURE}})}, mine = [];
+  const deps = {remember: async () => ({ok: false, error: 'Notion: down'}), forms: {answerMine: (...args) => { mine.push(args); return true; }}, log: () => {}};
+  assert.deepEqual(await keepAnswer(storage, 'Notice period', 'One month', 's1', deps), {ok: true, saved: false, error: 'Notion: down'});
+  assert.equal(mine.length, 1);
+});
