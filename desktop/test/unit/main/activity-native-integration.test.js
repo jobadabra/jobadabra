@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {test, afterEach} from 'node:test';
 import {SUPPORTED_LOCALES, setLocale} from '../../../i18n/index.js';
 import {activityText, activityHandoff} from '../../../i18n/activity-notices.js';
+import {namedNotice} from '../../../lib/fill-notice.js';
 import {registerInterviewHandlers} from '../../../lib/interview-handlers.js';
 import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
 
@@ -37,7 +38,7 @@ test('interrupted handoff translates only native copy; English control/email pay
       terminals: {list: () => [record], record: () => record, report: (_id, message) => reports.push(message)},
       config: () => ({mode: 'fill'}), notify: (...args) => notices.push(args), waiting: {add: item => away.push(item)}, log() {}});
     assert.deepEqual(await controller.sweepInterrupted(Date.parse('2021-01-01T00:00:00Z')), [record.id]);
-    assert.deepEqual(notices, [[activityText('needsYou'), activityHandoff('app_closed', 'outcomeUnknown'), {view: 'sessions', session: record.id}, 'warn']]);
+    assert.deepEqual(notices, [[activityText('needsYou'), namedNotice(record, activityHandoff('app_closed', 'outcomeUnknown')), {view: 'sessions', session: record.id}, 'warn']]);
     const english = 'The app was closed while it held this application, so nothing was sent. Open it, check the form and submit it yourself.';
     assert.equal(away[0].note, english); assert.equal(reports[0].message, english);
     assert.equal(away[0].title, raw); assert.equal(away[0].company, raw);
