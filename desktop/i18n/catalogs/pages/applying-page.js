@@ -23,7 +23,6 @@ export const messages = {
     attemptedOn: 'Attempted {date} · No confirmation received',
     unknownDate: 'date unknown',
     readinessOnly: 'Readiness only · Application not started',
-    onlyChecked: 'only checked',
     formOnlyPending: 'This question needs the original live form. No application was started.',
     confirmedSent: "Yes, it was sent",
     confirmedNotSent: "No, it wasn’t",
