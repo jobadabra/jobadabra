@@ -4,10 +4,11 @@ import json
 import shutil
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
-from src.stores import base, sqlite
+from src.stores import base, notion_records, sqlite
 from src.stores.notion_blocks import PART, PARTS, record_blocks, to_blocks, to_record
 from tests import notion_stand_in
 from tests.unit.stores import test_store_notion as notion_tests   # the module: its own tests are not run twice
@@ -100,6 +101,112 @@ class NotionRecordTests(unittest.TestCase):
         self.assertEqual(store.applications.section(row['id'], RUN), text)
         store.applications.set_section(row['id'], 'Kit', 'A **bold** word and a \\[bracket\\]')
         self.assertEqual(store.applications.section(row['id'], 'Kit'), 'A **bold** word and a \\[bracket\\]')
+
+
+@unittest.skipUnless(shutil.which('node'), 'node runs the Notion stand-in')
+class RememberedWayTests(unittest.TestCase):
+    """A139: a saved run is read and replaced in two requests; what it says is always Notion's."""
+    make = notion_tests.NotionStoreTests.make
+
+    @classmethod
+    def setUpClass(cls):
+        notion_stand_in.start(cls)
+
+    @classmethod
+    def tearDownClass(cls):
+        notion_stand_in.stop(cls)
+
+    def setUp(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        self.now = 1_000_000.0
+        for patched in (mock.patch.object(notion_records, 'FOLDER', folder), mock.patch.object(notion_records.time, 'time', lambda: self.now)):
+            patched.start()
+            self.addCleanup(patched.stop)
+        self.store = self.make()
+        self.apps, self.id = self.store.applications, self.store.applications.create(JOB, 'Saved')['id']
+        self.apps.set_section(self.id, RUN, '{"n":1}')
+        self.apps.section(self.id, RUN)
+
+    def asked(self, work):
+        asked, send = [], self.apps.tracker._request
+        with mock.patch.object(self.apps.tracker, '_request', side_effect=lambda method, *rest: (asked.append(method), send(method, *rest))[1]):
+            answer = work()
+        return answer, asked
+
+    def block(self):
+        return notion_records.way(self.id, RUN)[1]
+
+    def test_a_read_and_a_write_take_two_requests_each(self):
+        self.assertEqual(self.asked(lambda: self.apps.section(self.id, RUN)), ('{"n":1}', ['GET', 'GET']))
+        self.assertEqual(self.asked(lambda: self.apps.set_section(self.id, RUN, '{"n":2}')), (None, ['GET', 'PATCH']))
+        self.assertEqual(self.apps.section(self.id, RUN), '{"n":2}')
+
+    def test_what_another_computer_wrote_is_read_at_once(self):
+        self.apps.tracker._request('PATCH', f'blocks/{self.block()}', {'paragraph': record_blocks('{"cancelled":true}')[0]['paragraph']})
+        self.assertEqual(self.apps.section(self.id, RUN), '{"cancelled":true}')
+
+    def test_a_block_made_anew_elsewhere_is_never_answered_by_the_deleted_one(self):
+        old = self.block()
+        self.apps.tracker._request('DELETE', f'blocks/{old}')
+        heading = next(heading for title, heading, _ in self.apps._sections(self.id) if title == RUN)
+        self.apps._append(heading['id'], record_blocks('{"n":3}'))
+        self.assertEqual(self.apps.section(self.id, RUN), '{"n":3}')
+        self.assertNotEqual(self.block(), old)
+        self.apps.tracker._request('DELETE', f'blocks/{self.block()}')
+        self.apps.set_section(self.id, RUN, '{"n":4}')
+        self.assertEqual(self.apps.section(self.id, RUN), '{"n":4}')
+
+    def test_a_section_deleted_around_its_text_is_no_run_any_more(self):
+        """Notion does not say whether it also marks the blocks inside a deleted section, so the section itself is asked."""
+        heading = next(heading for title, heading, _ in self.apps._sections(self.id) if title == RUN)
+        self.apps.tracker._request('DELETE', f"blocks/{heading['id']}")
+        self.assertIsNone(self.apps.section(self.id, RUN))
+        self.apps.set_section(self.id, RUN, '{"n":6}')
+        self.apps.section(self.id, RUN)
+        heading = next(heading for title, heading, _ in self.apps._sections(self.id) if title == RUN)
+        self.apps.tracker._request('DELETE', f"blocks/{heading['id']}")
+        self.apps.set_section(self.id, RUN, '{"n":7}')
+        self.assertIn(RUN, [title for title, _, _ in self.apps._sections(self.id)], 'written where it is seen, not into the deleted section')
+        self.assertEqual(self.apps.section(self.id, RUN), '{"n":7}')
+
+    def test_a_deleted_block_is_noticed_whether_notion_marks_it_or_refuses_it(self):
+        send = self.apps.tracker._request
+        for name, gone in {'marked': {'type': 'paragraph', 'archived': True}, 'in the trash': {'type': 'paragraph', 'in_trash': True},
+                           'refused': urllib.error.HTTPError('u', 404, 'gone', {}, None), 'not editable': urllib.error.HTTPError('u', 400, 'archived', {}, None)}.items():
+            with self.subTest(name):
+                self.apps.section(self.id, RUN)
+                way = f'blocks/{self.block()}'
+                answers = iter([gone])
+
+                def request(method, path, body=None):
+                    first = next(answers, None) if path == way else None
+                    if isinstance(first, Exception):
+                        raise first
+                    return first or send(method, path, body)
+                with mock.patch.object(self.apps.tracker, '_request', side_effect=request):
+                    self.assertEqual(self.apps.section(self.id, RUN), '{"n":1}', 'looked up from the page')
+
+    def test_a_failed_read_is_said_and_never_read_as_no_run(self):
+        for error in (OSError('offline'), urllib.error.HTTPError('u', 503, 'busy', {}, None)):
+            with mock.patch.object(self.apps.tracker, '_request', side_effect=error), self.assertRaises(OSError):
+                self.apps.section(self.id, RUN)
+
+    def test_after_ten_minutes_the_page_is_looked_up_again(self):
+        self.now += notion_records.WAY_S + 1
+        self.assertEqual(self.asked(lambda: self.apps.section(self.id, RUN)), ('{"n":1}', ['GET'] * 3))
+        self.assertEqual(self.asked(lambda: self.apps.section(self.id, RUN))[1], ['GET', 'GET'])
+
+    def test_a_deleted_job_has_no_run(self):
+        self.apps.delete(self.id)
+        self.assertIsNone(self.apps.section(self.id, RUN))
+
+    def test_a_record_of_several_blocks_is_read_whole(self):
+        text = as_text(TEXTS['more than one block'])
+        for written in (text, '{"n":5}', text):
+            self.apps.set_section(self.id, RUN, written)
+            self.assertEqual(self.apps.section(self.id, RUN), written)
+            self.assertEqual(self.apps.section(self.id, RUN), written)
 
 
 def check(test, store):
