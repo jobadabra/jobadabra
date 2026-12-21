@@ -90,6 +90,16 @@ function syncStatus() {
   $('ss-status-line').className = `ss-subtitle ss-status-line tone-${tone}`;
   show($('ss-decision'), [...$('ss-question').childNodes].some(node => node.nodeType !== 3 ? node.textContent.trim() || node.children?.length || node.classList?.contains('skeleton') : node.textContent.trim()));
 }
+const seenStage = new Map();   // session id -> the stage it was last drawn in, while its drawer was open
+// Why (A126, 22 Dec 2026, owner: "If we opened a session in the drawer, we should follow that session", "Focus the new tab"): when the open session moves to another stage the list shows that tab; the drawer stays. A tab the person presses is theirs: nothing changes while the stage does not.
+function followStage(item) {
+  if (!item || !drawerOpen()) { seenStage.clear(); return; }
+  const stage = stageOf(item), before = seenStage.get(item.id);
+  seenStage.set(item.id, stage);
+  if (!before || before === stage) return;
+  document.dispatchEvent(new CustomEvent('session-opened', {detail: {stage}}));
+  requestAnimationFrame(() => document.querySelector('#ss-grid .ss-row.is-current')?.scrollIntoView?.({block: 'nearest'}));   // its row, highlighted, in view
+}
 let shown = {id: '', job: '', item: null};   // the session and job the drawer shows, so the job is found again under a new session id
 const wanted = () => (shared.openWanted && Date.now() - shared.openWanted.at < 15000 ? shared.openWanted.id : null);
 // The session the drawer is on: the open one, or after its job got a new id (Continue) or was sent, that same job's.
@@ -125,6 +135,7 @@ export function renderSessionPage() {
   if (item && item.id !== shared.openSessionId && shared.openSessionId !== wanted()) { shared.openSessionId = item.id; shared.termShownFor = null; }
   if (item && item.id === shared.openSessionId) shown = {id: item.id, job: item.url, item};
   if (item) remembered('session', item.id);
+  followStage(item);
   // Nothing read yet → the spinner. A remembered list, even an empty one, is the page (Updating… until the app
   // answers). The app's own empty list → the empty state. The shell never paints before one of those is known.
   const panels = sessionPanels({loaded: sessionsLoaded, count: sessionList.length, fromCache: sessionsFromCache});
