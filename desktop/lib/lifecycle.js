@@ -39,11 +39,11 @@ const onScreen = window => (window.isVisible?.() && !window.isMinimized?.() ? Pr
  * Why (18 Dec 2026, coordinator 27, the owner's dev app): a copy refused the lock waited for Electron's ready to quit, and on a Mac it never gets ready: it stayed
  * without a window until killed. A copy opened during a 15 s quit was told "this window is brought forward" by a window about to close (integration/app/second-copy.test.js).
  */
-export function claimInstance({app, onDuplicate = () => {}, onSecondCopy = () => {}, getWindow, createWindow, quitting = () => false, reopen = () => {}}) {
+export function claimInstance({app, onDuplicate = () => {}, onSecondCopy = () => {}, started = () => app.isReady(), getWindow, createWindow, quitting = () => false, reopen = () => {}}) {
   const firstCopy = app.requestSingleInstanceLock();
   if (!firstCopy) { onDuplicate(); app.quit(); }
   app.on('second-instance', () => {
-    if (!app.isReady()) return;
+    if (!started()) return;   // the app's data is not open yet: the start under way opens the window itself
     const duringQuit = !!quitting();
     onSecondCopy(duringQuit);
     // During a quit only a window that is still there comes forward (a new one in a quitting app would close at once); a quit that is then cancelled keeps it.
@@ -53,9 +53,10 @@ export function claimInstance({app, onDuplicate = () => {}, onSecondCopy = () =>
   return firstCopy;
 }
 
-export function startWhenReady({app, firstCopy, start, getWindows, createWindow}) {
+/** `ready`: when the start may begin (lib/helper-ready.js), the same promise the Keychain step waits for (app-identity.js), which runs first. */
+export function startWhenReady({app, firstCopy, start, getWindows, createWindow, ready = null}) {
   if (!firstCopy) return Promise.resolve();
-  return app.whenReady().then(() => {
+  return (ready || app.whenReady()).then(() => {
     // false means the app moved to Applications and is opening the moved copy instead.
     if (start() === false) return;
     app.on('activate', () => { if (!getWindows().length) createWindow(); });
