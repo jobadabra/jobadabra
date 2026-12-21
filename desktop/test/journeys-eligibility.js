@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {createStorage} from '../lib/storage.js';
+import {answerContext} from '../shared/app-core/extension.js';
 
 // Owner, 28 Oct 2026: "ask as less as possible the user and … conclude as much as possible, by ourselves".
 test('scenario: a Romanian national is never asked "authorised to work in Germany?" or "sponsorship for Berlin?"; the US one stays asked', async () => {
@@ -27,4 +28,30 @@ test('scenario: a Romanian national is never asked "authorised to work in German
   assert.deepEqual(shown.map(row => row.question), ['Are you authorised to work in the United States?'], 'the EU questions are answered from the zone your nationality opens');
   const kept = Object.values(storage.settings().questionVerdicts);
   assert.deepEqual(kept.filter(entry => entry.reuse === 'details').map(entry => [entry.fact, entry.proposal]).sort(), [['EU / EEA + Switzerland', 'No'], ['EU / EEA + Switzerland', 'Yes']]);
+});
+
+// Why (A86, 21 Dec 2026, met live on 0.9.82): "No" to a question that says only "the location of the role", given for a job in London, answered a job in Berlin.
+test('scenario: "not authorised in the location of the role", given on a London form, is not read for a job in Berlin; it stays with the London form and in the Profile', async () => {
+  const {openStore} = await import('../lib/store/index.js');
+  const {factsOf} = await import('../lib/base-facts.js');
+  const {ensure} = await import('../lib/question-verdicts.js');
+  const {keptFormsFor} = await import('../lib/kept-forms.js');
+  const {localEnv} = await import('../lib/server-env.js');
+  const HERE = 'Are you legally authorized to work in the location of the role?', LONDON = 'https://jobs.example.test/london', BERLIN = 'https://jobs.example.test/berlin';
+  const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-placeless-journey-')), {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({store: 'sqlite', telemetry: false});
+  const page = openStore(storage).page('profile');
+  await page.write(`## 🛂 Work eligibility\n- EU / EEA + Switzerland: yes, freely [per country]\n- United Kingdom: no, needs sponsorship [per country]\n- ${HERE}: No\n`);
+  const reads = async url => (await answerContext(localEnv(storage), url)).profile;
+  assert.ok((await reads(BERLIN)).includes(HERE), 'positive control: read before the question is judged');
+  const client = {messages: {create: async () => ({content: [{type: 'text', text: JSON.stringify({verdicts: [{label: HERE, verdict: 'reusable', covered_by: '', value: '', topic: 'work authorization', fact: '', asks: 'work_right', country: ''}]})}]})}};
+  await ensure(storage, [HERE], {facts: await factsOf(storage), ai: {client}});
+  const berlin = await reads(BERLIN);
+  assert.ok(!berlin.includes('location of the role') && berlin.includes('EU / EEA + Switzerland') && berlin.includes('United Kingdom'), berlin);
+  assert.ok((await page.text()).includes(HERE), 'the saved line is still in the Profile');
+  const forms = keptFormsFor(storage), at = `${LONDON}#jobpilotto-fill=s1`;
+  forms.save('s1', LONDON, {url: at, snapshot: {fields: [{id: 'first', name: 'first', type: 'text', label: 'First name', value: 'Ada'}], files: []}, storage: {cookies: []}});
+  forms.noteAsked(at, {asked: [{field: 'q', label: HERE, answer: null}], facts: []}, LONDON);
+  assert.equal(forms.answerMine('s1', HERE, 'No'), true, 'answered in the app, for that form');
+  assert.deepEqual([forms.theirsFor(LONDON).values.find(each => each.label === HERE).value, forms.theirsFor(BERLIN)], ['No', null]);
 });

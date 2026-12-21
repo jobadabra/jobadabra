@@ -17,7 +17,7 @@ async function fill(answer, verdict = { says: 'agrees', line: LINE }, { asked = 
     if (request.output_config.format.schema.properties.answers) return reply({ eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], answers: [answer] });
     checks.push(request);
     if (verdict instanceof Error) throw verdict;
-    return reply(verdict === 'no list' ? { other: 1 } : { verdicts: verdict === 'silent' ? [] : JSON.parse(request.messages[0].content).answers.map(({ id }) => ({ id, ...verdict })) });
+    return reply(verdict === 'no list' ? { other: 1 } : { verdicts: verdict === 'silent' ? [] : JSON.parse(request.messages[0].content).answers.map(({ id }) => ({ id, place: 'named', ...verdict })) });
   } } };
   const { answers } = await answerForm({ PROFILE_TEXT: `# Alex Doe\n- ${LINE}\n- Languages: English C2`, ANSWERS_TEXT: '- Driving licence: (guess)', CV_FACTS_TEXT: '', store: { findJob: async () => job, kit: async () => null }, onAnswer: (trace) => traces.push(trace), ...env },
     { url: 'https://forms.example.test/a', fields: [asked], page_text: page, test: testing }, client);
@@ -74,8 +74,8 @@ test('an ordinary answer, one already only suggested, and test mode cost no seco
   assert.equal((await fill(said(), undefined, { test: true })).checks.length, 0, 'test mode invents by design');
 });
 
-test('the four endings are counted apart, and a form with no knockout counts nothing', async () => {
-  const none = { agrees: 0, contradicts: 0, unsure: 0, noReply: 0 };
+test('the endings are counted apart, and a form with no knockout counts nothing', async () => {
+  const none = { agrees: 0, contradicts: 0, unsure: 0, unnamed: 0, noReply: 0 };
   for (const [verdict, ending] of [[{ says: 'agrees', line: LINE }, 'agrees'], [{ says: 'contradicts', line: LINE }, 'contradicts'], [{ says: 'agrees', line: 'never saved line' }, 'unsure'], [new Error('busy'), 'noReply'], ['silent', 'noReply'], ['no list', 'noReply']]) {
     assert.deepEqual((await fill(said(), verdict)).counts, { ...none, [ending]: 1 }, ending);
   }
@@ -93,7 +93,7 @@ async function reopen(kept, { first = said({ value: 'Yes' }), says = 'agrees', a
   const aiClient = { messages: { create: async (request) => {
     if (request.output_config.format.schema.properties.answers) { calls.form += 1; return reply({ eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], answers: [first] }); }
     calls.check += 1;
-    return reply({ verdicts: JSON.parse(request.messages[0].content).answers.map(({ id }) => ({ id, line: LINE, says })) });
+    return reply({ verdicts: JSON.parse(request.messages[0].content).answers.map(({ id }) => ({ id, line: LINE, place: 'named', says })) });
   } } };
   const env = { EXTENSION_TOKEN: 'ext-secret', ...(ai ? { aiClient } : {}), PROFILE_TEXT: `- ${LINE}`, ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', store: { findJob: async () => null },
     nightAnswers: (url, fields) => ({ answers: [{ ...kept, field: 'q' }], rest: fields.filter((f) => f.field !== 'q') }), onKeptChecked: (url, checked) => { for (const each of checked) { delete kept.recheck; Object.assign(kept, each.answer); } } };
@@ -124,4 +124,29 @@ test('a wrong one an older build kept is never typed back: another answer is off
 test('the person\'s own answer is never questioned or replaced, whatever the saved lines say', async () => {
   const { answer, calls } = await reopen(older({ mine: true }), { says: 'contradicts' });
   assert.deepEqual([answer.value, answer.use, calls], ['No', 'fill', { form: 0, check: 0 }]);
+});
+
+// Why (A86, 21 Dec 2026, met live on 0.9.82): a job in Berlin was answered "No", sure. The profile said EU / EEA: yes, freely; the "No" rested on an answer saved from a form for a job in London,
+// "… in the location of the role?: No", which names no place, and the second reading agreed with it.
+const THAT = { ...field, label: 'Do you have work authorization to work in that country?' }, LOOSE = 'Are you legally authorized to work in the location of the role?: No';
+const berlin = { title: 'Engineer', company: 'Acme', location: 'Berlin, Germany', url: 'https://forms.example.test/a' };
+const withLoose = { PROFILE_TEXT: `# Alex Doe\n- ${LINE}\n- ${LOOSE}` };
+
+test('a saved answer that names no place decides nothing for another job: the person is asked, "No" is neither typed nor suggested (A86)', async () => {
+  for (const says of ['agrees', 'contradicts', 'unsure']) {
+    const { answer, counts } = await fill(said({ source: LOOSE }), { says, line: LOOSE, place: 'unnamed' }, { asked: THAT, env: withLoose, job: berlin });
+    assert.deepEqual([answer.value, answer.use, counts.unnamed], ['', 'kind', 1], says);
+  }
+});
+
+test('the same words given for this very job do decide it', async () => {
+  const [question, answer] = ['Are you legally authorized to work in the location of the role?', 'No'];
+  const store = { findJob: async () => ({ ...berlin, id: 'j1' }), kit: async () => null, jobAnswers: async () => [{ question, answer }] };
+  const { answer: got } = await fill(said({ source: LOOSE }), { says: 'agrees', line: LOOSE, place: 'unnamed' }, { asked: THAT, env: { ...withLoose, store } });
+  assert.deepEqual([got.value, got.use], ['No', 'fill']);
+});
+
+test('a reading that does not say where the line holds is not an agreement', async () => {
+  const { answer } = await fill(said({ value: 'Yes' }), { says: 'agrees', line: LINE, place: undefined });
+  assert.deepEqual([answer.value, answer.use], ['Yes', 'propose']);
 });

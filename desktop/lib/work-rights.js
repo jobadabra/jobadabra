@@ -3,6 +3,7 @@
 // (preferences.json is replaced whole by several writers). The engine reads it through src/work_rights.py. Guarded by test/unit/main/work-rights.test.js.
 import {fragmentWords} from '../renderer/fragment-words.js';
 import {log} from './log.js';
+import {placed} from './placeless-permits.js';
 import {OLDER, STATUSES, ZONES, eligibilityOf, isAsked, isOldLine, zoneOfLabel} from '../renderer/work-eligibility.js';
 
 export const FILE = 'config/work-rights.json';
@@ -43,7 +44,7 @@ export function olderRights(storage) {
  */
 export function writeRights(storage, lines) {
   try {
-    const rights = rightsOf(lines);
+    const rights = rightsOf(placed(storage, lines));   // an answer given for one job says nothing about the others (A86)
     if (!storage.settings().workRightsMovedAt) rights.work_rights = unique([...rights.work_rights, ...olderRights(storage)]);
     const next = JSON.stringify(rights, null, 2) + '\n';
     if (storage.readText(FILE) === next) return false;

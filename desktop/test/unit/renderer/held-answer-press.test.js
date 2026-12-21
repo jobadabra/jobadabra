@@ -77,3 +77,16 @@ test('the options picked of a several-choice question go in as a list with the f
   assert.equal(await answerInPage(item, [{question: 'Tools', key: 'g-1', picks}], on, async () => { asked += 1; return true; }), 'done');
   assert.deepEqual([calls, asked], [[['inPage', 's1', [{label: 'Tools', key: 'g-1', picks}]]], 0]);
 });
+
+test('an answer to a permit question that names no place is written, and never offered for later applications, also when the keep question comes after a later answer (A86)', async () => {
+  const permit = {question: 'Are you authorized to work in the location of the role?', value: 'No'};
+  let asks = 0;
+  const ask = async () => { asks += 1; return true; };
+  calls.length = 0; reply = {ok: true, written: [{label: permit.question, found: true, ok: true}], formOnly: [permit.question]};
+  assert.equal(await answerInPage(item, [permit], on, ask, {more: true}), 'done');
+  assert.equal(await answerInPage(item, [permit], on, ask), 'done');
+  assert.equal(asks, 0, 'nothing to keep: not asked');
+  reply = {ok: true, written: [{label: 'Notice period', found: true, ok: true}], formOnly: []};
+  assert.equal(await answerInPage(item, given, on, ask, {earlier: [permit]}), 'done');
+  assert.deepEqual(calls.filter(([name]) => name === 'saved'), [['saved', 'Notice period', 'One month']]);
+});

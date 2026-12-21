@@ -16,6 +16,8 @@ import {boxesProven, keptBoxes, provenBoxes} from './kept-boxes.js';
 import {allProven, keptTheirs, theirsOf} from './kept-theirs.js';
 import {createKeptFiles} from './kept-files.js';
 import {createKeptQuestions, withQuestions} from './kept-questions.js';
+import {isPlaceless} from './placeless-permits.js';
+import {keyOf as asKey} from '../renderer/question-filter.js';
 
 export const KEEP_DAYS = 30;   // a form kept longer is dropped: its posting and its sign-in are most likely gone
 const DAY_MS = 24 * 60 * 60 * 1000, COOKIE_MS = DAY_MS, MAX_ANSWERS = 200;
@@ -48,7 +50,7 @@ export function merged(old, {session, jobUrl, handoff, byPerson = false}, at) {
  * markChecked(url, checked) for the verdicts of the restored dates and numbers (app-core/src/kept-recheck.js).
  * `seal`/`unseal` (lib/storage.js): the cookies go to disk only sealed; without them no cookie is kept.
  */
-export function createKeptForms(folder, {now = Date.now, seal = null, unseal = null} = {}) {
+export function createKeptForms(folder, {now = Date.now, seal = null, unseal = null, placeless = () => false} = {}) {
   const file = session => (folder && SESSION.test(String(session || '')) ? path.join(folder, `${session}.json`) : '');
   const questions = createKeptQuestions(folder && path.join(folder, 'questions'), {addressOf: addressKey, now});   // what the AI said about each question, the open ones too
   const files = createKeptFiles(folder && path.join(folder, 'files'), {addressOf: addressKey, now});   // the files the person chose by hand
@@ -123,12 +125,17 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   }
   // Why (#4933, owner: "Re-check dates/numbers" and "Check once, then trust"): a captured value needs one meaning check. Its `recheck` key returns the verdict to that answer,
   // and both the read and verdict use the same session, page and known job identity so one form cannot update a different job's saved answer.
+  // Why (A86, 21 Dec 2026): a permit answer read twice by a build that did not ask where the saved line holds ("No" in Berlin, from an answer given for London) is asked once more, as one read only once.
+  // Only a question that names no place (`placeless`, lib/placeless-permits.js); `placed` says it was. What the person answered themselves is never asked.
+  const again = each => !each.placed && !each.answer.mine && each.answer.declares === 'settled' && placeless(each.label);
+  const reread = kept => (kept?.answers?.some(again) ? {...kept, answers: kept.answers.map(each => (again(each) ? {...each, checked: undefined, answer: {...each.answer, declares: 'none'}} : each))} : kept);
   function answersFor(url, fields, jobUrl) {
-    const kept = keptOf(url, jobUrl);
+    const before = keptOf(url, jobUrl), kept = reread(before);
     const said = kept ? questions.of(kept.session, kept.jobUrl) : [];
     if (!kept?.answers.length && !said.length) return null;   // a form left with every question open still has those (Codex on #4984)
     const found = matchAnswers(kept.answers.map(each => (each.checked || each.answer.mine ? each : {...each, answer: {...each.answer, recheck: keyOf(each)}})), fields);
-    return withQuestions(found, said);
+    const asks = new Set((before?.answers || []).filter(again).map(keyOf));
+    return withQuestions(found, said.filter(each => !asks.has(keyOf(each))));   // what was said of it before is no check of it
   }
   /** Keeps what one answer call said ({asked, facts}: app-core/src/answer-route.js onAsked) for the session the page's mark names; a page with no mark keeps nothing. */
   const noteAsked = (url, said, jobUrl) => questions.note(markedSession(url), jobUrl, said);
@@ -141,10 +148,22 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
       const verdict = (checked || []).find(item => item.key === keyOf(each));
       if (!verdict?.answer) return each;
       count += 1;
-      return {...each, answer: {...verdict.answer, field: each.field, recheck: undefined}, checked: true};
+      return {...each, answer: {...verdict.answer, field: each.field, recheck: undefined}, checked: true, ...(placeless(each.label) ? {placed: true} : {})};
     });
     if (count) write(kept.session, {...kept, answers});
     return count;
+  }
+  /**
+   * Keeps an answer the person gave in the app to a question of a form that is closed, for that form alone: the next fill types it as theirs. For a question whose answer is no fact for other jobs (`placeless`).
+   * -> true when the form is kept and has exactly this question.
+   */
+  function answerMine(session, question, value) {
+    const kept = load(session), same = each => asKey(each.label) === asKey(question);
+    if (!fresh(kept) || !Array.isArray(kept.answers) || !value) return false;
+    const fields = [...new Map([...kept.answers, ...questions.of(session, kept.jobUrl)].filter(same).map(each => [each.field, each])).values()];
+    if (fields.length !== 1) return false;
+    const {field, label} = fields[0], answer = {field, value: String(value), confidence: 'high', note: '', category: 'normal', use: 'fill', fact: 'none', link_box: 'none', mine: true};
+    return write(session, {...kept, answers: [...kept.answers.filter(each => !same(each)), {field, label, answer}], cleared: (kept.cleared || []).filter(each => !same(each))}) === 'saved';
   }
   /** One job's kept form, by its session id or its job address: {session, start, answers}, or null. Also "Fill it again" on a closed page reads it. */
   function keptAnswers(sessionOrUrl) {
@@ -154,18 +173,18 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   /** The boxes the person ticked or cleared on this very job's newest form (lib/kept-boxes.js). */
   const boxesFor = jobUrl => byJob(addressKey(jobUrl))?.boxes || [];
   /** What a fill of this very job must put back before anything else it knows (extension/page/fill-theirs.js): {session, values}, or null. */
-  function theirsFor(jobUrl) { const kept = byJob(addressKey(jobUrl)), values = theirsOf(kept); return values.length ? {session: kept.session, values} : null; }
+  function theirsFor(jobUrl) { const kept = reread(byJob(addressKey(jobUrl))), values = theirsOf(kept); return values.length ? {session: kept.session, values} : null; }
   /** Why a form is not sent by itself: the person's own answers could not be read ('lost'), or not each of them is proven to be in the page ('unproven', kept-theirs.js); '' when all are. */
   const notTheirs = session => { const kept = load(session); return unread(session) || kept?.lost ? 'lost' : allProven(kept) && boxesProven(kept) ? '' : 'unproven'; };
   /** The form opens again, or its page cannot be read: nothing of theirs is known to be in it. */
   const unprove = session => { const kept = load(session); if (kept?.version === 1 && kept.proven?.length) write(session, {...kept, proven: []}); };
-  return {files, boxesFor, theirsFor, unread, notTheirs, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, noteAsked, markChecked, keptAnswers};
+  return {files, boxesFor, theirsFor, unread, notTheirs, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, noteAsked, markChecked, answerMine, keptAnswers};
 }
 
 const instances = new WeakMap();
 /** This app profile's kept forms (its folder `kept-forms`); an inert one for a storage with no folder (tests that pass `{}`). */
 export function keptFormsFor(storage) {
   if (typeof storage?.path !== 'function') return createKeptForms('');
-  if (!instances.has(storage)) instances.set(storage, createKeptForms(storage.path('kept-forms'), {seal: storage.seal, unseal: storage.unseal}));
+  if (!instances.has(storage)) instances.set(storage, createKeptForms(storage.path('kept-forms'), {seal: storage.seal, unseal: storage.unseal, placeless: label => isPlaceless(storage, label)}));
   return instances.get(storage);
 }

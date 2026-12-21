@@ -346,7 +346,7 @@ export function renderLive(shown, on) {
     const inPage = given.length && answersInPage(item) ? await answerInPage(item, given, on) : 'gone';
     if (inPage !== 'gone') { pressed.disabled = inPage === 'done'; return; }
     for (const one of given.filter(each => !each.picks)) {   // this form's own options are never kept as an answer (Claude review on #5041): they are asked again
-      const kept = await Promise.resolve(window.pilot.rememberAnswer(one.question, one.value)).catch(error => ({ok: false, error: String(error?.message || error)}));
+      const kept = await Promise.resolve(window.pilot.rememberAnswer(one.question, one.value, item.id)).catch(error => ({ok: false, error: String(error?.message || error)}));
       if (!kept?.ok) { pressed.disabled = false; on.toast?.(t('pagesReadyTab.answerNotSaved'), kept?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); return; }
     }
     await on.again?.();
