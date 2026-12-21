@@ -23,7 +23,7 @@ test('a box with no saved fact behind it is only proposed; one resting on a save
   const box = { field: 'a', label: 'I am happy with this', type: 'checkbox', required: true };
   assert.equal((await ask([box], [answer({ fact: 'none' })]))[0].use, 'propose');
   assert.equal((await ask([box], [answer({ fact: 'other_saved' })]))[0].use, 'fill');
-  assert.equal((await ask([box], [answer({ fact: 'work_permit' })]))[0].use, 'propose', 'a permit box needs the second reading too (knockout-check.js), and none came here');
+  assert.equal((await ask([box], [answer({ fact: 'work_permit' })]))[0].use, 'kind', 'a permit box is answered from the table only (work-answer.js): with no reading of it, the person is asked');
   const text = { field: 'a', label: 'Anything else', type: 'text', required: false };
   const guessed = (await ask([text], [answer({ value: 'x', fact: 'none' })]))[0];
   assert.equal(guessed.use, 'fill');

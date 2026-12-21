@@ -112,7 +112,7 @@ test('worked here before keeps the owner\'s 18 Dec rule: "No" from the CV\'s his
 });
 
 test('a question that declares nothing is untouched and costs no declaration check', async () => {
-  const { answers, calls } = await fill('menu', said({ declares: 'none', fact: 'work_permit' }), { label: 'Are you authorised to work in Switzerland?' });
+  const { answers, calls } = await fill('menu', said({ declares: 'none', fact: 'other_saved' }), { label: 'Are you willing to travel?' });
   assert.deepEqual([answers[0].value, answers[0].use, calls.check.length], ['No', 'fill', 0]);
 });
 

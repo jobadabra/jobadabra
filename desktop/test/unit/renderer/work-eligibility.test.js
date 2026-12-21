@@ -5,12 +5,13 @@ import {test} from 'node:test';
 import {isOldAsked, countryCode, eligibilityOf, isAnswered, isRowName, nationalityOf, rowFor, settles, zonesOpenedBy} from '../../../renderer/work-eligibility.js';
 import {joinPermit, splitPermit} from '../../../renderer/question-values.js';
 
-test('a country is known by its English name, never a city or a mix; a row is one of the three zones only', () => {
+test('a country is known by its English name, never a city or a mix; a row is a zone or a country outside them', () => {
   assert.equal(countryCode('Romania'), 'RO');
   assert.equal(countryCode(' switzerland '), 'CH');
   for (const name of ['Iasi', 'Zurich', 'Germany / EU', '', 'Bavaria']) assert.equal(countryCode(name), '', name);
   assert.ok(isRowName('EU / EEA + Switzerland') && isRowName('United Kingdom'));
-  assert.ok(!isRowName('Canada'), 'no added country (owner, 28 Oct 2026: "there is no point for Add a country")');
+  assert.ok(isRowName('Canada'), 'a country a form asked about (owner, 21 Dec 2026: approved with a picture, still no Add button)');
+  assert.ok(!isRowName('Germany'), 'inside a zone: an older line, folded into the zone');
   assert.ok(!isRowName('Authorised to work in Iasi, Romania?'));
 });
 

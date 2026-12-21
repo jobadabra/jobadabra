@@ -39,7 +39,7 @@ import {answerReporter, appliedHook, errorWatcher, formIssue, jobName, notify, p
 import {NAMES} from './ai/names.js';
 import {cvFactsText} from '../shared/app-core/cv-facts.js';
 import {configForPrompt} from './config-text.js';
-import {factsOf} from './base-facts.js';
+import {factsOf, askCountries, workTable} from './base-facts.js';
 import {confirmedInChrome} from './press-line.js';
 import {OWNER_VALUES} from './owner-guard-env.js';   // test harness only: null in a user's app
 
@@ -144,6 +144,8 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     ...(!notionTexts && notionGate.tracking(storage) ? {store: extensionStore(storage)} : {}),
     notionCall: (route, method = 'GET', body) => notion.call(notionToken, method, route, body),
     get PROFILE_TEXT() { return Promise.resolve(kept('profile', ids.NOTION_PROFILE_PAGE_ID)).then(text => withoutPlaceless(storage, markUnconfirmed(storage, text))); },
+    get WORK_TABLE() { return workTable(storage); },   // Nationality and the zones, as codes (lib/work-table.js)
+    onUnknownCountries: codes => askCountries(storage, codes).then(added => { if (added) { appLog('fill', `added ${added} country row(s) to Work eligibility, to be answered once`); tellWindow('moved', ['open questions']); } }),
     get ANSWERS_TEXT() { return Promise.resolve(kept('answers', ids.NOTION_ANSWERS_PAGE_ID)).then(text => withoutPlaceless(storage, text)); },
     // The imported CV's jobs and schools (cv/cv.json) for the form AI. Never imported by a fill: no cv.json, no block, no AI call (cc, 11 Oct 2026).
     get CV_FACTS_TEXT() { return Promise.resolve(cvFactsOf(storage)); },

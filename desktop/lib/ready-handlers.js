@@ -33,7 +33,8 @@ import {backgroundApplyFor} from './background-apply-controller.js';   // its fi
 async function facts(storage) {
   const [{profile = '', answers = ''} = {}, {configForPrompt}, {cvFactsOf}] = await Promise.all([
     import('./strategy.js').then(strategy => strategy.profileTexts(storage)).catch(() => ({})), import('./config-text.js'), import('./server-env.js')]);
-  return {profile: withoutPlaceless(storage, markUnconfirmed(storage, profile)), standard: withoutPlaceless(storage, answers), search: await configForPrompt(storage, 'search.json'), cvFacts: cvFactsOf(storage), knowledge: ''};
+  const {workTable} = await import('./base-facts.js');
+  return {profile: withoutPlaceless(storage, markUnconfirmed(storage, profile)), standard: withoutPlaceless(storage, answers), search: await configForPrompt(storage, 'search.json'), cvFacts: cvFactsOf(storage), knowledge: '', work: await workTable(storage)};
 }
 
 /** POST /extension/ready-handoff {url}: the kept hand-off of the job this tab's session is for, once; null for a tab of another job or of none (#4905). */

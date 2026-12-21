@@ -1,0 +1,69 @@
+// A work-permit or sponsorship question is answered by the code from the person's one table (Nationality and the Work eligibility zones), never by the AI from their saved text
+// (owner, 21 Dec 2026: "every user should have this set in his profile. Based on this data, every job, every question around the work permit should be clearly answered").
+// The AI only reads the question: which way it asks, about which countries, and which of the form's words mean yes and no (PERMIT_RULE). The same table gives the same answer on every
+// job and in every mode. What the table cannot say is asked of the person, never guessed. The app builds the table (desktop/lib/work-table.js). Guarded by app-core/test/work-answer.test.js.
+import { held } from './declared-facts.js';
+
+/** The answer call's permit_asks (extension.js ANSWER_SCHEMA): one per work-right or sponsorship question of the form. */
+export const PERMIT_ASKS_SCHEMA = {
+  type: 'array',
+  items: { type: 'object', additionalProperties: false, required: ['field', 'asks', 'countries', 'searched', 'yes', 'no'],
+    properties: { field: { type: 'string' }, asks: { type: 'string', enum: ['work_right', 'sponsorship', 'other'] }, countries: { type: 'array', items: { type: 'string' } }, searched: { type: 'boolean' }, yes: { type: 'string' }, no: { type: 'string' } } },
+};
+export const PERMIT_RULE = `permit_asks: list every field that asks about the right to work or a visa, in any language; only read the question, the code answers it. asks: "work_right" when yes means the applicant may work there (authorised, eligible, holds a work permit), "sponsorship" when yes means they need an employer's sponsorship or visa, "other" for anything else about it (which permit, citizenship, a question mixing both). countries: the ISO 3166 alpha-2 codes of the countries the question is about (a city or region counts for its country); when it names none, those of the job's own place; [] when neither says. A region such as the EU is every member country. searched: true only when every one of those countries is a country of the places in <search_preferences>. yes and no: the listed option that means yes and the one that means no, copied exactly; "Yes" and "No" in the form's language for a text box.`;
+
+const FREELY = 'yes, freely', PERMIT = 'yes, with a permit', NEEDS = 'no, needs sponsorship';
+
+/** What one country's row says: 'may' | 'needs' | '' (the table cannot say). A permit counts only in the countries the person searches in (owner, 12 Nov 2026: a Swiss permit gives no right to work in Germany). */
+function rightIn(code, table, searched) {
+  const row = (table?.rows || []).find((each) => (each.codes || []).includes(code));
+  const status = row?.status || ((table?.nationality || []).includes(code) ? FREELY : '');
+  if (status === FREELY || (status === PERMIT && searched)) return 'may';
+  return status === NEEDS ? 'needs' : '';
+}
+
+/** Yes (true), No (false) or null when the table cannot say, the question is not one of the two, or its countries do not all agree. */
+export function fromTable({ asks, countries, searched } = {}, table) {
+  const codes = Array.isArray(countries) ? countries.map((each) => String(each).trim().toUpperCase()) : [];
+  if (!['work_right', 'sponsorship'].includes(asks) || !codes.length) return null;
+  const rights = new Set(codes.map((code) => rightIn(code, table, searched === true)));
+  if (rights.size !== 1 || rights.has('')) return null;
+  return rights.has('may') === (asks === 'work_right');
+}
+
+const plain = (text) => String(text || '').trim().toLowerCase();
+/** The words to put in the field for this yes or no; '' when the reading's words are not the field's own. */
+function wordsFor(yes, read, field) {
+  const said = String((yes ? read.yes : read.no) || '').trim();
+  if (!said || plain(read.yes) === plain(read.no)) return '';
+  if (field?.type === 'checkbox') return yes ? 'checked' : '';
+  const options = Array.isArray(field?.options) ? field.options.map(String) : [];
+  return options.length ? options.find((option) => plain(option) === plain(said)) || '' : said;
+}
+
+const FACTS = ['work_permit', 'sponsorship'];
+// A tick or a typed line that certifies or agrees is the person's own statement, whatever it says about a permit: a known right to work is no leave to sign for them (Codex review on #5098).
+// A choice among options is a question like any other, and the table answers it.
+const attests = (a, type) => ['legal', 'consent'].includes(a.category) && !['select', 'radio', 'combobox'].includes(type);
+/**
+ * `answers` with every right-to-work question answered from the table. A question the first reading calls one but did not read, or the table cannot answer, is the person's (never the AI's own answer).
+ * An answer the person gave for this very job (`mine`: their lines) stays.
+ * -> {answers, counts: {answered, asked} or null when the form has none, unknown: the country codes of the questions the table had no word on}.
+ */
+export function applyPermits(answers, reads, fields, table, { mine = [] } = {}) {
+  const byField = new Map((Array.isArray(reads) ? reads : []).map((read) => [read?.field, read])), fieldOf = new Map(fields.map((f) => [f.field, f]));
+  const own = new Set(mine.map(plain)), counts = { answered: 0, asked: 0 }, unknown = new Set();
+  const out = answers.map((a) => {
+    const read = byField.get(a.field), field = fieldOf.get(a.field);
+    if ((!read && !FACTS.includes(a.fact)) || own.has(plain(field?.label)) || attests(a, field?.type)) return a;
+    const yes = read ? fromTable(read, table) : null, value = yes === null ? '' : wordsFor(yes, read, field);
+    counts[value ? 'answered' : 'asked'] += 1;
+    if (!value && ['work_right', 'sponsorship'].includes(read?.asks) && read.countries?.length === 1) {
+      const code = String(read.countries[0]).trim().toUpperCase();
+      if (!rightIn(code, table, true)) unknown.add(code);
+    }
+    if (!value) return held(a, field?.type);
+    return { ...a, value, category: 'knockout', use: 'fill', fact: read.asks === 'sponsorship' ? 'sponsorship' : 'work_permit', confidence: 'high', computed: 'work_table', declares: 'settled', guess: undefined };
+  });
+  return { answers: out, counts: counts.answered + counts.asked ? counts : null, unknown: [...unknown] };
+}

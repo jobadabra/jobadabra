@@ -6,6 +6,7 @@ export const messages = {
   "alreadyAnswered": "Ответ уже дан",
   "questionClosed": "Этот вопрос больше не открыт",
   "typeAnswer": "Сначала введите ответ",
+  "mayWork": "Можете ли вы работать в этой стране: {country}?",
   "lineChanged": "Эта строка изменилась; ничего не сохранено",
   "pickParts": "Сначала выберите составные части",
   "pickLevel": "Сначала выберите уровень",

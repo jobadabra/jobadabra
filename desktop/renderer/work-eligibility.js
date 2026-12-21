@@ -37,8 +37,10 @@ export const isAsked = value => /^❓/.test(String(value ?? '').trim());
 export const isAnswered = value => Boolean(String(value ?? '').trim()) && !isAsked(value);
 /** "united kingdom" -> the UK zone {id, label, codes}; null when the label names no zone. */
 export const zoneOfLabel = label => ZONES.find(zone => zone.label.toLowerCase() === String(label ?? '').trim().toLowerCase()) || null;
-/** A row's own name: one of the zones (a country line saved before #2322 is an older line, read once and folded on Save). */
-export const isRowName = label => Boolean(zoneOfLabel(label));
+/** A country outside the three zones, saved as its own row once a form asked about it (owner, 21 Dec 2026, approved with a picture; no "Add a country" button). */
+export const isCountryRow = label => isCountry(label) && !inZones(label);
+/** A row's own name: one of the zones or such a country (a line for a country inside a zone, saved before #2322, is an older line, read once and folded on Save). */
+export const isRowName = label => Boolean(zoneOfLabel(label)) || isCountryRow(label);
 /** An older Work eligibility line: neither Nationality nor a zone row. Why (28 Oct 2026, owner: "let's remove these 3 fields"): Nationality and the zones answer it, so it is never asked. */
 export const isOldLine = line => Boolean(line?.label) && line.label !== NATIONALITY && !isRowName(line.label);
 /** An older line still asked ("❓"): no answer to show or to ask; every screen that draws Work eligibility leaves it out (the store keeps it until Save folds it). */
@@ -75,10 +77,12 @@ export function eligibilityOf(lines) {
   const opened = zonesOpenedBy(nationality).map(id => ZONES.find(zone => zone.id === id)).filter(zone => !saved.some(row => zoneOfLabel(row.label) === zone));
   return {nationality, rows: [...saved, ...opened.map(zone => ({label: zone.label, value: 'yes, freely', from: 'nationality'}))]};
 }
-/** The row that covers a country (ISO code): its zone, else a citizenship of it ("yes, freely"); null when neither covers it (the question stays asked). */
+/** The country codes a row's name stands for: a zone's members, or the one country; [] for anything else. */
+export const codesOf = label => zoneOfLabel(label)?.codes || (isCountryRow(label) ? [countryCode(label)] : []);
+/** The row that covers a country (ISO code): its zone or own row, else a citizenship of it ("yes, freely"); null when neither covers it (the question stays asked). */
 export function rowFor(code, lines) {
   const {nationality, rows} = eligibilityOf(lines), upper = String(code || '').toUpperCase();
   if (!upper) return null;
-  return rows.find(row => zoneOfLabel(row.label)?.codes.includes(upper))
+  return rows.find(row => codesOf(row.label).includes(upper))
     || ((nationality || []).some(name => countryCode(name) === upper) ? {label: NATIONALITY, value: 'yes, freely', from: 'nationality'} : null);
 }

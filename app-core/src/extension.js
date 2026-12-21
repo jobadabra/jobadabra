@@ -22,6 +22,7 @@ import { FACT_KEYS, FACT_RULE, LINK_RULE, floorBoxGuess, floorInventedFigure, fl
 import { applyPay, payPathOf } from './pay-convert.js';
 import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
 import { answerRoute } from './answer-route.js';
+import { PERMIT_ASKS_SCHEMA, PERMIT_RULE, applyPermits } from './work-answer.js';
 import { DECLARES_RULE, DECLARES_SCHEMA, heldKinds, savedLines, settleDeclared, holdUnjudged } from './declared-facts.js';
 import { settled as settledAnswer, settleKnockouts } from './knockout-check.js';
 import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js';
@@ -142,7 +143,7 @@ export function anthropicKey(env) {
 const ANSWER_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['eligible', 'eligibility_note', 'answers', 'pay_asks', 'start_asks'],
+  required: ['eligible', 'eligibility_note', 'answers', 'pay_asks', 'start_asks', 'permit_asks'],
   properties: {
     eligible: { type: 'boolean' },
     eligibility_note: { type: 'string' },
@@ -159,6 +160,7 @@ const ANSWER_SCHEMA = {
         },
       },
     },
+    permit_asks: PERMIT_ASKS_SCHEMA,   // right-to-work and sponsorship questions, only read: the code answers them from the person's table (work-answer.js)
     start_asks: START_ASKS_SCHEMA,   // an earliest-start question answered from the saved notice period; the code counts the date (start-date.js). Empty when none.
     answers: {
       type: 'array',
@@ -194,6 +196,7 @@ For each form field you are given its id, label, type, whether it is required, a
 - checkbox: "checked" or "unchecked".
 ${FACT_RULE}
 ${LINK_RULE}
+${PERMIT_RULE}
 ${DECLARATION_RULE} ${DECLARES_RULE}
 ${LEGAL_CHOICE_RULE}
 ${CONSENT_RULE}
@@ -276,9 +279,12 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   const counted = applyStart(priced, result.start_asks, { now: env.now?.() ?? Date.now() });   // an earliest start date counted by the code from the saved notice period
   // A declaration about the person rests on a line they saved, found by the code and confirmed by one short question, or it is left (declared-facts.js); test mode invents by design and is never sent.
   const lines = savedLines({ profile, standard, cvFacts, mine });
-  const declared = test ? { answers: counted } : await settleDeclared(counted, { fields, place: job.location, lines, client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
+  // A right-to-work question is answered from the person's one table, never by the AI (work-answer.js).
+  const permits = test ? { answers: counted } : applyPermits(counted, result.permit_asks, fields, await env.WORK_TABLE, { mine: mine.map((m) => m.question) });
+  if (permits.unknown?.length) await env.onUnknownCountries?.(permits.unknown);   // the desktop app adds the country's row to Your details, to be answered once
+  const declared = test ? { answers: counted } : await settleDeclared(permits.answers, { fields, place: job.location, lines, client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
   // An answer an employer can reject on by itself is read a second time against what they saved (knockout-check.js).
-  const knockouts = test ? { answers: declared.answers } : await settleKnockouts(declared.answers, { fields, lines, mine: savedLines({ mine }), job, posting: page_text, client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
+  const knockouts = test ? { answers: declared.answers } : await settleKnockouts(declared.answers, { fields, lines, job, posting: page_text, client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
   const paid = knockouts.answers, typeOf = Object.fromEntries(fields.map((f) => [f.field, f.type]));
   const optionsOf = Object.fromEntries(fields.map((f) => [f.field, Array.isArray(f.options) ? f.options : []]));
   const choiceChecked = paid.map((a) => consentKind(a, typeOf[a.field], optionsOf[a.field]) || legalChoice(floorOfficeCommitment(a, optionsOf[a.field]), typeOf[a.field]));   // a legal-looking choice is asked once, not held (answer-declarations.js)
@@ -300,7 +306,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
     // empty and the log could not say whether as legal or normal. Ids and category words only, never a value.
     emptyKinds: all.filter((a) => known.has(a.field) && a.value === '').map((a) => `${String(a.field).slice(0, 60)}:${String(a.category || '').slice(0, 12)}`).slice(0, 10),
     profileChars: String(profile || '').length,
-    declared: { checked: declared.asked || 0, held: declared.held || 0 }, ...(knockouts.counts ? { knockouts: knockouts.counts } : {}),   // declarations about the person: asked about a saved line, left for them (counts only)
+    declared: { checked: declared.asked || 0, held: declared.held || 0 }, ...(knockouts.counts ? { knockouts: knockouts.counts } : {}), ...(permits.counts ? { permits: permits.counts } : {}),   // declarations about the person: asked about a saved line, left for them (counts only)
     answersChars: String(standard || '').length, kit: !!kit, stop: response.stop_reason || '', ms: Date.now() - startedAt,
     proposed: raw.filter((a) => known.has(a.field) && a.value !== '' && a.use === 'propose').length,
     // Each held proposal, by field id with its category, fact, confidence and the AI's own use (17 Dec 2026: Nebius's "Location" and "immigration assistance" were held
