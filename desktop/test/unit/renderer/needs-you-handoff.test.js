@@ -1,4 +1,5 @@
-// Guard: safety — readiness and recovery presses cannot create applications or external tabs.
+// Guard: safety — an only-checked job starts through the Jobs row's own Apply and nothing else; readiness and recovery presses cannot create applications or external tabs.
+// Why-changed: the row of a job that asks for a check opened its details — owner, 21 Dec 2026, on the picture: "Yes, as shown (Recommended)": it says Apply, and Apply starts it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
@@ -8,16 +9,16 @@ function load(file, names, deps) {
   const body = source(file).replace(/^import .*;.*$/gm, '').replace(/^export \{.*$/gm, '').replace(/export /g, '');
   return Function(...Object.keys(deps), `${body}\nreturn {${names}};`)(...Object.values(deps));
 }
-test('readiness-only CAPTCHA opens saved details, with zero fill requests or external opens on repeated presses', () => {
-  const opened = [], starts = [];
-  const mod = load('pages/ready-tab.js', 'needRowOf, setDeps: given => {deps = given}', {jobStep: () => ['SolveCheck', {}], askedHere: () => null, t: () => 'Readiness only · Application not started'});
-  mod.setDeps({sessions: () => [], logo: () => null, open: {dismissing: () => false, details: job => opened.push(job.url), form: () => starts.push('fill')}});
+test('an only-checked job\'s button is the Jobs row\'s own Apply; the row itself only opens its details', () => {
+  const opened = [], applied = [], starts = [];
+  const mod = load('pages/ready-tab.js', 'needRowOf, setDeps: given => {deps = given}', {jobStep: () => ['Apply', {check: true}], askedHere: () => null, t: key => key});
+  mod.setDeps({sessions: () => [], logo: () => null, open: {dismissing: () => false, details: job => opened.push(job.url), apply: given => applied.push(given.url), form: () => starts.push('fill')}});
   const job = {url: 'https://jobs.example.test/1', title: 'Engineer'};
   const row = mod.needRowOf({job, read: {captcha: true}});
-  row.press(); row.press(); row.open();
-  assert.deepEqual(starts, []);
-  assert.equal(opened.length, 3);
-  assert.match(row.tell, /not started/i);
+  row.open();
+  assert.deepEqual([opened, applied], [[job.url], []], 'opening the row starts nothing');
+  row.press();
+  assert.deepEqual([opened, applied, starts, row.tell], [[job.url], [job.url], [], 'pagesApplying.onlyChecked']);
 });
 test('unavailable consent remains pending; mixed queues open their local questions without a browser fallback', async () => {
   const unsafe = [], opened = [], toasts = [];

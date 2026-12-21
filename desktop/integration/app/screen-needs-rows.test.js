@@ -46,7 +46,7 @@ test('three sections, the easiest first; each row says its one step and has one 
   assert.deepEqual(said(answer), [['Ember Systems', '1 question: “What is your notice period?”', 'Answer'], ['Granite Pay', '3 questions, first: “Expected salary”', 'Answer']], 'fewest questions first');
   assert.deepEqual(said(restart)[0], ['Harbor Mobility', 'Submit was pressed, no confirmation came: did it go out?', 'Verify outcome'], 'what may already be sent comes first');
   assert.deepEqual(said(restart).slice(1).sort(), [['Iris Cloud', 'You stopped it. Your answers are kept and go back into the form.', 'Continue'],
-    ['Juniper Works', 'You stopped it. Nothing was kept, so it starts from an empty form.', 'Fill it again'], ['Kestrel Data', 'The posting is closed', 'Remove']]);
+    ['Juniper Works', 'You stopped it. Goes on with your saved answers and CV.', 'Continue'], ['Kestrel Data', 'The posting is closed', 'Remove']]);
   assert.ok(screen.result.sections.flatMap(section => section.rows).every(row => row.solid));
   assert.equal(screen.result.tags, 0, 'no mode tag beside the step');
 });

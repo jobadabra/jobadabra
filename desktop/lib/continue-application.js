@@ -1,18 +1,19 @@
-// One application goes on from what was kept of it: the same session, its answers and the person's edits put back; it starts fresh only when nothing was kept.
+// One application goes on under its own id: from what was kept of it (its answers and the person's edits put back), or with nothing kept from the saved answers and the kit.
+// Why (owner, 21 Dec 2026, via coordinator 27): "We never want to reset a sessions. We just want to continue/resume until we get it done." A new run starts only for one the store may not carry on (cancelled, no form to reach).
 // Why (owner, 20 Dec 2026, via coordinator 27: "we should avoid resetting the session or doing the same work twice... We should only continue from that state if possible"): "Fill it again" ended
 // the old run as 'stopped', and that end deleted the kept form (lib/kept-forms-keeper.js settle), so every answer and edit was lost (0.9.74).
 // Invariants: nothing is pressed here. A cancelled or pressed run and an applied job never come back; a stopped one only by the person's press (store.carryOn). A page still open is read and closed first, so a
 // form never has two tabs. A browser that does not answer changes nothing. Guard: test/unit/main/continue-application.test.js.
 
-/** The tab of `session`: 'gone' (also once it was read into its kept form and closed, when `mayClose`), 'open', 'silent' (the browser did not answer, or the open page could not be read), or 'ended' (the store no longer lets the run go on: `carries`, asked before anything is closed). */
-async function pageOf(item, {browser, keeper, mayClose, carries}) {
+/** The tab of `session`: 'gone' (also once it was read into its kept form and closed, when `mayClose`; one that cannot be read is closed only when there is no earlier copy, `hasCopy`, to offer a second try for), 'open', 'silent' (the browser did not answer, or the open page could not be read), or 'ended' (the store no longer lets the run go on: `carries`, asked before anything is closed). */
+async function pageOf(item, {browser, keeper, mayClose, hasCopy, carries}) {
   const look = async () => { const pages = await browser().sessionsWithPage([item.id]).catch(() => null); return !pages ? 'silent' : pages.has(item.id) ? 'open' : 'gone'; };
   const found = await look();
   if (found !== 'open' || !mayClose) return found;
   const may = await carries().catch(() => null);
   if (!may) return may === null ? 'silent' : 'ended';   // a store that does not answer closes nothing
   // What was typed since the last kept step. Why (Codex on #4977, 20 Dec 2026): a read that fails answers null, and closing the tab then lost those edits: the page stays open and the person tries again.
-  if (!(await keeper.snap(item, {byPerson: keeper.editable?.(item) === true}))) return 'silent';
+  if (!(await keeper?.snap(item, {byPerson: keeper.editable?.(item) === true})) && hasCopy) return 'silent';
   await browser().closeSession(item.id).catch(() => false);   // judged by the next look
   return look();
 }
@@ -26,21 +27,23 @@ async function atWork(kept, browser) {
 
 /**
  * `item`: the Applying list's session; `kept`: its stored run; `refill` ({mode, capped}): lib/fill-again.js refillMode. `controller`: heldParts ({store, browser, keeper, reopen}) and canQueue.
- * `fresh()`: today's new run -> enqueue's answer. -> {ok, how: 'kept' | 'fresh' | 'running' (already at work: nothing changed), sessions, mode, capped} or {ok: false, error?, busy?}. ('page', its page still open and left as it is, is fa's to add.)
+ * `fresh()`: a new run, for one the store may not carry on -> enqueue's answer. -> {ok, how: 'kept' | 'fresh' (its form is filled from the start, under the same id when `sessions` says so) | 'running' (already at work: nothing changed), sessions, mode, capped} or {ok: false, error?, busy?}. ('page', its page still open and left as it is, is fa's to add.)
  */
 export async function continueApplication(item, {kept, refill, controller, fresh}) {
   const {store, browser, keeper, reopen} = controller.heldParts || {};
   if (await atWork(kept, browser)) return {ok: true, how: 'running', sessions: [kept.session || item.id], mode: kept.mode, capped: ''};
   const anew = async () => { const result = await fresh(); return result?.ok ? {...result, how: 'fresh'} : result; };
-  if (!keeper?.has(item.id, item.url) || !store.mayCarryOn(kept)) return anew();   // asked before anything ends the run: the next run is a new session, which reads no other's kept form
+  if (!store?.mayCarryOn(kept)) return anew();   // asked before anything ends the run
+  const hasCopy = !!keeper?.has(item.id, item.url);
   const batch = {chosenAt: kept.chosenAt || '', ...(refill.mode === 'auto' ? {autoConfirmedAt: kept.autoConfirmedAt, linkedinConfirmedAt: kept.linkedinConfirmedAt || ''} : {})};
   const room = await controller.canQueue(refill.mode, batch, [item]);
   if (!room.ok) return room;
-  const mayClose = store.mayCarryOn(kept, {pageGone: false}), page = await pageOf(item, {browser, keeper, mayClose, carries: () => store.carries(item.url, item.id, {mode: refill.mode})});   // a captcha or bot check is the person's to solve on its open page
+  const mayClose = store.mayCarryOn(kept, {pageGone: false}), page = await pageOf(item, {browser, keeper, mayClose, hasCopy, carries: () => store.carries(item.url, item.id, {mode: refill.mode})});   // a captcha or bot check is the person's to solve on its open page
   if (page === 'ended' || (page === 'open' && !mayClose)) return anew();
   if (page !== 'gone') return {ok: false, busy: true};   // the window says "try again"; the kept form stays
   const state = await store.carryOn(item.url, item.id, {mode: refill.mode, pageGone: true});
   if (!state) return anew();   // pressed, applied or ended meanwhile: the fresh start says what holds it
+  const how = keeper?.has(item.id, item.url) ? 'kept' : 'fresh';   // an open page was read just now, so there may be a copy that was not there at the press
   await reopen(item, state);
-  return {ok: true, how: 'kept', sessions: [item.id], mode: state.mode, capped: refill.capped || (refill.mode === 'auto' && state.mode === 'fill' ? 'limit' : '')};
+  return {ok: true, how, sessions: [item.id], mode: state.mode, capped: refill.capped || (refill.mode === 'auto' && state.mode === 'fill' ? 'limit' : '')};
 }

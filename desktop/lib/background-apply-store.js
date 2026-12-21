@@ -11,6 +11,7 @@ import {PRE_READY} from './update-apply-recovery.js';
 import {log as appLog} from './log.js';
 import {BACKGROUND, lowerMode, maxOfReason, storedMax, withMax} from '../renderer/max-automation.js';
 import {leftForPerson} from '../renderer/left-for-person.js';
+import {wasReady} from '../renderer/ready-groups.js';
 import {refillMode} from './refill-mode.js';
 import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, olderRun, reopenedNow} from './background-continue.js';
 import {heldIn} from './background-apply-words.js';
@@ -370,6 +371,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (!found) return null;
       const {state, run} = found;
       return save(app, {...state, continues: CONTINUES, mode: run, ...(run === 'fill' ? {autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}), state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0,
+        ...(state.readyToSendAt && !wasReady(state) ? {readyToSendAt: 0} : {}),   // one with a question open is Ready again only once its own check says so (owner, 21 Dec 2026)
         restoredAt: realNow(), resumedAt: 0, reopenedBy: 'person', manualOverride: false, reason: '', handoffAt: 0});
     });
   }

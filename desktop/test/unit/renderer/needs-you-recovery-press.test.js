@@ -18,7 +18,7 @@ globalThis.window.pilot = new Proxy({state: async () => ({settings: {}}), sessio
 const {doStep} = await import('../../../renderer/pages/step-press.js');
 const {rowOf} = await import('../../../renderer/pages/needs-list.js');
 
-for (const [step, call] of [['Continue', 'fillAgain'], ['FillAgain', 'fillAgain'], ['StartAgain', 'restart'], ['OpenBrowser', 'restart']]) {
+for (const [step, call] of [['Continue', 'fillAgain'], ['StartAgain', 'restart'], ['OpenBrowser', 'restart']]) {
   test(`the real ${step} button calls ${call} on the application`, async () => {
     calls.length = 0;
     const row = rowOf({key: item.id, step: [step, {}], title: item.title, company: item.company, logo: doc.createElement('span'), press: (s, button) => doStep(item, [step, {}], button), open: () => {}}, () => {});

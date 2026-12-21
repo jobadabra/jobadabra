@@ -104,12 +104,12 @@ test('an application on our servers has no page here: Stop while they have it, t
 
 // Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost … there is no way to restore in the exact state"; 27's report: "The page is closed … Open in my browser"
 // was said with no such button, and nothing could fill the form again).
-test('a form whose page is gone says so, with one main button, Fill it again; Open in my browser waits in the ⋯; no picture, no Submit', () => {
+test('a form whose page is gone says so, with one button, Continue, and no way to the person\'s browser; no picture, no Submit', () => {
   for (const [background, options] of [[{state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1}, {}], [{state: 'needs_user_handoff', reason: 'app_updated'}, {}],
     [{state: 'ready_for_review', readyAt: 1}, {closed: true}], [{state: 'manual_submit_required', reason: 'captcha_runtime'}, {closed: true}]]) {
     const card = liveCard(background, facts(1), {at, ...options});
     assert.deepEqual([card.kind, card.live, card.submit, card.input, card.title], ['closed', false, null, false, 'This form was closed'], JSON.stringify(background));
-    assert.deepEqual(liveButtons(card, {window: true}), {row: ['fillAgain'], menu: ['openBrowser', 'skip']});
+    assert.deepEqual(liveButtons(card, {window: true}), {row: ['fillAgain'], menu: ['skip']});
   }
   assert.equal(liveCard({state: 'filling'}, null, {at, closed: true}).kind, 'filling', 'a fill that starts may open its page a moment later');
   assert.equal(liveCard({state: 'needs_user_handoff', reason: 'stopped'}, facts(1), {at}).kind, 'review', 'a stop keeps the page: it is not closed');
@@ -118,7 +118,7 @@ test('a form whose page is gone says so, with one main button, Fill it again; Op
 // Why (27, 18 Dec 2026: "A test that every drawer state the text names a button for actually renders that button, as a class guard"): the drawer once said "Open in my browser opens
 // the job" while that button sat hidden in ⋯ for a closed page. Every card the drawer draws is read here: a button its words name is in its own row, never only in the menu or missing.
 test('every drawer card that names a button in its words shows that button in its row', () => {
-  const BUTTONS = {fillAgain: 'Fill it again', openBrowser: 'Open in my browser', showIt: 'Show it', showWindow: 'Show in a window', stop: 'Stop'};
+  const BUTTONS = {fillAgain: 'Continue', openBrowser: 'Open in my browser', showIt: 'Show it', showWindow: 'Show in a window', stop: 'Stop'};
   const until = new Date(2026, 11, 16, 3, 42).getTime();
   const cards = [
     [{state: 'queued'}, null], [{state: 'cloud', mode: 'auto'}, null], [{state: 'filling'}, facts(3)], [{state: 'waiting_to_submit', mode: 'auto', readyAt: 1, dueAt: 9e15}, facts(0)],
@@ -142,7 +142,7 @@ test('every drawer card that names a button in its words shows that button in it
 // Owner, 21 Dec 2026, "Yes, use these (Recommended)": the closed form's words said it kept answers it had not kept, and "Nothing is sent" of a job Full automation sends.
 test('a closed form says what was kept, that nothing has been sent yet, and that Full automation will send it', () => {
   const gone = more => liveCard({state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1, ...more}, facts(1), {at, asks: more.asks || 0}).note;
-  assert.match(gone({}), /kept no copy of it\. Fill it again starts from an empty form, with your profile and saved answers\. Nothing has been sent yet\.$/);
+  assert.match(gone({}), /kept no copy of it\. Continue goes on with your saved answers and CV\. Nothing has been sent yet\.$/);
   assert.match(gone({kept: true}), /Continue fills the same form with the answers you already gave\. Nothing has been sent yet\.$/);
   for (const more of [{}, {kept: true}, {asks: 2}, {asks: 2, kept: true}]) {
     assert.match(gone({...more, refillSends: true}), /This job is on Full automation: once the form is complete, Jobadabra sends it\.$/);
@@ -156,13 +156,13 @@ test('"Nothing has been sent yet" is never said once Send was pressed or its out
 });
 
 // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling", then "Yes, ship it" on the render; mockup board 4): questions the form still asks are answered in the drawer;
-// one main button is the row (owner, 19 Dec 2026, the drawer render), and what no question can take (a file, a special picker) keeps its way in the ⋯: Show it on a held page, Open in my browser on a closed one.
-test('a form that still asks named questions has one main button, to the next question or Fill it again; Show it and Open in my browser wait in the ⋯', () => {
+// one main button is the row (owner, 19 Dec 2026, the drawer render), and what no question can take (a file, a special picker) keeps its way in the ⋯: Show it on a held page.
+test('a form that still asks named questions has one main button, to the next question or Continue; on a held page Show it and Open in my browser wait in the ⋯', () => {
   const closed = liveCard({state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1}, facts(1), {at, asks: 2});
   assert.deepEqual([closed.kind, closed.asks], ['closed', 2]);
   assert.equal(closed.title, 'The form closed · 2 left');
-  assert.match(closed.note, /Fill it again fills it from the start with your answers\.$/);
-  assert.deepEqual(liveButtons(closed, {window: true}), {row: ['continueFilling'], menu: ['openBrowser', 'skip']});
+  assert.match(closed.note, /Continue fills it from the start with your answers\.$/);
+  assert.deepEqual(liveButtons(closed, {window: true}), {row: ['continueFilling'], menu: ['skip']});
   const held = liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1}, facts(2), {at, asks: 2});
   assert.deepEqual([held.kind, held.show, held.asks, held.title], ['review', true, 2, '2 left · then Send']);
   const auto = liveCard({mode: 'auto', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1}, facts(2), {at, asks: 1});
@@ -193,22 +193,21 @@ test('a held human check stays interactive and a closed check hides stale questi
   assert.equal(liveButtons(closed).row.includes('continueFilling'), false);
 });
 
-// Owner, 18 Dec 2026 (via coordinator 27, "Only forward"; "If the restore can't reach the same form … the row stays in Ready to send and says so, with Open in my browser. It never falls back
-// to Needs you or a re-fill"): a form from Ready to send (readyToSendAt) whose page and kept copy are gone offers Open in my browser only, never Fill it again or Continue filling.
-test('a form from Ready to send whose page is gone offers Open in my browser only, never a re-fill', () => {
+// Why-changed: it offered Open in my browser only (18 Dec 2026) — owner, 21 Dec 2026, via coordinator 27: "We should never have to 'Open in my browser' because this opens the session from scrtach". It keeps its place in Ready to send.
+test('a form from Ready to send whose page is gone goes on in the app, and its pill still says Ready to send', () => {
   for (const asks of [0, 2]) {
     const card = liveCard({state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1, readyToSendAt: 5}, facts(1), {at, asks});
     assert.deepEqual([card.kind, card.asks || 0], ['closed', 0], 'no questions asked on a page that is gone');
-    assert.deepEqual(liveButtons(card, {window: true}), {row: ['openBrowser'], menu: ['skip']});
-    assert.doesNotMatch(card.note, /Fill it again|Continue filling/);
+    assert.deepEqual(liveButtons(card, {window: true}), {row: ['fillAgain'], menu: ['skip']});
+    assert.match(card.note, /Continue goes on with your saved answers and CV/);
     assert.deepEqual(card.pill, ['Ready to send', 'neutral'], 'its pill says its stage, never Needs you');
   }
   const held = liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1, readyToSendAt: 5}, facts(2), {at, asks: 2});
   assert.deepEqual(liveButtons(held, {window: false}).row, ['answerNext'], 'a page still held is answered in place: its new run stays in Ready to send (lib/fill-again.js)');
 });
 
-// Why (A01, 20 Dec 2026): the closed card's general words hid why it stopped, and offered Fill it again while LinkedIn is left alone for 24 hours (lib/easy-apply-batch.js).
-test('LinkedIn signed the person out: the card says so and until when; Fill it again comes only after the pause', () => {
+// Why (A01, 20 Dec 2026): the closed card's general words hid why it stopped, and offered to go on while LinkedIn is left alone for 24 hours (lib/easy-apply-batch.js).
+test('LinkedIn signed the person out: the card says so and until when; Continue comes only after the pause', () => {
   const hour = 3600000, handed = Date.UTC(2026, 11, 20, 9), item = {state: 'needs_user_handoff', reason: 'linkedin_signed_out', mode: 'fill', handoffAt: handed};
   for (const closed of [false, true]) {
     const during = liveCard(item, null, {at, closed, asks: 2, now: () => handed + hour});
@@ -228,7 +227,7 @@ test('every state the person acts on has one main button, the one its row names;
   const cases = [['solveCheck', held('captcha_runtime'), facts(0)], ['solveCheck', held('captcha_preflight'), null], ['signIn', held('sign_in_required'), null], ['finishForm', held('incomplete_or_uncertain'), facts(2)],
     ['finishForm', held('incomplete_or_uncertain'), null], ['fillAgain', held('app_closed'), null], ['fillAgain', held('app_closed', {kept: true}), null], ['removeJob', held('posting_gone'), null], ['renewLinkedin', held('linkedin_signed_out'), null]];
   for (const [name, background, page] of cases) {
-    const card = liveCard(background, page, {at}), {row} = liveButtons(card, {window: true}), words = STEP_OF[name] || [card.kept ? 'Continue' : 'FillAgain'];
+    const card = liveCard(background, page, {at}), {row} = liveButtons(card, {window: true}), words = STEP_OF[name] || ['Continue'];
     assert.deepEqual(row.filter(each => each !== 'hint'), [name], `${background.reason}: one button`);
     assert.equal(buttonOf(words), buttonOf(nextStep({id: 'x', kind: 'form', status: 'running', background}, {left: page?.left.length || 0})), `${background.reason}: the row and the drawer say the same`);
   }
@@ -236,7 +235,7 @@ test('every state the person acts on has one main button, the one its row names;
   assert.match(liveCard(held('app_closed', {kept: true}), null, {at}).note, /Continue fills the same form/, 'the words name the button shown');
   const closedAsks = more => liveCard(held('app_closed', more), null, {at, asks: 1}).note;
   assert.match(closedAsks({kept: true}), /Your answers are kept: Continue puts them in/);
-  assert.match(closedAsks(), /kept no copy.*Fill it again fills it from the start/, 'no kept copy is never said to be kept');
+  assert.match(closedAsks(), /kept no copy.*Continue fills it from the start/, 'no kept copy is never said to be kept');
   assert.deepEqual(liveButtons(liveCard(held('posting_gone'), null, {at})), {row: ['removeJob'], menu: []}, 'a posting that is gone: Remove, nothing else');
   assert.equal(liveCard(held('sign_in_required'), null, {at}).title, 'Sign in on the site');
   assert.equal(liveCard(held('incomplete_or_uncertain'), null, {at}).title, 'Finish the fields that are left', 'the title and the button say one thing before the page is read');

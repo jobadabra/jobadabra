@@ -226,15 +226,14 @@ async function refillStep(ctx, step, {form, mode, before}) {
     // A 5-minute wait in Full automation, its clock never moved: the refilled job waits before any press, and the hidden browser is closed again at the end.
     await startJob(ctx, {form, mode, waitMin: 5, seed: job => addKitJob(ctx, {title: job.title, company: job.company, url: job.url, kit: kitOf(job, [{field: SALARY.field, question: SALARY.question, answer: AMOUNT, needs_review: false, declares: 'none'}]), description: POSTING})});
     await until('the form never became ready', () => backgroundStateOf(ctx.page, form.url), value => /^(ready_for_review|waiting_to_submit)$/.test(value || ''));
-    // The person's Stop, then a relaunch: a stopped form is not reopened by itself (lib/kept-forms.js), so its page is gone and Applying offers Fill it again.
+    // The person's Stop, then a relaunch: a stopped form is not reopened by itself (lib/kept-forms.js), so its page is gone and Applying offers Continue.
     const stopped = await ctx.page.evaluate(id => window.pilot.liveStop(id), await sessionOf(ctx.page, form.url));   // the live view's Stop (lib/live-view-handlers.js)
     if (!stopped?.ok) throw new Error(`the app refused the person's Stop on the filled form: ${JSON.stringify(stopped)}`);
     await until('the Stop never handed the form over', () => backgroundOf(ctx.page, form.url), held => held?.reason === 'stopped');
     await quitAndReopen(ctx);   // the person's quit saves the session list; a crash right after the Stop would lose it, and the card would still call the form Ready
     const old = await sessionOf(ctx.page, form.url);
     await openSessionCard(ctx.page, form);
-    // The drawer's one button says what the press does: Continue from the answers the app kept, or Fill it again when it kept none (renderer/live-card.js goOn).
-    const word = (await backgroundOf(ctx.page, form.url))?.kept ? stepWords.buttonContinue : stepWords.buttonFillAgain;
+    const word = stepWords.buttonContinue;   // the drawer's one button, whether a copy was kept or not (renderer/live-card.js)
     const again = ctx.page.getByRole('dialog').getByRole('button', {name: word, exact: true});
     await until(`the closed form's drawer never offered ${word}`, () => again.isVisible(), Boolean);
     const tab = async () => (await ctx.page.getByRole('tab', {selected: true}).first().textContent())?.replace(/\s*\d+\s*$/, '').trim() || '';   // its name without the count, which the refill changes

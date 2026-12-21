@@ -11,7 +11,7 @@ export default {
   "waitUnsure": "Prüfen, ob sie gesendet wurde ({shown})",
   "waitCaptcha": "CAPTCHA lösen, dann absenden ({shown})",
   "waitReview": "Formular prüfen, dann absenden ({shown})",
-  "waitRestarted": "Durch einen Neustart geschlossen: erneut ausfüllen ({shown})",
+  "waitRestarted": "Durch einen Neustart geschlossen: mit „Fortsetzen“ geht sie weiter ({shown})",
   "waitLinkedin": "Selbst auf LinkedIn bewerben ({shown})",
   "waitOnSite": "Selbst auf der Website bewerben ({shown})",
   "waitGone": "Stelle entfernt, nichts gesendet ({shown})",

@@ -21,10 +21,10 @@ test('a Submit pressed with no confirmation asks whether it was sent, whatever e
   for (const more of [{}, {kept: true}, {kept: false}]) assert.equal(stepOf(held('submission_outcome_unknown', more), {gone: true, left: 2, ticks: 2, ready: true}), 'ConfirmSent', JSON.stringify(more));
 });
 
-test('a stopped or closed form goes on from what was kept, and says fill it again only when nothing was', () => {
+test('a stopped or closed form always says Continue, and its line says whether answers were kept', () => {
   for (const reason of ['stopped', 'cancelled', 'app_closed', 'app_updated']) {
     assert.equal(stepOf(held(reason, {kept: true})), 'Continue', reason);
-    for (const kept of [false, undefined]) assert.equal(stepOf(held(reason, {kept})), 'FillAgain', `${reason}, kept ${kept}`);
+    for (const kept of [false, undefined]) assert.deepEqual([stepOf(held(reason, {kept})), lineOf(nextStep(held(reason, {kept}))).endsWith('with your saved answers and CV') || reason === 'stopped'], ['Continue', true], `${reason}, kept ${kept}`);
   }
 });
 
@@ -79,7 +79,7 @@ test('every step a row can get has a section: the ones turnAction names, and thi
 
 test('the sections go from the easiest to the hardest, each job once, an empty section left out', () => {
   const entry = (id, step, fit) => ({item: {id}, step, fit});
-  const entries = [entry('restart', ['FillAgain', {}], 95), entry('unsure', ['ConfirmSent', {}], 40), entry('three', ['Answer', {count: 3}], 90), entry('one-low', ['Answer', {count: 1}], 60),
+  const entries = [entry('restart', ['Continue', {}], 95), entry('unsure', ['ConfirmSent', {}], 40), entry('three', ['Answer', {count: 3}], 90), entry('one-low', ['Answer', {count: 1}], 60),
     entry('one-high', ['Answer', {count: 1}], 80), entry('sign', ['SignIn', {}], undefined), entry('check', ['SolveCheck', {}], 70)];
   const found = needSections(entries).map(({name, rows}) => [name, rows.map(({item}) => item.id)]);
   assert.deepEqual(found, [['one', ['check', 'sign']], ['answer', ['one-high', 'one-low', 'three']], ['restart', ['unsure', 'restart']]]);
@@ -92,7 +92,7 @@ test('an unread form sits under Check or restart while a known final review stay
   const unknown = reads.map(read => ({item: {id: read.why}, step: jobStep(read), fit: 95}));
   const final = {item: {id: 'final'}, step: nextStep({kind: 'form', status: 'done'}, {ready: true}), fit: 70};
   assert.equal(final.step[0], 'ReviewSubmit');
-  assert.ok(unknown.every(({step}) => lineOf(step) === 'Open the form to see what it asks'));
+  assert.ok(unknown.every(({step}) => lineOf(step) === 'Not started yet'));
   assert.deepEqual(needSections([...unknown, final]).map(({name, rows}) => [name, rows.map(({item}) => item.id)]), [
     ['one', ['final']],
     ['restart', ['unknown', 'posting', 'frame', 'check']],
@@ -100,7 +100,7 @@ test('an unread form sits under Check or restart while a known final review stay
 });
 
 test('every step has a button and a line in every language, never a raw key', () => {
-  const samples = STEPS.flatMap(step => (step === 'AnswerNamed' ? [[step, {question: 'Notice period', count: 0}], [step, {question: 'Notice period', count: 2}]] : [[step, {count: 2, name: 'cv.pdf'}]]));
+  const samples = STEPS.flatMap(step => (step === 'AnswerNamed' ? [[step, {question: 'Notice period', count: 0}], [step, {question: 'Notice period', count: 2}]] : [[step, {count: 2, name: 'cv.pdf', ...(step === 'OpenBrowser' ? {ending: 'no-form'} : {})}], ...(step === 'Continue' ? [[step, {fresh: true}]] : [])]));
   try {
     for (const locale of SUPPORTED_LOCALES) {
       setLocale(locale);
@@ -112,16 +112,16 @@ test('every step has a button and a line in every language, never a raw key', ()
   assert.equal(lineOf(['AnswerNamed', {question: 'Expected salary', count: 2}]), '3 questions, first: “Expected salary”');
 });
 
-test('LinkedIn signed the person out: renew the sign-in during its 24 h pause, fill it again after', () => {
+test('LinkedIn signed the person out: renew the sign-in during its 24 h pause, continue after', () => {
   const at = 1_000_000_000, out = extra => ({...held('linkedin_signed_out', extra)});
   assert.equal(nextStep(out({handoffAt: at}), {}, at + 3600e3)[0], 'RenewLinkedin');
   assert.equal(nextStep(out({}), {}, at)[0], 'RenewLinkedin', 'no time known: never a fill LinkedIn would only hand back');
-  assert.equal(nextStep(out({handoffAt: at}), {}, at + 25 * 3600e3)[0], 'FillAgain');
+  assert.equal(nextStep(out({handoffAt: at}), {}, at + 25 * 3600e3)[0], 'Continue');
   assert.equal(nextStep(out({handoffAt: at, kept: true}), {}, at + 25 * 3600e3)[0], 'Continue');
 });
 
 test('a step done on the form page is no step once that page is closed; a question is still answered in the app', () => {
-  for (const reason of ['captcha_runtime', 'sign_in_required', 'incomplete_or_uncertain']) assert.equal(nextStep(held(reason), {closed: true})[0], 'FillAgain', reason);
+  for (const reason of ['captcha_runtime', 'sign_in_required', 'incomplete_or_uncertain']) assert.equal(nextStep(held(reason), {closed: true})[0], 'Continue', reason);
   assert.equal(nextStep(held('captcha_runtime', {kept: true}), {closed: true})[0], 'Continue');
   assert.equal(nextStep(held('incomplete_or_uncertain', {missing: ['Notice period']}), {closed: true})[0], 'AnswerNamed');
   assert.equal(nextStep(held('submission_outcome_unknown'), {closed: true})[0], 'ConfirmSent', 'it may already be sent');
@@ -130,7 +130,7 @@ test('a step done on the form page is no step once that page is closed; a questi
 test('"You stopped it" is said only when the person pressed Stop', () => {
   const line = more => lineOf(nextStep(held('stopped', more)));
   assert.equal(line({kept: true, stopSource: 'user'}), 'You stopped it. Your answers are kept and go back into the form.');
-  assert.equal(line({kept: false, stopSource: 'user'}), 'You stopped it. Nothing was kept, so it starts from an empty form.');
+  assert.equal(line({kept: false, stopSource: 'user'}), 'You stopped it. Goes on with your saved answers and CV.');
   assert.equal(line({kept: true}), 'Your answers are kept and go back into the form');
 });
 
@@ -139,20 +139,20 @@ test('a form the app closed names its first question too', () => {
 });
 
 // Owner, 18 Dec 2026 (via coordinator 27, "Only forward"): a form from Ready to send stays there, and its row says what it waits on; 20 Dec 2026: one button named after that step.
-test('a Ready to send row has its own step and button, and none while the app works; it is never filled again', () => {
+test('a Ready to send row has its own step and button, and none while the app works; one whose page is gone goes on here, never in the person\'s browser', () => {
   const at = (state, extra = {}) => ({id: 'r', kind: 'form', status: 'running', background: {mode: 'fill', state, reason: '', readyToSendAt: 5, ...extra}}), handed = reason => at('needs_user_handoff', {reason});
   const said = (item, facts) => { const step = readyStep(item, facts); return [lineOf(step), buttonOf(step)]; };
   assert.deepEqual(said(at('ready_for_review')), ['Filled. Only Send is left.', 'Send']);
   assert.deepEqual(said(at('ready_for_review'), {sending: true}), ['Sending…', '']);
   assert.deepEqual(said(at('queued', {restored: true})), ['Reopening the saved form…', '']);
-  assert.deepEqual(said(handed('app_closed')), ['The saved form is gone: open it in your browser to send it', 'Open in my browser']);
+  assert.deepEqual(said(handed('app_closed')), ['Goes on with your saved answers and CV', 'Continue']);
   assert.deepEqual(said(handed('submission_outcome_unknown')), ['Submit was pressed, no confirmation came: did it go out?', 'Verify outcome']);
   // Codex review on #4917: the questions are the form's own state (session-needs.js reviewStates), handed in as `form`.
   assert.deepEqual(said(handed('incomplete_or_uncertain'), {form: {pending: ['Notice period?', 'Visa?']}}), ['2 questions, first: “Notice period?”', 'Answer']);
   assert.deepEqual(said(handed('incomplete_or_uncertain'), {form: {pending: ['Visa?']}}), ['1 question: “Visa?”', 'Answer']);
   assert.deepEqual(said(handed('incomplete_or_uncertain')), ['Finish the fields that are left', 'Finish the form']);
   assert.deepEqual(said(handed('captcha_runtime')), ['Solve the check that you are human', 'Solve the check']);
-  assert.equal(readyStep(handed('captcha_runtime'), {closed: true})[0], 'FillAgain', 'no page left to solve it on: a Needs you row, as for any other form');
+  assert.equal(readyStep(handed('captcha_runtime'), {closed: true})[0], 'Continue', 'no page left to solve it on: a Needs you row, as for any other form');
   assert.equal(readyStep({id: 's', kind: 'form', status: 'done', background: {state: 'needs_user_handoff', reason: 'filled_on_server'}})[0], 'ReviewSend', 'a form our server filled');
 });
 
@@ -170,24 +170,32 @@ test('a file chosen by hand that may not be in the form is the step in both list
   assert.equal(stepOf(held('incomplete_or_uncertain', {...file, kept: true}), {closed: true}), 'Continue', 'its page is gone: nothing to check it on');
 });
 
-test('a checked job with nothing named opens its form, with words for every reason the extension gives (triage-verdict.js), never its raw id', () => {
+test('a checked job with nothing named says Apply, with words for every reason the extension gives (triage-verdict.js), never its raw id', () => {
   const read = why => ({eligible: true, captcha: false, login: false, accountCreation: false, simple: false, why, questions: []});   // words-ok: our own read's fields
   for (const why of ['unknown', 'posting', 'frame', 'check']) {
-    assert.equal(jobStep(read(why))[0], 'OpenForm', why);
+    assert.equal(jobStep(read(why))[0], 'Apply', why);
     assert.match(chipOf(read(why)).detail, / /, `${why}: words, not an id`);
     assert.notEqual(chipOf(read(why)).detail, why);
   }
 });
 
-// Why (A61, seen live 21 Dec 2026): a checked job's row named "Data Consent" with an Answer button, and the app has no place to answer a consent.
-test('a checked job names and counts only the questions the app can take; with only a consent left its step is to open the form', () => {
+// Why (owner, 21 Dec 2026, on the picture: "Yes, as shown (Recommended)"): the row said Solve the check or Sign in, and its press opened the job's details, where there was nothing to solve or sign in to.
+test('a checked job that asks for a check or a sign-in says Apply too: nothing of it is open yet', () => {
+  const read = more => ({eligible: true, captcha: false, login: false, accountCreation: false, simple: false, why: 'unknown', questions: [], ...more});   // words-ok: our own read's fields
+  const said = step => [buttonOf(step), lineOf(step), sectionOf(step[0])];
+  assert.deepEqual(said(jobStep(read({captcha: true}))), ['Apply', 'Not started yet. This site asks for a check', 'restart']);   // words-ok: our own read's fields
+  assert.deepEqual([said(jobStep(read({login: true}))), said(jobStep(read({accountCreation: true})))], [['Apply', 'Not started yet. This site asks you to sign in', 'restart'], ['Apply', 'Not started yet. This site asks you to sign in', 'restart']]);
+});
+
+// Why (A61, seen live 21 Dec 2026): a checked job's row named "Data Consent" with an Answer button, and the app has no place to answer a consent; with only that left the step is Apply (owner, 21 Dec 2026), since nothing is open yet.
+test('a checked job names and counts only the questions the app can take; with only a consent left its step is Apply', () => {
   const NOTICE = 'What is your notice period?', CONSENT = 'Data Consent', ESSAY = 'Pick your office for this role';
   const judged = {[keyOf(NOTICE)]: {reuse: 'reusable', covered_by: ''}, [keyOf(CONSENT)]: {reuse: 'consent', covered_by: ''}, [keyOf(ESSAY)]: {reuse: 'one_job', covered_by: ''}};
   const read = labels => ({eligible: true, captcha: false, login: false, accountCreation: false, simple: true, questions: labels, match: missingOf(labels, judged, [], () => '', new Set(), labels.map((_, at) => at))});   // words-ok: our own read's fields
   assert.equal(read([CONSENT, NOTICE]).match.missing.length, 2, 'the check still knows both');
   assert.deepEqual(jobStep(read([CONSENT, ESSAY, NOTICE])), ['AnswerNamed', {question: NOTICE, count: 0}], 'mixed');
-  assert.deepEqual(jobStep(read([CONSENT])), ['OpenForm', {}], 'only form-only ones left');
-  assert.deepEqual([lineOf(jobStep(read([CONSENT, ESSAY]))), buttonOf(jobStep(read([CONSENT, ESSAY])))], ['Open the form to see what it asks', 'Open form']);
+  assert.deepEqual(jobStep(read([CONSENT])), ['Apply', {}], 'only form-only ones left');
+  assert.deepEqual([lineOf(jobStep(read([CONSENT, ESSAY]))), buttonOf(jobStep(read([CONSENT, ESSAY])))], ['Not started yet', 'Apply']);
   assert.equal(needSections([{item: {}, step: jobStep(read([ESSAY])), fit: 1}])[0].name, 'restart');
 });
 
@@ -224,7 +232,7 @@ test('a Ready to send row names the answer the AI wrote until it is read, and it
 // Why (21 Dec 2026, seen live): two applications the app could not start said "Filling" for good. What the row says instead, and its one button.
 test('a run that never left the queue goes on from what was kept; one that cannot be read can only be cancelled', () => {
   const row = background => nextStep({id: 's', kind: 'form', background: {state: 'needs_user_handoff', mode: 'fill', ...background}}, {left: 2});
-  assert.deepEqual([row({reason: 'not_started', kept: true})[0], row({reason: 'not_started'})[0]], ['Continue', 'FillAgain'], 'never "Finish the form": no page is open');
+  assert.deepEqual([row({reason: 'not_started', kept: true})[0], row({reason: 'not_started'})[0]], ['Continue', 'Continue'], 'never "Finish the form": no page is open');
   const step = row({reason: 'run_unreadable', kept: true});
   assert.deepEqual([step[0], buttonOf(step), lineOf(step), sectionOf(step[0])], ['CancelRun', 'Cancel application', 'It stopped before the form was done', 'restart']);
 });

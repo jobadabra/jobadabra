@@ -1,6 +1,6 @@
 // "Fill it again" for a background application whose filled form page is gone (the app restarted, the hidden browser closed it): the same job, filled again to wait for the person's Submit.
 // Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost … there is no way to restore in the exact state"; asked via AskUserQuestion: "Save + Restore (Recommended)"):
-// a form kept on disk goes on in its own session with its answers (lib/continue-application.js, since 20 Dec 2026); one with nothing kept is filled from the start in a new session.
+// a closed form goes on in its own session, with its kept answers, or from the saved ones when nothing was kept (lib/continue-application.js; owner, 21 Dec 2026: "We never want to reset a sessions").
 // Invariant: Fill it again presses nothing itself. The job keeps its own mode (owner, 19 Dec 2026, via coordinator 27, "Yes, as written": "Fill it again keeps the job's mode unless its max is
 // background"): a Full automation item is queued again in Full automation with ITS OWN confirmation stamp, never Settings', and any press still goes through the one Submit gate. It goes
 // Background ('fill': waits at Ready for the person's Submit) when its form showed a captcha or bot check (the held reason), or when it has no stamp: a refill never sends without one.
@@ -34,9 +34,9 @@ const refusal = kept => (kept?.mode && !pressedUnsure(kept) ? null : {ok: false,
 async function start(item, {controller, read, linkedinPaused = () => false, log = () => {}}) {
   if (!item?.background) return {ok: false, code: 'no-session', error: 'This session is no longer in the list.'};
   if (linkedinAddress(item.url) && linkedinPaused()) return {ok: false, code: 'linkedin-paused', error: LINKEDIN_NOTICES.linkedin_paused};
-  // The run as the app last wrote it: enough to choose the kept form's way, whose one store read is carryOn's own. Anything else asks the store first (fa, 21 Dec 2026): memory may be older after "It was not
+  // The run as the app last wrote it: enough to go on under the same id, whose one store read is carryOn's own, copy or no copy. Anything else asks the store first (fa, 21 Dec 2026): memory may be older after "It was not
   // sent" or another computer's write, and a refusal or a fresh start must not rest on it. Why (A60, seen live, 21 Dec 2026): this read alone was 2 of 9 store calls in a row, ~21 s from the press to the form.
-  const known = controller.heldParts?.lastRun?.(item.id), quick = known?.session === item.id && controller.heldParts.store.mayCarryOn(known) && controller.heldParts.keeper?.has(item.id, item.url);
+  const known = controller.heldParts?.lastRun?.(item.id), quick = known?.session === item.id && controller.heldParts.store.mayCarryOn(known);
   const kept = quick ? known : await read(item.url).catch(nothing), refused = refusal(kept);
   if (refused) return refused;
   const refill = refillMode(kept);
@@ -49,7 +49,7 @@ async function start(item, {controller, read, linkedinPaused = () => false, log 
   return result;
 }
 
-// A new run from the job's own address: only when nothing of the form was kept (lib/continue-application.js). -> enqueue's answer with {mode, capped}.
+// A new run from the job's own address: only when the store may not carry the old one on (lib/continue-application.js). -> enqueue's answer with {mode, capped}.
 async function fillFresh(item, {kept, refill, controller, read}) {
   // A form still held (a closed page that came back, or a stop that did not land yet) is handed to the person first, so the store lets a new run start; nothing is pressed.
   await controller.stopOne(item.id, 'refill').catch(() => null);

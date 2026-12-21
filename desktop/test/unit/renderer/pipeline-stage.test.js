@@ -76,8 +76,8 @@ const ACTIONS = {
   'the site refused the sign-in': 'sign in on the site',
   'Claude stopped with an error': 'start it again or close it',
   'Submit pressed and no confirmation came back': 'say whether it was sent',
-  'the app closed under its filled form': 'fill it again',
-  'an update restarted the app under its form': 'fill it again',
+  'the app closed under its filled form': 'continue it',
+  'an update restarted the app under its form': 'continue it',
 };
 test('every Needs you case has its action verb', () => {
   const needs = CASES.filter(([, , stage]) => stage === 'needs').map(([what]) => what);
@@ -116,7 +116,7 @@ test('a form the app closed under never offers review or submit words, whatever 
     const item = {id: reason, kind: 'form', status: 'running', live: true, background: {mode: 'fill', state: 'ready_for_review', reason, readyAt: 1}};
     for (const facts of [{}, {ready: true}, {left: 3}, {ready: true, left: 2}]) {
       const line = nextLine('needs', 'Ready for review', item, facts);
-      assert.equal(line, 'Your turn: fill it again', `${reason} ${JSON.stringify(facts)}`);
+      assert.equal(line, 'Your turn: continue it', `${reason} ${JSON.stringify(facts)}`);
       assert.doesNotMatch(line, /review|submit|answer/i);
     }
     assert.equal(pipelineStage(item), 'needs', `${reason}: a closed form is not Ready to send`);
@@ -131,7 +131,7 @@ test('a background form that names its questions says them on its row: by name w
   assert.equal(nextLine('needs', '', closed), 'Your turn: answer 2 questions');
   const held = {id: 'h', kind: 'form', status: 'input', background: {state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1, pending: asks}};
   assert.equal(nextLine('needs', '', held), 'Your turn: answer “Do you require visa sponsorship?” and 1 more');
-  assert.equal(nextLine('needs', '', {...closed, background: {...closed.background, missing: ['3 more fields']}}), 'Your turn: fill it again', 'nothing named: Fill it again, as before');
+  assert.equal(nextLine('needs', '', {...closed, background: {...closed.background, missing: ['3 more fields']}}), 'Your turn: continue it', 'nothing named: Continue');
   assert.equal(nextLine('needs', '', {...held, status: 'running'}), 'Your turn: answer “Do you require visa sponsorship?” and 1 more', 'a held form whose session still runs names them too');
 });
 

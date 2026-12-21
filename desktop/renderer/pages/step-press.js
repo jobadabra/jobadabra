@@ -15,7 +15,7 @@ function askOne(item, _button, {question}) {
   inDrawer(item);
 }
 const PRESS = {
-  Continue: item => fillAgainSession(item), FillAgain: item => fillAgainSession(item),   // one call: the app goes on from what it kept when it kept something (lib/continue-application.js)
+  Continue: item => fillAgainSession(item),   // the same application goes on, from what the app kept or from the saved answers (lib/continue-application.js)
   ReopenForm: (item, button) => reopenClosedTab(item, button), StartAgain: item => restartSession(item), CancelRun: item => cancelSession(item), PostingClosed: item => skipSession(item),   // the posting is gone: its application ends and the job is dismissed, with no question
   RenewLinkedin: () => renewLinkedin(),
   OpenBrowser: item => restartSession(item),   // the drawer's own "Open in my browser"

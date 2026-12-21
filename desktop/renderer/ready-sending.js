@@ -5,6 +5,8 @@ const pressed = new Map();   // session id -> when its Submit was pressed
 
 /** Marks `id` as sending from `at` (ms). */
 export function markSending(id, at = Date.now()) { pressed.set(String(id), at); }
+/** The application goes on (Continue): it keeps its id, so an earlier press of its Submit no longer says Sending…. */
+export const endSending = id => pressed.delete(String(id));
 /** Whether `id`'s Submit was pressed less than two minutes before `now`. */
 export function sending(id, now = Date.now()) {
   const at = pressed.get(String(id));

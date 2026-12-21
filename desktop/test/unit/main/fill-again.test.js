@@ -16,7 +16,7 @@ const fake = calls => ({
 });
 
 // The real store and controller (as apply-again-in-chrome.test.js builds them); Settings itself is a confirmed Full automation, the worst case.
-function world(stored, {pages = null} = {}) {
+function world(stored, {pages = []} = {}) {
   const app = {id: 'app', url, stage: 'Kit ready'}, sections = new Map([['Background Apply', JSON.stringify({version: 1, session: 'old', owner: 'o1', manualOverride: true, ...stored})]]);
   const call = async (_storage, entity, method, args) => {
     if (entity === 'applications' && method === 'get') return app;
@@ -30,7 +30,7 @@ function world(stored, {pages = null} = {}) {
     startForm: given => (records.set(given.id, {...given, kind: 'form', outcome: ''}), records.get(given.id))};
   const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => 'attempt'});
   const controller = createBackgroundApplyController({}, {store, uuid: () => 'new1-xyz', terminals, started: NOW - 1000, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {},
-    config: () => ({mode: 'auto', chosenAt: 'c1', autoConfirmedAt: 'a1'}), browser: {ready: () => true, start: async () => ({owner: 'o1'}), closeSession: async () => true, wake: () => {}, ...(pages ? {sessionsWithPage: async () => new Set(pages)} : {})},
+    config: () => ({mode: 'auto', chosenAt: 'c1', autoConfirmedAt: 'a1'}), browser: {ready: () => true, start: async () => ({owner: 'o1'}), closeSession: async () => true, wake: () => {}, sessionsWithPage: async () => new Set(pages)},
     reader: {busy: () => false, take: () => null, takeEnded: () => []}});
   return {store, controller, sections, records};
 }
@@ -52,7 +52,7 @@ test('a Full automation item with no confirmation stamp is filled again in Backg
   assert.equal(result.ok, true, result.error);
   assert.equal(result.capped, 'unconfirmed');
   const queued = JSON.parse(w.sections.get('Background Apply'));
-  assert.deepEqual([queued.mode, queued.autoConfirmedAt], ['fill', undefined]);
+  assert.deepEqual([queued.mode, queued.autoConfirmedAt || ''], ['fill', '']);
   assert.equal((await w.store.claim(url, queued.session, 'o1')).ok, true);
   const proof = {answer: 'ready', step: 'final', requiredComplete: true, safe: true, submitControl: 'Send', signature: 'sig'};
   assert.equal((await w.store.ready(url, queued.session, 'o1', proof)).state, 'ready_for_review', 'no countdown');
@@ -89,13 +89,13 @@ test('a pressed Submit with no confirmation, a gone session or an unreadable run
 });
 
 // Coordinator 27, 18 Dec 2026 (live, a form the check handed to the person with one question left): "Fill it again" said nothing and started nothing, because the held hand-off still
-// answered the store's queue as the live run (stopOne skips a run already handed over). It is ended first ('stopped'), so a new run starts; still nothing is pressed.
-test('a form handed to the person before the press is filled again in a new run', async () => {
+// answered the store's queue as the live run (stopOne skips a run already handed over). It is ended first ('stopped'), so it could go on; since 21 Dec 2026 it goes on under its own id; still nothing is pressed.
+test('a form handed to the person before the press goes on under its own id', async () => {
   const w = world({mode: 'fill', chosenAt: 'c1', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain'});
   const result = await fillAgain(w.records.get('old'), {controller: w.controller, read: next => w.store.read(next)});
   assert.equal(result.ok, true, result.error);
   const queued = JSON.parse(w.sections.get('Background Apply'));
-  assert.deepEqual([queued.state, queued.mode, queued.session !== 'old'], ['queued', 'fill', true], 'a new run, queued to fill');
+  assert.deepEqual([queued.state, queued.mode, queued.session], ['queued', 'fill', 'old'], 'the same run, queued to fill');
 });
 
 test('a run that cannot be started shows its reason', async () => {
@@ -106,7 +106,7 @@ test('a run that cannot be started shows its reason', async () => {
 
 // Why-changed: a form with a question open kept its Ready stamp when filled again (18 Dec 2026) — owner, 21 Dec 2026, live: "IN ready to send should be only the button "Send"... No further action from the user."
 test('filled again, a form keeps its Ready stamp only while nothing was left for the person; one never in Ready gets none', async () => {
-  for (const [reason, stamp] of [['app_closed', NOW - 5000], ['incomplete_or_uncertain', undefined]]) {
+  for (const [reason, stamp] of [['app_closed', NOW - 5000], ['incomplete_or_uncertain', 0]]) {
     const w = world({mode: 'fill', chosenAt: 'c1', state: 'needs_user_handoff', reason, readyToSendAt: NOW - 5000});
     assert.equal((await fillAgain(w.records.get('old'), {controller: w.controller, read: next => w.store.read(next)})).ok, true);
     const queued = JSON.parse(w.sections.get('Background Apply'));
@@ -119,12 +119,12 @@ test('filled again, a form keeps its Ready stamp only while nothing was left for
 
 // Why (owner's live test on 0.9.72, via coordinator 27, 19 Dec 2026): a closed form held for another reason than a question left answered "This job already has an application session", its own.
 for (const reason of ['browser_session_unavailable', 'needs_user']) {
-  test(`a closed form held for ${reason}, with nothing pressed, is filled again in a new run`, async () => {
+  test(`a closed form held for ${reason}, with nothing pressed, goes on under its own id`, async () => {
     const w = world({mode: 'fill', chosenAt: 'c1', state: 'needs_user_handoff', reason});
     const result = await fillAgain(w.records.get('old'), {controller: w.controller, read: next => w.store.read(next)});
     assert.equal(result.ok, true, result.error);
     const queued = JSON.parse(w.sections.get('Background Apply'));
-    assert.deepEqual([queued.state, queued.mode, queued.session === 'old'], ['queued', 'fill', false]);
+    assert.deepEqual([queued.state, queued.mode, queued.session], ['queued', 'fill', 'old']);
   });
 }
 
@@ -148,7 +148,7 @@ for (const mode of ['fill', 'auto']) {
     assert.equal(result.ok, true, result.error);
     assert.equal(result.capped, mode === 'auto' ? 'captcha' : '');
     const queued = JSON.parse(w.sections.get('Background Apply'));
-    assert.deepEqual([queued.state, queued.mode, queued.autoConfirmedAt], ['queued', 'fill', undefined]);
+    assert.deepEqual([queued.state, queued.mode, queued.autoConfirmedAt || ''], ['queued', 'fill', '']);
   });
 }
 

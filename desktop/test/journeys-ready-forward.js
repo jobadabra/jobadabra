@@ -10,7 +10,7 @@ import {createBackgroundApplyStore} from '../lib/background-apply-store.js';
 import {pipelineStage} from '../renderer/pipeline-stage.js';
 import {lineOf, nextStep, readyStep} from '../renderer/next-step.js';
 import {readyCount, readyGroups} from '../renderer/ready-groups.js';
-import {markSending, sending} from '../renderer/ready-sending.js';
+import {endSending, markSending, sending} from '../renderer/ready-sending.js';
 
 const url = 'https://jobs.example.test/lakeside', NOW = Date.parse('2026-12-18T10:00:00Z');
 const proof = {answer: 'ready', step: 'final', requiredComplete: true, safe: true, submitControl: 'Send', signature: 'page-1', botCheck: false};
@@ -31,7 +31,7 @@ function world() {
   let ids = 0;
   const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => 'attempt'});
   const controller = createBackgroundApplyController({}, {store, uuid: () => `run${++ids}-xyz`, terminals, started: NOW - 1000, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {},
-    config: () => ({mode: 'fill', chosenAt: 'c1'}), browser: {ready: () => true, start: async () => ({owner: 'o1'}), closeSession: async () => true, wake: () => {}},
+    config: () => ({mode: 'fill', chosenAt: 'c1'}), browser: {ready: () => true, start: async () => ({owner: 'o1'}), closeSession: async () => true, sessionsWithPage: async () => new Set(), wake: () => {}},
     reader: {busy: () => false, take: () => null, takeEnded: () => []}});
   // The window's view of a run: its record with the store's state as the controller words it (background-apply-controller.js cache).
   const row = async () => {
@@ -68,8 +68,9 @@ test('scenario: Send on a form in Ready to send keeps it there; a new question m
   // Continue filling in its drawer fills it again (lib/fill-again.js): the app is at work on it, so it is under Filling.
   const again = await fillAgain(item, {controller: w.controller, read: next => w.store.read(next)});
   assert.equal(again.ok, true, again.error);
+  endSending(item.id);   // as the window does (pages/session-actions.js fillAgainSession): the same id goes on, so the earlier press must not say Sending… for the new form
   item = await w.row();
-  assert.notEqual(item.id, session, 'a new run of the same job');
+  assert.equal(item.id, session, 'the same application goes on');
   assert.equal(pipelineStage(item), 'filling', 'the app fills it again');
   assert.equal((await w.store.claim(url, item.id, 'o1')).ok, true);
   await w.store.ready(url, item.id, 'o1', {...proof, signature: 'page-3'});
