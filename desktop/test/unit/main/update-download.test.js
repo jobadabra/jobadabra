@@ -8,17 +8,19 @@ import {downloadTo, stopped} from '../../../lib/update-download.js';
 
 const turn = () => new Promise(resolve => setImmediate(resolve));
 const turns = async (n = 20) => { for (let i = 0; i < n; i++) await turn(); };
+const sizeOf = file => (fs.existsSync(file) ? fs.statSync(file).size : -1);
 
 function download(t, {length = 100, size = 0, signal} = {}) {
   t.mock.timers.enable({apis: ['setInterval', 'Date'], now: 1_000_000});
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-download-')), file = path.join(dir, 'update.zip'), said = [];
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
-  let feed, request;
+  let feed, request, given = 0;
   const body = new ReadableStream({start(controller) { feed = controller; }});
   const fetcher = async (_url, options) => { request = options.signal; return new Response(body, {headers: length ? {'content-length': String(length)} : {}}); };
   const done = downloadTo(file, 'https://example.test/app.zip', {fetcher, size, signal, onProgress: state => said.push(state)});
   done.catch(() => {});
-  return {done, file, said, give: async n => { feed.enqueue(new Uint8Array(n)); await turns(); }, end: () => feed.close(), cut: error => feed.error(error), aborted: () => request.aborted,
+  return {done, file, said, give: async n => { given += n; feed.enqueue(new Uint8Array(n)); for (let i = 0; i < 100_000 && sizeOf(file) < given; i++) await turn(); await turns(); }, end:   // give waits for the disk itself, not for a count of turns
+      () => feed.close(), cut: error => feed.error(error), aborted: () => request.aborted,
     seconds: async n => { for (let i = 0; i < n; i++) { t.mock.timers.tick(1000); await turn(); } }};
 }
 
