@@ -1,5 +1,6 @@
 // Scenario (A165, owner 22 Dec 2026: "clicking 'I consent' on the live preview doesn't change the state"): the panel re-checks the form once after the person's own edit on a page that waits for them.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {test} from 'node:test';
 
 globalThis.window = {};
@@ -27,4 +28,13 @@ test("scenario: the page's own scripted change, a page that does not wait, a run
   const notWaiting = setup({waiting: false}); notWaiting.edit({isTrusted: true}); assert.equal(notWaiting.state.due, null);
   const busy = setup({busy: true}); busy.edit({isTrusted: true}); assert.equal(busy.state.due, null);
   const late = setup(); late.edit({isTrusted: true}); late.state.busy = true; late.fire(); assert.equal(late.state.runs, 0, 'a fill that began in the wait is not doubled');
+});
+
+test('scenario: review.js feeds the re-check what the person did: waiting state, the busy rule and both capture listeners', () => {
+  const review = fs.readFileSync(new URL('../../extension/review.js', import.meta.url), 'utf8');
+  assert.match(review, /waitsForPerson = handed;/, 'the panel records that the page waits for the person');
+  assert.match(review, /__jobadabraRecheckAfterEdit\?\.\(\{run: \(\) => fill\(\), waiting: \(\) => waitsForPerson, busy: \(\) => filling \|\| stopped\}\)/, 'it runs Check again (fill), never during a fill or after Stop');
+  assert.match(review, /addEventListener\('input', afterEdit, true\)/);
+  assert.match(review, /addEventListener\('change', afterEdit, true\)/);
+  assert.ok(fs.readFileSync(new URL('../../extension/panel-files.js', import.meta.url), 'utf8').includes("'panel-recheck.js'"), 'the helper is injected before review.js');
 });

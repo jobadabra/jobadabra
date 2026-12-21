@@ -1,6 +1,6 @@
 // The panel's re-check after the person's own edit: the same look Check again does, once, a moment after they stop (A165, owner 22 Dec 2026, via coordinator 27).
 // Why (22 Dec 2026, live on 0.9.89): a field picked by hand in the app's live view changed the panel's counts but never the AI's judgment, so the drawer kept "2 left" and the form never moved on to its Send.
-// A classic content script (no imports): it puts the function on window, and review.js uses it. Guard: desktop/test/unit/extension/panel-recheck.test.js.
+// A classic content script (no imports): it puts the function on window, and review.js uses it. Guard: desktop/test/journeys-edit-recheck.js.
 /* global window, setTimeout, clearTimeout */
 (() => {
   /**
