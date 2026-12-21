@@ -40,3 +40,20 @@ test('scenario: a site\'s check asked twice and then passed still goes on', asyn
   assert.equal((await tell({action: 'check-passed', solved: false})).ok, true, 'the count never refuses a pass');
   assert.equal(run().background.manualOverride, false);
 });
+
+// Why (22 Dec 2026, the owner's QA): at a check the page kept our "Apply button detected. Redirecting…" mark, so nothing told the person it waited for them.
+test('scenario: a job handed over at a site\'s check says so on its page, and the line leaves once the check is passed', async () => {
+  const attributes = new Map([['data-jobadabra-page', 'posting']]), had = [globalThis.chrome, globalThis.document];
+  globalThis.document = {documentElement: {setAttribute: (name, value) => attributes.set(name, value), getAttribute: name => attributes.get(name) ?? null, removeAttribute: name => attributes.delete(name)}};
+  globalThis.chrome = {scripting: {executeScript: async ({func, args}) => [{result: func(...args)}]}};
+  try {
+    const {markCheck, clearCheckNeed} = await import('../../extension/page-mark.js');
+    const {tell, run} = await held('fill');
+    await tell({action: 'manual', reason: 'captcha_preflight'});
+    await markCheck(1);
+    assert.deepEqual([sessionCard(run()).kind, attributes.get('data-jobadabra-page'), attributes.get('data-jobadabra-needs')], ['check', undefined, 'Solve this site’s check']);
+    await tell({action: 'check-passed', solved: true});
+    await clearCheckNeed(1);
+    assert.deepEqual([sessionCard(run()).kind, attributes.has('data-jobadabra-needs')], ['filling', false]);
+  } finally { [globalThis.chrome, globalThis.document] = had; }
+});

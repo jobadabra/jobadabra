@@ -159,7 +159,7 @@ test('a check that stays and then offers "Try again": our cover is not over it, 
   assert.deepEqual(seen, seen.map(() => 0), 'our cover came back over the check');
   // Ours says what waits for them, not that we are still at work (the live card said "Apply button detected. Redirecting…" over the check).
   const card = () => tab.evaluate(() => document.getElementById('jobadabra-review-host')?.shadowRoot?.querySelector('.progress-line b')?.textContent || '');
-  await tab.waitForFunction(() => /check/i.test(document.getElementById('jobadabra-review-host')?.shadowRoot?.querySelector('.progress-line b')?.textContent || ''), null, {timeout: 8000}).catch(() => {});
+  await tab.waitForFunction(() => /check/i.test(document.getElementById('jobadabra-review-host')?.shadowRoot?.querySelector('.progress-line b')?.textContent || ''), null, {timeout: 8000});
   assert.equal(await card(), 'Needs you: Solve this site’s check');
   assert.equal(await tab.evaluate(() => document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.verify .v-show').checkVisibility()), false, '"Show on form" flashed a field that is not the check');
   await tab.locator('#again').click();
