@@ -112,3 +112,23 @@ test('a question titled by a block beside its box is read by that title, never b
   const labels = (await readAnswers(cdp)).map(row => row.label);
   assert.deepEqual(labels.filter(label => /cards\[|\[field\d/.test(label)), [], `no field name shown as a question: ${labels.join(' | ')}`);
 }));
+
+// The same Lever form in an iframe: its frame is read in its main world, where the fill's kit stands, so the titles and the page-button answers are the page's own.
+test('a frame is read with the fill kit too: its sibling title is the question, not the field name', {timeout: TEST_MS + CLOSE_MS + 5000}, clocked(TEST_MS, async t => {
+  const root = new URL('../../../', import.meta.url), form = fs.readFileSync(new URL('desktop/e2e/recorded/lever-sibling-title-1/form.html', root), 'utf8');
+  const browser = await chromium.launch({headless: true});
+  onHang(() => browser.close());
+  t.after(() => browser.close());
+  const page = await browser.newPage(), cdp = await page.context().newCDPSession(page);
+  await page.route('**/*', route => route.fulfill({contentType: 'text/html; charset=utf-8', body: new URL(route.request().url()).pathname === '/inner' ? form : '<!doctype html><title>Apply</title><iframe src="/inner"></iframe>'}));
+  await page.goto('http://jobs.example.test/apply');
+  await page.waitForFunction(() => document.querySelector('iframe')?.contentDocument?.querySelector('form'));
+  await page.evaluate(() => { globalThis.__jobadabraNoGuard = true; });
+  const inner = page.frames().find(frame => frame.url().endsWith('/inner'));
+  await inner.evaluate(() => { globalThis.__jobadabraNoGuard = true; });
+  for (const file of PAGE_FILES) await inner.evaluate(fs.readFileSync(new URL(`extension/${file}`, root), 'utf8'));
+  at('reading the frame');
+  const labels = (await readAnswers(cdp)).map(row => row.label);
+  assert.ok(labels.length > 3, `the frame's questions are read: ${labels.join(' | ')}`);
+  assert.deepEqual(labels.filter(label => /cards\[|\[field\d/.test(label)), [], `no field name shown as a question: ${labels.join(' | ')}`);
+}));

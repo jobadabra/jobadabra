@@ -88,12 +88,22 @@ function inPage(ask) {
 const call = ask => `(${inPage.toString()})(${JSON.stringify(ask ?? null)})`;
 const run = async (place, ask) => (await place.cdp.send('Runtime.evaluate', {expression: call(ask), returnByValue: true, ...(place.contextId ? {contextId: place.contextId} : {})}))?.result?.value;
 
+/** The main world of each frame, by frame id: where the extension's fill kit lives (extension/fill-one.js), so a frame is read with the same labels and buttons as the page. A session's contexts are told when Runtime.enable starts. */
+async function mainWorlds(cdp) {
+  const worlds = new Map();
+  cdp.on?.('Runtime.executionContextCreated', event => { const context = event?.context; if (context?.auxData?.isDefault && context.auxData.frameId) worlds.set(context.auxData.frameId, context.id); });
+  await cdp.send('Runtime.enable').catch(() => null);
+  return worlds;
+}
+
 /** The documents a tab's form may stand in: the page, its own iframes, then those of another site (`targets`: lib/frame-targets.js list). `id` names one across reads of the same page. */
 async function places(cdp, targets) {
   const tree = await cdp.send('Page.getFrameTree').catch(() => null), found = [{id: 'page', cdp}];
-  for (const {frame} of tree?.frameTree?.childFrames || []) {
-    const world = await cdp.send('Page.createIsolatedWorld', {frameId: frame.id, worldName: 'jobadabra-review'}).catch(() => null);
-    if (world?.executionContextId) found.push({id: frame.id, cdp, contextId: world.executionContextId});
+  const children = tree?.frameTree?.childFrames || [], mains = children.length ? await mainWorlds(cdp) : new Map();
+  for (const {frame} of children) {
+    // Why (21 Dec 2026, Codex on #5083): an isolated world cannot see the fill kit, so a frame's page-button answers and sibling titles were lost; the isolated world stays as the way in when the main one is not told.
+    const contextId = mains.get(frame.id) || (await cdp.send('Page.createIsolatedWorld', {frameId: frame.id, worldName: 'jobadabra-review'}).catch(() => null))?.executionContextId;
+    if (contextId) found.push({id: frame.id, cdp, contextId});
   }
   for (const target of await targets().catch(() => [])) if (!found.some(place => place.id === target.id)) found.push({id: target.id, cdp: target.cdp});
   return found;
