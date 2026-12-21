@@ -41,6 +41,8 @@ const refuseRealChange = (exec, env) => { if (exec === execFileSync && (env.NODE
 const testReadsReal = (exec, env) => exec === execFileSync && Boolean(env.NODE_TEST_CONTEXT || env.JOBADABRA_UNDER_TEST);
 const real = (exec, args, timeout) => { try { return exec('security', args, {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024, ...(timeout ? {timeout} : {})}); } catch { return null; } };
 
+const NO_ITEM = 44, ATTRIBUTES_MS = 10000;   // `security`'s exit code for "The specified item could not be found in the keychain"
+
 /** True when this computer has a secret store the app can keep a secret in: the Mac's Keychain or Windows' Credential Manager (not Linux). */
 export const hasStore = (platform = process.platform) => platform === 'darwin' || platform === 'win32';
 
@@ -80,14 +82,22 @@ export function read(service, {account, env = process.env, exec = execFileSync, 
 }
 
 /**
- * The password of an item Electron made for its safeStorage ("<app name> Safe Storage"), read once by lib/keychain-migration.js to move the saved tokens to the new item.
- * A REAL item of the person's Keychain, so a test run or the twin never reads it (null), and a test never reaches the genuine `security` (refuseRealChange).
- * @returns {string|null} null when denied, missing, timed out (`timeoutMs`: the macOS prompt waits for a person), isolated, or not macOS
+ * The password of an item Electron made for its safeStorage ("<app name> Safe Storage"), read by lib/keychain-migration.js to move the saved tokens to the new item.
+ * `accounts` in the order Electron tries them: the first that exists (told by its attributes: macOS asks nothing) is the only one read, so a person is asked once at most.
+ * A REAL item of the person's Keychain, so a test run or the twin never reads it, and a test never reaches the genuine `security` (refuseRealChange).
+ * @returns {{password: string|null, state: 'read'|'refused'|'not-found'}} 'refused': denied, no answer in `timeoutMs` (the macOS question waits for a person), or the Keychain could not be asked
  */
-export function readSafeStorage(service, account, {env = process.env, exec = execFileSync, platform = process.platform, timeoutMs = 120000} = {}) {
-  if (isolated(env) || platform !== 'darwin') return null;
+export function readSafeStorage(service, accounts, {env = process.env, exec = execFileSync, platform = process.platform, timeoutMs = 120000} = {}) {
+  if (isolated(env) || platform !== 'darwin') return {password: null, state: 'refused'};
   refuseRealChange(exec, env);
-  return String(real(exec, ['find-generic-password', '-w', '-s', service, '-a', account], timeoutMs) || '').replace(/\r?\n$/, '') || null;
+  const ask = (args, timeout) => { try { return {text: String(exec('security', args, {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout}) || '')}; } catch (error) { return {status: error?.status}; } };
+  for (const account of accounts) {
+    const item = ['-s', service, '-a', account], found = ask(['find-generic-password', ...item], ATTRIBUTES_MS);
+    if (found.status === NO_ITEM) continue;
+    const password = found.text === undefined ? '' : (ask(['find-generic-password', '-w', ...item], timeoutMs).text || '').replace(/\r?\n$/, '');
+    return {password: password || null, state: password ? 'read' : 'refused'};
+  }
+  return {password: null, state: 'not-found'};
 }
 
 // One item's comment ("email=… job=…"), never its secret; '' when there is none.
