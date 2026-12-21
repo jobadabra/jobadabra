@@ -75,7 +75,7 @@ test('an older write\'s result never takes back a newer pick, and nothing is mad
 test('the next pick is added to what this app last wrote, not to what the disk still holds', t => {
   const at = folder(t), kept = createKeptForms(at);
   kept.drafts.put('s1', 'City', 'Berlin');
-  fs.writeFileSync(path.join(at, 'drafts', 's1.json'), JSON.stringify({version: 1, session: 's1', at: Date.now(), drafts: []}));
+  fs.writeFileSync(path.join(at, 'drafts', 's1.json'), JSON.stringify({version: 1, session: 's1', at: 1_000_000, drafts: []}));
   kept.drafts.put('s1', 'Visa', 'No');
   assert.deepEqual(kept.drafts.of('s1'), {City: 'Berlin', Visa: 'No'});
 });

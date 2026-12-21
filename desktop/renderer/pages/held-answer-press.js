@@ -25,7 +25,7 @@ const sent = ({question, value, key, picks, tick, text}) => ({label: question, .
 /**
  * `item`: the held session; `given`: [{question, value}] typed in the drawer, {question, key, picks} for the options picked of a several-choice question, or {question, tick, key, text} for an agreement ticked there; `on`: the drawer's callbacks (toast); `ask`: the keep question (a test answers it);
  * `more`: something else is still asked; `earlier`: what was written before this one, for the one keep question. -> 'done' (written, the run goes on), 'gone' (the page is not held:
- * fill it again), or 'refused' (no field took an answer, or the call failed: said in a toast, the form stays as it was).
+ * fill it again), 'refused' (the page took none of the answers: said in a toast, the form stays as it was), or 'failed' (the call itself failed, e.g. a browser that did not answer: same toast; a pick stays chosen to be sent again).
  */
 export async function answerInPage(item, given, on, ask = askKeep, {more = false, earlier = []} = {}) {
   const result = await Promise.resolve(window.pilot.sessionAnswerHeld(item.id, given.map(sent), more)).catch(error => ({ok: false, error: String(error?.message || error)}));
