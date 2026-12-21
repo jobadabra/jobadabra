@@ -64,6 +64,8 @@ test('Send presses only when the page still holds exactly what the person read',
   s.change(null);
   assert.equal((await s.call('liveSubmit', 's1', ROWS)).ok, false, 'a page that cannot be read is not sent');
   assert.deepEqual(s.pressed, []);
+  for (const none of [null, 'x', {}]) assert.equal((await s.call('liveSubmit', 's1', none)).ok, false, 'a Send from a review that showed no answers sends nothing');
+  assert.deepEqual(s.pressed, []);
   s.change(ROWS);
   assert.deepEqual([await s.call('liveSubmit', 's1', ROWS), s.pressed], [{ok: true}, ['Submit']]);
 });

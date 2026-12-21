@@ -128,7 +128,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     return file ? review.setFile(String(session || ''), ask, file) : {ok: false, why: 'cancelled'};
   });
   // `shown`: the answers the person read in the review; when the page no longer holds exactly those, nothing is pressed.
-  ipcMain.handle('liveSubmit', async (_, session, shown = null) => {
+  ipcMain.handle('liveSubmit', async (_, session, shown) => {
     const id = String(session || '');
     if (DEMO) return {ok: false, error: 'The demo app has no hidden browser.'};
     const control = await submitControl(id).catch(() => '');
@@ -142,6 +142,8 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
       const facts = await pageFacts(cdp, {targets: frames.list});
       if (!facts) return {ok: false, error: 'The page could not be read. Press Submit again in a moment.'};
       if (facts.left.length) return {ok: false, left: facts.left.length, error: `${plural(facts.left.length, 'required field')} left. Fill ${facts.left.length === 1 ? 'it' : 'them'} in the live page first.`};
+      // Why (21 Dec 2026, Claude review of #5083): a Send from the review always names the answers it showed; none (not read yet, or a failed read) is no Send. Only the person's own Submit of the page, with no review, passes nothing at all.
+      if (shown !== undefined && !Array.isArray(shown)) return {ok: false, error: 'The page could not be read. Press Submit again in a moment.'};
       const changed = Array.isArray(shown) && review ? await review.changedBeforeSend(id, cdp, {targets: frames.list}, shown) : [];
       if (!changed) return {ok: false, error: 'The page could not be read. Press Submit again in a moment.'};
       if (changed.length) return {ok: false, changed};
