@@ -1,6 +1,7 @@
 // The final browser action for a one-shot Full automation permit: recheck the same form and exact named control immediately before clicking.
 
 /** Inspect, or ready the press inside the real page (its own world); only counts/digests leave it, and an ambiguous/invalid/changed page returns ready:false. 'press' tags the button for automaticPress. `mode`: the session's; only 'auto' may send an answer the AI wrote. `step`: the judge's ('final' | 'middle'); a finished draft lets a Background form be ready on its final page only. */
+// clean-code-ok: Why (21 Dec 2026, A79): a closed script run inside the page, so the scroll put-back cannot live in a shared helper; it adds two lines to the check that already stood at the limit.
 export async function submissionPage(action, {control = '', seal = '', mode = '', step = ''} = {}) {
   const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
   const visible = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none';
@@ -43,13 +44,13 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   // Why (2026-10-28, e2e proof of Background automation, measured): a Submit button below the fold has no element at its point, so every filled form read as not safe and went to the person;
   // in view first, then asked what is on top (the live view's own press does the same: desktop/ready-fill/live.mjs BUTTON_AT).
   // Why (21 Dec 2026, A79/A80 met live): the look moves the page and every scroll box around the button; each goes back where the person had it right after, so the live view keeps its place.
-  const places = [[document.scrollingElement || document.documentElement, document.scrollingElement?.scrollLeft ?? 0, document.scrollingElement?.scrollTop ?? 0]];
-  for (let up = button?.parentElement; up; up = up.parentElement) if (up.scrollTop || up.scrollLeft || up.scrollHeight > up.clientHeight) places.push([up, up.scrollLeft, up.scrollTop]);
+  const ancestors = []; for (let up = button?.parentElement; up; up = up.parentElement) ancestors.push(up);
+  const places = [document.scrollingElement, ...ancestors].filter(Boolean).map(box => [box, box.scrollLeft, box.scrollTop]);
   button?.scrollIntoView?.({block: 'center', behavior: 'instant'});
   // At the document the point names the shadow host: follow it into each open shadow root to the control on top.
   const deepPoint = (x, y) => { let el = document.elementFromPoint(x, y); for (let inner = el?.shadowRoot?.elementFromPoint(x, y); inner && inner !== el; inner = el.shadowRoot?.elementFromPoint(x, y)) el = inner; return el; };
   const rect = button?.getBoundingClientRect(), onTop = rect && deepPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-  for (const [box, left, top] of places) { box.scrollLeft = left; box.scrollTop = top; }
+  places.forEach(([box, left, top]) => { box.scrollLeft = left; box.scrollTop = top; });
   // Why (14 Dec 2026, owner: "Send it (Recommended)"): Full automation sends an answer the AI wrote from the person's facts, as it does the letter: the first Apply for me run on our servers filled 3 forms and
   // sent none over an optional open question. Why (21 Dec 2026, owner: "Yes, Ready to send (Recommended)"): a Background form with every required field filled was handed back as unfinished over one finished draft. Nothing is
   // sent there without the person's own Submit, and Ready to send names the draft to read first (renderer/asked-items.js readyDrafts), so it no longer holds the form's final page; on an earlier page it does, as nobody could read it from the last one.
