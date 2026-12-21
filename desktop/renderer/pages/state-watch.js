@@ -37,8 +37,8 @@ function cancelledRows(sessions, jobs, now) {
   const listed = new Set((shared.needRows || []).map(row => pageKey(row.key)));
   for (const [key, gone] of cancelled) {
     const job = jobs.get(key);
-    if (present.has(key) && !sessions.some(item => pageKey(item.url) === key && item.cancelling)) cancelled.delete(key);   // a new application: its own rows say it
-    else if (job && JSON.stringify(job.check ?? null) !== gone.check) cancelled.delete(key);   // checked again: a new press
+    const again = present.has(key) && !sessions.some(item => pageKey(item.url) === key && item.cancelling);   // a new application: its own rows say it
+    if (again || (job && JSON.stringify(job.check ?? null) !== gone.check)) cancelled.delete(key);   // or checked again: a new press
   }
   return [...cancelled.keys()].filter(key => listed.has(key) && !present.has(key)).map(key => ({id: `cancelled:${key}`, returned: true}));
 }

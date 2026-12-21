@@ -163,6 +163,7 @@ on:
       - 'desktop/renderer/same-job.js'
       - 'desktop/renderer/searches-view.js'
       - 'desktop/renderer/session-summary.js'
+      - 'desktop/renderer/state-checks.js'
       - 'desktop/renderer/store-name.js'
       - 'desktop/renderer/warning-reason.js'
       - 'desktop/renderer/work-eligibility.js'
