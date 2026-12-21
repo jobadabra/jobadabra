@@ -49,7 +49,8 @@ const fillEnded = (item, formShown) => formShown && (item?.kind === 'form' || it
 /** "Answer N questions" when there are any, else `otherwise`'s line. */
 const answerOr = (count, otherwise) => (count ? ['Answer', {count}] : [otherwise, {}]);
 // Why (A01, the 0.9.71 retest, via coordinator 27; owner: "Build it, show me first"): "answer 1 question" named no question; the row names the first one by its own label ("Expected annual salary"), plus how many more.
-const namedOr = (questions, otherwise) => (questions.length ? ['AnswerNamed', {question: questions[0], count: questions.length - 1}] : [otherwise, {}]);
+// `all`: how many the drawer lists, the ones only the page can take included (A105: the row said 2, the drawer listed 3).
+const namedOr = (questions, otherwise, all = questions.length) => (questions.length ? ['AnswerNamed', {question: questions[0], count: all - 1}] : [otherwise, {}]);
 /**
  * The step of a file the person chose by hand that is not known to be in the reopened form (lib/kept-files.js): check it, by its name, or with none when the list cannot be read. Null without one.
  * Nothing is sent by itself until it is there.
@@ -99,7 +100,7 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
   if (ready || held.state === 'ready_for_review' || sessionReview(item, ready)) return ['ReviewSubmit', {}];
   if (named === 1 && asked[0].kind === 'tick') return ['Tick', {question: questions[0], count: 1}];
   // Only what the drawer can answer is named; a form whose questions only the page takes is finished there, as its drawer says (owner, 21 Dec 2026: "Yes, ship it (Recommended)").
-  if (named) return namedOr(asked.filter(one => one.kind !== 'page').map(one => one.label), 'FinishForm');   // the questions the drawer asks, by name (A01), before the form's own count of empty fields
+  if (named) return namedOr(asked.filter(one => one.kind !== 'page').map(one => one.label), 'FinishForm', named);   // the questions the drawer asks, by name (A01), before the form's own count of empty fields
   if (left > 0) return ['Answer', {count: left}];
   if (item.status === 'input') return answerOr(askedCount(item), 'AnswerIt');
   return ['FinishForm', {}];

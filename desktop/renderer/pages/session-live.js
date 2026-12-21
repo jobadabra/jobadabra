@@ -27,6 +27,8 @@ import {bandShown, statusBand} from './drawer-band.js';
 import {asReopening, reopening} from '../reopening.js';
 import {answersInPage} from '../answers-in-page.js';
 import {buttonOf} from '../next-step.js';
+import {leftClosed, openHere} from '../application-state.js';
+import {noteDraft} from './drafts-seen.js';
 import {answerInPage, keepAnswers} from './held-answer-press.js';
 import {sentDay} from './session-sent-question.js';
 import {paintEnding} from './session-ending.js';
@@ -230,9 +232,16 @@ const asksIfSent = card => card.kind === 'unsure' && !card.refused;   // a refus
  * (the run going on, a bot check), never empties a box (A01: ae's journey; Codex review on #4971).
  */
 const keepTyped = v => { v.typed = {...v.typed, ...Object.fromEntries((v.asks?.answers() || []).map(one => [one.question, one.value]))}; };
+/** How many questions this closed form's drawer still has an empty box for. */
+const openIn = (v, item) => openHere(v.on?.formState?.(item.id) || item.background, v.typed).length;
 async function keepDraft(v, item, question, value, why, was) {
   v.picked[question] = value ?? '';
   v.typed = {...v.typed, [question]: value ?? ''};
+  noteDraft(item.id, question, value);
+  if (view === v && v.card?.kind === 'closed' && v.card.asks && v.card.open !== openIn(v, item)) {   // each answer lowers the number, the last one turns Answer into Continue, here and on the row (A140)
+    renderLive(v.item, v.on);
+    document.dispatchEvent(new Event('applying-stage'));
+  }
   const kept = await Promise.resolve(window.pilot.sessionDraft?.(item.id, question, value, why, was)).catch(error => ({ok: false, error: String(error?.message || error)}));
   if (!kept || kept.ok || v.draftWarned) return;
   v.draftWarned = true;   // once per open drawer: it is said, not repeated a letter
@@ -306,7 +315,7 @@ function statusOf(v, item, card, form, drafts) {
 function drawCard(item, on = view?.on) {
   const form = on?.formState?.(item.id) || item.background, drafts = readyDrafts(item.background, form);
   const named = askedItems(form).filter(one => !drafts.includes(one.label)).length;   // what the drawer's one list asks: the number said is the number of its rows
-  const v = viewFor(item), card = sessionCard(item, {facts: v.facts, asks: named, closed: v.state.kind === 'closed', linkOff: shared.formsOpen?.linkOff});
+  const v = viewFor(item), card = sessionCard(item, {facts: v.facts, asks: named, open: openHere(form, v.typed).length, left: leftClosed(form, v.typed).length, closed: v.state.kind === 'closed', linkOff: shared.formsOpen?.linkOff});
   v.card = card; v.item = item;
   holdTold(item.id, card.live === true);
   $('ss-decision').className = `ss-next tone-${card.tone}`;
@@ -416,7 +425,13 @@ export function renderLive(shown, on) {
     if (!tick && !name) go.setAttribute('aria-label', named(shortQuestion(next.question)));   // the whole question for a screen reader
     return go;
   };
-  const draw = {stop, submit, send, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), cancelRun: () => button(buttonOf(['CancelRun']), 'primary', () => on.cancel?.()), openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext,
+  // A closed form's Answer (A140): brings the person to the first empty box; it answers nothing itself.
+  const answerHere = () => button(buttonOf(['AnswerNamed']), 'primary', () => {
+    const [next] = openHere(on?.formState?.(item.id) || item.background, view.typed), input = asks.answers().find(one => one.question === next?.label)?.input;
+    input?.scrollIntoView?.({block: 'center'});
+    input?.focus?.();
+  });
+  const draw = {stop, submit, send, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), cancelRun: () => button(buttonOf(['CancelRun']), 'primary', () => on.cancel?.()), openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext, answerHere,
     renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.()),
     lookAtForm: () => button(buttonOf(['Refused']), 'primary', () => revealPreview(item.id, true)), wasNotSent: () => button(t('pagesApplying.itWasNotSent'), 'secondary', () => on.notSent?.())};
   // While the app opens or sends, the band says so: no button that looks like the next step (owner, 21 Dec 2026: "\"continue\" loads forever").

@@ -7,6 +7,7 @@ import {lineOf, nextStep, readyStep} from '../next-step.js';
 import {sending} from '../ready-sending.js';
 import {formCounts} from '../session-summary.js';
 import {chromePaused} from '../session-state.js';
+import {draftsOf} from './drafts-seen.js';
 import {pageClosed} from './held-pages.js';
 import {shared} from './shared.js';
 
@@ -18,11 +19,11 @@ export const wireSteps = parts => { known = parts; };
 /** What nextStep reads beside the session: its tab, its form's own count of what is left, and whether its held page is known to be closed. */
 export function factsOf(entry) {
   const form = known.reviewStates.get(entry.id) || null, counts = formCounts(form);
-  return {gone: known.formGone(entry), paused: chromePaused(entry, shared.formsOpen), ready: known.formReady(entry), left: counts.hasForm ? counts.left : 0, form, closed: pageClosed(entry)};
+  return {gone: known.formGone(entry), paused: chromePaused(entry, shared.formsOpen), ready: known.formReady(entry), left: counts.hasForm ? counts.left : 0, form, closed: pageClosed(entry), drafts: draftsOf(entry.id)};
 }
 /** The step [name, values] of `entry` at its pipeline `stage` (renderer/pipeline-stage.js): 'needs' and 'ready' have one, any other stage is the app's own work: null. */
 export const stepAt = (entry, stage) => (stage === 'needs' ? nextStep(entry, factsOf(entry))
-  : stage === 'ready' ? readyStep(entry, {sending: sending(entry.id), form: known.reviewStates.get(entry.id), closed: pageClosed(entry)}) : null);
+  : stage === 'ready' ? readyStep(entry, {sending: sending(entry.id), form: known.reviewStates.get(entry.id), closed: pageClosed(entry), drafts: draftsOf(entry.id)}) : null);
 
 /**
  * A job's application at work for its Jobs row and board card: rowSession's {stage, label, tone, ready} plus its `step` and that step's `line`, or null. `entry`: the job's session; `starting`: its Apply press is still being queued.

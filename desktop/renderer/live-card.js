@@ -117,8 +117,10 @@ const GO_ON = () => ({button: t('pagesNextStep.buttonContinue')});   // the clos
 // What the card says of its words (owner, 21 Dec 2026, "Yes, use these (Recommended)"): nothing kept goes on from the saved answers; and since the refill keeps the job's own mode, one that will send by itself (`refillSends`, lib/fill-again.js refillMode) says so.
 // A pressed Submit without a confirmation never gets here (handedCard comes first), so "Nothing has been sent yet" is always true. Guard: test/unit/renderer/session-live.test.js.
 const closedWords = (background, key) => [t(`${key}${background.kept === true ? '' : 'Fresh'}`, GO_ON()), background.refillSends === true ? t('pagesReadyTab.closedNoteAuto') : ''].filter(Boolean).join(' ');
+// A136: one that waited at the site's check says so; it is never opened again without the person's press (lib/background-continue.js).
+const checkWords = background => [t('pagesNextStep.lineContinueCheck', GO_ON()), background.refillSends === true ? t('pagesReadyTab.closedNoteAuto') : ''].filter(Boolean).join(' ');
 const closedCard = (card, background, cancelling) => ({kind: 'closed', was: card.kind, kept: background.kept === true, live: false, title: t('pagesReadyTab.closedTitle'), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '',
-  note: closedWords(background, 'pagesReadyTab.closedNote'), input: false, filling: '', submit: null, marks: false});
+  note: card.kind === 'check' ? checkWords(background) : closedWords(background, 'pagesReadyTab.closedNote'), input: false, filling: '', submit: null, marks: false});
 
 // A closed form's questions (pages/asked-list.js draws them with an answer box).
 const unnamed = label => /^\d+ more fields?$/.test(label);   // session-needs.js's marker for fields the page did not name: there is nothing to ask about them
@@ -134,6 +136,7 @@ export function closedQuestions(state) {
 /**
  * Pure: what the card says for a session's background state and the page's latest facts (null until read).
  * `asks`: how many named questions the form still asks (closedQuestions): a closed card or one with fields left then offers Continue filling.
+ * `open`: how many of them a closed form's drawer still has an empty box for (application-state.js openHere): its button says Answer until there is none; `left`: those and the ones only its page can take (leftClosed), the number its title says.
  * `takes`: false when this open page takes no answer from the app (answers-in-page.js): its questions are then only named (`names`) and finished on the page, never typed into boxes nothing reads.
  * `linkOff`: `formsOpen.linkOff` ({port, code}) when the app's own connection for the extension is closed; `inWindow`: the session moved into a form window; `closed`: the page check found no page.
  * `stuck`: the session's own ending (item.stuck), the title of a card whose form was never found.
@@ -148,7 +151,7 @@ export function liveCard(background = {}, facts = null, options = {}) {
   return wasReady(background) && card.pill ? {...card, pill: [t('pagesPipeline.ready'), 'neutral']} : card;
 }
 /** Pure: the card of the application `item`; the drawer passes what its open page said (`facts`, `closed`), a row of the list what it knows, so both read one state. */
-export const sessionCard = (item, {facts = null, asks = 0, closed = false, linkOff = null} = {}) => liveCard(item.background || {}, facts, {asks, note: item.note || '', stuck: item.stuck, linkOff, cancelling: !!item.cancelling,
+export const sessionCard = (item, {facts = null, asks = 0, open = 0, left, closed = false, linkOff = null} = {}) => liveCard(item.background || {}, facts, {asks, open, left, note: item.note || '', stuck: item.stuck, linkOff, cancelling: !!item.cancelling,
   inWindow: item.stage === 'window', closed, takes: answersInPage(item)});
 /** The card for a session's state, before liveCard words its pill: a gone page, questions to ask, or the page as it stands. */
 function cardOf(background, facts, options) {
@@ -158,7 +161,7 @@ function cardOf(background, facts, options) {
   if (GONE_KINDS.has(card.kind) && (options.closed || formGone(background))) {
     const closed = closedCard(card, background, !!options.cancelling);
     // Why-changed: a closed form from Ready to send offered only Open in my browser (18 Dec 2026) — owner, 21 Dec 2026: "We should never have to 'Open in my browser'". It goes on here like any other and keeps its place in Ready to send.
-    return asks && card.kind !== 'check' && !wasReady(background) ? {...closed, asks, title: t('pagesPipeline.asksClosedTitle', {count: asks}), note: closedWords(background, 'pagesPipeline.asksNoteClosed')} : closed;
+    return asks && card.kind !== 'check' && !wasReady(background) ? {...closed, asks, open: options.open || 0, title: options.left === 0 ? closed.title : t('pagesPipeline.asksClosedTitle', {count: options.left ?? asks}), note: closedWords(background, `pagesPipeline.asksNoteClosed${options.open ? 'Open' : ''}`)} : closed;
   }
   // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): a held page with fields left and named questions asks them in the drawer, one main button to the next one (owner, 19 Dec 2026, "Build it (Recommended)"); Show it waits in the ⋯.
   // Codex review on #4903: the page's facts come only once the live preview opens, so a held form asks its named questions before them (card.show waits on the facts).
@@ -199,10 +202,10 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
   return reviewCard(background, facts, {left, filled, note, cancelling});
 }
 
-/** A card that asks something (liveCard `asks`): one main button, to the next thing asked on a held page or Continue on a closed one; the rest waits in the ⋯ (owner, 19 Dec 2026, "Build it (Recommended)" on the render). */
+/** A card that asks something (liveCard `asks`): one main button, to the next thing asked, or Continue on a closed form with nothing left to answer here; the rest waits in the ⋯ (owner, 19 Dec 2026, "Build it (Recommended)" on the render). */
 const askButtons = (card, window) => {
   const held = card.kind === 'review';   // the page is still open: Show it (and Show in a window) can open it
-  return {row: [held ? 'answerNext' : 'continueFilling'], menu: [...(held ? ['showIt'] : []), ...(held && window ? ['showWindow'] : []), ...(held ? ['openBrowser'] : []), 'skip']};
+  return {row: [held ? 'answerNext' : card.open ? 'answerHere' : 'continueFilling'], menu: [...(held ? ['showIt'] : []), ...(held && window ? ['showWindow'] : []), ...(held ? ['openBrowser'] : []), 'skip']};
 };
 
 // The kinds whose buttons never depend on anything else. One button, never two ways to choose from (owner, 20 Dec 2026, via coordinator 27: the next step is "very clear at any point").
@@ -217,7 +220,7 @@ const KIND_BUTTONS = {
 
 /**
  * Pure: the drawer's buttons for a card, by name, where each one goes: `row` (the action row, the first one primary) or `menu` (the drawer's ⋯). `window`: Show in a window is offered here.
- * Names: removeJob, cancelRun, solveCheck, signIn, finishForm, renewLinkedin, stop, submit, hint, showIt, sent, unsure, lookAtForm, wasNotSent, fillAgain, answerNext, continueFilling, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
+ * Names: removeJob, cancelRun, solveCheck, signIn, finishForm, renewLinkedin, stop, submit, hint, showIt, sent, unsure, lookAtForm, wasNotSent, fillAgain, answerNext, answerHere, continueFilling, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
  * Why (27, 18 Dec 2026: "every drawer state the text names a button for actually renders that button"): one pure list, so a test reads each card's words against its buttons.
  */
 export function liveButtons(card, {window = false} = {}) {

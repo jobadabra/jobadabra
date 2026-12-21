@@ -32,7 +32,8 @@ import {stepAt} from './session-step.js';
 import {paintNeeds, rowMore} from './needs-list.js';
 import {applicationMenu, listMenu} from './session-menu.js';
 import {paintIconActions} from './icon-actions.js';
-import {askHeldPages} from './held-pages.js';
+import {askDrafts} from './drafts-seen.js';
+import {askHeldPages, pageClosed} from './held-pages.js';
 import {rowStatus} from '../drawer-status.js';
 import {sendingSince} from '../ready-sending.js';
 import {statusMark} from '../status-mark.js';
@@ -171,7 +172,9 @@ export function renderSessionPage() {
       company: job.company?.trim() || entry.company, location: job.location?.trim() || entry.location, code: job.code || entry.jobCode,
       logo: sessionLogo(entry), status: rowStatus(entry, sendingSince(entry.id)), open: () => openSession(entry.id), press: (step, button) => shared.doStep(entry, step, button), menu: () => applicationMenu(entry), ending: !!entry.cancelling, current: entry.id === item?.id && drawerOpen()};
   };
-  void askHeldPages(sessionList, () => document.dispatchEvent(new Event('applying-stage')));
+  const redraw = () => document.dispatchEvent(new Event('applying-stage'));
+  void askHeldPages(sessionList, redraw);
+  void askDrafts(sessionList, pageClosed, redraw);
   paintNeeds($('ap-needs-sections'), [...unsureOf(sessionList), ...rowsOf(sessionList, 'needs')].map(needRow).concat(shared.needRows || []), reason => toastMessage(t('pagesReadyTab.actionFailed'), reason, null, 'bad'));
   if (!item) { clearHeader(); return; }
   const [label, tone] = stateOf(item);
