@@ -8,10 +8,10 @@ import {needsElectron} from '../../test/needs-electron.js';
 import {probeWindow} from './window-probe.js';
 
 const live = {skip: needsElectron.skip};
-let seen;
+let seen, opened;
 before(() => {
   if (needsElectron.skip) return;
-  seen = probeWindow({timeout: 120000, script: async kit => {
+  const run = probeWindow({timeout: 120000, script: async kit => {
     await kit.until(() => window.__jp?.askUpdate, 'the app');
     const box = () => document.getElementById('update-dialog'), out = {};
     const way = async press => { const answer = window.__jp.askUpdate({version: '0.9.58'}); out.open ??= box().open && !document.getElementById('update-now').disabled; press(); const yes = await answer; return [yes, !!box()]; };
@@ -42,10 +42,12 @@ before(() => {
     button.click(); out.askedAgain = seenNow();
     say({started: 3, step: 'failed', why: 'lost'});   // 0.9.79 failed and its pop-up is open; the menu's check then finds 0.9.80
     window.__jp.updateShow(); out.sameFailure = seenNow();
-    window.__jp.updateOffer({version: '0.9.80'}); window.__jp.updateShow(); out.newer = {...seenNow(), link: document.getElementById('update-all')?.href};
+    window.__jp.updateOffer({version: '0.9.80', url: 'https://www.jobadabra.top/changelog/0.9.80'}); document.getElementById('update-page').click();   // the background check, with the old pop-up still open
+    window.__jp.updateShow(); out.newer = {...seenNow(), link: document.getElementById('update-all')?.href};
     box()?.close(); await kit.until(() => !box(), 'the pop-up to close');
     return out;
-  }}).result;
+  }});
+  seen = run.result; opened = run.host;
 });
 
 test('it opens with Update now ready and the link to that version', live, () => {
@@ -78,6 +80,7 @@ test('after a failed update, the menu\'s check that finds another version shows 
   assert.deepEqual([seen.sameFailure.title, seen.sameFailure.button], ["The update to 0.9.79 beta didn't finish", 'Update failed']);
   assert.deepEqual([seen.newer.title, seen.newer.ways, seen.newer.link], ['Update to 0.9.80', ['later', 'now'], 'https://www.jobadabra.top/changelog/0.9.80']);
   assert.doesNotMatch(seen.newer.button, /failed/i);
+  assert.match(JSON.stringify(opened), /changelog\/0\.9\.80/, 'the old pop-up\'s Download page still opens a page');
 });
 
 test('a restart the person called off: a press on the button asks for it again, it never opens a pop-up with nothing to do', live, () => {

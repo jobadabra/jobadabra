@@ -31,8 +31,9 @@ export function offer(update) {
   notice?.hold(update);
   void notice?.tell();
 }
+// Its buttons read the state at the press: a newer version may have replaced the failure while the pop-up stood open, and both ways on are then that version's.
 const openRunning = () => {
-  popup = showUpdate(running, {again: () => (running ? void install({again: true}) : $('nav-update').click()), page: () => window.pilot.openExternal(running.url)});
+  popup = showUpdate(running, {again: () => (running ? void install({again: true}) : $('nav-update').click()), page: () => window.pilot.openExternal((running || offered).url)});
 };
 // One report of the install. Its first one opens the pop-up, whoever started it (this window's Update now, the menu's, Back to stable); one that fails with the pop-up closed says so in a toast too.
 export function report(state) {
