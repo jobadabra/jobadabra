@@ -1,7 +1,7 @@
 // What the extension's requests are answered with: its token, the Applied-session bookkeeping, the Apply-with-Claude tickets, the version
 // check, and localEnv (the environment the shared worker code runs in) with the learning after a fill. Re-exported by server.js.
 // Guarded by desktop/test/unit/extension/local-server.test.js, automation.test.js, app.test.js and cover-letter.test.js.
-import {workTable} from './work-table.js';
+import {askCountries, workTable} from './work-table.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -145,6 +145,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     notionCall: (route, method = 'GET', body) => notion.call(notionToken, method, route, body),
     get PROFILE_TEXT() { return Promise.resolve(kept('profile', ids.NOTION_PROFILE_PAGE_ID)).then(text => withoutPlaceless(storage, markUnconfirmed(storage, text))); },
     get WORK_TABLE() { return workTable(storage); },   // Nationality and the zones, as codes (lib/work-table.js)
+    onUnknownCountries: codes => askCountries(storage, codes).then(added => { if (added) { appLog('fill', `added ${added} country row(s) to Work eligibility, to be answered once`); tellWindow('moved', ['open questions']); } }),
     get ANSWERS_TEXT() { return Promise.resolve(kept('answers', ids.NOTION_ANSWERS_PAGE_ID)).then(text => withoutPlaceless(storage, text)); },
     // The imported CV's jobs and schools (cv/cv.json) for the form AI. Never imported by a fill: no cv.json, no block, no AI call (cc, 11 Oct 2026).
     get CV_FACTS_TEXT() { return Promise.resolve(cvFactsOf(storage)); },

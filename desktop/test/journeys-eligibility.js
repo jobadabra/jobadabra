@@ -62,3 +62,22 @@ test('scenario: "not authorised in the location of the role", given on a London 
   assert.equal(await page.text(), before, 'none of them reached the Profile');
   assert.deepEqual([forms.theirsFor(LONDON).values.find(each => each.label === HERE).value, forms.theirsFor(BERLIN)], ['No', null]);
 });
+
+test('scenario: a form asks about Canada, the table has no word on it: asked once in Fill your details, and the next form is answered from that row', async () => {
+  const {answerForm} = await import('../shared/app-core/extension.js');
+  const sections = await import('../lib/profile-sections.js'), {workTable, askCountries} = await import('../lib/work-table.js'), review = await import('../lib/details-review.js');
+  const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-canada-journey-')), {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({store: 'sqlite', telemetry: false});
+  await sections.save(storage, 'eligibility', [{label: 'Nationality', value: 'Romania'}]);
+  const field = {field: 'q', label: 'May you work in Canada without sponsorship?', type: 'radio', options: ['Yes', 'No'], required: true};
+  const reply = {stop_reason: 'end_turn', usage: {billing: 'subscription'}, content: [{type: 'text', text: JSON.stringify({eligible: true, eligibility_note: '', pay_asks: [], start_asks: [],
+    permit_asks: [{field: 'q', asks: 'work_right', countries: ['CA'], searched: false, yes: 'Yes', no: 'No'}], answers: [{field: 'q', note: '', value: 'Yes', confidence: 'high', category: 'knockout', use: 'fill', fact: 'work_permit', link_box: 'none', declares: 'none', source: ''}]})}]};
+  const fill = async () => (await answerForm({PROFILE_TEXT: '', ANSWERS_TEXT: '', CV_FACTS_TEXT: '', WORK_TABLE: await workTable(storage), onUnknownCountries: codes => askCountries(storage, codes),
+    store: {findJob: async () => null, kit: async () => null}}, {url: 'https://forms.example.test/a', fields: [field]}, {messages: {create: async () => reply}})).answers[0];
+  assert.deepEqual([(await fill()).value, (await fill()).use], ['', 'kind'], 'asked of the person, never typed');
+  const asked = (await review.pending(storage)).filter(item => item.question === 'May you work in Canada?');
+  assert.equal(asked.length, 1, 'one question, however many forms');
+  assert.equal((await review.answer(storage, asked[0].key, 'no, needs sponsorship')).ok, true);
+  const answered = await fill();
+  assert.deepEqual([answered.value, answered.use], ['No', 'fill']);
+});

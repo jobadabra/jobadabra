@@ -24,7 +24,7 @@ import * as contactReview from './contact-review.js';
 import * as contactDetails from './contact.js';
 import * as cvQueue from './cv-queue.js';
 import {folded} from './eligibility-older.js';
-import {eligibilityOf, isOldLine, zoneOfLabel} from '../renderer/work-eligibility.js';
+import {eligibilityOf, isCountryRow, isOldLine, zoneOfLabel} from '../renderer/work-eligibility.js';
 import {anthropicApi} from './ai/anthropic-api.js';
 import {log} from './log.js';
 import {organize} from './profile-routing.js';
@@ -91,6 +91,9 @@ export function salaryReviewRows(facts) {
   }));
 }
 
+// A country a form asked about is asked in words, not by its bare name (owner, 21 Dec 2026).
+const askedAs = (home, label) => (home === 'eligibility' && isCountryRow(label) ? t('detailNotice.mayWork', {country: label}) : label);
+
 // The queue items, as the pages are now (a line gone from its page is not asked). Reads the Profile, and the answers page only when a choice is there.
 export async function pending(storage, {fetcher, now = new Date(), ai = {}} = {}) {
   const opened = openStore(storage, {fetcher}), kept = formats.kept(storage);
@@ -139,7 +142,7 @@ export async function pending(storage, {fetcher, now = new Date(), ai = {}} = {}
     for (const line of lines) {
       if (home === 'eligibility' && (folded(storage, line) || (asked(line.value) && (isOldLine(line) || zoneWaits(line))))) continue;   // an older eligibility line the zones answer: folded into them on Save, never asked (#2322)
       const format = formatFor({marked: line.kind ? {kind: line.kind} : null, kept: kept[keyOf(line.label)]});
-      if (asked(line.value)) out.push(item('open', {home, label: line.label}, {question: line.label, format, hint: hintOf(line.value), details: {where: HOME_NAMES[home], fact: line.label}}));
+      if (asked(line.value)) out.push(item('open', {home, label: line.label}, {question: askedAs(home, line.label), format, hint: hintOf(line.value), details: {where: HOME_NAMES[home], fact: line.label}}));
       else if (needsCheck(format.kind, line.value)) out.push(...checks(line, {home, format}));
       else unclear(line, {home, label: line.label, value: line.value}, HOME_NAMES[home], format);
     }

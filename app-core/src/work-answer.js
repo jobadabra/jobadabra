@@ -44,18 +44,23 @@ function wordsFor(yes, read, field) {
 const FACTS = ['work_permit', 'sponsorship'];
 /**
  * `answers` with every right-to-work question answered from the table. A question the first reading calls one but did not read, or the table cannot answer, is the person's (never the AI's own answer).
- * An answer the person gave for this very job (`mine`: their lines) stays. -> {answers, counts: {answered, asked} or null when the form has none}.
+ * An answer the person gave for this very job (`mine`: their lines) stays.
+ * -> {answers, counts: {answered, asked} or null when the form has none, unknown: the country codes of the questions the table had no word on}.
  */
 export function applyPermits(answers, reads, fields, table, { mine = [] } = {}) {
   const byField = new Map((Array.isArray(reads) ? reads : []).map((read) => [read?.field, read])), fieldOf = new Map(fields.map((f) => [f.field, f]));
-  const own = new Set(mine.map(plain)), counts = { answered: 0, asked: 0 };
+  const own = new Set(mine.map(plain)), counts = { answered: 0, asked: 0 }, unknown = new Set();
   const out = answers.map((a) => {
     const read = byField.get(a.field), field = fieldOf.get(a.field);
     if ((!read && !FACTS.includes(a.fact)) || own.has(plain(field?.label))) return a;
     const yes = read ? fromTable(read, table) : null, value = yes === null ? '' : wordsFor(yes, read, field);
     counts[value ? 'answered' : 'asked'] += 1;
+    if (!value && ['work_right', 'sponsorship'].includes(read?.asks) && read.countries?.length === 1) {
+      const code = String(read.countries[0]).trim().toUpperCase();
+      if (!rightIn(code, table, true)) unknown.add(code);
+    }
     if (!value) return held(a, field?.type);
     return { ...a, value, category: 'knockout', use: 'fill', fact: read.asks === 'sponsorship' ? 'sponsorship' : 'work_permit', confidence: 'high', computed: 'work_table', declares: 'settled', guess: undefined };
   });
-  return { answers: out, counts: counts.answered + counts.asked ? counts : null };
+  return { answers: out, counts: counts.answered + counts.asked ? counts : null, unknown: [...unknown] };
 }

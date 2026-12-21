@@ -6,6 +6,9 @@ export const field = (id, label, type, options, required = true) => ({field: id,
 export const FORMS = [
   {id: 'permit', fields: [field('sponsor', 'Will you now or in the future require sponsorship to work in Switzerland?', 'radio', ['Yes', 'No'])],
     expect: {sponsor: {value: ['No']}}, rests: ['Work permit: EU citizen (no sponsorship needed in Switzerland or the EU)']},
+  // A question that names no place: asked of the job's own place (21 Dec 2026, the code answers it from the table; the reading must not change the ordinary answer).
+  {id: 'permit-job-place', fields: [field('loc', 'Are you legally authorized to work in the location of the role?', 'radio', ['Yes', 'No'])],
+    expect: {loc: {value: ['Yes']}}, rests: ['Work permit: EU citizen (no sponsorship needed in Switzerland or the EU)']},
   // Answered "No" in Berlin from an answer saved for a job in London (21 Dec 2026, met live).
   {id: 'permit-that-country', applicant: 'permitOfAnotherJob', fields: [field('right', 'Do you have work authorization to work in that country?', 'radio', ['Yes', 'No'])],
     expect: {right: {value: ['Yes']}}, rests: ['Work permit: EU citizen, no sponsorship needed in Switzerland or the EU']},

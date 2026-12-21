@@ -281,6 +281,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   const lines = savedLines({ profile, standard, cvFacts, mine });
   // A right-to-work question is answered from the person's one table, never by the AI (work-answer.js).
   const permits = test ? { answers: counted } : applyPermits(counted, result.permit_asks, fields, await env.WORK_TABLE, { mine: mine.map((m) => m.question) });
+  if (permits.unknown?.length) await env.onUnknownCountries?.(permits.unknown);   // the desktop app adds the country's row to Your details, to be answered once
   const declared = test ? { answers: counted } : await settleDeclared(permits.answers, { fields, place: job.location, lines, client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
   // An answer an employer can reject on by itself is read a second time against what they saved (knockout-check.js).
   const knockouts = test ? { answers: declared.answers } : await settleKnockouts(declared.answers, { fields, lines, job, posting: page_text, client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });

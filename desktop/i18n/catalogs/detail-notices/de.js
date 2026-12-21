@@ -6,6 +6,7 @@ export const messages = {
   "alreadyAnswered": "Bereits beantwortet",
   "questionClosed": "Diese Frage ist nicht mehr offen",
   "typeAnswer": "Gib zuerst die Antwort ein",
+  "mayWork": "Darfst du in folgendem Land arbeiten: {country}?",
   "lineChanged": "Diese Zeile wurde geändert; es wurde nichts gespeichert",
   "pickParts": "Wähle zuerst die Bestandteile aus",
   "pickLevel": "Wähle zuerst das Niveau aus",

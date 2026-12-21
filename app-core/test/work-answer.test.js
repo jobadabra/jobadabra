@@ -49,7 +49,7 @@ test('the AI answer never stands: the table replaces it, and with no reading or 
 test('an answer the person gave for this job stays, and other fields are not touched', () => {
   assert.equal(applyPermits([guess], [read], [radio], table('yes, freely'), { mine: [radio.label] }).answers[0], guess);
   const other = { field: 'n', value: '3', fact: 'notice_period', use: 'fill' };
-  assert.deepEqual(applyPermits([other], [], [{ field: 'n' }], table('yes, freely')), { answers: [other], counts: null });
+  assert.deepEqual(applyPermits([other], [], [{ field: 'n' }], table('yes, freely')), { answers: [other], counts: null, unknown: [] });
 });
 
 const LABEL = 'Are you legally authorized to work in the location of the role?';
@@ -66,6 +66,12 @@ test('a saved line that once answered another job changes nothing: the job\'s ow
   }
   const unknown = await answerForm(env(table('yes, freely')), { url: 'https://forms.example.test/a', fields: [asked] }, client(['CA']));
   assert.deepEqual([unknown.answers[0].value, unknown.answers[0].use], ['', 'kind'], 'a country the table does not hold is asked');
+});
+
+test('a country the table has no word on is named once for the app to ask; a permit it cannot use, a zone and several countries are not', () => {
+  const ca = { ...read, countries: ['CA'] };
+  assert.deepEqual(applyPermits([guess], [ca], [radio], table('yes, freely')).unknown, ['CA']);
+  for (const other of [read, { ...read, countries: ['CA', 'DE'] }, { ...read, searched: false }]) assert.deepEqual(applyPermits([guess], [other], [radio], table('yes, with a permit')).unknown, []);
 });
 
 test('a permit answer kept from before is worked out again, without its old value; the person\'s own is not touched', () => {
