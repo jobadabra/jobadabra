@@ -1,12 +1,13 @@
 // Your details' fact cards as a calm summary (owner, 21 Oct 2026: "ugly, too disorganized, too crowded"): at most two columns of a short label over a short value,
 // lines that say the same thing joined into one, the first few lines with "Show all N", and ONE "N to check" count in the card's header instead of a mark on every
-// cell. Shortening is by shape only (a common start, a clause, a length), never by words; the full saved words stay on hover, nothing is dropped or invented.
+// cell. Salary scopes and units stay fully visible; only exact salary duplicates join. Other shortening is by shape only (a common start, a clause, a length),
+// never by words; the full saved words stay on hover, nothing is dropped or invented.
 // Guarded by test/unit/renderer/fact-summary.test.js.
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {el, pill} from './components.js';
 import {shortLabel, valueAndNote} from './survey-rows.js';
-import {splitPermit} from './question-values.js';
+import {splitPermit, splitSalary} from './question-values.js';
 import {NATIONALITY, ZONES, eligibilityOf, isOldAsked, isRowName, zoneOfLabel} from './work-eligibility.js';
 
 export const SHOWN = 4;   // lines before "Show all N"
@@ -29,13 +30,20 @@ function sharedStart(labels) {
 }
 
 // lines: [{label, value, kind?, note?, check?}] -> [{label, value, title, check}]. Lines with the same value and the same first words join into one:
-// "Authorised to work in the UK?" and "... the US?" with one answer read "UK · US", the answer once.
+// "Authorised to work in the UK?" and "... the US?" with one answer read "UK · US", the answer once. Salaries only join exact duplicates of label, value, kind and note.
 export function summaryLines(lines) {
-  const rows = lines.filter(line => line.label && String(line.value ?? '').trim()).map(line => ({...line, key: String(line.value).trim().toLowerCase()}));
+  const rows = lines.filter(line => line.label && String(line.value ?? '').trim()).map(line => ({...line, salary: line.kind === 'salary' || Boolean(splitSalary(line.value).number), key: String(line.value).trim().toLowerCase()}));
   const out = [], done = new Set();
   rows.forEach((row, at) => {
     if (done.has(at)) return;
-    const same = rows.map((other, i) => [other, i]).filter(([other, i]) => !done.has(i) && other.key === row.key);
+    // Why (21 Dec 2026, owner salary audit): equal pay text does not make two markets the same scope; shortening can hide units or a second amount.
+    if (row.salary) {
+      const duplicates = rows.map((other, i) => [other, i]).filter(([other, i]) => !done.has(i) && other.salary && other.label === row.label && other.value === row.value && (other.note || '') === (row.note || '') && (other.kind || '') === (row.kind || ''));
+      duplicates.forEach(([, i]) => done.add(i));
+      out.push({label: row.label, value: row.value, title: [row.label, row.value, row.note].filter(Boolean).join('\n'), check: duplicates.some(([other]) => other.check)});
+      return;
+    }
+    const same = rows.map((other, i) => [other, i]).filter(([other, i]) => !done.has(i) && !other.salary && other.key === row.key);
     const prefix = same.length > 1 ? sharedStart(same.map(([other]) => other.label)) : '';
     if (prefix) {
       same.forEach(([, i]) => done.add(i));
