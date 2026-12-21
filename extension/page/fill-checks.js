@@ -53,7 +53,7 @@
   // The boxes the person's own click or key set, as they left them: no script's click counts, ours or the site's, nor the driver's (extension/input-gap.js).
   // Why (Codex on #5049, 21 Dec 2026): a reworded box that came back empty, ticked and cleared again by them, looked untouched, so their job waited for good.
   const byTheirHand = new WeakMap();
-  window.addEventListener('click', event => {
+  window.addEventListener?.('click', event => {
     const box = event.composedPath()[0];
     if (event.isTrusted && box?.matches?.('input[type=checkbox]') && !document.documentElement.hasAttribute('data-jobadabra-driving')) byTheirHand.set(box, {checked: box.checked, words: boxWords(box)});
   }, true);
