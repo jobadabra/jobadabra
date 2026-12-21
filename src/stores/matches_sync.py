@@ -107,6 +107,8 @@ def record(job, status):
                             'evidence': score_evidence.shown(fit)}}   # what the CV leaves out and what tailoring won (src/ai/score_evidence.py)
     if job.get('first_seen_at'):
         found['first_seen'] = job['first_seen_at'][:10]
+    if job.get('found_via'):   # never cleared: a job found before the column existed stays empty, a later search leaves a known one
+        found['found_via'] = job['found_via'][:80]
     return {**found, **facts(job)}
 
 

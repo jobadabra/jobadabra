@@ -131,6 +131,7 @@ delete and let it repopulate.
 | Deadline | Date | Application deadline, when the posting states one |
 | Posted | Date | When the posting was published |
 | CV evidence | Text | What the posting asks for and where you show it (your CV, or only your Experience), the score a tailored CV can reach and the one before tailoring. Written by the app as JSON; empty for a score made without a CV |
+| Found via | Text | the public name of the board or feed that first found the job (`added by hand` for one the person added); empty for a job found before this column, never guessed |
 | Apply route | Select | `LinkedIn Easy Apply`, `Employer site`: where LinkedIn's own job page sends you; empty until a LinkedIn job page was read |
 | Responsibilities | Text | What the role involves: up to 4 short lines, one per line |
 | Last update | Last edited time |  |
