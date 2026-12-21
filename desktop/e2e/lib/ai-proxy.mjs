@@ -24,7 +24,8 @@ export const FAILURES = {
   'invalid-key': {status: 401, type: 'authentication_error', message: 'invalid x-api-key'},
   'no-credit': {status: 400, type: 'invalid_request_error', message: `${PLANTED} Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.`},
   // Why (17 Dec 2026, #4816 and the app-wide AI stop): an offline suite's ask with no stored answer is "no answer here", not "your key was refused": a refused key is a real
-  // AI stop now (the pop-up, lib/ai-paused.js), and a blanket 401 put it on every offline suite. A plain 400 is no stop and no retry, in the app and in the engine.
+  // AI stop now (the pop-up, lib/ai-paused.js), and a blanket 401 put it on every offline suite. A plain 400 is no stop and no retry (app and engine), and its
+  // first words (PLANTED) keep a failed step from blaming the account for it (21 Dec 2026, bug D15).
   'no-answer': {status: 400, type: 'invalid_request_error', message: `${PLANTED} no stored answer for this ask`},
 };
 // -> {status, body} for a failure mode, or null for "pass the request through" (and for 'hang', which never answers).
