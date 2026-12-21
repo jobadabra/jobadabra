@@ -120,7 +120,9 @@ test('a fill on a hung browser comes back with its restart', async () => {
 });
 
 // The owner's 17 Dec, end to end: queued, opened, filling, the browser gone.
-test('the controller: ten silent minutes cannot happen; a job with nothing kept is handed over with a reason within a minute, and no Submit follows', async () => {
+// Why (owner, 19 Dec 2026: "Yes, always continue (Recommended)"; agreed with ar, 21 Dec 2026): a job with nothing kept starts again from an empty form in its own mode the first time its browser dies,
+// and goes to the person the second time; each loss is settled within one look, so the ten silent minutes cannot come back.
+test('the controller: ten silent minutes cannot happen; a job with nothing kept starts again once in its own mode, is handed over with a reason the second time, and no Submit follows', async () => {
   let at = 1e12, alive = true;
   const app = {id: 'app', url: 'https://jobs.example.test/lost', stage: 'Kit ready'}, sections = new Map([['📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [], records = new Map(), starts = [];
   const call = async (_storage, entity, method, args) => ({
@@ -139,8 +141,16 @@ test('the controller: ten silent minutes cannot happen; a job with nothing kept 
   const before = starts.length;
   alive = false;
   at += LOOK;
-  assert.deepEqual(await controller.sweepStalled(), ['session1']);
-  assert.equal(starts.length, before + 1, 'and a browser runs again for the other jobs');
+  assert.deepEqual(await controller.sweepStalled(), [], 'the first loss is not handed over');
+  assert.equal(starts.length, before + 1, 'a browser runs again, once');
+  assert.deepEqual([records.get('session1').background.state, records.get('session1').background.mode, records.get('session1').background.manualOverride], ['queued', 'auto', false], 'queued again in its own mode');
+  assert.deepEqual(events, [], 'nothing reserved, nothing sent');
+  await controller.handle({action: 'poll', owner: 'owner'});
+  await controller.handle({action: 'filling', owner: 'owner', session: 'session1'});
+  records.get('session1').background.state = 'filling';
+  alive = false;
+  at += LOOK;
+  assert.deepEqual(await controller.sweepStalled(), ['session1'], 'lost again: the person\'s, within one look');
   assert.deepEqual([records.get('session1').background.state, records.get('session1').background.reason], ['needs_user_handoff', 'no_progress']);
   assert.deepEqual(events, []);
 });
