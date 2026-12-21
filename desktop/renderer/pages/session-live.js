@@ -201,6 +201,7 @@ export function closeLive() {
 onLeaveView('sessions', closeLive);   // Why (2026-10-28, B follow-up 1): going to another page closes the stream too, not only drawing another session
 const button = actionButton;
 const KEEPS_USED = new Set(['filling', 'review', 'ready']);   // the card kinds a written field's "Filled in the page" stays on
+const asksIfSent = card => card.kind === 'unsure' && !card.refused;   // a refused application is never asked "was it sent?" (A88)
 /**
  * What the person typed in the drawer's boxes belongs to the open view (one per session), not to a block: a redraw while they type or while one field is written, or a card between that asks nothing
  * (the run going on, a bot check), never empties a box (A01: ae's journey; Codex review on #4971).
@@ -296,7 +297,7 @@ function drawCard(item, on = view?.on) {
   v.asks = asks;
   // No Submit to press: what to do instead is said here ("Use the page's own Submit", "Reading the page…"; Claude review on #4832), never beside the button (owner, 21 Dec 2026, the footer: "very chaotic").
   const hint = liveButtons(card).row.includes('hint') ? [el('p', 'muted small live-hint', card.submit.hint)] : [];
-  const day = card.kind === 'unsure' ? (v.day ||= sentDay(item)) : null;   // kept with the view: an edited day survives a redraw
+  const day = asksIfSent(card) ? (v.day ||= sentDay(item)) : null;   // kept with the view: an edited day survives a redraw
   const review = showsReview(item, card) ? answersOf(v) : null;
   if (review) { $('ss-next-title').textContent = reviewTitle(); state.textContent = reviewMeta(review); }
   drawInPlace($('ss-question'), [...livePart(v, card, review), ...(review ? [review.root] : [el('p', 'rich-p muted small', card.note), ...hint]), ...(day ? [day] : []), ...(asks ? [asks] : [])]);
@@ -373,7 +374,8 @@ export function renderLive(shown, on) {
     return go;
   };
   const draw = {stop, submit, send, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), cancelRun: () => button(buttonOf(['CancelRun']), 'primary', () => on.cancel?.()), openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext,
-    renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.())};
+    renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.()),
+    lookAtForm: () => button(buttonOf(['Refused']), 'primary', () => revealPreview(item.id, true)), wasNotSent: () => button(t('pagesApplying.itWasNotSent'), 'secondary', () => on.notSent?.())};
   const opens = () => { const node = button(goOnWords, 'primary', () => {}); node.disabled = true; node.setAttribute('aria-busy', 'true'); return node; };
   const actions = reopening(item.id) ? [opens()] : row.filter(name => name !== 'hint').flatMap(name => [].concat(draw[name]()));
   drawActions($('ss-actions'), actions);

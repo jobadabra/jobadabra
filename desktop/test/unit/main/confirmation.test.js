@@ -157,3 +157,23 @@ test('what a non-confirmation page is: moved or form only when said, anything el
   const verdict = await judgeConfirmation({}, {job: JOB, page: JOB, title: 'Hello', text: 'x'}, {client: null, judge: async () => ({confirmation: false, after: 'moved', host: 'h', path: '/p', inputs: 0}), mark: async () => ({ok: true})});
   assert.equal(verdict.after, 'moved', 'the extension is told, to hand the form over with it');
 });
+
+// A88 (live, 21 Dec 2026): the site's plain refusal, in its own words. The model's "refused" is kept, and "spam" only when it says the page said spam.
+const REFUSAL = {url: 'https://jobs.example/a/application', title: 'Application', headings: ["We couldn't submit your application"],
+  text: "We couldn't submit your application. Your application submission was flagged as possible spam. If you believe this was a mistake, please submit your application again. Try these steps:"};
+test('a refusal of the whole application is refused, or spam when the page says so (A88)', async () => {
+  const sent = [];
+  const ask = text => judgePage({messages: {create: async request => { sent.push(request.messages[0].content); return {content: [{type: 'text', text}], usage: {}}; }}}, REFUSAL);
+  assert.equal((await ask('{"confirmation":false,"bot_check":false,"after":"refused","spam":true}')).after, 'spam');
+  assert.equal((await ask('{"confirmation":false,"bot_check":false,"after":"refused","spam":false}')).after, 'refused');
+  assert.equal((await ask('{"confirmation":false,"bot_check":false,"after":"form","spam":true}')).after, 'form');
+  assert.match(sent[0], /flagged as possible spam/, 'the model reads the refusal itself');
+});
+
+// Review on #5105: the model can only answer what the schema allows; a field the code reads and the schema lacks is never sent (spam was unreachable).
+test('every field of the answer that the code reads is in the schema the model is given', async () => {
+  let schema;
+  await judgePage({messages: {create: async request => { schema = request.output_config.format.schema; return {content: [{type: 'text', text: '{}'}], usage: {}}; }}}, REFUSAL);
+  for (const field of ['confirmation', 'bot_check', 'after', 'spam']) assert.ok(schema.properties[field] && schema.required.includes(field), field);
+  assert.ok(schema.properties.after.enum.includes('refused'));
+});

@@ -57,3 +57,14 @@ test('the drawer of a form still open after Send names what it asks, and draws n
   assert.equal(sessionCard(form, {asks: 0}).names, undefined, 'nothing to name: the plain card');
   assert.equal(sessionCard(pressed('unknown'), {asks: 2}).names, undefined, 'an unknown outcome asks "Was this sent?", no list');
 });
+
+test('the drawer of a refused application says it was not sent, spam only when the page said so (A88)', async () => {
+  const {sessionCard} = await import('../../../renderer/live-card.js');
+  const spam = sessionCard(pressed('s', {afterPress: 'spam'}), {}), other = sessionCard(pressed('r', {afterPress: 'refused'}), {});
+  assert.equal(spam.title, 'The site did not accept this application');
+  assert.equal(spam.note, 'It was not sent. The site flagged it as possible spam. Check the form, then press Send yourself.');
+  assert.equal(other.note, 'It was not sent. Check the form, then press Send yourself.');
+  assert.equal(spam.submit.on, false, 'the Send stays the person\'s own, on the page');
+  const {liveButtons} = await import('../../../renderer/live-card.js');
+  assert.deepEqual(liveButtons(spam).row, ['lookAtForm', 'wasNotSent'], 'never "was it sent?" under "It was not sent"');
+});
