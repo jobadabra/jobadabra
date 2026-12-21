@@ -147,7 +147,7 @@ test('a Ready to send row has its own step and button, and none while the app wo
   assert.deepEqual(said(at('ready_for_review'), {sending: true}), ['Sending…', '']);
   assert.deepEqual(said(at('queued', {restored: true})), ['Reopening the saved form…', '']);
   assert.deepEqual(said(handed('app_closed')), ['Goes on with your saved answers and CV', 'Continue']);
-  assert.deepEqual(said(handed('submission_outcome_unknown')), ['Send was pressed and no confirmation came. Was it sent?', 'Check']);
+  assert.deepEqual(said(handed('submission_outcome_unknown')), ['Send was pressed and no confirmation came. Was it sent?', 'Check submission']);
   // Codex review on #4917: the questions are the form's own state (session-needs.js reviewStates), handed in as `form`.
   assert.deepEqual(said(handed('incomplete_or_uncertain'), {form: {pending: ['Notice period?', 'Visa?']}}), ['2 questions, first: “Notice period?”', 'Answer']);
   assert.deepEqual(said(handed('incomplete_or_uncertain'), {form: {pending: ['Visa?']}}), ['1 question: “Visa?”', 'Answer']);
