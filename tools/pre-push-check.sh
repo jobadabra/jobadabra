@@ -169,7 +169,7 @@ if [ "$ship_push" = 1 ] && command -v node >/dev/null && [ -d "$repo/desktop/nod
   fi
   if [ -n "$touched_js" ] && [ -f "$repo/desktop/test/tooling/ci/hardcoded-page-words.test.js" ]; then
     words="$(cd "$repo/desktop" && timed "page words" node --test test/tooling/ci/hardcoded-page-words.test.js 2>&1)" || block "a new page word or vendor list (CI would be red):
-$(grep -E '✖|AssertionError' <<<"$words" | head -6)"
+$(grep -E '✖|AssertionError' <<<"$words" | head -6 | grep . || tail -6 <<<"$words")"
   fi
 fi
 # JS cycles and measured browser/runtime boundaries ratchet against main (owner, 29 Oct 2026); old violations never block.
