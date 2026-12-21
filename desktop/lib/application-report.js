@@ -159,7 +159,8 @@ export function createApplicationReport({track, bySchedule = () => false, formOf
     const item = items.get(id);
     if (!item) return;
     closed(item);
-    settle(item, 'left');   // taken off the list with its hand-over still open: the person did not finish it
+    // Taken off the list with its hand-over still open: in Jobadabra's browser the app sees every send, so it was left; a form in the person's Chrome may have been sent there, which the app cannot see: not told.
+    if (item.view.background) settle(item, 'left'); else { clearTimer(item.afterTimer); item.handed = null; }
     items.delete(id);
   }
   function closed(item) {

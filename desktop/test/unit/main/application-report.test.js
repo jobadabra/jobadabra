@@ -114,6 +114,8 @@ test('a hand-over says within a day what came of it: finished, left or returned,
   terminals.remove('f1');
   assert.equal(afters().length, 1, 'once per hand-over');
 
+  await open('s1'); form('s1', {left: 0, asks: []}); rest(); terminals.remove('s1');
+  assert.deepEqual(afters().slice(1), [], 'a Chrome form taken off the list may have been sent there: nothing is told');
   await open('l1', 'fill'); state('l1', 'needs_user_handoff', 'incomplete_or_uncertain'); form('l1'); rest();
   terminals.remove('l1');
   await open('l2', 'fill'); state('l2', 'needs_user_handoff', 'incomplete_or_uncertain'); form('l2'); rest();
