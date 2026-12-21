@@ -81,6 +81,18 @@ def home(board):
     return f'{parts.scheme}://{parts.netloc}/'
 
 
+
+def confirm(board, entry):
+    """Confirm an unknown board identity from accepted yield or shared evidence; never replace an explicit verdict.
+    Prior relevant counts, paid role history and the Scout/fit proof identify the site, independently of the current role.
+    """
+    from ..ai import board_ideas
+    if entry.get('site_kind') is None and (entry.get('paid_for') or entry.get('relevant') or board_ideas._proved(board)):
+        entry['site_kind'] = 'job board'
+        entry.pop('site_page', None)
+        entry.pop('gone_days', None)
+
+
 def kind(board, fetch, ask=None):
     """(kind, home page): kind 'gone', 'job board', 'one employer', 'other', or None when unknown (no AI, a refusal, a passing error)."""
     if careers.READER is None:   # the AI page reader is off (tests, a user who keeps pages from the AI): no check at all

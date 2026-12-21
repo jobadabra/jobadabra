@@ -372,10 +372,8 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
             or read_board(board, search, via, entry.get('route'), early=early, show=show)   # a general board's link with no word: its own search first
         if board.get('charset'):   # learned on this read (board_paths.read): its next searches ask in it at once
             entry['charset'] = board['charset']
-        # Why (21 Dec 2026, owner, p8): an empty search and an organisation's home page cannot undo relevant jobs already read.
-        # Site identity holds across role changes; the ordinary yield history still decides whether to read it.
-        if entry.get('paid_for') or entry.get('relevant') or board_ideas._proved(board):
-            entry['site_kind'] = 'job board'
+        # Why (21 Dec 2026, owner, p8): accepted yield/shared evidence confirms an unknown identity before a home-only verdict.
+        board_check.confirm(board, entry)
         if not result[0] and result[1] not in ('browser', 'abroad') and entry.get('site_kind') in (None, 'gone'):
             site, page = board_check.kind(board, fetch)
             if site:

@@ -158,6 +158,21 @@ class ReadTests(unittest.TestCase):
         self.read([board(1)])
         self.assertEqual(self.data['boards']['b1.example'].get('site_kind'), 'job board')
 
+    def test_confirmed_identity_clears_stale_page_details(self):
+        self.data['boards']['b1.example'] = {'name': 'Board 1', 'search_url': board(1)['search_url'],
+                                            'state': 'empty', 'last_read': '2026-12-20T00:00:00+00:00',
+                                            'paid_for': ['trades'], 'site_page': 'Old page', 'gone_days': ['2026-12-19']}
+        self.read([board(1)])
+        self.assertEqual(self.data['boards']['b1.example']['site_kind'], 'job board')
+        self.assertNotIn('site_page', self.data['boards']['b1.example'])
+        self.assertNotIn('gone_days', self.data['boards']['b1.example'])
+
+    def test_shared_evidence_does_not_overwrite_an_explicit_gone_verdict(self):
+        self.data['boards']['b1.example'] = {'name': 'Board 1', 'search_url': board(1)['search_url'],
+                                            'site_kind': 'gone', 'gone_days': ['2026-12-19']}
+        self.read([{**board(1), 'rank': 17, 'measured': True}])
+        self.assertNotEqual(self.data['boards']['b1.example']['site_kind'], 'job board')
+
     def test_shared_measured_jobs_also_outweigh_a_contrary_home_verdict(self):
         proved = {**board(1), 'rank': 17, 'measured': True}
         self.read([proved])
