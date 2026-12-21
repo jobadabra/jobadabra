@@ -161,7 +161,7 @@ export async function backgroundPage(tabId, role, botCheck) {
   if (botCheck) await checks.expire(context.session, tabId);
   const reason = await owned().observe(context.session, role, botCheck);
   const handed = reason ? await backgroundChallenge(tabId, reason) : false;
-  if (handed && reason.startsWith('captcha_')) await markCheck(tabId);
+  if (handed && atWall(await owned().inspect(context.session))) await markCheck(tabId);   // only while still held at it: a late hand-over the person's pass overtook is dropped, and says nothing
   return handed;
 }
 const AFTER_WORDS = new Set(['form', 'moved', 'refused', 'spam']);
