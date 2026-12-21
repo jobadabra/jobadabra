@@ -25,7 +25,7 @@ before(() => {
     await kit.until(() => rows().length >= 8, 'the eight rows');
     const number = node => Number(/\d+/.exec(node?.textContent || '')?.[0] || 0);
     const sections = [...document.querySelectorAll('#ap-needs-sections > section')].map(section => ({title: section.querySelector('h2').textContent, rows: [...section.querySelectorAll('.ss-row')].map(row => ({
-      company: row.querySelector('.ss-row-top').textContent.split(' · ')[0], line: row.querySelector('.ss-row-next').textContent, buttons: [...row.querySelectorAll('button:not(.ss-row-more)')].map(button => button.textContent), solid: row.querySelector('button').classList.contains('primary')}))}));
+      company: row.querySelector('.ss-row-top').textContent.split(' · ')[0], line: row.querySelector('.ss-row-next').textContent, buttons: [...row.querySelectorAll('button:not(.ss-row-more)')].map(button => button.textContent), solid: row.querySelector('.ss-row-do').classList.contains('primary')}))}));
     const counts = {rows: rows().length, tab: number(document.getElementById('pl-needs-count')), menu: number(document.getElementById('nav-applying-badge')), foot: number(document.getElementById('nav-sessions-text'))};
     const ends = rows().map(row => Math.round(row.querySelector('.ss-row-do').getBoundingClientRect().right)), tags = document.querySelectorAll('#ap-needs-sections .mode-pill').length;
     const pressOf = id => document.querySelector(`#ap-needs-sections .ss-row[data-key="${id}"] .ss-row-do`);
@@ -46,7 +46,7 @@ test('three sections, the easiest first; each row says its one step and has one 
   assert.deepEqual(said(answer), [['Ember Systems', '1 question: “What is your notice period?”', 'Answer'], ['Granite Pay', '3 questions, first: “Expected salary”', 'Answer']], 'fewest questions first');
   assert.deepEqual(said(restart)[0], ['Harbor Mobility', 'Send was pressed and no confirmation came. Was it sent?', 'Check'], 'what may already be sent comes first');
   assert.deepEqual(said(restart).slice(1).sort(), [['Iris Cloud', 'You stopped it. Your answers are kept and go back into the form.', 'Continue'],
-    ['Juniper Works', 'You stopped it. Goes on with your saved answers and CV.', 'Continue'], ['Kestrel Data', 'The posting is closed', 'Remove']]);
+    ['Juniper Works', 'You stopped it. Goes on with your saved answers and CV.', 'Continue'], ['Kestrel Data', 'The posting is closed', 'Something wrong?', 'Remove']]);   // an application that ended badly also offers its report
   assert.ok(screen.result.sections.flatMap(section => section.rows).every(row => row.solid));
   assert.equal(screen.result.tags, 0, 'no mode tag beside the step');
 });

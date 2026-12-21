@@ -1820,7 +1820,7 @@
       <div class="jd-head ss-drawer-head">
         <div class="jd-top"><div class="jd-title ss-title">
           <!-- One title, one status line (owner, 9 Dec 2026: "one status, one list, the rest folded"): the company · role, then what is left in words. -->
-          <div class="ss-title-row"><h2 id="ss-title" data-i18n="screenStaticMain.text76">Application sessions</h2><span class="ss-title-role" id="ss-role"></span><span id="ss-status"></span><a class="link small ss-view-job" id="ss-view-job" href="#" data-i18n="pagesSessionStates.viewJob">View job</a></div>
+          <div class="ss-title-row"><h2 id="ss-title" data-i18n="screenStaticMain.text76">Application sessions</h2><span class="ss-title-role" id="ss-role"></span><span id="ss-status"></span><a class="link small ss-view-job" id="ss-view-job" href="#" data-i18n="pagesSessionStates.viewJob">View job</a><button type="button" class="secondary icon-btn ss-tell" id="ss-tell"><i data-icon="flag"></i></button></div>
           <div class="ss-subtitle ss-status-line" id="ss-status-line"><b class="ss-next-title" id="ss-next-title"></b><span class="muted" id="ss-next-state"></span><span id="ss-stage"></span><span id="ss-form-state"></span><span class="muted small ss-needs-count" id="ss-needs-count" hidden></span></div>
           <!-- The list's thin bar, under the one status line it counts for (owner via 27, 17 Dec 2026: "ONE status line with a thin progress bar under it"). -->
           <div class="ss-needs-bar" id="ss-needs-bar" hidden><span id="ss-form-bar"></span></div>
@@ -2642,6 +2642,26 @@
     <div class="dialog-foot">
       <button class="ghost" id="why-skip" type="button" data-i18n="screenStaticDialogsTwo.text825">Just quit</button>
       <button class="primary" id="why-send" type="button" data-i18n="screenStaticDialogsTwo.text826">Send &amp; quit</button>
+    </div>
+  </form>
+</dialog>
+<!-- A report from its place (pages/report.js): a search, an application, a page. No attachments to pick. -->
+<dialog id="report-dialog" class="panel-dialog">
+  <form method="dialog">
+    <div class="dialog-head"><span class="dialog-icon"><i data-icon="flag"></i></span><h2 id="report-title"></h2>
+      <button class="icon-button" value="cancel" formnovalidate title="Close" aria-label="Close" data-i18n-title="screenCommon.close" data-i18n-aria-label="screenCommon.close"><i data-icon="close"></i></button></div>
+    <p class="dialog-lead" id="report-about"></p>
+    <label id="report-ask"></label>
+    <div class="chip-row report-reasons" id="report-chips"></div>
+    <label for="report-words" id="report-words-label"></label>
+    <textarea id="report-words" rows="3" maxlength="4000"></textarea>
+    <p class="muted small" id="report-sent"></p>
+    <details class="telemetry-shown"><summary data-i18n="screenStaticSettings.text588">See what's sent</summary><pre class="log" id="report-preview"></pre></details>
+    <p class="muted small" id="report-answer"></p>
+    <p id="report-message" class="message"></p>
+    <div class="dialog-foot">
+      <button class="secondary" value="cancel" formnovalidate data-i18n="screenCommon.cancel">Cancel</button>
+      <button id="report-send" class="primary" value="default"></button>
     </div>
   </form>
 </dialog>

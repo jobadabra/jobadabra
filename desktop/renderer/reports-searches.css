@@ -2,7 +2,7 @@
 .rs-list, .rs-detail { display: grid; gap: var(--sp-4); }
 .rs-runs { display: grid; gap: var(--sp-2); }
 .rs-run, .rs-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); }
-.rs-head { grid-template-columns: auto minmax(0, 1fr); }
+.rs-head { grid-template-columns: auto minmax(0, 1fr) auto; }   /* the third column: the report's own button, top right */
 .rs-run { cursor: pointer; border-left: 4px solid var(--line); transition: border-color .15s, box-shadow .15s; }
 .rs-run:hover { box-shadow: 0 1px 6px color-mix(in srgb, var(--ink) 12%, transparent); }
 .rs-run.is-good { border-left-color: var(--good); }

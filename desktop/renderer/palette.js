@@ -59,7 +59,14 @@ export function rank(commands, query) {
 }
 
 // The palette: a dialog with a search box and the ranked commands; ↑/↓ to move, Enter or a click to run.
-export function openPalette(commands) {
+// Commands a page adds itself, without a line in pages/nav.js (pages/report.js: "Report a problem").
+const extra = [];
+/** Adds a ⌘K command for the life of the window. Takes {group, name() in the current language, hint, keywords, run}; returns nothing useful. */
+export const addCommand = command => extra.push(command);
+
+/** Opens ⌘K over `listed` (pages/nav.js paletteCommands) and the added commands. Takes [{group, label, hint, keywords, run}]; returns nothing; an older palette is replaced. */
+export function openPalette(listed) {
+  const commands = [...listed, ...extra.map(one => ({...one, label: one.name()}))];
   document.getElementById('palette')?.remove();
   const dialog = Object.assign(document.createElement('dialog'), {id: 'palette', className: 'palette'});
   const input = Object.assign(document.createElement('input'), {type: 'search', placeholder: t('helperFlow.palettePlaceholder'),

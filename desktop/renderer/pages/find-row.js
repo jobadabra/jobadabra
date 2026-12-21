@@ -90,7 +90,8 @@ export function drawRow(card, row, on = {}, {stoppable = false} = {}) {
     actions.append(toggle);
     if (stoppable && on.stop) { const stop = action(t('helperFlow.stop'), () => on.stop(stop), 'secondary find-row-stop'); actions.append(stop); }
   }
-  if (row.actions?.details && on.details) actions.append(wand(action(t('pagesFindRow.details'), on.details, 'link find-row-details')));   // the old card's Full report → was a wand button too
+  if (on.report) actions.append(action(t('pagesReport.searchTitle'), on.report, 'secondary find-row-report'));   // a search with few jobs, or one that failed (pages/report.js)
+  if (row.actions?.details && on.details) actions.append(wand(action(t('pagesReport.fullReport'), on.details, 'secondary find-row-details')));
   if (row.actions?.show && on.show) actions.append(wand(action(t('pagesFindRow.showNew', {amount: number(row.actions.show)}), on.show, 'primary find-row-show')));
   if (row.actions?.retry && on.retry) actions.append(wand(action(on.retryLabel || t('pagesCommon.tryAgainShort'), on.retry, 'secondary find-row-retry')));   // starts a search: an AI action
   if (on.expand) actions.append(iconButton('maximize', t('pagesFindRow.expand'), on.expand, 'find-row-expand'));

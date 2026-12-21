@@ -1,6 +1,7 @@
 // Send feedback in the main process (lib/feedback-handlers.js): opening takes the picture and builds the logs once; sending uses that held copy, only for the parts left on, and
 // demo mode sends nothing. Electron, the window and the site are fakes; nothing reaches the owner's logs or the real site.
 import test from 'node:test';
+import os from 'node:os';
 import assert from 'node:assert/strict';
 import {registerFeedbackHandlers} from '../../../lib/feedback-handlers.js';
 
@@ -103,4 +104,19 @@ test('a Send while the Profile is being read leaves the old dialog alone: the la
   globalThis.fetch = async (url, init) => { bodies.push(JSON.parse(init.body)); return Response.json({ok: true}); };
   try { await handlers.sendFeedback({}, 'words', '', {profile: true}); } finally { globalThis.fetch = realFetch; }
   assert.ok(!('profile' in bodies[0]));
+});
+
+test('a report keeps its own held copy and the attempt of the moment it opened: Send feedback on top takes neither', async () => {
+  const handlers = {}, sent = [];
+  let attempt = 'aaaa1111', picture = 'first';
+  registerFeedbackHandlers({DEMO: false, app: {getVersion: () => '1', getPath: () => os.tmpdir(), getLocale: () => 'en'}, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }},
+    storage: {settings: () => ({}), saveSettings: () => {}, secret: () => ''}, track: () => {}, getPlan: undefined, tester: () => null, attempts: () => attempt,
+    getWindow: () => null, post: async body => { sent.push(body); return {ok: true}; }});
+  const report = await handlers.feedbackPrepare(null, 'search-few', {screen: 'search-few', data: {which: picture}}, {report: {latestSearch: true}});
+  attempt = 'bbbb2222'; picture = 'second';   // another search ran, and Send feedback opened over the report
+  await handlers.feedbackPrepare(null, 'jobs', {screen: 'jobs', data: {which: picture}}, {});
+  const result = await handlers.sendFeedback(null, '', '', {page: true}, {about: 'search-few', chips: ['too-few'], captureId: report.captureId});
+  assert.equal(result.ok, true);
+  assert.deepEqual([sent[0].attempt, sent[0].screen, /first/.test(sent[0].page)], ['aaaa1111', 'search-few', true]);
+  assert.equal((await handlers.sendFeedback(null, '', '', {page: true}, {about: 'search-few', chips: [], captureId: report.captureId})).ok, false, 'sent once: the copy is gone');
 });

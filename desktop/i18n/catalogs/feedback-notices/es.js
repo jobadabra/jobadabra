@@ -1,5 +1,7 @@
 // App-owned feedback and waitlist display messages; raw provider and user values remain outside templates.
 export default {
+  "feedbackReopen": "Cierra esta ventana y vuelve a abrir el informe.",
+  "feedbackNoWords": "Informe sin texto",
   "feedbackEmpty": "Escribe unas palabras primero.",
   "feedbackLength": "No superes los {limit} caracteres.",
   "feedbackRate": "Has enviado muchos comentarios hoy: ¡gracias! Inténtalo de nuevo mañana.",
