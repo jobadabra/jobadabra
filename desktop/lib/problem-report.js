@@ -11,12 +11,16 @@ import {FLOWS, TRAIL} from './flow-health.js';
 import {log} from './log.js';
 
 export const SIGNALS = ['state', 'silent', 'struggle'];
+export const STRUGGLES = ['repeat', 'circle'];   // the same button pressed 3 times in 30 s; the same panel opened and closed 3 times in a minute
 export const BUTTONS = ['apply', 'continue', 'answer', 'use', 'send', 'cancel', 'stop', 'update'];
 export const DAY_CAP = 20;
 const FILE = 'problems-told.json', KEPT = 500, STEPS = new Set(Object.values(FLOWS).flatMap(flow => flow.steps));
 const whole = value => Number.isInteger(value) && value >= 0 && value < 1e6;
 const listed = (list, value) => (list.includes(value) ? value : 'other');
 const cleanTrail = trail => (Array.isArray(trail) ? trail : []).filter(pair => Array.isArray(pair) && whole(pair[1])).slice(-TRAIL).map(([step, seconds]) => [STEPS.has(step) ? step : 'other', seconds]);
+
+// The words a signal's code may be: a state's check lists its own, a struggle has two, a silent press none.
+const codesOf = said => (said.signal === 'state' ? CHECKS[said.check] : said.signal === 'struggle' ? STRUGGLES : []);
 
 /** The fields that may leave, or null for no known signal, or a state with no known check. Pure. */
 export function cleanProblem(said) {
@@ -25,7 +29,7 @@ export function cleanProblem(said) {
   if (state && !(typeof said.check === 'string' && Object.hasOwn(CHECKS, said.check))) return null;
   const out = {signal: said.signal};
   if (state) out.check = said.check;
-  if (said.code) out.code = listed(state ? CHECKS[said.check] : [], said.code);
+  if (said.code) out.code = listed(codesOf(said), said.code);
   if (said.button) out.button = listed(BUTTONS, said.button);
   if (typeof said.flow === 'string' && Object.hasOwn(FLOWS, said.flow)) out.flow = said.flow;
   if (out.flow ? FLOWS[out.flow].steps.includes(said.step) : STEPS.has(said.step)) out.step = said.step;

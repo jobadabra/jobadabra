@@ -3,7 +3,7 @@
 // Built by script (index.html may only shrink). Guard: integration/app/screen-update-dialog.test.js, e2e/suites/updates.mjs.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
-import {changelogOf} from '../changelog-url.js';
+import {changelogList} from '../changelog-url.js';
 import {el} from '../components.js';
 import {icon} from '../icons.js';
 import {updateLabel} from '../update-label.js';
@@ -30,7 +30,9 @@ export function askUpdate(update) {
   const {box, head, close, foot} = frame(updateLabel(update)), later = el('button', 'secondary', w('updateLater')), go = el('button', 'primary', w('updateNow'));
   later.id = 'update-later'; go.id = 'update-now';
   for (const button of [later, go]) button.type = 'button';
-  const more = Object.assign(el('a', 'link news-more', `${t('pagesDiscoveryTours.seeNew')} →`), {id: 'update-all', href: changelogOf(update.version)});
+  const more = Object.assign(el('a', 'link news-more', `${t('pagesDiscoveryTours.seeNew')} →`), {id: 'update-all', href: changelogList});
+  // The list now; the version's own page once the site answers 200 for it (its notes are drafted a few minutes after the release: A156).
+  Promise.resolve(window.pilot.changelogLink?.(update.version)).then(url => { if (typeof url === 'string' && url.startsWith('https://')) more.href = url; }).catch(() => {});
   more.addEventListener('click', event => { event.preventDefault(); openPage(more.href); });
   foot.append(later, go);
   box.append(head, el('p', 'dialog-lead', w('updateRestarts')), more, foot);

@@ -11,6 +11,8 @@ import {FLOWS} from './flow-health.js';
 
 export const MODES = ['standard', 'background', 'full-automation', 'apply-for-me'];
 export const ENDS = ['started', 'sent', 'handed', 'failed', 'stopped'];
+export const AFTERS = ['finished', 'left', 'returned'];   // what came of a hand-over within a day: the person sent it, left it, or it came back to them again
+const AFTER_MS = 24 * 60 * 60_000;
 const STEPS = ['open', 'fill', 'ready', 'send'];
 const REST_MS = 60_000;   // a form report may follow its hand-over by some seconds, and a fill says many states on its way: only one that stands this long is told
 // Why the page check held a form (lib/background-apply-words.js HOLDS), in our words.
@@ -89,10 +91,35 @@ export function createApplicationReport({track, bySchedule = () => false, formOf
     if (news === item.told) return;
     item.told = news;
     item.forMe ||= bySchedule(item.view.id) === true;
+    send(item, ended, reason);
+    afterOf(item, ended, reason);
+  }
+
+  const send = (item, ended, reason) => {
     const seconds = Math.max(0, Math.round((now() - Date.parse(item.view.startedAt)) / 1000));
-    track('application', {attempt: crypto.createHash('sha256').update(String(item.view.id)).digest('hex').slice(0, 12), mode: modeOf(item), ended, step: item.step,
+    track('application', {attempt: attemptOf(item), mode: modeOf(item), ended, step: item.step,
       ...(reason ? {reason: REASONS.has(reason) ? reason : 'other'} : {}), site: siteOf(item.form?.url || item.view.url), ...(Number.isFinite(seconds) ? {seconds} : {}),
       filled: item.step !== 'open', ready: ['ready', 'send'].includes(item.step)});
+  };
+  const attemptOf = item => crypto.createHash('sha256').update(String(item.view.id)).digest('hex').slice(0, 12);
+  // What came of a hand-over (owner, 21 Dec 2026: "act on them before user stop using the app"): within a day it is finished (sent), left (stopped, failed, closed, or nothing in the day) or returned (handed to the person again
+  // after going back to work). One word per hand-over, on the same event with its first reason, so a hand-over that is never finished shows which reason it was.
+  function afterOf(item, ended, reason) {
+    const open = item.handed;
+    if (ended === 'handed') {
+      if (open?.back) settle(item, 'returned');
+      if (!item.handed) { item.handed = {reason, back: false, at: now()}; item.afterTimer = setTimer(() => quietly(() => settle(item, 'left')), AFTER_MS); item.afterTimer?.unref?.(); }
+    } else if (open && ended === 'started') open.back = true;
+    else if (open && ended === 'sent') settle(item, 'finished');
+    else if (open && (ended === 'stopped' || ended === 'failed')) settle(item, 'left');
+  }
+  function settle(item, after) {
+    const open = item.handed;
+    if (!open) return;
+    clearTimer(item.afterTimer);
+    item.handed = item.afterTimer = null;
+    const waited = Math.max(0, Math.round((now() - open.at) / 1000));
+    track('application_after', {attempt: attemptOf(item), mode: modeOf(item), reason: REASONS.has(open.reason) ? open.reason : 'other', after, seconds: waited});
   }
 
   function look(item) {
@@ -132,6 +159,8 @@ export function createApplicationReport({track, bySchedule = () => false, formOf
     const item = items.get(id);
     if (!item) return;
     closed(item);
+    // Taken off the list with its hand-over still open: in Jobadabra's browser the app sees every send, so it was left; a form in the person's Chrome may have been sent there, which the app cannot see: not told.
+    if (item.view.background) settle(item, 'left'); else { clearTimer(item.afterTimer); item.handed = null; }
     items.delete(id);
   }
   function closed(item) {

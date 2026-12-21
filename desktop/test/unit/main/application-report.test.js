@@ -18,12 +18,12 @@ beforeEach(() => { sent = []; timers = []; kept = new Map(); forMe = new Set(); 
 afterEach(() => { terminals.onChange(() => {}); terminals.onOutcome(() => {}); terminals._reset(); });
 
 const settled = () => new Promise(resolve => setImmediate(resolve));
-const rest = () => { for (const timer of timers.filter(item => item.on)) { timer.on = false; timer.fn(); } };
+const rest = () => { for (const timer of timers.filter(item => item.on && item.ms !== 24 * 60 * 60_000)) { timer.on = false; timer.fn(); } };
 const state = (id, value, reason = '', more = {}) => { terminals.record(id).background = {mode: 'fill', ...terminals.record(id).background, state: value, reason, ...more}; terminals.report(id, {event: 'note', message: 'step'}); };
 const open = async (id, mode = '') => { terminals.startForm({id, url: `https://boards.greenhouse.io/samclinic/${id}`, title: 'Night nurse', company: 'Sam Clinic'}); if (mode) state(id, 'queued', '', {mode}); await settled(); };
 const ask = more => ({label: 'Expected salary at Sam Clinic', required: true, type: 'text', ...more});
 const form = (id, more = {}) => report.form({id, url: 'https://boards.greenhouse.io/samclinic/apply', total: 8, left: 1, asks: [ask()], ...more});
-const said = () => sent.map(({props}) => [props.mode, props.ended, props.step, props.reason || '']);
+const said = () => sent.filter(({name}) => name === 'application').map(({props}) => [props.mode, props.ended, props.step, props.reason || '']);
 
 test('Background: started, held at a question, answered, sent: the last event is the result', async () => {
   await open('b1', 'fill');
@@ -35,7 +35,7 @@ test('Background: started, held at a question, answered, sent: the last event is
   assert.deepEqual(said(), [['background', 'started', 'open', ''], ['background', 'handed', 'fill', 'required-question'], ['background', 'handed', 'ready', 'ready-to-send'], ['background', 'sent', 'send', '']]);
   assert.equal(new Set(sent.map(({props}) => props.attempt)).size, 1, 'one application');
   terminals.remove('b1');
-  assert.equal(sent.length, 4, 'taken off the list after its end: nothing new');
+  assert.equal(sent.filter(({name}) => name === 'application').length, 4, 'taken off the list after its end: nothing new');
 });
 
 test('Full automation and Apply for me are told apart, and a receipt is a send', async () => {
@@ -101,4 +101,39 @@ test('an application kept over a restart is not told again, and its send, stop o
   terminals.setOutcome('s1', 'submitted'); terminals.remove('s1');   // sent, with no word from the session list before it (Codex on #5046)
   terminals.setOutcome('s2', 'not submitted'); terminals.remove('s4');
   assert.deepEqual(said(), [['standard', 'sent', 'send', ''], ['standard', 'stopped', 'open', '']], 's2 had already come to rest with the person');
+});
+
+const afters = () => sent.filter(({name}) => name === 'application_after').map(({props}) => [props.reason, props.after]);
+
+test('a hand-over says within a day what came of it: finished, left or returned, once, with its first reason', async () => {
+  await open('f1', 'fill'); state('f1', 'needs_user_handoff', 'incomplete_or_uncertain'); form('f1'); rest();
+  state('f1', 'ready_for_review'); rest();
+  assert.deepEqual(afters(), [], 'still the person\'s');
+  terminals.setOutcome('f1', 'submitted');
+  assert.deepEqual(afters(), [['required-question', 'finished']]);
+  terminals.remove('f1');
+  assert.equal(afters().length, 1, 'once per hand-over');
+
+  await open('s1'); form('s1', {left: 0, asks: []}); rest(); terminals.remove('s1');
+  assert.deepEqual(afters().slice(1), [], 'a Chrome form taken off the list may have been sent there: nothing is told');
+  await open('l1', 'fill'); state('l1', 'needs_user_handoff', 'incomplete_or_uncertain'); form('l1'); rest();
+  terminals.remove('l1');
+  await open('l2', 'fill'); state('l2', 'needs_user_handoff', 'incomplete_or_uncertain'); form('l2'); rest();
+  const day = timers.filter(timer => timer.on && timer.ms === 24 * 60 * 60_000);
+  assert.equal(day.length, 1, 'one day-long wait for the hand-over still open');
+  day[0].on = false; day[0].fn();
+  assert.deepEqual(afters().slice(1), [['required-question', 'left'], ['required-question', 'left']]);
+
+  await open('r1', 'fill'); state('r1', 'needs_user_handoff', 'incomplete_or_uncertain'); form('r1'); rest();
+  state('r1', 'filling'); rest();
+  state('r1', 'needs_user_handoff', 'manual_submit_required'); rest();
+  assert.deepEqual(afters().slice(3), [['required-question', 'returned']]);
+});
+
+test('an application_after carries only a hash, a mode, a reason word, a word and seconds', async () => {
+  await open('p1', 'fill'); state('p1', 'needs_user_handoff', 'incomplete_or_uncertain'); form('p1'); rest();
+  terminals.setOutcome('p1', 'submitted');
+  const event = sent.find(({name}) => name === 'application_after');
+  assert.deepEqual(Object.keys(cleanProps(event.props)).sort(), ['after', 'attempt', 'mode', 'reason', 'seconds']);
+  assert.ok(EVENTS.includes('application_after'));
 });

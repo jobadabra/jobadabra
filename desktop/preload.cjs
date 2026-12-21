@@ -94,7 +94,7 @@ contextBridge.exposeInMainWorld('pilot', {
   telemetryRecord: call('telemetryRecord'), telemetryShown: call('telemetryShown'), telemetrySet: call('telemetrySet'), testerLogsSet: call('testerLogsSet'), practiceInfo: call('practiceInfo'), practiceCaught: call('practiceCaught'),
   reportFormGet: call('reportFormGet'), reportFormSet: call('reportFormSet'), reportFormSent: call('reportFormSent'), reportFormDeleteAll: call('reportFormDeleteAll'),
   poolShareGet: call('poolShareGet'), poolShareSet: call('poolShareSet'), poolShareShown: call('poolShareShown'),
-  updateState: call('updateState'), updateStatus: call('updateStatus'), updateCheck: call('updateCheck'), updateInstall: call('updateInstall'), updateProgress: call('updateProgress'), updateTold: call('updateTold'), betaState: call('betaState'), betaSet: call('betaSet'), testSet: call('testSet'), betaRollback: call('betaRollback'),
+  updateState: call('updateState'), updateStatus: call('updateStatus'), updateCheck: call('updateCheck'), updateInstall: call('updateInstall'), updateProgress: call('updateProgress'), updateTold: call('updateTold'), changelogLink: call('changelogLink'), betaState: call('betaState'), betaSet: call('betaSet'), testSet: call('testSet'), betaRollback: call('betaRollback'),
   buildState: call('buildState'), restartApp: call('restartApp'),
   onUpdate: callback => ipcRenderer.on('update', (_, offer) => callback(offer)),
   onUpdateChannel: callback => ipcRenderer.on('updateChannel', (_, channel) => callback(channel)),   // the menu's Update Channel changed it
