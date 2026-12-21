@@ -300,7 +300,7 @@ test('a hand-over the person\'s pass overtook holds nothing and is not told to t
   const get = globalThis.chrome.storage.local.get;
   t.mock.method(globalThis.chrome.storage.local, 'get', async keys => {
     const found = await get(keys);
-    if (found.backgroundApplySessions) row().resumedAt = Date.now() + 1;
+    if (found.backgroundApplySessions) row().resumedAt = Date.now() + 1;   // clock: relative to the hand-over that has just begun
     return found;
   });
   assert.equal(await backgroundChallenge(7, 'captcha_preflight'), true, 'the stale read stops there');
