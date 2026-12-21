@@ -86,6 +86,10 @@ test('answers Continue has saved are no longer drafts', async t => {
   t.after(closeLive);
   await open(closed('done'));
   press('Do you need a visa?', 'No').click();
+  // Why-changed: Continue was there with City still empty — owner, 22 Dec 2026, asked with choices: "Answer, then Continue" (A140).
+  const city = row('City').querySelector('.ss-ask-input');
+  city.value = 'Berlin';
+  city.dispatch('input', {target: city});
   await settle();
   const on = [...doc.getElementById('ss-actions').querySelectorAll('button')].find(one => one.textContent === 'Continue');
   on.dispatch('click', {currentTarget: on});
@@ -109,4 +113,28 @@ test('drafts arriving later leave the focus in the box the person is in', async 
   assert.notEqual(now, first, 'the list was drawn again');
   assert.equal(focused.at(-1), now, 'and the box the person was in has the focus again');
   delete proto.focus;
+});
+
+// Owner, 22 Dec 2026, asked with choices: "Answer, then Continue", the same in the row and the drawer (A140: the row said Answer, the drawer Continue).
+test('A140: a closed form\'s button is Answer until its last box is filled, then Continue, and its row says the same', async t => {
+  t.after(closeLive);
+  const {stepAt} = await import('../../../renderer/pages/session-step.js'), {buttonOf} = await import('../../../renderer/next-step.js');
+  const item = closed('gone-a140'), title = () => doc.getElementById('ss-next-title').textContent, main = () => [...doc.getElementById('ss-actions').querySelectorAll('button')].map(one => one.textContent);
+  item.background.reason = 'app_closed';
+  await open(item);
+  assert.deepEqual([main(), buttonOf(stepAt(item, 'needs'))], [['Answer'], 'Answer']);
+  assert.deepEqual([title(), stepAt(item, 'needs')[1].count + 1], ['The form closed · 3 left', 3]);
+  press('Do you need a visa?', 'No').click();
+  await settle();
+  assert.deepEqual([main(), stepAt(item, 'needs')[1].question], [['Answer'], 'City'], 'the one still open');
+  assert.deepEqual([title(), stepAt(item, 'needs')[1].count + 1], ['The form closed · 2 left', 2], 'one number, on the row and in the drawer');
+  const box = row('City').querySelector('.ss-ask-input');
+  box.value = 'Berlin';
+  box.dispatch('input', {target: box});
+  await settle();
+  assert.deepEqual([main(), buttonOf(stepAt(item, 'needs'))], [['Continue'], 'Continue'], 'Languages is taken on the page, once it is open again');
+  box.value = '';
+  box.dispatch('input', {target: box});
+  await settle();
+  assert.deepEqual([main(), buttonOf(stepAt(item, 'needs'))], [['Answer'], 'Answer'], 'cleared again');
 });

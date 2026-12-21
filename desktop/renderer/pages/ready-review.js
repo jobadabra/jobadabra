@@ -34,14 +34,15 @@ function editor(row, value, onChange) {
 
 /**
  * `session`: its id; `knockouts()`: the form report's labels that can reject; `unread()`: those the AI wrote and nobody read yet; `on`: {showLive(), toast(title, text, tone), changed(): the read's result is in (the drawer's title and Send follow), needsYou(): the form went to Needs you}.
- * -> {root, read(), rows(): what is shown now (null before a read), state: 'reading' | 'silent' | 'closed' | 'read', count, open: the required questions left, markChanged(labels), regroup(): drawn again when the report marks other questions}.
+ * -> {root, read(), follow(report): read again when the form's report changed, rows(): what is shown now (null before a read), state: 'reading' | 'silent' | 'closed' | 'read', count, open: the required questions left, markChanged(labels), regroup(): drawn again when the report marks other questions}.
  */
 export function readyReview({session, knockouts = () => [], unread = () => [], on}) {
   const root = el('div', 'rv'), drafts = new Map();   // drafts: a row's name -> what is being typed there
-  const review = {root, state: 'reading', count: 0, left: [], busy: 0, read, rows: () => (review.state === 'read' ? data.rows : null), 
+  const review = {root, state: 'reading', count: 0, left: [], busy: 0, read, follow, rows: () => (review.state === 'read' ? data.rows : null), 
     regroup() { if (review.state === 'read' && marks !== marksNow()) draw(); },   // the form's report came, or changed, after the read
     markChanged(labels) { changed = new Set(labels.map(keyOf)); draw(); }};
   let data = {rows: [], saved: [], savedAt: null}, changed = new Set(), turn = 0, marks = '';
+  let followed = '', told = null;   // told: {row: value} as the person last saw them, until a read has landed after the form's report changed
   const marksNow = () => JSON.stringify([knockouts(), unread()]);
 
   async function read() {
@@ -53,7 +54,24 @@ export function readyReview({session, knockouts = () => [], unread = () => [], o
     if (result?.ok) data = result;
     review.count = data.rows.length + (data.saved || []).length;
     review.left = result?.open || [];
+    if (told && review.state === 'read') {   // here, not after one read: a newer read may overtake the one the report asked for
+      changed = new Set([...changed, ...data.rows.filter(row => told.get(nameOf(row)) !== row.value).map(row => keyOf(row.label))]);
+      told = null;
+    }
     draw(); on.changed();
+  }
+  /**
+   * The form's own report came (lib/review.js): when it counts other fields filled or empty than before, the page is read again.
+   * Why (A142, 0.9.87, seen live): the list was read once, so a question filled in the page a moment later stayed open here for over a minute.
+   * What changed by itself is marked: Send never carries an answer the person was not told about.
+   */
+  async function follow(report) {
+    const labels = list => (list || []).map(one => one?.label ?? one), key = JSON.stringify([report.left, labels(report.filled), labels(report.optional), labels(report.pending), labels(report.missing), labels(report.manual)]);
+    if (key === followed || review.busy) return;   // a correction on its way reads the page again itself
+    followed = key;
+    if (review.state === 'read') told ||= new Map(data.rows.map(row => [nameOf(row), row.value]));
+    await read();
+    if (review.state === 'silent') followed = '';   // the next report asks again
   }
   async function correct(row, value, lock) {
     lock(true); hold(1);

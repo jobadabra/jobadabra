@@ -1,4 +1,4 @@
-// The rows of Needs you and Ready to send, drawn. Needs you: its three sections, the easiest first, and one orange button per row that does the row's next step (renderer/next-step.js decides both).
+// The rows of Needs you and Ready to send, drawn. Needs you: its sections, the easiest first, and one orange button per row that does the row's next step (renderer/next-step.js decides both).
 // Why (owner, 20 Dec 2026, on the renders: "B, every button orange"; via coordinator 27: "guide him with call to action button on what is next step"): these sections replace "Submission needs
 // verification" and "Needs you first", so a job is in one place only. Rows come from session-log.js (applications) and ready-tab.js (checked jobs, not started); nothing here submits.
 import {statusMark} from '../status-mark.js';
