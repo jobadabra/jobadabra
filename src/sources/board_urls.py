@@ -53,5 +53,7 @@ def with_working(board, entry, read, history=None, planned=()):
     if result[0]:
         if used != board['search_url'] and known.get('source_kind'):
             board['source_kind'] = known['source_kind']
+        # Why (#5056): the existing few-results section read belongs to the address that actually listed these jobs.
+        board['search_url'] = used
         entry.update(search_url=used, working_url=used)
     return result

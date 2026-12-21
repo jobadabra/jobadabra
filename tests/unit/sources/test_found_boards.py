@@ -71,6 +71,23 @@ class FoundBoardsTests(unittest.TestCase):
         self.assertFalse([url for url in asked if '/jobs/' in url], "the unproven path must not spend the working query's read time")
         self.assertEqual(prior['search_url'], BOARD['search_url'])
 
+    def test_a_working_query_with_few_jobs_still_reads_its_fuller_section(self):
+        from src.ai import board_ideas
+        prior = {'name': BOARD['name'], 'search_url': BOARD['search_url'], 'state': 'ok', 'jobs': 18}
+        proposed = {**BOARD, 'search_url': 'https://empregos.example/jobs/{place}/{role}'}
+        more = found_boards._shaped(BOARD, [{'id': str(n), 'title': 'Programador', 'location': 'Lisboa',
+            'url': f'https://empregos.example/oferta/{n}'} for n in range(2)])
+        with mock.patch.object(board_ideas, 'load', return_value={'boards': {BOARD['host']: prior}}), \
+                mock.patch.object(board_ideas, 'save'), mock.patch.object(found_boards, '_dead', return_value=set()), \
+                mock.patch.object(found_boards.board_employers, 'note'), \
+                mock.patch.object(found_boards.board_forms, 'home', return_value=('https://empregos.example/', '')), \
+                mock.patch.object(found_boards.board_forms, 'home_templates', return_value=[]), \
+                mock.patch.object(found_boards, '_section', return_value=(more, 'https://empregos.example/field/', False)) as section:
+            jobs = found_boards.read(SEARCH, [proposed], fetch=lambda url: PAGE, web=False, is_relevant=list, dead=set())
+        self.assertEqual([job['url'] for job in jobs], [job['url'] for job in more])
+        self.assertEqual(section.call_args.args[0]['search_url'], BOARD['search_url'], 'the fuller read follows the proven query')
+        self.assertEqual(prior['search_url'], 'https://empregos.example/field/')
+
     def _page_for(self, title):
         job = {**JOB, 'title': title, 'url': 'https://empregos.example/oferta/' + title.replace(' ', '-')}
         return f'<html><script type="application/ld+json">{json.dumps(job)}</script><body>x</body></html>'

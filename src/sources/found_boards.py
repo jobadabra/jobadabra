@@ -443,9 +443,9 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
                 entry.pop('ladder', None)
                 return wait(before)
         elif (0 < len(relevant) < FEW_RELEVANT and not (early or route) and state != 'browser' and (board.get('source_kind') or 'general') == 'general'
-              and entry.get('few_for') != f'{proposed}|{LADDER}' and not entry.get('form_url') and entry.get('search_url', proposed) == proposed
-              and not late):   # a list with few relevant jobs, on the proposed link (not one it learned): its own section may hold more
-            found, state, relevant = _fuller_section(board, entry, proposed, search, fetch, judge, (found, state, relevant), show=show)
+              and entry.get('few_for') != f"{board['search_url']}|{LADDER}" and not entry.get('form_url') and entry.get('search_url', proposed) == board['search_url']
+              and not late):   # a list with few relevant jobs, on the directly read address (not a learned form): its own section may hold more
+            found, state, relevant = _fuller_section(board, entry, board['search_url'], search, fetch, judge, (found, state, relevant), show=show)
         entry.update({'last_read': stamp, 'countries': board.get('countries') or [], 'kinds': board.get('kinds') or [],
                       'source_kind': board.get('source_kind') or 'general', **({'origin': board['origin']} if board.get('origin') else {})})
         entry.pop('owed', None)   # a mark of the removed re-read (owed_reads): the jobs the AI had no answer for wait in src/sources/waiting_jobs.py instead
