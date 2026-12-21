@@ -317,7 +317,8 @@ export async function askEarly(tab, connection, jobUrl = '') {
 // The page scripts a fill needs, in order (also loaded for one field's "Use" from the app: fill-flow.js).
 export {PAGE_FILES};   // extension/page-files.js
 // Runs one fill through preparation, answers, typing, verification and reporting in that order.
-export async function fillTab(tab, connection, {useAI = true, force = false, kitAnswers = [], hasKit = false, onStep = () => {}, reuse = true, coverLetter = '', jobUrl = '', me: early = null} = {}) {
+// `judged`: how this page was judged (account.js judgedPage), read by the caller before the fill: the tab may show another page by its end.
+export async function fillTab(tab, connection, {useAI = true, force = false, kitAnswers = [], hasKit = false, onStep = () => {}, reuse = true, coverLetter = '', jobUrl = '', me: early = null, judged = {}} = {}) {
   const startedAt = new Date();
   const config = await withFillSettings(connection, tab.id);   // the app's switches, read once per fill
   const askedAnyway = force;   // the person's "Fill anyway", kept before a kit turns force on (the log line names who passed a "not eligible": eligibility-verdict.js)
@@ -336,7 +337,7 @@ export async function fillTab(tab, connection, {useAI = true, force = false, kit
   const step = name => { const now = Date.now(); debug.steps.push({step: name, ms: now - stepAt}); stepAt = now; };
   onStep('Reading the form…');
   const run = {tab, config, useAI, force, kitAnswers, hasKit, onStep, reuse, coverLetter, early, startedAt, askedAnyway, job, event, withKit, debug, step,
-    inPage, readForm, openQuestions, askAnswers, cacheKey, usesApp, withLetterFile};
+    inPage, readForm, openQuestions, askAnswers, cacheKey, usesApp, withLetterFile, judged};
   const gate = await prepareFillPage(run);
   if (gate) return gate;
   run.answers = kitAnswers.map(a => ({field: a.field, value: a.answer, question: a.question, source: 'kit',

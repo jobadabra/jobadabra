@@ -186,6 +186,14 @@ test('watchPage: a stale read says no your-turn to a tab a newer read owns (#280
   assert.deepEqual(named(r.calls, 'applyState'), []);
 });
 
+// 21 Dec 2026: a closed posting led to the employer's job list, filled for its search boxes; the fill's report must know that is all that made it a form (trace-settle.js withoutCvOnOtherPages).
+for (const [name, answer, kept] of [['a posting taken as the form for its fields is remembered as such', {role: 'no-form', kind: 'posting', by: 'ai'}, ['form', {byFields: true}]],
+  ['a page judged the form is remembered as just that', {role: 'form', kind: 'form', by: 'ai'}, ['form']]]) test(name, async t => {
+  const r = await rig(t, {answers: [answer], counts: [shape], ruled: 'form'});
+  await r.run();
+  assert.deepEqual(named(r.calls, 'role').at(-1).slice(3), kept);
+});
+
 test('no form: press refused, digest asked, state and dead end reported', async t => {
   const kind = {role: 'no-form', kind: 'posting', by: 'ai'};
   const r = await rig(t, {answers: [kind], counts: [{...shape, fields: 1}], ruled: 'no-form'});

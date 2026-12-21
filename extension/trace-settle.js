@@ -25,6 +25,18 @@ const fileEnd = (readBack, cvName) => {
   return !ours.length ? '' : ours.some(row => row.state === 'committed') ? 'committed' : ours.some(row => row.state === 'unknown') ? 'unknown' : 'empty';
 };
 
+/**
+ * The rows without the CV row on a page that takes no CV. The fill writes one on every page (page/fill-report.js buildTrace), so a sign-in, an e-mail code step or an employer's job list
+ * said "CV, required: no place to attach it" (21 Dec 2026: all 5 such rows in two weeks of the owner's fills).
+ * `page`: how the page was judged (account.js judgedPage); `fields`: the form as read at the end; `contact`: how many of the person's details it asked; `files`: whether it holds a file input.
+ * Any other page keeps the row: a form whose CV slot was not found must say so.
+ */
+export function withoutCvOnOtherPages(trace = [], {page = {}, fields = [], contact = 0, files = false} = {}) {
+  const listOnly = page.byFields === true && !contact && !fields.some(field => field?.required);
+  if (files || !(page.role === 'account' || listOnly)) return trace;
+  return trace.filter(row => !(row?.type === 'file' && row.source === 'your CV' && row.outcome !== 'filled'));
+}
+
 export function settleTrace(trace = [], finalFields = [], gaveUp = [], readBack = [], cvName = '') {
   const gaveUpTimes = new Map((gaveUp || []).map(item => [item.field, item.times]));
   const fieldOf = new Map((finalFields || []).filter(field => field && field.label).map(field => [field.label, field.field]));

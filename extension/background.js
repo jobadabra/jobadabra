@@ -30,6 +30,7 @@ import {fillWaitsForAllow, resumeFillWaiting, watchUnallowedFillTabs} from './si
 import {createReadyHandoff} from './ready-handoff.js';
 import {startRefusedReads} from './refused-read.js'; import {startLinkedinSession} from './linkedin-session.js';
 import {startEarlyDim} from './early-dim.js'; import {watchRedirectedMarks} from './redirect-mark.js'; import {sayApply, forgetApply} from './apply-state.js';
+import {judgedPage} from './account.js';   // read here and handed to fillTab: flow.js importing it closes a circle through log.js
 // The tab we may touch: Chrome reuses a tab id after its tab closes, and the user can navigate the tab elsewhere
 // while a fill is still running, so every injection asks the tab what it shows first (tab-pages.js).
 async function onPage(tabId, url) {
@@ -360,7 +361,7 @@ async function fillOpenedTabNow(tab, url, force = false, {fast = false, quiet = 
     // was first seen must be the one attached, not the copy kept for 10 minutes (found by the e2e apply suite, 3 Oct 2026).
     if (Date.now() - ready.meAt > ME_FRESH_MS) { ready.me = api(config, `/extension/me?${ask}`); ready.meAt = Date.now(); }
     const me = await ready.me.catch(() => null);  // missing: fillTab fetches it and says what's wrong
-    const result = await fillTab(tab, config, {jobUrl: url, kitAnswers: kit.kit?.answers || [], hasKit: !!kit.kit, coverLetter: kit.kit?.cover_letter || '', force, me,
+    const result = await fillTab(tab, config, {jobUrl: url, kitAnswers: kit.kit?.answers || [], hasKit: !!kit.kit, coverLetter: kit.kit?.cover_letter || '', force, me, judged: await judgedPage(tab.id, page),
       onStep: text => progress(tab.id, text, page)});
     if (result?.held) return holdFill(tab, page, result, {decide, progress: (id, text, at) => progress(id, text, at, endsRun ? 'done' : ''), note});   // a dialog covers the form and nothing closes it: nothing was typed (dialog-after-fill.js)
     reportControls(config, tab, result?.operated, result?.trace, result?.card, result?.unknownUploads, result?.starred);
