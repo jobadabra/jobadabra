@@ -72,13 +72,13 @@ When a check finds a wrong state it also **shows the truth** where that is safe 
 ### Action ended badly: the missing actions
 - `update`: steps check, download, verify, install, restart; reasons from `lib/updater.js` (terminated, no-space, offline, signature, timeout). "Installed and the next start is still the old version" = failed.
 - `answer` (save an answer: Use, Use for this job): ended ok only when the field holds the value afterwards.
-- `cancel` and `dismiss`: **ar's** in the app (27 asked ar, 21 Dec 2026): one step each, reasons form-not-closed and store-refused; the site's side of both rides in [cp] 1/7.
+- `cancel` and `dismiss`: **ar's** in the app (27 asked ar, 21 Dec 2026); on the site since jobadabra-web #776 (fr), steps close, store. Not part of this plan's PRs.
 - Continue / Fill it again, and the seconds from an "Apply to N jobs" press to the first job: **fr's**, through the same path.
 - Every failed end carries the **trail**: the last 10 step codes of that attempt with seconds between them, from the fixed step lists. This is what turns "no-form" into "posting → board → pressed apply → posting".
 - A hand-over is not a success by itself: each one says why (the precise reasons of `lib/application-report.js`, so "incomplete-or-uncertain" never leaves alone) and, within 24 h, whether the person finished it: `finished`, `left` or `returned` (handed back again).
 
 ### Slow or silent press
-One watcher in the window for the buttons that start work in Applying (Apply, Continue, Answer, Use, Send, Cancel, Stop, Update): after a press, **silent** = nothing visible changed in 1 s (no label, spinner, row, toast or panel); **slow** is never sent as a problem: the app sends whole seconds on each action's end and the site judges them (the judging lands with 7/7) against that action's usual time, the usual time being the median the site holds per action, version and store type (fr, 21 Dec 2026: a Notion store is slow by nature, one list read took 34 s; so never one fixed number, and "slow" is judged on the site from the seconds, with no limit in the app). Reported with the button's fixed id and whole seconds. No text of the button, no job.
+One watcher in the window for the buttons that start work in Applying (Apply, Continue, Answer, Use, Send, Cancel, Stop, Update): after a press, **silent** = nothing visible changed in 1 s (no label, spinner, row, toast or panel); **slow** is never sent as a problem: the app sends whole seconds on each action's end and the site judges them (the judging lands with 7/7) against that action's usual time, the usual time being the median the site holds per action, version and store type (fr, 21 Dec 2026: a Notion store is slow by nature, one list read took 34 s; so never one fixed number, and "slow" is judged on the site from the seconds, with no limit in the app). For fr's two flows (on the site since jobadabra-web #776, in the app since #5062; `route` is the store type): judge the seconds of `continue` only on ok ends with reason kept or fresh, and of `batch-open` only with reason ready (prepared includes making the kits). Reported with the button's fixed id and whole seconds. No text of the button, no job.
 
 ### The person struggles
 From presses the window already knows, as counts only: the same button pressed 3 times in 30 s; the same panel opened and closed 3 times in a minute (the circle of A61); a cancel after more than 60 s (exists today, kept); and, judged on the site, **went quiet after a problem**: an install that reported a problem and nothing at all in the 7 days after it.
@@ -152,28 +152,28 @@ Owner: "besie we detecting autoamtically defects/issues/bugs before using report
 
 **What exists:** one Send feedback dialog (sidebar, Help menu; `desktop/lib/app-feedback.js`, `renderer/pages/app-feedback.js`) with the person's words, a screenshot, redacted logs, this screen's data and "See what's sent"; the extension panel's "Report"; the site's Feedback inbox with Send to AI; the reply card in the app ("Fixed in 0.9.12"). What is missing is the way in: today a person leaves the place where it went wrong, finds Send feedback and has to explain which search or which application they mean.
 
-**The idea: a report from the place, in one press.** No second pipeline: every new button opens the same dialog, already set for its place.
-- It carries a fixed `about` code and the `attempt` id of the search or application it was pressed on, so the report joins that attempt's automatic reports on the site: the owner sees the person's words and the steps before, together.
-- Words are optional here (they are required today): two to four fixed chips say the most common reasons in one more press; a box for more.
-- The parts of the dialog stay the person's choice, with "See what's sent" as today. It works with Technical reports off too: it is the person's own act, as Send feedback is today. That makes it the only channel for installs we otherwise cannot see.
-- The answer comes back through the existing reply card.
+**The idea: a report from the place, in one press.** One route to the site, and a short window of its own (owner, 21 Dec 2026: "Report this search or report this apply sessions and normal \"Send feedback\" should have a bit different UIs… it should not be up-to-the user to select things or include screenshots"). Send feedback stays as it is.
+- The window opens already set for its place: what it is about in one line, the reasons to pick, one optional box, **Send report**. No checkboxes and no e-mail field.
+- What goes with it is chosen by the app and said in one line: this search or this application, redacted log lines, a picture of the window; never the CV or the Profile. "See what's sent" shows it.
+- It carries a fixed `about` code and the `attempt` id of the search or application, so it joins that attempt's automatic reports.
+- It works with Technical reports off too: it is the person's own act. The answer comes back through the existing reply card.
 
-| Where | When it shows | The line and its button (drafts: the owner's yes on the words) | Chips | `about` |
+| Where | When it shows | Button | Reasons | `about` |
 |---|---|---|---|---|
-| Find jobs card | a search ended with no jobs, or with fewer than this person's own usual (the median of their earlier searches; no fixed number) | "Did you expect more jobs?" · **Report this search** | "A job board I use shows more" · "A company I know is hiring" · "Wrong places" · "Wrong roles" | `search-few` |
-| Find jobs card | a search failed or went quiet | "This search did not finish." · **Report this search** | none | `search-failed` |
-| Every application: the drawer's ⋯ menu | always | **Report a problem with this application** | "It is stuck" · "Wrong answer filled" · "I don't know what to do next" · "It says sent, but it was not" | `application` |
-| An application's row in Needs you | it ended in a dead end, or was handed over for a reason that is ours | a quiet link, "Something wrong?" | the same four | `application-end` |
-| After a detector trips (a state check, a silent press, a struggle) | at most once a day, never during a fill or a send | a small ask at the edge of the window, never over the form: "That did not look right. Tell us what you expected?" · **Report** · Not now | none | the check's id |
-| Update | a download or an install failed | on the failure the person already sees: **Report** | none | `update` |
-| The extension's panel | as today | "Report" (exists) gets the same `about` and `attempt` | – | `form` |
-| ⌘K | always | "Report a problem" | – | the page's name |
+| Find jobs card (row and expanded) | every finished search | **See full report** | – | – |
+| Find jobs card | a search that added nothing, or less than this person's own median (3 earlier searches needed) | **Report this search** | "Too few jobs" · "These jobs don't fit me" · "A job I know is missing" | `search-few` |
+| Find jobs card | a search that failed | **Report this search** | none | `search-failed` |
+| Reports → Searches, the full report | always | **Report this search** | as above | `search` |
+| The application's drawer, beside "View job" | always | a flag, "Report a problem with this application" | "It is stuck" · "Wrong answer filled" · "I don't know what to do next" · "It says sent, but it was not" | `application` |
+| A Needs you row | a dead end, or a stop of ours | "Something wrong?" | the same four | `application-end` |
+| ⌘K | always | "Report a problem" | none | the page's name |
+
+**Later:** the ask after a detector trips (6/7), Report on a failed update (5/7), the extension panel's `about` and `attempt`, and a Report button after a connection that did not connect (owner, 21 Dec 2026; its own PR, next).
 
 **Rules.**
-- A button on what the person already looks at; the one pop-up is the ask after a detector trips, because there the app asks (owner, 13 Dec 2026: a toast informs, a pop-up asks). It never blocks, never repeats within a day, and "Not now" is remembered for that check.
+- A button on what the person already looks at; the one pop-up is the ask after a detector trips. It never blocks, never repeats within a day, and "Not now" is remembered for that check.
 - Nothing is added to setup (owner, 15 Dec 2026).
-- Each place is agreed with its file's owner first: the drawer and its menu with ar (A67: the menu's fixed order comes first), Needs you rows with fa. Each is rendered and shown to the owner before its commit.
-- A report is never a keyword's guess: the chips are fixed codes the person picked; their own words are read by the owner or the AI fixer, never by a rule.
+- A report is never a keyword's guess: the reasons are fixed codes the person picked.
 
 **What it gives the detectors.** Every report a person makes from a place where no automatic signal fired within 10 minutes of that attempt is listed on the Problems card as "seen by a person, missed by us". That list is the exam from now on: each entry gets a signal or a reason why none can exist.
 
@@ -187,7 +187,7 @@ Site PRs are in jobadabra-web and land first. No step costs money, except the op
 |---|---|---|---|---|
 | [cp] 1/7 Accept problem reports and show one row per cause | web | the `problem` kind and its lists, the new flow ids (update, answer, cancel; fr adds `continue` and `batch-open` in its own site PR, 21 Dec 2026), `about` and `attempt` on a feedback, the Problems card, one alert per cause and version | 1 of 18 (nothing sends yet) | – |
 | [cp] 2/7 Report a wrong state at once: the first three checks | app | the reporter, the trail on every failed end, send at once; checks 1, 3, 4 | 4 of 18 | 10–15 min → ≤ 6 min |
-| [cp] 3/7 Report this search, report this application | app | the report from the place (section 6): Find jobs card, the application's menu and row, ⌘K; pictures to the owner first | 4 of 18 by themselves; 18 of 18 reportable in one press (today 3 presses and an explanation) | the moment the person presses |
+| [cp] 3/7 Report this search, report this application | app | the report from the place (section 6): Find jobs card, full report, the application's drawer and row, ⌘K; pictures to the owner first | 4 of 18 by themselves; 18 of 18 reportable in one press (today 3 presses and an explanation) | the moment the person presses |
 | [cp] 4/7 Seven more state checks, with safe repairs | app | checks 2, 5 to 10; the repairs of section 4 | 9 of 18 | ≤ 6 min |
 | [cp] 5/7 Report silent presses, update and save an answer | app | the press watcher; two new flows (update, answer); Report on a failed update | 11 of 18 (13 with fr's two reports) | ≤ 6 min; an update's failure at the next start at the latest |
 | [cp] 6/7 Say why each hand-over happened and whether it was finished; see a person struggle, and ask | app | hand-over reasons and `after`; the struggle counts; the ask after a detector trips | 13 of 18, and the 19 hand-overs in 37 become visible | ≤ 6 min |
@@ -195,6 +195,14 @@ Site PRs are in jobadabra-web and land first. No step costs money, except the op
 | [cp] optional 8 A cut-off button and an answer against its own note | app | a layout self-check for our own buttons (A62); a second look by the AI at a closed answer and its note (A71) | 15 of 18 | ≤ 6 min |
 
 **Cost per month:** 0 for 1 to 7 (reports ride the existing D1 table and Telegram; the fixer runs on the owner's plan, on his click). Optional 8's AI check is one more AI call per closed question: not measured yet, and not built without the owner's yes and a measured cost.
+
+## Changes after the plan (21 Dec 2026, through coordinator 27)
+- **A71 is ae's:** ae builds the check of an answer against its own note (counts agrees / contradicts / unsure / no_reply). Optional 8 keeps only the cut-off button check (A62); this plan reads ae's counts.
+- **A74 joins the exam** (seen live on 0.9.79): two applications stood at "queued" while the row said filling; a run saved on its Notion page could not be read, and the claim was refused without a log line. fa fixes it and reports the unreadable record and the hand-back after 3 minutes by code; check 9 (`filling-nobody`) is kept only for what fa's codes do not cover, and stays silent where fa's fired. Agreed with fa (21 Dec 2026): fa's two codes leave as ends of flow `background`, step queue, failed: `run-unreadable` (a saved run that cannot be read; also on `continue`) and `not-started` (queued 3 minutes although the browser answered). `filling-nobody` therefore waits 8 awake minutes (after fa's 3 and the fill watch's 6), is silent when the row's reason is run_unreadable, not_started or no_progress, and is there for what nobody covers: a session reopened after a restart that stands still, and a row whose card state differs from the store's.
+- **Words for fa's codes** (jobadabra #5082), for the next site PR, `shared/flow-words.js`: run-unreadable = "the saved application could not be read", not-started = "it waited 3 minutes and no browser took it". They are Telegram words, so the owner sees them first; until then the card shows the bare code and still alerts.
+- **Not in 5/7:** continue, batch-open, cancel, dismiss (fr and ar; on the site since jobadabra-web #776).
+- **3/7 to 7/7 wait** (owner, 21 Dec 2026, through coordinator 27: "Wait until the applying bugs are done"): they start after the next beta.
+- **Cost of the checks:** one pass over 200 Applying rows is measured in 2/7's PR; a pass a person could notice runs off the draw.
 
 ## Decisions for the owner
 1. The plan as a whole: build PRs 1 to 7 in this order?
@@ -215,7 +223,7 @@ Site PRs are in jobadabra-web and land first. No step costs money, except the op
 - [ ] Call lines agreed with ae, sa, ar, fa, fr; alert card agreed with tg (done 21 Dec: rules in section 3)
 - [ ] 1/7 web: accept problem reports, `about` and `attempt` on a feedback, Problems card, alert per cause
 - [x] 2/7 app: reporter, trail, send at once, checks 1, 3, 4 (the call is `pages/state-watch.js`, started by `app.js`, on the window's own list events) (proof: desktop/integration/app/state-watch.test.js)
-- [ ] 3/7 app: Report this search, report this application, ⌘K (pictures first)
+- [x] 3/7 app: Report this search, report this application, ⌘K; the owner approved the real screens (proof: desktop/integration/app/screen-report.test.js)
 - [ ] 4/7 app: checks 2, 5 to 10, safe repairs
 - [ ] 5/7 app: silent and slow presses; update, answer, cancel as flows
 - [ ] 6/7 app: hand-over reasons and endings; struggle counts; the ask after a detector trips

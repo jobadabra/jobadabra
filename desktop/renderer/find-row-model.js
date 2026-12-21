@@ -82,15 +82,15 @@ function problemsOf(model, log) {
 }
 
 // A finished search: new jobs, strong ones, then its problems in warn, else the sources it read and its minutes.
-function doneRow(model, {run = null, strong = null, checking = 0} = {}) {
+function doneRow(model, {run = null, strong = null, checking = 0, few = false} = {}) {
   const log = run?.log || [], added = model.added || 0, problems = problemsOf(model, log), took = minutes(run);
   const quiet = problems.length ? problems.map(words => ({label: words, tone: 'warn'}))
     : [...sourcesPart(employersRead(log), boardsRead(log)), ...(took ? [{label: t('pagesFindRow.minutes', {count: took, amount: number(took)})}] : [])];
   const parts = [{label: added ? t('pagesFindRow.newJobs', {count: added, amount: number(added)}) : t('pagesFindRow.noNewJobs')},
     ...(added && strong != null ? [{label: t('pagesFindRow.strong', {count: strong, amount: number(strong)}), strong: true}] : []),
-    ...quiet, ...(checking ? [{label: t('pagesJobsHelp.checkLead', {total: checking})}] : [])];
+    ...(few ? [{label: t('pagesReport.fewer')}] : []), ...quiet, ...(checking ? [{label: t('pagesJobsHelp.checkLead', {total: checking})}] : [])];
   return {kind: problems.length ? 'problems' : 'done', title: t('pagesControlStatus.searchDone'), parts, later: [], log: [],
-    actions: {details: problems.length > 0 || !!model.runId, show: added, dismiss: true}};   // Details: the full report (the old card's link), or why
+    actions: {details: true, show: added, dismiss: true}};   // every finished search (owner, 21 Dec 2026): See full report, else the run in Reports → Run history
 }
 
 const ROWS = {

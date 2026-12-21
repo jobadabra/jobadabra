@@ -12,6 +12,7 @@ import {messages as applyBatch} from './catalogs/pages/apply-batch.js';
 import {messages as session} from './catalogs/pages/session.js';
 import {messages as jobs} from './catalogs/pages/jobs.js';
 import {messages as findRow} from './catalogs/pages/find-row.js';
+import {messages as report} from './catalogs/pages/report.js';
 import {messages as readyTab} from './catalogs/pages/ready-tab.js';
 import {messages as readyReview} from './catalogs/pages/ready-review.js';
 import {messages as scheduleApply} from './catalogs/pages/schedule-apply.js';
@@ -92,6 +93,7 @@ for (const [locale, messages] of Object.entries(applyBatch)) registerMessages(lo
 for (const [locale, messages] of Object.entries(session)) registerMessages(locale, 'pagesSession', messages);
 for (const [locale, messages] of Object.entries(jobs)) registerMessages(locale, 'pagesJobs', messages);
 for (const [locale, messages] of Object.entries(findRow)) registerMessages(locale, 'pagesFindRow', messages);
+for (const [locale, messages] of Object.entries(report)) registerMessages(locale, 'pagesReport', messages);
 for (const [locale, messages] of Object.entries(readyTab)) registerMessages(locale, 'pagesReadyTab', messages);
 for (const [locale, messages] of Object.entries(readyReview)) registerMessages(locale, 'pagesReadyReview', messages);
 for (const [locale, messages] of Object.entries(scheduleApply)) registerMessages(locale, 'pagesScheduleApply', messages);

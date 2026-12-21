@@ -7,6 +7,7 @@ import {titleCase} from '../fragment-words.js';
 import {hostOf} from '../form-fills-view.js';
 import {el, moreButton, pill} from '../components.js';
 import {actionButton} from './action-row.js';
+import {endedBadly} from '../report-places.js';
 import {WORKING, buttonOf, lineOf, needSections} from '../next-step.js';
 import {readyPress} from '../ready-action.js';
 import {reopening} from '../reopening.js';
@@ -62,6 +63,7 @@ export function rowOf({key, step, fit, title, company, identity = company, tell 
   if (!question) next.title = said;
   words.append(role, el('span', 'muted small ss-row-top', [identity, tell, Number.isFinite(fit) ? t('pagesReadyTab.match', {fit}) : ''].filter(Boolean).join(' · ')),
     question ? questionPreview(next, question, expanded.get(String(key))) : next);
+  words.append(...reportLinks(mine, step, key));
   const label = ending ? t('pagesSessionStates.cancelling') : buttonOf(step);
   let button = null;
   if (label) {
@@ -76,6 +78,13 @@ export function rowOf({key, step, fit, title, company, identity = company, tell 
   if (open) li.addEventListener('click', open);
   return li;
 }
+// A dead end, or a stop of ours: the person can tell us from the row (owner, 21 Dec 2026: "so that we can make it easy for the user to provide as feedback"). report.js listens.
+function reportLink(id) {
+  const link = Object.assign(el('button', 'secondary small ss-row-report', t('pagesReport.somethingWrong')), {type: 'button'});
+  link.addEventListener('click', event => { event.stopPropagation(); document.dispatchEvent(new CustomEvent('report-application', {detail: {id}})); });
+  return link;
+}
+const reportLinks = (mine, step, key) => (mine && endedBadly(step) ? [reportLink(key)] : []);
 const companyWords = name => (name ?? '').trim().replace(/\s+/g, ' ');
 /** Case variants share a spelling, preferring the supplied mixed case over a formatted slug or an all-caps name. */
 function companySpellings(entries) {

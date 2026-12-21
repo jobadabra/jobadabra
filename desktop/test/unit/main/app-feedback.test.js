@@ -78,3 +78,13 @@ test('a 5,000-character report is sent whole and the count line speaks at 80% an
   assert.equal(countLine(0, MAX_CHARS), '');
   assert.equal(countLine(500, 0), '', 'no limit known: say nothing');
 });
+
+test('a report from its place carries the place, its reasons and the attempt, and needs no words', async () => {
+  const sent = [], fetcher = async (_, init) => { sent.push(JSON.parse(init.body)); return new Response('{}'); };
+  const deps = {storage: storage(), version: '1', fetcher};
+  assert.equal((await send({text: '', about: 'search-few', chips: ['too-few'], attempt: 'ab12cd34'}, deps)).ok, true);
+  assert.deepEqual([sent[0].text, sent[0].about, sent[0].chips, sent[0].attempt], ['', 'search-few', ['too-few'], 'ab12cd34']);
+  assert.equal((await send({text: '', about: 'search-failed', chips: []}, deps)).ok, true, 'no reasons to pick there: it says it came without words');
+  assert.equal(sent[1].text, 'Report without words');
+  assert.equal((await send({text: ''}, deps)).ok, false, 'Send feedback itself still needs words');
+});

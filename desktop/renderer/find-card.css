@@ -87,3 +87,4 @@ body[data-find-card="empty"] #jobs-head, body[data-find-card="empty"] #jobs-empt
 .find-card:has(> .find-row-tools.is-corner) { position: relative; }
 .find-row-tools.is-corner { position: absolute; top: var(--sp-2); right: var(--sp-2); }
 .find-row-collapse .icon { transform: rotate(-90deg); }   /* the chevron points up: back to one row */
+.find-done-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); }

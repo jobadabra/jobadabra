@@ -15,6 +15,8 @@ import {keepBlock, keptBlock} from '../late-blocks.js';
 import {jobsState} from './jobs-state.js';
 import {$, show} from './core.js';
 import {showFullReport} from './full-report.js';
+import {broughtFew} from '../report-places.js';
+import {reportSearch, warmStrategy} from './report.js';
 import {checkQueue} from './score-queue.js';
 import {openSetting} from './settings.js';
 import {openTopupDialog} from './topup-dialog.js';
@@ -98,6 +100,7 @@ function rowActions(model) {
   const redraw = () => { signature = ''; renderFindCard(); };
   return {
     stop: button => pages.stopRunning(button),
+    report: (model.state === 'done' && rowContext.few) || model.state === 'failed' ? () => reportLatest(model.state) : null,
     details: () => (model.runId ? showFullReport(model.runId) : pages.showRunsTab(run?.pageId)),
     show: () => pages.showJobsIn(t('pagesFindRow.newFromSearch'), freshSince(shared.allJobs, run?.startedAt).map(job => job.url)),
     retry: label ? () => (refused?.credit ? openTopupDialog(refused, {action: t('pagesCommon.findJobs'), retry: () => start()}) : openSetting('plan')) : () => start(),
@@ -107,6 +110,9 @@ function rowActions(model) {
     collapse: () => { store(EXPANDED, '0'); redraw(); },
   };
 }
+
+// Report this search: the newest finished one, from either card.
+const reportLatest = state => reportSearch(rowContext.run, {failed: state === 'failed', few: !!rowContext.few, latest: true});
 
 // The card for a model: the compact row while collapsed (the default), else today's card, which as the row expanded gets collapse and a finished search's ×.
 function draw(model) {
@@ -162,8 +168,10 @@ function drawCard(card, model) {
     const head = model.partial
       ? findHead(t('pagesControlStatus.searchTimeLimit'), model, still || (words => (sitesWait(model.partial) ? `${words}.` : t('pagesDynamicJobs.m223', {"value1": words})))(limitWords(model.partial).replace(/^./, c => c.toUpperCase())), {done: true})
       : findHead(t('pagesControlStatus.searchDone'), model, still || t('pagesAuditSecond.a99'), {done: true});
-    if (model.runId) head.append(wand(button(t('pagesJobs.fullReport'), () => showFullReport(model.runId), 'link small')));   // every number of this search, in Reports → Searches
-    card.replaceChildren(head, again(t('pagesCommon.findAgain')));
+    const actions = el('div', 'find-done-actions');   // one group on the right: Report (few jobs only), the full report, search again
+    if (rowContext.few) actions.append(button(t('pagesReport.searchTitle'), () => reportLatest('done'), 'secondary'));
+    actions.append(wand(button(t('pagesReport.fullReport'), rowActions(model).details, 'secondary')), again(t('pagesCommon.findAgain')));
+    card.replaceChildren(head, actions);
   } else if (model.state === 'none') {   // a full list and no search finished here: the same compact card, one button (owner, 25 Oct 2026: "Find more jobs")
     const head = findHead(t('pagesControlStatus.findMore'), model, t('pagesAuditSecond.a100'));
     card.replaceChildren(head, again(t('pagesCommon.findJobs')));
@@ -173,7 +181,7 @@ function drawCard(card, model) {
       label ? button(label, () => (refused?.credit ? openTopupDialog(refused, {action: t('pagesCommon.findJobs'), retry: () => start()}) : openSetting('plan')), 'primary find-again') : again(t('pagesCommon.tryAgainShort')));
   } else if (model.state === 'failed') {
     card.replaceChildren(cardHead(t('pagesControlStatus.searchStopped'), t('pagesControlStatus.searchNotFinished'), {subtitles: [model.problem || t('pagesAuditSecond.a101')]}),
-      button(t('pagesCommon.tryAgainShort'), () => start()));
+      button(t('pagesReport.searchTitle'), () => reportLatest('failed'), 'secondary'), button(t('pagesCommon.tryAgainShort'), () => start()));
   }
 }
 
@@ -200,11 +208,13 @@ export function renderFindCard(runsNow = lastRuns) {
   const closed = (model.state === 'done' || model.state === 'failed') && last?.startedAt && stored(DISMISSED) === last.startedAt;
   const shown = refused ? {state: 'refused', problem: refused.text, credit: refused.credit, allowance: refused.allowance} : closed ? {state: 'none'} : model;
   const fresh = model.state === 'done' ? lastRunNew(runsNow, shared.allJobs) : null, checking = checkQueue();
-  rowContext = {log: runsNow.running?.log || [], run: last, strong: fresh?.strong ?? null, checking: model.state === 'done' && checking ? checking.waiting : 0,
+  const few = model.state === 'done' && broughtFew((runsNow.runs || []).filter(run => (run.kind || 'search') === 'search'));
+  rowContext = {few, log: runsNow.running?.log || [], run: last, strong: fresh?.strong ?? null, checking: model.state === 'done' && checking ? checking.waiting : 0,
     stoppable: !!(runsNow.running?.live !== false && runsNow.running?.stoppable)};
   const key = JSON.stringify([shown, findRow(shown, rowContext), expanded()]);
   if (key === signature) return;
   signature = key;
+  if (few || shown.state === 'failed') void warmStrategy();   // the report button is about to be there; once per card drawn, not every poll
   draw(shown);
   if (!refused) keepBlock('find-card', keptFindCard(model));   // a refusal is this launch's news, never the next start's first paint
 }
