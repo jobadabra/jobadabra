@@ -9,6 +9,7 @@ import {engineOf} from './ai/names.js';
 import {t} from '../i18n/server-notices.js';
 import {t as own} from '../i18n/own-popup.js';
 import {NO_PLACE} from '../renderer/targets.js';
+import {applicationReport} from './application-report.js';
 import {availableLetter} from './letter-availability.js';
 import {createAsks, runMomentOf} from './asks.js';
 import {takeCrashMark} from './crash-monitors.js';
@@ -162,6 +163,7 @@ export function registerExtServerHandlers(ctx) {
   if (!testRun() && takeCrashMark(storage)) asks.moment('crashed');   // the app crashed last time (lib/crash-monitors.js left the mark)
   // How an application ended (submitted clean / assisted / by Claude, or failed and where): one fixed word per finished application, by board. Never from a test run.
   terminals.onOutcome(session => {
+    applicationReport.outcome(session);   // the one event per application (lib/application-report.js)
     if (testRun()) return;
     const state = review.allStates().find(item => item.id === session.id);
     const result = resultOf(session, state);

@@ -17,15 +17,16 @@ const QUEUE_MS = 10 * 60_000;  // a job waits in the queue only while another on
 const SETTLE_MS = 3 * 60_000;  // "can't reach the form" is often said of the posting just before its form opens: it counts when nothing better came in this time
 const REPORT_MS = 60_000;      // a filled form's report may come a few seconds after its hand-off (4 s on the owner's Mac, 18 Dec 2026): it is waited for this long
 // The session's stuck reasons (lib/application-journey.js STUCK), as this flow's codes.
-const TURN = {account: 'account', email: 'by-email', told: 'told'};
-const DEAD_END = {'no-form': 'no-form', incomplete: 'nothing-filled', other: 'unclear', site_broken: 'site-broken'};
+export const TURN = {account: 'account', email: 'by-email', told: 'told'};
+export const DEAD_END = {'no-form': 'no-form', incomplete: 'nothing-filled', other: 'unclear', site_broken: 'site-broken'};
 // The background run's own hand-off codes (lib/background-apply-store.js, extension/background-apply.js). Any other one is the person's turn.
-const ENDED_BY_PERSON = new Set(['stopped', 'cancelled', 'mode_changed', 'mode_changed_or_not_opted_in']);   // words-ok: our own hand-off reason ids, not page knowledge
-const FAILED = new Set(['no_form', 'no_progress', 'incomplete_or_uncertain', 'page_changed_or_incomplete', 'submission_outcome_unknown', 'attempt_already_reserved', 'browser_session_unavailable',
+export const ENDED_BY_PERSON = new Set(['stopped', 'cancelled', 'mode_changed', 'mode_changed_or_not_opted_in']);   // words-ok: our own hand-off reason ids, not page knowledge
+export const FAILED = new Set(['no_form', 'no_progress', 'incomplete_or_uncertain', 'page_changed_or_incomplete', 'submission_outcome_unknown', 'attempt_already_reserved', 'browser_session_unavailable',
   'judgment_unavailable', 'page_unavailable', 'page_moved', 'submit_not_pressed']);   // words-ok: our own hand-off reason ids, not page knowledge
-const HANDED = new Set(['manual_submit_required', 'needs_user_handoff']);
-const CHECKED = 'incomplete_or_uncertain';   // words-ok: our own hand-off reason id: the form check found the form not ready for Submit
-const code = reason => String(reason || '').replace(/_/g, '-');
+export const HANDED = new Set(['manual_submit_required', 'needs_user_handoff']);
+export const CHECKED = 'incomplete_or_uncertain';   // words-ok: our own hand-off reason id: the form check found the form not ready for Submit
+/** Our own reason id as its reported word. Pure. */
+export const codeOf = reason => String(reason || '').replace(/_/g, '-');
 
 /** The watcher of one app run. `start(flow, route)` is lib/flow-health.js startAttempt; now, setTimer, clearTimer and soon are a test's clock, `slept` the time asleep (lib/awake.js sleptMs). -> {session(event, view), form(state)} */
 export function createApplyFlowWatch({start = startAttempt, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, soon = queueMicrotask, slept = sleptMs} = {}) {
@@ -92,17 +93,17 @@ export function createApplyFlowWatch({start = startAttempt, now = Date.now, setT
   function handedOver(item, reason) {
     if (ENDED_BY_PERSON.has(reason)) return end(item, 'cancelled');
     if (reason === CHECKED) return handedBack(item);
-    return end(item, FAILED.has(reason) ? 'failed' : 'handoff', code(reason));
+    return end(item, FAILED.has(reason) ? 'failed' : 'handoff', codeOf(reason));
   }
 
   // Why (18 Dec 2026, Flow health "Apply in the background is broken in 0.9.63", one Windows install, "fill: incomplete-or-uncertain ×2"): the form check hands back a filled form with fields
   // only the person can answer under this code, the same as on the owner's Mac; counted as failed, two of them read as "broken". #4619's rule stands: a fill that puts nothing in fails.
   function handedBack(item) {
-    if (item.filled) return end(item, 'handoff', code(CHECKED));
+    if (item.filled) return end(item, 'handoff', codeOf(CHECKED));
     if (item.awaiting) return undefined;
     item.awaiting = true;
     clearTimer(item.settle);
-    item.settle = setTimer(() => quietly(() => { if (!item.over) end(item, 'failed', code(CHECKED)); }), REPORT_MS);
+    item.settle = setTimer(() => quietly(() => { if (!item.over) end(item, 'failed', codeOf(CHECKED)); }), REPORT_MS);
     item.settle?.unref?.();
     return undefined;
   }
@@ -144,7 +145,7 @@ export function createApplyFlowWatch({start = startAttempt, now = Date.now, setT
     if (item.kind === 'background') {
       if (fields) item.attempt.step('fill');
       if (fields && state.left < state.total) item.filled = true;   // the card's own rule of "something was filled"
-      if (item.awaiting && item.filled) end(item, 'handoff', code(CHECKED));
+      if (item.awaiting && item.filled) end(item, 'handoff', codeOf(CHECKED));
       return;
     }
     item.attempt.step(fields ? 'fill' : 'take');

@@ -20,7 +20,9 @@ import {log as appLog} from './log.js';
 import * as review from './review.js';
 import * as terminals from './terminals.js';
 import {startTracking} from './tab-expect.js';
+import {applicationReport, startApplicationReport} from './application-report.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
+import {scheduledKind} from './scheduled-sessions.js';
 import {startFlowHealth} from './flow-health.js';
 import {startSnapshots} from './settings-snapshot.js';
 import {FEATURES} from './feature-rules.js';
@@ -88,7 +90,9 @@ export function registerTelemetryHandlers(ctx) {
     if (storage.settings().lastRunVersion !== identity.version) storage.saveSettings({lastRunVersion: identity.version});
     onSearchDone(info => { void reportSearch(storage, telemetry, info); });   // one report per finished Find jobs run (lib/search-report.js)
     server.setAppliedHook(info => track('applied', info));
-    app.on('before-quit', () => { void analytics?.flush(); });
+    startApplicationReport({track, bySchedule: id => scheduledKind(storage, id) === 'apply', formOf: id => review.allStates().find(state => state.id === id)});   // one event per application (lib/application-report.js)
+    review.onState(applicationReport.form);
+    app.on('before-quit', () => { applicationReport.flush(); void analytics?.flush(); });
     pipeline.onRunEnd(({args, code, seconds, tail, timedOut, endedByTime, stopped, result, errorKind, warned, slept}) => {
       if (!(stopped && args[0] === 'src.sources.read_ahead'))   // ended because a new search began (lib/read-ahead.js): neither a good run nor a failed one
         telemetry.countRun(code === 0 || code === pipeline.JOB_STOPPED);  // the health line's runsOk / runsFailed (release check evidence)
