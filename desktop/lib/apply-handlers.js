@@ -66,7 +66,7 @@ import {postingGone} from '../renderer/open-to-apply.js';
 import {networkUp} from './network-up.js';
 import {openFlow, storeRoute} from './open-flow.js';
 import {shownJobs} from './shown-list.js';
-import {isPlaceless} from './placeless-permits.js';
+import {answeredHere} from './placeless-permits.js';
 import {keptFormsFor} from './kept-forms.js';
 
 /** One hidden-browser form read for the Jobs page: its flags, {unreadable: true, why} when it could not be made, null after a Cancel. A failure is logged with the job, never swallowed. */
@@ -462,8 +462,11 @@ export function registerApplyHandlers(ctx) {
   ipcMain.handle('dismissQuestion', (_, questionKey, question, on) => (DEMO ? {ok: true} : on ? questionDismissed.dismiss(storage, String(questionKey || ''), question) : questionDismissed.bringBack(storage, String(questionKey || ''))));
   // A session's ❓ fact, answered with one tick on the session page: saved to its home (Your details or the standard answers page, lib/answer-home.js).
   // `session`: the closed form it was asked on. A permit question that names no place is answered for that form alone (lib/placeless-permits.js, A86).
-  ipcMain.handle('rememberAnswer', (_, question, answer, session = '') => (DEMO || (session && isPlaceless(storage, question) && keptFormsFor(storage).answerMine(session, question, answer)) ? Promise.resolve({ok: true}) : needsNotion('profile') || questions.remember(storage, question, answer, undefined, {ai: claudeAi(storage)}))
-    .catch(error => ({ok: false, error: `Notion: ${error.message}`})));
+  ipcMain.handle('rememberAnswer', async (_, question, answer, session = '') => {
+    if (DEMO) return {ok: true};
+    try { return answeredHere(storage, keptFormsFor(storage), question, answer, session) || await (needsNotion('profile') || questions.remember(storage, question, answer, undefined, {ai: claudeAi(storage)})); }
+    catch (error) { return {ok: false, error: `Notion: ${error.message}`}; }
+  });
   // Saved keys as dots plus their last 4 characters, so Settings can show which key is stored (never the key).
   ipcMain.handle('secretHints', () => ownSecretHints(storage));   // not Free AI's token in the same slot (lib/secrets.js; review of #3014)
   /** One job's tailored CV and cover letter for the schedule (lib/scheduled-apply.js). -> {ok, letter} or {ok: false, error, refused?}; `refused`: no AI, no credit or the trial is over, so no other job would do better. */

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import * as learned from '../../../lib/learned.js';
-import {isPlaceless, withoutPlaceless} from '../../../lib/placeless-permits.js';
+import {answeredHere, isPlaceless, withoutPlaceless} from '../../../lib/placeless-permits.js';
 import * as sections from '../../../lib/profile-sections.js';
 import {localEnv} from '../../../lib/server-env.js';
 import {createStorage} from '../../../lib/storage.js';
@@ -20,7 +20,7 @@ const LINES = [{label: 'EU / EEA + Switzerland', value: 'yes, freely', kind: 'pe
   {label: HERE, value: 'No'}, {label: NEED, value: 'Yes'}, {label: UK, value: 'Yes'}];
 function person() {
   const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-placeless-')), {encrypt: v => v, decrypt: v => v});
-  storage.saveSettings({store: 'sqlite', profileMovedAt: '2026-10-01T00:00:00Z', workRightsMovedAt: '2026-10-01T00:00:00Z',
+  storage.saveSettings({store: 'sqlite', telemetry: false, profileMovedAt: '2026-10-01T00:00:00Z', workRightsMovedAt: '2026-10-01T00:00:00Z',
     questionVerdicts: {[keyOf(HERE)]: judged('work_right'), [keyOf(NEED)]: judged('sponsorship'), [keyOf(UK)]: judged('sponsorship', 'no, needs sponsorship')}});
   return storage;
 }
@@ -54,4 +54,13 @@ test('an answer typed on a form to such a question is not kept for other jobs, e
   assert.deepEqual(saved, {ok: true, count: 1});
   const all = `${await localEnv(storage).ANSWERS_TEXT}\n${JSON.stringify((await sections.read(storage)).eligibility || [])}`;
   assert.ok(all.includes('Vim') && !all.includes('location of the role'), all);
+});
+
+test('an answer given in the app to such a question never falls back to a fact for every job, with or without a form that can keep it (Claude review on #5089)', () => {
+  const storage = person(), asked = [], forms = keeps => ({answerMine: (...given) => { asked.push(given); return keeps; }});
+  assert.deepEqual(answeredHere(storage, forms(true), HERE, 'No', 's1'), {ok: true, kept: true});
+  assert.deepEqual(answeredHere(storage, forms(false), HERE, 'No', 's1'), {ok: true, kept: false}, 'the form is filled again and asks there');
+  assert.equal(answeredHere(storage, forms(true), HERE, 'No').ok, false, 'no form: refused in words, not saved');
+  assert.deepEqual(asked, [['s1', HERE, 'No'], ['s1', HERE, 'No']]);
+  assert.equal(answeredHere(storage, forms(true), 'What is your notice period?', '1 month', 's1'), null, 'any other question is saved as before');
 });

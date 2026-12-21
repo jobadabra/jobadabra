@@ -32,3 +32,14 @@ export function withoutPlaceless(storage, text) {
   const asks = line => { const own = splitMark(line).text; return [...own.matchAll(/[:|]/g)].some(({index}) => keys.has(keyOf(own.slice(0, index)))); };
   return String(text).split('\n').filter(line => !asks(line)).join('\n');
 }
+
+/**
+ * An answer the person gave in the app to such a question: kept in its own form (`forms`: lib/kept-forms.js, `session`: the closed form it was asked on), never as a fact for every job.
+ * -> null for any other question (the caller saves it as before); {ok: true} when it was asked on a form: kept there, or, when that form's copy is gone, asked again on the page as it is filled again;
+ * {ok: false, error} with no form to keep it in.
+ */
+export function answeredHere(storage, forms, question, answer, session = '') {
+  if (!isPlaceless(storage, question)) return null;
+  if (!session) return {ok: false, error: 'This field cannot be saved as a reusable answer.'};
+  return {ok: true, kept: forms.answerMine(session, question, answer)};
+}

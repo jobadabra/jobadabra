@@ -52,6 +52,13 @@ test('scenario: "not authorised in the location of the role", given on a London 
   const forms = keptFormsFor(storage), at = `${LONDON}#jobpilotto-fill=s1`;
   forms.save('s1', LONDON, {url: at, snapshot: {fields: [{id: 'first', name: 'first', type: 'text', label: 'First name', value: 'Ada'}], files: []}, storage: {cookies: []}});
   forms.noteAsked(at, {asked: [{field: 'q', label: HERE, answer: null}], facts: []}, LONDON);
-  assert.equal(forms.answerMine('s1', HERE, 'No'), true, 'answered in the app, for that form');
+  const {registerApplyHandlers} = await import('../lib/apply-handlers.js'), handles = new Map();
+  registerApplyHandlers({DEMO: false, extensionGate: () => null, allowanceBlock: () => null, needsNotion: () => null, claudeConsent: async () => true, staleNote: () => '', background: {handle: () => ({}), cannotRead: () => '', canRead: () => true}, applyRunner: {},
+    ipcMain: {handle: (name, fn) => handles.set(name, fn)}, storage, terminals: {}, pipeline: {}, getWindow: () => null});
+  const remember = (...given) => handles.get('rememberAnswer')({}, ...given), before = await page.text();
+  assert.deepEqual(await remember(HERE, 'No', 's1'), {ok: true, kept: true}, 'answered in the app, for that form');
+  assert.equal((await remember(HERE, 'No', 'gone')).ok, true, 'its copy is gone: the form asks again');
+  assert.equal((await remember(HERE, 'No')).ok, false, 'no form: refused in words');
+  assert.equal(await page.text(), before, 'none of them reached the Profile');
   assert.deepEqual([forms.theirsFor(LONDON).values.find(each => each.label === HERE).value, forms.theirsFor(BERLIN)], ['No', null]);
 });
