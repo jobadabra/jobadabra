@@ -38,7 +38,7 @@ function inPage(ask) {
   const wordsOf = node => { const copy = node?.cloneNode(true); copy?.querySelectorAll('select,option,input,textarea,button').forEach(each => each.remove()); return flat(copy?.textContent); };
   const byIds = (e, name) => flat(String(e.getAttribute(name) || '').split(/\s+/).filter(Boolean).map(id => wordsOf(e.getRootNode().getElementById?.(id))).join(' '));
   // The question of one control: its <label>s, the words it points to, its own name.
-  const own = e => flat([...(e.labels || [])].map(wordsOf).join(' ')) || byIds(e, 'aria-labelledby') || flat(e.getAttribute('aria-label') || e.placeholder) || fillKitLabel(e) || flat(e.name);
+  const own = e => flat([...(e.labels || [])].map(wordsOf).join(' ')) || byIds(e, 'aria-labelledby') || flat(e.getAttribute('aria-label')) || flat(globalThis.__jobadabraRequired?.untied?.(e)?.textContent) || flat(e.placeholder) || fillKitLabel(e) || flat(e.name);
   const question = unit => { const [e] = unit, set = e.closest('fieldset, [role=radiogroup], [role=group]'); return ((unit.length > 1 || e.type === 'radio') && (flat(set?.querySelector('legend')?.innerText) || (set && (byIds(set, 'aria-labelledby') || flat(set.getAttribute('aria-label')))))) || own(e); };
   const label = unit => (chosen.has(unit[0]) ? flat(chosen.get(unit[0]).label) : question(unit)).slice(0, 500);
   const required = unit => unit.some(e => e.required || e.getAttribute('aria-required') === 'true' || e.closest('[role=radiogroup]')?.getAttribute('aria-required') === 'true');
@@ -62,7 +62,8 @@ function inPage(ask) {
     if (e.tagName === 'SELECT') return e.multiple ? {kind: 'page', value: [...e.selectedOptions].map(one => flat(one.text)).join(' · ')}
       : {kind: 'choice', value: e.value === '' ? '' : flat(e.selectedOptions[0]?.text), options: [...e.options].filter(one => !one.disabled && one.value !== '').map(one => flat(one.text))};
     if (e.isContentEditable) return {kind: 'page', value: String(e.innerText || '').trim()};
-    if (menu(e)) { const value = flat(e.value) || beside(e); return {kind: 'page', value, readable: !!value}; }
+    // Text typed in a search box whose list is still open is no answer until a choice is picked (A147).
+    if (menu(e)) { const value = (e.tagName === 'INPUT' && e.getAttribute('aria-expanded') === 'true' ? '' : flat(e.value)) || beside(e); return {kind: 'page', value, readable: !!value}; }
     return {kind: e.tagName === 'TEXTAREA' ? 'long' : e.type === 'number' ? 'number' : ['date', 'month', 'week', 'time', 'datetime-local'].includes(e.type) ? 'date' : 'text', value: String(e.value), type: e.type};
   };
   const row = (unit, at) => {

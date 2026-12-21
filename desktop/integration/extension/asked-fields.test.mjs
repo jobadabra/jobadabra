@@ -1,4 +1,4 @@
-/* global window */
+/* global window, document */
 // What the page asks and whether it is given, as the form judge's sketch (extension/account-fill.js accountSketch) and the check before an automatic send (extension/background-submit.js requiredComplete)
 // read it, both through extension/page/asked-fields.js. Why (13 Dec 2026, measured in the practice app): an answered "No" and an unanswered Yes/No pair gave the judge the same sketch, and an upload field
 // that drops its input once the file is in left the list, so finished forms went back to the person at confidence 0.6-0.85; and the send check called the unanswered pair and an unticked "… *" consent complete.
@@ -95,4 +95,25 @@ test('without the page reader nothing is called complete: the check only ever st
   const gone = await filled(TWO_SLOTS, {act: page => page.evaluate(() => { delete window.__jobadabraAsked; })});
   assert.equal(gone.proof.requiredComplete, false);
   assert.equal(gone.sketch.controls.length, 4, 'the sketch is still read');
+});
+
+// Why (A145, 21 Dec 2026, live): a required search-and-pick box stood empty while the app offered Send. Its question's <label for> points at no control and the star is drawn by the page's CSS, so no reader saw it as required.
+const SEARCH_BOX = star => `<!doctype html><title>Apply</title><style>.req::after{content:"${star}"}</style><form>
+<label for="first">First name *</label><input id="first" required>
+<div class="entry"><label class="heading req" for="gone">How did you hear about us?</label><div class="box"><input role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Start typing..."><button type="button">v</button></div></div>
+<div class="entry"><label class="heading" for="gone-2">Anything else to add?</label><div class="box"><input role="combobox" aria-expanded="false" placeholder="Pick one..."><button type="button">v</button></div></div>
+${SUBMIT}</form>`;
+
+test('a required search box whose label is not tied to it keeps the form open; an optional one does not', async () => {
+  const marked = await filled(SEARCH_BOX(' *')), plain = await filled(SEARCH_BOX(''));
+  assert.deepEqual(marked.row('How did you hear about us?'), [[true, 'empty']]);
+  assert.deepEqual(marked.row('Anything else to add?'), [[false, 'empty']]);
+  assert.equal(marked.proof.requiredComplete, false, 'the check before Send refuses it');
+  assert.equal(plain.proof.requiredComplete, true, 'no star: an empty box does not block');
+});
+
+// A147: a letter typed in a required search box, its list open and nothing picked, is no answer.
+test('text typed over an open list is not an answer to a required search box', async () => {
+  const typed = await filled(SEARCH_BOX(' *'), {act: async page => { await page.evaluate(() => { const box = document.querySelector('[role=combobox]'); box.value = 'c'; box.setAttribute('aria-expanded', 'true'); }); }});
+  assert.equal(typed.proof.requiredComplete, false);
 });
