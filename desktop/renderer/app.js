@@ -103,6 +103,7 @@ drawerActions.apply = job => rowApply(job).start(null);   // the Jobs row's own 
 drawerActions.openQueue = (job, items) => openReadinessQueue(job, items);   // Why (17 Dec 2026, owner): answering readiness must never start an application
 
 ownPopup({'linkedin-renew': () => openLinkedinConsent({mode: 'renew'})});   // before anything can ask (the question about interrupted jobs comes at the start)
+sessionMenu();   // before the first wait: a list drawn while the window starts already has its ⋯ (live: "on.cv is not a function")
 await core();
 quitPopup();   // a quit while something works (pages/quit-popup.js)
 notionConnect();
@@ -170,7 +171,6 @@ await happened();
 await sessions();
 await sessionNeeds();
 const rowApply = job => createRowApply(job, {rerender: renderJobs, refresh: refreshSessions}), showReady = () => { openView('sessions'); showApplyingTab('ready'); };
-sessionMenu();
 readyTab({sessions: () => sessionList, logo: sessionLogo, open: {   // Applying → Ready to send: each button starts what the app already has; nothing here submits
   ...jobRuns, session: item => openSession(item.id), step: doStep, answer: (job, missing) => openReadinessQueue(job, missing, {stay: true}),
   apply: job => rowApply(job).start(null), details: job => { nextPart.set(job.url, 'readiness'); openJobPanel(job, 'application'); },

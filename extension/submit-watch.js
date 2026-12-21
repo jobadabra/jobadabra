@@ -8,6 +8,7 @@ import {KEY} from './tab-identity.js';
 import {LATE_CONFIRMATION_MS} from './tab-pages.js';
 import {SUBMIT_WAIT_MS} from './tab-pages.js';
 import {accountOutcomePending} from './account-step.js';
+import {readAfterPress} from './after-press-read.js';
 import {apiFor} from './flow.js';
 import {confirmationOf} from './tab-pages.js';
 import {decide} from './log.js';
@@ -46,15 +47,6 @@ export function createSubmitWatch(ctx) {
     if (loggedMiss.has(key)) return;
     loggedMiss.add(key);
     decide('submitted?', text, fields);
-  }
-  async function readLandedPage(tabId) {
-    const [frame] = await chrome.scripting.executeScript({target: {tabId}, func: () => {
-      const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
-      const headings = [...document.querySelectorAll('h1, h2')].map(el => clean(el.innerText)).filter(Boolean).slice(0, 6);
-      const inputs = [...document.querySelectorAll('input, textarea, select')].filter(el => el.type !== 'hidden' && el.getClientRects().length).length;
-      return {title: clean(document.title).slice(0, 180), headings, text: clean(document.body?.innerText).slice(0, 1500), inputs};
-    }}).catch(() => []);
-    return frame?.result || null;
   }
   async function askAboutOutcome(tabId, tab, reading, gate, pressAt, {late = false} = {}) {
     // Why (10 Dec 2026, owner: "send the session id with every extension report (confirmation included) so a lost job URL never loses the job"): the session goes with the job.
@@ -124,7 +116,7 @@ export function createSubmitWatch(ctx) {
       const tab = await chrome.tabs.get(tabId).catch(() => null);
       if (submit?.at !== pressAt || judged === pressAt || !tab?.url) return;   // a newer press, marked, or the tab is gone
       if (!submit.automation && tab.url !== from && (confirmationOf(tab.url) || (from && new URL(tab.url).origin !== new URL(from).origin))) return;   // a confirmation address is onTabSettled's to read; another site is the person going elsewhere
-      const now = await readLandedPage(tabId), text = JSON.stringify(now);
+      const now = await readAfterPress(tabId, pressAt), text = JSON.stringify(now);
       still = text === last ? still + 1 : 0;
       last = text;
       if (!now || text === seen || still < 1) continue;   // unchanged, or still changing
@@ -159,7 +151,7 @@ export function createSubmitWatch(ctx) {
         if (!tab?.url || !/^https:/.test(tab.url)) return;
         const {[armedKey]: armed} = await sessionGet(armedKey);
         if (!tabArmed({url: tab.url, armed})) return;
-        const reading = await readLandedPage(tabId);
+        const reading = await readAfterPress(tabId, pressAt);
         const after = pageFingerprint(reading || {});
         if (after !== last) { last = after; stableSince = Date.now(); }
         ({submit, since} = await holdForCheck(tabId, {submit, url: tab.url, print: after, waiting: () => logOnce(tabId, 'submit, a check stands over the page: waiting for it', {}), read: () => askAboutOutcome(tabId, tab, reading, {why: 'held', host: new URL(tab.url).hostname}, pressAt)})); deadline = since + SUBMIT_WAIT_MS;
@@ -205,7 +197,7 @@ export function createSubmitWatch(ctx) {
     const page = confirmationOf(tab.url);
     if (page && submit?.at && stored[`judged:${tabId}`] !== submit.at && Date.now() - submit.at < LATE_CONFIRMATION_MS && forJob(tab.url, job)) {
       const gate = {host: page.host, path: page.path, why: 'late confirmation'};
-      const result = await askAboutOutcome(tabId, tab, await readLandedPage(tabId), gate, submit.at);
+      const result = await askAboutOutcome(tabId, tab, await readAfterPress(tabId, submit.at), gate, submit.at);
       if (result.done) await chrome.storage.session.set({[`submit:${tabId}`]: {...submit, closed: true}});
       return;
     }

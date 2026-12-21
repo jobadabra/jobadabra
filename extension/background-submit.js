@@ -120,5 +120,6 @@ export function automaticPress(token) {
   if (!button || !button.isConnected || button.disabled) return {pressed: false, why: 'changed'};
   const automatic = globalThis.__jobadabraSubmitPress?.automatic;
   if (typeof automatic !== 'function') return {pressed: false, why: 'no_floor'};
+  globalThis.__jobadabraAfterPress?.start();   // the page as it is now, so the read after this press can tell what is new (panel-after.js)
   return automatic(button) ? {pressed: true} : {pressed: false, why: 'refused'};
 }
