@@ -30,7 +30,7 @@ export const STAGES = [
  */
 export function pipelineStage(item, gone = () => false, formReady = false, paused = false, formShown = false) {
   if (isSubmitted(item) || item?.background?.state === 'receipt_confirmed') return 'sent';
-  if (wasReady(item?.background)) return 'ready';   // reached Ready to send: only forward from there (owner, 18 Dec 2026, "Only forward"); its row says what it waits on (readyAction)
+  if (wasReady(item?.background)) return 'ready';   // reached Ready to send and nothing is left for the person (owner, 21 Dec 2026: ready-groups.js wasReady)
   if (pressedUnsure(item?.background)) return 'needs';   // "Did you send this application?" is the person's answer
   if (appClosedForm(item?.background)) return 'needs';   // the app closed with its hidden browser: no page waits at Ready, the person fills it again
   if (filledAhead(item?.background)) return 'ready';

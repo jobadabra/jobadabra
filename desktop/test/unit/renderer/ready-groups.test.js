@@ -75,10 +75,10 @@ test('a comparison still waits in its own group, and the badge counts no job the
 // Owner, 18 Dec 2026 (via coordinator 27, "Yes, build it (Recommended)"): Ready to send holds saved, filled forms only. A job only read by Check jobs has no form to continue, so it is not counted
 // there (its read stays on its Jobs row); the groups still say it, for Jobs and the Apply for me report (lib/scheduled-report.js).
 test('Ready to send counts only saved, filled forms, never a job the check only read', () => {
-  const groups = readyGroups([job(1), job(2)], [held(3, 'ready_for_review'), held(4, 'needs_user_handoff', 'fill', {background: {mode: 'fill', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyToSendAt: 5}})],
+  const groups = readyGroups([job(1), job(2)], [held(3, 'ready_for_review'), held(4, 'needs_user_handoff', 'fill', {background: {mode: 'fill', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyToSendAt: 5}}), held(5, 'queued', 'fill', {background: {mode: 'fill', state: 'queued', readyToSendAt: 5}})],
     () => READY);
   assert.deepEqual([groups.auto.length, groups.submit.map(({session}) => session.id)], [2, ['s3']], 'the read jobs are still known; submit is the forms with only Submit left');
-  assert.deepEqual(readyHeld(groups).map(({session}) => session.id), ['s4'], 'a form from Ready that got a question is drawn on Ready to send (its report group stays needs)');
+  assert.deepEqual(readyHeld(groups).map(({session}) => session.id), ['s5'], 'one the app reopens by itself stays; one that got a question is Needs you');
   assert.equal(readyCount(groups), 2, 'only the two saved forms');
 });
 
@@ -97,20 +97,18 @@ test('an unconfirmed press from Ready to send stays in unsure for the reports, i
 // Review on #4917: a form that reached Ready and was then stopped, cancelled or lost its posting leaves Ready to send, as before; a closed app keeps it there (its kept copy reopens).
 test('a Stop, Cancel or gone posting after Ready lets the form go; a closed app or an update restart keeps it in Ready to send', () => {
   const after = reason => ({mode: 'fill', state: 'needs_user_handoff', reason, readyAt: 1, readyToSendAt: 5});
-  for (const reason of ['stopped', 'cancelled', 'mode_changed', 'no_form', 'posting_gone', 'no_progress']) assert.equal(wasReady(after(reason)), false, reason);
-  for (const reason of ['app_closed', 'app_updated', 'incomplete_or_uncertain', 'submission_outcome_unknown']) assert.equal(wasReady(after(reason)), true, reason);
+  for (const reason of ['stopped', 'cancelled', 'mode_changed', 'no_form', 'posting_gone', 'no_progress', 'incomplete_or_uncertain', 'needs_user', 'sign_in_required']) assert.equal(wasReady(after(reason)), false, reason);
+  for (const reason of ['app_closed', 'app_updated', 'submission_outcome_unknown']) assert.equal(wasReady(after(reason)), true, reason);
   const groups = readyGroups([], [{id: 's1', url: url(1), background: after('stopped')}], () => null);
   assert.equal(readyCount(groups), 0, 'not counted in Ready to send');
 });
 
-// Codex review on #4917: a form from Ready to send handed back with a question or a check keeps its real group for the reports (needs, never submit); the screens place it on Ready to send.
-test('a Ready form handed back with a question is in needs for the reports, never also in submit, and Ready to send draws it once', () => {
-  for (const reason of ['incomplete_or_uncertain', 'captcha_runtime']) {
-    const background = {mode: 'fill', state: 'needs_user_handoff', reason, readyAt: 1, readyToSendAt: 5};
+// Why-changed: Ready to send drew a form handed back with a question or a check (18 Dec 2026, "Only forward") — owner, 21 Dec 2026, live: "IN ready to send should be only the button "Send"... No further action from the user."
+test('a Ready form that has something left for the person is Needs you, never on Ready to send nor counted there', () => {
+  for (const [state, reason] of [['needs_user_handoff', 'incomplete_or_uncertain'], ['needs_user_handoff', 'bot_check_unknown'], ['manual_submit_required', 'captcha_runtime']]) {
+    const background = {mode: 'fill', state, reason, readyAt: 1, readyToSendAt: 5};
     const groups = readyGroups([], [{id: 's1', url: url(1), background}], () => null);
-    assert.deepEqual([groups.submit.length, groups.needs.map(({session}) => session.id)], [0, ['s1']], reason);
-    assert.deepEqual(readyHeld(groups).map(({session}) => session.id), ['s1']);
-    assert.equal(readyCount(groups), 1);
+    assert.deepEqual([groups.submit.length, groups.needs.map(({session}) => session.id), readyHeld(groups).length, readyCount(groups)], [0, ['s1'], 0, 0], reason);
   }
 });
 

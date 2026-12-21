@@ -22,7 +22,7 @@ const PRESS = {
   EnterCode: onPage,   // the person types the code on the site, never the app
   CheckFiles: onPage,   // the file is seen on the form itself
   SignIn: onPage, MakeAccount: onPage, ReadPage: onPage, OpenPage: onPage, FrontTab: onPage,
-  AnswerNamed: askOne, AnswerNew: askOne,
+  AnswerNamed: askOne,
 };
 /** Does `step` ([name, values] of nextStep) of the application `item`; `button` is the one pressed. */
 export const doStep = (item, [name, values], button) => (PRESS[name] || inDrawer)(item, button, values);

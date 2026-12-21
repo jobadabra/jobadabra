@@ -137,10 +137,10 @@ test('a Ready to send row has its own step and button, and none while the app wo
   assert.deepEqual(said(handed('submission_outcome_unknown')), ['Submit was pressed, no confirmation came: did it go out?', 'Verify outcome']);
   // Codex review on #4917: the questions are the form's own state (session-needs.js reviewStates), handed in as `form`.
   assert.deepEqual(said(handed('incomplete_or_uncertain'), {form: {pending: ['Notice period?', 'Visa?']}}), ['2 questions, first: “Notice period?”', 'Answer']);
-  assert.deepEqual(said(handed('incomplete_or_uncertain'), {form: {pending: ['Visa?']}}), ['The site asks something new: “Visa?”', 'Answer']);
+  assert.deepEqual(said(handed('incomplete_or_uncertain'), {form: {pending: ['Visa?']}}), ['1 question: “Visa?”', 'Answer']);
   assert.deepEqual(said(handed('incomplete_or_uncertain')), ['Finish the fields that are left', 'Finish the form']);
   assert.deepEqual(said(handed('captcha_runtime')), ['Solve the check that you are human', 'Solve the check']);
-  assert.equal(readyStep(handed('captcha_runtime'), {closed: true})[0], 'OpenBrowser', 'no page left to solve it on, and never filled again');
+  assert.equal(readyStep(handed('captcha_runtime'), {closed: true})[0], 'FillAgain', 'no page left to solve it on: a Needs you row, as for any other form');
   assert.equal(readyStep({id: 's', kind: 'form', status: 'done', background: {state: 'needs_user_handoff', reason: 'filled_on_server'}})[0], 'ReviewSend', 'a form our server filled');
 });
 
