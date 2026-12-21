@@ -45,3 +45,20 @@ test('two fields with one label both keep their rows when the list remembers (Co
   assert.deepEqual(titles(askedList(state, {memory})), ['Phone', 'Phone', 'Notice']);
   assert.deepEqual(titles(askedList(state, {memory})), ['Phone', 'Phone', 'Notice'], 'and on the next draw');
 });
+
+// Codex review on #5091: the report can drop a question before its write has answered; the row stays, and the next answer still waits its turn and is the last one.
+test('a row still being written keeps its place when the report is refreshed, and the run goes on after the last answer', async () => {
+  const calls = [], waiting = [], memory = {};
+  const write = (item, answer, {last}) => { calls.push([item.label, last]); return new Promise(resolve => waiting.push(resolve)); };
+  const choices = ['Sponsorship?', 'Directorships?'].map(label => ({label, options: ['Yes', 'No']}));
+  const first = askedList({pending: ['Sponsorship?', 'Directorships?'], choices}, {write, memory});
+  button(first.querySelectorAll('li')[0], /^Yes$/).click(); await settle();
+  const again = askedList({pending: ['Directorships?'], choices}, {write, memory});
+  assert.deepEqual(titles(again), ['Sponsorship?', 'Directorships?'], 'nothing moved up while it was being written');
+  button(again.querySelectorAll('li')[0], /^Yes$/).click();
+  button(again.querySelectorAll('li')[1], /^No$/).click(); await settle();
+  assert.deepEqual(calls, [['Sponsorship?', false]], 'the second waits its turn; a second press on the first writes nothing');
+  waiting[0]('done'); await settle(); await settle();
+  assert.deepEqual(calls, [['Sponsorship?', false], ['Directorships?', true]]);
+  assert.equal(again.querySelectorAll('li')[0].querySelector('.ss-need-num').textContent, '✓');
+});

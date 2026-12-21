@@ -107,9 +107,12 @@ function withMemory(items, memory) {
   memory.order ||= [];
   memory.done ||= new Map();
   for (const row of memory.list?.doneRows() || []) memory.done.set(row.id, row);
+  // Why (Codex review on #5091): a report can drop a question before its write has answered; that very row (its buttons off) is moved into the new list, and its writer finishes it there.
+  const flying = new Map((memory.list?.busyRows() || []).map(row => [row.id, row]));
   const asked = new Map(rowIds(items).map((id, at) => [id, items[at]])), merged = [];
   for (const id of memory.order) {
-    if (asked.has(id)) { memory.done.delete(id); merged.push({id, item: asked.get(id)}); asked.delete(id); }
+    if (flying.has(id)) { merged.push({id, item: flying.get(id).item, live: flying.get(id)}); asked.delete(id); }
+    else if (asked.has(id)) { memory.done.delete(id); merged.push({id, item: asked.get(id)}); asked.delete(id); }
     else if (memory.done.has(id)) merged.push({id, item: memory.done.get(id).item, shown: memory.done.get(id).shown});
   }
   for (const [id, item] of asked) merged.push({id, item});
@@ -132,14 +135,15 @@ function renderKept(row, number, {write, namesOnly, shown}) {
  * -> the list, or null when nothing is asked. `.answers()`: [{question, value, input}] of the rows not written yet, with {key, picks} for the options of a several-choice question (its `value` is only what a redraw needs, never an answer to write or save); `.next()`: the first row still open, one answered here before one only the page takes, {question, kind, input, onPage: only the page can take it} or null; `.used()`: whether one is being or was written; `.left()`: how many rows are still open.
  */
 export function askedList(state, {write = null, namesOnly = false, showInPage = () => {}, typed = {}, memory = null} = {}) {
-  const shownItems = askedItems(state), merged = memory ? withMemory(shownItems, memory) : shownItems.map(item => ({item}));
-  if (!shownItems.length && !merged.some(each => each.shown !== undefined)) return null;
-  const rows = [], isLast = row => rows.every(other => other === row || other.done), list = el('ol', 'ss-asked');
+  const turns = memory || {}, shownItems = askedItems(state), merged = memory ? withMemory(shownItems, memory) : shownItems.map(item => ({item}));
+  if (!shownItems.length && !merged.some(each => each.shown !== undefined || each.live)) return null;
+  const rows = [], isLast = row => (memory?.list?.rows || rows).every(other => other === row || other.done), list = el('ol', 'ss-asked');
   // Why (Codex and Claude review on #5006): two answers given quickly were each written while the other was still open, so neither was the last one and the run never went on. One write at a
   // time, and whether it is the last is asked when its turn comes.
-  let turn = Promise.resolve();
-  const inTurn = write && ((item, answer, last) => (turn = turn.then(() => write(item, answer, {last: last()})).catch(() => 'refused')));
-  for (const {id, item, shown} of merged) {
+  let turn = memory?.turn || Promise.resolve();   // one chain per drawer: a write from the list before this one still goes first
+  const inTurn = write && ((item, answer, last) => (turn = turns.turn = turn.then(() => write(item, answer, {last: last()})).catch(() => 'refused')));
+  for (const {id, item, shown, live} of merged) {
+    if (live) { rows.push(live); list.append(live.node); continue; }
     const row = {id, item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')};
     if (shown !== undefined) { renderKept(row, rows.length + 1, {write, namesOnly, shown}); rows.push(row); list.append(row.node); continue; }
     const line = el('div', 'ss-ask-line');
@@ -154,6 +158,8 @@ export function askedList(state, {write = null, namesOnly = false, showInPage = 
   list.answers = () => rows.filter(row => !row.done && row.input && CONTROL[row.item.kind]).map(row => ({question: row.item.label, value: String(row.value || '').trim(), ...(row.item.kind === 'several' ? answerOf(row) : {}), input: row.input}));
   list.next = () => { const open = rows.filter(one => !one.done), row = open.find(one => !one.onPage && one.item.kind !== 'page') || open[0]; return row ? {question: row.item.label, kind: row.item.kind, input: row.input, onPage: !!row.onPage} : null; };
   list.used = () => rows.some(row => row.done || row.busy);   // also while one is being written: the run goes on, and the drawer is drawn again, before that write has answered
+  list.rows = rows;   // isLast reads the list on screen: a row moved here by a redraw asks it, not the list it left
+  list.busyRows = () => rows.filter(row => row.busy && !row.done);
   list.doneRows = () => rows.filter(row => row.done).map(row => ({id: row.id, item: row.item, shown: row.shown ?? shownOf(row)}));
   if (memory) memory.list = list;
   list.left = () => rows.filter(row => !row.done).length;
