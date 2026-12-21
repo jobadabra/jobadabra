@@ -86,14 +86,14 @@ test('Telegram only: one message at 10:00 from the app, and the list never goes 
   assert.deepEqual(reply_markup.inline_keyboard, [[REPLY.button]], 'one button, the first thing to do; a reply without its own page opens Focus');
   assert.ok(text.includes('• <b>Anna</b>'), text);
   await w.tick(15, 10, 1);
-  assert.equal(w.bots.length, 1, 'nothing new: nothing sent');
-  w.parts = [{...FORMS, keys: ['s:1', 's:2']}, SENT];
-  await w.tick(16, 10, 1);
-  assert.equal(w.bots.length, 2);
+  assert.equal(w.bots.length, 2, 'the same form and reply still wait: said again, once a day (owner, 22 Dec 2026: "at least once per day")');
   assert.ok(!w.bots[1].text.includes('Done for you'), 'what was sent once is not said twice');
   w.parts = [{...FORMS, keys: ['s:3']}, SENT];
-  await w.tick(17, 10, 1);
+  await w.tick(16, 10, 1);
   assert.ok(!w.bots[2].text.includes('Done for you'), 'nor two messages later');
+  w.parts = [SENT];
+  await w.tick(17, 10, 1);
+  assert.equal(w.bots.length, 3, 'nothing waits and nothing is new: nothing sent');
 });
 
 test('a message Telegram did not take is tried again; a computer that was off says it at its next start that day, not at night', async () => {
