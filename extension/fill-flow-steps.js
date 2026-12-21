@@ -9,7 +9,7 @@ import {formNext, handGivenUpToPerson} from './form-ready.js';
 import {accountStep} from './account-step.js';
 import {applyPressed, moveTab} from './tabs.js';
 import {noJobPage} from './page-kind-final.js';
-import {clearCheckNeed, markCheck, markPage} from './page-mark.js';
+import {markCheck, markPage} from './page-mark.js';
 import {pageStill} from './page-still.js';
 import {restartFromPosting} from './restart-from-posting.js';
 import {applyPhrases, pressApply} from './apply-press.js';
