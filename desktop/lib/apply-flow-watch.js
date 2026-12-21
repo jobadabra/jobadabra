@@ -10,6 +10,7 @@
 // Invariants: it never throws into its caller; no address, job, company or page text is read, only our own fixed codes (a code outside the flow's list is sent as "other").
 // Guard: test/unit/main/apply-flow-watch.test.js.
 import {startAttempt} from './flow-health.js';
+import {sleptMs} from './awake.js';
 
 const FRESH_MS = 60_000;       // a session older than this came back from an earlier run: no attempt of this one
 const QUEUE_MS = 10 * 60_000;  // a job waits in the queue only while another one starts: none started in this time = Jobadabra's browser takes nothing
@@ -26,8 +27,8 @@ const HANDED = new Set(['manual_submit_required', 'needs_user_handoff']);
 const CHECKED = 'incomplete_or_uncertain';   // words-ok: our own hand-off reason id: the form check found the form not ready for Submit
 const code = reason => String(reason || '').replace(/_/g, '-');
 
-/** The watcher of one app run. `start(flow, route)` is lib/flow-health.js startAttempt; now, setTimer, clearTimer and soon are a test's clock. -> {session(event, view), form(state)} */
-export function createApplyFlowWatch({start = startAttempt, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, soon = queueMicrotask} = {}) {
+/** The watcher of one app run. `start(flow, route)` is lib/flow-health.js startAttempt; now, setTimer, clearTimer and soon are a test's clock, `slept` the time asleep (lib/awake.js sleptMs). -> {session(event, view), form(state)} */
+export function createApplyFlowWatch({start = startAttempt, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, soon = queueMicrotask, slept = sleptMs} = {}) {
   let takenAt = 0;   // when a background job last left the queue
   const items = new Map();   // session id -> {view, kind: '' | 'chrome' | 'background', attempt, settle, dead}
 
@@ -56,11 +57,13 @@ export function createApplyFlowWatch({start = startAttempt, now = Date.now, setT
   function queueWait(item) {
     if (item.waiting) return;
     item.waiting = true;
-    const since = now();
+    const since = now(), asleep = slept();
     setTimer(() => quietly(() => {
       item.waiting = false;
       if (item.over || item.attempt || items.get(item.view.id) !== item || item.view.background?.state !== 'queued') return;
-      if (takenAt >= since) { queueWait(item); return; }
+      // A wait the computer slept through (a dark wake runs the app while macOS still says asleep) proves nothing about the browser: it waits again. Why (21 Dec 2026, Flow health
+      // "Apply in the background is broken in 0.9.74 · queue: never-started ×1": the app's store call hung through the owner's sleep).
+      if (takenAt >= since || slept() > asleep) { queueWait(item); return; }
       item.attempt = start('background', item.view.background.mode === 'auto' ? 'auto' : 'fill');
       item.attempt.step('queue');
       end(item, 'failed', 'never-started');

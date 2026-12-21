@@ -51,13 +51,13 @@ test('a site that asked us to slow down and was left alone, as planned, is no al
   assert.equal(notForSentry('run_failed', {error: 'LinkedIn asked us to slow down: left alone for now (HTTP 429)'}), false, 'a failed run stays one');
 });
 
-test('a store read the sleep broke is asked once more after waking; a write, or a read while awake, is not', async () => {
+test('a store read the sleep broke is asked once more after waking; a call that must not be sent twice, or a read while awake, is not', async () => {
   const waits = [], answers = [{code: 1, stdout: NO_ANSWER, slept: true}, {code: 0, stdout: '{"result": {"ok": 1}}'}];
   const run = async () => answers.shift();
   assert.deepEqual(await engine.call({}, 'applications', 'section', {}, {run, wait: ms => { waits.push(ms); }}), {ok: 1});
   assert.equal(waits.length, 1);
   assert.ok(waits[0] >= 10_000, 'at least 10 s; longer while the computer is still waking');
-  for (const [method, slept] of [['set_section', true], ['section', false]]) {
+  for (const [method, slept] of [['add', true], ['section', false]]) {   // set_section is asked again since 21 Dec 2026: it replaces its section (lib/store/engine.js AGAIN)
     let calls = 0;
     const once = async () => { calls++; return {code: 1, stdout: NO_ANSWER, slept}; };
     await assert.rejects(engine.call({}, 'applications', method, {}, {run: once, wait: () => {}}), /NoAnswer/);
