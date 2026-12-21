@@ -1,0 +1,29 @@
+// What happens to an answer typed in the drawer once it is in the page: saved for the next applications when the app's own verdict says it is reusable, otherwise kept with this application only.
+// Why (owner, 22 Dec 2026: "The saving decision should happen automatically"; the pop-up "Use what you typed for your next applications too?" also came for a question judged one_job and listed nothing): the person is not asked.
+// The verdict is the AI's, kept in settings.questionVerdicts (lib/question-verdicts.js); a question never judged, a sensitive one, an agreement, the person's own words or this role's pay stay with this application.
+import {cached, isJobOnly} from './question-verdicts.js';
+import {keyOf} from '../renderer/question-filter.js';
+
+/** Whether the app's own verdict lets an answer to `question` be reused on other applications. Never on a guess: no verdict, no saving. */
+export function reusable(storage, question) {
+  const entry = cached(storage)[keyOf(question)];
+  return entry?.reuse === 'reusable' && entry.sensitive === false && entry.person_only !== true && entry.marketPay !== true && !isJobOnly(entry);
+}
+
+/**
+ * One answer after it went into the page. `deps`: remember(storage, question, answer, undefined, options) saves it as a standard answer, `forms.answerMine(session, question, answer)` keeps it with its application,
+ * `log(area, text, fields)`. -> {ok: true, saved: true} saved for next time; {ok: true, saved: false, here} kept with this application (`here`: false when that form has no one place for it, so nothing holds it; `error` when a save that should have happened failed).
+ * The log line carries the scope only, never a word of the question or of the answer (catch-problems-first: a stranger's failed save is found without asking them).
+ */
+export async function keepAnswer(storage, question, answer, session, {remember, forms, log, options = {}}) {
+  const next = reusable(storage, question);
+  let failed = '';
+  if (next) {
+    const result = await remember(storage, question, answer, undefined, options).catch(error => ({ok: false, error: String(error?.message || error)}));
+    if (result?.ok !== false) { log('answers', 'drawer answer kept', {scope: 'next'}); return {ok: true, saved: true}; }
+    failed = result.error || 'not saved';
+  }
+  const here = Boolean(session) && forms.answerMine(session, question, answer) === true;
+  log('answers', failed ? 'drawer answer not saved for next time' : here ? 'drawer answer kept' : 'drawer answer held nowhere', {scope: 'job'});
+  return failed ? {ok: true, saved: false, here, error: failed} : {ok: true, saved: false, here};
+}

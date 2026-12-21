@@ -27,7 +27,7 @@ import {bandShown, statusBand} from './drawer-band.js';
 import {asReopening, reopening} from '../reopening.js';
 import {answersInPage} from '../answers-in-page.js';
 import {buttonOf} from '../next-step.js';
-import {answerInPage} from './held-answer-press.js';
+import {answerInPage, keepAnswers} from './held-answer-press.js';
 import {sentDay} from './session-sent-question.js';
 import {paintEnding} from './session-ending.js';
 import {paintIconActions} from './icon-actions.js';
@@ -248,7 +248,7 @@ function asksBlock(v, item, card, on) {
   const write = answersInPage(item) && card.kind !== 'closed' ? async (asked, answer, {last}) => {
     const given = [{question: asked.label, ...answer}], earlier = v.given;
     v.given = last ? [] : answer.value !== undefined ? [...earlier, ...given] : earlier;   // the last answer's keep question is about all of them; a question the form asks later starts a new one (Claude review on #5006). A tick is for this form only: never in the keep question
-    const result = await answerInPage(item, given, on, undefined, {more: !last, earlier});
+    const result = await answerInPage(item, given, on, {more: !last, earlier});
     if (result !== 'done') v.given = earlier;
     return result;
   } : null;
@@ -391,7 +391,7 @@ export function renderLive(shown, on) {
   const onPage = step => () => button(buttonOf([step]), 'primary', () => revealPreview(item.id, true));
   // In the row, Open in my browser is the one way on of a form our servers filled or whose form was never found; a closed one goes on here.
   const open = () => button(t('pagesSession.openBrowser'), ['served', 'noform'].includes(card.kind) ? 'primary' : 'secondary', on.open, 'external');
-  // Fill it again on a closed form that still asks something: a page found open after all takes the answers in place (pages/held-answer-press.js, A01); a page that is gone keeps each answer like a Needs-you answer, then the form
+  // Fill it again on a closed form that still asks something: a page found open after all takes the answers in place (pages/held-answer-press.js, A01); a page that is gone keeps each answer by the app's own judgment (lib/answer-keeping.js: saved for next time, or with this form), then the form
   // is filled again in the background from its kept copy (lib/fill-again.js: it stops at Ready, nothing is pressed).
   const carryOn = () => button(goOnWords, 'primary', async event => {
     const pressed = event.currentTarget, open = view, given = asks.answers().filter(one => (one.picks ? one.picks.length : one.value));
@@ -399,11 +399,9 @@ export function renderLive(shown, on) {
     const inPage = given.length && answersInPage(item) ? await answerInPage(item, given, on) : 'gone';
     const taken = one => keepDraft(open, item, one.question, null, 'placed', one.value);   // saved or in the page: no draft any more (A112)
     if (inPage !== 'gone') { if (inPage === 'done') given.forEach(taken); pressed.disabled = inPage === 'done'; return; }
-    for (const one of given.filter(each => !each.picks)) {   // this form's own options are never kept as an answer (Claude review on #5041): they are asked again
-      const kept = await Promise.resolve(window.pilot.rememberAnswer(one.question, one.value, item.id)).catch(error => ({ok: false, error: String(error?.message || error)}));
-      if (!kept?.ok) { pressed.disabled = false; on.toast?.(t('pagesReadyTab.answerNotSaved'), kept?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); return; }
-      taken(one);
-    }
+    const typed = given.filter(each => !each.picks);   // this form's own options are never kept as an answer (Claude review on #5041): they are asked again
+    if (!await keepAnswers(typed, on, item)) { pressed.disabled = false; return; }   // kept by the app's own judgment, no question (owner, 22 Dec 2026)
+    typed.forEach(taken);
     await on.again?.();
   });
   // The next thing asked, by name: the press goes to its control, it answers nothing itself.

@@ -23,7 +23,7 @@ globalThis.window.pilot = new Proxy({
   state: async () => ({settings: {}}),
   livePage: async () => ({open}),
   sessionAnswerHeld: async (id, answers) => { calls.push(['inPage', answers]); return {ok: false, gone: true}; },
-  rememberAnswer: async (question, value) => { calls.push(['saved', question, value]); return {ok: true}; },
+  keepAnswer: async (question, value) => { calls.push(['saved', question, value]); return {ok: true, saved: true}; },
 }, {get: (all, key) => all[key] || (async () => null)});
 const {renderLive, closeLive, liveEvent} = await import('../../../renderer/pages/session-live.js');
 await import('../../quiet-menu.js');

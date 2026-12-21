@@ -11,6 +11,9 @@ import {draftKeeping} from '../lib/draft-keeping.js';
 import {createKeptForms} from '../lib/kept-forms.js';
 import {settleKept} from '../../app-core/src/kept-recheck.js';
 
+import {keepAnswer} from '../lib/answer-keeping.js';
+import {keyOf} from '../renderer/question-filter.js';
+
 test('scenario: Open in form passes the exact checklist label to the held session, even with another job tab at the same URL', async t => {
   terminals._reset();
   t.after(() => terminals._reset());
@@ -123,4 +126,21 @@ test('scenario: a permit answer the table cannot settle again is offered as it w
   const next = kept.answersFor(url, [{field: 'p', label}], job).answers[0];
   assert.equal(next.value, 'Yes', 'the answer is still in the form after the check');
   assert.ok(next.recheck, 'and the table is asked again next time');
+});
+
+// 22 Dec 2026 (owner: "The saving decision should happen automatically"): the drawer's answers are kept by the app's own verdict, the person is asked nothing; a one-job answer is still there after a restart.
+test('scenario: after Continue, a reusable answer is saved for next time and a one-job answer stays with its application, through a restart', async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-autosave-'));
+  t.after(() => fs.rmSync(folder, {recursive: true, force: true}));
+  const job = 'https://jobs.example.test/role/7', url = 'https://jobs.example.test/apply/7#jobpilotto-fill=s7', notice = 'Notice period', why = 'Why this company?';
+  const field = (name, label) => ({type: 'text', name, label, value: 'old', shown: 'old'});
+  createKeptForms(folder).save('s7', job, {url, snapshot: {fields: [field('a', notice), field('b', why)], files: []}, storage: {cookies: []}});
+  const verdicts = {[keyOf(notice)]: {reuse: 'reusable', sensitive: false, person_only: false}, [keyOf(why)]: {reuse: 'one_job', sensitive: false, person_only: false}};
+  const storage = {settings: () => ({questionVerdicts: verdicts})}, saved = [], lines = [];
+  const deps = () => ({remember: async (_, question) => { saved.push(question); return {ok: true}; }, forms: createKeptForms(folder), log: (...args) => lines.push(args)});
+  assert.deepEqual(await keepAnswer(storage, notice, 'One month', 's7', deps()), {ok: true, saved: true});
+  assert.deepEqual(await keepAnswer(storage, why, 'I like it', 's7', deps()), {ok: true, saved: false, here: true});
+  assert.deepEqual(saved, [notice], 'only the reusable one became a standard answer');
+  assert.equal(JSON.stringify(createKeptForms(folder).keptAnswers('s7')).includes('I like it'), true, 'the one-job answer is still with its application after a restart');
+  assert.equal(lines.length, 2, 'one log line each');
 });
