@@ -84,7 +84,7 @@ export function registerTelemetryHandlers(ctx) {
       if (sentryOnly || telemetry.enabled()) sentryLib.startNativeCrashes(crashReporter, {dsn: keys.sentryDsn, release: `jobadabra@${identity.version}`, installId: identity.installId});
       pipeline.setCrashReports({dsn: keys.sentryDsn, version: identity.version, installId: identity.installId, enabled: sentryOnly ? () => false : telemetry.enabled});   // the engine's own reports carry no environment tag: off in the journey
     }
-    analytics = sentryOnly ? null : analyticsLib.create({key: keys.posthogKey, host: keys.posthogHost, installId: identity.installId, version: identity.version, os: identity.os, enabled: telemetry.enabled});
+    analytics = sentryOnly ? null : analyticsLib.create({key: keys.posthogKey, host: keys.posthogHost, installId: identity.installId, version: identity.version, os: identity.os, enabled: telemetry.enabled, listed: events => telemetry.noteSent(events)});
     setAnalytics(analytics);
     track('app_start', {});
     const updated = analyticsLib.updateStep(storage.settings().lastRunVersion, identity.version);   // the first start after an update says so, once
@@ -95,8 +95,8 @@ export function registerTelemetryHandlers(ctx) {
     server.setAppliedHook(info => track('applied', info));
     startKnockoutCounts(track);
     startApplicationReport({track, bySchedule: id => scheduledKind(storage, id) === 'apply', formOf: id => review.allStates().find(state => state.id === id)});   // one event per application (lib/application-report.js)
-    // Sent only with Technical reports on (analytics.track says so), and then listed in "See what's sent".
-    reportPresses(props => { if (analytics?.track('submit_press', props)) telemetry.noteShown({event: 'submit_press', ...props}); });
+    // Sent only with Technical reports on (analytics.track says so); "See what's sent" lists it as it leaves, like every usage event.
+    reportPresses(props => { analytics?.track('submit_press', props); });
     review.onState(applicationReport.form);
     app.on('before-quit', () => { applicationReport.flush(); void analytics?.flush(); });
     pipeline.onRunEnd(({args, code, seconds, tail, timedOut, endedByTime, stopped, result, errorKind, warned, slept}) => {
