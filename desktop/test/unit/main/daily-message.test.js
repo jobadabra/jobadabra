@@ -139,6 +139,11 @@ test('the parts come from the job list, the forms held and Focus; a list that ca
   assert.deepEqual(matchesSince(rows, since).map(each => each.title), ['Role 1', 'Role 4']);
   const storage = world().storage, deps = {jobs: async () => ({jobs: rows}), sessions: {list: () => []}, tracking: () => true, focus: async () => ({ok: true, focus: {items: [{kind: 'reply', page_id: 'x', company: 'Demo'}], mail: [{event_id: 'n', page_id: 'p', kind: 'Rejected', at: '2026-12-13T10:00:00+00:00'}, {event_id: 'o', page_id: 'q', kind: 'Rejected', at: '2026-12-12T10:00:00+00:00'}]}})};
   assert.deepEqual((await gatherParts(storage, {since, sent: [], few: null}, deps)).map(part => [part.id, part.n]), [['reply', 1], ['matches', 2], ['updates', 1]], 'an e-mail told last time is not told again');
+  // Bug D12: the forms given up since this channel's last message, of jobs the person can still apply to; the run's report may have named them already (`said`).
+  const gaveUp = (n, extra) => ({url: job(n).url, at: since + 1, times: 3, ...extra});
+  storage.saveSettings({scheduledApply: {unread: [gaveUp(1, {said: true}), gaveUp(2), gaveUp(3, {at: since - 1}), gaveUp(4, {times: 2}), gaveUp(5), gaveUp(6, {gone: true}), gaveUp(7)]}});
+  const more = {...deps, jobs: async () => ({jobs: [...rows, job(6), job(7)]}), sessions: {list: () => [{id: 's', url: job(7).url}]}};
+  assert.deepEqual((await gatherParts(storage, {since, sent: [], few: null}, more)).find(part => part.id === 'unread')?.lines, ['Role 1 · Demo'], 'not the dismissed, the told, the still tried, the closed or the one being applied to');
   await assert.rejects(gatherParts(storage, {since, sent: [], few: null}, {...deps, focus: async () => ({ok: false})}));
 });
 
