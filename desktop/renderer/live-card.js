@@ -106,8 +106,11 @@ function reviewCard(background, facts, {left, filled, note, cancelling}) {
 // with no such button and no way to fill it again): a form whose page is gone says so, and Fill it again is its one primary action (lib/fill-again.js). Reopening a kept form by itself after a restart is PR #4853, not merged yet.
 const GONE_KINDS = new Set(['review', 'check', 'ready']);
 const goOn = background => ({button: t(background.kept === true ? 'pagesNextStep.buttonContinue' : 'pagesNextStep.buttonFillAgain')});   // the closed card's one button, as next-step.js names it
+// What the card says of its words (owner, 21 Dec 2026, "Yes, use these (Recommended)"): nothing kept starts from an empty form; and since the refill keeps the job's own mode, one that will send by itself (`refillSends`, lib/fill-again.js refillMode) says so.
+// A pressed Submit without a confirmation never gets here (handedCard comes first), so "Nothing has been sent yet" is always true. Guard: test/unit/renderer/session-live.test.js.
+const closedWords = (background, key) => [t(`${key}${background.kept === true ? '' : 'Fresh'}`, goOn(background)), background.refillSends === true ? t('pagesReadyTab.closedNoteAuto') : ''].filter(Boolean).join(' ');
 const closedCard = (card, background, cancelling) => ({kind: 'closed', was: card.kind, kept: background.kept === true, live: false, title: t('pagesReadyTab.closedTitle'), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '',
-  note: t('pagesReadyTab.closedNote', goOn(background)), input: false, filling: '', submit: null, marks: false});
+  note: closedWords(background, 'pagesReadyTab.closedNote'), input: false, filling: '', submit: null, marks: false});
 
 // A closed form's questions (pages/asked-list.js draws them with an answer box).
 const unnamed = label => /^\d+ more fields?$/.test(label);   // session-needs.js's marker for fields the page did not name: there is nothing to ask about them
@@ -140,11 +143,12 @@ export const sessionCard = (item, {facts = null, asks = 0, closed = false, linkO
 /** The card for a session's state, before liveCard words its pill: a gone page, questions to ask, or the page as it stands. */
 function cardOf(background, facts, options) {
   const card = openCard(background, facts, options), asks = options.asks || 0;
+  if (['submitting', 'receipt_confirmed'].includes(background.state)) return card;   // never "closed, nothing sent yet, Fill it again", nor questions: its Submit is out, and only the site's reply or the person settles it
   if (GONE_KINDS.has(card.kind) && (options.closed || formGone(background))) {
     const closed = closedCard(card, background, !!options.cancelling);
     // Why (owner, 18 Dec 2026, via coordinator 27, "Only forward": a form from Ready to send "never falls back to Needs you or a re-fill"): its page and kept copy gone, Open in my browser is the way on.
     if (wasReady(background)) return {...closed, keep: true, note: t('pagesReadyTab.closedNoteReady')};
-    return asks && card.kind !== 'check' ? {...closed, asks, title: t('pagesPipeline.asksClosedTitle', {count: asks}), note: t(`pagesPipeline.asksNoteClosed${background.kept === true ? '' : 'Fresh'}`, goOn(background))} : closed;
+    return asks && card.kind !== 'check' ? {...closed, asks, title: t('pagesPipeline.asksClosedTitle', {count: asks}), note: closedWords(background, 'pagesPipeline.asksNoteClosed')} : closed;
   }
   // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): a held page with fields left and named questions asks them in the drawer, one main button to the next one (owner, 19 Dec 2026, "Build it (Recommended)"); Show it waits in the ⋯.
   // Codex review on #4903: the page's facts come only once the live preview opens, so a held form asks its named questions before them (card.show waits on the facts).

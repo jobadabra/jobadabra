@@ -139,13 +139,29 @@ test('every drawer card that names a button in its words shows that button in it
   }
 });
 
+// Owner, 21 Dec 2026, "Yes, use these (Recommended)": the closed form's words said it kept answers it had not kept, and "Nothing is sent" of a job Full automation sends.
+test('a closed form says what was kept, that nothing has been sent yet, and that Full automation will send it', () => {
+  const gone = more => liveCard({state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1, ...more}, facts(1), {at, asks: more.asks || 0}).note;
+  assert.match(gone({}), /kept no copy of it\. Fill it again starts from an empty form, with your profile and saved answers\. Nothing has been sent yet\.$/);
+  assert.match(gone({kept: true}), /Continue fills the same form with the answers you already gave\. Nothing has been sent yet\.$/);
+  for (const more of [{}, {kept: true}, {asks: 2}, {asks: 2, kept: true}]) {
+    assert.match(gone({...more, refillSends: true}), /This job is on Full automation: once the form is complete, Jobadabra sends it\.$/);
+    assert.doesNotMatch(gone(more), /Full automation|stops before Send/);
+  }
+});
+test('"Nothing has been sent yet" is never said once Send was pressed or its outcome is unknown', () => {
+  const states = [...['needs_user_handoff', 'manual_submit_required'].map(state => ({state, reason: 'submission_outcome_unknown'})), {state: 'submitting'}, {state: 'receipt_confirmed'}];   // words-ok: our own state ids
+  for (const background of states) for (const kept of [true, false]) for (const refillSends of [true, false]) for (const closed of [true, false]) for (const asks of [0, 2])
+    assert.doesNotMatch(liveCard({...background, kept, refillSends, attempt: 1, readyAt: 1}, null, {at, closed, asks}).note || '', /Nothing (has been|was|is) sent/i, JSON.stringify({background, closed, asks}));
+});
+
 // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling", then "Yes, ship it" on the render; mockup board 4): questions the form still asks are answered in the drawer;
 // one main button is the row (owner, 19 Dec 2026, the drawer render), and what no question can take (a file, a special picker) keeps its way in the ⋯: Show it on a held page, Open in my browser on a closed one.
 test('a form that still asks named questions has one main button, to the next question or Fill it again; Show it and Open in my browser wait in the ⋯', () => {
   const closed = liveCard({state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1}, facts(1), {at, asks: 2});
   assert.deepEqual([closed.kind, closed.asks], ['closed', 2]);
   assert.equal(closed.title, 'The form closed · 2 left');
-  assert.match(closed.note, /Fill it again fills it from the start with your answers and stops before Send/);
+  assert.match(closed.note, /Fill it again fills it from the start with your answers\.$/);
   assert.deepEqual(liveButtons(closed, {window: true}), {row: ['continueFilling'], menu: ['openBrowser', 'skip']});
   const held = liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1}, facts(2), {at, asks: 2});
   assert.deepEqual([held.kind, held.show, held.asks, held.title], ['review', true, 2, '2 left · then Send']);
