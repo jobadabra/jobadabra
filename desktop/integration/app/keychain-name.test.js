@@ -56,7 +56,8 @@ for (const [title, account, record] of [
   test(`the saved keys move to the new item and open at the next start too: ${title}`, options, async t => {
     const dir = fs.mkdtempSync(path.join(env.RUNNER_TEMP, 'name-')), folder = path.join(dir, DATA_NAME), key = osKey(PASSWORD);
     security('add-generic-password', '-A', '-s', OLD, '-a', account, '-w', PASSWORD, file);   // -A: `security` may read it without a question, as after a person's yes
-    t.after(() => { for (const [service, name] of [[OLD, account], [NEW, `${DATA_NAME} Key`]]) { try { security('delete-generic-password', '-s', service, '-a', name, file); } catch { /* not made */ } } });
+    // Why (21 Dec 2026): cleanup of a throwaway keychain that may hold no such item (a failed first start); it says so in the test's own output.
+    t.after(() => { for (const [service, name] of [[OLD, account], [NEW, `${DATA_NAME} Key`]]) { try { security('delete-generic-password', '-s', service, '-a', name, file); } catch (error) { t.diagnostic(`cleanup: ${service} (${name}) was not there: ${error.status}`); } } });
     fs.mkdirSync(folder);
     fs.writeFileSync(path.join(folder, 'secrets.json'), JSON.stringify({...record, ...Object.fromEntries(Object.entries(TOKENS).map(([name, value]) => [name, sealV10(value, key)]))}));
     const first = await start({KEYCHAIN_TEST_DIR: dir});
