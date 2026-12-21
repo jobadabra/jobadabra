@@ -129,19 +129,22 @@ function renderKept(row, number, {write, namesOnly, shown}) {
   row.node.append(el('span', 'ss-need-num', '✓'), row.body);
 }
 
+// Why (Codex and Claude review on #5006; Codex review on #5091): two answers given quickly were each written while the other was still open, so neither was the last one and the run never went on. One write at a
+// time, on one chain per drawer (`turns` is its memory, so a redrawn list queues behind the one before), and whether it is the last is asked when its turn comes.
+function writeInTurn(write, turns) {
+  return write && ((item, answer, last) => (turns.turn = (turns.turn || Promise.resolve()).then(() => write(item, answer, {last: last()})).catch(() => 'refused')));
+}
+
 /**
  * `state`: the form's report. `write(item, {value} | {key, picks} | {tick, key, text}, {last})` -> 'done' | 'gone' | 'refused': puts one answer, or the person's tick of exactly that text, into the held page; null on a closed form, whose answers go
  * in with Fill it again. `namesOnly`: an open page that takes no answer from here: the questions are lines to read, with no box (Codex review on #5006). `showInPage(label)`: opens the page at a field only it can take. `typed`: {label: text} kept from an earlier drawing.
  * -> the list, or null when nothing is asked. `.answers()`: [{question, value, input}] of the rows not written yet, with {key, picks} for the options of a several-choice question (its `value` is only what a redraw needs, never an answer to write or save); `.next()`: the first row still open, one answered here before one only the page takes, {question, kind, input, onPage: only the page can take it} or null; `.used()`: whether one is being or was written; `.left()`: how many rows are still open.
  */
 export function askedList(state, {write = null, namesOnly = false, showInPage = () => {}, typed = {}, memory = null} = {}) {
-  const turns = memory || {}, shownItems = askedItems(state), merged = memory ? withMemory(shownItems, memory) : shownItems.map(item => ({item}));
+  const shownItems = askedItems(state), merged = memory ? withMemory(shownItems, memory) : shownItems.map(item => ({item}));
   if (!shownItems.length && !merged.some(each => each.shown !== undefined || each.live)) return null;
   const rows = [], isLast = row => (memory?.list?.rows || rows).every(other => other === row || other.done), list = el('ol', 'ss-asked');
-  // Why (Codex and Claude review on #5006): two answers given quickly were each written while the other was still open, so neither was the last one and the run never went on. One write at a
-  // time, and whether it is the last is asked when its turn comes.
-  let turn = memory?.turn || Promise.resolve();   // one chain per drawer: a write from the list before this one still goes first
-  const inTurn = write && ((item, answer, last) => (turn = turns.turn = turn.then(() => write(item, answer, {last: last()})).catch(() => 'refused')));
+  const inTurn = writeInTurn(write, memory || {});
   for (const {id, item, shown, live} of merged) {
     if (live) { rows.push(live); list.append(live.node); continue; }
     const row = {id, item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')};
