@@ -156,7 +156,7 @@
       if (invalid.length) send({type: 'formLearning', url: location.href, invalid, fillId: document.documentElement.dataset.jobadabraFillId || '', account: accountNow()}).catch(() => {});
     }, 2500);
   };
-  // Why (review on #5103): read here, before the site's own handlers answer the press, so a chat or consent frame already over the page is never taken for a check the press raised.
+  // Why (review on #5103): read here, before the site's own handlers answer the press, so a chat or consent frame already over the page is never taken for a check the press raised; the page as it is is noted there too, so the later read can tell what is new (panel-after.js).
   const noteSubmit = () => { const press = Date.now(), over = window.__jobadabraDrawnOver?.() === true; window.__jobadabraAfterPress?.start(); noteLearned(); noteMissed(press); send({type: 'submitted', url: location.href, press, snapshot: snapshot(), account: accountNow(), over}).catch(() => {}); };
   document.addEventListener('submit', event => { submitAt = Date.now(); if (window.__jobadabraSubmitPress?.person(event) !== false) noteSubmit(); }, true);   // a form the extension's own press submitted is not the person's submit
   document.addEventListener('click', event => {
