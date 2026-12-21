@@ -2,7 +2,7 @@
 // next-step.js on the session shapes of integration/app/screen-one-state.test.js, so a changed step reaches these tests too.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {STEPS, nextStep, readyStep} from '../../../renderer/next-step.js';
+import {STEPS, nextStep, readyStep, sectionOf} from '../../../renderer/next-step.js';
 import {pipelineStage} from '../../../renderer/pipeline-stage.js';
 import {CHECKS, brokenRules, createStateChecks} from '../../../renderer/state-checks.js';
 
@@ -44,6 +44,7 @@ test('the rows a healthy app draws stay silent', () => {
     'a check whose page closed': row({reason: 'captcha_runtime', state: 'manual_submit_required'}, {facts: {closed: true}}), 'a sign-in': row({reason: 'sign_in_required'}), 'questions left': row({reason: 'incomplete_or_uncertain', missing: ['A', 'B']}, {facts: {left: 2, total: 9}}),
     'pressed with no confirmation': row({reason: 'submission_outcome_unknown', readyAt: 1}), 'pressed by the person on a form that was read': row({reason: 'submission_outcome_unknown'}, {facts: {total: 8}}),
     'pressed by our servers': row({reason: 'submission_outcome_unknown', mode: 'auto'}), 'no form found': row({reason: 'no_form'}), 'ready': row(READY, {facts: {total: 8}}), 'ready, page closed': row(READY, {facts: {total: 8, left: 1, closed: true}}),
+    'ready, a file the person chose': row({...READY, fileLeft: 'cv.pdf'}, {facts: {left: 1, total: 8}}), 'ready, a file never confirmed': row({...READY, held: ['file_not_in']}, {facts: {left: 1, total: 8}}),
     'ready, a draft to read': row(READY, {step: 'ReadDraft', left: 1}), 'ready, the app closed': row({...READY, state: HANDED, reason: 'app_closed'}), 'filled by our servers': row({reason: 'filled_on_server'}),
     'Chrome paused its tab during a fill': row(null, {facts: {paused: true}, item: {status: 'running', live: true}}), 'its Chrome tab closed': row(null, {facts: {gone: true}}), 'its Chrome tab closed after the run ended': row(null, {facts: {gone: true}, item: {stuck: 'other'}}),
   };
@@ -75,6 +76,11 @@ test('it must hold on two readings 5 s apart, a minute for a reopened form; one 
   const reopened = {...broken, background: {...broken.background, restored: true}};
   assert.deepEqual(stay([reopened], 55_000), []);
   assert.equal(stay([reopened], MIN).length, 1);
+});
+
+test('the answer codes of Ready to send are next-step.js\'s own answer section', () => {
+  const answer = STEPS.filter(step => sectionOf(step) === 'answer').map(step => step.replace(/(?!^)[A-Z]/g, letter => `-${letter}`).toLowerCase());
+  assert.deepEqual(CHECKS['ready-open-question'].filter(code => code !== 'fields-left').sort(), answer.sort());
 });
 
 test('every code of a step is a step the app knows', () => {

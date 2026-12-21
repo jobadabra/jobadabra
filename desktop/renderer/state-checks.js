@@ -8,7 +8,7 @@
 
 /** Each check and the codes it may say: what the row asks (a step of next-step.js, in kebab case), or fields-left. lib/problem-report.js lets no other word out. */
 export const CHECKS = {
-  'ready-open-question': ['fields-left', 'answer', 'answer-named', 'answer-it', 'tick', 'finish-form', 'check-file', 'check-file-any', 'check-files', 'solve-check', 'sign-in', 'renew-linkedin', 'posting-closed'],
+  'ready-open-question': ['fields-left', 'answer', 'answer-named', 'answer-it', 'finish-form'],
   'sent-asked-no-press': ['confirm-sent', 'was-it-sent'],
   'step-without-page': ['front-tab', 'solve-check', 'sign-in', 'make-account', 'tick', 'finish-form', 'check-file', 'check-file-any', 'check-files', 'review-submit'],
 };
@@ -17,15 +17,15 @@ const START_MS = 60_000, HOLD_MS = 5000, LONG_MS = 60_000, GAP_MS = 30_000;
 export const AGAIN_MS = HOLD_MS;
 // Our own background states while the app works on the form or sends it.
 const AT_WORK = new Set(['queued', 'preflight', 'filling', 'waiting_to_submit', 'submitting', 'cloud']);   // words-ok: our own states, not page knowledge
-// Ready to send rows that ask nothing of the person on the form: Review and send (a finished draft included), the app's own work, a page found closed, a press with no confirmation (owner, 21 Dec 2026, #5060).
-const READY_STEPS = new Set(['ReviewSend', 'ReadDraft', 'Sending', 'Reopening', 'OpenBrowser', 'ConfirmSent']);
+// Ready to send rows readyStep draws on purpose, whatever their form's count: a draft or a file to look at, the app's own work, a page found closed, a press with no confirmation (#5060).
+const ON_PURPOSE = new Set(['ReadDraft', 'CheckFile', 'CheckFileAny', 'CheckFiles', 'ReviewSubmit', 'Sending', 'Reopening', 'OpenBrowser', 'ConfirmSent']);
 const code = step => String(step || '').replace(/(?!^)[A-Z]/g, letter => `-${letter}`).toLowerCase();
 
-/** A69: Ready to send means only Send is left. */
+/** A69: Ready to send asks for an answer (a step of next-step.js's 'answer' section), or its form's own count says one is left. */
 function readyOpenQuestion({stage, step, left, closed}) {
   if (stage !== 'ready' || !step) return '';
-  if (!READY_STEPS.has(step)) return code(step);
-  return step === 'ReviewSend' && left > 0 && !closed ? 'fields-left' : '';
+  if (CHECKS['ready-open-question'].includes(code(step))) return code(step);
+  return left > 0 && !closed && !ON_PURPOSE.has(step) ? 'fields-left' : '';
 }
 /** A56: asked whether it was sent, in Applying (ConfirmSent) or on its Jobs row (`jobAsks`), though no form was ever reached. One of Full automation or our servers may have been sent where this window saw no form: not judged. */
 function sentAskedNoPress({step, jobAsks, total, background}) {
