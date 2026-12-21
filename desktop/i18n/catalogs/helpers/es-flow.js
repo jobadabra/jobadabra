@@ -343,6 +343,8 @@ export const messages = {
   "submitTimerNote": "Nada se envía hasta que termine el temporizador. Detener conserva aquí el formulario para que lo revises y envíes tú mismo.",
   "fillingApplication": "Rellenando la candidatura",
   "watchWhileFilling": "Puedes mirar. Los clics y la escritura esperan hasta que pare el rellenado.",
+  "fillingHeld": "Jobadabra está rellenando. Puedes tomar el control cuando termine.",
+  "fillingHeldCount": "Jobadabra está rellenando ({filled} de {fields} campos). Puedes tomar el control cuando termine.",
   "botNeedsYou": "Una comprobación antibot te necesita",
   "filledThenAsked": "· rellenado a las {time}, luego la página preguntó",
   "pageAsked": "· la página preguntó",

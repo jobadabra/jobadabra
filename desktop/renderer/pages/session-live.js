@@ -12,7 +12,7 @@ import {$} from './core.js';
 import {actionButton, drawActions} from './action-row.js';
 import {shared} from './shared.js';
 import {liveButtons, liveCard, recoveryLabel, sessionCard} from '../live-card.js';
-import {buildStage, showAsk} from './live-stage.js';
+import {buildStage, noteProgress, showAsk} from './live-stage.js';
 import {canSend, followWindow, isAway, liveLine, openAway, reviewOf, sendRead, showsReview} from './ready-drawer.js';
 import {onLeaveView} from './view-leave.js';
 import {START, step, streaming} from '../live-view-state.js';
@@ -225,7 +225,7 @@ export function liveEvent({session, message} = {}) {
     view.on?.toast?.(t('pagesReadyTab.pasteRejected'), t(hint), NO_PLACE.itself, 'warn');
   } else if (message.kind === 'saved') { updateSaved(view, message.savedAt); view.review?.read(); }   // the person edited the page itself: the answers follow
   else if (message.kind === 'needs') {
-    view.facts = message;
+    view.facts = message; noteProgress(view, message);
     renderLive(view.item, view.on);   // Submit turns on, a count changes: the actions follow the page
   } else if (message.kind === 'closed') {
     view.checked = '';   // the next draw asks main whether the page is still there

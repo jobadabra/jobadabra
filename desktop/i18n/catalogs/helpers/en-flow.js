@@ -349,6 +349,8 @@ export const messages = {
   "submitTimerNote": "Nothing is sent until the timer ends. Stop keeps the filled form here for you to review and submit yourself.",
   "fillingApplication": "Filling the application",
   "watchWhileFilling": "You can watch. Clicks and typing wait until the fill stops.",
+  "fillingHeld": "Jobadabra is filling. You can take over when it is done.",
+  "fillingHeldCount": "Jobadabra is filling ({filled} of {fields} fields). You can take over when it is done.",
   "botNeedsYou": "A bot check needs you",
   "filledThenAsked": "· filled at {time}, then the page asked",
   "pageAsked": "· the page asked",

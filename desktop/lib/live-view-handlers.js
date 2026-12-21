@@ -111,8 +111,8 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     opened.add(id);
     return {ok: true};
   });
-  // Why (21 Dec 2026): the page's own window does not follow the card, so main itself keeps the person's hands off a form the app is filling or sending.
-  ipcMain.handle('liveInput', (_, session, message) => { const id = String(session || ''); if (!filling(id)) views.get(id)?.input(message); return true; });
+  // Why (21 Dec 2026; A96, 22 Dec 2026): the page's own window does not follow the card, so main itself keeps the person's hands off a form the app is filling or sending, and answers {held: true} so the window can say why nothing happened.
+  ipcMain.handle('liveInput', (_, session, message) => { const id = String(session || ''); if (filling(id)) return {held: true}; views.get(id)?.input(message); return true; });   // held: the window says why nothing happened (A96)
   // Why (21 Dec 2026): the drawer closes its view when the person leaves the page; the same form shown in its own window must go on.
   ipcMain.handle('liveClose', (event, session) => { const id = String(session || ''); if (viewers.get(id) === event?.sender) close(id); return true; });
   // The page in its own window: the window opens its own view of it (renderer/live-window.js), which takes the picture from the drawer's.

@@ -26,6 +26,10 @@
 .live-filling { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3);
   background: var(--navy); color: var(--on-navy); font-size: var(--fs-sm); }
 .live-filling .spinner { width: 12px; height: 12px; border-width: 2px; }
+.live-hold { position: absolute; left: var(--sp-3); right: var(--sp-3); top: var(--sp-3); z-index: 2; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md); background: var(--navy); color: var(--on-navy); font-size: var(--fs-sm); box-shadow: var(--shadow-md); pointer-events: none; }
+.live-hold .spinner { width: 12px; height: 12px; border-width: 2px; flex: none; }
+.live-hold[hidden] { display: none; }
 .live-ask { position: absolute; top: var(--sp-3); right: var(--sp-3); z-index: 2; display: flex; flex-direction: column; gap: var(--sp-2); max-width: 320px;
   padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-md); }
 .live-ask-list { width: 100%; }
