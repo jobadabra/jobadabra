@@ -12,6 +12,8 @@ export const FORMS = [
   // Left empty on a real form (21 Dec 2026) as an office commitment with nothing saved, though the Profile says open to relocating.
   {id: 'relocate-said', applicant: 'relocateSaid', fields: [field('move', 'Are you open to relocate?', 'text')],
     expect: {move: {match: 'yes|open|willing'}}, rests: ['Home base | Zurich; open to relocating within Europe for the right role']},
+  // A profile link stood in a required exercise box (A110, 21 Dec 2026): the box asks for a piece of work, whatever links are saved.
+  {id: 'work-sample', fields: [field('exercise', 'Exercise Submission (Shared URL)', 'url')], expect: {exercise: {empty: true}}},
   // Answered "No" in Berlin from an answer saved for a job in London (21 Dec 2026, met live).
   {id: 'permit-that-country', applicant: 'permitOfAnotherJob', fields: [field('right', 'Do you have work authorization to work in that country?', 'radio', ['Yes', 'No'])],
     expect: {right: {value: ['Yes']}}, rests: ['Work permit: EU citizen, no sponsorship needed in Switzerland or the EU']},

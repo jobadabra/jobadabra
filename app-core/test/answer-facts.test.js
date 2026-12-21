@@ -133,3 +133,28 @@ test('an explicit saved office commitment uses only an option the employer offer
     ['wrong', '', 'kind'],
   ]);
 });
+
+test('a box asking for a piece of work is never answered with a profile link: it is held for the person (A110)', async () => {
+  const { answerForm } = await import('../src/extension.js');
+  const value = 'https://github.com/fictional-candidate';
+  const fields = [
+    { field: 'exercise', label: 'Exercise Submission (Shared URL)', type: 'url', required: true },
+    { field: 'portfolio', label: 'Portfolio website', type: 'url', required: true },
+  ];
+  const answers = fields.map(({ field }) => ({ field, value, confidence: 'high', note: '', category: 'normal', use: 'fill', fact: 'links', link_box: field === 'exercise' ? 'work_sample' : 'work_page', declares: 'none' }));
+  const out = await answerForm({ ...env, PROFILE_TEXT: `GitHub: ${value}` }, { url: 'https://jobs.example.test/engineer', fields }, fakeClient(answers));
+  assert.deepEqual(out.answers.map((a) => [a.field, a.value, a.use]).sort(), [['exercise', '', 'kind'], ['portfolio', value, 'fill']]);
+});
+
+test('a kept link is read once more, so one that stands in such a box comes back open', async () => {
+  const { recheckKept, settleKept } = await import('../src/kept-recheck.js');
+  const box = { field: 'exercise', label: 'Exercise Submission (Shared URL)', type: 'url' };
+  const kept = { answers: [{ field: 'exercise', value: 'https://example.test/me', use: 'fill', recheck: 'k', declares: 'stated' }], rest: [] };
+  const again = recheckKept(kept, [box], true);
+  assert.deepEqual([again.answers, again.rest.map((f) => f.kept_value)], [[], ['https://example.test/me']]);
+  const settled = settleKept(again, [{ field: 'exercise', value: '', use: 'kind', category: 'knockout', declares: 'held' }]);
+  assert.deepEqual([settled.answers[0].value, settled.checked[0].answer.value], ['', '']);
+  assert.equal(recheckKept({ answers: [{ ...kept.answers[0], recheck: undefined, mine: true }], rest: [] }, [box], true).answers.length, 1, 'the person\'s own link stays');
+  const good = settleKept(again, [{ field: 'exercise', value: 'https://example.test/me', use: 'propose', category: 'normal', declares: 'stated' }]);
+  assert.deepEqual([good.answers[0].use, good.checked[0].answer.use], ['fill', 'fill'], 'a link that may stand there is restored as it was (Codex review on #5128)');
+});
