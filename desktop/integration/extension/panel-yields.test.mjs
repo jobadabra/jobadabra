@@ -29,7 +29,7 @@ test('the card folds for the field it would cover, and stays for one it does not
     for (const name of ['panel-form.js', 'panel-yield.js']) await page.addScriptTag({content: source(name)});
     await page.evaluate(() => {
       const card = document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.card');
-      window.__jobadabraPanelYields({card, fold: () => { card.hidden = true; }, wake: () => { window.woken = (window.woken || 0) + 1; card.hidden = false; }});
+      window.__jobadabraPanelYields({card, fold: () => { card.hidden = true; }, wake: () => { window.woken = (window.woken || 0) + 1; if (!window.closedByThePerson) card.hidden = false; }});
       window.cardOpen = () => !card.hidden;
       window.reopen = () => { card.hidden = false; };
     });
@@ -66,11 +66,65 @@ test('the card folds for the field it would cover, and stays for one it does not
     await page.evaluate(() => { document.getElementById('check').remove(); const verify = document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.verify'); verify.hidden = true; document.documentElement.removeAttribute('data-jobadabra-needs'); window.woken = 0; });
     await page.evaluate(() => { document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.card').hidden = true; document.documentElement.setAttribute('data-jobadabra-needs', 'captcha'); });
     await page.waitForFunction(() => window.woken === 1 && window.cardOpen());
-    at('the person opens a card that folded for a check: it stays open, whatever the page draws again');
-    await page.evaluate(() => { const root = document.getElementById('jobadabra-review-host').shadowRoot, frame = document.createElement('iframe'); frame.id = 'check'; frame.style.cssText = 'position:fixed;right:40px;bottom:40px;width:300px;height:80px'; document.body.append(frame); root.querySelector('.verify').hidden = true; root.querySelector('.verify').hidden = false; });
-    await page.waitForFunction(() => !window.cardOpen());
-    await page.evaluate(() => document.getElementById('jobadabra-review-host').dispatchEvent(new window.MouseEvent('mousedown', {bubbles: true})));   // the person presses the pill
-    await page.evaluate(() => { window.reopen(); const verify = document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.verify'); verify.hidden = true; verify.hidden = false; });
-    assert.equal(await after(() => {}), true);
+    // Each step reads the card a frame after the redraw, with no reopen in between: a fold would show.
+    const redraw = press => page.evaluate(pressed => {
+      const host = document.getElementById('jobadabra-review-host'), verify = host.shadowRoot.querySelector('.verify');
+      if (pressed) host.dispatchEvent(new window.MouseEvent('mousedown', {bubbles: true}));
+      window.reopen(); verify.hidden = true; verify.hidden = false;
+      return new Promise(done => setTimeout(() => done(window.cardOpen()), 50));
+    }, press);
+    const newCheck = () => page.evaluate(() => {
+      const root = document.getElementById('jobadabra-review-host').shadowRoot;
+      root.querySelector('.verify').hidden = true; document.documentElement.removeAttribute('data-jobadabra-needs'); root.querySelector('.card').hidden = true; window.closedByThePerson = true;
+      return new Promise(done => setTimeout(() => { document.documentElement.setAttribute('data-jobadabra-needs', 'captcha'); setTimeout(done, 50); }, 50));
+    });
+    at('a card folded for a check and opened again stays open, whatever the page draws again');
+    await page.evaluate(() => { const frame = document.createElement('iframe'); frame.id = 'check'; frame.style.cssText = 'position:fixed;right:40px;bottom:40px;width:300px;height:80px'; document.body.append(frame); });
+    assert.equal(await redraw(false), false, 'the first draw of this check folds it');
+    assert.equal(await redraw(false), true, 'once only');
+    at('a card the person closed and then opens for a new check stays open');
+    await newCheck();
+    assert.equal(await redraw(true), true, 'their press on our panel comes first');
+    await newCheck();
+    assert.equal(await redraw(false), false, 'without a press the same redraw folds it');
+  } finally { await browser.close(); }
+}));
+
+// review.js itself (every panel script in its order, a stand-in for the extension's worker): what a fold remembers, and what ends it.
+const FORM = `<body style="margin:0;height:2400px">
+  <label>First name <input id="first" required style="position:absolute;left:20px;top:200px"></label>
+  <label>Last name <input id="last" required style="position:absolute;left:20px;top:250px"></label>
+  <label>Under the panel <input id="under" required style="position:absolute;right:40px;top:520px;width:200px"></label></body>`;
+
+test('the real panel: a fold stays a pill through progress, and a note or the pill opens it again', TEST_CAP, clocked(TEST_MS, async () => {
+  at('starting Chromium');
+  const browser = await chromium.launch();
+  onHang(() => browser.close());
+  try {
+    const page = await browser.newPage({viewport: {width: 1000, height: 700}});
+    await page.route('**/*', route => route.fulfill({status: 200, contentType: 'text/html', body: FORM}));
+    await page.goto('https://jobs.example.test/apply');
+    await page.evaluate(() => {
+      const listeners = [];
+      window.fromWorker = message => listeners.forEach(listener => listener(message, {}, () => {}));
+      window.chrome = {runtime: {id: 'stand-in', onMessage: {addListener: listener => listeners.push(listener)}, getURL: name => name, getManifest: () => ({version: '0.0.0'}),
+        sendMessage: async message => message.type === 'panelAllowed' ? {ok: true} : message.type === 'panelJob' ? {connected: true, job: {title: 'Engineer'}} : {}}};
+    });
+    const {PANEL_FILES} = await import('../../../extension/panel-files.js');
+    // The page scripts the worker injects before the panel (background.js injectPanel).
+    for (const name of ['page/deep-dom.js', 'page/skeleton.js', 'page/required-mark.js', 'page/typed-check.js', 'page/read-back.js', 'page/label-before.js', 'page/coverage.js', 'page/option-groups.js', 'page/open-asks.js', 'page/review-payload.js', ...PANEL_FILES]) await page.addScriptTag({content: source(name)});
+    const card = page.locator('#jobadabra-review-host .card'), shown = state => card.waitFor({state});
+    at('the panel opens by itself on a job it knows');
+    await shown('visible');
+    at('Tab into the field under it');
+    await page.locator('#last').focus();
+    await page.keyboard.press('Tab');
+    await shown('hidden');
+    at('progress from the worker keeps the pill');
+    await page.evaluate(() => window.fromWorker({type: 'panelStep', text: 'Reading this page'}));
+    assert.equal(await card.isVisible(), false);
+    at('a note opens it');
+    await page.evaluate(() => window.fromWorker({type: 'panelNote', text: 'A dialog is in the way'}));
+    await shown('visible');
   } finally { await browser.close(); }
 }));
