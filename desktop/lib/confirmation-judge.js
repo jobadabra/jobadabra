@@ -12,7 +12,7 @@ const SCHEMA = {type: 'object', additionalProperties: false, required: ['confirm
   spam: {type: 'boolean', description: 'True only when the page itself says the application was flagged or blocked as spam.'},
   bot_check: {type: 'boolean', description: 'True when the page actually shows a CAPTCHA/human verification challenge; never guess from its host.'},   // words-ok: the question put to the AI, not a rule on page words
   confirmation: {type: 'boolean', description: 'True only when this page is the site acknowledging that the application was submitted.'},
-  // Why (21 Dec 2026, owner via coordinator 27, A63/A65: "the page moved on without an error → Sent, not confirmed yet; the form is still there → Needs you"): when it is no confirmation, what the page is.
+  // Why (21 Dec 2026, owner via coordinator 27, A63/A65: "the page moved on without an error → Sent, not confirmed yet; the form is still there → Needs you"; A88: a plain refusal is said as one): when it is no confirmation, what the page is.
   after: {type: 'string', enum: AFTER, description: 'form: the application form or a step that asks something is still shown, with or without an error message. moved: the page went on to something else and shows no form, no error, no sign-in and no check. refused: the page says the site did not accept the application as a whole. other: a sign-in, an error page, a check, or anything you cannot tell.'},   // words-ok: the question put to the AI, not a rule on page words
 }};
 
