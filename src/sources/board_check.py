@@ -1,7 +1,7 @@
 """Whether a proposed job board is one (owner, 19 Oct 2026, step 1 of the local-sources sketch: two of a driver's three trade boards were
-made up: fahrerjobs.de is one haulage company's own site, trucker.jobs has no address). Asked once per board, only when its read gave no
-job: its home page is fetched (structure only: no address, or a home page that is not there, is 'gone'; a refusal is left to the read),
-and the AI says what the site is from its name, description and link texts, one fixed answer (src/ai/decide.py). Nothing is checked
+made up: fahrerjobs.de is one haulage company's own site, trucker.jobs has no address). Empty reads check an identity that still needs
+confirmation; an observed listing needs a contrary verdict corroborated on a later day before retirement. Its home page is fetched (structure only: no address, or a home page that is not there, is 'gone'; a refusal is left to the read),
+and the AI gives one fixed answer from that summary, with prior listing facts when available (src/ai/decide.py). Nothing is checked
 while the AI page reader is off (careers.READER None: tests, a user who keeps pages from the AI). found_boards.read reads a spare board in place of one
 that is not a board, hands 'one employer' to the scout with its website (board_employers.note_site) and skips them later
 (board_yield.pick). Tests: tests/unit/sources/test_board_check.py.
