@@ -31,8 +31,9 @@ export function recheckKept(kept, all, canAsk) {
   // The restored value goes with its question (kept_value, answer-facts.js FACT_RULE): the check judges it, a value typed by hand and saved nowhere is not lost (Codex review on #4933).
   const fields = again.map((a) => { const f = all.find((each) => each.field === a.field); return f && (stale(a) ? f : { ...f, kept_value: String(a.value) }); }).filter(Boolean);
   const asked = new Set(fields.map((f) => f.field));
-  return { answers: rows.filter((a) => !asked.has(a.field)).map(plain).map(suggested), rest: [...kept.rest, ...fields], rechecked: fields.map((f) => ({ field: f.field, label: f.label, key: rows.find((a) => a.field === f.field)?.recheck, ...(stale(rows.find((a) => a.field === f.field)) ? { replace: true } : {}) })),
-    held: rows.filter((a) => asked.has(a.field)).map(plain) };
+  return { answers: rows.filter((a) => !asked.has(a.field)).map(suggested).map(plain), rest: [...kept.rest, ...fields], rechecked: fields.map((f) => ({ field: f.field, label: f.label, key: rows.find((a) => a.field === f.field)?.recheck, ...(stale(rows.find((a) => a.field === f.field)) ? { replace: true } : {}) })),
+    // A stale permit answer is downgraded before its mark goes: a failed check must not bring it back as one to type (Codex review on #5098).
+    held: rows.filter((a) => asked.has(a.field)).map((a) => plain(stale(a) ? suggested(a) : a)) };
 }
 
 /**

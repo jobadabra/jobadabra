@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { answerForm } from '../src/extension.js';
-import { recheckKept, settleKept } from '../src/kept-recheck.js';
+import { keptOnly, recheckKept, settleKept } from '../src/kept-recheck.js';
 import { applyPermits, fromTable } from '../src/work-answer.js';
 
 const EU = ['DE', 'FR', 'CH'];
@@ -99,5 +99,8 @@ test('a permit answer read back from a page carries no fact: the app\'s mark has
   assert.deepEqual([again.answers, again.rest], [[], [asked]], 'asked without its old value');
   const fresh = { field: 'q', value: 'Yes', use: 'fill', fact: 'work_permit', computed: 'work_table', declares: 'settled' };
   assert.deepEqual(settleKept(again, [fresh]).checked.map((each) => each.answer), [fresh]);
-  assert.equal(recheckKept({ answers: [old], rest: [] }, [asked], false).answers[0].permit, undefined, 'the mark never reaches the page');
+  const off = recheckKept({ answers: [old], rest: [] }, [asked], false).answers[0];
+  assert.deepEqual([off.use, off.permit], ['propose', undefined], 'no AI: shown, never typed; the mark never reaches the page');
+  const failed = keptOnly(again, again.rest).answers[0];
+  assert.deepEqual([failed.use, failed.permit], ['propose', undefined], 'a failed check never types the old answer back');
 });
