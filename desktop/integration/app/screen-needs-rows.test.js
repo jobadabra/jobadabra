@@ -25,7 +25,7 @@ before(() => {
     await kit.until(() => rows().length >= 8, 'the eight rows');
     const number = node => Number(/\d+/.exec(node?.textContent || '')?.[0] || 0);
     const sections = [...document.querySelectorAll('#ap-needs-sections > section')].map(section => ({title: section.querySelector('h2').textContent, rows: [...section.querySelectorAll('.ss-row')].map(row => ({
-      company: row.querySelector('.ss-row-top').textContent.split(' · ')[0], line: row.querySelector('.ss-row-next').textContent, buttons: [...row.querySelectorAll('button:not(.ss-row-more)')].map(button => button.textContent), solid: row.querySelector('button').classList.contains('primary')}))}));
+      company: row.querySelector('.ss-row-top').textContent.split(' · ')[0], line: row.querySelector('.ss-row-next').textContent, buttons: [...row.querySelectorAll('.ss-row-do')].map(button => button.textContent), solid: row.querySelector('.ss-row-do').classList.contains('primary')}))}));
     const counts = {rows: rows().length, tab: number(document.getElementById('pl-needs-count')), menu: number(document.getElementById('nav-applying-badge')), foot: number(document.getElementById('nav-sessions-text'))};
     const ends = rows().map(row => Math.round(row.querySelector('.ss-row-do').getBoundingClientRect().right)), tags = document.querySelectorAll('#ap-needs-sections .mode-pill').length;
     const pressOf = id => document.querySelector(`#ap-needs-sections .ss-row[data-key="${id}"] .ss-row-do`);

@@ -32,6 +32,7 @@ import {stepAt} from './session-step.js';
 import {paintNeeds, rowMore} from './needs-list.js';
 import {applicationMenu, listMenu} from './session-menu.js';
 import {askHeldPages} from './held-pages.js';
+import {applicationDetails} from './needs-details.js';
 
 /** The pipeline stage of a session (pipeline-stage.js), with this page's knowledge of its Chrome tab; Applying's rows and counts use it. */
 const pausedNow = item => chromePaused(item, shared.formsOpen);
@@ -124,6 +125,7 @@ export function renderSessionPage() {
   // Needs you (owner, 20 Dec 2026): every application that waits for the person and every checked job that can't start without them, in three sections, one button each (needs-list.js).
   // The row shown in the drawer is marked while it is open. Two postings of one role at one company are told apart by the place or the posting number (rowTell).
   const needRow = entry => ({key: entry.id, step: stepAt(entry, 'needs'), fit: sessionJob(entry).fit, title: sessionTitle(entry), company: sessionCompany(entry), tell: rowTell(entry, sessionList),
+    details: applicationDetails(entry, stateOf(entry)),
     logo: sessionLogo(entry), open: () => openSession(entry.id), press: (step, button) => shared.doStep(entry, step, button), menu: () => applicationMenu(entry), ending: !!entry.cancelling, current: entry.id === item?.id && drawerOpen()});
   void askHeldPages(sessionList, () => document.dispatchEvent(new Event('applying-stage')));
   paintNeeds($('ap-needs-sections'), [...unsureOf(sessionList), ...rowsOf(sessionList, 'needs')].map(needRow).concat(shared.needRows || []), reason => toastMessage(t('pagesReadyTab.actionFailed'), reason, null, 'bad'));

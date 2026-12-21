@@ -8,8 +8,13 @@ import {actionButton} from './action-row.js';
 import {WORKING, buttonOf, lineOf, needSections} from '../next-step.js';
 import {readyPress} from '../ready-action.js';
 import {reopening} from '../reopening.js';
+import {openNeedsDetails} from './needs-details.js';
 
 const word = (key, values) => t(`pagesNextStep.${key}`, values);
+const focusTitle = (box, key) => {
+  const row = [...box.querySelectorAll('.ss-row')].find(node => node.dataset.key === key);
+  row?.querySelector('.ss-row-title')?.focus({preventScroll: true});
+};
 /** A section's head: the first says the gain ("4 jobs need just one step from you"), the others their name and count. */
 function headOf(name, count) {
   const head = el('div', 'ready-group-head');
@@ -28,13 +33,25 @@ export function rowMore(items, title, ending = false) {
   return more;
 }
 /**
- * One row. `entry`: {key, step, fit, title, company, tell, logo, press(step), menu?, ending?, open?, line?, current?}; `menu()` gives its ⋯, `ending`: it is being cancelled or dismissed, so its button says "Cancelling…" and nothing in it can be pressed; `open` is the press on the row itself (none for a job that has no application yet).
+ * One row. `menu()` gives its ⋯. While `ending`, the step button says "Cancelling…" and cannot run. `open` handles the row itself, and `details` makes its title a read-only summary.
  * The button shows it is busy while its press runs, also across the list's redraws (ready-action.js), and a press that throws calls `failed(reason)` (the window's toast, passed in: importing it here would load the whole window). A step the app does itself has no button.
  */
-export function rowOf({key, step, fit, title, company, tell = '', logo, press, menu = null, ending = false, open = null, line = '', current = false}, failed) {
+export function rowOf({key, step, fit, title, company, tell = '', logo, press, menu = null, ending = false, open = null, line = '', current = false, details = null}, failed) {
   const mine = !ending && !WORKING.has(step[0]), li = el('li', `ss-row tone-${mine ? 'warn' : 'info'}${current ? ' is-current' : ''}${open ? '' : ' is-job'}`), words = el('div', 'ss-row-words'), role = el('b', 'ss-row-role', title);
   Object.assign(li.dataset, {stage: 'needs', step: step[0], key});
   role.title = title;   // one line in the list; the whole title on hover
+  if (details) {
+    const trigger = actionButton(title, 'secondary', event => {
+      // Why (21 Dec 2026, owner): inspecting saved details must stay in this read-only panel.
+      event.stopPropagation();
+      const box = li.closest('#ap-needs-sections');
+      openNeedsDetails({title, company, ...details}, () => focusTitle(box, key));
+    });
+    trigger.classList.add('ss-row-title');
+    trigger.type = 'button';
+    trigger.setAttribute('aria-haspopup', 'dialog');
+    role.replaceChildren(trigger);
+  }
   const opens = reopening(key);   // pressed here or in its drawer: the row stays where it is and says so until the app answers
   const said = opens ? (step[0] === 'FillAgain' ? t('pagesCommon.starting') : word('lineReopening')) : line || lineOf(step), next = el('span', `small ss-row-next ${mine ? 'is-needs' : 'is-filling'}`, said);
   next.title = said;
@@ -55,6 +72,8 @@ export function rowOf({key, step, fit, title, company, tell = '', logo, press, m
 }
 /** Draws the sections of `entries` into `box`; no entry leaves it empty. */
 export function paintNeeds(box, entries, failed) {
+  const active = document.activeElement;
+  const focusedKey = active?.matches('.ss-row-title') && box.contains(active) && active.closest('.ss-row').dataset.key;
   box.replaceChildren(...needSections(entries).map(({name, rows}) => {
     const card = el('section', 'card ready-group ap-now'), list = el('ol', 'ss-list');
     card.dataset.section = name;
@@ -62,4 +81,5 @@ export function paintNeeds(box, entries, failed) {
     card.append(headOf(name, rows.length), list);
     return card;
   }));
+  if (focusedKey) focusTitle(box, focusedKey);
 }

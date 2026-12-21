@@ -52,6 +52,11 @@
 #ap-needs-sections .ss-row { display: flex; align-items: center; gap: var(--sp-3); }
 #ap-needs-sections .ss-row-words { flex: 1 1 auto; min-width: 0; }
 #ap-needs-sections .ss-row.is-job { cursor: default; }
+.ss-row-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: start; padding: 0 var(--sp-1); }
+.ss-row-role:has(.ss-row-title) { overflow: visible; }
+.ss-row-title:hover, .ss-row-title:focus-visible { text-decoration: underline; }
+#needs-title-details .summary-rows { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+#needs-title-details .summary-rows dd { overflow-wrap: anywhere; }
 .ss-row-do { flex: none; min-width: 150px; justify-content: center; }
 .ss-row-more { flex: none; }
 /* An application being cancelled or dismissed (pages/session-ending.js): its drawer says so and nothing in it can be pressed. */

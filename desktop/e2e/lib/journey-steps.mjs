@@ -30,7 +30,7 @@ export const changedBesides = (before, after, except) => Object.keys({...before,
 /** The Applying row of `form` (the sessions list's "Needs you" or "Filling" row with its role), as text, the names of its action buttons, and how many ⋯ menus it has (its own ⋯ is no action: owner, 21 Dec 2026, "let's add this action menu in the main list."); null when not listed. */
 export const applyingRow = (page, form) => page.evaluate(title => {
   const row = [...document.querySelectorAll('#ap-needs-sections li, #ss-list li')].find(li => li.querySelector('.ss-row-role')?.textContent.trim() === title);
-  const named = button => button.getAttribute('aria-label') || button.textContent.trim(), buttons = row ? [...row.querySelectorAll('button')] : [], isMenu = button => button.classList.contains('ss-row-more');
+  const named = button => button.getAttribute('aria-label') || button.textContent.trim(), buttons = row ? [...row.querySelectorAll(':scope > button')] : [], isMenu = button => button.classList.contains('ss-row-more');
   return row ? {list: row.closest('#ap-needs-sections') ? 'needs' : 'filling', text: row.textContent.replace(/\s+/g, ' ').trim(), buttons: buttons.filter(button => !isMenu(button)).map(named), menus: buttons.filter(isMenu).length} : null;
 }, form.title);
 

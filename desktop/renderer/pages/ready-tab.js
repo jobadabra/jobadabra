@@ -15,6 +15,7 @@ import {stepAt} from './session-step.js';
 import {rowOf} from './needs-list.js';
 import {applicationMenu, jobMenu} from './session-menu.js';
 import {savedApply} from './apply-settings.js';
+import {checkedJobDetails} from './needs-details.js';
 
 const word = (key, values) => t(`pagesReadyTab.${key}`, values);
 let tab = 'filling', picked = false, deps = {sessions: () => [], open: {}};
@@ -54,7 +55,8 @@ export function paintReady() {
   show($('ss-ready-count'), count > 0);
   shared.readyCount = count;
   const needsJobs = groups.needs.filter(entry => entry.job);   // its sessions are Needs you's own rows (pipeline-stage.js): only the jobs not started come here
-  const rows = needsJobs.map(needRowOf), seen = JSON.stringify(rows.map(({key, step, line, fit, title, ending}) => [key, step, line, fit, title, ending]));
+  const rows = needsJobs.map(entry => ({...needRowOf(entry), details: checkedJobDetails()}));
+  const seen = JSON.stringify(rows.map(({key, step, line, fit, title, ending}) => [key, step, line, fit, title, ending]));
   shared.readyNeeds = rows.length;
   shared.needRows = rows;   // drawn in Needs you's sections by session-log.js, beside the applications
   if (seen !== drawnNeeds) { drawnNeeds = seen; document.dispatchEvent(new Event('applying-stage')); }
