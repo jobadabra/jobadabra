@@ -128,7 +128,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   // Why (owner, 21 Dec 2026: the code answers permit questions from the person's one table): an answer kept from before is asked once more, as one read only once, so the table answers it.
   // Only a permit or sponsorship question (`permit`, lib/placeless-permits.js isPermit); `tabled` says it was. What the person answered themselves is never asked.
   const again = each => !each.tabled && !each.answer.mine && each.answer.declares === 'settled' && permit(each.label);
-  const reread = kept => (kept?.answers?.some(again) ? {...kept, answers: kept.answers.map(each => (again(each) ? {...each, checked: undefined, answer: {...each.answer, declares: 'none'}} : each))} : kept);
+  const reread = kept => (kept?.answers?.some(again) ? {...kept, answers: kept.answers.map(each => (again(each) ? {...each, checked: undefined, answer: {...each.answer, declares: 'none', permit: true}} : each))} : kept);
   function answersFor(url, fields, jobUrl) {
     const before = keptOf(url, jobUrl), kept = reread(before);
     const said = kept ? questions.of(kept.session, kept.jobUrl) : [];

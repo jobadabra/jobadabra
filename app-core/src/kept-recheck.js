@@ -9,13 +9,14 @@ import { readsAsKnockout } from './knockout-check.js';
 
 // A date (2027-02-01, 1.2.2027, 01/02/27) or a number (6, 120 000, 3.5): the kinds of value a field's meaning decides; a name or a sentence is never asked again.
 const DATE_OR_NUMBER = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d[\d\s'.,]*)$/;
-const plain = ({ recheck, mine, ...answer }) => answer;   // the marks never reach the page
+const plain = ({ recheck, mine, permit, ...answer }) => answer;   // the marks never reach the page
 // Why (20 and 21 Dec 2026, coordinator 27: a kept form "may hold such an answer from before the fix"; A71, a wrong "No" to the right to work): a choice, a tick or a short answer to a written
 // question may be a declaration nothing saved states (declared-facts.js) or a knockout read only once (knockout-check.js), so one never judged (no `declares`), or judged by an older build
 // ('none'), is asked once, then 'settled'. By the control's shape only; what the person answered themselves (`mine`) is never asked.
 const mayDeclare = (a, field) => !a.mine && (!a.declares || a.declares === 'none') && canDeclare(a, field);
 // A permit or sponsorship answer kept from before the code answered those from the person's table (work-answer.js) is worked out again, never brought back as it was. The person's own stays.
-const stale = (a) => !a.mine && ['work_permit', 'sponsorship'].includes(a.fact) && a.computed !== 'work_table';
+// An answer read back from a page carries no fact, so the app marks a permit question's (`permit`, desktop/lib/kept-forms.js; Codex review on #5098).
+const stale = (a) => !a.mine && (a.permit === true || ['work_permit', 'sponsorship'].includes(a.fact)) && a.computed !== 'work_table';
 const suggested = ({ choice, ...answer }) => (choice || stale(answer) ? { ...answer, use: 'propose' } : answer);   // never judged: shown, not typed
 
 /**

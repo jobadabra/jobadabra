@@ -42,6 +42,9 @@ function wordsFor(yes, read, field) {
 }
 
 const FACTS = ['work_permit', 'sponsorship'];
+// A tick or a typed line that certifies or agrees is the person's own statement, whatever it says about a permit: a known right to work is no leave to sign for them (Codex review on #5098).
+// A choice among options is a question like any other, and the table answers it.
+const attests = (a, type) => ['legal', 'consent'].includes(a.category) && !['select', 'radio', 'combobox'].includes(type);
 /**
  * `answers` with every right-to-work question answered from the table. A question the first reading calls one but did not read, or the table cannot answer, is the person's (never the AI's own answer).
  * An answer the person gave for this very job (`mine`: their lines) stays.
@@ -52,7 +55,7 @@ export function applyPermits(answers, reads, fields, table, { mine = [] } = {}) 
   const own = new Set(mine.map(plain)), counts = { answered: 0, asked: 0 }, unknown = new Set();
   const out = answers.map((a) => {
     const read = byField.get(a.field), field = fieldOf.get(a.field);
-    if ((!read && !FACTS.includes(a.fact)) || own.has(plain(field?.label))) return a;
+    if ((!read && !FACTS.includes(a.fact)) || own.has(plain(field?.label)) || attests(a, field?.type)) return a;
     const yes = read ? fromTable(read, table) : null, value = yes === null ? '' : wordsFor(yes, read, field);
     counts[value ? 'answered' : 'asked'] += 1;
     if (!value && ['work_right', 'sponsorship'].includes(read?.asks) && read.countries?.length === 1) {

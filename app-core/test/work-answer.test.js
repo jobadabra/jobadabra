@@ -83,3 +83,21 @@ test('a permit answer kept from before is worked out again, without its old valu
   assert.equal(recheckKept({ answers: [old], rest: [] }, [asked], false).answers[0].use, 'propose', 'no AI: shown, never typed');
   for (const kept of [{ ...old, mine: true }, fresh]) assert.deepEqual(recheckKept({ answers: [kept], rest: [] }, [asked], true).answers.map((a) => a.value), [kept.value]);
 });
+
+test('a tick or a line that certifies stays the person\'s, whatever the table says; a choice called legal is answered from the table (Codex review on #5098)', () => {
+  const tick = { field: 'q', label: 'I certify that I may work there', type: 'checkbox' };
+  for (const category of ['legal', 'consent']) {
+    const kept = { ...guess, value: 'checked', category };
+    assert.equal(applyPermits([kept], [{ ...read, asks: 'work_right' }], [tick], table('yes, freely')).answers[0], kept);
+  }
+  assert.equal(applyPermits([{ ...guess, category: 'legal' }], [read], [radio], table('yes, freely')).answers[0].value, 'Nein');
+});
+
+test('a permit answer read back from a page carries no fact: the app\'s mark has it worked out again', () => {
+  const old = { field: 'q', value: 'No', use: 'fill', fact: 'none', declares: 'none', permit: true, recheck: 'k' };
+  const again = recheckKept({ answers: [old], rest: [] }, [asked], true);
+  assert.deepEqual([again.answers, again.rest], [[], [asked]], 'asked without its old value');
+  const fresh = { field: 'q', value: 'Yes', use: 'fill', fact: 'work_permit', computed: 'work_table', declares: 'settled' };
+  assert.deepEqual(settleKept(again, [fresh]).checked.map((each) => each.answer), [fresh]);
+  assert.equal(recheckKept({ answers: [old], rest: [] }, [asked], false).answers[0].permit, undefined, 'the mark never reaches the page');
+});
