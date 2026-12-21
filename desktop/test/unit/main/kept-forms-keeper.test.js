@@ -123,7 +123,7 @@ test('a form that stops at a captcha is kept at that moment; a page with no form
     const controller = createBackgroundApplyController({}, {
       store: {read: async () => ({session: 's1', mode: 'fill', state: 'filling'}), handoff: async () => ({session: 's1', mode: 'fill', state: 'manual_submit_required', reason, manualOverride: true})},
       browser: {start: async () => ({owner: 'o1'})}, terminals: {list: () => [record], record: () => record, report: () => {}},
-      keeper: {has: () => false, settle: () => {}, sweep: () => 0, snap: async item => { snapped.push(item.id); }}, token: () => 't', notify: () => {}, stop: () => false, log: () => {}});
+      keeper: {has: () => false, settle: () => {}, sweep: () => 0, outlives: createFormKeeper({kept: keptIn()}).outlives, snap: async item => { snapped.push(item.id); }}, token: () => 't', notify: () => {}, stop: () => false, log: () => {}});
     await controller.handle({action: 'manual', owner: 'o1', session: 's1', reason});
     assert.deepEqual(snapped, kept, reason);
   }

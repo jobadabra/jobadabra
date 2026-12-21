@@ -1,7 +1,8 @@
-// The background controller's side of kept forms (lib/kept-forms.js): reads a held tab into its kept form at each step, at Ready and when the computer goes away,
+// The background controller's side of kept forms (lib/kept-forms.js): reads a held tab into its kept form at each step, at Ready, at a hand-over and when the computer goes away,
 // puts the page's cookies back before a restored form loads, and drops the form when its job ends. A read that fails or hangs never holds up the fill.
 // Guard: test/unit/main/kept-forms-keeper.test.js.
 import {readFormEdit, readHandoff} from './live-view-handlers.js';
+import {answersFromSnapshot} from './ready-handoff.js';
 import {sessionTabUrl} from './session-tab.js';
 
 const READ_MS = 3000;   // one read of a held tab (its address, then the page): a busy browser is skipped, the next step reads again
@@ -9,22 +10,33 @@ const READ_MS = 3000;   // one read of a held tab (its address, then the page): 
 const ENDS = new Set(['cancelled', 'posting_gone', 'no_form', 'not_sent']);   // words-ok: our own hand-off reason ids, not page knowledge
 // Why (18 Dec 2026, QA N17): capture the held form during manual entry without reading and writing the whole form for each keystroke.
 const EDIT_MS = 250;
-const editable = item => !item?.outcome && (item?.background?.state === 'ready_for_review' ||
-  (['needs_user_handoff', 'manual_submit_required'].includes(item?.background?.state) && ['incomplete_or_uncertain', 'review_requested', 'captcha_runtime'].includes(item.background.reason)));   // words-ok: our own hand-off reason ids
-const HELD_OPEN = new Set(['filling', 'ready_for_review', 'waiting_to_submit']);   // the states whose tab holds a form being or already filled
+const HANDED = new Set(['needs_user_handoff', 'manual_submit_required']);
+// The hand-overs whose page is not the form: a check or a sign-in in front of it, and what came after a press with no confirmation (never filled again). An earlier copy stays as it was.
+const NOT_THE_FORM = new Set(['captcha_preflight', 'sign_in_required', 'linkedin_signed_out', 'submission_outcome_unknown']);   // words-ok: our own hand-off reason ids
+/** Whether the page of a form handed over for `reason` is worth keeping: every reason but the ones that end it, and those whose page is not the form. */
+const outlives = reason => !ENDS.has(reason) && !NOT_THE_FORM.has(reason);
+const holdsAnswers = handoff => answersFromSnapshot(handoff?.snapshot?.fields).length > 0;
+// Whether the form is the person's now, so what differs in its page is their doing: at Ready, and after any hand-over it outlives.
+// Why (21 Dec 2026, seen live, A58): only three reasons counted, so a form that stood still was read at no quit, and what the person typed in it was not kept.
+const editable = item => !item?.outcome && (item?.background?.state === 'ready_for_review' || (HANDED.has(item?.background?.state) && outlives(item.background.reason)));
+const HELD_OPEN = new Set(['filling', 'waiting_to_submit']);   // the other states whose tab holds a form being or already filled
 /** The first of the names kept-files.js left() gives, as the row says it: a name, `true` for a list that cannot be read, '' for none. Pure. */
 export const fileLeftOf = names => (names.length ? names[0] || true : '');
 const capped = (promise, ms) => Promise.race([promise, new Promise(resolve => { setTimeout(resolve, ms, null); })]);
 
-/** `kept`: the kept forms; `page(session)`: the held tab's CDP address or null; `send(method, params)`: one command on the hidden browser. -> {snap, snapAll, keepEdit, settle, reseed, launch, has, sweep}. */
+/** `kept`: the kept forms; `page(session)`: the held tab's CDP address or null; `send(method, params)`: one command on the hidden browser. -> {snap, snapAll, outlives, keepEdit, settle, reseed, launch, has, sweep}. */
 export function createFormKeeper({kept, page, send, read = readHandoff, readEdit = readFormEdit, log = () => {}, readMs = READ_MS, editMs = EDIT_MS}) {
   const edits = new Map();
-  /** Reads `item`'s held tab into its kept form; `byPerson`: the form was theirs to edit, so what differs is their doing. -> the kept form, or null (no tab, no answer in time, a failure: logged). */
-  async function snap(item, {byPerson = false} = {}) {
+  /**
+   * Reads `item`'s held tab into its kept form; `byPerson`: the form was theirs to edit, so what differs is their doing. `handed`: read at or after a hand-over, where a
+   * page with no answer in it (the form was never reached) makes no first copy. -> the kept form, or null (no tab, no answer in time, nothing to keep, a failure: logged).
+   */
+  async function snap(item, {byPerson = false, handed = false} = {}) {
     const unknown = () => { kept.unprove?.(item.id); return null; };   // a page we could not read proves nothing, also not what an earlier read had proven (kept-theirs.js)
     try {
       const address = await capped(page(item.id), readMs);
       const handoff = address ? await capped(read(address), readMs) : null;
+      if (handed && handoff && !kept.read(item.id) && !holdsAnswers(handoff)) return null;
       if (handoff) kept.files?.seen(item.id, handoff.snapshot?.files);   // the page's own word on which file each slot holds
       return handoff ? kept.save(item.id, item.url, handoff, {byPerson}) : unknown();
     } catch (error) {
@@ -89,9 +101,9 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
    */
   async function snapAll(items) {
     try { kept.sweep(); } catch (error) { log('apply', 'kept forms not swept', {error: String(error?.message || error)}); }
-    return (await Promise.all(items.filter(item => item.background && !item.outcome && HELD_OPEN.has(item.background.state)).map(item => snap(item, {byPerson: editable(item)})))).filter(Boolean).length;
+    return (await Promise.all(items.filter(item => item.background && !item.outcome && (HELD_OPEN.has(item.background.state) || editable(item))).map(item => snap(item, {byPerson: editable(item), handed: HANDED.has(item.background.state)})))).filter(Boolean).length;
   }
-  return {snap, snapAll, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url) || !!kept.unread?.(id),   // one that cannot be read goes on in its own session too: a new one would fill as if nothing had been changed
+  return {snap, snapAll, outlives, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url) || !!kept.unread?.(id),   // one that cannot be read goes on in its own session too: a new one would fill as if nothing had been changed
     /** Why the one Submit gate sends nothing (lib/kept-forms.js notTheirs), '' when the page holds what the person left. */
     notTheirs: id => kept.notTheirs?.(id) || '', editable, sweep: () => kept.sweep(),
     /** The names of the files the person chose that the form is not known to hold (lib/kept-files.js): nothing is sent by itself while there is one. */
