@@ -88,6 +88,7 @@ function syncStatus() {
   show($('ss-decision'), [...$('ss-question').childNodes].some(node => node.nodeType !== 3 ? node.textContent.trim() || node.children?.length || node.classList?.contains('skeleton') : node.textContent.trim()));
 }
 function paintStageRows(stage, item) {
+  void askHeldPages(sessionList, () => document.dispatchEvent(new Event('applying-stage')));
   // The Filling stage (owner, 17 Dec 2026: "which is working by itself … which needs his action"): each row has one line saying that the app works, instead of the state's pill (the stage is the tab).
   const row = entry => {
     const [label, tone] = stateOf(entry), stage = stageOf(entry);
@@ -113,7 +114,6 @@ function paintStageRows(stage, item) {
       logo: sessionLogo(entry), open: () => openSession(entry.id), press: (step, button) => shared.doStep(entry, step, button), menu: () => applicationMenu(entry), ending: !!entry.cancelling, current: entry.id === item?.id && drawerOpen()};
   };
   if (stage === 'needs') {
-    void askHeldPages(sessionList, () => document.dispatchEvent(new Event('applying-stage')));
     paintNeeds($('ap-needs-sections'), [...unsureOf(sessionList), ...rowsOf(sessionList, 'needs')].map(needRow).concat(shared.needRows || []), reason => toastMessage(t('pagesReadyTab.actionFailed'), reason, null, 'bad'));
   }
 }

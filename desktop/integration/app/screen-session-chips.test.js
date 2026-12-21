@@ -24,10 +24,15 @@ before(() => {
     script: async kit => {
       await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
       await kit.go('sessions');
-      const rows = await kit.until(() => { const all = [...document.querySelectorAll('#ss-grid .ss-row')]; return all.length === 7 ? all : null; }, 'the seven sessions');
+      const {sessionList} = await import('./pages/sessions.js');
+      await kit.until(() => sessionList.length === 7, 'the seven sessions');
       const words = chip => { const range = document.createRange(); range.selectNodeContents([...chip.childNodes].find(node => node.nodeType === 3)); return range.getBoundingClientRect(); };
       const read = chip => ({text: chip.textContent, left: words(chip).left, height: words(chip).height, filled: getComputedStyle(chip).backgroundColor !== 'rgba(0, 0, 0, 0)'});
-      return rows.map(row => { const [mode] = [...row.querySelectorAll('.ui-pill')]; return {mode: mode ? read(mode) : null, next: row.querySelector('.ss-row-next')?.textContent || '', stage: row.dataset.stage, line: mode ? parseFloat(getComputedStyle(mode).lineHeight) : 0}; });
+      return ['filling', 'needs'].flatMap(stage => {
+        document.querySelector(`[data-applying-tab=${stage}]`).click();
+        const rows = [...document.querySelectorAll('#ss-grid .ss-row')].filter(row => row.checkVisibility());
+        return rows.map(row => { const [mode] = [...row.querySelectorAll('.ui-pill')]; return {mode: mode ? read(mode) : null, next: row.querySelector('.ss-row-next')?.textContent || '', stage: row.dataset.stage, line: mode ? parseFloat(getComputedStyle(mode).lineHeight) : 0}; });
+      });
     }});
 });
 

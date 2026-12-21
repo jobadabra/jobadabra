@@ -31,6 +31,7 @@ before(() => {
     const out = {states: {}, width: document.documentElement.clientWidth};
     const {shared} = await import('./pages/shared.js');
     for (const id of ['answer', 'kept', 'empty', 'captcha', 'sign', 'ready', 'unsure']) {
+      document.querySelector('[data-applying-tab=needs]').click();
       const mine = row(id)?.querySelector('.ss-row-more');
       const inRow = mine && {...menuOf(mine), drawer: !byId('ss-drawer-layer').hidden, right: Math.round(mine.getBoundingClientRect().right)};
       await openSession(id);
@@ -62,7 +63,7 @@ test('the drawer\'s icons are the row\'s ⋯ entries in every state, each with a
   for (const [id, {inRow, drawer}] of Object.entries(seen.states)) {
     // The demo has no hidden page: its drawer learns the page is closed, its rows are never told (pages/held-pages.js), so only what needs an open page may differ here (a closed form has no way to the person's browser, owner, 21 Dec 2026); the unit test compares them with the same facts.
     // The lines: without View job its group's line goes too (icon-actions.test.js).
-    const here = said => said.filter(one => !['Show in a window', 'Show it', 'Open in my browser', '-'].includes(one));
+    const here = said => said.filter(one => !['Show in a window', 'Show it', '-'].includes(one) && !one.startsWith('Open in my browser'));
     if (inRow) assert.deepEqual([here(inRow.said), inRow.drawer], [['View job', ...here(drawer.said)], false], id);
     assert.equal(drawer.tips, true, id);
     assert.doesNotMatch(drawer.said.join(' '), /Stop the extension|Cancel all|Close this session|Skip/, id);

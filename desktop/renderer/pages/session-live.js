@@ -264,12 +264,14 @@ function livePart(v, card, review) {
 function verificationParts(v, card, report) {
   if (!asksIfSent(card)) return [];
   const day = v.day ||= sentDay(v.item);   // keep the date edit across redraws
-  const portal = submissionPortal(report);
-  if (!portal) return [day];
-  if (v.portal?.url !== portal) {
-    v.portal = {url: portal, control: button(t('pagesApplying.openEmployerPortal'), 'secondary', () => window.pilot.openExternal(portal), 'external')};
+  const url = submissionPortal(report);
+  if (v.verification?.url !== url) {
+    const actions = el('div', 'ss-decision-actions');
+    if (url) actions.append(button(t('pagesApplying.openEmployerPortal'), 'secondary', () => window.pilot.openExternal(url), 'external'));
+    actions.append(button(t('pagesApplying.checkLater'), 'secondary', closeDrawer));
+    v.verification = {url, actions};
   }
-  return [v.portal.control, day];
+  return [v.verification.actions, day];
 }
 function drawCard(item, on = view?.on) {
   const form = on?.formState?.(item.id) || item.background, drafts = readyDrafts(item.background, form);
@@ -383,7 +385,7 @@ export function renderLive(shown, on) {
     if (!tick && !name) go.setAttribute('aria-label', named(shortQuestion(next.question)));   // the whole question for a screen reader
     return go;
   };
-  const draw = {stop, submit, send, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), cancelRun: () => button(buttonOf(['CancelRun']), 'primary', () => on.cancel?.()), openBrowser: open, sent: () => on.sent(), unsure: () => [...on.unsure(), button(t('pagesApplying.checkLater'), 'secondary', closeDrawer)], continueFilling: carryOn, answerNext,
+  const draw = {stop, submit, send, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), cancelRun: () => button(buttonOf(['CancelRun']), 'primary', () => on.cancel?.()), openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext,
     renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.()),
     lookAtForm: () => button(buttonOf(['Refused']), 'primary', () => revealPreview(item.id, true)), wasNotSent: () => button(t('pagesApplying.itWasNotSent'), 'secondary', () => on.notSent?.())};
   const opens = () => { const node = button(goOnWords, 'primary', () => {}); node.disabled = true; node.setAttribute('aria-busy', 'true'); return node; };

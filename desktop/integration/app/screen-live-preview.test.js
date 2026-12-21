@@ -25,7 +25,9 @@ before(() => {
     script: async kit => {
       await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
       await kit.go('sessions');
-      const open = async company => {
+      const stage = name => document.querySelector(`[data-applying-tab=${name}]`).click();
+      const open = async (company, tab) => {
+        stage(tab);
         const row = await kit.until(() => [...document.querySelectorAll('#ss-grid .ss-row')].find(one => one.textContent.includes(company)), `the ${company} session`);
         row.click();
         return kit.until(() => document.querySelector('.live-view')?.dataset.stage && document.getElementById('ss-next-title')?.innerText.trim() ? document.querySelector('.live-view') : null, `the ${company} card`);
@@ -35,17 +37,19 @@ before(() => {
       const drawer = () => { const node = document.getElementById('ss-drawer'); return {title: document.getElementById('ss-next-title')?.innerText.trim() || '', text: (node?.innerText || '').replace(/\s+/g, ' ').trim(),
         buttons: [...(node?.querySelectorAll('button') || [])].filter(button => button.offsetParent).map(button => button.innerText.trim() || button.ariaLabel),
         words: [...(node?.querySelectorAll('button') || [])].filter(button => button.offsetParent).map(button => button.innerText.trim()).filter(Boolean)}; };
+      stage('needs');
       const stopped = await kit.until(async () => {
         const row = await kit.until(() => [...document.querySelectorAll('#ss-grid .ss-row')].find(one => one.textContent.includes('E2E Stopped Co')), 'the E2E Stopped Co session');
         row.click();
         return /This form was closed/.test(document.getElementById('ss-next-title')?.innerText || '') ? drawer() : null;
       }, 'the stopped card to say its form was closed');
       const cards = [document.getElementById('ss-drawer')?.innerText || ''];
-      const filling = read(await open('E2E Filling Co'));
+      const filling = read(await open('E2E Filling Co', 'filling'));
       cards.push(document.getElementById('ss-drawer')?.innerText || '');
       [...document.querySelectorAll('.live-view button')].find(button => button.innerText.trim() === 'Watch live').click();
       const pressed = read(await kit.until(() => { const view = document.querySelector('.live-view'); return /no hidden browser/.test(view?.innerText || '') ? view : null; }, 'the answer to Watch live'));
       // A closed form's questions (owner, 19 Dec 2026, the drawer render; Claude review on #4903): what the person typed survives the drawer drawing again.
+      stage('needs');
       const asksRow = () => [...document.querySelectorAll('#ss-grid .ss-row')].find(one => one.textContent.includes('E2E Asks Co'));
       (await kit.until(asksRow, 'the E2E Asks Co session')).click();
       const box = await kit.until(() => document.querySelectorAll('.ss-asked .ss-ask-input')[0], 'the first answer box');

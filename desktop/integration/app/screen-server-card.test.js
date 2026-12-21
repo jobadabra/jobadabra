@@ -21,12 +21,15 @@ before(() => {
       await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
       await kit.go('sessions');
       // A form our server filled with only Submit left is Ready to send's (the pipeline, owner 17 Dec 2026): it opens from that tab's Send; the one our servers still hold is a row.
-      const review = company => { document.querySelector('[data-applying-tab="ready"]').click(); return [...document.querySelectorAll('#ready-groups .ss-row')].find(one => one.textContent.includes(company))?.querySelector('button'); };
-      const rowOf = company => [...document.querySelectorAll('#ss-grid .ss-row')].find(one => one.textContent.includes(company)) || review(company);
+      const rowOf = (company, stage) => {
+        document.querySelector(`[data-applying-tab=${stage}]`).click();
+        const row = [...document.querySelectorAll('.ss-row')].find(one => one.checkVisibility() && one.textContent.includes(company));
+        return stage === 'ready' ? row?.querySelector('button') : row;
+      };
       const actions = () => [...document.querySelectorAll('#ss-actions button')];
       const out = {};
-      for (const company of ['E2E Filled Co', 'E2E Held Co']) {
-        (await kit.until(() => rowOf(company), `the ${company} session`)).click();
+      for (const [company, stage] of [['E2E Filled Co', 'ready'], ['E2E Held Co', 'filling']]) {
+        (await kit.until(() => rowOf(company, stage), `the ${company} session`)).click();
         await kit.until(() => document.querySelector('#ss-next-title').textContent.includes('our servers') || document.querySelector('#ss-next-title').textContent.includes('Our servers'), `the ${company} card`);
         await kit.until(() => actions().length, `the actions of ${company}`);
         out[company] = {title: document.querySelector('#ss-next-title').textContent, actions: actions().map(button => button.innerText.trim())};
