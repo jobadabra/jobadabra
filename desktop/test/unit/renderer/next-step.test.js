@@ -249,3 +249,12 @@ test('a Send whose form is still open says what it still asks, and one that is n
   assert.notEqual(nextStep(pressed({afterPress: 'form'}), {closed: true})[0], 'Continue', 'a closed page never turns a pressed Send into a fill again');
   assert.equal(nextStep(pressed({afterPress: 'form', reason: 'stopped'}))[0], 'Continue', 'only an unknown outcome carries the word');
 });
+
+test('a refused application says the site did not accept it, under Answer questions, never "was it sent?" (A88)', () => {
+  const item = afterPress => ({id: 'p', kind: 'form', status: 'running', background: {mode: 'full', state: 'needs_user_handoff', reason: 'submission_outcome_unknown', manualOverride: true, afterPress}});
+  for (const word of ['refused', 'spam']) {
+    const step = nextStep(item(word));
+    assert.deepEqual([step[0], lineOf(step), buttonOf(step)], ['Refused', 'The site did not accept this application', 'Look at the form']);
+  }
+  assert.equal(sectionOf('Refused'), 'answer');
+});

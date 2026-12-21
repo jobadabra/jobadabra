@@ -7,7 +7,7 @@ export const MODEL = 'claude-haiku-5-5';
 const PRICE = {input: 0.1, output: 0.5}; // USD per million tokens, same haiku price as form learning
 
 /** What a page that is no confirmation is, after a submit press: still the form, moved on, or anything else. */
-export const AFTER = ['form', 'moved', 'other'];
+export const AFTER = ['form', 'moved', 'refused', 'other'];
 const SCHEMA = {type: 'object', additionalProperties: false, required: ['confirmation', 'bot_check', 'after'], properties: {
   bot_check: {type: 'boolean', description: 'True when the page actually shows a CAPTCHA/human verification challenge; never guess from its host.'},   // words-ok: the question put to the AI, not a rule on page words
   confirmation: {type: 'boolean', description: 'True only when this page is the site acknowledging that the application was submitted.'},
@@ -21,7 +21,10 @@ The candidate pressed the form's submit control. This is the page after that pre
 Answer confirmation=true only when the page itself acknowledges that the application was submitted, sent, or received.
 Answer confirmation=false when the page is another step of the form, a login or account page, an error, a job posting, or anything that still asks the candidate to complete or send the application.
 The URL path is a hint, not proof. A path containing "confirmation" is often a confirmation, and a path that does not can still be one. Decide from the page.${BOT_CHECK_RULE}
-Also say what the page is when it is not a confirmation: after=form when the application form, or a step that still asks something, is shown (an error message on it counts); after=moved only when the page went on to something that is clearly neither a form, an error, a sign-in nor a check; after=other for a sign-in, an error page, a check, or when you cannot tell.`;
+Also say what the page is when it is not a confirmation: after=form when the application form, or a step that still asks something, is shown (an error message on it counts); after=moved only when the page went on to something that is clearly neither a form, an error, a sign-in nor a check; after=refused when the page says the site did not accept this application as a whole (it could not be submitted, it was rejected or blocked), and not that one field needs a change; after=other for a sign-in, an error page, a check, or when you cannot tell. spam=true only when the page itself says the application was flagged or blocked as spam.`;
+
+// The judge's word for a page that is no confirmation; only an explicit form, moved or refused counts, anything else is unknown. 'spam' = refused, and the page says it was flagged as spam.
+const afterOf = ({after, spam}) => (after === 'form' || after === 'moved' ? after : after === 'refused' ? (spam === true ? 'spam' : 'refused') : '');
 
 // What the model is allowed to see. The query string is dropped (it can carry a token). Text is capped.
 export function pageBrief({url, title, headings, text, inputs} = {}) {
@@ -64,7 +67,7 @@ export async function judgePage(client, raw) {
     if (response.stop_reason === 'max_tokens') return {confirmation: false, error: 'cut off', host: page.host, path: page.path, inputs: page.inputs};
     const text = response.content?.find(block => block.type === 'text')?.text || '';
     let confirmation = false, botCheck = false, after = '';
-    try { const answer = JSON.parse(text); botCheck = answer.bot_check === true; confirmation = answer.confirmation === true && !botCheck; after = !confirmation && !botCheck && (answer.after === 'form' || answer.after === 'moved') ? answer.after : ''; }   // only an explicit form or moved counts; anything else is unknown
+    try { const answer = JSON.parse(text); botCheck = answer.bot_check === true; confirmation = answer.confirmation === true && !botCheck; after = !confirmation && !botCheck ? afterOf(answer) : ''; }   // only an explicit form or moved counts; anything else is unknown
     catch { return {confirmation: false, error: 'not JSON', host: page.host, path: page.path, inputs: page.inputs}; }
     const usage = response.usage || {};
     const usd = usage.billing === 'subscription' ? 0

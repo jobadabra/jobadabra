@@ -133,3 +133,20 @@ test('J-submit: a Send that leaves the page unchanged is asked to the app once, 
   assert.equal(asked.filter(call => call.path === '/extension/confirmation').length, 1, `the app read the unchanged page once: ${JSON.stringify(asked.map(call => call.path))}`);
   assert.equal(store['submit:7'].closed, true, 'the watch is over: the same press is never watched again');
 });
+
+// A88 (live, 21 Dec 2026): the refusal appeared about 30 s after the verdict "unknown" and was never read. One later look reads it.
+test('J-submit: a refusal that appears after the first verdict is read once more and reported', async t => {
+  let now = 6_000_000, refused = false;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; if (now > 6_050_000 && !refused) { refused = true; landed = {url: FORM.url, reading: {...FORM.reading, text: "We couldn't submit your application. Your application submission was flagged as possible spam."}}; } queueMicrotask(callback); return 0; });
+  const ext = await extension(t), {createSubmitWatch} = ext;
+  const asked = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => { asked.push({path: new URL(url).pathname, body: JSON.parse(init?.body || '{}')}); return new Response(JSON.stringify({ok: true, confirmation: false, after: refused ? 'spam' : ''}), {status: 200, headers: {'content-type': 'application/json'}}); });
+  personSubmitted(now, ext);
+  landed = FORM;
+  await createSubmitWatch({note: async () => {}, ended: async () => {}}).watchSubmission(7);
+  for (let i = 0; i < 2000 && asked.filter(call => call.path === '/extension/confirmation').length < 2; i++) await new Promise(resolve => setImmediate(resolve));
+  const reads = asked.filter(call => call.path === '/extension/confirmation');
+  assert.equal(reads.length, 2, `the first read and one later look: ${reads.length}`);
+  assert.match(reads[1].body.text, /flagged as possible spam/);
+});

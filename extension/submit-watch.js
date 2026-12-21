@@ -18,7 +18,8 @@ import {sessionGet} from './tab-memory.js';
 import {settings} from './flow.js';
 import {submissionOutcome} from './tab-pages.js';
 import {tabArmed} from './tab-pages.js';
-const AFTER = new Set(['form', 'moved']);   // what the app's read says a page that is no confirmation is (A63/A65); anything else is unknown ''
+const LATE_STEP_MS = 5000;
+const AFTER = new Set(['form', 'moved', 'refused', 'spam']);   // what the app's read says a page that is no confirmation is (A63/A65); anything else is unknown ''
 export {afterOwnSubmit} from './after-submit.js';   // the gate fill-flow.js and background.js read: its own module, below the flow (no import cycle)
 
 export function createSubmitWatch(ctx) {
@@ -103,8 +104,31 @@ export function createSubmitWatch(ctx) {
   async function settleUnchanged(tabId, tab, reading, gate, {key, submit, pressAt, calls, word}) {
     await chrome.storage.session.set({[key]: {...submit, closed: true}});
     const looked = calls ? {done: false, after: word} : await askAboutOutcome(tabId, tab, reading, gate, pressAt);
-    if (!looked.done) await backgroundChallenge(tabId, 'submission_outcome_unknown', looked.after, pressAt);
+    if (!looked.done) await handOver(tabId, looked.after, reading, gate, pressAt);
     logOnce(tabId, 'submit, page unchanged: not marked', {host: gate.host, path: gate.path});
+  }
+  // The person is asked, or told what the page was. A page that is not clearly refused or moved on is looked at once more when it changes.
+  async function handOver(tabId, word, reading, gate, pressAt) {
+    await backgroundChallenge(tabId, 'submission_outcome_unknown', word, Date.now());
+    if (word === '' || word === 'form') lookLater(tabId, reading, gate, pressAt).catch(error => decide('submitted', `the later look failed: ${error.message}`, {host: gate.host}));
+  }
+  // Why (21 Dec 2026, live, A88): the site's refusal ("flagged as possible spam") appeared about 30 s after the verdict "unknown", so it was never read. One more AI look, on the settled changed page, up to LATE_CONFIRMATION_MS after the press.
+  async function lookLater(tabId, reading, gate, pressAt) {
+    const seen = JSON.stringify(reading);
+    let last = seen, still = 0;
+    while (Date.now() < pressAt + LATE_CONFIRMATION_MS) {
+      await new Promise(resolve => setTimeout(resolve, LATE_STEP_MS));
+      const {[`submit:${tabId}`]: submit, [`judged:${tabId}`]: judged} = await sessionGet([`submit:${tabId}`, `judged:${tabId}`]);
+      const tab = await chrome.tabs.get(tabId).catch(() => null);
+      if (submit?.at !== pressAt || judged === pressAt || !tab?.url) return;   // a newer press, marked, or the tab is gone
+      const now = await readLandedPage(tabId), text = JSON.stringify(now);
+      still = text === last ? still + 1 : 0;
+      last = text;
+      if (!now || text === seen || still < 1) continue;   // unchanged, or still changing
+      const looked = await askAboutOutcome(tabId, tab, now, gate, pressAt);
+      if (!looked.done && looked.after) await backgroundChallenge(tabId, 'submission_outcome_unknown', looked.after, Date.now());
+      return;
+    }
   }
   // One watch per tab. Samples the page until it changes and settles, or the wait runs out. A second sample
   // is allowed when the first read was a loading state rather than the outcome.
@@ -148,7 +172,7 @@ export function createSubmitWatch(ctx) {
         await chrome.storage.session.set({[key]: submit});
         const result = await askAboutOutcome(tabId, tab, reading, gate, pressAt);
         word = result.after;
-        if (!result.done && calls >= ASK_LIMIT) await backgroundChallenge(tabId, 'submission_outcome_unknown', result.after, pressAt);
+        if (!result.done && calls >= ASK_LIMIT) await handOver(tabId, result.after, reading, gate, pressAt);
         if (result.done) {
           const latest = await sessionGet(key);
           if (latest[key]?.at === pressAt) await chrome.storage.session.set({[key]: {...latest[key], closed: true}});
