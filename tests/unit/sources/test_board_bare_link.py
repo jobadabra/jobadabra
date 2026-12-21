@@ -44,6 +44,21 @@ class WorkingAddressTests(unittest.TestCase):
         self.assertEqual([call.args[0]['search_url'] for call in read.call_args_list], ['https://board.example/search?q={role}'])
         self.assertEqual(self.entry['search_url'], 'https://board.example/search?q={role}')
 
+    def test_a_later_successful_reader_supersedes_the_older_working_address(self):
+        self.entry.update(working_url=self.entry['search_url'], search_url='https://board.example/own-search?q={role}', jobs=4)
+        read = mock.Mock(return_value=(self.jobs, 'ok', None))
+        board_urls.with_working(self.board, self.entry, read)
+        self.assertEqual(read.call_args.args[0]['search_url'], 'https://board.example/own-search?q={role}')
+        self.assertEqual(self.entry['working_url'], 'https://board.example/own-search?q={role}')
+
+    def test_an_already_proven_form_for_the_proposal_keeps_its_existing_priority(self):
+        self.entry.update(working_url=self.entry['search_url'], form_for=self.board['search_url'],
+                          form_url='https://board.example/own-form?q={role}')
+        read = mock.Mock(return_value=(self.jobs, 'ok', None))
+        board_urls.with_working(self.board, self.entry, read)
+        self.assertEqual(read.call_args.args[0]['search_url'], 'https://board.example/own-form?q={role}')
+        self.assertEqual(self.entry['search_url'], self.board['search_url'], 'the form stays per-install, associated with its base link')
+
     def test_a_refusal_never_tries_a_different_address(self):
         read = mock.Mock(return_value=([], 'browser', None))
         board_urls.with_working(self.board, self.entry, read)

@@ -21,7 +21,9 @@ def with_working(board, entry, read):
     Refusals and the existing read cut end this step; an empty read retains URL evidence.
     """
     from . import board_check, read_budget
-    working = entry.get('working_url') or (entry.get('search_url') if entry.get('jobs') else None)
+    working = (entry.get('search_url') if entry.get('jobs') else None) or entry.get('working_url')
+    if entry.get('form_url') and entry.get('form_for') == board['search_url']:
+        working = board['search_url']
     if working:
         entry['working_url'] = working
 
