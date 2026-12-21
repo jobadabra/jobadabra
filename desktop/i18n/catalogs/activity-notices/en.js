@@ -19,6 +19,7 @@ export default {
   "reviewSelf": "Review and submit this application yourself.",
   "noForm": "Jobadabra could not find this application's form, so nothing was filled or sent. Open the job and apply on the site yourself.",
   "postingGone": "This posting is gone, so nothing was filled or sent.",
+  "notStarted": "Jobadabra could not start this application. Open it to try again.",
   "remembered": {
     "one": "Remembered {count} answer",
     "other": "Remembered {count} answers"

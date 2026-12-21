@@ -19,6 +19,7 @@ export default {
   "reviewSelf": "Prüfe diese Bewerbung und sende sie selbst ab.",
   "noForm": "Jobadabra hat das Formular dieser Bewerbung nicht gefunden, daher wurde nichts ausgefüllt oder gesendet. Öffne die Stelle und bewirb dich selbst auf der Website.",
   "postingGone": "Diese Stelle gibt es nicht mehr, daher wurde nichts ausgefüllt oder gesendet.",
+  "notStarted": "Jobadabra konnte diese Bewerbung nicht starten. Öffne sie, um es erneut zu versuchen.",
   "remembered": {
     "one": "{count} Antwort gemerkt",
     "other": "{count} Antworten gemerkt"

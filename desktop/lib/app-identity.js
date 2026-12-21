@@ -31,7 +31,7 @@ export function userDataTime(dir) {
   const settings = readJson(path.join(dir, 'settings.json')), secrets = readJson(path.join(dir, 'secrets.json'));
   const files = DATA_FILES.map(rel => path.join(dir, rel)).filter(file => modified(file));
   if (settings.setupDone) files.push(path.join(dir, 'settings.json'));
-  // "__sealedBy" (lib/keychain-migration.js) is written at every start, so like EXTENSION_TOKEN it is not a person's data.
+  // "__keychain" (lib/keychain-migration.js) is written at every start, so like EXTENSION_TOKEN it is not a person's data.
   if (Object.keys(secrets).some(name => name !== 'EXTENSION_TOKEN' && !name.startsWith('__'))) files.push(path.join(dir, 'secrets.json'));
   return files.length ? Math.max(...files.map(modified)) : 0;   // 0: no data; else when it was last written
 }
@@ -73,27 +73,27 @@ export function migrateDataFolder(appData, {log = () => {}, store = false, now =
   }
 }
 
-// Call before anything reads userData. userDataOverride: a folder set by a test or demo (it wins, and the real folder is not touched at all, nor the new Keychain item).
-// Electron fixes the Keychain item's name ("<app name> Safe Storage") the first time safeStorage seals something. -> the object storage.js seals with (safeStorageCrypto(it)).
-//  - macOS, a real start: lib/keychain-migration.js picks "Jobadabra Safe Storage" and moves an install sealed under the old name (runs at ready, before the storage exists).
-//  - a test or demo folder, Windows (DPAPI: the key has no name) and Linux (not shipped): as before, seal once under the old name, then take the new one (menus, About).
+/**
+ * Call before anything reads userData. `userDataOverride`: a folder set by a test or demo (it wins, and the real folder is not touched at all, nor the new Keychain item).
+ * Electron takes the Keychain item's name ("<app name> Safe Storage") from the app's name when the main script has loaded, before `ready` (electron_browser_main_parts.cc PostCreateMainMessageLoop).
+ *  - macOS, a real start: lib/keychain-migration.js picks the item (chooseName, while main.js loads) and moves an install sealed under the old one (at ready, before the storage exists).
+ *  - a test or demo folder, Windows (DPAPI: the key has no name) and Linux (not shipped): the old name, but a twin's clone of a moved folder takes the item that sealed it.
+ * @returns {{sealer, chooseName: Function, ready: Promise}} sealer: what storage.js seals with; chooseName(): call once, after a pending Reset or Import was applied and before main.js ends;
+ *   ready: the moment the app may start (never, in a copy that ends to start again on the old item)
+ */
 // TODO(AI): move Linux's libsecret item "Job Pilotto Safe Storage" the same way if Linux ever ships (3 Nov 2026).
-export function keepLegacyIdentity({app, safeStorage, displayName = 'Jobadabra', userDataOverride = '', log, store = !!process.windowsStore, platform = process.platform, exec, isFirstCopy = () => true, ready = null}) {
+export function keepLegacyIdentity({app, safeStorage, displayName = 'Jobadabra', userDataOverride = '', log, store = !!process.windowsStore, platform = process.platform, exec, isFirstCopy = () => true, ready = null, argv, restart}) {
   app.setName(LEGACY_NAME);
   if (!userDataOverride) app.setPath('userData', migrateDataFolder(app.getPath('appData'), {log, store}));
-  const keychain = platform === 'darwin' && !userDataOverride
-    ? keychainSealing({app, safeStorage, names: {legacy: LEGACY_NAME, current: DATA_NAME}, log, exec}) : null;
-  (ready || app.whenReady()).then(() => {   // the Keychain may ask the person here and block the app until they answer (lib/helper-ready.js)
-    if (keychain) { if (isFirstCopy()) keychain.atReady(); }   // a second copy quits at once: no prompt, no rewrite
-    else {
-      // Why (Gitar on #3096, 3 Nov 2026): the live-test twin starts with a test folder that is a CLONE of the real one; once the real install is moved, the clone's secrets.json
-      // says it was sealed under the new item, so open it with that item (one rule, `sealingName`, shared with e2e/lib/real-notion-token-main.mjs). A fresh test folder keeps the old name.
-      if (platform === 'darwin' && userDataOverride) app.setName(sealingName(userDataOverride, {legacy: LEGACY_NAME, current: DATA_NAME}));
-      lockName(safeStorage);
-    }
+  const names = {legacy: LEGACY_NAME, current: DATA_NAME}, mac = platform === 'darwin';
+  const keychain = mac && !userDataOverride ? keychainSealing({app, safeStorage, names, log, exec, argv, restart}) : null;
+  const chooseName = () => { if (keychain) keychain.chooseName(); else if (mac) app.setName(sealingName(userDataOverride, names)); };
+  const started = (ready || app.whenReady()).then(() => {   // the Keychain may ask the person here and block the app until they answer (lib/helper-ready.js)
+    const goes = !keychain ? (lockName(safeStorage), true) : !isFirstCopy() || keychain.atReady();   // a second copy quits at once: no prompt, no rewrite
     app.setName(displayName);
+    return goes ? undefined : new Promise(() => {});
   });
-  return keychain ? keychain.sealer : safeStorage;
+  return {sealer: keychain ? keychain.sealer : safeStorage, chooseName, ready: started};
 }
 
 /** Inspect only the inactive legacy sibling. Never follow links or read file contents. */

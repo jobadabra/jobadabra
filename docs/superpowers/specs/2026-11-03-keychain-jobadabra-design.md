@@ -2,6 +2,18 @@
 
 > **Verdict:** macOS asks for "Job Pilotto Safe Storage" because `app-identity.js` pinned the old name so saved tokens stayed readable (25 Oct 2026). One start after the update reads every saved token with the old key, locks it again under **"Jobadabra Safe Storage"**, checks them all, and only then records the move. The old item is **kept untouched** as a backup. Any failure keeps the old name and the old values and tries again next start; a token is never lost.
 
+> [!IMPORTANT]
+> **Corrected on 21 Dec 2026.** The move below never worked on any Mac; two facts in this spec were wrong. The code and `desktop/integration/app/keychain-name.test.js` (a real Electron on a CI Mac) are the truth:
+> 1. **The name is fixed when the main script has loaded** (`PostCreateMainMessageLoop`), before `ready`, not at the first seal. The app now picks it while `main.js` loads (`chooseName`), after a pending Reset or Import.
+> 2. **The account is `<app name> Key`** (Electron's Chromium patch, 2022). A plain account of an older Electron is copied to it and deleted by Electron. The move looks for both, by attributes, and asks for one.
+>
+> What follows from it:
+> - `"__sealedBy"` in `secrets.json` is **false** on every install since 3 Nov: those values are under the old item. It is never trusted. The true record is `"__keychain": {item, unread}`.
+> - A process on the new name cannot open the old values. When the old password is refused, `secrets.json` stays as it is and the app starts again **once**, before any window, on the old name (`--keychain-stay-on-old-item`).
+> - `secrets.before-keychain-move.json` stays until a later start opened every moved value under the new item; a damaged value is taken from it again; when no value opens, it comes back by itself.
+> - Every failed move counts, at most 3 for an app version or a week. The sign-ins kept with waiting forms are moved too.
+> - Prompts by the code: one at the start that moves (from `security`, naming the old item), two when it is refused. After later updates macOS still asks once, for "Jobadabra Safe Storage", until the app has an Apple Developer ID.
+
 **Owner's words (3 Nov 2026):** "It still points to Job PIlotto keychain/secrests... It shuold be Jobadabra." Choice: "Yes, with a migration (Recommended)": one run reads every saved token with the old key, locks it again under the new item, checks them all, then stops using the old item (kept as a backup for one release); a short spec and a test on a fake keychain; one last prompt for the old item during the move is acceptable.
 **Who gets what:** every Mac user sees "Jobadabra Safe Storage" (not the old app name) in Keychain Access and in the macOS prompt, and keeps every token (Notion, AI keys, Telegram, extension token). No visible screen changes.
 
@@ -97,3 +109,4 @@ A Keychain item's access list trusts the **code signature** of the app that made
 - [ ] Behaviour PR: fresh `/code-review`, Gitar approved, owner merges (proof: none: the PR)
 - [ ] The owner tries it on his Mac after the update: Keychain Access shows "Jobadabra Safe Storage", tokens work (proof: none: the owner's check; no session touches the real Keychain)
 - [ ] Later release: decide whether the old item is deleted (proof: none: a later decision)
+- [x] The name and account corrected, the false record handled, a real Electron on a CI Mac (proof: desktop/integration/app/keychain-name.test.js)

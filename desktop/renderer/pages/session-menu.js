@@ -23,7 +23,7 @@ export function init(given) { on = given; }
 /** Dismiss job, named and drawn as Jobs does it (owner, 21 Dec 2026: "Dismiss job (Recommended)"). */
 const dismissEntry = run => ({icon: 'close', label: t('pagesSessionStates.dismissJob'), title: t('pagesJobsHelp.notInterested'), danger: true, run});
 const viewEntry = run => ({icon: 'external', label: t('pagesSessionStates.viewJob').replace(/\s*↗$/, ''), run});
-const postingGone = item => item.background?.reason === 'posting_gone';   // words-ok: our own hand-off reason id. Its one way on is its Remove button
+const postingGone = item => ['posting_gone', 'run_unreadable'].includes(item.background?.reason);   // words-ok: our own hand-off reason ids. The one way on is the row's own button: Remove, Cancel it
 const over = item => !!item.cancelling || isSubmitted(item) || pressedUnsure(item.background) || postingGone(item);
 
 /** The entries of an application in the hidden browser, by its card (live-card.js liveButtons). */

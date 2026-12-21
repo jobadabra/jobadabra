@@ -147,6 +147,10 @@ KIT_SECTION = '📝 Application kit'
 # The sample both sides test against: tests/fixtures/stores/job-answers.md.
 JOB_ANSWERS_SECTION = '💬 Answers for this job only'
 
+# Sections that hold the app's own record (JSON), not text for people: every store hands them back character for character, never through a Markdown reader.
+# 'Background Apply' is one job's run in Jobadabra's browser (desktop/lib/background-apply-store.js BACKGROUND_SECTION).
+RECORD_SECTIONS = frozenset({'Background Apply'})
+
 
 def kit_from(markdown):
     """The machine-readable kit (a dict) in a kit section's Markdown, or None."""

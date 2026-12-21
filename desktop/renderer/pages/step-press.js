@@ -3,7 +3,7 @@
 import {shared} from './shared.js';
 import {openSession} from './session-log.js';
 import {openForm, reopenClosedTab} from './session-needs.js';
-import {fillAgainSession, restartSession, skipSession} from './session-actions.js';
+import {cancelSession, fillAgainSession, restartSession, skipSession} from './session-actions.js';
 import {renewLinkedin} from './linkedin-consent.js';
 
 const inDrawer = item => openSession(item.id);
@@ -16,7 +16,7 @@ function askOne(item, _button, {question}) {
 }
 const PRESS = {
   Continue: item => fillAgainSession(item), FillAgain: item => fillAgainSession(item),   // one call: the app goes on from what it kept when it kept something (lib/continue-application.js)
-  ReopenForm: (item, button) => reopenClosedTab(item, button), StartAgain: item => restartSession(item), PostingClosed: item => skipSession(item),   // the posting is gone: its application ends and the job is dismissed, with no question
+  ReopenForm: (item, button) => reopenClosedTab(item, button), StartAgain: item => restartSession(item), CancelRun: item => cancelSession(item), PostingClosed: item => skipSession(item),   // the posting is gone: its application ends and the job is dismissed, with no question
   RenewLinkedin: () => renewLinkedin(),
   OpenBrowser: item => restartSession(item),   // the drawer's own "Open in my browser"
   EnterCode: onPage,   // the person types the code on the site, never the app

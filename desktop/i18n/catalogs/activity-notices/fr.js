@@ -19,6 +19,7 @@ export default {
   "reviewSelf": "Vérifiez et envoyez vous-même cette candidature.",
   "noForm": "Jobadabra n’a pas trouvé le formulaire de cette candidature : rien n’a été rempli ni envoyé. Ouvrez l’offre et postulez vous-même sur le site.",
   "postingGone": "Cette offre n’existe plus : rien n’a été rempli ni envoyé.",
+  "notStarted": "Jobadabra n’a pas pu lancer cette candidature. Ouvrez-la pour réessayer.",
   "remembered": {
     "one": "{count} réponse mémorisée",
     "many": "{count} réponses mémorisées",

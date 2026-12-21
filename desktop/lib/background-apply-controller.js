@@ -25,6 +25,7 @@ import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as journal from './session-journal.js';
 import {easyApplyBatch, wallReason} from './easy-apply-batch.js';
+import {isUnreadable, NOT_STARTED, reportStanding, UNREAD} from './run-unreadable.js';
 import {createEnqueue} from './background-enqueue.js';
 import {stopBackground} from './background-stop.js';
 import {refillMode} from './refill-mode.js';
@@ -82,6 +83,14 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (state.state !== before) journal.note(item.id, journal.backgroundStep(state.state, words));   // the live step log: each new state once (lib/session-journal.js)
     terminals.report(item.id, {event: 'note', message: words});
   };
+  // A run that cannot be read (lib/run-unreadable.js): its row says so and offers Cancel. On the row only, nothing is written: the next poll reads the store again, and a run it can read goes on from there.
+  const unread = item => {
+    const record = terminals.record(item.id);
+    if (!record || record.background?.reason === UNREAD) return;
+    record.background = {mode: 'fill', ...record.background, state: 'needs_user_handoff', reason: UNREAD, handoffAt: now(), waitsForSlot: false, manualOverride: false};
+    terminals.report(item.id, {event: 'note', message: stateWords(record.background)});
+  };
+  const seen = (item, error) => { if (isUnreadable(error)) unread(item); return null; };   // a failed store read -> null, and an unreadable run is shown
   // A run enrolled in a batch: its live step log begins (a session the store kept from an earlier run keeps its log), then its first state.
   const begin = (item, state) => {
     if (!journal.journalOf(item.id).length) journal.start(item.id, state.mode);
@@ -125,7 +134,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
    * Why (7 Nov 2026, owner, #3363: "We don't want to change the settings from the Apply to jobs"; "The batch should continue with the setting it was set once the batch has been started"): a pick in the dialog
    * is that batch's mode only, never Settings'; the person's way to stop a running batch is Stop or Cancel all.
    */
-  const {enqueue, queueing} = createEnqueue({serial, config, browserOf, fullFor: jobs => fullFor(jobs), store, terminals, dropFinished, begin, uuid, log, forget: id => latest.delete(id),
+  const {enqueue, queueing} = createEnqueue({serial, config, browserOf, fullFor: jobs => fullFor(jobs), store, terminals, dropFinished, begin, uuid, log, forget: id => latest.delete(id), unread: row => unread(row),
     startBrowser: async () => { ({owner} = await browserOf().start({port, token: token()})); }, wake: () => wakeBrowser('queued jobs')});
   /**
    * Whether `jobs` in `mode` (with `batch`, as enqueue takes them) could be queued now: {ok: true}, or the very refusal enqueue would answer (no Full automation confirmation, no browser), each job 'not-started'.
@@ -145,7 +154,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     // keeps what it last wrote (cache); the store is read once per job after an app start. Every store verdict (claim, reserve…) still reads the store itself, so a job
     // in preflight still costs its claim each poll; one filling, ready or waiting costs nothing.
     let state = latest.get(item.id);
-    if (!state) state = await store.read(item.url).catch(() => null);
+    if (!state) state = await store.read(item.url).catch(error => seen(item, error));
     if (!state || state.ok === false || state.session !== item.id) return null;   // a refusal or another run's state is never kept: the next poll reads again
     latest.set(item.id, state);
     if (!state.manualOverride && (stop() || item.stuck === 'stopped')) state = await markManual(item, 'stopped');
@@ -195,6 +204,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   const alone = async (item, work) => {
     try { return await work(); } catch (error) {
       latest.delete(item.id);
+      if (isUnreadable(error)) return seen(item, error);   // said once, by the store
       log('apply', 'one background application skipped this poll', {session: item.id, error: String(error?.message || error)});
       return null;
     }
@@ -223,7 +233,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   async function handOverInterrupted(item, options) {
     let threw = false;
     const restart = options.quit ? {...options, ...(keeper.has(item.id, item.url) ? {kept: true} : {}), ...(item.stuck === 'stopped' ? {wasStopped: true} : {}), ...(updateInterrupted.has(item.id) ? {resumeOnUpdate: true} : {})} : options;
-    const state = await store.interrupted(item.url, item.id, restart).catch(() => { threw = true; return null; });
+    const state = await store.interrupted(item.url, item.id, restart).catch(error => { threw = true; return seen(item, error); });
     if (options.quit) unsaved[threw ? 'add' : 'delete'](item.id);
     if (state?.state === 'queued') return restored(item, state);
     // Why (19 Dec 2026, ae via coordinator 27): a Stop saved just before the app was killed was missing from the list (saved 1.5 s later), whose card still said Ready. Nothing to hand over on a card that looks live: the store's record wins.
@@ -371,8 +381,9 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     return serial(async () => {
       if (!owner) ({owner} = await browserOf().start({port, token: token()}));
       const item = itemFor(id); if (!item) return {ok: false};
-      const ended = await markManual(item, 'cancelled');
+      const unreadRun = item.background?.reason === UNREAD, ended = await markManual(item, 'cancelled');
       if (ended?.why === 'sending') return {ok: false, why: 'sending', closed: false};   // its tab reads the site's reply
+      if (unreadRun && ended?.reason === 'submission_outcome_unknown') return {ok: false, why: 'unsure', closed: false};   // words-ok: our own hand-off reason id. A press of it may have arrived: asked about, not ended
       return {ok: true, closed: await browserOf().closeSession(id)};
     });
   }
@@ -386,7 +397,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   // The one guarded hand-over of a hidden run (Stop, a dead end): this item's own run, not already handed over, in a state `allowed` accepts. -> the saved state, or null.
   // kept(id): restoreOpen's own pick, kept form or not: an unfinished form comes back after its browser died (owner, 19 Dec 2026: "Yes, always continue").
   const fills = createFillWatch({terminals, progress, running: () => browserOf().running?.(), check: () => health.check(), revive: () => health.revive(), kept: id => comesBack(itemFor(id)), log, handOver: id => handOverIf(id, state => FILL_HANDOVER.includes(state), 'no_progress')});
-  const held = createHeldWatch({now, terminals, past: id => progress.past(id), check: () => health.check(), handOver: id => handOverIf(id, state => ['queued', 'preflight'].includes(state), 'browser_session_unavailable')});
+  const held = createHeldWatch({now, terminals, past: id => progress.past(id), check: () => health.check(), handOver: id => handOverIf(id, state => ['queued', 'preflight'].includes(state), 'browser_session_unavailable'),
+    waits: item => item.background.waitsForSlot || reader.busy(), standing: async id => { const given = await handOverIf(id, state => state === 'queued', NOT_STARTED).catch(() => null); if (given) reportStanding(NOT_STARTED); return given; }});
   const handOverIf = (id, allowed, reason, by) => serial(async () => {
     const item = itemFor(id);
     if (!item) return null;

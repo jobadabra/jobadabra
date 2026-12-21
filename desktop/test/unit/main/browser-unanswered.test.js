@@ -87,15 +87,29 @@ test('a job held past the clock on an unanswering browser is retried once on a f
   assert.deepEqual(await w.held.sweep(), ['grafana', 'openai'], 'still held after the retry: back to the person, never "Filling" for good');
 });
 
-test('a browser that is down hands the held jobs back at once; one that answers leaves a queued job to wait its turn', async () => {
+test('a browser that is down hands the held jobs back at once', async () => {
   const down = watch({check: async () => 'down'});
   await down.held.sweep();
   down.later(HELD_MS);
   assert.deepEqual(await down.held.sweep(), ['grafana', 'openai']);
-  const fine = watch({check: async () => 'ok'});
-  await fine.held.sweep();
-  fine.later(HELD_MS * 3);
-  assert.deepEqual(await fine.held.sweep(), [], 'an answering browser works through its queue; the ten-minute rule covers a fill that stands still');
+});
+
+test('on a browser that answers, a job queued for three minutes goes back to the person; one that waits for a reason, or slept through it, does not', async () => {
+  let at = 0, asleep = 0, linked = true;
+  const stood = [], jobs = [{id: 'refused', background: {state: 'queued'}}, {id: 'behind', background: {state: 'queued', waitsForSlot: true}}, {id: 'opening', background: {state: 'preflight'}}];
+  const held = createHeldWatch({now: () => at, terminals: {list: () => jobs}, check: async () => 'ok', handOver: async () => assert.fail('the browser is not the cause'), waits: item => item.background.waitsForSlot,
+    standing: async id => { stood.push(id); return true; }, reachable: () => linked, slept: () => asleep});
+  await held.sweep();
+  at += HELD_MS; asleep = HELD_MS;
+  assert.deepEqual(await held.sweep(), [], 'the computer slept: its three minutes start again');
+  at += HELD_MS; linked = false;
+  assert.deepEqual(await held.sweep(), [], 'no browser can reach the app: the row says so');
+  linked = true;
+  at += HELD_MS - 1;
+  assert.deepEqual(await held.sweep(), []);
+  at += 1;
+  assert.deepEqual(await held.sweep(), ['refused'], 'not the one behind full slots, nor the one being opened (createFillWatch)');
+  assert.deepEqual(stood, ['refused']);
 });
 
 test('the controller restarts a hung browser from its own wakes and hands held jobs back with a reason the card can say', async () => {
