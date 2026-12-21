@@ -62,6 +62,7 @@
   let receiptConfirmed = false;
   let counts = {total: 0, left: 0}, moved = false, movedTab = null, open = false, shown = [], job = null, session = null, connection = null, build = null, claudeAsk = {}, filling = false, userMoved = false, cv = null, tipFor = null, coverLetterStatus = null;
 
+  let waitsForPerson = false;
   let yielded = false;   // the card gave way to a field or a check (panel-yield.js): progress keeps it a pill; a card opened by any route, or a message that needs the person, ends that
   const setOpen = value => { open = value; if (open) yielded = false; card.hidden = !open; pill.setAttribute('aria-expanded', String(open)); if (open) render(); };   // the pill says whether the card is open (a screen reader, the replay's press)
   // Why (13 Nov 2026, owner, LinkedIn Easy Apply 4a: "3. As a pill (Recommended)", asked via AskUserQuestion with screenshots): above a page's modal dialog (panel-top-layer.js
@@ -139,6 +140,7 @@
     const stuckWord = stuckNow ? String(session.stuck) : '';
     if (session && stuckWord !== lastStuck) { lastStuck = stuckWord; stuckSince = stuckWord ? Date.now() : 0; }   // from the app's answer changing, not from a sync that brought no session
     const handed = (!!needsNow && !filling) || stopped || (stuckNow && !filling && stepAt <= stuckSince);   // this panel's own fill (Check again, Fill again) reads the page anew: the AI's older "needs you" waits for its end
+    waitsForPerson = handed;   // the re-check after the person's edit (panel-recheck.js) asks this
     // Why (2026-10-27, red CI on #2281): only the worker says stopped; this page's own stopped flag is stale while a restart is on its way, and a verdict sent from it ended the restarted run.
     if (handed && !stopped && stepShowing() && applyWorking) send({type: 'applyVerdict', verdict: 'your-turn'}).catch(() => {});   // the person must act: a verdict, which the worker answers by lifting every page
     return handed;
@@ -407,6 +409,9 @@
     } catch { /* the app is closed: the panel still shows the form's progress */ } finally { busy = false; }
   }
   const soon = () => { clearTimeout(timer); timer = setTimeout(sync, 400); };
+  // A165: what the person picks or types on a page that waits for them is looked at again like Check again does (the AI judges the page anew), so the app's list and Send follow it.
+  const afterEdit = window.__jobadabraRecheckAfterEdit?.({run: () => fill(), waiting: () => waitsForPerson, busy: () => filling || stopped});
+  if (afterEdit) { document.addEventListener('input', afterEdit, true); document.addEventListener('change', afterEdit, true); }
   document.addEventListener('input', soon, true);
   document.addEventListener('change', soon, true);
   if (document.documentElement) new MutationObserver(soon).observe(document.documentElement, {childList: true, subtree: true, attributes: true, attributeFilter: ['data-jobadabra-needs']});   // a need taken back (a check passed) leaves the card at once
