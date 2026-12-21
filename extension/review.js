@@ -380,7 +380,7 @@
       moved = !!reply?.moved; movedTab = Number.isInteger(reply?.tab) ? reply.tab : null;
       // Why (21 Dec 2026, Haystack QA): the receipt can be known while the confirmation request still waits for Applied to save.
       if (reply?.receiptConfirmed) { receiptConfirmed = true; render([]); return; }
-      session = reply && 'session' in reply ? reply.session : session?.resultUnknown ? session : null; claudeAsk = {takeover: reply?.claudeTakeover !== false, help: !!reply?.claudeHelp, always: !!reply?.claudeAlways, auto: !!reply?.claudeAuto, consent: !!reply?.claudeConsent}; claudeAsk.aiStopped = reply?.aiStopped || null;   // the app's Claude readiness and choices (lib/claude-ready.js)
+      session = reply && 'session' in reply ? reply.session : session?.resultUnknown || session?.sendTitle ? session : null; claudeAsk = {takeover: reply?.claudeTakeover !== false, help: !!reply?.claudeHelp, always: !!reply?.claudeAlways, auto: !!reply?.claudeAuto, consent: !!reply?.claudeConsent}; claudeAsk.aiStopped = reply?.aiStopped || null;   // the app's Claude readiness and choices (lib/claude-ready.js)
       cv = reply?.cv || null;
       coverLetterStatus = reply?.coverLetterStatus || null;
       if (reply?.theme === 'light' || reply?.theme === 'dark') jp.dataset.theme = reply.theme; else delete jp.dataset.theme;   // the app's setting, live; 'system' or no app: the system's (panel-markup.js)

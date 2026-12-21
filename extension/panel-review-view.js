@@ -19,8 +19,11 @@
 
     // The first line when it is not a count: ready, what the page needs, or a Send whose result is not known (A154: a count or the app's name there read as "go on and submit"); '' otherwise.
     // One rule for the tag and both titles: when this holds, the title says "Not confirmed yet", so the tag beside it is not drawn (Claude review on #5161). A page's own ask still comes first.
-    const unknownFirst = ({needsYou, session}) => !needsYou && !!session?.resultUnknown;
-    const stateWords = state => unknownFirst(state) ? t('panel.notConfirmed', 'Not confirmed yet') : state.ready || state.needsYou ? state.readyWords : '';
+    // Why (A154, 22 Dec 2026, coordinator 27): a form the site kept open or refused after Send read "Ready to submit". The app sends the drawer's own headline (lib/review.js sendTitle), in its language.
+    const sentWords = session => (typeof session?.sendTitle === 'string' ? session.sendTitle.slice(0, 120) : '');
+    const afterSend = session => !!session?.resultUnknown || !!sentWords(session);   // Send was pressed and no confirmation came: nothing reads as ready or says to submit
+    const unknownFirst = ({needsYou, session}) => !needsYou && afterSend(session);
+    const stateWords = state => unknownFirst(state) ? sentWords(state.session) || t('panel.notConfirmed', 'Not confirmed yet') : state.ready || state.needsYou ? state.readyWords : '';
 
     // Return the pill's primary line, keeping moved and page-mark states ahead of counts.
     function pillTitle({moved, pageMark, letterMissing, total, left, ...state}) {
@@ -29,15 +32,15 @@
 
     // Return the pill's company, restored-fill note or review instruction.
     function pillSubtitle({pageMark, moved, job, session, ready, account}) {
-      return night() && !pageMark && !moved ? t('panel.night', 'Last night’s fill is back') + ((job?.company || session?.company) ? ` · ${job?.company || session?.company}` : '') : (job?.company || session?.company) ? (job?.company || session?.company) : ready ? reviewWords(account) : t("panel.required", 'required fields');
+      return night() && !pageMark && !moved ? t('panel.night', 'Last night’s fill is back') + ((job?.company || session?.company) ? ` · ${job?.company || session?.company}` : '') : (job?.company || session?.company) ? (job?.company || session?.company) : ready && !afterSend(session) ? reviewWords(account) : t("panel.required", 'required fields');
     }
 
     // Draw the collapsed progress state and return the ready wording used in the open card.
     function drawPill(state) {
       const {moved, pageMark, ready, needsYou, total, left, done, account} = state;
-      jp.classList.toggle('ready', ready && !needsYou);
+      jp.classList.toggle('ready', ready && !needsYou && !afterSend(state.session));
       $('.ring').style.setProperty('--done', done);
-      $('.ring span').textContent = moved ? '↗' : pageMark ? '…' : ready && !needsYou ? '✓' : (needsYou || state.session?.resultUnknown) && !left ? '!' : total ? window.__jobadabraPanelI18n.number(left) : '–';
+      $('.ring span').textContent = moved ? '↗' : pageMark ? '…' : ready && !needsYou && !afterSend(state.session) ? '✓' : (needsYou || afterSend(state.session)) && !left ? '!' : total ? window.__jobadabraPanelI18n.number(left) : '–';
       const readyWords = readyLabel(needsYou, account);
       // A tab the application has moved on from (the app bound another tab of it) never says Ready or counts: only the tab with the form does.
       $('.pill b').textContent = pillTitle({...state, readyWords});
@@ -75,7 +78,7 @@
     // Return the AI session line after the moved-page and extension-only session checks.
     function claudeWords({pageMark, moved, session}) {
       return pageMark ? '' : moved ? t("panel.movedSentence", 'This application continues in another tab.')   // an older tab of the session: it no longer reports
-        : session?.kind === 'form' || session?.resultUnknown ? ''   // the Apply button's session has no Claude to name; after a Send with no result nothing says to submit
+        : session?.kind === 'form' || afterSend(session) ? ''   // the Apply button's session has no Claude to name; after a Send with no result nothing says to submit
         : liveClaudeWords(session);
     }
 
@@ -128,7 +131,7 @@
       const {required: total, filled} = tally;
       const done = total ? Math.round(100 * filled / total) : 0;
       $('.progress-line b').textContent = progressTitle({pageMark, ready, needsYou, readyWords, total, left: total - filled, moved, markStepWords, session}, heading);
-      $('.progress-line span').textContent = moved || pageMark || needsYou || session?.resultUnknown ? '' : ready ? t('panel.allFilled', 'every required field is filled') : total ? t('panel.requiredFilled', 'required fields filled') : '';
+      $('.progress-line span').textContent = moved || pageMark || needsYou || afterSend(session) ? '' : ready ? t('panel.allFilled', 'every required field is filled') : total ? t('panel.requiredFilled', 'required fields filled') : '';
       $('.bar i').style.width = `${moved || pageMark ? 0 : ready ? 100 : done}%`;
       const breakdown = $('.progress-breakdown');
       breakdown.textContent = moved || pageMark ? '' : progressDetails(tally, shown);

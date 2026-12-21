@@ -68,3 +68,19 @@ test('the panel never says "Not submitted" while the result is unknown, and does
     assert.deepEqual([answered.tag, answered.line], ['Not submitted', '']);
   } finally { held.window.close(); answered.window.close(); }
 });
+
+// A154 (22 Dec 2026, coordinator 27): a form the site kept open or refused after Send read "Ready to submit" on the page, because only an unknown result was told to the panel.
+test('after Send the panel shows the drawer\'s own headline the app sends, never "Ready to submit"', { skip: !JSDOM }, async () => {
+  const kept = await panel({ ...about, sendTitle: 'The site still asks something' }), refused = await panel({ ...about, sendTitle: 'The site did not accept this application' });
+  try {
+    assert.equal(kept.pill, 'The site still asks something');
+    assert.equal(kept.title, 'The site still asks something');
+    assert.equal(refused.pill, 'The site did not accept this application');
+    for (const one of [kept, refused]) assert.doesNotMatch(`${one.pill} ${one.sub} ${one.title}`, /ready|submit/i);
+  } finally { kept.window.close(); refused.window.close(); }
+});
+
+test('the page\'s own ask still comes first after Send', { skip: !JSDOM }, async () => {
+  const asks = await panel({ ...about, sendTitle: 'The site still asks something' }, 'a code');
+  try { assert.match(asks.pill, /Needs you: a code/); } finally { asks.window.close(); }
+});

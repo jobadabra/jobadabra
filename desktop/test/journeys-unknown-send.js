@@ -20,3 +20,15 @@ test('J-unknown-send: a ready form, then a Send with no result: only Needs you, 
   assert.equal(pipelineStage(lost), 'needs');
   assert.equal(review.report([lost], page()).session.resultUnknown, true, 'the page panel offers no Fill');
 });
+
+// A154 (owner, 22 Dec 2026, via coordinator 27, "Yes, ship it (Recommended)"): after Send the page's panel says what the drawer says; a page that moved on reads "Not confirmed yet" in both.
+test('J-unknown-send: after Send the drawer and the page panel carry one headline for each page state', async () => {
+  const {sessionCard} = await import('../renderer/live-card.js');
+  for (const afterPress of ['form', 'refused', 'moved', '']) {
+    review._reset();
+    const sent = session({mode: 'fill', state: 'needs_user_handoff', reason: 'submission_outcome_unknown', readyAt: 1, submittedAt: 2, ...(afterPress ? {afterPress} : {})});
+    const panel = review.report([sent], page()).session.sendTitle;
+    assert.ok(panel && !/ready|submit/i.test(panel), `after ${afterPress || 'nothing read'} the panel never says ready`);
+    assert.equal(panel, sessionCard(sent).title, `after ${afterPress || 'nothing read'}`);
+  }
+});
