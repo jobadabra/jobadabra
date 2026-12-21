@@ -298,7 +298,7 @@ test('a file input that held a file and is empty now says emptied, on the edit r
   let inputs = [input];
   const context = {document: {querySelectorAll: selector => (selector === 'input[type=file]' ? inputs : [])}, getComputedStyle: () => ({visibility: 'visible'}), location: {href: url, origin: new URL(url).origin}, localStorage: {}, sessionStorage: {}};
   const f = fakes({evaluate: expression => ({result: {value: runInNewContext(expression, context)}})});
-  const files = async () => JSON.parse(JSON.stringify((await handoffOf(f.cdp, {edits: true})).snapshot.files.map(({slot, name, emptied}) => [slot, name, emptied ?? false])));
+  const files = async () => JSON.parse(JSON.stringify((await handoffOf(f.cdp, {edits: true})).snapshot.files.map(({slot, name, emptied}) => [slot, name, !!emptied])));
   assert.deepEqual(await files(), [['resume', 'cv.pdf', false]]);
   input.files = [];
   assert.deepEqual(await files(), [['resume', '', true]], 'the person removed it');
@@ -306,6 +306,11 @@ test('a file input that held a file and is empty now says emptied, on the edit r
   context.document.body = {innerText: 'Uploaded: cv.pdf'};
   assert.deepEqual(await files(), [['resume', '', false]], 'the site took the file and reset its input');
   delete context.document.body;
+  assert.deepEqual(await files(), [['resume', '', true]], 'then the person removes what the page showed');
+  const stay = async () => (await handoffOf(f.cdp, {edits: true})).snapshot.files[0].emptied, first = await stay();
+  assert.equal(await stay(), first, 'one stay, one id');
+  input.files = [{name: 'cv.pdf', size: 5}]; await files(); input.files = [];
+  assert.notEqual(await stay(), first, 'a file back in is a new stay');
   input.files = [{name: 'cv.pdf', size: 5}]; await files();
   // Codex on #5031: chosen in the live view and removed as the next action, with no read between.
   const picked = {id: 'resume', files: [{name: 'mine.pdf', size: 5}], getAttribute: () => null};

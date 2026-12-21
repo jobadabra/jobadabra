@@ -139,7 +139,7 @@ for (const [when, ...pages] of [['was never in the form', [KITS]], ['was there a
 
 // Why (20 Dec 2026, ae on #5008, coordinator 27): files went by their own list, so "Fill it again" put our CV back into a field the person had emptied on purpose.
 test('a file field the person emptied stays empty through Fill it again, and the job waits for them', async t => {
-  const r = rig(t), removed = {...KITS, name: '', size: 0, emptied: true};
+  const r = rig(t), removed = {...KITS, name: '', size: 0, emptied: 'stay-1'};
   r.holds(KITS); await r.keeper.snap(ITEM);   // our fill put the kit's CV in
   assert.deepEqual(r.kept.files.forJob(JOB), [], 'our own file is nothing to give back');
   r.holds(removed); await r.keeper.snap(ITEM, {byPerson: true});   // the person took it out
@@ -161,7 +161,7 @@ test('a CV the person removes in the live view is kept emptied by the edit check
   const keeper = createFormKeeper({kept: r.kept, page: async () => 'ws://held', send: async () => {}, editMs: 1,
     read: async () => ({url: `${JOB}/apply`, snapshot: {fields: [{id: 'first', type: 'text', label: 'First name', value: 'Ada'}], files: [KITS]}}), readEdit: async () => edit});
   await keeper.snap(item);
-  edit = {url: `${JOB}/apply`, snapshot: {fields: [{id: 'first', type: 'text', label: 'First name', value: 'Ada'}], files: [{...KITS, name: '', size: 0, emptied: true}]}};
+  edit = {url: `${JOB}/apply`, snapshot: {fields: [{id: 'first', type: 'text', label: 'First name', value: 'Ada'}], files: [{...KITS, name: '', size: 0, emptied: 'stay-1'}]}};
   await keeper.keepEdit('s1', () => item);
   assert.equal(r.kept.files.forJob(JOB)[0]?.cleared, true);
 });
@@ -170,7 +170,7 @@ test('a CV the person removes in the live view is kept emptied by the edit check
 test('an empty slot is never theirs from our own read, nor from a page that loaded again (a new input, no emptied mark)', async t => {
   const r = rig(t), empty = {...KITS, name: '', size: 0};
   r.holds(KITS); await r.keeper.snap(ITEM);
-  r.holds({...empty, emptied: true}); await r.keeper.snap(ITEM);
+  r.holds({...empty, emptied: 'stay-1'}); await r.keeper.snap(ITEM);
   assert.deepEqual(r.kept.files.forJob(JOB), [], 'a read of ours');
   await r.keeper.snap(ITEM, {byPerson: true});
   assert.deepEqual(r.kept.files.forJob(JOB), [], 'it was empty before the form was theirs, so it is not their doing');
@@ -183,6 +183,18 @@ test('a file chosen in the live view and removed as the next action is kept empt
   const r = rig(t);
   await r.keeper.snap(ITEM);
   r.kept.files.add('s1', JOB, {slot: 'cv', label: ''}, r.chosen);
-  r.holds({slot: 'cv', name: '', size: 0, emptied: true}); await r.keeper.snap(ITEM, {byPerson: true});
+  r.holds({slot: 'cv', name: '', size: 0, emptied: 'stay-1'}); await r.keeper.snap(ITEM, {byPerson: true});
   assert.deepEqual(r.kept.files.forJob(JOB).map(each => [each.name, each.cleared]), [['', true]]);
+});
+
+// Codex on #5031: the label may carry the file's name, and a site may take the file and reset its input before the person removes it.
+test('a removal is known by the file\'s own stay in its input, whatever the label says or the site did in between', async t => {
+  for (const between of [[], [{...MINE, label: 'CV my-best-cv.pdf', name: '', size: 0}]]) {
+    const r = rig(t);
+    r.kept.files.add('s1', JOB, {slot: 'cv', label: 'CV'}, r.chosen);
+    r.holds({...MINE, label: 'CV my-best-cv.pdf'}); await r.keeper.snap(ITEM, {byPerson: true});
+    if (between.length) { r.holds(...between); await r.keeper.snap(ITEM, {byPerson: true}); assert.equal(r.kept.files.forJob(JOB)[0].name, 'my-best-cv.pdf', 'the reset is no removal'); }
+    r.holds({slot: 'cv', label: 'Add a CV', name: '', size: 0, emptied: 'stay-1'}); await r.keeper.snap(ITEM, {byPerson: true});
+    assert.deepEqual(r.kept.files.forJob(JOB).map(each => [each.name, each.cleared]), [['', true]]);
+  }
 });

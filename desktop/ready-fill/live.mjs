@@ -149,6 +149,15 @@ const SLOT_WORDS = `e => {
   const title = globalThis.__jobadabraUpload?.slots?.().find(each => each.input === e)?.title;
   return {slot: e.id || e.name || '', label: String(title || e.labels?.[0]?.innerText || e.getAttribute?.('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 160)};
 }`;
+// The stay of a file in one input, {id, name, over}: a new one each time a file comes into an empty input (`chosen`: always). The page's own inputs are the one memory of it.
+// Why (Codex on #5031, four rounds): the app kept a second list, matched by the slot's label, and the two came apart when a site reset its input or changed the label.
+const STAY = `(e, chosen) => {
+  const stays = globalThis.__jobadabraFileStays ||= new WeakMap(), file = e.files?.[0], last = stays.get(e);
+  if (file && (!last || last.over || chosen)) stays.set(e, {id: Math.random().toString(36).slice(2), name: file.name, over: false});
+  else if (file) last.name = file.name;
+  else if (last) last.over = true;
+  return stays.get(e);
+}`;
 const snapshotExpression = edits => `(() => {
   const safe = (read, none) => { try { return read(); } catch { return none; } };   // an opaque origin throws on its storage
   // label and shown (16 Dec 2026, owner: Open in my browser "starts a new session from scratch"): the question and the words a person sees, so the person's browser types the
@@ -180,13 +189,12 @@ const snapshotExpression = edits => `(() => {
   const boxes = !words ? [] : controls.filter(e => e.type === 'checkbox' && (e.id || e.name) && (e.checked ? !('jobadabraTicked' in e.dataset) : 'jobadabraTicked' in e.dataset || 'jobadabraTheirs' in e.dataset || e.defaultChecked))
     .map(e => ({key: e.id || e.name, value: e.value, words: safe(() => words(e), ''), checked: e.checked})).filter(box => box.words);
   const seen = !words ? [] : controls.filter(e => e.type === 'checkbox' && shows(e)).map(e => e.id || e.name).filter(Boolean);
-  // The file slots; \`emptied\`: this very input held a file at an earlier read, holds none now, and the page shows that file's name nowhere (a site that uploads a file may reset its input).
-  // It is said on every read until a file is back, so a read that failed loses nothing; kept-files.js emptied counts it once. A page that loaded again or drew the step anew has new inputs.
-  const held = globalThis.__jobadabraHeldFiles ||= new WeakMap(), shown = document.body?.innerText || '';
+  // The file slots; \`emptied\`: the id of the last stay of a file in this very input, once the input holds none and the page shows that file's name nowhere (a site that uploads a file may reset its input).
+  // Said on every read until a file is back, so a read that failed loses nothing. A page that loaded again or drew the step anew has new inputs, which held nothing.
+  const shown = document.body?.innerText || '';
   const files = [...document.querySelectorAll('input[type=file]')].map(e => {
-    const file = e.files?.[0], was = held.get(e);
-    if (file) held.set(e, file.name);
-    return {...(${SLOT_WORDS})(e), name: file?.name || '', size: file?.size || 0, ...(was && !file && !shown.includes(was) ? {emptied: true} : {})};
+    const file = e.files?.[0], stay = (${STAY})(e);
+    return {...(${SLOT_WORDS})(e), name: file?.name || '', size: file?.size || 0, ...(stay && !file && !shown.includes(stay.name) ? {emptied: stay.id} : {})};
   });
   if (${edits}) return {url: location.href, fields, boxes, seen, files};
   return {fields, boxes, seen, files,
@@ -217,8 +225,8 @@ const EDIT_KEYS = new Set(['Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'Arrow
 const canEdit = message => (message.t === 'key' && !message.up && (message.text || EDIT_KEYS.has(message.key))) ||
   (message.t === 'mouse' && message.type === 'mouseReleased' && message.button === 'left');
 
-// A file just chosen in the live view: its input is known to have held it, as a read would say (snapshotExpression `held`). Why (Codex on #5031): removed as the next action, no read ever saw it there.
-export const HOLDS = `function() { const file = this.files?.[0]; if (file) (globalThis.__jobadabraHeldFiles ||= new WeakMap()).set(this, file.name); }`;
+// A file just chosen in the live view: its stay is known at once. Why (Codex on #5031): removed as the next action, no read ever saw it there.
+export const HOLDS = `function() { (${STAY})(this, true); }`;
 const SLOT_OF = `function() { return (${SLOT_WORDS})(this); }`;
 
 /**
