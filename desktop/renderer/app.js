@@ -99,6 +99,7 @@ import {startListening as saveProgress} from './save-progress.js';
 import {openJobPanel} from './pages/job-panel.js';
 import {renderFindCard, wireFindRow} from './pages/jobs-find.js';
 import {stopRunning} from './stop-task.js';
+drawerActions.apply = job => rowApply(job).start(null);   // the Jobs row's own Apply, in the saved mode (a form-only question is asked when it runs)
 drawerActions.openQueue = (job, items) => openReadinessQueue(job, items);   // Why (17 Dec 2026, owner): answering readiness must never start an application
 
 ownPopup({'linkedin-renew': () => openLinkedinConsent({mode: 'renew'})});   // before anything can ask (the question about interrupted jobs comes at the start)

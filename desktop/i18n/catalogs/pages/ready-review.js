@@ -1,0 +1,38 @@
+// The review before Send in Ready to send, and the live page large or in its own window (renderer/pages/ready-review.js, session-live.js, live-window.js), in all seven display languages.
+const locales = ["en","de","fr","it","es","ro","ru"];
+const rows = {
+  title: ["Read it, then send","Lies es, dann sende","Relisez, puis envoyez","Rileggi, poi invia","Revísalo y envíalo","Citește, apoi trimite","Прочитайте и отправьте"],
+  meta: ["{count} questions, read from the form just now","{count} Fragen, gerade aus dem Formular gelesen","{count} questions, lues dans le formulaire à l’instant","{count} domande, lette ora dal modulo","{count} preguntas, leídas ahora del formulario","{count} întrebări, citite acum din formular","Вопросов: {count}, только что прочитано из формы"],
+  reading: ["Reading the form…","Formular wird gelesen…","Lecture du formulaire…","Lettura del modulo…","Leyendo el formulario…","Se citește formularul…","Читаем форму…"],
+  silent: ["The form did not answer. Nothing was sent.","Das Formular hat nicht geantwortet. Nichts wurde gesendet.","Le formulaire n’a pas répondu. Rien n’a été envoyé.","Il modulo non ha risposto. Non è stato inviato nulla.","El formulario no respondió. No se envió nada.","Formularul nu a răspuns. Nu s-a trimis nimic.","Форма не ответила. Ничего не отправлено."],
+  readAgain: ["Read it again","Erneut lesen","Relire","Rileggi","Leer de nuevo","Citește din nou","Прочитать снова"],
+  first: ["Check these first","Zuerst prüfen","À vérifier d’abord","Controlla prima questi","Comprueba esto primero","Verifică mai întâi","Проверьте сначала"],
+  rest: ["All the rest","Alles andere","Tout le reste","Tutto il resto","Todo lo demás","Toate celelalte","Всё остальное"],
+  order: ["in the form's order","in der Reihenfolge des Formulars","dans l’ordre du formulaire","nell’ordine del modulo","en el orden del formulario","în ordinea formularului","в порядке формы"],
+  empty: ["Left empty","Leer gelassen","Laissé vide","Lasciato vuoto","Vacío","Lăsat gol","Не заполнено"],
+  unread: ["Can't be read here. Look at it in the live page.","Kann hier nicht gelesen werden. Sieh auf der Live-Seite nach.","Illisible ici. Regardez sur la page en direct.","Non leggibile qui. Guardalo nella pagina dal vivo.","No se puede leer aquí. Míralo en la página en vivo.","Nu poate fi citit aici. Vezi în pagina live.","Здесь не прочитать. Посмотрите на живой странице."],
+  ticked: ["Ticked","Angekreuzt","Coché","Selezionato","Marcado","Bifat","Отмечено"],
+  unticked: ["Not ticked","Nicht angekreuzt","Non coché","Non selezionato","Sin marcar","Nebifat","Не отмечено"],
+  saved: ["from an earlier step, saved {time}","aus einem früheren Schritt, gespeichert {time}","d’une étape précédente, enregistré à {time}","da un passaggio precedente, salvato alle {time}","de un paso anterior, guardado a las {time}","dintr-un pas anterior, salvat la {time}","с предыдущего шага, сохранено в {time}"],
+  changed: ["Changed since you read it","Seit dem Lesen geändert","Modifié depuis votre lecture","Cambiato da quando l’hai letto","Cambió desde que lo leíste","Schimbat de când ai citit","Изменилось после чтения"],
+  edit: ["Correct: {question}","Korrigieren: {question}","Corriger : {question}","Correggi: {question}","Corregir: {question}","Corectează: {question}","Исправить: {question}"],
+  change: ["Change","Ändern","Changer","Cambia","Cambiar","Schimbă","Заменить"],
+  notTaken: ["The form did not take this answer","Das Formular hat diese Antwort nicht übernommen","Le formulaire n’a pas accepté cette réponse","Il modulo non ha accettato questa risposta","El formulario no aceptó esta respuesta","Formularul nu a acceptat răspunsul","Форма не приняла этот ответ"],
+  notTakenHint: ["Change it in the live page instead.","Ändere sie stattdessen auf der Live-Seite.","Modifiez-la plutôt sur la page en direct.","Modificala nella pagina dal vivo.","Cámbiala en la página en vivo.","Schimbă-l în pagina live.","Измените его на живой странице."],
+  notSent: ["Not sent: the form changed","Nicht gesendet: Das Formular hat sich geändert","Non envoyé : le formulaire a changé","Non inviato: il modulo è cambiato","No enviado: el formulario cambió","Netrimis: formularul s-a schimbat","Не отправлено: форма изменилась"],
+  notSentHint: ["Read what changed, then press Send again: {questions}","Lies die Änderung und drücke erneut auf Senden: {questions}","Lisez ce qui a changé, puis envoyez à nouveau : {questions}","Leggi cosa è cambiato, poi premi di nuovo Invia: {questions}","Lee lo que cambió y pulsa Enviar de nuevo: {questions}","Citește ce s-a schimbat, apoi apasă din nou Trimite: {questions}","Прочитайте изменения и снова нажмите «Отправить»: {questions}"],
+  nowNeedsYou: ["This job is in Needs you now","Diese Stelle ist jetzt unter „Braucht dich“","Cette offre est maintenant dans « À vous »","Questa offerta ora richiede te","Este empleo ahora te necesita","Acest job are acum nevoie de tine","Теперь эта вакансия ждёт вас"],
+  nowNeedsYouHint: ["A required answer is empty: {questions}","Eine Pflichtantwort fehlt: {questions}","Une réponse obligatoire est vide : {questions}","Manca una risposta obbligatoria: {questions}","Falta una respuesta obligatoria: {questions}","Lipsește un răspuns obligatoriu: {questions}","Пуст обязательный ответ: {questions}"],
+  live: ["The live page","Die Live-Seite","La page en direct","La pagina dal vivo","La página en vivo","Pagina live","Живая страница"],
+  liveLead: ["The same form, as the site shows it.","Dasselbe Formular, wie die Website es zeigt.","Le même formulaire, tel que le site l’affiche.","Lo stesso modulo, come lo mostra il sito.","El mismo formulario, como lo muestra el sitio.","Același formular, așa cum îl arată site-ul.","Та же форма, как её показывает сайт."],
+  showLive: ["Show live","Live zeigen","Voir en direct","Mostra dal vivo","Ver en vivo","Arată live","Показать"],
+  large: ["Large","Groß","Grand","Grande","Grande","Mare","Крупно"],
+  small: ["Small","Klein","Petit","Piccolo","Pequeño","Mic","Мелко"],
+  ownWindow: ["Own window","Eigenes Fenster","Fenêtre à part","Finestra a parte","Ventana aparte","Fereastră proprie","В окне"],
+  away: ["The live page is in its own window","Die Live-Seite ist in einem eigenen Fenster","La page en direct est dans sa propre fenêtre","La pagina dal vivo è in una finestra a parte","La página en vivo está en su propia ventana","Pagina live este în fereastra ei","Живая страница открыта в своём окне"],
+  awayLead: ["Close that window and it comes back here.","Schließe das Fenster, dann kommt sie hierher zurück.","Fermez cette fenêtre et elle revient ici.","Chiudi quella finestra e torna qui.","Cierra esa ventana y vuelve aquí.","Închide fereastra și revine aici.","Закройте окно, и она вернётся сюда."],
+  back: ["Back to the panel","Zurück ins Panel","Retour au panneau","Torna al pannello","Volver al panel","Înapoi în panou","Вернуть в панель"],
+  windowFailed: ["The window did not open","Das Fenster ging nicht auf","La fenêtre ne s’est pas ouverte","La finestra non si è aperta","La ventana no se abrió","Fereastra nu s-a deschis","Окно не открылось"],
+};
+
+export const messages = Object.fromEntries(locales.map((locale, index) => [locale, Object.fromEntries(Object.entries(rows).map(([key, values]) => [key, values[index]]))]));

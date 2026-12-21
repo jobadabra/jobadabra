@@ -5,15 +5,17 @@
 // Guard: test/unit/renderer/session-live.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
-import {el, liveDot, pill} from '../components.js';
+import {el, pill} from '../components.js';
 import {icon} from '../icons.js';
 import {$} from './core.js';
 import {actionButton, drawActions} from './action-row.js';
 import {shared} from './shared.js';
-import {keyMessage, liveButtons, liveCard, recoveryLabel, sessionCard, toPage} from '../live-card.js';
+import {liveButtons, liveCard, recoveryLabel, sessionCard} from '../live-card.js';
+import {buildStage, showAsk} from './live-stage.js';
+import {canSend, followWindow, isAway, liveLine, openAway, reviewMeta, reviewOf, reviewTitle, sendRead, showsReview} from './ready-drawer.js';
 import {onLeaveView} from './view-leave.js';
 import {START, step, streaming} from '../live-view-state.js';
-import {createLagMeter, createPictureSink, stageState} from '../live-frames.js';
+import {stageState} from '../live-frames.js';
 import {plainError} from '../run-warnings.js';
 import {askedList} from './asked-list.js';
 import {askedItems, buttonName, readyDrafts, shortQuestion} from '../asked-items.js';
@@ -27,23 +29,21 @@ import {answerInPage} from './held-answer-press.js';
 import {sentDay} from './session-sent-question.js';
 import {paintEnding} from './session-ending.js';
 
-const ZOOMS = [50, 75, 100, 125, 150];
-
 let view = null;   // the one open live view: {id, root, img, marks, ask, w, h, facts, zoom, card, item, on}
 let listening = false;
-let opening = null;   // the session whose Show in a window is opening (one at a time)
 let clock = 0;   // the once-a-second redraw of the title while a card counts down; one at most
 
 // The session's live view, built once per session and kept across redraws (its picture never reloads while the card redraws).
 /** Expand or collapse the live page (its Expand button and Show it); the button's icon follows. */
 function setExpanded(v, on) {
   v.root.classList.toggle('is-expanded', on);
-  v.expand.replaceChildren(icon(on ? 'collapse' : 'maximize'));
+  v.expand.replaceChildren(icon(on ? 'collapse' : 'maximize'), el('span', '', t(`pagesReadyReview.${on ? 'small' : 'large'}`)));
 }
 // Why (18 Dec 2026, QA N04): a checklist shortcut and Show it both reveal the current picture, keeping the same page and its input state.
 function revealPreview(id, expand = false) {
   const current = view;
   if (current?.id !== id || !current.card?.live || current.state.kind === 'closed') return;
+  if (isAway(id)) { openAway(current.item); return; }   // it is in its own window: that window comes forward
   dispatch(current, {type: 'watch'});
   if (expand) setExpanded(current, true);
   current.root.scrollIntoView({block: 'nearest', inline: 'nearest'});
@@ -65,59 +65,41 @@ async function showHeldRecovery(id) {
 shared.showHeldRecovery = showHeldRecovery;
 /** What the page open in the drawer said, for the application `id`: {facts, closed}, or null when it is another's or none (pages/session-menu.js). */
 export const openPage = id => (view?.id === id ? {facts: view.facts, closed: view.state.kind === 'closed'} : null);
-/** Whether `id`'s form is moving into a visible window now, so nothing offers it twice. */
-export const windowOpening = id => opening === id;
 /** Show it: the page kept for `id`, large, in its drawer. */
 export const showHeld = id => revealPreview(id, true);
-/** Show in a window: the held form moves into a visible window; `failed(reason)` says why it did not. The card says it is opening while it does. */
-export async function showInWindow(id, failed) {
-  const redraw = () => { if (view?.id === id && view.on) renderLive(view.item, view.on); };
-  opening = id; redraw();
-  const result = await window.pilot.sessionShowWindow(id).catch(error => ({ok: false, error: error.message}));
-  opening = null;
-  if (!result?.ok) failed(result?.error);
-  redraw();
-}
+/** Show in a window: the page kept for `id`, in its own window; a page that is gone brings its card's way back into view. */
+export const showInWindow = id => (view?.id === id && view.card?.live ? toWindow(view) : showHeldRecovery(id));
 
 function viewFor(item) {
   if (view?.id === item.id) return view;
   closeLive();
-  const img = Object.assign(el('img', 'live-img'), {alt: t('pagesFinalLabels.livePage'), draggable: false});
-  const marks = el('div', 'live-marks'), page = el('div', 'live-page'), screen = el('div', 'live-screen'), strip = el('div', 'live-strip');
-  const empty = el('div', 'live-empty');
-  const ask = el('div', 'live-ask'), filling = el('div', 'live-filling'), zoomText = el('span', 'live-zoom-text', '100%'), address = el('span', 'live-url', '');
-  ask.hidden = true; filling.hidden = true;
-  page.append(img, marks);
-  screen.append(empty, page);
-  screen.tabIndex = 0;
-  const stage = el('div', 'live-stage');   // the strip and an ask stay put while the picture scrolls
-  stage.append(screen, filling, ask);
-  const zoomButton = (text, label, step) => Object.assign(el('button', 'secondary live-zoom', text), {ariaLabel: label, onclick: () => setZoom(step)});
-  const expand = el('button', 'secondary live-zoom with-icon', icon('maximize'));
-  expand.ariaLabel = t('pagesFinalLabels.expand');
-  expand.onclick = () => setExpanded(view, !root.classList.contains('is-expanded'));
-  const hide = Object.assign(el('button', 'secondary live-zoom', t('pagesCommon.hide')), {ariaLabel: t('pagesSession.hideLive'), onclick: () => dispatch(mine, {type: 'hide'})});
-  strip.append(liveDot('live'), el('b', '', t('pagesSession.live')), address, el('span', 'live-gap'), zoomButton('−', t('pagesFinalLabels.zoomOut'), -1), zoomText, zoomButton('+', t('pagesFinalLabels.zoomIn'), 1), expand, hide);
-  const left = el('div', 'alert tone-warn live-left');   // "2 things left: 1 … · 2 …" while fields are the person's (card.show)
-  left.hidden = true;
-  const root = el('div', 'live-view');
-  root.append(strip, left, stage);
+  const expand = el('button', 'secondary live-zoom with-icon');
+  const hide = Object.assign(el('button', 'secondary live-zoom', t('pagesCommon.hide')), {ariaLabel: t('pagesSession.hideLive')});
+  const own = actionButton(t('pagesReadyReview.ownWindow'), 'secondary', () => toWindow(mine), 'external');
+  own.classList.add('live-zoom');
+  const stage = buildStage({id: item.id, buttons: [expand, own, hide], takes: () => !!mine.card?.input, streams: () => view === mine && streaming(mine.state),
+    onPicture: () => { if (mine.state.kind === 'opening') dispatch(mine, {type: 'picture'}); }});   // the first painted picture ends the placeholder
   // state: what the view is doing (renderer/live-view-state.js, its one owner); checked: the card kind whose page was last asked about (livePage); drawn: the stage last drawn.
-  view = {id: item.id, root, img, marks, ask, filling, address, zoomText, screen, page, empty, expand, left, w: 0, h: 0, facts: null, zoom: 100, item, state: START, checked: '', drawn: ''};
-  const mine = view;
-  const lag = createLagMeter();
-  let reported = Date.now();
-  // Pictures reach the image only through the sink: the newest, once per display refresh (renderer/live-frames.js).
-  mine.pictures = createPictureSink(img, requestAnimationFrame, message => {
-    if (view !== mine || !streaming(mine.state)) return;   // a picture still in flight after Hide is not shown
-    if (message.w && message.h) { mine.w = message.w; mine.h = message.h; }
-    if (mine.state.kind === 'opening') dispatch(mine, {type: 'picture'});   // the first painted picture ends the placeholder
-    lag.record(message.at);
-    if (Date.now() - reported > 10000) { reported = Date.now(); window.pilot.uiLog('live view: picture age at paint (ms) and pictures a second', lag.take()).catch(() => {}); }   // the app log has the numbers when it feels slow
-  });
-  wireInput(view);
+  const mine = Object.assign(stage, {expand, facts: null, item, state: START, checked: '', drawn: ''});
+  setExpanded(mine, false);
+  expand.onclick = () => setExpanded(mine, !mine.root.classList.contains('is-expanded'));
+  hide.onclick = () => dispatch(mine, {type: 'hide'});
+  view = mine;
   drawStage(view);
   return view;
+}
+// The live page in its own window: the same page, so the drawer only gives up the picture; it comes back when that window closes.
+async function toWindow(v) {
+  dispatch(v, {type: 'hide'});
+  const result = await openAway(v.item);
+  if (!result.ok) v.on?.problem?.(t('pagesReadyReview.windowFailed'), result.error || t('pagesCommon.tryAgain'));
+  if (view === v) renderLive(v.item, v.on);
+}
+function fromWindow(session) {
+  if (view?.id !== session) return;
+  view.review?.read();   // the person may have changed the form there
+  dispatch(view, {type: 'watch'});
+  renderLive(view.item, view.on);
 }
 // The stage for the view's state (stageState): the picture, or a note saying what is going on; never a broken image. Drawn again only when it changes, so a press is not lost to a redraw.
 function drawStage(v) {
@@ -142,7 +124,7 @@ function drawStage(v) {
 // Every change of the view's state goes through here (renderer/live-view-state.js step); its effect is main's open (liveOpen, tagged with the ask's number) or close.
 // The view of another session was already closed when this one was built (viewFor), so one streams at a time.
 function dispatch(v, event) {
-  const {state, effect} = step(v.state, event), wasClosed = v.state.kind === 'closed';
+  const {state, effect} = step(v.state, event), wasClosed = v.state.kind === 'closed', wasShown = streaming(v.state);
   v.state = state;
   if (effect === 'open') {
     const ask = state.ask;
@@ -150,10 +132,10 @@ function dispatch(v, event) {
       .then(result => { if (view === v) dispatch(v, {type: 'answer', ask, ok: !!result.ok, closed: !!result.closed, error: result.error || '', filling: v.card?.kind === 'filling'}); });
   }
   if (effect === 'close') { window.pilot.liveClose(v.id); v.pictures.clear(); }
-  if (!streaming(state) && v.root.classList.contains('is-expanded')) { v.root.classList.remove('is-expanded'); v.expand.replaceChildren(icon('maximize')); }   // Expand's Collapse lives in the Live strip, hidden now
+  if (!streaming(state) && v.root.classList.contains('is-expanded')) { setExpanded(v, false); }   // Expand's Collapse lives in the Live strip, hidden now
   v.root.classList.toggle('is-watching', streaming(state));
   drawStage(v);
-  if (view === v && v.on && wasClosed !== (state.kind === 'closed')) (v.on.redraw || (() => renderLive(v.item, v.on)))();   // the page found gone (or back): the card, its buttons and the list under it follow
+  if (view === v && v.on && (wasClosed !== (state.kind === 'closed') || (v.review && wasShown !== streaming(state)))) (v.on.redraw || (() => renderLive(v.item, v.on)))();   // the page found gone (or back): the card, its buttons and the list under it follow
 }
 // Whether the hidden page exists, asked once per card kind (review, ready, a check…), never per redraw (lib/live-view-handlers.js livePage). A filling job is not asked:
 // its page may open a moment after the card is drawn, and a new fill may bring back a page that was closed.
@@ -174,57 +156,6 @@ async function readLivePage(v) {
   dispatch(v, {type: 'page', open, error: result?.error || '', filling: v.card?.kind === 'filling'});
   return open;
 }
-function setZoom(step) {
-  if (!view) return;
-  view.zoom = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(view.zoom) + step))];
-  view.page.style.width = `${view.zoom}%`;
-  view.zoomText.textContent = `${view.zoom}%`;
-}
-// The person's mouse, wheel and keys on the picture go to the page as theirs; while the fill runs they wait (the card says so).
-const nativePasteKey = event => !event.altKey && (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v')
-  || (event.shiftKey && event.key === 'Insert'));
-function wireInput(v) {
-  const send = message => { if (v.card?.input) window.pilot.liveInput(v.id, message); };
-  const mouse = type => event => {
-    if (!v.w || !v.h) return;
-    const at = toPage(event.clientX, event.clientY, v.img.getBoundingClientRect(), v.w, v.h);
-    send({t: 'mouse', type, ...at, button: type === 'mouseMoved' ? 'none' : 'left', buttons: event.buttons, clickCount: type === 'mouseMoved' ? 0 : 1});
-  };
-  let moved = 0;
-  v.img.addEventListener('mousedown', event => { v.screen.focus(); mouse('mousePressed')(event); });
-  v.img.addEventListener('mouseup', mouse('mouseReleased'));
-  v.img.addEventListener('mousemove', event => { if (Date.now() - moved > 50) { moved = Date.now(); mouse('mouseMoved')(event); } });
-  v.img.addEventListener('wheel', event => {
-    if (!v.card?.input || !v.w) return;
-    event.preventDefault();
-    const at = toPage(event.clientX, event.clientY, v.img.getBoundingClientRect(), v.w, v.h);
-    send({t: 'mouse', type: 'mouseWheel', ...at, deltaX: event.deltaX, deltaY: event.deltaY});
-  }, {passive: false});
-  v.screen.addEventListener('keydown', event => { if (v.card?.input && !event.metaKey && !nativePasteKey(event)) { event.preventDefault(); send(keyMessage(event)); } });
-  v.screen.addEventListener('keyup', event => { if (v.card?.input && !event.metaKey && !nativePasteKey(event)) { event.preventDefault(); send(keyMessage(event, true)); } });
-  v.screen.addEventListener('paste', event => {
-    if (!v.card?.input || !streaming(v.state) || event.target !== v.screen) return;
-    const text = event.clipboardData?.getData('text/plain');
-    if (!text) return;
-    event.preventDefault();
-    send({t: 'paste', text});
-  });
-}
-// The page asked for a choice the hidden browser cannot draw: a dropdown's list, or a file. The person answers here; nothing is picked for them.
-function showAsk(v, message) {
-  const done = () => { v.ask.hidden = true; v.ask.replaceChildren(); };
-  if (message.kind === 'select') {
-    const list = Object.assign(el('select', 'live-ask-list'), {size: Math.min(8, Math.max(2, message.options.length)), ariaLabel: message.label || t('pagesSession.chooseOne')});
-    list.append(...message.options.map(option => Object.assign(el('option', '', option.label || option.value), {value: option.value, disabled: option.disabled, selected: option.value === message.value})));
-    list.onchange = () => { window.pilot.liveInput(v.id, {t: 'choose', id: message.id, value: list.value}); done(); };
-    v.ask.replaceChildren(el('b', '', message.label || t('pagesSession.chooseOne')), list, Object.assign(el('button', 'secondary', t('pagesCommon.cancel')), {onclick: done}));
-  } else {
-    const answer = choice => () => { window.pilot.liveInput(v.id, {t: 'file', id: message.id, choice}); done(); };
-    v.ask.replaceChildren(el('b', '', t('pagesSession.pageFile')), Object.assign(el('button', 'primary', t('pagesSession.yourCv')), {onclick: answer('cv')}),
-      Object.assign(el('button', 'secondary', t('pagesSession.chooseFile')), {onclick: answer('pick')}), Object.assign(el('button', 'secondary', t('pagesCommon.cancel')), {onclick: answer('')}));
-  }
-  v.ask.hidden = false;
-}
 function updateSaved(v, at) {
   if (!Number.isFinite(at) || (v.savedAt !== undefined && at <= v.savedAt)) return;
   v.savedAt = at;
@@ -241,7 +172,7 @@ export function liveEvent({session, message} = {}) {
   else if (message.kind === 'paste-rejected' && streaming(view.state)) {
     const hint = message.reason === 'number' ? 'pagesReadyTab.pastePlainNumber' : 'pagesReadyTab.pasteFocusField';
     view.on?.toast?.(t('pagesReadyTab.pasteRejected'), t(hint), NO_PLACE.itself, 'warn');
-  } else if (message.kind === 'saved') updateSaved(view, message.savedAt);
+  } else if (message.kind === 'saved') { updateSaved(view, message.savedAt); view.review?.read(); }   // the person edited the page itself: the answers follow
   else if (message.kind === 'needs') {
     view.facts = message;
     renderLive(view.item, view.on);   // Submit turns on, a count changes: the actions follow the page
@@ -309,6 +240,17 @@ function drawInPlace(box, nodes) {
   nodes.forEach((node, at) => { if (box.children[at] !== node) box.insertBefore(node, box.children[at] || null); });
 }
 
+/** The review of the form open in the drawer, with what the form's report says of its questions and what a press in it does. */
+function answersOf(v) {
+  const form = () => v.on?.formState?.(v.id) || {};
+  return reviewOf(v, {knockouts: () => form().knockouts, unread: () => readyDrafts(v.item.background, form()), showLive: () => revealPreview(v.id), toast: (title, text, tone) => v.on?.toast?.(title, text, sessionPlace(v.item), tone),
+    changed: () => { if (view === v) renderLive(v.item, v.on); }, needsYou: () => v.on?.redraw?.()});
+}
+/** The live page's place in the card: the picture, or one line when it is in its own window or not asked for while the answers are read. */
+function livePart(v, card, review) {
+  if (!card.live) return [];
+  return isAway(v.id) || (review && !streaming(v.state) && !v.state.note) ? [liveLine(v.id, () => revealPreview(v.id))] : [v.root];
+}
 function drawCard(item, on = view?.on) {
   const form = on?.formState?.(item.id) || item.background, drafts = readyDrafts(item.background, form);
   const named = askedItems(form).filter(one => !drafts.includes(one.label)).length;   // what the drawer's one list asks: the number said is the number of its rows
@@ -338,9 +280,6 @@ function drawCard(item, on = view?.on) {
   const others = left.map((box, at) => ({label: box.label, text: `${at + 1} ${box.label}`})).filter(one => !listed.has(keyOf(one.label))), list = others.map(one => one.text).join(' · ');
   v.left.hidden = !(card.show && others.length);
   v.left.replaceChildren(...(v.left.hidden ? [] : [el('span', '', card.asks || card.names ? t('pagesReadyTab.alsoOnPage', {list}) : t('helperFlow.thingsLeft', {count: others.length, list}))]));
-  // While Show in a window opens (7-8 s measured), a busy line under the title says what happens (owner approved the render, 17 Dec 2026).
-  const busy = opening === item.id ? [el('p', 'muted small live-busy')] : [];
-  busy[0]?.append(el('span', 'spinner'), el('span', '', t('helperFlow.windowBusy')));
   // A closed form keeps what it still asked the person, with a box to answer each (asked-list.js): the row's "answer 1 question" has its answer here.
   // A field written from here stays said ("Filled in the page") while the same form goes on, is reviewed or is ready (A01); a new question draws a new block.
   keepTyped(v);
@@ -349,7 +288,9 @@ function drawCard(item, on = view?.on) {
   // No Submit to press: what to do instead is said here ("Use the page's own Submit", "Reading the page…"; Claude review on #4832), never beside the button (owner, 21 Dec 2026, the footer: "very chaotic").
   const hint = liveButtons(card).row.includes('hint') ? [el('p', 'muted small live-hint', card.submit.hint)] : [];
   const day = card.kind === 'unsure' ? (v.day ||= sentDay(item)) : null;   // kept with the view: an edited day survives a redraw
-  drawInPlace($('ss-question'), [...busy, ...(card.live ? [v.root] : []), el('p', 'rich-p muted small', card.note), ...hint, ...(day ? [day] : []), ...(asks ? [asks] : [])]);
+  const review = showsReview(item, card) ? answersOf(v) : null;
+  if (review) { $('ss-next-title').textContent = reviewTitle(); state.textContent = reviewMeta(review); }
+  drawInPlace($('ss-question'), [...livePart(v, card, review), ...(review ? [review.root] : [el('p', 'rich-p muted small', card.note), ...hint]), ...(day ? [day] : []), ...(asks ? [asks] : [])]);
   focusAsked(item, asks);
   clearInterval(clock);
   if (card.kind === 'countdown') clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') $('ss-next-title').textContent = liveCard(item.background, v.facts).title; }, 1000);
@@ -361,12 +302,13 @@ function drawCard(item, on = view?.on) {
  */
 export function renderLive(shown, on) {
   const item = asReopening(shown);   // from the press on Continue, not only once the store has answered (renderer/reopening.js)
-  if (!listening) { listening = true; window.pilot.onLiveEvent(liveEvent); }
+  if (!listening) { listening = true; window.pilot.onLiveEvent(liveEvent); followWindow(fromWindow); }
   const card = drawCard(item, on);
   view.on = on;
   // Why (owner, 17 Dec 2026, via coordinator 27: "only the most relevant shows, the rest is hidden"): one primary button; the rest are in the ⋯ (pages/session-menu.js, from the same live-card.js liveButtons).
   const asks = viewFor(item).asks;
-  const {row} = liveButtons(card);
+  const {row} = liveButtons(card), reviewed = showsReview(item, card) ? view.review : null;
+  if (reviewed) row.splice(0, row.length, 'send');
   const stop = () => button(t('pagesCommon.stop'), 'secondary', async event => { event.currentTarget.disabled = true; await window.pilot.liveStop(item.id); });
   // A redraw while its Submit is on its way keeps Sending…, disabled (ready-sending.js; Codex review on #4917).
   const submit = () => (sending(item.id) ? Object.assign(button(t('pagesNextStep.lineSending'), 'primary', () => {}), {disabled: true}) : button(t('pagesSession.submit'), 'primary', async event => {
@@ -379,6 +321,16 @@ export function renderLive(shown, on) {
     markSending(item.id);
     document.dispatchEvent(new Event('ready-sending'));
   }));
+  // Ready to send: Send, on once the answers above were read from the page with nothing required left; it sends those (ready-drawer.js).
+  const send = () => (sending(item.id) ? submit() : Object.assign(button(t('pagesNextStep.buttonReviewSend'), 'primary', async event => {
+    const pressed = event.currentTarget, v = view;
+    pressed.disabled = true;
+    const result = await sendRead(v, on.problem);
+    if (!result.ok) { pressed.disabled = false; return; }
+    markSending(item.id);
+    document.dispatchEvent(new Event('ready-sending'));
+    if (view === v) renderLive(v.item, v.on);
+  }, 'send'), {disabled: !canSend(reviewed)}));
   const goOnWords = buttonOf(['Continue']);   // the row's own words for a closed form (next-step.js)
   // Continue (a closed form): the press turns it off until main answers; a refusal says why and the card stays as it was.
   const again = () => button(goOnWords, 'primary', async event => { event.currentTarget.disabled = true; await on.again?.(); });
@@ -411,7 +363,7 @@ export function renderLive(shown, on) {
     if (!tick && !name) go.setAttribute('aria-label', named(shortQuestion(next.question)));   // the whole question for a screen reader
     return go;
   };
-  const draw = {stop, submit, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), cancelRun: () => button(buttonOf(['CancelRun']), 'primary', () => on.cancel?.()), openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext,
+  const draw = {stop, submit, send, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), cancelRun: () => button(buttonOf(['CancelRun']), 'primary', () => on.cancel?.()), openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext,
     renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.())};
   const opens = () => { const node = button(goOnWords, 'primary', () => {}); node.disabled = true; node.setAttribute('aria-busy', 'true'); return node; };
   const actions = reopening(item.id) ? [opens()] : row.filter(name => name !== 'hint').flatMap(name => [].concat(draw[name]()));

@@ -1,12 +1,10 @@
 // Open in my browser from a background application keeps what the hidden form held (owner, 16 Dec 2026), registered by journeys.test.js so the shared scenario file stays within its size limit.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {runInNewContext} from 'node:vm';
 import {answersFromSnapshot, clear, keepForJob, nightAnswers, nightKind} from '../lib/ready-handoff.js';
 import {createAutoSend} from '../lib/ready-auto.js';
 import {buildBatch} from '../lib/ready-batch.js';
 import {send} from '../lib/ready-site.js';
-import {typeBack} from '../lib/form-window.js';
 import {applyOne} from '../lib/apply.js';
 import * as terminals from '../lib/terminals.js';
 
@@ -38,27 +36,6 @@ test('scenario: Open in my browser from the hidden browser: what the page held i
     'by its own id, whatever the label reads now');
   assert.deepEqual(found.rest.map(f => f.field), ['consent', 'salary'], 'only the 2 left go on: the consent box and the empty field');
   assert.equal(nightKind(PAGE, PAGE), '', 'no page kind is claimed: the hidden browser may have stopped on a posting or a sign-in page, so its kind is read as usual');
-});
-
-test('scenario: Show in a window verifies the saved option and leaves ambiguous labels uncounted', async () => {
-  const group = (name, labels) => labels.map((label, index) => ({
-    id: '', name, type: 'radio', labels: [{innerText: label}], checked: index === 0,
-    click() { for (const radio of radios) if (radio.name === name) radio.checked = radio === this; },
-  }));
-  const distinct = group('setup', ['Office', 'Remote']);
-  const ambiguous = group('location', ['Any', 'Any']);
-  const radios = [...distinct, ...ambiguous];
-  const document = {querySelectorAll: () => radios, getElementsByName: name => radios.filter(radio => radio.name === name)};
-  const cdp = {send: async (method, {expression}) => {
-    assert.equal(method, 'Runtime.evaluate');
-    return {result: {value: runInNewContext(expression, {document})}};
-  }};
-  const rows = [{name: 'setup', type: 'radio', shown: 'Remote', value: true},
-    {name: 'location', type: 'radio', shown: 'Any', value: true}];
-
-  assert.deepEqual(await typeBack(cdp, rows, {wait: async () => {}}), {kept: 1, of: 2});
-  assert.deepEqual(distinct.map(radio => radio.checked), [false, true]);
-  assert.deepEqual(ambiguous.map(radio => radio.checked), [true, false]);
 });
 
 // Why (20 Dec 2026, after #4905): a board that lists jobs without links gives them one page address, told apart only after "#"; Apply cut that part, so the second job got the first one's session, and with it its letter.

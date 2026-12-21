@@ -391,9 +391,6 @@ export const messages = {
   "filledOf": "{done} de {of} campos rellenados en total",
   "showIt": "Mostrar",
   "showWindow": "Mostrar en una ventana",
-  "windowOpening": "Abriendo la ventana…",
-  "windowBusy": "Este formulario se abre en una ventana: la misma página, las mismas respuestas…",
-  "windowFailed": "La ventana no se abrió",
   "inWindowTitle": "Abierto en una ventana: termínalo allí",
   "inWindowNote": "Envíalo desde esa ventana. Cuando esté enviado, dilo aquí.",
   "thingsLeft": {"one": "Queda {count} cosa: {list}. Luego pulsa Enviar en la página.", "other": "Quedan {count} cosas: {list}. Luego pulsa Enviar en la página.", "many": "Quedan {count} cosas: {list}. Luego pulsa Enviar en la página."}

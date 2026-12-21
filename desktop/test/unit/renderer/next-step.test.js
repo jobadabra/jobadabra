@@ -142,7 +142,7 @@ test('a form the app closed names its first question too', () => {
 test('a Ready to send row has its own step and button, and none while the app works; one whose page is gone goes on here, never in the person\'s browser', () => {
   const at = (state, extra = {}) => ({id: 'r', kind: 'form', status: 'running', background: {mode: 'fill', state, reason: '', readyToSendAt: 5, ...extra}}), handed = reason => at('needs_user_handoff', {reason});
   const said = (item, facts) => { const step = readyStep(item, facts); return [lineOf(step), buttonOf(step)]; };
-  assert.deepEqual(said(at('ready_for_review')), ['Filled. Only Send is left.', 'Review and send']);
+  assert.deepEqual(said(at('ready_for_review')), ['Filled. Only Send is left.', 'Send']);
   assert.deepEqual(said(at('ready_for_review'), {sending: true}), ['Sending…', '']);
   assert.deepEqual(said(at('queued', {restored: true})), ['Reopening the saved form…', '']);
   assert.deepEqual(said(handed('app_closed')), ['Goes on with your saved answers and CV', 'Continue']);
@@ -161,7 +161,7 @@ test('a file chosen by hand that may not be in the form is the step in both list
   assert.deepEqual(said(nextStep(held('incomplete_or_uncertain', file), {left: 2})), words);
   assert.equal(sectionOf('CheckFile'), 'one');
   const ready = {id: 'r', kind: 'form', status: 'running', background: {mode: 'fill', state: 'ready_for_review', reason: '', readyToSendAt: 5, ...file}};
-  assert.deepEqual(said(readyStep(ready)), words, 'before Review and send');
+  assert.deepEqual(said(readyStep(ready)), words, 'before Send');
   assert.equal(readyStep(ready, {sending: true})[0], 'Sending');
   assert.deepEqual(said(readyStep({...ready, background: {...ready.background, fileLeft: true}})), ['Check that your file is attached', 'Finish the form'], 'a list that cannot be read has no name to say');
   assert.equal(stepOf(held('submission_outcome_unknown', file)), 'ConfirmSent');
@@ -210,14 +210,14 @@ test('a row whose questions only the form can take (several answers, a file) say
   for (const step of ['CheckFile', 'CheckFileAny', 'CheckFiles']) assert.equal(buttonOf([step, {}]), buttonOf(['FinishForm', {}]), `${step}: one word for the whole form`);
 });
 
-// Why (owner, 21 Dec 2026, asked via AskUserQuestion with the picture: "Yes, as shown (Recommended)"): a Background form with a finished AI answer waits in Ready to send, and its row names that answer.
-test('a Ready to send row names the answer the AI wrote until it is read, and its button stays Review and send', () => {
+// Why (owner, 21 Dec 2026, asked via AskUserQuestion with the picture: "Yes, as shown (Recommended)"): a Background form with a finished AI answer waits in Ready to send, and its row names that answer; its button says Send (owner, the same day).
+test('a Ready to send row names the answer the AI wrote until it is read, and its button stays Send', () => {
   const item = {id: 'd', background: {mode: 'fill', state: 'ready_for_review', readyToSendAt: 1}}, form = (...drafts) => ({form: {drafts}});
   const why = {label: 'Why do you want to work here? *', outline: false}, story = {label: 'Tell us about a project', outline: false};
   const row = facts => { const step = readyStep(item, facts); return [lineOf(step), buttonOf(step)]; };
-  assert.deepEqual(row(form(why)), ['Read this first: “Why do you want to work here?”', 'Review and send']);
-  assert.deepEqual(row(form(why, story)), ['Read these 2 first: “Why do you want to work here?”', 'Review and send']);
-  assert.deepEqual(row(form()), ['Filled. Only Send is left.', 'Review and send'], 'read (edited or kept): nothing to name');
+  assert.deepEqual(row(form(why)), ['Read this first: “Why do you want to work here?”', 'Send']);
+  assert.deepEqual(row(form(why, story)), ['Read these 2 first: “Why do you want to work here?”', 'Send']);
+  assert.deepEqual(row(form()), ['Filled. Only Send is left.', 'Send'], 'read (edited or kept): nothing to name');
   assert.equal(readyStep(item, {...form(why), sending: true})[0], 'Sending', 'their Submit is already pressed');
   assert.equal(readyStep({...item, background: {...item.background, held: ['file_not_in']}}, form(why))[0], 'CheckFiles', 'a file that is not in comes first');
   assert.equal(nextStep({id: 'n', background: {mode: 'fill', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain'}}, {form: {drafts: [{...why, outline: true}], pending: [why.label]}})[0], 'AnswerNamed', 'an outline still waits in Needs you');

@@ -166,7 +166,7 @@ function restartTelegram() {
   polling = telegram.startPolling(storage, log, undefined, dispatchNote);
 }
 
-const {openNotion, applyTheme, createWindow} = createMainWindow({BrowserWindow, DEMO, HIDDEN, app, dialog, here, nativeTheme, shell, getWindow: () => window, setWindow: value => { window = value; }, getZoom: () => zoom, getStorage: () => storage});   // lib/main-window.js
+const {openNotion, applyTheme, createWindow, windowBackground} = createMainWindow({BrowserWindow, DEMO, HIDDEN, app, dialog, here, nativeTheme, shell, getWindow: () => window, setWindow: value => { window = value; }, getZoom: () => zoom, getStorage: () => storage});   // lib/main-window.js
 
 // Every message to the window goes through here: a closed or crashed window is skipped, never a crash.
 function toWindow(...args) {
@@ -276,7 +276,7 @@ function handlers() {
   registerStoreHandlers({ipcMain, storage, DEMO, log: appLog, toWindow});   // lib/store-handlers.js: Settings → Your data
   registerContactHandlers({ipcMain, storage, DEMO, connected: () => notionGate.tracking(storage), needsNotion, log: appLog,   // lib/contact-handlers.js
     contactSaved: saved => server.contactSaved(storage, saved)});
-  registerSetupHandlers({app, clipboard, DEMO, connectNotion, dialog, handleImportant, ipcMain, licenseState, needsNotion, shell, storage, syncCv, getTelemetry: () => telemetry, track, trackSetup, getWindow: () => window, keepLook, renderDocx, toWindow,
+  registerSetupHandlers({app, BrowserWindow, here, HIDDEN, windowBackground, clipboard, DEMO, connectNotion, dialog, handleImportant, ipcMain, licenseState, needsNotion, shell, storage, syncCv, getTelemetry: () => telemetry, track, trackSetup, getWindow: () => window, keepLook, renderDocx, toWindow,
     setNotionFrom: value => { notionFrom = value; }});   // lib/setup-handlers.js
   registerStrategyDraftHandlers({DEMO, here, ipcMain, storage, syncCv, toWindow, trackSetup});   // lib/strategy-draft-handlers.js
   registerDraftEditHandlers({ipcMain});   // lib/draft-edit-handlers.js: the draft edited through the Strategy cards
