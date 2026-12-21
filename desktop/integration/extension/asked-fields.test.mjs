@@ -1,4 +1,4 @@
-/* global window */
+/* global window, document */
 // What the page asks and whether it is given, as the form judge's sketch (extension/account-fill.js accountSketch) and the check before an automatic send (extension/background-submit.js requiredComplete)
 // read it, both through extension/page/asked-fields.js. Why (13 Dec 2026, measured in the practice app): an answered "No" and an unanswered Yes/No pair gave the judge the same sketch, and an upload field
 // that drops its input once the file is in left the list, so finished forms went back to the person at confidence 0.6-0.85; and the send check called the unanswered pair and an unticked "… *" consent complete.
