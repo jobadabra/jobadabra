@@ -91,7 +91,8 @@ async function classifyChunk(ai, {labels, answered, facts, company, host}) {
   return out;
 }
 
-const reuseFlags = ({sensitive, person_only: personOnly, market_pay: marketPay, verdict, ordinary_consent: ordinaryConsent}) => ({
+const reuseFlags = ({sensitive, person_only: personOnly, market_pay: marketPay, verdict, ordinary_consent: ordinaryConsent, asks, country}) => ({
+  ...(ASKS.includes(asks) ? {country: String(country || '').trim().toUpperCase()} : {}),   // the country a right-to-work question names, '' for the job's own (lib/work-check.js; owner, 21 Dec 2026)
   // Why (PR D1a, 28 Oct 2026, owner): About you lets sensitive answers reach only their own form field. Require an explicit false before allowing other readers.
   sensitive: sensitive !== false,
   // Why (#4364, 14 Nov 2026, owner): readiness lists an answer as personal only when the classifier explicitly marks it for the applicant.

@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 
 from .. import paths as _paths  # noqa: F401 (import side effect: loads .env before getenv below)
+from .. import work_answer
 from . import cost, engine
 from ..stores import base, rules
 from ..stores.notion_blocks import to_markdown
@@ -51,7 +52,7 @@ CLOSED = (404, 410)   # what Greenhouse's board API answers for a closed posting
 SCHEMA = {
     'type': 'object',
     'additionalProperties': False,
-    'required': ['eligible', 'eligibility_note', 'cover_letter', 'answers', 'highlights', 'check_before_sending'],
+    'required': ['eligible', 'eligibility_note', 'cover_letter', 'answers', 'highlights', 'check_before_sending', 'permit_asks'],
     'properties': {
         'eligible': {'type': 'boolean', 'description': 'False when the posting clearly rules the candidate out or the job is in a field the profile shows nothing for (no match)'},
         'eligibility_note': {'type': 'string', 'description': 'Why not eligible, one sentence; "" when eligible'},
@@ -74,6 +75,7 @@ SCHEMA = {
                 },
             },
         },
+        'permit_asks': work_answer.SCHEMA,
         'highlights': {'type': 'array', 'items': {'type': 'string'},
                        'description': '3-5 CV points to lead with for this job'},
         'check_before_sending': {'type': 'array', 'items': {'type': 'string'},
@@ -134,12 +136,13 @@ sponsorship answer, a ❓ field you relied on.
 authorization the profile says they can't meet, or a required language they don't speak) or the job is in another field \
 the profile shows nothing for; say why in eligibility_note, one sentence starting "Not a match:". Then cover_letter is "" \
 (no letter is written for a job that is no match). Otherwise eligible is true and eligibility_note is "". Still draft every answer.
+{PERMIT_RULE}
 
 {WRITING_RULES}
 
 Candidate profile:
 """
-SYSTEM = SYSTEM.replace('{WRITING_RULES}', WRITING_RULES)
+SYSTEM = SYSTEM.replace('{WRITING_RULES}', WRITING_RULES).replace('{PERMIT_RULE}', work_answer.PERMIT_RULE)
 
 
 def greenhouse_ref(url):
@@ -245,7 +248,7 @@ def draft(client, model, job, profile, answers, questions, cv=''):
         system=[{'type': 'text', 'text': SYSTEM + profile + '\n\nStandard answers:\n' + answers + (f'\n\nCV:\n{cv}' if cv else ''),
                  'cache_control': {'type': 'ephemeral'}}],
         messages=[{'role': 'user', 'content': (
-            f"Title: {job['title']}\nCompany: {job['company']}\nLocation: {job.get('location') or ''}\n"
+            f"Title: {job['title']}\nCompany: {job['company']}\nLocation: {job.get('location') or ''}\n{work_answer.places_line()}"
             f"URL: {job['url']}\nAnalysis so far: {json.dumps(context, ensure_ascii=False)}\n\n"
             f"Application form questions:\n{_question_text(questions)}\n\nPosting:\n{job.get('description') or ''}")}],
         output_config=engine.structured(SCHEMA, model),
@@ -255,6 +258,7 @@ def draft(client, model, job, profile, answers, questions, cv=''):
         raise RuntimeError(f'stopped with {response.stop_reason}')
     kit = json.loads(next(block.text for block in response.content if block.type == 'text'))
     options = {q['field']: q['options'] for q in questions}
+    work_answer.settle(kit, options)   # permit and sponsorship answers come from the person's table, never the draft (owner, 21 Dec 2026)
     for item in kit['answers']:
         # A select answer that isn't one of the options can't be filled in; flag it.
         if options.get(item['field']) and item['answer'] not in options[item['field']]:

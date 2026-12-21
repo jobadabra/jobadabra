@@ -37,6 +37,7 @@ import {backgroundBrowserAddon} from './background-browser-download.js';
 import {fillingHidden} from './lifecycle.js';
 import {registerBackgroundBrowserHandlers} from './background-browser-handlers.js';   // Jobadabra's browser, downloaded on use
 import {registerLiveViewHandlers} from './live-view-handlers.js';
+import {beingSent} from '../renderer/session-state.js';
 import {createLiveWindow, sweepOldWindows} from './live-window.js';
 import {createReviewAnswers} from './review-answers.js';
 import {handBack} from './held-answer.js';
@@ -77,7 +78,7 @@ export function registerSetupHandlers(ctx) {
     submitControl: (id, press) => backgroundApplyFor(storage).submitControl(id, press), stop: id => stopSession(storage, id),
     keepEdit, savedAt, liveWindow: ctx.BrowserWindow ? createLiveWindow({BrowserWindow: ctx.BrowserWindow, here: ctx.here, hidden: ctx.HIDDEN, getMain: getWindow, background: ctx.windowBackground, onClosed: (session, owner) => { liveViews?.retireOwnedBy(session, owner); toWindow('liveWindow', {session, open: false}); }}) : null,
     review: createReviewAnswers({page: heldPage, kept: id => keptFormsFor(storage).keptAnswers(id), savedAt, keepEdit, keepFile, handBack: id => handBack(terminals.record(id), backgroundApplyFor(storage).heldParts), log: appLog, ready: id => terminals.record(id)?.background?.state === 'ready_for_review'}),
-    keepFile, filling: id => fillingHidden(terminals.record(id) || {})});
+    keepFile, filling: id => fillingHidden(terminals.record(id) || {}), beingSent: id => beingSent(terminals.record(id))});
   handleImportant('notionConnect', 'Connecting Notion', async (_, pasted) => {   // about Notion
     const cleaned = cleanSecret(pasted), {value: token, error} = cleaned;
     if (error) return {ok: false, error: displayText(cleaned, error)};

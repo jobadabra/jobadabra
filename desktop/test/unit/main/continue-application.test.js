@@ -38,10 +38,11 @@ function world(stored, {keep = true, pages = [], reserved = false, readiness = '
   const keeper = createFormKeeper({kept, page: async id => (open?.has(id) ? 'ws://x' : null), read: async () => readable && page([...EDITED.slice(0, 4), field('e', 'typed a moment ago')]), send: async () => {}});
   const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => 'attempt'});
   const controller = createBackgroundApplyController({}, {store, keeper, terminals, uuid: () => 'new1-xyz', started: NOW - 1000, now: () => NOW, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {}, config: () => ({mode: 'fill', chosenAt: 'c1'}),
-    browser: {ready: () => true, start: async () => ({owner: 'o2'}), wake: () => {}, closeSession: async id => { closed.push(id); return open.delete(id); }, sessionsWithPage: async () => { if (!open) throw new Error('no answer'); return new Set(open); }},
+    browser: {ready: () => true, start: async () => ({owner: 'o2'}), wake: () => {}, closeSession: async id => { closed.push(id); return open.delete(id); }, sessionsWithPage: async () => { const now = looking; looking = null; await now?.(); if (!open) throw new Error('no answer'); return new Set(open); }},
     reader: {busy: () => false, take: () => null, takeEnded: () => []}});
+  let looking = null;   // what happens once while the press looks for the page
   const press = () => fillAgain(records.get('old'), {controller, read: next => store.read(next)});
-  return {state, records, kept, store, controller, press, closed, sections};
+  return {state, records, kept, store, controller, press, closed, sections, whileLooking: fn => { looking = fn; }};
 }
 const values = w => Object.fromEntries((w.kept.answersFor(sessionTabUrl(url, 'old'), FIRST)?.answers || []).map(each => [each.field, each.value]));
 
@@ -175,4 +176,34 @@ test('the row knows a form the person opened again from one a restart reopened',
   assert.equal(w.records.get('old').background.pressed, true);
   await w.store.interrupted(url, 'old', {quit: true});
   assert.equal(w.state().reopenedBy, '', 'a restart after the press is a restart');
+});
+
+// Why (A91, seen live by the owner, 21 Dec 2026, 0.9.84): Continue pressed seconds after an update, while the app was itself bringing the form back, ended that run and opened an empty one: 8 of 8 answers back to 0.
+// The press had read the run as it was before the restart queued it, and took "it changed meanwhile" for "it may not go on".
+for (const [when, before] of [
+  ['before the restart looked at it', async () => {}],
+  ['after the restart queued it', async w => { await w.store.restore(url, 'old'); }],
+  ['after the browser took it', async w => { await w.store.restore(url, 'old'); await w.store.claim(url, 'old', 'o2'); }],
+]) for (const during of [false, true]) {
+  test(`Continue ${during ? `while the page is looked for, ${when}` : when}: the same application, its answers kept, and no second one`, async () => {
+    const w = world({state: 'ready_for_review', reason: '', manualOverride: false, mode: 'fill', readyAt: NOW - 5000, readyToSendAt: 7, continues: 1});
+    if (!during) await before(w);
+    else w.whileLooking(() => before(w));
+    const result = await w.press();
+    assert.equal(result.ok, true, result.error);
+    assert.notEqual(result.how, 'fresh');
+    assert.deepEqual([result.sessions, w.records.size, w.state().session], [['old'], 1, 'old']);
+    assert.ok(['queued', 'preflight'].includes(w.state().state) && w.state().reason === '', `still being reopened, not stopped: ${w.state().state} ${w.state().reason}`);
+    assert.deepEqual(values(w), {a: 'the person changed this', c: 'answer c', d: 'answer d', e: 'answer e'});
+  });
+}
+
+// Why (Claude review of #5107, 21 Dec 2026): the read after a refused carry-on was not caught, so Continue failed with a raw error; the old answer there was an empty form.
+test('a stored run that cannot be read at the press changes nothing: try again, never an empty form', async () => {
+  const w = world({mode: 'fill'}), {read, carryOn} = w.store;
+  w.store.carryOn = async () => { w.store.read = async () => { throw new Error('database is locked'); }; return null; };
+  const result = await w.press();
+  Object.assign(w.store, {read, carryOn});
+  assert.deepEqual([result.ok, result.busy, w.records.size, w.state().session], [false, true, 1, 'old']);
+  assert.deepEqual(values(w), {a: 'the person changed this', c: 'answer c', d: 'answer d', e: 'answer e'});
 });

@@ -4,6 +4,7 @@
 import {fragmentWords} from '../renderer/fragment-words.js';
 import {log} from './log.js';
 import {placed} from './placeless-permits.js';
+import {tableOf} from './work-table.js';
 import {OLDER, STATUSES, ZONES, eligibilityOf, isAsked, isOldLine, zoneOfLabel} from '../renderer/work-eligibility.js';
 
 export const FILE = 'config/work-rights.json';
@@ -45,7 +46,7 @@ export function olderRights(storage) {
  */
 export function writeRights(storage, lines) {
   try {
-    const rights = rightsOf(placed(storage, lines));   // an answer given for one job says nothing about the others (A86)
+    const rights = {...rightsOf(placed(storage, lines)), table: tableOf(lines)};   // the words leave out an answer given for one job (A86); the table is what permit questions are answered from
     if (!storage.settings().workRightsMovedAt) rights.work_rights = unique([...rights.work_rights, ...olderRights(storage)]);
     const next = JSON.stringify(rights, null, 2) + '\n';
     if (storage.readText(FILE) === next) return false;

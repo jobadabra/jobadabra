@@ -81,3 +81,18 @@ test('scenario: a form asks about Canada, the table has no word on it: asked onc
   const answered = await fill();
   assert.deepEqual([answered.value, answered.use], ['No', 'fill']);
 });
+
+test('scenario: the form check of a Berlin job and a London job reads "authorised to work in the location of the role?" from the table, not from an old saved line', async () => {
+  const sections = await import('../lib/profile-sections.js'), {matchReads} = await import('../lib/triage-match.js');
+  const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-check-journey-')), {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({store: 'sqlite', telemetry: false});
+  await sections.save(storage, 'eligibility', [{label: 'Nationality', value: 'Romania'}]);
+  storage.writeText('data/geo.json', JSON.stringify({berlin: {kind: 'city', cc: 'DE'}, london: {kind: 'city', cc: 'GB'}}));
+  const question = 'Are you authorised to work in the location of the role?';
+  const verdict = {label: question, verdict: 'reusable', covered_by: '', value: '', topic: 'right to work', fact: '', asks: 'work_right', country: '', sensitive: false, person_only: false, market_pay: false};
+  const client = {messages: {create: async () => ({stop_reason: 'end_turn', usage: {}, content: [{type: 'text', text: JSON.stringify({verdicts: [verdict]})}]})}};
+  const reads = [{url: 'https://jobs.example/berlin', questions: [question]}, {url: 'https://jobs.example/london', questions: [question]}];
+  const found = await matchReads(storage, reads, {ai: {client}, contactKeys: async () => ({}), locationOf: async url => (url.endsWith('berlin') ? 'Berlin' : 'London')});
+  assert.deepEqual(found[reads[0].url].missing, [], 'a Romanian may work in Germany');
+  assert.deepEqual(found[reads[1].url].missing.map(item => item.label), ['United Kingdom'], 'the zone with no row is what the person must fill');
+});
