@@ -113,6 +113,7 @@ export function createHeldPress({reserve, egress = null, tell = () => {}, now = 
       const request = response.request(), form = formOf(request), status = response.status();
       if (!form) return;
       if (request === form.sending) { form.sending = null; if (NOT_TAKEN.includes(status) && request.isNavigationRequest()) form.again = request.frame(); say(form, ...outcomeOf(status)); }
+      // Only the page itself refusing us ends the form, as in Full automation (auto-night.mjs refusedBy): a page's own background 401 ("is this visitor signed in?") is ordinary, and `refused` is final. A refused send counts above, whatever its kind.
       else if (request.isNavigationRequest() && !request.frame().parentFrame() && BLOCKED_STATUS.includes(status) && form.state !== 'sent') { form.status = status; if (form.state === 'idle') say(form, 'refused', 'blocked_status'); }   // CLAUDE.md "Safety": never tried again
     },
     failed(request) { const form = formOf(request); if (form && request === form.sending) { form.sending = null; say(form, 'sent', 'no_answer'); } },

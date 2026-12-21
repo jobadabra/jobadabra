@@ -99,6 +99,19 @@ test('never LinkedIn, never another host, never after the page refused us, also 
   await slow.click(); assert.equal(await slow.send(), false);
 });
 
+test('a background request the page makes for itself may be refused and the form still sends; a refused send ends it, also one a script makes', async () => {
+  const script = page => ({...sendOf(page), isNavigationRequest: () => false});
+  for (const status of [401, 403, 429]) {
+    const w = await world(), send = script(w.page);
+    w.press.answered(answer(status, script(w.page)));
+    assert.equal(w.press.stateOf('j1').state, 'idle', String(status));
+    await w.click(); assert.equal(await w.send(send), true);
+    w.press.answered(answer(status, send));
+    assert.equal(w.said.at(-1), 'refused blocked_status');
+    await w.click(); assert.equal(await w.send(script(w.page)), false);
+  }
+});
+
 test('the person hears how the send ended, also when the view opens again; only a form the employer did not accept may go again', async () => {
   assert.deepEqual([200, 303, 400, 422, 401, 429, 500].map(status => outcomeOf(status).join(' ')), ['sent answered', 'sent answered', 'idle not_taken', 'idle not_taken', 'refused blocked_status', 'refused blocked_status', 'sent no_answer']);
   const w = await world(), first = sendOf(w.page), second = sendOf(w.page), again = [];
