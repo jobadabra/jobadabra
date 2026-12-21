@@ -20,24 +20,38 @@ function fakeStore(answers) {
   return {run, stops, every: fn => { ticks = fn; return {unref() {}}; }, tick: () => ticks?.(), stop: child => { stops.push(1); child.stop(); }};
 }
 
-test('a store write that hangs past its deadline is stopped and asked once more; the second answer is the call\'s', async () => {
-  let clock = 0;
+test('a store write that hangs through a sleep past its deadline is stopped and asked once more; the second answer is the call\'s', async () => {
+  let clock = 0, asleep = 0;
   const store = fakeStore(['hang', {code: 0, stdout: OK}]), waits = [];
-  const answer = engine.call({}, 'applications', 'set_section', {}, {run: store.run, every: store.every, stop: store.stop, now: () => clock, wait: ms => { waits.push(ms); }});
-  clock += engine.DEADLINE_MS + 1;   // the wall clock moved on: 14 minutes in the owner's case, mostly asleep
+  const answer = engine.call({}, 'applications', 'set_section', {}, {run: store.run, every: store.every, stop: store.stop, now: () => clock, slept: () => asleep, wait: ms => { waits.push(ms); }});
+  clock += engine.DEADLINE_MS + 1; asleep += engine.DEADLINE_MS;   // the wall clock moved on through a sleep: 14 minutes in the owner's case
   store.tick();
   assert.deepEqual(await answer, {ok: 1});
   assert.equal(store.stops.length, 1);
   assert.equal(waits.length, 1, 'waits for the network to settle first');
 });
 
-test('a call that must not be sent twice is stopped at its deadline and refused, never asked again', async () => {
-  let clock = 0;
-  const store = fakeStore(['hang', {code: 0, stdout: OK}]);
-  const answer = engine.call({}, 'applications', 'add', {}, {run: store.run, every: store.every, stop: store.stop, now: () => clock, wait: () => {}});
-  clock += engine.DEADLINE_MS + 1;
+// Review on #5029: a slow call while awake, or one that must not be sent twice, is never cut; and a clean answer at the deadline is the call's.
+test('the deadline cuts only a call that crossed a sleep and is safe to ask again; a clean answer at the deadline wins', async () => {
+  for (const [method, sleptToo] of [['set_section', false], ['add', true]]) {
+    let clock = 0, asleep = 0, finish = null;
+    const store = fakeStore([]);
+    const run = (_s, _a, _l, _e, {onChild}) => new Promise(done => { onChild({stop: () => done({code: null, stdout: ''})}); finish = done; });
+    const answer = engine.call({}, 'applications', method, {}, {run, every: store.every, stop: store.stop, now: () => clock, slept: () => asleep, wait: () => {}});
+    clock += engine.DEADLINE_MS + 1; if (sleptToo) asleep += 60_000;
+    store.tick();
+    assert.equal(store.stops.length, 0, `${method}: not stopped`);
+    finish({code: 0, stdout: OK});
+    assert.deepEqual(await answer, {ok: 1});
+  }
+  let clock = 0, asleep = 0, finish = null;
+  const store = fakeStore([]);
+  const run = (_s, _a, _l, _e, {onChild}) => new Promise(done => { onChild({stop: () => {}}); finish = done; });   // the child had already answered when the tick came
+  const answer = engine.call({}, 'applications', 'set_section', {}, {run, every: store.every, stop: store.stop, now: () => clock, slept: () => asleep, wait: () => {}});
+  clock += engine.DEADLINE_MS + 1; asleep += 60_000;
   store.tick();
-  await assert.rejects(answer, /did not answer applications\.add within/);
+  finish({code: 0, stdout: OK});
+  assert.deepEqual(await answer, {ok: 1}, 'its clean answer, not "did not answer"');
 });
 
 test('a write the sleep broke (the store\'s own TimeoutError) is asked once more, as a read is', async () => {
