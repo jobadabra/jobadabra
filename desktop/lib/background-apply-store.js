@@ -9,10 +9,12 @@ import {kitAllows, linkedinAddress, proofOk, readableAddress, sendAllowedAt} fro
 import {notePress, sendTurn} from './easy-apply-limits.js';
 import {PRE_READY} from './update-apply-recovery.js';
 import {log as appLog} from './log.js';
+import {createPressLines} from './press-line.js';
 import {BACKGROUND, lowerMode, maxOfReason, storedMax, withMax} from '../renderer/max-automation.js';
 import {leftForPerson} from '../renderer/left-for-person.js';
 import {wasReady} from '../renderer/ready-groups.js';
 import {refillMode} from './refill-mode.js';
+import {handoffReason, unsureComesBack} from './unsure-restore.js';
 import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, olderRun, reopenedNow} from './background-continue.js';
 import {heldIn} from './background-apply-words.js';
 import {isUnreadable, unreadableRun} from './run-unreadable.js';
@@ -72,6 +74,7 @@ const CALLS = 3;   // store calls in flight at once (see `ask`)
 const NO_APPLICATION = 'no_application';   // the code of `appOf`'s error: no Application record, so nothing can ever be written for the job
 /** Build a serialized controller over Applications sections/events; failed store writes reject before any launch or submit is authorized. */
 export function createBackgroundApplyStore(storage, {call = engineCall, now = backgroundWaitNow, realNow = Date.now, uuid = randomUUID, stopped = () => false, log = appLog} = {}) {
+  const pressLines = createPressLines({log, now: realNow});   // one line per Submit and per later result (A90)
   // At most CALLS store calls at once across jobs: each starts the engine, and a Notion store paces ~3 requests a second for every process (src/notion/pace.py); more in flight only queue there (coordinator 27).
   let running = 0; const waiting = [];
   const slot = () => (running < CALLS ? (running++, Promise.resolve()) : new Promise(go => waiting.push(go)));
@@ -106,7 +109,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   // `held` (why the page check held the form, background-apply-words.js heldWords) is true of the form as it was last judged. Kept or dropped here, in the one write (heldIn): a hand-over keeps it, and a ready
   // Background form keeps its file hold until it is judged again; any state that moves on (a restart, a refill, an answer, Stop, a press) drops it, or a row would ask about files that are attached by now.
   const heldOnly = ({held, ...state}) => ({...state, ...heldIn({...state, held})});
-  const save = async (app, given) => { const next = heldOnly(given), state = limited(app, next) ? {...next, maxAutomation: BACKGROUND} : next; await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); return state; };
+  const save = async (app, given) => { const next = heldOnly(given), state = limited(app, next) ? {...next, maxAutomation: BACKGROUND} : next; await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); pressLines.saved(app, state); return state; };
   const own = (state, session, owner) => !!state && state.session === session && state.owner === owner;
   // Why (19 Dec 2026, owner: "Yes, with these changes"; ae: set it when the captcha is seen, not from the final state): a CAPTCHA met during a fill lowers the job to Background for good.
   // The limit goes on the hand-off itself (`manual`; that write rejects when it fails) and on the stored check the rows read. A failed write of the check is logged, and queue() reads the
@@ -118,8 +121,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       await ask('applications', 'update', {app_id: app.id, fields: {apply_readiness: withMax(fresh.apply_readiness, BACKGROUND)}});
     } catch (error) { log('apply', 'background: the job\'s automation limit was not stored on its check; its hand-off keeps it', {app: app.id, error: String(error?.message || error).slice(0, 200)}); }
   };
-  const manual = async (app, state, reason) => {
-    const lowers = maxOfReason(reason) === BACKGROUND;
+  const manual = async (app, state, asked) => {
+    const reason = handoffReason(state, asked), lowers = maxOfReason(reason) === BACKGROUND;
     if (lowers) lowered.add(app.id);
     try {
       return await save(app, {...state, state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now(), ...(state.readyToSendAt && leftForPerson(reason) ? {readyToSendAt: 0} : {})});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
@@ -131,7 +134,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * The person's Submit in their own Chrome (extension/messages-learning.js): an event of its own kind, so it outlives the run's state. `reserve` and `sendToCloud` send nothing while one is open.
    * Why not a reservation (A34, agreed with fa, 21 Dec 2026): nobody removes one, so after a press the page refused "Fill it again" would never work on a form that was not sent.
    */
-  const noteChrome = (kind, name) => (url, {session, press}) => serial(url, app => ask('events', 'add', {app_id: app.id, kind, at: new Date(realNow()).toISOString(), source: 'Your Submit in Chrome', source_id: `${name}:${session}:${press}`, changes: {session, press}}));
+  const noteChrome = (kind, name) => (url, {session, press}) => serial(url, async app => { await ask('events', 'add', {app_id: app.id, kind, at: new Date(realNow()).toISOString(), source: 'Your Submit in Chrome', source_id: `${name}:${session}:${press}`, changes: {session, press}}); pressLines.chrome(url, press, kind === REFUSED); });
   const pressedInChrome = noteChrome(PRESSED, 'chrome-press'), pressRefused = noteChrome(REFUSED, 'chrome-refused');
   // Whether a press in Chrome may have arrived: only the page's own refusal of that very press settles it (extension/panel-learn.js refusal).
   const openPress = async app => {
@@ -221,6 +224,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       let state = await load(app);
       if (!own(state, session, owner)) return {ok: false};
       if (HELD.has(state.state)) return state;
+      if (state.unsurePress) return manual(app, {...state, held: proof?.held}, UNKNOWN);   // a filled-again form with an unknown press is never Ready: the person says whether it went through
       if (state.mode === 'auto' && limited(app, state)) state = {...state, mode: 'fill', autoConfirmedAt: '', linkedinConfirmedAt: ''};   // limited after it was queued (a check, a CAPTCHA): it waits for the person's Submit
       if (!proofOk(proof, state.mode === 'auto')) return manual(app, {...state, held: proof?.held}, proof?.botCheck ? 'captcha_runtime' : 'incomplete_or_uncertain');   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
       const changed = state.signature !== proof.signature;
@@ -291,6 +295,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   async function recoverBeforePress(app, state, {updated, kept, wasStopped, resumeOnUpdate}) {
     const stoppedOnQuit = wasStopped || stopped();
+    if (!stoppedOnQuit && kept && canStart(app.stage) && unsureComesBack(state, {now: realNow()})) return requeue(app, {...state, unsurePress: true, resumedAt: 0, reopens: reopenedNow(state, realNow())});   // lib/unsure-restore.js; an earlier resume is over: the extension refuses `resumed` over a pressed row
     if (!stoppedOnQuit && continuesAfterRestart(state, app.stage, {now: realNow()})) return goOn(app, state);
     if (!stoppedOnQuit && state.manualOverride && !olderRun(state)) return null;   // refused: it stays the person's with its own reason; what follows is for older runs
     if (!stoppedOnQuit && olderRun(state) && noPress(state) && canStart(app.stage)) {
@@ -403,11 +408,13 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   async function notSent(url) {
     return serial(url, async app => {
       const state = await load(app);
-      if (state?.state !== 'needs_user_handoff' || state.reason !== 'submission_outcome_unknown') return null;
+      // Their answer while it is filled again (unsurePress) ends that run too: the window removes the session and closes its page, so a run left active would hold the job for good.
+      if (!state?.unsurePress && (state?.state !== 'needs_user_handoff' || state.reason !== 'submission_outcome_unknown')) return null;
       if (!(await ask('events', 'list', {kind: RESERVED})).some(event => event.app_id === app.id)) {
         await ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source: 'Full automation', source_id: `background:${state.session}:not-sent`, changes: {session: state.session}});
       }
-      return save(app, {...state, reason: 'not_sent', notSentAt: realNow()});
+      const ended = state.unsurePress && !HANDED_STATES.has(state.state) ? {state: 'needs_user_handoff', manualOverride: true, handoffAt: now()} : {};
+      return save(app, {...state, ...ended, unsurePress: false, notSentAt: realNow(), reason: 'not_sent'});
     });
   }
   /**
@@ -423,7 +430,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       const state = await load(app);
       if (state?.session !== session || state.state !== 'ready_for_review' || state.manualOverride) return {ok: false, why: 'not_ready'};
       const attempt = uuid(), reserve = () => reserveFor(app, session, attempt, 'Your Send');
-      await save(app, {...state, state: 'submitting', attempt, submittedAt: now(), humanPressAt: realNow()});
+      await save(app, {...state, state: 'submitting', attempt, submittedAt: now(), humanPressAt: realNow(), ...(press.shown ? {pressShown: true} : {})});
       let pressed;
       try { pressed = await press(); } catch (error) { await reserve(); throw error; }   // it may have clicked: held as pressed
       if (pressed?.ok) { await reserve(); return pressed; }

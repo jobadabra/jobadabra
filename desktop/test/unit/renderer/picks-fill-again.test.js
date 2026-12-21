@@ -26,6 +26,7 @@ globalThis.window.pilot = new Proxy({
   rememberAnswer: async (question, value) => { calls.push(['saved', question, value]); return {ok: true}; },
 }, {get: (all, key) => all[key] || (async () => null)});
 const {renderLive, closeLive, liveEvent} = await import('../../../renderer/pages/session-live.js');
+await import('../../quiet-menu.js');
 const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 
 test('Continue on a form that closed under the person\'s picks saves the typed answer only, and the form is filled again', async t => {

@@ -1,4 +1,4 @@
-// What a person can do with one application, as the entries of its ⋯: the one list both the drawer's ⋯ and the row's ⋯ on Applying draw, so the same state offers the same things in the same place.
+// What a person can do with one application: the one list both the drawer's icon row (icon-actions.js) and the row's ⋯ on Applying draw, so the same state offers the same things in the same place.
 // Why (owner, 21 Dec 2026: "let's add this action menu in the main list."; "B: only this job's actions (Recommended)"; of the drawer's footer: "the buttons placements and the action menu is very
 // chaotic"): three groups in one order, whatever the state: this job, this application, ending it. An entry that does not fit is left out; the others keep their place. What acts on every
 // application (Stop the extension, Cancel all applications) is in the one ⋯ at the top of the list (listMenu).
@@ -21,7 +21,7 @@ let on = {};
 export function init(given) { on = given; }
 
 /** Dismiss job, named and drawn as Jobs does it (owner, 21 Dec 2026: "Dismiss job (Recommended)"). */
-const dismissEntry = run => ({icon: 'close', label: t('pagesSessionStates.dismissJob'), title: t('pagesJobsHelp.notInterested'), danger: true, run});
+const dismissEntry = run => ({icon: 'close', label: t('pagesSessionStates.dismissJob'), title: t('pagesJobsHelp.notInterested'), tip: t('pagesSessionStates.dismissTip'), danger: true, run});
 const viewEntry = run => ({icon: 'external', label: t('pagesSessionStates.viewJob').replace(/\s*↗$/, ''), run});
 const postingGone = item => ['posting_gone', 'run_unreadable'].includes(item.background?.reason);   // words-ok: our own hand-off reason ids. The one way on is the row's own button: Remove, Cancel it
 const over = item => !!item.cancelling || isSubmitted(item) || pressedUnsure(item.background) || postingGone(item);
@@ -58,7 +58,7 @@ export function applicationMenu(item) {
   const job = [...(item.url ? [viewEntry(() => on.viewJob(item))] : []), ...(done ? [] : on.cv(item))];
   const application = [...(done ? [] : item.background ? heldEntries(item) : chromeEntries(item)),
     {icon: 'terminal', label: t(on.logShown(item) ? 'pagesCommon.hideLog' : 'pagesCommon.technicalLog'), run: () => on.log(item)}];
-  const ending = ends ? [{icon: 'undo', label: t('pagesSessionStates.cancelApplication'), danger: true, run: () => on.cancel(item)}, dismissEntry(() => on.dismiss(item))] : [];
+  const ending = ends ? [{icon: 'undo', label: t('pagesSessionStates.cancelApplication'), tip: t('pagesSessionStates.cancelTip'), danger: true, run: () => on.cancel(item)}, dismissEntry(() => on.dismiss(item))] : [];
   return grouped([job, application, ending]);
 }
 /** The ⋯ of a checked job that has no application yet (Needs you): the same order; `run`: {view, cv: entries, dismiss}. */

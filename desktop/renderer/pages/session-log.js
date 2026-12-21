@@ -31,6 +31,7 @@ import {nextLine, pipelineStage} from '../pipeline-stage.js';
 import {stepAt} from './session-step.js';
 import {paintNeeds, rowMore} from './needs-list.js';
 import {applicationMenu, listMenu} from './session-menu.js';
+import {paintIconActions} from './icon-actions.js';
 import {askHeldPages} from './held-pages.js';
 
 /** The pipeline stage of a session (pipeline-stage.js), with this page's knowledge of its Chrome tab; Applying's rows and counts use it. */
@@ -137,7 +138,6 @@ export function renderSessionPage() {
   $('ss-title').textContent = sessionCompany(item);
   $('ss-role').textContent = `· ${sessionTitle(item)}`;
   $('ss-status').replaceChildren();
-  $('ss-more').replaceChildren(moreButton(() => applicationMenu(item), t('pagesCommon.more')));
   show($('ss-log'), terminalShown(item));   // the terminal only for a Claude conversation with Claude help on, or when asked (session-steps.js)
   renderSteps(item);   // no terminal behind a form session: the form in Chrome is the whole story
   const job = sessionJob(item);
@@ -168,6 +168,7 @@ export function renderSessionPage() {
   head.append(words);
   $('ss-job').replaceChildren(head);
   renderNextStep(item);
+  paintIconActions(item);
   syncStatus();
   const review = sessionReview(item, formReady(item));
   const [logLabel, logTone] = isSubmitted(item) ? [label, tone] : item.status === 'running' ? [t('pagesCommon.working'), 'info']

@@ -33,6 +33,7 @@ globalThis.window.pilot = new Proxy({
   sessionReopen: async () => assert.fail('a held form must never be reopened in Chrome'),
 }, {get: (all, key) => all[key] || (async () => null)});
 const {renderLive, closeLive, liveEvent} = await import('../../../renderer/pages/session-live.js');
+await import('../../quiet-menu.js');
 const {showInForm} = await import('../../../renderer/pages/session-needs.js');
 const item = {id: 'held', kind: 'form', url: 'https://jobs.example.test/held', company: 'Northwind', background: {mode: 'fill', state: 'needs_user_handoff'}};
 

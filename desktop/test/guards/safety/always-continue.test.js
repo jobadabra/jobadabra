@@ -1,5 +1,6 @@
-// Guard: safety — an unfinished application continues by itself after any restart in its own mode, and nothing that was stopped, or may already have been pressed, is ever filled or sent again.
+// Guard: safety — an unfinished application continues by itself after any restart in its own mode, and nothing that was stopped, or may already have been pressed, is ever sent again.
 // Owner, 19 Dec 2026, asked via AskUserQuestion: "Yes, always continue (Recommended)". One row per hold reason, played for an update, a crash, the person's own quit and a closed page, in Background and Full automation.
+// Owner, 21 Dec 2026, asked via AskUserQuestion: "Reload with same answers (Recommended)": a press with no confirmation whose form was kept is filled again after a restart (lib/unsure-restore.js), and only filled: REFILLED below.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
@@ -75,6 +76,9 @@ const RESTARTS = {
   'the page closed under it': store => store.restore(url, session),
 };
 
+const REFILLED = {restart: 'a quit with the form kept', name: 'pressed, no confirmation'};   // the one possibly sent row that is filled again, never sent
+const refilled = (restart, name) => restart === REFILLED.restart && name === REFILLED.name;
+
 for (const [restart, play] of Object.entries(RESTARTS)) for (const mode of ['fill', 'auto']) {
   const rows = mode === 'auto' ? {...CONTINUES, 'counting down to its Submit': {state: 'waiting_to_submit', readyAt: T0, signature: 'page-1'}} : CONTINUES;
   test(`${restart}, ${mode}: unfinished work goes on in its own mode, judged and confirmed afresh`, async t => {
@@ -90,8 +94,8 @@ for (const [restart, play] of Object.entries(RESTARTS)) for (const mode of ['fil
       if (mode === 'auto') assert.equal((await store.reserve(url, session, 'new-browser', final, config)).submit, false, 'once');
     });
   });
-  test(`${restart}, ${mode}: a stopped, settled or possibly sent job is never filled or sent again`, async t => {
-    for (const [name, state] of Object.entries(STAYS)) await t.test(name, async () => {
+  test(`${restart}, ${mode}: a stopped, settled or possibly sent job is never sent again`, async t => {
+    for (const [name, state] of Object.entries(STAYS).filter(([each]) => !refilled(restart, each))) await t.test(name, async () => {
       const {store} = await world(mode, state);
       await play(store);
       const after = await store.read(url);
@@ -99,6 +103,15 @@ for (const [restart, play] of Object.entries(RESTARTS)) for (const mode of ['fil
       assert.equal(after.reason || '', state.reason || '', 'it keeps its real next step');
       assert.equal((await store.claim(url, session, 'new-browser')).ok, false);
       assert.equal((await store.reserve(url, session, 'old-browser', final, config)).submit, false);
+    });
+    if (restart === REFILLED.restart) await t.test(`${REFILLED.name}: filled again in Background, never sent, and it still asks`, async () => {
+      const {store} = await world(mode, STAYS[REFILLED.name]), back = await play(store);
+      assert.deepEqual([back.state, back.mode, back.unsurePress], ['queued', 'fill', true]);
+      assert.equal((await store.claim(url, session, 'new-browser')).ok, true);
+      assert.equal((await store.reserve(url, session, 'new-browser', final, config)).submit, false, 'no Submit while it is filled');
+      const judged = await store.ready(url, session, 'new-browser', final);
+      assert.deepEqual([judged.state, judged.reason], ['needs_user_handoff', 'submission_outcome_unknown'], 'it asks whether it went');
+      assert.equal((await store.reserve(url, session, 'new-browser', final, config)).submit, false, 'nor once it is filled');
     });
     await t.test('mid-press', async () => {
       const {store} = await world(mode, {state: 'submitting', ...pressed});

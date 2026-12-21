@@ -28,6 +28,7 @@ import {buttonOf} from '../next-step.js';
 import {answerInPage} from './held-answer-press.js';
 import {sentDay} from './session-sent-question.js';
 import {paintEnding} from './session-ending.js';
+import {paintIconActions} from './icon-actions.js';
 
 let view = null;   // the one open live view: {id, root, img, marks, ask, w, h, facts, zoom, card, item, on}
 let listening = false;
@@ -368,6 +369,7 @@ export function renderLive(shown, on) {
   const opens = () => { const node = button(goOnWords, 'primary', () => {}); node.disabled = true; node.setAttribute('aria-busy', 'true'); return node; };
   const actions = reopening(item.id) ? [opens()] : row.filter(name => name !== 'hint').flatMap(name => [].concat(draw[name]()));
   drawActions($('ss-actions'), actions);
+  paintIconActions(item);
   paintEnding(item);
   return card;
 }

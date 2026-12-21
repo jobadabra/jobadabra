@@ -40,6 +40,7 @@ import {NAMES} from './ai/names.js';
 import {cvFactsText} from '../shared/app-core/cv-facts.js';
 import {configForPrompt} from './config-text.js';
 import {factsOf, askCountries, workTable} from './base-facts.js';
+import {confirmedInChrome} from './press-line.js';
 import {OWNER_VALUES} from './owner-guard-env.js';   // test harness only: null in a user's app
 
 export function extensionToken(storage) {
@@ -172,6 +173,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       // form is over too, not left in Application sessions as if Claude were still on it. The "I submitted it"
       // button's own end, without pressing anything.
       submitted(job.url);
+      confirmedInChrome(job.url);
       // Why (14 Dec 2026, live test): nothing pressed in the window did this, so nothing there read the list again: three jobs our servers had sent stood under "Can be applied automatically" with an Apply button.
       tellWindow('moved', ['applied']);
       // The fill's row says it was submitted (what the recap reads): the same row in every Apply mode. A row that cannot be stamped never undoes Applied.
