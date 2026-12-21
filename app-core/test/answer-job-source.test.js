@@ -18,7 +18,11 @@ test('the floor keeps an option that names the recorded source and clears every 
     const out = floorJobSource(answer(value), options, via);
     assert.deepEqual([out.value, out.use], ['', 'propose'], `${value} / ${via || 'no source'}: left open for the person`);
   }
-  assert.deepEqual(floorJobSource(answer('A friend', 'referral_source'), options, 'Example Board').value, 'A friend', 'a source the person saved is theirs, not this floor');
+  assert.equal(floorJobSource(answer('Yes', 'referral_source'), options, 'Example Board').value, 'Yes', 'a question that is not about how they first heard (first_heard unset) is not this floor');
+  for (const fact of ['none', 'referral_source', 'other_saved']) {   // decided by the question, not the tag (Claude review on #5156)
+    const out = floorJobSource({ ...answer('LinkedIn', fact), first_heard: true }, options, 'Example Board');
+    assert.deepEqual([out.value, out.use], ['', 'propose'], `an untagged (${fact}) answer to the question is cleared`);
+  }
 });
 
 test('the ask is given the job\'s recorded source and told to answer a how-did-you-hear question only from it', async () => {

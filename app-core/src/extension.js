@@ -167,7 +167,7 @@ const ANSWER_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['field', 'note', 'value', 'confidence', 'category', 'use', 'fact', 'link_box', 'declares', 'source'],
+        required: ['field', 'note', 'value', 'confidence', 'category', 'use', 'fact', 'link_box', 'first_heard', 'declares', 'source'],
         properties: {
           // Why (A71, 21 Dec 2026): note before value. A model asked with its thinking off gave "No", then reasoned in the note that "the answer is 'Yes'".
           field: { type: 'string' }, note: { type: 'string' }, value: { type: 'string' },
@@ -175,6 +175,7 @@ const ANSWER_SCHEMA = {
           category: { type: 'string', enum: ['knockout', 'legal', 'consent', 'demographic', 'contact', 'preference', 'office_commitment', 'normal', 'written'] },
           use: { type: 'string', enum: ['fill', 'propose'] },
           fact: { type: 'string', enum: FACT_KEYS },
+          first_heard: { type: 'boolean' },   // the AI's reading of the question, whatever fact it names: true when it asks how they first heard of this job (answer-facts.js floorJobSource)
           link_box: { type: 'string', enum: ['work_page', 'own_site', 'work_sample', 'other', 'none'] },   // the AI's reading of a link box (answer-facts.js LINK_RULE)
         },
       },

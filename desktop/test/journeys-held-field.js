@@ -145,14 +145,13 @@ test('scenario: after Continue, a reusable answer is saved for next time and a o
   assert.equal(lines.length, 2, 'one log line each');
 });
 
-// A146, 22 Dec 2026 (owner: "track it down exactly how did we get/reach that job"): "How did you first hear about this job?" is typed from the source the search recorded for that job, and is left for the person when none is recorded or no choice names it.
-test('scenario: how-did-you-hear is answered from the job\'s recorded source, and left open when none is true', async () => {
-  const { answerForm } = await import('../../app-core/src/extension.js');
-  const fields = [{field: 'h', label: 'How did you first hear about this job?', type: 'select', options: ['Example Board', 'LinkedIn', 'Other'], required: true}];
-  const ask = (via, value) => answerForm({PROFILE_TEXT: 'Name: Ada', ANSWERS_TEXT: '', jobSource: async () => via}, {url: 'https://jobs.example/role/1', fields},
-    {messages: {create: async () => ({stop_reason: 'end_turn', usage: {input_tokens: 1, output_tokens: 1, billing: 'subscription'},
-      content: [{type: 'text', text: JSON.stringify({eligible: true, eligibility_note: '', answers: [{field: 'h', value, use: 'fill', fact: 'job_source', category: 'normal', confidence: 'high'}]})}]})}});
-  assert.equal((await ask('Example Board', 'Example Board')).answers.find((a) => a.field === 'h')?.value, 'Example Board');
-  assert.ok(!(await ask('Example Board', 'LinkedIn')).answers.some((a) => a.field === 'h' && a.value), 'an option that is not the recorded source is never typed');
-  assert.ok(!(await ask('', 'LinkedIn')).answers.some((a) => a.field === 'h' && a.value), 'no recorded source: left for the person');
+// A146, 22 Dec 2026 (owner: "track it down exactly how did we get/reach that job"): "How did you first hear about this job?" is typed only when it names the source the search recorded for that job, whatever fact the answer named; otherwise it is left for the person.
+test('scenario: how-did-you-hear is typed from the job\'s recorded source and left open when none is true', async () => {
+  const {floorJobSource} = await import('../../app-core/src/answer-facts.js');
+  const options = ['Example Board', 'LinkedIn', 'Other'], given = (value, fact) => ({field: 'h', value, use: 'fill', fact, first_heard: true, category: 'normal'});
+  assert.equal(floorJobSource(given('Example Board', 'job_source'), options, 'Example Board').value, 'Example Board');
+  for (const [value, fact, via] of [['LinkedIn', 'job_source', 'Example Board'], ['LinkedIn', 'none', 'Example Board'], ['Example Board', 'none', '']]) {
+    const out = floorJobSource(given(value, fact), options, via);
+    assert.deepEqual([out.value, out.use], ['', 'propose'], `${value} (${fact}, source "${via}") is left for the person`);
+  }
 });
