@@ -20,7 +20,7 @@ import {nudgeMissingDetails} from './contact-proposals.js';
 import {sessionPanels} from '../sessions-cache.js';
 import {isLive, logChoice, openLog, refreshSessions, renderDock, renderNextStep, resumeSession, sessionCompany, sessionDuration, sessionJob, sessionList, sessionLogo, sessionReview, sessionState, sessionTail, sessionTitle, sentSessions, sessionsFromCache, sessionsLoaded, ticking} from './sessions.js';
 import {richText} from './rich-text.js';
-import {renderSteps, terminalShown, toggleTechnicalLog} from './session-steps.js';
+import {formLogText, renderFormLog, renderSteps, terminalShown, toggleTechnicalLog} from './session-steps.js';
 import {toastMessage} from './startup.js';
 import {storeName} from '../store-words.js';
 import {NO_PLACE} from '../targets.js';
@@ -235,6 +235,7 @@ export function renderSessionPage() {
     : item.resumable
     ? (resumeOffered() ? ai(t('pagesAuditPunct.a52')) : t('pagesSessionStates.conversationReference'))
     : t('pagesSessionStates.endedNew');
+  renderFormLog(item);   // a form in Jobadabra's browser has its own steps, never Claude's terminal (A97)
   openLog(logChoice[item.id] ?? item.status === 'running', false);
 }
 function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
@@ -273,6 +274,7 @@ export async function attachTerminal(id) {
   // A finished session reads as its conversation (page text, full width); the terminal is for a running Claude
   // (Resume brings it back). Without a transcript, the recorded screen.
   const item = sessionList.find(entry => entry.id === id);
+  if (item && renderFormLog(item)) { shared.termShownFor = id; return; }
   const talk = item && !isLive(item) ? await window.pilot.sessionTranscript(id).catch(() => null) : null;
   const asText = !!talk?.length;
   show($('ss-transcript'), asText);
@@ -332,7 +334,8 @@ export async function init() {
   $('ss-list-more').replaceChildren(moreButton(listMenu, t('pagesCommon.more')));   // what acts on every application
   $('ss-offline-resume').addEventListener('click', () => { const item = sessionList.find(entry => entry.id === shared.openSessionId); if (item) resumeSession(item); });
   $('ss-copy').addEventListener('click', async () => {
-    const text = (await window.pilot.sessionOutput(shared.openSessionId)).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '');
+    const form = sessionList.find(entry => entry.id === shared.openSessionId && entry.background);
+    const text = form ? formLogText(form) : (await window.pilot.sessionOutput(shared.openSessionId)).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '');
     await navigator.clipboard.writeText(text);
     toastMessage(t('pagesSessionStates.logCopied'), t('pagesSessionStates.outputClipboard'), NO_PLACE.done, 'good');
   });
