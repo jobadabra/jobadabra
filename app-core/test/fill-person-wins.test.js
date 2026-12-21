@@ -152,3 +152,27 @@ test('a consent menu the person cleared stays empty, also with consents accepted
   }
   assert.deepEqual(picked, { 'nothing kept': 'y', cleared: '' });
 });
+
+// Owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)"; coordinator 27: the picks "must also survive Fill it again on a closed form and be left out by every late writer".
+const TOOLS = ['Excel', 'Python (pandas, NumPy)', 'Tableau'];
+const tools = () => `<fieldset><legend>Tools you use</legend>${TOOLS.map((name, at) => `<label><input type="checkbox" name="tools" value="t${at}"> ${name}</label>`).join('')}</fieldset>`;
+const ticked = window => [...window.document.querySelectorAll('[name=tools]')].map(box => box.checked);
+// As page/tick-ask.js leaves the boxes (desktop/integration/extension/held-several-choice.test.mjs).
+const give = (window, names) => { for (const box of window.document.querySelectorAll('[name=tools]')) { box.checked = names.includes(box.parentElement.textContent.trim()); box.dataset.jobadabraTheirs = box.dataset.jobadabraGiven = ''; } };
+const copyOf = async window => (await handoffOf({ send: async (method, { expression } = {}) => (method === 'Runtime.evaluate' ? { result: { value: JSON.parse(JSON.stringify(window.eval(expression))) } } : { cookies: [] }) })).snapshot;
+const KIT_TOOLS = [{ field: 'group:Tools you use', question: 'Tools you use', value: 'Tableau', source: 'kit', confidence: 'high' }];
+
+test('no later fill adds to the options the person picked, on the same page or on the form opened again; without their picks the kit answers', { skip }, async () => {
+  const same = open(tools()), again = open(tools()), plain = open(tools());
+  give(same, ['Excel', 'Python (pandas, NumPy)']);
+  const boxes = keptBoxes([], await copyOf(same));
+  assert.deepEqual(boxes.map(box => [box.checked, box.given]), [[true, true], [true, true], [false, true]], 'the option left empty is a part of the answer');
+  await fill(same, KIT_TOOLS, null, {});
+  assert.deepEqual(ticked(same), [true, true, false]);
+  await again.__jobadabraExtensionFill(KIT_TOOLS, {}, { keptBoxes: boxes }, '', false);
+  assert.deepEqual(ticked(again), [true, true, false]);
+  await fill(again, KIT_TOOLS, null, {});
+  assert.deepEqual(ticked(again), [true, true, false], 'a later pass on the opened form too');
+  await fill(plain, KIT_TOOLS, null, {});
+  assert.deepEqual(ticked(plain), [false, false, true]);
+});

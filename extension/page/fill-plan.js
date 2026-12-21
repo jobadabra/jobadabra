@@ -46,11 +46,13 @@
 
   // Describe the form and categories before matching answers and proposals.
   // `kept`: what the app kept of this form; page/fill-theirs.js decides from it which answers stand, and `open` are the rows any other source may still fill.
-  const describePlan = async (given, kept, profile) => {
+  const describePlan = async (given, kept, profile, keptBoxes) => {
+    const {givenBox, boxOf} = window.__jobadabraFillKit;
     const read = prepareAnswers(given);
     let proposedOf = {};   // built below, once the answers' fields are matched to the rows
     const form = await window.__jobadabraDescribeForm();
-    for (const {boxes: _boxes, members: _members, ...group} of window.__jobadabraCheckboxQuestions()) form.push(group);
+    for (const row of form) if (row.type === 'checkbox' && givenBox(boxOf(row.field), keptBoxes)) row.given = true;
+    for (const {boxes, members: _members, ...group} of window.__jobadabraCheckboxQuestions()) form.push({...group, ...(boxes.some(box => givenBox(box, keptBoxes)) ? {given: true} : {})});
     const rowOf = Object.fromEntries(form.map(row => [row.field, row]));
     window.__jobadabraMarkCategories?.([...read, ...(given || []).filter(a => a.use === 'kind')], rowOf);   // the AI's reading, any language: legal never filled (page/categories.js)
     matchCheckboxGroups(read, form, rowOf);

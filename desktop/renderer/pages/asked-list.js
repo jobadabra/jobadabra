@@ -5,19 +5,22 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
 import {actionButton} from './action-row.js';
-import {answerControl} from '../question-control.js';
+import {answerControl, exactPicks} from '../question-control.js';
 import {askedItems} from '../asked-items.js';
 
 const flat = text => String(text || '').replace(/\s+/g, ' ').trim().toLowerCase();
-const CONTROL = {choice: 'single', text: 'text'};
+const CONTROL = {choice: 'single', several: 'multi', text: 'text'};
+
+// What one row says to the page: the options picked, exactly as the form names them, or the typed value.
+const answerOf = ({item, value}) => (item.kind === 'several' ? {key: item.key, picks: exactPicks.of(value, item.options)} : {value: String(value || '').trim()});
 
 // One row's way of writing (`write(item, answer, last)`: askedList's inTurn): off while the page answers, then "Filled in the page", or on again when the page refused it. `last`: nothing else is left, so the run may go on.
 function writer(row, write, isLast) {
-  return async (value, parts) => {
+  return async (answer, parts) => {
     if (row.busy || row.done) return;
     row.busy = true;
     parts.forEach(part => { part.disabled = true; });
-    const result = await write(row.item, {value}, () => isLast(row));
+    const result = await write(row.item, answer, () => isLast(row));
     row.busy = false;
     if (result !== 'done') { parts.forEach(part => { part.disabled = false; }); return; }
     row.done = true;
@@ -54,28 +57,29 @@ function tickPart(row, write, isLast) {
 
 function answerPart(row, send, typed) {
   const {item} = row, choice = item.kind === 'choice';
-  row.value = String(typed[item.label] ?? item.suggested ?? '');
+  row.value = String(typed[item.label] ?? (item.kind === 'several' ? exactPicks.value(item.options.filter(option => item.suggested.split(' && ').includes(option))) : item.suggested) ?? '');
   const parts = [];
   // The form's own long-text box and date picker get the app's paragraph box and date picker (owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)").
-  const input = answerControl({control: item.kind === 'text' && ['textarea', 'date'].includes(item.type) ? item.type : CONTROL[item.kind], options: item.options}, row.value, next => { row.value = next; if (choice && next && send) send(next, parts); },
-    {ariaLabel: item.label, placeholder: t('pagesCommon.yourAnswer')});
+  const input = answerControl({control: item.kind === 'text' && ['textarea', 'date', 'number'].includes(item.type) ? item.type : CONTROL[item.kind], options: item.options}, row.value, next => { row.value = next; if (choice && next && send) send({value: next}, parts); },
+    {ariaLabel: item.label, placeholder: t('pagesCommon.yourAnswer'), exact: item.kind === 'several'});
+  if (item.kind === 'several') input.focus = () => input.querySelector('button').focus();   // a group of buttons takes no focus itself
   input.classList.add('ss-ask-input');
   row.input = input;
   parts.push(...(['INPUT', 'SELECT', 'TEXTAREA'].includes(input.tagName) ? [input] : [...input.querySelectorAll('button, input')]));
   if (!send || (choice && !row.value)) return [input];
   // A typed answer, and a suggested choice nobody has picked yet, wait for the person's Use.
   const use = actionButton(t('pagesStrategy.use'), 'secondary', () => {
-    const value = String(row.value || '').trim();
-    if (!value) { input.focus(); return; }
-    send(value, [...parts, use]);
+    const answer = answerOf(row);
+    if (!(answer.value || answer.picks?.length)) { input.focus(); return; }
+    send(answer, [...parts, use]);
   });
-  input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing && input.tagName !== 'TEXTAREA') use.click(); });   // Enter in a paragraph box is a new line
+  input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing && input.tagName !== 'TEXTAREA' && item.kind !== 'several') use.click(); });   // Enter in a paragraph box is a new line, on an option it picks it
   return [input, use];
 }
 
 /** What a row is answered with: its control, or "Open in form" for what only the page can take; an agreement whose whole text is not known here is read and ticked on the page. */
 function controls(row, {write, showInPage, typed, isLast}) {
-  const {item} = row, here = item.kind === 'tick' ? write && item.agreement?.text : item.kind !== 'page';
+  const {item} = row, here = item.kind === 'tick' ? write && item.agreement?.text : item.kind === 'several' ? !!write : item.kind !== 'page';
   if (here) return item.kind === 'tick' ? tickPart(row, write, isLast) : answerPart(row, write && writer(row, write, isLast), typed);
   if (!write) return [];
   row.input = actionButton(t('pagesSession.openInForm'), 'secondary', () => showInPage(item.label));
@@ -89,7 +93,7 @@ const rowHead = (item, write) => [...(namesItself(item, write) ? [] : [el('b', '
   ...(item.knockout ? [el('b', 'ss-need-knock', t('pagesDetails.knockout'))] : [])];
 
 /**
- * `state`: the form's report. `write(item, {value} | {tick, key, text}, {last})` -> 'done' | 'gone' | 'refused': puts one answer, or the person's tick of exactly that text, into the held page; null on a closed form, whose answers go
+ * `state`: the form's report. `write(item, {value} | {key, picks} | {tick, key, text}, {last})` -> 'done' | 'gone' | 'refused': puts one answer, or the person's tick of exactly that text, into the held page; null on a closed form, whose answers go
  * in with Fill it again. `namesOnly`: an open page that takes no answer from here: the questions are lines to read, with no box (Codex review on #5006). `showInPage(label)`: opens the page at a field only it can take. `typed`: {label: text} kept from an earlier drawing.
  * -> the list, or null when nothing is asked. `.answers()`: [{question, value, input}] of the rows not written yet; `.next()`: the first row still open, one answered here before one only the page takes, {question, kind, input, onPage: only the page can take it} or null; `.used()`: whether one is being or was written; `.left()`: how many rows are still open.
  */
@@ -107,6 +111,7 @@ export function askedList(state, {write = null, namesOnly = false, showInPage = 
     if (!namesOnly) line.append(...controls(row, {write: inTurn, showInPage, typed, isLast}));
     row.body.append(...rowHead(item, write && !namesOnly), line);
     if (item.kind === 'tick' && !write && !namesOnly) row.body.append(el('span', 'muted small', t('pagesPipeline.tickLater')));
+    if (item.kind === 'several' && write && !namesOnly) line.before(el('span', 'muted small', t('pagesReadyTab.pickAll')));
     row.node.append(el('span', 'ss-need-num', String(rows.length + 1)), row.body);
     rows.push(row);
     list.append(row.node);

@@ -229,3 +229,19 @@ test('a refill types an earlier value only when it was judged; a declaration lef
   assert.deepEqual(theirsOf({answers: [each('judged', {declares: 'none'}), each('unjudged', {}), each('held', {declares: 'held'}), each('theirs', {declares: 'held', mine: true})]}),
     [{field: 'judged', label: 'judged', value: 'No', mine: false}, {field: 'held', label: 'held', cleared: true}, {field: 'theirs', label: 'theirs', value: 'No', mine: true}]);
 });
+
+// Coordinator 27, 21 Dec 2026: the options picked in the drawer hold as their other answers do (#5008), so Full automation never sends a form that lost one.
+test('a form that does not hold every option the person picked, or ticks one they left empty, is not proven theirs', async t => {
+  const r = await rig(t), box = (value, checked) => ({key: 'tools', value, words: `Tools | ${value}`, checked, given: true}), picked = [box('Excel', true), box('Tableau', false)];
+  const save = (boxes, seen = ['tools']) => { const page = read(FILLED); r.kept.save('s1', JOB, {...page, snapshot: {...page.snapshot, boxes, seen}}); };
+  save(picked);
+  assert.equal(r.kept.notTheirs('s1'), '');
+  r.kept.unprove('s1');
+  assert.equal(r.kept.notTheirs('s1'), 'unproven', 'opened again: not read yet');
+  save([], []);
+  assert.equal(r.kept.notTheirs('s1'), 'unproven', 'a step without the question says nothing');
+  save([], ['tools']);
+  assert.equal(r.kept.notTheirs('s1'), 'unproven', 'the pick is gone from the page');
+  save(picked);
+  assert.equal(r.kept.notTheirs('s1'), '', 'put back as they left it');
+});

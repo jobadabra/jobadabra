@@ -28,3 +28,8 @@ test('a text or a list past its cap is dropped whole, never cut', () => {
 });
 
 test('an older extension that sends none leaves an empty list', () => assert.deepEqual(asksOf(undefined), []));
+
+test('only a list the page can set and read back is marked pickable', () => {
+  const [picked, loose] = asksOf([ask({multiple: true, pickable: true}), ask({key: 'a-2', multiple: true, pickable: 'yes'})]);
+  assert.deepEqual([picked.pickable, 'pickable' in loose], [true, false]);
+});

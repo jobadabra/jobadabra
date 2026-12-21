@@ -129,7 +129,7 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     return one ? {tabId: tab.id, documentId: one.documentId, frameId: one.frameId ?? 0, label: one.result.label || label} : null;
   }
 
-  /** The one document of this session's owned tab that holds the agreement `ask` {key, label, text} with exactly that text (page/tick-ask.js) -> {tabId, documentId}, or null. */
+  /** The one document of this session's owned tab that holds the agreement `ask` {key, label, text} with exactly that text, or the several-choice question {key, label, picks} (page/tick-ask.js) -> {tabId, documentId}, or null. */
   async function agreementIn(session, ask) {
     const row = (await all())[String(session || '')];
     const tab = row && chrome.scripting?.executeScript ? await chrome.tabs.get(row.tab).catch(() => null) : null;

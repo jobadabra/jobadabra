@@ -62,6 +62,7 @@
       const [box] = same, label = box?.labels?.[0];
       if (same.length !== 1 || box.disabled || 'jobadabraTheirs' in box.dataset || !(visible(box) || (label && visible(label)))) continue;
       box.dataset.jobadabraTheirs = '';
+      if (kept.given) box.dataset.jobadabraGiven = '';   // the person's answer to a several-choice question (page/tick-ask.js): it stays theirs on this page too
       const target = visible(box) ? box : label;
       if (box.checked !== kept.checked) (globalThis.__jobadabraPress?.(target) || target.click());
       if (box.checked === kept.checked) back += 1;

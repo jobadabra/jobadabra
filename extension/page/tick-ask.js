@@ -1,26 +1,48 @@
-// Ticks one agreement on a held page for the person, who read its whole text in the app's drawer and ticked it there (background-apply.js answerHeld is the only caller).
+// Ticks one agreement on a held page for the person, who read its whole text in the app's drawer and ticked it there, or sets the options they picked there (background-apply.js answerHeld is the only caller).
 // Why (owner, 19 Dec 2026, asked via AskUserQuestion: "Tick in the drawer", for every agreement, "I certify" too).
 // Invariants: only a real checkbox, found by the key the page's report gave it (page/open-asks.js), still the same question with exactly the text the person read; it presses nothing else, never a button
-// or a link; no fill, AI or Full automation calls it. Extension's own world, after page/open-asks.js. Guards: desktop/test/guards/safety/held-answer-no-press.test.js, desktop/integration/extension/held-agreement-tick.test.mjs.
+// or a link; picks are the form's own options word for word, all of them or none, and the boxes are then the person's (data-jobadabra-given: no fill sets them after, page/fill-theirs.js); no fill, AI or Full automation calls it. Extension's own world, after page/open-asks.js. Guards: desktop/test/guards/safety/held-answer-no-press.test.js, desktop/integration/extension/held-agreement-tick.test.mjs.
 (() => {
   if (window.__jobadabraTickAsk) return;
   const identity = text => window.__jobadabraPanelForm.clean(text).slice(0, 120).toLowerCase();   // the app keeps 120 characters of a label (desktop/lib/review.js)
-  const boxOf = ({key, label, text}) => {
-    if (!key || !label || !text) return null;
-    const found = window.__jobadabraPanelForm.fields().filter(field => (field.control || field.el)?.dataset?.jobadabraKey === key);
-    const box = found.length === 1 && !found[0].group ? found[0].control || found[0].el : null;
-    if (!box?.matches('input[type=checkbox]') || box.disabled || identity(found[0].label) !== identity(label)) return null;
-    const [now] = window.__jobadabraOpenAsks([{...found[0], filled: false, draft: false}], () => true);   // read again at this moment: the page may say something else than the person read
-    return now?.key === key && now.text === text ? box : null;
+  // The one field the report named `key`, still the same question.
+  const fieldOf = ({key, label}) => {
+    const found = key && label ? window.__jobadabraPanelForm.fields().filter(field => (field.control || field.el)?.dataset?.jobadabraKey === key) : [];
+    return found.length === 1 && identity(found[0].label) === identity(label) ? found[0] : null;
   };
-  /** Whether this document holds the agreement `ask` {key, label, text}. Reads only. */
-  window.__jobadabraHasAsk = ask => !!boxOf(ask);
+  const set = (box, want) => { if (box.checked !== want) globalThis.__jobadabraPress(box); };
+  const settled = () => new Promise(resolve => setTimeout(resolve, 300));   // a page that draws its box again, or takes the tick off, does so in its own handlers
+  const boxOf = ask => {
+    const field = ask.text ? fieldOf(ask) : null, box = field && !field.group ? field.control || field.el : null;
+    if (!box?.matches('input[type=checkbox]') || box.disabled) return null;
+    const [now] = window.__jobadabraOpenAsks([{...field, filled: false, draft: false}], () => true);   // read again at this moment: the page may say something else than the person read
+    return now?.key === ask.key && now.text === ask.text ? box : null;
+  };
+  // The boxes of a several-choice question as the report offers them now (page/open-asks.js `pickable`), or null.
+  const optionsOf = ask => {
+    const field = fieldOf(ask), [now] = field ? window.__jobadabraOpenAsks([{...field, filled: false, draft: false}], () => false) : [];
+    return now?.pickable ? window.__jobadabraPickBoxes(field) : null;
+  };
+  /** Whether this document holds the agreement `ask` {key, label, text}, or the several-choice question {key, label, picks}. Reads only. */
+  window.__jobadabraHasAsk = ask => !!(ask.picks ? optionsOf(ask) : boxOf(ask));
   /** Sets that box to `ask.tick` and reads it back after the page's own scripts ran. -> true when the page kept it. */
   window.__jobadabraTickAsk = async ask => {
     const box = boxOf(ask), want = ask.tick === true;
     if (!box) return false;
-    if (box.checked !== want) globalThis.__jobadabraPress(box);
-    await new Promise(resolve => setTimeout(resolve, 300));   // a page that draws its box again, or takes the tick off, does so in its own handlers
+    set(box, want);
+    await settled();
     return box.isConnected && box.checked === want;
+  };
+  /** Sets the question's boxes to exactly `ask.picks` (the form's own option names) and reads all of them back. -> true when the page kept every one; else false, with the boxes as they were before. */
+  window.__jobadabraPickAsk = async ask => {
+    const options = optionsOf(ask), picks = new Set(ask.picks), before = options?.map(({box}) => box.checked);
+    if (!options || !picks.size || [...picks].some(pick => !options.some(({name}) => name === pick))) return false;
+    // Unticked first: a question with a most ("up to 3") has room for the new ones. One at a time: a page that keeps its own list has taken one before the next.
+    const put = async wanted => { for (const on of [false, true]) for (const [at, {box}] of options.entries()) if (wanted(at) === on) { set(box, on); await null; } await settled(); };
+    const want = at => picks.has(options[at].name), kept = wanted => options.every(({box}, at) => box.isConnected && box.checked === wanted(at));
+    await put(want);
+    if (!kept(want)) { await put(at => before[at]); return false; }
+    for (const {box} of options) { delete box.dataset.jobadabraTicked; box.dataset.jobadabraTheirs = box.dataset.jobadabraGiven = ''; }   // the ones left empty too: the whole answer is theirs (desktop/ready-fill/live.mjs, page/fill-checks.js putBackBoxes)
+    return true;
   };
 })();

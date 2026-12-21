@@ -21,7 +21,7 @@ const PRESS = /pressOnce|\.click\(|submit\(|reserve\(|requestSubmit|dispatchEven
 
 test('the answer path writes and judges only: no press, click, Submit or reservation', () => {
   const extension = read('extension/background-apply.js');
-  for (const name of ['answerHeld', 'tickHeld', 'goOnAfterAnswer']) assert.doesNotMatch(body(extension, name), PRESS, name);
+  for (const name of ['answerHeld', 'tickHeld', 'pickHeld', 'goOnAfterAnswer']) assert.doesNotMatch(body(extension, name), PRESS, name);
   const app = read('desktop/lib/held-answer.js');
   assert.doesNotMatch(body(app, 'answerHeld'), PRESS, 'lib/held-answer.js');
   assert.doesNotMatch(app, /^import .*(submit|press|reserve)/m, 'held-answer.js imports nothing that presses');
@@ -40,6 +40,8 @@ test("an agreement is ticked only by the person's press in the drawer: one way i
   const using = word => execFileSync('git', ['grep', '-l', '--untracked', word, '--', 'extension', 'app-core/src', 'desktop/lib', 'desktop/ready-fill', 'desktop/renderer', 'desktop/main.js'], {cwd: root, encoding: 'utf8'}).trim().split('\n').map(file => file.replaceAll('\\', '/')).sort();
   assert.deepEqual(using('__jobadabraTickAsk'), ['extension/background-apply.js', 'extension/page/tick-ask.js']);
   assert.match(body(read('extension/background-apply.js'), 'tickHeld'), /__jobadabraTickAsk\(/);
+  assert.deepEqual(using('__jobadabraPickAsk'), ['extension/background-apply.js', 'extension/page/tick-ask.js'], 'the picks of a several-choice question: the same one way in');
+  assert.equal([...read('extension/background-apply.js').matchAll(/\bpickHeld\(session, \{/g)].length, 1, 'called from answerHeld only');
   assert.equal([...read('extension/background-apply.js').matchAll(/\btickHeld\(session, \{/g)].length, 1, 'called from answerHeld only');
   assert.deepEqual(using('lib/held-answer.js'), ['desktop/lib/session-handlers.js', ...using('lib/held-answer.js').filter(file => file !== 'desktop/lib/session-handlers.js' && !/^import .*held-answer\.js/m.test(read(file)))].sort(), 'the app calls it from the window\'s own message only');
   assert.deepEqual(using('pilot.sessionAnswerHeld'), ['desktop/renderer/pages/held-answer-press.js']);

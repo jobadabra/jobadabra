@@ -206,7 +206,7 @@
     // The popup guard (page/guard-gate.js): between the stages a layer that opened over the form is closed by the extension, or the fill is held and types nothing more.
     let held = false;
     const gate = async () => { if (!held && await (window.__jobadabraGate?.() ?? true) === false) held = true; return !held; };
-    const {form, open, held: theirs, rowOf, reach, proposedOf, all, answers} = await describePlan(fromFill, resume?.keptAnswers, profile);   // the person's own answers first (page/fill-theirs.js): no other source is given their fields
+    const {form, open, held: theirs, rowOf, reach, proposedOf, all, answers} = await describePlan(fromFill, resume?.keptAnswers, profile, resume?.keptBoxes);   // the person's own answers first (page/fill-theirs.js): no other source is given their fields
     const {contact, contactFields, fromCvFields} = planContact(answers, form, profile, theirs);
     const todo = [], review = [], armed = []; D.all('.jobadabra-badge').forEach(badge => badge.remove());
     const consentChoices = await gate() ? fillConsentChoices(all.filter(answer => !theirs.has(answer.field)), form, acceptConsents) : {filled: [], armed: []};
