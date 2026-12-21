@@ -179,9 +179,9 @@ test('a job with an application at work says its step, never the earlier check\'
   const {rowChipOf} = await import('../../../renderer/apply-triage-pick.js');
   const read = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: true, simple: true, why: ''};
   assert.equal(rowChipOf(read, null).label, 'Can send itself', 'no application: the check speaks, as what will happen');
-  const needs = rowChipOf(read, {stage: 'needs', step: ['FillAgain', {}]});
+  const needs = rowChipOf(read, {stage: 'needs', line: 'Nothing was kept, so it starts from an empty form'});
   assert.deepEqual([needs.label, needs.tone, needs.short], ['Nothing was kept, so it starts from an empty form', 'warn', '']);
-  const shown = rowChipOf(read, {stage: 'filling', step: null});
+  const shown = rowChipOf(read, {stage: 'filling', line: ''});
   assert.deepEqual([shown.label, shown.tone, shown.short], ['In a session', 'neutral', 'see its session'], 'the app is still filling: no step for the person');
   assert.match(shown.detail, /session/i);
 });
