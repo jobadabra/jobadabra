@@ -15,7 +15,7 @@ const said = (field, value, use = 'fill') => ({field, value, use, confidence: us
 const FIRST = [said('first', 'Ada'), said('years', '6'), said('notice', '1 month'), said('visa', 'No', 'propose')];   // languages: left out, nothing known
 
 /** One fill through the real route. `ai`: what the AI answers. -> {open: the questions left to the person, asked: the fields the AI was asked, typed: what the page now holds}. */
-async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = '', touched = [], failPart = 0} = {}) {
+async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = '', touched = [], failPart = 0, fields: FORM = FIELDS} = {}) {
   const asked = [], judged = [];
   let running = 0, together = 0;
   const reply = said => ({stop_reason: 'end_turn', usage: {input_tokens: 1, output_tokens: 1, billing: 'subscription'}, content: [{type: 'text', text: JSON.stringify(said)}]});
@@ -37,12 +37,12 @@ async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = 
   }}};
   const env = {EXTENSION_TOKEN: 'fictional', aiClient, PROFILE_TEXT: `Name: Ada\nPython: 6 years\nNotice: ${notice}${more}`, ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', store: {findJob: async () => null},
     nightAnswers: (page, fields) => kept.answersFor(page, fields, job), onKeptChecked: (page, checked) => { kept.markChecked(page, checked, job); }, onAsked: (page, what) => { kept.noteAsked(page, what, job); }};
-  const response = await handleExtension(new Request('http://127.0.0.1/extension/answer', {method: 'POST', headers: {Authorization: 'Bearer fictional', 'content-type': 'application/json'}, body: JSON.stringify({url, fields: FIELDS})}), env);
+  const response = await handleExtension(new Request('http://127.0.0.1/extension/answer', {method: 'POST', headers: {Authorization: 'Bearer fictional', 'content-type': 'application/json'}, body: JSON.stringify({url, fields: FORM})}), env);
   const body = await response.json();
   assert.equal(response.status, 200, JSON.stringify(body));
   const typed = Object.fromEntries(body.answers.filter(each => each.use === 'fill' && each.value).map(each => [each.field, each.value]));
   assert.equal('context' in body, false, 'what the answers rest on never leaves the app');
-  return {asked, judged, together, typed, proposed: Object.fromEntries(body.answers.filter(each => each.use === 'propose').map(each => [each.field, each.value])), open: FIELDS.map(each => each.field).filter(field => !typed[field])};
+  return {asked, judged, together, typed, proposed: Object.fromEntries(body.answers.filter(each => each.use === 'propose').map(each => [each.field, each.value])), open: FORM.map(each => each.field).filter(field => !typed[field])};
 }
 // The page as the hidden tab holds it when the app goes away: what was typed, the open questions empty.
 const snapshot = typed => ({url: PAGE, storage: {cookies: [], origins: []}, snapshot: {files: [], fields: FIELDS.map(({field, label}) => ({id: field, name: field, type: 'text', label, value: typed[field] || '', ...(typed[field] === '' ? {emptied: true} : {})}))}});   // '' = the person emptied it (live.mjs `emptied`)
@@ -143,4 +143,49 @@ test('a tab that lost its session mark gets nothing kept, the job named or not: 
   assert.ok(kept.answersFor(TAB, FIELDS, JOB), 'control: the marked tab');
   assert.equal(kept.answersFor(PAGE, FIELDS, JOB), null);
   assert.equal(kept.answersFor(PAGE, FIELDS), null);
+});
+
+// Why (A80b, 21 Dec 2026, met live): six survey questions filled from the saved answers came back as "proposed for you to confirm" after an update: an answer of ours that was not in the saved page was taken for one the person had cleared.
+const SURVEY = [{field: 'first', label: 'First name', type: 'text'}, {field: 'radio:age', label: 'What is your age?', type: 'radio', options: ['20-29', '30-39']},
+  {field: 'group:comm', label: 'Which communities do you belong to?', type: 'checkbox-group', multiple: true, options: ['Veteran', 'None of the above']}, {field: 'terms', label: 'I agree to the terms', type: 'checkbox'}];
+const survey = (declares = 'none') => [said('first', 'Ada'), {...said('radio:age', '30-39'), category: 'demographic', declares}, {...said('group:comm', 'None of the above'), category: 'demographic', declares}];
+const surveyPage = typed => ({url: PAGE, storage: {cookies: [], origins: []}, snapshot: {files: [], fields: [{id: 'first', name: 'first', type: 'text', label: 'First name', value: 'Ada'},
+  {id: 'a1', name: 'age', type: 'radio', label: 'What is your age?', value: typed, shown: '30-39'}, {id: 'c1', name: 'comm', type: 'checkbox', label: 'None of the above', value: typed}]}});
+async function surveyAgain(typed, declares, placeless) {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kept-survey-')), kept = createKeptForms(folder), first = await fill(kept, survey(declares), {fields: SURVEY});
+  assert.deepEqual(Object.keys(first.typed), ['first', 'radio:age', 'group:comm'], 'control: the first fill typed all three');
+  kept.save('s1', JOB, surveyPage(typed));
+  return {first, kept: createKeptForms(folder, {placeless}), folder};
+}
+for (const [when, typed] of [['on the page', true], ['not on the page yet', false]]) for (const declares of ['none', undefined]) {
+  test(`saved survey answers ${when} at a restart are filled again, not only offered (the AI ${declares ? 'judged them ordinary' : 'left that word out'})`, async () => {
+    const {first, kept} = await surveyAgain(typed, declares), again = await fill(kept, survey(declares), {fields: SURVEY});
+    assert.deepEqual([again.typed, again.proposed], [first.typed, {}]);
+    assert.deepEqual(again.asked, [], 'an answer already checked is not asked again');
+  });
+}
+
+test('an agreement that is not on the saved page is never filled again by itself', async () => {
+  const {kept} = await surveyAgain(true, 'none');
+  for (const category of ['legal', 'consent']) {
+    kept.noteAsked(TAB, {asked: [{field: 'terms', label: 'I agree to the terms', answer: {...said('terms', 'checked'), category, declares: 'settled'}}], facts: []}, JOB);
+    assert.equal((await fill(kept, survey(), {fields: SURVEY})).typed.terms, undefined, category);
+  }
+});
+
+test('a permit answer that names no place and is not on the saved page is asked again, never typed from the record', async () => {
+  const label = 'Do you have work authorization in that country?', asked = [{field: 'permit', label}], {kept} = await surveyAgain(true, 'none', text => text === label);
+  kept.noteAsked(TAB, {asked: [{field: 'permit', label, answer: {...said('permit', 'No'), category: 'knockout', declares: 'settled'}}], facts: []}, JOB);
+  const found = kept.answersFor(TAB, asked, JOB);
+  assert.deepEqual([found.open, found.rest.map(each => each.field)], [[], ['permit']]);
+});
+
+test('a fill that only offers our own earlier answers is counted (the live bug), a right offer is not', async () => {
+  const {kept} = await surveyAgain(true, 'none'), row = (label, over) => ({label, outcome: 'left', reason: 'proposed for you to confirm', ...over}), run = (...trace) => ({pageUrl: TAB, trace});
+  const age = row('What is your age?'), group = row('Which communities do you belong to?', {multiple: true});
+  assert.equal(kept.offeredAgain(run(age, group), JOB), 2);
+  assert.equal(kept.offeredAgain(run(row('Expected salary'), {...age, outcome: 'filled', reason: ''}), JOB), 0, 'the AI only ever proposed it, or it was filled');
+  kept.save('s1', JOB, {...surveyPage(true), snapshot: {...surveyPage(true).snapshot, boxes: [{key: 'c1', value: 'on', words: 'None of the above', checked: false}], seen: ['c1']}}, {byPerson: true});
+  assert.equal(kept.offeredAgain(run(group), JOB), 0, 'they unticked it');
+  assert.equal(createKeptForms(fs.mkdtempSync(path.join(os.tmpdir(), 'kept-none-'))).offeredAgain(run(age), JOB), 0, 'a first fill');
 });

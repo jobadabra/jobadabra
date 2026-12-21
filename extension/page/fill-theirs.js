@@ -18,11 +18,13 @@
   /** Whether a checkbox belongs to an answer the person gave in the app's drawer (page/tick-ask.js): marked on this page, or kept from the form before it was reopened (`kept`: desktop/lib/kept-boxes.js). */
   const givenBox = (box, kept) => !!box && ('jobadabraGiven' in box.dataset || (kept || []).some(each => each.given && each.key === (box.id || box.name)));
 
-  /** `all`: the fill's answers; `form`: its rows (`given`: a question of checkboxes the person answered in the drawer, givenBox); `kept`: what the app kept (a later pass gives none and goes by the first one's); `details`: the fields the saved details would fill. -> {all, held: the fields no other source may fill}. */
+  /** `all`: the fill's answers; `form`: its rows (`given`: a question of checkboxes the person answered in the drawer, givenBox; `unticked`: one with an option they unticked); `kept`: what the app kept (a later pass gives none and goes by the first one's); `details`: the fields the saved details would fill. -> {all, held: the fields no other source may fill}. */
   const personFirst = (all, form, kept, details = new Set()) => {
     if (kept) window.__jobadabraTheirs = kept;
     const held = new Set(), mine = [];
     let rest = all || [];
+    // A question of checkboxes in which they unticked an option: offered, never filled (A80b, 21 Dec 2026: a restart now fills our own ticked answers again).
+    for (const {field} of form.filter(row => row.unticked && !rest.some(answer => answer.field === row.field && answer.source === OWN))) { held.add(field); rest = rest.map(answer => (answer.field === field && answer.use !== 'kind' ? {...answer, use: 'propose'} : answer)); }
     for (const {field} of form.filter(row => row.given && !rest.some(answer => answer.field === row.field && answer.source === OWN))) { held.add(field); rest = rest.filter(answer => answer.field !== field); }
     for (const each of window.__jobadabraTheirs || []) {
       const row = rowFor(form, each), given = row && rest.filter(answer => answer.field === row.field);

@@ -32,6 +32,7 @@ import {client as engineClient, keptAnswerClient} from './ai/index.js';
 import * as learnings from './learnings.js';
 import {nightAnswers} from './ready-handoff.js';
 import {jobOfTab} from './session-job.js';
+import {answersOffered, storeRoute} from './open-flow.js';
 import {keptFormsFor} from './kept-forms.js';
 import * as gmailOffer from './gmail-offer.js';
 import {t} from '../i18n/server-notices.js';
@@ -211,6 +212,8 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     onRun: async run => {
       // A running count of forms the extension filled (technical reports' daily health line: how much it helps).
       storage.saveSettings({formsFilled: (storage.settings().formsFilled || 0) + 1});
+      const offered = keptFormsFor(storage).offeredAgain(run, jobOfTab(run.pageUrl));
+      if (offered) { appLog('fill', `${offered} answer(s) typed before the restart were only offered after it`); answersOffered(storeRoute(storage.settings()), offered); }
       const job = await find(run.url).catch(() => null);
       const added = await questions.collect(storage, run, job?.company || '', undefined, async labels => verdicts.judge(storage, labels, {facts: await factsOf(storage), answered: await verdicts.answeredOf(storage, await questions.standardAnswers(storage)),
         company: job?.company || '', url: run.url, host: hostOf(run.url), ai: claudeAi(storage)}),

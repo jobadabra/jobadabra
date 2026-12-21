@@ -54,18 +54,20 @@ function take(kept, each, byPerson) {
 
 /**
  * The kept answers after one read of the page. `old`: the kept form or null; `read`: the read's answers, blanks included (ready-handoff.js answersFromSnapshot); `others`: the
- * places it leaves out (otherPlaces). -> {answers, cleared: [{field, label}], proven: [the keys of what is theirs and in the page], blanks: [the fields read empty, so a value in one later is new]}. A field first seen with a value is theirs only
+ * places it leaves out (otherPlaces). -> {answers, cleared: [{field, label}], proven: [the keys of what is theirs and in the page], blanks: [the fields read empty, so a value in one later is new], emptied: [{field, label}]}. A field first seen with a value is theirs only
  * when the page shows no fill of ours on it: our own late fill is stamped (extension/page/fill-report.js markFilled; fr, 20 Dec 2026).
  */
 export function keptTheirs(old, read, {byPerson = false, others = []} = {}) {
   const byKey = list => new Map((list || []).map(each => [keyOf(each), each]));
   const kept = {answers: byKey(old?.answers), cleared: byKey(old?.cleared), blanks: new Set(old?.blanks || [])};
+  const emptied = byKey(old?.emptied);   // emptied by hand, whoever the form was with at this read: such a field's answer is only offered after a restart (app-core/src/kept-open.js)
+  for (const each of read) if (each.answer.value !== '') emptied.delete(keyOf(each)); else if (each.emptied) emptied.set(keyOf(each), {field: each.field, label: each.label});
   // An empty field takes a kept answer away only when the page says the person emptied it by hand (live.mjs `emptied`). A page that loaded again, or a site that emptied its own field, takes nothing away.
   // Why (#5026, 21 Dec 2026): it was told by counting (more than one answer, all empty), so a person who emptied every field got the old answers back, and one reload of a one-field form lost its answer.
   const unsaid = each => each.answer.value === '' && !each.emptied && kept.answers.has(keyOf(each));
   for (const each of read) if (!unsaid(each)) take(kept, each, byPerson);
   const answers = [...kept.answers.values()], cleared = [...kept.cleared.values()], page = [...read.map(({field, label, answer}) => ({field, label, value: answer.value})), ...others];
-  return {answers, cleared, proven: provenBy(new Set(old?.proven || []), owed({answers, cleared}), page), blanks: [...kept.blanks].slice(-MAX_BLANKS)};
+  return {answers, cleared, proven: provenBy(new Set(old?.proven || []), owed({answers, cleared}), page), blanks: [...kept.blanks].slice(-MAX_BLANKS), emptied: [...emptied.values()].slice(-MAX_BLANKS)};
 }
 
 // An earlier fill's value comes back by itself only when it was judged an ordinary answer. Not judged (no `declares`): the answer call shows it or asks (app-core/src/kept-recheck.js).

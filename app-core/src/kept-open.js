@@ -48,12 +48,15 @@ async function touchedByPart(part, open, client, model) {
   } catch { return null; }
 }
 
-// An open question's answer as the page shows it: a proposal or a kind. One that was meant to be typed and is not on the page was cleared or refused there: proposed, never typed again by itself.
+// An answer of ours that is not in the saved page is filled again, through the restore's own checks (kept-recheck.js), unless the person emptied that field (`emptied`, desktop/lib/kept-theirs.js). An agreement never is.
+// Why (A80b, 21 Dec 2026, met live): "not on the page" was read as "cleared", but a ticked group of boxes is never among the page's saved answers, and a restart can come before the typing: six saved survey answers were only offered.
+const refilled = ({ answer, emptied }) => answer?.use === 'fill' && String(answer.value ?? '') !== '' && !emptied && !['legal', 'consent'].includes(answer.category);
+// An open question's answer as the page shows it: a proposal or a kind. One the person emptied, or an agreement, is proposed, never typed again by itself.
 const asOpen = (each) => (each.answer && each.answer.use === 'fill' ? { ...each.answer, use: 'propose', guess: undefined } : each.answer);
 
 /**
  * `known`: a restored form's {answers, rest, open: [{field, label, answer (null: the AI gave none), facts: [fingerprints saved when it was asked]}]}. `context()`: what an answer rests on now.
- * -> known with `rest` less the questions that stay open, `stays` (their fields), `back` (their answers) and `restamp` ([{asked, facts}] for env.onAsked): the new lines that were read and do not concern them.
+ * -> known with `rest` less the questions that stay open, our own answers to fill again added to `answers`, `stays` (the open fields), `back` (their answers) and `restamp` ([{asked, facts}] for env.onAsked): the new lines that were read and do not concern them.
  */
 export async function openAgain(env, known, { context, client }) {
   if (!known.open.length) return known;
@@ -70,6 +73,6 @@ export async function openAgain(env, known, { context, client }) {
     for (const key of judged) before.add(key);
     if (judged.length && still.length) restamp.push({ asked: still.map(({ field, label, answer }) => ({ field, label, answer })), facts: lines.map((line) => line.key).filter((key) => before.has(key)) });
   }
-  const fields = new Set(stays.map((each) => each.field));
-  return { ...known, rest: known.rest.filter((f) => !fields.has(f.field)), stays: [...fields], back: stays.map(asOpen).filter(Boolean), restamp };
+  const fields = new Set(stays.map((each) => each.field)), again = stays.filter(refilled), open = stays.filter((each) => !refilled(each));
+  return { ...known, answers: [...known.answers, ...again.map((each) => each.answer)], rest: known.rest.filter((f) => !fields.has(f.field)), stays: open.map((each) => each.field), back: open.map(asOpen).filter(Boolean), restamp, again: again.length };
 }
