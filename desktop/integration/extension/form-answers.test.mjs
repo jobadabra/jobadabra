@@ -150,6 +150,8 @@ test('a yes/no pair is one question, and our own panel is never read as the form
   await page.setContent(PAIRS);
   const cdp = await page.context().newCDPSession(page), rows = await readAnswers(cdp);
   assert.deepEqual(rows.map(row => [row.label, row.value]), [['Do you have the right to work in France?', ''], ['Are you over 18?', 'Yes'], ['Remote?', 'Yes'], ['Relocate?', 'No']]);
-  assert.deepEqual(await setAnswer(cdp, {id: rows[0].id, label: rows[0].label, value: 'Yes'}), {ok: true, value: 'Yes'});
-  assert.equal((await readAnswers(cdp))[0].value, 'Yes');
+  assert.deepEqual(rows.map(row => row.kind), ['page', 'page', 'choice', 'choice']);
+  // Buttons with no shared name stay the live page's: a click from here would leave both chosen.
+  assert.equal((await setAnswer(cdp, {id: rows[1].id, label: rows[1].label, value: 'No'})).why, 'refused');
+  assert.equal(await page.evaluate(() => document.querySelectorAll('[name=x2]:checked').length), 0, 'nothing was clicked');
 }));

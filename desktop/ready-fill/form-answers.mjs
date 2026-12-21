@@ -53,6 +53,8 @@ function inPage(ask) {
   const said = unit => {
     const [e] = unit;
     if (chosen.has(e)) return {kind: 'page', value: flat(chosen.get(e).value)};
+    // Buttons that share no name do not switch each other off, so a click from here could leave two chosen: shown, and changed only in the live page (review on #5138).
+    if (e.type === 'radio' && unit.some(one => !e.name || one.name !== e.name)) return {kind: 'page', value: unit.filter(one => one.checked).map(own).join(' · ')};
     if (e.type === 'radio') return {kind: 'choice', value: own(unit.find(one => one.checked) || {labels: [], getAttribute: () => ''}), options: unit.map(own)};
     if (e.type === 'checkbox' && unit.length > 1) return {kind: 'page', value: unit.filter(one => one.checked).map(own).join(' · ')};
     if (e.type === 'checkbox') return {kind: 'tick', value: e.checked ? 'on' : ''};
