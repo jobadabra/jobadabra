@@ -215,3 +215,18 @@ test('a survey option the person unticked stays unticked on the reopened form, i
   await other.__jobadabraExtensionFill(KIT_TOOLS, DETAILS, { keptAnswers: [], keptBoxes: [] }, '', false);
   assert.deepEqual(ticked(other), [false, false, true], 'control');
 });
+
+// 22 Dec 2026, met live: the form was once read while a permit question was left for the person ('held'), so after a restart the page only offered the table's own answer.
+test('the work-rights table\'s answer is typed into a field kept as left for the person; a kit\'s is only offered, and a cleared field stays cleared', { skip }, async () => {
+  const table = value => [{ field: 'q2', value, source: 'Claude (on the page)', confidence: 'high', use: 'fill', computed: 'work_table' }];
+  const snapshot = { field: 'q2', label: 'Current company', answer: { field: 'q2', value: 'Yes', use: 'fill', declares: 'held' } };
+  const held = theirsOf({ answers: [snapshot], cleared: [] });
+  const window = open();
+  await fill(window, [kit('q2', 'Current company', 'No')], held);
+  assert.equal(values(window).q2, '', 'the kit is only offered');
+  await fill(window, table('Yes'), null);
+  assert.equal(values(window).q2, 'Yes');
+  const other = open();
+  await fill(other, table('Yes'), [gone('q2', 'Current company *')]);
+  assert.equal(values(other).q2, '');
+});
