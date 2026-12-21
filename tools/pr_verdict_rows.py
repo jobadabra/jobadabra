@@ -105,7 +105,13 @@ def write(repo, sha, wanted, gh, dry_run=False):
     return done
 
 
-def close_superseded(repo, sha, wanted_ids, gh):
+def retire(repo, sha, gh, dry_run=False):
+    """Close every open row of a commit that is no open PR's head any more: nothing writes them again, so they would read "running" for ever."""
+    if not dry_run:
+        close_superseded(repo, sha, set(), gh, 'superseded by a newer commit', 'The pull request moved on; this run\'s row is not updated any more.')
+
+
+def close_superseded(repo, sha, wanted_ids, gh, title='superseded by a newer run', summary='A newer run of the same title replaced this one; its row is on this head.'):
     """Close every open display row of `sha` whose run is no longer counted (a newer run of the same title replaced it): neutral, "superseded". Paged: a head can hold over 100 check runs."""
     import json
     lines = gh('api', '--paginate', f'repos/{repo}/commits/{sha}/check-runs?per_page=100', '--jq',
@@ -113,7 +119,7 @@ def close_superseded(repo, sha, wanted_ids, gh):
     for found in (json.loads(line) for line in lines.splitlines() if line.strip()):   # one object per line, whatever the page
         if found['external_id'] not in wanted_ids:
             gh('api', '-X', 'PATCH', f"repos/{repo}/check-runs/{found['id']}", '-f', 'status=completed', '-f', 'conclusion=neutral',
-               '-f', 'output[title]=superseded by a newer run', '-f', 'output[summary]=A newer run of the same title replaced this one; its row is on this head.')
+               '-f', f'output[title]={title}', '-f', f'output[summary]={summary}')
 
 
 def publish(repo, sha, pulls, live, state, gh, server, now, dry_run=False, summary_path=''):

@@ -43,7 +43,7 @@ CI_FILES = re.compile(r'^(\.github/|tools/pr-|desktop/e2e/(lib/plan|lib/pr-suite
 # the other journeys run after each merge, main-steps.yml). A workflow outside it (the users' Always On daily/scout/mail.yml,
 # the nightly, a release) never runs on a PR, so editing it does not slow a PR: #2137 went red at 11.4 min, every check green, for daily/scout/mail.yml.
 # Guard: tests/tooling/ci/test_pr_verdict.py recomputes it from .github/workflows (a new PR workflow fails there until listed).
-PR_WORKFLOWS = {'beta-approve.yml', 'claude-review-shared.yml', 'claude-review.yml', 'clock-moved.yml', 'coverage-report.yml', 'e2e-windows.yml', 'e2e.yml', 'extension-store-publish.yml', 'feedback-ai-closed.yml', 'pr-labels.yml', 'harness.yml',
+PR_WORKFLOWS = {'beta-approve.yml', 'claude-review-shared.yml', 'claude-review.yml', 'clock-moved.yml', 'coverage-report.yml', 'e2e-windows.yml', 'e2e.yml', 'extension-store-publish.yml', 'feedback-ai-closed.yml', 'pr-labels.yml', 'pr-verdict.yml', 'harness.yml',
                 'integration.yml', 'key-org-proof.yml', 'office-addon.yml', 'page-cases.yml', 'pr-closed-cancel.yml', 'pr-e2e-steps.yml', 'pr-gate.yml', 'prompt-cases-night.yml', 
                 'smoke.yml', 'tests-desktop-windows.yml', 'tests-desktop.yml', 'tests-python.yml', 'tests-worker.yml', 'keychain-mac.yml'}
 
@@ -443,6 +443,7 @@ def main():
     pulls, files, messages = pr_meta(a.repo, a.sha)
     number, write = open_pr(pulls)
     if a.revalidate_head and not any(p.get('state') == 'open' and not p.get('merged_at') and p.get('head_sha') == a.sha for p in pulls):
+        companion(a.repo, os.environ.get('GITHUB_SHA') or a.sha, 'pr_verdict_rows', lambda old: old.retire(a.repo, a.sha, gh, a.dry_run), 'old rows')
         print('sweep: no open PR still has this head'); return 0
     if not write:
         print(f'the pull request of {a.sha[:7]} is merged or closed: nothing to write'); return 0
