@@ -42,5 +42,9 @@ export const sleptMs = (now = Date.now()) => slept + (suspendedAt == null ? 0 : 
 export const awakeNow = (now = Date.now()) => now - sleptMs(now);
 /** Milliseconds awake since the latest observed sleep. Zero during a suspend, Infinity before any wake. */
 export const awakeSinceWake = (now = Date.now()) => suspendedAt != null ? 0 : wokeAt == null ? Infinity : Math.max(0, now - wokeAt);
+/** Whether something that began when sleptMs() was `sleptBefore` crossed a sleep, or ends while the computer is still waking (WAKE_SETTLE_MS): its failure may be the sleep's, not ours. */
+export const crossedSleep = (sleptBefore, now = Date.now()) => sleptMs(now) > sleptBefore || awakeSinceWake(now) < WAKE_SETTLE_MS;
+/** Whether the computer is asleep or still waking now (WAKE_SETTLE_MS): what fails now may be the sleep's, not ours. */
+export const aroundWake = (now = Date.now()) => awakeSinceWake(now) < WAKE_SETTLE_MS;
 /** Clears all observed sleep and wake times between tests. */
 export function resetSleepForTests() { slept = 0; suspendedAt = null; wokeAt = null; lastTick = null; sleptAtTick = 0; }
