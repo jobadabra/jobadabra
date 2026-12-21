@@ -21,6 +21,7 @@ import * as review from './review.js';
 import * as terminals from './terminals.js';
 import {startTracking} from './tab-expect.js';
 import {applicationReport, startApplicationReport} from './application-report.js';
+import {startKnockoutCounts} from './knockout-counts.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
 import {scheduledKind} from './scheduled-sessions.js';
 import {startFlowHealth} from './flow-health.js';
@@ -90,6 +91,7 @@ export function registerTelemetryHandlers(ctx) {
     if (storage.settings().lastRunVersion !== identity.version) storage.saveSettings({lastRunVersion: identity.version});
     onSearchDone(info => { void reportSearch(storage, telemetry, info); });   // one report per finished Find jobs run (lib/search-report.js)
     server.setAppliedHook(info => track('applied', info));
+    startKnockoutCounts(track);
     startApplicationReport({track, bySchedule: id => scheduledKind(storage, id) === 'apply', formOf: id => review.allStates().find(state => state.id === id)});   // one event per application (lib/application-report.js)
     review.onState(applicationReport.form);
     app.on('before-quit', () => { applicationReport.flush(); void analytics?.flush(); });

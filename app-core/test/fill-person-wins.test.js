@@ -194,3 +194,12 @@ test('an answer the AI wrote is still marked unread on the reopened form, by the
   const checked = { ...kept, answers: kept.answers.map(each => ({ ...each, checked: true })) };
   for (const before of [kept, checked]) assert.equal(keptTheirs(before, await read(), { byPerson: true }).answers[0].answer.draft, undefined, 'read: said no more');
 });
+
+test('an earlier answer read only once, by an older build, is not typed over a kit answer that is only offered; one read twice, or the person\'s own, is', { skip }, async () => {
+  const offer = [{ ...kit('q1', 'Notice period', 'No'), use: 'propose' }], earlier = { field: 'q1', label: 'Notice period *', value: 'Yes' };
+  for (const [kept, shown] of [[{ ...earlier, mine: false, once: true }, ''], [{ ...earlier, mine: false }, 'Yes'], [{ ...earlier, mine: true }, 'Yes']]) {
+    const window = open();
+    await fill(window, offer, [kept]);
+    assert.equal(values(window).q1, shown, JSON.stringify(kept));
+  }
+});

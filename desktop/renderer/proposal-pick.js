@@ -4,7 +4,7 @@ import {t} from '../i18n/index.js';
 // In order: what the fill proposed for that field (a value the form did not take); else, when the field asks for a contact detail
 // (the extension knew it, or Claude read the label: lib/contact-keys.js), your saved detail, then the CV's (or the Profile's) proposal; else an empty
 // box that keeps what you type for every form. null: nothing to propose (the row stays "Open in form"). `source` is one of
-// lib/proposal-use.js SOURCES: what the session page counts when the row is shown and used.
+// lib/proposal-use.js SOURCES, or fill_knockout (a likely answer to a knockout question, `knockouts`: lib/knockout-counts.js): what the session page counts when the row is shown and used.
 const NAMES = {phone: 'helperRest.phone', street: 'helperRest.street', postal_code: 'helperRest.postalCode', location: 'helperRest.town', birth_date: 'helperRest.birthDate',
   place_of_origin: 'helperRest.originPlace', salutation: 'helperRest.salutation', first_name: 'helperRest.firstName', last_name: 'helperRest.lastName', email: 'helperRest.email'};
 // Why (19 Dec 2026, owner's 0.9.71 retest A07): Geneva was offered for a yes/no office question the fill reported no proposal for; the field's own choices
@@ -25,9 +25,9 @@ export function onChoices(proposal, choice) {
   return choice ? {...proposal, value: choice, original: proposal.value, from: t('helperRest.proposalFormValue', {from: proposal.from, value: proposal.value})}
     : {...proposal, value: '', key: '', original: proposal.value, from: t('helperRest.proposalNoChoice', {value: proposal.value})};
 }
-function proposalOf({proposals = [], label, key = '', contact = {}, cv = []} = {}) {
+function proposalOf({proposals = [], knockouts = [], label, key = '', contact = {}, cv = []} = {}) {
   const found = proposals.find(proposal => proposal.label === label);
-  if (found?.value) return {value: found.value, key: found.key || key || '', source: found.guess ? 'fill_guess' : 'fill_tried',
+  if (found?.value) return {value: found.value, key: found.key || key || '', source: !found.guess ? 'fill_tried' : knockouts.includes(label) ? 'fill_knockout' : 'fill_guess',
     from: found.guess ? t('helperRest.likelyAnswer') : t('helperRest.fillNotTaken')};
   const wants = found?.key || key;
   if (!wants) return null;

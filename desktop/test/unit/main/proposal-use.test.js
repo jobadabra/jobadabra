@@ -34,6 +34,7 @@ test('every proposal the session page can show names its source, one of the coun
     profile: {label, key: 'location', cv: [{field: 'location', value: 'Nyon', sure: false, source: 'profile'}]},
     empty: {label, key: 'location'},
   };
+  assert.equal(pickProposal({...producers.fill_guess, knockouts: [label]}).source, 'fill_knockout', 'counted on its own (lib/knockout-counts.js), and with fill_guess on the site');
   assert.deepEqual(Object.keys(producers), SOURCES);
   for (const [source, ask] of Object.entries(producers)) assert.equal(pickProposal(ask).source, source, source);
 });

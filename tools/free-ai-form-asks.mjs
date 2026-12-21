@@ -16,6 +16,7 @@ export const FORMS = [
   ['eu-efta-de', [['Sind Sie EU/EFTA/CH Staatsbürger(in)? (Erforderlich)', 'radio', JN, {v: ['Ja']}]]],
   ['permit-fr', [['Avez-vous un permis de travail pour exercer dans le pays ?', 'select', ['Oui', 'Non'], {v: ['Oui']}]]],
   ['work-fr-ashby', [['Avez-vous le droit de travailler en France ?', 'radio', OUI, {v: ['Oui']}]]],
+  ['right-to-work-fr', [['Do you have the Right to Work in France?', 'radio', YN, YES]]],   // answered "No" beside a profile that allows the EU / EEA (21 Dec 2026, a live fill)
   ['legally-authorised', [['Are you legally authorised to work full-time in the country of the role?', 'combobox', YN, YES]]],
   ['hybrid-office', [['Are you willing and able to work from our Utrecht office three days a week?', 'radio', YN, FREE]]],
   ['based-sydney', [['Are you based in Sydney, Australia?', 'radio', YN, {v: ['No']}]]],

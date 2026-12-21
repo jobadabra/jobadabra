@@ -1,0 +1,54 @@
+// An answer an employer can reject on by itself (work permit, sponsorship, a required licence or language) is typed only when a second, separate reading of what the person saved agrees with it.
+// The AI judges: it gets the question, the answer about to be typed and the saved lines, names the line that decides, and says agrees, contradicts or unsure. The code only checks that this
+// line really is a saved one and compares nothing itself: no country list, no word rule.
+//   agrees -> typed. contradicts -> no answer and no suggestion: the person is asked. unsure, a line that is not saved, a busy AI or no reply -> shown for the person to confirm.
+// Why (A71, 21 Dec 2026, seen live): "Do you have the Right to Work in France?" was filled "No", sure, beside a profile that says EU / EEA: yes, freely; Full automation would have sent it.
+// Declarations about the person have their own, stricter reading (declared-facts.js). Used by extension.js answerForm. Guarded by app-core/test/knockout-check.test.js.
+import { held, lineOf } from './declared-facts.js';
+
+// The line comes before the verdict, so the model reads before it judges (Free AI's model is asked with its thinking off: desktop/lib/free-ai-translate.js).
+const SCHEMA = { type: 'object', additionalProperties: false, required: ['verdicts'], properties: { verdicts: { type: 'array', items: { type: 'object', additionalProperties: false,
+  required: ['id', 'line', 'says'], properties: { id: { type: 'integer' }, line: { type: 'string' }, says: { type: 'string', enum: ['agrees', 'contradicts', 'unsure'] } } } } } };
+export const KNOCKOUT_INSTRUCTIONS = `A job application form is about to be filled for an applicant. Each answer below can get the applicant rejected on its own, so check it against what the applicant saved.
+You get "saved": the lines the applicant saved about themselves, and "answers": the form's question, its options and the answer about to be given. Any language. For each answer:
+- line: first find the one saved line that decides the question, and copy it word for word; "" when none does.
+- says: then judge the answer against that line. "agrees": the line, read plainly, leads to this same answer. "contradicts": the line leads to another answer. "unsure": no line decides it, or it could be read either way.
+A line about a region covers every place in it: a right to work in the EU or EEA holds in each member country, and someone who may work somewhere freely needs no sponsorship there. It says nothing about a place outside that region.
+Mind which way the question asks: "Do you need sponsorship?" and "Do you have the right to work?" take opposite answers from the same line.
+Answer every id.`;
+
+const CHOICES = ['select', 'radio', 'combobox'], PERMIT = ['work_permit', 'sponsorship'];
+/** Whether the first reading calls the question a knockout: by its kind, or a work permit or sponsorship whatever kind it gave. */
+export const readsAsKnockout = (a) => a.category === 'knockout' || PERMIT.includes(a.fact);
+/** What the answer call returns: an ordinary answer ('none') is 'settled', nothing is left to check. Only this call says it, so a kept answer without it is asked once (kept-recheck.js) and one with it never again. */
+export const settled = (a) => (a.declares === 'none' ? { ...a, declares: 'settled' } : a);
+// 'legal' on a choice is a knockout by our own rule (answer-declarations.js legalChoice), applied after this. Left alone: a guess, which is only suggested (answer-facts.js typeGuess), what the code
+// counted itself, a home (its own reading), and the owner's 18 Dec rule (worked here before, from the CV's history).
+const isKnockout = (a, type) => a.use === 'fill' && String(a.value ?? '') !== '' && a.fact !== 'none' && !['person', 'worked_here', 'held', 'stated'].includes(a.declares) && !a.converted && !a.computed
+  && !['home_location', 'salary', 'employment_history'].includes(a.fact) && (readsAsKnockout(a) || (a.category === 'legal' && CHOICES.includes(type)));
+const spoken = (a, type) => (type !== 'checkbox' ? a.value : a.value === 'checked' ? 'ticked (yes)' : 'not ticked (no)');
+
+/** `answers` with every knockout read a second time; `lines`: declared-facts.js savedLines. One call for the whole form, none without a knockout -> {answers, usage, counts: {agrees, contradicts, unsure, noReply}}. */
+export async function settleKnockouts(answers, { fields, lines, client, model }) {
+  const byId = new Map(fields.map((f) => [f.field, f])), typeOf = (a) => byId.get(a.field)?.type;
+  const items = answers.flatMap((a, id) => (isKnockout(a, typeOf(a)) ? [{ id, question: byId.get(a.field)?.label || '', options: byId.get(a.field)?.options, answer: spoken(a, typeOf(a)) }] : []));
+  if (!items.length) return { answers, usage: null, counts: null };
+  const response = await client.messages.create({ model, max_tokens: 2000, system: KNOCKOUT_INSTRUCTIONS, messages: [{ role: 'user', content: JSON.stringify({ saved: lines, answers: items }) }],
+    output_config: { format: { type: 'json_schema', schema: SCHEMA } } }, { headers: { 'x-jp-action': 'answer' } }).catch(() => null);
+  const verdictOf = verdictsOf(response, lines), asked = new Set(items.map((item) => item.id)), counts = { agrees: 0, contradicts: 0, unsure: 0, noReply: 0 };
+  for (const id of asked) counts[verdictOf(id)] += 1;
+  const shown = (a) => ({ ...a, use: 'propose', guess: undefined }), settle = { agrees: (a) => a, contradicts: (a) => held(a, typeOf(a)), unsure: shown, noReply: shown };
+  return { answers: answers.map((a, id) => (asked.has(id) ? settle[verdictOf(id)](a) : a)), usage: response?.usage || null, counts };
+}
+
+/** The reply as id -> 'agrees' | 'contradicts' | 'unsure' | 'noReply' (no readable verdict for it). A verdict that names no saved line, or two for one answer, is 'unsure'. */
+function verdictsOf(response, lines) {
+  let said = null;
+  try { said = JSON.parse(response.content.find((block) => block.type === 'text').text).verdicts; } catch { said = null; }   // no readable reply: said as noReply below
+  const verdicts = Array.isArray(said) ? said : [];
+  return (id) => {
+    const own = verdicts.filter((v) => v.id === id);
+    if (!own.length) return 'noReply';
+    return own.length === 1 && lineOf(own[0].line, lines) && ['agrees', 'contradicts'].includes(own[0].says) ? own[0].says : 'unsure';
+  };
+}

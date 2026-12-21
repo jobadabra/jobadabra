@@ -46,7 +46,7 @@ test('a detail proposed for a Yes/No question meets the field\'s choices: Geneva
 
 test('the session row passes the report\'s field choices to the proposal, apart from the AI\'s picks', () => {
   const source = readFileSync(new URL('../../../renderer/pages/need-proposal.js', import.meta.url), 'utf8');
-  assert.match(source, /const \{proposals = \[\], choices: fieldChoices = \[\]\} = reviewStates\.get\(item\.id\)/);
-  assert.match(source, /pickProposal\(\{proposals, choices: fieldChoices, label,/);
+  assert.match(source, /const \{proposals = \[\], knockouts = \[\], choices: fieldChoices = \[\]\} = reviewStates\.get\(item\.id\)/);
+  assert.match(source, /pickProposal\(\{proposals, knockouts, choices: fieldChoices, label,/);
   assert.match(source, /choices\.has\(ask\)/, 'the module\'s map of the AI\'s picks keeps its own name');
 });

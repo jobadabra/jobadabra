@@ -46,7 +46,7 @@
   const markFilled = (field, grounded, judged) => {
     const name = String(field), group = name.startsWith('aria:') && window.__jobadabraFillKit.radioOps.groupOf(name.slice(5));
     const els = group ? [group] : controlsOf(name);
-    for (const el of els) if (el) { el.setAttribute('data-jobadabra-filled', ''); el.dataset.jobadabraGrounding = grounded ? 'known' : 'unknown'; if (judged) el.dataset.jobadabraDeclares ||= 'none'; if (group) window.__jobadabraFillKit.radioOps.stampChoice(group); else el.dataset.jobadabraGave = /^(radio|checkbox)$/.test(el.type) ? String(el.checked) : String(el.value ?? '').slice(0, 160); }
+    for (const el of els) if (el) { el.setAttribute('data-jobadabra-filled', ''); el.dataset.jobadabraGrounding = grounded ? 'known' : 'unknown'; if (judged) el.dataset.jobadabraDeclares ||= 'settled'; if (group) window.__jobadabraFillKit.radioOps.stampChoice(group); else el.dataset.jobadabraGave = /^(radio|checkbox)$/.test(el.type) ? String(el.checked) : String(el.value ?? '').slice(0, 160); }
   };
 
   // Return the saved-detail key recognized for a row.

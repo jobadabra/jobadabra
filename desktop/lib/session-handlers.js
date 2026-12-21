@@ -25,6 +25,7 @@ export async function closeSessionTab({review, closeTab}, old) {
   return (await review.delivered(old.id, 6000)) || await closeTab({id: old.id, boundTab: review.tabOf(old.id)});
 }
 
+import {knockoutAnswered} from './knockout-counts.js';
 import {cleanUse} from './proposal-use.js';
 import * as learnedAnswers from './learned.js';
 import {boardName} from './control-events.js';
@@ -276,7 +277,9 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     return keepEditedAnswer(row, label, value);
   });
   // What the person did with a proposed answer (lib/proposal-use.js): fixed words, counted by the form's board and this app's version.
-  checkedSessions.handle('sessionProposalUse', (_, id, source, act) => {
+  checkedSessions.handle('sessionProposalUse', (_, id, given, act) => {
+    const source = given === 'fill_knockout' ? 'fill_guess' : given;   // the site counts it with the other likely answers; on its own it goes to lib/knockout-counts.js
+    if (source !== given) knockoutAnswered(act);
     const state = review.allStates().find(item => item.id === String(id));
     let host = '';
     try { host = new URL(String(state?.url || terminals.get(String(id))?.url || '')).hostname; } catch { /* no address */ }

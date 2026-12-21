@@ -23,6 +23,10 @@ function model(answers, states = 'yes') {
   const calls = { form: 0, check: [] };
   return { calls, client: { messages: { create: async (request) => {
     if (!request.output_config.format.schema.properties.verdicts) { calls.form += 1; return reply({ eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], answers }); }
+    if (request.output_config.format.schema.properties.verdicts.items.properties.says) {   // the reading of a knockout answer has its own test (knockout-check.test.js): here it agrees
+      const { saved, answers: given } = JSON.parse(request.messages[0].content);
+      return reply({ verdicts: given.map(({ id }) => ({ id, line: saved.find((line) => line.length > 12), says: 'agrees' })) });
+    }
     calls.check.push(request);
     if (states instanceof Error) throw states;
     const items = JSON.parse(request.messages[0].content);
@@ -107,7 +111,7 @@ test('worked here before keeps the owner\'s 18 Dec rule: "No" from the CV\'s his
   assert.deepEqual(typed((await fill('menu', said({ declares: 'worked_here', fact: 'other_saved' }))).answers), []);
 });
 
-test('an ordinary question is untouched and costs no second question', async () => {
+test('a question that declares nothing is untouched and costs no declaration check', async () => {
   const { answers, calls } = await fill('menu', said({ declares: 'none', fact: 'work_permit' }), { label: 'Are you authorised to work in Switzerland?' });
   assert.deepEqual([answers[0].value, answers[0].use, calls.check.length], ['No', 'fill', 0]);
 });
@@ -131,7 +135,7 @@ test('reopening a kept form: a declaration nothing saved states becomes an open 
 test('reopening: a saved declaration, and an ordinary choice, come back filled; the person\'s own answer is never asked', async () => {
   const stated = await restore({ value: 'No', recheck: 'k' }, said({ source: TYPES.radio.saved }), { env: { ANSWERS_TEXT: TYPES.radio.saved } });
   assert.equal(typed(stated.answers).length, 1);
-  const ordinary = await restore({ value: 'Yes', recheck: 'k' }, said({ value: 'Yes', declares: 'none', fact: 'none' }));
+  const ordinary = await restore({ value: 'Yes', recheck: 'k' }, said({ value: 'Yes', declares: 'none', fact: 'none', category: 'normal' }));
   assert.deepEqual(typed(ordinary.answers).map((a) => a.value), ['Yes']);
   const mine = await restore({ value: 'No', recheck: 'k', mine: true }, null);
   assert.deepEqual([typed(mine.answers).length, mine.calls.form], [1, 0]);

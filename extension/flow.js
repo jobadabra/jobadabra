@@ -341,7 +341,7 @@ export async function fillTab(tab, connection, {useAI = true, force = false, kit
   const gate = await prepareFillPage(run);
   if (gate) return gate;
   run.answers = kitAnswers.map(a => ({field: a.field, value: a.answer, question: a.question, source: 'kit',
-    confidence: a.needs_review ? 'low' : 'high', category: a.category || '', ...(a.declares ? {declares: a.declares} : {})}));
+    confidence: a.needs_review ? 'low' : 'high', category: a.category || '', ...(a.declares ? {declares: a.declares === 'none' ? 'settled' : a.declares} : {})}));   // settled: what is typed from the kit is no declaration and no knockout (tab-pages.js fillableKit), so a kept form does not ask it again
   Object.assign(run, {ai: null, aiError: null, later: [], pendingAI: null, kitSkips: false});   // pendingAI: Claude's answers on their way while the known fields fill (below)
   run.me = await resolveFillContact(run);
   const answerStop = await resolveFillAnswers(run);
