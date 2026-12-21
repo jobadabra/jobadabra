@@ -64,7 +64,7 @@ join head "$head" || notrun "could not lay jobadabra-web over the PR head (did w
 MISSING='Cannot find (module|package)|ERR_MODULE_NOT_FOUND|ModuleNotFoundError|No module named'
 red=(); gaps=$(wc -l < "$scratch/skipped" | tr -d ' '); for test in $picks; do
   out="$(run_one "$scratch/head" "$test")" && continue
-  if printf '%s' "$out" | grep -Eq "$MISSING"; then echo "::warning::web test NOT run: $test needs a package this job does not install ($(printf '%s' "$out" | grep -Em1 "$MISSING" | cut -c1-160))"; gaps=$((gaps + 1)); continue; fi
+  if grep -Eq "$MISSING" <<< "$out"; then echo "::warning::web test NOT run: $test needs a package this job does not install ($(grep -Em1 "$MISSING" <<< "$out" | cut -c1-160))"; gaps=$((gaps + 1)); continue; fi
   red+=("$test"); printf '\n::group::red on this PR: %s\n%s\n::endgroup::\n' "$test" "$out"
 done
 [ "${#red[@]}" = 0 ] && { echo "every jobadabra-web test that reads this PR's files passes$([ "$gaps" -gt 0 ] && echo " (web tests NOT run: $gaps, see above)")"; exit 0; }

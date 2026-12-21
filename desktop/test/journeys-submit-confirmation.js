@@ -183,7 +183,8 @@ test('J-submit: a Send that kept the form open and sent nothing is told as not s
   t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
   const ext = await extension(t), {createSubmitWatch} = ext, pageRead = fakeChrome.scripting.executeScript;
   fakeChrome.webNavigation = {getAllFrames: async () => [{frameId: 0}]};
-  fakeChrome.scripting.executeScript = async given => (given.func?.name === 'frameTraffic' ? [{result: {born: 0, listed: 3, statuses, page: 200}}] : pageRead(given));
+  const askedFrom = [];
+  fakeChrome.scripting.executeScript = async given => { if (given.func?.name !== 'frameTraffic') return pageRead(given); askedFrom.push(given.args[0]); return [{result: {fresh: false, listed: 3, statuses, page: 200}}]; };
   t.after(() => { delete fakeChrome.webNavigation; fakeChrome.scripting.executeScript = pageRead; delete local.backgroundOwner; delete local.backgroundApplySessions; });
   let told = [];
   t.mock.method(globalThis, 'fetch', async (url, init) => {
@@ -195,10 +196,12 @@ test('J-submit: a Send that kept the form open and sent nothing is told as not s
     statuses = left; told = [];
     personSubmitted(now, ext);
     const pressAt = now;
+    store['submit:7'].clickedAt = pressAt - 40_000;   // the worker heard of the click 40 s later
     Object.assign(local, {backgroundOwner: 'owned-browser', backgroundApplySessions: {[SESSION]: {mode: 'fill', revealedAt: 1}}});
     await createSubmitWatch({note: async () => {}, ended: async () => {}}).watchSubmission(7);
     for (let i = 0; i < 3000; i++) await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(told.map(one => one.after), words, `left the page: ${left.join(' ') || 'nothing'}`);
+    assert.equal(askedFrom.at(-1), pressAt - 40_000, 'what left is counted from the click in the page, not from when the worker heard of it');
     if (!left.length) assert.ok(told[1].at - pressAt >= ext.LATE_CONFIRMATION_MS, 'never before the long look ended: a request still under way is not listed yet');
   }
 });
