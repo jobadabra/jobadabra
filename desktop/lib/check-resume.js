@@ -35,11 +35,12 @@ export function checkEnd({state, reason = '', check}) {
 /** Pure: the person pressed Try again on a held check (also one asked twice): counted from the start. null when it is not held at a check, or a Submit was pressed. */
 export const retried = state => (state?.manualOverride && isCheck(state.reason) && !state.attempt && !state.submittedAt ? {...state, check: {again: 0, solved: false}} : null);
 /**
- * Continue or Try again on a form held at a check: another look at its open page, in the same session; never an empty form in its place.
+ * Try again (Continue) on a form whose check was asked twice: another look at its open page, in the same session; never an empty form in its place.
  * `parts`: the controller's {askAgain(item), browser()}. -> null when it is not such a form or its page is gone (the usual way goes on), else continueApplication's answer.
  */
 export async function lookAgain(item, kept, {askAgain, browser} = {}) {
-  if (!retried(kept) || !askAgain) return null;
+  // Only where the automatic way stopped: before that the page is looked at by itself, and Continue answers that the check is the person's (guard: test/unit/main/fill-again.test.js).
+  if (!retried(kept) || (kept.check?.again || 0) < CHECK_TRIES || !askAgain) return null;
   const pages = await browser().sessionsWithPage([item.id]).catch(() => null);
   if (pages && !pages.has(item.id)) return null;
   if (!pages || !(await askAgain(item))) return {ok: false, busy: true};   // a browser or a store that does not answer changes nothing

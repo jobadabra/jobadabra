@@ -69,6 +69,7 @@ test('Try again on a held check: the same open page is looked at, also after it 
   assert.equal((await lookAgain(item, kept, {askAgain, browser: browser(new Set(['s1']))})).how, 'running');
   assert.deepEqual([looked, (await r.saved()).check], [['s1'], {again: 0, solved: false}]);
   assert.equal((await r.tell({action: 'check-passed', solved: true})).ok, true, 'and it may go on again');
-  assert.equal(await lookAgain(item, {manualOverride: true, reason: 'captcha_runtime', attempt: 'a'}, {askAgain, browser: browser(new Set(['s1']))}), null);
+  for (const not of [{attempt: 'a', check: {again: 2}}, {check: {again: 1}}, {}])
+    assert.equal(await lookAgain(item, {manualOverride: true, reason: 'captcha_runtime', ...not}, {askAgain, browser: browser(new Set(['s1']))}), null);
 });
 
