@@ -8,6 +8,7 @@
 //   - a failed or abandoned end carries the attempt's last ten steps with the seconds between them (`trail`, to the site only) and is sent right away (at once, or at the end of the send already running);
 //   - reporting never changes, delays or breaks the flow: every send and file write is caught.
 // Guard: test/unit/main/flow-health.test.js.
+import {connected, noteTry} from './connect-tries.js';
 import crypto from 'node:crypto';
 import {awakeNow, sleptMs} from './awake.js';
 
@@ -47,6 +48,12 @@ export const FLOWS = {
   mail: {steps: ['read'], limitMs: 60 * MIN, reasons: ['not-connected', 'ai-limit', 'ai-not-ready', 'google-expired', 'offline', 'unreachable', 'ai-unusable', 'slept']},
   cancel: {steps: ['close', 'store'], limitMs: 5 * MIN, reasons: ['store-refused', 'form-not-closed']},   // lib/ending-flow.js, with dismiss; seconds as a rule, but Cancel all writes the store one job at a time
   dismiss: {steps: ['close', 'store'], limitMs: 5 * MIN, reasons: ['store-refused', 'form-not-closed']},
+  // A connection's try (lib/connect-tries.js keeps its end for the person's Report button).
+  'linkedin-jobs': {steps: ['sign-in', 'save'], limitMs: 15 * MIN, reasons: ['timeout', 'load-failed', 'popup-ended', 'needs-signin', 'not-kept', 'no-keychain']},
+  notion: {steps: ['connect'], limitMs: 15 * MIN, reasons: []},
+  telegram: {steps: ['press-start'], limitMs: 15 * MIN, reasons: ['refused', 'no-notion']},
+  cloud: {steps: ['set-up'], limitMs: 30 * MIN, reasons: ['refused', 'no-notion']},
+  'tg-cloud': {steps: ['set-up'], limitMs: 15 * MIN, reasons: ['no-notion']},
   extension: {steps: ['store', 'connect'], limitMs: 30 * MIN, reasons: ['no-browser']},   // adding it takes a minute; the site alerts only when the rate falls (many decide not to)
 };
 export const OUTCOMES = ['ok', 'failed', 'cancelled', 'handoff', 'abandoned'];   // the site's shared/flow-report.js OUTCOMES: the same words
@@ -141,13 +148,29 @@ export const startFlowHealth = deps => { tracker = deps ? quietly(() => createFl
 /** One attempt that ends by what the app sees later, not by a promise (lib/apply-flow-watch.js). -> {step(name), end(outcome, reason)}; a no-op without a tracker. */
 export const startAttempt = (flow, route) => tracker?.start(flow, route) || NO_ATTEMPT;
 
+// A connection's try is also kept for the person's own Report button (lib/connect-tries.js), whether or not technical reports are on.
+const CONNECTIONS = new Set(['gmail', 'google', 'ai', 'linkedin-jobs', 'notion', 'telegram', 'cloud', 'tg-cloud']);
+function trying(flow, attempt) {
+  if (!CONNECTIONS.has(flow)) return attempt;
+  const began = Date.now();
+  let step = '';
+  return {...attempt,
+    step(name) { step = name; attempt.step(name); },
+    end(outcome, reason = '') {
+      if (outcome === 'ok') connected(flow);
+      else noteTry(flow, {step, reason: outcome === 'cancelled' ? 'cancelled' : reason, seconds: (Date.now() - began) / 1000, attempt: attempt.about?.().attempt});
+      attempt.end(outcome, reason);
+    },
+  };
+}
+
 /**
  * Runs one attempt at `flow`: `work(attempt)` does it, calls attempt.step(name) on its way, and resolves the app's usual {ok, code}. Its answer (or its error) is passed on as it is.
  * ok is a success, code "cancelled" the person's Cancel, `handoff` the person's turn (never counted as a failure), any other code a failure with that reason.
  * `read(answer)` gives those fields for an answer of another shape.
  */
 export async function trackFlow(flow, route, work, read = answer => answer) {
-  const attempt = tracker?.start(flow, route) || NO_ATTEMPT;
+  const attempt = trying(flow, tracker?.start(flow, route) || NO_ATTEMPT);
   try {
     const answer = await work(attempt);
     const said = read(answer);

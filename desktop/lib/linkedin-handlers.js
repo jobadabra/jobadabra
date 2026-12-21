@@ -1,5 +1,7 @@
 // LinkedIn jobs on every Find jobs, PR 1/3 (spec docs/superpowers/specs/2026-10-31-linkedin-headless-design.md): the IPC the window uses for the switch and the
 // routes the extension calls (the copied session, and "is the switch still on?"). The session is a credential: nothing here logs it or sends it back. Guard: test/unit/extension/linkedin-handlers.test.js.
+import {connectRead} from './connect-tries.js';
+import {trackFlow} from './flow-health.js';
 import * as session from './linkedin-session.js';
 import {refresh as realRefresh} from './linkedin-refresh.js';
 import * as realKeychain from './keychain.js';
@@ -59,13 +61,17 @@ export function registerLinkedinHandlers({DEMO, ipcMain, server, storage, signIn
       log('linkedin-jobs', 'press', {path: 'window', outcome: 'no-keychain'});
       return {ok: false, reason: 'no-keychain'};
     }
+    return trackFlow('linkedin-jobs', 'window', async attempt => {
+    attempt.step('sign-in');
     const got = await signIn();
     const saved = got.ok ? session.saveSession(storage, got.cookies, deps) : got;
     // Gitar on #4317: the answer is this press's own turn-on, so a refused turn-on never reads as "on" (the sign-in stays kept either way)
     const on = !saved.ok || !turnOn || session.state(storage).on ? {ok: true} : session.turnOn(storage, deps);   // Gitar on #4374: a renewal while on changes no switch
     log('linkedin-jobs', 'press', {path: 'window', outcome: saved.ok ? (on.ok ? 'signed-in' : `signed-in, ${on.reason}`) : (got.ok ? 'not-kept' : got.reason)});
+    if (got.ok) attempt.step('save');
     if (!saved.ok) return {ok: false, reason: got.ok ? 'not-kept' : got.reason, error: saved.error};
     return on.ok ? {ok: true} : {ok: false, kept: true, reason: on.reason};
+    }, answer => connectRead(answer.kept ? {ok: true} : answer));
   });
   ipcMain.handle('linkedinJobsOn', () => (DEMO ? {ok: true} : session.turnOn(storage, deps)));   // the sign-in already kept (a Chrome copy that came after its window): nothing is asked
   ipcMain.handle('linkedinJobsOff', () => (DEMO ? {ok: true} : session.turnOff(storage, deps)));

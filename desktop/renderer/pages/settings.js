@@ -26,6 +26,7 @@ import {profileTab, showContact} from './profile.js';
 import {startDefault} from '../tab-choice.js';
 import {byStore} from '../store-words.js';
 import {SERVICES, isListed, isRequired} from './services-list.js';
+import {addReportButtons} from './connect-report.js';
 import {openLinkedinConsent, refreshLinkedin, view as linkedinView} from './linkedin-consent.js';
 import {openEasyApply, refreshEasyApply, view as easyApplyView} from './easy-apply-consent.js';
 import {messagesActions, refreshMessages, stateWords as messagesWords, view as messagesView} from './linkedin-messages-row.js';
@@ -223,6 +224,7 @@ function renderConnections(status) {
   $('conn-on').replaceChildren(...listed.filter(connected).map(card));
   $('conn-off').replaceChildren(...listed.filter(service => !connected(service)).map(card));
   show($('conn-off-head'), listed.some(service => !connected(service)));
+  void addReportButtons(listed, on, status.needsYou);
   autoConnect(status);
 }
 export async function renderOverview() {

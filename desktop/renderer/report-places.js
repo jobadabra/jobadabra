@@ -9,6 +9,7 @@ const PLACES = {
   'search-few': {title: 'searchTitle', ask: 'looksWrong', chips: SEARCH, words: 'missingHint', sent: 'sentSearch'},
   'search-failed': {title: 'searchTitle', ask: '', chips: [], words: 'expected', sent: 'sentFailed'},
   application: {title: 'applicationTitle', ask: 'happened', chips: APPLICATION, words: 'anythingElse', sent: 'sentApplication'},
+  connect: {title: 'connectTitle', ask: '', chips: [], words: 'anythingElse', sent: 'sentConnect'},
   'application-end': {title: 'applicationTitle', ask: 'happened', chips: APPLICATION, words: 'anythingElse', sent: 'sentApplication'},
 };
 /** The window of a place: {title, ask, chips: [[code, word]], words, sent}, each a key of pagesReport. A place without its own window is an app page. */

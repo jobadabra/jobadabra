@@ -6,6 +6,7 @@
 // Guard: test/unit/main/everyday-flows.test.js.
 import {featureUsed} from './feature-steps.js';
 import {WAKE_SETTLE_MS} from './awake.js';
+import {connected, noteTry} from './connect-tries.js';
 import {FLOWS, NO_ATTEMPT, startAttempt, trackFlow} from './flow-health.js';
 import {JOB_STOPPED, runFailure} from './run-failure.js';
 import {MAIL_WORDS} from './run-result.js';
@@ -76,6 +77,8 @@ export function extensionPressed({opened, seen}, now = Date.now()) {
   if (!adding || adding === NO_ATTEMPT || now - addingAt >= FLOWS.extension.limitMs) { adding = startAttempt('extension', 'store'); addingAt = now; }
   adding.step(opened ? 'connect' : 'store');
   if (!opened) { adding.end('failed', 'no-browser'); adding = null; }
+  // Not connected yet is a stall until the extension checks in; the button shows only after a minute of it (renderer/connect-report-model.js).
+  noteTry('extension', {step: opened ? 'connect' : 'store', reason: opened ? 'no-answer' : 'no-browser', stalled: opened, attempt: adding?.about?.().attempt}, now);
 }
 /** The person's extension reached the app (lib/server.js recordTabs, on every check-in): the press before it worked. */
-export function extensionConnected() { adding?.end('ok'); adding = null; featureUsed('extension'); }
+export function extensionConnected() { adding?.end('ok'); adding = null; connected('extension'); featureUsed('extension'); }
