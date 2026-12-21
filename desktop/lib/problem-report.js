@@ -7,13 +7,13 @@
 // Guard: test/guards/privacy/problem-report.test.js. The site keeps the same fields (jobadabra-web shared/problem-report.js clean).
 import {CHECKS} from '../renderer/state-checks.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
-import {FLOWS} from './flow-health.js';
+import {FLOWS, TRAIL} from './flow-health.js';
 import {log} from './log.js';
 
 export const SIGNALS = ['state', 'silent', 'struggle'];
 export const BUTTONS = ['apply', 'continue', 'answer', 'use', 'send', 'cancel', 'stop', 'update'];
 export const DAY_CAP = 20;
-const FILE = 'problems-told.json', KEPT = 500, TRAIL = 10, STEPS = new Set(Object.values(FLOWS).flatMap(flow => flow.steps));
+const FILE = 'problems-told.json', KEPT = 500, STEPS = new Set(Object.values(FLOWS).flatMap(flow => flow.steps));
 const whole = value => Number.isInteger(value) && value >= 0 && value < 1e6;
 const listed = (list, value) => (list.includes(value) ? value : 'other');
 

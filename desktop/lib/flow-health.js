@@ -49,7 +49,8 @@ export const FLOWS = {
 };
 export const OUTCOMES = ['ok', 'failed', 'cancelled', 'handoff', 'abandoned'];   // the site's shared/flow-report.js OUTCOMES: the same words
 const COMMON = ['failed', 'no-answer', 'app-closed', 'other'];
-const TRAIL = 10;   // the site's shared/flow-report.js cleanTrail keeps as many
+/** How many steps a trail keeps. */
+export const TRAIL = 10;   // the site's shared/flow-report.js cleanTrail keeps as many
 const OPEN_FILE = 'flow-open.json';   // the attempts running now, so the next start can tell the ones a quit cut off
 
 const quietly = work => { try { return work(); } catch { return undefined; } };
