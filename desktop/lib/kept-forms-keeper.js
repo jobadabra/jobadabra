@@ -94,7 +94,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
   }
   /**
    * The extension's start `job` of one claimed job (`claimed`: its state after the claim, `from`: its state before). A requeued job gets any matching cookies back
-   * before its tab loads and says `restored` so the extension drops a dead tab's row. `resumed` keeps consent manual across an update recovery.
+   * before its tab loads and says `restored` so the extension drops a dead tab's row. `resumed` marks an update recovery; it no longer changes consent: a resumed form follows Accept consents like any other (owner, 22 Dec 2026).
    * `held`: reopened afresh by itself, not by the person's press, so the extension expects its hand-over and still refuses a possible press or a bot check. -> the start to send.
    */
   async function launch(job, claimed, from) {

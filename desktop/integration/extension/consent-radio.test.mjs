@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {after, before, test} from 'node:test';
 import {chromium} from '../../e2e/lib/visit-page.mjs';
+import {mayAcceptConsents} from '../../../extension/fill-settings.js';
 import {PAGE_FILES} from '../../../extension/page-files.js';
 
 const PAGE = `<!doctype html><title>Apply</title><form>
@@ -20,7 +21,7 @@ let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
-async function fill(accept, byHand = false) {
+async function fill(accept, byHand = false, resumed = false) {
   const tab = await browser.newPage();
   await tab.route('**/*', route => route.fulfill({contentType: 'text/html; charset=utf-8', body: PAGE}));
   await tab.goto('https://jobs.example.com/apply');
@@ -31,7 +32,7 @@ async function fill(accept, byHand = false) {
     {field: 'radio:dc', question: 'Data Consent', value: 'Yes, I consent.', category: 'legal', use: 'kind', consent: true},
     {field: buttonField, question: 'May we keep your data for two years?', value: 'Yes', category: 'legal', use: 'kind', consent: true},
     {field: 'radio:po', question: 'Are you a public official?', value: 'Yes', category: 'legal', use: 'kind', consent: false}];
-  await tab.evaluate(([answers, on]) => window.__jobadabraExtensionFill(answers, {}, null, '', on), [given, accept]);
+  await tab.evaluate(([answers, on]) => window.__jobadabraExtensionFill(answers, {}, null, '', on), [given, mayAcceptConsents({acceptConsents: accept, resumed}, {})]);   // the switch the extension hands the page, decided by its own rule
   const state = await tab.evaluate(() => ({
     consent: document.querySelector('input[name=dc]:checked')?.value || '',
     pressed: [...document.querySelectorAll('button[data-option]')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.option),
@@ -51,4 +52,11 @@ test('with Accept consents off, nothing is accepted', async () => {
 // Owner, 22 Dec 2026 ("Yes, reopened too"; boxes changed by hand stay the person's): a consent the person already set to No on a reopened form is not turned to Yes.
 test('a consent radio the person already set by hand stays as they set it', async () => {
   assert.equal((await fill(true, true)).consent, 'n');
+});
+
+// Owner, 22 Dec 2026 ("Yes, reopened too"): a form resumed after an update or reopened is filled like any other, by the same setting, in both directions.
+test('a resumed or reopened form follows the setting: on accepts, off accepts nothing, a box set by hand stays', async () => {
+  assert.deepEqual(await fill(true, false, true), {consent: 'y', pressed: ['yes'], official: ''});
+  assert.deepEqual(await fill(false, false, true), {consent: '', pressed: [], official: ''});
+  assert.equal((await fill(true, true, true)).consent, 'n');
 });
