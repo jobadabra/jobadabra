@@ -78,7 +78,7 @@ test('nothing about the job, the employer or an answer leaves: only fixed words,
 });
 
 test('after a restart an old held job is not told again; one that moves is, with its form\'s own reason', async () => {
-  await open('r1', 'fill'); form('r1'); state('r1', 'needs_user_handoff', 'incomplete_or_uncertain', {handoffAt: Date.now() - 86400_000});
+  await open('r1', 'fill'); form('r1'); state('r1', 'needs_user_handoff', 'incomplete_or_uncertain', {handoffAt: Date.parse(terminals.get('r1').startedAt) - 86400_000});
   sent = []; timers = []; kept.set('r1', {id: 'r1', total: 8, left: 1, asks: [ask()]}); begin();
   terminals.report('r1', {event: 'note', message: 'still here'}); await settled(); rest();
   assert.deepEqual(said(), []);
@@ -91,4 +91,14 @@ test('closing the app tells what still waits, and a tracker that fails never rea
   assert.deepEqual(said().at(-1), ['background', 'handed', 'fill', 'sign-in-required']);
   const broken = createApplicationReport({track: () => { throw new Error('offline'); }});
   broken.session('update', {id: 'x', kind: 'form', url: '', startedAt: ''}); await settled(); broken.form({id: 'x'}); broken.flush();
+});
+
+test('an application kept over a restart is not told again, and its send, stop or removal still is', async () => {
+  for (const id of ['s1', 's2', 's3']) { await open(id); form(id, {left: 0, asks: []}); kept.set(id, {id, url: 'https://boards.greenhouse.io/samclinic/apply', total: 8, left: 0, asks: []}); }
+  await open('s4');
+  sent = []; timers = []; begin(); report.restored(terminals.list()); await settled(); rest();
+  assert.deepEqual(said(), []);
+  terminals.setOutcome('s1', 'submitted'); terminals.remove('s1');   // sent, with no word from the session list before it (Codex on #5046)
+  terminals.setOutcome('s2', 'not submitted'); terminals.remove('s4');
+  assert.deepEqual(said(), [['standard', 'sent', 'send', ''], ['standard', 'stopped', 'open', '']], 's2 had already come to rest with the person');
 });

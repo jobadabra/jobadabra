@@ -45,6 +45,7 @@ const hostOf = url => { try { return new URL(url).hostname; } catch { return '';
 /** -> the session listener for terminals.onChange: each change also writes the live step log, and a new step of the log tells the window ('journal': the Sessions page redraws if shown). */
 export function watchSessions(toWindow) {
   journal.onChange(() => toWindow('session', 'journal', {}));
+  applicationReport.restored(terminals.list());   // main.js calls this once, after the kept sessions and their forms are back
   return (event, payload) => {
     if (event === 'update') journal.observe(payload);
     applyFlowWatch.session(event, payload);   // how each application ends, for Flow health

@@ -73,7 +73,7 @@ export function stepOf(view, form, {ended, reason}, far = 'open') {
 
 /**
  * The reporter of one app run. `track(name, props)` is PostHog's (lib/analytics.js), which sends nothing with Technical reports off; `bySchedule(session)` says whether Apply for me started it.
- * `formOf(session)`: the last form report kept from an earlier run (lib/review.js). -> {session(event, view), form(state), outcome({id, outcome}), flush()}; `flush` tells what still waits, before the app closes. None ever throws.
+ * `formOf(session)`: the last form report kept from an earlier run (lib/review.js). -> {restored(views), session(event, view), form(state), outcome({id, outcome}), flush()}; `flush` tells what still waits, before the app closes. None ever throws.
  */
 export function createApplicationReport({track, bySchedule = () => false, formOf = () => null, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, soon = queueMicrotask}) {
   const items = new Map();   // session id -> {view, form, step, told, timer, forMe}
@@ -111,6 +111,13 @@ export function createApplicationReport({track, bySchedule = () => false, formOf
     if (['handed', 'failed', 'stopped'].includes(at.ended) && now() - since > REST_MS) item.told = newsOf(item, at);
     look(item);
   }
+  // The applications an earlier run of the app left (lib/terminals.js restore announces none): known from the start and told already, so only what happens to them now is news. A send is often the first word of one.
+  function restored(views) {
+    for (const view of views.filter(each => each.kind === 'form' && !items.has(each.id))) {
+      const item = {view, form: formOf(view.id), step: 'open', told: '', timer: null, forMe: false}, at = endOf(view, item.form);
+      items.set(view.id, Object.assign(item, {step: stepOf(view, item.form, at), told: newsOf(item, at)}));
+    }
+  }
   function session(event, view) {
     if (event !== 'update' || !view?.id || view.kind !== 'form') { if (view?.removed) gone(view.id); return; }
     if (view.removed) { gone(view.id); return; }
@@ -145,11 +152,11 @@ export function createApplicationReport({track, bySchedule = () => false, formOf
     item.form = state;
     look(item);
   }
-  return {session: (...args) => quietly(() => session(...args)), form: state => quietly(() => form(state)), outcome: info => quietly(() => outcome(info)), flush: () => quietly(() => { for (const item of items.values()) if (item.timer) tell(item); })};
+  return {restored: views => quietly(() => restored(views)), session: (...args) => quietly(() => session(...args)), form: state => quietly(() => form(state)), outcome: info => quietly(() => outcome(info)), flush: () => quietly(() => { for (const item of items.values()) if (item.timer) tell(item); })};
 }
 const quietly = work => { try { work(); } catch { /* watching never breaks applying */ } };
 
 let current = null;
 /** Starts this app's one reporter (lib/telemetry-handlers.js); until then, in demo mode and in tests every call is a no-op. */
 export const startApplicationReport = deps => { current = deps ? createApplicationReport(deps) : null; };
-export const applicationReport = {session: (...args) => current?.session(...args), form: state => current?.form(state), outcome: info => current?.outcome(info), flush: () => current?.flush()};
+export const applicationReport = {restored: views => current?.restored(views), session: (...args) => current?.session(...args), form: state => current?.form(state), outcome: info => current?.outcome(info), flush: () => current?.flush()};
