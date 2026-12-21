@@ -6,10 +6,10 @@
 //   `attempt` is made here, so asking again after an answer that never came finds the same one at the site instead of a locked job.
 // Invariants: no saved mode, no timer and no AI word opens this; never LinkedIn; never after the page answered 401, 403 or 429. The log and what the app hears are fixed words, never an answer or an address.
 // Guard: desktop/test/guards/safety/held-press.test.js; in a real browser desktop/integration/extension/held-form-press.test.mjs.
+import {PRESS_WINDOW_MS} from './auto-commands.mjs';
 import {isPress} from './live.mjs';
 import {BLOCKED_STATUS, gatePersonPress, personRefusal} from './submit-gate.js';
 
-export const SEND_MS = 30000;      // how long the container's floor stays open for that one write (auto-commands.mjs PRESS_WINDOW_MS, the same)
 export const ASK_MS = 8000;        // how long the site may take to reserve: the page waits meanwhile, inside the gate's PRESSED_MS
 export const NOT_TAKEN = [400, 422];   // the employer's site read the form and did not accept it: the person may correct it and press again
 
@@ -78,7 +78,7 @@ export function createHeldPress({reserve, egress = null, tell = () => {}, now = 
     const reason = permit.submit ? personRefusal({...input, status: form.status, now: now()}) : permit.reason;   // asked again: the answer took its time
     if (form.status) say(form, 'refused', 'blocked_status');
     else if (reason) say(form, permit.final ? 'refused' : 'idle', reason);
-    else { say(form, 'sent'); egress?.allowOnce(input.from, SEND_MS); return true; }
+    else { say(form, 'sent'); egress?.allowOnce(input.from, PRESS_WINDOW_MS); return true; }
     return false;
   }
   return {
