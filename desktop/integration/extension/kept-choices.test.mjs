@@ -78,6 +78,21 @@ for (const [how, realOnly] of [['the fill\'s own click', false], ['a real press'
     assert.deepEqual(theirs.sort(), [[WORK, 'Yes', false], [VISA, 'Yes', true]].sort(), 'their press is theirs, our own stays ours');
     assert.equal(kept.notTheirs('s1'), '', 'the page is proven to hold it, so the one Submit gate is not stopped by it');
 
+    at('the site resets the group the person chose in, then the person clears one themselves');
+    const visa = second.page.locator('.ashby-application-form-field-entry', {hasText: VISA}), visaKept = () => kept.read('s1').answers.find(each => each.label === VISA)?.answer.value;
+    const release = () => visa.locator('[aria-pressed]').evaluateAll(all => all.forEach(button => button.setAttribute('aria-pressed', 'false')));
+    await release();
+    kept.save('s1', job, await handoffOf(second.cdp), {byPerson: true});
+    assert.equal(visaKept(), 'Yes', 'a reset by the site takes nothing away');
+    await visa.getByRole('button', {name: 'Yes'}).click();
+    await visa.locator('[aria-pressed]').first().evaluate((_, label) => {   // a site whose second press takes the choice back
+      const entry = [...document.querySelectorAll('.ashby-application-form-field-entry')].find(each => each.textContent.includes(label));
+      entry.addEventListener('click', () => entry.querySelectorAll('[aria-pressed]').forEach(button => button.setAttribute('aria-pressed', 'false')));
+    }, VISA);
+    await visa.getByRole('button', {name: 'Yes'}).click();
+    const cleared = (await handoffOf(second.cdp)).snapshot.fields.find(row => row.type === 'choice' && row.label === VISA);
+    assert.deepEqual([cleared.value, cleared.emptied], ['', true], 'their own press took it back');
+
     at('a page that lost its choices takes nothing away');
     const third = await open();
     kept.save('s1', job, await handoffOf(third.cdp), {byPerson: true});
