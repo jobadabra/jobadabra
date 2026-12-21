@@ -3,6 +3,7 @@
 // and the submit event of the click reached the app as the person's press, so the receipt carried no attempt (store.humanReceipt) and the "applied" e-mail was never sent.
 // Real: the extension as the app copies it for its hidden browser (owned), a real headless Chromium, the fixture form (forms.mjs FORMS.submitter) posting for real. Stood in: the app (lib/background-apply-controller.js:
 // poll, `ready` granting one permit, `manual`; the form judge and the confirmation answer from the fixture's own truth, as the AI does). Every host maps to the local fixture server; no employer, no owner data.
+/* global document, chrome */
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from '../../e2e/lib/visit-page.mjs';
@@ -21,7 +22,7 @@ const WITHDRAW = {url: `https://${FORM.host}${FORM.autoPath}?withdraw=1`, contro
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n').toString('base64');
 const jobOf = shape => ({id: shape.control, url: shape.url, title: FORM.title, company: FORM.company, kit: {answers: FORM.kit}, cv: PDF, letterPdf: ''});
 
-let forms, standIn, context, worker, profile, pending = [];
+let forms, standIn, context, worker, profile, pending = [], beforePermit = null;
 const ended = new Map(), asked = [];   // session -> {confirmation: attempt} | {manual: reason}; asked: every action the extension sent, the evidence a red prints
 const controlOf = session => [SUBMIT, WITHDRAW].find(shape => session.endsWith(shape === SUBMIT ? 'a' : 'b')).control;
 
@@ -31,6 +32,7 @@ function background(body) {
   if (body.action === 'poll') { const jobs = pending; pending = []; return {ok: true, jobs, checks: [], handoffs: [], closes: []}; }
   asked.push(`${body.action}${body.reason ? ` ${body.reason}` : ''}`);
   if (body.action === 'manual') { ended.set(body.session, {manual: String(body.reason || '')}); return {ok: true, manual: true, reason: body.reason}; }
+  if (body.action === 'ready' && beforePermit) return beforePermit().then(() => { beforePermit = null; return background(body); });
   if (body.action === 'ready') return {ok: true, submit: true, attempt: `attempt-${body.session}`, control: controlOf(body.session), signature: 's'};
   return {ok: true};
 }
@@ -81,3 +83,19 @@ test('a "Withdraw application" named as the submit is never pressed: nothing is 
   assert.deepEqual(end, {manual: "submit_not_pressed"}, `the extension asked: ${asked.join(", ")}; routes: ${JSON.stringify(Object.entries(standIn.asked.reduce((n, r) => ({...n, [r]: (n[r] || 0) + 1}), {})))}`);
   assert.equal(forms.posts.length - before_, 0, 'the form received a submission');
 }));
+
+test('a widget already over the page is noted before the automatic press, so it never holds that press (review on #5103)', {timeout: PRESS_MS + 30000}, clocked(PRESS_MS + 15000, async () => {
+  // Put on the page when the permit is asked for, so before the press.
+  beforePermit = async () => context.pages().find(page => page.url().includes('fa000003a')).evaluate(() => {
+    const widget = Object.assign(document.createElement('iframe'), {src: 'https://chat.example.test/'});
+    widget.style = 'position:fixed;right:0;top:0;width:260px;height:210px;z-index:100;border:0';
+    document.body.append(widget);
+  });
+  // The press as it is written: the tab's records may be gone once the job ended.
+  await worker.evaluate(() => chrome.storage.onChanged.addListener(changes => Object.entries(changes).forEach(([key, {newValue}]) => { if (key.startsWith('submit:') && newValue) (globalThis.__presses ||= []).push(newValue); })));
+  const end = await run('fa000003a', SUBMIT);
+  assert.deepEqual(end, {confirmation: 'attempt-fa000003a'}, `the extension asked: ${asked.join(', ')}`);
+  const press = (await worker.evaluate(() => globalThis.__presses || [])).find(each => each.attempt === 'attempt-fa000003a');
+  assert.equal(press?.overAtPress, true, JSON.stringify(press));
+}));
+
