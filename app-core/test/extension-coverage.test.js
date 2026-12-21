@@ -22,11 +22,12 @@ test('form progress separates required fields from attachments, consent and addi
     const reviewed = Array.from({length: 5}, () => ({required: true, filled: true}));
     const tally = window.__jobadabraRequiredCount([...reviewed, ...shown].map(field => ({...field, type: field.el?.type})));
     view.renderProgress({tally, shown, total: tally.total, left: tally.left}, {});
-    assert.equal($('.progress-line b').textContent, '5 of 6');
+    // Why-changed: the title counted the required non-upload fields only (5 of 6) — A98, owner (22 Dec 2026, "Required + CV upload (Recommended)"): the CV and the draft count too.
+    assert.equal($('.progress-line b').textContent, '5 of 8');
     assert.equal($('.progress-line span').textContent, 'required fields filled');
     assert.equal($('.progress-breakdown').textContent, 'Attachments left: 1 · Consent fields left: 1 · Other answers left: 1');
     assert.equal($('.progress-breakdown').hidden, false);
-    assert.equal($('.bar i').style.width, '83%');
+    assert.equal($('.bar i').style.width, '63%');
   } finally { window.close(); }
 });
 

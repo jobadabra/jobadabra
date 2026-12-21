@@ -463,3 +463,14 @@ test('the panel is told when a Send has no known result, and not when the site k
   assert.deepEqual([told(lost), told({...lost, afterPress: 'moved'}), told({state: 'filling', unsurePress: true})], [true, true, true]);
   assert.deepEqual([told({...lost, afterPress: 'form'}), told({...lost, afterPress: 'refused'}), told({state: 'receipt_confirmed', unsurePress: true}), told(lost, {outcome: 'submitted'}), told(undefined)], [false, false, false, false, false]);
 });
+
+// A98 (owner, 22 Dec 2026, AskUserQuestion: "Required + CV upload (Recommended)"): the panel's report carries its one count, and the app keeps it for the steps and the drawer.
+test('A98: the panel\'s one count reaches the form state, checked; a report without one has none', () => {
+  review._reset();
+  review.report(sessions, form({count: {total: 8, left: 1}}));
+  assert.deepEqual(review.allStates()[0].count, {total: 8, left: 1});
+  review.report(sessions, form({count: {total: 'x', left: -2}}));
+  assert.equal(review.allStates()[0].count, null, 'a count that is not two whole numbers is dropped');
+  review.report(sessions, form());
+  assert.equal(review.allStates()[0].count, null);
+});

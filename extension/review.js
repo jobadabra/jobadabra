@@ -191,7 +191,8 @@
     const busy = filling || (session?.live && session.status === 'running') || $('.fill').classList.contains('is-busy');
     jp.classList.toggle('busy', busy);   // the Stop beside the minimised pill shows while a fill runs
     const over = filledOnce || ['done', 'input'].includes(session?.status);
-    return {state: {list, left, total, busy, over, account, manual, needsYou}, tally, total: tally.total, left: tally.left, pageMark,   // `state` is the app's report (review-payload.js), unchanged; total/left beside it are what the panel draws
+    return {state: {list, left, total, count: counts, busy, over, account, manual, needsYou}, tally,   // count: the one N of M the app's steps and drawer say (A98)
+       total: tally.total, left: tally.left, pageMark,   // `state` is the app's report (review-payload.js); total/left beside it are what the panel draws
        ready, needsYou, done, readyWords};
   }
 
