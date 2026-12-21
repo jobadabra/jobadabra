@@ -42,7 +42,7 @@ test('the regular check says nothing to the window while an install runs, and of
   assert.equal(told.filter(([name]) => name === 'update').length, 1);
 });
 
-test('the window hears each step with the bytes; after the last one nothing starts a second install', async t => {
+test('the window hears each step with the bytes; after a quit the person called off, a press asks the quit again and never installs twice', async t => {
   const {updates, requests, states, asked, bytes, quits, told} = app(t);
   await updates.checkForUpdate();
   const running = updates.installUpdate();
@@ -54,7 +54,7 @@ test('the window hears each step with the bytes; after the last one nothing star
   assert.equal((await running).ok, true);
   assert.deepEqual([...new Set(states().map(state => state.step))], ['download', 'ready', 'restart']);
   told.length = 0;
-  assert.deepEqual([await updates.installUpdate({again: true}), requests.length, quits.length], [{ok: true}, 1, 1], 'it waits for the app to quit');
+  assert.deepEqual([await updates.installUpdate({again: true}), requests.length, quits.length], [{ok: true}, 1, 2], 'one download, the quit asked again');
   await updates.checkForUpdate();
   assert.deepEqual(told, []);
 });

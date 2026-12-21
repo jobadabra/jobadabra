@@ -69,6 +69,7 @@ export async function init() {
   if (now && !running) { running = now; report(now); }   // the window was reloaded in the middle: the button says so, no pop-up by itself
   $('nav-update').addEventListener('click', async () => {
     notice?.seen();
+    if (running?.step === 'restart') { await install(); return; }   // still here: the quit was called off, so the press asks for the restart again
     if (running) { openRunning(); return; }
     if (offered && !await askUpdate(offered)) return;
     if (!running) $('nav-update-text').textContent = t('pagesCommon.preparing');

@@ -102,6 +102,7 @@ export function createAppUpdates(ctx) {
   // The running update as the window shows it (renderer/update-view.js): {step, version, beta, from, started, bytes, total, quiet, why, error, url}, null before the first. A failed one stays until the next try.
   let progress = null;
   const show = patch => { progress = {...progress, ...patch}; toWindow('updateProgress', progress); };
+  const quitForUpdate = () => { askedBy('update'); app.quit(); };
   const busy = () => !!progress && progress.step !== 'failed';
   // One install at a time: a second Update now (the menu's dialog and the window's pop-up, or two clicks) joins the running one (18 Dec 2026: 0.9.68 "started" twice, 4 s apart).
   // `again`: Start again on a download that stands still. The first one is over (its request, file and timer gone) before the second begins; past the download there is nothing to start again.
@@ -114,7 +115,8 @@ export function createAppUpdates(ctx) {
       restarting = first.then(() => { restarting = null; return installUpdate(); });
       return restarting;
     }
-    if (!installing && busy()) return Promise.resolve({ok: true});   // it waits for this app to quit: never a second swap
+    // Its new version is ready and waits for this app to close (the person said "keep working" to the quit): ask the quit again. Never a second install: two swaps would wait for the same app.
+    if (!installing && busy()) { quitForUpdate(); return Promise.resolve({ok: true}); }
     if (!installing) installing = startInstall().finally(() => { installing = null; });
     return installing;
   }
@@ -142,7 +144,7 @@ export function createAppUpdates(ctx) {
           if (still !== !!quiet) { still = !!quiet; appLog('update', `install ${update.version}: ${still ? 'the download stands still' : 'the download goes on'}`, {bytes, total}); }
           show({bytes, total, quiet});
         },
-        quit: () => { appLog('update', `install ${update.version}: quitting so the new version can be put in place`); askedBy('update'); app.quit(); },
+        quit: () => { appLog('update', `install ${update.version}: quitting so the new version can be put in place`); quitForUpdate(); },
         explain: async () => { await dialog.showMessageBox(parentWindow(), updater.windowsExplanation(update)); }});  // the quit dialog still asks if a job runs; the swap waits for the app to close
       return {ok: true};
     } catch (error) {

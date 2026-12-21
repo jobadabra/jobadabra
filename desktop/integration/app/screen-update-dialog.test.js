@@ -37,6 +37,9 @@ before(() => {
     button.click(); out.failedAgain = seenNow();
     out.retried = say({started: 2, bytes: 8 * MB});
     out.boxes = document.querySelectorAll('#update-dialog').length;
+    say({started: 2, step: 'restart'});   // the person called the quit off: still here, "Restarting…"
+    box().close(); await kit.until(() => !box(), 'the pop-up to close');
+    button.click(); out.askedAgain = seenNow();
     return out;
   }}).result;
 });
@@ -65,4 +68,8 @@ test('a stand-still and a failure say so with their ways out; the failure stays 
   for (const at of [seen.failed, seen.failedAgain]) assert.deepEqual([at.button, at.usable, at.title, at.ways], ['Update failed', true, "The update to 0.9.79 beta didn't finish", ['page', 'again']]);
   assert.match(seen.failed.lead, /connection was lost.*80 of 161 MB/);
   assert.deepEqual([seen.retried.button, seen.retried.title, seen.boxes], ['Downloading 4%', 'Updating to 0.9.79 beta', 1]);
+});
+
+test('a restart the person called off: a press on the button asks for it again, it never opens a pop-up with nothing to do', live, () => {
+  assert.deepEqual([seen.askedAgain.button, seen.askedAgain.usable, seen.askedAgain.title], ['Restarting…', true, '']);
 });
