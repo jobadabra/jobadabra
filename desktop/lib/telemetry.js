@@ -106,6 +106,10 @@ export function create(storage, {version, fetcher = globalThis.fetch, endpoint =
       } catch { return null; }
     },
     shown: () => load().shown || [],
+    /** Lists in "See what's sent" something that left by another way (a usage event). Never queued as a report; never throws. */
+    noteShown(item) {
+      try { const data = load(); data.shown = [item, ...(data.shown || [])].slice(0, SHOWN); save(data); } catch {}
+    },
     // Positive evidence for the release check (tools/canary_promote.py): each finished pipeline run counted per app
     // version, then taken (and reset) by the daily health line as runsOk / runsFailed since the last line.
     countRun(ok) {
