@@ -3,7 +3,7 @@
 // Why (owner, 20 Dec 2026, via coordinator 27: "we should avoid resetting the session or doing the same work twice... We should only continue from that state if possible"): "Fill it again" ended
 // the old run as 'stopped', and that end deleted the kept form (lib/kept-forms-keeper.js settle), so every answer and edit was lost (0.9.74).
 // Invariants: nothing is pressed here. A cancelled or pressed run and an applied job never come back; a stopped one only by the person's press (store.carryOn). A page still open is read and closed first, so a
-// form never has two tabs. A browser that does not answer changes nothing. Guard: test/unit/main/continue-application.test.js.
+// form never has two tabs. A browser that does not answer changes nothing. A run a restart is bringing back is at work: never ended for a new one. Guard: test/unit/main/continue-application.test.js.
 
 /** The tab of `session`: 'gone' (also once it was read into its kept form and closed, when `mayClose`; one that cannot be read is closed only when there is no earlier copy, `hasCopy`, to offer a second try for), 'open', 'silent' (the browser did not answer, or the open page could not be read), or 'ended' (the store no longer lets the run go on: `carries`, asked before anything is closed). */
 async function pageOf(item, {browser, keeper, mayClose, hasCopy, carries}) {
@@ -30,7 +30,8 @@ async function atWork(kept, browser) {
  * `fresh()`: a new run, for one the store may not carry on -> enqueue's answer. -> {ok, how: 'kept' | 'fresh' (its form is filled from the start, under the same id when `sessions` says so) | 'running' (already at work: nothing changed), sessions, mode, capped} or {ok: false, error?, busy?}. ('page', its page still open and left as it is, is fa's to add.)
  */
 export async function continueApplication(item, {kept, refill, controller, fresh}) {
-  const {store, browser, keeper, reopen} = controller.heldParts || {};
+  const {store, browser, keeper, reopen, lastRun} = controller.heldParts || {};
+  const known = lastRun?.(item.id);
   if (await atWork(kept, browser)) return {ok: true, how: 'running', sessions: [kept.session || item.id], mode: kept.mode, capped: ''};
   const anew = async () => { const result = await fresh(); return result?.ok ? {...result, how: 'fresh'} : result; };
   if (!store?.mayCarryOn(kept)) return anew();   // asked before anything ends the run
@@ -41,8 +42,17 @@ export async function continueApplication(item, {kept, refill, controller, fresh
   const mayClose = store.mayCarryOn(kept, {pageGone: false}), page = await pageOf(item, {browser, keeper, mayClose, hasCopy, carries: () => store.carries(item.url, item.id, {mode: refill.mode})});   // a captcha or bot check is the person's to solve on its open page
   if (page === 'ended' || (page === 'open' && !mayClose)) return anew();
   if (page !== 'gone') return {ok: false, busy: true};   // the window says "try again"; the kept form stays
+  const running = async now => (now?.session === item.id && await atWork(now, browser) ? {ok: true, how: 'running', sessions: [item.id], mode: now.mode, capped: ''} : null);
+  const last = lastRun?.(item.id), taken = last !== known && await running(last);   // written while its page was looked for: a restart brought it back, or the browser took it
+  if (taken) return taken;
   const state = await store.carryOn(item.url, item.id, {mode: refill.mode, pageGone: true});
-  if (!state) return anew();   // pressed, applied or ended meanwhile: the fresh start says what holds it
+  if (!state) {
+    // Why (A91, seen live by the owner, 21 Dec 2026): a null was read as "it may not go on", but the restart had just queued the run itself: it was ended and an empty form opened, 8 of 8 answers back to 0.
+    const now = await store.read(item.url), back = await running(now);
+    if (back) return back;
+    if (hasCopy && now?.session === item.id && store.mayCarryOn(now)) return {ok: false, busy: true};   // it may still go on: never an empty form beside a kept one
+    return anew();   // pressed, applied or ended meanwhile: the fresh start says what holds it
+  }
   const how = keeper?.has(item.id, item.url) ? 'kept' : 'fresh';   // an open page was read just now, so there may be a copy that was not there at the press
   await reopen(item, state);
   return {ok: true, how, sessions: [item.id], mode: state.mode, capped: refill.capped || (refill.mode === 'auto' && state.mode === 'fill' ? 'limit' : '')};

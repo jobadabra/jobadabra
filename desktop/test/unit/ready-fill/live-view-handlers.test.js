@@ -272,3 +272,67 @@ test('the page going away on its own tells the window, once; our own close tells
   t.attached[0].cdp.ons['Session.closed']();
   assert.equal(t.sent.length, 0);
 });
+
+// Why (seen live by the owner, 21 Dec 2026, 0.9.84): nothing said where a Send was for tens of seconds, and a second press answered "Not submitted" while the first was being sent.
+function sendRig({pressed = {ok: true}, facts = {fields: 1, filled: 1, left: [], active: ''}, control = 'Send'} = {}) {
+  const handles = new Map(), told = [], logs = [], gates = {}, reached = {}, clicks = [], slow = [];
+  const stage = name => { let arrive; reached[name] = new Promise(done => { arrive = done; }); const gate = new Promise(done => { gates[name] = done; }); return () => { arrive(); return gate; }; };
+  const reading = stage('reading'), clicking = stage('clicking');
+  let at = 1000, clicked = false;
+  registerLiveViewHandlers({storage: {path: name => name}, ipcMain: {handle: (name, fn) => handles.set(name, fn)}, toWindow: () => {}, dialog: {}, log: (...args) => logs.push(args), clock: () => at,
+    page: async () => 'ws://127.0.0.1:9/devtools/page/A', submitControl: async (_id, press) => (press ? press() : clicked ? '' : control), openCdp: async () => ({detach: async () => {}}),
+    review: {tell: (...args) => slow.push(args)}, beingSent: () => clicked, sendStep: (id, send) => told.push(send && {id, ...send}),
+    core: {pageFacts: async () => { await reading(); return facts; }, pressText: async () => { await clicking(); clicks.push('click'); clicked = pressed.ok; if (pressed.throws) { clicked = true; throw new Error('lost'); } return pressed; }}});
+  return {told, logs, gates, reached, clicks, slow, later: ms => { at += ms; }, send: (...shown) => handles.get('liveSubmit')(null, 's1', ...shown)};
+}
+test('a Send says each step from the press on, and a second press at any step joins it: one click, never "Not submitted"', async () => {
+  const s = sendRig(), first = s.send();
+  assert.deepEqual(s.told, [{id: 's1', step: 'checking', at: 1000, since: 1000}], 'said at the press, before anything is read');
+  await s.reached.reading;
+  const second = s.send();
+  s.later(9000); s.gates.reading();
+  await s.reached.clicking;
+  const third = s.send();
+  s.later(4000); s.gates.clicking();
+  assert.deepEqual(await Promise.all([first, second, third]), [{ok: true}, {ok: true}, {ok: true}]);
+  assert.deepEqual(s.told, [{id: 's1', step: 'checking', at: 1000, since: 1000}, {id: 's1', step: 'pressing', at: 1000, since: 10000}, {id: 's1', step: 'waiting', at: 1000, since: 14000}]);
+  assert.deepEqual(await s.send(), {ok: true, sending: true}, 'while the site has not answered');
+  assert.equal(s.clicks.length, 1);
+  assert.equal(s.told.length, 3, 'the late press leaves the step and its times');
+  assert.deepEqual(s.slow, []);
+  assert.deepEqual(s.logs.find(([, what]) => what === 'the person\'s Send')[2], {session: 's1', sent: true, checkMs: 9000, pressMs: 4000}, 'the log says where the time went');
+});
+test('a Send that did not happen ends its step with the reason, and can be pressed again; one that may have clicked waits', async () => {
+  for (const given of [{pressed: {ok: false, why: 'covered'}}, {facts: {fields: 1, filled: 0, left: [{label: 'CV'}], active: ''}}, {control: ''}]) {
+    const s = sendRig(given);
+    s.gates.reading(); s.gates.clicking();
+    const result = await s.send();
+    assert.ok(!result.ok && result.error);
+    assert.equal(s.told.at(-1), null);
+    await s.send();
+    assert.equal(s.told.filter(each => each?.step === 'checking').length, 2, 'a new press is a new Send');
+  }
+  const lost = sendRig({pressed: {ok: true, throws: true}});
+  lost.gates.reading(); lost.gates.clicking();
+  await assert.rejects(lost.send(), /lost/);
+  assert.equal(lost.told.at(-1).step, 'waiting');
+});
+test('a Send whose click takes over 20 seconds is reported with a code, once it is over', async () => {
+  const s = sendRig(), sent = s.send();
+  await s.reached.reading; s.later(21000); s.gates.reading(); s.gates.clicking();
+  await sent;
+  assert.deepEqual(s.slow, [['s1', 'send-slow']]);
+});
+test('the window gets the step beside the stored run, a clicked one only while the run is being sent, and it is never saved', async () => {
+  const {setSend, withSend} = await import('../../../lib/send-step.js'), send = {step: 'pressing', at: 1, since: 2}, ready = {state: 'ready_for_review'};
+  assert.equal(withSend('a', ready), ready);
+  setSend('a', send);
+  assert.deepEqual([withSend('a', ready), withSend('b', ready), withSend('a', null)], [{...ready, send}, ready, null]);
+  setSend('a', {...send, step: 'waiting'});
+  assert.deepEqual([withSend('a', {state: 'submitting'}).send.step, withSend('a', {state: 'needs_user_handoff'}).send], ['waiting', undefined]);
+  setSend('a', null);
+  assert.equal(withSend('a', ready), ready);
+  const source = fs.readFileSync(new URL('../../../lib/terminals.js', import.meta.url), 'utf8');
+  assert.match(source, /background: withSend\(s\.id, s\.background\), cancelling/);
+  assert.match(source, /const saved = s => \(\{\n  background: s\.background \|\| null,/);
+});
