@@ -72,7 +72,8 @@ function reopenStep(background, facts) {
 
 // The headline and sentence of each kind; any other kind (a bot check, a sign-in, a closed form) keeps its card's own (live-card.js).
 function words(kind, {background, card, send, facts, names}) {
-  if (kind === 'sent') return {title: word('sentTitle'), text: word('sentNote')};   // the time under Send pressed is the press's: when the site confirmed is not known
+  // The receipt's own words (#5118) say whether the Applied record is still being saved, or could not be.
+  if (kind === 'sent') return card?.kind === 'receipt' ? {title: card.title, text: card.note} : {title: word('sentTitle'), text: word('sentNote')};   // the time under Send pressed is the press's: when the site confirmed is not known
   if (kind === 'sending') return {title: word('sendingTitle'), text: word(SEND_WORDS[send.step])};
   if (kind === 'reopening') return {title: card?.kind === 'filling' ? t('helperFlow.reopeningTitle') : card?.title || '', text: reopenStep(background, facts)};
   if (kind === 'ready') return {title: t('pagesPipeline.ready'), text: word('readyNote')};

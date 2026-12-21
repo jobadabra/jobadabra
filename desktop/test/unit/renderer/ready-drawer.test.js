@@ -65,3 +65,16 @@ test('the live page goes to its own window and comes back here when that closes'
   assert.deepEqual(calls.at(-1), ['liveOpen', 'd'], 'the picture is asked for here again; nothing else opened');
   assert.doesNotMatch(body(), /in its own window/);
 });
+
+test('a receipt turns the drawer green at once, while its page picture is still the old form and the store has not saved it (A108)', async t => {
+  t.after(closeLive);
+  read = {ok: true, rows: [ROW], saved: [], open: []};
+  renderLive(itemOf('r'), {}); await tick();
+  assert.match(body(), /Show live/);
+  const item = itemOf('r');
+  renderLive({...item, background: {...item.background, state: 'receipt_confirmed', submittedAt: 2}}, {}); await tick();
+  const band = doc.getElementById('ss-question').querySelector('.status-band');
+  assert.deepEqual([band.dataset.kind, doc.getElementById('ss-next-title').textContent, !!button('Send')], ['sent', 'Submission confirmed', false]);
+  assert.match(body(), /Saving to Sent/);
+  assert.doesNotMatch(body(), /Show live|The live page/, 'the old form is not shown under it');
+});

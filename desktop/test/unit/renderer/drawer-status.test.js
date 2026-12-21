@@ -25,7 +25,7 @@ for (const [name, want] of Object.entries(STATES)) {
     assert.ok(status.title && status.text, 'it says what is going on');
     const said = `${status.title} ${status.text}`;
     if (status.working) assert.doesNotMatch(said, /your turn|ready to send|press Send|submit it yourself/i, 'the app at work asks nothing of the person');
-    assert.equal(status.kind === 'sent', /^Sent/.test(status.title), 'only a sent one says Sent');
+    assert.equal(status.kind === 'sent', /^(Sent|Submission confirmed)/.test(status.title), 'only a sent one says it went out');
     assert.doesNotMatch(said, /Chrome|page is hidden/i);
     const row = rowStatus(itemOf(want.background));
     assert.deepEqual([row.kind, row.tone, row.icon], [status.kind, status.tone, status.icon], 'the list row shows the same');
