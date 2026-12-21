@@ -43,7 +43,8 @@ test('a reopening form names its step from what the page said, never a made-up o
 
 test('a form with answers left names them and does not send the person to the site to submit', () => {
   const status = drawerStatus({background: {state: 'ready_for_review'}, card: {kind: 'review', step: 'finishForm', title: 'Finish the fields', note: 'submit it yourself'}, names: ['Salary expectation', 'Notice period']});
-  assert.equal(status.title, '2 left to answer: Salary expectation, Notice period');
+  // Why-changed: the title named every question — owner, 22 Dec 2026, via coordinator 27, A138 ("too long/verbose"): only the count; the names are the list under it.
+  assert.equal(status.title, '2 questions left');
   assert.doesNotMatch(status.text, /yourself/i);
 });
 
@@ -83,4 +84,13 @@ test('a site check says what to do on the page and after it; a countdown keeps i
 test('A127: a reopened page that already counts its fields says the count, not "Opening the page"', () => {
   assert.equal(of({state: 'queued', restored: true}, {facts: {filled: 5, fields: 7}}).text, 'Putting back your answers, 5 of 7');
   assert.equal(of({state: 'preflight', restored: true}, {facts: {filled: 3, fields: 7}}).text, 'Putting back your answers, 3 of 7');
+});
+
+test('A138: a long question never enters the card\'s title, which counts what the list below names', () => {
+  const long = 'If hired, will you require immigration sponsorship or relocation support to work in the country where this role is based, now or in the future?';
+  const names = ['Location', long, 'Do you consent to Nimbus Labs retaining your personal data for up to 24 months?'];
+  const status = drawerStatus({background: {state: 'ready_for_review', mode: 'auto'}, card: {kind: 'review', asks: 3, title: '', note: 'It sends by itself.'}, names});
+  assert.equal(status.title, '3 questions left');
+  assert.equal(drawerStatus({background: {state: 'ready_for_review'}, card: {kind: 'review', step: 'finishForm', title: 'Finish'}, names: [long]}).title, '1 question left');
+  assert.doesNotMatch(status.title, /Location|immigration|consent/);
 });
