@@ -19,6 +19,7 @@ export default {
   "reviewSelf": "Verifică și trimite personal această candidatură.",
   "noForm": "Jobadabra nu a găsit formularul acestei candidaturi, așa că nu s-a completat și nu s-a trimis nimic. Deschide anunțul și aplică singur pe site.",
   "postingGone": "Acest anunț nu mai există, așa că nu s-a completat și nu s-a trimis nimic.",
+  "notStarted": "Jobadabra nu a putut porni această candidatură. Deschide-o ca să încerci din nou.",
   "remembered": {
     "one": "{count} răspuns memorat",
     "few": "{count} răspunsuri memorate",

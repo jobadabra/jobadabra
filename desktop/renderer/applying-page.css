@@ -45,6 +45,7 @@
 .pipeline-tabs .pl-arrow { display: inline-flex; color: var(--muted); opacity: .55; }
 .pipeline-tabs .pl-needs:has(#pl-needs-count:not([hidden])) { color: var(--warn); }
 .ss-row-next { display: block; }
+#ap-needs-sections .ss-row-top { white-space: normal; overflow-wrap: anywhere; }
 .ss-row-next.is-filling { color: var(--muted); }
 .ss-row-next.is-needs { color: var(--warn); font-weight: 600; }
 .ss-question-text { overflow-wrap: anywhere; white-space: pre-line; }

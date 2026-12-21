@@ -76,6 +76,8 @@ const postingGoneCard = (background, cancelling, note) => (background.reason !==
 
 /** The card of an application whose form was never found: how it ended, and its one way on, the person's own browser; else null. `stuck`: the session's ending. Pure.
  * Why (21 Dec 2026, seen live, via coordinator 27): it said "Finish the fields that are left" about a page with no form. */
+const unreadCard = (background, cancelling) => (background.reason !== 'run_unreadable' || !HANDOFF.has(background.state) ? null   // words-ok: our own hand-off reason id, not page knowledge
+  : {kind: 'unread', live: false, title: t('pagesNextStep.lineStartAgain'), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '', note: '', input: false, filling: '', submit: null, marks: false});
 const noFormCard = (background, {cancelling, note, stuck}) => (background.reason !== 'no_form' || !HANDOFF.has(background.state) ? null   // words-ok: our own hand-off reason id, not page knowledge
   : {kind: 'noform', live: false, title: endingTitle(stuck), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '', note, input: false, filling: '', submit: null, marks: false});
 
@@ -129,7 +131,7 @@ export function closedQuestions(state) {
  * `takes`: false when this open page takes no answer from the app (answers-in-page.js): its questions are then only named (`names`) and finished on the page, never typed into boxes nothing reads.
  * `linkOff`: `formsOpen.linkOff` ({port, code}) when the app's own connection for the extension is closed; `inWindow`: the session moved into a form window; `closed`: the page check found no page.
  * `stuck`: the session's own ending (item.stuck), the title of a card whose form was never found.
- * -> {kind: waiting|unsure|linkedin|posting|noform|filling|countdown|check|review|ready|served|window|closed, live (the page exists: draw its picture), title, meta, pill: [text, tone], tone, frame: ''|'warn'|'good', note, input, filling, submit: {on, hint}|null, marks; was: the kind a closed card replaced}
+ * -> {kind: waiting|unsure|linkedin|posting|unread|noform|filling|countdown|check|review|ready|served|window|closed, live (the page exists: draw its picture), title, meta, pill: [text, tone], tone, frame: ''|'warn'|'good', note, input, filling, submit: {on, hint}|null, marks; was: the kind a closed card replaced}
  * Invariant: Submit is on only in Ready to submit: the form judge's ready stands AND the page has no required field empty (main checks both again at the press).
  */
 export function liveCard(background = {}, facts = null, options = {}) {
@@ -162,7 +164,7 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
   // Why (2026-10-28, owner screenshot: Air France, queued behind GLOCK, drew "Filling" and a broken picture): a queued job has no page yet, so no picture is asked for (waitingCard: live false).
   // Why (30 Oct 2026, owner's demo: cards stuck with no reason): with the app's connection closed (`formsOpen.linkOff`) the hidden browser's extension is never told to start, so a queued job is worded as waiting on the connection, not on the job before it; its pill is the session's one label (session-state.js sessionLabel, 8 Nov 2026), Cancel all included.
   if (background.state === 'queued') return waitingCard(background, linkOff, cancelling);
-  const there = handedCard(background, cancelling) || linkedinCard(background, cancelling, now) || postingGoneCard(background, cancelling, note) || noFormCard(background, {cancelling, note, stuck});
+  const there = handedCard(background, cancelling) || linkedinCard(background, cancelling, now) || postingGoneCard(background, cancelling, note) || unreadCard(background, cancelling) || noFormCard(background, {cancelling, note, stuck});
   if (there) return there;
   // Show in a window moved the form into a visible window of Jobadabra's browser (lib/form-window.js): no page here any more, the person sends it there.
   if (inWindow) return {kind: 'window', live: false, title: t('helperFlow.inWindowTitle'), meta: '', pill: null, tone: 'info', frame: '', note: t('helperFlow.inWindowNote'), input: false, filling: '', submit: null, marks: false};
@@ -196,14 +198,14 @@ const askButtons = (card, window) => {
 // The kinds whose buttons never depend on anything else; `keep`: a form from Ready to send is never filled again.
 // One button, never two ways to choose from (owner, 20 Dec 2026, via coordinator 27: the next step is "very clear at any point"): Open in my browser waits in the ⋯.
 const KIND_BUTTONS = {
-  waiting: () => ({row: ['stop'], menu: []}), unsure: () => ({row: ['unsure'], menu: []}), posting: () => ({row: ['removeJob'], menu: []}), noform: () => ({row: ['openBrowser'], menu: ['skip']}), window: () => ({row: ['sent'], menu: ['skip']}),
+  waiting: () => ({row: ['stop'], menu: []}), unsure: () => ({row: ['unsure'], menu: []}), posting: () => ({row: ['removeJob'], menu: []}), unread: () => ({row: ['cancelRun'], menu: []}), noform: () => ({row: ['openBrowser'], menu: ['skip']}), window: () => ({row: ['sent'], menu: ['skip']}),
   linkedin: card => (card.paused ? {row: ['renewLinkedin'], menu: ['openBrowser', 'skip']} : {row: ['fillAgain'], menu: ['renewLinkedin', 'openBrowser', 'skip']}),
   closed: card => (card.keep ? {row: ['openBrowser'], menu: ['skip']} : {row: ['fillAgain'], menu: ['openBrowser', 'skip']}),
 };
 
 /**
  * Pure: the drawer's buttons for a card, by name, where each one goes: `row` (the action row, the first one primary) or `menu` (the drawer's ⋯). `window`: Show in a window is offered here.
- * Names: removeJob, solveCheck, signIn, finishForm, renewLinkedin, stop, submit, hint, showIt, sent, unsure, fillAgain, answerNext, continueFilling, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
+ * Names: removeJob, cancelRun, solveCheck, signIn, finishForm, renewLinkedin, stop, submit, hint, showIt, sent, unsure, fillAgain, answerNext, continueFilling, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
  * Why (27, 18 Dec 2026: "every drawer state the text names a button for actually renders that button"): one pure list, so a test reads each card's words against its buttons.
  */
 export function liveButtons(card, {window = false} = {}) {

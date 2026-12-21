@@ -1,6 +1,7 @@
 // One application is live in one place: before the person's Chrome opens a form the hidden browser holds, that run is handed over and its answers go along. Never two forms of one job that can both be sent.
 import {sameJob} from '../renderer/same-job.js';
 import {pressedUnsure} from '../renderer/ready-groups.js';
+import {UNREADABLE_WORDS} from './run-unreadable.js';
 import {answersFromSnapshot, keepForJob} from './ready-handoff.js';
 
 // Why (13 Dec 2026, owner's run): Submit was pressed and no confirmation came. A fill, Start again, Open in my browser or
@@ -18,6 +19,7 @@ export async function moveOut(old, {background, read, keep = keepForJob, served 
   const handed = await background.handOver(old.id, read);
   if (handed?.why === 'sending') return beingSentNow(old.company);
   if (handed?.why === 'unsure') return UNSURE;
+  if (handed?.why === 'unreadable') return {ok: false, error: UNREADABLE_WORDS};
   if (!handed?.ok) return {ok: false, error: 'This application\'s hidden form could not be handed over. Try again.'};
   const kept = handed.handoff || await served(old.id);   // a form our server filled has no hidden tab here: its hand-off is there
   // A local hand-over carries no answers of its own (only our server's runs do): the page's own filled fields become them, typed back with no AI (ready-handoff.js answersFromSnapshot).

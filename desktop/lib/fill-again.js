@@ -10,6 +10,7 @@ import {NOTICES} from './background-apply-words.js';
 import {continueApplication} from './continue-application.js';
 import {LINKEDIN_NOTICES} from './easy-apply-batch.js';
 import {refillMode} from './refill-mode.js';
+import {isUnreadable, UNREADABLE_WORDS} from './run-unreadable.js';
 import {linkedinAddress} from './submit-proof.js';
 
 export {refillMode};
@@ -23,9 +24,11 @@ const pressed = new Map();   // session -> its press at work
  * A second press while the first is at work gets the first one's answer. -> enqueue's answer ({ok, sessions, message} or {ok: false, error}).
  */
 export function fillAgain(item, parts) {
-  if (!pressed.has(item?.id)) pressed.set(item?.id, (parts.told || (work => work()))(() => start(item, parts)).finally(() => pressed.delete(item?.id)));
+  if (!pressed.has(item?.id)) pressed.set(item?.id, (parts.told || (work => work()))(() => start(item, parts).catch(error => { if (isUnreadable(error)) return CANNOT; throw error; })).finally(() => pressed.delete(item?.id)));
   return pressed.get(item?.id);
 }
+const CANNOT = {ok: false, code: 'run-unreadable', error: UNREADABLE_WORDS};
+const nothing = error => { if (isUnreadable(error)) throw error; return null; };   // a run that cannot be read is not "none"
 /** Why a run is not filled again: its Submit may have been pressed, or its mode cannot be read. null when it may be. */
 const refusal = kept => (kept?.mode && !pressedUnsure(kept) ? null : {ok: false, ...(kept?.mode ? {code: 'sent-unsure', error: UNSURE} : {code: 'not-read', error: 'This application\'s mode could not be read. Apply to it again from Jobs.'})});
 async function start(item, {controller, read, linkedinPaused = () => false, log = () => {}}) {
@@ -34,11 +37,11 @@ async function start(item, {controller, read, linkedinPaused = () => false, log 
   // The run as the app last wrote it: enough to choose the kept form's way, whose one store read is carryOn's own. Anything else asks the store first (fa, 21 Dec 2026): memory may be older after "It was not
   // sent" or another computer's write, and a refusal or a fresh start must not rest on it. Why (A60, seen live, 21 Dec 2026): this read alone was 2 of 9 store calls in a row, ~21 s from the press to the form.
   const known = controller.heldParts?.lastRun?.(item.id), quick = known?.session === item.id && controller.heldParts.store.mayCarryOn(known) && controller.heldParts.keeper?.has(item.id, item.url);
-  const kept = quick ? known : await read(item.url).catch(() => null), refused = refusal(kept);
+  const kept = quick ? known : await read(item.url).catch(nothing), refused = refusal(kept);
   if (refused) return refused;
   const refill = refillMode(kept);
   const fresh = async () => {
-    const now = quick ? await read(item.url).catch(() => null) : kept;
+    const now = quick ? await read(item.url).catch(nothing) : kept;
     return refusal(now) || fillFresh(item, {kept: now, refill: refillMode(now), controller, read});
   };
   const result = await continueApplication(item, {kept, refill, controller, fresh});

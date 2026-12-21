@@ -19,6 +19,7 @@ export default {
   "reviewSelf": "Revisa y envía esta solicitud tú mismo.",
   "noForm": "Jobadabra no encontró el formulario de esta solicitud, así que no se rellenó ni se envió nada. Abre la oferta y postúlate tú mismo en el sitio.",
   "postingGone": "Esta oferta ya no existe, así que no se rellenó ni se envió nada.",
+  "notStarted": "Jobadabra no pudo iniciar esta solicitud. Ábrela para volver a intentarlo.",
   "remembered": {
     "one": "{count} respuesta recordada",
     "many": "{count} respuestas recordadas",

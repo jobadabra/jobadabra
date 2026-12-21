@@ -208,11 +208,13 @@ class Applications(_Database):
                 current[2].append(block)
         return found
 
-    def _body(self, heading, blocks):
-        from .notion_blocks import to_markdown
+    def _body(self, heading, blocks, name=None):
+        from .notion_blocks import to_lines, to_markdown, to_record
         if blocks is None:
             blocks = self._children(heading['id']) if heading.get('has_children') else []
-        return to_markdown(blocks, children=self._children)
+        if name in base.RECORD_SECTIONS:
+            return to_record(blocks)
+        return to_lines(blocks) if name == base.JOB_ANSWERS_SECTION else to_markdown(blocks, children=self._children)
 
     def section(self, app_id, name):
         try:
@@ -222,12 +224,13 @@ class Applications(_Database):
         if name == base.LOGGED:
             return self._logged_markdown(app_id) or None
         found = next(((heading, body) for title, heading, body in self._sections(app_id) if title == name), None)
-        return self._body(*found) if found else None
+        return self._body(*found, name) if found else None
 
     def set_section(self, app_id, name, markdown):
-        from .notion_blocks import to_blocks
+        from .notion_blocks import line_blocks, record_blocks, to_blocks
         self._page(app_id)
-        blocks = to_blocks(markdown)
+        plain = record_blocks if name in base.RECORD_SECTIONS else line_blocks if name == base.JOB_ANSWERS_SECTION else to_blocks
+        blocks = plain(markdown)
         found = next(((heading, body) for title, heading, body in self._sections(app_id) if title == name), None)
         if found is None:  # a new section, in the shape it always had on a Notion page (PLAIN_SECTIONS)
             folded = name not in PLAIN_SECTIONS
@@ -241,6 +244,10 @@ class Applications(_Database):
             return
         heading, body = found
         old = body if body is not None else self._children(heading['id'])
+        # A record is changed in place, in one request: deleted first, a read in between (or a quit) finds none and takes the job as never applied to.
+        if name in base.RECORD_SECTIONS and len(old) == len(blocks) == 1 and old[0]['type'] == 'paragraph':
+            self.tracker._request('PATCH', f"blocks/{old[0]['id']}", {'paragraph': blocks[0]['paragraph']})
+            return
         for block in old:
             self.tracker._request('DELETE', f"blocks/{block['id']}")
         if body is None:
@@ -256,7 +263,7 @@ class Applications(_Database):
             after = made[-1]['id'] if after and made else after
 
     def sections(self, app_id):
-        found = {name: self._body(heading, body) for name, heading, body in self._sections(app_id)}
+        found = {name: self._body(heading, body, name) for name, heading, body in self._sections(app_id)}
         logged = self._logged_markdown(app_id)
         return {**found, base.LOGGED: logged} if logged else found
 

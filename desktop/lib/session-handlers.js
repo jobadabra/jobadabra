@@ -43,6 +43,7 @@ import {fillAgain} from './fill-again.js';
 import {answerHeld} from './held-answer.js';
 import {createBackgroundApplyStore} from './background-apply-store.js';
 import {WINDOW_MS} from './tab-expect.js';
+import {jobCode} from './job-page-handlers.js';
 
 const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };   // a job's site, '' for no address
 
@@ -75,6 +76,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   // Ends one application's fill and its tab. -> {closed}, or {why: 'sending'} when its Submit is out: then nothing was touched.
   async function endRun(old) {
     const retired = old.background ? await background().cancel(old.id) : null;
+    if (retired?.why === 'unsure') return retired;   // its saved run could not be read and a Submit was pressed: it is asked about, nothing of it ends
     if (retired?.why === 'sending') return retired;   // the store knows better than this list: its press is out, so nothing of it is stopped or closed (A34)
     terminals.stop(old.id);
     review.queueClose(old.id);
@@ -93,6 +95,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     const started = Date.now();
     const ended = await endRun(old);
     if (ended.why === 'sending') { say.leftAlone(); return {ok: true, skipped: true}; }
+    if (ended.why === 'unsure') { say.leftAlone(); return UNSURE; }
     const closed = ended.closed;
     say.store();
     const reset = DEMO ? {ok: true} : await storeTurn(() => pipeline.unapply(storage, old.url)).catch(error => ({ok: false, error: error.message}));
@@ -159,6 +162,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   async function skipOne(old, say) {
     const started = Date.now(), ended = await endRun(old);
     if (ended.why === 'sending') { say.leftAlone(); return beingSentNow(old.company); }
+    if (ended.why === 'unsure') { say.leftAlone(); return UNSURE; }
     say.store();
     const closed = ended.closed;
     // Applying is undone first (back to what it was: Kit ready), then the job is dismissed.
@@ -345,9 +349,11 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   checkedSessions.handle('sessions', () => {
     const started = Date.now();
     const list = DEMO ? demoSessions() : terminals.list().map(item => (item.background ? {...item, journal: journal.journalOf(item.id)} : item));
+    // Why (21 Dec 2026, owner): Needs you must identify a posting even when its job row hasn't loaded.
+    const identified = list.map(item => item.url?.trim() ? {...item, jobCode: jobCode(item.url)} : item);
     const ms = Date.now() - started;
     if (ms >= 50) appLog('sessions', 'list was slow', {count: list.length, ms});
-    return list;
+    return identified;
   });
   const demoOutput = () => (process.env.JOBADABRA_DEMO_OUTPUT ? fs.readFileSync(process.env.JOBADABRA_DEMO_OUTPUT, 'utf8')  // a recorded session
     : '\x1b[2m19:10:02\x1b[0m \x1b[32m✓\x1b[0m Loaded your application, Profile and answers from Notion\r\n\x1b[2m19:10:06\x1b[0m \x1b[32m✓\x1b[0m Opened the posting in Chrome\r\n' +   // about Notion
