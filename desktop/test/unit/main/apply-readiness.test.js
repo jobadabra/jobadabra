@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {MAX_CHARS, createReadiness, isFresh, pack, rowCheck, storable, unpack} from '../../../lib/apply-readiness.js';
 import {createPendingMatch, pendingCheck} from '../../../lib/pending-match.js';
+import {modeOfRead} from '../../../renderer/apply-triage-mode.js';
 
 const JOB = {url: 'https://jobs.example/a', code: 'ab12', title: 'SRE', kit: false, posted_at: '2026-11-01'};
 const SIMPLE = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: true, simple: true, why: 'a simple form', questions: ['Notice period', 'Phone']};
@@ -26,7 +27,26 @@ test('pack and unpack round trip; a text that is not ours is null; another posti
   assert.deepEqual(entry.read.match.missing, [{kind: 'detail', label: 'Phone'}]);
   assert.equal(isFresh(entry, JOB), true);
   assert.equal(isFresh(entry, {...JOB, posted_at: '2026-11-05'}), false, 'a reposted posting is read again');
-  for (const bad of ['', 'x', '{"v":3,"read":{}}', null]) assert.equal(unpack(bad), null);
+  for (const bad of ['', 'x', '{"v":99,"read":{}}', null]) assert.equal(unpack(bad), null);
+});
+
+test('stored consent readiness follows the current setting in the drawer and list without another form read', async () => {
+  const label = 'Contact me to arrange an interview', job = {...JOB, kit: true};
+  const read = {...SIMPLE, questions: [label], consentControls: [0]};
+  const {readiness, calls, storage, record} = make({read, match: async () => ({[job.url]: {missing: [], unjudged: 0, consents: [label]}})});
+  await readiness.checkOne(job);
+  const text = record().apply_readiness;
+  for (const enabled of [true, false, true]) {
+    storage.saveSettings({acceptConsents: enabled});
+    const listed = rowCheck({...job, apply_readiness: text}, enabled);
+    const stored = await readiness.storedCheck(job);
+    assert.deepEqual(listed.match, stored.match);
+    assert.equal(modeOfRead(stored).mode, enabled ? 'auto' : 'fill');
+    assert.deepEqual(stored.match.missing.map(item => item.label), enabled ? [] : [label]);
+  }
+  assert.equal(calls.read, 1);
+  assert.equal(record().apply_readiness, text);
+  assert.equal(rowCheck({...job, apply_readiness: JSON.stringify({v: 2, posted: job.posted_at, read: {...read, match: {missing: [], unjudged: 0}}})}), null);
 });
 
 test('a form checked before its menus were read is checked again; an older check with another answer still holds; which questions are choices is kept', async () => {

@@ -17,19 +17,22 @@ import {sharedRead} from './shared-read.js';
 import {demoPath} from './demo.js';
 import {hideJobsUntilSearched} from './demo-search.js';
 import {searchTrigger} from './search-steps.js';
-import {rowCheck} from './apply-readiness.js';
+import {VERSION as CHECK_VERSION, rowCheck} from './apply-readiness.js';
 import {storedMax} from '../renderer/max-automation.js';
 import {pendingCheck} from './pending-match.js';
 import {registerDiscoveryHandlers} from './discovery-handlers.js';
 import {featureSignal} from './feature-steps.js';
+import {consentRead} from '../renderer/apply-triage-mode.js';
 
 /** Each row's stored apply check as `check` (lib/apply-readiness.js rowCheck), or its read that still waits for its match, read here so the window never parses the record's format (renderer/pages/jobs-triage.js keepStored); the raw text is not sent. Returns `result`. */
 function withChecks(result, storage) {
+  const acceptConsents = storage.settings?.().acceptConsents;
   for (const job of result?.jobs || []) {
-    job.check = rowCheck(job) || pendingCheck(storage, job);
+    job.check = rowCheck(job, acceptConsents) || pendingCheck(storage, job);
     job.maxAutomation = storedMax(job.apply_readiness);   // kept for good, whatever posting the check was made for (renderer/max-automation.js)
     delete job.apply_readiness;
   }
+  if (result) result.checkVersion = CHECK_VERSION;
   return result;
 }
 
@@ -115,7 +118,14 @@ export function registerJobsHandlers(ctx) {
   ipcMain.handle('calendarJobs', sharedRead('calendarJobs', async () => (DEMO ? {jobs: JSON.parse(fs.readFileSync(demoPath(here, 'jobs.json'), 'utf8')).jobs}
     : needsNotion('interviews') || viewCache.remember(storage, 'calendar', await pipeline.calendarJobs(storage))), {log: appLog}));
   // The last good Jobs / Focus / Strategy read, shown at once while the fresh one loads (lib/view-cache.js).
-  ipcMain.handle('cached', (_, name) => (DEMO ? null : viewCache.recall(storage, name)));
+  ipcMain.handle('cached', (_, name) => {
+    const cached = DEMO ? null : viewCache.recall(storage, name);
+    if (name === 'jobs' && cached?.result?.jobs) {
+      const acceptConsents = storage.settings().acceptConsents;
+      for (const job of cached.result.jobs) job.check = cached.result.checkVersion !== CHECK_VERSION && job.check?.match ? null : consentRead(job.check, acceptConsents);
+    }
+    return cached;
+  });
   // why: a fixed reason from the window ({reason: 'rescore', count}), said on the run's row; never free text. {employers: true}: the finder runs too, whatever its day limit.
   ipcMain.handle('refresh', async (_, why = {}) => {
     const blocked = await allowanceBlock();

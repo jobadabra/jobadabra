@@ -11,6 +11,8 @@ import * as sharedMeanings from './aliases.js';
 import {keysFor} from './contact-keys.js';
 import {LABELS} from './contact.js';
 import {asksQuestion} from './label-shape.js';
+import {fillSettingsOf} from './fill-settings.js';
+import {consentMatch} from '../renderer/apply-triage-mode.js';
 
 // Which contact detail each label asks for, from the answers already kept on this computer and the shared label meanings: no AI call of its own.
 async function contactKeys(storage, labels) {
@@ -28,18 +30,28 @@ async function contactsOf(storage, labels, read = contactKeys) {
 // Whether a judged question needs nothing from the person: a saved answer covers it, or the apply step writes or ticks it for this one job. A question answered by choosing (`picked`) is never written for them.
 function settled(verdict, label, picked, saved) {
   if (verdict.covered_by) return true;
-  if (!picked && onForm(verdict)) return true;
+  if (!picked && verdict.reuse === 'one_job') return true;
   return verdict.reuse !== 'details' && (picked || verdict.reuse === 'reusable') && saved.has(keyOf(label));
 }
 
 // A question left for the person, marked when only its form can take the answer: Needs you then neither names nor counts it (A61, seen live 21 Dec 2026).
 const answerOf = (label, verdict) => ({kind: 'answer', label, asked: label, ...(onForm(verdict) ? {formOnly: true} : {})});
 
+function missingAnswer(label, verdict, {picked, has, contactOf, saved}) {
+  // Why (18 Dec 2026, owner): a sensitive question is for the applicant, and the answer they saved in these very words can cover it. Personal attestations always remain theirs.
+  if (verdict.person_only === true || (verdict.sensitive === true && !saved.has(keyOf(label)))) return answerOf(label, verdict);
+  if (settled(verdict, label, picked, saved)) return null;
+  if (verdict.reuse === 'details') return has.has(verdict.fact) ? null : {kind: 'detail', label: verdict.fact || label, asked: label};
+  const detail = contactOf(label);
+  if (detail && has.has(detail)) return null;
+  return detail ? {kind: 'detail', label: detail, asked: label} : answerOf(label, verdict);
+}
+
 /**
  * What stops a form from being applied automatically, from its required questions' verdicts. Pure.
  * A question only the person can answer (sensitive, or person_only: a consent in their own words, an in-person question) blocks whatever its verdict (owner, 14 Nov 2026: such a consent is never ticked for them),
  * except a sensitive one whose answer the person saved in these very words (`saved`; owner, 18 Dec 2026).
- * Otherwise a question never blocks when it is a consent or belongs to this one job (why this company, a cover letter: the apply step writes those), or when a saved answer covers it, or its Your details fact has a value.
+ * An ordinary consent on a supported control follows the saved fill setting. Other consents stay on the form. A text drafted for this job, a saved answer, or a Your details fact with a value can cover other questions.
  * A question of Your details with no value blocks as {kind: 'detail', label: <the fact>}; a reusable question nothing saved covers blocks as {kind: 'answer', label: <the question>}; one asking a private trait
  * (sensitive) only the person answers, so it blocks as {kind: 'answer'}. A question with no verdict (the AI is busy or off) is counted in `unjudged`, never guessed; a required box with no question text (only a field id) is counted in `unnamed`.
  * @param {string[]} labels the form's required questions
@@ -48,30 +60,34 @@ const answerOf = (label, verdict) => ({kind: 'answer', label, asked: label, ...(
  * @param {(label: string) => string} contactOf the contact detail a label asks for, by its Your details name, or ''. Why (13 Dec 2026): an empty one is no fact the AI can name, so "Phone *" came back as a question in
  *   the person's own words; the answers page never takes a contact field, so "Answer it" opened nothing. Empty, it blocks as that detail.
  * @param {Set<string>} saved the questions the answers page answers in these very words (lib/questions.js answeredKeys): a reusable one is covered, with no judgment needed
- * @param {number[]} picks places in `labels` of the questions answered by choosing (a menu, a Yes/No pair, options): the apply step can write a text for this one job or tick an agreement, but not choose for the person,
- *   so a one_job or consent question among them blocks unless a saved answer covers it (13 Dec 2026, seen live: "Have you ever been employed by us?" in a menu)
+ * @param {number[]} picks places of questions answered by choosing (a menu, a Yes/No pair, options). A one_job choice needs a saved answer.
+ * @param {{consentControls?: number[], acceptConsents?: boolean}} fill positions of controls covered by the consent setting, and the current setting
  * @returns {{missing: {kind: 'detail'|'answer', label: string, asked: string, formOnly?: true}[], unjudged: number, unnamed: number}}
  */
-export function missingOf(labels, judged, facts, contactOf = () => '', saved = new Set(), picks = []) {
+export function missingOf(labels, judged, facts, contactOf = () => '', saved = new Set(), picks = [], {consentControls = [], acceptConsents = true} = {}) {
   const has = new Set(facts.filter(fact => String(fact.value ?? '').trim()).map(fact => fact.label));
-  const missing = [];
+  const missing = [], consents = [];
   let unjudged = 0, unnamed = 0;
   const add = item => { if (!missing.some(each => each.kind === item.kind && each.label === item.label)) missing.push(item); };
   for (const [at, label] of labels.entries()) {
     if (looksLikeFieldId(label)) { unnamed += 1; continue; }   // a required box the page gave no question text (only its field id): it is never judged, so it has its own lasting state, not "busy AI"
     const verdict = judged[keyOf(label)];
     if (!verdict || !verdict.reuse) { unjudged += 1; continue; }
-    // Why (owner, 18 Dec 2026: "Yes, your saved answer counts"; 21 Dec 2026: a consent among them is marked as the form's own): a sensitive question is never answered FOR the person, but the answer they saved themselves covers it, as the fill uses it;
-    // an own-words consent or an in-person question (person_only) stays theirs on each form (owner, 14 Nov 2026).
-    if (verdict.person_only === true || (verdict.sensitive === true && !saved.has(keyOf(label)))) { add(answerOf(label, verdict)); continue; }
-    if (settled(verdict, label, picks.includes(at), saved)) continue;
-    if (verdict.reuse === 'details') { if (!has.has(verdict.fact)) add({kind: 'detail', label: verdict.fact || label, asked: label}); continue; }
-    const detail = contactOf(label);
-    if (detail && has.has(detail)) continue;   // the fill writes it from Your details
-    add(detail ? {kind: 'detail', label: detail, asked: label} : answerOf(label, verdict));
+    if (verdict.reuse === 'consent') {
+      if (verdict.ordinaryConsent === true && verdict.person_only !== true && verdict.sensitive === false && consentControls.includes(at)) consents.push(label);
+      else add(answerOf(label, verdict));
+      continue;
+    }
+    const item = missingAnswer(label, verdict, {picked: picks.includes(at), has, contactOf, saved});
+    if (item) add(item);
   }
-  return {missing, unjudged, unnamed};
+  return consentMatch({missing, unjudged, unnamed, ...(consents.length ? {consents} : {})}, acceptConsents);
 }
+
+const matchOf = (storage, reads, judged, facts, contactOf, saved) => {
+  const {acceptConsents} = fillSettingsOf(storage.settings());
+  return Object.fromEntries(reads.map(({url, questions, picks, consentControls}) => [url, missingOf(questions, judged, facts, contactOf, saved, picks, {acceptConsents, consentControls})]));
+};
 
 /**
  * The match of a whole check: `reads` = [{url, questions: string[]}] of its simple forms; returns {[url]: {missing, unjudged}}. One AI call for every question not judged before (nothing when the AI is off:
@@ -88,7 +104,7 @@ export async function matchReads(storage, reads, parts = {}) {
   // A failed judgment leaves its questions unjudged, which the chip says ("answers not checked"); the cause goes to app.log.
   if (failed) (parts.log || appLog)('apply', 'triage: the question judgment failed', {error: String(failed?.message || failed).slice(0, 300)});
   const contactOf = await contactsOf(storage, labels, parts.contactKeys);
-  return Object.fromEntries(asked.map(read => [read.url, missingOf(read.questions, judged, facts || [], contactOf, saved, read.picks)]));
+  return matchOf(storage, asked, judged, facts || [], contactOf, saved);
 }
 
 // What is saved now: Your details, the standard answers, and the words of every question the answers page answers. null: not read, so no kept verdict is judged again without them (question-verdicts.js ensure).
@@ -111,7 +127,7 @@ export async function compareReads(storage, reads, parts = {}) {
   // The open questions judged with today's details go along: ensure asks them again only when the saved answers changed, at most 20 in one call. Those of older details stay out: ensure would ask them all.
   const sig = facts.map(fact => fact.label).sort().join('|'), open = labels.filter(label => factsNow && isOpen(known[keyOf(label)], saved.has(keyOf(label))) && known[keyOf(label)].sig === sig);
   const {verdicts: judged} = asks.length || open.length ? await verdicts.ensure(storage, [...new Set([...asks, ...open])], {answered, facts: factsNow, ai: parts.ai || claudeAi(storage)}).catch(() => ({verdicts: known})) : {verdicts: known};
-  return Object.fromEntries(reads.map(read => [read.url, missingOf(read.questions, judged, facts, contactOf, saved, read.picks)]));
+  return matchOf(storage, reads, judged, facts, contactOf, saved);
 }
 
 // Whether a question still open may be settled by a fact saved since it was judged (`sig`: the facts of then): a contact detail settles only the questions that ask for it; any other fact, or a changed right to work, may settle any of them. Pure.

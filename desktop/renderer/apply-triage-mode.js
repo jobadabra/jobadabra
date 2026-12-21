@@ -9,8 +9,22 @@ export const readsQuestions = read => read?.simple === true || (read?.simple ===
 /** Whether a read still has to be matched: it has required questions and nobody compared them with the saved details yet. The one rule of every check (one job, a held batch, the Jobs check). Pure. */
 export const needsMatch = read => readsQuestions(read) && read.questions?.length > 0 && !read.match;
 
-/** A read's part of the one match: its required questions, and which of them (places in the list) are answered by choosing. Every caller of the match builds it here. Pure. */
-export const askedOf = (url, read) => ({url, questions: read.questions, ...(read.picks?.length ? {picks: read.picks} : {})});
+/** A read's required questions and the positions of choice controls and consent-capable controls. Every caller of the match builds its input here. */
+export const askedOf = (url, read) => ({url, questions: read.questions, ...(read.picks?.length ? {picks: read.picks} : {}), ...(read.consentControls?.length ? {consentControls: read.consentControls} : {})});
+
+/** Project a readiness match using the current consent setting. The stored labels let the preference change without rereading a form. */
+export function consentMatch(match, enabled) {
+  if (!match?.consents?.length) return match;
+  const missing = match.missing.filter(item => item.consentSetting !== true);
+  if (enabled === false) missing.push(...match.consents.map(label => ({kind: 'answer', label, asked: label, formOnly: true, consentSetting: true})));
+  return {...match, missing};
+}
+
+/** Apply the preference to a fresh or stored check while leaving the form read intact. */
+export function consentRead(read, enabled) {
+  const match = consentMatch(read?.match, enabled);
+  return match === read?.match ? read : {...read, match};
+}
 
 /** Whether a simple form only waits for that comparison: its questions are read, nothing is known to be missing, and the AI has not judged them all (it was busy, or Stop came first). The app asks again by itself (lib/pending-match.js), so the person has nothing to do. Pure. */
 export const awaitsMatch = read => read?.questions?.length > 0 && modeOfRead(read).reason === 'answers not checked';

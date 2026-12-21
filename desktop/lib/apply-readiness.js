@@ -7,7 +7,7 @@
 import * as engine from './store/engine.js';
 import {KEEP_MS as WAIT_MS, createPendingMatch} from './pending-match.js';
 import {compareReads, matchReads} from './triage-match.js';
-import {askedOf, needsMatch, readsQuestions} from '../renderer/apply-triage-mode.js';
+import {askedOf, consentMatch, consentRead, needsMatch, readsQuestions} from '../renderer/apply-triage-mode.js';
 import {postingGone} from '../renderer/open-to-apply.js';
 import {BACKGROUND, FULL, maxOfRead, storedMax, withMax} from '../renderer/max-automation.js';
 
@@ -27,8 +27,9 @@ export const storable = read => postingGone(read) || !!read && read.unreadable !
 export function pack(read, {posted = '', now = new Date()} = {}) {
   const core = Object.fromEntries(CORE.filter(key => read[key] !== undefined).map(key => [key, read[key]]));
   const make = extra => JSON.stringify({v: VERSION, at: now.toISOString(), posted: String(posted || ''), read: {...core, ...extra}});
-  const match = read.match ? {unjudged: read.match.unjudged || 0, unnamed: read.match.unnamed || 0, missing: (read.match.missing || [])} : undefined;
-  for (const extra of [{questions: read.questions, picks: read.picks, match}, {match}, {match: match && {...match, missing: match.missing.slice(0, 5).map(item => ({...item, label: String(item.label).slice(0, 60)}))}}, {}]) {
+  const checked = consentMatch(read.match, true);
+  const match = checked ? {unjudged: checked.unjudged || 0, unnamed: checked.unnamed || 0, missing: checked.missing || [], ...(checked.consents?.length ? {consents: checked.consents} : {})} : undefined;
+  for (const extra of [{questions: read.questions, picks: read.picks, consentControls: read.consentControls, match}, {match}, {match: match && {...match, missing: match.missing.slice(0, 5).map(item => ({...item, label: String(item.label).slice(0, 60)}))}}, {}]) {
     const text = make(Object.fromEntries(Object.entries(extra).filter(([, value]) => value !== undefined)));
     if (text.length <= MAX_CHARS && (extra.match || !read.match)) return text;
   }
@@ -36,7 +37,8 @@ export function pack(read, {posted = '', now = new Date()} = {}) {
 }
 
 // The same answer? By content: the stored match has its keys in another order (pack), so comparing the texts found a change every time and wrote the store for nothing.
-const sameMatch = (a, b) => JSON.stringify([a.missing, a.unjudged || 0, a.unnamed || 0]) === JSON.stringify([b.missing, b.unjudged || 0, b.unnamed || 0]);
+const matchContent = match => [consentMatch(match, true).missing, match.unjudged || 0, match.unnamed || 0, match.consents || []];
+const sameMatch = (a, b) => JSON.stringify(matchContent(a)) === JSON.stringify(matchContent(b));
 
 /**
  * Builds the step. `prepareKit(code, name, {notices})` drafts a kit ({ok, error?}; `notices`: which of its notices show); `readForm(job)` reads the form in the hidden browser (the L1 read, null when nothing was read);
@@ -51,6 +53,7 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
   const atWork = new Map();   // url -> the last check of that job still under way
   const pending = createPendingMatch(storage, clock);   // the forms whose questions no match has judged yet
   const recordOf = url => call(storage, 'applications', 'get', {url}).catch(error => { log('apply', 'readiness: the record was not read', {error: String(error?.message || error).slice(0, 200)}); return null; });
+  const current = read => consentRead(read, storage.settings?.().acceptConsents);
 
   /**
    * The stored check of a job as a read (match included), or null when none, another posting's, or not ours. A form that needed the person's details is matched again from its stored questions
@@ -60,13 +63,13 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     const entry = unpack((await recordOf(String(job?.url || '')))?.apply_readiness);
     if (!isFresh(entry, job)) return null;
     const {read} = entry;
-    if (!read.match?.missing?.length) return read;
+    if (!read.match?.missing?.length) return current(read);
     if (!read.questions?.length) return null;
     const again = (await compare([askedOf(job.url, read)]).catch(() => ({})))?.[job.url];
-    if (!again || again.unjudged !== 0) return read;
+    if (!again || again.unjudged !== 0) return current(read);
     const updated = {...read, match: again};
     if (!sameMatch(again, read.match)) await save(job, updated);
-    return updated;
+    return current(updated);
   }
 
   /** storedCheck, or the read that still waits for its match (its answers not compared yet). For what a person looks at and for a check's own read: a batch, a schedule or a server reads storedCheck, a finished check. */
@@ -141,8 +144,8 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     }
     const stage = close ? {stage: CLOSED} : {};
     const stored = await call(storage, 'applications', 'update', {app_id: record.id, fields: {apply_readiness: text, ...stage}}).then(() => true, unsaved);
-    // Why (13 Dec 2026, the end-to-end run): the schedule stores checks with nobody pressing, and the window kept the list it read before them: the report said 8 jobs, Ready to send showed 6.
-    if (stored) onStored(job.url, read);
+    // Why (13 and 21 Dec 2026): scheduled checks must reach the window even with nobody pressing, with the consent preference in effect when the check is published.
+    if (stored) onStored(job.url, current(read));
     return true;
   }
 

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {before, test} from 'node:test';
 import {needsElectron} from '../../test/needs-electron.js';
 import * as terminals from '../../lib/terminals.js';
+import {VERSION} from '../../renderer/row-check.js';
 import {probeWindow} from './window-probe.js';
 
 const live = {skip: needsElectron.skip};
@@ -22,7 +23,7 @@ const SESSIONS = CASES.map(([id, company, background]) => {
 // The check made before each application: three questions with no saved answer. "plain" was checked and never started; "lost" is at Applying with no session.
 const CHECK = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: false, simple: true, why: '', questions: ['A', 'B', 'C'].map(label => ({label, required: true})), match: {missing: ['A', 'B', 'C'].map(label => ({kind: 'question', label}))}};
 const JOBS = [...CASES, ['plain', 'Nova Retail'], ['lost', 'Pine Media']].map(([id, company], index) => ({id: index + 1, code: `o${index + 1}`, title: 'Platform Engineer', company, stage: ['applying', 'lost'].includes(id) ? 'Applying' : 'Saved', location: 'Zurich', work_mode: 'Hybrid',
-  url: url(id), posted_at: '2099-01-01', first_seen_at: '2099-01-01', status: ['applying', 'lost'].includes(id) ? 'applied' : 'saved', fit: 95 - index, reason: 'A fictional match.', rank: 100 - index, skills: [], kit: true, apply_readiness: JSON.stringify({v: 2, at: '2099-01-01T00:00:00Z', posted: '2099-01-01', read: CHECK}), check: {...CHECK, stored: true}}));
+  url: url(id), posted_at: '2099-01-01', first_seen_at: '2099-01-01', status: ['applying', 'lost'].includes(id) ? 'applied' : 'saved', fit: 95 - index, reason: 'A fictional match.', rank: 100 - index, skills: [], kit: true, apply_readiness: JSON.stringify({v: VERSION, at: '2099-01-01T00:00:00Z', posted: '2099-01-01', read: CHECK}), check: {...CHECK, stored: true}}));
 let screen;
 
 before(() => {

@@ -19,6 +19,20 @@ const FORM = `<form>
   <div class="other"><input id="empty-combo" role="combobox"></div>
 </form>`;
 
+test('readiness reads consent-capable controls without changing the page', {skip: !JSDOM}, () => {
+  const window = openPage(JSDOM, `<form>
+    <label for="contact">Contact me about this application</label><input id="contact" type="checkbox" required>
+    <label for="reply">Allow an interview reminder</label><select id="reply" required><option value="">Choose</option><option>Yes</option><option>No</option></select>
+    <label for="multi">Preferred contact channels</label><select id="multi" multiple required><option>Email</option><option>Phone</option></select>
+    <fieldset><legend>Interview times *</legend><label><input type="radio" name="time" value="morning">Morning</label><label><input type="radio" name="time" value="afternoon">Afternoon</label></fieldset>
+  </form>`);
+  try {
+    assert.deepEqual(Array.from(window.__jobadabraAsked.questions().filter(row => row.consentControl), row => row.label), ['Contact me about this application', 'Allow an interview reminder']);
+    assert.equal(window.document.getElementById('contact').checked, false);
+    assert.equal(window.document.getElementById('reply').value, '');
+  } finally { window.close(); }
+});
+
 test('one state per control kind: a box, a calling code alone, a menu, a choice, a picklist chip or labelled hidden input', {skip: !JSDOM}, () => {
   const window = openPage(JSDOM, FORM);
   const state = id => window.__jobadabraReadBack.stateOf(window.document.getElementById(id));
