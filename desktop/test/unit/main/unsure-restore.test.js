@@ -80,13 +80,28 @@ test('no kept copy, a settled answer or a server press: it stays where it is', a
   assert.equal(await restart(said), null);
 });
 
-test('their "It was not sent" while it is filled again settles it: the run goes on as an ordinary Background fill', async () => {
-  const r = await pressedUnknown();
-  await restart(r);
-  const settled = await r.store.notSent(URL);
-  assert.deepEqual([settled.unsurePress, unsure(settled)], [false, false]);
-  await r.store.claim(URL, SESSION, OWNER);
-  assert.equal((await r.store.ready(URL, SESSION, OWNER, judged)).state, 'ready_for_review');
+test('their "It was not sent" while it is queued or filled again ends that run, and the job can be applied to again', async () => {
+  for (const filling of [false, true]) {
+    const r = await pressedUnknown();
+    await restart(r);
+    if (filling) await r.store.claim(URL, SESSION, OWNER);
+    const settled = await r.store.notSent(URL);
+    assert.deepEqual([settled.state, settled.reason, settled.manualOverride, settled.unsurePress, unsure(settled)], ['needs_user_handoff', 'not_sent', true, false, false]);
+    assert.equal(await r.store.ended(URL), true, 'nothing of the old run holds the job');
+    assert.equal((await r.store.queue(URL, 's-new', 'fill', {mode: 'fill', chosenAt: '2026-12-19T12:00:00Z'})).session, 's-new');
+  }
+});
+
+test('a reload cut off by one more restart, queued or filling, is reopened again and still asks', async () => {
+  for (const filling of [false, true]) {
+    const r = await pressedUnknown(), first = await restart(r);
+    if (filling) await r.store.claim(URL, SESSION, OWNER);
+    const back = await restart(r);
+    assert.deepEqual([back.state, back.mode, back.unsurePress, back.attempt], ['queued', 'fill', true, first.attempt]);
+    const last = await restart(r);
+    assert.deepEqual([last.state, last.reason], ['needs_user_handoff', 'submission_outcome_unknown'], 'the same bound as every reopening');
+    assert.equal(r.events.filter(e => e.kind === 'Background submit reserved').length, 1);
+  }
 });
 
 test('a page that will not stay open is the person\'s after two reopenings', async () => {

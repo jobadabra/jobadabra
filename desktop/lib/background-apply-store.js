@@ -406,12 +406,13 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   async function notSent(url) {
     return serial(url, async app => {
       const state = await load(app);
-      // While it is filled again the question stays open (unsurePress): their answer then ends the mark and the run goes on as a Background fill, which never presses.
+      // Their answer while it is filled again (unsurePress) ends that run too: the window removes the session and closes its page, so a run left active would hold the job for good.
       if (!state?.unsurePress && (state?.state !== 'needs_user_handoff' || state.reason !== 'submission_outcome_unknown')) return null;
       if (!(await ask('events', 'list', {kind: RESERVED})).some(event => event.app_id === app.id)) {
         await ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source: 'Full automation', source_id: `background:${state.session}:not-sent`, changes: {session: state.session}});
       }
-      return save(app, {...state, unsurePress: false, notSentAt: realNow(), ...(HANDED_STATES.has(state.state) ? {reason: 'not_sent'} : {})});
+      const ended = state.unsurePress && !HANDED_STATES.has(state.state) ? {state: 'needs_user_handoff', manualOverride: true, handoffAt: now()} : {};
+      return save(app, {...state, ...ended, unsurePress: false, notSentAt: realNow(), reason: 'not_sent'});
     });
   }
   /**

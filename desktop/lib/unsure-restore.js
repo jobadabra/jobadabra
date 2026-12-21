@@ -7,8 +7,11 @@ const UNKNOWN = 'submission_outcome_unknown';   // words-ok: our own hand-off re
 const MODES = new Set(['fill', 'auto']);
 const TRIES = 2;   // as background-continue.js: a page that will not stay open is the person's after two reopenings in ten minutes
 
-/** Pure: whether this held run, a press with no known result, may be opened again at `now`. The person's "It was not sent" and a press on our servers are not this. */
-export const unsureComesBack = (state, {now}) => !!state && state.state === 'needs_user_handoff' && state.reason === UNKNOWN && MODES.has(state.mode)
+const REFILLING = new Set(['queued', 'preflight', 'filling']);   // the reload itself, cut off by one more restart
+const heldUnsure = state => state.state === 'needs_user_handoff' && state.reason === UNKNOWN || !!state.unsurePress && REFILLING.has(state.state);
+
+/** Pure: whether this run, a press with no known result, may be opened again at `now`. The person's "It was not sent" and a press on our servers are not this. */
+export const unsureComesBack = (state, {now}) => !!state && heldUnsure(state) && MODES.has(state.mode)
   && !state.cloudAt && !state.notSentAt && !state.receiptAt && reopenedNow(state, now).length <= TRIES;
 
 /** The reason a hand-over is saved with: a run filled again after an unknown press stays "check whether it went through", whatever ends it. */
