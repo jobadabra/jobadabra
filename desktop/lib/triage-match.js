@@ -37,6 +37,8 @@ const answerOf = (label, verdict) => ({kind: 'answer', label, asked: label, ...(
 
 // Why (18 Dec 2026, owner): a sensitive question is for the applicant, and the answer they saved in these very words can cover it. Personal attestations always remain theirs.
 const ownerOnly = (verdict, label, saved) => verdict.person_only === true || (verdict.sensitive === true && !saved.has(keyOf(label)));
+/** A consent the person need not answer ('settled': a saved answer in these very words or a saved answer covering it, as on main), one kept as a fact for the settings to decide ('fact'), or not a plain consent (''). */
+const consentStand = (verdict, label, saved) => (verdict.reuse !== 'consent' || ownerOnly(verdict, label, saved) ? '' : verdict.covered_by || saved.has(keyOf(label)) ? 'settled' : 'fact');
 /** A consent as a stored fact: whether the AI judged it ordinary, and the control it sits on (tick box, choice; none when the read did not see a single direct control). */
 const consentFact = (label, verdict, control) => ({label, ordinary: verdict.ordinaryConsent === true, ...(control ? {control} : {})});
 function missingAnswer(label, verdict, {picked, has, contactOf, saved}) {
@@ -75,10 +77,9 @@ export function missingOf(labels, judged, facts, contactOf = () => '', saved = n
     const verdict = judged[keyOf(label)];
     if (!verdict || !verdict.reuse) { unjudged += 1; continue; }
     // Why (#5072): the check keeps each consent as a fact; the current settings decide at read time (renderer/apply-triage-mode.js consentCovered), so no setting is ever read here.
-    if (verdict.reuse === 'consent' && !ownerOnly(verdict, label, saved) && !verdict.covered_by) {
-      consents.push(consentFact(label, verdict, consentControls.includes(at) && (picks.includes(at) ? 'choice' : 'tick')));
-      continue;
-    }
+    const stand = consentStand(verdict, label, saved);
+    if (stand === 'settled') continue;
+    if (stand === 'fact') { consents.push(consentFact(label, verdict, consentControls.includes(at) && (picks.includes(at) ? 'choice' : 'tick'))); continue; }
     const item = missingAnswer(label, verdict, {picked: picks.includes(at), has, contactOf, saved});
     if (item) add(item);
   }

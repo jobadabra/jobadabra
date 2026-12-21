@@ -7,7 +7,7 @@
 import * as engine from './store/engine.js';
 import {KEEP_MS as WAIT_MS, createPendingMatch} from './pending-match.js';
 import {compareReads, matchReads} from './triage-match.js';
-import {askedOf, consentRead, needsMatch, readsQuestions} from '../renderer/apply-triage-mode.js';
+import {askedOf, consentMatch, consentRead, needsMatch, readsQuestions} from '../renderer/apply-triage-mode.js';
 import {postingGone} from '../renderer/open-to-apply.js';
 import {BACKGROUND, FULL, maxOfRead, storedMax, withMax} from '../renderer/max-automation.js';
 
@@ -192,14 +192,16 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
   }
 
   /** The check's one match of the fresh simple forms; each form it judged whole is then stored with its match, the others wait for the app's next try. → {[url]: {missing, unjudged}}. Never throws. */
-  const settle = async asked => (await matchForms(asked)).found;
+  // Why (#5072 Codex): a fresh match is a stored fact; the caller (a batch, Apply for me) sees it through the current settings, as a stored read does.
+  const settle = async asked => Object.fromEntries(Object.entries((await matchForms(asked)).found).map(([url, match]) => [url, consentMatch(match, storage.settings?.())]));
 
   /** One job from start to verdict: applyReadiness, then its own questions matched and stored. For a job checked alone; a check of several matches them in one call (settle). → applyReadiness's answer, `check` with its match. */
   async function checkOne(job, options) {
     const done = await applyReadiness(job, options);
-    if (!needsMatch(done.check)) return done;
+    const seen = result => (result.check ? {...result, check: current(result.check)} : result);
+    if (!needsMatch(done.check)) return seen(done);
     const matched = (await matchForms([askedOf(job.url, done.check)])).found[job.url];
-    return matched ? {...done, check: {...done.check, match: matched}} : done;
+    return seen(matched ? {...done, check: {...done.check, match: matched}} : done);
   }
 
   return {storedCheck, keptCheck, compareAgain, applyReadiness, checkOne, askedNow, settle, retry, cancel: () => { cancels += 1; }};

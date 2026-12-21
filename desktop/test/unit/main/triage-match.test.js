@@ -175,8 +175,8 @@ test('a stored consent is covered only by the current settings: both settings x 
 
 test('the match stores each consent as a fact and reads no setting; a consent a saved answer covers is settled as before', () => {
   const ordinary = {reuse: 'consent', ordinaryConsent: true, person_only: false, sensitive: false};
-  const verdicts = judged({'Contact me': ordinary, 'Terms menu': ordinary, 'Other box': ordinary, 'Covered notice': {...ordinary, ordinaryConsent: false, covered_by: 'Saved notice'}});
-  const found = missingOf(['Contact me', 'Terms menu', 'Other box', 'Covered notice'], verdicts, [], () => '', new Set(), [1], {consentControls: [0, 1]});
+  const verdicts = judged({'Contact me': ordinary, 'Terms menu': ordinary, 'Other box': ordinary, 'Covered notice': {...ordinary, ordinaryConsent: false, covered_by: 'Saved notice'}, 'Saved box': {...ordinary, ordinaryConsent: false}});
+  const found = missingOf(['Contact me', 'Terms menu', 'Other box', 'Covered notice', 'Saved box'], verdicts, [], () => '', new Set([keyOf('Saved box')]), [1], {consentControls: [0, 1]});
   assert.deepEqual(found, {missing: [], unjudged: 0, unnamed: 0, consents: [{label: 'Contact me', ordinary: true, control: 'tick'}, {label: 'Terms menu', ordinary: true, control: 'choice'}, {label: 'Other box', ordinary: true}]});
 });
 

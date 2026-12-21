@@ -68,6 +68,16 @@ test('settings flipped after the check change what Apply for me takes, with no n
   assert.equal(record().apply_readiness, text, 'the stored check never changed');
 });
 
+test('a fresh check and a fresh batch match show an owner-only consent as a blocker at once, before anything is stored (#5072)', async () => {
+  const label = 'I acknowledge the privacy policy', job = {...JOB, kit: true};
+  const match = async () => ({[job.url]: {missing: [], unjudged: 0, unnamed: 0, consents: [{label, ordinary: false, control: 'choice'}]}});
+  const {readiness} = make({read: {...SIMPLE, questions: [label]}, match});
+  const done = await readiness.checkOne(job);
+  assert.deepEqual(done.check.match.missing.map(item => item.label), [label]);
+  assert.equal(modeOfRead(done.check).mode, 'fill');
+  assert.deepEqual((await readiness.settle([{url: job.url, questions: [label]}]))[job.url].missing.map(item => item.label), [label]);
+});
+
 test('a compact check keeps consent evidence and hard blockers even when its source questions do not fit', async () => {
   const label = 'Contact me about this application', manual = 'Signature', job = {...JOB, kit: true};
   const text = pack({...SIMPLE, questions: [label, ...Array.from({length: 29}, (_, at) => `Question ${at} ${'x'.repeat(110)}`)], consentControls: [0],
