@@ -69,10 +69,11 @@
   };
   window.addEventListener?.('click', event => {
     if (!event.isTrusted || document.documentElement.hasAttribute('data-jobadabra-driving')) return;
-    const group = event.composedPath().find(el => el.matches?.('[role=radiogroup], [data-jobadabra-group]'));
+    const ops = window.__jobadabraFillKit.radioOps, groups = new Set(ops.ariaFields().map(({field}) => ops.groupOf(field.slice(5))));   // the very groups choicesNow reads: one of plain buttons with its own id has no mark
+    const group = event.composedPath().find(el => groups.has(el));
     if (!group) return;
     clearedByHand.delete(group);
-    pressed.set(group, window.__jobadabraFillKit.radioOps.chosenOf(group));
+    pressed.set(group, ops.chosenOf(group));
     setTimeout(settlePresses, 0);
   }, true);
   /**

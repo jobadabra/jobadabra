@@ -87,11 +87,13 @@ for (const [how, realOnly] of [['the fill\'s own click', false], ['a real press'
     await visa.getByRole('button', {name: 'Yes'}).click();
     await visa.locator('[aria-pressed]').first().evaluate((_, label) => {   // a site whose second press takes the choice back
       const entry = [...document.querySelectorAll('.ashby-application-form-field-entry')].find(each => each.textContent.includes(label));
+      const group = entry.querySelector('[data-jobadabra-group]');   // and names the group itself, so it carries no mark of ours
+      delete group.dataset.jobadabraGroup; group.id = 'visa-choice';
       entry.addEventListener('click', () => entry.querySelectorAll('[aria-pressed]').forEach(button => button.setAttribute('aria-pressed', 'false')));
     }, VISA);
     await visa.getByRole('button', {name: 'Yes'}).click();
     const cleared = (await handoffOf(second.cdp)).snapshot.fields.find(row => row.type === 'choice' && row.label === VISA);
-    assert.deepEqual([cleared.value, cleared.emptied], ['', true], 'their own press took it back');
+    assert.deepEqual([cleared.field ?? cleared.id, cleared.value, cleared.emptied], ['aria:visa-choice', '', true], 'their own press took it back');
 
     at('a page that lost its choices takes nothing away');
     const third = await open();
