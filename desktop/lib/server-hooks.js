@@ -62,6 +62,9 @@ export let accountPressedHandler = () => {};  // the extension pressed an accoun
 export function setAccountPressedHandler(fn) { accountPressedHandler = fn; }
 export let stuckHandler = () => {};  // the extension can't get to a form (no form / needs an account): the app's session offers Apply with Claude
 export function setStuckHandler(fn) { stuckHandler = fn; }
+export let personPressHandler = () => {};  // the person pressed Submit in their own browser, or the page refused that press: no automatic send follows one that may have arrived (set by ext-server-handlers.js)
+/** Sets the handler of the 'submit-pressed' and 'submit-refused' events: takes the event ({type, press, session, job, url, boot}), returns nothing; the default does nothing. */
+export function setPersonPressHandler(fn) { personPressHandler = fn; }
 // The person's Stop in the app: the request's id rides on every answer to the extension's reports (review, tabs) until the extension says it stopped; the app then marks the sessions (lib/stop-all.js).
 const stopAsk = createStopAsk();
 /** `browsers`: the ones connected now ([{browser, owned}]); each is asked until it says it stopped (lib/stop-all.js createStopAsk). */

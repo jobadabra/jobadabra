@@ -22,6 +22,7 @@ import {expectTab} from './tab-expect.js';
 import * as review from './review.js';
 import {openFormTab} from './form-tab.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
+import {clearForChrome, refuseMove} from './one-place.js';
 import {applyOf} from '../renderer/apply-settings-model.js';
 import {closedPosting, openToApply, startable} from '../renderer/open-to-apply.js';
 import {allLeft, applyingNote} from './apply-left.js';
@@ -144,7 +145,6 @@ function settleDrafted(outcomes, codes, jobs, chosen, options) {
     return {...base, status: 'prepared'};   // startable but beyond the N best: stays ready
   });
 }
-
 import {tailorFirst} from './apply-tailor.js';
 import {formUrl, isFormOf} from './form-address.js';
 import {browserData} from './browser-profile.js';
@@ -190,18 +190,19 @@ export function openOne(url, {session = '', open = openBrowser, log = appLog, re
   return {ok: true};
 }
 
-/** Lets each job's ended hidden-browser run (Stop, Cancel, a quit or update before an answer) leave the list before a Chrome session starts for it; a failing store read leaves things as they were. */
-const releaseEndedRuns = (release, urls) => Promise.all(urls.map(job => release(jobAddress(job)).catch(() => false)));
+/** Before a Chrome session starts for each job: its ended hidden-browser run leaves the list, a live one is moved out (one-place.js). -> Map(url -> the refusal) of the jobs Chrome must not open. */
+const clearRuns = async (urls, way) => new Map((await Promise.all(urls.map(async job => [job, await clearForChrome(jobAddress(job), way)]))).filter(([, refused]) => refused));
 
 // The Apply button: the form tab, and a form session for it in the Applying page (the job goes to Applying in Notion, like an
 // Apply with Claude session). The session shows what is left in the form from the extension's reports and moves to Applied
 // when the extension sees the submit. Pressing Apply on a job that already has an open form session reopens only the tab.
-export async function applyOne(storage, url, details = {}, {open = openBrowser, term = terminals, run = pipeline.run, id = () => crypto.randomUUID().slice(0, 8), focus = openFormTab, release = job => backgroundApplyFor(storage).releaseEnded(job), hidden = null} = {}) {
+export async function applyOne(storage, url, details = {}, {open = openBrowser, term = terminals, run = pipeline.run, id = () => crypto.randomUUID().slice(0, 8), focus = openFormTab, release = job => backgroundApplyFor(storage).releaseEnded(job), move = refuseMove, hidden = null} = {}) {
   if (!/^https?:\/\//.test(url || '')) return {ok: false, error: 'This job has no link to open.'};
   // Why (7 Nov 2026, owner: Apply on one job opened a visible Chrome tab in Background automation; "Follow the saved mode"): a saved hidden-browser mode queues this very job (its whole address) as the batch does
   // (`start` → `enqueue`), never a visible tab. `hidden` = {applyMode, enqueue}, handed in by the handler only for such a mode.
   if (hidden) return hidden.enqueue([{url: jobAddress(url), title: details?.title || '', company: details?.company || '', location: details?.location || '', workMode: details?.workMode || ''}], hidden.applyMode);
-  await releaseEndedRuns(release, [url]);   // an earlier hidden-browser run that ended without an answer leaves the list first: this press is a session of its own (7 Nov 2026, owner's HYPE session)
+  const held = (await clearRuns([url], {term, release, move})).get(url);   // an earlier hidden-browser run that ended without an answer leaves the list first: this press is a session of its own (7 Nov 2026, owner's HYPE session)
+  if (held) return held;
   const fresh = !term.list().some(s => sameJob(s.url, url) && s.kind === 'form' && !s.outcome);
   // The session first (an open one on this job is reused), then its tab, which carries the session's id.
   const session = term.startForm({id: id(), url: jobAddress(url), title: details?.title || '', company: details?.company || '',
@@ -212,7 +213,6 @@ export async function applyOne(storage, url, details = {}, {open = openBrowser, 
   if (fresh) await run(storage, ['src.ai.apply_batch', '--mark-applying', jobAddress(url)]).then(readsChanged).catch(() => {});
   return {ok: true, session};
 }
-
 export const NO_CHROME = 'No supported browser was found. Install Chrome or Edge (with the Jobadabra extension) to fill applications.';
 
 // How to open URLs in the browser that has the extension (Chrome, Edge, Brave, Vivaldi): see browser-launch.js.
@@ -393,7 +393,7 @@ async function withEndedRuns(chosen, jobs, n, release, eligibility, signal) {
 
 // `prepare` gets a missing kit ready through Apply readiness (the app's step, one job at a time): with it, a batch with fewer than N ready jobs drafts the rest first.
 // mode 'background' (Background or Full automation, applyMode 'fill'/'auto'): the chosen jobs go to `enqueue` (the hidden browser's queue, lib/background-apply-controller.js).
-export async function start(storage, {n, mode, applyMode, jobCodes}, open = openBrowser, list = pipeline.jobs, launch = session.launch, next = nextWithKits, prepare = null, report = () => {}, {signal = null, focus = openFormTab, enqueue = null, tailor = null, admit = null, release = job => backgroundApplyFor(storage).releaseEnded(job)} = {}) {
+export async function start(storage, {n, mode, applyMode, jobCodes}, open = openBrowser, list = pipeline.jobs, launch = session.launch, next = nextWithKits, prepare = null, report = () => {}, {signal = null, focus = openFormTab, enqueue = null, tailor = null, admit = null, release = job => backgroundApplyFor(storage).releaseEnded(job), move = refuseMove} = {}) {
   n = Math.max(1, Math.min(10, Number(n) || 1));
   list = onlyThese(list, jobCodes);   // Apply to jobs… from the Jobs list's selection: only the ticked jobs (every read of the list, the redraft loop's too)
   // Why (2026-11-07, owner): one batch uses one saved eligibility choice across selection, drafting, and the reread after drafting.
@@ -437,8 +437,7 @@ export async function start(storage, {n, mode, applyMode, jobCodes}, open = open
     const combined = [...queued, ...outcomes.filter(item => !queuedUrls.has(item.url))];
     return {...result, ...applyingNote(chosen, applying, waiting), ...(combined.length ? {outcomes: combined} : {})};
   }
-  await releaseEndedRuns(release, chosen.map(job => job.url));   // ended hidden-browser runs leave the list first, as in applyOne (7 Nov 2026, review of the owner's HYPE fix)
-  const result = openBatchInChrome(chosen, drafted, {open, focus});
+  const result = await openBatchInChrome(chosen, drafted, {open, focus, release, move});
   // Why (#3617, 12 Nov 2026): with a drafted job the dialog counts only outcomes, so a job that already had a kit and got a tab needs its row too (the background branch lists every chosen job the same way); with none drafted the batch closes to its toast as before.
   const opened = new Set(chosen.map(job => job.url));
   if (outcomes.length) {
@@ -452,19 +451,20 @@ export async function start(storage, {n, mode, applyMode, jobCodes}, open = open
  * Opens the "In Chrome · you submit" jobs of a checked Full automation batch (spec 2026-11-07-full-automation-check-first) through the same opener as a Standard batch: a form session and a tab per job, the person submits.
  * Takes the store and the jobs ({url, title, company, ...}); returns the Chrome answer with one outcome per job ('started', or 'not-started' with the reason). Nothing opens for an empty list.
  */
-export async function openInChrome(storage, jobs, {open = openBrowser, focus = openFormTab, release = job => backgroundApplyFor(storage).releaseEnded(job)} = {}) {
+export async function openInChrome(storage, jobs, {open = openBrowser, focus = openFormTab, release = job => backgroundApplyFor(storage).releaseEnded(job), move = refuseMove} = {}) {
   if (!jobs.length) return {ok: true, outcomes: []};
-  await releaseEndedRuns(release, jobs.map(job => job.url));
-  const result = openBatchInChrome(jobs, 0, {open, focus});
+  const result = await openBatchInChrome(jobs, 0, {open, focus, release, move});
   return {...result, outcomes: jobs.map(job => chromeRow(job, result))};
 }
 
 /** A Chrome open's answer as one job's status: 'started', or 'not-started' with the reason Chrome could not open. */
-const chromeStatus = (result, url) => result.ok ? {status: 'started', reason: '', session: result.sessionsByUrl[url]} : {status: 'not-started', reason: result.error};
+const chromeStatus = (result, url) => result.refused?.has(url) ? {status: 'not-started', reason: result.refused.get(url).error} : result.ok ? {status: 'started', reason: '', session: result.sessionsByUrl[url]} : {status: 'not-started', reason: result.error};
 const chromeRow = (job, result) => ({url: job.url, title: job.title || '', company: job.company || '', ...chromeStatus(result, job.url)});
 
 /** The Apply-to-N batch in Chrome: a form session per job, then one launch with a tab for each job whose tab is not open yet. -> the start() answer. */
-function openBatchInChrome(chosen, drafted, {open, focus}) {
+async function openBatchInChrome(all, drafted, {open, focus, release, move}) {
+  const refused = await clearRuns(all.map(job => job.url), {term: terminals, release, move}), chosen = all.filter(job => !refused.has(job.url));
+  if (!chosen.length) return {ok: false, error: [...refused.values()][0].error, refused};
   // The marker tells the extension to fill each tab by itself as it loads, all tabs in parallel. Each job gets its own form session first, so each tab carries its id.
   const owners = chosen.map(job => terminals.startForm({id: crypto.randomUUID().slice(0, 8), url: jobAddress(job.url), title: job.title || '', company: job.company || '',
     location: job.location || '', workMode: job.workMode || ''}));
@@ -472,7 +472,7 @@ function openBatchInChrome(chosen, drafted, {open, focus}) {
   const chrome = toOpen.length ? chromeCommand(toOpen.map(([job, owner]) => sessionTabUrl(job.url, owner.id)), process.platform, process.env, fs.existsSync, extensionBrowser()) : [];
   if (!chrome) { toOpen.forEach(([, owner]) => terminals.remove(owner.id)); return {ok: false, error: NO_CHROME}; }   // no tab will carry these sessions' ids (applyOne does the same); a reused tab keeps its session
   if (toOpen.length) open(...chrome, {detached: true, stdio: 'ignore'}).unref();
-  return {ok: true, jobs: chosen.map(job => `${job.title} · ${job.company}`), sessionsByUrl: Object.fromEntries(chosen.map((job, index) => [job.url, owners[index].id])),
+  return {ok: true, ...(refused.size ? {refused} : {}), jobs: chosen.map(job => `${job.title} · ${job.company}`), sessionsByUrl: Object.fromEntries(chosen.map((job, index) => [job.url, owners[index].id])),
     message: `${drafted ? `Prepared ${drafted} application${drafted === 1 ? '' : 's'} first. ` : ''}Opened ${chosen.length} job(s) in Chrome; each fills itself in a few seconds. Review every tab and submit yourself. ` +
       '(If a form sits behind an "Apply" button, open it and click ✈️ → Fill with AI.)'};
 }

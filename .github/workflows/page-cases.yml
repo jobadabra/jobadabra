@@ -150,6 +150,7 @@ on:
       - 'desktop/renderer/question-kind.js'
       - 'desktop/renderer/question-sense.js'
       - 'desktop/renderer/question-values.js'
+      - 'desktop/renderer/ready-groups.js'
       - 'desktop/renderer/remote-word.js'
       - 'desktop/renderer/row-check.js'
       - 'desktop/renderer/run-lines.js'

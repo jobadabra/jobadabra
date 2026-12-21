@@ -5,7 +5,8 @@
 import {accountSkip} from './account.js';
 import {STARTING} from './panel-start.js';
 import {applyState, restored, setApply} from './apply-state.js';
-import {api} from './flow.js';
+import {api, apiFor} from './flow.js';
+import {backgroundContext} from './background-apply.js';
 import {decide} from './log.js';
 import {stripMark} from './tab-pages.js';
 import {identityOf} from './tab-identity.js';
@@ -17,6 +18,22 @@ import {startBoard} from './visit.js';
 import {settings} from './flow.js';
 import {submissionOutcome} from './tab-pages.js';
 import {tabArmed} from './tab-pages.js';
+
+// The person's Submit in their own browser, told to the app at once, and the page's refusal of it: no automatic send follows a press that may have arrived (desktop/lib/background-apply-store.js openPress).
+// The hidden browser's own tabs keep their path (its watcher, submission_outcome_unknown).
+async function tellPress(tab, type, press) {
+  if (!Number.isFinite(press) || await backgroundContext(tab.id)) return;
+  const id = await identityOf(tab);
+  await apiFor(tab.id, await settings(), '/extension/event', {method: 'POST', body: JSON.stringify({type, press, url: id.url, job: id.job, session: id.session, boot: id.boot})});
+}
+
+/** The page's refusal of the person's Submit (panel-learn.js refusal): told to the app, so that press no longer holds the automatic send. Never from a sign-in or sign-up page. */
+export function pressRefusedMessages(message, sender, reply) {
+  if (message?.type !== 'submitRefused' || !sender.tab) return undefined;
+  onAccountPage(sender.tab, message.account, message.url).then(account => (account ? null : tellPress(sender.tab, 'submit-refused', message.press))).catch(() => {});
+  reply({ok: true});
+  return false;
+}
 
 export function createLearningMessages(ctx) {
   const {arm, fillOpenedTab, handOff, jobOf, panelRefused, reportFlow, stepBox, stepNow, watchSubmission} = ctx;
@@ -131,6 +148,7 @@ export function createLearningMessages(ctx) {
         if (account) { decide('submitted', 'account page: a sign-in or sign-up press, not an application submit', {host: where.host, path: where.path}); return; }
         chrome.storage.session.set({[`submit:${tabId}`]: {at, url, fingerprint, calls: 0}}).then(() => watchSubmission(tabId)).catch(() => {});
         decide('submitted', 'submit pressed', {host: where.host, path: where.path});
+        tellPress(sender.tab, 'submit-pressed', message.press).catch(error => decide('submitted', `the app did not hear the press: ${error.message}`, {host: where.host}));
       });
       reply({ok: true});
       return false;

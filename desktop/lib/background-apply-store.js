@@ -14,8 +14,11 @@ import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, olderRun, reo
 import {heldIn} from './background-apply-words.js';
 
 export const BACKGROUND_SECTION = 'Background Apply';
-const RESERVED = 'Background submit reserved';
+const RESERVED = 'Background submit reserved', PRESSED = 'Submit pressed in Chrome', REFUSED = 'Submit refused by the page';
+const ONE_PRESS_MS = 1000;   // a button's click and its form's submit event are one press
 const UNKNOWN = 'submission_outcome_unknown';   // words-ok: our own hand-off reason id, not page knowledge
+// The reasons of the person's own buttons that take a form out of the hidden browser. Invariant: none of them ever replaces `submitting` (A34, 21 Dec 2026: "Open in my browser" during the press opened a second form to send).
+const OPENED = new Set(['opened_in_browser', 'opened_in_window']), TAKES_AWAY = new Set([...OPENED, 'cancelled']);   // words-ok: our own hand-off reason ids
 const LET_GO_REASONS = new Set(['stopped', 'cancelled', 'not_sent']);   // the person let the form go: a later press report never turns it into a press
 const TERMINAL = new Set(['manual_submit_required', 'needs_user_handoff', 'receipt_confirmed', 'submitting']);
 // Why (10 Nov 2026, cs 4/4, owner: "Phased: A now"): an item the cloud holds can still press, so it is not TERMINAL (queue() still refuses another mode over it), but the Mac's own claim, ready, checkpoint and reserve never act on it.
@@ -107,6 +110,17 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   };
   // The person's own press, held like Full automation's: one reserved attempt (personPress, and handoff's page Submit).
   const reserveFor = (app, session, attempt, source) => ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source, source_id: `background:${session}:${attempt}`, changes: {session, attempt}});
+  /**
+   * The person's Submit in their own Chrome (extension/messages-learning.js): an event of its own kind, so it outlives the run's state. `reserve` and `sendToCloud` send nothing while one is open.
+   * Why not a reservation (A34, agreed with fa, 21 Dec 2026): nobody removes one, so after a press the page refused "Fill it again" would never work on a form that was not sent.
+   */
+  const noteChrome = (kind, name) => (url, {session, press}) => serial(url, app => ask('events', 'add', {app_id: app.id, kind, at: new Date(realNow()).toISOString(), source: 'Your Submit in Chrome', source_id: `${name}:${session}:${press}`, changes: {session, press}}));
+  const pressedInChrome = noteChrome(PRESSED, 'chrome-press'), pressRefused = noteChrome(REFUSED, 'chrome-refused');
+  // Whether a press in Chrome may have arrived: only the page's own refusal of that very press settles it (extension/panel-learn.js refusal).
+  const openPress = async app => {
+    const [presses, refusals] = (await Promise.all([PRESSED, REFUSED].map(kind => ask('events', 'list', {kind})))).map(rows => rows.filter(event => event.app_id === app.id).map(event => event.changes || {}));
+    return presses.some(each => !refusals.some(no => no.session === each.session && each.press >= no.press && each.press <= no.press + ONE_PRESS_MS));
+  };
   const hasReservation = async app => (await ask('events', 'list', {kind: RESERVED})).some(event => event.app_id === app.id);
 
   async function read(url) { return load(await appOf(url)); }
@@ -162,11 +176,14 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     return serial(url, async app => {
       const state = await load(app);
       if (!state || state.session !== session || state.state === 'receipt_confirmed') return {ok: false};
+      if (TAKES_AWAY.has(reason) && state.state === 'submitting' || OPENED.has(reason) && state.state === 'cloud') return {ok: false, why: 'sending'};
+      if (OPENED.has(reason) && state.reason === UNKNOWN) return {ok: false, why: 'unsure'};
       // Why (14 Dec 2026, live check): a job already handed over (a bot check, an unsure fill) kept that reason when the person cancelled it, and after a restart the Cancel was refused for another browser's id, so it could never
       // be applied to again. Their Cancel ends it, whichever browser ran it; a press that may have arrived does not end.
       const ends = reason === 'cancelled' && state.manualOverride && !state.attempt && state.reason !== 'submission_outcome_unknown';   // words-ok: our own hand-off reason ids, not page knowledge
-      // Why (2026-10-28, bot review #2324): a queued job has no owner yet, and Stop or a mode change must still hand it over, or a later poll fills what the person stopped. Another browser's job is not ours to hand over, except at the person's own Cancel.
-      if (state.owner && state.owner !== owner && !ends) return {ok: false};
+      // Why (2026-10-28, bot review #2324): a queued job has no owner yet, and Stop or a mode change must still hand it over, or a later poll fills what the person stopped. Another browser's job is not ours to hand over, except at the person's own
+      // Cancel, and at their "Open in my browser" (21 Dec 2026, A34): the browser that held it before a restart is gone, and handOver went on over this refusal until its answer was heeded.
+      if (state.owner && state.owner !== owner && !ends && !(OPENED.has(reason) && !prepare)) return {ok: false};
       if (prepare && (!noPress(state) || state.state === 'submitting' || state.state === 'cloud' || state.reason === 'submission_outcome_unknown' || !await prepare())) return {ok: false};
       // Why (19 Dec 2026, ae's journey run 14, via 27): on a form the check handed back, the person's press of the page's own Submit in the live view with no receipt came as
       // submission_outcome_unknown and was dropped here, so it read "incomplete" and could be filled again. Only that reason upgrades a held form, never a stopped or cancelled one or one already pressed.
@@ -230,6 +247,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (!state.readyAt || now() < state.readyAt + waitMs) return {...deny('waiting'), dueAt: state.readyAt + waitMs};
       if (linkedin.wait) return {...deny('waiting'), dueAt: linkedin.until};   // D2: the 2 min gap or tomorrow's first send; the form stays ready
       if (await hasReservation(app)) return stop('attempt_already_reserved');
+      if (await openPress(app)) return stop(UNKNOWN);   // the person may have sent it themselves: "did it go?", never a second send
       if (stopped()) return stop('stopped');
       const attempt = uuid();
       // Why (2026-10-27, owner): reserve before the click; a crash or lost reply consumes the attempt and never creates a retry (the daily and per-employer limits are gone, 29 Oct 2026).
@@ -395,7 +413,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   async function sendToCloud(url, session) {
     return serial(url, async app => {
       const state = await load(app);
-      if (!state || state.session !== session || state.mode !== 'auto' || state.notSentAt || state.manualOverride || !BEFORE_PRESS.has(state.state) || limited(app, state)) return null;   // a limited job is never sent from our servers either
+      if (!state || state.session !== session || state.mode !== 'auto' || state.notSentAt || state.manualOverride || !BEFORE_PRESS.has(state.state) || limited(app, state) || await openPress(app)) return null;   // a limited job is never sent from our servers either
       return save(app, {...state, state: 'cloud', was: state.state, cloudAt: realNow()});
     });
   }
@@ -425,5 +443,5 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   /** Whether a store error says the job has no Application record: nothing can ever be written for it, so a caller treats the item as gone, not as a failure to retry. A method, not an import, so lib/background-apply-cloud.js does not import this module (arch no-circular). */
   const noApplication = error => error?.code === NO_APPLICATION;
-  return {queue, ended, claim, handoff, ready, checkpoint, reserve, receipt, interrupted, restore, carryOn, mayCarryOn, endHandoff, personPress, resume, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication};
+  return {queue, ended, claim, handoff, ready, checkpoint, reserve, pressedInChrome, pressRefused, receipt, interrupted, restore, carryOn, mayCarryOn, endHandoff, personPress, resume, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication};
 }

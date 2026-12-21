@@ -128,8 +128,19 @@
     }
     return bad.filter(Boolean).slice(0, 20).map(label => label.slice(0, 120));
   };
+  // The page's own proof that it refused this press: the browser stopped it (its fields fire `invalid` at once and no submit event follows), or fields are newly marked wrong while the form still
+  // holds what it held. An empty required field proves nothing: a form that was sent and then cleared itself looks the same (A34, 21 Dec 2026).
+  const ATONCE_MS = 100;
+  let stoppedAt = 0, submitAt = 0;
+  document.addEventListener('invalid', () => { stoppedAt = Date.now(); }, true);
+  const marked = () => new Set([...document.querySelectorAll('[aria-invalid=true]')].filter(visible));
+  const held = () => fields().filter(entry => entry.filled).length;
+  const refusal = press => {
+    const before = marked(), filled = held();
+    return () => (stoppedAt >= press && stoppedAt - press <= ATONCE_MS && submitAt < press) || ([...marked()].some(el => !before.has(el)) && held() >= filled);
+  };
   let submitNoted = 0;
-  const noteMissed = () => {
+  const noteMissed = press => {
     if (Date.now() - submitNoted < 3000) return;   // a form's submit event and its button's click are one press
     submitNoted = Date.now();
     const answered = byYou(fields());
@@ -137,14 +148,16 @@
     const fillId = document.documentElement.dataset.jobadabraFillId || '';
     if (answered.length || fillId) send({type: 'formLearning', url: location.href, byYou: answered, fillId, submitted: true, account: accountNow()}).catch(() => {});
     // Still here a moment later: the page refused the submit; what it flags is what was missed or wrong.
+    const refused = refusal(press);
     setTimeout(() => {
       if (!alive()) return;
+      if (refused()) send({type: 'submitRefused', url: location.href, press, account: accountNow()}).catch(() => {});
       const invalid = flagged();
       if (invalid.length) send({type: 'formLearning', url: location.href, invalid, fillId: document.documentElement.dataset.jobadabraFillId || '', account: accountNow()}).catch(() => {});
     }, 2500);
   };
-  const noteSubmit = () => { noteLearned(); noteMissed(); send({type: 'submitted', url: location.href, snapshot: snapshot(), account: accountNow()}).catch(() => {}); };
-  document.addEventListener('submit', event => { if (window.__jobadabraSubmitPress?.person(event) !== false) noteSubmit(); }, true);   // a form the extension's own press submitted is not the person's submit
+  const noteSubmit = () => { const press = Date.now(); noteLearned(); noteMissed(press); send({type: 'submitted', url: location.href, press, snapshot: snapshot(), account: accountNow()}).catch(() => {}); };
+  document.addEventListener('submit', event => { submitAt = Date.now(); if (window.__jobadabraSubmitPress?.person(event) !== false) noteSubmit(); }, true);   // a form the extension's own press submitted is not the person's submit
   document.addEventListener('click', event => {
     const button = event.target?.closest?.('button, input[type=submit], [role=button]');
     if (window.__jobadabraSubmitPress?.person(event) === false || !button) return;   // a script's click is the extension's own press, never the person's

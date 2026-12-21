@@ -3,6 +3,7 @@
 // extension's state and the learned answers. It hands back showForm for the browser handlers. A FLOW FILE (docs/flows/applying.md): changing
 // it runs the whole scenario matrix (npm run flows). Guards: the apply, review and credentials tests in desktop/test and the e2e rows.
 import {featureUsed} from './feature-steps.js';
+import {chromeMove} from './one-place-wiring.js';
 import * as applicationOutcomes from './outcomes.js';
 import * as apply from './apply.js';
 import {trackBatch} from './batch-flow.js';
@@ -129,7 +130,7 @@ export function registerApplyHandlers(ctx) {
   // A Full automation batch checks its forms first, then the person confirms the split (spec 2026-11-07-full-automation-check-first; owner, 7 Nov 2026): the held batches and their reads live in the app (lib/apply-check-first.js).
   // storedCheck(job): the check prepared with the job's kit, fresh, or null: Apply readiness's own reader (lib/apply-readiness.js), unless a test hands one in.
   const checkFirst = createCheckFirst({stored: storedCheck, match: matchHeld, read: job => (DEMO ? demoTriageRead(storage.settings(), job.url) : readiness.applyReadiness(jobOf(job)).then(done => done.check, error => { appLog('apply', 'readiness: the held batch read failed', {error: String(error?.message || error).slice(0, 200)}); return null; })),   // Why (8 Nov 2026, R2): the held batch's read goes through the same step, so a stored check is reused instead of a second form read (a fresh simple form is stored only once a question match judged it)
-    enqueue: (jobs, mode, batch, eligibility) => background.enqueue(jobs, mode, batch, eligibility), openInChrome: jobs => applyRunner.openInChrome(storage, jobs), chromeBlocked: needExtension});
+    enqueue: (jobs, mode, batch, eligibility) => background.enqueue(jobs, mode, batch, eligibility), openInChrome: jobs => applyRunner.openInChrome(storage, jobs, {move: chromeMove(storage)}), chromeBlocked: needExtension});
   const holdForCheck = async (jobs, batch, eligibility) => {
     const can = await background.canQueue('auto', batch, jobs);   // the batch's own Full automation confirmation, the browser and free slots, refused before the check with enqueue's own answer
     return can.ok ? await checkFirst.hold(jobs, {batch, eligibility}) : can;
@@ -177,7 +178,7 @@ export function registerApplyHandlers(ctx) {
     const enqueue = (jobs, which, eligibility) => which === 'auto' && options?.checkFirst === true
       ? holdForCheck(jobs, batch, eligibility) : background.enqueue(jobs, which, batch, eligibility);
     return hooks.run(() => trackBatch(trackMode, track, async () => noBrowser || applyRunner.start(storage, {...options, mode, applyMode},
-      undefined, list, undefined, undefined, hooks.kit, hooks.report, {signal: hooks.signal, tailor: hooks.tailor, admit, enqueue})));
+      undefined, list, undefined, undefined, hooks.kit, hooks.report, {signal: hooks.signal, tailor: hooks.tailor, admit, enqueue, move: chromeMove(storage)})));
   };
   const applyBatch = async (options, {list} = {}) => {
     const fromSettings = options?.mode === 'settings';   // Why (27 Oct 2026, owner): read after the first-choice gate replays the held call, so Start never uses a stale mode
@@ -221,7 +222,7 @@ export function registerApplyHandlers(ctx) {
     const hidden = modeRunner(applyMode) === 'background' ? {applyMode, enqueue: (jobs, which) => background.enqueue(jobs, which, batch, {allowIneligible: applySettings.allowIneligible})} : null;
     const blocked = await allowanceBlock() || (hidden ? null : needExtension());
     if (blocked) return blocked;
-    const result = await (DEMO ? applyRunner.openOne(url, {session: 'demo'}) : applyRunner.applyOne(storage, url, details || {}, {...(hidden ? {hidden} : {})}));   // applyRunner is lib/apply.js unless a test hands in its own; a direct `apply.` call here ignored the fake (7 Nov 2026: 3 real tabs)
+    const result = await (DEMO ? applyRunner.openOne(url, {session: 'demo'}) : applyRunner.applyOne(storage, url, details || {}, {...(hidden ? {hidden} : {}), move: chromeMove(storage)}));   // applyRunner is lib/apply.js unless a test hands in its own; a direct `apply.` call here ignored the fake (7 Nov 2026: 3 real tabs)
     if (result?.ok) { track('apply_started', {how: hidden ? 'background' : 'extension'}); featureUsed('apply'); }
     return hidden ? {...result, background: true} : withNote(result);   // `background`: the window says it queued (Sessions), never "Opened in Chrome"
   });
