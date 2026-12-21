@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {drawerStatus, rowStatus, sendOf, elapsedLabel} from '../../../renderer/drawer-status.js';
-import {sessionCard} from '../../../renderer/live-card.js';
+import {liveCard, sessionCard} from '../../../renderer/live-card.js';
 
 const AT = Date.parse('2026-12-21T12:00:00Z');
 const itemOf = background => ({id: 'a', kind: 'form', url: 'https://jobs.example.test/a', company: 'Northwind', title: 'Engineer', status: 'done', background: {mode: 'fill', ...background}});
@@ -75,9 +75,19 @@ test('a Sent band does not give the press time as the time the site received it'
 test('a site check says what to do on the page and after it; a countdown keeps its warning', () => {
   const held = {mode: 'fill', state: 'manual_submit_required', reason: 'captcha_runtime', manualOverride: true};
   assert.equal(of(held).text, 'Solve the check, then Jobadabra goes on. You press Send.', 'the run goes on after the check (#5127)');
-  for (const theirs of [{check: {again: 2}}, {submittedAt: AT}, {manualOverride: false}]) assert.match(of({...held, ...theirs}).text, /Solve the check on the page yourself.*After the check, use the page's own Submit\./, JSON.stringify(theirs));
+  for (const theirs of [{check: {again: 2}}, {manualOverride: false}]) assert.match(of({...held, ...theirs}).text, /Solve the check on the page yourself.*After the check, use the page's own Submit\./, JSON.stringify(theirs));
+  assert.equal(of({...held, submittedAt: AT}).text, 'Solve it here, and your application goes on by itself.', 'a check after the Send: it goes on from the check, no Submit asked (A148)');
+  assert.deepEqual(drawerStatus({background: {...held, submittedAt: AT}, card: liveCard({...held, submittedAt: AT})}).path.map(step => step.mark), ['done', 'done', 'now'], 'Send pressed is done while the check stands (A148)');
   const waiting = {mode: 'auto', state: 'waiting_to_submit', dueAt: AT};
   assert.match(of(waiting).text, /Nothing is sent until the timer ends\. Stop keeps the filled form/);
+});
+
+// A151 (owner's Amboss case, 22 Dec 2026): the site said it could not verify the check, so it was not sent; the card and the row say so and ask no "was it sent?".
+test('a send the site refused for its check: not sent, solve it again, no "was it sent?"', () => {
+  const refused = {mode: 'fill', state: 'needs_user_handoff', reason: 'submission_outcome_unknown', manualOverride: true, submittedAt: AT, afterPress: 'check_failed'};
+  assert.match(liveCard(refused).note, /could not verify the check/);
+  assert.equal(of(refused).kind, 'refused');
+  assert.match(drawerStatus({background: refused, card: liveCard(refused)}).path.at(-1).label, /check not verified/);
 });
 
 test('A127: a reopened page that already counts its fields says the count, not "Opening the page"', () => {

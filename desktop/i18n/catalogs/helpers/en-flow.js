@@ -355,6 +355,8 @@ export const messages = {
   "solveBotYourself": "Solve the check on the page yourself. Jobadabra never solves bot checks.",
   "afterBotSubmit": "After the check, use the page's own Submit",
   "checkThenGoesOn": "Solve the check, then Jobadabra goes on. You press Send.",
+  "checkAfterSendTitle": "Solve the site’s check",
+  "checkAfterSendNote": "Solve it here, and your application goes on by itself.",
   "requiredFilled": "· every required field is filled",
   "submitIsYou": "Pressing Submit is you submitting. Jobadabra then reads the confirmation page.",
   "reviewFilled": "Review the filled application",

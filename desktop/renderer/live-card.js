@@ -62,7 +62,7 @@ function unsureCard(background, cancelling) {
   // every other case asks plainly "Was this sent?" with the press time. Neither draws a Submit: the person's own Send is on the page.
   const refused = pressedRefused(background), form = refused || pressedForm(background), at = background.submittedAt, when = at ? t('pagesApplying.pressedAt', {date: date(at, {day: 'numeric', month: 'short'}), time: new Date(at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}) : '';
   return {kind: 'unsure', live: !background.cloudAt, title: t(refused ? 'pagesApplying.refusedTitle' : form ? 'pagesApplying.formStillTitle' : 'pagesApplying.wasItSent'), meta: when, pill: cancelling ? pillOf(background, cancelling) : null, tone: 'warn', frame: '',
-    note: t(refused ? (afterPressOf(background) === 'spam' ? 'pagesApplying.spamNote' : 'pagesApplying.refusedNote') : form ? 'pagesApplying.formStillNote' : 'pagesApplying.verifyHelp'), input: !background.cloudAt, filling: '', marks: false,
+    note: t(pressNoteKey(background, refused, form)), input: !background.cloudAt, filling: '', marks: false,
     submit: form ? {on: false, hint: t('helperFlow.usePageSubmit')} : null, ...(refused ? {refused} : {})};
 }
 
@@ -173,6 +173,17 @@ function cardOf(background, facts, options) {
   const auto = background.mode === 'auto';
   return asks && card.kind === 'review' ? {...card, asks, title: t(auto ? 'pagesPipeline.asksThenAuto' : 'pagesPipeline.asksThenSend', {count: asks}), note: t(auto ? 'pagesPipeline.asksNoteAuto' : 'pagesPipeline.asksNote')} : card;
 }
+/** The words of a Send with no confirmation: the site refused it (spam, a check it could not verify, or plainly), kept the form open, or said nothing. */
+const REFUSED_NOTES = {spam: 'pagesApplying.spamNote', check_failed: 'pagesApplying.checkFailedNote'};
+const pressNoteKey = (background, refused, form) => (refused ? REFUSED_NOTES[afterPressOf(background)] || 'pagesApplying.refusedNote' : form ? 'pagesApplying.formStillNote' : 'pagesApplying.verifyHelp');
+
+/** The title and what to do for a site's check: after the Send it goes on from the check, so no Submit is asked of the person (A148); before it, the person's own Submit follows or the run goes on. */
+function liveCheckWords(background) {
+  if (background.submittedAt) return {title: t('helperFlow.checkAfterSendTitle'), note: t('helperFlow.checkAfterSendNote'), submit: null};
+  const title = t('helperFlow.botNeedsYou');
+  return goesOnAfterCheck(background) ? {title, note: t('helperFlow.checkThenGoesOn'), submit: null} : {title, note: t('helperFlow.solveBotYourself'), submit: {on: false, hint: t('helperFlow.afterBotSubmit')}};
+}
+
 function openCard(background, facts, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false, inWindow = false, stuck = '', pageOpen = false} = {}) {
   const left = facts ? facts.left.length : null, filled = at(background.readyAt);
   // A form filled again after a Submit with no result keeps asking; it has no page yet, so no picture (lib/unsure-restore.js).
@@ -195,8 +206,7 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
       tone: 'info', frame: '', note: t('helperFlow.watchWhileFilling'), input: false, filling: facts?.active || '', submit: null, marks: false};
   }
   if (HANDOFF.has(background.state) && /^captcha_/.test(background.reason || '')) {   // words-ok: our own hand-off reason id, not page knowledge
-    return {kind: 'check', live: true, title: t('helperFlow.botNeedsYou'), meta: filled ? t('helperFlow.filledThenAsked', {time: filled}) : t('helperFlow.pageAsked'), pill: pillOf(background, cancelling), tone: 'warn', frame: 'warn',
-      ...(goesOnAfterCheck(background) ? {note: t('helperFlow.checkThenGoesOn'), submit: null} : {note: t('helperFlow.solveBotYourself'), submit: {on: false, hint: t('helperFlow.afterBotSubmit')}}), input: true, filling: '', marks: true};
+    return {kind: 'check', live: true, ...liveCheckWords(background), meta: filled ? t('helperFlow.filledThenAsked', {time: filled}) : t('helperFlow.pageAsked'), pill: pillOf(background, cancelling), tone: 'warn', frame: 'warn', input: true, filling: '', marks: true};
   }
   if (background.state === 'ready_for_review' && left === 0) {
     return {kind: 'ready', live: true, title: t('helperState.readySubmit'), meta: t('helperFlow.requiredFilled'), pill: pillOf(background, cancelling, {ready: true}), tone: 'good', frame: 'good',

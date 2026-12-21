@@ -122,18 +122,19 @@ test('a check in another site\'s frame after Submit: the person\'s clicks, wheel
     await until(`${when}: the page scrolled back`, async () => { hand.wheel(-600); return await scrolled() === 0; });
   };
   await works('before the verdict', 'a', 'a');
-  assert.equal(job.background().state, 'submitting', 'the first round ran before the verdict');
+  await until('the app was told of the check', () => liveCard(job.background()).kind === 'check');   // told a moment after the press, not before the person's first click (A148)
+  assert.equal(liveCard(job.background()).kind, 'check', 'the first round ran with the card asking for the check (A148), before any verdict about the Send');
   // While the check stands over the page the verdict waits (extension/check-over.js): past the watch's own 20 s nothing is said.
   const {submittedAt} = await job.store.read(job.url);
   await until('25 s after the press', () => Date.now() - submittedAt > 25_000);
-  assert.deepEqual([job.background().state, job.background().reason], ['submitting', ''], 'no verdict while the check is open');
-  // A frame below the size the read counts stands for a check it does not see: the verdict then falls with the check still open, and the person's input must still reach it.
+  assert.deepEqual([liveCard(job.background()).kind, job.background().reason], ['check', 'captcha_runtime'], 'no verdict about the Send while the check is open: the card is the check\'s');   // words-ok: our own hand-off reason id
+  // A frame below the size the read counts stands for a check the page's own read does not see: the app was told of the check while it was big enough, so the card stays the check's and the person's input still reaches it.
   await tab.evaluate(() => { document.querySelector('iframe').style.width = '249px'; });
-  await until('no confirmation came', () => job.background().reason === 'submission_outcome_unknown');   // words-ok: our own hand-off reason id
-  await works('after the verdict', 'b', 'ab');
+  await sleep(3000);
+  await works('after the frame shrank', 'b', 'ab');
   const {attempt} = await job.store.read(job.url);
   hand.click(240, 240);
   await until('the site went on after the check', async () => await tab.title() === 'Thank you');
   const after = await job.store.read(job.url);
-  assert.deepEqual([after.attempt, after.reason], [attempt, 'submission_outcome_unknown'], 'the one attempt stays used: nothing of ours pressed again');   // words-ok: our own hand-off reason id
+  assert.equal(after.attempt, attempt, 'the one attempt stays used: nothing of ours pressed again');
 }));

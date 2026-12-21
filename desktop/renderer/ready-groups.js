@@ -19,7 +19,7 @@ const filledAway = held => HANDED.has(held.state) && held.reason === 'filled_on_
  */
 export const pressedUnsure = held => held?.state !== 'receipt_confirmed' && (!!held?.unsurePress || HANDED.has(held?.state) && held.reason === 'submission_outcome_unknown');   // unsurePress: the form is being filled again after it (lib/unsure-restore.js)
 
-const AFTER_WORDS = new Set(['form', 'unsent', 'moved', 'refused', 'spam']);
+const AFTER_WORDS = new Set(['form', 'unsent', 'moved', 'refused', 'spam', 'check_failed']);
 /**
  * What the page was after the press that came with no confirmation (A63/A65, owner via coordinator 27, 21 Dec 2026): 'form' = the form is still there (shown with what it still asks), 'moved' = the page
  * went on and the AI read neither an error nor a form (Sent, "not confirmed yet"), '' = not known (a quit, no reply, an older record, an unclear read): the person is asked.
@@ -27,7 +27,7 @@ const AFTER_WORDS = new Set(['form', 'unsent', 'moved', 'refused', 'spam']);
 export const afterPressOf = held => (pressedUnsure(held) && AFTER_WORDS.has(held.afterPress) ? held.afterPress : '');
 /** The page moved on after Send with no error and no form: its job is in Sent as "Not confirmed yet" (never counted as confirmed). */
 /** The site said it did not accept the application (A88): 'refused', or 'spam' when it said spam. */
-export const pressedRefused = held => ['refused', 'spam'].includes(afterPressOf(held));
+export const pressedRefused = held => ['refused', 'spam', 'check_failed'].includes(afterPressOf(held));
 export const pressedMoved = held => afterPressOf(held) === 'moved';
 /** The form is still open after Send: the person is shown what it still asks. */
 export const pressedForm = held => ['form', 'unsent'].includes(afterPressOf(held));
