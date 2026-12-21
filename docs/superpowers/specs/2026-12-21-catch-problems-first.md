@@ -152,28 +152,28 @@ Owner: "besie we detecting autoamtically defects/issues/bugs before using report
 
 **What exists:** one Send feedback dialog (sidebar, Help menu; `desktop/lib/app-feedback.js`, `renderer/pages/app-feedback.js`) with the person's words, a screenshot, redacted logs, this screen's data and "See what's sent"; the extension panel's "Report"; the site's Feedback inbox with Send to AI; the reply card in the app ("Fixed in 0.9.12"). What is missing is the way in: today a person leaves the place where it went wrong, finds Send feedback and has to explain which search or which application they mean.
 
-**The idea: a report from the place, in one press.** No second pipeline: every new button opens the same dialog, already set for its place.
-- It carries a fixed `about` code and the `attempt` id of the search or application it was pressed on, so the report joins that attempt's automatic reports on the site: the owner sees the person's words and the steps before, together.
-- Words are optional here (they are required today): two to four fixed chips say the most common reasons in one more press; a box for more.
-- The parts of the dialog stay the person's choice, with "See what's sent" as today. It works with Technical reports off too: it is the person's own act, as Send feedback is today. That makes it the only channel for installs we otherwise cannot see.
-- The answer comes back through the existing reply card.
+**The idea: a report from the place, in one press.** One route to the site, and a short window of its own (owner, 21 Dec 2026: "Report this search or report this apply sessions and normal \"Send feedback\" should have a bit different UIs… it should not be up-to-the user to select things or include screenshots"). Send feedback stays as it is.
+- The window opens already set for its place: what it is about in one line, the reasons to pick, one optional box, **Send report**. No checkboxes and no e-mail field.
+- What goes with it is chosen by the app and said in one line: this search or this application, redacted log lines, a picture of the window; never the CV or the Profile. "See what's sent" shows it.
+- It carries a fixed `about` code and the `attempt` id of the search or application, so it joins that attempt's automatic reports.
+- It works with Technical reports off too: it is the person's own act. The answer comes back through the existing reply card.
 
-| Where | When it shows | The line and its button (drafts: the owner's yes on the words) | Chips | `about` |
+| Where | When it shows | Button | Reasons | `about` |
 |---|---|---|---|---|
-| Find jobs card | a search ended with no jobs, or with fewer than this person's own usual (the median of their earlier searches; no fixed number) | "Did you expect more jobs?" · **Report this search** | "A job board I use shows more" · "A company I know is hiring" · "Wrong places" · "Wrong roles" | `search-few` |
-| Find jobs card | a search failed or went quiet | "This search did not finish." · **Report this search** | none | `search-failed` |
-| Every application: the drawer's ⋯ menu | always | **Report a problem with this application** | "It is stuck" · "Wrong answer filled" · "I don't know what to do next" · "It says sent, but it was not" | `application` |
-| An application's row in Needs you | it ended in a dead end, or was handed over for a reason that is ours | a quiet link, "Something wrong?" | the same four | `application-end` |
-| After a detector trips (a state check, a silent press, a struggle) | at most once a day, never during a fill or a send | a small ask at the edge of the window, never over the form: "That did not look right. Tell us what you expected?" · **Report** · Not now | none | the check's id |
-| Update | a download or an install failed | on the failure the person already sees: **Report** | none | `update` |
-| The extension's panel | as today | "Report" (exists) gets the same `about` and `attempt` | – | `form` |
-| ⌘K | always | "Report a problem" | – | the page's name |
+| Find jobs card (row and expanded) | every finished search | **See full report** | – | – |
+| Find jobs card | a search that added nothing, or less than this person's own median (3 earlier searches needed) | **Report this search** | "Too few jobs" · "These jobs don't fit me" · "A job I know is missing" | `search-few` |
+| Find jobs card | a search that failed | **Report this search** | none | `search-failed` |
+| Reports → Searches, the full report | always | **Report this search** | as above | `search` |
+| The application's drawer, beside "View job" | always | a flag, "Report a problem with this application" | "It is stuck" · "Wrong answer filled" · "I don't know what to do next" · "It says sent, but it was not" | `application` |
+| A Needs you row | a dead end, or a stop of ours | "Something wrong?" | the same four | `application-end` |
+| ⌘K | always | "Report a problem" | none | the page's name |
+
+**Later:** the ask after a detector trips (6/7), Report on a failed update (5/7), the extension panel's `about` and `attempt`, and a Report button after a connection that did not connect (owner, 21 Dec 2026; its own PR, next).
 
 **Rules.**
-- A button on what the person already looks at; the one pop-up is the ask after a detector trips, because there the app asks (owner, 13 Dec 2026: a toast informs, a pop-up asks). It never blocks, never repeats within a day, and "Not now" is remembered for that check.
+- A button on what the person already looks at; the one pop-up is the ask after a detector trips. It never blocks, never repeats within a day, and "Not now" is remembered for that check.
 - Nothing is added to setup (owner, 15 Dec 2026).
-- Each place is agreed with its file's owner first: the drawer and its menu with ar (A67: the menu's fixed order comes first), Needs you rows with fa. Each is rendered and shown to the owner before its commit.
-- A report is never a keyword's guess: the chips are fixed codes the person picked; their own words are read by the owner or the AI fixer, never by a rule.
+- A report is never a keyword's guess: the reasons are fixed codes the person picked.
 
 **What it gives the detectors.** Every report a person makes from a place where no automatic signal fired within 10 minutes of that attempt is listed on the Problems card as "seen by a person, missed by us". That list is the exam from now on: each entry gets a signal or a reason why none can exist.
 
@@ -187,7 +187,7 @@ Site PRs are in jobadabra-web and land first. No step costs money, except the op
 |---|---|---|---|---|
 | [cp] 1/7 Accept problem reports and show one row per cause | web | the `problem` kind and its lists, the new flow ids (update, answer, cancel; fr adds `continue` and `batch-open` in its own site PR, 21 Dec 2026), `about` and `attempt` on a feedback, the Problems card, one alert per cause and version | 1 of 18 (nothing sends yet) | – |
 | [cp] 2/7 Report a wrong state at once: the first three checks | app | the reporter, the trail on every failed end, send at once; checks 1, 3, 4 | 4 of 18 | 10–15 min → ≤ 6 min |
-| [cp] 3/7 Report this search, report this application | app | the report from the place (section 6): Find jobs card, the application's menu and row, ⌘K; pictures to the owner first | 4 of 18 by themselves; 18 of 18 reportable in one press (today 3 presses and an explanation) | the moment the person presses |
+| [cp] 3/7 Report this search, report this application | app | the report from the place (section 6): Find jobs card, full report, the application's drawer and row, ⌘K; pictures to the owner first | 4 of 18 by themselves; 18 of 18 reportable in one press (today 3 presses and an explanation) | the moment the person presses |
 | [cp] 4/7 Seven more state checks, with safe repairs | app | checks 2, 5 to 10; the repairs of section 4 | 9 of 18 | ≤ 6 min |
 | [cp] 5/7 Report silent presses, update and save an answer | app | the press watcher; two new flows (update, answer); Report on a failed update | 11 of 18 (13 with fr's two reports) | ≤ 6 min; an update's failure at the next start at the latest |
 | [cp] 6/7 Say why each hand-over happened and whether it was finished; see a person struggle, and ask | app | hand-over reasons and `after`; the struggle counts; the ask after a detector trips | 13 of 18, and the 19 hand-overs in 37 become visible | ≤ 6 min |
@@ -223,7 +223,7 @@ Site PRs are in jobadabra-web and land first. No step costs money, except the op
 - [ ] Call lines agreed with ae, sa, ar, fa, fr; alert card agreed with tg (done 21 Dec: rules in section 3)
 - [ ] 1/7 web: accept problem reports, `about` and `attempt` on a feedback, Problems card, alert per cause
 - [x] 2/7 app: reporter, trail, send at once, checks 1, 3, 4 (the call is `pages/state-watch.js`, started by `app.js`, on the window's own list events) (proof: desktop/integration/app/state-watch.test.js)
-- [ ] 3/7 app: Report this search, report this application, ⌘K (pictures first)
+- [x] 3/7 app: Report this search, report this application, ⌘K; the owner approved the real screens (proof: desktop/integration/app/screen-report.test.js)
 - [ ] 4/7 app: checks 2, 5 to 10, safe repairs
 - [ ] 5/7 app: silent and slow presses; update, answer, cancel as flows
 - [ ] 6/7 app: hand-over reasons and endings; struggle counts; the ask after a detector trips

@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import * as appFeedback from './app-feedback.js';
+import {applyFlowWatch} from './apply-flow-watch.js';
+import {lastSearchAttempt} from './search-flow.js';
 import * as pipeline from './pipeline.js';
 import * as server from './server.js';
 import * as terminals from './terminals.js';
@@ -26,6 +28,12 @@ export function supportState({app, storage, getPlan, screen = ''}) {
   return {version: app.getVersion(), os: `${process.platform} ${os.release()} ${process.arch}`, locale: app.getLocale?.() || '-', screen: screen || '-',
     aiEngine: reportedEngine(storage, getPlan?.().state?.().plan), aiReady: !!claudeCode.aiReadyWith(settings, keysOf(storage)),
     store: onNotion(storage) ? 'notion' : 'this Mac', extensionPaired: !!server.extensionSeen(), theme: settings.theme || 'dark'};
+}
+
+/** The site's three fields of a report from its place. The attempt is the one the app itself tracked: the search that just ended, or this session's application. */
+export function placeFields({about = '', chips = [], sessionId = '', latestSearch = false} = {}) {
+  const attempt = sessionId ? applyFlowWatch.about(sessionId)?.attempt : latestSearch ? lastSearchAttempt() : '';
+  return {about: String(about).slice(0, 40), chips: Array.isArray(chips) ? chips.slice(0, 4) : [], attempt: attempt || ''};
 }
 
 /** What every feedback carries, shown in "See what's sent": app version, the platform line (OS, version, architecture), the install id and the e-mail the person set for notifications (the dialog puts it in
@@ -82,13 +90,14 @@ export function registerFeedbackHandlers({DEMO, app, ipcMain, storage, track, ge
     try { mine.profile = profileText(await profileOf(storage)); } catch { mine.profile = null; }
     return {profile: mine.profile};
   });
-  ipcMain.handle('sendFeedback', (_, text, contact, include = {}) => {
+  // `place`: a report from its place (renderer/pages/report.js): it carries no contact, and the attempt id of the search or application it is about, so it joins that attempt's automatic reports.
+  ipcMain.handle('sendFeedback', (_, text, contact, include = {}, place = null) => {
     if (DEMO) return {ok: true};
     if (tester()) return {ok: false, error: 'This is a tester app: file the bug with the tester fields.'};   // Why (code review, 7 Nov 2026): a failed prepare left the person dialog up; an AI report must never reach the real feedback box
     const keep = held || {};
     const parts = {screenshot: !!(include.screenshot && keep.shot), logs: !!(include.logs && keep.logs), page: !!(include.page && keep.page), profile: !!(include.profile && keep.profile)};
     return appFeedback.send({text, contact, screen: keep.screen, screenshot: parts.screenshot ? keep.shot.dataUrl : '', logs: parts.logs ? keep.logs.text : '', page: parts.page ? keep.page.text : '',
-      profile: parts.profile ? keep.profile.text : '', mailTold: keep.mailTold}, {storage, version: app.getVersion()}).then(result => { if (result?.ok) { held = null; track('feedback_sent', parts); } return result; });
+      profile: parts.profile ? keep.profile.text : '', mailTold: place ? false : keep.mailTold, ...(place ? placeFields(place) : {})}, {storage, version: app.getVersion()}).then(result => { if (result?.ok) { held = null; track('feedback_sent', parts); } return result; });
   });  // Tester mode only (lib/tester-mode.js; no analytics event on purpose: AI reports stay out of real counts): files one bug bundle to the tester route. A person's app has no tester mode, so this refuses and nothing leaves; it never calls appFeedback.send (/api/feedback).
   // `input`: {title, journey, expected, seen, severity, steps}; the window picture and the log window are the held copy's moment (feedbackPrepare), so the evidence is of the bug, not of the press.
   ipcMain.handle('sendTesterBug', async (_, input = {}) => {

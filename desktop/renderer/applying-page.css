@@ -62,3 +62,6 @@
 .ss-row-more { flex: none; }
 /* An application being cancelled or dismissed (pages/session-ending.js): its drawer says so and nothing in it can be pressed. */
 .ss-drawer.is-ending .ss-drawer-body, .ss-drawer.is-ending #ss-more { opacity: .6; }
+/* Report from the place (pages/report.js): the drawer's flag beside View job, and a dead-end row's link under its next step. */
+.ss-report { margin-inline-start: var(--sp-2); }
+.ss-row-report { align-self: flex-start; margin-top: var(--sp-1); }

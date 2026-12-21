@@ -1,5 +1,6 @@
 // App-owned feedback and waitlist display messages; raw provider and user values remain outside templates.
 export default {
+  "feedbackNoWords": "Raport fără text",
   "feedbackEmpty": "Scrie mai întâi câteva cuvinte.",
   "feedbackLength": "Te rugăm să rămâi sub {limit} de caractere.",
   "feedbackRate": "Ai trimis multe comentarii astăzi: mulțumim! Încearcă din nou mâine.",

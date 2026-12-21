@@ -1,5 +1,6 @@
 // App-owned feedback and waitlist display messages; raw provider and user values remain outside templates.
 export default {
+  "feedbackNoWords": "Report without words",
   "feedbackEmpty": "Write a few words first.",
   "feedbackLength": "Please keep it under {limit} characters.",
   "feedbackRate": "That's a lot of feedback today: thank you! Try again tomorrow.",

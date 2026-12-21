@@ -11,7 +11,9 @@ import {pairRows} from '../card-grid.js';
 import {chip, el, liveDot, numberStrip, pill, tile} from '../components.js';
 import {summaryTiles} from '../page-parts.js';
 import {byStore, storeName} from '../store-words.js';
+import {broughtFew} from '../report-places.js';
 import {runWhen} from './core.js';
+import {reportSearch, warmStrategy} from './report.js';
 import {listLine, listRow, metaOf, report} from '../searches-view.js';
 
 const state = {runs: null, open: null, full: null};
@@ -102,6 +104,13 @@ function listView() {
   return box;
 }
 
+// Report this search from its full report: any search of the list, so "few" and the attempt id (only the newest one's) are told by its place in the list.
+function reportShown(row, view) {
+  const at = state.runs.findIndex(run => run.id === row.id), earlier = state.runs.slice(at).map(run => { const one = listRow(run); return {ok: one.outcome !== 'Failed', new: one.added}; });
+  return reportSearch({pageId: row.id, startedAt: view.at, new: view.added ?? undefined, problem: view.outcome === 'Failed' ? view.outcome : '', log: String(row.log || '').split('\n').filter(Boolean)},
+    {failed: view.outcome === 'Failed', few: broughtFew(earlier), latest: at === 0});
+}
+
 function detailView(row) {
   const view = listRow(row), {tiles, cards} = report(row), box = el('div', 'rs-detail');
   box.dataset.id = row.id;
@@ -110,7 +119,10 @@ function detailView(row) {
   const head = el('section', 'card rs-head'), words = el('div', 'rs-run-words'), title = el('div', 'rs-run-head');
   title.append(el('h3', 'insight-title', view.name), pill(label(view.outcome), view.tone, {dot: true}));
   words.append(el('span', 'insight-category', runWhen(view.at)), title, el('span', 'muted small', metaOf(view)));
-  head.append(tile(view.outcome === 'Failed' ? 'alert' : 'search', view.tone === 'neutral' ? 'neutral' : view.tone), words);
+  void warmStrategy();
+  const report_ = Object.assign(el('button', 'secondary', t('pagesReport.searchTitle')), {type: 'button'});
+  report_.addEventListener('click', () => reportShown(row, view));
+  head.append(tile(view.outcome === 'Failed' ? 'alert' : 'search', view.tone === 'neutral' ? 'neutral' : view.tone), words, report_);
   const backLine = el('div', ''); backLine.append(back);
   box.append(backLine, head);
   if (tiles.length) box.append(summaryTiles(tiles));

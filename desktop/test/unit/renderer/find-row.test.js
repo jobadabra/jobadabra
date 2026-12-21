@@ -39,7 +39,7 @@ test('done: new jobs, strong ones, the sources and the minutes; Show N new and Ã
   const row = findRow(findCard({last: run, finishedHere: true, listed: 20}), {run, strong: 3});
   assert.equal(row.kind, 'done');
   assert.deepEqual(words(row), ['14 new jobs', '3 strong', '80 employers, 4 job boards', '4 min']);
-  assert.deepEqual(row.actions, {details: false, show: 14, dismiss: true});
+  assert.deepEqual(row.actions, {details: true, show: 14, dismiss: true});
 });
 
 test('done with problems: the time limit or the boards that did not answer, in warn, with Details', () => {
