@@ -74,7 +74,7 @@ export const showInWindow = id => (view?.id === id && view.card?.live ? toWindow
 function holdTold(id, held) {
   if (shared.held?.id === id && shared.held.live === held) return;
   shared.held = {id, live: held};
-  document.dispatchEvent(new Event('applying-stage'));
+  queueMicrotask(() => document.dispatchEvent(new Event('applying-stage')));   // after this draw: redrawn from inside it, the view being drawn is closed under it
 }
 
 function viewFor(item) {
