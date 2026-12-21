@@ -287,3 +287,41 @@ test('a robot check in an embedded form keeps that frame for the judgment after 
   await backgroundFormReady({id: 7, url: 'https://jobs.example.test/a'}, 4, {answer: 'needs_person', botCheck: true}).catch(() => {});
   assert.equal(current.local.backgroundApplySessions[SESSION].frameId, 4);
 });
+
+// Why (22 Dec 2026, CI: "a site that asks again" red, then forced): a read of the check's page was still handing over when the person had passed it. The app counted "asked again" and refused every later pass.
+const HELD = {manualRequired: true, manualReason: 'captcha_preflight', revealedAt: 1};
+const manuals = posted => posted.filter(call => call.body.action === 'manual').length;
+
+test('a hand-over the person\'s pass overtook holds nothing and is not told to the app', async t => {
+  const {posted, local} = install(t, {mode: 'fill'});
+  const row = () => local.backgroundApplySessions[SESSION];
+  const {backgroundChallenge} = await import('../../../../extension/background-apply.js');
+  // The order forced: the pass lands after this hand-over began, before it holds the row.
+  const get = globalThis.chrome.storage.local.get;
+  t.mock.method(globalThis.chrome.storage.local, 'get', async keys => {
+    const found = await get(keys);
+    if (found.backgroundApplySessions) row().resumedAt = Date.now() + 1;   // clock: relative to the hand-over that has just begun
+    return found;
+  });
+  assert.equal(await backgroundChallenge(7, 'captcha_preflight'), true, 'the stale read stops there');
+  assert.deepEqual([row().manualRequired === true, manuals(posted)], [false, 0]);
+});
+
+test('a second hand-over of a check the app was told about is not sent again; one it never heard is', async t => {
+  const {posted, local} = install(t, {mode: 'fill'});
+  const row = () => local.backgroundApplySessions[SESSION];
+  const {backgroundChallenge} = await import('../../../../extension/background-apply.js');
+  Object.assign(row(), HELD, {told: false});
+  await backgroundChallenge(7, 'captcha_preflight');
+  assert.deepEqual([manuals(posted), row().told], [1, true], 'the app heard it now');
+  await backgroundChallenge(7, 'captcha_preflight');
+  assert.equal(manuals(posted), 1);
+  await backgroundChallenge(7, 'captcha_runtime');
+  assert.equal(manuals(posted), 2, 'a check on the form after one before it is news (review on #5136)');
+  row().manualReason = 'captcha_runtime';
+  await backgroundChallenge(7, 'captcha_preflight');
+  await backgroundChallenge(7, 'captcha_runtime');
+  assert.equal(manuals(posted), 2);
+  await backgroundChallenge(7, 'sign_in_required');
+  assert.equal(manuals(posted), 3, 'another kind of hand-over still reaches the app');
+});

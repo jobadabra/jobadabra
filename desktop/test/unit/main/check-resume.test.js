@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
-import {checkEnd, createCheckFlow, lookAgain, wentOn} from '../../../lib/check-resume.js';
+import {checkEnd, createCheckFlow, goesOnByItself, lookAgain, wentOn} from '../../../lib/check-resume.js';
 
 const URL_ = 'https://jobs.example.test/held', CONFIG = {mode: 'auto', chosenAt: 'chosen', autoConfirmedAt: 'confirmed', auto: {waitMin: 0}};
 async function rig() {
@@ -32,21 +32,24 @@ test('a solved check: the same run goes on, for the person\'s own Submit; asked 
   assert.deepEqual([r.shown().reason, r.shown().check], ['captcha_preflight', {again: 1, solved: true}]);
   await r.tell({action: 'check-still'});
   assert.deepEqual(r.shown().check, {again: 2, solved: false}, 'a new page that still asks is never called solved');
-  assert.equal((await r.tell({action: 'check-passed', solved: false})).ok, false, 'asked twice after the person\'s step: left to them, no loop');
+  assert.equal((await r.tell({action: 'check-passed', solved: false})).ok, true, 'asked twice, then the person passes it: the count never refuses a pass');
+  assert.deepEqual([r.shown().state, r.shown().check.again], ['preflight', 2]);
   const later = await rig();
   await later.tell({action: 'manual', reason: 'captcha_preflight'});
   await later.tell({action: 'check-passed', solved: false});
   await later.tell({action: 'manual', reason: 'incomplete_or_uncertain'});
   assert.equal(later.shown().check, undefined, 'past the check, its story ends');
-  assert.deepEqual(r.logged.filter(line => line.startsWith('check:')), ['check: solved by the person, the fill goes on', 'check: the filling did not go on', 'check: a new page still asks for it, solving was not seen']);
+  assert.deepEqual(r.logged.filter(line => line.startsWith('check:')), ['check: solved by the person, the fill goes on', 'check: the filling did not go on', 'check: a new page still asks for it, solving was not seen', 'check: no longer on the page, the fill goes on']);
 });
 
 test('a pressed, stopped, cancelled or asked application never goes on, nor a sign-in wall (its own change)', () => {
   const held = {manualOverride: true, mode: 'auto', state: 'needs_user_handoff'};
-  for (const state of [{...held, reason: 'captcha_runtime', attempt: 'a'}, {...held, reason: 'captcha_runtime', submittedAt: 1}, {...held, reason: 'captcha_runtime', check: {again: 2}},
+  for (const state of [{...held, reason: 'captcha_runtime', attempt: 'a'}, {...held, reason: 'captcha_runtime', submittedAt: 1},
     ...['stopped', 'cancelled', 'submission_outcome_unknown', 'incomplete_or_uncertain', 'linkedin_signed_out', 'sign_in_required'].map(reason => ({...held, reason})), null])
     assert.equal(wentOn(state), null);
   assert.equal(wentOn({...held, reason: 'captcha_runtime'}).state, 'filling');
+  const asked = {...held, reason: 'captcha_runtime', check: {again: 2}};
+  assert.deepEqual([wentOn(asked).state, goesOnByItself(asked)], ['filling', false], 'a pass still goes on; the notice says the site keeps asking');
 });
 
 test('the report: went on, asked again after it was solved, still asked with no solving seen, or the person\'s own end', () => {

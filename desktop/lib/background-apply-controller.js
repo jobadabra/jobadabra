@@ -30,7 +30,7 @@ import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as journal from './session-journal.js';
 import {easyApplyBatch, wallReason} from './easy-apply-batch.js';
-import {checkStep, createCheckFlow, wentOn} from './check-resume.js';
+import {checkStep, createCheckFlow, goesOnByItself} from './check-resume.js';
 import {storeRoute} from './continue-report.js';
 import {isUnreadable, NOT_STARTED, reportStanding, UNREAD} from './run-unreadable.js';
 import {createEnqueue} from './background-enqueue.js';
@@ -137,7 +137,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     log('apply', 'background application handed to the person', {session: item.id, mode: state.mode, reason, ...(state.afterPress ? {afterPress: state.afterPress} : {})});   // afterPress (form | moved): how often a Send ends on each, in the app log beside the judge's own line (A63/A65)
     if (OWN_STEPS.has(reason)) return state;
     const note = NOTICES[reason] || 'Review and submit this application yourself.';
-    notify(activityText('needsYou'), namedNotice(item, activityHandoff(reason, undefined, {goesOn: wentOn(state) !== null})), {view: 'sessions', session: item.id}, 'warn');
+    notify(activityText('needsYou'), namedNotice(item, activityHandoff(reason, undefined, {goesOn: goesOnByItself(state)})), {view: 'sessions', session: item.id}, 'warn');
     tellAway(item, note, reason, state);
     return state;
   }
