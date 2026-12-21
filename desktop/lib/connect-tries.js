@@ -22,12 +22,15 @@ export function stepTry(connection, mine, step) {
   if (newest.get(connection) === mine) tries.get(connection).step = word(step);
 }
 
-/** How press `mine` ended: 'ok' clears the connection whatever came after it; 'handoff' (the person's turn) leaves nothing; else the failure is kept, unless a later press or a success came meanwhile. */
+// A hand-over that is only the next step (a repository to pick, an install page opened): nothing failed. A refused key is also the person's to correct, and it did not connect.
+const NEXT_STEP = new Set(['choose', 'opened-page']);
+
+/** How press `mine` ended: 'ok' clears the connection whatever came after it; a next step for the person leaves nothing; else the failure is kept, unless a later press or a success came meanwhile. */
 export function endTry(connection, mine, outcome, reason = '', now = Date.now()) {
   if (outcome === 'ok') return connected(connection);
   if (newest.get(connection) !== mine) return;
   const waiting = tries.get(connection);
-  if (outcome === 'handoff') return void tries.delete(connection);
+  if (outcome === 'handoff' && NEXT_STEP.has(reason)) return void tries.delete(connection);
   tries.set(connection, {step: waiting.step, reason: outcome === 'cancelled' ? 'cancelled' : word(reason) || 'failed', attempt: waiting.attempt, stalled: false,
     seconds: Math.max(0, Math.round((now - waiting.at) / 1000)), at: now});
 }
@@ -39,4 +42,4 @@ export const connected = connection => { tries.delete(connection); newest.delete
 export const connectTries = (now = Date.now()) => Object.fromEntries([...tries].map(([connection, kept]) => [connection, kept.stalled ? {...kept, seconds: Math.max(0, Math.round((now - kept.at) / 1000))} : {...kept}]));
 
 /** A connect handler's answer -> what trackFlow reads: a fixed code only, never its message. A needed choice or repository is the person's turn. */
-export const connectRead = answer => (answer?.ok ? {ok: true} : {ok: false, code: word(answer?.code || answer?.reason) || 'failed', handoff: !!(answer?.needsRepo || answer?.needsChoice)});
+export const connectRead = answer => (answer?.ok ? {ok: true} : {ok: false, code: answer?.needsRepo || answer?.needsChoice ? 'choose' : word(answer?.code || answer?.reason) || 'failed', handoff: !!(answer?.needsRepo || answer?.needsChoice)});

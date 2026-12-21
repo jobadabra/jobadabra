@@ -9,6 +9,7 @@ import {SERVICES} from './services-list.js';
 
 const reportButton = (service, found) => {
   const button = Object.assign(el('button', 'secondary connect-report', t('pagesReport.connectButton')), {type: 'button'});
+  button.dataset.connection = service.id;
   button.addEventListener('click', event => { event.stopPropagation(); void reportConnection(service, found, t(`pagesReport.${whyKey(found.reason)}`)); });
   return button;
 };
@@ -16,7 +17,8 @@ const reportButton = (service, found) => {
 // The same connections outside the Connections list (setup, suggestions, pop-ups): under the line that says the try did not work.
 const nameOf = id => SERVICES.find(service => service.id === id)?.name;   // the connection's own name, as its card says it
 const LINES = {'gmail-message': 'gmail', 'gmail-imap-message': 'gmail', 'google-message': 'google', 'set-notion-message': 'notion', 'notion-connect-message': 'notion', NOTION_TOKEN: 'notion',
-  'telegram-message': 'telegram', 'tg-cloud-message': 'tg-cloud', 'cloud-message': 'cloud', 'ai-message': 'ai', 'ai-openai-message': 'ai', 'ai-gemini-message': 'ai', 'ai-openrouter-message': 'ai', 'ai-free-message': 'ai'};
+  'telegram-message': 'telegram', 'tg-cloud-message': 'tg-cloud', 'cloud-message': 'cloud', 'ai-message': 'ai', 'ai-openai-message': 'ai', 'ai-gemini-message': 'ai', 'ai-openrouter-message': 'ai', 'ai-free-message': 'ai',
+  ANTHROPIC_API_KEY: 'ai', OPENAI_API_KEY: 'ai', GEMINI_API_KEY: 'ai', OPENROUTER_API_KEY: 'ai', TELEGRAM_BOT_TOKEN: 'telegram'};   // the Settings key rows (connections.js alertLine)
 document.addEventListener('message-said', async ({detail: {id, tone, line = document.getElementById(id)}}) => {
   if (!LINES[id] || !line) return;
   line.parentElement.querySelector(':scope > .connect-report')?.remove();
@@ -44,6 +46,7 @@ export async function addReportButtons(services, on, lost = {}) {
   drawn = {on, lost, turn};
   const tries = await window.pilot.connectTries().catch(() => ({}));
   if (drawn.turn !== turn) return;   // a newer drawing of the list asks for itself
+  for (const old of document.querySelectorAll('.connect-report')) if (!tries[old.dataset.connection] && !lost[old.dataset.connection]) old.remove();   // connected since (a key saved)
   for (const service of services) {
     const found = reportable(tries[service.id], on[service.id], {lost: !!lost[service.id]}), actions = document.querySelector(`.service-card[data-service="${service.id}"] .service-actions`);
     actions?.querySelector('.connect-report')?.remove();

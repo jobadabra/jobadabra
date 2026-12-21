@@ -45,6 +45,13 @@ test('a waiting press is a stall from its first press; an older ending never und
   endTry('gmail', first, 'failed', 'timeout', 7000);
   assert.equal(connectTries().gmail, undefined, 'nor after a success');
   const third = beginTry('cloud', {}, 0);
-  endTry('cloud', third, 'handoff');
+  endTry('cloud', third, 'handoff', 'choose');
   assert.equal(connectTries().cloud, undefined, 'choosing a repository is the person\'s turn');
+});
+
+test('a refused key is the person\'s to correct and still did not connect: it can be reported', async () => {
+  await trackFlow('ai', 'api', () => ({ok: false, code: 'refused', handoff: true}));
+  assert.equal(connectTries().ai.reason, 'refused');
+  await trackFlow('cloud', 'github', () => ({ok: false, needsChoice: true}), connectRead);
+  assert.equal(connectTries().cloud, undefined);
 });
