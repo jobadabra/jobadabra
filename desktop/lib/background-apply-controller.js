@@ -437,15 +437,13 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     await (settled ? store.pressRefused : store.pressedInChrome)(url, press);
     log('apply', settled ? 'the page refused the Submit pressed in Chrome' : 'Submit pressed in Chrome: no automatic send of this job', {session: press.session});
   };
-  // A destination move runs before the hand-off commits so a failure leaves the original form open.
-  async function handOver(id, read, {reason = 'opened_in_browser', needed = false, prepare} = {}) {
+  async function handOver(id, read) {
     return serial(async () => {
       if (!owner) ({owner} = await browserOf().start({port, token: token()}));
       const item = itemFor(id); if (!item) return {ok: false};
       const address = await browserOf().pageSocket(id).catch(() => null);
       const handoff = address ? await read(address).catch(() => null) : null;
-      if ((needed || prepare) && !handoff) return {ok: false};
-      const manual = await markManual(item, reason, prepare && (() => prepare(handoff)));
+      const manual = await markManual(item, 'opened_in_browser');
       if (manual.ok === false) return {ok: false, why: manual.why || ''};   // not saved: the hidden form stays and nothing opens (A34)
       await browserOf().closeSession(id).catch(() => false);
       log('apply', 'background application opened in the person\'s browser', {session: item.id, handoff: !!handoff});

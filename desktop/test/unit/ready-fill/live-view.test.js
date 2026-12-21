@@ -38,6 +38,17 @@ function fakes({nodeAt = () => null, evaluate = () => ({}), cookies = []} = {}) 
 const select = {id: 7, select: {label: 'Country', value: 'alpha', options: [{value: 'alpha', label: 'Alpha', disabled: false}, {value: 'gamma', label: 'Gamma', disabled: false}]}};
 const at = (node) => Object.assign((x, y) => (x === 50 && y === 30 ? node : null), {byId: id => (id === node.id ? node : null)});
 
+test('a press made as soon as the first picture shows reaches the page, also while its facts are still being read', async () => {
+  let release;
+  const f = fakes({evaluate: expression => (/__jobadabraHandsSeen/.test(expression) ? {} : new Promise(done => { release = () => done({}); }))});
+  const attached = attachLive({...f.channel, send: message => { f.sent.push(message); if (message.kind === 'first') f.message({t: 'key', type: 'keyDown', key: 'x', text: 'x'}); }}, f.cdp);
+  while (!release) await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.ok(f.calls.some(([method]) => method === 'Input.dispatchKeyEvent'), 'heard before the read of the page was over');
+  release();
+  await attached;
+});
+
 test('frames go out as plain messages, each acknowledged; the first is a screenshot at once', async () => {
   const f = fakes();
   await attachLive(f.channel, f.cdp);

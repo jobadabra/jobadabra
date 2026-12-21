@@ -243,3 +243,8 @@ test('every state the person acts on has one main button, the one its row names;
   assert.match(liveCard(held('sign_in_required'), null, {at}).note, /^The site asks you to sign in/);
   assert.deepEqual(liveButtons(liveCard(held('sign_in_required'), null, {at})).row, ['signIn'], 'no words about Submit before the sign-in');
 });
+
+test('a form an earlier version moved into a browser window of its own draws no page and offers no Submit', () => {
+  const card = liveCard({mode: 'fill', state: 'ready_for_review'}, {fields: 5, filled: 3, left: []}, {inWindow: true});
+  assert.deepEqual([card.kind, card.live, card.submit], ['window', false, null]);
+});

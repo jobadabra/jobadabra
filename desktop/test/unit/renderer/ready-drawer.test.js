@@ -1,0 +1,66 @@
+// The drawer of a form in Ready to send (renderer/pages/ready-drawer.js in session-live.js), through the real renderer over fictional calls: Send waits for the answers, sends those, and says what changed;
+// the live page in its own window leaves one line here and comes back when that window closes.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {install} from '../../tiny-dom.js';
+
+install();
+globalThis.requestAnimationFrame = callback => setImmediate(callback);
+const doc = globalThis.document, find = doc.getElementById.bind(doc);
+Object.defineProperty(Object.getPrototypeOf(doc.createElement('button')), 'outerHTML', {configurable: true, get() { return `${this.tagName}|${this.className}|${this.textContent}|${!!this.disabled}`; }});
+doc.getElementById = id => { const old = find(id); if (old) return old; const node = doc.createElement('div'); node.id = id; doc.body.append(node); return node; };
+const ROW = {id: 'page:0', label: 'Email', kind: 'text', value: 'a@example.test', readable: true, required: true};
+let read = {ok: true, rows: [ROW], saved: [], open: []}, submit = {ok: true}, windowClosed = () => {};
+const calls = [];
+const known = {livePage: async () => ({open: true}), reviewRead: async () => read, liveSubmit: async (...args) => { calls.push(['liveSubmit', ...args]); return submit; },
+  liveWindowOpen: async (...args) => { calls.push(['liveWindowOpen', ...args]); return {ok: true}; }, liveOpen: async id => { calls.push(['liveOpen', id]); return {ok: true}; }, onLiveWindow: fn => { windowClosed = fn; }};
+globalThis.window.pilot = new Proxy(known, {get: (all, key) => all[key] || (async () => null)});
+const {renderLive, closeLive} = await import('../../../renderer/pages/session-live.js');
+const itemOf = id => ({id, kind: 'form', url: `https://jobs.example.test/${id}`, company: 'Northwind', title: 'Engineer', background: {mode: 'fill', state: 'ready_for_review', readyAt: 1, readyToSendAt: 1}});
+const tick = async () => { for (let i = 0; i < 6; i += 1) await new Promise(done => setImmediate(done)); };
+const button = words => [...doc.querySelectorAll('button')].find(node => node.textContent.trim() === words);
+const press = words => { const node = button(words); assert.ok(node, `no button ${words}`); node.dispatch('click', {currentTarget: node}); };
+const body = () => doc.getElementById('ss-question').textContent;
+
+test('Send is off until the answers are read and while a required one is empty; it sends the answers shown', async t => {
+  t.after(closeLive);
+  renderLive(itemOf('a'), {problem: (...said) => calls.push(['problem', ...said])});
+  assert.equal(!!button('Send').disabled, true, 'nothing read yet');
+  await tick();
+  assert.deepEqual([!!button('Send').disabled, doc.getElementById('ss-next-title').textContent], [false, 'Read it, then send']);
+  assert.match(body(), /The live page.*Show live.*Email.*a@example\.test/);
+  submit = {ok: false, changed: ['Email']};
+  press('Send'); await tick();
+  assert.deepEqual(calls.filter(([name]) => name !== 'liveOpen'), [['liveSubmit', 'a', [ROW]], ['problem', 'Not sent: the form changed', 'Read what changed, then press Send again: Email']]);
+  assert.match(body(), /Changed since you read it/);
+  assert.equal(!!button('Send').disabled, false, 'read again, it can be sent');
+  submit = {ok: true};
+  press('Send'); await tick();
+  assert.ok(button('Sending…')?.disabled, 'sent once: no second press');
+});
+
+test('an empty required answer, or a page that did not answer, keeps Send off', async t => {
+  t.after(closeLive);
+  read = {ok: true, rows: [{...ROW, value: ''}], saved: [], open: ['Email']};
+  renderLive(itemOf('b'), {}); await tick();
+  assert.equal(!!button('Send').disabled, true);
+  read = {ok: false};
+  renderLive(itemOf('c'), {}); await tick();
+  assert.equal(!!button('Send').disabled, true);
+  assert.match(body(), /did not answer/);
+});
+
+test('the live page goes to its own window and comes back here when that closes', async t => {
+  t.after(closeLive);
+  read = {ok: true, rows: [ROW], saved: [], open: []};
+  renderLive(itemOf('d'), {}); await tick();
+  calls.length = 0;
+  press('Show live'); await tick();
+  press('Own window'); await tick();
+  assert.deepEqual(calls, [['liveOpen', 'd'], ['liveWindowOpen', 'd', 'Northwind · Engineer']]);
+  assert.match(body(), /The live page is in its own window.*Back to the panel/);
+  assert.ok(button('Send') && !button('Send').disabled, 'the answers stay here, and so does Send');
+  windowClosed({session: 'd', open: false}); await tick();
+  assert.deepEqual(calls.at(-1), ['liveOpen', 'd'], 'the picture is asked for here again; nothing else opened');
+  assert.doesNotMatch(body(), /in its own window/);
+});

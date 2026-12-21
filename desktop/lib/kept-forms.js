@@ -3,7 +3,7 @@
 // don't need to open a new browser tab from scratch, but it's easily restorable in the final state... also after a long time"; design (a) approved): a restart closed
 // 8 filled forms and every answer was lost. Kept in the app's own folder (as the hidden browser's profile keeps its cookies), never in the store or Notion; a LinkedIn
 // page's cookies are never kept (that session lives in the Keychain only). The cookies are a sign-in (review of #4853): sealed with the Keychain-held key the app's
-// saved tokens use (lib/storage.js seal), never written in the clear, none kept where nothing can seal them; and, as form-window.js does, kept a day at most, then
+// saved tokens use (lib/storage.js seal), never written in the clear, none kept where nothing can seal them; and kept a day at most, then
 // removed from the file. The answers and the address stay 30 days, and a form reopened later may ask its site's sign-in again. Guard: test/unit/main/kept-forms.test.js.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +11,6 @@ import {answersFromSnapshot, matchAnswers, otherPlaces, pageKey} from './ready-h
 import {addressKey, formUrl} from './form-address.js';
 import {markedSession} from './session-tab.js';
 import {linkedinAddress} from './submit-proof.js';
-import {settable} from './form-window.js';
 import {writePrivate} from './private-file.js';
 import {boxesProven, keptBoxes, provenBoxes} from './kept-boxes.js';
 import {allProven, keptTheirs, theirsOf} from './kept-theirs.js';
@@ -21,6 +20,9 @@ import {createKeptQuestions, withQuestions} from './kept-questions.js';
 export const KEEP_DAYS = 30;   // a form kept longer is dropped: its posting and its sign-in are most likely gone
 const DAY_MS = 24 * 60 * 60 * 1000, COOKIE_MS = DAY_MS, MAX_ANSWERS = 200;
 const SESSION = /^[\w-]{1,64}$/;
+/** The cookie fields Network.setCookies takes (getCookies adds read-only ones it refuses). */
+export const settable = cookies => (cookies || []).map(({name, value, domain, path: at, secure, httpOnly, sameSite, expires}) =>
+  ({name, value, domain, path: at, secure, httpOnly, ...(sameSite ? {sameSite} : {}), ...(expires > 0 ? {expires} : {})}));
 const keyOf = answer => `${answer.field}\n${answer.label}`;
 
 const sameJob = (kept, jobUrl) => !!addressKey(jobUrl) && addressKey(kept?.jobUrl) === addressKey(jobUrl);

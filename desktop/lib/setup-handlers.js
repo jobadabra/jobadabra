@@ -37,6 +37,9 @@ import {backgroundBrowserAddon} from './background-browser-download.js';
 import {fillingHidden} from './lifecycle.js';
 import {registerBackgroundBrowserHandlers} from './background-browser-handlers.js';   // Jobadabra's browser, downloaded on use
 import {registerLiveViewHandlers} from './live-view-handlers.js';
+import {createLiveWindow, sweepOldWindows} from './live-window.js';
+import {createReviewAnswers} from './review-answers.js';
+import {handBack} from './held-answer.js';
 import {keptFormsFor} from './kept-forms.js';
 import {fileLeftOf} from './kept-forms-keeper.js';
 import * as terminals from './terminals.js';
@@ -61,15 +64,20 @@ export function registerSetupHandlers(ctx) {
   const browser = backgroundBrowserAddon(storage, {toWindow, toast: body => toWindow('toast', body)});
   if (!DEMO) for (const part of [office, browser]) part.resume();   // a download that a quit cut off starts again; the window says so when it opens
   registerBackgroundBrowserHandlers({ipcMain, addon: browser, dir: storage.path('background-browser-runtime'), busy: () => terminals.list().some(fillingHidden), DEMO, demoStep: () => storage.settings().demoBrowser || 'ready'});
-  registerLiveViewHandlers({DEMO, storage, ipcMain, toWindow, dialog, getWindow, log: appLog, page: id => backgroundApplyFor(storage).page(id),   // a hidden-browser session's held tab, in the app
+  const heldPage = id => backgroundApplyFor(storage).page(id), keepEdit = id => backgroundApplyFor(storage).keepEdit(id), savedAt = id => keptFormsFor(storage).savedAt(id);
+  const keepFile = (id, slot, file) => {
+    const {files} = keptFormsFor(storage), row = terminals.record(id);
+    files.add(id, row?.url, slot, file);
+    if (row?.background) { row.background.fileLeft = fileLeftOf(files.left(id)); terminals.report(id, {event: 'note', message: ''}); }   // the row stops asking for the file at once
+  };
+  sweepOldWindows(storage);
+  let liveViews = null;   // the live view's handlers: a closing window gives its stream up through them
+  liveViews = registerLiveViewHandlers({DEMO, storage, ipcMain, toWindow, dialog, getWindow, log: appLog, page: heldPage,   // a hidden-browser session's held tab, in the app
     // submitControl with `press`: the person's Send, held as a press (store.personPress).
     submitControl: (id, press) => backgroundApplyFor(storage).submitControl(id, press), stop: id => stopSession(storage, id),
-    keepEdit: id => backgroundApplyFor(storage).keepEdit(id), savedAt: id => keptFormsFor(storage).savedAt(id),
-    keepFile: (id, slot, file) => {
-      const {files} = keptFormsFor(storage), row = terminals.record(id);
-      files.add(id, row?.url, slot, file);
-      if (row?.background) { row.background.fileLeft = fileLeftOf(files.left(id)); terminals.report(id, {event: 'note', message: ''}); }   // the row stops asking for the file at once
-    }});
+    keepEdit, savedAt, liveWindow: ctx.BrowserWindow ? createLiveWindow({BrowserWindow: ctx.BrowserWindow, here: ctx.here, hidden: ctx.HIDDEN, getMain: getWindow, background: ctx.windowBackground, onClosed: (session, owner) => { liveViews?.retireOwnedBy(session, owner); toWindow('liveWindow', {session, open: false}); }}) : null,
+    review: createReviewAnswers({page: heldPage, kept: id => keptFormsFor(storage).keptAnswers(id), savedAt, keepEdit, keepFile, handBack: id => handBack(terminals.record(id), backgroundApplyFor(storage).heldParts), log: appLog, ready: id => terminals.record(id)?.background?.state === 'ready_for_review'}),
+    keepFile, filling: id => fillingHidden(terminals.record(id) || {})});
   handleImportant('notionConnect', 'Connecting Notion', async (_, pasted) => {   // about Notion
     const cleaned = cleanSecret(pasted), {value: token, error} = cleaned;
     if (error) return {ok: false, error: displayText(cleaned, error)};

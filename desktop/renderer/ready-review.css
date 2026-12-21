@@ -1,0 +1,23 @@
+/* The review before Send (pages/ready-review.js; owner's pictures of 21 Dec 2026): two lists of question over answer, the way to change each at its right; and the line that opens the live page. */
+.rv { display: grid; gap: var(--sp-4); }
+.rv h4 { margin: 0; font-size: var(--fs-md); }
+.rv-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-1); }
+.rv-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.rv-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--sp-3); align-items: center; padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--line); }
+.rv-row:first-child { border-top: 0; }
+.rv-row > button { grid-column: 2; grid-row: 1 / 3; }
+.rv-q { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.rv-a { grid-column: 1; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; white-space: pre-line; }
+.rv-a.is-long { font-weight: 400; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.rv-a.is-long:hover, .rv-a.is-long:focus { -webkit-line-clamp: none; }
+.rv-a.is-none { font-weight: 400; color: var(--muted); }
+.rv-said { margin-left: var(--sp-2); color: var(--muted); }
+.rv-said.is-changed { color: var(--warn); font-weight: 600; }
+.rv-edit { grid-column: 1 / -1; display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-1); }
+.rv-edit > :is(input, select, textarea) { flex: 1 1 200px; min-width: 0; }
+.rv-wait { display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
+.rv-live { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.rv-live > div { flex: 1; min-width: 0; display: grid; }
+.rv-live > .icon { color: var(--muted); }
+.ss-question:has(> .rv) { max-height: none; overflow: visible; display: grid; gap: var(--sp-4); }
+.ss-next:has(.rv) { border: 0; padding: 0; background: none; box-shadow: none; }   /* the lists are the cards: no box around boxes */
