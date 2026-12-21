@@ -28,7 +28,7 @@ const provenBy = (before, theirs, page) => theirs.filter(each => held(each, page
 export const allProven = kept => { const proven = new Set(kept?.proven || []); return owed(kept || {}).every(each => proven.has(keyOf(each))); };
 
 // One read answer put into the kept ones.
-function take(kept, each, byPerson) {
+function take(kept, each, byPerson, here) {
   const key = keyOf(each), {value} = each.answer, before = kept.answers.get(key), old = before?.answer.value;
   if (!byPerson && (before?.answer.mine || kept.cleared.has(key))) return undefined;
   const changed = before ? old !== value : kept.blanks.has(key);
@@ -47,9 +47,18 @@ function take(kept, each, byPerson) {
   // What the page says of it (live.mjs `ours`): `ours` = still as our fill left it, so a change is our own late fill's (a text longer than the stamp cannot say so, and then it is theirs); `mine` = no fill of ours shows on it. That last one counts only for a value first seen
   // while the form is theirs: a control of the site's own that we filled may carry no mark either.
   const {mine, ...answer} = each.answer, {ours, ...row} = each, theirs = byPerson && !(ours && value.length <= STAMPED) && (changed || (!before && mine === true));
+  // Why (A152, 22 Dec 2026, live): a page that renames its ids at each load left one entry per load for the same question. One entry a question, the newest; the person's own earlier answer is never replaced by ours.
+  dropOlder(kept.answers, each, key, here);
   kept.answers.delete(key);
   kept.answers.set(key, {...row, answer: theirs ? {...answer, mine: true} : answer});
   return undefined;
+}
+
+// One entry a question (A152): an entry under an id this page no longer has goes when the question stands once on it under a new id. Never the person's own, never one whose id is still on the page,
+// never a question that stands more than once (repeated sections, "Confirm email"): those are different fields.
+function dropOlder(answers, each, key, here) {
+  if (!each.label || here.labels.get(each.label) !== 1) return;
+  for (const [other, one] of [...answers]) if (other !== key && one.label === each.label && !here.fields.has(one.field) && one.answer.mine !== true) answers.delete(other);
 }
 
 /**
@@ -65,7 +74,9 @@ export function keptTheirs(old, read, {byPerson = false, others = []} = {}) {
   // An empty field takes a kept answer away only when the page says the person emptied it by hand (live.mjs `emptied`). A page that loaded again, or a site that emptied its own field, takes nothing away.
   // Why (#5026, 21 Dec 2026): it was told by counting (more than one answer, all empty), so a person who emptied every field got the old answers back, and one reload of a one-field form lost its answer.
   const unsaid = each => each.answer.value === '' && !each.emptied && kept.answers.has(keyOf(each));
-  for (const each of read) if (!unsaid(each)) take(kept, each, byPerson);
+  const labels = new Map(), here = {fields: new Set([...read, ...others].map(one => one.field)), labels};
+  for (const one of [...read, ...others]) labels.set(one.label, (labels.get(one.label) || 0) + 1);
+  for (const each of read) if (!unsaid(each)) take(kept, each, byPerson, here);
   const answers = [...kept.answers.values()], cleared = [...kept.cleared.values()], page = [...read.map(({field, label, answer}) => ({field, label, value: answer.value})), ...others];
   return {answers, cleared, proven: provenBy(new Set(old?.proven || []), owed({answers, cleared}), page), blanks: [...kept.blanks].slice(-MAX_BLANKS), emptied: [...emptied.values()].slice(-MAX_BLANKS)};
 }
