@@ -7,6 +7,8 @@ import {PRE_READY} from './update-apply-recovery.js';
 
 /** The stamp a run queued by this version carries. A run an older version queued has none and keeps the rule it was started under: the person quit then knowing that a quit stops it. */
 export const CONTINUES = 1;
+/** Pure: whether an older version queued this run: only such a one is recovered by the older rules (background-apply-store.js), which open its kept form for the person's Submit. */
+export const olderRun = state => state?.continues !== CONTINUES;
 const LIVE = new Set([...PRE_READY, 'ready_for_review', 'waiting_to_submit']);
 // The hand-overs that only say the page needs something, or was lost. Not here: a Stop or Cancel, a settled end, a form taken to the person's own browser (they may have sent it there), and a captcha or bot check: that one opens again only when the person presses (lib/fill-again.js), so no site that asked for a person is visited with nobody there.
 const UNFINISHED = new Set(['incomplete_or_uncertain', 'needs_user', 'browser_session_unavailable', 'judgment_unavailable', 'page_unavailable', 'page_moved', 'page_changed_or_incomplete']);   // words-ok: our own hand-off reason ids, not page knowledge
@@ -26,7 +28,7 @@ export const mayContinue = background => !!background && unfinished(background);
 
 /** Pure: whether the saved `state` of a job at `stage` continues by itself at `now`, after its page was lost (a restart of the app or of the hidden browser). */
 export function continuesAfterRestart(state, stage, {now = 0} = {}) {
-  if (state?.continues !== CONTINUES || !state.chosenAt || state.cloudAt || !noPress(state)) return false;
+  if (olderRun(state) || !state.chosenAt || state.cloudAt || !noPress(state)) return false;
   if (!unfinished(state) || triedEnough(state, now)) return false;
   return state.mode === 'auto' ? !!state.autoConfirmedAt && STARTABLE_STAGES.includes(stage) : state.mode === 'fill' && canStart(stage);
 }

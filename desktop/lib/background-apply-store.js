@@ -10,7 +10,7 @@ import {notePress, sendTurn} from './easy-apply-limits.js';
 import {PRE_READY} from './update-apply-recovery.js';
 import {log as appLog} from './log.js';
 import {BACKGROUND, lowerMode, maxOfReason, storedMax, unreadable, withMax} from '../renderer/max-automation.js';
-import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, reopenedNow} from './background-continue.js';
+import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, olderRun, reopenedNow} from './background-continue.js';
 import {heldIn} from './background-apply-words.js';
 
 export const BACKGROUND_SECTION = 'Background Apply';
@@ -253,7 +253,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   async function recoverBeforePress(app, state, {updated, kept, wasStopped, resumeOnUpdate}) {
     const stoppedOnQuit = wasStopped || stopped();
     if (!stoppedOnQuit && continuesAfterRestart(state, app.stage, {now: realNow()})) return goOn(app, state);
-    if (!stoppedOnQuit && noPress(state) && canStart(app.stage)) {
+    if (!stoppedOnQuit && state.manualOverride && !olderRun(state)) return null;   // refused: it stays the person's with its own reason; what follows is for older runs
+    if (!stoppedOnQuit && olderRun(state) && noPress(state) && canStart(app.stage)) {
       const continueFill = updated && resumeOnUpdate && updateCanContinue(state, app.stage);
       if (continueFill || kept && restorable(state)) return await hasReservation(app)
         ? manual(app, state, 'submission_outcome_unknown') : requeue(app, state, continueFill);
@@ -306,7 +307,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       const state = await load(app);
       if (state?.session !== session || stopped()) return null;
       if (continuesAfterRestart(state, app.stage, {now: realNow()})) return goOn(app, state);
-      return kept && restorable(state) && noPress(state) && canStart(app.stage) && !await hasReservation(app) ? requeue(app, state) : null;
+      return kept && olderRun(state) && restorable(state) && noPress(state) && canStart(app.stage) && !await hasReservation(app) ? requeue(app, state) : null;
     });
   }
   /**

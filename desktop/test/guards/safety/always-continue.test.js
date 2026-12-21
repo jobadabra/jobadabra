@@ -219,3 +219,17 @@ test('a form held at a question reopens afresh after a quit; a run cut off mid-w
     assert.deepEqual([before.restoredAt > 0, before.resumedAt], [true, T0], `${mode}: went on once before: reopened afresh, consent still the person's`);
   }
 });
+
+// Codex on #5035, 21 Dec 2026: past the limit the refusal fell through to the recovery of older runs, which opened the form again and turned Full automation into Background.
+test('a held form lost again and again stays the person\'s with its own reason and mode, also when its form is kept', async t => {
+  const plays = {quit: store => store.interrupted(url, session, {quit: true, kept: true}), update: store => store.interrupted(url, session, {quit: true, updated: true, resumeOnUpdate: true, kept: true}), 'page closed': store => store.restore(url, session, {kept: true})};
+  for (const mode of ['fill', 'auto']) for (const [name, play] of Object.entries(plays)) await t.test(`${mode}, ${name}`, async () => {
+    const at = T0 + 8 * 3600000, held = more => world(mode, handed('incomplete_or_uncertain', {readyAt: T0, ...more})), lost = await held({reopens: [at - 2000, at - 1000]});
+    assert.equal(await play(lost.store), null);
+    const after = await lost.store.read(url);
+    assert.deepEqual([after.state, after.reason, after.mode, after.autoConfirmedAt || ''], ['needs_user_handoff', 'incomplete_or_uncertain', mode, mode === 'auto' ? 'confirmed-1' : '']);
+    assert.equal((await play((await held({reopens: [at - 1000]})).store)).state, 'queued', 'positive control: one more try is left');
+  });
+  const stopped = await world('auto', handed('incomplete_or_uncertain'));
+  assert.equal((await stopped.store.interrupted(url, session, {quit: true, kept: true, wasStopped: true})).reason, 'stopped', 'a Stop still wins');
+});
