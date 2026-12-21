@@ -279,3 +279,11 @@ test('the check before Ready to send is told which page of the form the judge sa
   }
   assert.deepEqual(asked.map(({control, mode, step}) => [control, mode, step]), [['Send', 'fill', 'final'], ['Next', 'fill', 'middle'], ['Send', 'fill', '']]);
 });
+
+// Why (review on #5112): the frame was saved only past the robot-check branch, so a check solved in an embedded form was judged again on the page around it.
+test('a robot check in an embedded form keeps that frame for the judgment after it', async t => {
+  install(t, {mode: 'fill'});
+  const {backgroundFormReady} = await import('../../../../extension/background-apply.js');
+  await backgroundFormReady({id: 7, url: 'https://jobs.example.test/a'}, 4, {answer: 'needs_person', botCheck: true}).catch(() => {});
+  assert.equal(current.local.backgroundApplySessions[SESSION].frameId, 4);
+});

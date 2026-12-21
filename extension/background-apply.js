@@ -266,12 +266,13 @@ export async function backgroundFormReady(tab, frameId, answer, seal) {
   }
   const row = await owned().inspect(context.session);
   if (row.manualRequired || row.attempt || isStopped()) return true;
+  // The frame first: a check solved there is judged again in that frame, not in the page around it (review on #5112).
+  await owned().patch(context.session, {frameId: frameId || 0}).catch(() => {});   // a lost write never stops the hand-over below
   if (answer.botCheck) { await backgroundChallenge(tab.id, 'captcha_runtime', '', 0, true); return true; }   // words-ok: our own hand-off reason id, not page knowledge
   if (!answer.background?.proof) { await backgroundChallenge(tab.id, 'judgment_unavailable'); return true; }
   const generation = stopGeneration();
   const inspected = await script(tab.id, frameId, submissionPage, ['inspect', {control: (answer.step === 'middle' ? answer.nextControl : answer.submitControl) || '', mode: context.mode, step: answer.step || ''}]).catch(() => null);
   if (!inspected) { await backgroundChallenge(tab.id, 'page_unavailable'); return true; }
-  await owned().patch(context.session, {frameId: frameId || 0});
   const pageCurrent = !!seal && seal === inspected.seal;
   const permit = await request(context, {action: 'ready', proof: answer.background.proof, requiredComplete: inspected.requiredComplete, factsOnly: inspected.factsOnly, safe: inspected.safe, pageCurrent, held: inspected.held});
   if (permit.manual) {
