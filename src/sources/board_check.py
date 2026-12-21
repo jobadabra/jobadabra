@@ -20,7 +20,8 @@ from ..press import stage
 KINDS = ('job board', 'one employer', 'other')
 NOT_A_BOARD = ('gone', 'one employer', 'other', 'abroad')   # what is read in place of a board, not as one
 TOPIC = 'job site kind'
-INSTRUCTIONS = ("Say what this website is, from its name, description and the texts of its links. 'job board': it lists job offers "
+INSTRUCTIONS = ("Classify the requested job listing, using the site's name, description and links as context. "
+                "The organisation's home page may describe its own work while its job listing serves many employers. 'job board': it lists job offers "
                 "from many different employers (a job portal, a job search site, a staffing agency's list of its clients' jobs). 'one "
                 "employer': it is one company's or organisation's own site, even with a careers page. 'other': anything else (a directory, "
                 "news, a parked or empty domain).")
@@ -100,7 +101,9 @@ def kind(board, fetch, ask=None):
     if ask is None:
         from ..ai import decide
         ask = decide.one
-    answer = ask(TOPIC, urllib.parse.urlsplit(address).hostname, digest(page), KINDS, INSTRUCTIONS)
+    # Why (21 Dec 2026, p8): the institutional home alone hid the public job-search section being classified.
+    text = f"Requested job listing: {board['search_url']}\nSite home:\n{digest(page)}"
+    answer = ask(TOPIC, urllib.parse.urlsplit(address).hostname, text, KINDS, INSTRUCTIONS)
     return (answer if answer in KINDS else None), page
 
 

@@ -65,6 +65,7 @@ class KindTests(unittest.TestCase):
         self.assertEqual(self.kind(lambda url: HAULIER), 'one employer')
         topic, key, text, answers = self.asked[0]
         self.assertEqual((topic, key, answers), (board_check.TOPIC, 'haulier.example', board_check.KINDS))
+        self.assertIn(board(1, 'haulier.example')['search_url'], text)
         self.assertIn('Müller Spedition', text)
         self.assertIn('Frachtanfrage', text)
         self.assertEqual(board_check.name_of(HAULIER, 'haulier.example'), 'Müller Spedition')
@@ -132,6 +133,22 @@ class ReadTests(unittest.TestCase):
         for title in ('TLH Transport Logistics Hauke: Bewerbung', 'TLH Transport Logistics Hauke | Karriere', 'TLH Transport Logistics Hauke - Home'):
             with self.subTest(title=title):
                 self.assertEqual(board_check.name_of(f'<title>{title}</title>', 'x.example'), 'TLH Transport Logistics Hauke')
+
+    def test_a_contrary_home_verdict_cannot_discard_a_board_that_gave_relevant_jobs(self):
+        self.data['boards']['b1.example'] = {'name': 'Board 1', 'search_url': board(1)['search_url'],
+                                            'state': 'ok', 'last_read': '2026-12-20T00:00:00+00:00', 'relevant': 17, 'paid_for': ['trades']}
+        self.read([board(1)])
+        self.assertNotIn(self.data['boards']['b1.example'].get('site_kind'), board_check.NOT_A_BOARD)
+        self.assertEqual([b['host'] for b in board_yield.pick([board(1)], self.data['boards'])], ['b1.example'])
+        self.read([board(1)])
+        self.assertNotIn(self.data['boards']['b1.example'].get('site_kind'), board_check.NOT_A_BOARD,
+                         'an empty read cannot erase the earlier relevant-job evidence')
+
+    def test_shared_measured_jobs_also_outweigh_a_contrary_home_verdict(self):
+        proved = {**board(1), 'rank': 17, 'measured': True}
+        self.read([proved])
+        self.assertNotIn(self.data['boards']['b1.example'].get('site_kind'), board_check.NOT_A_BOARD)
+        self.assertEqual([b['host'] for b in board_yield.pick([proved], self.data['boards'])], ['b1.example'])
 
     def test_an_empty_real_board_is_checked_once(self):
         self.read([board(3)])

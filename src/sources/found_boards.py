@@ -372,7 +372,9 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
             or read_board(board, search, via, entry.get('route'), early=early, show=show)   # a general board's link with no word: its own search first
         if board.get('charset'):   # learned on this read (board_paths.read): its next searches ask in it at once
             entry['charset'] = board['charset']
-        if not result[0] and result[1] not in ('browser', 'abroad') and entry.get('site_kind') in (None, 'gone'):   # nothing read: a board at all? (board_check)
+        # Why (21 Dec 2026, owner, p8): an empty search and an organisation's home page cannot undo relevant jobs already read.
+        proved = entry.get('paid_for') or entry.get('relevant') or board_ideas._proved(board)
+        if not result[0] and result[1] not in ('browser', 'abroad') and entry.get('site_kind') in (None, 'gone') and not proved:
             site, page = board_check.kind(board, fetch)
             if site:
                 entry['site_kind'], entry['site_page'] = site, board_check.name_of(page, board['host']) if site == 'one employer' else ''
