@@ -63,11 +63,15 @@ test('a correction is written into the form; what is typed survives a new read; 
   assert.equal(name().querySelector('input').value, 'Mara L.');
   setResult = {ok: false, why: 'refused'};
   const use = () => [...name().querySelectorAll('button')].find(node => text(node) === 'Use');
-  use().click(); await new Promise(setImmediate);
-  assert.deepEqual([sent.at(-1), said.at(-1)[0], name().querySelector('input').value], [['s1', {id: 'page:Full name', label: 'Full name', value: 'Mara L.'}], 'The form did not take this answer', 'Mara L.']);
+  const spoken = () => said.filter(each => each !== 'changed');
+  use().click();
+  assert.equal(review.busy, 1, 'Send waits while the correction is on its way (ready-drawer canSend)');
+  await new Promise(setImmediate);
+  assert.equal(review.busy, 0);
+  assert.deepEqual([sent.at(-1), spoken().at(-1)[0], name().querySelector('input').value], [['s1', {id: 'page:Full name', label: 'Full name', value: 'Mara L.'}], 'The form did not take this answer', 'Mara L.']);
   setResult = {ok: true, open: ['Full name'], needsYou: true};
   use().click(); await new Promise(setImmediate); await new Promise(setImmediate);
-  assert.deepEqual([!!name().querySelector('input'), said.at(-1)], [false, 'needs you']);
+  assert.deepEqual([!!name().querySelector('input'), spoken().at(-1)], [false, 'needs you']);
 });
 
 test('a page that does not answer shows no answers, only Read it again', async () => {

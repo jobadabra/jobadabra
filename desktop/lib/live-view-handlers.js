@@ -128,7 +128,9 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     return file ? review.setFile(String(session || ''), ask, file) : {ok: false, why: 'cancelled'};
   });
   // `shown`: the answers the person read in the review; when the page no longer holds exactly those, nothing is pressed.
-  ipcMain.handle('liveSubmit', async (_, session, shown) => {
+  // Why (21 Dec 2026, Codex on #5083): a Send waits for the corrections of the same form already on their way to the page, then compares with what the person read: if the correction changed it, nothing is sent.
+  ipcMain.handle('liveSubmit', (_, session, shown) => (review?.turn ? review.turn(String(session || ''), () => sendNow(session, shown)) : sendNow(session, shown)));
+  async function sendNow(session, shown) {
     const id = String(session || '');
     if (DEMO) return {ok: false, error: 'The demo app has no hidden browser.'};
     const control = await submitControl(id).catch(() => '');
@@ -152,7 +154,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
       log('apply', pressed.ok ? 'the person pressed Submit in the live view: pressed' : 'the person pressed Submit in the live view: not pressed', {session: id, why: pressed.why || ''});
       return pressed.ok ? {ok: true} : {ok: false, error: PRESS_FAILED[pressed.why] || PRESS_FAILED.not_found};
     } finally { await frames.close(); await cdp.detach().catch(() => {}); }
-  });
+  }
   // Why (21 Dec 2026, review of #5083): a window that closes after the drawer has moved on is the last viewer of its page; nothing else would end its stream.
   return {retireOwnedBy: (session, owner) => { const id = String(session || ''); if (owner && viewers.get(id) === owner) close(id); }};
 }

@@ -37,7 +37,7 @@ function editor(row, value, onChange) {
  */
 export function readyReview({session, knockouts = () => [], unread = () => [], on}) {
   const root = el('div', 'rv'), drafts = new Map();   // drafts: a row's name -> what is being typed there
-  const review = {root, state: 'reading', count: 0, left: [], read, rows: () => (review.state === 'read' ? data.rows : null), 
+  const review = {root, state: 'reading', count: 0, left: [], busy: 0, read, rows: () => (review.state === 'read' ? data.rows : null), 
     regroup() { if (review.state === 'read' && marks !== marksNow()) draw(); },   // the form's report came, or changed, after the read
     markChanged(labels) { changed = new Set(labels.map(keyOf)); draw(); }};
   let data = {rows: [], saved: [], savedAt: null}, changed = new Set(), turn = 0, marks = '';
@@ -55,18 +55,25 @@ export function readyReview({session, knockouts = () => [], unread = () => [], o
     draw(); on.changed();
   }
   async function correct(row, value, lock) {
-    lock(true);
-    const result = await Promise.resolve(window.pilot.reviewSet(session, {id: row.id, label: row.label, value})).catch(() => null);
-    lock(false);
-    if (!result?.ok) { on.toast(w('notTaken'), w('notTakenHint'), 'warn'); return; }   // what they typed stays in its box
-    drafts.delete(nameOf(row));
-    await after(result);
+    lock(true); hold(1);
+    try {
+      const result = await Promise.resolve(window.pilot.reviewSet(session, {id: row.id, label: row.label, value})).catch(() => null);
+      lock(false);
+      if (!result?.ok) { on.toast(w('notTaken'), w('notTakenHint'), 'warn'); return; }   // what they typed stays in its box
+      drafts.delete(nameOf(row));
+      await after(result);
+    } finally { hold(-1); }
   }
+  // Why (21 Dec 2026, Codex on #5083): Send waits while a correction or a file is still on its way to the page and until the list is read again, so it never sends the old answer.
+  function hold(by) { review.busy += by; on.changed(); }
   async function pickFile(row) {
-    const result = await Promise.resolve(window.pilot.reviewFile(session, {id: row.id, label: row.label})).catch(() => null);
-    if (result?.why === 'cancelled') return;
-    if (!result?.ok) { on.toast(w('notTaken'), w('notTakenHint'), 'warn'); return; }
-    await after(result);
+    hold(1);
+    try {
+      const result = await Promise.resolve(window.pilot.reviewFile(session, {id: row.id, label: row.label})).catch(() => null);
+      if (result?.why === 'cancelled') return;
+      if (!result?.ok) { on.toast(w('notTaken'), w('notTakenHint'), 'warn'); return; }
+      await after(result);
+    } finally { hold(-1); }
   }
   async function after(result) {
     await read();

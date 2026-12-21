@@ -9,11 +9,11 @@ import {changedSince} from '../../../ready-fill/form-answers.mjs';
 
 const row = (label, value, extra = {}) => ({id: `page:${label}`, label, kind: 'text', value, readable: true, required: true, ...extra});
 const ROWS = [row('Name', 'Ada Example'), row('Permit', 'Yes'), row('Level', '', {readable: false}), row('Website', '', {required: false})];
-function setup({rows = ROWS, address = 'ws://127.0.0.1:9/devtools/page/A', ready = true, put = {ok: true}} = {}) {
+function setup({rows = ROWS, address = 'ws://127.0.0.1:9/devtools/page/A', ready = true, put = {ok: true}, gate = null} = {}) {
   const told = [], logs = [], edits = [], sets = [], backs = [], files = [], handles = new Map(), pressed = [];
   let now = rows;
   const cdp = {send: async () => ({}), on() {}, detach: async () => {}}, page = async () => { if (address === 'silent') throw new Error('busy'); return address; };
-  const core = {readAnswers: async () => now, pageFacts: async () => ({left: now.filter(one => one.required && one.readable && !one.value)}), setFile: async (_, ask, file, {onSlot}) => { onSlot({slot: 'cv'}); return {ok: true}; }, changedSince, setAnswer: async (_, ask) => { sets.push(ask); return put; }};
+  const core = {readAnswers: async () => now, pageFacts: async () => ({left: now.filter(one => one.required && one.readable && !one.value)}), setFile: async (_, ask, file, {onSlot}) => { onSlot({slot: 'cv'}); return {ok: true}; }, changedSince, setAnswer: async (_, ask) => { sets.push(ask); await gate; return put; }};
   const review = createReviewAnswers({page, kept: () => ({answers: [{field: 'f1', label: 'name', answer: {value: 'Ada Example'}}, {field: 'f2', label: 'Phone', answer: {value: '+41 00'}}, {field: 'f3', label: 'Gone', answer: {value: ''}}]}),
     savedAt: () => 5, ready: () => ready, keepEdit: async id => edits.push(id), keepFile: (...kept) => files.push(kept), handBack: async id => { backs.push(id); return true; }, log: (...said) => logs.push(said), openCdp: async () => cdp, core,
     start: (flow, route) => ({step: () => {}, end: (outcome, reason) => told.push([flow, route, outcome, reason])})});
@@ -82,4 +82,17 @@ test('two corrections made at once run one after the other, so no answer is type
   const [a, b] = await Promise.all([review.set('s1', {id: 'page:A', label: 'A', value: 'x'}), review.set('s1', {id: 'page:B', label: 'B', value: 'y'})]);
   assert.deepEqual(trail, ['A start', 'A end', 'B start', 'B end']);
   assert.deepEqual([a.ok, b.ok], [true, true]);
+});
+
+test('a Send made while a correction is on its way waits for it, and then sends nothing if it changed what was read', async () => {
+  let release;
+  const s = setup({gate: new Promise(done => { release = done; })}), trail = [];
+  const first = s.call('reviewSet', 's1', {id: 'page:Name', label: 'Name', value: 'Other'}).then(() => trail.push('set'));
+  const send = s.call('liveSubmit', 's1', ROWS).then(result => { trail.push('send'); return result; });
+  await new Promise(done => setTimeout(done, 20));
+  assert.deepEqual([trail, s.pressed], [[], []], 'the Send has not gone ahead of the correction');
+  s.change([row('Name', 'Other'), ...ROWS.slice(1)]);
+  release(); await first;
+  assert.deepEqual(await send, {ok: false, changed: ['Name']});
+  assert.deepEqual([trail, s.pressed], [['set', 'send'], []]);
 });

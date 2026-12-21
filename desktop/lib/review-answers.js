@@ -103,5 +103,5 @@ export function createReviewAnswers({page, kept = () => null, savedAt = () => nu
     if (!changed || changed.length) tell(session, changed ? 'send-form-changed' : 'review-page-silent');
     return changed;
   }
-  return {read, set, setFile, changedBeforeSend};
+  return {read, set, setFile, changedBeforeSend, turn: inTurn};
 }
