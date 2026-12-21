@@ -62,14 +62,17 @@
   let receiptConfirmed = false;
   let counts = {total: 0, left: 0}, moved = false, movedTab = null, open = false, shown = [], job = null, session = null, connection = null, build = null, claudeAsk = {}, filling = false, userMoved = false, cv = null, tipFor = null, coverLetterStatus = null;
 
-  const setOpen = value => { open = value; card.hidden = !open; pill.setAttribute('aria-expanded', String(open)); if (open) render(); };   // the pill says whether the card is open (a screen reader, the replay's press)
+  let yielded = false;   // the card gave way to a field or a check (panel-yield.js): progress keeps it a pill; a card opened by any route, or a message that needs the person, ends that
+  const setOpen = value => { open = value; if (open) yielded = false; card.hidden = !open; pill.setAttribute('aria-expanded', String(open)); if (open) render(); };   // the pill says whether the card is open (a screen reader, the replay's press)
   // Why (13 Nov 2026, owner, LinkedIn Easy Apply 4a: "3. As a pill (Recommended)", asked via AskUserQuestion with screenshots): above a page's modal dialog (panel-top-layer.js
   // moves the panel into it) the open card covers the dialog's own buttons (LinkedIn's Next), so there it shows as its pill until the person opens it; "above a modal" is panel-top-layer.js's isModal (false on a DOM that cannot read :modal; #4104).
   const inModal = () => !!window.__jobadabraTopLayer?.isModal(host.parentElement);   // no top layer: the panel is never moved into a modal
   let openedInModal = false;   // the person opened the card above this modal (the pill, or the app's "Show it in the form"): it stays open there
-  const autoOpen = () => { if (!open && (!inModal() || openedInModal)) setOpen(true); };   // every opening the panel does by itself goes through here
+  const autoOpen = () => { if (!yielded && !open && (!inModal() || openedInModal)) setOpen(true); };   // every opening the panel does by itself goes through here
   window.__jobadabraTopLayer?.onMove(layer => { if (layer !== host) return; if (!inModal()) openedInModal = false; else if (open && !openedInModal) setOpen(false); });   // panel-top-layer.js moved it
   pill.onclick = () => { userMoved = true; setOpen(!open); openedInModal = open && inModal(); };
+  const askOpen = () => { yielded = false; autoOpen(); };   // Why (Claude review on #5132): one fold must not keep a later note or check prompt in the pill
+  window.__jobadabraPanelYields?.({card, fold: () => { yielded = true; setOpen(false); }, wake: () => { if (yielded) askOpen(); }, busy: () => filling || stepShowing() || (applyWorking && !stopped)});
   $('.min').onclick = () => { userMoved = true; setOpen(false); openedInModal = false; };   // minimise: back to the pill
   $('.x').onclick = () => { userMoved = true; setOpen(false); host.hidden = true; look(false); if (applyWorking) send({type: 'applyVerdict', verdict: 'your-turn'}).catch(() => {}); };   // close: the panel is out of the way until the page loads again; the overlay goes with it and a later step does not bring it back, as the Stop is on the panel (#1558)
   const stopButtons = [...root.querySelectorAll('.stop-btn, .pill-stop')], stopsBack = () => { for (const button of stopButtons) { button.disabled = false; button.textContent = t("panel.stop", 'Stop'); } };
@@ -291,7 +294,7 @@
     if (at < startedAt) return;
     if (stopped && !stepShowing()) { stopsBack(); return; }
     stopped = true; markStepWords = ''; endStep(false); stopsBack(); $(NOTE).hidden = true; stoppedCard(true);
-    if (!host.hidden) autoOpen();
+    if (!host.hidden) askOpen();
     render();
   }
   // Why (1 Nov 2026, #2812): the answer tells stop.js a script of ours is on this page, so a page that refused the Stop mark here still fails the Stop.
@@ -305,7 +308,7 @@
   chrome.runtime.onMessage.addListener((message, _, reply) => {
     if (message?.type !== 'panelNote') return false;
     if (!host.isConnected) { reply({shown: false}); return false; }
-    note(String(message.text || ''), !!message.anyway); autoOpen();
+    note(String(message.text || ''), !!message.anyway); askOpen();
     reply({shown: true});
     return false;
   });
@@ -316,7 +319,7 @@
     if (answer?.state !== 'working') return;   // the host is not on the page yet (the first render attaches it): the look is drawn into it all the same
     applyWorking = true;
     const was = stepped; showStep(answer.text || 'Starting…'); if (!answer.text) stepped = was;
-    autoOpen();
+    askOpen();
   }).catch(() => {});
   // The worker's state changes reach the panel here (a lift also reaches it through the overlay, panel-overlay.js): working draws, a verdict is drawn by endStep.
   chrome.runtime.onMessage.addListener(message => {
