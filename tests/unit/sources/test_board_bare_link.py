@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from src.sources import careers, found_boards, page_recipes  # noqa: E402
+from src.sources import board_urls, careers, found_boards, page_recipes  # noqa: E402
 from tests.unit.sources.test_found_boards_ai import ANSWER, BOARD, SEARCH, TEXT, TITLES  # noqa: E402
 
 NONE = '<html><body>' + '<p>Nenhum resultado para esta pesquisa. Experimente outras palavras.</p>' * 20 + '</body></html>'
@@ -24,6 +24,58 @@ class BareTests(unittest.TestCase):
     def test_a_link_with_nothing_to_drop_has_no_bare_form(self):
         for url in ('https://www.kimeta.de/jobs?q={role}&l={place}', 'https://www.stepstone.de/jobs/{role}/in-{place}'):
             self.assertIsNone(found_boards._bare(url), url)
+
+
+class WorkingAddressTests(unittest.TestCase):
+    def setUp(self):
+        self.board = {'name': 'Board', 'search_url': 'https://board.example/jobs/{role}'}
+        self.entry = {'search_url': 'https://board.example/search?q={role}', 'jobs': 18}
+        self.jobs = [{'url': 'https://board.example/posting/1'}]
+
+    def test_a_replacement_that_lists_jobs_becomes_the_working_address(self):
+        result = board_urls.with_working(self.board, self.entry, lambda board, proposed: (self.jobs if proposed == self.board['search_url'] else [], 'ok', None))
+        self.assertEqual(result[0], self.jobs)
+        self.assertEqual(self.entry['working_url'], self.board['search_url'])
+        self.assertEqual(self.entry['search_url'], self.board['search_url'])
+
+    def test_a_working_query_is_read_before_any_untested_proposal(self):
+        read = mock.Mock(return_value=(self.jobs, 'ok', None))
+        board_urls.with_working(self.board, self.entry, read)
+        self.assertEqual([call.args[0]['search_url'] for call in read.call_args_list], ['https://board.example/search?q={role}'])
+        self.assertEqual(self.entry['search_url'], 'https://board.example/search?q={role}')
+
+    def test_a_later_successful_reader_supersedes_the_older_working_address(self):
+        self.entry.update(working_url=self.entry['search_url'], search_url='https://board.example/own-search?q={role}', jobs=4)
+        read = mock.Mock(return_value=(self.jobs, 'ok', None))
+        board_urls.with_working(self.board, self.entry, read)
+        self.assertEqual(read.call_args.args[0]['search_url'], 'https://board.example/own-search?q={role}')
+        self.assertEqual(self.entry['working_url'], 'https://board.example/own-search?q={role}')
+
+    def test_an_already_proven_form_for_the_proposal_keeps_its_existing_priority(self):
+        self.entry.update(working_url=self.entry['search_url'], form_for=self.board['search_url'],
+                          form_url='https://board.example/own-form?q={role}')
+        read = mock.Mock(return_value=(self.jobs, 'ok', None))
+        board_urls.with_working(self.board, self.entry, read)
+        self.assertEqual(read.call_args.args[0]['search_url'], 'https://board.example/own-form?q={role}')
+        self.assertEqual(self.entry['search_url'], self.board['search_url'], 'the form stays per-install, associated with its base link')
+
+    def test_a_refusal_never_tries_a_different_address(self):
+        read = mock.Mock(return_value=([], 'browser', None))
+        board_urls.with_working(self.board, self.entry, read)
+        self.assertEqual(read.call_count, 1)
+        self.assertEqual(self.entry['working_url'], self.entry['search_url'])
+
+    def test_the_cut_never_tests_a_proposal_and_preserves_the_address_for_next_time(self):
+        read = mock.Mock(return_value=([], 'empty', None))
+        with mock.patch('src.sources.read_budget.past_cut', return_value=True):
+            board_urls.with_working(self.board, self.entry, read)
+        self.assertEqual(read.call_count, 1)
+        self.entry['jobs'] = 0
+        with mock.patch('src.sources.read_budget.past_cut', return_value=False):
+            result = board_urls.with_working(self.board, self.entry, lambda board, proposed: (
+                self.jobs if board['search_url'] == self.entry['working_url'] else [], 'ok', None))
+        self.assertEqual(result[0], self.jobs)
+        self.assertEqual(self.entry['search_url'], 'https://board.example/search?q={role}')
 
 
 class AnotherWayTests(unittest.TestCase):

@@ -136,6 +136,25 @@ class SaidToBeYours(InCountry):
             found_boards.read_board(self.claimed, person(), fetch=lambda url: '<html><body>' + '<p>Vagas de emprego em Portugal</p>' * 200 + '</body></html>')
         reader.assert_not_called()
 
+    def test_unanswered_country_check_stays_unknown_through_the_fallback_readers(self):
+        page = '<html><body>' + '<p>Vagas de emprego em Portugal</p>' * 200 + '</body></html>'
+        unlocated = {'id': '1', 'title': 'DevOps engineer', 'location': '', 'url': 'https://emprego.pt/job/1'}
+        menu = {'title': 'Navigation', 'url': 'https://emprego.pt/menu', 'location': ''}
+        def section(markup, url, term, fetch, decide, judge, shape, show, rendered):
+            return shape([unlocated]), 'https://emprego.pt/field/'
+        with mock.patch.object(careers, 'READER', object()), \
+                mock.patch('src.sources.board_check.lists_country', return_value=None), \
+                mock.patch.object(found_boards, 'read_board', return_value=([menu], 'ok', None)), \
+                mock.patch.object(found_boards.board_forms, 'home', return_value=('https://emprego.pt/', page)), \
+                mock.patch.object(found_boards.board_forms, 'home_templates', return_value=[]), \
+                mock.patch.object(found_boards.board_sections, 'read', side_effect=section), \
+                mock.patch.object(careers, '_asked', return_value=[unlocated]) as reader, \
+                contextlib.redirect_stdout(io.StringIO()):
+            jobs = found_boards.read(person(), [self.claimed], fetch=lambda url: page,
+                                      is_relevant=lambda jobs: [], dead=set(), web=False)
+        self.assertEqual([job['location'] for job in jobs], [''], 'an unverified country must not become the fallback location')
+        reader.assert_not_called()
+
     def test_a_board_at_home_or_truly_of_both_countries_is_not_asked_about(self):
         for mine in (board('munca.md', 'Moldova'), board('joburi.ro', 'Romania', 'Moldova'), board('munca.example', 'Moldova')):
             self.claimed = mine

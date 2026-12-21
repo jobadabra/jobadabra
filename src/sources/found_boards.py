@@ -22,7 +22,7 @@ from ..ai import slots
 from ..progress import Ticker
 from . import board_check, board_country, board_later, board_layout, board_rounds, board_form_read, board_terms, board_employers, board_paths, board_forms, board_round_log, board_sections, board_web, board_pages, board_routes, board_search_first, board_yield, careers, host_pace, late_reads, read_budget
 from .board_rendered import _rendered  # noqa: F401 -- moved out (500-line rule); tests and _another_way use found_boards._rendered
-from .board_urls import _bare  # noqa: F401 -- moved out (500-line rule); tests and _another_way use found_boards._bare
+from .board_urls import _bare, with_working
 from .board_ai_read import _own_country, _read_by_ai, _shaped  # noqa: F401 -- moved out (500-line rule); tests use found_boards._shaped
 from .board_history import BROWSER_RETRY_DAYS, _dead, _retry_due, _retry_when_unjudged, read_since  # noqa: F401 -- moved out (500-line rule); tests and callers use found_boards._dead, .read_since
 from ..press import resume, stage
@@ -345,8 +345,6 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
         proposed = board['search_url']
         # Why (21 Dec 2026, owner, p8): retain previous listing facts before the worker can ask about an empty search.
         board_check.remember(board, entry)
-        if entry.get('form_url') and entry.get('form_for') == proposed:   # the board's own search form gave relevant jobs for this link
-            board = {**board, 'search_url': entry['form_url']}
         if entry.get('rendered'):   # its lists are built by scripts: read in the headless browser from now on (_rendered)
             board = {**board, 'rendered': True}
         board = {**board, **({'charset': entry['charset']} if entry.get('charset') else {})}   # its search words in its own charset (board_paths.read)
@@ -359,6 +357,7 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
     hosts = {board['host'] for board in todo}
     spares = list(enumerate(item(board) for board in (board_yield.for_places(spare, kept, retry, dropped) if spare else [])
                             if board['host'] not in hosts))
+    plans = frozenset((item[0]['host'], item[4]) for item in reads) | frozenset((item[0]['host'], item[4]) for _, item in spares)
     taken, lock = {}, threading.Lock()   # taken: {a board's host: [(spare item, result)]} the boards read in place of it while it refused
     waiting = []   # boards whose read or other ways wait for the next search: the run's time is up (read_budget.past_cut)
     rounds = board_rounds.Rounds(lambda read_item, found: board_later.hand(by_turn[order.get(id(read_item), -1)], board_yield.placed(found), on_board)) if on_board is not None else None
@@ -370,8 +369,9 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
         if board['host'] in late_pages:   # read after the last search's cut, or its ladder was cut: that page, not a second read
             return tuple(late_pages.pop(board['host']))
         via = rounds.listen(through, read_item) if rounds else through
-        result = board_country.elsewhere(board, entry, fetch, search) or board_search_first.read(board, entry, read_item[4], search, via, is_relevant or board_yield.is_relevant, show, early, read_board) \
-            or read_board(board, search, via, entry.get('route'), early=early, show=show)   # a general board's link with no word: its own search first
+        result = with_working(board, entry, lambda chosen, proposed: board_country.elsewhere(chosen, entry, fetch, search)
+            or board_search_first.read(chosen, entry, proposed, search, via, is_relevant or board_yield.is_relevant, show, early, read_board)
+            or read_board(chosen, search, via, entry.get('route') if proposed == entry.get('search_url') else None, early=early, show=show), history=base.get('boards', {}).get(board['host'], {}), planned=plans)
         if board.get('charset'):   # learned on this read (board_paths.read): its next searches ask in it at once
             entry['charset'] = board['charset']
         if not result[0] and result[1] not in ('browser', 'abroad') and entry.get('site_kind') in (None, 'gone'):

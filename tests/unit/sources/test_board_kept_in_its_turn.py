@@ -93,6 +93,20 @@ class KeptInItsTurn(unittest.TestCase):
             jobs = found_boards.read(SEARCH, [first, board(2), third], early=True, workers=1, is_relevant=list, dead=set())
         self.assertEqual([j['url'] for j in jobs], ['https://b1.example/a', 'https://b2.example/', 'https://b1.example/b'], 'the list\'s order')
 
+    def test_distinct_queries_of_one_host_ignore_a_shared_prior_address_on_each_search(self):
+        first = dict(board(1), search_url='https://b1.example/a?q={role}')
+        third = dict(board(1), search_url='https://b1.example/b?q={role}')
+        board_ideas.load.return_value['boards']['b1.example'] = {
+            'name': 'Board 1', 'search_url': 'https://b1.example/old?q={role}', 'jobs': 1, 'relevant': 1}
+        def read_board(b, search, fetch, route=None, early=False, show=None):
+            return [{'title': 'Sales', 'url': b['search_url'].split('?')[0]}], 'ok', None
+        with mock.patch.object(found_boards, 'read_board', read_board), \
+                mock.patch.object(found_boards.board_yield, 'pick', side_effect=lambda boards, *a, **k: list(boards)):
+            for _ in range(2):
+                jobs = found_boards.read(SEARCH, [first, board(2), third], early=True, workers=1,
+                                        is_relevant=list, dead=set())
+                self.assertEqual([j['url'] for j in jobs], ['https://b1.example/a', 'https://b2.example/', 'https://b1.example/b'])
+
     def test_each_board_is_handed_over_as_it_is_kept(self):
         handed, released = [], threading.Event()
 

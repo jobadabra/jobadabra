@@ -14,6 +14,7 @@ process and press together (the times in FILE, numbers only), search pages first
 (src/features.py 'linkedin_guest'; src/sources/reader_rows.py is its row). Tests: tests/unit/sources/test_linkedin_guest.py (recorded pages, a stand-in site)."""
 import html
 import json
+import math
 import os
 import random
 import re
@@ -146,7 +147,8 @@ def _spend(at):
         path = _file()
         path.parent.mkdir(parents=True, exist_ok=True)
         temp = path.with_name(f'{path.name}.{os.getpid()}.tmp')
-        temp.write_text(json.dumps({'sent': [round(t, 1) for t in times + [at]]}) + '\n')
+        # Why (21 Dec 2026, owner): rounding down could shorten a 20 s draw; saved starts must never precede the actual start.
+        temp.write_text(json.dumps({'sent': [math.ceil(t * 10) / 10 for t in times + [at]]}) + '\n')
         os.replace(temp, path)
     except OSError:
         pass
