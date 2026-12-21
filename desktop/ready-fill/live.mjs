@@ -149,6 +149,15 @@ const SLOT_WORDS = `e => {
   const title = globalThis.__jobadabraUpload?.slots?.().find(each => each.input === e)?.title;
   return {slot: e.id || e.name || '', label: String(title || e.labels?.[0]?.innerText || e.getAttribute?.('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 160)};
 }`;
+// The stay of a file in one input, {id, name, over}: a new one each time a file comes into an empty input (`chosen`: always). The page's own inputs are the one memory of it.
+// Why (Codex on #5031, four rounds): the app kept a second list, matched by the slot's label, and the two came apart when a site reset its input or changed the label.
+const STAY = `(e, chosen) => {
+  const stays = globalThis.__jobadabraFileStays ||= new WeakMap(), file = e.files?.[0], last = stays.get(e);
+  if (file && (!last || last.over || chosen)) stays.set(e, {id: Math.random().toString(36).slice(2), name: file.name, over: false});
+  else if (file) last.name = file.name;
+  else if (last) last.over = true;
+  return stays.get(e);
+}`;
 const snapshotExpression = edits => `(() => {
   const safe = (read, none) => { try { return read(); } catch { return none; } };   // an opaque origin throws on its storage
   // label and shown (16 Dec 2026, owner: Open in my browser "starts a new session from scratch"): the question and the words a person sees, so the person's browser types the
@@ -180,20 +189,27 @@ const snapshotExpression = edits => `(() => {
   const boxes = !words ? [] : controls.filter(e => e.type === 'checkbox' && (e.id || e.name) && (e.checked ? !('jobadabraTicked' in e.dataset) : 'jobadabraTicked' in e.dataset || 'jobadabraTheirs' in e.dataset || e.defaultChecked))
     .map(e => ({key: e.id || e.name, value: e.value, words: safe(() => words(e), ''), checked: e.checked})).filter(box => box.words);
   const seen = !words ? [] : controls.filter(e => e.type === 'checkbox' && shows(e)).map(e => e.id || e.name).filter(Boolean);
-  if (${edits}) return {url: location.href, fields, boxes, seen};
-  return {fields, boxes, seen, files: [...document.querySelectorAll('input[type=file]')].map(e => ({...(${SLOT_WORDS})(e), name: e.files[0]?.name || '', size: e.files[0]?.size || 0})),
+  // The file slots; \`emptied\`: the id of the last stay of a file in this very input, once the input holds none and the page shows that file's name nowhere (a site that uploads a file may reset its input).
+  // Said on every read until a file is back, so a read that failed loses nothing. A page that loaded again or drew the step anew has new inputs, which held nothing.
+  const shown = document.body?.innerText || '';
+  const files = [...document.querySelectorAll('input[type=file]')].map(e => {
+    const file = e.files?.[0], stay = (${STAY})(e);
+    return {...(${SLOT_WORDS})(e), name: file?.name || '', size: file?.size || 0, ...(stay && !file && !shown.includes(stay.name) ? {emptied: stay.id} : {})};
+  });
+  if (${edits}) return {url: location.href, fields, boxes, seen, files};
+  return {fields, boxes, seen, files,
     url: location.href, origin: location.origin,
     local: safe(() => Object.entries(localStorage).map(([name, value]) => ({name, value})), []), session: safe(() => Object.fromEntries(Object.entries(sessionStorage)), {})};
 })()`;
 const SNAPSHOT = snapshotExpression(false), EDIT_SNAPSHOT = snapshotExpression(true);
 
 const boxesOf = page => (page.boxes ? {boxes: page.boxes, seen: page.seen} : {});
-/** Read a hidden tab for hand-off. With edits enabled, return only visible, editable field readings, without files or browser storage. */
+/** Read a hidden tab for hand-off. With edits enabled, return only visible, editable field readings and the file slots, without browser storage. */
 export async function handoffOf(cdp, {edits = false} = {}) {
   const {result} = await cdp.send('Runtime.evaluate', {expression: edits ? EDIT_SNAPSHOT : SNAPSHOT, returnByValue: true});
   const page = result?.value;
   if (!page?.url) return null;
-  if (edits) return {url: page.url, snapshot: {fields: page.fields, ...boxesOf(page)}};
+  if (edits) return {url: page.url, snapshot: {fields: page.fields, files: page.files, ...boxesOf(page)}};   // the file slots too: a CV the person removed live is kept (Codex on #5031)
   const {cookies = []} = await cdp.send('Network.getCookies', {urls: [page.url]}).catch(() => ({}));
   return {url: page.url, storage: {cookies, origins: [{origin: page.origin, localStorage: page.local}]}, sessionStorage: page.session, snapshot: {fields: page.fields, files: page.files, ...boxesOf(page)}};
 }
@@ -211,7 +227,13 @@ const canEdit = message => (message.t === 'key' && !message.up && (message.text 
 
 const LOOK_MS = 2000;   // how long a press waits for the page to say what is under it
 
-const SLOT_OF = `function() { return (${SLOT_WORDS})(this); }`;
+// A file just chosen in the live view: its stay is known at once. Why (Codex on #5031): removed as the next action, no read ever saw it there.
+export const HOLDS = `function() { (${STAY})(this, true); }`;
+// `alone`: no other file input of the page has this one's id or name, so the id alone says which slot it is, whatever its label says now.
+export const SLOT_OF = `function() {
+  const said = (${SLOT_WORDS})(this), same = [...(this.ownerDocument?.querySelectorAll('input[type=file]') || [])].filter(e => (e.id || e.name) === said.slot);
+  return {...said, alone: !!said.slot && same.length === 1};
+}`;
 
 /**
  * The live view of one held tab over any channel ({send, onMessage, onClose}: the Mac app's screen now, a phone later) and any CDP session
@@ -220,7 +242,7 @@ const SLOT_OF = `function() { return (${SLOT_WORDS})(this); }`;
  * frameTargets() -> [{id, cdp}] the page's iframes that run in their own process, with their own sessions (lib/frame-targets.js), read for the facts.
  * onEdited() signals input that might change fields after CDP accepted the command. The caller reads the result; no answer is taken from the message.
  * resolveFile(choice) -> a path the APP allows (the person's CVs, a file they picked in the app's own dialog) or null; a path from the channel is never used.
- * onFile({slot, label}, path) tells which upload slot got the person's file (its id or name, and its title as page/upload.js reads it).
+ * onFile({slot, label, alone}, path) tells which upload slot got the person's file (its id or name, and its title as page/upload.js reads it).
  * Invariant: every page change here follows one message from the person; nothing presses, picks or uploads on its own.
  */
 export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => [], onEdited = () => {}, onFile = () => {}} = {}) {
@@ -254,10 +276,13 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     const {result} = await cdp.send('Runtime.callFunctionOn', {objectId: object.objectId, functionDeclaration: SELECT_OF}).catch(() => ({}));
     return result?.objectId || null;
   };
-  const slotOf = async backendNodeId => {
+  const onInput = async (backendNodeId, functionDeclaration) => {
     const {object} = await cdp.send('DOM.resolveNode', {backendNodeId}).catch(() => ({}));
-    const {result} = object?.objectId ? await cdp.send('Runtime.callFunctionOn', {objectId: object.objectId, functionDeclaration: SLOT_OF, returnByValue: true}).catch(() => ({})) : {};
-    return {slot: String(result?.value?.slot || ''), label: String(result?.value?.label || '')};
+    return object?.objectId ? cdp.send('Runtime.callFunctionOn', {objectId: object.objectId, functionDeclaration, returnByValue: true}).catch(() => ({})) : {};
+  };
+  const slotOf = async backendNodeId => {
+    const {result} = await onInput(backendNodeId, SLOT_OF);
+    return {slot: String(result?.value?.slot || ''), label: String(result?.value?.label || ''), alone: result?.value?.alone === true};
   };
   const choose = async message => {
     const objectId = selects.get(message.id); selects.delete(message.id);
@@ -271,6 +296,7 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     if (!file) return;
     const slot = await slotOf(backendNodeId);   // before the file goes in: a page may take the file and drop the input
     await cdp.send('DOM.setFileInputFiles', {files: [file], backendNodeId});
+    await onInput(backendNodeId, HOLDS);
     onFile(slot, file);
   };
   const paste = async text => {

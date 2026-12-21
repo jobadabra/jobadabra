@@ -62,3 +62,11 @@ test('a chosen file with the kit CV\'s name and size but other bytes replaces th
   await window.__jobadabraUpload.fill({resume: KIT, own: [twin]});
   assert.equal(window.document.getElementById('cv').files[0], held, 'a second pass leaves the person\'s file as it is');
 });
+
+// Why (20 Dec 2026, ae on #5008, coordinator 27): a field the person emptied got our CV back from the refill.
+test('a field the person emptied gets no file, not the kit\'s either', async t => {
+  const page = await filled(t, [{...CV_SLOT, name: '', type: '', data: '', cleared: true}]);
+  if (!page) return;
+  assert.deepEqual(page.names, {cv: '', letter: 'letter.pdf', other: ''});
+  assert.equal(page.results.find(each => each.meaning === 'resume')?.why, 'the person emptied this field');
+});

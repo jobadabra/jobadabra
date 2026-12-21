@@ -220,6 +220,7 @@
       const recipe = recipes[slot.fp]?.operator === 'upload' ? recipes[slot.fp] : null;
       const base = {meaning, fp: slot.fp, recipe: recipe ? recipe.version : 0, label};
       const mine = theirs.get(slot);
+      if (mine?.cleared) { given.add(meaning); results.push({...base, why: 'the person emptied this field'}); continue; }   // kept empty: no file of ours goes in (desktop/lib/kept-files.js emptied)
       if (mine && !mine.data) { given.add(meaning); results.push({...base, why: 'the file chosen here has to be chosen again'}); continue; }
       if (!mine && lost.some(each => (fileKind(`${each.label} ${each.slot}`, aliases) || meaning) === meaning)) { results.push({...base, why: 'a file chosen by hand has no place here'}); continue; }
       const file = mine || (meaning === 'resume' ? files.resume : meaning === 'cover_letter' ? files.coverLetter : null);
