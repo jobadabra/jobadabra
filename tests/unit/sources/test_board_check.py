@@ -50,12 +50,24 @@ class KindTests(unittest.TestCase):
     def kind(self, fetch, answer='one employer'):
         return board_check.kind(board(1, 'haulier.example'), fetch, ask=self.ask(answer))[0]
 
-    def test_jobs_from_one_employer_do_not_confirm_a_board(self):
+    def test_company_names_are_evidence_for_the_ai_and_never_a_site_verdict(self):
         entry = {}
-        board_check.confirm(board(1), entry, [{'company': 'Employer A'}, {'company': 'Employer A'}])
+        board_check.remember(board(1), entry, [{'company': 'Employer A'}, {'company': 'Employer B'}])
         self.assertNotIn('site_kind', entry)
-        board_check.confirm(board(1), entry, [{'company': 'Employer A'}, {'company': 'Employer B'}])
-        self.assertEqual(entry.get('site_kind'), 'job board')
+        self.assertEqual(entry.get('listing_companies'), ['Employer A', 'Employer B'])
+        board_check.kind(board(1), lambda url: HAULIER, ask=self.ask('one employer'), evidence=entry)
+        self.assertIn('Employer A', self.asked[-1][2])
+        self.assertIn('Employer B', self.asked[-1][2])
+
+    def test_unknown_changed_and_positive_answers_do_not_confirm_a_contrary_verdict(self):
+        entry = {'listing_seen': True, 'site_doubt': {'kind': 'one employer', 'day': '2026-12-20'}}
+        with mock.patch.object(board_check, 'kind', return_value=(None, '')):
+            self.assertEqual(board_check.checked(board(1), entry, lambda url: '', '2026-12-21')[0], None)
+        with mock.patch.object(board_check, 'kind', return_value=('other', '')):
+            self.assertEqual(board_check.checked(board(1), entry, lambda url: '', '2026-12-21')[0], None)
+        with mock.patch.object(board_check, 'kind', return_value=('job board', '')):
+            self.assertEqual(board_check.checked(board(1), entry, lambda url: '', '2026-12-21')[0], 'job board')
+        self.assertNotIn('site_doubt', entry)
 
     def test_no_address_or_no_home_page_is_gone_without_asking_the_ai(self):
         for error in (ValueError('not a public web address'), http(404), http(410), urllib.error.URLError(socket.gaierror(8, 'nodename'))):
@@ -97,7 +109,7 @@ class ReadTests(unittest.TestCase):
         for patch in (mock.patch('src.paths.DATA', Path(tmp.name)), mock.patch.object(board_ideas, 'load', side_effect=lambda: self.data),
                       mock.patch.object(board_ideas, 'save'), mock.patch.object(found_boards, '_dead', return_value=set()),
                       mock.patch.object(found_boards.board_employers, 'note'),
-                      mock.patch.object(board_check, 'kind', side_effect=lambda b, fetch: self.kinds.get(b['host'], ('job board', PORTAL))),
+                      mock.patch.object(board_check, 'kind', side_effect=lambda b, fetch, **kwargs: self.kinds.get(b['host'], ('job board', PORTAL))),
                       mock.patch('builtins.print', lambda *a, **k: self.said.append(' '.join(map(str, a))))):
             patch.start()
             self.addCleanup(patch.stop)
@@ -141,6 +153,18 @@ class ReadTests(unittest.TestCase):
             with self.subTest(title=title):
                 self.assertEqual(board_check.name_of(f'<title>{title}</title>', 'x.example'), 'TLH Transport Logistics Hauke')
 
+    def test_a_contrary_verdict_needs_a_later_day_after_jobs_were_observed(self):
+        from datetime import datetime, timedelta, timezone
+        day = datetime(2026, 12, 21, tzinfo=timezone.utc)
+        self.data['boards']['b1.example'] = {'name': 'Board 1', 'search_url': board(1)['search_url'],
+                                                    'listing_seen': True, 'listing_companies': ['Subsidiary A', 'Subsidiary B']}
+        self.read([board(1)], now=day)
+        self.assertNotIn(self.data['boards']['b1.example'].get('site_kind'), board_check.NOT_A_BOARD)
+        self.read([board(1)], now=day + timedelta(hours=1))
+        self.assertNotIn(self.data['boards']['b1.example'].get('site_kind'), board_check.NOT_A_BOARD)
+        self.read([board(1)], now=day + timedelta(days=1))
+        self.assertEqual(self.data['boards']['b1.example'].get('site_kind'), 'one employer', 'the AI still decides; evidence does not force board identity')
+
     def test_a_contrary_home_verdict_cannot_discard_a_board_that_gave_relevant_jobs(self):
         self.data['boards']['b1.example'] = {'name': 'Board 1', 'search_url': board(1)['search_url'],
                                             'state': 'ok', 'last_read': '2026-12-20T00:00:00+00:00', 'relevant': 17, 'paid_for': ['trades']}
@@ -151,26 +175,26 @@ class ReadTests(unittest.TestCase):
         self.assertNotIn(self.data['boards']['b1.example'].get('site_kind'), board_check.NOT_A_BOARD,
                          'an empty read cannot erase the earlier relevant-job evidence')
 
-    def test_legacy_relevant_jobs_confirm_identity_across_empty_reads(self):
+    def test_legacy_relevant_jobs_survive_same_day_empty_reads(self):
         self.data['boards']['b1.example'] = {'name': 'Board 1', 'search_url': board(1)['search_url'],
                                             'state': 'ok', 'last_read': '2026-12-20T00:00:00+00:00', 'relevant': 17}
         self.read([board(1)])
         self.read([board(1)])
-        self.assertEqual(self.data['boards']['b1.example'].get('site_kind'), 'job board')
+        self.assertNotIn(self.data['boards']['b1.example'].get('site_kind'), board_check.NOT_A_BOARD)
 
-    def test_board_identity_proof_is_not_limited_to_the_current_role(self):
+    def test_listing_history_is_not_limited_to_the_current_role(self):
         self.data['boards']['b1.example'] = {'name': 'Board 1', 'search_url': board(1)['search_url'],
                                             'state': 'empty', 'last_read': '2026-12-20T00:00:00+00:00',
                                             'relevant': 0, 'paid_for': ['healthcare']}
         self.read([board(1)])
-        self.assertEqual(self.data['boards']['b1.example'].get('site_kind'), 'job board')
+        self.assertNotIn(self.data['boards']['b1.example'].get('site_kind'), board_check.NOT_A_BOARD)
 
-    def test_confirmed_identity_clears_stale_page_details(self):
+    def test_deferred_identity_clears_stale_page_details(self):
         self.data['boards']['b1.example'] = {'name': 'Board 1', 'search_url': board(1)['search_url'],
                                             'state': 'empty', 'last_read': '2026-12-20T00:00:00+00:00',
                                             'paid_for': ['trades'], 'site_page': 'Old page', 'gone_days': ['2026-12-19']}
         self.read([board(1)])
-        self.assertEqual(self.data['boards']['b1.example']['site_kind'], 'job board')
+        self.assertNotIn(self.data['boards']['b1.example'].get('site_kind'), board_check.NOT_A_BOARD)
         self.assertNotIn('site_page', self.data['boards']['b1.example'])
         self.assertNotIn('gone_days', self.data['boards']['b1.example'])
 
