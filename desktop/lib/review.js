@@ -87,8 +87,9 @@ export function cancelFocus(id) {
 export const fullLabel = (id, label) => (isShared(last.get(id)?.full, String(label)) ? '' : String(wholeOf(last.get(id)?.full, String(label))).slice(0, FULL_MAX));
 // "Use" on the session page: the form's own panel fills that field through the extension's fill (extension/page/propose.js).
 export function queueFill(id, label, value, now = Date.now()) {
-  if (!fullLabel(id, label)) return;
+  if (!fullLabel(id, label)) return false;   // two questions have shared these words
   commands.set(id, [...(commands.get(id) || []).filter(c => now - c.at < COMMAND_SECONDS * 1000), {fill: {label: fullLabel(id, label), value: String(value).slice(0, 200)}, at: now}]);
+  return true;
 }
 /**
  * Queue a person-triggered edit and resolve only when its recipient reports readback.

@@ -1,7 +1,7 @@
 // The light triage read (#3519): load the page, read its controls, ask the page kind once (kept per page shape), report a verdict. Replaces the whole apply journey for a read tab.
 // Why (7 Nov 2026, owner: "we don't need to go through normal flow of applying… Load the page and read form controls… a more simpler/faster flow specifically for form triaging", "for that it would be 5 seconds"):
 // no Apply press, no 20 s watch for a missing form, no form judge (~49 s) and no answer plan (~15 s); one settle of at most 3 s. The judgment stays the AI's (askKind); the counts only AND with it (triage-verdict.js).
-import {labelReaderIn, pageShape, pageSketchOf} from './page-reads.js';
+import {labelReaderIn, pageShape, pageSketchOf, wholePageSketchOf} from './page-reads.js';
 import {questionsShown} from './judge-sketch.js';
 import {pageStill} from './page-still.js';
 import {STILL_MS, readWhileDrawing} from './ladder/still-drawing.js';
@@ -127,9 +127,9 @@ const sameQuestion = (one, other) => { const [a, b] = [keyed(one), keyed(other)]
  * The form's required questions, for the app's one match against saved details (L2b, owner 7 Nov 2026: "can apply automatically" or "needs your details: ..."). Read only, never the value of a box.
  * Takes the tab id and, in a test, {sketch, labels, shown}. Returns {questions, picks, consentControls}; the latter two list the labels of choice controls and controls covered by the consent setting, respectively. Returns null when the page cannot be read.
  */
-export async function requiredQuestions(tabId, {sketch = pageSketchOf, labels = labelReaderIn, shown = questionsShown} = {}) {
+export async function requiredQuestions(tabId, {sketch = wholePageSketchOf, labels = labelReaderIn, shown = questionsShown} = {}) {
   let page = null, more = null;
-  try { await labels(tabId); page = await sketch(tabId, {labelMax: 500}); more = page && await shown(tabId); } catch { return null; }   // null: the page refused this read; the form is still simple but its answers were not read, and the app says so (never a guess)
+  try { await labels(tabId); page = await sketch(tabId); more = page && await shown(tabId); } catch { return null; }   // null: the page refused this read; the form is still simple but its answers were not read, and the app says so (never a guess)
   if (!page || !Array.isArray(more)) return null;
   const typed = (page.controls || []).filter(control => control.required === true && TYPED.has(control.type)).map(control => ({label: String(control.label || '').trim(), pick: control.type === 'select'}));
   const rows = [];

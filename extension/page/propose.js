@@ -139,7 +139,8 @@
       const ok = !result?.error && !result?.held && current?.field === row.field && accepts(row, el, wanted);
       if (ok) delete el.dataset.jobadabraSuggested;
       // Chrome's page translation rewrites the form's words, but not the answers.
-      return {ok, label: row.label, armed: !!el?.closest('[data-jobadabra-armed]'),
+      const armed = !!el?.closest('[data-jobadabra-armed]');
+      return {ok, armed, ...(armed ? {label: row.label} : {}),   // the armed menu is read back under the field's own words
         translated: /\btranslated-(ltr|rtl)\b/.test(document.documentElement.className)};
     } catch { return {ok: false}; }
   };
