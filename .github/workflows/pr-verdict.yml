@@ -125,7 +125,7 @@ jobs:
         || startsWith(github.event.workflow_run.display_title, 'E2E for PR · ')) && github.event.workflow_run.head_sha
         || (github.event_name != 'workflow_run' && matrix.sha) || github.run_id }}
       cancel-in-progress: true
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: write         # the commit's workflow runs (read) and the search pair's start (write: tools/pr_verdict_pair.py, workflow_dispatch of search-pair.yml; owner via sa, 14 Nov 2026)
       checks: write          # failed steps' annotations (read: desktop/e2e/ci-alert.mjs stepCauses, tools/pr_flaky.py) and one display row per by-hand run on the PR's current head (write: tools/pr_verdict_rows.py; never a required check)
@@ -167,7 +167,7 @@ jobs:
         timeout-minutes: 5
       - name: Wait for the run that asked to end
         if: inputs.ended_run
-        timeout-minutes: 3
+        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ inputs.ended_run }}

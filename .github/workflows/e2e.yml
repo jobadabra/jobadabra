@@ -830,13 +830,13 @@ jobs:
     needs: [plan, suite, report]   # every job a PR's run holds: a job still going would outlast the verdict's wait
     if: always() && inputs.pr_suites != '' && inputs.after_merge == ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 5
     continue-on-error: true
     permissions:
       actions: write   # start pr-verdict.yml
     steps:
       - name: Ask the verdict to read this commit again
-        timeout-minutes: 2
+        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run pr-verdict.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$GITHUB_SHA" -f ended_run="$GITHUB_RUN_ID"
