@@ -25,7 +25,7 @@ test('the panel: moved is never ready, shows Go there, and the worker brings the
   const panel = readPanel();
   assert.match(panel, /ready = !moved && (?:!pageMark && )?total > 0 && left === 0/);
   const titleSource = panel.match(/function pillTitle\([\s\S]*?\n    }/)[0];
-  const helpers = ['unknownFirst', 'stateWords'].map(name => panel.match(new RegExp(`const ${name} = .*`))[0]).join('\n');   // pillTitle words its state through these (panel-review-view.js)
+  const helpers = ['sentWords', 'afterSend', 'unknownFirst', 'stateWords'].map(name => panel.match(new RegExp(`const ${name} = .*`))[0]).join('\n');   // pillTitle words its state through these (panel-review-view.js)
   for (const [locale, messages] of Object.entries(catalogs)) {
     const t = (key, fallback, values) => globalThis.__jobadabraFormatDisplayMessage(messages, catalogs.en, locale, key, values, fallback);
     const title = new Function('t', `${helpers}\nreturn (${titleSource});`)(t);
