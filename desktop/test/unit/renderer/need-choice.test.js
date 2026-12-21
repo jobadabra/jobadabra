@@ -87,14 +87,14 @@ test('every need row ends with its quiet Review/Open in form button (one column,
 
 test('only an approved queue save without form delivery uses the scoped learner', async () => {
   const source = read('pages/need-send.js').match(/export (async function sendAnswer[\s\S]+?\n\})/)[1];
-  const sendFor = new Function('window', 'resumeOffered', 'queue', 't', source + '; return sendAnswer;');
+  const sendFor = new Function('window', 'resumeOffered', 'queue', 't', 'pressed', source + '; return sendAnswer;');
   const item = {id: 'job-one'}, label = 'Notice period', value = '2 months';
   const calls = [], queued = [];
   let filled = {ok: false, unavailable: true};
   const window = {pilot: {sessionFillField: async () => filled, sessionRememberQueuedAnswer: async (...args) => {
     calls.push(args); return {ok: true, remembered: true};
   }}};
-  const send = (rememberQueued, takeover = true) => sendFor(window, () => takeover, (...args) => queued.push(args), x => x)(item, 'row', label, value, 'Notice: 2 months', rememberQueued);
+  const send = (rememberQueued, takeover = true) => sendFor(window, () => takeover, (...args) => queued.push(args), x => x, () => {})(item, 'row', label, value, 'Notice: 2 months', rememberQueued);
   assert.deepEqual(await send(true), {ok: true, queued: true, remembered: true, outcome: 'To send: 2 months'});
   assert.equal((await send(false)).remembered, false, 'caller did not request a queue save');
   assert.equal((await send(true, false)).ok, false, 'nothing entered the queue');

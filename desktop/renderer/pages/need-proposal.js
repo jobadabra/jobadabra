@@ -12,6 +12,7 @@ import {badge, reviewStates, showInForm, smallButton, submitOnEnter, titleLine} 
 import {keyAsker, onChoices, pickProposal, rowPicks} from '../proposal-pick.js';
 import {plainError} from '../run-warnings.js';
 import {armCheck, isCurrent, settleAttempt} from '../use-attempt.js';
+import {pressed} from './press-watch.js';
 
 // What the row needs besides the form's report, asked once per window and kept: your details, the CV's proposals, and which detail a
 // label asks for (Claude reads the labels the extension doesn't know: lib/contact-keys.js).
@@ -95,6 +96,7 @@ export function proposedRow(item, label, proposal) {
     const at = Date.now();
     used.set(key, {state: 'waiting', value, at, report});
     armCheck(timers, key, at, renderSessionPage);   // the limit runs even when nothing redraws while the fill is awaited
+    pressed('use');
     const filled = await window.pilot.sessionFillField(item.id, label, value, !!proposal.key).catch(error => ({ok: false, error: error.message}));
     if (!isCurrent(used.get(key), at)) return;   // a newer Use was pressed after this one timed out: its own answer decides the row
     if (!filled?.ok) {   // the fill's own failure wins, even over a row a report already settled (Claude review on #4926)

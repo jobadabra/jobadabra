@@ -9,6 +9,7 @@ import * as setupFunnel from './setup-funnel.js';
 import * as updater from './updater.js';
 import {createUpdateChannel} from './update-channel.js';
 import {stopped} from './update-download.js';
+import {installedAtStart, trackUpdate} from './update-flow.js';
 import {log as appLog, logFile} from './log.js';
 
 const STEP = {updateDownloading: 'download', updateUnpacking: 'unpack', updateReady: 'ready', updateInstalling: 'restart', updateRestarting: 'restart'};   // lib/updater.js onStep -> the window's step (renderer/update-view.js)
@@ -62,6 +63,7 @@ export function createAppUpdates(ctx) {
     const tried = storage.settings()?.updateTried;
     if (!tried || startedHere) return offer;
     const current = app.getVersion();
+    if (!triedLogged) installedAtStart(tried, current);   // ok (installed) or failed (still-old), once per start: the quit ended the install's own attempt as a handoff
     if (current !== tried.from) {
       if (!triedLogged) appLog('update', `installed: ${tried.from} → ${current}`);
       storage.saveSettings({updateTried: null});
@@ -129,7 +131,7 @@ export function createAppUpdates(ctx) {
       return {ok: false, manual: true, url: updateOffer.url,
         text: t('native.updateManual', {version: updateOffer.version})};
     }
-    const update = updateOffer;
+    const update = updateOffer, flow = trackUpdate(process.platform === 'win32' ? 'windows' : 'mac');
     stop = new AbortController();
     progress = {version: update.version, beta: !!update.beta, from: app.getVersion(), url: update.url, started: Date.now(), bytes: 0, total: update.size || 0, quiet: 0};
     try {
@@ -139,18 +141,19 @@ export function createAppUpdates(ctx) {
       show({step: 'download'});
       let still = false;
       await up.install(update, {exe: app.getPath('exe'), logFile: logFile(), signal: stop.signal,
-        onStep: (text, key) => { appLog('update', `install ${update.version}: ${text}`); if (STEP[key]) show({step: STEP[key], quiet: 0}); },
+        onStep: (text, key) => { appLog('update', `install ${update.version}: ${text}`); flow.say(STEP[key]); if (STEP[key]) show({step: STEP[key], quiet: 0}); },
         onProgress: ({bytes, total, quiet}) => {
           if (still !== !!quiet) { still = !!quiet; appLog('update', `install ${update.version}: ${still ? 'the download stands still' : 'the download goes on'}`, {bytes, total}); }
           show({bytes, total, quiet});
         },
-        quit: () => { appLog('update', `install ${update.version}: quitting so the new version can be put in place`); quitForUpdate(); },
+        quit: () => { appLog('update', `install ${update.version}: quitting so the new version can be put in place`); flow.quitting(); quitForUpdate(); },
         explain: async () => { await dialog.showMessageBox(parentWindow(), updater.windowsExplanation(update)); }});  // the quit dialog still asks if a job runs; the swap waits for the app to close
       return {ok: true};
     } catch (error) {
       startedHere = false;
       storage.saveSettings({updateTried: null});   // it never got to quit: nothing to read back at the next start, or the offer reads as "did not take" (#333)
-      if (stopped(error)) { progress = null; appLog('update', `install ${update.version}: the download was stopped to start again`); return {ok: false, stopped: true}; }
+      if (stopped(error)) { flow.stopped(); progress = null; appLog('update', `install ${update.version}: the download was stopped to start again`); return {ok: false, stopped: true}; }
+      flow.failed(error);
       appLog('update', `install failed: ${error.message}`, {step: progress.step, bytes: progress.bytes, total: progress.total});
       const text = displayText(error, error.message);
       show({step: 'failed', quiet: 0, why: error.why || '', error: text});

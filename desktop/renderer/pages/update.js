@@ -11,6 +11,7 @@ import {NO_PLACE} from '../targets.js';
 import {createReadyNotice} from '../update-ready.js';
 import {updateButton} from '../update-view.js';
 import {askUpdate, showUpdate} from './update-dialog.js';
+import {pressed} from './press-watch.js';
 
 let offered = null;
 let running = null;   // the install under way or failed, as the app last said it; null: only an offer
@@ -49,6 +50,7 @@ export function report(state) {
 /** Starts the install; its steps and its failure come as reports. Only an answer without any (nothing to install, an update that failed before) is said here. */
 async function install(options) {
   const before = running?.started;
+  pressed('update');
   const result = await window.pilot.updateInstall(options).catch(error => ({ok: false, text: error.message}));
   if (result.ok || result.stopped) return;
   if (result.manual && result.url) window.pilot.openExternal(result.url);   // the automatic update failed before: the installer by hand

@@ -6,12 +6,14 @@ import {t} from '../../i18n/index.js';
 import {$} from './core.js';
 import {refreshSessions} from './sessions.js';
 import {toastMessage} from './startup.js';
+import {pressed} from './press-watch.js';
 
 export function init() {
   $('ss-stop').addEventListener('click', async event => {
     const button = event.currentTarget;
     button.disabled = true;
     try {
+      pressed('stop');
       const result = await window.pilot.sessionsStopExtension();
       toastMessage(result?.ok === false ? t('pagesSessionStates.stopFailed') : t('pagesSessionStates.stopped'), result?.ok === false ? (result.error || t('pagesSessionStates.turnOffExtension'))
         : t('pagesSessionStates.stopAllExtension'), {view: 'sessions'}, result?.ok === false ? 'bad' : 'good');
