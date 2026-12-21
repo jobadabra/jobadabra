@@ -15,7 +15,11 @@ export function activityText(key, variables) { return t(`activityNotice.${key}`,
 const handoffKeys = {captcha_preflight: 'captchaPreflight', captcha_runtime: 'captchaRuntime', stopped: 'stopped',
   submission_outcome_unknown: 'outcomeUnknown', app_closed: 'appClosed', app_updated: 'appUpdated', no_form: 'noForm', posting_gone: 'postingGone', no_progress: 'stopped', not_started: 'notStarted'};
 
-/** Resolve native handoff display copy from an unchanged reason ID; control/journal/email text stays with callers. */
-export function activityHandoff(reason, fallback = 'reviewSelf') {
-  return activityText(Object.hasOwn(handoffKeys, reason) ? handoffKeys[reason] : fallback);
+/**
+ * Resolve native handoff display copy from an unchanged reason ID; control/journal/email text stays with callers. `goesOn`: a solved check lets our own run fill on
+ * (lib/check-resume.js wentOn), so a CAPTCHA's ending says that, and that Send stays the person's.
+ */
+export function activityHandoff(reason, fallback = 'reviewSelf', {goesOn = false} = {}) {
+  const key = Object.hasOwn(handoffKeys, reason) ? handoffKeys[reason] : fallback;
+  return activityText(goesOn && /^captcha(Preflight|Runtime)$/.test(key) ? `${key}GoesOn` : key);
 }

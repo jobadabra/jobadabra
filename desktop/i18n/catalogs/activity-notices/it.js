@@ -12,6 +12,8 @@ export default {
   "readyBody": "Apri il modulo compilato in Candidature, controllalo e premi Submit (Invia) personalmente.",
   "captchaPreflight": "Questa candidatura richiede una verifica CAPTCHA. Aprila, risolvi la verifica e premi Submit (Invia) personalmente.",
   "captchaRuntime": "Questa candidatura si è fermata a un CAPTCHA. Lo stesso modulo è aperto per te. Risolvi la verifica e premi Submit (Invia) personalmente.",
+  "captchaPreflightGoesOn": "Questa candidatura richiede una verifica CAPTCHA. Aprila. Risolvi la verifica, poi Jobadabra continua. Premi tu Invia.",
+  "captchaRuntimeGoesOn": "Questa candidatura si è fermata a un CAPTCHA. Lo stesso modulo è aperto per te. Risolvi la verifica, poi Jobadabra continua. Premi tu Invia.",
   "stopped": "La candidatura in background è stata interrotta. Controlla e invia questo modulo personalmente.",
   "outcomeUnknown": "Non è arrivata alcuna conferma per questa candidatura. Verifica se è stata inviata e non inviarla di nuovo finché non ne sei certo.",
   "appClosed": "L’app è stata chiusa mentre teneva aperta questa candidatura, quindi non è stato inviato nulla. Aprila, controlla il modulo e invialo personalmente.",
