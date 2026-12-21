@@ -54,7 +54,8 @@ async function fillFresh(item, {kept, refill, controller, read}) {
   const job = {url: item.url, title: item.title || '', company: item.company || '', location: item.location || '', workMode: item.workMode || ''};
   const {mode, capped: known} = refill;
   const batch = mode === 'auto' ? {chosenAt: kept.chosenAt || '', autoConfirmedAt: kept.autoConfirmedAt, linkedinConfirmedAt: kept.linkedinConfirmedAt || ''} : {chosenAt: kept.chosenAt || ''};
-  // Why (owner, 18 Dec 2026, via coordinator 27, "Only forward"): a form from Ready to send filled again (Continue filling) stays in Ready to send: the new run carries its readyToSendAt, in the job's own mode since 19 Dec. One with something left for the person is not from there any more (owner, 21 Dec 2026: ready-groups.js wasReady).
+  // Why (owner, 21 Dec 2026: "IN ready to send should be only the button "Send""; before, 18 Dec, every form from there kept its place): one from Ready to send with nothing left for the
+  // person (ready-groups.js wasReady) carries its readyToSendAt into the new run and stays there; one with a question open is ready again only once its own check says so.
   const result = await controller.enqueue([job], mode, batch, {allowIneligible: kept.allowIneligible === true, ...(wasReady(kept) ? {readyToSendAt: kept.readyToSendAt} : {})});
   // The store lowers a Full automation refill whose limit is only on the job's check (lib/background-apply-store.js queue): the run it saved says the mode, so the person is told.
   const run = result?.ok && mode === 'auto' ? await read(item.url).catch(() => null) : null, capped = known || (run?.mode === 'fill' ? 'limit' : '');
