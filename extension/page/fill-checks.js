@@ -8,6 +8,8 @@
   const {LEGAL, clean, norm, visible, labelOf, questionOf} = window.__jobadabraFillKit;
 
   // Match one requested choice against the group's visible options, then read back the result.
+  // An option the person unticked (`kept`: desktop/lib/kept-boxes.js), or one put back so on this page: its question is theirs.
+  const untickedBox = (box, kept) => ('jobadabraTheirs' in box.dataset && !box.checked) || (kept || []).some(each => !each.given && each.checked === false && each.key === (box.id || box.name) && each.value === box.value && each.words === boxWords(box));
   const checkGroupOption = (boxes, answer) => {
     const want = norm(answer), words = want.split(/\W+/).filter(w => w.length > 3);
     if (!want) return false;
@@ -153,5 +155,5 @@
     }
     return result;
   };
-  Object.assign(window.__jobadabraFillKit, {pickCheckboxOption, setCheckbox, wantsChecked, wantsUnchecked, boxOf, boxWords, choicesNow, setByHand, putBackBoxes, tickConsents, fillConsentChoices});
+  Object.assign(window.__jobadabraFillKit, {pickCheckboxOption, untickedBox, setCheckbox, wantsChecked, wantsUnchecked, boxOf, boxWords, choicesNow, setByHand, putBackBoxes, tickConsents, fillConsentChoices});
 })();

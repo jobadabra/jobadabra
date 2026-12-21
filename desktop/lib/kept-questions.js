@@ -40,10 +40,22 @@ export function createKeptQuestions(folder, {addressOf, now = Date.now}) {
   return {note, of, forget, sweep};
 }
 
-/** Pure: a restored form's `found` ({answers, rest}) with what was said about its questions: `open` for the ones left, and no second check for a value the first fill typed itself after its own check. */
-export function withQuestions(found, said) {
+// The fill report's fixed reason for an answer that is only shown (extension/page/fill-report.js traceChoiceReason).
+const OFFERED = 'proposed for you to confirm';
+/** Pure: how many answers a fill's report (`trace`) shows as only offered although `said` holds them as ours to type: none in a restore that works. What the person emptied (`emptied`), an agreement, and a group of boxes with one they unticked are right to be offered. */
+export function onlyOffered(trace, said, {emptied = [], unticked = false} = {}) {
+  const shown = (trace || []).filter(row => row?.reason === OFFERED && !(unticked && row.multiple)), theirs = new Set(emptied.map(each => each.label));
+  const ours = new Set(said.filter(({label, answer}) => answer?.use === 'fill' && String(answer.value ?? '') !== '' && !['legal', 'consent'].includes(answer.category) && !theirs.has(label)).map(each => each.label));
+  return shown.filter(row => ours.has(row.label)).length;
+}
+
+/** Pure: a restored form's `found` ({answers, rest}) with what was said about its questions: `open` for the ones left, and no second check for a value the first fill typed itself after its own check. `emptied`: the fields the person emptied, marked on their question. */
+export function withQuestions(found, said, emptied = []) {
+  const bare = new Set(matchAnswers(emptied.map(each => ({...each, answer: {}})), found.rest).answers.map(({field}) => field));
   const left = matchAnswers(said.map(each => ({...each, answer: {each}})), found.rest).answers;
-  const typed = new Map(said.filter(({answer}) => answer?.use === 'fill').map(each => [each.field, String(each.answer.value).trim()]));
-  return {answers: found.answers.map(({recheck, ...answer}) => (recheck === undefined || typed.get(answer.field) === String(answer.value).trim() ? answer : {...answer, recheck})), rest: found.rest,
-    open: left.map(({field, each}) => ({...each, field, label: found.rest.find(asked => asked.field === field)?.label || each.label, answer: each.answer && {...each.answer, field}}))};
+  const typed = new Map(said.filter(({answer}) => answer?.use === 'fill').map(each => [each.field, each.answer])), same = answer => typed.has(answer.field) && String(typed.get(answer.field).value).trim() === String(answer.value).trim();
+  // Why (A80b, 21 Dec 2026): the page's read calls every answer 'normal', so a survey answer (age, gender) was asked again as a possible declaration, and one the AI gave no `declares` was then only offered. It declares nothing (declared-facts.js canDeclare).
+  const surveyed = answer => same(answer) && typed.get(answer.field).category === 'demographic';
+  return {answers: found.answers.map(({recheck, ...answer}) => (surveyed(answer) ? {...answer, category: 'demographic'} : recheck === undefined || same(answer) ? answer : {...answer, recheck})), rest: found.rest,
+    open: left.map(({field, each}) => ({...each, field, label: found.rest.find(asked => asked.field === field)?.label || each.label, answer: each.answer && {...each.answer, field}, ...(bare.has(field) ? {emptied: true} : {})}))};
 }
