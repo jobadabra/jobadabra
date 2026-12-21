@@ -117,8 +117,9 @@ test('one the site refused, or that never left the page, was not sent, so it com
   assert.equal(await (await pressedUnknown('refused')).store.interrupted(URL, SESSION, {quit: true, kept: false}), null, 'no kept copy: nothing to fill it from');
 });
 
-test('a form that was still open after the press, or a page that moved on, is no proof: it stays closed, and "the site still asks something" goes with the page', async () => {
-  for (const [after, left] of [['form', ''], ['moved', 'moved']]) {
+// A159 (owner, 22 Dec 2026): the word the app read after the press is its own evidence and survives every restart; before, an update turned "the form is still open" back into "Was it sent?".
+test('a form that was still open after the press, or a page that moved on, is no proof: it stays closed, and it keeps what the app read after the press', async () => {
+  for (const [after, left] of [['form', 'form'], ['moved', 'moved']]) {
     const r = await pressedUnknown(after);
     assert.equal(await restart(r), null, after);
     const state = await r.store.read(URL);
