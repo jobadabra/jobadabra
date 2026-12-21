@@ -79,7 +79,7 @@ export function createSubmitWatch(ctx) {
       if (!verdict.confirmation) {
         if (!verdict.error) notConfirmation.set(tabId, pressAt);
         decide('submitted?', verdict.error ? `page not read (${verdict.error}): not marked` : 'page is not a confirmation: not marked', {host: gate.host, path: gate.path});
-        return {done: false, after: AFTER.has(verdict.after) ? verdict.after : ''};   // what the app's read says the page is (A63/A65); '' when unread or unclear
+        return {done: false, read: !verdict.error, after: AFTER.has(verdict.after) ? verdict.after : ''};   // what the app's read says the page is (A63/A65); '' when unread or unclear
       }
       if (!verdict.ok) {
         decide('submitted', `the app refused it: ${verdict.error || 'not marked'}`, {host: gate.host, path: gate.path});
@@ -122,13 +122,13 @@ export function createSubmitWatch(ctx) {
       const {[`submit:${tabId}`]: submit, [`judged:${tabId}`]: judged} = await sessionGet([`submit:${tabId}`, `judged:${tabId}`]);
       const tab = await chrome.tabs.get(tabId).catch(() => null);
       if (submit?.at !== pressAt || judged === pressAt || !tab?.url) return;   // a newer press, marked, or the tab is gone
-      if (tab.url !== from && !submit.automation) return;   // a new address after the person's own press is read when it settles (onTabSettled): never asked twice
+      if (!submit.automation && tab.url !== from && (confirmationOf(tab.url) || (from && new URL(tab.url).origin !== new URL(from).origin))) return;   // a confirmation address is onTabSettled's to read; another site is the person going elsewhere
       const now = await readLandedPage(tabId), text = JSON.stringify(now);
       still = text === last ? still + 1 : 0;
       last = text;
       if (!now || text === seen || still < 1) continue;   // unchanged, or still changing
       const looked = await askAboutOutcome(tabId, tab, now, gate, pressAt, {late: true});
-      if (!looked.done && looked.after) await backgroundChallenge(tabId, 'submission_outcome_unknown', looked.after, Date.now());
+      if (looked.read) await backgroundChallenge(tabId, 'submission_outcome_unknown', looked.after, Date.now());
       return;
     }
   }
