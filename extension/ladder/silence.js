@@ -69,7 +69,7 @@ export const quietFor = (clock, now) => now - clock.at - (clock.waited == null ?
 // The rule: a clock {at, ended, noticed} is silent at `now` when nothing ended it, it was not noted yet, and its quiet time (the time since its last progress, asks excluded) is T.
 export const isSilent = (clock, now, T = SILENT_AFTER_MS) => !!clock && !clock.ended && !clock.noticed && quietFor(clock, now) >= T;
 // The form judge's answer that hands the page to the person (desktop/lib/form-judge.js): their choice is needed, or the form is ready on its final step (Submit is theirs).
-export const handedToPerson = answer => answer?.answer === 'needs_person' || (answer?.answer === 'ready' && answer?.step === 'final');
+export const handedToPerson = answer => answer?.answer === 'needs_person' || ((answer?.answer === 'ready' || (answer?.unnamed === true && !!answer.submitControl)) && answer?.step === 'final');   // unnamed: nothing needed was named twice, their Send (lib/form-judge.js)
 
 const jobs = new Map();   // tabId -> the application (its job, without the #part) the tab works on
 const clocks = new Map();   // application -> {at, kind, host, ended, noticed, timer}

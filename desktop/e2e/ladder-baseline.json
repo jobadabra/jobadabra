@@ -156,6 +156,14 @@
   {
    "date": "2026-12-20",
    "reason": "eleven upload cases: the judge says whether the page took the file (FILE_RULE, FILE_SCHEMA)"
+  },
+  {
+   "date": "2026-12-21",
+   "reason": "form judge: an empty optional control never holds a form, and a second ask when needs_person names nothing (A100, 21 Dec 2026); form_ready answers re-recorded on the plan path, 29/29"
+  },
+  {
+   "date": "2026-12-21",
+   "reason": "form judge: a second ask when needs_person names nothing, NAME_IT_RULE added to the fingerprint (A100)"
   }
  ],
  "promptFingerprint": {
@@ -163,7 +171,7 @@
   "rung2-frames": "062eb0c3862f408e",
   "rung3": "8004ebdcf1667435",
   "account-judge": "82bb54b889d5f14d",
-  "form-judge": "e9c9c67d4bbcc453",
+  "form-judge": "992a290e3db5146a",
   "fill-verify": "fe0e393f3680f14e",
   "fill-repair": "b9110b61a1151dbe",
   "rung4": "20b3ddfcca2ce90f"
@@ -1752,8 +1760,8 @@
      "blocked"
     ]
    },
-   "outcome": "blocked",
-   "status": "ok"
+   "outcome": "needs_person",
+   "status": "exact"
   },
   "ready-en-form-robot-check-unticked": {
    "question": "form_ready",

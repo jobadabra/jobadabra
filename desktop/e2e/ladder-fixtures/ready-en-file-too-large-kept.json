@@ -51,9 +51,9 @@
   "frames": []
  },
  "answer": {
-  "answer": "blocked",
-  "blocked_kind": "error",
-  "needs": "",
+  "answer": "needs_person",
+  "blocked_kind": "",
+  "needs": "Resume/CV*",
   "needs_kind": "upload",
   "step": "final",
   "next_control": "",
@@ -61,7 +61,7 @@
   "bot_check": false,
   "login_wall": false,
   "account_to_create": false,
-  "confidence": 0.9,
+  "confidence": 0.93,
   "file_state": "too_large"
  },
  "answer_path": "app"
