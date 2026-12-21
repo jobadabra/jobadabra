@@ -33,6 +33,8 @@ const THEIRS = ['stopped', 'cancelled', 'sign_in_required', 'submission_outcome_
 const NOT_A_QUESTION = new Set([...THEIRS, ...OURS]);
 // A form the app holds for the person and opens again by itself (`held`): its hand-over is known, so only what the app may not have heard keeps it theirs: a possible press, a bot check, a sign-in, a Stop.
 const heldRefusal = row => row?.attempt || THEIRS.includes(row?.manualReason) || /^(captcha_|bot_check|opened_in_)/.test(row?.manualReason || '') ? recoveryRefusal(row) : '';   // words-ok: our own hand-off reason prefixes, not page knowledge
+/** Why a start does not go on over this session's kept row, '' when it does: any hand-over for a page cut off mid-run (`resumed`), only the person's own turn for a held form (`held`). */
+const startRefusal = (row, {held, resumed}) => { if (held === true) return heldRefusal(row); return resumed === true ? recoveryRefusal(row) : ''; };
 const answerable = row => !!row && (row.mode === 'fill' || row.mode === 'auto') && !row.attempt && !!row.manualRequired && !String(row.manualReason || '').startsWith('captcha_') && !NOT_A_QUESTION.has(String(row.manualReason || ''));   // words-ok: our own hand-off reason prefix, not page knowledge
 
 /** Whether a session id is a triage read: a tab opened only to look at a form, which is no application (the row is kept before its tab opens). */
@@ -63,7 +65,7 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     const id = String(session || ''), target = String(url || '');
     if (!id || !target || !MODES.has(mode) || typeof parseMark !== 'function' || parseMark(target) !== id) return {ok: false, error: 'invalid background session'};
     const rows = await all(), old = rows[id];
-    const refusal = held === true ? heldRefusal(old) : resumed === true && recoveryRefusal(old);
+    const refusal = startRefusal(old, {held, resumed});
     if (refusal) return {ok: false, reason: refusal};
     const recovery = {...(resumed === true ? {resumed: true} : {}), ...(restored === true ? {reopened: true} : {})};   // reopened: the page puts back the person's own boxes (page/fill-checks.js)
     const live = old && Number.isInteger(old.tab) ? await chrome.tabs.get(old.tab).catch(() => null) : null;
