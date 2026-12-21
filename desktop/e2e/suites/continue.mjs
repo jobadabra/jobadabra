@@ -55,7 +55,8 @@ async function entriesOf(ctx, report, {mode, label}) {
   };
   await step('Fill it again on a closed form goes on from step 2 with the person\'s edits, box and file', async row => {
     const form = jobs.refill, {before, session} = await stoppedAtStepTwo(ctx, form, mode, ownFile, row);
-    await closeHiddenBrowser(ctx.profile);
+    // The press needs the page gone: the app answers "busy, try again" while the browser still answers (lib/continue-application.js pageOf).
+    if (!await closeHiddenBrowser(ctx.profile)) throw new Error('the hidden browser still answered 30 s after it was closed, so its page was not gone before Fill it again');
     await goesOn(ctx, form, {before, session, mode, row, press: () => ctx.page.evaluate(id => window.pilot.sessionFillAgain(id), session)});
   });
 }
