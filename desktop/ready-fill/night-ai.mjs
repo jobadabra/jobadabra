@@ -12,11 +12,16 @@ export function siteClient({site, token, fetchImpl = fetch}) {
   }}};
 }
 
+// The work-eligibility table as the batch carries it (JSON). Missing or unreadable: none, so every permit question is left for the person.
+function tableFrom(work) {
+  try { return JSON.parse(work || 'null'); } catch { return null; }
+}
+
 // What answerForm reads as its env: the owner's facts from the batch, and the jobs as the store would give them.
 export function answerEnv(batch, fetchFn = fetch) {
   const jobs = new Map(batch.jobs.map(job => [key(job.url), job]));
   const facts = batch.facts || {};
-  return {PROFILE_TEXT: facts.profile || '', ANSWERS_TEXT: facts.standard || '', SEARCH_TEXT: facts.search || '', CV_FACTS_TEXT: facts.cvFacts || '', KNOWLEDGE_TEXT: facts.knowledge || '', WORK_TABLE: facts.work || null, fetchFn,
+  return {PROFILE_TEXT: facts.profile || '', ANSWERS_TEXT: facts.standard || '', SEARCH_TEXT: facts.search || '', CV_FACTS_TEXT: facts.cvFacts || '', KNOWLEDGE_TEXT: facts.knowledge || '', WORK_TABLE: tableFrom(facts.work), fetchFn,
     store: {findJob: async url => { const job = jobs.get(key(url)); return job ? {id: job.id, title: job.title, company: job.company, url: job.url} : null; },
       kit: async id => { const job = batch.jobs.find(each => each.id === id); return job ? {answers: job.kit?.answers || [], cover_letter: job.letter || ''} : null; }}};
 }
