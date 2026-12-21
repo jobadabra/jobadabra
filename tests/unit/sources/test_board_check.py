@@ -94,6 +94,17 @@ class KindTests(unittest.TestCase):
         self.assertNotEqual(self.asked[0][1][:decide.MAX_TEXT], self.asked[1][1][:decide.MAX_TEXT])
         self.assertNotEqual(self.asked[0][2][:decide.MAX_TEXT], self.asked[1][2][:decide.MAX_TEXT])
 
+    def test_many_companies_cannot_crowd_out_the_requested_listing_or_site_home(self):
+        from src.ai import decide
+        companies = [f'Employer {n} with a full legal company name' for n in range(40)]
+        board_check.kind(board(1), lambda url: HAULIER, ask=self.ask('one employer'),
+                         evidence={'listing_seen': True, 'listing_companies': companies, 'check_day': '2026-12-21'})
+        text = self.asked[-1][2][:decide.MAX_TEXT]
+        self.assertIn(board(1)['search_url'], text)
+        self.assertIn('Müller Spedition', text)
+        self.assertIn('Employer 0', text)
+        self.assertLessEqual(len(self.asked[-1][2]), decide.MAX_TEXT)
+
     def test_no_address_or_no_home_page_is_gone_without_asking_the_ai(self):
         for error in (ValueError('not a public web address'), http(404), http(410), urllib.error.URLError(socket.gaierror(8, 'nodename'))):
             with self.subTest(error=error):

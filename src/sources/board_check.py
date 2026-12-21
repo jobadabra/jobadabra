@@ -128,17 +128,19 @@ def kind(board, fetch, ask=None, evidence=None):
         return None, ''
     if not page.strip():
         return None, page
+    from ..ai import decide
     if ask is None:
-        from ..ai import decide
         ask = decide.one
     # Why (21 Dec 2026, p8): the institutional home alone hid the public job-search section being classified.
     key = urllib.parse.urlsplit(address).hostname
-    text = ''
+    parts = [f"Requested job listing: {board['search_url']}", f"Site home:\n{digest(page)}"]
     if evidence and evidence.get('listing_seen'):
         day = evidence.get('check_day', '')
         key = f"{day}|{key}|listing:{board['search_url']}"
-        text += f"Identity check: {day}. Previously returned jobs. Observed company names (may be subsidiaries or inconsistent names): " + json.dumps(evidence.get('listing_companies', []), ensure_ascii=False) + '\n'
-    text += f"Requested job listing: {board['search_url']}\nSite home:\n{digest(page)}"
+        parts.insert(0, f"Identity check: {day}. Previously returned jobs. Company strings (may be subsidiaries): " + json.dumps(evidence.get('listing_companies', []), ensure_ascii=False))
+    # Why (21 Dec 2026, p8): company evidence must not crowd the listing and home out of the classifier's fixed text allowance.
+    each = (decide.MAX_TEXT - len(parts) + 1) // len(parts)
+    text = '\n'.join(part[:each] for part in parts)
     answer = ask(TOPIC, key, text, KINDS, INSTRUCTIONS)
     return (answer if answer in KINDS else None), page
 
