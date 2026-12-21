@@ -34,6 +34,8 @@ import {beingSent, cancellable} from '../renderer/session-state.js';
 import * as journal from './session-journal.js';
 import {pressedUnsure} from '../renderer/ready-groups.js';
 import {appliedAgain, leaveOut, skipCancelled} from './scheduled-apply.js';
+import {startUnknownSettle} from './unknown-settle.js';
+import {reportProblem} from './problem-report.js';
 import {applicationReport} from './application-report.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
 import {hadAnswers, openFlow, storeRoute} from './open-flow.js';
@@ -70,6 +72,8 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   closeTab = closeFormTab, focusTab = openFormTab, verifyOpenedTab = !DEMO && process.platform === 'darwin',
   pause = ms => new Promise(resolve => setTimeout(resolve, ms)), background = () => backgroundApplyFor(storage), keepHandoff = keepForJob, backgroundRun = url => createBackgroundApplyStore(storage).read(url),
   learnUse = {remember: (labels, about) => learnedAnswers.rememberDefaults(storage, labels, about), save: payload => learnedAnswers.save(storage, payload)}}) {
+  // A159: a "Was it sent?" a day old is settled by the Gmail check's own evidence and reported (lib/unknown-settle.js); nothing there fills or sends.
+  if (!DEMO) startUnknownSettle({pipeline, storage, terminals, background, leaveOut, log: appLog, report: ({seconds}) => reportProblem({signal: 'state', check: 'sent-unknown-long', code: 'day', seconds})});
   const reopenedAt = new Map();   // session id -> when Reopen last opened its form: a second press inside REOPEN_MS opens nothing
   const reopening = new Map();   // session id -> the pending extension acknowledgement shared with a second press
   const checkedSessions = sessionIpc(ipcMain, appLog);

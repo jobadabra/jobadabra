@@ -18,13 +18,14 @@ const refused = (state, now) => REFUSED.has(state.afterPress) && MODES.has(state
  * Pure: what a restart at `now` does with a run whose Submit has no known result; null for any other run. `mayRefill`: its form was kept, nobody stopped it and the job can still be applied to.
  * {does: 'refill', state}: fill it again in Background. An earlier resume is over: the extension refuses `resumed` over a pressed row.
  * {does: 'ask'}: an earlier version was filling it again when the app closed: back to "check whether it went through".
- * {does: 'stay'}: it stays closed; with `state`, that is saved: "the form is still open" was true of the lost page only. `unsurePress` there: its press was counted already (lib/press-line.js).
+ * {does: 'stay'}: it stays closed; with `state`, that is saved. `unsurePress` there: its press was counted already (lib/press-line.js). The word "form" is kept: what the app itself read after the press is its evidence,
+ *   so the job goes on saying "the form is still open", not "Was it sent?" (A159, owner, 22 Dec 2026, through 27: "next time we should have our own/app evidences (logs...)"; Amboss lost its word at an update).
  */
 export function unsureRestart(state, {now, mayRefill}) {
   if (!handedOver(state) && !refilling(state)) return null;
   if (mayRefill && refused(state, now)) return {does: 'refill', state: {...state, unsurePress: true, resumedAt: 0, reopens: reopenedNow(state, now)}};
   if (refilling(state)) return {does: 'ask'};
-  return {does: 'stay', state: state.afterPress === 'form' ? {...state, unsurePress: true, afterPress: ''} : null};
+  return {does: 'stay', state: state.afterPress === 'form' && !state.unsurePress ? {...state, unsurePress: true} : null};
 }
 
 /** Carries out what unsureRestart decided, with the store's own writes. -> the saved run, or null when it stays closed. */
