@@ -356,6 +356,8 @@ export const messages = {
   "checkThenGoesOn": "Löse die Prüfung, dann macht Jobadabra weiter. Du klickst auf Senden.",
   "checkAfterSendTitle": "Löse die Prüfung der Website",
   "checkAfterSendNote": "Löse sie hier, dann geht deine Bewerbung von selbst weiter.",
+  "checkOnFormNote": "Löse sie zuerst hier auf der Seite. Beantworte dann, was fehlt, und sende deine Bewerbung.",
+  "checkOnFormNoteAuto": "Löse sie zuerst hier auf der Seite. Nach deiner letzten Antwort prüft Jobadabra das Formular und sendet es von selbst.",
   "requiredFilled": "· alle Pflichtfelder ausgefüllt",
   "submitIsYou": "Mit Absenden senden Sie selbst ab. Danach liest Jobadabra die Bestätigungsseite.",
   "reviewFilled": "Ausgefüllte Bewerbung prüfen",

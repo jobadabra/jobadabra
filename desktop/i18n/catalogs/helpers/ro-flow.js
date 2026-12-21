@@ -357,6 +357,8 @@ export const messages = {
   "checkThenGoesOn": "Rezolvă verificarea, apoi Jobadabra continuă. Tu apeși Trimite.",
   "checkAfterSendTitle": "Rezolvă verificarea site-ului",
   "checkAfterSendNote": "Rezolv-o aici și candidatura ta continuă singură.",
+  "checkOnFormNote": "Rezolv-o mai întâi aici pe pagină. Apoi răspunde la ce a rămas și trimite candidatura.",
+  "checkOnFormNoteAuto": "Rezolv-o mai întâi aici pe pagină. După ultimul tău răspuns, Jobadabra verifică formularul și îl trimite singur.",
   "requiredFilled": "· toate câmpurile obligatorii completate",
   "submitIsYou": "Apăsând Trimite, trimiți personal. Jobadabra citește apoi confirmarea.",
   "reviewFilled": "Verifică candidatura completată",

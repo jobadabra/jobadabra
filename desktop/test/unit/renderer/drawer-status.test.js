@@ -104,3 +104,15 @@ test('A138: a long question never enters the card\'s title, which counts what th
   assert.equal(drawerStatus({background: {state: 'ready_for_review'}, card: {kind: 'review', step: 'finishForm', title: 'Finish'}, names: [long]}).title, '1 question left');
   assert.doesNotMatch(status.title, /Location|immigration|consent/);
 });
+
+// A166 (owner, live on 0.9.89, 22 Dec 2026: "the 'Click you are a human' not showed/detected in the drawer"; approved the render "Yes, ship it (Recommended)").
+test('a site check on the form before any Send is the first step, and the questions left stay listed', () => {
+  const background = {mode: 'auto', state: 'ready_for_review', readyAt: 1}, facts = {left: [{label: 'Notice period', x: 0, y: 0, w: 1, h: 1}], fields: 3, filled: 2};
+  const before = liveCard(background, facts, {asks: 1, takes: true});
+  assert.notEqual(before.title, 'Solve the site’s check');
+  const card = liveCard(background, facts, {asks: 1, takes: true, check: true});
+  assert.deepEqual([card.kind, card.title, card.live, card.input, card.submit, card.names], ['check', 'Solve the site’s check', true, true, null, 1]);
+  assert.match(card.note, /^Solve it on the page here first\. After your last answer/);
+  assert.match(liveCard({...background, mode: 'fill'}, facts, {asks: 1, check: true}).note, /send your application\.$/);
+  assert.equal(drawerStatus({background, card, names: ['Notice period']}).title, 'Solve the site’s check');
+});
