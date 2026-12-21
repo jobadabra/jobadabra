@@ -4,7 +4,7 @@
 // kept in 6.9 s, Ashby 3/3 and its file in 7.1 s; an in-memory step of a one-page app is lost (it opens on its first step).
 // What moves: the address, the page's cookies, its origin's storage, the filled answers (typed back with no AI) and the CV the page held. Never a password, never Submit.
 // The browser is honest (its own user agent, the automation flag on, no stealth plugin). Its profile is deleted when the window closes (cookies are a sign-in).
-// Guards: test/unit/main/form-window.test.js (flags, the move's steps), desktop/integration/app/form-window.test.mjs (a real browser, headless, a local form).
+// Guards: test/unit/main/form-window.test.js (flags, the move's steps), desktop/integration/extension/form-window.test.mjs (a real browser, headless, a local form).
 import fs from 'node:fs';
 import path from 'node:path';
 import {spawn as spawnProcess} from 'node:child_process';

@@ -13,6 +13,8 @@ import {CLOSE_MS, at, clocked, onHang} from '../../e2e/lib/test-clock.mjs';
 import {PAGE_FILES} from '../../../extension/page-files.js';
 import {handoffOf} from '../../ready-fill/live.mjs';
 import {createKeptForms} from '../../lib/kept-forms.js';
+import {lineOf, nextStep} from '../../renderer/next-step.js';
+import {pipelineStage} from '../../renderer/pipeline-stage.js';
 import {recheckKept} from '../../../app-core/src/kept-recheck.js';
 
 const TEST_MS = 60000;   // a hang guard: the browser starts in ~1 s, the page is local
@@ -80,5 +82,15 @@ for (const [how, realOnly] of [['the fill\'s own click', false], ['a real press'
     const third = await open();
     kept.save('s1', job, await handoffOf(third.cdp), {byPerson: true});
     assert.equal(kept.read('s1').answers.filter(each => each.field.startsWith('aria:')).length, 2);
+
+    at('a form kept by 0.9.78, whose copy has no such answer');
+    await first.page.getByRole('textbox').first().fill('Alex Doe');   // a copy with no answer at all is not kept
+    const whole = await handoffOf(first.cdp);
+    kept.save('old', job, {...whole, snapshot: {...whole.snapshot, fields: whole.snapshot.fields.filter(row => row.type !== 'choice')}});
+    const fourth = await open(), older = kept.answersFor(`${url}#jobpilotto-fill=old`, fourth.asked, job);
+    const open4 = recheckKept(older, fourth.asked, true).rest.filter(row => row.label === WORK);
+    assert.equal(open4.length, 1, 'the question is asked again, never lost in silence');
+    const row = {id: 'old', kind: 'form', status: 'running', background: {mode: 'fill', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1, readyToSendAt: 1, missing: open4.map(each => each.label)}};
+    assert.deepEqual([pipelineStage(row), lineOf(nextStep(row))], ['needs', `1 question: “${WORK}”`], 'left unanswered, it is in Needs you by its name');
   } finally { await browser.close(); server.close(); }
 }));
