@@ -27,7 +27,7 @@ import os from 'node:os';
 
 import {log as appLog} from './log.js';
 import path from 'node:path';
-import {writePrivate} from './private-file.js'; import {sameJob} from '../renderer/same-job.js'; import {withSend} from './send-step.js';
+import {writePrivate} from './private-file.js'; import {sameJob} from '../renderer/same-job.js';
 
 let Headless = null;  // {Terminal, SerializeAddon}; without it the log falls back to the raw output
 try {
@@ -116,7 +116,7 @@ let asksOff = false;   // set by main.js from the ONE flag of Claude's takeover 
 export const hideAsks = on => { asksOff = !!on; };
 const asksHidden = s => asksOff && (s.kind || 'claude') !== 'form' && !isLive(s);
 const publicView = s => assertSession({id: s.id, kind: asksHidden(s) ? 'form' : s.kind || 'claude', url: s.url, title: s.title || '', company: s.company || '', status: asksHidden(s) && ['input', 'ended', 'failed'].includes(s.status) ? 'done' : s.status, note: asksHidden(s) && s.status === 'input' ? '' : s.note || '',   // Claude Code's own "waiting for your input" note
-  outcome: s.outcome || '', background: withSend(s.id, s.background), cancelling: !!s.cancelling,
+  outcome: s.outcome || '', background: s.background || null, cancelling: !!s.cancelling,
   live: isLive(s), resumable: !!s.claudeId && !isLive(s) && s.outcome !== 'submitted',
   // Came back from the last run (the app closed, or was killed) and you weren't asked yet what to do with it.
   askAtStart: !!s.restored && !s.asked && !isLive(s),

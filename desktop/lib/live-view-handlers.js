@@ -45,11 +45,11 @@ function reportEdits(id, keepEdit, channel, stale, log) {
  * or null; submitControl(session) -> the page's own sending button the form judge named while its ready stands, else ''; stop(session) marks that one stopped.
  * Invariants: one view per session; input reaches only the session it names; a file is answered only from the person's CV or the app's own Open dialog;
  * a view belongs to the window that opened it (the app's, or the page's own window: lib/live-window.js), hears only that one's close, and the newest open takes the picture;
- * a Send says where it is through sendStep(session, {step: 'checking' | 'pressing' | 'waiting', at, since} or null), and a second press of it joins the first (`beingSent`: clicked, the site has not answered);
+ * a second press of a Send joins the first (`beingSent`: clicked, the site has not answered);
  * Submit presses only the judge's button, only after a fresh read of the page finds no required field empty (the person's press: never retried).
  */
 export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWindow, page, submitControl = async () => '', stop = () => false, getWindow = () => null, dialog, log = () => {},
-  openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null, keepFile = () => null, liveWindow = null, review = null, filling = () => false, sendStep = () => {}, beingSent = () => false, clock = Date.now}) {
+  openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null, keepFile = () => null, liveWindow = null, review = null, filling = () => false, beingSent = () => false, clock = Date.now}) {
   // Why (2026-10-28, Gitar on #2339, twice): a close or a newer open can land at ANY await of an open (the page's address, the CDP session, the attach). Each open takes
   // its token BEFORE the first await and re-checks it after each; a stale open detaches what it opened and attaches nothing. Guard: the class test in test/unit/ready-fill/live-view-handlers.test.js.
   const tokens = new Map();  // session -> the token of the open (or close) that is current
@@ -133,30 +133,29 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     return file ? review.setFile(String(session || ''), ask, file) : {ok: false, why: 'cancelled'};
   });
   // `shown`: the answers the person read in the review; when the page no longer holds exactly those, nothing is pressed.
-  // Why (21 Dec 2026, Codex on #5083): a Send waits for the corrections of the same form already on their way to the page (`turn`; it says 'checking' meanwhile), then compares with what the person read: if the correction changed it, nothing is sent.
+  // Why (21 Dec 2026, Codex on #5083): a Send waits for the corrections of the same form already on their way to the page (`turn`), then compares with what the person read: if the correction changed it, nothing is sent.
   // Why (seen live by the owner, 21 Dec 2026, 0.9.84): the checks before the click took many seconds with nothing said; a second press meanwhile answered "Not submitted", while the first was on its way.
   const sends = new Map();   // session -> its Send at work
   ipcMain.handle('liveSubmit', (_, session, shown) => {
     const id = String(session || '');
     if (sends.has(id)) return sends.get(id);
     if (!DEMO && beingSent(id)) return {ok: true, sending: true};   // clicked already, the site has not answered: nothing is pressed again
-    const at = clock(), took = {};
-    let step = 'checking', since = at;
-    const go = next => { took[step] = clock() - since; step = next; since = clock(); sendStep(id, {step, at, since}); };
+    const at = clock();
+    let clickAt = 0;
+    const clicking = () => { clickAt = clock(); };
     const work = async () => {
-      let sent = true;   // a throw may have clicked: it waits for the site like a click
-      try { const result = await sendNow(id, shown, go); sent = result.ok; return result; } finally {
-        if (sent) go('waiting'); else { took[step] = clock() - since; sendStep(id, null); }
-        if (clock() - at > SLOW_SEND_MS) review?.tell?.(id, 'send-slow');
-        log('apply', 'the person\'s Send', {session: id, sent, checkMs: took.checking || 0, pressMs: took.pressing || 0});
+      let result = null;
+      try { return (result = await sendNow(id, shown, clicking)); } finally {
+        const over = clock();
+        if (over - at > SLOW_SEND_MS) review?.tell?.(id, 'send-slow');
+        log('apply', 'the person\'s Send', {session: id, sent: result ? result.ok : !!clickAt, checkMs: (clickAt || over) - at, pressMs: clickAt ? over - clickAt : 0});
       }
     };
-    if (!DEMO) sendStep(id, {step, at, since});
-    const run = DEMO ? sendNow(id, shown, go) : review?.turn ? review.turn(id, work) : work();
+    const run = DEMO ? sendNow(id, shown, clicking) : review?.turn ? review.turn(id, work) : work();
     sends.set(id, run);
     return run.finally(() => sends.delete(id));
   });
-  async function sendNow(id, shown, go) {
+  async function sendNow(id, shown, clicking) {
     if (DEMO) return {ok: false, error: 'The demo app has no hidden browser.'};
     const control = await submitControl(id).catch(() => '');
     if (!control) return {ok: false, error: 'Jobadabra has not found this form ready to send. Use the page\'s own Submit in the live view.'};
@@ -176,7 +175,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
       if (changed.length) return {ok: false, changed};
       // Held as a press before the click, like Full automation's (A13, 19 Dec 2026): no receipt is "check whether it went through", never Ready to send again.
       const press = Object.assign(() => pressText(cdp, control), {shown: liveWindow?.session() === id});   // pressed with the form's own window open (lib/press-line.js)
-      go('pressing');
+      clicking();
       const pressed = await submitControl(id, press);
       log('apply', pressed.ok ? 'the person pressed Submit in the live view: pressed' : 'the person pressed Submit in the live view: not pressed', {session: id, why: pressed.why || ''});
       return pressed.ok ? {ok: true} : {ok: false, error: PRESS_FAILED[pressed.why] || PRESS_FAILED.not_found};
