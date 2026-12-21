@@ -23,6 +23,8 @@ import {applyFormStates, askRow, reviewStates, opening, openForm, showInForm, re
 import {toastMessage} from './startup.js';
 import {sentQuestion} from './session-sent-question.js';
 import {cancelSession, fillAgainSession, markSubmitted, removeSession, restartSession, skipSession} from './session-actions.js';
+import {drawerStatus} from '../drawer-status.js';
+import {bandShown, statusBand} from './drawer-band.js';
 import {closeLive, renderLive} from './session-live.js';
 import {showsReview} from './ready-drawer.js';
 import {paintEnding} from './session-ending.js';
@@ -174,9 +176,16 @@ function needLine(item) {
   return line;
 }
 
+// A sent application of Jobadabra's browser says only that, in the same band as its other states.
+function sentBand(item) {
+  const status = drawerStatus({background: item.background, submitted: true});
+  bandShown(status);
+  $('ss-question').replaceChildren(statusBand(status, {id: item.id}));   // nothing of the form that was sent stays under it
+  $('ss-actions').replaceChildren();
+}
 /** The drawer's next step for `item`; one that is being ended says so instead, with nothing to press (session-ending.js). */
 export function renderNextStep(item) {
-  drawStep(item);
+  if (item.background && isSubmitted(item)) { closeLive(); sentBand(item); } else drawStep(item);
   paintEnding(item);
 }
 // clean-code-ok: Why (21 Dec 2026): the 341 complexity is the whole next-step card, unchanged but for its name and the menu that left it; splitting it is its own refactor.

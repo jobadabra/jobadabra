@@ -80,7 +80,7 @@ test('it must hold on two readings 5 s apart, a minute for a reopened form; one 
 
 test('the answer codes of Ready to send are next-step.js\'s own answer section', () => {
   const answer = STEPS.filter(step => sectionOf(step) === 'answer').map(step => step.replace(/(?!^)[A-Z]/g, letter => `-${letter}`).toLowerCase());
-  assert.deepEqual(CHECKS['ready-open-question'].filter(code => code !== 'fields-left').sort(), answer.sort());
+  assert.deepEqual(CHECKS['ready-open-question'].filter(code => code !== 'fields-left').sort(), [...answer, 'refused'].sort());   // a refused one has nothing to answer, and still never sits in Ready to send
 });
 
 test('every code of a step is a step the app knows', () => {
