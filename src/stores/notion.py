@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from ..notion import titles
 from ..notion.client import Tracker, _rich
 from . import base
+from . import notion_records as records
 from . import notion_rows as rows
 from .notion_columns import KnownColumns
 from .notion_insights import NotionInsights
@@ -180,6 +181,8 @@ class Applications(_Database):
         """To Notion's trash, with its page (sections and files): restorable there for 30 days."""
         self._page(app_id)
         self.tracker.trash_page(app_id)
+        for name in base.RECORD_SECTIONS:
+            records.forget(app_id, name)
 
     # Sections: a toggle heading named after the section, its Markdown as the toggle's children. A page written
     # before the stores (a plain heading with blocks after it) is read and rewritten in place, as it is.
@@ -208,15 +211,20 @@ class Applications(_Database):
                 current[2].append(block)
         return found
 
-    def _body(self, heading, blocks, name=None):
+    def _body(self, heading, blocks, name=None, app_id=None):
         from .notion_blocks import to_lines, to_markdown, to_record
         if blocks is None:
             blocks = self._children(heading['id']) if heading.get('has_children') else []
         if name in base.RECORD_SECTIONS:
+            if app_id:
+                records.found(app_id, name, heading, blocks)
             return to_record(blocks)
         return to_lines(blocks) if name == base.JOB_ANSWERS_SECTION else to_markdown(blocks, children=self._children)
 
     def section(self, app_id, name):
+        kept = records.ask(self.tracker, 'GET', app_id, name) if name in base.RECORD_SECTIONS else None
+        if kept:
+            return self._body(None, [kept], name)
         try:
             self._page(app_id)  # a trashed job's page keeps its blocks: its sections are gone with it
         except KeyError:
@@ -224,13 +232,15 @@ class Applications(_Database):
         if name == base.LOGGED:
             return self._logged_markdown(app_id) or None
         found = next(((heading, body) for title, heading, body in self._sections(app_id) if title == name), None)
-        return self._body(*found, name) if found else None
+        return self._body(*found, name, app_id) if found else None
 
     def set_section(self, app_id, name, markdown):
         from .notion_blocks import line_blocks, record_blocks, to_blocks
-        self._page(app_id)
         plain = record_blocks if name in base.RECORD_SECTIONS else line_blocks if name == base.JOB_ANSWERS_SECTION else to_blocks
         blocks = plain(markdown)
+        if name in base.RECORD_SECTIONS and len(blocks) == 1 and records.ask(self.tracker, 'PATCH', app_id, name, {'paragraph': blocks[0]['paragraph']}):
+            return
+        self._page(app_id)
         found = next(((heading, body) for title, heading, body in self._sections(app_id) if title == name), None)
         if found is None:  # a new section, in the shape it always had on a Notion page (PLAIN_SECTIONS)
             folded = name not in PLAIN_SECTIONS
@@ -247,6 +257,7 @@ class Applications(_Database):
         # A record is changed in place, in one request: deleted first, a read in between (or a quit) finds none and takes the job as never applied to.
         if name in base.RECORD_SECTIONS and len(old) == len(blocks) == 1 and old[0]['type'] == 'paragraph':
             self.tracker._request('PATCH', f"blocks/{old[0]['id']}", {'paragraph': blocks[0]['paragraph']})
+            records.found(app_id, name, heading, old)
             return
         for block in old:
             self.tracker._request('DELETE', f"blocks/{block['id']}")

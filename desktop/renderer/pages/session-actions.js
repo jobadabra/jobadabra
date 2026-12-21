@@ -14,6 +14,7 @@ import {logChoice, refreshSessions, sessionJob} from './sessions.js';  // cycle 
 import {onEveryCopy} from './jobs-copies.js';
 import {storeName} from '../store-words.js';
 import {jobPlace, NO_PLACE, sessionPlace} from '../targets.js';
+import {pressed} from './press-watch.js';
 
 // An ended application is no longer the open one, and its drawer closes. Why (20 Dec 2026, Remove tried in the demo app): the drawer stayed open on the next job of the list, with that job's main button
 // where the pressed one had been. Guard: test/unit/renderer/ended-session-drawer.test.js.
@@ -116,6 +117,7 @@ const CAPPED_WORDS = {captcha: 'pagesReadyTab.cappedCaptcha', limit: 'pagesReady
 // Why (owner's live test on 0.9.72, via coordinator 27, 19 Dec 2026): the press said nothing for ~10 s (the store reads before the answer), then moved the view to the new session's
 // stage (openSession's stage event: the Filling tab), so the person's next click landed on another session. It says so at once, and the view never moves: a drawer showing the old run follows the new one.
 export async function fillAgainSession(item) {
+  pressed('continue');
   const result = await whileReopening(item.id, () => { const answer = window.pilot.sessionFillAgain(item.id); void refreshSessions(); return answer; });
   if (result?.cancelled || result?.needsExtension) { await refreshSessions(); return; }
   if (!result?.ok) { toastMessage(t('pagesReadyTab.fillAgainFailed'), result?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); await refreshSessions(); return; }

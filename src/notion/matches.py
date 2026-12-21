@@ -96,6 +96,8 @@ def properties(job, status):
     from ..stores.matches_sync import stored_route
     if stored_route(job):   # the job's apply route (matches_sync.ROUTES): written for any job whose LinkedIn page was read, never cleared
         props['Apply route'] = {'select': {'name': stored_route(job)}}
+    if job.get('found_via'):   # how the search reached the job (src/store.py public_source); never cleared
+        props['Found via'] = _text(job['found_via'][:80])
     return props
 
 

@@ -276,7 +276,7 @@ def _jobs(db, args):
     notion = tracker if os.environ.get('JOBADABRA_STORE', 'notion') == 'notion' else None
     if notion:
         try:
-            found = notion.notion_jobs()  # the list, from Notion
+            found = notion.notion_jobs(kept=True)  # the list, from Notion
         except Exception as error:  # the list still shows from the cache, marked as possibly out of date
             print(f'Warning: Notion unavailable, showing the cached list: {type(error).__name__}: {error}',
                   file=__import__('sys').stderr)

@@ -190,7 +190,8 @@ const snapshotExpression = edits => `(() => {
   const safe = (read, none) => { try { return read(); } catch { return none; } };   // an opaque origin throws on its storage
   // label and shown (16 Dec 2026, owner: Open in my browser "starts a new session from scratch"): the question and the words a person sees, so the person's browser types the
   // same answers back with no AI (desktop/lib/ready-handoff.js answersFromSnapshot); a dropdown shows its option's text, a radio its own label.
-  const said = e => (e.labels?.[0]?.innerText || e.getAttribute('aria-label') || e.placeholder || '').trim().slice(0, 300);
+  // A label tied to no box names its question too (page/required-mark.js untied); the placeholder is the last resort (A143).
+  const said = e => (e.labels?.[0]?.innerText || e.getAttribute('aria-label') || safe(() => globalThis.__jobadabraRequired.untied(e)?.textContent, '') || e.placeholder || '').trim().slice(0, 300);
   const controls = [...document.querySelectorAll('input:not([type=file]):not([type=password]),select,textarea')];
   const usable = e => !e.disabled && !e.readOnly && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'
     && !e.autocomplete?.split(' ').includes('one-time-code') && !e.validity?.badInput && (e.value === '' || e.validity?.valid !== false);
@@ -208,7 +209,7 @@ const snapshotExpression = edits => `(() => {
   const ours = e => !changed(e) && (e.defaultChecked || all(e).some(o => pick(o) || o.hasAttribute?.('data-jobadabra-filled') || o.hasAttribute?.('data-jobadabra-typed')));
   const typed = e => e.type !== 'checkbox' && e.type !== 'radio', gone = new Set(controls.filter(typed).filter(${EMPTIED}));   // every control is looked at, also one this read leaves out
   const fields = (${edits} ? controls.filter(usable) : controls).map(e => ({id: e.id, name: e.name, type: e.type, unseen: shows(e) ? undefined : true, emptied: gone.has(e) || undefined, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value,
-      label: e.type === 'radio' ? (e.closest('fieldset')?.querySelector('legend')?.innerText || '').trim().slice(0, 300) : said(e),
+      label: e.type === 'radio' ? (e.closest('fieldset')?.querySelector('legend')?.innerText || safe(() => globalThis.__jobadabraFillKit.questionOf(e) || globalThis.__jobadabraRequired.clean(globalThis.__jobadabraRequired.rowTitle(e)), '') || '').trim().slice(0, 300) : said(e),   // a group with no legend: the fill's own reading of its question, so a page that renames its ids is still matched by it (A152)
       ours: ours(e), declares: changed(e) ? '' : all(e).map(o => o.dataset?.jobadabraDeclares || '').find(Boolean) || '', draft: e.dataset?.jobadabraDraft || undefined,   // an answer the AI wrote that nobody has read yet (page/fill-marks.js): a reopened form still says so
       shown: e.tagName === 'SELECT' ? (e.selectedOptions?.[0]?.text || '').trim() : e.type === 'radio' ? said(e) : '',
       picked: e.tagName === 'SELECT' ? e.value !== '' && e.selectedIndex > 0 && !e.selectedOptions?.[0]?.disabled && !e.selectedOptions?.[0]?.hidden && !e.selectedOptions?.[0]?.defaultSelected : undefined}));   // a dropdown on its placeholder or first default is no answer (Claude review on #4819)

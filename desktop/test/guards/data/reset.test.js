@@ -112,7 +112,7 @@ const KEPT = ['settings.json', 'secrets.json', 'runs.json', 'cv.pdf', 'cv.previo
   'config/search.json', 'config/preferences.json', 'data/jobs.sqlite', 'data/places.json', 'data/reports/last-run.json'];
 const DROPPED = ['Cache/data_0', 'Code Cache/js/x', 'GPUCache/x', 'GraphiteDawnCache/x', 'DawnWebGPUCache/x', 'view-cache/jobs.json',
   'recipes-cache.json', 'Local Storage/leveldb/x', 'Session Storage/x', 'IndexedDB/x', 'Network/Cookies', 'Network Persistent State', 'Local State',
-  'Preferences', 'SingletonLock', 'DIPS', 'DIPS-wal', 'logs/app.log', 'bin/python3', 'data/run.lock', 'data/insights.lock'];
+  'Preferences', 'SingletonLock', 'DIPS', 'DIPS-wal', 'logs/app.log', 'bin/python3', 'data/run.lock', 'data/insights.lock', 'data/cache/notion-tables/0a1b.sqlite'];
 
 test('export then import brings back every file of the user, 1:1, and none of Chromium\'s, the logs or the locks', async () => {
   const a = profile();

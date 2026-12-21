@@ -4,6 +4,7 @@
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {sessionPlace} from '../targets.js';
+import {pressed} from './press-watch.js';
 
 /**
  * After the answers went into the page, with no question to the person (owner, 22 Dec 2026: "The saving decision should happen automatically"): main keeps each one (lib/answer-keeping.js), saved for the next
@@ -30,6 +31,7 @@ const sent = ({question, value, key, picks, tick, text}) => ({label: question, .
  * fill it again), 'refused' (the page took none of the answers: said in a toast, the form stays as it was), or 'failed' (the call itself failed, e.g. a browser that did not answer: same toast; a pick stays chosen to be sent again).
  */
 export async function answerInPage(item, given, on, {more = false, earlier = []} = {}) {
+  pressed('answer');
   const result = await Promise.resolve(window.pilot.sessionAnswerHeld(item.id, given.map(sent), more)).catch(error => ({ok: false, error: String(error?.message || error)}));
   if (result?.gone) return 'gone';
   if (!result?.ok) {
