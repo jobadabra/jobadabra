@@ -103,7 +103,7 @@ export function createLearningMessages(ctx) {
             decide('panel', 'page was not opened by the app: panel not shown', {host});
           }
         }
-        reply({ok});
+        reply({ok, owned: globalThis.__jobadabraBackgroundOwned === true});   // the app's hidden browser: the panel stays a pill there (review.js)
       }, () => reply({ok: false}));
       return true;
     }

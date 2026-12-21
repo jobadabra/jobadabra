@@ -17,9 +17,9 @@
   const send = message => (chrome.runtime?.id ? chrome.runtime.sendMessage(message) : Promise.reject(new Error('reloaded')));
   // The desktop app is the only way onto a page. Anywhere else this script was injected (an old "every site"
   // registration, a reload) it draws nothing and listens for nothing.
-  send({type: 'panelAllowed'}).then(answer => { if (answer?.ok) mount(); }).catch(() => {});
+  send({type: 'panelAllowed'}).then(answer => { if (answer?.ok) mount(answer.owned === true); }).catch(() => {});
 
-  function mount() {
+  function mount(owned) {
   document.getElementById('jobadabra-review-host')?.remove();
 
   const MIN_FIELDS = 3;
@@ -69,7 +69,9 @@
   // moves the panel into it) the open card covers the dialog's own buttons (LinkedIn's Next), so there it shows as its pill until the person opens it; "above a modal" is panel-top-layer.js's isModal (false on a DOM that cannot read :modal; #4104).
   const inModal = () => !!window.__jobadabraTopLayer?.isModal(host.parentElement);   // no top layer: the panel is never moved into a modal
   let openedInModal = false;   // the person opened the card above this modal (the pill, or the app's "Show it in the form"): it stays open there
-  const autoOpen = () => { if (!yielded && !open && (!inModal() || openedInModal)) setOpen(true); };   // every opening the panel does by itself goes through here
+  // Why (A137, 22 Dec 2026, seen live on 0.9.87): in the app's hidden browser (`owned`) the person sees the page only in the live view, beside a drawer that lists the same questions; the open card
+  // covered the form there. It stays a pill: nothing the panel or the app does opens it, the person's own press on the pill does.
+  const autoOpen = () => { if (!owned && !yielded && !open && (!inModal() || openedInModal)) setOpen(true); };   // every opening the panel does by itself goes through here
   window.__jobadabraTopLayer?.onMove(layer => { if (layer !== host) return; if (!inModal()) openedInModal = false; else if (open && !openedInModal) setOpen(false); });   // panel-top-layer.js moved it
   pill.onclick = () => { userMoved = true; setOpen(!open); openedInModal = open && inModal(); };
   const askOpen = () => { yielded = false; autoOpen(); };   // Why (Claude review on #5132): one fold must not keep a later note or check prompt in the pill
@@ -358,7 +360,7 @@
       if (command.close) { send({type: 'panelCloseTab'}).catch(() => {}); return true; }
       if (command.fill) { sendFill(command.fill); continue; }
       send({type: 'panelShowTab'}).catch(() => {});
-      if (!open) { setOpen(true); openedInModal = inModal(); }   // the person's own "Show it in the form" in the app
+      if (!open && !owned) { setOpen(true); openedInModal = inModal(); }   // the person's own "Show it in the form" in the app; in the hidden browser the live view scrolls to the field, the card stays a pill
       if (command.focus) {
         const field = find(command.focus, list);
         if (field) flash(field.el);

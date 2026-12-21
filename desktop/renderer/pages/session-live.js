@@ -160,8 +160,16 @@ function drawStage(v) {
 }
 // Every change of the view's state goes through here (renderer/live-view-state.js step); its effect is main's open (liveOpen, tagged with the ask's number) or close.
 // The view of another session was already closed when this one was built (viewFor), so one streams at a time.
+// One log line when the view's state or the Send's status moves (A108), with how many pictures were painted and dropped since the last line: codes and counts only (live-trace.js).
+function trace(v, from, to, why, status = v.traced || '') {
+  if (from === to && why !== 'status') return;
+  window.pilot.liveTrace?.(v.id, {from, to, why, status, painted: v.painted || 0, dropped: v.dropped || 0})?.catch?.(error => console.warn('live view log line not written', String(error?.message || error)));   // a lost log line never touches the view
+  v.painted = 0; v.dropped = 0;
+}
+const traceStatus = (v, kind) => { if (kind !== v.traced) { v.traced = kind; trace(v, v.state.kind, v.state.kind, 'status', kind); } };   // a line only when the Send's status moved
 function dispatch(v, event) {
   const {state, effect} = step(v.state, event), wasClosed = v.state.kind === 'closed', wasShown = streaming(v.state);
+  trace(v, v.state.kind, state.kind, event.type);
   v.state = state;
   if (effect === 'open') {
     const ask = state.ask, keepPlace = keepPlaceFor === v.id;   // read now: the open itself runs a moment later
@@ -215,9 +223,16 @@ function updateSaved(v, at) {
 }
 const savedMeta = v => [v.card?.meta, recoveryLabel(v.savedAt)].filter(Boolean).join(' · ');
 // One event from main for the open view: a picture, the page's facts, or an ask.
+// A picture is counted for the log line (A108): painted while the view streams, dropped otherwise. -> false for a picture that must not be painted.
+function counted(v, message) {
+  if (message.kind !== 'first' && message.kind !== 'frame') return true;
+  const shown = streaming(v.state);
+  if (shown) v.painted = (v.painted || 0) + 1; else v.dropped = (v.dropped || 0) + 1;
+  return shown;
+}
 export function liveEvent({session, message} = {}) {
   if (!view || session !== view.id || !message) return;
-  if ((message.kind === 'first' || message.kind === 'frame') && !streaming(view.state)) return;
+  if (!counted(view, message)) return;
   if (message.kind === 'first') view.pictures.first(message);
   else if (message.kind === 'frame') view.pictures.frame(message);
   else if (message.kind === 'paste-rejected' && streaming(view.state)) {
@@ -371,6 +386,7 @@ function drawCard(item, on = view?.on) {
   // One band says the state (owner, 21 Dec 2026): the card's own sentence is in it, so it is not repeated under the picture.
   // Why-changed: "Use the page's own Submit" / "Reading the page…" stood under the picture (Claude review on #4832) — owner, 21 Dec 2026: the band says the state, everything happens in the app and Send is a later step.
   const status = statusOf(v, item, card, form, drafts);
+  traceStatus(v, status.kind);
   bandShown(status);
   $('ss-next-title').textContent = status.title;   // the hidden heading says what the band says
   const day = asksIfSent(card) ? (v.day ||= sentDay(item)) : null;   // kept with the view: an edited day survives a redraw
