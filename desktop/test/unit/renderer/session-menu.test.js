@@ -1,5 +1,6 @@
 // The one ⋯ of an application, for the drawer and its row (owner, 21 Dec 2026: "very chaotic … no harmony"): three groups in one order whatever the state, every entry with an icon, nothing for every application in it.
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
 
@@ -62,4 +63,11 @@ test('each entry runs its own action on its own application; a checked job has n
   for (const entry of applicationMenu({...STATES['needs an answer'], id: 'b'})) if (entry !== '-' && !/match|CV/.test(entry.label)) entry.run();
   assert.ok(ran.length >= 5 && ran.every(([, id]) => id === 'b'), JSON.stringify(ran));
   assert.deepEqual(jobMenu({view() {}, cv: cv(), dismiss() {}}).map(entry => entry.label || entry), ['View job', 'Check match', 'Tailor my CV', '-', 'Dismiss job']);
+});
+
+// Live (21 Dec 2026, practice app): "on.cv is not a function": a list was drawn while the window was still starting, before the menu had its actions.
+test('the window hands the ⋯ its actions before its first wait', () => {
+  const app = readFileSync(new URL('../../../renderer/app.js', import.meta.url), 'utf8');
+  const wired = app.indexOf('\nsessionMenu();'), first = app.search(/\n(const [^\n]*= )?await /);
+  assert.ok(wired > 0 && wired < first, `sessionMenu() at ${wired}, the first await at ${first}`);
 });
