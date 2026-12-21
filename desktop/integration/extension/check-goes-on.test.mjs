@@ -26,9 +26,14 @@ const WIDGET = `<div><iframe srcdoc="<p>I am a person</p>" width="300" height="7
 const form = extra => page('Apply for Analyst', `<form method="post">${field('first_name', 'First name')}${field('last_name', 'Last name')}${field('email', 'Email', 'email')}
 <p><label for="resume">Resume *</label> <input id="resume" name="resume" type="file" required></p>${extra}<button type="submit">Submit Application</button></form>`);
 const door = (title, button, to) => page(title, `<button type="button" onclick="location.href='${to}'">${button}</button>`);
+// A check that stays, then changes as a timed-out one does: a new frame and its own "Try again" (A111, met live on 0.9.85: our cover lay over it and the press gave no answer).
+const STALLED = page('Just making sure', `<form><p><label for="q">Email *</label> <input id="q" name="q" type="email" required></p><p><label for="n">Full name *</label> <input id="n" name="n" required></p><p><label for="p">Phone *</label> <input id="p" name="p" type="tel" required></p><p><label for="c">City *</label> <input id="c" name="c" required></p></form><button type="button">Apply Now</button><p id="said">Verifying</p><script>setTimeout(() => { document.body.insertAdjacentHTML('beforeend', '<iframe srcdoc="<p>I am a person</p>" width="300" height="70"></iframe><button type="button" id="again">Try again</button>');
+document.getElementById('again').onclick = () => { document.getElementById('said').textContent = 'answered'; }; }, 4000);</script>`);
 /** path -> its page. A door's button leads on, as the site does once the person passed. */
-const PAGES = {'/front': door('Just making sure', 'I am a person', '/front-form'), '/front-form': form(''), '/inside': form(WIDGET), '/again': door('Just making sure', 'I am a person', '/again-2'), '/again-2': door('Once more', 'I am a person', '/front-form')};
-const CHECKS = new Set(['/front', '/again', '/again-2']), pathOf = url => new URL(url).pathname;
+const PAGES = {'/front': door('Just making sure', 'I am a person', '/front-form'), '/front-form': form(''), '/inside': form(WIDGET), '/stalled': STALLED, '/again': door('Just making sure', 'I am a person', '/again-2'), '/again-2': door('Once more', 'I am a person', '/front-form')};
+// A check the site takes away in place: no new page, nothing for the automatic look to see. "Check again" is what goes on (the owner's promise, A111).
+PAGES['/inplace'] = form('<div id="wall"><p>Are you there?</p><button type="button" onclick="this.parentNode.remove()">I am a person</button></div>');
+const CHECKS = new Set(['/front', '/again', '/again-2', '/stalled']), pathOf = url => new URL(url).pathname;
 
 let standIn, context, worker, profile, app;
 const posts = [], told = [];   // told: what the extension reported and the app's answer, the evidence a red prints
@@ -60,7 +65,8 @@ before(async () => {
     const answer = {answer: open ? 'needs_person' : 'ready', needs: '', needsKind: '', botCheck: open, loginWall: false, accountCreation: false, step: 'final', nextControl: '', submitControl: 'Submit Application', confidence: 0.95, blockedKind: ''};
     return {ok: true, ...answer, background: await app.controller.judgment(body, answer)};
   };
-  const pageKind = body => (CHECKS.has(pathOf(body.url)) ? {role: 'no-form', kind: 'other', botCheck: true, by: 'ai'} : {role: 'form', kind: 'form', botCheck: false, by: 'ai'});
+  const walled = async url => pathOf(url) === '/inplace' && await context.pages().find(each => pathOf(each.url()) === '/inplace').locator('#wall').count() > 0;
+  const pageKind = async body => (CHECKS.has(pathOf(body.url)) || await walled(body.url) ? {role: 'no-form', kind: pathOf(body.url) === '/stalled' ? 'posting' : 'other', botCheck: true, by: 'ai'} : {role: 'form', kind: 'form', botCheck: false, by: 'ai'});
   const background = async body => {
     const reply = await app.controller.handle(body);
     if (body?.action !== 'poll') told.push({action: body?.action, reason: body?.reason, solved: body?.solved, reply: reply?.ok});
@@ -143,4 +149,36 @@ test('a site that asks again: counted, never called solved, still the person\'s;
   assert.deepEqual([again.manualOverride, again.check.solved, again.reason], [true, false, 'captcha_preflight']);   // words-ok: our own hand-off reason id
   await tab.getByRole('button', {name: 'I am a person'}).click();
   await filledAndWaiting(job, held, tab);
+}));
+
+test('a check that stays and then offers "Try again": our cover is not over it, and every press answers at once', CLOCK, clocked(CAP_MS + 15000, async () => {
+  const {tab} = await heldAt('/stalled', 'captcha_preflight');   // words-ok: our own hand-off reason id
+  await tab.locator('#again').waitFor();
+  const seen = [];
+  for (let look = 0; look < 8; look++) { await poll(); seen.push(await tab.locator('#jobadabra-fill-overlay').count()); await new Promise(resolve => setTimeout(resolve, 1000)); }
+  assert.deepEqual(seen, seen.map(() => 0), 'our cover came back over the check');
+  // Ours says what waits for them, not that we are still at work (the live card said "Apply button detected. Redirecting…" over the check).
+  const card = () => tab.evaluate(() => document.getElementById('jobadabra-review-host')?.shadowRoot?.querySelector('.progress-line b')?.textContent || '');
+  await tab.waitForFunction(() => /check/i.test(document.getElementById('jobadabra-review-host')?.shadowRoot?.querySelector('.progress-line b')?.textContent || ''), null, {timeout: 8000}).catch(() => {});
+  assert.equal(await card(), 'Needs you: Solve this site’s check');
+  assert.equal(await tab.evaluate(() => document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.verify .v-show').checkVisibility()), false, '"Show on form" flashed a field that is not the check');
+  await tab.locator('#again').click();
+  assert.equal(await tab.locator('#said').textContent(), 'answered', 'the press was swallowed');
+}));
+
+test('"Check again": while the check stands it answers and still says so; once solved it fills the same form on, in the same application', CLOCK, clocked(CAP_MS + 15000, async () => {
+  const {job, held, tab} = await heldAt('/inplace', 'captcha_preflight');   // words-ok: our own hand-off reason id
+  const card = () => tab.evaluate(() => document.getElementById('jobadabra-review-host')?.shadowRoot?.querySelector('.progress-line b')?.textContent || '');
+  const again = tab.locator('#jobadabra-review-host .verify .v-again'), says = /Solve this site’s check/;
+  const waits = () => card().then(text => says.test(text));
+  await tab.waitForFunction(() => /check/i.test(document.getElementById('jobadabra-review-host')?.shadowRoot?.querySelector('.progress-line b')?.textContent || ''));
+  await again.click();
+  await again.waitFor({state: 'visible'});   // it answered and is offered again
+  await tab.waitForTimeout(1500);
+  assert.deepEqual([await waits(), await tab.locator('#first_name').inputValue(), (await job.store.read(job.url)).reason], [true, '', 'captcha_preflight'], 'the check stands: still said, nothing typed behind it');   // words-ok: our own hand-off reason id
+  await tab.getByRole('button', {name: 'I am a person'}).click();
+  await again.click();
+  await filledAndWaiting(job, held, tab);
+  await again.waitFor({state: 'hidden', timeout: 1500});   // the check's block goes with the check
+  assert.equal(await waits(), false);
 }));

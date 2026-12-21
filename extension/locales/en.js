@@ -109,6 +109,7 @@ export default {
   "panel.reloading": "Reloading…",
   "panel.needsYou": "Needs you: {detail}",
   "panel.seePage": "see what the page asks",
+  "panel.checkNeeds": "Solve this site’s check",
   "panel.left": "{count} left",
   "panel.night": "Last night’s fill is back",
   "panel.aiFilling": "AI is filling this form · {note}",

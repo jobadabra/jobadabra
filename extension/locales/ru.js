@@ -113,6 +113,7 @@ export default {
   "panel.reloading": "Перезагрузка…",
   "panel.needsYou": "Нужно ваше действие: {detail}",
   "panel.seePage": "посмотрите, что просит страница",
+  "panel.checkNeeds": "Пройдите проверку этого сайта",
   "panel.left": "Осталось: {count}",
   "panel.night": "Заполнение за прошлую ночь восстановлено",
   "panel.aiFilling": "ИИ заполняет форму · {note}",

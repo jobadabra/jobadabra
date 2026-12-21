@@ -109,6 +109,7 @@ export default {
   "panel.reloading": "Rechargement…",
   "panel.needsYou": "À vous : {detail}",
   "panel.seePage": "regardez ce que demande la page",
+  "panel.checkNeeds": "Faites la vérification de ce site",
   "panel.left": "{count} restants",
   "panel.night": "Le remplissage de la nuit dernière est restauré",
   "panel.aiFilling": "L’IA remplit ce formulaire · {note}",

@@ -9,7 +9,7 @@ import {formNext, handGivenUpToPerson} from './form-ready.js';
 import {accountStep} from './account-step.js';
 import {applyPressed, moveTab} from './tabs.js';
 import {noJobPage} from './page-kind-final.js';
-import {markPage} from './page-mark.js';
+import {clearCheckNeed, markCheck, markPage} from './page-mark.js';
 import {pageStill} from './page-still.js';
 import {restartFromPosting} from './restart-from-posting.js';
 import {applyPhrases, pressApply} from './apply-press.js';
@@ -274,10 +274,12 @@ async function watchPage(step) {
   step.reports = nonFormReports(step);
   step.verdictWaits = !!watching && plainEnd(step);
   if (step.verdictWaits) await markPage(tab.id, 'reading');   // whatever its kind: a posting's mark says "Apply button detected" for the whole watch, dimmed since #3871, on a page with no button
+  else if (botCheck) await markCheck(tab.id);   // their turn: no "reading" or "redirecting" words stay over a check
   else await markPage(tab.id, role, pressed, kind, {working: !!watching});
-  // Why (30 Oct 2026, applyflows 40992748380): a bot-check request and its page state must reach the person immediately; so must a page that names its own outcome. A plain "no form" says its
+  // Why (30 Oct 2026, applyflows 40992748380): a bot-check request and its page state must reach the person immediately (a check's words replace our "reading" mark, A111); so must a page that names its own outcome. A plain "no form" says its
   // state when the watch ends (leavePage): said at once, a form that drew late got two verdicts, so the dim lifted, came back for the fill and lifted again (#3871).
-  if (watching) step.watch = watchForFields(tab, jobUrl, undefined, botCheck ? 60 : 10, counts?.frameHosts || [], () => markPage(tab.id, role, pressed, kind)).catch(async () => { await markPage(tab.id, role, pressed, kind); return false; });
+  const endMark = () => (botCheck ? markCheck(tab.id) : markPage(tab.id, role, pressed, kind));
+  if (watching) step.watch = watchForFields(tab, jobUrl, undefined, botCheck ? 60 : 10, counts?.frameHosts || [], endMark).catch(async () => { await endMark(); return false; });
   if (late(tab, gen, 'page state')) return false;   // a stale read never writes the page's state (app-core/test/read-generation.test.js): checked again here, nothing between it and the write
   if (!step.verdictWaits) await writeState(tab.id, {state: role});
   return true;

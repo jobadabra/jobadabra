@@ -42,6 +42,7 @@ import {pageSignature, useNextStepRead} from './form-ready.js';
 import {readAfterNextStep} from './next-step-read.js';
 import {afterOwnSubmit} from './after-submit.js';
 import {labelReaderIn, pageShape, pageSketchOf} from './page-reads.js';
+import {clearCheckNeed} from './page-mark.js';
 import {setApply} from './apply-state.js';
 import {dropIfLate, openRead} from './read-gen.js';
 import {candidatesOf, digestAsked, frameBecameCandidate, forgetClimb, frameSketch, framesOf, noteFrames, noteSignal} from './ladder/climb.js';
@@ -212,6 +213,7 @@ async function watchForFields(tab, jobUrl, wait = ms => new Promise(resolve => s
     let host = ''; try { host = new URL(live.url).hostname; } catch { /* no address */ }
     decide('fill', framed ? 'a frame appeared on a page judged without a form: looking again' : 'fields appeared on a page judged without a form: looking again', {host, fields: shape.fields + shape.textareas + shape.files, frames: shape.frames || 0, after: (i + 1) * 2});
     noteProgress(tab.id, 'new_controls', {fields: shape.fields + shape.textareas + shape.files, frames: shape.frames || 0});
+    await clearCheckNeed(tab.id);   // a check that was waited for is behind them: the form is here
     await arm(tab.id, 'fields appeared');
     setApply(tab.id, 'working');   // Why (2026-10-27, review bot on #2281): the page changed under the watch, so the run is on again: its steps and dim were dropped after the hand-over
     await consider(live, jobUrl);

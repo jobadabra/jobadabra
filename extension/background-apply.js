@@ -13,6 +13,8 @@ import {allFactsSavedOf} from './triage-facts.js';
 import {fillOne} from './fill-one.js';
 import {createCheckPassed} from './check-passed.js';
 import {setApply, WORKING} from './apply-state.js';
+import {atWall} from './check-wall.js';
+import {clearCheckNeed, markCheck} from './page-mark.js';
 
 let runner = null, watcher = () => {}, polling = null, reader = null;
 const owned = () => (runner ||= createBackgroundSession({chrome, parseMark}));
@@ -82,7 +84,7 @@ const pageGo = target => chrome.scripting.executeScript({target, world: 'MAIN', 
 const pageHold = tabId => chrome.scripting.executeScript({target: {tabId, allFrames: true}, world: 'MAIN', func: () => { window.__jobadabraStopped = true; }}).catch(() => {});
 // The hand-overs that end the run: its page stops too, so a fill already running there ends at its next stage. Any other one keeps the page, so a question can be answered in place.
 // The person's own step on a held page, a check or a sign-in (check-passed.js). `reader`: fill-flow.js's page readers, which imports this file, so it hands them over (initFillFlow).
-const checks = createCheckPassed({owned, done: tabId => setApply(tabId, 'done'), go: async tabId => { setApply(tabId, WORKING); await pageGo({tabId, allFrames: true}); }, hold: async tabId => { setApply(tabId, 'your-turn'); await pageHold(tabId); }, reader: () => reader, judge: formAfterAnswer, jobOf, isStopped,
+const checks = createCheckPassed({owned, done: tabId => setApply(tabId, 'done'), go: async tabId => { setApply(tabId, WORKING); await clearCheckNeed(tabId); await pageGo({tabId, allFrames: true}); }, hold: async tabId => { setApply(tabId, 'your-turn'); await pageHold(tabId); }, reader: () => reader, judge: formAfterAnswer, jobOf, isStopped,
   tell: async (session, payload) => request({owner: (await chrome.storage.local.get('backgroundOwner')).backgroundOwner, session}, payload)});
 /** fill-flow.js hands its page readers over ({askKind, readAgain}): it imports this file, so this file cannot import it. */
 export function setBackgroundReader(parts) { reader = parts; }
@@ -144,13 +146,22 @@ export async function backgroundMayFill(tabId) {
   if (!context) return !globalThis.chrome?.storage?.local?.get || !(await chrome.storage.local.get('backgroundOwner')).backgroundOwner;
   return owned().mayContinue(context.session);
 }
+/** The panel's "Check again" or "Fill again" on an application held at a site's check: a look, and the fill goes on only if the check is behind them; nothing is typed behind one. -> false when the tab is not held at a check. */
+export async function backgroundCheckAgain(tabId) {
+  const context = await backgroundContext(tabId);
+  if (!context || !atWall(await owned().inspect(context.session))) return false;
+  await checks.look(context.session, {pressed: true});
+  return true;
+}
 /** Classify a challenge from this application's actual journey, and hand off account pages before credential or form automation. */
 export async function backgroundPage(tabId, role, botCheck) {
   const context = await backgroundContext(tabId);
   if (!context || context.mode === 'read') return false;   // a triage read reports what it sees (backgroundRead); it never hands a page to the person
   if (botCheck) await checks.expire(context.session, tabId);
   const reason = await owned().observe(context.session, role, botCheck);
-  return reason ? backgroundChallenge(tabId, reason) : false;
+  const handed = reason ? await backgroundChallenge(tabId, reason) : false;
+  if (handed && reason.startsWith('captcha_')) await markCheck(tabId);
+  return handed;
 }
 const AFTER_WORDS = new Set(['form', 'moved', 'refused', 'spam']);
 /** Persist a job's manual override before yielding; runtime challenges reveal its existing live form, while preflight goes to manual review. `afterPress` ('form' | 'moved' | 'refused' | 'spam'): only with an unknown outcome, what the page was after the press (A63/A65); anything else is sent as unknown. `readAt` is when the page was read, so a later read replaces an earlier one. `judged`: the filled form's judge named the check, not the page's first look. */

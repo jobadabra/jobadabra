@@ -7,6 +7,7 @@ import {apiFor, settings} from './flow.js';
 import {sessionOf} from './tab-identity.js';
 import {markOf} from './tab-pages.js';
 import {workingMark} from './working-mark.js';
+import {displayText} from './display-cache.js';
 
 // The app hears each step from the worker itself, so a page with no panel (a small sign-in page) still moves the desktop's card.
 async function tellApp(tabId, page) {
@@ -21,4 +22,22 @@ export async function markPage(tabId, role, pressed = false, kind = null, {worki
     if (mark) document.documentElement.setAttribute('data-jobadabra-page', mark); else document.documentElement.removeAttribute('data-jobadabra-page');
   }, args: [value]}).catch(() => {});
   if (value) await tellApp(tabId, value);
+}
+
+/**
+ * A site's check is the person's turn: our "reading" or "redirecting" words leave the page, and the panel says that the check waits for them.
+ * Why (A111, met live 21 Dec 2026): the card kept saying "Apply button detected. Redirecting…" on a check that timed out, so nothing told the person to act. A page that refuses the script is left alone.
+ */
+export async function markCheck(tabId) {
+  await chrome.scripting.executeScript({target: {tabId}, args: [displayText('panel.checkNeeds')], func: words => {
+    document.documentElement.removeAttribute('data-jobadabra-page');
+    document.documentElement.setAttribute('data-jobadabra-needs', words);
+  }}).catch(() => {});
+}
+
+/** The check is behind them on the same page: takes back the line markCheck wrote, and no other need. */
+export async function clearCheckNeed(tabId) {
+  await chrome.scripting.executeScript({target: {tabId}, args: [displayText('panel.checkNeeds')], func: words => {
+    if (document.documentElement.getAttribute('data-jobadabra-needs') === words) document.documentElement.removeAttribute('data-jobadabra-needs');
+  }}).catch(() => {});
 }
