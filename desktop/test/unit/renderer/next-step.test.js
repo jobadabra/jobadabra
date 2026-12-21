@@ -246,6 +246,6 @@ test('a Send whose form is still open says what it still asks, and one that is n
   assert.deepEqual(said(pressed({afterPress: 'form'})), ['FormStillOpen', 'Send was pressed, but the site kept the form open', 'Look at the form']);
   assert.equal(sectionOf('StillAsks'), 'answer', 'under Answer questions, not Check or restart');
   for (const extra of [{}, {afterPress: ''}, {afterPress: 'other'}, {afterPress: 'moved'}]) assert.equal(nextStep(pressed(extra))[0], 'ConfirmSent', 'unknown or any other word: the person is asked');
-  assert.notEqual(nextStep(pressed({afterPress: 'form'}), {closed: true})[0], 'FillAgain', 'a closed page never turns a pressed Send into a fill again');
-  assert.equal(nextStep(pressed({afterPress: 'form', reason: 'stopped'}))[0], 'FillAgain', 'only an unknown outcome carries the word');
+  assert.notEqual(nextStep(pressed({afterPress: 'form'}), {closed: true})[0], 'Continue', 'a closed page never turns a pressed Send into a fill again');
+  assert.equal(nextStep(pressed({afterPress: 'form', reason: 'stopped'}))[0], 'Continue', 'only an unknown outcome carries the word');
 });

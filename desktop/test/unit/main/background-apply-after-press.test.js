@@ -75,3 +75,15 @@ test('the page\'s word also comes with the upgrade of a handed-back form to an u
   assert.equal(state.afterPress, 'moved');
   assert.ok(state.attempt, 'its press is reserved: never a second one');
 });
+
+// Codex on #5087: the first Send left the form open, the person fixed it and pressed Send again: that press's read replaces the first; a late report of the first changes nothing.
+test('a later press replaces what the page was, a late report of an earlier press does not', async () => {
+  const waitNow = {...config, auto: {...config.auto, waitMin: 0}}, r = rig(), {store, job, session} = await prepared(r, r.add('n'), 'auto', waitNow);
+  const say = (word, at) => store.handoff(job.url, session, 'owned-browser', 'submission_outcome_unknown', undefined, '', word, at);
+  await store.handoff(job.url, session, 'owned-browser', 'incomplete_or_uncertain');
+  assert.equal((await say('form', 100)).afterPress, 'form');
+  assert.equal((await say('moved', 100)).afterPress, 'form', 'the same press again changes nothing');
+  assert.equal((await say('moved', 200)).afterPress, 'moved', 'the person pressed again and the page moved on');
+  assert.equal((await say('form', 150)).afterPress, 'moved', 'an earlier press reported late');
+  assert.equal((await say('', 300)).afterPress, undefined, 'a later press with no clear page is unknown again: "Was this sent?"');
+});

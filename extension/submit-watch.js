@@ -103,7 +103,7 @@ export function createSubmitWatch(ctx) {
   async function settleUnchanged(tabId, tab, reading, gate, {key, submit, pressAt, calls, word}) {
     await chrome.storage.session.set({[key]: {...submit, closed: true}});
     const looked = calls ? {done: false, after: word} : await askAboutOutcome(tabId, tab, reading, gate, pressAt);
-    if (!looked.done) await backgroundChallenge(tabId, 'submission_outcome_unknown', looked.after);
+    if (!looked.done) await backgroundChallenge(tabId, 'submission_outcome_unknown', looked.after, pressAt);
     logOnce(tabId, 'submit, page unchanged: not marked', {host: gate.host, path: gate.path});
   }
   // One watch per tab. Samples the page until it changes and settles, or the wait runs out. A second sample
@@ -148,7 +148,7 @@ export function createSubmitWatch(ctx) {
         await chrome.storage.session.set({[key]: submit});
         const result = await askAboutOutcome(tabId, tab, reading, gate, pressAt);
         word = result.after;
-        if (!result.done && calls >= ASK_LIMIT) await backgroundChallenge(tabId, 'submission_outcome_unknown', result.after);
+        if (!result.done && calls >= ASK_LIMIT) await backgroundChallenge(tabId, 'submission_outcome_unknown', result.after, pressAt);
         if (result.done) {
           const latest = await sessionGet(key);
           if (latest[key]?.at === pressAt) await chrome.storage.session.set({[key]: {...latest[key], closed: true}});

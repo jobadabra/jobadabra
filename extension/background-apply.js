@@ -143,15 +143,15 @@ export async function backgroundPage(tabId, role, botCheck) {
   const reason = await owned().observe(context.session, role, botCheck);
   return reason ? backgroundChallenge(tabId, reason) : false;
 }
-/** Persist a job's manual override before yielding; runtime challenges reveal its existing live form, while preflight goes to manual review. `afterPress` ('form' | 'moved'): only with an unknown outcome, what the page was after the press (A63/A65); anything else is sent as unknown. */
-export async function backgroundChallenge(tabId, reason = 'captcha_runtime', afterPress = '') {   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+/** Persist a job's manual override before yielding; runtime challenges reveal its existing live form, while preflight goes to manual review. `afterPress` ('form' | 'moved'): only with an unknown outcome, what the page was after the press (A63/A65); anything else is sent as unknown. `pressAt` names the press the word is about, so a later press of the person's own replaces it. */
+export async function backgroundChallenge(tabId, reason = 'captcha_runtime', afterPress = '', pressAt = 0) {   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
   const context = await backgroundContext(tabId);
   if (!context || context.mode === 'read') return false;   // a triage read reports what it sees, whoever asks for the hand-over: the panel's password-box message came first on a sign-in page and silenced the read (13 Dec 2026)
   await owned().requireManual(context.session, reason);
   await chrome.scripting.executeScript({target: {tabId, allFrames: true}, world: 'MAIN', func: () => { window.__jobadabraStopped = true; }}).catch(() => {});
   // The page that showed the sign-in, so the app can tell LinkedIn's own (the person's session ran out) from a wall on the job's site (lib/easy-apply-batch.js wallReason).
   const page = reason === 'sign_in_required' ? await chrome.tabs.get(tabId).then(tab => tab?.url || '', () => '') : '';   // words-ok: our own hand-off reason id, not page knowledge
-  await request(context, {action: 'manual', reason, ...(page ? {page} : {}), ...(reason === 'submission_outcome_unknown' && (afterPress === 'form' || afterPress === 'moved') ? {afterPress} : {})}).catch(() => null);
+  await request(context, {action: 'manual', reason, ...(page ? {page} : {}), ...(reason === 'submission_outcome_unknown' ? {...(afterPress === 'form' || afterPress === 'moved' ? {afterPress} : {}), ...(pressAt ? {pressAt} : {})} : {})}).catch(() => null);
   const row = await owned().inspect(context.session);
   if (reason !== 'captcha_preflight' && !row.revealedAt) await owned().reveal(context.session);   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
   return true;
