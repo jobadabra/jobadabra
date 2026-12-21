@@ -8,6 +8,8 @@ import {FACT_RULE} from '../../../shared/app-core/answer-facts.js';
 import {completeHistory, lookUp, mayLookUp} from '../../../lib/check-facts.js';
 import {factsLookedUp, startFactCounts} from '../../../lib/check-facts-counts.js';
 import {createStorage} from '../../../lib/storage.js';
+import {createReadiness, pack} from '../../../lib/apply-readiness.js';
+import * as engine from '../../../lib/store/engine.js';
 import {compareReads, matchReads} from '../../../lib/triage-match.js';
 
 const PROFILE = '## Languages\n- English: C1\n- Romanian: native\n- Salary expectation, UK (GBP): 90000 GBP/year\n## Experience\nPlatform Engineer at Acme, a SaaS company: Python and Go';
@@ -128,4 +130,26 @@ test('the counts leave as numbers only, and a look-up that asked nothing says no
   factsLookedUp();
   startFactCounts(() => {});
   assert.deepEqual(sent, [['check_facts', {asked: 3, answered: 2, open: 1, no_reply: 0, from_profile: 0, from_answers: 0, from_cv: 0}]]);
+});
+
+test('a check that is ready only because of a saved fact is compared again, so a removed fact brings its question back (Codex review on #5114)', async () => {
+  const kept = storage(), url = 'https://jobs.example/ready', question = 'Which languages do you speak?';
+  kept.saveSettings({store: 'sqlite', telemetry: false});
+  await engine.call(kept, 'applications', 'create', {job: {url, title: 'SRE', company: 'Acme'}, stage: 'Saved'});
+  let stated = true;
+  const savedFacts = async (_, open) => ({answered: new Set(stated ? open.map(item => `${item.url}|${item.label}`) : []), counts: {}});
+  const parts = {ai: {client: reuse}, facts: [], answered: [], contactKeys: async () => ({}), savedFacts};
+  const readiness = createReadiness({storage: kept, prepareKit: async () => ({ok: true}), readForm: async () => null, cannotRead: () => '', match: asked => matchReads(kept, asked, parts), compare: asked => compareReads(kept, asked, parts)});
+  const read = {eligible: true, simple: true, questions: [question], picks: []};
+  const match = (await matchReads(kept, [{url, questions: read.questions, picks: []}], parts))[url];
+  assert.deepEqual([match.missing, match.bySaved], [[], true]);
+  await engine.call(kept, 'applications', 'update', {app_id: (await engine.call(kept, 'applications', 'get', {url})).id, fields: {apply_readiness: pack({...read, match})}});
+  assert.deepEqual((await readiness.storedCheck({url})).match.missing, []);
+  stated = false;
+  assert.deepEqual((await readiness.storedCheck({url})).match.missing.map(item => item.label), [question], 'the fact is gone');
+  assert.deepEqual((await readiness.storedCheck({url})).match.missing.map(item => item.label), [question]);
+  stated = true;
+  assert.equal(await readiness.compareAgain(), 1, 'and a saved answer settles it again');
+  stated = false;
+  assert.equal(await readiness.compareAgain(), 1, 'a ready one is compared after a change too');
 });

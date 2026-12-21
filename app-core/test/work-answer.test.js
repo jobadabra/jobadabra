@@ -104,3 +104,13 @@ test('a permit answer read back from a page carries no fact: the app\'s mark has
   const failed = keptOnly(again, again.rest).answers[0];
   assert.deepEqual([failed.use, failed.permit], ['propose', undefined], 'a failed check never types the old answer back');
 });
+
+test('a permit question left to the person says why, in fixed words (A101)', () => {
+  const why = (reads, held = table('yes, freely')) => applyPermits([guess], reads, [radio], held).counts.why;
+  assert.deepEqual(why([]), { noReading: 1 });
+  assert.deepEqual(why([{ ...read, asks: 'other' }]), { other: 1 });
+  assert.deepEqual(why([{ ...read, countries: [] }]), { noCountry: 1 });
+  assert.deepEqual(why([{ ...read, countries: ['CA'] }]), { table: 1 });
+  assert.deepEqual(why([{ ...read, no: 'Nope' }]), { words: 1 });
+  assert.equal(applyPermits([guess], [read], [radio], table('yes, freely')).counts.why, undefined);
+});
