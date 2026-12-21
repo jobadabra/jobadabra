@@ -172,7 +172,7 @@ test('an update preserves a possible press or manual gate saved only in the brow
 
 // Why (21 Dec 2026, Codex on #5035): a form that had gone on once, then was held at a question, was refused after the next restart and handed back with its page closed.
 test('a held form the app opens again by itself starts afresh, never over a possible press or a bot check', async () => {
-  for (const [reason, refused] of [['incomplete_or_uncertain', false], ['needs_user', false], ['captcha_runtime', true], ['bot_check_unknown', true], ['stopped', true], ['submission_outcome_unknown', true]]) {
+  for (const [reason, refused] of [['incomplete_or_uncertain', false], ['needs_user', false], ['captcha_runtime', true], ['bot_check_unknown', true], ['stopped', true], ['cancelled', true], ['sign_in_required', true], ['opened_in_browser', true], ['judgment_unavailable', false], ['page_unavailable', false], ['submission_outcome_unknown', true]]) {
     for (const resumed of [false, true]) {
       const fake = browser(), run = createBackgroundSession({chrome: fake.chrome, parseMark});
       const command = {session: 's1', url: 'https://jobs.example.test/apply#jobpilotto-fill=s1', mode: 'auto'};
