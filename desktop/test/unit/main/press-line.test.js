@@ -87,5 +87,6 @@ test('a send from our servers with no confirmation is logged too, as unknown (Co
   assert.ok(await r.store.sendToCloud(URL, SESSION));
   assert.deepEqual(r.lines, [], 'handed over, not pressed yet');
   await r.store.fromCloud(URL, SESSION, {state: 'unknown'});
+  assert.equal(r.lines[0].press, `cloud-${r.clock.at}`, 'the whole time: two sends never share an id');
   assert.deepEqual(said(r.lines), [{...base, mode: 'auto', browser: 'cloud', by: 'app', result: 'unknown'}]);
 });

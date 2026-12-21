@@ -38,7 +38,7 @@ export function createPressLines({log = appLog, now = Date.now} = {}) {
       return;
     }
     if (!result) return;
-    const line = {press: press.slice(0, 13), ...lineOf(app.url, state, result), ...(result === 'pending' ? {} : seconds(state.submittedAt, state.receiptAt || state.handoffAt))};
+    const line = {press: press.slice(0, 40), ...lineOf(app.url, state, result), ...(result === 'pending' ? {} : seconds(state.submittedAt, state.receiptAt || state.handoffAt))};
     if (last?.press === press && last.result === result && last.line.after === line.after) return;
     said.set(app.id, {press, result, line});
     write(line);
