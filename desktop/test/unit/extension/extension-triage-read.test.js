@@ -267,3 +267,15 @@ test('the desktop worker bridge reveals a named field and binds the same owned t
   delete state.session['armed:7'];
   assert.deepEqual(await bridge.targetsFor([SESSION]), [], 'without a session mark or armed binding the tab is no longer trusted');
 });
+
+// Why (21 Dec 2026, owner: "Yes, Ready to send (Recommended)"): only the judge knows which page is the last, and a finished AI answer lets a Background form be ready there alone.
+test('the check before Ready to send is told which page of the form the judge saw', async t => {
+  install(t, {mode: 'fill'});
+  const {backgroundFormReady} = await import('../../../../extension/background-apply.js'), asked = [];
+  t.mock.method(globalThis.chrome.scripting, 'executeScript', async ({func, args = []}) => { if (func?.name === 'submissionPage') asked.push(args[1]); return [{result: null}]; });
+  for (const step of ['final', 'middle', undefined]) {
+    current.local.backgroundApplySessions[SESSION].manualRequired = false;
+    await backgroundFormReady({id: 7, url: 'https://jobs.example.test/a'}, 0, {answer: 'ready', step, submitControl: 'Send', nextControl: 'Next', botCheck: false, background: {proof: 'p'}}).catch(() => {});
+  }
+  assert.deepEqual(asked.map(({control, mode, step}) => [control, mode, step]), [['Send', 'fill', 'final'], ['Next', 'fill', 'middle'], ['Send', 'fill', '']]);
+});

@@ -14,6 +14,7 @@ const NIGHT_MS = 2 * 60 * 60 * 1000;
 const forms = new Map();           // the job's address -> {addresses, handoff (until taken), role, answers, at}
 const MAX_ANSWERS = 200;
 export const MAX_VALUE = 20000;   // Why (20 Dec 2026): at 2,000 a letter the person had edited came back cut, and both sides of the check before Submit were cut alike; no form's box takes more than this
+const DRAFTS = new Set(['draft', 'outline']);   // page/fill-marks.js: what the AI wrote and the person has not read yet, finished or not; typed back, it is marked again
 const words = text => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 // Pure: what the hand-off's `night` may carry: a role word and answers with the question they were for (any other key is dropped).
@@ -39,7 +40,7 @@ function snapshotValue(field) {
 export function answersFromSnapshot(fields = [], {includeClears = false} = {}) {
   const answer = (field, label, value, each) => ({field: String(field).slice(0, 200), label: String(label || '').slice(0, 300), ...(includeClears && each.ours === true ? {ours: true} : {}),   // ours: still as our fill left it (kept-theirs.js)
     answer: {field: String(field).slice(0, 200), value: String(value).slice(0, MAX_VALUE), confidence: 'high', note: 'filled before the hand-over', category: 'normal', use: 'fill', fact: 'none', link_box: 'none',
-      ...(each.declares ? {declares: each.declares} : {}), ...(each.ours === false ? {mine: true} : {})}});   // mine: the person's own answer, never asked again (app-core/src/kept-recheck.js)
+      ...(each.declares ? {declares: each.declares} : {}), ...(DRAFTS.has(each.draft) ? {draft: each.draft} : {}), ...(each.ours === false ? {mine: true} : {})}});   // mine: the person's own answer, never asked again (app-core/src/kept-recheck.js)
   const out = [];
   for (const each of Array.isArray(fields) ? fields : []) {
     const key = each?.id || each?.name;

@@ -6,7 +6,7 @@ import { loadJsdom, openPage } from './helpers/page.js';
 import { keptBoxes } from '../../desktop/lib/kept-boxes.js';
 import { answersFromSnapshot } from '../../desktop/lib/ready-handoff.js';
 import { handoffOf } from '../../desktop/ready-fill/live.mjs';
-import { keptTheirs } from '../../desktop/lib/kept-theirs.js';
+import { keptTheirs, theirsOf } from '../../desktop/lib/kept-theirs.js';
 
 const JSDOM = await loadJsdom(), skip = JSDOM ? false : 'jsdom is not installed here';
 const field = (id, label, type = 'text') => `<div class="field"><label for="${id}">${label} *</label><input id="${id}" name="${id}" type="${type}" required></div>`;
@@ -179,4 +179,18 @@ test('no later fill adds to the options the person picked, on the same page or o
   assert.deepEqual([ticked(changed), keptBoxes([], await copyOf(changed)).map(box => box.checked)], [[false, true, false], [false, true, false]]);
   await fill(plain, KIT_TOOLS, null, {});
   assert.deepEqual(ticked(plain), [false, false, true]);
+});
+
+// Why (21 Dec 2026, owner: "Yes, Ready to send (Recommended)"): a form with an answer the AI wrote now waits in Ready to send, so a restart that reopened it without the mark would have dropped "Read this first".
+test('an answer the AI wrote is still marked unread on the reopened form, by the kept answers and over the kit, until the person read it', { skip }, async () => {
+  const html = '<label for="l">Why us? *</label><textarea id="l" name="l" required></textarea>', window = open(html), box = window.document.getElementById('l');
+  const read = async () => answersFromSnapshot((await handoffOf({ send: async (method, { expression } = {}) => (method === 'Runtime.evaluate' ? { result: { value: JSON.parse(JSON.stringify(window.eval(expression))) } } : { cookies: [] }) })).snapshot.fields, { includeClears: true });
+  await fill(window, [{ field: 'l', question: 'Why us?', value: 'I like this work.', confidence: 'high', use: 'fill', category: 'written', draft: 'draft', declares: 'none' }]);
+  assert.equal(box.dataset.jobadabraDraft, 'draft');
+  const kept = keptTheirs(null, await read()), marks = async (answers, theirs) => { const again = open(html); await fill(again, answers, theirs); const el = again.document.getElementById('l'); return [el.value, el.dataset.jobadabraDraft]; };
+  assert.deepEqual(await marks(kept.answers.map(each => each.answer), []), ['I like this work.', 'draft'], 'typed back by the answers kept');
+  assert.deepEqual(await marks([kit('l', 'Why us?', 'The kit\'s own')], [{ ...theirsOf({ answers: kept.answers.map(each => ({ ...each, answer: { ...each.answer, declares: 'none' } })) })[0] }]), ['I like this work.', 'draft'], 'typed back over the kit');
+  delete box.dataset.jobadabraDraft;   // Keep as is
+  const checked = { ...kept, answers: kept.answers.map(each => ({ ...each, checked: true })) };
+  for (const before of [kept, checked]) assert.equal(keptTheirs(before, await read(), { byPerson: true }).answers[0].answer.draft, undefined, 'read: said no more');
 });

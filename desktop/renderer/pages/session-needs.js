@@ -19,6 +19,7 @@ import {toastMessage} from './startup.js';
 import {showFormCard} from './session-form-card.js';
 import {formCounts, listWords} from '../session-summary.js';
 import {reasonFor} from '../reason-words.js';
+import {readyDrafts} from '../asked-items.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 
 // Something only you can do, with its most likely action one click away: a judgement call (Claude's proposed
@@ -119,7 +120,8 @@ export function updateNeedsCount() {
   const detail = [form && t('pagesDynamicSessionReports.m347', {"form": form}), check && t('pagesDynamicSessionReports.m348', {"check": check})].filter(Boolean).join(' · ');
   const {manual = [], needs = ''} = reviewStates.get(shared.openSessionId) || {};
   const words = listWords({open: Math.max(open.length, manual.length), manual: manual.length, needs, kind: card.dataset.kind});
-  $('ss-needs-title').textContent = card.dataset.kind === 'progress' ? t('pagesSessionSimple.progress') : words.title;
+  const drafts = readyDrafts(sessionList.find(entry => entry.id === shared.openSessionId)?.background, reviewStates.get(shared.openSessionId)), unread = open.length > 0 && drafts.length === open.length;
+  $('ss-needs-title').textContent = unread ? t('pagesNextStep.readDraftTitle', {count: open.length}) : card.dataset.kind === 'progress' ? t('pagesSessionSimple.progress') : words.title;
   $('ss-needs-title').title = detail;
   if (card.dataset.status === 'list') $('ss-next-title').textContent = words.status;
   // The open rows are the numbered list you work through, in order.

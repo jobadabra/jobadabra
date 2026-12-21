@@ -1,7 +1,7 @@
 // The final browser action for a one-shot Full automation permit: recheck the same form and exact named control immediately before clicking.
 
-/** Inspect, or ready the press inside the real page (its own world); only counts/digests leave it, and an ambiguous/invalid/changed page returns ready:false. 'press' tags the button for automaticPress. `mode`: the session's; only 'auto' may send an answer the AI wrote. */
-export async function submissionPage(action, {control = '', seal = '', mode = ''} = {}) {
+/** Inspect, or ready the press inside the real page (its own world); only counts/digests leave it, and an ambiguous/invalid/changed page returns ready:false. 'press' tags the button for automaticPress. `mode`: the session's; only 'auto' may send an answer the AI wrote. `step`: the judge's ('final' | 'middle'); a finished draft lets a Background form be ready on its final page only. */
+export async function submissionPage(action, {control = '', seal = '', mode = '', step = ''} = {}) {
   const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
   const visible = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none';
   // Also inside open shadow roots (a form built of web components; QA report 18 Dec 2026, #01): its fields and its one Submit button live there. A closed script: no page helper here.
@@ -47,8 +47,10 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const deepPoint = (x, y) => { let el = document.elementFromPoint(x, y); for (let inner = el?.shadowRoot?.elementFromPoint(x, y); inner && inner !== el; inner = el.shadowRoot?.elementFromPoint(x, y)) el = inner; return el; };
   const rect = button?.getBoundingClientRect(), onTop = rect && deepPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
   // Why (14 Dec 2026, owner: "Send it (Recommended)"): Full automation sends an answer the AI wrote from the person's facts, as it does the letter: the first Apply for me run on our servers filled 3 forms and
-  // sent none over an optional open question. An unfinished one (page/fill-marks.js "outline") still waits for the person, and so does any draft in every other mode.
-  const unread = mode === 'auto' ? '[data-jobadabra-draft=outline]' : '[data-jobadabra-draft]';
+  // sent none over an optional open question. Why (21 Dec 2026, owner: "Yes, Ready to send (Recommended)"): a Background form with every required field filled was handed back as unfinished over one finished draft. Nothing is
+  // sent there without the person's own Submit, and Ready to send names the draft to read first (renderer/asked-items.js readyDrafts), so it no longer holds the form's final page; on an earlier page it does, as nobody could read it from the last one.
+  // An unfinished one (page/fill-marks.js "outline") still waits for the person in both, and so does any draft in a mode we do not know.
+  const unread = mode === 'auto' || (mode === 'fill' && step === 'final') ? '[data-jobadabra-draft=outline]' : '[data-jobadabra-draft]';
   const letterPending = auto && !!document.documentElement?.hasAttribute?.('data-jobadabra-letter-pending');
   // Why (20 Dec 2026, coordinator 27): an application sent without its CV cannot be taken back. A field that asks for the CV and has none stops Full automation's send (in Background it is only named, `told` below), whether the page calls it required or not,
   // unless the CV went in through another field (two ways to give it) or the page drew its chip where the field was. A page's only upload field counts as the CV's here because page/upload.js fill() puts the CV there, whatever the field is called.

@@ -12,6 +12,7 @@ import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {openMatchCheck} from './match-check.js';
 import {reasonFor} from '../reason-words.js';
+import {readyDrafts} from '../asked-items.js';
 import {formGone} from './session-needs.js';  // cycle by design: used inside functions only
 
 // The letter row and the ⋯ menu's CV actions read which CV and letter go in (lib cvOf): the general CV or one tailored to this job, with a way to tailor it.
@@ -133,10 +134,12 @@ function fillFold(card, item, state, {counts, account}) {
   const filledRow = field => fieldRow(field.by === 'you' ? 'is-filled is-yours' : 'is-filled', field.at ? clock(Math.max(0, field.at - start)) : '', '✓', field.label, field.by === 'you' ? 'you' : '');
   $('ss-form-fields').replaceChildren(...left.map(leftRow), ...filled.map(filledRow));
 }
+// A drafted answer is in the form: on a form that is ready it counts as filled, so "3 of 4" never stands beside "every required field is filled".
+const countsOf = (item, state) => { const counts = formCounts(state), left = Math.max(0, counts.left - readyDrafts(item.background, state).length); return {...counts, left, done: counts.total - left}; };
 /** The form's progress on the page: the list's thin bar and its pill, and the "Filled answers" fold (formCounts: the one source of 7/9 and of the fold's count). */
 export function showFormCard(item, state) {
   const card = $('ss-form-card'), gone = formGone(item);
-  const parts = {gone, counts: formCounts(state), account: accountCardOf(item, state)};
+  const parts = {gone, counts: countsOf(item, state), account: accountCardOf(item, state)};
   showBar(item, state, parts);
   $('ss-form-pill').replaceChildren(...formPill(item, state, parts));
   card.hidden = !state?.total || gone;
