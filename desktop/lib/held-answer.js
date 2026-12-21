@@ -13,7 +13,7 @@ export {answersInPage};
 const writing = new Map();   // session -> its last write: one session's answers go in one at a time
 
 /**
- * `item`: the Applying list's session. `answers`: [{label, value}] the person typed in the drawer (at most ANSWERS_MAX). `parts`: the controller's {store, owner(), browser(), cache, serial}.
+ * `item`: the Applying list's session. `answers`: [{label, value}] the person typed in the drawer, or {label, key, tick, text} for an agreement they ticked there after reading `text` (at most ANSWERS_MAX; the tick is copied to this one page and kept nowhere). `parts`: the controller's {store, owner(), browser(), cache, serial}.
  * -> {ok: true, written: [{label, found, ok, armed}], judged} when at least one answer went in and the run goes on; {ok: false, gone: true} when the page is not held (the caller fills it
  * again from its kept copy); {ok: false, written} when any field did not take its answer (the form stays with the person; `written` says which went in); {ok: false, tooLong: true} for an answer past ANSWER_MAX ({tooMany: true} past ANSWERS_MAX answers)
  * (refused whole, never cut). `more`: the drawer still asks something else, so the answer is written and the run does not go on (A01 2/2, 19 Dec 2026: going on after each one refused the next); {ok: false, busy: true} when the hidden browser did not answer (the page may still be open: never a refill, the person tries again).
@@ -26,9 +26,10 @@ export async function answerHeld(item, answers, parts, {more = false} = {}) {
 }
 async function writeHeld(item, answers, {store, owner, browser, cache, serial}, more) {
   if (!answersInPage(item)) return {ok: false, gone: true};
-  const given = (Array.isArray(answers) ? answers : []).map(each => ({label: String(each?.label || '').slice(0, 1000), value: String(each?.value || '')})).filter(each => each.label && each.value);
+  const given = (Array.isArray(answers) ? answers : []).map(each => ({label: String(each?.label || '').slice(0, 1000), ...(typeof each?.tick === 'boolean' ? {key: String(each.key || ''), tick: each.tick, text: String(each.text || '')} : {value: String(each?.value || '')})}))
+    .filter(each => each.label && (each.value || (each.key && each.text)));   // a tick without the text the person read is no tick
   if (given.length > ANSWERS_MAX) return {ok: false, tooMany: true};
-  if (given.some(each => each.value.length > ANSWER_MAX)) return {ok: false, tooLong: true};
+  if (given.some(each => (each.value || '').length > ANSWER_MAX)) return {ok: false, tooLong: true};
   if (!given.length) return {ok: false, written: []};
   const pages = await browser().sessionsWithPage([item.id]).catch(() => null);   // a Set of the sessions whose tab is open (lib/background-browser.js); null: the browser did not answer
   if (!pages) return {ok: false, busy: true};

@@ -8,6 +8,7 @@ import {actionButton} from './action-row.js';
 import {answerControl} from '../question-control.js';
 import {askedItems} from '../asked-items.js';
 
+const flat = text => String(text || '').replace(/\s+/g, ' ').trim().toLowerCase();
 const CONTROL = {choice: 'single', text: 'text'};
 
 // One row's way of writing (`write(item, answer, last)`: askedList's inTurn): off while the page answers, then "Filled in the page", or on again when the page refused it. `last`: nothing else is left, so the run may go on.
@@ -34,7 +35,7 @@ function tickPart(row, write, isLast) {
     const wanted = !!box.checked;
     box.disabled = true;
     row.busy = true;
-    const result = await write(row.item, {tick: wanted, text: agreement.text}, () => wanted && isLast(row));
+    const result = await write(row.item, {tick: wanted, key: agreement.key, text: agreement.text}, () => wanted && isLast(row));
     box.disabled = false;
     row.busy = false;
     if (result !== 'done') { box.checked = !wanted; return; }
@@ -78,16 +79,19 @@ function controls(row, {write, showInPage, typed, isLast}) {
   if (here) return item.kind === 'tick' ? tickPart(row, write, isLast) : answerPart(row, write && writer(row, write, isLast), typed);
   if (!write) return [];
   row.input = actionButton(t('pagesSession.openInForm'), 'secondary', () => showInPage(item.label));
+  row.onPage = true;
   return [row.input];
 }
+/** Whether an agreement's shown text begins with its own name: the row then says it once. */
+const namesItself = (item, write) => item.kind === 'tick' && !!write && !!item.agreement?.text && flat(item.agreement.text).startsWith(flat(item.label));
 /** A row's name, and its knockout mark. */
-const rowHead = item => [el('b', 'ss-need-title', item.unnamed ? t('pagesDynamicSessionReports.m350', {unnamed: item.unnamed, count: item.unnamed}) : item.label),
+const rowHead = (item, write) => [...(namesItself(item, write) ? [] : [el('b', 'ss-need-title', item.unnamed ? t('pagesDynamicSessionReports.m350', {unnamed: item.unnamed, count: item.unnamed}) : item.label)]),
   ...(item.knockout ? [el('b', 'ss-need-knock', t('pagesDetails.knockout'))] : [])];
 
 /**
- * `state`: the form's report. `write(item, {value} | {tick, text}, {last})` -> 'done' | 'gone' | 'refused': puts one answer, or the person's tick of exactly that text, into the held page; null on a closed form, whose answers go
+ * `state`: the form's report. `write(item, {value} | {tick, key, text}, {last})` -> 'done' | 'gone' | 'refused': puts one answer, or the person's tick of exactly that text, into the held page; null on a closed form, whose answers go
  * in with Fill it again. `namesOnly`: an open page that takes no answer from here: the questions are lines to read, with no box (Codex review on #5006). `showInPage(label)`: opens the page at a field only it can take. `typed`: {label: text} kept from an earlier drawing.
- * -> the list, or null when nothing is asked. `.answers()`: [{question, value, input}] of the rows not written yet; `.next()`: the first row still open, one answered here before one only the page takes, {question, kind, input} or null; `.used()`: whether one is being or was written; `.left()`: how many rows are still open.
+ * -> the list, or null when nothing is asked. `.answers()`: [{question, value, input}] of the rows not written yet; `.next()`: the first row still open, one answered here before one only the page takes, {question, kind, input, onPage: only the page can take it} or null; `.used()`: whether one is being or was written; `.left()`: how many rows are still open.
  */
 export function askedList(state, {write = null, namesOnly = false, showInPage = () => {}, typed = {}} = {}) {
   const items = askedItems(state);
@@ -101,14 +105,14 @@ export function askedList(state, {write = null, namesOnly = false, showInPage = 
     const row = {item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')};
     const line = el('div', 'ss-ask-line');
     if (!namesOnly) line.append(...controls(row, {write: inTurn, showInPage, typed, isLast}));
-    row.body.append(...rowHead(item), line);
+    row.body.append(...rowHead(item, write && !namesOnly), line);
     if (item.kind === 'tick' && !write && !namesOnly) row.body.append(el('span', 'muted small', t('pagesPipeline.tickLater')));
     row.node.append(el('span', 'ss-need-num', String(rows.length + 1)), row.body);
     rows.push(row);
     list.append(row.node);
   }
   list.answers = () => rows.filter(row => !row.done && row.input && CONTROL[row.item.kind]).map(row => ({question: row.item.label, value: String(row.value || '').trim(), input: row.input}));
-  list.next = () => { const open = rows.filter(one => !one.done), row = open.find(one => one.item.kind !== 'page') || open[0]; return row ? {question: row.item.label, kind: row.item.kind, input: row.input} : null; };
+  list.next = () => { const open = rows.filter(one => !one.done), row = open.find(one => !one.onPage && one.item.kind !== 'page') || open[0]; return row ? {question: row.item.label, kind: row.item.kind, input: row.input, onPage: !!row.onPage} : null; };
   list.used = () => rows.some(row => row.done || row.busy);   // also while one is being written: the run goes on, and the drawer is drawn again, before that write has answered
   list.left = () => rows.filter(row => !row.done).length;
   return list;

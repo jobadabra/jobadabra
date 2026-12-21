@@ -257,10 +257,9 @@ function asksBlock(v, item, card, on) {
   v.asksKey = key;
   v.given ||= [];   // what was written into this form so far, for the one keep question after the last answer
   // A held page takes each answer as it is given; the run goes on after the last one. A closed form's answers go in with Fill it again.
-  const write = answersInPage(item) && card.kind !== 'closed' ? async (asked, {value}, {last}) => {
-    if (value === undefined) return 'refused';   // a tick: the extension takes one only from the tick PR on (A01)
-    const given = [{question: asked.label, value}], earlier = v.given;
-    v.given = last ? [] : [...earlier, ...given];   // the last answer's keep question is about all of them; a question the form asks later starts a new one (Claude review on #5006)
+  const write = answersInPage(item) && card.kind !== 'closed' ? async (asked, answer, {last}) => {
+    const given = [{question: asked.label, ...answer}], earlier = v.given;
+    v.given = last ? [] : answer.value !== undefined ? [...earlier, ...given] : earlier;   // the last answer's keep question is about all of them; a question the form asks later starts a new one (Claude review on #5006). A tick is for this form only: never in the keep question
     const result = await answerInPage(item, given, on, undefined, {more: !last, earlier});
     if (result !== 'done') v.given = earlier;
     return result;
@@ -383,8 +382,14 @@ export function renderLive(item, on) {
     await on.again?.();
   });
   // The next thing asked, by name: the press goes to its control, it answers nothing itself.
-  // Only the page can take what is left (a file, several answers): the one button opens it.
-  const answerNext = () => { const next = asks?.next(); return next?.kind === 'page' ? onPage('FinishForm')() : next ? button(t(next.kind === 'tick' ? 'pagesPipeline.tickOne' : 'pagesPipeline.answerOne', {name: shortQuestion(next.question)}), 'primary', () => { const now = asks.next() || next; now.input?.scrollIntoView?.({block: 'center'}); now.input?.focus?.(); }) : []; };
+  // It brings the person to the next question and never ticks: a second press where Answer had been would accept an agreement nobody read. Only the page can take what is left (a file, several answers): the one button opens it; an agreement not known whole opens at its box.
+  const answerNext = () => {
+    const next = asks?.next();
+    if (!next) return [];
+    if (next.kind === 'page') return onPage('FinishForm')();
+    if (next.onPage) return button(t('pagesSession.openInForm'), 'primary', () => on.showInPage?.(next.question));
+    return button(next.kind === 'tick' ? t('pagesPipeline.readTick') : t('pagesPipeline.answerOne', {name: shortQuestion(next.question)}), 'primary', () => { const now = asks.next() || next; now.input?.scrollIntoView?.({block: 'center'}); now.input?.focus?.(); });
+  };
   const draw = {stop, submit, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), hint, openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext,
     renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.())};
   const actions = row.flatMap(name => [].concat(draw[name]()));

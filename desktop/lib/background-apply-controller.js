@@ -9,7 +9,7 @@ import {applyOf, AUTO_DEFAULTS} from '../renderer/apply-settings-model.js';
 import * as terminalsDefault from './terminals.js';
 import {sessionTabUrl} from './session-tab.js';
 import {answeringNow} from './ext-http-timing.js';
-import {createBrowserHealth, createHeldWatch} from './browser-unanswered.js';
+import {FILL_HANDOVER, createBrowserHealth, createFillWatch, createHeldWatch} from './browser-unanswered.js';
 import {createFillProgress} from './fill-progress.js';
 import {keptFormsFor} from './kept-forms.js';
 import {createFormKeeper} from './kept-forms-keeper.js';
@@ -62,7 +62,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   onBackgroundWaitMove(() => serial(async () => {
     if (!owner) ({owner} = await browserOf().start({port, token: token()}));
   }));
-  const progress = createFillProgress({now, answering: answeringNow});
+  const progress = createFillProgress({now, answering: answeringNow, log: (session, ms) => log('apply', 'longest silence of a fill', {session, seconds: Math.round(ms / 1000)})});
   const cache = (item, state, decision = null, waitsForSlot = false) => {
     const record = terminals.record(item.id);
     if (!record || !state || state.ok === false) return;   // a store refusal is not a state: the next poll reads the store again (review of [ap] 6/7)
@@ -350,9 +350,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
    * Returns the session ids it handed over.
    */
   async function sweepStalled(afterMs = STALL_MS) {
-    // Why (13 Dec 2026, live check): a fill that stands still keeps the form reads and its place in the queue for ever; after ten minutes without a sign it is the person's, and a late verdict finds a run that was handed over.
-    const opened = terminals.list().filter(item => item.background && !item.outcome && !item.background.manualOverride && ['preflight', 'filling'].includes(item.background.state)).map(item => item.id), handed = [];
-    for (const id of progress.still(opened)) if (await handOverIf(id, state => ['preflight', 'filling'].includes(state), 'no_progress')) handed.push(id);
+    // Why (13 Dec 2026, live check; 20 Dec 2026, A26): a fill that stands still keeps the form reads and its place in the queue for ever, also when its browser is gone; a late verdict finds a run that was handed over.
+    const handed = await fills.sweep();
     handed.push(...await held.sweep());   // a job held in queued/preflight on a browser that does not answer (lib/browser-unanswered.js)
     const pressed = await handOverAll(entry => entry.background?.state === 'submitting', {afterMs});   // the cached state (set by every store move) spares the store a subprocess per idle session every 30 s (Gitar on #2451)
     return [...handed, ...pressed];
@@ -446,7 +445,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
    * (session-flow.js reported → clearStuck), so the job went on to Ready and, in Full automation, to its press. A job being sent is left alone, as Cancel does.
    */
   // The one guarded hand-over of a hidden run (Stop, a dead end): this item's own run, not already handed over, in a state `allowed` accepts. -> the saved state, or null.
-  const held = createHeldWatch({now, terminals, check: () => health.check(), handOver: id => handOverIf(id, state => ['queued', 'preflight'].includes(state), 'browser_session_unavailable')});
+  const fills = createFillWatch({terminals, progress, running: () => browserOf().running?.(), check: () => health.check(), revive: () => health.revive(), kept: id => keeper.has(id, itemFor(id)?.url), log, handOver: id => handOverIf(id, state => FILL_HANDOVER.includes(state), 'no_progress')});
+  const held = createHeldWatch({now, terminals, past: id => progress.past(id), check: () => health.check(), handOver: id => handOverIf(id, state => ['queued', 'preflight'].includes(state), 'browser_session_unavailable')});
   const handOverIf = (id, allowed, reason, by) => serial(async () => {
     const item = itemFor(id);
     if (!item) return null;

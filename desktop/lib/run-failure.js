@@ -38,10 +38,15 @@ export function runWarned({code, endedByTime = false, timedOut = '', warned = []
 /** The engine returned exit 1 without any more specific diagnosis. */
 export const UNSAID_EXIT = 'Error: the engine exited with status 1 before reporting a reason';
 
+// The failures a sleep makes: the store's server did not answer (src/notion/retry.py NoAnswer), or a connection that broke or timed out. Any other error across a sleep is ours and is reported.
+// Why (review on #5019): a real crash in a long run that crossed a sleep must still reach Sentry.
+const SLEEPS_BREAK = /\b(?:NoAnswer|[\w.]*(?:Connection\w*Error|Timeout\w*|URLError|RemoteDisconnected))\b/;
+
 /** The `run_failed` report of a run that did not end with 0, or null when it was not a failure. Takes {code (exit code or null), timedOut (the watchdog's reason or ''), stopped (the app ended it on purpose), tail (its last log lines), errorKind (a private run's error type)}; returns {error, timedOut?, cutOff}. Its data comes from lib/pipeline-run.js's close handler. Never throws. */
-export function runFailure({code, timedOut, stopped = false, tail = [], errorKind = ''}) {
+export function runFailure({code, timedOut, stopped = false, tail = [], errorKind = '', slept = false}) {
   if (!timedOut && (code === null || stopped || code === JOB_STOPPED)) return null;
   const error = timedOut ? `stopped by the app: ${timedOut}` : errorLineOf(tail) || errorKind || (code === 1 ? UNSAID_EXIT : `exit ${code}, no error line`);   // errorKind: a run whose output is private (a store call) has no tail (Sentry 2C)
   if (!timedOut && OFFLINE.test(error)) return null;   // no connection is the person's network, not a failure of ours (src/offline.py says it in a sentence where it can)
-  return {error, ...(timedOut ? {timedOut} : {}), cutOff: /cut off|max_tokens|Unterminated string/i.test(tail.join(' '))};
+  // A run that crossed the computer's sleep and broke as a sleep breaks things (SLEEPS_BREAK) is still counted, but not sent as an error (lib/nameless.js notForSentry); the watchdog counts only awake time, so its stop always is one.
+  return {error, ...(timedOut ? {timedOut} : slept && SLEEPS_BREAK.test(error) ? {aroundSleep: true} : {}), cutOff: /cut off|max_tokens|Unterminated string/i.test(tail.join(' '))};
 }

@@ -120,6 +120,16 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     return one ? {tabId: tab.id, documentId: one.documentId, frameId: one.frameId ?? 0, label: one.result.label || label} : null;
   }
 
+  /** The one document of this session's owned tab that holds the agreement `ask` {key, label, text} with exactly that text (page/tick-ask.js) -> {tabId, documentId}, or null. */
+  async function agreementIn(session, ask) {
+    const row = (await all())[String(session || '')];
+    const tab = row && chrome.scripting?.executeScript ? await chrome.tabs.get(row.tab).catch(() => null) : null;
+    if (!tab || typeof parseMark !== 'function' || !(await owns(tab, session))) return null;
+    const frames = await chrome.scripting.executeScript({target: {tabId: tab.id, allFrames: true}, func: wanted => globalThis.__jobadabraHasAsk?.(wanted) === true, args: [ask]}).catch(() => []);
+    const matches = (frames || []).filter(frame => frame?.result === true);
+    return matches.length === 1 ? {tabId: tab.id, documentId: matches[0].documentId} : null;
+  }
+
   /**
    * After the person answered a held Background form's question in the app (Continue filling), lift that hand-over so the page is judged again and the run goes on.
    * Why (owner, 18 Dec 2026, via coordinator 27: Continue filling on a held page "must fill only the newly answered fields into that same page and then go on"): the one exception to the
@@ -189,5 +199,5 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
   /** Whether this session's hand-over is one the person's answer may lift (answerable), read without changing it: answerHeld asks before it lets the page take an answer. */
   const mayAnswer = async session => answerable((await all())[String(session || '')]);
 
-  return {start, requireManual, reveal, fieldIn, mayAnswer, resumeAfterAnswer, targetsFor, mayContinue, inspect, observe, patch, closeSession, all};
+  return {start, requireManual, reveal, fieldIn, agreementIn, mayAnswer, resumeAfterAnswer, targetsFor, mayContinue, inspect, observe, patch, closeSession, all};
 }
