@@ -42,6 +42,9 @@ class FromTheTable(unittest.TestCase):
         self.assertEqual((answers[0]['answer'], answers[0]['needs_review'], answers[1]['answer'], left), ('Nein', False, 'Yes', []))
         left = work_answer.apply(answers, [{**read, 'countries': ['CA']}], table('yes, freely'), {})
         self.assertEqual((answers[0]['answer'], answers[0]['needs_review'], left), ('', True, ['Sponsorship?']))
+        which = [{'field': 'q', 'question': 'Which permit?', 'answer': 'Blue Card', 'needs_review': False, 'category': 'knockout'}]
+        self.assertEqual(work_answer.apply(which, [{**read, 'asks': 'other'}], table('yes, freely'), {}), [])
+        self.assertEqual((which[0]['answer'], which[0]['needs_review']), ('Blue Card', True), 'the draft stays, to check')
 
 
 class TheTableTheAppWrote(unittest.TestCase):

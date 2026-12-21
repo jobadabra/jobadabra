@@ -53,6 +53,9 @@ def apply(answers, reads, table, options):
         read = by_field.get(item.get('field'))
         if not read or item.get('category') == 'legal':   # a certification stays the person's
             continue
+        if read.get('asks') not in ASKS:   # which permit, citizenship, a mix: the table answers neither, so the draft is kept to check (Claude on #5108); the form fill still types nothing
+            item['needs_review'] = True
+            continue
         yes = from_table(read, table)
         said = str(read.get('yes' if yes else 'no') or '').strip() if yes is not None else ''
         listed = options.get(item['field'])
