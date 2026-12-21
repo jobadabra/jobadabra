@@ -103,14 +103,18 @@ class ApprovalLine(unittest.TestCase):
 
 class OnlyATestedCommit(unittest.TestCase):
     def test_journeys_must_be_finished_and_green_for_the_commit_and_finished_for_the_ones_before_it(self):
-        why = lambda runs, before=(): beta_pick.journey_problem(runs, SHA, lambda other: other in before)
+        def why(runs, before=()):   # (merge the run was started for, commit it tested when that differs, status, conclusion)
+            full = [(merge, tested or (SHA if SHA.startswith(merge) else merge), status, conclusion) for merge, tested, status, conclusion in runs]
+            return beta_pick.journey_problem(full, SHA, lambda other: other in before)
         self.assertEqual(why([]), '', 'its files reach no journey')
-        self.assertEqual(why([('7e07642', 'completed', 'success'), (SHA, 'completed', 'success')]), '')
+        self.assertEqual(why([('7e07642', None, 'completed', 'success'), (SHA, None, 'completed', 'success')]), '')
         for status, conclusion in (('in_progress', ''), ('queued', ''), ('completed', 'failure'), ('completed', 'cancelled'), ('completed', '')):
-            self.assertNotEqual(why([('7e07642', status, conclusion)]), '', (status, conclusion))
-        self.assertIn('earlier 1111111', why([('1111111', 'in_progress', '')], ['1111111']), 'the commit holds that untested change too')
-        self.assertEqual(why([('2222222', 'in_progress', '')]), '', 'a newer commit still being tested says nothing about this one')
-        self.assertEqual(why([('1111111', 'completed', 'cancelled')], ['1111111']), '')
+            self.assertNotEqual(why([('7e07642', None, status, conclusion)]), '', (status, conclusion))
+        self.assertIn('ran on the later 3333333', why([('7e07642', '3333333' + 'b' * 33, 'completed', 'success')]), 'main moved before the run started: it tested other code')
+        self.assertIn('ended failure', why([('1111111', SHA, 'completed', 'failure')]), 'a red run of this very code, started for an earlier merge')
+        self.assertIn('earlier 1111111', why([('1111111', None, 'in_progress', '')], ['1111111']), 'the commit holds that untested change too')
+        self.assertEqual(why([('2222222', None, 'in_progress', '')]), '', 'a newer commit still being tested says nothing about this one')
+        self.assertEqual(why([('1111111', None, 'completed', 'cancelled')], ['1111111']), '')
 
     def run_script(self, *args, picker='sys.exit(1)', gate='exit 0'):
         with tempfile.TemporaryDirectory() as folder:

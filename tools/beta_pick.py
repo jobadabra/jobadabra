@@ -8,7 +8,7 @@ Why (1 Nov 2026, owner: "latest green one"): its workflow files used to have to 
 permission. desktop.yml's tag steps now use the CI App's token (Workflows: write), so only "is it green and on main" is asked here.
 --hot (owner, 21 Dec 2026: "why not assuming the master commit tests as being the truth?"): the beta runs no test of its own, so the commit's own journeys (its "E2E after merge" run) must be green
 too, not running, red or cancelled; a commit whose files reach no journey has no such run and may be picked. A commit also holds the ones before it, so none of their journeys may still be
-running or waiting to start (a red one is tools/red-main-gate.sh's to judge). Unreadable runs pick nothing.
+running or waiting to start; a run counts for the commit it actually tested, which is main's head when it started, not the merge in its title (a red one is tools/red-main-gate.sh's to judge). Unreadable runs pick nothing.
 """
 import re
 import subprocess
@@ -51,18 +51,21 @@ AFTER_MERGE = re.compile(r'^E2E after merge · ([0-9a-f]{7,40}) · ')
 
 
 def journey_problem(runs, sha, before=lambda other: False):
-    """Why the journeys do not prove `sha`, or '' (all green, or none: its files reach no journey). `runs`: (commit, status, conclusion); `before` says whether a commit is an ancestor of `sha`."""
-    for commit, status, conclusion in runs:
-        own = sha.startswith(commit)
+    """Why the journeys do not prove `sha`, or '' (all green, or none: its files reach no journey). `runs`: (merge it was started for, commit it tested, status, conclusion); `before` says whether a commit is an ancestor of `sha`."""
+    for commit, tested, status, conclusion in runs:
+        named, exact = sha.startswith(commit), tested == sha
+        own = named or exact
         if status != 'completed' and (own or before(commit)):
             return f'the journeys of {"it" if own else "the earlier " + commit[:7]} (E2E after merge) are not finished'
+        if named and not exact:   # a green run of a later commit may hold the fix for what is broken in this one
+            return f'its journeys (E2E after merge) ran on the later {tested[:7]}, not on it'
         if own and conclusion != 'success':
             return f'its journeys (E2E after merge) ended {conclusion or "without a result"}'
     return ''
 
 
 def journey_runs(repo):
-    """(commit, status, conclusion) of main's last 100 e2e.yml runs after a merge and of the 100 last main-steps.yml runs that start them, or None when GitHub cannot say."""
+    """(merge, tested commit, status, conclusion) of main's last 100 e2e.yml runs after a merge and of the 100 last main-steps.yml runs that start them, or None when GitHub cannot say."""
     found = []
     for workflow in ('e2e.yml', 'main-steps.yml'):
         out = _run('gh', 'api', f'repos/{repo}/actions/workflows/{workflow}/runs?branch=main&per_page=100',
@@ -70,13 +73,14 @@ def journey_runs(repo):
         if out.returncode != 0:
             return None
         for line in out.stdout.splitlines():
-            sha, status, conclusion, title = line.split('\t', 3)
+            tested, status, conclusion, title = line.split('\t', 3)
+            sha = tested
             if workflow == 'e2e.yml':   # started on main's head of that moment: only the title says which merge it tests
                 match = AFTER_MERGE.match(title)
                 if not match:
                     continue
                 sha = match.group(1)
-            found.append((sha, status, conclusion))
+            found.append((sha, tested, status, conclusion))
     return found
 
 
