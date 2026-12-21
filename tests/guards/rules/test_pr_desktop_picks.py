@@ -37,7 +37,10 @@ class PrDesktopPicks(unittest.TestCase):
         # 7 Nov 2026, ts 2/2. #3439 changed 2 files under desktop/e2e and picked 341 desktop tests: 219 unit tests imported a helper (toast-scan.js) that reads renderer/ with fs, which counted as "reads the whole tree".
         reader = 'test/guards/rules/design.test.js'   # reads renderer files through toast-scan.js
         e2e = self.picker.select(['desktop/e2e/lib/broker-client.mjs', 'desktop/e2e/test/ai/ai-provider.test.mjs'])['desktop']
-        self.assertLess(len(e2e), 120)
+        # Why-changed: the safety guards are left out of the count — they run for every desktop change by design (the test above), so each new one moved this limit: #5059's guard made it 120 and every PR went red (21 Dec 2026).
+        guards = [f for f in e2e if f.startswith('test/guards/') and self.picker.SAFETY_GUARD_RE.search((ROOT / 'desktop' / f).read_text(encoding='utf-8')[:1500])]
+        self.assertGreater(len(guards), 0, 'positive control: the guards left out are found')
+        self.assertLess(len(e2e) - len(guards), 100, sorted(set(e2e) - set(guards)))
         self.assertNotIn(reader, e2e)
         for walker in ('test/unit/main/rename-guard.test.js', 'test/tooling/ci/file-size.test.js'):
             self.assertIn(walker, e2e)   # a test that walks the whole tree still runs
