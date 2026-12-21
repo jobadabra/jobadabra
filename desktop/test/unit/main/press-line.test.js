@@ -80,3 +80,11 @@ test('Full automation\'s own press in the hidden browser says it was the app (A9
   const line = {...base, mode: 'auto', by: 'app'};
   assert.deepEqual(said(r.lines), [{...line, result: 'pending'}, {...line, result: 'unknown', seconds: 9}]);
 });
+
+test('a send from our servers with no confirmation is logged too, as unknown (Codex on #5093)', async () => {
+  const r = await readyForm({mode: 'auto', chosenAt: '2026-12-21T11:00:00Z', autoConfirmedAt: '2026-12-21T11:00:00Z'});
+  assert.ok(await r.store.sendToCloud(URL, SESSION));
+  assert.deepEqual(r.lines, [], 'handed over, not pressed yet');
+  await r.store.fromCloud(URL, SESSION, {state: 'unknown'});
+  assert.deepEqual(said(r.lines), [{...base, mode: 'auto', browser: 'cloud', by: 'app', result: 'unknown'}]);
+});

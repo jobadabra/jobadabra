@@ -16,8 +16,13 @@ export function resultOf(state) {
   return state.reason === UNKNOWN ? 'unknown' : '';
 }
 
+// A send from our servers holds no attempt of this computer; with no confirmation it holds only when it was handed to them (cloudAt).
+const fromOurServers = state => state.via === 'cloud' || state.cloudAt > 0 && !state.attempt && !state.humanSubmittedAt;
+const pressOf = (state, result) => state.attempt || state.cloudAttempt
+  || (fromOurServers(state) && (result === 'unknown' || result === 'confirmed') ? `cloud-${state.cloudAt}` : String(state.humanSubmittedAt || ''));
+
 const lineOf = (url, state, result) => ({
-  host: hostOf(url), mode: state.mode || '', browser: state.via === 'cloud' ? 'cloud' : state.pressShown ? 'hidden-window' : 'hidden', by: state.humanPressAt || state.humanSubmittedAt ? 'person' : 'app', result,
+  host: hostOf(url), mode: state.mode || '', browser: fromOurServers(state) ? 'cloud' : state.pressShown ? 'hidden-window' : 'hidden', by: state.humanPressAt || state.humanSubmittedAt ? 'person' : 'app', result,
   ...(state.afterPress ? {after: state.afterPress} : {}),
 });
 
@@ -26,13 +31,12 @@ export function createPressLines({log = appLog, now = Date.now} = {}) {
   const said = new Map();   // Application id -> the press last said and what was said of it
   const write = line => log('apply', PREFIX, line);
   function saved(app, state) {
-    const press = state.attempt || state.cloudAttempt || (state.humanSubmittedAt ? String(state.humanSubmittedAt) : ''), last = said.get(app.id);
+    const result = resultOf(state), press = pressOf(state, result), last = said.get(app.id);
     if (!press) {
       // The click did not happen (covered, not found): the form is back at Ready and no attempt was used.
       if (last?.result === 'pending' && state.state === 'ready_for_review') { said.delete(app.id); write({...last.line, result: 'not_pressed'}); }
       return;
     }
-    const result = resultOf(state);
     if (!result) return;
     const line = {press: press.slice(0, 13), ...lineOf(app.url, state, result), ...(result === 'pending' ? {} : seconds(state.submittedAt, state.receiptAt || state.handoffAt))};
     if (last?.press === press && last.result === result && last.line.after === line.after) return;
