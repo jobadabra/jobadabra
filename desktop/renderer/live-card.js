@@ -6,7 +6,7 @@ import '../i18n/activity-notices.js';
 import {t} from '../i18n/index.js';
 import {date} from '../i18n/format.js';
 import {backgroundStatus} from './background-status.js';
-import {pressedForm, pressedUnsure} from './ready-groups.js';
+import {pressedForm, pressedRefused, afterPressOf, pressedUnsure} from './ready-groups.js';
 import {endingTitle} from './ending-words.js';
 import {formGone} from './handed-words.js';
 import {servedForm, serverReason} from './server-form.js';
@@ -58,12 +58,12 @@ function serverCard(background, cancelling) {
 // Why (13 Dec 2026, the end-to-end run): Submit was pressed and no confirmation came, so nothing here offers to fill or submit. While its page is open in this app, the person's own mouse and keys reach it: a site may
 // ask for a check after the press, and only the person can do it. Why-changed (owner, 21 Dec 2026, live on 0.9.81: "I cannot click, cannot solve the captcha in this live preview"; "Can't we make the clicks propagate?"): it was only to be looked at.
 function unsureCard(background, cancelling) {
-  // Why (21 Dec 2026, owner via coordinator 27, A63/A65; the picture approved): a form still open after Send says what it still asks and that Send was pressed (the person's own Send comes after reading that);
+  // Why (21 Dec 2026, owner via coordinator 27, A63/A65, A88; the pictures approved): a form still open after Send says what it still asks, a refused one says the site did not accept it, each with when Send was pressed (the person's own Send comes after reading that);
   // every other case asks plainly "Was this sent?" with the press time. Neither draws a Submit: the person's own Send is on the page.
-  const form = pressedForm(background), at = background.submittedAt, when = at ? t('pagesApplying.pressedAt', {date: date(at, {day: 'numeric', month: 'short'}), time: new Date(at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}) : '';
-  return {kind: 'unsure', live: !background.cloudAt, title: t(form ? 'pagesApplying.formStillTitle' : 'pagesApplying.wasItSent'), meta: when, pill: cancelling ? pillOf(background, cancelling) : null, tone: 'warn', frame: '',
-    note: t(form ? 'pagesApplying.formStillNote' : 'pagesApplying.verifyHelp'), input: !background.cloudAt, filling: '', marks: false,
-    submit: form ? {on: false, hint: t('helperFlow.usePageSubmit')} : null};
+  const refused = pressedRefused(background), form = refused || pressedForm(background), at = background.submittedAt, when = at ? t('pagesApplying.pressedAt', {date: date(at, {day: 'numeric', month: 'short'}), time: new Date(at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}) : '';
+  return {kind: 'unsure', live: !background.cloudAt, title: t(refused ? 'pagesApplying.refusedTitle' : form ? 'pagesApplying.formStillTitle' : 'pagesApplying.wasItSent'), meta: when, pill: cancelling ? pillOf(background, cancelling) : null, tone: 'warn', frame: '',
+    note: t(refused ? (afterPressOf(background) === 'spam' ? 'pagesApplying.spamNote' : 'pagesApplying.refusedNote') : form ? 'pagesApplying.formStillNote' : 'pagesApplying.verifyHelp'), input: !background.cloudAt, filling: '', marks: false,
+    submit: form ? {on: false, hint: t('helperFlow.usePageSubmit')} : null, ...(refused ? {refused} : {})};
 }
 
 // Why (A01, 20 Dec 2026): LinkedIn's own sign-in page ended this run. The general card ("The form closed", Fill it again) hid that, and a new fill inside LinkedIn's 24 h pause
@@ -205,15 +205,16 @@ const askButtons = (card, window) => {
 
 // The kinds whose buttons never depend on anything else. One button, never two ways to choose from (owner, 20 Dec 2026, via coordinator 27: the next step is "very clear at any point").
 // Why-changed: Open in my browser waited in a closed form's ⋯ — owner, 21 Dec 2026: it "opens the session from scrtach. We never want to reset a sessions."
+// A refused application is not asked "was it sent?": the person looks at it, or says it was not sent (A88).
 const KIND_BUTTONS = {
-  waiting: () => ({row: ['stop'], menu: []}), unsure: () => ({row: ['unsure'], menu: []}), posting: () => ({row: ['removeJob'], menu: []}), unread: () => ({row: ['cancelRun'], menu: []}), noform: () => ({row: ['openBrowser'], menu: ['skip']}), window: () => ({row: ['sent'], menu: ['skip']}),
+  waiting: () => ({row: ['stop'], menu: []}), unsure: card => ({row: card.refused ? ['lookAtForm', 'wasNotSent'] : ['unsure'], menu: []}), posting: () => ({row: ['removeJob'], menu: []}), unread: () => ({row: ['cancelRun'], menu: []}), noform: () => ({row: ['openBrowser'], menu: ['skip']}), window: () => ({row: ['sent'], menu: ['skip']}),
   linkedin: card => (card.paused ? {row: ['renewLinkedin'], menu: ['openBrowser', 'skip']} : {row: ['fillAgain'], menu: ['renewLinkedin', 'openBrowser', 'skip']}),
   closed: () => ({row: ['fillAgain'], menu: ['skip']}),
 };
 
 /**
  * Pure: the drawer's buttons for a card, by name, where each one goes: `row` (the action row, the first one primary) or `menu` (the drawer's ⋯). `window`: Show in a window is offered here.
- * Names: removeJob, cancelRun, solveCheck, signIn, finishForm, renewLinkedin, stop, submit, hint, showIt, sent, unsure, fillAgain, answerNext, continueFilling, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
+ * Names: removeJob, cancelRun, solveCheck, signIn, finishForm, renewLinkedin, stop, submit, hint, showIt, sent, unsure, lookAtForm, wasNotSent, fillAgain, answerNext, continueFilling, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
  * Why (27, 18 Dec 2026: "every drawer state the text names a button for actually renders that button"): one pure list, so a test reads each card's words against its buttons.
  */
 export function liveButtons(card, {window = false} = {}) {

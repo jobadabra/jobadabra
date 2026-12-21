@@ -82,9 +82,9 @@ test('a later press replaces what the page was, a late report of an earlier pres
   const say = (word, at) => store.handoff(job.url, session, 'owned-browser', 'submission_outcome_unknown', undefined, '', word, at);
   await store.handoff(job.url, session, 'owned-browser', 'incomplete_or_uncertain');
   assert.equal((await say('form', 100)).afterPress, 'form');
-  assert.equal((await say('moved', 100)).afterPress, 'form', 'the same press again changes nothing');
+  assert.equal((await say('moved', 100)).afterPress, 'form', 'the same read reported again changes nothing');
   assert.equal((await say('moved', 200)).afterPress, 'moved', 'the person pressed again and the page moved on');
-  assert.equal((await say('form', 150)).afterPress, 'moved', 'an earlier press reported late');
+  assert.equal((await say('form', 150)).afterPress, 'moved', 'an earlier read reported late');
   assert.equal((await say('', 300)).afterPress, undefined, 'a later press with no clear page is unknown again: "Was this sent?"');
   assert.equal((await say('moved', 150)).afterPress, undefined, 'an earlier read reported late never refills it (Codex on #5087)');
 });
@@ -96,4 +96,16 @@ test('a run whose page moved on after the press is not filled again after a rest
   assert.equal(unsureComesBack(run('form'), {now: 1000}), true);
   assert.equal(unsureComesBack(run(undefined), {now: 1000}), true);
   assert.equal(unsureComesBack(run('moved'), {now: 1000}), false);
+});
+
+// #5097 fills a refused form again after a restart: it must still say it was refused, through the refill and its hand-over.
+test('a refused application filled again after a restart keeps its word', async () => {
+  const {handedWord, keptAfter} = await import('../../../lib/after-send.js');
+  const refilling = {state: 'queued', reason: '', unsurePress: true};
+  assert.deepEqual(keptAfter(refilling, {afterPress: 'spam', afterAt: 5}), {afterPress: 'spam', afterAt: 5});
+  assert.equal(handedWord({unsurePress: true, afterPress: 'spam'}, 'review_requested', ''), 'spam');
+  assert.equal(handedWord({unsurePress: true, afterPress: 'spam'}, 'submission_outcome_unknown', '', 0), 'spam', 'the hand-over of the refill itself reads no page');
+  assert.equal(handedWord({unsurePress: true, afterPress: 'spam'}, 'submission_outcome_unknown', '', 9), '', 'a read of a later press replaces the old word, also with unknown');
+  assert.equal(handedWord({afterPress: 'spam'}, 'review_requested', ''), '', 'a run that is not filled again after a press keeps none');
+  assert.deepEqual(keptAfter({state: 'queued', reason: ''}, {afterPress: 'spam', afterAt: 5}), {});
 });

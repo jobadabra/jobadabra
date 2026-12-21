@@ -6,7 +6,7 @@ import {MAIL_NEEDS} from './account-mail.js';
 import {aboutToSend, dockBucket, isLive, isSubmitted, sessionReview, sessionState} from './session-state.js';
 import {readSessionMessage} from './session-message.js';
 import {formGone as appClosedForm} from './handed-words.js';
-import {filledAhead, pressedForm, pressedMoved, pressedUnsure, wasReady} from './ready-groups.js';
+import {filledAhead, pressedForm, pressedRefused, pressedMoved, pressedUnsure, wasReady} from './ready-groups.js';
 import {closedQuestions} from './live-card.js';
 import {askedItems} from './asked-items.js';
 
@@ -82,6 +82,7 @@ const stillAsks = questions => (questions.length ? ['StillAsks', {question: ques
 export function turnAction(item, {gone = false, ready = false, left = 0, paused = false, form = null} = {}) {
   const held = item?.background || {};
   // Why (21 Dec 2026, owner via coordinator 27, A63/A65): after a Send the form is still there: the row says what it still asks (the page's own questions), never a second automatic send. Anything else is the person's question "was it sent?".
+  if (pressedRefused(held)) return ['Refused', {}];
   if (pressedUnsure(held)) return pressedForm(held) ? stillAsks(askedOn(item, form).map(one => one.label)) : ['ConfirmSent', {}];
   // Why (A01, the 0.9.71 retest; owner, 19 Dec 2026, "Ship it (Recommended)" on the row render): the questions a background form still names lead its row, by name, from the drawer's own list, so an agreement is counted too.
   const asked = askedOn(item, form);

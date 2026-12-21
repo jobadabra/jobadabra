@@ -135,6 +135,70 @@ test('J-submit: a Send that leaves the page unchanged is asked to the app once, 
   assert.equal(store['submit:7'].closed, true, 'the watch is over: the same press is never watched again');
 });
 
+// A88 (live, 21 Dec 2026): the refusal appeared about 30 s after the verdict "unknown" and was never read. One later look reads it.
+test('J-submit: a refusal that appears after the first verdict is read once more and reported', async t => {
+  let now = 6_000_000, refused = false;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; if (now > 6_050_000 && !refused) { refused = true; landed = {url: FORM.url, reading: {...FORM.reading, text: "We couldn't submit your application. Your application submission was flagged as possible spam."}}; } queueMicrotask(callback); return 0; });
+  const ext = await extension(t), {createSubmitWatch} = ext;
+  const asked = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => { asked.push({path: new URL(url).pathname, body: JSON.parse(init?.body || '{}')}); return new Response(JSON.stringify({ok: true, confirmation: false, after: refused ? 'spam' : ''}), {status: 200, headers: {'content-type': 'application/json'}}); });
+  personSubmitted(now, ext);
+  landed = FORM;
+  await createSubmitWatch({note: async () => {}, ended: async () => {}}).watchSubmission(7);
+  for (let i = 0; i < 2000 && asked.filter(call => call.path === '/extension/confirmation').length < 2; i++) await new Promise(resolve => setImmediate(resolve));
+  const reads = asked.filter(call => call.path === '/extension/confirmation');
+  assert.equal(reads.length, 2, `the first read and one later look: ${reads.length}`);
+  assert.match(reads[1].body.text, /flagged as possible spam/);
+});
+
+// Review on #5105: after an automatic Send the hand-over marks the session as the person's, and the later read must still happen (it only reads).
+test('J-submit: after an automatic Send is handed over, a late refusal is still read', async t => {
+  let now = 7_000_000, refused = false;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; if (now > 7_050_000 && !refused) { refused = true; landed = {url: FORM.url, reading: {...FORM.reading, text: "We couldn't submit your application."}}; } queueMicrotask(callback); return 0; });
+  const ext = await extension(t), {createSubmitWatch} = ext;
+  const row = {mode: 'auto', attempt: 'a1', manualRequired: false, revealedAt: 1};
+  const reads = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === '/extension/confirmation') { reads.push(JSON.parse(init.body)); row.manualRequired = true; }   // from the hand-over on, the session is the person's
+    return new Response(JSON.stringify({ok: true, confirmation: false, after: refused ? 'refused' : ''}), {status: 200, headers: {'content-type': 'application/json'}});
+  });
+  personSubmitted(now, ext);
+  Object.assign(local, {backgroundOwner: 'owned-browser', backgroundApplySessions: {[SESSION]: row}});
+  t.after(() => { delete local.backgroundOwner; delete local.backgroundApplySessions; });
+  store['submit:7'] = {...store['submit:7'], automation: true, attempt: 'a1'};
+  landed = FORM;
+  await createSubmitWatch({note: async () => {}, ended: async () => {}}).watchSubmission(7);
+  for (let i = 0; i < 2000 && reads.length < 2; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads.length, 2, `the first read and the later one: ${reads.length}`);
+  assert.match(reads[1].text, /couldn't submit/);
+});
+
+// Review on #5105: after the person's own Send, a redirect to a page that is no confirmation is nobody else's to read; and a later "unknown" replaces the earlier word.
+test('J-submit: a redirect after the person\'s Send is read once more, and a later unknown replaces "the form is still there"', async t => {
+  let now = 8_000_000, moved = false;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; if (now > 8_050_000 && !moved) { moved = true; landed = {url: `${POSTING}/error`, reading: {title: 'Error', headings: ['Something went wrong'], text: 'Something went wrong.', inputs: 0}}; } queueMicrotask(callback); return 0; });
+  const ext = await extension(t), {createSubmitWatch} = ext;
+  const reports = [], reads = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const body = JSON.parse(init?.body || '{}'), confirmation = new URL(url).pathname === '/extension/confirmation';
+    if (confirmation) reads.push(body);
+    else if (body.action === 'manual') reports.push(body);
+    return new Response(JSON.stringify({ok: true, confirmation: false, after: moved ? '' : 'form'}), {status: 200, headers: {'content-type': 'application/json'}});
+  });
+  personSubmitted(now, ext);
+  Object.assign(local, {backgroundOwner: 'owned-browser', backgroundApplySessions: {[SESSION]: {mode: 'fill', manualRequired: false, revealedAt: 1}}});
+  t.after(() => { delete local.backgroundOwner; delete local.backgroundApplySessions; });
+  await createSubmitWatch({note: async () => {}, ended: async () => {}}).watchSubmission(7);
+  for (let i = 0; i < 2000 && reports.length < 2; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads.length, 2, `the first read and the redirected page: ${reads.length}`);
+  assert.deepEqual(reports.map(report => report.afterPress), ['form', undefined]);
+  assert.ok(reports[1].readAt > reports[0].readAt, 'the later read is timed, so it replaces the word');
+});
+
 test('J-submit: while a check stands over the page nothing is said about the press; once it is gone the page is read as usual (owner, 21 Dec 2026)', async t => {
   const ext = await extension(t), {createSubmitWatch} = ext;
   let now = 4_000_000;
@@ -196,4 +260,3 @@ test('J-submit: a widget already over the page at the press holds nothing: the p
   await createSubmitWatch({note: async () => {}}).watchSubmission(7);
   assert.ok(now - pressed < 30_000, `no hold: the watch ended ${now - pressed} ms after the press`);
 });
-
