@@ -15,7 +15,8 @@ const fakeChrome = {
     session: {get: async keys => Object.fromEntries([].concat(keys).filter(key => key in store).map(key => [key, store[key]])), set: async items => { Object.assign(store, items); }, remove: async keys => { for (const key of [].concat(keys)) delete store[key]; }},
   },
   tabs: {get: async id => (id === 7 && landed ? {id, url: landed.url, status: 'complete'} : null)},
-  scripting: {executeScript: async () => [{result: landed?.reading || null}]},
+  // The check read (check-over.js drawnOver) answers from `landed.check()`; every other read gets the page.
+  scripting: {executeScript: async ({func} = {}) => [{result: func?.name === 'drawnOver' ? !!landed?.check?.() : landed?.reading || null}]},
 };
 /** The extension's modules, loaded under the fake Chrome, which lives only for this test (journeys.test.js runs other scenarios in the same process). */
 async function extension(t) {
@@ -132,4 +133,19 @@ test('J-submit: a Send that leaves the page unchanged is asked to the app once, 
   await createSubmitWatch({note: async () => {}, ended: async () => {}}).watchSubmission(7);
   assert.equal(asked.filter(call => call.path === '/extension/confirmation').length, 1, `the app read the unchanged page once: ${JSON.stringify(asked.map(call => call.path))}`);
   assert.equal(store['submit:7'].closed, true, 'the watch is over: the same press is never watched again');
+});
+
+test('J-submit: while a check stands over the page nothing is said about the press; once it is gone the page is read as usual (owner, 21 Dec 2026)', async t => {
+  const ext = await extension(t), {createSubmitWatch} = ext;
+  let now = 4_000_000;
+  const pressed = now, asked = [];
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
+  t.mock.method(globalThis, 'fetch', async url => { asked.push({path: new URL(url).pathname, after: now - pressed}); return new Response(JSON.stringify({ok: true, confirmation: false}), {status: 200, headers: {'content-type': 'application/json'}}); });
+  personSubmitted(now, ext);
+  landed = {...FORM, check: () => now - pressed < 60_000};   // the person takes a minute over the check
+  await createSubmitWatch({note: async () => {}}).watchSubmission(7);
+  const reads = asked.filter(call => call.path === '/extension/confirmation');
+  assert.equal(reads.length, 1, 'read once');
+  assert.ok(reads[0].after >= 79_000, `no read while the check was open, then the page's 20 s again: ${reads[0].after} ms`);
 });

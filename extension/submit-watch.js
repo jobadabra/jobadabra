@@ -2,6 +2,7 @@
 // if it is the site's confirmation. The address alone is not a submission, and a press that leaves the page unchanged is not one either. A FLOW FILE (docs/flows/applying.md).
 // Guards: the confirmation, submit-outcome and tab-pages tests in desktop/test and the e2e row "the person submits a form" (npm run flows).
 import {backgroundContext, backgroundChallenge, setBackgroundWatcher} from './background-apply.js';
+import {afterCheck} from './check-over.js';
 import {plainWhy} from './ai-reply.js';
 import {KEY} from './tab-identity.js';
 import {LATE_CONFIRMATION_MS} from './tab-pages.js';
@@ -120,11 +121,12 @@ export function createSubmitWatch(ctx) {
       let last = submit.fingerprint;
       let stableSince = Date.now();
       let calls = submit.calls || 0, word = '';   // word: the last read's word for the page (form, moved or '' = unknown)
-      const deadline = pressAt + SUBMIT_WAIT_MS;
+      let since = pressAt, deadline = pressAt + SUBMIT_WAIT_MS;   // since: the start of the 20 s the outcome has, started again while a check is open
       // Sleep only until the deadline, then take that sample. A sample a few milliseconds later would be
       // "too old" and would skip both the read and the "page unchanged" line.
       while (calls < ASK_LIMIT && Date.now() < deadline) {
         await new Promise(resolve => setTimeout(resolve, Math.min(1000, deadline - Date.now())));
+        since = await afterCheck(tabId, pressAt, since, () => logOnce(tabId, 'submit, a check stands over the page: waiting for it', {})); deadline = since + SUBMIT_WAIT_MS;
         const fresh = await sessionGet([key, `judged:${tabId}`]);
         submit = fresh[key];
         if (submit?.at !== pressAt || fresh[`judged:${tabId}`] === pressAt) return; // a newer press, or already marked
@@ -137,7 +139,7 @@ export function createSubmitWatch(ctx) {
         if (after !== last) { last = after; stableSince = Date.now(); }
         const now = Math.min(Date.now(), deadline);
         const gate = submissionOutcome({
-          at: pressAt, now, from: submit.url, to: tab.url, before: submit.fingerprint, after, stableFor: now - stableSince,
+          at: since, now, from: submit.url, to: tab.url, before: submit.fingerprint, after, stableFor: now - stableSince,
         });
         if (gate.why === 'unchanged') { await settleUnchanged(tabId, tab, reading, gate, {key, submit, pressAt, calls, word}); return; }
         // A blank document mid-navigation is not the outcome. Wait for content, unless this is the last sample.
