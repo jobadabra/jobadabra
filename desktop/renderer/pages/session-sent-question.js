@@ -5,10 +5,11 @@ import {actionButton} from './action-row.js';
 import {sessionDay} from '../session-time.js';
 
 const word = (key, values) => t(`pagesApplying.${key}`, values);
-/** The recorded attempt and an empty sent date, for the drawer's text (owner, 21 Dec 2026: the footer has buttons only); the caller keeps the one it drew, so an edit survives redraws. */
+/** The recorded attempt and the sent day (as before, the day it was opened), for the drawer's text (owner, 21 Dec 2026: the footer has buttons only); the caller keeps the one it drew, so an edit survives redraws. */
 export function sentDay(item) {
   const today = sessionDay(Date.now()), field = el('label', 'ss-sent-on');
   const input = Object.assign(el('input'), {type: 'date', id: 'ss-sent-day', max: today});   // a date control, not a text box (test/guards/rules/text-fields.test.js)
+  input.setAttribute('value', sessionDay(item.startedAt) || today);
   field.append(el('span', 'muted small', word('sentOn')), input);
   const attempt = sessionDay(item.background?.submittedAt) || word('unknownDate');
   const line = el('div');

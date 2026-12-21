@@ -46,7 +46,7 @@ test('the drawer keeps verification when a page is gone and records only an indi
   assert.deepEqual(recorded, []);
   const [sent, notSent] = actions.querySelectorAll('button');
   const input = actions.querySelector('input');
-  assert.equal(input.value, '');
+  assert.equal(input.getAttribute('value'), '2026-12-15');
   assert.match(actions.textContent, /Attempted 2026-12-16 · No confirmation received/);
   input.value = '2026-12-16';
   sent.click();

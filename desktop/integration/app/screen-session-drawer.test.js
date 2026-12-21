@@ -66,7 +66,7 @@ test('an unconfirmed attempt opens for verification before the person records an
   const {listActions, title, day, attempt, answers, primaries} = probe.result.unsure;
   assert.deepEqual(listActions, ['Verify outcome']);
   assert.equal(title, 'Verify outcome');
-  assert.equal(day, '', 'the sent date is not inferred');
+  assert.equal(day, sessionDay(OPENED), 'the sent day keeps its default, as on main');
   assert.ok(attempt.includes(`Attempted ${sessionDay(ATTEMPTED)} · No confirmation received`));
   assert.deepEqual(answers, ['Confirmed sent', 'Confirmed not sent']);
   assert.deepEqual(primaries, []);
