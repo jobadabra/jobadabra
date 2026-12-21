@@ -201,6 +201,7 @@ test('a longer list is ticked in a menu, and an option with a comma in it stays 
   tick('Python (pandas, NumPy)'); tick('Excel');
   assert.equal(menu().querySelector('.ui-multi-clear').textContent, 'Clear', 'words, not a key');
   assert.match(first.querySelector('.select-button').textContent, /Excel, Python \(pandas, NumPy\)/);
+  assert.deepEqual(first.answers().map(({key, picks}) => ({key, picks})), [{key: 'g-1', picks: ['Excel', 'Python (pandas, NumPy)']}], 'handed on as picks, not as text');
   const typed = Object.fromEntries(first.answers().map(one => [one.question, one.value])), again = askedList(form, {write, typed});
   button(again, /^Use$/).click(); await settle();
   assert.deepEqual(calls, [['Tools', {key: 'g-1', picks: ['Excel', 'Python (pandas, NumPy)']}, true]]);
@@ -213,7 +214,7 @@ test('a suggestion picks only options the form offers; on a closed form there is
   assert.equal(answer.value, '["French"]');
   const closed = askedList(form);
   assert.deepEqual([closed.querySelectorAll('button').length, closed.answers()], [0, []]);
-  assert.equal(askedList(form, {...recorder(), typed: {Languages: 'French, English'}}).answers()[0].value, 'French, English', 'words typed before are no picks, and break nothing');
+  assert.equal(askedList(form, {...recorder(), typed: {Languages: 'French, English'}}).answers()[0].picks.length, 0, 'words typed before are no picks, and break nothing');
 });
 
 test('a number of the form is asked in a number box', () => {

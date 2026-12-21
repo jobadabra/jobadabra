@@ -371,11 +371,11 @@ export function renderLive(item, on) {
   // Fill it again on a closed form that still asks something: a page found open after all takes the answers in place (pages/held-answer-press.js, A01); a page that is gone keeps each answer like a Needs-you answer, then the form
   // is filled again in the background from its kept copy (lib/fill-again.js: it stops at Ready, nothing is pressed).
   const carryOn = () => button(goOnWords, 'primary', async event => {
-    const pressed = event.currentTarget, given = asks.answers().filter(one => one.value);
+    const pressed = event.currentTarget, given = asks.answers().filter(one => (one.picks ? one.picks.length : one.value));
     pressed.disabled = true;   // with nothing answered it still fills the form again: what is left is asked on the new page
     const inPage = given.length && answersInPage(item) ? await answerInPage(item, given, on) : 'gone';
     if (inPage !== 'gone') { pressed.disabled = inPage === 'done'; return; }
-    for (const one of given) {
+    for (const one of given.filter(each => !each.picks)) {   // this form's own options are never kept as an answer (Claude review on #5041): they are asked again
       const kept = await Promise.resolve(window.pilot.rememberAnswer(one.question, one.value)).catch(error => ({ok: false, error: String(error?.message || error)}));
       if (!kept?.ok) { pressed.disabled = false; on.toast?.(t('pagesReadyTab.answerNotSaved'), kept?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); return; }
     }
