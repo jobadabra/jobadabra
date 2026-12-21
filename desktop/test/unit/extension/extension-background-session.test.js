@@ -242,3 +242,20 @@ test('the one field found gives back its whole label, so a long question reaches
   assert.ok(whole.length > 120);
   assert.deepEqual(at && [at.documentId, at.frameId, at.label], ['doc-1', 0, whole]);
 });
+
+// Coordinator 27, 21 Dec 2026: two CI reds (#5027, main 51a89162). Measured in the real extension: a new tab has neither `url` nor `pendingUrl` for a moment while it takes its first address, and a second poll then
+// handed 5 of 24 healthy jobs to the person as "no longer open".
+test('a second poll while the new tab has no address yet keeps the job; a tab that is gone or shows another application still fails closed', async () => {
+  const fake = browser(), run = createBackgroundSession({chrome: fake.chrome, parseMark}), command = {session: 's-new', url: 'https://jobs.example.test/app#jobpilotto-fill=s-new', mode: 'fill'};
+  const {tab} = await run.start(command), shows = address => fake.tabs.set(tab, {id: tab, windowId: 1, ...address});
+  for (const [why, address, ok] of [['no address yet', {url: '', pendingUrl: ''}, true], ['its first address on the way', {url: '', pendingUrl: command.url}, true], ['its address', {url: command.url}, true],
+    ['another application', {url: 'https://jobs.example.test/app#jobpilotto-fill=s-other'}, false], ['an empty tab of someone else', {url: 'about:blank'}, false]]) {
+    shows(address);
+    const again = await run.start(command);
+    assert.deepEqual([again.ok, fake.windows.size], [ok, 1], why);
+  }
+  shows({url: ''});
+  assert.equal(await run.closeSession('s-new'), false, 'no address is never taken as proof for closing it');
+  fake.tabs.delete(tab);
+  assert.equal((await run.start(command)).ok, false, 'gone');
+});

@@ -58,7 +58,7 @@ function world(mode) {
 /** The app's answer to one message of the extension, kept for a red's evidence. */
 async function handled(body) {
   const reply = await app.controller.handle(body);
-  if (body?.action !== 'poll') told.push({action: body?.action, reason: body?.reason, requiredComplete: body?.requiredComplete, pageCurrent: body?.pageCurrent, safe: body?.safe, reply: {reason: reply?.reason, state: reply?.state?.state || reply?.state}});
+  if (body?.action !== 'poll') told.push({action: body?.action, reason: body?.reason, detail: body?.detail, requiredComplete: body?.requiredComplete, pageCurrent: body?.pageCurrent, safe: body?.safe, reply: {reason: reply?.reason, state: reply?.state?.state || reply?.state}});
   return reply;
 }
 
@@ -110,6 +110,7 @@ for (const [mode, label, done] of [['fill', 'Background', 'ready_for_review'], [
     assert.equal(asked.reason, 'incomplete_or_uncertain');
     assert.equal(asked.readyAt || 0, 0, 'nothing was ready yet');
     const page = context.pages().find(each => each.url().startsWith(job.url));
+    assert.ok(page, `the job was handed over with no page open: ${asked.reason}; told: ${JSON.stringify(told.slice(-5))}`);
     assert.equal(await page.locator('#bonus').count(), 0, 'the follow-up question is not there yet');
 
     // The person edits a filled field on the open page; from here every field written or chosen again is counted.
