@@ -20,7 +20,7 @@ const {rowOf} = await import('../../../renderer/pages/needs-list.js');
 const {asReopening, reopening, whileReopening} = await import('../../../renderer/reopening.js');
 
 // Exercise the render state with an in-flight operation, without wiring recovery back to a fresh fill.
-const opening = item => whileReopening(item.id, () => window.pilot.sessionFillAgain(item.id));
+const opening = item => whileReopening(item.id, () => globalThis.window.pilot.sessionFillAgain(item.id));
 const buttons = () => [...doc.getElementById('ss-actions').querySelectorAll('button')], title = () => doc.getElementById('ss-next-title').textContent;
 const press = () => { const [button] = buttons(); if (!button.disabled) button.run({currentTarget: button}); };   // as a browser does: a button that is off hears nothing
 const row = item => rowOf({key: item.id, step: [item.background.kept ? 'Continue' : 'FillAgain', {}], title: item.title, company: item.company, logo: doc.createElement('span'), press: async () => {}}, () => {});
