@@ -14,7 +14,7 @@ export const GAP_MS = 10 * 1000, AGAIN = 3;
 export function menuRearm({storage, client, queueFill, log = () => {}, later = (fn, ms) => setTimeout(fn, ms)}) {
   const done = new Set(), latest = new Map();   // key; session id -> the last form state seen
   const arm = (id, label, choice, times, why) => {
-    queueFill(id, label, choice);
+    if (queueFill(id, label, choice) === false) return log('fill', 'menu not armed: two questions share these words', {id, field: String(label).slice(0, 60)});
     log('fill', why, {id, field: String(label).slice(0, 60), times});
     if (times > AGAIN) return;
     later(() => { if ((latest.get(id)?.pending || []).includes(label)) arm(id, label, choice, times + 1, 'menu armed again: the field is still empty'); }, GAP_MS);

@@ -17,7 +17,7 @@ function rig(defaults = {}, {accepted = Promise.resolve('filled'), verdicts} = {
   const storage = {settings: () => ({questionVerdicts: verdicts}), saveSettings() {}};
   registerSessionHandlers({ipcMain: {handle: (name, fn) => handlers.set(name, fn)}, appLog() {}, here, getWindow: () => null, nativeImage: {createFromPath: () => ({})}, extensionGate: () => null, DEMO: false,
     storage, dialog: {}, server: {}, claudeConsent: async () => true, apply: {}, pipeline: {},
-    review: {queueFill: (...args) => filled.push(args), waitForFill: (...args) => { filled.push(args); return accepted; }, queueClose() {}, forget() {}, allStates: () => []},
+    review: {fullLabel: (_, label) => label, queueFill: (...args) => filled.push(args), waitForFill: (...args) => { filled.push(args); return accepted; }, queueClose() {}, forget() {}, allStates: () => []},
     learnUse: {remember: async (labels, about) => { asked.push(about);
       if (verdicts) return rememberDefaults(storage, labels, {...about, client: null});
       return Object.fromEntries(labels.map(label => [cleaned(label), defaults[cleaned(label)] ?? true])); },

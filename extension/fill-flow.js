@@ -58,7 +58,7 @@ export function initFillFlow(shared) {
 // in the page by the extension's own fill (fill-one.js fillOne, page/propose.js), the page scripts loaded first if a reload took them. Logged without the value.
 function onFillOne(message, sender, reply) {
   if (message?.type !== 'panelFillOne' || !sender.tab) return false;
-  const tabId = sender.tab.id, label = String(message.label || '').slice(0, 120), value = String(message.value || '').slice(0, 200);
+  const tabId = sender.tab.id, label = String(message.label || '').slice(0, 500), value = String(message.value || '').slice(0, 200);   // 500: the question's whole wording (A114), matched exactly
   fillOne({tabId, target: {tabId, frameIds: [sender.frameId ?? 0]}, top: !sender.frameId, label, value, expires: Number(message.expiresAt) || Infinity, busy: () => fillsNow.has(tabId)})
     .then(result => reply({ok: !!result.ok, armed: !!result.armed})).catch(error => reply({ok: false, error: String(error?.message || error)}));
   return true;

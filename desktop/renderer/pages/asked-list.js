@@ -33,7 +33,7 @@ function writer(row, write, isLast) {
 // An agreement: the person reads the page's whole text, then ticks. The tick carries that text, so a page that says something else by then refuses it; unticking here unticks the page.
 // Why (owner, 19 Dec 2026, asked via AskUserQuestion: "Tick in the drawer"): the person's own tick is copied; nothing else ever ticks one. The box shows only what the page confirmed.
 function tickPart(row, write, isLast) {
-  const {agreement, label} = row.item, box = Object.assign(el('input', ''), {type: 'checkbox', ariaLabel: label}), words = el('span', '', agreement.text), line = el('label', 'ss-agree');
+  const {agreement, shown} = row.item, box = Object.assign(el('input', ''), {type: 'checkbox', ariaLabel: shown}), words = el('span', '', agreement.text), line = el('label', 'ss-agree');
   box.addEventListener('change', async () => {
     const wanted = !!box.checked;
     box.disabled = true;
@@ -61,7 +61,7 @@ function answerPart(row, send, typed) {
   const parts = [];
   // The form's own long-text box and date picker get the app's paragraph box and date picker (owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)").
   const input = answerControl({control: item.kind === 'text' && ['textarea', 'date', 'number'].includes(item.type) ? item.type : CONTROL[item.kind], options: item.options}, row.value, next => { row.value = next; if (choice && next && send) send({value: next}, parts); },
-    {ariaLabel: item.label, placeholder: t('pagesCommon.yourAnswer'), exact: item.kind === 'several'});
+    {ariaLabel: item.shown, placeholder: t('pagesCommon.yourAnswer'), exact: item.kind === 'several'});
   if (item.kind === 'several') input.focus = () => input.querySelector('button').focus();   // a group of buttons takes no focus itself
   input.classList.add('ss-ask-input');
   row.input = input;
@@ -89,7 +89,7 @@ function controls(row, {write, showInPage, typed, isLast}) {
 /** Whether an agreement's shown text begins with its own name: the row then says it once. */
 const namesItself = (item, write) => item.kind === 'tick' && !!write && !!item.agreement?.text && flat(item.agreement.text).startsWith(flat(item.label));
 /** A row's name, and its knockout mark. */
-const rowHead = (item, write) => [...(namesItself(item, write) ? [] : [el('b', 'ss-need-title', item.unnamed ? t('pagesDynamicSessionReports.m350', {unnamed: item.unnamed, count: item.unnamed}) : item.label)]),
+const rowHead = (item, write) => [...(namesItself(item, write) ? [] : [el('b', 'ss-need-title', item.unnamed ? t('pagesDynamicSessionReports.m350', {unnamed: item.unnamed, count: item.unnamed}) : item.shown)]),
   ...(item.knockout ? [el('b', 'ss-need-knock', t('pagesDetails.knockout'))] : [])];
 
 /** What a given answer is shown as in its kept row: the value, the options picked, or nothing for an agreement (its text is the row's own). */

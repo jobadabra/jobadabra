@@ -12,7 +12,8 @@ function namedField(label, focus) {
   if (!panel) return 0;
   const identity = text => panel.clean(text).slice(0, 120).toLowerCase();
   const wanted = identity(label);
-  const matches = wanted ? panel.fields().filter(field => identity(field.label) === wanted) : [];
+  const same = wanted ? panel.fields().filter(field => panel.clean(field.label).toLowerCase() === panel.clean(label).toLowerCase()) : [];
+  const matches = same.length && String(label).length !== 120 ? same : wanted ? panel.fields().filter(field => identity(field.label) === wanted) : [];   // the whole wording first, then the cut key; 120 characters may be a cut key (A114)
   if (focus && matches.length === 1) panel.flash(matches[0].el, {nearest: true});
   return matches.length;
 }
@@ -23,7 +24,8 @@ function namedFieldWhole(label) {
   if (!panel) return {count: 0, label: ''};
   const identity = text => panel.clean(text).slice(0, 120).toLowerCase();
   const wanted = identity(label);
-  const matches = wanted ? panel.fields().filter(field => identity(field.label) === wanted) : [];
+  const same = wanted ? panel.fields().filter(field => panel.clean(field.label).toLowerCase() === panel.clean(label).toLowerCase()) : [];
+  const matches = same.length && String(label).length !== 120 ? same : wanted ? panel.fields().filter(field => identity(field.label) === wanted) : [];   // the whole wording first, then the cut key; 120 characters may be a cut key (A114)
   return {count: matches.length, label: matches.length === 1 ? String(matches[0].label || '') : ''};
 }
 
@@ -99,12 +101,13 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     return {ok: true, reused: !!tabs.find(each => parseMark(each.url) === id), window: win.id, tab: tab.id};
   }
 
-  async function requireManual(session, reason = 'needs_user') { return serial(() => manualOne(session, reason)); }
-  async function manualOne(session, reason) {
+  async function requireManual(session, reason = 'needs_user', since = 0) { return serial(() => manualOne(session, reason, since)); }
+  // `since`: when this hand-over began. One the person's pass of a check overtook speaks of the page before it, and holds nothing (-> false).
+  async function manualOne(session, reason, since = 0) {
     const id = String(session || ''), rows = await all(), row = rows[id];
-    if (!row) return false;
+    if (!row || (since && row.resumedAt >= since)) return false;
     if (row.manualRequired) return true;
-    rows[id] = {...row, manualRequired: true, manualReason: String(reason).slice(0, 80), manualAt: Date.now(), checkDone: false};
+    rows[id] = {...row, manualRequired: true, manualReason: String(reason).slice(0, 80), manualAt: Date.now(), checkDone: false, told: false};
     await save(rows);
     return true;
   }

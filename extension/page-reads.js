@@ -44,6 +44,13 @@ async function choiceGroups(tabId) {
 // (never its value), and the buttons and short links a person could press. In the page's own language: nothing here matches words.
 // The label right before a box (page/label-before.js) and the required mark (page/required-mark.js) must be in this world when the sketch asks for them.
 export const labelReaderIn = tabId => chrome.scripting.executeScript({target: {tabId}, files: ['page/deep-dom.js', 'page/required-mark.js', 'page/label-before.js']}).catch(() => {});
+/** pageSketchOf with each label up to 500 characters, for the form check, which matches the whole question (A114). Null as pageSketchOf. */
+export async function wholePageSketchOf(tabId) {
+  // Set in the page and cleared again, so the closed script below keeps taking no arguments.
+  const cap = max => chrome.scripting.executeScript({target: {tabId}, args: [max], func: value => { globalThis.__jobadabraLabelMax = value; }}).catch(() => {});
+  await cap(500);
+  try { return await pageSketchOf(tabId); } finally { await cap(0); }
+}
 export function pageSketchOf(tabId) {
   return chrome.scripting.executeScript({target: {tabId}, func: () => {   // a closed script: desktop/e2e/ladder-capture.mjs runs its body on its own (no arguments)
     // Never the extension's own UI (the panel's shadow root, the step box, the note, the Submit guard: ids jobadabra-*, jobadabra-*): what the AI is shown is the page,
@@ -58,7 +65,7 @@ export function pageSketchOf(tabId) {
     const controls = all('input, select, textarea')
       .filter(el => el.type === 'file' || (el.type !== 'hidden' && shown(el)))   // an upload behind a button keeps its input hidden
       .filter(el => !['submit', 'button', 'reset', 'image'].includes(el.type))
-      .map(el => ({type: el.tagName === 'INPUT' ? el.type : el.tagName.toLowerCase(), label: labelOf(el).slice(0, 80), required: window.__jobadabraRequired?.marked ? window.__jobadabraRequired.marked(el) : (!!el.required || el.getAttribute('aria-required') === 'true')}));
+      .map(el => ({type: el.tagName === 'INPUT' ? el.type : el.tagName.toLowerCase(), label: labelOf(el).slice(0, globalThis.__jobadabraLabelMax || 80), required: window.__jobadabraRequired?.marked ? window.__jobadabraRequired.marked(el) : (!!el.required || el.getAttribute('aria-required') === 'true')}));
     // An open modal dialog (a start step over the posting: jobs.ch "Create an account to apply faster", 11 Oct 2026) sits last in the DOM, behind the page's own navigation, so the 20-button cap cut it off and
     // the AI never saw its routes. What a person can act on is the dialog: its buttons and headings come first (found by structure only: a dialog the page shows, with or without the `open` attribute (jobs.ch shows its <dialog> by CSS, no `open`; its buttons are only listed when shown, so a closed one adds nothing); the AI still decides what they mean). Order only: the list is the same.
     const modalFirst = els => { const inModal = el => !!el.closest?.('dialog, [role=dialog], [role=alertdialog], [aria-modal=true]'); return [...els.filter(inModal), ...els.filter(el => !inModal(el))]; };

@@ -12,6 +12,7 @@ import {formAfterAnswer, formNext, forgetJudged} from './form-ready.js';
 import {allFactsSavedOf} from './triage-facts.js';
 import {fillOne} from './fill-one.js';
 import {createCheckPassed} from './check-passed.js';
+import {isCheckReason, saidAlready} from './check-wall.js';
 import {setApply, WORKING} from './apply-state.js';
 import {atWall} from './check-wall.js';
 import {clearCheckNeed, markCheck} from './page-mark.js';
@@ -164,18 +165,28 @@ export async function backgroundPage(tabId, role, botCheck) {
   return handed;
 }
 const AFTER_WORDS = new Set(['form', 'moved', 'refused', 'spam']);
+// Why (22 Dec 2026, CI and a forced order): a read of the check's page was still handing over when the person had passed it; the app counted "asked again" and refused every later pass.
+// Such a late or repeated hand-over is dropped here, before it can stop the fill that goes on. -> true when dropped; else the row is held.
+async function lateHandover(session, reason, began) {
+  const row = await owned().inspect(session);
+  const dropped = saidAlready(row, reason) || (!await owned().requireManual(session, reason, isCheckReason(reason) ? began : 0) && isCheckReason(reason) && !!row);
+  if (dropped) decide('apply', 'a late hand-over at a check was dropped', {session, reason});
+  return dropped;
+}
 /** Persist a job's manual override before yielding; runtime challenges reveal its existing live form, while preflight goes to manual review. `afterPress` ('form' | 'moved' | 'refused' | 'spam'): only with an unknown outcome, what the page was after the press (A63/A65); anything else is sent as unknown. `readAt` is when the page was read, so a later read replaces an earlier one. `judged`: the filled form's judge named the check, not the page's first look. */
 export async function backgroundChallenge(tabId, reason = 'captcha_runtime', afterPress = '', readAt = 0, judged = false) {   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+  const began = Date.now();   // before any wait: a pass during one of them overtakes this hand-over
   const context = await backgroundContext(tabId);
   if (!context || context.mode === 'read') return false;   // a triage read reports what it sees, whoever asks for the hand-over: the panel's password-box message came first on a sign-in page and silenced the read (13 Dec 2026)
-  await owned().requireManual(context.session, reason);
+  if (await lateHandover(context.session, reason, began)) return true;
   await chrome.scripting.executeScript({target: {tabId, allFrames: true}, world: 'MAIN', func: () => { window.__jobadabraStopped = true; }}).catch(() => {});
   // Why (21 Dec 2026, check-goes-on.test.mjs): a check or sign-in page never got a verdict, so the fill's dim stayed and dropped the person's own clicks there: they could not do the check in the app.
   setApply(tabId, 'your-turn');
   await checks.held(context.session, tabId, judged);
   // The page that showed the sign-in, so the app can tell LinkedIn's own (the person's session ran out) from a wall on the job's site (lib/easy-apply-batch.js wallReason).
   const page = reason === 'sign_in_required' ? await chrome.tabs.get(tabId).then(tab => tab?.url || '', () => '') : '';   // words-ok: our own hand-off reason id, not page knowledge
-  await request(context, {action: 'manual', reason, ...(page ? {page} : {}), ...(reason === 'submission_outcome_unknown' ? {...(AFTER_WORDS.has(afterPress) ? {afterPress} : {}), ...(readAt ? {readAt} : {})} : {})}).catch(() => null);
+  const told = await request(context, {action: 'manual', reason, ...(page ? {page} : {}), ...(reason === 'submission_outcome_unknown' ? {...(AFTER_WORDS.has(afterPress) ? {afterPress} : {}), ...(readAt ? {readAt} : {})} : {})}).catch(() => null);
+  if (told?.ok) await owned().patch(context.session, {told: true});
   const row = await owned().inspect(context.session);
   if (reason !== 'captcha_preflight' && !row.revealedAt) await owned().reveal(context.session);   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
   return true;

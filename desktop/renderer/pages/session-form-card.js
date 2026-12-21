@@ -1,6 +1,7 @@
 // Session page: the form's progress (the list's thin bar and its pill), the "Filled answers" fold, the missing-letter row, and the CV actions the ⋯ menu offers
 // (owner, 9 Dec 2026: one list, the rest folded; Tailor my CV, Check match and Add job to my list moved from a row into ⋯). Moved out of session-needs.js, which calls
 // showFormCard from showFormState. Guarded by test/unit/main/form-tab-closed.test.js, test/unit/renderer/letter-applying.test.js and need-proposal.test.js.
+import {shownQuestion} from '../full-question.js';
 import '../../i18n/screens-pages.js';
 import {addWords} from './add-result.js';
 import {t} from '../../i18n/index.js';
@@ -127,11 +128,11 @@ function fillFold(card, item, state, {counts, account}) {
   card.dataset.session = item.id;
   card.hidden = !filled.length && !left.length;
   const leftRow = (label, index) => {
-    const li = fieldRow('is-left', '', '○', label, index === 0 && state.needs ? t('pagesAuditThird.a179') : '');
+    const li = fieldRow('is-left', '', '○', shownQuestion(state.full, label), index === 0 && state.needs ? t('pagesAuditThird.a179') : '');
     li.title = reasonFor(state, label) || '';   // why the fill left it (reason-words.js)
     return li;
   };
-  const filledRow = field => fieldRow(field.by === 'you' ? 'is-filled is-yours' : 'is-filled', field.at ? clock(Math.max(0, field.at - start)) : '', '✓', field.label, field.by === 'you' ? 'you' : '');
+  const filledRow = field => fieldRow(field.by === 'you' ? 'is-filled is-yours' : 'is-filled', field.at ? clock(Math.max(0, field.at - start)) : '', '✓', shownQuestion(state.full, field.label), field.by === 'you' ? 'you' : '');
   $('ss-form-fields').replaceChildren(...left.map(leftRow), ...filled.map(filledRow));
 }
 // A drafted answer is in the form: on a form that is ready it counts as filled, so "3 of 4" never stands beside "every required field is filled".

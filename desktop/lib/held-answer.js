@@ -5,6 +5,7 @@
 // store.reserve with its own stamp, after a fresh judgment); only a question hand-over of a 'fill' or Full automation run goes on (store.resume; owner, 19 Dec 2026: "Yes, carry on");
 // an answer is written only into its one named field of the session's own tab (extension/background-session.mjs fieldIn).
 import {answersInPage} from '../renderer/answers-in-page.js';
+import {fullLabel} from './review.js';
 
 const GOES_ON = 'incomplete_or_uncertain';   // words-ok: our own hand-off reason id, not page knowledge
 export const ANSWERS_MAX = 30;   // answers in one press: the most questions a form report keeps pending (lib/review.js); more is refused whole, never cut (Codex on #4935)
@@ -37,8 +38,11 @@ async function writeHeld(item, answers, {store, owner, browser, cache, serial}, 
   const pages = await browser().sessionsWithPage([item.id]).catch(() => null);   // a Set of the sessions whose tab is open (lib/background-browser.js); null: the browser did not answer
   if (!pages) return {ok: false, busy: true};
   if (!pages.has(item.id)) return {ok: false, gone: true};
-  const written = await browser().answer(item.id, given, {more}).catch(() => null);
-  if (!Array.isArray(written)) return {ok: false, busy: true};
+  // The page gets each question's whole wording (A114); the answer comes back under the key the drawer holds. A key two questions have shared is written nowhere.
+  if (given.some(each => !fullLabel(item.id, each.label))) return {ok: false, written: given.map(each => ({label: each.label, found: false, ok: false}))};
+  const sent = await browser().answer(item.id, given.map(each => ({...each, label: fullLabel(item.id, each.label)})), {more}).catch(() => null);
+  if (!Array.isArray(sent)) return {ok: false, busy: true};
+  const written = sent.map((each, at) => (given[at] ? {...each, label: given[at].label} : each));
   // Codex/27 on #4935: an answer a field refused is never dropped. The run goes on only when every answer went in; otherwise the form stays with the person and the drawer keeps what
   // they typed and names the fields that did not take it (the ones that did are already in the page).
   if (!written.length || written.some(each => !each.ok)) return {ok: false, written};

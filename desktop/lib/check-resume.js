@@ -5,16 +5,19 @@
 import {startAttempt} from './flow-health.js';
 
 const isCheck = reason => /^captcha_/.test(reason || '');   // words-ok: our own hand-off reason ids, not page knowledge
-/** A site that asks again this often after the person's step is left to them: no loop (owner's rule, via coordinator 27, 21 Dec 2026). */
+/** A site that asked again this often after the person's step is said to keep asking, with Try again as the main step. Why (22 Dec 2026, via coordinator 27): the count never refuses a pass the
+ * person then makes: a hand-over counted by mistake left a solved form stuck for good. */
 export const CHECK_TRIES = 2;
 
 /** Pure: the stored run going on after the person's step, or null when it may not. A page met before its form is `preflight` again, so one with no form behind it still ends as such. */
 export function wentOn(state, {solved = false, now = 0} = {}) {
-  if (!state?.manualOverride || !isCheck(state.reason) || state.attempt || state.submittedAt || (state.check?.again || 0) >= CHECK_TRIES) return null;
+  if (!state?.manualOverride || !isCheck(state.reason) || state.attempt || state.submittedAt) return null;
   const check = {check: {again: state.check?.again || 0, solved: solved === true, going: true}};
   return {...state, ...check, mode: 'fill', autoConfirmedAt: '', linkedinConfirmedAt: '', state: state.reason === 'captcha_runtime' ? 'filling' : 'preflight',   // words-ok: our own hand-off reason id, not page knowledge
     manualOverride: false, reason: '', handoffAt: 0, resumedAt: now};
 }
+/** Pure: whether a held form is still filled on by itself after the person's step, for the notice's words. */
+export const goesOnByItself = state => wentOn(state) !== null && (state.check?.again || 0) < CHECK_TRIES;
 /** Pure: what a hand-over keeps of the check: asked again after the person's step is counted; any other hand-over, or a form that got ready, ends the story. */
 export function checkAfter(state, reason) {
   if (!isCheck(reason)) return {check: undefined};

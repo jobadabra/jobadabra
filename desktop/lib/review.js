@@ -7,6 +7,7 @@
 //  1. A form page is matched to its session by the job, the company, or neither (never a guess) (desktop/test/unit/main/review.test.js).
 //  2. The last form states come back after a restart only for sessions that still exist (desktop/test/unit/main/review.test.js).
 //  3. A job address alone never moves a session to a tab of another browser run that still reports; the tab's own session mark still does (desktop/test/unit/main/session-tab.test.js). The same holds for every other job-address match (focus report, account handlers, stuck report): they ask this file's heldElsewhere (desktop/test/guards/rules/tab-match-class.test.js).
+import {FULL_MAX, fullField, isShared, wholeOf} from '../renderer/full-question.js';
 import fs from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {markedSession} from './session-tab.js';
@@ -82,9 +83,13 @@ export function cancelFocus(id) {
   const rest = (commands.get(id) || []).filter(command => command.focus === undefined);
   if (rest.length) commands.set(id, rest); else commands.delete(id);
 }
+/** The whole wording the form reported for this question (renderer/full-question.js), else the label given: what goes back to the page. '' when two questions have shared it: write nothing. */
+export const fullLabel = (id, label) => (isShared(last.get(id)?.full, String(label)) ? '' : String(wholeOf(last.get(id)?.full, String(label))).slice(0, FULL_MAX));
 // "Use" on the session page: the form's own panel fills that field through the extension's fill (extension/page/propose.js).
 export function queueFill(id, label, value, now = Date.now()) {
-  commands.set(id, [...(commands.get(id) || []).filter(c => now - c.at < COMMAND_SECONDS * 1000), {fill: {label: String(label).slice(0, 120), value: String(value).slice(0, 200)}, at: now}]);
+  if (!fullLabel(id, label)) return false;   // two questions have shared these words
+  commands.set(id, [...(commands.get(id) || []).filter(c => now - c.at < COMMAND_SECONDS * 1000), {fill: {label: fullLabel(id, label), value: String(value).slice(0, 200)}, at: now}]);
+  return true;
 }
 /**
  * Queue a person-triggered edit and resolve only when its recipient reports readback.
@@ -92,6 +97,8 @@ export function queueFill(id, label, value, now = Date.now()) {
  * A rejection, a timeout after delivery or a cancelled command is 'failed'.
  */
 export function waitForFill(id, label, value, ms = 20000) {
+  const whole = fullLabel(id, label);
+  if (!whole) return Promise.resolve('refused');
   const request = randomUUID(), at = Date.now();
   return new Promise(resolve => {
     const finish = outcome => {
@@ -104,13 +111,13 @@ export function waitForFill(id, label, value, ms = 20000) {
     const ask = {id, finish, expiresAt: at + ms};
     const timer = setTimeout(() => finish(ask.recipient ? 'failed' : 'unavailable'), ms);
     fills.set(request, ask);
-    commands.set(id, [...(commands.get(id) || []), {fill: {label: String(label).slice(0, 120), value, request, expiresAt: at + ms}, at}]);
+    commands.set(id, [...(commands.get(id) || []), {fill: {label: whole, value, request, expiresAt: at + ms}, at}]);
   });
 }
 
 export function queueFocus(id, label, now = Date.now()) {
   focusAnswers.delete(id);
-  commands.set(id, [...(commands.get(id) || []).filter(c => now - c.at < COMMAND_SECONDS * 1000), {focus: String(label), at: now}]);
+  commands.set(id, [...(commands.get(id) || []).filter(c => now - c.at < COMMAND_SECONDS * 1000), {focus: fullLabel(id, label) || String(label), at: now}]);
 }
 // Tabs the extension should join (inject the panel, do not reload) because a session is waiting to show a field
 // and no page has answered yet. The match is the same one a reporting page uses, so it never joins a stranger's tab.
@@ -335,6 +342,7 @@ export function report(sessions, payload, now = Date.now()) {
     value: String(item?.value || '').slice(0, 200), key: CONTACT_KEYS.includes(item?.key) ? item.key : '', guess: item?.guess === true,   // the AI's likely answer, not a stated fact
     options: (Array.isArray(item?.options) ? item.options : []).slice(0, 60).map(option => String(option).slice(0, 80)).filter(Boolean)}))
     .filter(item => item.label && (item.value || item.key));
+  Object.assign(state, fullField(payload, last.get(state.id)?.full));
   state.choices = cleanChoices(payload.choices);
   state.asks = cleanAsks(payload.asks);
   // A sign-in or sign-up page (the extension's page rule, or the panel saw a password box): its fields are the account's, never the
