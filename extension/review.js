@@ -69,14 +69,13 @@
   // moves the panel into it) the open card covers the dialog's own buttons (LinkedIn's Next), so there it shows as its pill until the person opens it; "above a modal" is panel-top-layer.js's isModal (false on a DOM that cannot read :modal; #4104).
   const inModal = () => !!window.__jobadabraTopLayer?.isModal(host.parentElement);   // no top layer: the panel is never moved into a modal
   let openedInModal = false;   // the person opened the card above this modal (the pill, or the app's "Show it in the form"): it stays open there
-  // Why (A137, 22 Dec 2026, seen live on 0.9.87): in the app's hidden browser (`owned`) the person sees the page only in the live view, beside a drawer that lists the same questions; the open card
-  // covered the form there. It stays a pill: nothing the panel or the app does opens it, the person's own press on the pill does, except a site's check: the person does it on the page itself, and
-  // the card's Check again goes on from there (A111, check-goes-on.test.mjs).
-  const checkWaits = () => document.documentElement.getAttribute('data-jobadabra-needs') === t('panel.checkNeeds');
-  const autoOpen = () => { if ((!owned || checkWaits()) && !yielded && !open && (!inModal() || openedInModal)) setOpen(true); };   // every opening the panel does by itself goes through here
+  // Why (A137, 22 Dec 2026, seen live on 0.9.87): in the app's hidden browser (`owned`) the person sees the page only in the live view, beside a drawer that lists the same questions; the card that
+  // opened by itself on the job, on each step and on the app's "Show it in the form" covered the form there, so those leave it a pill. A note, a site's check or a stop still opens it (askOpen), as
+  // everywhere: the person acts on the page itself there (A111, check-goes-on.test.mjs).
+  const autoOpen = (asked = false) => { if ((asked || !owned) && !yielded && !open && (!inModal() || openedInModal)) setOpen(true); };   // every opening the panel does by itself goes through here
   window.__jobadabraTopLayer?.onMove(layer => { if (layer !== host) return; if (!inModal()) openedInModal = false; else if (open && !openedInModal) setOpen(false); });   // panel-top-layer.js moved it
   pill.onclick = () => { userMoved = true; setOpen(!open); openedInModal = open && inModal(); };
-  const askOpen = () => { yielded = false; autoOpen(); };   // Why (Claude review on #5132): one fold must not keep a later note or check prompt in the pill
+  const askOpen = () => { yielded = false; autoOpen(true); };   // Why (Claude review on #5132; A137): one fold must not keep a later note or check prompt in the pill, also in the hidden browser
   window.__jobadabraPanelYields?.({card, fold: () => { yielded = true; setOpen(false); }, wake: () => { if (yielded) askOpen(); }, busy: () => filling || stepShowing() || (applyWorking && !stopped)});
   $('.min').onclick = () => { userMoved = true; setOpen(false); openedInModal = false; };   // minimise: back to the pill
   $('.x').onclick = () => { userMoved = true; setOpen(false); host.hidden = true; look(false); if (applyWorking) send({type: 'applyVerdict', verdict: 'your-turn'}).catch(() => {}); };   // close: the panel is out of the way until the page loads again; the overlay goes with it and a later step does not bring it back, as the Stop is on the panel (#1558)
@@ -114,7 +113,6 @@
     const handed = handoff(needsNow);
     renderMark(handed);
     const progress = renderSummary(list, account, manual, needsNow);
-    if (!open && owned && !userMoved && checkWaits()) autoOpen();   // the hidden browser's pill opens for a site's check only (A137)
     if (!open) return progress.state;
     // Why (#4896, page case next-step-consent): a manual agreement is named in the pill and progress line; only the AI's word (data-jobadabra-needs) opens the needs-you card, which hides Fill again.
     const heading = view.renderHeader({...progress, needsYou: needsNow || '', job, session, moved, movedTab, filling});
