@@ -8,6 +8,8 @@ import {FACT_RULE} from '../../../shared/app-core/answer-facts.js';
 import {completeHistory, lookUp, mayLookUp} from '../../../lib/check-facts.js';
 import {factsLookedUp, startFactCounts} from '../../../lib/check-facts-counts.js';
 import {createStorage} from '../../../lib/storage.js';
+import {createReadiness, pack} from '../../../lib/apply-readiness.js';
+import * as engine from '../../../lib/store/engine.js';
 import {compareReads, matchReads} from '../../../lib/triage-match.js';
 
 const PROFILE = '## Languages\n- English: C1\n- Romanian: native\n- Salary expectation, UK (GBP): 90000 GBP/year\n## Experience\nPlatform Engineer at Acme, a SaaS company: Python and Go';
@@ -128,4 +130,47 @@ test('the counts leave as numbers only, and a look-up that asked nothing says no
   factsLookedUp();
   startFactCounts(() => {});
   assert.deepEqual(sent, [['check_facts', {asked: 3, answered: 2, open: 1, no_reply: 0, from_profile: 0, from_answers: 0, from_cv: 0}]]);
+});
+
+test('a check that is ready only because of a saved fact is compared again, so a removed fact brings its question back (Codex review on #5114)', async () => {
+  const kept = storage(), url = 'https://jobs.example/ready', question = 'Which languages do you speak?';
+  kept.saveSettings({store: 'sqlite', telemetry: false});
+  await engine.call(kept, 'applications', 'create', {job: {url, title: 'SRE', company: 'Acme'}, stage: 'Saved'});
+  let stated = true;
+  const savedFacts = async (_, open) => ({answered: new Set(stated ? open.map(item => `${item.url}|${item.label}`) : []), counts: {}});
+  const parts = {ai: {client: reuse}, facts: [], answered: [], contactKeys: async () => ({}), savedFacts};
+  const readiness = createReadiness({storage: kept, prepareKit: async () => ({ok: true}), readForm: async () => null, cannotRead: () => '', match: asked => matchReads(kept, asked, parts), compare: asked => compareReads(kept, asked, parts)});
+  const read = {eligible: true, simple: true, questions: [question], picks: []};
+  const match = (await matchReads(kept, [{url, questions: read.questions, picks: []}], parts))[url];
+  assert.deepEqual([match.missing, match.bySaved], [[], true]);
+  await engine.call(kept, 'applications', 'update', {app_id: (await engine.call(kept, 'applications', 'get', {url})).id, fields: {apply_readiness: pack({...read, match})}});
+  assert.deepEqual((await readiness.storedCheck({url})).match.missing, []);
+  stated = false;
+  assert.deepEqual((await readiness.storedCheck({url})).match.missing.map(item => item.label), [question], 'the fact is gone');
+  assert.deepEqual((await readiness.storedCheck({url})).match.missing.map(item => item.label), [question]);
+  stated = true;
+  assert.equal(await readiness.compareAgain(), 1, 'and a saved answer settles it again');
+  stated = false;
+  assert.equal(await readiness.compareAgain(), 1, 'a ready one is compared after a change too');
+});
+
+test('a comparison that fails never leaves a fact-settled check ready, and never overwrites a newer one; over the call limit is not judged', async () => {
+  const kept = storage(), url = 'https://jobs.example/race', question = 'Which languages do you speak?';
+  kept.saveSettings({store: 'sqlite', telemetry: false});
+  const id = (await engine.call(kept, 'applications', 'create', {job: {url, title: 'SRE', company: 'Acme'}, stage: 'Saved'})).id;
+  const read = {eligible: true, simple: true, questions: [question], picks: []}, ready = {...read, match: {missing: [], unjudged: 0, bySaved: true}};
+  const store = async text => engine.call(kept, 'applications', 'update', {app_id: id, fields: {apply_readiness: text}});
+  const stored = async () => (await engine.call(kept, 'applications', 'get', {url})).apply_readiness;
+  let compare = async () => ({});
+  const readiness = createReadiness({storage: kept, prepareKit: async () => ({ok: true}), readForm: async () => null, cannotRead: () => '', match: async () => ({}), compare: asked => compare(asked)});
+  await store(pack(ready, {now: new Date('2026-12-21T00:00:00Z')}));
+  assert.equal(await readiness.storedCheck({url}), null, 'timed out: not a finished check');
+  const newer = pack({...read, match: {missing: [{kind: 'answer', label: 'Q', asked: 'Q'}], unjudged: 0}}, {now: new Date('2026-12-21T01:00:00Z')});
+  compare = async () => { await store(newer); return {[url]: {missing: [], unjudged: 0}}; };
+  await readiness.compareAgain();
+  assert.equal(JSON.parse(await stored()).at, JSON.parse(newer).at, 'the newer check stays');
+  assert.equal(pack({...ready, questions: ['x'.repeat(3000)]}), '', 'a fact-settled check without its questions is not stored');
+  const many = Array.from({length: 41}, (_, i) => at(`Q${i}?`));
+  const done = await lookUp(storage(), many, {given: GIVEN, client: ai(Object.fromEntries(many.map(item => [item.label, {says: 'open'}])))});
+  assert.equal(done.left.size, 1);
 });
