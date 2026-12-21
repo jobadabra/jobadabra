@@ -343,6 +343,8 @@ export const messages = {
   "submitTimerNote": "Nulla viene inviato prima della fine del timer. Interrompi mantiene qui il modulo compilato per controllarlo e inviarlo tu stesso.",
   "fillingApplication": "Compilazione della candidatura",
   "watchWhileFilling": "Puoi guardare. Clic e digitazione attendono la fine della compilazione.",
+  "fillingHeld": "Jobadabra sta compilando. Puoi riprendere il controllo quando ha finito.",
+  "fillingHeldCount": "Jobadabra sta compilando ({filled} campi su {fields}). Puoi riprendere il controllo quando ha finito.",
   "botNeedsYou": "Serve il tuo intervento per un controllo anti-bot",
   "filledThenAsked": "· compilato alle {time}, poi la pagina ha chiesto",
   "pageAsked": "· la pagina ha chiesto",

@@ -11,11 +11,11 @@ import {createKeptForms} from '../../../lib/kept-forms.js';
 import {createFormKeeper} from '../../../lib/kept-forms-keeper.js';
 import {attachLive} from '../../../ready-fill/live.mjs';
 
-function setup({page = async id => (id === 's1' ? 'ws://127.0.0.1:9/devtools/page/A' : null), DEMO = false, picked = null, openGate = null, attachGate = null, failAttach = false} = {}) {
+function setup({page = async id => (id === 's1' ? 'ws://127.0.0.1:9/devtools/page/A' : null), DEMO = false, picked = null, openGate = null, attachGate = null, failAttach = false, filling = () => false} = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-live-')), handles = new Map(), sent = [], attached = [], closed = [], opened = [];
   const storage = {path: name => path.join(root, name)};
   registerLiveViewHandlers({DEMO, storage, ipcMain: {handle: (name, fn) => handles.set(name, fn)}, toWindow: (channel, payload) => sent.push([channel, payload]),
-    page, getWindow: () => null, dialog: {showOpenDialog: async () => (picked ? {canceled: false, filePaths: [picked]} : {canceled: true, filePaths: []})},
+    page, filling, getWindow: () => null, dialog: {showOpenDialog: async () => (picked ? {canceled: false, filePaths: [picked]} : {canceled: true, filePaths: []})},
     openCdp: async url => { opened.push(url); await openGate?.(); let detached = false; const ons = {}; return {url, ons, on: (event, fn) => { ons[event] = fn; }, detach: async () => { if (!detached) closed.push(url); detached = true; }}; },   // idempotent like a real CDP session
     // desktop/ready-fill/live.mjs:160: a closed channel detaches its CDP session
     attach: async (channel, cdp, options) => { if (failAttach) throw new Error('attach failed'); const row = {channel, cdp, options, inputs: []}; channel.onMessage(message => row.inputs.push(message)); channel.onClose(() => { closed.push('channel'); cdp.detach(); }); attached.push(row); await attachGate?.(); }});
@@ -343,4 +343,14 @@ test('A131: a page that is gone or cannot be shown never names "Open in my brows
     (await silent.call('liveOpen', 's1')).error, (await setup({failAttach: true}).call('liveOpen', 's1')).error];
   for (const words of said) { assert.ok(words); assert.doesNotMatch(words, /Open in my browser/); }
   assert.match(said[0], /Continue/, 'a closed form names the one button it has');
+});
+
+test('input to a form the app is filling is held, and the answer says so (A96: the window tells the person)', async () => {
+  const s = setup({filling: id => id === 's1'});
+  assert.deepEqual(await s.call('liveOpen', 's1'), {ok: true});
+  assert.deepEqual(await s.call('liveInput', 's1', {t: 'key', key: 'a'}), {held: true});
+  assert.deepEqual(s.attached[0].inputs, [], 'nothing reached the page');
+  const idle = setup();
+  await idle.call('liveOpen', 's1');
+  assert.equal(await idle.call('liveInput', 's1', {t: 'key', key: 'a'}), true, 'a form not being filled takes it as before');
 });
