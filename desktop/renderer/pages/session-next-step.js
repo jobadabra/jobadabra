@@ -23,6 +23,8 @@ import {applyFormStates, askRow, reviewStates, opening, openForm, showInForm, re
 import {toastMessage} from './startup.js';
 import {sentQuestion} from './session-sent-question.js';
 import {cancelSession, fillAgainSession, markSubmitted, removeSession, restartSession, skipSession} from './session-actions.js';
+import {drawerStatus} from '../drawer-status.js';
+import {bandShown, statusBand} from './drawer-band.js';
 import {closeLive, renderLive} from './session-live.js';
 import {showsReview} from './ready-drawer.js';
 import {paintEnding} from './session-ending.js';
@@ -178,8 +180,15 @@ function needLine(item) {
 export function renderNextStep(item) {
   drawStep(item);
   paintEnding(item);
+  if (item.background && isSubmitted(item)) sentBand(item);   // last: a sent application of Jobadabra's browser says only that, in the same band as its other states
 }
 // clean-code-ok: Why (21 Dec 2026): the 341 complexity is the whole next-step card, unchanged but for its name and the menu that left it; splitting it is its own refactor.
+function sentBand(item) {
+  const status = drawerStatus({background: item.background, submitted: true});
+  bandShown(status);
+  $('ss-question').replaceChildren(statusBand(status));   // nothing of the form that was sent stays under it
+  $('ss-actions').replaceChildren();
+}
 function drawStep(item) {
   // A hidden-browser session (spec 2026-10-27-background-apply-execution, step B) has no Chrome tab of the person's: its card is the live page.
   if (item.background && !isSubmitted(item)) {
@@ -193,6 +202,7 @@ function drawStep(item) {
     return;
   }
   closeLive();
+  if (item.background && isSubmitted(item)) return;
   if (checkingTab(item)) { renderChecking(); return; }
   if (waitingChrome(item)) { renderWaiting(); return; }
   if (redirecting(item)) { renderRedirecting(item); return; }

@@ -1,4 +1,5 @@
 // Application sessions: the dock, the list, the next step.
+import {endSending, markSending} from '../ready-sending.js';
 import '../../i18n/screens-pages.js';
 import {batchView, singleStartView} from '../batch-card.js';
 import {t} from '../../i18n/index.js';
@@ -57,9 +58,16 @@ function markCancelled(before, now) {
   for (const item of before) if (item.cancelling && !left.has(item.id)) Object.assign(sessionJob(item), {cancelled: true});
   for (const item of now) if (!item.cancelling && !item.outcome) { const job = sessionJob(item); if (job.cancelled) job.cancelled = false; }
 }
+export let sentSessions = [];   // left out of the list once sent; the drawer that was open on one says so instead of closing (A94)
+const sendingInMain = new Set();   // the Sends main reports (background.send), so the rows say Sending… for them too
+function followSends(list) {
+  for (const item of list) {
+    if (item.background?.send) { sendingInMain.add(item.id); markSending(item.id, item.background.send.at); } else if (item.background?.state !== 'submitting' && sendingInMain.delete(item.id)) endSending(item.id);   // clicked: Sending… stays until the site's answer
+  }
+}
 export async function refreshSessions() {
   const fresh = await window.pilot.sessions().catch(() => null);
-  if (fresh) { markCancelled(sessionList, fresh); sessionList = stillOpen(fresh); rememberSessions(sessionList); }  // a failed read keeps what we have, it doesn't blank it
+  if (fresh) { markCancelled(sessionList, fresh); sessionList = stillOpen(fresh); sentSessions = fresh.filter(isSubmitted); followSends(sessionList); rememberSessions(sessionList); }  // a failed read keeps what we have, it doesn't blank it
   sessionsLoaded = true;
   sessionsFromCache = false;
   // Paint before listeners run: one of them throwing used to skip the paint and leave the spinner up.

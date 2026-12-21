@@ -1,6 +1,7 @@
 // The rows of Needs you and Ready to send, drawn. Needs you: its three sections, the easiest first, and one orange button per row that does the row's next step (renderer/next-step.js decides both).
 // Why (owner, 20 Dec 2026, on the renders: "B, every button orange"; via coordinator 27: "guide him with call to action button on what is next step"): these sections replace "Submission needs
 // verification" and "Needs you first", so a job is in one place only. Rows come from session-log.js (applications) and ready-tab.js (checked jobs, not started); nothing here submits.
+import {statusMark} from '../status-mark.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {titleCase} from '../fragment-words.js';
@@ -53,7 +54,7 @@ function questionPreview(next, question, expandedText) {
  * The button shows it is busy while its press runs, also across the list's redraws (ready-action.js), and a press that throws calls `failed(reason)` (the window's toast, passed in: importing it here would load the whole window). A step the app does itself has no button.
  * `expanded` enables question previews in Needs you and holds the open question text by row key.
  */
-export function rowOf({key, step, fit, title, company, identity = company, tell = '', logo, press, menu = null, ending = false, open = null, line = '', current = false}, failed, expanded = null) {
+export function rowOf({key, step, fit, title, company, identity = company, tell = '', logo, press, menu = null, ending = false, open = null, line = '', current = false, status = null}, failed, expanded = null) {
   const mine = !ending && !WORKING.has(step[0]), li = el('li', `ss-row tone-${mine ? 'warn' : 'info'}${current ? ' is-current' : ''}${open ? '' : ' is-job'}`), words = el('div', 'ss-row-words'), role = el('b', 'ss-row-role', title);
   Object.assign(li.dataset, {stage: 'needs', step: step[0], key});
   role.title = title;   // one line in the list; the whole title on hover
@@ -61,6 +62,7 @@ export function rowOf({key, step, fit, title, company, identity = company, tell 
   const said = opens ? (step[1]?.fresh ? t('pagesCommon.starting') : word('lineReopening')) : line || lineOf(step), next = el('span', `small ss-row-next ${mine ? 'is-needs' : 'is-filling'}`, said);
   const question = expanded && !opens && !line && step[1]?.question;
   if (!question) next.title = said;
+  if (status) next.prepend(statusMark(status, true));
   words.append(role, el('span', 'muted small ss-row-top', [identity, tell, Number.isFinite(fit) ? t('pagesReadyTab.match', {fit}) : ''].filter(Boolean).join(' · ')),
     question ? questionPreview(next, question, expanded.get(String(key))) : next);
   words.append(...reportLinks(mine, step, key));

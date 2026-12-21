@@ -18,7 +18,7 @@ import {sessionModeChip} from '../background-status.js';
 import {checkingTab, tabLost, formGone, formReady, formShown, reviewStates, silentChrome, waitingChrome} from './session-needs.js';
 import {nudgeMissingDetails} from './contact-proposals.js';
 import {sessionPanels} from '../sessions-cache.js';
-import {isLive, logChoice, openLog, refreshSessions, renderDock, renderNextStep, resumeSession, sessionCompany, sessionDuration, sessionJob, sessionList, sessionLogo, sessionReview, sessionState, sessionTail, sessionTitle, sessionsFromCache, sessionsLoaded, ticking} from './sessions.js';
+import {isLive, logChoice, openLog, refreshSessions, renderDock, renderNextStep, resumeSession, sessionCompany, sessionDuration, sessionJob, sessionList, sessionLogo, sessionReview, sessionState, sessionTail, sessionTitle, sentSessions, sessionsFromCache, sessionsLoaded, ticking} from './sessions.js';
 import {richText} from './rich-text.js';
 import {renderSteps, terminalShown, toggleTechnicalLog} from './session-steps.js';
 import {toastMessage} from './startup.js';
@@ -26,13 +26,16 @@ import {storeName} from '../store-words.js';
 import {NO_PLACE} from '../targets.js';
 import {offerBrowser, startBrowserProgress} from './browser-progress.js';
 import {needsBrowser} from '../apply-settings-model.js';
-import {drawerOpen, openDrawer, paintApplying, rowsOf as stageRows, unsureOf} from './applying-page.js';
+import {closeDrawer, drawerOpen, openDrawer, paintApplying, rowsOf as stageRows, unsureOf} from './applying-page.js';
 import {nextLine, pipelineStage} from '../pipeline-stage.js';
 import {stepAt} from './session-step.js';
 import {paintNeeds, rowMore} from './needs-list.js';
 import {applicationMenu, listMenu} from './session-menu.js';
 import {paintIconActions} from './icon-actions.js';
 import {askHeldPages} from './held-pages.js';
+import {rowStatus} from '../drawer-status.js';
+import {sendingSince} from '../ready-sending.js';
+import {statusMark} from '../status-mark.js';
 
 /** The pipeline stage of a session (pipeline-stage.js), with this page's knowledge of its Chrome tab; Applying's rows and counts use it. */
 // The words before a session's tab address. In Jobadabra's browser it is never a "Chrome tab": held says so, a closed form is just the address (A78; the card says which, session-live.js holdTold).
@@ -87,15 +90,23 @@ function syncStatus() {
   $('ss-status-line').className = `ss-subtitle ss-status-line tone-${tone}`;
   show($('ss-decision'), [...$('ss-question').childNodes].some(node => node.nodeType !== 3 ? node.textContent.trim() || node.children?.length || node.classList?.contains('skeleton') : node.textContent.trim()));
 }
+let shownJob = '';   // the job the drawer shows, so it is found again under a new session id
+const wanted = () => (shared.openWanted && Date.now() - shared.openWanted.at < 15000 ? shared.openWanted.id : null);
 export function renderSessionPage() {
   // The session shown is the open one; after a reload (⌘R) the one open before it, else the first. It becomes the
   // open session, so the log, replies and buttons act on the session you see (with none set, the log stayed empty).
   shared.openSessionId = shared.openSessionId || remembered('session') || null;
-  const item = sessionList.find(entry => entry.id === shared.openSessionId) || sessionList[0];
+  // Why (A93, 21 Dec 2026, seen live): Continue gave the job a new session id and the open drawer showed another application. The drawer follows its job; one whose job is gone closes, and never shows another's.
+  let item = sessionList.find(entry => entry.id === shared.openSessionId);
+  if (!item && drawerOpen() && shownJob) {
+    item = sessionList.find(entry => entry.url === shownJob) || sentSessions.find(entry => entry.url === shownJob);
+    if (item) { shared.openSessionId = item.id; shared.termShownFor = null; } else if (!wanted()) closeDrawer();
+  }
+  item ||= sessionList[0];
+  shownJob = item && (drawerOpen() || item.id === shared.openSessionId) ? item.url : shownJob;
   // A session opened a moment ago (Take over, a notification) may not be in this list yet: keep it asked for; the next list has it.
   // (9 Oct 2026: after Take over the app showed the oldest session, Manor, instead of the new one.)
-  const wanted = shared.openWanted && Date.now() - shared.openWanted.at < 15000 ? shared.openWanted.id : null;
-  if (item && item.id !== shared.openSessionId && shared.openSessionId !== wanted) { shared.openSessionId = item.id; shared.termShownFor = null; }
+  if (item && item.id !== shared.openSessionId && shared.openSessionId !== wanted()) { shared.openSessionId = item.id; shared.termShownFor = null; }
   if (item) remembered('session', item.id);
   // Nothing read yet → the spinner. A remembered list, even an empty one, is the page (Updating… until the app
   // answers). The app's own empty list → the empty state. The shell never paints before one of those is known.
@@ -109,6 +120,11 @@ export function renderSessionPage() {
   if (panels.loading) { clearHeader(); return; }  // nothing to describe yet
   paintApplying(sessionList, {titleOf: sessionTitle, companyOf: sessionCompany, stageOf});   // the count line, Did you submit these?, Just sent (pages/applying-page.js)
   // The Filling stage (owner, 17 Dec 2026: "which is working by itself … which needs his action"): each row has one line saying that the app works, instead of the state's pill (the stage is the tab).
+  const rowNext = (entry, stage, label) => {
+    const status = rowStatus(entry, sendingSince(entry.id)), line = el('span', `small ss-row-next is-${stage}`, nextLine(stage, label));
+    if (status) line.prepend(statusMark(status, true));
+    return line;
+  };
   const row = entry => {
     const [label, tone] = stateOf(entry), stage = stageOf(entry);
     const li = el('li', `ss-row tone-${tone}${entry.id === item?.id && drawerOpen() ? ' is-current' : ''}`);
@@ -116,7 +132,7 @@ export function renderSessionPage() {
     const words = el('div', 'ss-row-words'), role = el('b', 'ss-row-role', sessionTitle(entry));
     role.title = sessionTitle(entry);  // one line in the list; the whole title on hover
     const tell = rowTell(entry, sessionList);   // two postings of one role at one company: the place or the posting number tells them apart
-    words.append(role, el('span', 'muted small ss-row-top', [sessionCompany(entry), tell, clockTime(entry.startedAt)].filter(Boolean).join(' · ')), el('span', `small ss-row-next is-${stage}`, nextLine(stage, label)));
+    words.append(role, el('span', 'muted small ss-row-top', [sessionCompany(entry), tell, clockTime(entry.startedAt)].filter(Boolean).join(' · ')), rowNext(entry, stage, label));
     const chips = el('div', 'ss-row-state');
     chips.append(modeChip(entry));
     li.append(sessionLogo(entry), words, chips, rowMore(() => applicationMenu(entry), sessionTitle(entry), entry.cancelling));
@@ -130,7 +146,7 @@ export function renderSessionPage() {
     const job = sessionJob(entry);
     return {key: entry.id, url: entry.url, step: stepAt(entry, 'needs'), fit: job.fit, title: sessionTitle(entry),
       company: job.company?.trim() || entry.company, location: job.location?.trim() || entry.location, code: job.code || entry.jobCode,
-      logo: sessionLogo(entry), open: () => openSession(entry.id), press: (step, button) => shared.doStep(entry, step, button), menu: () => applicationMenu(entry), ending: !!entry.cancelling, current: entry.id === item?.id && drawerOpen()};
+      logo: sessionLogo(entry), status: rowStatus(entry, sendingSince(entry.id)), open: () => openSession(entry.id), press: (step, button) => shared.doStep(entry, step, button), menu: () => applicationMenu(entry), ending: !!entry.cancelling, current: entry.id === item?.id && drawerOpen()};
   };
   void askHeldPages(sessionList, () => document.dispatchEvent(new Event('applying-stage')));
   paintNeeds($('ap-needs-sections'), [...unsureOf(sessionList), ...rowsOf(sessionList, 'needs')].map(needRow).concat(shared.needRows || []), reason => toastMessage(t('pagesReadyTab.actionFailed'), reason, null, 'bad'));

@@ -21,7 +21,9 @@ import {askedList} from './asked-list.js';
 import {askedItems, buttonName, readyDrafts, shortQuestion} from '../asked-items.js';
 import {keyOf} from '../question-filter.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
-import {markSending, sending} from '../ready-sending.js';
+import {endSending, markSending, sending, sendingSince} from '../ready-sending.js';
+import {drawerStatus} from '../drawer-status.js';
+import {bandShown, statusBand} from './drawer-band.js';
 import {asReopening, reopening} from '../reopening.js';
 import {answersInPage} from '../answers-in-page.js';
 import {buttonOf} from '../next-step.js';
@@ -117,6 +119,7 @@ function drawStage(v) {
   if (state.kind === 'off' && !v.state.note && step) Object.assign(state, {action: '', text: t('pagesReadyTab.liveByButton', {button: buttonOf([step])})});
   v.address.textContent = plainError(v.facts?.address || '');
   const key = JSON.stringify(state);
+  if (state.kind !== 'off') v.root.hidden = false;
   if (key === v.drawn) return;
   v.drawn = key;
   v.root.classList.toggle('is-empty', state.kind !== 'picture');
@@ -125,7 +128,10 @@ function drawStage(v) {
   const lead = state.kind === 'waiting' ? el('span', 'spinner') : icon(state.kind === 'off' ? 'eye' : 'alert');
   const words = el('div', 'live-empty-words');
   words.append(el('b', 'live-empty-title', state.title), el('p', 'muted small', state.text));
-  const parts = [lead, words];
+  // A page that is only not being watched is no status (owner, 21 Dec 2026): the band says the state, so here is only the quiet button.
+  const quiet = state.kind === 'off' && !v.state.note;
+  v.root.hidden = quiet && !state.action;
+  const parts = quiet ? [] : [lead, words];
   if (state.action) parts.push(button(state.action, 'secondary', () => dispatch(v, {type: 'watch'}), 'eye'));
   v.empty.replaceChildren(...parts);
 }
@@ -193,6 +199,7 @@ export function liveEvent({session, message} = {}) {
 /** Close the open live view (another session shown, or none): the stream stops in main. */
 export function closeLive() {
   clearInterval(clock);
+  bandShown(null);
   if (!view) return;
   window.pilot.liveClose(view.id);
   view.pictures.clear();
@@ -295,15 +302,18 @@ function drawCard(item, on = view?.on) {
   keepTyped(v);
   const asks = card.asks || card.names ? asksBlock(v, item, card, on) : KEEPS_USED.has(card.kind) && v.asks?.used?.() ? v.asks : null;
   v.asks = asks;
+  // One band says the state (owner, 21 Dec 2026): the card's own sentence is in it, so it is not repeated under the picture.
+  const status = drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id)});
+  bandShown(status);
   // No Submit to press: what to do instead is said here ("Use the page's own Submit", "Reading the page…"; Claude review on #4832), never beside the button (owner, 21 Dec 2026, the footer: "very chaotic").
-  const hint = liveButtons(card).row.includes('hint') ? [el('p', 'muted small live-hint', card.submit.hint)] : [];
+  const hint = !status.working && liveButtons(card).row.includes('hint') ? [el('p', 'muted small live-hint', card.submit.hint)] : [];
   const day = asksIfSent(card) ? (v.day ||= sentDay(item)) : null;   // kept with the view: an edited day survives a redraw
-  const review = showsReview(item, card) ? answersOf(v) : null;
-  if (review) { $('ss-next-title').textContent = reviewTitle(); state.textContent = reviewMeta(review); }
-  drawInPlace($('ss-question'), [...livePart(v, card, review), ...(review ? [review.root] : [el('p', 'rich-p muted small', card.note), ...hint]), ...(day ? [day] : []), ...(asks ? [asks] : [])]);
+  const review = !status.working && showsReview(item, card) ? answersOf(v) : null;
+  if (review) Object.assign(status, {title: reviewTitle(), text: reviewMeta(review)});
+  drawInPlace($('ss-question'), [statusBand(status), ...livePart(v, card, review), ...(review ? [review.root] : hint), ...(day ? [day] : []), ...(asks ? [asks] : [])]);
   focusAsked(item, asks);
   clearInterval(clock);
-  if (card.kind === 'countdown') clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') $('ss-next-title').textContent = liveCard(item.background, v.facts).title; }, 1000);
+  if (card.kind === 'countdown') clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') $('ss-question').querySelector('.status-title').textContent = liveCard(item.background, v.facts).title; }, 1000);
   return card;
 }
 /**
@@ -317,30 +327,27 @@ export function renderLive(shown, on) {
   view.on = on;
   // Why (owner, 17 Dec 2026, via coordinator 27: "only the most relevant shows, the rest is hidden"): one primary button; the rest are in the ⋯ (pages/session-menu.js, from the same live-card.js liveButtons).
   const asks = viewFor(item).asks;
-  const {row} = liveButtons(card), reviewed = showsReview(item, card) ? view.review : null;
+  const {row} = liveButtons(card), reviewed = showsReview(item, card) ? view.review : null;   // null while a Send is at work: no row is drawn then
   if (reviewed) row.splice(0, row.length, 'send');
   const stop = () => button(t('pagesCommon.stop'), 'secondary', async event => { event.currentTarget.disabled = true; await window.pilot.liveStop(item.id); });
-  // A redraw while its Submit is on its way keeps Sending…, disabled (ready-sending.js; Codex review on #4917).
-  const submit = () => (sending(item.id) ? Object.assign(button(t('pagesNextStep.lineSending'), 'primary', () => {}), {disabled: true}) : button(t('pagesSession.submit'), 'primary', async event => {
-    const pressed = event.currentTarget;
-    pressed.disabled = true;
-    const result = await window.pilot.liveSubmit(item.id).catch(error => ({ok: false, error: error.message}));
-    if (!result?.ok) { pressed.disabled = false; on.problem(t('pagesJobs.notSubmitted'), result?.error || t('pagesCommon.tryAgain')); return; }
-    // Why (owner, 18 Dec 2026, via coordinator 27, "Only forward": "I expect it to stay there while it's being sent"): pressed, it says Sending… here and on its Ready to send row, in the same words (the next step catalog), until the page answers.
-    pressed.textContent = t('pagesNextStep.lineSending');
+  // Why (A94, 21 Dec 2026, seen live): the press is marked at once, not once main answers, so no redraw in between draws a pressable Send again; a refusal unmarks it. While it is on its way the band says the step and no button is drawn.
+  const press = async (act) => {
     markSending(item.id);
+    renderLive(item, view.on);
     document.dispatchEvent(new Event('ready-sending'));
+    const ok = await act().catch(error => { on.problem(t('pagesJobs.notSubmitted'), error.message || t('pagesCommon.tryAgain')); return false; });
+    if (ok) return;
+    endSending(item.id);
+    document.dispatchEvent(new Event('ready-sending'));
+    if (view?.id === item.id) renderLive(view.item, view.on);
+  };
+  const submit = () => button(t('pagesSession.submit'), 'primary', () => press(async () => {
+    const result = await window.pilot.liveSubmit(item.id);
+    if (!result?.ok) on.problem(t('pagesJobs.notSubmitted'), result?.error || t('pagesCommon.tryAgain'));
+    return !!result?.ok;
   }));
   // Ready to send: Send, on once the answers above were read from the page with nothing required left; it sends those (ready-drawer.js).
-  const send = () => (sending(item.id) ? submit() : Object.assign(button(t('pagesNextStep.buttonReviewSend'), 'primary', async event => {
-    const pressed = event.currentTarget, v = view;
-    pressed.disabled = true;
-    const result = await sendRead(v, on.problem);
-    if (!result.ok) { pressed.disabled = false; return; }
-    markSending(item.id);
-    document.dispatchEvent(new Event('ready-sending'));
-    if (view === v) renderLive(v.item, v.on);
-  }, 'send'), {disabled: !canSend(reviewed)}));
+  const send = () => Object.assign(button(t('pagesNextStep.buttonReviewSend'), 'primary', () => { const v = view; return press(async () => (await sendRead(v, on.problem)).ok); }, 'send'), {disabled: !canSend(reviewed)});
   const goOnWords = buttonOf(['Continue']);   // the row's own words for a closed form (next-step.js)
   // Continue (a closed form): the press turns it off until main answers; a refusal says why and the card stays as it was.
   const again = () => button(goOnWords, 'primary', async event => { event.currentTarget.disabled = true; await on.again?.(); });
@@ -376,8 +383,8 @@ export function renderLive(shown, on) {
   const draw = {stop, submit, send, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), cancelRun: () => button(buttonOf(['CancelRun']), 'primary', () => on.cancel?.()), openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext,
     renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.()),
     lookAtForm: () => button(buttonOf(['Refused']), 'primary', () => revealPreview(item.id, true)), wasNotSent: () => button(t('pagesApplying.itWasNotSent'), 'secondary', () => on.notSent?.())};
-  const opens = () => { const node = button(goOnWords, 'primary', () => {}); node.disabled = true; node.setAttribute('aria-busy', 'true'); return node; };
-  const actions = reopening(item.id) ? [opens()] : row.filter(name => name !== 'hint').flatMap(name => [].concat(draw[name]()));
+  // While the app opens or sends, the band says so: no button that looks like the next step (owner, 21 Dec 2026: "\"continue\" loads forever").
+  const actions = reopening(item.id) || sending(item.id) || item.background.send ? [] : row.filter(name => name !== 'hint').flatMap(name => [].concat(draw[name]()));
   drawActions($('ss-actions'), actions);
   paintIconActions(item);
   paintEnding(item);
