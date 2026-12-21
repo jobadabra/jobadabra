@@ -128,10 +128,14 @@ const escCloses = event => event.key === 'Escape' && !event.defaultPrevented && 
 export const rowUnder = stack => stack.map(node => node.closest?.('#ss-grid .ss-row:not(.is-job)')).find(Boolean) || null;
 // Why (19 Dec 2026, coordinator 27's QA of Applying): the backdrop covers the list, so a press on another row only closed the drawer and the row took a second press. A press on a row opens that row;
 // on the row already shown, or anywhere else, it closes the drawer as before. Only the row itself, never a button on it: a dimmed button is not an offer.
+// Why (22 Dec 2026, A105's neighbour, the owner on 0.9.85: "it blocked the tabs for me"): a press on a stage tab closes the drawer and shows that stage.
 function backdropPress(event) {
-  const row = rowUnder(document.elementsFromPoint(event.clientX, event.clientY));
-  if (row && !row.classList.contains('is-current')) row.click(); else closeDrawer();
+  const stack = document.elementsFromPoint(event.clientX, event.clientY), row = rowUnder(stack), tab = tabUnder(stack);
+  if (row && !row.classList.contains('is-current')) row.click(); else { closeDrawer(); tab?.click(); }
 }
+
+/** -> the Applying stage's tab under a press on the backdrop, or null. */
+export const tabUnder = stack => stack.map(node => node.closest?.('[data-applying-tab]')).find(Boolean) || null;
 
 /** Wires the Applying list's drawer and Applied jobs actions. */
 export function init(given) {

@@ -488,23 +488,23 @@
     <div class="view" data-view="sessions" hidden>
       <!-- Applying as a pipeline (owner, 17 Dec 2026: "kind of a pipeline. The ones that needs my action should be a separate column/tab"): each stage its name, icon and tone; arrows say the order. -->
       <div class="tabs applying-tabs pipeline-tabs" role="tablist" aria-label="Application stages" data-i18n-aria-label="pagesPipeline.stages">
-        <button class="tab" role="tab" aria-selected="false" data-applying-tab="filling"><i data-icon="pulse"></i><span data-i18n="pagesPipeline.filling">Filling</span> <span class="ui-pill tone-info tab-count" id="pl-filling-count" hidden></span></button>
+        <button class="tab" role="tab" aria-selected="false" id="ss-tab-filling" aria-controls="ss-apps" data-applying-tab="filling"><i data-icon="pulse"></i><span data-i18n="pagesPipeline.filling">Filling</span> <span class="ui-pill tone-info tab-count" id="pl-filling-count" hidden></span></button>
         <span class="pl-arrow" aria-hidden="true"><i data-icon="chevron"></i></span>
-        <button class="tab pl-needs" role="tab" aria-selected="false" data-applying-tab="needs"><i data-icon="bell"></i><span data-i18n="pagesPipeline.needs">Needs you</span> <span class="ui-pill tone-warn tab-count" id="pl-needs-count" hidden></span></button>
+        <button class="tab pl-needs" role="tab" aria-selected="false" id="ss-tab-needs" aria-controls="ss-apps" data-applying-tab="needs"><i data-icon="bell"></i><span data-i18n="pagesPipeline.needs">Needs you</span> <span class="ui-pill tone-warn tab-count" id="pl-needs-count" hidden></span></button>
         <span class="pl-arrow" aria-hidden="true"><i data-icon="chevron"></i></span>
-        <button class="tab" role="tab" aria-selected="false" data-applying-tab="ready"><i data-icon="send"></i><span data-i18n="pagesReadyTab.title">Ready to send</span> <span class="ui-pill tone-neutral tab-count" id="ss-ready-count" hidden></span></button>
+        <button class="tab" role="tab" aria-selected="false" id="ss-tab-ready" aria-controls="ss-ready" data-applying-tab="ready"><i data-icon="send"></i><span data-i18n="pagesReadyTab.title">Ready to send</span> <span class="ui-pill tone-neutral tab-count" id="ss-ready-count" hidden></span></button>
         <span class="pl-arrow" aria-hidden="true"><i data-icon="chevron"></i></span>
-        <button class="tab" role="tab" aria-selected="false" data-applying-tab="sent"><i data-icon="check-circle"></i><span data-i18n="pagesPipeline.sent">Sent</span> <span class="ui-pill tone-good tab-count" id="pl-sent-count" hidden></span></button>
+        <button class="tab" role="tab" aria-selected="false" id="ss-tab-sent" aria-controls="ss-apps" data-applying-tab="sent"><i data-icon="check-circle"></i><span data-i18n="pagesPipeline.sent">Sent</span> <span class="ui-pill tone-good tab-count" id="pl-sent-count" hidden></span></button>
       </div>
       <div class="apply-progress-cards" id="ap-progress" hidden></div>
-      <div id="ss-ready" hidden>
+      <div id="ss-ready" role="tabpanel" aria-labelledby="ss-tab-ready" hidden>
         <header class="view-head">
           <div><h1 data-i18n="pagesReadyTab.title">Ready to send</h1><p class="muted subtitle" data-i18n="pagesReadyTab.lead">Forms filled and saved for you, waiting for your Submit</p></div>
           <div class="head-actions"><button class="secondary with-icon" id="ready-schedule"><i data-icon="clock"></i><span data-i18n="pagesScheduleApply.changeSchedule">Change schedule</span></button><button class="secondary with-icon" id="ready-check"><i data-icon="zap"></i><span data-i18n="pagesReadyTab.checkJobs">Check jobs</span></button></div>
         </header>
         <div id="ready-groups"></div>
       </div>
-      <div id="ss-apps">
+      <div id="ss-apps" role="tabpanel" aria-labelledby="ss-tab-filling">
       <!-- Applying (owner, 17 Dec 2026, mockup "Applying screen states" 1-7): a title and one count line, then Applying now, Did you submit these? and Just sent; a session opens in the drawer below (#ss-drawer-layer). -->
       <header class="view-head">
         <div><h1 data-i18n="pagesApplying.title">Applying</h1><p class="muted subtitle" id="ap-count" data-i18n="pagesApplying.lead">Applications being filled, and ones to confirm</p></div>

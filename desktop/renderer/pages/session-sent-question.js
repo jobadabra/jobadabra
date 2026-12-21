@@ -2,6 +2,7 @@
 import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
 import {actionButton} from './action-row.js';
+import {closeDrawer} from './applying-page.js';
 import {sessionDay} from '../session-time.js';
 
 const word = (key, values) => t(`pagesApplying.${key}`, values);
@@ -18,7 +19,7 @@ export function sentDay(item) {
   line.append(field);
   return line;
 }
-/** The two ways to record a verified outcome, as #ss-actions' buttons. "Yes, it was sent" first shows the day, the next press records it; "No, it wasn't" records at once. `id`: the session. */
+/** The two ways to record a verified outcome, and "Check later" (closes the drawer, the question stays), as #ss-actions' buttons. "Yes, it was sent" first shows the day, the next press records it; "No, it wasn't" records at once. `id`: the session. */
 export function sentQuestion(id, on) {
   const record = async save => {
     if (recording.has(id)) return;
@@ -36,5 +37,6 @@ export function sentQuestion(id, on) {
   return [
     actionButton(word('confirmedSent'), 'secondary', confirm, 'check'),
     actionButton(word('confirmedNotSent'), 'secondary', () => record(() => on.notSent())),
+    actionButton(word('checkLater'), 'secondary', closeDrawer),
   ];
 }

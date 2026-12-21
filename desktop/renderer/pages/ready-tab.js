@@ -77,16 +77,29 @@ export function showApplyingTab(name) {
 function showStage(name) {
   tab = STAGE_TABS.includes(name) ? name : shared.applyingStage || 'filling';
   if (tab !== 'ready') shared.applyingStage = tab;
-  document.querySelectorAll('[data-applying-tab]').forEach(node => { const on = node.dataset.applyingTab === tab; node.classList.toggle('is-active', on); node.setAttribute('aria-selected', String(on)); });
+  document.querySelectorAll('[data-applying-tab]').forEach(node => { const on = node.dataset.applyingTab === tab; node.classList.toggle('is-active', on); node.setAttribute('aria-selected', String(on)); node.tabIndex = on ? 0 : -1; });   // one tab stop
+  $('ss-apps').setAttribute('aria-labelledby', `ss-tab-${tab}`);
   show($('ss-apps'), tab !== 'ready');
   show($('ss-ready'), tab === 'ready');
   paintReady();
   if (tab !== 'ready') document.dispatchEvent(new Event('applying-stage'));
 }
+/** The arrows, Home and End on a stage tab move to and show another stage (the tabs pattern). */
+function tabKey(event) {
+  const tabs = [...document.querySelectorAll('[data-applying-tab]')], i = tabs.indexOf(event.currentTarget);
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;   // a shortcut (Alt+Left is Back) is not ours
+  const next = {ArrowLeft: (i + tabs.length - 1) % tabs.length, ArrowRight: (i + 1) % tabs.length, Home: 0, End: tabs.length - 1}[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  tabs[next].focus();
+  showApplyingTab(tabs[next].dataset.applyingTab);
+}
+
 /** `sessions()` gives the Applying list and `open` supplies its row and toolbar actions. */
 export function init(given) {
   deps = given;
-  document.querySelectorAll('[data-applying-tab]').forEach(node => node.addEventListener('click', () => showApplyingTab(node.dataset.applyingTab)));
+  document.querySelectorAll('[data-applying-tab]').forEach(node => { node.addEventListener('click', () => showApplyingTab(node.dataset.applyingTab)); node.addEventListener('keydown', tabKey); });
+  document.querySelectorAll('[data-applying-tab]').forEach(node => { node.tabIndex = node.dataset.applyingTab === tab ? 0 : -1; });   // one tab is in the tab order from the start
   $('ready-check').addEventListener('click', () => deps.open.check());
   $('ready-schedule').addEventListener('click', () => deps.open.schedule());
   document.addEventListener('session-opened', event => { if (event.detail?.stage) showApplyingTab(event.detail.stage); });   // an application opened from anywhere shows its stage
