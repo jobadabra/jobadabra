@@ -121,7 +121,7 @@ export function registerJobsHandlers(ctx) {
   ipcMain.handle('cached', (_, name) => {
     const cached = DEMO ? null : viewCache.recall(storage, name);
     if (name === 'jobs' && cached?.result?.jobs) {
-      const acceptConsents = storage.settings().acceptConsents;
+      const acceptConsents = storage.settings?.().acceptConsents;
       for (const job of cached.result.jobs) job.check = cached.result.checkVersion !== CHECK_VERSION && job.check?.match ? null : consentRead(job.check, acceptConsents);
     }
     return cached;
