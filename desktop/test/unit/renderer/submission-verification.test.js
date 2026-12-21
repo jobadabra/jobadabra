@@ -53,6 +53,11 @@ test('the drawer keeps verification when a page is gone and records only an indi
   sent.click();
   assert.deepEqual(recorded, [], 'confirmation alone records no date or Sent status');
   assert.equal(input.parentNode.hidden, false);
+  let invalid = 0;
+  input.reportValidity = () => invalid++;
+  sent.click();
+  assert.equal(invalid, 1);
+  assert.deepEqual(recorded, []);
   input.value = '2026-12-16';
   await sent.listeners.click[0]({});
   notSent.click();

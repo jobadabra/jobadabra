@@ -86,7 +86,7 @@ export async function openReadinessQueue(job, {queue, labels, asked = labels, ot
   await loadQuestions({force: true});
   step('read');
   if (latest !== token) return;
-  if (!queued?.ok) { toastMessage(t('pagesReadyTab.answerNotSaved'), plainError(queued?.reason || queued?.error || 'The question queue could not be read. No application was started.'), null, 'warn'); return; }
+  if (!queued?.ok) toastMessage(t('pagesReadyTab.answerNotSaved'), plainError(queued?.reason || queued?.error || 'The question queue could not be read. No application was started.'), null, 'warn');
   window.pilot?.uiLog?.('readiness: answer press', JSON.stringify({...steps, early: early.keys.length > 0}));   // ms from the press to each step; no question words
   const wanted = [...labels, ...asked, ...others, ...otherAsked];
   const hidden = (queued?.unavailable || []).find(question => wanted.includes(question));   // held on the form only (a consent or one-job verdict)
@@ -97,6 +97,7 @@ export async function openReadinessQueue(job, {queue, labels, asked = labels, ot
   // Why (14 Nov 2026, #4401 Gitar; 17 Dec 2026): when nothing asked for is in the queue (set aside, "Don't keep"), never open the whole queue. Read the check again and name what is still missing (elsewhere(), 13 Dec 2026: a silent return looked broken); unavailable questions stay pending without opening a form (21 Dec 2026 audit).
   const route = queueRoute({hidden, keys});
   if (route === 'elsewhere') window.pilot?.uiLog?.('readiness: none of the job\'s items is in the queue', String(labels.length));
+  if (route === 'elsewhere' && !queued?.ok) return;   // Without a verdict, never offer to save an answer outside its queue.
   if (route === 'elsewhere') { await elsewhere(job, queue, labels, asked, queued?.unavailable || [], stay, token); return; }
   if (route === 'queue-and-name') toastMessage(t('pagesReadinessTab.notQueued', {question: hidden}), t('pagesReadinessTab.answerOnForm'), null, 'warn');
   await openQuestionReview({queue: drawer, start: keys[0] || '', jobKeys: keys, job, stay, onClose: closed => back(job, {...closed, stay, token})});

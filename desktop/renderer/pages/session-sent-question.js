@@ -27,7 +27,7 @@ export function sentQuestion(on) {
     if (!field || recording.has(input)) return;
     if (field.hidden) { field.hidden = false; input.focus(); return; }
     const chosen = input.value;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(chosen) || chosen > input.max) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(chosen) || chosen > input.max) { input.reportValidity?.(); input.focus(); return; }
     recording.add(input);
     try { await on.sent(chosen); } finally { recording.delete(input); }
   };

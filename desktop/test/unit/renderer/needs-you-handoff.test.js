@@ -33,8 +33,8 @@ test('recovery and verification steps open only the existing session identity, n
 test('unavailable consent remains pending; mixed queues open their local questions without a browser fallback', async () => {
   const unsafe = [], opened = [], toasts = [];
   const job = {url: 'https://jobs.example.test/2', company: 'Fictional'};
-  const make = keys => load('pages/jobs-readiness-queue.js', 'openReadinessQueue', {
-    window: {pilot: {queueJobMissing: async () => ({ok: true, unavailable: ['Privacy consent']}), applyReadinessStored: async () => ({match: {missing: [{label: 'Privacy consent'}]}})}},
+  const make = (keys, queued = {ok: true, unavailable: ['Privacy consent']}) => load('pages/jobs-readiness-queue.js', 'openReadinessQueue', {
+    window: {pilot: {queueJobMissing: async () => queued, applyReadinessStored: async () => ({match: {missing: [{label: 'Privacy consent'}]}})}},
     questionsNow: () => ({read: false}), queueScope: () => ({drawer: 'learned', keys}), loadQuestions: async () => {},
     queueRoute: ({keys}) => keys.length ? 'queue-and-name' : 'elsewhere', setRead() {}, nextPart: new Map(), openJobPanel() {},
     openQuestionReview: async args => opened.push(args), rescopeQuestions: () => 'kept', openDetailsTab() {},
@@ -44,7 +44,8 @@ test('unavailable consent remains pending; mixed queues open their local questio
   await make([]).openReadinessQueue(job, {queue: 'learned', labels: ['Privacy consent']}, {fallback: () => unsafe.push('fill'), stay: true});
   await make(['local']).openReadinessQueue(job, {queue: 'learned', labels: ['Privacy consent', 'Notice period']}, {fallback: () => unsafe.push('fill'), stay: true});
   assert.deepEqual(unsafe, []);
-  assert.deepEqual(opened.map(each => each.jobKeys), [['local']]);
+  await make(['local'], {ok: false, reason: 'Store unavailable'}).openReadinessQueue(job, {queue: 'learned', labels: ['Notice period']}, {stay: true});
+  assert.deepEqual(opened.map(each => each.jobKeys), [['local'], ['local']]);
   assert.ok(toasts.length >= 2);
 });
 
@@ -90,12 +91,13 @@ test('drawer recovery checks the original page at action time and leaves missing
   const mod = load('pages/session-actions.js', 'restartSession, fillAgainSession', {shared,
     openSession: async id => { shared.openSessionId = id; }, pressedUnsure: () => false, servedForm: () => false,
     window: {pilot: {livePage: async id => { assert.equal(id, 'original'); return page; }, sessionFillAgain: () => unsafe.push('fill'), sessionRestart: () => unsafe.push('restart')}},
-    toastMessage: (...args) => notes.push(args), t: x => x, sessionPlace: () => ({}),
+    toastMessage: (...args) => notes.push(args), t: x => x, sessionPlace: () => ({view: 'sessions'}),
+    sessionJob: value => value, jobPlace: () => ({view: 'jobs'}),
   });
   shared.revealHeldPreview = id => revealed.push(id);
   await mod.fillAgainSession(item); await mod.restartSession(item);
   for (const answer of [{open: false}, {open: null}]) { page = answer; await mod.fillAgainSession(item); }
   assert.deepEqual(revealed, ['original', 'original']);
-  assert.equal(notes.length, 2);
+  assert.deepEqual(notes.map(([, , target]) => target.view), ['jobs', 'sessions']);
   assert.deepEqual(unsafe, []);
 });

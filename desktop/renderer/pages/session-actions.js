@@ -107,10 +107,13 @@ async function reviewExisting(item) {
   const page = await Promise.resolve().then(() => window.pilot.livePage(item.id)).catch(error => ({open: null, error: String(error?.message || error)}));
   if (shared.openSessionId !== item.id) return;
   if (page?.open === true) { shared.revealHeldPreview?.(item.id, true); return; }
-  const detail = servedForm(item.background) ? t('pagesApplying.remotePending') : page?.open === false
+  const remote = servedForm(item.background) || item.background?.state === 'cloud';
+  const detail = remote ? t('pagesApplying.remotePending') : page?.open === false
     ? t(item.background?.kept ? 'pagesApplying.closedSaved' : 'pagesApplying.closedEmpty')
     : page?.error || t('pagesApplying.pageUnknown');
-  toastMessage(t('pagesApplying.recoveryTitle'), detail, sessionPlace(item), 'warn');
+  // The verified closed page cannot resume. Link to the job so the person can review their explicit options.
+  const target = !remote && page?.open === false ? jobPlace(sessionJob(item)) : sessionPlace(item);
+  toastMessage(t('pagesApplying.recoveryTitle'), detail, target, 'warn');
 }
 /** Review the current session and its original page without starting a new application. */
 export const restartSession = item => reviewExisting(item);
