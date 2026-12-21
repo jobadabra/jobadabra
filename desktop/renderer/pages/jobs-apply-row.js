@@ -13,6 +13,7 @@ import {tailorRun} from '../tailor-run.js';
 import {browserForApply} from './apply-browser.js';
 import {pageKey} from './jobs-state.js';
 import {shared} from './shared.js';
+import {pressed} from './press-watch.js';
 
 // The menu's order: the hidden browser first (the mode most people pick), then Chrome, then Full automation (owner's picture, 8 Nov 2026).
 const MENU_ORDER = ['fill', 'check', 'auto'];
@@ -122,6 +123,7 @@ export function createRowApply(job, {rerender, refresh = async () => {}}) {
   };
   /** applyOne and what its answer says on the row and in a pop-up. */
   const launch = async (button, pick) => {
+    pressed('apply');
     const result = await window.pilot.applyOne(job.url, details, pick);
     if (result.background) return queuedInBackground(result);   // a hidden-browser mode queued the job: no tab opened, so the row does not read "Opened"
     if (result.ok) { shared.openedInChrome.add(pageKey(job.url)); wired.startedApplying(job); rerender(); if (result.extensionNote) wired.toastMessage(t('pagesFinalCopy.olderExtension'), result.extensionNote, jobPlace(job), 'warn'); } else if (result.needsExtension || result.cancelled) { /* the install dialog is open (extension-needed.js), or Not now in the first-Apply dialog */ }

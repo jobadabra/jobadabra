@@ -32,6 +32,7 @@ import {answerInPage, keepAnswers} from './held-answer-press.js';
 import {sentDay} from './session-sent-question.js';
 import {paintEnding} from './session-ending.js';
 import {paintIconActions} from './icon-actions.js';
+import {pressed} from './press-watch.js';
 
 let view = null;   // the one open live view: {id, root, img, marks, ask, w, h, facts, zoom, card, item, on}
 let listening = false;
@@ -384,6 +385,7 @@ export function renderLive(shown, on) {
     if (view?.id === item.id) renderLive(view.item, view.on);
   };
   const submit = () => button(t('pagesSession.submit'), 'primary', () => press(async () => {
+    pressed('send');
     const result = await window.pilot.liveSubmit(item.id);
     if (!result?.ok) on.problem(t('pagesJobs.notSubmitted'), result?.error || t('pagesCommon.tryAgain'));
     return !!result?.ok;

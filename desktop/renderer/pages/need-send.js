@@ -8,6 +8,7 @@ import {shared} from './shared.js';
 import {say} from './session-log.js';
 import {resumeOffered} from '../claude-help.js';
 import {offline} from './session-needs.js';
+import {pressed} from './press-watch.js';
 
 // Answers wait here until you send them all at once (owner, 8 Oct 2026: one answer sent at once made Claude reply, and its new
 // message redrew the list, so the other questions vanished before you could answer them). Each answer names its question.
@@ -42,6 +43,7 @@ export const clearAnswers = id => batch.delete(id);
 // An answer you typed or picked: the extension puts it in the form's field `label` (owner, 27 Oct 2026: "How the user can change the value?":
 // with the takeover off, a queued line for Claude reached nothing). -> {ok, outcome} for the row, or {ok: false, error}.
 export async function sendAnswer(item, key, label, value, line, rememberQueued = false) {
+  pressed('use');
   const filled = await window.pilot.sessionFillField(item.id, label, value).catch(error => ({ok: false, error: error.message}));
   if (filled?.ok) return {ok: true, confirmed: true, remembered: filled.remembered === true, outcome: `Filled in the form: ${value}`};
   const unavailable = filled?.unavailable === true;

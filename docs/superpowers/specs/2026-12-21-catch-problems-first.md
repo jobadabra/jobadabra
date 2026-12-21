@@ -228,7 +228,7 @@ Site PRs are in jobadabra-web and land first. No step costs money, except the op
 - [x] 3/7 app: Report this search, report this application, ⌘K; the owner approved the real screens (proof: desktop/integration/app/screen-report.test.js)
 - [x] Added by the owner (21 Dec 2026): a Report button after a connection that did not connect, ⌘K, and each failed try counted (proof: desktop/test/unit/main/connect-tries.test.js)
 - [x] 4/7 app: checks 2, 5 to 10 (done in the PR: send-refused first, as A128's evidence; kept-missing; two-states; counter-rows with its one repair; cancelled-returns; filling-nobody; answer-not-asked). Of section 4 only the redraw of a tab's count is built; the other repairs (reopen a kept form, queue again, reload the page) come with the check that needs each. `filling-nobody` reads the window's rows, not lib/state-checks.js. (proof: desktop/test/unit/renderer/state-checks.test.js)
-- [ ] 5/7 app: silent and slow presses; update, answer, cancel as flows
+- [x] 5/7 app: silent presses (the watcher, 8 buttons) and the two flows update and answer, with A122 (a refused Use is now counted: answer · failed · refused); cancel is ar's and fr's, on the site already. Left over to 6/7 because it needs the owner's picture first: the Report button on a failed update. (proof: desktop/test/unit/renderer/press-watch.test.js)
 - [ ] 6/7 app: hand-over reasons and endings; struggle counts; the ask after a detector trips
 - [ ] 7/7 web: cause to fix (issue, Send to AI, quiet proof, regression, missed by us)
 - [ ] optional 8: cut-off button check, AI answer against its note (cost measured first)
