@@ -59,10 +59,13 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const sessions = () => { try { return fs.readdirSync(folder).filter(name => name.endsWith('.json')).map(name => name.slice(0, -5)); } catch { return []; } };
   // A kept form whose file is there but cannot be read: what the person did in it is unknown, so the form that replaces it carries `lost` and is never sent by itself.
   const unread = session => !!file(session) && fs.existsSync(file(session)) && load(session)?.version !== 1;
+  // The file slots of this read (kept-files.js emptied): one the person emptied is held from now on.
+  const notePage = (session, jobUrl, handoff, byPerson) => files.emptied(session, jobUrl, handoff?.snapshot?.files, {byPerson});
   function save(session, jobUrl, handoff, {byPerson = false} = {}) {
     if (!file(session) || !handoff?.url) return null;
     const old = read(session);
     const previous = old?.session === session && sameJob(old, jobUrl) ? old : null;
+    notePage(session, jobUrl, handoff, byPerson);
     const lost = unread(session), next = {...merged(previous, {session, jobUrl, handoff, byPerson}, now()), ...(lost ? {lost} : {})};
     write(session, {...next, cookies: undefined, sealed: next.cookies.length && seal ? seal(JSON.stringify(next.cookies)) : ''});
     return seal ? next : {...next, cookies: []};
@@ -74,6 +77,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     if (!fresh(kept) || kept.session !== session || kept.at !== previousAt || !Array.isArray(kept.answers) || !key) return null;
     const marked = markedSession(handoff.url);
     if ((marked && marked !== session) || ![kept.start, ...(kept.pages || [])].some(page => addressKey(page) === key)) return null;
+    notePage(session, kept.jobUrl, handoff, true);
     const next = merged(kept, {session, jobUrl: kept.jobUrl, handoff, byPerson: true}, now());
     const before = new Map(kept.answers.map(answer => [keyOf(answer), answer.answer.value]));
     if (before.size === next.answers.length && next.answers.every(answer => before.get(keyOf(answer)) === answer.answer.value) &&
