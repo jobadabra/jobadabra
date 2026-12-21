@@ -162,10 +162,9 @@ while :; do
       GITHUB_REPOSITORY="$repo" CLAUDE_REVIEW_ENABLED=true ${SHIP_WATCH_CLAUDE_LABEL:-node "$here/claude-label.mjs"} "$n" >/dev/null 2>&1 || true
     fi
     approved='(.labels // []) as $l | (.headRefOid // "") as $head | (if ($on and ($l | any(startswith("Claude: ")))) then (($l | index("Claude: approved")) and ([.reviews[]? | select(((.author.login // "") | sub("\\[bot\\]$"; "") | IN("jobadabra-review", "github-actions")) and (.body | test("<!-- claude-review sha=[0-9a-f]{40}")))] | sort_by(.submittedAt) | last | ((.body | test("claude-review sha=" + $head)) and (.body | test("^\\*\\*Claude review: ✅ Approve\\*\\*"))))) else (($l | index("Gitar: approved")) and ($l | index("Gitar: reviewing") | not) and ($l | index("Gitar: not started") | not)) end) and ($l | index("Working on PR comments") | not)'
-    # Why (20 Dec 2026, owner: "all the PRs should have no findings from Claude or Codex. Everything should be fixed for the PR to be considered ready"): a PR that carries a "Codex: …" label (tools/codex-label.mjs)
+    # Why (20 Dec 2026, owner: "all the PRs should have no findings from Claude or Codex. Everything should be fixed for the PR to be considered ready"; 21 Dec 2026, "Don't hold": except a late low note): a PR that carries a "Codex: …" label (tools/codex-label.mjs)
     #   is READY only on "Codex: no findings" or "Codex: resolved", and only when Codex's own state comment says the same of THIS head: the label can lag a push or a second review. The comment is parsed as
     #   tools/codex-label.mjs stateOf does. A failed review holds it too, said once per failure: the owner decides.
-    #   Since 21 Dec 2026 (owner: "Don't hold") a late low Codex note does not hold, and a clean review also stands for a head with the same own change.
     # Why (21 Dec 2026, tools/review-carry.mjs): the workflow's own marker comments count too: a clean review carried to this head, and a review whose only open notes are late low ones.
     codex_said="$(jq -r '(.headRefOid // "") as $head | def from($who): ((.author.login // "") | sub("\\[bot\\]$"; "")) == $who;
         ([.comments[]? | select(from("github-actions")) | .body // ""]) as $ours
