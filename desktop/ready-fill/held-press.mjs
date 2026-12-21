@@ -25,7 +25,8 @@ const WHAT = element => {
   const button = element.closest('button,input[type=submit],input[type=image],input[type=button],[role=button],a');
   return {button: !!button && !button.disabled};
 };
-export const openedAt = page => page.evaluate(() => performance.timeOrigin);   // when this document was made: a page that loaded again, or went elsewhere, has another
+export const openedAt = frame => frame.evaluate(() => performance.timeOrigin);   // when this frame's document was made: one that loaded again, or went elsewhere, has another
+const LOOK_MS = 2000;   // a frame that does not say so is not one the person may send from
 /** The button the person is about to press: {button, frame} (the frame it is in, at any depth). */
 export async function pressedOn(page, message) {
   let frame = page.mainFrame(), point = message.t === 'mouse' ? {x: Number(message.x) || 0, y: Number(message.y) || 0} : null;
@@ -60,8 +61,16 @@ export function createHeldPress({reserve, egress = null, tell = () => {}, now = 
     form.press = null;   // whatever was pressed before no longer counts
     if (form.state !== 'idle') return;
     const at = now(), mine = form.looking = {};
-    const found = await Promise.all([look(form.page, message), opened(form.page)]).catch(() => null);
-    if (found && form.looking === mine) form.press = {at, frame: found[0].frame, reason: !found[0].button ? 'not_a_button' : found[1] !== form.opened ? 'other_page' : ''};
+    const found = await look(form.page, message).catch(() => null);
+    const same = found?.button && await sameDocuments(form, found.frame);
+    if (found && form.looking === mine) form.press = {at, frame: found.frame, reason: !found.button ? 'not_a_button' : same ? '' : 'other_page'};
+  }
+  const documentsOf = async frames => new Map(await Promise.all(frames.map(async frame => [frame, await within(Promise.resolve(opened(frame)).catch(() => null), LOOK_MS)])));
+  // Is the page, and the frame pressed in, still what was held? Why (Codex on #5137): a form in a frame can go to another posting while the page around it stays. The page an employer answered "not accepted" with (`again`) takes its place, once.
+  async function sameDocuments(form, frame) {
+    const main = form.page.mainFrame(), at = await documentsOf([main, frame]);
+    if (form.again && at.has(form.again) && at.get(form.again) !== form.documents.get(form.again)) { form.documents = await documentsOf(form.page.frames()); form.again = null; }
+    return [main, frame].every(each => at.get(each) !== null && at.get(each) === form.documents.get(each));
   }
   async function take(form, pressed, input) {
     say(form, 'asking');
@@ -76,9 +85,14 @@ export function createHeldPress({reserve, egress = null, tell = () => {}, now = 
     /** From now on this page is `jobId`'s held form; a form filled again gets its new page. */
     async hold(jobId, page) {
       for (const [each, form] of forms) if (form.job === jobId) forms.delete(each);
-      const form = {job: jobId, page, opened: await opened(page).catch(() => null), attempt: crypto.randomUUID(), state: 'idle', reason: '', status: 0, press: null, looking: null, sending: null, viewers: new Set()};
+      const form = {job: jobId, page, documents: await documentsOf(page.frames()), again: null, attempt: crypto.randomUUID(), state: 'idle', reason: '', status: 0, press: null, looking: null, sending: null, viewers: new Set()};
       forms.set(page, form);
-      page.on('request', request => { if (request.isNavigationRequest() && request.method() === 'GET' && request.frame() === page.mainFrame()) form.press = null; });   // the press opened another page: that page's sends are not this press's
+      page.on('request', request => {   // the press opened another page: that page's sends are not this press's
+        if (!request.isNavigationRequest() || request.method() !== 'GET') return;
+        const frame = request.frame(), main = page.mainFrame();
+        if ([main, form.press?.frame].includes(frame)) form.press = null;
+        if ([main, form.again].includes(frame)) form.again = null;
+      });
     },
     /** beforePress(message): asked before the page gets a press; onOpen(say) -> the end: the viewer hears where the form stands, now and at each step. */
     view(page) {
@@ -98,7 +112,7 @@ export function createHeldPress({reserve, egress = null, tell = () => {}, now = 
     answered(response) {
       const request = response.request(), form = formOf(request), status = response.status();
       if (!form) return;
-      if (request === form.sending) { form.sending = null; say(form, ...outcomeOf(status)); }
+      if (request === form.sending) { form.sending = null; if (NOT_TAKEN.includes(status) && request.isNavigationRequest()) form.again = request.frame(); say(form, ...outcomeOf(status)); }
       else if (request.isNavigationRequest() && !request.frame().parentFrame() && BLOCKED_STATUS.includes(status) && form.state !== 'sent') { form.status = status; if (form.state === 'idle') say(form, 'refused', 'blocked_status'); }   // CLAUDE.md "Safety": never tried again
     },
     failed(request) { const form = formOf(request); if (form && request === form.sending) { form.sending = null; say(form, 'sent', 'no_answer'); } },

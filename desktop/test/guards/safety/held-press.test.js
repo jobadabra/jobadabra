@@ -9,14 +9,14 @@ import {isPress} from '../../../ready-fill/live.mjs';
 import {PRESSED_MS} from '../../../ready-fill/submit-gate.js';
 
 const FORM = 'https://jobs.example.test/apply/1', MOUSE = {t: 'mouse', type: 'mousePressed', button: 'left', x: 1, y: 1};
-const pageAt = (url, parent = null) => { const page = {on: (_name, fn) => { page.seen = fn; }, mainFrame: () => page.main}; page.main = {url: () => url, page: () => page, parentFrame: () => parent}; return page; };
+const pageAt = (url, parent = null) => { const page = {on: (_name, fn) => { page.seen = fn; }, mainFrame: () => page.main, frames: () => [page.main, ...page.inner], inner: []}; page.main = {url: () => url, page: () => page, parentFrame: () => parent}; return page; };
 const sendOf = (page, url = `${FORM}/submit`, frame = page.main, method = 'POST') => ({url: () => url, method: () => method, isNavigationRequest: () => true, frame: () => frame});
 const answer = (status, request) => ({status: () => status, request: () => request});
 async function world(reply = async (_job, attempt) => ({ok: true, attempt})) {
   let at = 1000;
   const w = {asked: [], said: [], opened: [], page: pageAt(FORM), found: {button: true}, made: 5, wait: ms => { at += ms; }};
   w.press = createHeldPress({reserve: async (job, attempt) => { w.asked.push(attempt); return reply(job, attempt); }, egress: {allowOnce: (address, ms) => w.opened.push([address, ms])}, now: () => at, askMs: 50,
-    look: async page => ({frame: page.main, ...w.found}), opened: async () => w.made});
+    look: async page => ({frame: page.main, ...w.found}), opened: async frame => frame.made ?? w.made});
   await w.press.hold('j1', w.page);
   w.view = w.press.view(w.page);
   w.view.onOpen(step => w.said.push(`${step.state} ${step.reason}`.trim()));
@@ -54,9 +54,13 @@ test('only a press on a button of this very document counts: not a click into an
   w.found = {button: true}; w.made = 6;
   await w.click(); assert.equal(await w.send(), false, 'another posting opened in the same tab');
   w.made = 5;
+  const inner = {page: () => w.page, url: () => FORM, parentFrame: () => w.page.main, made: 9};
+  w.found = {button: true, frame: inner};
+  await w.click(); assert.equal(await w.send(sendOf(w.page, `${FORM}/submit`, inner)), false, 'a frame that was not there when the form was held');
+  w.found = {button: true};
   await w.click(); w.page.seen(sendOf(w.page, 'https://jobs.example.test/other', w.page.main, 'GET')); assert.equal(await w.send(), false, 'the press opened another page');
   await w.click(); assert.equal(await w.send(sendOf(w.page, `${FORM}/submit`, {page: () => w.page, url: () => FORM, parentFrame: () => w.page.main})), false, 'a frame the person did not press in');
-  assert.deepEqual([w.asked, w.said], [[], ['idle', 'idle not_a_button', 'idle not_a_button', 'idle not_a_button', 'idle other_page']]);
+  assert.deepEqual([w.asked, w.said], [[], ['idle', 'idle not_a_button', 'idle not_a_button', 'idle not_a_button', 'idle other_page', 'idle other_page']]);
 });
 
 test('an attempt used elsewhere is final; a site that did not answer is asked again only by the next press, with the same attempt', async () => {
@@ -104,6 +108,28 @@ test('the person hears how the send ended, also when the view opens again; only 
   w.press.view(w.page).onOpen(step => again.push(step));
   assert.deepEqual([again, new Set(w.asked).size], [[{state: 'sent', reason: 'no_answer'}], 1]);
   await w.click(); assert.equal(await w.send(), false);
+});
+
+test('a form in a frame sends while it is the same one, and not once the frame went to another posting', async () => {
+  const w = await world(), inner = {page: () => w.page, url: () => FORM, parentFrame: () => w.page.main, made: 7};
+  w.page.inner = [inner]; w.found = {button: true, frame: inner};
+  await w.press.hold('j1', w.page); w.click = message => w.press.view(w.page).beforePress(message || MOUSE);
+  inner.made = 8;
+  await w.click(); assert.equal(await w.send(sendOf(w.page, `${FORM}/submit`, inner)), false);
+  inner.made = 7;
+  await w.click(); w.page.seen(sendOf(w.page, FORM, inner, 'GET')); assert.equal(await w.send(sendOf(w.page, `${FORM}/submit`, inner)), false, 'the press took the frame elsewhere');
+  await w.click(); assert.equal(await w.send(sendOf(w.page, `${FORM}/submit`, inner)), true);
+});
+
+test('the page an employer answered "not accepted" with takes the form\'s place, once; another page opened after it does not', async () => {
+  for (const elsewhere of [false, true]) {
+    const w = await world(), first = sendOf(w.page);
+    await w.click(); await w.send(first); w.press.answered(answer(422, first));
+    if (elsewhere) w.page.seen(sendOf(w.page, FORM, w.page.main, 'GET'));
+    w.made = 6;
+    await w.click(); assert.equal(await w.send(), !elsewhere);
+    assert.equal(new Set(w.asked).size, 1);
+  }
 });
 
 test('only pressing counts as a press', () => {
