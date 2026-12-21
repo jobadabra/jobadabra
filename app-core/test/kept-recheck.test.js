@@ -104,3 +104,17 @@ test('the same value with a low-confidence proposal stays a proposal: the check\
   assert.deepEqual([years.value, years.use], ['6', 'propose']);
   assert.deepEqual([store.kept.years.value, store.kept.years.use], ['6', 'propose']);
 });
+
+// 22 Dec 2026 (A153, met live on 0.9.88): a permit answer kept as left for the person ("Yes", held) was put to the table again; the table could not settle it and its empty answer replaced the "Yes" in the form.
+test('a permit answer the table cannot settle again keeps the old answer as a proposal, never an empty value; the kept form is not marked as settled by the table', async () => {
+  const { settleKept } = await import('../src/kept-recheck.js');
+  const held = { field: 'p', value: 'Yes', use: 'propose', declares: 'none', permit: true, confidence: 'high' };
+  const kept = { answers: [], rest: [], rechecked: [{ field: 'p', label: 'Do you have a valid work permit?', key: 'k1', replace: true }], held: [held] };
+  const table = { field: 'p', value: '', use: 'propose', declares: 'held', category: 'knockout', confidence: 'low' };
+  const out = settleKept(kept, [table]);
+  assert.deepEqual([out.answers[0].value, out.answers[0].use], ['Yes', 'propose'], 'the page offers the old answer');
+  assert.equal(out.checked[0].answer.value, 'Yes', 'the kept form keeps it too');
+  assert.equal(out.checked[0].answer.computed, undefined, 'nobody worked it out: the table is asked again next time');
+  const answered = settleKept(kept, [{ ...table, value: 'No', use: 'fill', computed: 'work_table', declares: 'settled' }]);
+  assert.deepEqual([answered.answers[0].value, answered.checked[0].answer.value], ['No', 'No'], 'a table answer still replaces the old value');
+});

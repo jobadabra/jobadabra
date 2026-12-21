@@ -144,6 +144,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
   return {
     // With the data on this Mac: the job, its kit and the fill's record from the store (app-core/src/extension.js env.store).
     ...(!notionTexts && notionGate.tracking(storage) ? {store: extensionStore(storage)} : {}),
+    jobPlace: async url => String((await matchOf(url).catch(() => null))?.location || ''),   // a job only found by the search has no application: its place still reaches the answer call (A153)
     notionCall: (route, method = 'GET', body) => notion.call(notionToken, method, route, body),
     get PROFILE_TEXT() { return Promise.resolve(kept('profile', ids.NOTION_PROFILE_PAGE_ID)).then(text => withoutPlaceless(storage, markUnconfirmed(storage, text))); },
     get WORK_TABLE() { return workTable(storage); },   // Nationality and the zones, as codes (lib/work-table.js)
