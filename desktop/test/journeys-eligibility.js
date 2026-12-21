@@ -96,3 +96,15 @@ test('scenario: the form check of a Berlin job and a London job reads "authorise
   assert.deepEqual(found[reads[0].url].missing, [], 'a Romanian may work in Germany');
   assert.deepEqual(found[reads[1].url].missing.map(item => item.label), ['United Kingdom'], 'the zone with no row is what the person must fill');
 });
+
+test('scenario: a shared list says "Exercise Submission (Shared URL)" is your website: it neither fills the page nor counts as covered in the form check', async () => {
+  const {keysFor} = await import('../lib/contact-keys.js'), {forExtension} = await import('../lib/aliases.js');
+  const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-sample-journey-')), {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({store: 'sqlite', telemetry: false});
+  const box = 'exercise submission (shared url)', shared = [{key: 'website', phrase: box}];
+  storage.writeText('contact-label-keys.json', JSON.stringify({[box]: 'website'}));
+  storage.writeText('aliases-cache.json', JSON.stringify({at: Date.now(), aliases: shared}));
+  const client = {messages: {create: async () => ({stop_reason: 'end_turn', content: [{type: 'text', text: JSON.stringify({items: [{label: box, key: 'none'}]})}]})}};
+  assert.deepEqual(await keysFor(storage, [box], {client, aliases: shared}), {[box]: ''});
+  assert.deepEqual(await forExtension(storage, {fetcher: async () => { throw new Error('offline'); }}), []);
+});

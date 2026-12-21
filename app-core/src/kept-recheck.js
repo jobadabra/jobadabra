@@ -9,6 +9,8 @@ import { readsAsKnockout } from './knockout-check.js';
 
 // A date (2027-02-01, 1.2.2027, 01/02/27) or a number (6, 120 000, 3.5): the kinds of value a field's meaning decides; a name or a sentence is never asked again.
 const DATE_OR_NUMBER = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d[\d\s'.,]*)$/;
+// A kept link is asked once too: one typed before the fill read what a box asks for may stand in a box that wants a piece of work (A110, 21 Dec 2026).
+const LINK = /^(?:https?:\/\/|www\.)\S+$/i;
 const plain = ({ recheck, mine, permit, ...answer }) => answer;   // the marks never reach the page
 // Why (20 and 21 Dec 2026, coordinator 27: a kept form "may hold such an answer from before the fix"; A71, a wrong "No" to the right to work): a choice, a tick or a short answer to a written
 // question may be a declaration nothing saved states (declared-facts.js) or a knockout read only once (knockout-check.js), so one never judged (no `declares`), or judged by an older build
@@ -25,7 +27,7 @@ const suggested = ({ choice, ...answer }) => (choice || stale(answer) ? { ...ans
  */
 export function recheckKept(kept, all, canAsk) {
   if (!kept) return null;
-  const fieldOf = (a) => all.find((each) => each.field === a.field), dated = (a) => a.recheck && DATE_OR_NUMBER.test(String(a.value ?? '').trim());
+  const fieldOf = (a) => all.find((each) => each.field === a.field), dated = (a) => a.recheck && (DATE_OR_NUMBER.test(String(a.value ?? '').trim()) || LINK.test(String(a.value ?? '').trim()));
   const rows = kept.answers.map((a) => (!stale(a) && !dated(a) && mayDeclare(a, fieldOf(a)) ? { ...a, choice: true } : a));
   const again = canAsk ? rows.filter((a) => stale(a) || dated(a) || a.choice) : [];
   // The restored value goes with its question (kept_value, answer-facts.js FACT_RULE): the check judges it, a value typed by hand and saved nowhere is not lost (Codex review on #4933).

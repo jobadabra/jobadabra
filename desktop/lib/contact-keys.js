@@ -7,6 +7,7 @@
 // the field name only, never a value: the proposal channel, lib/recipes.js proposal), so the next install needs no call.
 // Guarded by test/contact-keys.test.js.
 import {LABELS} from './contact.js';
+import {LINK_KEYS} from './link-keys.js';
 import {aliasKey, cleanLabel} from '../shared/alias-schema.js';
 import {inFlight} from './in-flight.js';
 
@@ -17,11 +18,21 @@ const norm = label => String(label || '').replace(/\s+/g, ' ').replace(/^[\s*]+|
 
 const INSTRUCTIONS = `For each label of a job application form field, say which of the applicant's contact details it asks for, or "none".
 Details: ${KEYS.map(key => `${key} (${LABELS[key]})`).join(', ')}. location is the town or city. salutation is how to address them (Mr/Ms, Monsieur/Madame).
-A label asking for something else (a country code, a consent, a question about the job) is "none". Labels may be in any language.`;
+A label asking for something else (a country code, a consent, a question about the job) is "none". So is a label asking for one particular piece of work (an exercise, a take-home assignment, a task or sample to submit), even when it wants a link or URL: a profile or website is not that work. Labels may be in any language.`;
 const SCHEMA = {type: 'object', additionalProperties: false, required: ['items'], properties: {items: {type: 'array', items: {type: 'object',
   additionalProperties: false, required: ['label', 'key'], properties: {label: {type: 'string'}, key: {type: 'string', enum: [...KEYS, 'none']}}}}}};
 
 const readKept = storage => { try { return JSON.parse(storage.readText(FILE) || '{}') || {}; } catch { return {}; } };
+
+const RULE = 2;   // 2: a request for a piece of work is not a contact link; link judgments made before are judged once more
+function keptNow(storage) {
+  const kept = readKept(storage);
+  if (!storage.saveSettings || storage.settings().contactLinkRule === RULE) return kept;
+  const rest = Object.fromEntries(Object.entries(kept).filter(([, key]) => !LINK_KEYS.includes(key)));
+  storage.writeText(FILE, JSON.stringify(rest));
+  storage.saveSettings({contactLinkRule: RULE});
+  return rest;
+}
 
 // labels → {label: key|''} for every label: kept answers at once, one Claude call for the rest (when there is AI).
 const once = inFlight();
@@ -31,8 +42,8 @@ export function keysFor(storage, labels, options = {}) {   // the same labels as
   return once(key, () => keysForNow(storage, labels, options)).then(() => keysForNow(storage, labels, {...options, client: null}));
 }
 async function keysForNow(storage, labels, {client, log = () => {}, aliases = [], propose = () => {}} = {}) {
-  const kept = readKept(storage), wanted = [...new Set((labels || []).map(norm).filter(Boolean))].slice(0, 40);
-  for (const label of wanted) if (!(label in kept) && aliasKey(label, aliases)) kept[label] = aliasKey(label, aliases);   // another install's answer
+  const kept = keptNow(storage), wanted = [...new Set((labels || []).map(norm).filter(Boolean))].slice(0, 40);
+  for (const label of wanted) if (!(label in kept) && aliasKey(label, aliases) && !LINK_KEYS.includes(aliasKey(label, aliases))) kept[label] = aliasKey(label, aliases);   // another install's answer; a link is judged here
   const unknown = wanted.filter(label => !(label in kept));
   if (unknown.length && client) {
     const started = Date.now();
