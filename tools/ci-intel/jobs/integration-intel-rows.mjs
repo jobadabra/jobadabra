@@ -14,6 +14,19 @@ export function parseResult(body) {
   return {layer: body.layer, platform: text(body.platform, 20) || 'linux', ms, tests};
 }
 
+/**
+ * One run's results with the parts of a split layer joined (integration-results-extension-1 and -2): one result per layer and platform, all its tests, the time of its slowest part.
+ * Why (21 Dec 2026): the extension job is two parts; read apart, the page would show half its tests, in two rows for one run.
+ */
+export function joinParts(results) {
+  const rows = new Map();
+  for (const result of results) {
+    const key = `${result.layer}|${result.platform}`, row = rows.get(key);
+    rows.set(key, row ? {...row, ms: Math.max(row.ms, result.ms), tests: [...row.tests, ...result.tests]} : result);
+  }
+  return [...rows.values()];
+}
+
 /** A workflow run + one result -> the snapshot's run row. `on` is main for a push to main, else pr. */
 export function runRow(run, result) {
   const failed = result.tests.filter(item => !item.ok).length;
