@@ -33,7 +33,7 @@ test('a Send not confirmed yet opens its session, never the job\'s Submitted pag
   init({open: item => session.push(item.id), sentJob: job => submitted.push(job.url)});
   const moved = {id: 'moved', url: 'https://jobs.example/moved', title: 'Role moved', company: 'Co',
     background: {mode: 'full', state: 'needs_user_handoff', reason: 'submission_outcome_unknown', afterPress: 'moved', submittedAt: Date.parse('2026-12-21T16:58:00Z')}};
-  shared.allJobs = [{url: 'https://jobs.example/done', title: 'Role done', company: 'Co', stage: 'Applied', applied_on: new Date().toISOString().slice(0, 10)}];
+  shared.allJobs = [{url: 'https://jobs.example/done', title: 'Role done', company: 'Co', stage: 'Applied', applied_on: new Date().toISOString().slice(0, 10)}];   // clock: relative Sent lists the last 7 days from now
   shared.applyingStage = 'sent';
   paintApplying([moved], {titleOf: item => item.title, companyOf: item => item.company, stageOf: () => 'sent'});
   const rows = [...document.getElementById('ap-sent').querySelectorAll('li')];
