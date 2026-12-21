@@ -21,7 +21,7 @@ import {caughtFor, practiceLedger} from './practice-mode.js';
 import {openOutside} from './open-outside.js';
 
 export function registerAppMetaHandlers(ctx) {
-  const {DEMO, FROM_SOURCE, FROM_STORE = false, restartAfterQuitGuard, app, betaOn, checkForUpdate, cloud, installUpdate, ipcMain, licenseState, log, storage, testerLogsOn, testerOn, track, getLicense, getPlan, aiCaps = null, shell, getTelemetry, getUpdateOffer, getUpdateCheckedAt, channels} = ctx;
+  const {DEMO, FROM_SOURCE, FROM_STORE = false, restartAfterQuitGuard, app, betaOn, checkForUpdate, cloud, installUpdate, ipcMain, licenseState, log, storage, testerLogsOn, testerOn, track, getLicense, getPlan, aiCaps = null, shell, getTelemetry, getUpdateOffer, getUpdateProgress = () => null, getUpdateCheckedAt, channels} = ctx;
   // Practice run (lib/practice-mode.js): whether this is one, and what the catcher caught for a job. Nothing here when the launcher did not start the app.
   ipcMain.handle('practiceInfo', () => ({on: !!practiceLedger(process.env, app.isPackaged)}));
   ipcMain.handle('practiceCaught', (_, url) => caughtFor(practiceLedger(process.env, app.isPackaged), String(url || '')));
@@ -81,7 +81,8 @@ export function registerAppMetaHandlers(ctx) {
   ipcMain.handle('updateState', () => getUpdateOffer());
   ipcMain.handle('updateCheck', () => checkForUpdate(true));
   ipcMain.handle('updateStatus', () => ({current: app.getVersion(), offer: getUpdateOffer(), checkedAt: getUpdateCheckedAt(), fromSource: FROM_SOURCE, fromStore: FROM_STORE}));
-  ipcMain.handle('updateInstall', () => installUpdate());
+  ipcMain.handle('updateInstall', (_event, options) => installUpdate({again: options?.again === true}));
+  ipcMain.handle('updateProgress', () => getUpdateProgress());
   // The pop-up about a new version opens by itself once, ever: true the first time it is asked for a version (renderer/update-ready.js).
   ipcMain.handle('updateTold', (_event, version) => {
     if (typeof version !== 'string' || !version || storage.settings().updateTold === version) return false;

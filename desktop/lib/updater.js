@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {ENGINE} from './repos.js';
+import {downloadTo} from './update-download.js';
 
 export const REPO = ENGINE;
 
@@ -165,7 +166,7 @@ export function macSwapScript(pid, oldApp, newApp, logFile = '', target = oldApp
 // doesn't understand what's happening"). The one-click installer asks nothing; it only shows its progress bar.
 export const WINDOWS_INSTALLER_ARGS = ['--updated', '--force-run'];
 
-// Downloads and installs `update`; calls quit() when the app should close. onStep(canonicalText, displayKey) for progress.
+// Downloads and installs `update`; calls quit() when the app should close. onStep(canonicalText, displayKey): each step; onProgress({bytes, total, quiet}): the download (lib/update-download.js); signal: ends the download, and only it.
 // What a Windows person reads before the app closes for an update (lib/app-updates.js shows it as a dialog).
 export const windowsExplanation = update => ({popup: 'update-windows', type: 'info', buttons: [t('native.updateWindowsAction')], defaultId: 0, title: t('native.updateWindowsTitle'),
   message: t('native.updateWindowsInstalling', {version: update.version}),
@@ -173,13 +174,14 @@ export const windowsExplanation = update => ({popup: 'update-windows', type: 'in
 // explain(update): Windows only, awaited after the download and before the installer starts: says what happens next (the app
 // closes, the installer shows its progress, the app opens again), so the closing window is never a surprise.
 export async function install(update, {exe, pid = process.pid, quit, onStep = () => {}, logFile = '', fetcher = globalThis.fetch,
-  platform = process.platform, spawn: run = spawn, explain = async () => {}}) {
+  platform = process.platform, spawn: run = spawn, explain = async () => {}, signal, onProgress = () => {}}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobadabra-update-'));
   onStep('Downloading…', 'updateDownloading');
-  const response = await fetcher(update.download);
-  if (!response.ok) throw withDisplay(new Error(`Download failed (${response.status})`), 'settingsNative.updateDownloadFailed', {status: response.status});
   const file = path.join(dir, platform === 'win32' ? 'Jobadabra-Setup.exe' : 'update.zip');
-  fs.writeFileSync(file, Buffer.from(await response.arrayBuffer()));
+  try {
+    await downloadTo(file, update.download, {fetcher, size: update.size || 0, signal, onProgress,
+      refused: status => withDisplay(new Error(`Download failed (${status})`), 'settingsNative.updateDownloadFailed', {status})});
+  } catch (error) { fs.rmSync(dir, {recursive: true, force: true}); throw error; }
   if (platform === 'win32') {
     onStep('Ready to install…', 'updateReady');
     await explain(update);

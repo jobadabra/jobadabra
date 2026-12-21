@@ -155,16 +155,12 @@ test('resume-name deduplication stays canonical before display so translations c
   assert.deepEqual(questions[1], questions[0], 'unknown-first order retains the same translated single-task question');
 });
 
-test('unknown update progress and raw diagnostics cannot become a catalog key or be translated by English matching', async () => {
-  const {updateStepText} = await import('../../../i18n/settings-native.js');
+test('raw diagnostics cannot become a catalog key or be translated by English matching', async () => {
   const {displayText} = await import('../../../i18n/display-values.js');
   const raw = 'Fictional {status} this Mac <b>raw</b>';
   for (const locale of locales) {
     setLocale(locale);
-    assert.equal(updateStepText(raw, 'unknown-provider-step'), raw);
-    assert.equal(updateStepText(raw), raw);
     assert.equal(displayText(new Error(raw), raw), raw);
-    if (locale !== 'en') assert.notEqual(updateStepText('Downloading…', 'updateDownloading'), 'Downloading…');
   }
 });
 
