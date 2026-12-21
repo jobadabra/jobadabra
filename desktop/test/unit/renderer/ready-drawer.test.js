@@ -16,6 +16,7 @@ const known = {livePage: async () => ({open: true}), reviewRead: async () => rea
   liveWindowOpen: async (...args) => { calls.push(['liveWindowOpen', ...args]); return {ok: true}; }, liveOpen: async id => { calls.push(['liveOpen', id]); return {ok: true}; }, onLiveWindow: fn => { windowClosed = fn; }};
 globalThis.window.pilot = new Proxy(known, {get: (all, key) => all[key] || (async () => null)});
 const {renderLive, closeLive} = await import('../../../renderer/pages/session-live.js');
+await import('../../quiet-menu.js');
 const itemOf = id => ({id, kind: 'form', url: `https://jobs.example.test/${id}`, company: 'Northwind', title: 'Engineer', background: {mode: 'fill', state: 'ready_for_review', readyAt: 1, readyToSendAt: 1}});
 const tick = async () => { for (let i = 0; i < 6; i += 1) await new Promise(done => setImmediate(done)); };
 const button = words => [...doc.querySelectorAll('button')].find(node => node.textContent.trim() === words);

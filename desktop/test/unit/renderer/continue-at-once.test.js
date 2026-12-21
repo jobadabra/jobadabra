@@ -16,6 +16,7 @@ let answer = null, presses = 0;
 const held = kept => ({id: kept ? 'kept' : 'empty', kind: 'form', url: 'https://jobs.example.test/held', title: 'Platform Engineer', company: 'Iris Cloud', background: {mode: 'fill', state: 'needs_user_handoff', reason: 'app_closed', manualOverride: true, kept}});
 globalThis.window.pilot = new Proxy({state: async () => ({settings: {}}), sessions: async () => [held(true)], sessionFillAgain: () => { presses++; return new Promise(resolve => { answer = resolve; }); }}, {get: (all, key) => all[key] || (async () => null)});
 const {renderLive, closeLive} = await import('../../../renderer/pages/session-live.js');
+await import('../../quiet-menu.js');
 const {fillAgainSession} = await import('../../../renderer/pages/session-actions.js');
 const {rowOf} = await import('../../../renderer/pages/needs-list.js');
 const {asReopening, reopening} = await import('../../../renderer/reopening.js');
