@@ -48,6 +48,29 @@ class FoundBoardsTests(unittest.TestCase):
                          'no job in your roles: its own search form, then its own job list, looked for once (found_boards._another_way)')
         self.assertEqual([(j['title'], j['company'], j['url']) for j in jobs], [('Programador Python', 'Acme Lda', 'https://empregos.example/oferta/1')])
 
+    def test_a_failed_new_address_keeps_the_query_that_previously_listed_jobs(self):
+        self.addCleanup(found_boards._early.clear)
+        from src.ai import board_ideas
+        prior = {'name': BOARD['name'], 'search_url': BOARD['search_url'], 'state': 'ok', 'jobs': 18,
+                 'relevant': 0, 'last_read': '2026-12-20T00:00:00+00:00'}
+        data = {'boards': {BOARD['host']: prior}}
+        proposed = {**BOARD, 'search_url': 'https://empregos.example/jobs/{place}/{role}'}
+        asked = []
+
+        def fetch(url):
+            asked.append(url)
+            if '/jobs/' in url:
+                raise urllib.error.HTTPError(url, 410, 'Gone', {}, None)
+            return PAGE
+
+        with mock.patch.object(board_ideas, 'load', return_value=data), mock.patch.object(board_ideas, 'save'), \
+                mock.patch.object(found_boards, '_dead', return_value=set()), mock.patch.object(found_boards.board_employers, 'note'):
+            jobs = found_boards.read(SEARCH, [proposed], fetch=fetch, early=True, web=False, is_relevant=list, dead=set())
+        self.assertEqual([job['url'] for job in jobs], [JOB['url']], 'the 410 proposal must not lose the working query')
+        self.assertIn('https://empregos.example/procura?q=programador&local=Lisboa', asked)
+        self.assertFalse([url for url in asked if '/jobs/' in url], "the unproven path must not spend the working query's read time")
+        self.assertEqual(prior['search_url'], BOARD['search_url'])
+
     def _page_for(self, title):
         job = {**JOB, 'title': title, 'url': 'https://empregos.example/oferta/' + title.replace(' ', '-')}
         return f'<html><script type="application/ld+json">{json.dumps(job)}</script><body>x</body></html>'

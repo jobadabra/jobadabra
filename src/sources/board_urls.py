@@ -1,5 +1,5 @@
-"""How a job board's proposed search link is filled and trimmed (moved out of found_boards.py, 500-line rule; the link is structure, never a judgment).
-Tests: tests/unit/sources/test_board_bare_link.py (found_boards._bare)."""
+"""How a job board keeps a working search link and trims a proposed one (moved out of found_boards.py, 500-line rule; the link is structure, never a judgment).
+Tests: tests/unit/sources/test_board_bare_link.py and test_found_boards.py (stored query followed by a failed proposal)."""
 import urllib.parse
 
 
@@ -12,3 +12,38 @@ def _bare(url):
     if len(kept) == len(pairs):
         return None
     return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(kept, safe='{}')))
+
+
+
+def with_working(board, entry, read):
+    """Read the working query first; a proposal replaces it only after returning jobs.
+    read(board, proposed) preserves the base link when a per-install form answers for it.
+    Refusals and the existing read cut end this step; an empty read retains URL evidence.
+    """
+    from . import board_check, read_budget
+    working = entry.get('working_url') or (entry.get('search_url') if entry.get('jobs') else None)
+    if working:
+        entry['working_url'] = working
+
+    def at(url):
+        chosen = {**board, 'search_url': entry['form_url'] if entry.get('form_url') and entry.get('form_for') == url else url}
+        if url != board['search_url'] and entry.get('source_kind'):
+            chosen['source_kind'] = entry['source_kind']
+        result = read(chosen, url)
+        if chosen.get('charset'):
+            board['charset'] = chosen['charset']
+        return result
+
+    used = working or board['search_url']
+    result = at(used)
+    # Why (21 Dec 2026, owner, p12): an untested path must not displace the query that already listed jobs.
+    if (not result[0] and result[1] not in (*board_check.NOT_A_BOARD, 'browser')
+            and used != board['search_url'] and not read_budget.past_cut()):
+        used = board['search_url']
+        print(f"Job boards: {board['name']}: kept address listed no jobs; testing its proposed address", flush=True)
+        result = at(used)
+    if result[0]:
+        if used != board['search_url'] and entry.get('source_kind'):
+            board['source_kind'] = entry['source_kind']
+        entry.update(search_url=used, working_url=used)
+    return result
