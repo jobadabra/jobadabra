@@ -71,6 +71,8 @@
 .ss-row-report { align-self: flex-start; margin-top: var(--sp-1); }
 /* A138 (22 Dec 2026): the Report flag stays in the title row; a long title is cut with an ellipsis instead. */
 .ss-drawer-head .ss-title-row { flex-wrap: nowrap; }
-.ss-drawer-head .ss-title-row h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A162 (owner, 22 Dec 2026, via coordinator 27: "placement of the buttons" · "fix"): the company stays whole (up to 40%), the role is cut with …
+   (the whole title on hover), View job, the flag and Close stay on the row; Close is an outlined icon button like the flag beside it. */
+.ss-drawer-head .ss-title-row h2 { flex: 0 0 auto; max-width: 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ss-drawer-head .ss-title-row .ss-view-job, .ss-drawer-head .ss-title-row .ss-tell { flex: none; white-space: nowrap; }
-.ss-drawer-head .ss-title-row .ss-title-role { flex: 0 1 auto; }
+.ss-drawer-head .ss-title-row .ss-title-role { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

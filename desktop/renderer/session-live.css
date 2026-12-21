@@ -99,13 +99,14 @@ body.live-window .live-view.is-expanded { inset: 0; border: 0; border-radius: 0;
 .status-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
 .status-title { font-size: var(--fs-md); color: var(--ink); }
 .status-time { font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
-.status-text { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--ink); }
-.status-path { grid-column: 2; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-1) var(--sp-2); margin: 0; padding: var(--sp-1) 0 0; list-style: none; font-size: var(--fs-sm); }
+.status-text { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--muted); }   /* A138: one quiet line under the bold title, never a second headline */
+/* A138 (owner, 22 Dec 2026, via coordinator 27): the path Filled · Send pressed · Site's answer on its own row, smaller, under a thin line. */
+.status-path { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-1) var(--sp-2); margin: 0; padding: var(--sp-2) 0 0; border-top: 1px solid var(--line); list-style: none; font-size: var(--fs-xs); }
 .status-path li { display: flex; align-items: flex-start; gap: var(--sp-1); color: var(--muted); min-width: 0; }
 .status-path li + li::before { content: ''; align-self: flex-start; width: 14px; height: 2px; margin: var(--sp-2) var(--sp-1) 0 0; background: var(--line); }
 .status-step small { display: block; color: var(--muted); font-weight: 400; }
-.status-dot { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); flex: none; }
-.status-dot svg { width: 11px; height: 11px; }
+.status-dot { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); flex: none; }
+.status-dot svg { width: 9px; height: 9px; }
 .status-path li.is-done { color: var(--ink); }
 .status-path li.is-done .status-dot { border-color: var(--good); color: var(--good); }
 .status-path li.is-now { color: var(--ink); font-weight: 600; }

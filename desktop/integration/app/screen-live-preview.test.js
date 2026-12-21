@@ -16,12 +16,13 @@ const session = (id, company, background) => ({id, kind: 'form', url: `https://j
   inChrome: true, claudeId: '', asked: false, transcript: '', events: [], outcome: '', status: 'running', note: 'Filling started', question: '', answered: false, startedAt: NOW, endedAt: null,
   exitCode: null, needsYouSince: NOW, background: {mode: 'fill', reason: '', readyAt: 0, dueAt: 0, manualOverride: false, ...background}});
 let probe;
+const LONG_TITLE = 'Senior Site Reliability Engineer - Observability and Platform Reliability (x/f/m)';   // A162: the owner's long title broke the header in two
 
 before(() => {
   if (needsElectron.skip) return;
   probe = probeWindow({settings: {apply: {mode: 'fill', chosenAt: NOW}}, timeout: 180000,
     files: {'sessions.json': [session('live-filling', 'E2E Filling Co', {state: 'filling'}), session('live-stopped', 'E2E Stopped Co', {state: 'needs_user_handoff', reason: 'stopped', manualOverride: true}),
-      session('live-asks', 'E2E Asks Co', {state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1, pending: ['What is your notice period?', 'Do you need a visa?']})]},
+      {...session('live-asks', 'E2E Asks Co', {state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1, pending: ['What is your notice period?', 'Do you need a visa?']}), title: LONG_TITLE}]},
     script: async kit => {
       await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
       await kit.go('sessions');
@@ -59,7 +60,10 @@ before(() => {
       const had = document.activeElement === typing, note = document.querySelector('#ss-question > .status-band');
       await refreshSessions();
       const cursor = {had, redrawn: document.querySelector('#ss-question > .status-band') !== note, kept: document.activeElement === typing};
-      return {stopped, filling, pressed, asks, cursor, read: cards.map(text => /Filling the application|This form was closed/.test(text)), tryAgain: [...cards, pressed.text].some(text => /try again/i.test(text))};
+      const box_ = id => document.getElementById(id).getBoundingClientRect(), name = document.getElementById('ss-title'), role = document.getElementById('ss-role');
+      const head = {tops: ['ss-title', 'ss-view-job', 'ss-tell', 'ss-drawer-close'].map(id => Math.round(box_(id).top + box_(id).height / 2)), companyCut: name.scrollWidth > name.clientWidth, roleCut: role.scrollWidth > role.clientWidth,
+        hover: document.getElementById('ss-title-row')?.title || '', close: document.getElementById('ss-drawer-close').className};
+      return {head, stopped, filling, pressed, asks, cursor, read: cards.map(text => /Filling the application|This form was closed/.test(text)), tryAgain: [...cards, pressed.text].some(text => /try again/i.test(text))};
     }});
 });
 
@@ -97,4 +101,13 @@ test('a closed form asks each open question once, with Answer as its one main bu
   assert.match(asks.title, /The form closed · 1 left/, 'the notice period is typed: one question is left');
   for (const question of ['What is your notice period?', 'Do you need a visa?']) assert.equal(asks.text.split(question).length - 1, 1, `"${question}" shows once in the whole drawer`);
   assert.match(asks.row, /2 questions, first: “What is your notice period\?”/, 'the row counts the questions and names the first (owner, 20 Dec 2026, the rows render)');
+});
+
+// A162 (owner, 22 Dec 2026, via coordinator 27, AskUserQuestion: "Yes, ship it (Recommended)"): a long title broke the header in two and cut the company to "Clin…".
+test('A162: a long job title keeps one header row: the company whole, the role cut with its full title on hover, View job, flag and Close beside it', live, () => {
+  const {head} = probe.result;
+  assert.ok(Math.max(...head.tops) - Math.min(...head.tops) <= 6, `one row: ${head.tops}`);
+  assert.deepEqual([head.companyCut, head.roleCut], [false, true], 'only the role is cut');
+  assert.equal(head.hover, `E2E Asks Co · ${LONG_TITLE}`);
+  assert.match(head.close, /\bsecondary\b/, 'Close is outlined like the flag beside it');
 });
