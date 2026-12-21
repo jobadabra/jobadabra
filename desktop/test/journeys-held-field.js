@@ -1,9 +1,14 @@
 // A held form's desktop field shortcut follows its session's browser and never reopens a posting.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {test} from 'node:test';
 import * as terminals from '../lib/terminals.js';
 import {registerApplyHandlers} from '../lib/apply-handlers.js';
 import {createBackgroundApplyController} from '../lib/background-apply-controller.js';
+import {draftKeeping} from '../lib/draft-keeping.js';
+import {createKeptForms} from '../lib/kept-forms.js';
 
 test('scenario: Open in form passes the exact checklist label to the held session, even with another job tab at the same URL', async t => {
   terminals._reset();
@@ -77,4 +82,17 @@ test('scenario: "Show on form" on a field under the panel folds the card; a fiel
   box.value = 'half an answer';
   assert.equal(window.__jobadabraPanelYield(at(550, 510)), false, 'nothing typed is folded away');
   assert.equal(folded, 1);
+});
+
+// A112: a choice pressed on a closed form lived only in the open drawer, so after a restart it showed unset.
+test('scenario: what they pick on a closed form is still theirs after the app restarts, until the application ends', t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-pick-'));
+  t.after(() => fs.rmSync(folder, {recursive: true, force: true}));
+  const app = () => { const kept = createKeptForms(folder); return {kept, drafts: draftKeeping(() => kept.drafts, () => {})}; };
+  app().drafts.put('closed-form', 'Do you need a visa?', 'No', 'kept');
+  const restarted = app();
+  assert.deepEqual(restarted.drafts.of('closed-form'), {'Do you need a visa?': 'No'});
+  assert.equal(restarted.kept.read('closed-form'), null, 'a draft never passes for a kept copy of the form');
+  restarted.kept.forget('closed-form');
+  assert.deepEqual(app().drafts.of('closed-form'), {});
 });
