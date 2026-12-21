@@ -25,7 +25,7 @@ export function answerWords(row) {
 /** The control a correction is typed or picked in. */
 function editor(row, value, onChange) {
   const ariaLabel = row.label;
-  if (row.kind === 'date') { const node = Object.assign(el('input', ''), {type: row.type || 'date', value, ariaLabel}); node.addEventListener('input', () => onChange(node.value)); return node; }
+  if (row.kind === 'date') { const node = el('input', ''); node.type = 'date'; if (row.type) node.type = row.type; Object.assign(node, {value, ariaLabel}); node.addEventListener('input', () => onChange(node.value)); return node; }
   if (row.kind === 'tick') return answerControl({control: 'single', options: [w('ticked'), w('unticked')]}, w(value ? 'ticked' : 'unticked'), next => onChange(next === w('ticked') ? 'on' : ''), {ariaLabel, exact: true});
   const control = {choice: 'single', long: 'textarea', number: 'number'}[row.kind] || 'text';
   return answerControl({control, options: row.options || []}, value, onChange, {ariaLabel, exact: row.kind === 'choice'});
