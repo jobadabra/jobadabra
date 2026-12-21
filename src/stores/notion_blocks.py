@@ -106,6 +106,21 @@ def plain_text(parts):
     return ''.join(_content(part) for part in parts or [])
 
 
+# ---------- records: the app's own JSON, never Markdown ----------
+# Why (21 Dec 2026, seen live): a background run's JSON went through the Markdown codec below, and a list in it came back as `\[…\]`. It no longer parsed, so a reopened application was
+# refused at every poll and stood still for good. Text written as Markdown before that date is held by Notion as it was, so to_record reads it too.
+
+def record_blocks(text):
+    """A record's text → plain paragraphs holding exactly its characters (to_record joins them back)."""
+    parts = [{'type': 'text', 'text': {'content': text[i:i + PART]}} for i in range(0, max(len(text), 1), PART)]
+    return [{'object': 'block', 'type': 'paragraph', 'paragraph': {'rich_text': parts[i:i + PARTS]}} for i in range(0, len(parts), PARTS)]
+
+
+def to_record(blocks):
+    """The record's text, character for character."""
+    return ''.join(plain_text((block.get(block['type']) or {}).get('rich_text')) for block in blocks)
+
+
 # ---------- blocks → Markdown ----------
 
 def _guard(line):
