@@ -6,4 +6,4 @@ The AI only reads a question (which way it asks, which countries, which words me
 
 ## Progress
 - [x] 1/2 the form fill, the card, asking a new country once (proof: app-core/src/work-answer.js)
-- [ ] 2/2 the form check, the application kit and job scoring on the same table
+- [x] 2/2 the form check and the application kit on the same table; scoring stays out (proof: desktop/lib/work-check.js)
