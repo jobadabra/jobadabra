@@ -4,6 +4,7 @@
 // 30 s tab report, which a hung browser never sends, so nothing restarted it and the jobs said "Filling in the background" for good.
 // Guard: test/unit/main/browser-unanswered.test.js (a wake that times out while the process lives); test/unit/main/lost-browser.test.js (a browser that goes away under a fill).
 
+import {sleptMs} from './awake.js';
 import {servingNow} from './ext-http-timing.js';
 import {STILL_MS} from './fill-progress.js';
 import {linkOffOf, listenState} from './server-listen.js';
@@ -58,13 +59,30 @@ export function createBrowserHealth({wake, restart, busy = () => false, held = (
 
 /**
  * The jobs held in queued/preflight on this browser. terminals.list() -> sessions; check() is createBrowserHealth's; handOver(id) -> truthy when that job went to the person.
- * sweep() (every 30 s, with sweepStalled) -> the ids handed back. A job held HELD_MS with no state change asks the browser: answering, it waits its turn; hung, the browser restarts and
+ * sweep() (every 30 s, with sweepStalled) -> the ids handed back. A job held HELD_MS with no state change asks the browser: answering, a job still queued goes back (`standing(id)`); hung, the browser restarts and
  * each held job gets one more HELD_MS on it; still held after that, or the browser down, it is handed back.
+ * Why-changed (21 Dec 2026, seen live): "answering, it waits its turn" had no end, and two jobs the store refused stood at "queued" for good. `waits(item)`: it has a reason to wait (every slot taken, a form
+ * read is out), and a closed link or a computer that slept is one too: its three minutes start again.
  */
-export function createHeldWatch({now = Date.now, terminals, check, handOver, past = () => false}) {
+export function createHeldWatch({now = Date.now, terminals, check, handOver, past = () => false, waits = () => false, standing = async () => null, reachable = () => !linkOffOf(listenState()), slept = sleptMs}) {
   const since = new Map(), seen = new Map(), retried = new Set();
-  let movedAt = -Infinity;
+  let movedAt = -Infinity, asleep = slept();
   const start = id => since.set(id, now());
+  /** Each held job's three minutes: they start when it is first seen in a state, and again while it has a reason to wait. A job no longer held is forgotten. */
+  function clock(held) {
+    const ids = new Set(held.map(item => item.id)), woke = slept() !== asleep;
+    asleep = slept();
+    for (const id of [...since.keys()]) if (!ids.has(id)) { since.delete(id); seen.delete(id); retried.delete(id); }
+    for (const item of held) {
+      if (!since.has(item.id) || seen.get(item.id) !== item.background.state || woke || !reachable() || waits(item)) start(item.id);
+      seen.set(item.id, item.background.state);
+    }
+  }
+  async function back(ids, give) {
+    const handed = [];
+    for (const id of ids) if (await give(id)) handed.push(id);
+    return handed;
+  }
   return {
     /** A job moved (its state, a field filled): its held clock starts again, and the browser counts as at work. */
     sign(id) { movedAt = now(); if (since.has(String(id))) start(String(id)); },
@@ -73,17 +91,15 @@ export function createHeldWatch({now = Date.now, terminals, check, handOver, pas
     busy: () => now() - movedAt < BUSY_MS || terminals.list().some(item => item.background && !item.background.manualOverride && AT_WORK.includes(item.background.state) && !(item.background.state === 'filling' && past(item.id))),   // a fill past its limit protects nothing: its browser may be the hung one
     async sweep() {
       const held = terminals.list().filter(item => item.background && !item.outcome && !item.background.manualOverride && HELD.includes(item.background.state));
-      const ids = new Set(held.map(item => item.id));
-      for (const id of [...since.keys()]) if (!ids.has(id)) { since.delete(id); seen.delete(id); retried.delete(id); }
-      for (const item of held) if (!since.has(item.id) || seen.get(item.id) !== item.background.state) { start(item.id); seen.set(item.id, item.background.state); }
-      const stuck = [...ids].filter(id => now() - since.get(id) >= HELD_MS);
+      clock(held);
+      const stuck = held.map(item => item.id).filter(id => now() - since.get(id) >= HELD_MS);
       if (!stuck.length) return [];
-      const handed = [], fresh = stuck.filter(id => !retried.has(id));
-      for (const id of stuck.filter(id => retried.has(id))) if (await handOver(id)) handed.push(id);
+      const fresh = stuck.filter(id => !retried.has(id)), handed = await back(stuck.filter(id => retried.has(id)), handOver);
       if (!fresh.length) return handed;
       const health = await check();
       if (health === 'restarted') for (const id of fresh) { retried.add(id); start(id); }
-      if (health === 'down') for (const id of fresh) if (await handOver(id)) handed.push(id);
+      if (health === 'down') handed.push(...await back(fresh, handOver));
+      if (health === 'ok') handed.push(...await back(fresh.filter(id => seen.get(id) === 'queued'), standing));   // one being opened is createFillWatch's
       return handed;
     },
   };

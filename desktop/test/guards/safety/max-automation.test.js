@@ -127,7 +127,9 @@ test('a limit that cannot be read is never "no limit": the check cut off, an unk
   assert.equal((await press(r, cut)).submit, false);
   const job = r.add('record');
   r.write(job, '{"version":1,"state":"manual_sub');
-  assert.equal((await r.store.queue(job.url, 's1', 'auto', config)).mode, 'fill');
+  await assert.rejects(r.store.queue(job.url, 's1', 'auto', config), {code: 'RUN_UNREADABLE'});   // since 21 Dec 2026 nothing starts over it at all, until the person cancels it (unreadable-run.test.js)
+  await r.store.handoff(job.url, 's1', '', 'cancelled');
+  assert.equal((await r.store.queue(job.url, 's2', 'auto', config)).mode, 'fill');
 });
 
 test('a check that meets the captcha after the job was queued: it is filled for the person, and never handed to our servers', async () => {

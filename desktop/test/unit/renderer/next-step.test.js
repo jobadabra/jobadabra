@@ -220,3 +220,11 @@ test('a Ready to send row names the answer the AI wrote until it is read, and it
     }
   } finally { setLocale('en'); }
 });
+
+// Why (21 Dec 2026, seen live): two applications the app could not start said "Filling" for good. What the row says instead, and its one button.
+test('a run that never left the queue goes on from what was kept; one that cannot be read can only be cancelled', () => {
+  const row = background => nextStep({id: 's', kind: 'form', background: {state: 'needs_user_handoff', mode: 'fill', ...background}}, {left: 2});
+  assert.deepEqual([row({reason: 'not_started', kept: true})[0], row({reason: 'not_started'})[0]], ['Continue', 'FillAgain'], 'never "Finish the form": no page is open');
+  const step = row({reason: 'run_unreadable', kept: true});
+  assert.deepEqual([step[0], buttonOf(step), lineOf(step), sectionOf(step[0])], ['CancelRun', 'Cancel application', 'It stopped before the form was done', 'restart']);
+});

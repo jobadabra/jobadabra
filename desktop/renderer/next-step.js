@@ -20,7 +20,7 @@ export const SECTIONS = ['one', 'answer', 'restart'];
 // Why (21 Dec 2026, owner): OpenForm belongs under Check or restart because opening a form to see what it asks gives no estimate of the work left.
 const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', MakeAccount: 'one', ConfirmEmail: 'one', EnterCode: 'one', ApplyByEmail: 'one', Tick: 'one', CheckFile: 'one', CheckFileAny: 'one', CheckFiles: 'one', FrontTab: 'one', ReviewSubmit: 'one',
   Answer: 'answer', AnswerNamed: 'answer', AnswerIt: 'answer', FinishForm: 'answer',
-  ConfirmSent: 'restart', Continue: 'restart', FillAgain: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart', OpenPage: 'restart', OpenBrowser: 'restart', OpenForm: 'restart'};
+  ConfirmSent: 'restart', Continue: 'restart', FillAgain: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart', OpenPage: 'restart', OpenBrowser: 'restart', OpenForm: 'restart', CancelRun: 'restart'};
 export const STEPS = Object.keys(SECTION_OF);
 /** The section of a step (a name of STEPS): 'one' | 'answer' | 'restart'. Throws for a step it does not know. */
 export function sectionOf(step) {
@@ -53,10 +53,13 @@ export function nextStep(item, facts = {}, now = Date.now()) {
 // Why (21 Dec 2026, seen live, via coordinator 27): a run that ended before it filled anything said "Finish the fields that are left" on its row, with no field to finish, while its drawer said how it
 // ended. These endings have one step, the drawer's own: open the page and apply there. The account, a mail and the page's own instructions keep the steps they have (pipeline-stage.js turnAction).
 const NOTHING_FILLED = new Set(['other', 'no-form', 'site_broken', 'incomplete']);   // words-ok: our own ending ids (application-journey.js STUCK), not page knowledge
+// A run nothing can go on from: its posting is closed, or its saved record cannot be read (lib/run-unreadable.js), which only the person ends.
+const ONLY_STEP = {posting_gone: 'PostingClosed', run_unreadable: 'CancelRun'};   // words-ok: our own hand-off reason ids, not page knowledge
 function stepOf(item, facts, now) {
   const held = item?.background || {}, reason = String(held.reason || '');
   if (pressedUnsure(held)) return ['ConfirmSent', {}];
-  if (reason === 'posting_gone') return ['PostingClosed', {}];   // words-ok: our own hand-off reason id, not page knowledge
+  if (Object.hasOwn(ONLY_STEP, reason)) return [ONLY_STEP[reason], {}];
+  if (reason === 'not_started') return goOn(held);   // words-ok: our own hand-off reason id. It never left the queue: no page is open, whatever it asked before
   if (ENDED.has(reason)) return goOn(held, reason === 'stopped' && (held.stopSource || item.stopSource) === 'user');   // "You stopped it" only when the person pressed Stop (application-journey.js stopSource)
   if (isCheck(reason)) return ['SolveCheck', {}];
   if (reason === 'linkedin_signed_out') return linkedinStep(held, now);   // words-ok: our own hand-off reason id, not page knowledge
@@ -81,17 +84,20 @@ export const WORKING = new Set(['Sending', 'Reopening']);   // the app's own wor
 /** The words of a step's one button, the same on the row and in the drawer. `step`: [name, values] of nextStep or readyStep; '' when there is nothing to press. */
 // A whole form is finished there, whatever is left in it: one word for it everywhere (owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)").
 const WHOLE_FORM = new Set(['CheckFile', 'CheckFileAny', 'CheckFiles']);
+const BUTTON_AS = {CancelRun: 'pagesSessionStates.cancelApplication', OpenPage: 'pagesCommon.openChrome'};   // steps whose button has its words elsewhere
 /** A step [name, values] -> its button's words, '' while the app is working. Every way to answer says Answer; a whole form, files included, says Finish the form. */
-export const buttonOf = ([step]) => (WORKING.has(step) ? '' : step === 'OpenPage' ? t('pagesCommon.openChrome') : t(`pagesNextStep.button${ANSWERS.has(step) ? 'Answer' : WHOLE_FORM.has(step) ? 'FinishForm' : step === 'ReadDraft' ? 'ReviewSend' : step}`));
+export const buttonOf = ([step]) => (WORKING.has(step) ? '' : BUTTON_AS[step] ? t(BUTTON_AS[step]) : t(`pagesNextStep.button${ANSWERS.has(step) ? 'Answer' : WHOLE_FORM.has(step) ? 'FinishForm' : step === 'ReadDraft' ? 'ReviewSend' : step}`));
+const LINE_AS = {CancelRun: 'StartAgain'};   // a step said in another step's words
+const namedLine = ({count, question}) => (count ? t('pagesNextStep.lineNamedMore', {count: count + 1, question}) : t('pagesNextStep.lineNamed', {question}));
 /** The row's one line for a step: what is left, with the first question by name when it is known. */
 export function lineOf([step, values]) {
   if (values.ending || step === 'OpenPage') return endingTitle(values.ending);
   if (step === 'ReadDraft') return t(`pagesNextStep.lineReadDraft${values.count ? 'More' : ''}`, {question: values.question, count: values.count + 1});
   if (step !== 'AnswerNamed') {
-    const line = t(`pagesNextStep.line${step}`, values);
+    const line = t(`pagesNextStep.line${LINE_AS[step] || step}`, values);
     return values.stopped ? `${t('pagesNextStep.youStopped')} ${line}.` : line;   // two sentences, so the second ends with its stop too
   }
-  return values.count ? t('pagesNextStep.lineNamedMore', {count: values.count + 1, question: values.question}) : t('pagesNextStep.lineNamed', {question: values.question});
+  return namedLine(values);
 }
 
 const REOPENING = new Set(['queued', 'preflight', 'filling']);   // words-ok: our own states of a form whose kept copy is being reopened (lib/kept-forms.js)

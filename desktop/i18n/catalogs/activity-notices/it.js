@@ -19,6 +19,7 @@ export default {
   "reviewSelf": "Controlla e invia questa candidatura personalmente.",
   "noForm": "Jobadabra non ha trovato il modulo di questa candidatura, quindi non è stato compilato né inviato nulla. Apri l’offerta e candidati tu stesso sul sito.",
   "postingGone": "Questa offerta non esiste più, quindi non è stato compilato né inviato nulla.",
+  "notStarted": "Jobadabra non è riuscita ad avviare questa candidatura. Aprila per riprovare.",
   "remembered": {
     "one": "{count} risposta memorizzata",
     "many": "{count} risposte memorizzate",
