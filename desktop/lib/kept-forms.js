@@ -159,7 +159,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
       const verdict = (checked || []).find(item => item.key === keyOf(each));
       if (!verdict?.answer || each.answer.mine) return each;   // the person's own, given while the check ran, is never replaced
       count += 1;
-      return {...each, answer: {...verdict.answer, field: each.field, recheck: undefined}, checked: true, ...(permit(each.label) && verdict.answer.value !== '' ? {tabled: true} : {})};
+      return {...each, answer: {...verdict.answer, field: each.field, recheck: undefined}, checked: true, ...(permit(each.label) && verdict.answer.computed === 'work_table' ? {tabled: true} : {})};
     });
     if (count) write(kept.session, {...kept, answers});
     return count;

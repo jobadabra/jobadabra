@@ -114,3 +114,23 @@ for (const [from, to] of MOVES) {
     await new Promise(resolve => setImmediate(resolve));   // the scroll into view runs on the next frame
   });
 }
+
+test('a session opened again after another one does not switch the tab a second time', async () => {
+  const stages = sink = [];
+  const at = (id, stage) => ({...item(id, id), status: 'done', background: BACKGROUNDS[stage]});
+  layer.hidden = true;
+  renderSessionPage();
+  list = [at('a', 'filling'), at('b', 'filling')];
+  await refreshSessions();
+  layer.hidden = false;
+  shared.openSessionId = 'a';
+  renderSessionPage();
+  shared.openSessionId = 'b';
+  renderSessionPage();
+  list = [at('a', 'needs'), at('b', 'filling')];
+  await refreshSessions();
+  shared.openSessionId = 'a';
+  renderSessionPage();
+  assert.deepEqual(stages, [], 'its first look after the switch asks for nothing');
+  await new Promise(resolve => setImmediate(resolve));
+});

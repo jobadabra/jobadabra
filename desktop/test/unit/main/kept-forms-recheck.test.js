@@ -54,7 +54,7 @@ test('a permit answer that names no place, settled by an older build, is asked o
   const [permit, named] = kept.answersFor(PAGE, asked, JOB).answers;
   assert.deepEqual([permit.declares, Boolean(permit.recheck), named.declares], ['none', true, 'settled'], 'what was said of it before does not count as its check');
   assert.equal(kept.theirsFor(JOB).values.find(each => each.field === 'p').once, true, 'a kit answer that is only offered is not covered by it');
-  kept.markChecked(PAGE, [{key: permit.recheck, answer: {field: 'p', value: 'No', use: 'fill', declares: 'settled'}}], JOB);
+  kept.markChecked(PAGE, [{key: permit.recheck, answer: {field: 'p', value: 'No', use: 'fill', declares: 'settled', computed: 'work_table'}}], JOB);
   assert.deepEqual([kept.answersFor(PAGE, asked, JOB).answers[0].declares, kept.answersFor(PAGE, asked, JOB).answers[0].recheck], ['settled', undefined], 'once');
 });
 

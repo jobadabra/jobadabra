@@ -38,8 +38,9 @@
   };
 
   // One starred control that is empty for sure. A choice is judged with its siblings (one of a group is enough) unless its own label carries the star; a file stays the check's own rule.
+  const titlesOf = el => (el.labels?.length ? [...el.labels] : [R.untied(el)].filter(Boolean));
   const emptyControl = el => {
-    if (el.type === 'file' || back.stateOf(el) !== 'empty' || ![...(el.labels || [])].some(starred)) return false;
+    if (el.type === 'file' || back.stateOf(el) !== 'empty' || !titlesOf(el).some(starred)) return false;
     return el.type !== 'radio' || !el.name || ![...D.all('input[type=radio]')].some(other => other.name === el.name && other.form === el.form && other.getRootNode?.() === el.getRootNode?.() && other.checked);
   };
   // The starred questions the page shows that are known to be unanswered, by their words: [label]. Empty: nothing known is missing.
@@ -51,7 +52,7 @@
   const openRows = () => {
     const pairs = choices(), inPair = el => pairs.some(pair => pair.box.contains(el));
     const missing = pairs.filter(pair => pair.required && !pair.given).map(pair => ({label: pair.label, pick: true}));
-    for (const el of D.all(FIELDS)) if (shown(el) && !el.disabled && !back.hiddenAway(el) && !inPair(el) && emptyControl(el)) missing.push({label: R.clean(el.labels[0]), pick: el.matches('select, [role=combobox], [type=radio]')});
+    for (const el of D.all(FIELDS)) if (shown(el) && !el.disabled && !back.hiddenAway(el) && !inPair(el) && emptyControl(el)) missing.push({label: R.clean(titlesOf(el)[0]), pick: el.matches('select, [role=combobox], [type=radio]')});
     // A question whose star is on its title (a legend over radios or boxes): open when every control of its own area is a choice and none is on.
     for (const item of auditQuestions()) {
       if (item.shared || !starred(item.title)) continue;

@@ -59,6 +59,8 @@ export function settleKept(kept, answers) {
     const { choice, ...held } = found;
     // No verdict (answer-missing.js 'unanswered': the AI left it out, or start-date.js cleared a passed date): the restored value is only proposed, never
     // typed unconfirmed, and stays unchecked (Codex review on #4933).
+    // Why (A153, 22 Dec 2026, met live on 0.9.88): the table could not settle it either ('' and not its own answer), and that nothing replaced the "Yes" that was in the form. An answer already there is never replaced by nothing: it is offered again.
+    if (asked.replace && a.value === '' && a.computed !== 'work_table' && String(held.value ?? '').trim() !== '') { const offered = { ...held, use: 'propose', declares: 'held' }; checked.push({ ...asked, answer: offered }); return offered; }
     if (asked.replace) { checked.push({ ...asked, answer: a }); return a; }   // worked out again from the table: the old value never comes back
     // A link was asked only whether the box wants a piece of work: the same link back stays as it was, typed or proposed (the kept value states no fact, which would read as a new guess; Codex review on #5128).
     if (asked.link && String(a.value).trim() === String(held.value).trim()) { const verdict = { ...held, declares: a.declares || held.declares }; checked.push({ ...asked, answer: verdict }); return verdict; }

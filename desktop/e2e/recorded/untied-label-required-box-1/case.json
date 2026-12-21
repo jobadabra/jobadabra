@@ -1,0 +1,48 @@
+{
+ "origin": "hand-cut",
+ "shape": "a search-and-pick box whose label is tied to no control and whose star the page draws by CSS: the fill reads its question, leaves it, and never presses Submit",
+ "why": "22 Dec 2026 (A145, met live): an empty required box of this shape was offered for Send",
+ "control": {
+  "guard": "the Send gate (requiredComplete) is not part of this replay; its proof is desktop/integration/extension/asked-fields.test.mjs, red on the old build. This page keeps the shape in the pool."
+ },
+ "sample": "hand-made, no real site",
+ "alone": "its list never opens",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/apply/untied-label",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": []
+  },
+  "/extension/account-judge": {
+   "ok": true,
+   "answer": "ready",
+   "step": "middle",
+   "rung": 2,
+   "signal": "confident"
+  }
+ },
+ "expect": {
+  "traced": [
+   "How did you first hear about this job?:left"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 75
+ },
+ "start": "panel"
+}

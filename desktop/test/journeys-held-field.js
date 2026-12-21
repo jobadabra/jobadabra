@@ -9,6 +9,8 @@ import {registerApplyHandlers} from '../lib/apply-handlers.js';
 import {createBackgroundApplyController} from '../lib/background-apply-controller.js';
 import {draftKeeping} from '../lib/draft-keeping.js';
 import {createKeptForms} from '../lib/kept-forms.js';
+import {settleKept} from '../../app-core/src/kept-recheck.js';
+
 import {keepAnswer} from '../lib/answer-keeping.js';
 import {keyOf} from '../renderer/question-filter.js';
 
@@ -108,6 +110,22 @@ test('scenario: after a restart, a permit question once left for the person is a
   kept.save('s9', job, {url, snapshot: {fields: [{type: 'radio', name: 'p', label, value: true, shown: 'Yes', declares: 'held'}], files: []}, storage: {cookies: []}});
   assert.equal(kept.theirsFor(job).values[0].held, true);
   assert.ok(kept.answersFor(url, [{field: 'p', label}], job).answers[0].recheck);
+});
+
+// A153, 22 Dec 2026 (met live on 0.9.88): a permit answer kept as "Yes" and left for the person was put to the table; the table could not settle it and its empty answer replaced the "Yes" in the form.
+test('scenario: a permit answer the table cannot settle again is offered as it was, kept, and asked again next time', t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-permit-keep-'));
+  t.after(() => fs.rmSync(folder, {recursive: true, force: true}));
+  const label = 'Do you have a valid work permit for the country you are applying to?', job = 'https://jobs.example.test/role/8', url = 'https://jobs.example.test/apply/8#jobpilotto-fill=s8';
+  const kept = createKeptForms(folder, {permit: each => each === label});
+  kept.save('s8', job, {url, snapshot: {fields: [{type: 'radio', name: 'p', label, value: true, shown: 'Yes', declares: 'held'}], files: []}, storage: {cookies: []}});
+  const night = kept.answersFor(url, [{field: 'p', label}], job);
+  const body = settleKept({answers: [], rest: [], rechecked: [{field: 'p', label, key: night.answers[0].recheck, replace: true}], held: night.answers}, [{field: 'p', value: '', use: 'propose', declares: 'held', category: 'knockout'}]);
+  assert.deepEqual([body.answers[0].value, body.answers[0].use], ['Yes', 'propose']);
+  kept.markChecked(url, body.checked, job);
+  const next = kept.answersFor(url, [{field: 'p', label}], job).answers[0];
+  assert.equal(next.value, 'Yes', 'the answer is still in the form after the check');
+  assert.ok(next.recheck, 'and the table is asked again next time');
 });
 
 // 22 Dec 2026 (owner: "The saving decision should happen automatically"): the drawer's answers are kept by the app's own verdict, the person is asked nothing; a one-job answer is still there after a restart.

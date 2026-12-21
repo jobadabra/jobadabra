@@ -6,12 +6,12 @@ import {reopenedNow} from './background-continue.js';
 
 const UNKNOWN = 'submission_outcome_unknown';   // words-ok: our own hand-off reason id, not page knowledge
 const REFILLING = new Set(['queued', 'preflight', 'filling']);
-const REFUSED = new Set(['refused', 'spam']);   // what the page said after the press (lib/after-send.js): the site did not take it
+const REFUSED = new Set(['refused', 'spam', 'unsent']);   // known not to be sent (lib/after-send.js): the site did not take it, or nothing left the page
 const MODES = new Set(['fill', 'auto']), TRIES = 2;   // as background-continue.js: a page that will not stay open is the person's after two reopenings in ten minutes
 
 const handedOver = state => state.state === 'needs_user_handoff' && state.reason === UNKNOWN;   // words-ok: our own state id
 const refilling = state => !!state.unsurePress && REFILLING.has(state.state);
-// A press the site refused. The person's "It was not sent" and a press on our servers are not this.
+// A press that was not sent. The person's "It was not sent" and a press on our servers are not this.
 const refused = (state, now) => REFUSED.has(state.afterPress) && MODES.has(state.mode) && !state.cloudAt && !state.notSentAt && !state.receiptAt && reopenedNow(state, now).length <= TRIES;
 
 /**

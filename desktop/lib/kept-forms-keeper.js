@@ -3,6 +3,7 @@
 // Guard: test/unit/main/kept-forms-keeper.test.js.
 import {readFormEdit, readHandoff} from './live-view-handlers.js';
 import {answersFromSnapshot} from './ready-handoff.js';
+import {keptMissing} from './state-checks.js';
 import {sessionTabUrl} from './session-tab.js';
 
 const READ_MS = 3000;   // one read of a held tab (its address, then the page): a busy browser is skipped, the next step reads again
@@ -25,7 +26,7 @@ export const fileLeftOf = names => (names.length ? names[0] || true : '');
 const capped = (promise, ms) => Promise.race([promise, new Promise(resolve => { setTimeout(resolve, ms, null); })]);
 
 /** `kept`: the kept forms; `page(session)`: the held tab's CDP address or null; `send(method, params)`: one command on the hidden browser. -> {snap, snapAll, outlives, keepEdit, settle, reseed, launch, has, sweep}. */
-export function createFormKeeper({kept, page, send, read = readHandoff, readEdit = readFormEdit, log = () => {}, readMs = READ_MS, editMs = EDIT_MS}) {
+export function createFormKeeper({kept, page, send, read = readHandoff, readEdit = readFormEdit, log = () => {}, missing = () => {}, readMs = READ_MS, editMs = EDIT_MS}) {
   const edits = new Map();
   /**
    * Reads `item`'s held tab into its kept form; `byPerson`: the form was theirs to edit, so what differs is their doing. `handed`: read at or after a hand-over, where a
@@ -33,16 +34,26 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
    */
   async function snap(item, {byPerson = false, handed = false} = {}) {
     const unknown = () => { kept.unprove?.(item.id); return null; };   // a page we could not read proves nothing, also not what an earlier read had proven (kept-theirs.js)
+    let handoff = null, saved = null;
     try {
       const address = await capped(page(item.id), readMs);
-      const handoff = address ? await capped(read(address), readMs) : null;
-      if (handed && handoff && !kept.read(item.id) && !holdsAnswers(handoff)) return null;
+      handoff = address ? await capped(read(address), readMs) : null;
+      if (handed && handoff && !kept.read(item.id) && !holdsAnswers(handoff)) return null;   // nothing filled in it: nothing lost
       if (handoff) kept.files?.seen(item.id, handoff.snapshot?.files);   // the page's own word on which file each slot holds
-      return handoff ? kept.save(item.id, item.url, handoff, {byPerson}) : unknown();
+      saved = handoff ? kept.save(item.id, item.url, handoff, {byPerson}) : unknown();
     } catch (error) {
       log('apply', 'filled form not kept', {session: item.id, error: String(error?.message || error)});
-      return unknown();
+      saved = unknown();
     }
+    lost(item, {read: !!handoff, kept: !!saved || !!kept.read(item.id)});
+    return saved;
+  }
+  /** A form that reached its answers has no kept form after this read (lib/state-checks.js keptMissing): told to `missing`, never allowed to break the read. */
+  function lost(item, {read: wasRead, kept: has}) {
+    try {
+      const held = item.background || {}, code = keptMissing({reached: !!(held.readyAt || held.readyToSendAt || held.state === 'ready_for_review'), read: wasRead, kept: has});
+      if (code) missing(item, code);
+    } catch (error) { log('apply', 'kept check failed', {error: String(error?.message || error)}); }
   }
   async function saveEdit(id, itemFor) {
     const at = kept.savedAt(id);

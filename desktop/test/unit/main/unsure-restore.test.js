@@ -103,8 +103,8 @@ test('"It was not sent" ends it, also one being filled again, and the job can be
   }
 });
 
-test('one the site refused was not sent, so it comes back filled in Background; it is never pressed by itself and keeps saying it was refused', async () => {
-  for (const after of ['refused', 'spam']) {
+test('one the site refused, or that never left the page, was not sent, so it comes back filled in Background; it is never pressed by itself and keeps saying it was refused', async () => {
+  for (const after of ['refused', 'spam', 'unsent']) {
     const r = await pressedUnknown(after), {attempt} = await r.store.read(URL), back = await restart(r);
     assert.deepEqual([back.state, back.mode, back.unsurePress, back.attempt], ['queued', 'fill', true, attempt], after);
     await r.store.claim(URL, SESSION, OWNER);

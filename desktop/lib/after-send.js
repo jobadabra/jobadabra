@@ -1,7 +1,7 @@
 // What the page was after a Send with no confirmation (A63/A65, A88): the words, how long a run keeps them, and which later read replaces one.
 
 export const UNKNOWN = 'submission_outcome_unknown';   // words-ok: our own hand-off reason id, not page knowledge
-const WORDS = new Set(['form', 'moved', 'refused', 'spam']);
+const WORDS = new Set(['form', 'unsent', 'moved', 'refused', 'spam']);   // unsent: the form is still there and nothing left the page (extension/press-traffic.js)
 
 /** A word the app lets through; anything else is unknown ''. */
 export const afterWord = word => (WORDS.has(word) ? word : '');

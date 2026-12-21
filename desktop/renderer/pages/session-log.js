@@ -96,6 +96,7 @@ const seenStage = new Map();   // session id -> the stage it was last drawn in, 
 function followStage(item) {
   if (!item || !drawerOpen()) { seenStage.clear(); return; }
   const stage = stageOf(item), before = seenStage.get(item.id);
+  seenStage.clear();   // only the session shown: another one opened later starts from its own first look
   seenStage.set(item.id, stage);
   if (!before || before === stage) return;
   document.dispatchEvent(new CustomEvent('session-opened', {detail: {stage}}));

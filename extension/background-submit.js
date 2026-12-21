@@ -37,6 +37,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
       if (auto && el.getAttribute('role') === 'group') return uploadGroupGiven(el);
       if (auto) return el.getAttribute('aria-checked') === 'true';
       // A menu that shows its choice beside an empty search box is answered only by our own fill's choice, still shown (page/read-back.js ownPick); no reader, no answer.
+      if (el.getAttribute?.('role') === 'combobox' && el.getAttribute('aria-expanded') === 'true' && el.matches?.('input')) return globalThis.__jobadabraReadBack?.ownPick(el) === true;   // text typed over an open list is no choice (A147)
       return !!clean(el.value || el.getAttribute?.('aria-valuetext') || el.textContent) || globalThis.__jobadabraReadBack?.ownPick(el) === true;
     });
   const named = clean(control) ? all('button, a, [role=button], input[type=submit], input[type=button]').filter(el => visible(el) && clean(el.innerText || el.textContent || el.value || el.getAttribute?.('aria-label')).toLowerCase() === clean(control).toLowerCase()) : [];

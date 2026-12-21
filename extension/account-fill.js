@@ -104,7 +104,7 @@ export function accountSketch() {
   const groupName = el => (el.type === 'file' && window.__jobadabraOwnName?.(el.closest('[role=group]') || el)?.text) || '';
   // One with no name at all is called by its field's words, as the upload step reads it (page/upload.js slots): "Autofill from resume", never "(no label)".
   const slotTitle = el => (el.type === 'file' && window.__jobadabraUpload?.slots().find(slot => slot.input === el)?.title) || '';
-  const nameOf = el => groupName(el) || el.labels?.[0]?.innerText || el.getAttribute('aria-label') || el.placeholder || (window.__jobadabraFillKit?.labelOf ? window.__jobadabraFillKit.labelOf(el) : '') || slotTitle(el) || el.name || '';
+  const nameOf = el => groupName(el) || el.labels?.[0]?.innerText || el.getAttribute('aria-label') || window.__jobadabraRequired?.untied?.(el)?.textContent || el.placeholder || (window.__jobadabraFillKit?.labelOf ? window.__jobadabraFillKit.labelOf(el) : '') || slotTitle(el) || el.name || '';
   // Did the control keep what the fill gave it? Measured here, from the fill's own marks (what it typed, as letters and digits: page/browser-form-fastpath.js; that it set it: page/fill.js);
   // the value never leaves the page. yes | no | '' (the fill did not touch it). Read by the fill ladder's fill_verify (desktop/lib/ladder/fill-verify.js); the other judges ignore it.
   const matchOf = el => {
@@ -135,7 +135,7 @@ export function accountSketch() {
   const besideOf = words => (words ? {beside: words} : {});   // what the page wrote beside an upload field since our file went in: the form judge says what it means
   const controls = listed.map(el => ({
     type: el.type, label: clean(nameOf(el), 80), match: matchOf(el), ...ladderOf(el),
-    required: !!el.required || el.getAttribute('aria-required') === 'true',
+    required: !!el.required || el.getAttribute('aria-required') === 'true' || !!(window.__jobadabraRequired?.untied?.(el) && window.__jobadabraRequired.marked(el)),
     at: (box => `${Math.max(0, Math.min(100, Math.round(100 * (box.left + box.width / 2) / innerWidth)))},${Math.max(0, Math.min(100, Math.round(100 * (box.top + box.height / 2) / innerHeight)))}`)((shown(el) ? el : window.__jobadabraReadBack.shownSlot(el)).getBoundingClientRect()),   // where it is on screen (% of the window): the closer look matches the picture to the control
     ...(el.tagName === 'SELECT' ? {options: [...el.options].map(item => clean(item.text, 40)).filter(Boolean).slice(0, 40)} : {}),
     state: el.type === 'checkbox' || el.type === 'radio' ? (el.checked ? 'checked' : 'unchecked') : (given(el) ? 'filled' : 'empty'), ...besideOf(el.type === 'file' && window.__jobadabraReadBack?.besideFile(el))}));   // an upload slot: the file it shows (read-back.js), not only the input's own list
