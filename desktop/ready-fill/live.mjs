@@ -125,7 +125,10 @@ export const FIRST_FIELD = `(() => {
   const groups = new Map();
   for (const field of fields) { const home = field.closest('form') || document; groups.set(home, [...(groups.get(home) || []), field]); }
   const best = [...groups.values()].sort((one, two) => two.length - one.length)[0];
-  if (best && scrollY > 0) return true;   // already scrolled (to the field "Open in form" asked for): the place is kept (A134)
+  // The page was pointed at a field on purpose (extension/panel-form.js flash marks it, "Open in form"): that place is kept once (A134); a scroll the fill left behind is not such a mark (A80).
+  const pointed = document.documentElement.hasAttribute('data-jobadabra-pointed');
+  document.documentElement.removeAttribute('data-jobadabra-pointed');
+  if (best && pointed) return true;
   best?.[0].scrollIntoView({block: 'start', behavior: 'instant'});
   return !!best;
 })()`;
