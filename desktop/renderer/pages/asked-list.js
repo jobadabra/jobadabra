@@ -148,6 +148,12 @@ function draftHooks(row, line, parts) {
   };
 }
 
+/** The one line of help a row needs: an agreement that is ticked later, or a question that takes several answers. */
+function rowNote(row, line, write) {
+  if (row.item.kind === 'tick' && !write) row.body.append(el('span', 'muted small', t('pagesPipeline.tickLater')));
+  if (row.item.kind === 'several' && write) line.before(el('span', 'muted small', t('pagesReadyTab.pickAll')));
+}
+
 /**
  * `state`: the form's report. `write(item, {value} | {key, picks} | {tick, key, text}, {last})` -> 'done' | 'gone' | 'refused' (the page's own no) | 'failed': puts one answer, or the person's tick of exactly that text, into the held page; null on a closed form, whose answers go
  * in with Fill it again. `namesOnly`: an open page that takes no answer from here: the questions are lines to read, with no box (Codex review on #5006). `showInPage(label)`: opens the page at a field only it can take. `keep(item, value|null, why)`: the draft of what they pick or type (A112). `typed`: {label: text} kept from an earlier drawing.
@@ -166,8 +172,7 @@ export function askedList(state, {write = null, namesOnly = false, showInPage = 
     if (!namesOnly) line.append(...controls(row, {write: inTurn, showInPage, typed, isLast, keep}));
     draftHooks(row, line, {write: inTurn, showInPage, isLast, keep});
     row.body.append(...rowHead(item, write && !namesOnly), line);
-    if (item.kind === 'tick' && !write && !namesOnly) row.body.append(el('span', 'muted small', t('pagesPipeline.tickLater')));
-    if (item.kind === 'several' && write && !namesOnly) line.before(el('span', 'muted small', t('pagesReadyTab.pickAll')));
+    if (!namesOnly) rowNote(row, line, write);
     row.node.append(el('span', 'ss-need-num', String(rows.length + 1)), row.body);
     rows.push(row);
     list.append(row.node);
