@@ -149,3 +149,24 @@ test('J-submit: while a check stands over the page nothing is said about the pre
   assert.equal(reads.length, 1, 'read once');
   assert.ok(reads[0].after >= 79_000, `no read while the check was open, then the page's 20 s again: ${reads[0].after} ms`);
 });
+
+test('J-submit: a check solved late: the fill stays held all that time, and the confirmation it leads to is read at once, a widget over it or not (review on #5103)', async t => {
+  const ext = await extension(t), {createSubmitWatch, afterOwnSubmit} = ext;
+  let now = 5_000_000;
+  const pressed = now, asked = [], held = [];
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
+  t.mock.method(globalThis, 'fetch', async url => { asked.push({path: new URL(url).pathname, after: now - pressed}); return new Response(JSON.stringify({ok: true, confirmation: true}), {status: 200, headers: {'content-type': 'application/json'}}); });
+  personSubmitted(now, ext);
+  landed = {...FORM, check: () => {
+    held.push(afterOwnSubmit(7, FORM.url));
+    if (now - pressed >= 40_000) landed = {...CONFIRMATION, check: () => true};   // solved at 40 s: the site moves on, with a chat widget over its thank-you page
+    return true;
+  }};
+  await createSubmitWatch({note: async () => {}}).watchSubmission(7);
+  assert.deepEqual([...new Set(await Promise.all(held))], ['judging'], 'no new fill on the tab while its press is held');
+  const reads = asked.filter(call => call.path === '/extension/confirmation');
+  assert.equal(reads.length, 1);
+  assert.ok(reads[0].after < 50_000, `the confirmation is not held by what lies over it: ${reads[0].after} ms`);
+});
+

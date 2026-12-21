@@ -12,5 +12,5 @@ export async function afterOwnSubmit(tabId, url = '') {
   const named = parseMark(url);
   if (named && session && named !== session) return '';
   if (judged) return 'confirmed';
-  return submit?.at && !submit.closed && Date.now() - submit.at < SUBMIT_WAIT_MS ? 'judging' : '';
+  return submit?.at && !submit.closed && Date.now() - (submit.heldAt || submit.at) < SUBMIT_WAIT_MS ? 'judging' : '';
 }

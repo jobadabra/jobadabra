@@ -1,5 +1,4 @@
 // Integration test (extension layer): extension/check-over.js in a real headless browser, on the shapes it has to tell apart. No network: every page is served by the test.
-/* global document */
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {drawnOver} from '../../../extension/check-over.js';
