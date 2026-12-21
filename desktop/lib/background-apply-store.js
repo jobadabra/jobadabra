@@ -329,6 +329,17 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       return kept && olderRun(state) && restorable(state) && noPress(state) && canStart(app.stage) && !await hasReservation(app) ? requeue(app, state) : null;
     });
   }
+  // Every check of carryOn, on the state read now. -> {state, run: 'fill' | 'auto'}, or null when the run may not go on.
+  async function carryable(app, session, {mode, pageGone}) {
+    const reserved = hasReservation(app);   // both reads at once: each is a store run of its own (A60)
+    reserved.catch(() => {});   // its failure is thrown where it is awaited
+    const state = await load(app);
+    if (state?.session !== session || !mayCarryOn(state, {pageGone}) || await reserved) return null;
+    const run = mode === 'auto' && refillMode(state).mode === 'auto' && !limited(app, state) ? 'auto' : 'fill';   // decided on the state just loaded, whatever the press went by (refill-mode.js)
+    return (run === 'auto' ? STARTABLE_STAGES.includes(app.stage) : canStart(app.stage)) ? {state, run} : null;
+  }
+  /** Whether carryOn would take this run now, its page still open; nothing is written. Asked before that page is closed (lib/continue-application.js): one pressed meanwhile is the page the person checks (Codex on #5057). Rejects when the store does not answer. */
+  const carries = (url, session, {mode}) => serial(url, async app => !!await carryable(app, session, {mode, pageGone: false}));
   /**
    * The person goes on with a kept form whose page is gone (lib/continue-application.js): the SAME run is queued again, in `mode` (lib/fill-again.js refillMode) or lower when the job is kept at Background,
    * with its own stamps. Its last judgment is cleared, so the form is judged again and Full automation waits its whole time again. From this press on it continues after a restart by itself, also when an older version queued it. -> the saved state, or null (another session, cancelled, pressed, applied).
@@ -336,12 +347,9 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    */
   async function carryOn(url, session, {mode, pageGone = false}) {
     return serial(url, async app => {
-      const reserved = hasReservation(app);   // both reads at once: each is a store run of its own (A60)
-      reserved.catch(() => {});   // its failure is thrown where it is awaited
-      const state = await load(app);
-      if (state?.session !== session || !mayCarryOn(state, {pageGone}) || await reserved) return null;
-      const run = mode === 'auto' && refillMode(state).mode === 'auto' && !limited(app, state) ? 'auto' : 'fill';   // decided on the state just loaded, whatever the press went by (refill-mode.js)
-      if (!(run === 'auto' ? STARTABLE_STAGES.includes(app.stage) : canStart(app.stage))) return null;
+      const found = await carryable(app, session, {mode, pageGone});
+      if (!found) return null;
+      const {state, run} = found;
       return save(app, {...state, continues: CONTINUES, mode: run, ...(run === 'fill' ? {autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}), state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0,
         restoredAt: realNow(), resumedAt: 0, reopenedBy: 'person', manualOverride: false, reason: '', handoffAt: 0});
     });
@@ -446,5 +454,5 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   /** Whether a store error says the job has no Application record: nothing can ever be written for it, so a caller treats the item as gone, not as a failure to retry. A method, not an import, so lib/background-apply-cloud.js does not import this module (arch no-circular). */
   const noApplication = error => error?.code === NO_APPLICATION;
-  return {queue, ended, claim, handoff, ready, checkpoint, reserve, pressedInChrome, pressRefused, receipt, interrupted, restore, carryOn, mayCarryOn, endHandoff, personPress, resume, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication};
+  return {queue, ended, claim, handoff, ready, checkpoint, reserve, pressedInChrome, pressRefused, receipt, interrupted, restore, carries, carryOn, mayCarryOn, endHandoff, personPress, resume, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication};
 }
