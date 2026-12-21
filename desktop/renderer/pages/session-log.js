@@ -90,14 +90,15 @@ function syncStatus() {
   $('ss-status-line').className = `ss-subtitle ss-status-line tone-${tone}`;
   show($('ss-decision'), [...$('ss-question').childNodes].some(node => node.nodeType !== 3 ? node.textContent.trim() || node.children?.length || node.classList?.contains('skeleton') : node.textContent.trim()));
 }
-let shownJob = '';   // the job the drawer shows, so it is found again under a new session id
+let shown = {id: '', job: ''};   // the session and job the drawer shows, so the job is found again under a new session id
 const wanted = () => (shared.openWanted && Date.now() - shared.openWanted.at < 15000 ? shared.openWanted.id : null);
 // The session the drawer is on: the open one, or after its job got a new id (Continue) or was sent, that same job's.
 function openItem() {
   const open = sessionList.find(entry => entry.id === shared.openSessionId);
-  if (open || !drawerOpen() || !shownJob) return open;
-  const item = sessionList.find(entry => entry.url === shownJob) || sentSessions.find(entry => entry.url === shownJob);
-  if (item) { shared.openSessionId = item.id; shared.termShownFor = null; } else if (!wanted()) closeDrawer();
+  if (open || !drawerOpen() || !shown.job) return open;
+  if (wanted() && wanted() !== shown.id) return undefined;   // another session was just asked for and is not in this list yet: that request stands
+  const item = sessionList.find(entry => entry.url === shown.job) || sentSessions.find(entry => entry.url === shown.job);
+  if (item) { shared.openSessionId = item.id; shared.termShownFor = null; } else closeDrawer();
   return item;
 }
 // A list row's one line with the status mark; a Send is said in the drawer's words.
@@ -112,10 +113,10 @@ export function renderSessionPage() {
   shared.openSessionId = shared.openSessionId || remembered('session') || null;
   // Why (A93, 21 Dec 2026, seen live): Continue gave the job a new session id and the open drawer showed another application. The drawer follows its job; one whose job is gone closes, and never shows another's.
   const item = openItem() || sessionList[0];
-  shownJob = item && (drawerOpen() || item.id === shared.openSessionId) ? item.url : shownJob;
   // A session opened a moment ago (Take over, a notification) may not be in this list yet: keep it asked for; the next list has it.
   // (9 Oct 2026: after Take over the app showed the oldest session, Manor, instead of the new one.)
   if (item && item.id !== shared.openSessionId && shared.openSessionId !== wanted()) { shared.openSessionId = item.id; shared.termShownFor = null; }
+  if (item && item.id === shared.openSessionId) shown = {id: item.id, job: item.url};
   if (item) remembered('session', item.id);
   // Nothing read yet → the spinner. A remembered list, even an empty one, is the page (Updating… until the app
   // answers). The app's own empty list → the empty state. The shell never paints before one of those is known.

@@ -27,7 +27,8 @@ const LOOKS = {
 };
 const WORKING = new Set(['working', 'reopening', 'sending', 'queued']);
 const word = (key, values) => t(`pagesApplying.${key}`, values);
-const clock = at => (at ? date(at, {hour: '2-digit', minute: '2-digit'}) : '');
+// The time of a press; with its day once that day is past.
+const clock = at => (at ? date(at, {...(new Date(at).toDateString() === new Date().toDateString() ? {} : {day: 'numeric', month: 'short'}), hour: '2-digit', minute: '2-digit'}) : '');
 
 /**
  * What `background` says is going on with a Send: {step, at} while it is being sent, or null. Main reports `send` until its click (lib/send-step.js); after that the run's own state says it (`submitting`).
@@ -35,7 +36,7 @@ const clock = at => (at ? date(at, {hour: '2-digit', minute: '2-digit'}) : '');
  */
 export const sendOf = (background = {}, pressedAt = 0) => (background.send?.step ? background.send
   : background.state === 'submitting' ? {step: 'waiting', at: background.submittedAt || 0}
-    : pressedAt ? {step: 'checking', at: pressedAt} : null);
+    : pressedAt && !pressedUnsure(background) ? {step: 'checking', at: pressedAt} : null);   // an outcome the app already has beats this window's own press
 const SEND_WORDS = {checking: 'sendChecking', pressing: 'sendPressing', waiting: 'sendWaiting'};
 
 function kindOf(background, card, send, submitted, names) {
@@ -47,7 +48,7 @@ function kindOf(background, card, send, submitted, names) {
   if (card?.kind === 'waiting') return 'queued';
   if (card?.kind === 'filling' || card?.kind === 'countdown') return 'working';
   if (names.length) return 'yours';   // never "Ready to send" above a question still open
-  if (card?.kind === 'ready' || (card?.kind === 'served' && card.tone === 'good') || (card?.kind === 'review' && background.state === 'ready_for_review' && !card.asks && !card.names && !card.show)) return 'ready';
+  if (card?.kind === 'ready' || (card?.kind === 'review' && background.state === 'ready_for_review' && !card.asks && !card.names && !card.show)) return 'ready';
   if (card?.kind === 'posting') return 'refused';
   return 'yours';
 }
@@ -58,7 +59,7 @@ function marks(kind, background, send) {
   if (kind === 'refused') return pressedRefused(background) ? ['done', 'done', 'failed'] : ['failed', 'todo', 'todo'];
   if (kind === 'sending') return send.step === 'waiting' ? ['done', 'done', 'now'] : ['done', 'now', 'todo'];
   if (kind === 'unknown' || pressedUnsure(background)) return ['done', 'done', 'now'];
-  if (kind === 'ready') return ['done', 'todo', 'todo'];
+  if (kind === 'ready' || background.reason === 'filled_on_server') return ['done', 'todo', 'todo'];   // words-ok: our own hand-off reason id
   return ['now', 'todo', 'todo'];
 }
 
@@ -71,14 +72,14 @@ function reopenStep(background, facts) {
 
 // The headline and sentence of each kind; any other kind (a bot check, a sign-in, a closed form) keeps its card's own (live-card.js).
 function words(kind, {background, card, send, facts, names}) {
-  if (kind === 'sent') return {title: word('sentTitle'), text: background.submittedAt ? word('sentAt', {time: clock(background.submittedAt)}) : word('sentNote')};
+  if (kind === 'sent') return {title: word('sentTitle'), text: word('sentNote')};   // the time under Send pressed is the press's: when the site confirmed is not known
   if (kind === 'sending') return {title: word('sendingTitle'), text: word(SEND_WORDS[send.step])};
   if (kind === 'reopening') return {title: card?.kind === 'filling' ? t('helperFlow.reopeningTitle') : card?.title || '', text: reopenStep(background, facts)};
   if (kind === 'ready') return {title: t('pagesPipeline.ready'), text: word('readyNote')};
   if (kind === 'unknown') return {title: card?.title || '', text: word('unsureNote')};
   // Why (owner, 21 Dec 2026: everything happens in the app, and Send is a later step): a form with answers left names them, and never says to submit it yourself.
   if (kind === 'yours' && card?.kind === 'review' && card.step !== 'signIn') {
-    return {title: names.length ? word('answersLeft', {count: names.length, names: names.map(shortQuestion).join(', ')}) : card.title, text: word('yoursNote')};
+    return {title: names.length ? word('answersLeft', {count: names.length, names: names.map(shortQuestion).join(', ')}) : card.title, text: card.asks && background.mode === 'auto' ? card.note : word('yoursNote')};   // Full automation sends after the last answer: said before it
   }
   return {title: card?.title || '', text: card?.note || ''};
 }

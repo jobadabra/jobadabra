@@ -55,3 +55,18 @@ test('a press reads as sending before the app has said so, and then follows the 
   assert.equal(elapsedLabel(0), '');
   assert.equal(elapsedLabel(1000, 68000), '1:07');
 });
+
+test('an outcome the app already has beats this window\'s own press', () => {
+  assert.equal(sendOf({state: 'needs_user_handoff', reason: 'submission_outcome_unknown'}, AT), null);
+});
+
+test('Full automation says it sends after the last answer; a form our servers filled claims nothing to read here', () => {
+  const asked = drawerStatus({background: {state: 'needs_user_handoff', mode: 'auto'}, card: {kind: 'review', step: 'finishForm', title: 't', note: 'sends it by itself', asks: 1}, names: ['Salary']});
+  assert.equal(asked.text, 'sends it by itself');
+  const served = drawerStatus({background: {state: 'needs_user_handoff', reason: 'filled_on_server'}, card: {kind: 'served', tone: 'good', title: 'Filled on our servers', note: 'Kept until Friday.'}});
+  assert.deepEqual([served.title, served.text, marks(served)], ['Filled on our servers', 'Kept until Friday.', ['done', 'todo', 'todo']]);
+});
+
+test('a Sent band does not give the press time as the time the site received it', () => {
+  assert.doesNotMatch(of({state: 'receipt_confirmed', submittedAt: AT}).text, /\d:\d\d/);
+});

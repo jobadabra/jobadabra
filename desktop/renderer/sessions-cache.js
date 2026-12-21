@@ -16,8 +16,10 @@ export function hasSessionCache(storage = globalThis.localStorage) {
   return Array.isArray(readCache(storage)?.sessions);
 }
 
+// A Send's step lives in main's memory only, so a list kept for the next load does not keep it.
+const settled = item => (item.background?.send ? {...item, background: {...item.background, send: undefined}} : item);
 export function rememberSessions(sessions, storage = globalThis.localStorage, at = new Date()) {
-  try { storage.setItem(KEY, JSON.stringify({at: at.toISOString(), sessions})); } catch { /* no storage: just no cache */ }
+  try { storage.setItem(KEY, JSON.stringify({at: at.toISOString(), sessions: sessions.map(settled)})); } catch { /* no storage: just no cache */ }
 }
 
 // Which block the Applying page shows. The spinner means nothing has been read yet. A remembered list is already

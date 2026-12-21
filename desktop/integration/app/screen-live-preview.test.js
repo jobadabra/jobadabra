@@ -30,7 +30,7 @@ before(() => {
         row.click();
         return kit.until(() => document.querySelector('.live-view')?.dataset.stage && document.getElementById('ss-next-title')?.innerText.trim() ? document.querySelector('.live-view') : null, `the ${company} card`);
       };
-      const read = view => ({stage: view.dataset.stage, watching: view.classList.contains('is-watching'), text: view.innerText.replace(/\s+/g, ' ').trim(),
+      const read = view => ({hidden: view.hidden, stage: view.dataset.stage, watching: view.classList.contains('is-watching'), text: view.innerText.replace(/\s+/g, ' ').trim(),
         buttons: [...view.querySelectorAll('button')].filter(button => button.offsetParent).map(button => button.innerText.trim() || button.ariaLabel)});
       const drawer = () => { const node = document.getElementById('ss-drawer'); return {title: document.getElementById('ss-next-title')?.innerText.trim() || '', text: (node?.innerText || '').replace(/\s+/g, ' ').trim(),
         buttons: [...(node?.querySelectorAll('button') || [])].filter(button => button.offsetParent).map(button => button.innerText.trim() || button.ariaLabel),
@@ -42,8 +42,9 @@ before(() => {
       }, 'the stopped card to say its form was closed');
       const cards = [document.getElementById('ss-drawer')?.innerText || ''];
       const filling = read(await open('E2E Filling Co'));
+      filling.band = drawer();
       cards.push(document.getElementById('ss-drawer')?.innerText || '');
-      [...document.querySelectorAll('.live-view button')].find(button => button.innerText.trim() === 'Watch live').click();
+      [...document.querySelectorAll('#ss-question button')].find(button => button.innerText.trim() === 'Watch live').click();
       const pressed = read(await kit.until(() => { const view = document.querySelector('.live-view'); return /no hidden browser/.test(view?.innerText || '') ? view : null; }, 'the answer to Watch live'));
       // A closed form's questions (owner, 19 Dec 2026, the drawer render; Claude review on #4903): what the person typed survives the drawer drawing again.
       const asksRow = () => [...document.querySelectorAll('#ss-grid .ss-row')].find(one => one.textContent.includes('E2E Asks Co'));
@@ -55,18 +56,18 @@ before(() => {
       // The list refreshes while the person types: the cursor stays in the box (ar, 20 Dec 2026: every redraw took the box out and put it back, which drops the cursor).
       const typing = document.querySelector('.ss-asked .ss-ask-input'), {refreshSessions} = await import('./pages/sessions.js');
       typing.focus();
-      const had = document.activeElement === typing, note = document.querySelector('#ss-question > .rich-p');
+      const had = document.activeElement === typing, note = document.querySelector('#ss-question > .status-band');
       await refreshSessions();
-      const cursor = {had, redrawn: document.querySelector('#ss-question > .rich-p') !== note, kept: document.activeElement === typing};
-      return {stopped, filling, pressed, asks, cursor, read: cards.map(text => /The page is hidden|This form was closed/.test(text)), tryAgain: [...cards, pressed.text].some(text => /try again/i.test(text))};
+      const cursor = {had, redrawn: document.querySelector('#ss-question > .status-band') !== note, kept: document.activeElement === typing};
+      return {stopped, filling, pressed, asks, cursor, read: cards.map(text => /Filling the application|This form was closed/.test(text)), tryAgain: [...cards, pressed.text].some(text => /try again/i.test(text))};
     }});
 });
 
 test('a hidden application\'s card streams nothing until Watch live, and Watch live asks once', live, () => {
   const {filling, pressed} = probe.result;
   assert.deepEqual([filling.stage, filling.watching], ['off', false]);
-  assert.match(filling.text, /The page is hidden.*only when you ask/);
-  assert.ok(filling.buttons.includes('Watch live'), JSON.stringify(filling.buttons));
+  assert.equal(filling.hidden, true, 'no box of words where the picture would be');
+  assert.ok(filling.band.words.includes('Watch live'), JSON.stringify(filling.band.words));
   assert.ok(!filling.buttons.includes('Hide the live page'), 'the Live strip shows only while watching');
   const asked = probe.log.filter(line => line.includes('live view asked'));
   assert.equal(asked.length, 1, `exactly the one press asked for a picture, drawing two cards asked none: ${asked.join(' | ')}`);

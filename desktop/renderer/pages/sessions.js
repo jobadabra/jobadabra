@@ -15,6 +15,7 @@ import {pageKey} from './jobs.js';
 import {attachTerminal, fitTerminal, openSession, renderSessionPage} from './session-log.js';
 import {formGone, formReady, formShown, tabStatus} from './session-needs.js';
 import {stageCounts} from '../pipeline-stage.js';
+import {pressedUnsure} from '../ready-groups.js';
 import {cancelSession, fillAgainSession, removeSession, restartSession, resumeSession, skipSession} from './session-actions.js';
 export {renderNextStep} from './session-next-step.js';   // the next-step card, moved out as a pure move (13 Oct 2026)
 export {cancelSession, fillAgainSession, removeSession, restartSession, resumeSession, skipSession};
@@ -62,7 +63,7 @@ export let sentSessions = [];   // left out of the list once sent; the drawer th
 const sendingInMain = new Set();   // the Sends main reports (background.send), so the rows say Sending… for them too
 function followSends(list) {
   for (const item of list) {
-    if (item.background?.send) { sendingInMain.add(item.id); markSending(item.id, item.background.send.at); } else if (item.background?.state !== 'submitting' && sendingInMain.delete(item.id)) endSending(item.id);   // clicked: Sending… stays until the site's answer
+    if (item.background?.send) { sendingInMain.add(item.id); markSending(item.id, item.background.send.at); } else if (item.background?.state !== 'submitting' && (sendingInMain.delete(item.id) || pressedUnsure(item.background))) endSending(item.id);   // clicked: Sending… stays until the site's answer
   }
 }
 export async function refreshSessions() {

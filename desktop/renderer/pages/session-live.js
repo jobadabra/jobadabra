@@ -150,7 +150,7 @@ function dispatch(v, event) {
   if (!streaming(state) && v.root.classList.contains('is-expanded')) { setExpanded(v, false); }   // Expand's Collapse lives in the Live strip, hidden now
   v.root.classList.toggle('is-watching', streaming(state));
   drawStage(v);
-  if (view === v && v.on && (wasClosed !== (state.kind === 'closed') || (v.review && wasShown !== streaming(state)))) (v.on.redraw || (() => renderLive(v.item, v.on)))();   // the page found gone (or back): the card, its buttons and the list under it follow
+  if (view === v && v.on && (wasClosed !== (state.kind === 'closed') || wasShown !== streaming(state))) (v.on.redraw || (() => renderLive(v.item, v.on)))();   // the page found gone (or back): the card, its buttons and the list under it follow
 }
 // Whether the hidden page exists, asked once per card kind (review, ready, a check…), never per redraw (lib/live-view-handlers.js livePage). A filling job is not asked:
 // its page may open a moment after the card is drawn, and a new fill may bring back a page that was closed.
@@ -325,7 +325,7 @@ function drawCard(item, on = view?.on) {
   drawInPlace($('ss-question'), [statusBand(status, {id: item.id, watch: review ? null : watchButton(v, card)}), ...livePart(v, card, review), ...(review ? [review.root] : []), ...(day ? [day] : []), ...(asks ? [asks] : [])]);
   focusAsked(item, asks);
   clearInterval(clock);
-  if (card.kind === 'countdown') clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') $('ss-question').querySelector('.status-title').textContent = liveCard(item.background, v.facts).title; }, 1000);
+  if (card.kind === 'countdown') clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') { const head = $('ss-question').querySelector('.status-title'); if (head) head.textContent = liveCard(item.background, v.facts).title; } }, 1000);
   return card;
 }
 /**

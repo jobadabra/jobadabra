@@ -34,3 +34,14 @@ test('a new session id for the same job keeps the drawer on it; a job that is go
   renderSessionPage();
   assert.equal(layer.hidden, true, 'never another job in the open drawer');
 });
+
+test('a session asked for before it is listed keeps the request: the job fallback does not take it back', async () => {
+  list = [item('a', 'first')];
+  await refreshSessions();
+  shared.openSessionId = 'a';
+  layer.hidden = false;
+  renderSessionPage();
+  Object.assign(shared, {openSessionId: 'b', openWanted: {id: 'b', at: Date.now()}});
+  renderSessionPage();
+  assert.equal(shared.openSessionId, 'b');
+});
