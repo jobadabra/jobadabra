@@ -15,7 +15,7 @@ import urllib.request
 
 from .. import notion_outage, paths as _paths  # noqa: F401 (import side effect: loads .env before getenv below)
 from ..ai import score_evidence
-from . import origin, retry, titles, unknown_option
+from . import kept_table, origin, retry, titles, unknown_option
 
 
 def api_base():
@@ -193,27 +193,17 @@ class Tracker:
                 stages[url.strip()] = (props['Stage'].get('select') or {}).get('name')
         return stages
 
-    def url_rows(self):
-        """Job URL -> (Stage, Next step, page URL) for every Applications row (the desktop app's Jobs list)."""
-        rows = {}
-        for page in self._query():
-            props = page['properties']
-            url = props['Job URL'].get('url')
-            if url:
-                step = ''.join(t.get('plain_text', '') for t in (props.get('Next step') or {}).get('rich_text', []))
-                rows[url.strip()] = ((props['Stage'].get('select') or {}).get('name'), step, page.get('url') or '')
-        return rows
-
-    def notion_jobs(self, matches=True):
+    def notion_jobs(self, matches=True, kept=False):
         """Every job in Notion, merged by URL: Job Matches rows (score, reason, status) and Applications rows
         (stage, next step, the kit's page). The desktop app's Jobs list is built from this (Notion is the truth).
-        matches=False reads the Applications rows only (the small database): the Calendar needs nothing else."""
+        matches=False reads the Applications rows only (the small database): the Calendar needs nothing else.
+        kept: Job Matches comes from its copy on this computer, brought up to date (kept_table.py)."""
         from .dedupe import normalize_url  # one entry per job, whatever URL form each database has
         text = lambda prop: ''.join(t.get('plain_text', '') for t in (prop or {}).get('rich_text') or (prop or {}).get('title') or [])
         select = lambda prop: ((prop or {}).get('select') or {}).get('name')
         found = {}
         # Job Matches and Applications at the same time: the list waits for the slower one, not both.
-        matches, applications = together(lambda: self._query(None, MATCHES_DATABASE_ID) if matches and MATCHES_DATABASE_ID else [], self._query)
+        matches, applications = together(lambda: [] if not (matches and MATCHES_DATABASE_ID) else kept_table.rows(self, MATCHES_DATABASE_ID) if kept else self._query(None, MATCHES_DATABASE_ID), self._query)
         if matches:
             for page in matches:
                 props = page['properties']
@@ -433,7 +423,9 @@ class Tracker:
 
     def trash_page(self, page_id):
         """Move a page to Notion's trash (restorable there for 30 days)."""
-        return self._request('PATCH', f'pages/{page_id}', {'archived': True})
+        trashed = self._request('PATCH', f'pages/{page_id}', {'archived': True})
+        kept_table.forget(page_id)
+        return trashed
 
     def update_page(self, page_id, properties):
         return self._request('PATCH', f'pages/{page_id}', {'properties': properties})

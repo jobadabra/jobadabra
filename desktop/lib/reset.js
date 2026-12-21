@@ -24,7 +24,8 @@ export const NOTION_FILE = 'notion.json';  // a Notion copy older exports could 
 export const LEFT_OUT = [/cache/i, /\.private-tmp$/, /^(Dawn.*|Graphite.*|Shared Dictionary|SharedStorage.*|blob_storage|Local Storage|Session Storage|IndexedDB|WebStorage|Network|Network Persistent State|Crashpad|Preferences|Local State|Trust Tokens.*|Cookies.*|Dictionaries|Service Worker|VideoDecodeStats|shared_proto_db|databases|Partitions|DIPS.*|declarative_performance_observer\.db.*|DevToolsActivePort|Singleton.*|TransportSecurity|Origin Bound Certs|QuotaManager.*|Login Data.*|Web Data.*|Visited Links|Favicons.*|History.*|Top Sites.*|logs|bin|manifest\.json|keys\.json|accounts\.json|notion\.json|reset-pending\.json|secrets\.(before|after)-keychain-move\.json|backups-made\.json|test-backups)$/];   // the last two: this install's own backups (lib/backup.js)
 // Inside the folders that go in: a run's lock (data/run.lock) would make the first run after an import wait for a holder that is gone.
 // A save killed before its rename (lib/private-file.js, #2279) leaves a *.private-tmp beside the file: never exported.
-const LEFT_OUT_INSIDE = ['*.lock', '*.private-tmp'];
+// notion-tables: the copy of Notion's tables (src/notion/kept_table.py), read again from Notion wherever the export is opened.
+const LEFT_OUT_INSIDE = ['*.lock', '*.private-tmp', '*/notion-tables'];
 export const exported = dir => fs.readdirSync(dir).filter(name => !LEFT_OUT.some(rule => rule.test(name)));
 const stamp = now => now.toISOString().slice(0, 16).replace('T', ' ').replace(':', '.');
 // A name not taken yet: a reset and then an import in the same minute (the setup's "Import an export…") wanted the same folder, the rename
