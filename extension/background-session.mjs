@@ -71,7 +71,10 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     // dropped and the form opened afresh; any other session whose tab is gone still goes back to the person.
     if (old && !live && restored === true) delete rows[id];
     else if (old) {
-      if (!live || !(await owns(live, id))) return {ok: false, error: 'The owned application tab is no longer open.'};
+      // Why (21 Dec 2026, coordinator 27: two CI reds, #5027 and main 51a89162): for a moment while a new tab takes its first address Chrome gives it none at all, neither `url` nor `pendingUrl`, and it is not bound yet. A second
+      // poll then called the tab it had just opened gone and handed a healthy job to the person. No address says nothing about whose tab it is: the row's own tab stays, and the next poll reads its address.
+      const unnamed = live && !live.url && !live.pendingUrl;
+      if (!live || (!unnamed && !(await owns(live, id)))) return {ok: false, error: 'The owned application tab is no longer open.'};
       if (recovery.resumed && old.resumed !== true) { rows[id] = {...old, ...recovery}; await save(rows); }
       // A runtime challenge must remain visible across worker/app restarts; preflight challenges stay queued for manual review.
       return {ok: true, reused: true, manualRequired: old.manualRequired === true, reason: old.manualReason || '', revealedAt: old.revealedAt || 0, window: old.window, tab: old.tab};
