@@ -150,3 +150,27 @@ test('J-submit: a refusal that appears after the first verdict is read once more
   assert.equal(reads.length, 2, `the first read and one later look: ${reads.length}`);
   assert.match(reads[1].body.text, /flagged as possible spam/);
 });
+
+// Review on #5105: after an automatic Send the hand-over marks the session as the person's, and the later read must still happen (it only reads).
+test('J-submit: after an automatic Send is handed over, a late refusal is still read', async t => {
+  let now = 7_000_000, refused = false;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; if (now > 7_050_000 && !refused) { refused = true; landed = {url: FORM.url, reading: {...FORM.reading, text: "We couldn't submit your application."}}; } queueMicrotask(callback); return 0; });
+  const ext = await extension(t), {createSubmitWatch} = ext;
+  const row = {mode: 'auto', attempt: 'a1', manualRequired: false, revealedAt: 1};
+  const reads = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === '/extension/confirmation') { reads.push(JSON.parse(init.body)); row.manualRequired = true; }   // from the hand-over on, the session is the person's
+    return new Response(JSON.stringify({ok: true, confirmation: false, after: refused ? 'refused' : ''}), {status: 200, headers: {'content-type': 'application/json'}});
+  });
+  personSubmitted(now, ext);
+  Object.assign(local, {backgroundOwner: 'owned-browser', backgroundApplySessions: {[SESSION]: row}});
+  t.after(() => { delete local.backgroundOwner; delete local.backgroundApplySessions; });
+  store['submit:7'] = {...store['submit:7'], automation: true, attempt: 'a1'};
+  landed = FORM;
+  await createSubmitWatch({note: async () => {}, ended: async () => {}}).watchSubmission(7);
+  for (let i = 0; i < 2000 && reads.length < 2; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads.length, 2, `the first read and the later one: ${reads.length}`);
+  assert.match(reads[1].text, /couldn't submit/);
+});

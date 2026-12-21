@@ -55,7 +55,7 @@ export function createSubmitWatch(ctx) {
     }}).catch(() => []);
     return frame?.result || null;
   }
-  async function askAboutOutcome(tabId, tab, reading, gate, pressAt) {
+  async function askAboutOutcome(tabId, tab, reading, gate, pressAt, {late = false} = {}) {
     // Why (10 Dec 2026, owner: "send the session id with every extension report (confirmation included) so a lost job URL never loses the job"): the session goes with the job.
     // A tab with no job is still never asked about (a background read's Apply press carries a read's id and no job: asking held the read, #4580's CI).
     const {[KEY.job(tabId)]: job = '', [KEY.session(tabId)]: session = ''} = await sessionGet([KEY.job(tabId), KEY.session(tabId)]);
@@ -71,7 +71,7 @@ export function createSubmitWatch(ctx) {
     try {
       const config = await settings();
       const background = await backgroundContext(tabId), submit = (await sessionGet(`submit:${tabId}`))[`submit:${tabId}`];
-      if (background?.manual && submit?.automation) return {done: true};
+      if (background?.manual && submit?.automation && !late) return {done: true};   // `late`: the one later read of a handed-over press; it only reads, nothing is filled or sent
       const verdict = await apiFor(tabId, config, '/extension/confirmation', {method: 'POST', body: JSON.stringify({
         job, session, page: pageKey(tab.url), title: reading?.title || '', headings: reading?.headings || [], text: reading?.text || '', inputs: reading?.inputs || 0, background: background ? {...background, attempt: submit?.automation ? submit.attempt : '', humanAt: submit?.automation ? 0 : pressAt} : null,
       })});
@@ -104,28 +104,30 @@ export function createSubmitWatch(ctx) {
   async function settleUnchanged(tabId, tab, reading, gate, {key, submit, pressAt, calls, word}) {
     await chrome.storage.session.set({[key]: {...submit, closed: true}});
     const looked = calls ? {done: false, after: word} : await askAboutOutcome(tabId, tab, reading, gate, pressAt);
-    if (!looked.done) await handOver(tabId, looked.after, reading, gate, pressAt);
+    if (!looked.done) await handOver(tabId, looked.after, reading, gate, pressAt, true);
     logOnce(tabId, 'submit, page unchanged: not marked', {host: gate.host, path: gate.path});
   }
   // The person is asked, or told what the page was. A page that is not clearly refused or moved on is looked at once more when it changes.
-  async function handOver(tabId, word, reading, gate, pressAt) {
+  // `mayLook`: the press has had one AI read at most; the later read is its second and last.
+  async function handOver(tabId, word, reading, gate, pressAt, mayLook) {
     await backgroundChallenge(tabId, 'submission_outcome_unknown', word, Date.now());
-    if (word === '' || word === 'form') lookLater(tabId, reading, gate, pressAt).catch(error => decide('submitted', `the later look failed: ${error.message}`, {host: gate.host}));
+    if (mayLook && (word === '' || word === 'form')) lookLater(tabId, reading, gate, pressAt).catch(error => decide('submitted', `the later look failed: ${error.message}`, {host: gate.host}));
   }
   // Why (21 Dec 2026, live, A88): the site's refusal ("flagged as possible spam") appeared about 30 s after the verdict "unknown", so it was never read. One more AI look, on the settled changed page, up to LATE_CONFIRMATION_MS after the press.
   async function lookLater(tabId, reading, gate, pressAt) {
-    const seen = JSON.stringify(reading);
+    const seen = JSON.stringify(reading), from = (await chrome.tabs.get(tabId).catch(() => null))?.url || '';
     let last = seen, still = 0;
     while (Date.now() < pressAt + LATE_CONFIRMATION_MS) {
       await new Promise(resolve => setTimeout(resolve, LATE_STEP_MS));
       const {[`submit:${tabId}`]: submit, [`judged:${tabId}`]: judged} = await sessionGet([`submit:${tabId}`, `judged:${tabId}`]);
       const tab = await chrome.tabs.get(tabId).catch(() => null);
       if (submit?.at !== pressAt || judged === pressAt || !tab?.url) return;   // a newer press, marked, or the tab is gone
+      if (tab.url !== from && !submit.automation) return;   // a new address after the person's own press is read when it settles (onTabSettled): never asked twice
       const now = await readLandedPage(tabId), text = JSON.stringify(now);
       still = text === last ? still + 1 : 0;
       last = text;
       if (!now || text === seen || still < 1) continue;   // unchanged, or still changing
-      const looked = await askAboutOutcome(tabId, tab, now, gate, pressAt);
+      const looked = await askAboutOutcome(tabId, tab, now, gate, pressAt, {late: true});
       if (!looked.done && looked.after) await backgroundChallenge(tabId, 'submission_outcome_unknown', looked.after, Date.now());
       return;
     }
@@ -172,7 +174,7 @@ export function createSubmitWatch(ctx) {
         await chrome.storage.session.set({[key]: submit});
         const result = await askAboutOutcome(tabId, tab, reading, gate, pressAt);
         word = result.after;
-        if (!result.done && calls >= ASK_LIMIT) await handOver(tabId, result.after, reading, gate, pressAt);
+        if (!result.done && calls >= ASK_LIMIT) await handOver(tabId, result.after, reading, gate, pressAt, false);
         if (result.done) {
           const latest = await sessionGet(key);
           if (latest[key]?.at === pressAt) await chrome.storage.session.set({[key]: {...latest[key], closed: true}});

@@ -169,3 +169,11 @@ test('a refusal of the whole application is refused, or spam when the page says 
   assert.equal((await ask('{"confirmation":false,"bot_check":false,"after":"form","spam":true}')).after, 'form');
   assert.match(sent[0], /flagged as possible spam/, 'the model reads the refusal itself');
 });
+
+// Review on #5105: the model can only answer what the schema allows; a field the code reads and the schema lacks is never sent (spam was unreachable).
+test('every field of the answer that the code reads is in the schema the model is given', async () => {
+  let schema;
+  await judgePage({messages: {create: async request => { schema = request.output_config.format.schema; return {content: [{type: 'text', text: '{}'}], usage: {}}; }}}, REFUSAL);
+  for (const field of ['confirmation', 'bot_check', 'after', 'spam']) assert.ok(schema.properties[field] && schema.required.includes(field), field);
+  assert.ok(schema.properties.after.enum.includes('refused'));
+});

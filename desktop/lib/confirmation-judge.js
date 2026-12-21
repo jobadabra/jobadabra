@@ -6,13 +6,14 @@ import {priceOf} from './ai/models.js';
 export const MODEL = 'claude-haiku-5-5';
 const PRICE = {input: 0.1, output: 0.5}; // USD per million tokens, same haiku price as form learning
 
-/** What a page that is no confirmation is, after a submit press: still the form, moved on, or anything else. */
+/** What a page that is no confirmation is, after a submit press: still the form, moved on, refused, or anything else. */
 export const AFTER = ['form', 'moved', 'refused', 'other'];
-const SCHEMA = {type: 'object', additionalProperties: false, required: ['confirmation', 'bot_check', 'after'], properties: {
+const SCHEMA = {type: 'object', additionalProperties: false, required: ['confirmation', 'bot_check', 'after', 'spam'], properties: {
+  spam: {type: 'boolean', description: 'True only when the page itself says the application was flagged or blocked as spam.'},
   bot_check: {type: 'boolean', description: 'True when the page actually shows a CAPTCHA/human verification challenge; never guess from its host.'},   // words-ok: the question put to the AI, not a rule on page words
   confirmation: {type: 'boolean', description: 'True only when this page is the site acknowledging that the application was submitted.'},
   // Why (21 Dec 2026, owner via coordinator 27, A63/A65: "the page moved on without an error → Sent, not confirmed yet; the form is still there → Needs you"): when it is no confirmation, what the page is.
-  after: {type: 'string', enum: AFTER, description: 'form: the application form or a step that asks something is still shown, with or without an error message. moved: the page went on to something else and shows no form, no error, no sign-in and no check. other: a sign-in, an error page, a check, or anything you cannot tell.'},   // words-ok: the question put to the AI, not a rule on page words
+  after: {type: 'string', enum: AFTER, description: 'form: the application form or a step that asks something is still shown, with or without an error message. moved: the page went on to something else and shows no form, no error, no sign-in and no check. refused: the page says the site did not accept the application as a whole. other: a sign-in, an error page, a check, or anything you cannot tell.'},   // words-ok: the question put to the AI, not a rule on page words
 }};
 
 const BOT_CHECK_RULE = ' Also say bot_check=true only when this page actually shows a CAPTCHA or human-verification challenge. A challenge is never a confirmation.';   // words-ok: the question put to the AI, not a rule on page words
@@ -67,7 +68,7 @@ export async function judgePage(client, raw) {
     if (response.stop_reason === 'max_tokens') return {confirmation: false, error: 'cut off', host: page.host, path: page.path, inputs: page.inputs};
     const text = response.content?.find(block => block.type === 'text')?.text || '';
     let confirmation = false, botCheck = false, after = '';
-    try { const answer = JSON.parse(text); botCheck = answer.bot_check === true; confirmation = answer.confirmation === true && !botCheck; after = !confirmation && !botCheck ? afterOf(answer) : ''; }   // only an explicit form or moved counts; anything else is unknown
+    try { const answer = JSON.parse(text); botCheck = answer.bot_check === true; confirmation = answer.confirmation === true && !botCheck; after = !confirmation && !botCheck ? afterOf(answer) : ''; }   // only an explicit word counts (afterOf); anything else is unknown
     catch { return {confirmation: false, error: 'not JSON', host: page.host, path: page.path, inputs: page.inputs}; }
     const usage = response.usage || {};
     const usd = usage.billing === 'subscription' ? 0
