@@ -13,6 +13,7 @@ Object.defineProperty(Object.getPrototypeOf(doc.createElement('button')), 'outer
 doc.getElementById = id => { const old = find(id); if (old) return old; const node = doc.createElement('div'); node.id = id; doc.body.append(node); return node; };
 globalThis.window.pilot = new Proxy({state: async () => ({settings: {}}), livePage: async () => ({open: true}), reviewRead: async () => ({ok: true, rows: [{id: 'page:0', label: 'Email', kind: 'text', value: 'a@example.test', readable: true, required: true}], saved: [], open: []})}, {get: (all, key) => all[key] || (async () => null)});
 const {renderLive, closeLive} = await import('../../../renderer/pages/session-live.js');
+await import('../../quiet-menu.js');
 const {markSending} = await import('../../../renderer/ready-sending.js');
 const item = {id: 'ready-1', kind: 'form', url: 'https://jobs.example.test/ready', company: 'Northwind',
   background: {mode: 'fill', state: 'ready_for_review', readyAt: 1, readyToSendAt: 1}};
