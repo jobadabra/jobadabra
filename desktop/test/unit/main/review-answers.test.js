@@ -31,6 +31,30 @@ test('the review shows the page\'s answers, an earlier step\'s as saved, and wha
   assert.ok(!/Ada|\+41/.test(JSON.stringify([s.logs, s.told])), 'no answer in the log or the report');
 });
 
+// Owner's QA on 0.9.85 (#5117, part 3): the page of a form in Ready to send asked something new, and the form stayed there although it could not be sent.
+test('a form in Ready to send whose page asks something new is theirs to finish again, with nothing pressed', async () => {
+  const s = setup({rows: [row('Name', 'Ada Example')]});
+  assert.deepEqual([(await s.call('reviewRead', 's1')).open, s.backs], [[], []], 'a complete form stays in Ready to send');
+  s.change([row('Name', 'Ada Example'), row('Notice period', '')]);
+  assert.deepEqual([(await s.call('reviewRead', 's1')).open, s.backs, s.pressed], [['Notice period'], ['s1'], []]);
+  for (const other of [{ready: false, rows: [row('Notice period', '')]}, {address: 'silent'}, {address: null}]) {
+    const kept = setup(other);
+    await kept.review.read('s1');
+    assert.deepEqual(kept.backs, [], 'a form that does not wait for Send, a silent page and a closed one change nothing');
+  }
+});
+
+test('a read waits for the correction that is being typed, so a half-typed answer never sends the form back', async () => {
+  let typed; const s = setup({rows: [row('Name', 'Ada Example')], gate: new Promise(done => { typed = done; })});
+  const correction = s.review.set('s1', {id: 'page:Name', label: 'Name', value: 'Ada B.'});
+  s.change([row('Name', '')]);   // the box is empty for a moment while it is typed again
+  const reading = s.review.read('s1');
+  await new Promise(done => setImmediate(done));
+  s.change([row('Name', 'Ada B.')]); typed();
+  await Promise.all([correction, reading]);
+  assert.deepEqual(s.backs, []);
+});
+
 test('a closed page shows only the saved copy, and a page that does not answer shows nothing', async () => {
   const closed = await setup({address: null}).review.read('s1');
   assert.deepEqual([closed.closed, closed.rows, closed.saved.map(one => one.label)], [true, [], ['name', 'Phone']]);

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
+import {handBack} from '../../../lib/held-answer.js';
 
 const config = {mode: 'auto', chosenAt: '2026-10-27T10:00:00Z', autoConfirmedAt: '2026-10-27T10:00:01Z', answers: 'facts', auto: {waitMin: 10}};
 const ready = {answer: 'ready', step: 'final', submitControl: 'Send my application', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'page-1'};
@@ -48,6 +49,18 @@ test('two launch claims and simultaneous reservations create exactly one owned s
   assert.equal(results.filter(x => x.submit).length, 1);
   assert.equal(r.events.length, 1);
   assert.equal((await r.make().reserve(...args)).submit, false, 'restart never repeats an uncertain attempt');
+});
+
+test('a form in Ready to send that asks something new goes back to the person, never one whose Send may have been pressed', async () => {
+  const parts = store => ({store, owner: () => 'owned-browser', cache: () => {}, serial: work => work()});
+  const r = rig(), {store, job, session} = await prepared(r, r.add(), 'fill'), item = {id: session, url: job.url};
+  assert.equal(await handBack(item, parts(store)), true);
+  assert.deepEqual([(await store.read(job.url)).state, (await store.read(job.url)).reason], ['needs_user_handoff', 'incomplete_or_uncertain']);
+  const sent = rig(), now = {...config, auto: {...config.auto, waitMin: 0}}, pressed = await prepared(sent, sent.add(), 'auto', now);
+  assert.equal((await pressed.store.reserve(pressed.job.url, pressed.session, 'owned-browser', ready, now)).submit, true);
+  const before = await pressed.store.read(pressed.job.url);
+  assert.equal(await handBack({id: pressed.session, url: pressed.job.url}, parts(pressed.store)), false);
+  assert.deepEqual(await pressed.store.read(pressed.job.url), before, 'the press stands as it was');
 });
 
 test('Full automation honors only the queued explicit ineligible opt-in and always keeps stage proof', async () => {
