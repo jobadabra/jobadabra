@@ -343,6 +343,8 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
     def item(board):
         entry = kept.setdefault(board['host'], {'name': board['name'], 'search_url': board['search_url']})
         proposed = board['search_url']
+        # Why (21 Dec 2026, owner, p8): retain previous listing facts before the worker can ask about an empty search.
+        board_check.remember(board, entry)
         if entry.get('form_url') and entry.get('form_for') == proposed:   # the board's own search form gave relevant jobs for this link
             board = {**board, 'search_url': entry['form_url']}
         if entry.get('rendered'):   # its lists are built by scripts: read in the headless browser from now on (_rendered)
@@ -372,8 +374,6 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
             or read_board(board, search, via, entry.get('route'), early=early, show=show)   # a general board's link with no word: its own search first
         if board.get('charset'):   # learned on this read (board_paths.read): its next searches ask in it at once
             entry['charset'] = board['charset']
-        # Why (21 Dec 2026, owner, p8): keep listing facts across empty reads before asking about the institutional home.
-        board_check.remember(board, entry, result[0])
         if not result[0] and result[1] not in ('browser', 'abroad') and entry.get('site_kind') in (None, 'gone'):
             site, page = board_check.checked(board, entry, fetch, stamp[:10])
             if site:
@@ -404,6 +404,7 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
         board, entry, _, fetched, proposed = read_item
         turn = by_turn[order.get(id(after or read_item), -1)]
         found, state, route = result
+        board_check.remember(board, entry, found)
         if early:   # the full read shares this cache with the lane's read-on, including pages added after the slice
             _early[board['host']] = (time.monotonic(), fetched)
         entry.pop('route', None)

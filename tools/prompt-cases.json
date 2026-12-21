@@ -5,7 +5,7 @@
       "live": false,
       "about": "An institutional home and a previously observed job listing can differ; offline stub cases verify that the requested listing and observed company strings reach the classifier, company names never force a verdict, and one contrary answer does not retire a prior listing.",
       "cases": ["tests/unit/sources/test_board_check.py"],
-      "prompts": {"src/sources/board_check.py": ["INSTRUCTIONS"]}
+      "prompts": {"src/sources/board_check.py": ["INSTRUCTIONS", "LISTING_INSTRUCTIONS"]}
     },
     "open-questions": {"live": false, "about": "Which open questions of a restored form a newly saved line bears on (app-core/src/kept-open.js; coordinator 27, 20 Dec 2026): offline checks with a stub client that only the new lines are sent, only the named questions are asked again, and a busy AI leaves every one open.", "cases": ["desktop/test/unit/main/kept-forms-questions.test.js"], "prompts": {"app-core/src/kept-open.js": ["TOUCHED_PROMPT"]}},
     "declared-facts": {

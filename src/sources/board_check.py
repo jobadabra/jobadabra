@@ -21,7 +21,11 @@ from ..press import stage
 KINDS = ('job board', 'one employer', 'other')
 NOT_A_BOARD = ('gone', 'one employer', 'other', 'abroad')   # what is read in place of a board, not as one
 TOPIC = 'job site kind'
-INSTRUCTIONS = ("Classify the requested job listing, using the site's name, description, links and any observed listing facts as context. "
+INSTRUCTIONS = ("Say what this website is, from its name, description and the texts of its links. 'job board': it lists job offers "
+                "from many different employers (a job portal, a job search site, a staffing agency's list of its clients' jobs). 'one "
+                "employer': it is one company's or organisation's own site, even with a careers page. 'other': anything else (a directory, "
+                "news, a parked or empty domain).")
+LISTING_INSTRUCTIONS = ("Classify the requested job listing, using the site's name, description, links and any observed listing facts as context. "
                 "The organisation's home page may describe its own work while its job listing serves many employers. 'job board': it lists job offers "
                 "from many different employers (a job portal, a job search site, a staffing agency's list of its clients' jobs). 'one "
                 "employer': it is one company's or organisation's own site, even with a careers page. 'other': anything else (a directory, "
@@ -144,15 +148,17 @@ def kind(board, fetch, ask=None, evidence=None):
         ask = decide.one
     # Why (21 Dec 2026, p8): the institutional home alone hid the public job-search section being classified.
     key = urllib.parse.urlsplit(address).hostname
-    parts = [f"Requested job listing: {board['search_url']}"[:decide.MAX_TEXT // 3]]
+    text, instructions = digest(page), INSTRUCTIONS
     if evidence and evidence.get('listing_seen'):
+        instructions = LISTING_INSTRUCTIONS
         day = evidence.get('check_day', '')
         key = f"{day}|{key}|listing:{board['search_url']}"
-        parts.insert(0, f"Identity check: {day}. Previously returned jobs. Company strings (may be subsidiaries): " + json.dumps(evidence.get('listing_companies', []), ensure_ascii=False)[:decide.MAX_TEXT // 6])
-    # Why (21 Dec 2026, p8): company evidence must not crowd the listing and home out of the classifier's fixed text allowance.
-    prefix = '\n'.join(parts) + '\nSite home:\n'
-    text = prefix + digest(page)[:decide.MAX_TEXT - len(prefix)]
-    answer = ask(TOPIC, key, text, KINDS, INSTRUCTIONS)
+        parts = [f"Identity check: {day}. Previously returned jobs. Company strings (may be subsidiaries): " + json.dumps(evidence.get('listing_companies', []), ensure_ascii=False)[:decide.MAX_TEXT // 6],
+                 f"Requested job listing: {board['search_url']}"[:decide.MAX_TEXT // 3]]
+        # Why (21 Dec 2026, p8): cap added context, leaving the rest for the home; unobserved boards keep their original question.
+        prefix = '\n'.join(parts) + '\nSite home:\n'
+        text = prefix + text[:decide.MAX_TEXT - len(prefix)]
+    answer = ask(TOPIC, key, text, KINDS, instructions)
     return (answer if answer in KINDS else None), page
 
 

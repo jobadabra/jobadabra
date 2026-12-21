@@ -58,6 +58,7 @@ class KindTests(unittest.TestCase):
         board_check.kind(board(1), lambda url: HAULIER, ask=self.ask('one employer'), evidence=entry)
         self.assertIn('Employer A', self.asked[-1][2])
         self.assertIn('Employer B', self.asked[-1][2])
+        self.assertIn(board(1)['search_url'], self.asked[-1][2])
 
     def test_unknown_changed_and_positive_answers_do_not_confirm_a_contrary_verdict(self):
         entry = {'listing_seen': True, 'site_doubt': {'kind': 'one employer', 'day': '2026-12-20'}}
@@ -110,6 +111,11 @@ class KindTests(unittest.TestCase):
         self.kind(lambda url: page)
         self.assertIn('Frachtanfrage', self.asked[-1][2], 'a short URL must not reserve half the question and hide the site links')
 
+    def test_unobserved_boards_keep_the_original_home_question_and_text_allowance(self):
+        page = HAULIER.replace('Ihr Partner für Megatrailer-Transporte', 'x' * 450)
+        self.kind(lambda url: page)
+        self.assertEqual(self.asked[-1][2], board_check.digest(page))
+
     def test_no_address_or_no_home_page_is_gone_without_asking_the_ai(self):
         for error in (ValueError('not a public web address'), http(404), http(410), urllib.error.URLError(socket.gaierror(8, 'nodename'))):
             with self.subTest(error=error):
@@ -125,7 +131,6 @@ class KindTests(unittest.TestCase):
         self.assertEqual(self.kind(lambda url: HAULIER), 'one employer')
         topic, key, text, answers = self.asked[0]
         self.assertEqual((topic, key, answers), (board_check.TOPIC, 'haulier.example', board_check.KINDS))
-        self.assertIn(board(1, 'haulier.example')['search_url'], text)
         self.assertIn('Müller Spedition', text)
         self.assertIn('Frachtanfrage', text)
         self.assertEqual(board_check.name_of(HAULIER, 'haulier.example'), 'Müller Spedition')
@@ -193,6 +198,17 @@ class ReadTests(unittest.TestCase):
         for title in ('TLH Transport Logistics Hauke: Bewerbung', 'TLH Transport Logistics Hauke | Karriere', 'TLH Transport Logistics Hauke - Home'):
             with self.subTest(title=title):
                 self.assertEqual(board_check.name_of(f'<title>{title}</title>', 'x.example'), 'TLH Transport Logistics Hauke')
+
+    def test_listing_fact_writes_belong_to_the_keeping_thread(self):
+        import threading
+        main, called, remember = threading.current_thread(), [], board_check.remember
+        def observed(*args):
+            called.append(threading.current_thread())
+            return remember(*args)
+        with mock.patch.object(board_check, 'remember', side_effect=observed):
+            self.read([board(4)])
+        self.assertTrue(called)
+        self.assertTrue(all(thread is main for thread in called), 'only the keeping thread may write listing facts')
 
     def test_a_contrary_verdict_needs_a_later_day_after_jobs_were_observed(self):
         from datetime import datetime, timedelta, timezone
