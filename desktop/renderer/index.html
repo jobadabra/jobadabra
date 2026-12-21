@@ -1080,14 +1080,6 @@
             <!-- Why (PR B2b, owner 28 Oct 2026): learnings come from form fills (and the salary seed from Strategy), so the lead names where each came from (one lead line: test/unit/renderer/roomy-cards.test.js). the lead's "Your portrait" opens that Profile tab (PR #2334 built it; spec 2026-10-28-your-portrait-design.md; handler in pages/profile.js) -->
             <div class="outline-body" id="answers-body"></div>
           </div>
-          <!-- One sticky dock at the bottom: the fold bar, then the page save bar (pages/profile-save-bar.js puts it here), so neither covers the other. -->
-          <div class="page-dock" id="profile-dock">
-          <div class="foldbar" id="profile-foldbar" role="toolbar" aria-label="Fold the cards of this tab" hidden data-i18n-aria-label="screenStaticAttributes.text77">
-            <button type="button" class="secondary small-btn" data-fold="open" data-i18n="screenStaticProfile.text306">Expand all</button>
-            <button type="button" class="secondary small-btn" data-fold="close" data-i18n="screenStaticProfile.text307">Collapse all</button>
-            <span class="muted small foldbar-count"></span>
-          </div>
-          </div>
         </div>
         <div class="settings-page" data-settings-page="automation" hidden>
           <div class="settings-page-head has-action"><div><h2 data-i18n="screenCommon.automation">Automation</h2><p class="muted" data-i18n="screenStaticAutomation.text308">Choose what runs, when, and where.</p></div>
@@ -1807,6 +1799,14 @@
       </div>
     </div>
   </main>
+  <!-- Profile's fold and save controls have their own row below the scroll area. -->
+  <div class="page-dock" id="profile-dock">
+    <div class="foldbar" id="profile-foldbar" role="toolbar" aria-label="Fold the cards of this tab" hidden data-i18n-aria-label="screenStaticAttributes.text77">
+      <button type="button" class="secondary small-btn" data-fold="open" data-i18n="screenStaticProfile.text306">Expand all</button>
+      <button type="button" class="secondary small-btn" data-fold="close" data-i18n="screenStaticProfile.text307">Collapse all</button>
+      <span class="muted small foldbar-count"></span>
+    </div>
+  </div>
   <!-- A job's drawer (pages/job-panel.js): over the main column, between the title bar and the bottom bars; shares its slot with Recent activity. -->
   <div class="job-drawer-layer" id="job-drawer-layer" hidden>
     <div class="job-drawer-backdrop" id="job-drawer-backdrop"></div>

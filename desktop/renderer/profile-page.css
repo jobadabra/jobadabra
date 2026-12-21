@@ -3,5 +3,8 @@
 .view[data-view="settings"].is-profile > .view-head,
 .view[data-view="settings"].is-profile .settings-nav { display: none; }
 .view[data-view="settings"].is-profile .settings-layout { grid-template-columns: minmax(0, 1fr); }
+/* The dock and sessions tray already reserve space in the app grid on Profile. */
+.app > main:has(> .is-profile:not([hidden])) { padding-bottom: var(--sp-4); }
+.app > main:not(:has(> .is-profile:not([hidden], .notion-locked) [data-settings-page="profile"]:not([hidden], .notion-locked))) + #profile-dock { display: none; }
 .profile-head { align-items: flex-start; margin-top: 0; }
 .profile-head h1 { font-size: var(--fs-2xl); margin: 0 0 2px; }

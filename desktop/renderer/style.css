@@ -134,7 +134,7 @@ details textarea { margin-top: 8px; }
 .prereqs li.done svg { color: var(--good); }
 
 /* App */
-.app { display: grid; grid-template-columns: 200px 1fr; grid-template-rows: minmax(0, 1fr) auto auto; height: 100vh; }
+.app { display: grid; grid-template-columns: 200px 1fr; grid-template-rows: minmax(0, 1fr) auto auto auto; height: 100vh; }
 .app > .sidebar { grid-row: 1 / -1; }
 .sidebar { background: var(--navy); padding: 28px 14px; display: flex; flex-direction: column; gap: 4px; -webkit-app-region: drag; }
 .sidebar .brand { color: var(--on-accent); padding-left: 8px; }
