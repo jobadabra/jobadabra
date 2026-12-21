@@ -8,8 +8,10 @@ import {STARTABLE_STAGES} from './apply-eligibility.js';
  * The bot check is not read here: each caller refuses anything but an explicit `botCheck: false` with its own reason.
  */
 export function proofOk(proof, automatic = true) {
-  // Why (18 Dec 2026, QA N01): a ready verdict may contradict its own missing-answer or blocker fields. An older extension cannot attest to a fresh send check.
-  return proof?.answer === 'ready' && proof.step === 'final' && proof.requiredComplete === true && proof.safe === true &&
+  // Why (18 Dec 2026, QA N01; A100, 21 Dec 2026): a ready verdict may contradict its own missing-answer or blocker fields. An older extension cannot attest to a fresh send check.
+  // Owner via coordinator 27, "an empty optional question never holds a form": a judge that twice named nothing (`unnamed`) does not hold the person's own Send; an automatic one takes only a first-ask ready.
+  const judged = (proof?.answer === 'ready' && !(automatic && proof.reasked)) || (!automatic && proof?.unnamed === true && proof.answer === 'unsure');
+  return judged && proof.step === 'final' && proof.requiredComplete === true && proof.safe === true &&
     !proof.needs && !proof.needsKind && !proof.blockedKind && !proof.nextControl && !proof.loginWall && !proof.accountCreation &&
     (!automatic || proof.pageCurrent === true) &&
     typeof proof.submitControl === 'string' && !!proof.submitControl.trim() && typeof proof.signature === 'string' && !!proof.signature;

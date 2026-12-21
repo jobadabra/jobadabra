@@ -72,3 +72,12 @@ test('answers typed before a restart and only offered after it are a failed Cont
   answersOffered('sqlite', 3);
   assert.deepEqual(ends(), ['continue failed answers-lost 0 ']);
 });
+
+test('a Continue on a form a restart is still bringing back ends when it opens, not at the press (21 Dec 2026)', async () => {
+  const flow = make({s1: 'queued', s2: 'filling'});
+  await flow.continued('notion', () => true, async () => ({ok: true, how: 'running', sessions: ['s1']}));
+  assert.deepEqual(ends(), [], 'still in line');
+  at = 42_000; moved(flow, 's1', 'preflight');
+  await flow.continued('notion', () => true, async () => ({ok: true, how: 'running', sessions: ['s2']}));
+  assert.deepEqual(ends(), ['continue ok running 42 open', 'continue ok running 0 press']);
+});

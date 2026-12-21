@@ -1,5 +1,6 @@
 // Which page the extension is on: the open session of a job, the confirmation-page check that marks an application Applied, and the AI's
 // "what kind of page is this". Re-exported by server.js. Guarded by desktop/test/unit/main/confirmation.test.js, page-kind.test.js and targets.test.js.
+import {startAttempt} from './flow-health.js';
 import {engineOf} from './ai/names.js';
 import {notePausedSafely, pausedNow} from './ai-paused.js';
 import * as terminals from './terminals.js';
@@ -90,6 +91,7 @@ function tellReceiptSaveFailed(sessions, id, result) {
   const record = sessions.record?.(id);
   if (record?.background?.state !== 'receipt_confirmed') return;
   record.background = {...record.background, receiptWriteFailed: true};
+  try { const attempt = startAttempt('background', record.background.mode === 'auto' ? 'auto' : 'fill'); attempt.step('send'); attempt.end('failed', 'not-saved'); } catch { /* reporting never breaks applying */ }   // the site said yes and our list may not: we hear it before the person does
   sessions.report(id, {event: 'note', message: 'Employer receipt confirmed; the Applied record could not be saved.'});
 }
 
@@ -223,9 +225,11 @@ export async function pickUploadSlot(storage, body, {client} = {}) {
 }
 
 /** A judgment's log fields: fixed words, the page's own label, and what the page did with the file (lib/form-judge.js file_state). */
-const judgmentLog = answer => ({botCheck: !!answer.botCheck, ...(answer.needs ? {needs: answer.needs.slice(0, 60)} : {}), ...(answer.needsKind ? {needsKind: answer.needsKind} : {}), ...(answer.fileState ? {file: answer.fileState} : {}), ...(answer.unlisted ? {unlisted: answer.unlisted} : {})});
+const judgmentLog = answer => ({botCheck: !!answer.botCheck, ...(answer.needs ? {needs: answer.needs.slice(0, 60)} : {}), ...(answer.needsKind ? {needsKind: answer.needsKind} : {}), ...(answer.fileState ? {file: answer.fileState} : {}), ...(answer.unlisted ? {unlisted: answer.unlisted} : {}), ...(answer.reasked ? {reasked: true} : {}), ...(answer.unnamed ? {unnamed: true} : {})});
 // The form judge's login-wall and account-to-create flags, only when it gave them (the apply triage read, PR C2a); an absent flag stays absent, never false.
 const pageFlags = answer => ({...(typeof answer.loginWall === 'boolean' ? {loginWall: answer.loginWall} : {}), ...(typeof answer.accountCreation === 'boolean' ? {accountCreation: answer.accountCreation} : {})});   // words-ok: the judge's own flag names, not a page word list
+// What only a form judgment carries to the extension (extension/next-step.js, ladder/silence.js).
+const formFields = (phase, answer) => phase === 'form' && !answer.error ? {step: answer.step || 'unsure', nextControl: answer.nextControl || '', submitControl: answer.submitControl || '', confidence: answer.confidence || 0, blockedKind: answer.blockedKind || '', fileState: answer.fileState, ...(answer.unnamed ? {unnamed: true} : {})} : {};
 // The AI's judgment on a sign-up page, before the account button ('ready') or after it ('result'): fixed answers, never a value the person typed (lib/account-judge.js).
 export async function decideAccountJudge(storage, body, {judge = judgeAccount, client} = {}) {
   if (body?.phase === 'format') {   // another way to write a value the site refused (lib/format-judge.js): the site's error text in, one fixed writing out
@@ -255,7 +259,7 @@ export async function decideAccountJudge(storage, body, {judge = judgeAccount, c
   appLog('extension', answer.error ? `account judgment ${phase}: none (${answer.error})` : `account judgment ${phase}: ${answer.answer}`, judgmentLog(answer));   // the page's own labels (and a label the AI named that the page lacks), never a value
   const judged = {rung: 2, signal: signalOf(answer)}, climb = ladderLine(judged);   // the same fixed signals as page-kind
   if (climb) appLog('extension', climb, {phase});
-  const next = phase === 'form' && !answer.error ? {step: answer.step || 'unsure', nextControl: answer.nextControl || '', submitControl: answer.submitControl || '', confidence: answer.confidence || 0, blockedKind: answer.blockedKind || '', fileState: answer.fileState} : {};   // extension/next-step.js
+  const next = formFields(phase, answer);
   const background = phase === 'form' && body?.background ? await backgroundApplyFor(storage).judgment(body, answer) : null;
   return answer.error ? {ok: true, answer: '', error: answer.error, ...judged} : {ok: true, ...judged, answer: answer.answer, needs: answer.needs, needsKind: answer.needsKind || '', consentRequired: !!answer.consentRequired, botCheck: answer.botCheck, ...pageFlags(answer), ...next, ...(background ? {background} : {})};
 }

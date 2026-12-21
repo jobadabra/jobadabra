@@ -90,3 +90,15 @@ test('a send from our servers with no confirmation is logged too, as unknown (Co
   assert.equal(r.lines[0].press, `cloud-${r.clock.at}`, 'the whole time: two sends never share an id');
   assert.deepEqual(said(r.lines), [{...base, mode: 'auto', browser: 'cloud', by: 'app', result: 'unknown'}]);
 });
+
+test('a form filled again after an earlier unknown press does not tell that press again after a restart (21 Dec 2026: "seconds 9484")', async () => {
+  const lines = [], old = {mode: 'fill', attempt: 'attempt-1', submittedAt: 1000, handoffAt: 9_485_000, unsurePress: true, state: 'needs_user_handoff', reason: 'submission_outcome_unknown'};
+  const {createPressLines} = await import('../../../lib/press-line.js');
+  const after = createPressLines({log: (_area, _message, line) => lines.push(line)});   // a new run of the app: nothing said yet
+  after.saved({id: 'job-1', url: URL}, old);
+  assert.deepEqual(lines, []);
+  after.saved({id: 'job-1', url: URL}, {...old, state: 'receipt_confirmed', reason: '', receiptAt: 9_490_000});
+  assert.deepEqual(lines.map(line => line.result), ['confirmed'], 'its confirmation is news');
+  after.saved({id: 'job-2', url: URL}, {...old, unsurePress: false});
+  assert.equal(lines.at(-1).result, 'unknown', 'a press the quit cut off is told once, by the next start');
+});
