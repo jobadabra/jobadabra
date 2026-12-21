@@ -197,3 +197,13 @@ for (const [when, before] of [
     assert.deepEqual(values(w), {a: 'the person changed this', c: 'answer c', d: 'answer d', e: 'answer e'});
   });
 }
+
+// Why (Claude review of #5107, 21 Dec 2026): the read after a refused carry-on was not caught, so Continue failed with a raw error; the old answer there was an empty form.
+test('a stored run that cannot be read at the press changes nothing: try again, never an empty form', async () => {
+  const w = world({mode: 'fill'}), {read, carryOn} = w.store;
+  w.store.carryOn = async () => { w.store.read = async () => { throw new Error('database is locked'); }; return null; };
+  const result = await w.press();
+  Object.assign(w.store, {read, carryOn});
+  assert.deepEqual([result.ok, result.busy, w.records.size, w.state().session], [false, true, 1, 'old']);
+  assert.deepEqual(values(w), {a: 'the person changed this', c: 'answer c', d: 'answer d', e: 'answer e'});
+});

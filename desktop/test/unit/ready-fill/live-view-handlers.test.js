@@ -330,6 +330,9 @@ test('the window gets the step beside the stored run, a clicked one only while t
   assert.deepEqual([withSend('a', ready), withSend('b', ready), withSend('a', null)], [{...ready, send}, ready, null]);
   setSend('a', {...send, step: 'waiting'});
   assert.deepEqual([withSend('a', {state: 'submitting'}).send.step, withSend('a', {state: 'needs_user_handoff'}).send], ['waiting', undefined]);
+  assert.equal(withSend('a', {state: 'submitting'}).send, undefined, 'its press was answered: a later submit of the same application shows no old step or time');
+  setSend('a', {...send, step: 'waiting'});
+  assert.deepEqual([withSend('a', ready).send, withSend('a', {state: 'submitting'}).send.step], [undefined, 'waiting'], 'the row may still hold the state from before the click');
   setSend('a', null);
   assert.equal(withSend('a', ready), ready);
   const source = fs.readFileSync(new URL('../../../lib/terminals.js', import.meta.url), 'utf8');

@@ -48,7 +48,9 @@ export async function continueApplication(item, {kept, refill, controller, fresh
   const state = await store.carryOn(item.url, item.id, {mode: refill.mode, pageGone: true});
   if (!state) {
     // Why (A91, seen live by the owner, 21 Dec 2026): a null was read as "it may not go on", but the restart had just queued the run itself: it was ended and an empty form opened, 8 of 8 answers back to 0.
-    const now = await store.read(item.url), back = await running(now);
+    const now = await store.read(item.url).catch(() => undefined);
+    if (now === undefined) return {ok: false, busy: true};   // a run that cannot be read is not known to have ended: nothing is replaced, the person tries again
+    const back = await running(now);
     if (back) return back;
     if (hasCopy && now?.session === item.id && store.mayCarryOn(now)) return {ok: false, busy: true};   // it may still go on: never an empty form beside a kept one
     return anew();   // pressed, applied or ended meanwhile: the fresh start says what holds it
