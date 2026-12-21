@@ -293,7 +293,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   async function recoverBeforePress(app, state, {updated, kept, wasStopped, resumeOnUpdate}) {
     const stoppedOnQuit = wasStopped || stopped();
-    if (!stoppedOnQuit && kept && canStart(app.stage) && unsureComesBack(state, {now: realNow()})) return requeue(app, {...state, unsurePress: true, reopens: reopenedNow(state, realNow())});   // lib/unsure-restore.js
+    if (!stoppedOnQuit && kept && canStart(app.stage) && unsureComesBack(state, {now: realNow()})) return requeue(app, {...state, unsurePress: true, resumedAt: 0, reopens: reopenedNow(state, realNow())});   // lib/unsure-restore.js; an earlier resume is over: the extension refuses `resumed` over a pressed row
     if (!stoppedOnQuit && continuesAfterRestart(state, app.stage, {now: realNow()})) return goOn(app, state);
     if (!stoppedOnQuit && state.manualOverride && !olderRun(state)) return null;   // refused: it stays the person's with its own reason; what follows is for older runs
     if (!stoppedOnQuit && olderRun(state) && noPress(state) && canStart(app.stage)) {

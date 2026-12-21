@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
+import {createFormKeeper} from '../../../lib/kept-forms-keeper.js';
 import {pressedUnsure} from '../../../renderer/ready-groups.js';
 
 const NOW = Date.parse('2026-12-19T12:00:00Z');
@@ -102,6 +103,20 @@ test('a reload cut off by one more restart, queued or filling, is reopened again
     assert.deepEqual([last.state, last.reason], ['needs_user_handoff', 'submission_outcome_unknown'], 'the same bound as every reopening');
     assert.equal(r.events.filter(e => e.kind === 'Background submit reserved').length, 1);
   }
+});
+
+test('a run that had gone on once before is sent to the extension as an afresh form: it refuses a resumed or held one over its pressed row', async () => {
+  const r = await readyForm(), keeper = createFormKeeper({kept: {read: () => null, write: () => {}}, page: async () => '', read: async () => null, send: async () => {}});
+  const resumed = await r.store.interrupted(URL, SESSION, {quit: true, kept: true});
+  assert.ok(resumed.resumedAt, 'positive control: the first restart went on as resumed');
+  await r.store.claim(URL, SESSION, OWNER);
+  await r.store.ready(URL, SESSION, OWNER, judged);
+  await r.store.personPress(URL, SESSION, async () => ({ok: true}));
+  await r.store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown');
+  await restart(r);
+  const {state: claimed} = await r.store.claim(URL, SESSION, OWNER), job = {session: SESSION, url: URL, mode: 'fill'};
+  assert.equal(claimed.unsurePress, true);
+  assert.deepEqual(await keeper.launch(job, claimed, 'queued'), {...job, restored: true});
 });
 
 test('a page that will not stay open is the person\'s after two reopenings', async () => {
