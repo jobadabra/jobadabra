@@ -185,7 +185,7 @@ async function startCommand(owner, command) {
   if (read) for (const row of Object.values(await owned().all())) if (row.mode === 'read' && row.session !== command.session) await owned().closeSession(row.session).catch(() => false);
   const launch = await owned().start(command);
   if (launch.ok && read) readStep({owner, session: command.session}, 'opened');   // Why (13 Dec 2026): the app could not tell a tab that came late from a page that does not answer
-  if (!launch.ok) await request({owner, session: command.session}, read ? {action: 'triage-read', unreadable: true, opened: false} : {action: 'manual', reason: launch.reason || 'browser_session_unavailable'});
+  if (!launch.ok) await request({owner, session: command.session}, read ? {action: 'triage-read', unreadable: true, opened: false} : {action: 'manual', reason: launch.reason || 'browser_session_unavailable', detail: String(launch.error || '').slice(0, 120)});   // why it could not open, for the app's log (coordinator 27, 21 Dec 2026)
 }
 /** Poll only from the app-owned browser; the server claims every queued job up to 10 at once (each in its own window) and repeated polls reuse each job's marked tab. */
 export function pollBackgroundApply(config) {

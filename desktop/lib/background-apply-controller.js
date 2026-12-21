@@ -10,7 +10,7 @@ import {applyOf, AUTO_DEFAULTS} from '../renderer/apply-settings-model.js';
 import * as terminalsDefault from './terminals.js';
 import {sessionTabUrl} from './session-tab.js';
 import {answeringNow} from './ext-http-timing.js';
-import {FILL_HANDOVER, createBrowserHealth, createFillWatch, createHeldWatch} from './browser-unanswered.js';
+import {FILL_HANDOVER, createBrowserHealth, createFillWatch, createHeldWatch, loggedHandBack} from './browser-unanswered.js';
 import {createFillProgress} from './fill-progress.js';
 import {keptFormsFor} from './kept-forms.js';
 import {createFormKeeper} from './kept-forms-keeper.js';
@@ -85,9 +85,9 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   };
   // The person who is away: the app's own notification is not enough, so the chosen e-mail and Telegram hear it too (lib/waiting-message.js: one an hour, a burst is one message).
   // It never breaks the hand-over: a failure to queue it is logged.
-  const tellAway = (item, note, reason = '') => {
+  const tellAway = (item, note, reason = '', background = null) => {
     try {
-      (waiting ||= waitingMessageFor(storage)).add({id: item.id, title: item.title, company: item.company, reason, note, open: () => { const record = terminals.record(item.id); return !!record && !record.outcome; }});
+      (waiting ||= waitingMessageFor(storage)).add({id: item.id, title: item.title, company: item.company, reason, ...(background ? {background} : {}), note, open: () => { const record = terminals.record(item.id); return !!record && !record.outcome; }});
     } catch (error) { log('apply', 'waiting message not queued', {error: error.message}); }
   };
   const itemFor = session => { const item = terminals.record(String(session || '')); return item?.background ? item : null; };
@@ -108,7 +108,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (OWN_STEPS.has(reason)) return state;
     const note = NOTICES[reason] || 'Review and submit this application yourself.';
     notify(activityText('needsYou'), activityHandoff(reason), {view: 'sessions', session: item.id}, 'warn');
-    tellAway(item, note, reason);
+    tellAway(item, note, reason, state);
     return state;
   }
   const {dropFinished, releaseEnded} = createEndedRuns({terminals, latest, browserOf, store, log});   // ended runs leave the list (lib/background-ended.js)
@@ -280,7 +280,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     cache(item, state);
     const note = NOTICES[state.reason] || NOTICES.submission_outcome_unknown;
     notify(activityText('needsYou'), activityHandoff(state.reason, 'outcomeUnknown'), {view: 'sessions', session: item.id}, 'warn');
-    tellAway(item, note, state.reason);
+    tellAway(item, note, state.reason, state);
     log('apply', 'background application cut off handed to the person', {session: item.id, mode: state.mode, reason: state.reason, afterMs: options.afterMs || 0});
     return state;
   }
@@ -361,7 +361,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       const item = itemFor(payload.session);
       if (!item) return {ok: false};
       progress.sign(item.id);
-      if (payload.action === 'manual') {
+      if (payload.action === 'manual') {   loggedHandBack(log, item.id, payload);   // the launch's own words, when a tab could not open
         const state = await markManual(item, wallReason(String(payload.reason || 'needs_user').slice(0, 80), {url: item.url, page: String(payload.page || '')}));
         return {ok: state.ok !== false, manual: true, reason: state.reason, reveal: state.reason !== 'captcha_preflight'};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
       }

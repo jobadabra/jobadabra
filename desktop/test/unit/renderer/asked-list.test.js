@@ -144,6 +144,23 @@ test('a question that takes several answers is never written here: it stays open
   assert.deepEqual(shown, ['Languages']);
 });
 
+// Owner, 21 Dec 2026 ("Yes, ship it (Recommended)", with the pictures): a long text gets the paragraph box, a date the date picker; both still wait for Use.
+test('a long text is asked in a paragraph box where Enter is a new line, and a date with the date picker; both are written on Use only', async () => {
+  const {calls, write} = recorder();
+  const list = askedList({pending: ['Why us?', 'Earliest start date'], asks: [{label: 'Why us?', type: 'textarea', options: []}, {label: 'Earliest start date', type: 'date', options: []}]}, {write});
+  const [long, date] = [...list.querySelectorAll('li')], box = long.querySelector('textarea'), day = date.querySelector('input');
+  assert.ok(box, 'a paragraph box');
+  assert.equal(day.type, 'date');
+  change(box, {value: 'First line\nSecond line'}, 'input');
+  for (const run of box.listeners?.keydown || []) run({key: 'Enter', isComposing: false});
+  await settle();
+  assert.deepEqual(calls, [], 'Enter adds a line, it does not send');
+  button(long, /^Use$/).click(); await settle();
+  change(day, {value: '2027-03-01'}, 'input');
+  button(date, /^Use$/).click(); await settle();
+  assert.deepEqual(calls.map(([label, answer]) => [label, answer.value]), [['Why us?', 'First line\nSecond line'], ['Earliest start date', '1 March 2027']]);
+});
+
 test('an agreement is ticked in the drawer only when the page gave one checkbox of that name with its whole text; anything else is read and ticked on the page', () => {
   const boxes = given => { const list = askedList({manual: ['I certify this is accurate'], asks: given}, {...recorder()}); return [list.querySelectorAll('input').length, /Open in form/.test(list.textContent)]; };
   assert.deepEqual(boxes(asks), [1, false], 'the control');

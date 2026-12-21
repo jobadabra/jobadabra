@@ -56,11 +56,12 @@ function answerPart(row, send, typed) {
   const {item} = row, choice = item.kind === 'choice';
   row.value = String(typed[item.label] ?? item.suggested ?? '');
   const parts = [];
-  const input = answerControl({control: CONTROL[item.kind], options: item.options}, row.value, next => { row.value = next; if (choice && next && send) send(next, parts); },
+  // The form's own long-text box and date picker get the app's paragraph box and date picker (owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)").
+  const input = answerControl({control: item.kind === 'text' && ['textarea', 'date'].includes(item.type) ? item.type : CONTROL[item.kind], options: item.options}, row.value, next => { row.value = next; if (choice && next && send) send(next, parts); },
     {ariaLabel: item.label, placeholder: t('pagesCommon.yourAnswer')});
   input.classList.add('ss-ask-input');
   row.input = input;
-  parts.push(...(input.tagName === 'INPUT' || input.tagName === 'SELECT' ? [input] : [...input.querySelectorAll('button')]));
+  parts.push(...(['INPUT', 'SELECT', 'TEXTAREA'].includes(input.tagName) ? [input] : [...input.querySelectorAll('button, input')]));
   if (!send || (choice && !row.value)) return [input];
   // A typed answer, and a suggested choice nobody has picked yet, wait for the person's Use.
   const use = actionButton(t('pagesStrategy.use'), 'secondary', () => {
@@ -68,7 +69,7 @@ function answerPart(row, send, typed) {
     if (!value) { input.focus(); return; }
     send(value, [...parts, use]);
   });
-  input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) use.click(); });
+  input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing && input.tagName !== 'TEXTAREA') use.click(); });   // Enter in a paragraph box is a new line
   return [input, use];
 }
 

@@ -162,10 +162,17 @@
   // and the person is asked. Why (20 Dec 2026, coordinator 27): a PDF put into a field for Word files only was refused by the page, or dropped by the employer after the send.
   const fitting = (input, due) => [due, due.word].find(file => file?.data && window.__jobadabraReadBack?.takes(input, file.name, file.type) !== false);
   const bytesOf = file => Uint8Array.from(atob(file.data), c => c.charCodeAt(0));
-  // Whether the input's file stays: one the person chose, and one of ours unless another is due (`mine`: the file due is the person's own, told from the kit's of the same name by its size).
-  const stays = (input, file, mine) => {
+  // A file's bytes as the page holds it (a File or Blob); FileReader, which every page has.
+  const heldBytes = held => new Promise(done => { const reader = new FileReader(); reader.onload = () => done(new Uint8Array(reader.result)); reader.onerror = () => done(null); reader.readAsArrayBuffer(held); });
+  const sameBytes = (a, b) => !!a && a.length === b.length && a.every((byte, at) => byte === b[at]);
+  // Whether the input's file stays: one the person chose, and one of ours unless another is due (`mine`: the file due is the person's own, told from the kit's of the same name by its bytes).
+  // Why (#5013): told by name and size, an own file of the kit CV's name and size but other bytes left the kit CV in the field.
+  const stays = async (input, file, mine) => {
     const held = input.files?.[0], ours = input.dataset.jobadabraInputFile;
-    return !!held && !(ours && held.name === ours && (ours !== file.name || (mine && held.size !== bytesOf(file).length)));
+    if (!held) return false;
+    if (!ours || held.name !== ours) return true;
+    if (ours !== file.name) return false;
+    return !mine || sameBytes(await heldBytes(held), bytesOf(file));
   };
 
   // Put the file into the input, tell the page, and check the page took it: the input still holds it, or the page consumed the input, or the
@@ -173,7 +180,7 @@
   async function attach(slot, input, due, revealed, mine = false) {
     window.__jobadabraReadBack?.baseline(input);   // what the slot showed before our file (page/read-back.js): a name there now is not ours
     const file = fitting(input, due);
-    if (stays(input, file || due, mine)) return {ok: true, why: 'already holds a file'};
+    if (await stays(input, file || due, mine)) return {ok: true, why: 'already holds a file'};
     if (!file) { takeOut(slot, input); if (revealed) escape(); return {why: WRONG_TYPE}; }
     const holder = revealed ? input.closest('fieldset, form') || input.parentElement || slot.el : slot.el;   // a revealed input's own area, not the trigger's
     const before = holder.outerHTML.length;

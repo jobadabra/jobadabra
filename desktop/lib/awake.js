@@ -7,7 +7,9 @@ let slept = 0, suspendedAt = null, wokeAt = null;
 export const WAKE_SETTLE_MS = 60_000;
 
 export function watchSleep(powerMonitor, log = () => {}, now = () => Date.now()) {
-  powerMonitor?.on('suspend', () => { suspendedAt = now(); });
+  // Told when it starts too: a dark wake (Power Nap) runs the app's work while macOS still says asleep, and the one line at the real wake came hours later (21 Dec 2026: 00:51 to 03:18).
+  powerMonitor?.on('suspend', () => { suspendedAt = now(); log('run', 'the computer is going to sleep: work in a dark wake may break on the network'); });
+  heartbeatLog = log;
   powerMonitor?.on('resume', () => {
     if (suspendedAt == null) return;
     const at = now(), ms = Math.max(0, at - suspendedAt);
@@ -21,11 +23,11 @@ export function watchSleep(powerMonitor, log = () => {}, now = () => Date.now())
 // Electron does not always send suspend/resume (JOB-PILOTTO-APP-14: a run stopped for "no output for 530 min" after a night asleep). Timers freeze
 // while asleep, so a gap between two ticks of this heartbeat, beyond what suspend/resume already reported, is sleep too.
 const TICK_MS = 5000, GAP_MS = 30000;
-let lastTick = null, sleptAtTick = 0, beat = null;
+let lastTick = null, sleptAtTick = 0, beat = null, heartbeatLog = () => {};
 export function noteTick(now = Date.now()) {
   if (lastTick != null && now - lastTick > GAP_MS) {
     const missed = now - lastTick - TICK_MS - (sleptMs(now) - sleptAtTick);
-    if (missed > 0) { slept += missed; wokeAt = now; }
+    if (missed > 0) { slept += missed; wokeAt = now; heartbeatLog('run', 'the computer slept (no suspend event): watchdogs do not count it', {slept_s: Math.round(missed / 1000)}); }
   }
   lastTick = now;
   sleptAtTick = sleptMs(now);
@@ -47,4 +49,4 @@ export const crossedSleep = (sleptBefore, now = Date.now()) => sleptMs(now) > sl
 /** Whether the computer is asleep or still waking now (WAKE_SETTLE_MS): what fails now may be the sleep's, not ours. */
 export const aroundWake = (now = Date.now()) => awakeSinceWake(now) < WAKE_SETTLE_MS;
 /** Clears all observed sleep and wake times between tests. */
-export function resetSleepForTests() { slept = 0; suspendedAt = null; wokeAt = null; lastTick = null; sleptAtTick = 0; }
+export function resetSleepForTests() { slept = 0; suspendedAt = null; wokeAt = null; lastTick = null; sleptAtTick = 0; heartbeatLog = () => {}; }

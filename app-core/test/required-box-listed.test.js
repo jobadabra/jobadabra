@@ -70,6 +70,14 @@ test('a switch, a radio group and a menu that are no inputs: one row each, left 
   assert.deepEqual([await outcome(menu('Choose')), await outcome(menu('North', ' data-jobadabra-picked="north"')), await outcome(menu('North'))], [['left'], ['filled'], ['left']], 'a menu: our own pick answers it; other words may be a placeholder (page/read-back.js answered)');
 });
 
+test('a drawn text box holding a filled input is answered by that input (#5017)', { skip }, async () => {
+  const box = async (html) => (await fillOf(`<div>${html}</div>`)).rows.filter(([label]) => label === 'Nickname').map(([, how]) => how);
+  assert.deepEqual(await box('<div role="textbox" aria-required="true" aria-label="Nickname"><input aria-label="nick" value="Ada"></div>'), ['filled']);
+  assert.deepEqual(await box('<div role="textbox" aria-required="true" aria-label="Nickname"><input aria-label="nick" value=""></div>'), ['left']);
+  for (const inner of ['<input type="checkbox">', '<input type="hidden" value="token">', '<input type="button" value="Go">'])
+    assert.deepEqual(await box(`<div role="textbox" aria-required="true" aria-label="Nickname">${inner}</div>`), ['left'], `${inner}: no typed answer (Claude review on #5022)`);
+});
+
 test('a question that is read already is never a second row', { skip }, async () => {
   assert.deepEqual((await fillOf(`<div><label for="c">I accept the terms</label><input type="checkbox" id="c" required>${box('checkbox', 'aria-labelledby="x"')}<span id="x">I accept the terms</span></div>`)).rows.map(([label]) => label), ['I accept the terms'], 'a native box behind a drawn one');
   assert.deepEqual((await fillOf(`<fieldset><legend>I accept the terms *</legend>${box('checkbox')}</fieldset>`)).rows.map(([label]) => label), ['I accept the terms'], 'a starred title over it');

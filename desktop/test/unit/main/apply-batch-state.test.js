@@ -77,3 +77,20 @@ test('the log says a batch started, each step, the step it is still on, and how 
   assert.deepEqual(lines[3][1], {ok: true, heldForCheck: 2, outcomes: {}});
   assert.equal(timers.length, 0, 'the watch ends with the batch');
 });
+
+// Run 50709809629 (apply-3of8, apply-6of8): a list read began, a job was written outside the app (the harness; for a person the engine, the extension or Always on), then Start
+// joined that read and found no job. The person's press must read the list fresh.
+test('Start never acts on a job list read that began before the press', async () => {
+  const {sharedRead} = await import('../../../lib/shared-read.js');
+  let stored = [], release, began;
+  const gate = new Promise(resolve => { release = resolve; }), running = new Promise(resolve => { began = resolve; });
+  const list = sharedRead('jobs', async () => { const seen = [...stored]; began(); await gate; return seen; });
+  const before = list();   // a read already running, from before the press
+  await running;
+  stored = ['https://jobs.example.test/new'];   // the outside write
+  const hooks = batchHooks(null, {kit: async () => ({ok: true}), setTimer: () => 1, clearTimer: () => {}});
+  const pressed = hooks.run(() => list());
+  release();
+  assert.deepEqual(await before, []);
+  assert.deepEqual(await pressed, ['https://jobs.example.test/new']);
+});

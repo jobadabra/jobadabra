@@ -22,8 +22,19 @@ const CHECK = `
 import sys
 from unittest import mock
 from src.ai import engine, mail
+import time, urllib.request
 from src.sources import gmail_truto
 gmail_truto.TIMEOUT = 1
+_open, _t0 = urllib.request.urlopen, time.monotonic()
+def _timed(*args, **kwargs):
+    start = time.monotonic()
+    try:
+        return _open(*args, **kwargs)
+    except BaseException as error:
+        reason = getattr(error, 'reason', error)
+        print(f'ask: {start - _t0:.2f}s to {time.monotonic() - _t0:.2f}s, {type(error).__name__}({type(reason).__name__}, winerror={getattr(reason, "winerror", None)}, errno={getattr(reason, "errno", None)})', file=sys.stderr)
+        raise
+urllib.request.urlopen = _timed   # the test's own record of each ask: when it began, ended and how (red on Windows since 20 Dec 2026: one ask, not two)
 reader = gmail_truto.GmailTruto('t' * 43, 'acc-1', site=sys.argv[1])
 with mock.patch.object(mail, 'reader', return_value=reader), mock.patch.object(engine, 'client', return_value=object()):
     sys.exit(mail.main(['--no-calendar']))
@@ -52,7 +63,7 @@ async function check(t, silent) {
 test('scenario: the mail server never answers: the check asks twice, ends normally and says Gmail did not answer; Flow health counts it', async t => {
   const {code, said, asked} = await check(t, Infinity);
   assert.equal(code, 0, said);
-  assert.equal(asked, 2, 'once more, never a third time');
+  assert.equal(asked, 2, `asked exactly twice: once more after the first silence, never a third time\n${said}`);
   assert.doesNotMatch(said, /Traceback/);
   const problem = mailProblem(said);
   assert.equal(problem, 'not checked: Gmail did not answer; it runs again later');

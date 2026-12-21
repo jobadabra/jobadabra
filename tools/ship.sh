@@ -138,7 +138,7 @@ echo "ship: log: $log"
 started=$SECONDS
 if [ -f "$tools/landing-lock.sh" ]; then source "$tools/landing-lock.sh"; else landing_acquire() { :; }; landing_release() { :; }; fi   # a queue only with SHIP_LANDING_LOCK=1 (off by default: a refused push rebases and re-runs the checks)
 if [ -f "$tools/ship-timeline.sh" ]; then source "$tools/ship-timeline.sh"; timeline_begin "$log"; else timeline_mark() { :; }; timeline_write() { :; }; fi   # one line per landing in ship-timeline.log
-if [ -f "$tools/ship-pr.sh" ]; then source "$tools/ship-pr.sh"; else ship_mode() { echo direct; }; fi   # landing through a pull request with auto-merge (12 Oct 2026); any other origin pushes to main as before
+if [ -f "$tools/ship-pr.sh" ]; then source "$tools/ship-pr.sh"; else ship_mode() { echo direct; }; ship_may_push_main() { [ "$1" = direct ]; }; fi   # landing through a pull request with auto-merge (12 Oct 2026); any other origin pushes to main as before
 if [ -f "$tools/ship-red.sh" ] && [ -z "$external" ]; then source "$tools/ship-red.sh"; else ship_red_gate() { :; }; fi   # the red-main wait reads the public repo's main: not for another repo   # while main is red every landing but the fix waits (tools/red-main.sh)
 step() { timeline_mark "$*"; echo "ship: [$((SECONDS - started))s] $*"; }
 # DONE is printed only by a run that reached one of its two real ends (`finished=1`: pushed, or deliberately nothing to push). A signal exits non-zero
@@ -198,7 +198,7 @@ rebase() {
 # re-checks. SHIP_LANDING_LOCK=1 always queues, =0 never.
 # A landing through a pull request never queues (owner, 12 Oct 2026: "Everybody can open PR at any time"): the PR's required checks guard main,
 # and the queue was held until the PR merged (~4 min), so PRs waited for each other again. Guard: tests/test_ship_pr.py.
-mode="$(ship_mode)"
+mode="$(ship_mode)" || { refusal_line="ship: FAILED GitHub did not answer whether main takes pull requests only; nothing was pushed"; exit 1; }   # never a push to main on a missed answer (D18)
 slow_gate_paths="extension desktop/lib desktop/test desktop/e2e desktop/scripts desktop/package.json desktop/package-lock.json app-core/src docs/flows"
 case "${SHIP_LANDING_LOCK:-auto}" in
   1) queue=1 ;; 0) queue=0 ;;
@@ -257,6 +257,7 @@ if [ "$mode" = pr ]; then
   ship_pr_land
   if [ -n "${review_n:-}" ]; then finished=1; exit 0; fi   # review mode (owner, 12 Oct 2026): the PR is open with green checks; nothing landed on main, so no checkout to update
 else
+  ship_may_push_main "$mode" || { echo "ship: FAILED refused to push to main: origin is on GitHub (main takes pull requests only) and SHIP_MODE=direct was not chosen; nothing was pushed" >&2; exit 1; }   # the second check (D18)
   step "pushing to main"
   pushed=""
   for attempt in 1 2 3 4 5; do

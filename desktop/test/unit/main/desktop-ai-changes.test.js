@@ -64,3 +64,33 @@ test('every line of a multiline answer in Your details reads as "(new)", the one
   assert.deepEqual(marked.map(line => line.endsWith('(new)')), [true, true, true, false]);
   assert.equal(list(storage)[0].after.length, VALUE_CHARS, 'what the person sees stays short');
 });
+
+test('answers the person changed or deleted in Your details stop counting: after the limit, the next answer is taken again (#5015)', () => {
+  const storage = fakeStorage();
+  for (let i = 0; i < MAX_ENTRIES; i++) record(storage, entry({undo: MOVED, question: `d${i}`}));
+  assert.equal(detailsFull(storage), true);
+  assert.equal(markUnconfirmed(storage, '- My own line: kept'), '- My own line: kept');
+  assert.equal(detailsFull(storage), false);
+  assert.equal(list(storage).length, MAX_ENTRIES, 'the history stays: only their count goes');
+});
+
+test('a text that lacks the lines marks nothing for good: when they are back they read "(new)" again and count again (Claude review on #5022)', () => {
+  const storage = fakeStorage();
+  for (let i = 0; i < MAX_ENTRIES; i++) record(storage, entry({undo: MOVED, question: `d${i}`, after: `a${i}`}));
+  markUnconfirmed(storage, '- Something else: kept');   // a read without Your details (a stale page, another page)
+  assert.equal(detailsFull(storage), false);
+  assert.equal(markUnconfirmed(storage, '- d7: a7'), '- d7: a7 (new)', 'the assistant\'s line is still marked');
+  const back = Array.from({length: MAX_ENTRIES}, (_, i) => `- d${i}: a${i}`).join('\n');
+  markUnconfirmed(storage, back);
+  assert.equal(detailsFull(storage), true, 'all lines back: they count again');
+});
+
+test('past the 200, an entry that is no longer an answer in Your details leaves the list, as record() does (Claude review on #5022)', () => {
+  const storage = fakeStorage();
+  const visa = record(storage, entry({undo: MOVED, question: 'Visa', after: 'No'}));
+  for (let i = 0; i < MAX_ENTRIES; i++) record(storage, entry({question: `q${i}`}));
+  assert.equal(markUndone(storage, visa.id), true);
+  markUnconfirmed(storage, '- Visa: No');
+  assert.equal(find(storage, visa.id), null, 'an undone entry past the 200 is trimmed');
+  assert.equal(list(storage).length, MAX_ENTRIES);
+});
