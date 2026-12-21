@@ -61,6 +61,27 @@ if [ -n "$last_cd" ]; then
   case "$last_cd" in /*) dir="$last_cd" ;; *) dir="$dir/$last_cd" ;; esac
 fi
 repo="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || exit 0
+# Why (22 Dec 2026, owner: "I waited for you 10 minutes, with no clue what's going on, no feedback, no progress, no logs"): a plain a plain push to a branch to a pull request
+# ran every suite here, 463 s inside a hook that shows nothing until it ends, then refused, although CI runs the same suites on the PR. A push whose every target is a branch other than
+# main is a pull-request push, the same as ship.sh's SHIP_PR=1. A target that cannot be read (--all, --mirror, --tags, an unknown shape) keeps the full check.
+if [ "$ship_push" = 0 ] && [[ $command != *CI_GATES=1* ]]; then   # CI's own run keeps its checks
+  target="$(python3 -c '
+import shlex, sys
+try: words = shlex.split(sys.argv[1])
+except ValueError: sys.exit()
+at = next((i for i, w in enumerate(words) if w == "push" and "git" in words[max(0, i - 3):i]), None)
+if at is None: sys.exit()
+rest = []
+for w in words[at + 1:]:
+    if w in (";", "&&", "||", "|") or w.endswith(";"): break
+    rest.append(w)
+if any(w in ("--all", "--mirror", "--tags") for w in rest): sys.exit()
+plain = [w for w in rest if not w.startswith("-")]
+refs = [r.lstrip("+").split(":")[-1].removeprefix("refs/heads/") for r in plain[1:]] or [sys.argv[2]]
+print("main" if "main" in refs or "" in refs else refs[0])
+' "$command" "$(git -C "$repo" rev-parse --abbrev-ref HEAD 2>/dev/null)")"
+  [ -n "$target" ] && [ "$target" != main ] && [ "$target" != HEAD ] && ship_push=1
+fi
 [ -f "$repo/src/daily.py" ] && [ -d "$repo/app-core" ] || exit 0   # only this project
 
 # A red main never blocks a push (owner, 1 Nov 2026: "We should remove that rule. It was when we're not using PRs. Now, since we use PRs, main can be red"): the PR's own required checks guard main.
@@ -200,7 +221,7 @@ fi
 # A push to a pull request branch (tools/ship.sh, 12 Oct 2026: `SHIP_PR=1 git push`) stops here: everything above is seconds. The suites, the journey and ladder gates and the
 # recorded-page replays run in CI on the PR (.github/workflows/pr-gate.yml, build.yml, page-cases.yml), in parallel, not on this Mac behind the heavy lock.
 # CI runs this same script for the pure checks above: CI_GATES=1 (no red-main look, no AI place check). Only the workflow lint stays local.
-case "$command" in *SHIP_PR=1*|*CI_GATES=1*)
+case "$command$([ "$ship_push" = 1 ] && echo " SHIP_PR=1")" in *SHIP_PR=1*|*CI_GATES=1*)
   if grep -q '^\.github/workflows/' <<<"$(git -C "$repo" diff --name-only origin/main..HEAD 2>/dev/null)" && command -v actionlint >/dev/null; then
     lint="$(cd "$repo" && timed "workflow files (actionlint)" workflows_lint 2>&1)" || block "$lint"
   fi
@@ -397,7 +418,9 @@ if [ ${#failed[@]} -gt 0 ]; then
   {
     echo "Push blocked: tests failed in ${failed[*]} ($repo)."
     echo "Fix them, then push again. Last lines of the test output:"
-    grep -E "^FAIL:|^ERROR:|AssertionError|^not ok|npm ERR|npm error|\.yml:[0-9]+:[0-9]+:|^fatal:|Cannot find module|ERR_MODULE_NOT_FOUND" "$log" | sort -u | tail -15   # the last two: a suite that dies on a missing package (29 Oct 2026, #2462)
+    grep -E "^FAIL:|^ERROR:|AssertionError|^ *not ok|^ *✖ |npm ERR|npm error|\.yml:[0-9]+:[0-9]+:|^fatal:|Cannot find module|ERR_MODULE_NOT_FOUND" "$log" | sort -u | tail -15   # the last two: a suite that dies on a missing package (29 Oct 2026, #2462)
+    # Why (22 Dec 2026): the output was deleted, so a refused push could not say which test failed; it is kept for the reader.
+    kept="${TMPDIR:-/tmp}/pre-push-failed-$(date +%Y%m%d-%H%M%S).log"; cp "$log" "$kept" 2>/dev/null && echo "The whole test output is kept in $kept"
   } >&2
   rm -f "$log"
   exit 2

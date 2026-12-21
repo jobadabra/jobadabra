@@ -13,6 +13,24 @@ class PrePushPrTest(PrePushFixture):
         self.assertFalse(self.log.exists(), 'no suite started')
         self.assertLess(time.time() - started, 10)
 
+    def test_a_plain_push_to_a_branch_is_a_pr_push(self):
+        # Why (22 Dec 2026, the owner waited 10 min with no output): a plain push to a branch ran every suite here (463 s) although CI runs them on the PR.
+        self.needed_committed()
+        for push in ('git push origin HEAD:topic', 'git push origin topic', 'git push -u origin HEAD:refs/heads/topic'):
+            with self.subTest(push=push):
+                started = time.time()
+                self.assertEqual(self.hook(push), (0, ''))
+                self.assertFalse(self.log.exists(), 'no suite started')
+                self.assertLess(time.time() - started, 10)
+
+    def test_a_push_to_main_or_an_unread_target_keeps_every_suite(self):
+        self.needed_committed()
+        for push in ('git push origin HEAD:main', 'git push origin topic main', 'git push --all origin'):
+            with self.subTest(push=push):
+                self.hook(push)
+                self.assertTrue(self.log.exists(), f'{push}: the suites ran')
+                self.log.unlink()
+
     def test_a_pr_push_still_stops_a_long_subject(self):
         self.needed_committed()
         self.commit('y' * 80)
