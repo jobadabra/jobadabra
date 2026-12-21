@@ -7,7 +7,7 @@ import {$} from './core.js';
 import {KEEP_TIMINGS, chipOf, estimateOf, pickForTriage, pickWhenFresh, rowChipOf} from '../apply-triage-pick.js';
 import {postingGone} from '../open-to-apply.js';
 import {listReady} from './jobs-state.js';
-import {heldAfterList} from '../apply-readiness-read.js';
+import {currentReadiness, heldAfterList} from '../apply-readiness-read.js';
 import {askedOf, awaitsMatch, needsMatch} from '../apply-triage-mode.js';
 import {applyOf} from '../apply-settings-model.js';
 import {shared} from './shared.js';
@@ -18,7 +18,7 @@ const reads = new Map();
 // Tells the window that a check changed or a whole check ended; the pages that show checks listen (pages/ready-tab.js, app.js), so this module imports none of them.
 const tellPages = name => globalThis.document?.dispatchEvent?.(new Event(name));
 /** The read of a job, by its URL, or null when it has none. Takes the job's URL; never throws; the data is the reads this window holds (filled by setRead). */
-export const readOf = url => reads.get(url)?.read || null;
+export const readOf = url => currentReadiness(reads.get(url)?.read || null, shared.state?.settings);
 /** Stores one job's read with the time it was read. Takes the URL and the read; returns nothing; a repeat read replaces the last one. */
 export const setRead = (url, read) => { reads.set(url, {read, at: new Date().toISOString()}); tellPages('readiness-changed'); };
 /**
@@ -28,7 +28,7 @@ export const setRead = (url, read) => { reads.set(url, {read, at: new Date().toI
 export function keepStored(jobs = []) {
   for (const job of jobs) {
     if (!job?.url) continue;
-    const held = readOf(job.url), next = heldAfterList(held, job.check);
+    const held = reads.get(job.url)?.read || null, next = heldAfterList(held, job.check);
     if (!next) reads.delete(job.url);
     else if (next !== held) setRead(job.url, next);
   }

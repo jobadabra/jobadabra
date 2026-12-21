@@ -112,7 +112,7 @@ async function reportOf({look, simple, why}, step, parts) {
   if (gone('triage questions')) return null;
   const asked = await requiredQuestions(step.tab.id, parts);
   if (gone('triage questions read')) return null;   // the tab moved on while its labels were read: the page it moved to has its own look
-  return {look, simple, why, questions: asked && asked.questions, ...(asked?.picks.length ? {picks: asked.picks} : {})};
+  return {look, simple, why, questions: asked?.questions ?? null, ...(asked?.picks.length ? {picks: asked.picks} : {}), ...(asked?.consentControls ? {consentControls: asked.consentControls} : {})};
 }
 
 // Question types a saved fact or answer can settle: a box to type or choose in. A radio or checkbox names its OPTION ("Yes", "I agree"), not the question: those, the button menus and the Yes/No pairs come from the page's own reader (page/asked-fields.js questions).
@@ -125,7 +125,7 @@ const sameQuestion = (one, other) => { const [a, b] = [keyed(one), keyed(other)]
 
 /**
  * The form's required questions, for the app's one match against saved details (L2b, owner 7 Nov 2026: "can apply automatically" or "needs your details: ..."). Read only, never the value of a box.
- * Takes the tab id and, in a test, {sketch, labels, shown}. Returns {questions: words, picks: those of them answered by choosing (a menu, a Yes/No pair, options)}, or null when the page cannot be read (the app then says its answers were not checked).
+ * Takes the tab id and, in a test, {sketch, labels, shown}. Returns {questions, picks, consentControls}; the latter two list the labels of choice controls and controls covered by the consent setting, respectively. Returns null when the page cannot be read.
  */
 export async function requiredQuestions(tabId, {sketch = pageSketchOf, labels = labelReaderIn, shown = questionsShown} = {}) {
   let page = null, more = null;
@@ -133,12 +133,18 @@ export async function requiredQuestions(tabId, {sketch = pageSketchOf, labels = 
   if (!page || !Array.isArray(more)) return null;
   const typed = (page.controls || []).filter(control => control.required === true && TYPED.has(control.type)).map(control => ({label: String(control.label || '').trim(), pick: control.type === 'select'}));
   const rows = [];
-  for (const {label, pick} of [...typed, ...more]) {
+  for (const {label, pick, consentControl} of [...typed, ...more]) {
     if (!label) continue;
     const known = rows.find(row => sameQuestion(row.label, label));
-    if (!known) rows.push({label, pick: pick === true});
-    else { known.pick ||= pick === true; if (label.length > known.label.length) known.label = label; }
+    const consent = consentControl === true ? {label, pick: pick === true} : null;
+    if (!known) rows.push({label, pick: pick === true, consent});
+    else {
+      known.pick ||= pick === true;
+      if (consent) known.consent = consent;
+      if (label.length > known.label.length) known.label = label;
+    }
   }
   const kept = rows.slice(0, MAX_QUESTIONS);
-  return {questions: kept.map(row => row.label), picks: kept.filter(row => row.pick).map(row => row.label)};
+  const consentControls = kept.filter(row => row.consent?.pick === row.pick && keyed(row.consent.label) === keyed(row.label) && row.label.length <= 120).map(row => row.label);
+  return {questions: kept.map(row => row.label), picks: kept.filter(row => row.pick).map(row => row.label), ...(consentControls.length ? {consentControls} : {})};
 }

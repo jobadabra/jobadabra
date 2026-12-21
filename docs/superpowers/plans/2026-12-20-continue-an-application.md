@@ -13,3 +13,13 @@ An application that was interrupted goes on from its kept state: same session, m
 
 ## Test for every way back
 Stop at about 70%, continue, then count: no AI call for a kept field, no tailoring, the same questions left, and progress that never shows less than before.
+
+## One Continue for every application in Needs you (owner, 21 Dec 2026)
+
+"We should do all the things (even solving a captcha) within app. We should never have to 'Open in my browser' … We never want to reset a sessions. We just want to continue/resume until we get it done." The picture: "Yes, as shown (Recommended)".
+
+- [ ] 1/3 A closed form in Jobadabra's browser: one Continue, the same application also when nothing was kept; an only-checked job says Apply.
+- [ ] 2/3 A check or a sign-in done in the live page, then the filling goes on by itself; what the site answers to a check is reported.
+- [ ] 3/3 Standard's closed forms, pages where no form was found, and the forms our servers hand back go on in the app too.
+
+Unchanged: one Send per application, and a pressed or unknown Send is never continued. How a new Standard application starts is decided after this works (owner, 21 Dec 2026).

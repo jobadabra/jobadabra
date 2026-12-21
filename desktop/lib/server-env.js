@@ -10,6 +10,7 @@ import * as experience from './experience.js';
 import * as pipeline from './pipeline.js';
 import * as viewCache from './view-cache.js';
 import {markUnconfirmed} from './desktop-ai-changes.js';
+import {withoutPlaceless} from './placeless-permits.js';
 import * as notion from './notion.js';   // Notion-only: the extension's Notion calls only when Notion is the store (notionTexts); this Mac's go through env.store
 import * as notionGate from './notion-gate.js';
 import {openStore} from './store/index.js';
@@ -141,8 +142,8 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     // With the data on this Mac: the job, its kit and the fill's record from the store (app-core/src/extension.js env.store).
     ...(!notionTexts && notionGate.tracking(storage) ? {store: extensionStore(storage)} : {}),
     notionCall: (route, method = 'GET', body) => notion.call(notionToken, method, route, body),
-    get PROFILE_TEXT() { return Promise.resolve(kept('profile', ids.NOTION_PROFILE_PAGE_ID)).then(text => markUnconfirmed(storage, text)); },
-    get ANSWERS_TEXT() { return kept('answers', ids.NOTION_ANSWERS_PAGE_ID); },
+    get PROFILE_TEXT() { return Promise.resolve(kept('profile', ids.NOTION_PROFILE_PAGE_ID)).then(text => withoutPlaceless(storage, markUnconfirmed(storage, text))); },
+    get ANSWERS_TEXT() { return Promise.resolve(kept('answers', ids.NOTION_ANSWERS_PAGE_ID)).then(text => withoutPlaceless(storage, text)); },
     // The imported CV's jobs and schools (cv/cv.json) for the form AI. Never imported by a fill: no cv.json, no block, no AI call (cc, 11 Oct 2026).
     get CV_FACTS_TEXT() { return Promise.resolve(cvFactsOf(storage)); },
     get SEARCH_TEXT() { return Promise.resolve(configForPrompt(storage, 'search.json')); },   // the strategy's search settings: what the user is aiming for (no note: lib/config-text.js)

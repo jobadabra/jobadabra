@@ -26,7 +26,7 @@ test('scenario: a form closed by a restart says so, and Fill it again queues it 
   const background = {state: 'needs_user_handoff', reason: 'app_closed', mode: 'auto', readyAt: 1, manualOverride: true};
   const card = liveCard(background, null);
   assert.equal(card.kind, 'closed', 'the drawer says the form was closed');
-  assert.deepEqual(liveButtons(card).row, ['fillAgain'], 'Fill it again is its one button (Open in my browser waits in the ⋯)');
+  assert.deepEqual(liveButtons(card).row, ['fillAgain'], 'Continue is its one button');
   terminals.record('nebula').background = background;
   assert.equal((await handles.get('sessionFillAgain')({}, 'nebula')).ok, true);
   assert.deepEqual(queued, [{urls: [url], mode: 'auto', batch: {chosenAt: 'c1', autoConfirmedAt: 'a1', linkedinConfirmedAt: ''}}], 'queued once, in Full automation with the job\'s own confirmation, never Settings\'');

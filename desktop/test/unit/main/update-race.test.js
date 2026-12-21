@@ -6,7 +6,7 @@ import {createAppUpdates} from '../../../lib/app-updates.js';
 
 const OFFER = {version: '0.9.71', name: '0.9.71', url: 'https://github.com/x/0.9.71', beta: true};
 
-function harness(settings = {betaChannel: true}) {
+function harness(settings = {betaChannel: true}, win = null) {
   const sent = [], boxes = [];
   let release, installs = 0;
   const downloading = new Promise(resolve => { release = resolve; });
@@ -15,7 +15,7 @@ function harness(settings = {betaChannel: true}) {
     install: async (offer, {onStep}) => { installs += 1; onStep('Downloading…'); await downloading; },   // held "Downloading…" until the test lets it go
     windowsExplanation: () => ({}),
   };
-  const updates = createAppUpdates({Menu: {setApplicationMenu: () => {}, buildFromTemplate: () => ({})}, track: () => {}, getTelemetry: () => null, getWindow: () => null,
+  const updates = createAppUpdates({Menu: {setApplicationMenu: () => {}, buildFromTemplate: () => ({})}, track: () => {}, getTelemetry: () => null, getWindow: () => win,
     dialog: {showMessageBox: async (_parent, box) => { boxes.push(box.popup); return {response: 1}; }},   // the menu's answer, "Later"
     toWindow: (name, value) => sent.push([name, value]), updater,
     app: {isPackaged: true, getVersion: () => '0.9.68', getPath: () => '/x', quit: () => {}, name: 'Jobadabra'},
@@ -29,6 +29,21 @@ test('the menu\'s check marks the version as told, so the window\'s automatic po
   assert.deepEqual(boxes, ['update-ready'], 'the menu answers with its one dialog');
   assert.equal(settings.updateTold, '0.9.71', 'the window\'s claim for 0.9.71 now answers false (lib/app-meta-handlers.js updateTold)');
   assert.ok(sent.some(([name]) => name === 'update'), 'the sidebar still shows the Update button');
+});
+
+test('with the window open, the menu\'s check opens the window\'s own pop-up (its link says what is new), never a second question', async () => {
+  let shown = 0;
+  const {updates, sent, boxes, installs} = harness(undefined, {isDestroyed: () => false, show: () => { shown += 1; }});
+  await updates.checkForUpdatesNow();
+  assert.deepEqual([boxes, shown, installs()], [[], 1, 0]);
+  assert.deepEqual(sent.map(([name]) => name).filter(name => name === 'update' || name === 'updateShow'), ['update', 'updateShow'], 'the offer first, then the pop-up');
+});
+
+test('with the window still loading, the menu\'s check asks in its own box: a press is never met by silence', async () => {
+  const {updates, sent, boxes} = harness(undefined, {isDestroyed: () => false, show: () => {}, webContents: {isLoading: () => true}});
+  await updates.checkForUpdatesNow();
+  assert.ok(boxes.length >= 1, 'the native answer');
+  assert.ok(!sent.some(([name]) => name === 'updateShow'));
 });
 
 test('a check during a running install never judges it "did not take effect", and a second Update now joins the first', async () => {

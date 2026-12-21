@@ -1,4 +1,4 @@
-// Fill it again on a closed form that was kept: the same session goes on with the kept answers (lib/continue-application.js); only with nothing kept does it start fresh.
+// Continue on a closed form: the same session goes on, with the kept answers, or with the saved answers and the kit when nothing was kept (lib/continue-application.js).
 // Why (20 Dec 2026, found by ae, via coordinator 27; in 0.9.74): the press ended the old run as 'stopped', which deletes its kept form, so every answer and the person's own edits were lost.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -107,9 +107,32 @@ test('a run the person cancelled, one that was pressed, or a job already applied
   assert.equal(await other.store.carryOn(url, 'old', {mode: 'fill', pageGone: true}), null, 'another session\'s run');
 });
 
-test('positive control: with nothing kept it starts fresh in a new session, as before', async () => {
-  const w = world({mode: 'fill'}, {keep: false}), result = await w.press();
-  assert.deepEqual([result.ok, result.how, w.state().session === 'old', w.state().state], [true, 'fresh', false, 'queued'], result.error);
+// Why-changed: with nothing kept it started a new session — owner, 21 Dec 2026, via coordinator 27: "We never want to reset a sessions. We just want to continue/resume until we get it done."
+for (const mode of ['fill', 'auto']) {
+  test(`with nothing kept a ${mode} application goes on under its own id, with its own choices, and its form opens from the start`, async () => {
+    const w = world({mode, allowIneligible: true, readyToSendAt: 7, ...(mode === 'auto' ? {autoConfirmedAt: 'a-item'} : {})}, {keep: false}), result = await w.press();
+    assert.deepEqual([result.ok, result.how, result.sessions], [true, 'fresh', ['old']], result.error);
+    const now = w.state();
+    assert.deepEqual([now.session, now.mode, now.state, now.chosenAt, now.autoConfirmedAt || '', now.allowIneligible, now.readyToSendAt], ['old', mode, 'queued', 'c-item', mode === 'auto' ? 'a-item' : '', true, 7]);
+    assert.deepEqual([...w.records.keys()], ['old'], 'never a second application');
+    assert.deepEqual((await w.controller.handle({action: 'poll', owner: 'o2'})).jobs.map(job => [job.session, job.restored]), [['old', true]], 'the browser opens it again under the same id');
+  });
+}
+
+// Guard: safety — one Send per application, also when it goes on with nothing kept: a press, a reserved press or a run the person ended is never queued under its old id.
+test('with nothing kept, a pressed, reserved or applied application is not carried on', async () => {
+  for (const [stored, options] of [[{reason: 'submission_outcome_unknown'}, {}], [{attempt: 'a1'}, {}], [{}, {reserved: true}], [{}, {stage: 'Applied'}]]) {
+    const w = world({mode: 'fill', ...stored}, {keep: false, ...options}), result = await w.press();
+    assert.equal(result.ok, false, JSON.stringify([stored, options]));
+    assert.notEqual(w.state().state, 'queued');
+  }
+});
+
+test('with nothing kept, an open page that cannot be read is closed and the application goes on; a browser that does not answer changes nothing', async () => {
+  const open = world({mode: 'fill', reason: 'incomplete_or_uncertain'}, {keep: false, pages: ['old'], readable: false});
+  assert.deepEqual([(await open.press()).ok, open.closed, open.state().session, open.state().state], [true, ['old'], 'old', 'queued']);
+  const silent = world({mode: 'fill'}, {keep: false, pages: null}), result = await silent.press();
+  assert.deepEqual([result.ok, result.busy, silent.state().state], [false, true, 'needs_user_handoff']);
 });
 
 test('a page still open is read first, then closed, so what was typed a moment ago comes along', async () => {

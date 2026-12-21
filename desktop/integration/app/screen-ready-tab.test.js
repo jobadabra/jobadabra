@@ -86,7 +86,7 @@ test('a finished check closes its dialog and ends on Jobs; Ready to send lists n
   assert.equal(mine.auto, undefined, 'no "Can be applied automatically" group');
   assert.equal(mine.waiting, undefined);
   assert.doesNotMatch(screen.result.words, /Tab Engineer/, 'Ready to send lists none of the checked jobs');
-  assert.deepEqual(screen.result.needs.filter(([title]) => title.startsWith('Tab Engineer')), [['Tab Engineer 3', 'Solve the check', 'one'], ['Tab Engineer 2', 'Answer', 'answer']]);
+  assert.deepEqual(screen.result.needs.filter(([title]) => title.startsWith('Tab Engineer')), [['Tab Engineer 2', 'Answer', 'answer'], ['Tab Engineer 3', 'Apply', 'restart']]);
   assert.doesNotMatch(screen.result.words, /Tab Engineer 4/, 'a form that could not be read is promised nowhere');
   assert.deepEqual(screen.result.severe, []);
 });

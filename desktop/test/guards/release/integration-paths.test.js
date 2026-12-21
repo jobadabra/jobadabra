@@ -8,6 +8,8 @@ import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {test} from 'node:test';
+import {partOf, sizesOf} from '../../../integration/part.mjs';
+import {joinParts} from '../../../../tools/ci-intel/jobs/integration-intel-rows.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 const rel = file => path.relative(ROOT, file).split(path.sep).join('/');
@@ -56,4 +58,17 @@ test('every integration test has the name its folder\'s CI job runs', () => {
   assert.ok(text.includes('integration/app/*.test.js') && text.includes('integration/extension/*.test.mjs'), 'integration.yml still runs these names');
   const never = Object.entries(ran).flatMap(([folder, name]) => fs.readdirSync(path.join(ROOT, 'desktop', 'integration', folder)).filter(file => /\.test\.[a-z]+$/.test(file) && !name.test(file)).map(file => `${folder}/${file}`));
   assert.deepEqual(never, [], 'no job runs these: rename or move each');
+});
+
+// Why (21 Dec 2026): the extension job is two parts; a file in no part would never run and its break would ship green.
+test('every extension test runs in exactly one part of its CI job, and the page adds the parts up', () => {
+  const text = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'integration.yml'), 'utf8'), parts = /name: extension \$\{\{ matrix\.part \}\}\/(\d+)[\s\S]*?part: \[([\d, ]+)\]/.exec(text);
+  const count = Number(parts[1]), numbers = parts[2].split(',').map(Number);
+  assert.deepEqual(numbers, Array.from({length: count}, (_, at) => at + 1));
+  assert.ok(text.includes(`integration/part.mjs \${{ matrix.part }}/${count}`), 'the job runs its own part');
+  const sizes = sizesOf();
+  assert.deepEqual(numbers.flatMap(number => partOf(`${number}/${count}`, sizes)).sort(), Object.keys(sizes).sort());
+  assert.throws(() => partOf('1/2', {}), /no test file/);
+  const one = {layer: 'extension', platform: 'linux', ms: 5, tests: [{name: 'a'}]}, two = {...one, ms: 9, tests: [{name: 'b'}]}, app = {...one, layer: 'app'};
+  assert.deepEqual(joinParts([one, app, two]), [{...one, ms: 9, tests: [{name: 'a'}, {name: 'b'}]}, app]);
 });

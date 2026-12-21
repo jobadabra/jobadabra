@@ -36,7 +36,7 @@ test('a row never stacks filled chips: its one chip is the mode\'s outline, and 
   // Why-changed: a Needs you row had the mode's chip too — owner, 20 Dec 2026, on the render ("B, every button orange"): its one button says the step, so the tag goes from it.
   for (const {mode, stage, next} of probe.result) assert.equal(mode ? mode.filled : 'none', stage === 'needs' ? 'none' : false, next);
   const rows = probe.result.map(({mode, next, stage}) => `${mode?.text || 'no chip'} / ${next} / ${stage}`);
-  assert.ok(rows.includes('no chip / Nothing was kept, so it starts from an empty form / needs'), `the owner's handed-over row: ${rows.join(' | ')}`);
+  assert.ok(rows.includes('no chip / Goes on with your saved answers and CV / needs'), `the owner's handed-over row: ${rows.join(' | ')}`);
   assert.ok(rows.some(row => row.startsWith('In your Chrome / ')), `a session with no hidden browser: ${rows.join(' | ')}`);
   assert.ok(rows.some(row => /working on it, nothing to do \/ filling$/.test(row)), `a row the app works on says so: ${rows.join(' | ')}`);
 });

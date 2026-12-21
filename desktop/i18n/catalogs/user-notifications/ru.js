@@ -13,7 +13,7 @@ export default {
   "waitUnsure": "Проверьте, отправлена ли заявка ({shown})",
   "waitCaptcha": "Пройдите CAPTCHA, затем отправьте ({shown})",
   "waitReview": "Проверьте форму, затем отправьте ({shown})",
-  "waitRestarted": "Закрыта при перезапуске: заполните снова ({shown})",
+  "waitRestarted": "Закрыта при перезапуске: нажмите «Продолжить» ({shown})",
   "waitLinkedin": "Откликнитесь на LinkedIn сами ({shown})",
   "waitOnSite": "Откликнитесь на сайте сами ({shown})",
   "waitGone": "Вакансия снята, ничего не отправлено ({shown})",

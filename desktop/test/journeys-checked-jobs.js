@@ -18,6 +18,7 @@ import {setWindowSignal} from '../lib/server-hooks.js';
 import {jobWrites} from '../renderer/job-writes.js';
 import {keyOf} from '../renderer/question-filter.js';
 import {readyGroups} from '../renderer/ready-groups.js';
+import {consentMatch} from '../renderer/apply-triage-mode.js';
 
 const fresh = () => { const s = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-checked-')), {encrypt: v => v, decrypt: v => v}); s.saveSettings({store: 'sqlite', telemetry: false}); return s; };
 
@@ -71,6 +72,15 @@ test('scenario: a required menu about this one employer keeps a form from "Can b
   assert.deepEqual((await match({}, [{url, questions: [ASKED], picks: [0]}]))[url].missing.map(item => item.label), [ASKED]);
   assert.deepEqual((await match({}, [{url, questions: [ASKED]}]))[url].missing, []);
   assert.ok(app.id);
+});
+
+test('scenario: an ordinary consent on a supported control reaches the match with its control and is covered by the current settings (#5072)', async () => {
+  const s = fresh(), ASKED = 'You may contact me about this application', url = 'https://jobs.example/consent';
+  await engine.call(s, 'applications', 'create', {job: {url, title: 'SRE', company: 'Acme'}, stage: 'Kit ready'});
+  s.saveSettings({questionVerdicts: {[keyOf(ASKED)]: {reuse: 'consent', covered_by: '', question: ASKED, v: 8, sig: '', sensitive: false, person_only: false, ordinaryConsent: true}}});
+  const found = (await handlersOf(s).get('applyReadinessMatch')({}, [{url, questions: [ASKED], consentControls: [0]}]))[url];
+  assert.deepEqual(found.consents, [{label: ASKED, ordinary: true, control: 'tick'}]);
+  assert.deepEqual([consentMatch(found, {}).missing.length, consentMatch(found, {acceptConsents: false}).missing.length], [0, 1]);
 });
 
 test('scenario: a job handed over at a bot check and cancelled after a restart is applied to again, and no schedule starts it by itself', async () => {

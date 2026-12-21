@@ -37,7 +37,7 @@ export async function ensure(storage, labels, {answered: answersNow = null, fact
   // judged again: never judged, judged before answers could be deduced (no v: once), the saved answer its proposal came from changed (or is gone),
   // its Your details fact was emptied, or a fact was added since it was judged (a question kept as asked may now be answered from there)
   const missingScope = entry => marketScope && ['reusable', 'details'].includes(entry.reuse) && !isJobOnly(entry) && typeof entry.marketPay !== 'boolean';
-  const stale = entry => entry && (entry.v !== VERSION || missingScope(entry) || (answersNow && entry.covered_by && now.get(entry.covered_by) !== entry.from)
+  const stale = entry => entry && (entry.v !== VERSION || (entry.reuse === 'consent' && typeof entry.ordinaryConsent !== 'boolean') || missingScope(entry) || (answersNow && entry.covered_by && now.get(entry.covered_by) !== entry.from)
     || (factsNow && (moved(entry) || (entry.reuse === 'details' ? !have.has(entry.fact) : (entry.sig || '') !== sig))));
   // A question still open when it was judged may be what the person just answered in other words (13 Dec 2026: "Notice period" saved, "When can you start?" stayed open on every other form).
   // No signature (kept by an older version, or judged with the answers unread) counts as changed: asked once more, within the same limit.

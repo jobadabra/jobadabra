@@ -82,7 +82,7 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
   // Why (A01, the 0.9.71 retest; owner, 19 Dec 2026, "Ship it (Recommended)" on the row render): the questions a background form still names lead its row, by name, from the drawer's own list, so an agreement is counted too.
   const asked = askedOn(item, form);
   const questions = asked.map(one => one.label), named = questions.length;
-  if (appClosedForm(held)) return answerOr(named, 'FillAgain');   // sa's closed form (owner, 18 Dec 2026): no page is left to review or submit
+  if (appClosedForm(held)) return answerOr(named, 'Continue');   // sa's closed form (owner, 18 Dec 2026): no page is left to review or submit
   if (held.fileLeft) return fileStep(held);
   if (item.stuck === 'email') return ['ApplyByEmail', {}];   // the posting takes applications by email, the drawer gives the address (lib/application-journey.js invariant 7); it was read as "confirm the email", and a closed tab as "reopen the form", which it never had
   if (gone) return ['ReopenForm', {}];

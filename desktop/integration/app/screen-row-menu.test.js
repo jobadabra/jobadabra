@@ -59,8 +59,8 @@ before(() => {
 
 test('the drawer\'s ⋯ and the row\'s ⋯ are the same menu in every state, and the row\'s opens without the drawer', live, () => {
   for (const [id, {inRow, drawer}] of Object.entries(seen.states)) {
-    // The demo has no hidden page: its drawer learns the page is closed, its rows are never told (pages/held-pages.js), so only this entry may differ here; the unit test compares it with the same facts.
-    const here = said => said.filter(one => one !== 'Show in a window' && one !== 'Show it');
+    // The demo has no hidden page: its drawer learns the page is closed, its rows are never told (pages/held-pages.js), so only what needs an open page may differ here (a closed form has no way to the person's browser, owner, 21 Dec 2026); the unit test compares them with the same facts.
+    const here = said => said.filter(one => !['Show in a window', 'Show it', 'Open in my browser'].includes(one));
     if (inRow) assert.deepEqual([here(inRow.said), inRow.drawer], [here(drawer.said), false], id);
     assert.equal(drawer.icons, true, id);
     assert.doesNotMatch(drawer.said.join(' '), /Stop the extension|Cancel all|Close this session|Skip/, id);

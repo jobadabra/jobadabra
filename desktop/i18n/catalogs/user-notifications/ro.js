@@ -12,7 +12,7 @@ export default {
   "waitUnsure": "Verifică dacă a fost trimisă ({shown})",
   "waitCaptcha": "Rezolvă CAPTCHA, apoi trimite ({shown})",
   "waitReview": "Verifică formularul, apoi trimite ({shown})",
-  "waitRestarted": "Închisă de o repornire: completeaz-o din nou ({shown})",
+  "waitRestarted": "Închisă de o repornire: apasă Continuă ({shown})",
   "waitLinkedin": "Aplică singur pe LinkedIn ({shown})",
   "waitOnSite": "Aplică singur pe site ({shown})",
   "waitGone": "Anunț retras, nu s-a trimis nimic ({shown})",

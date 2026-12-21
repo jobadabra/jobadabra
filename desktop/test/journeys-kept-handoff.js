@@ -1,5 +1,5 @@
 // The owner's run of 18 Dec 2026 (via coordinator 27), registered by journeys.test.js: a Background form the check handed over with one question left, its form kept, then the app restarted.
-// It said "This form was closed" and Fill it again did nothing. Now the restart queues it again to be refilled from its kept answers (the same Needs you card), and Fill it again starts a new run.
+// It said "This form was closed" and Fill it again did nothing. Now the restart queues it again to be refilled from its kept answers (the same Needs you card), and with nothing kept Continue goes on under the same id.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createBackgroundApplyController} from '../lib/background-apply-controller.js';
@@ -25,12 +25,12 @@ function world() {
   const kept = new Set(['old']), keeper = {has: id => kept.has(id), sweep: () => {}, settle: () => {}, snap: async () => null, snapAll: async () => 0, launch: async job => job};
   const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => 'attempt'});
   const controller = createBackgroundApplyController({}, {store, keeper, uuid: () => 'new1-xyz', terminals, started: NOW - 1000, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {},
-    config: () => ({mode: 'fill', chosenAt: 'c1'}), browser: {ready: () => true, start: async () => ({owner: 'o1'}), closeSession: async () => true, wake: () => {}},
+    config: () => ({mode: 'fill', chosenAt: 'c1'}), browser: {ready: () => true, start: async () => ({owner: 'o1'}), closeSession: async () => true, sessionsWithPage: async () => new Set(), wake: () => {}},
     reader: {busy: () => false, take: () => null, takeEnded: () => []}});
   return {store, controller, records, kept};
 }
 
-test('scenario: a form left with one question comes back after a restart, and Fill it again starts a new run', async () => {
+test('scenario: a form left with one question comes back after a restart, and with nothing kept Continue goes on with the same application', async () => {
   const w = world();
   assert.deepEqual(await w.controller.sweepInterrupted(), [], 'nothing is handed over as closed');
   const back = await w.store.read(url);
@@ -43,5 +43,6 @@ test('scenario: a form left with one question comes back after a restart, and Fi
   assert.equal(liveButtons(card).row[0], 'fillAgain', 'the recovery action leads the card');
   const result = await fillAgain(v.records.get('old'), {controller: v.controller, read: next => v.store.read(next)});
   assert.equal(result.ok, true, result.error);
-  assert.notEqual((await v.store.read(url)).session, 'old', 'a new run');
+  const on = await v.store.read(url);
+  assert.deepEqual([on.session, on.state], ['old', 'queued'], 'the same application, never a second one');
 });

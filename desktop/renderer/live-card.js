@@ -106,12 +106,12 @@ function reviewCard(background, facts, {left, filled, note, cancelling}) {
 }
 
 // Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost … there is no way to restore in the exact state"; 27's report: the drawer said "The page is closed … Open in my browser"
-// with no such button and no way to fill it again): a form whose page is gone says so, and Fill it again is its one primary action (lib/fill-again.js). Reopening a kept form by itself after a restart is PR #4853, not merged yet.
+// with no such button and no way to fill it again): a form whose page is gone says so, and Continue is its one action (lib/fill-again.js; one word since 21 Dec 2026, owner).
 const GONE_KINDS = new Set(['review', 'check', 'ready']);
-const goOn = background => ({button: t(background.kept === true ? 'pagesNextStep.buttonContinue' : 'pagesNextStep.buttonFillAgain')});   // the closed card's one button, as next-step.js names it
-// What the card says of its words (owner, 21 Dec 2026, "Yes, use these (Recommended)"): nothing kept starts from an empty form; and since the refill keeps the job's own mode, one that will send by itself (`refillSends`, lib/fill-again.js refillMode) says so.
+const GO_ON = () => ({button: t('pagesNextStep.buttonContinue')});   // the closed card's one button, as next-step.js names it
+// What the card says of its words (owner, 21 Dec 2026, "Yes, use these (Recommended)"): nothing kept goes on from the saved answers; and since the refill keeps the job's own mode, one that will send by itself (`refillSends`, lib/fill-again.js refillMode) says so.
 // A pressed Submit without a confirmation never gets here (handedCard comes first), so "Nothing has been sent yet" is always true. Guard: test/unit/renderer/session-live.test.js.
-const closedWords = (background, key) => [t(`${key}${background.kept === true ? '' : 'Fresh'}`, goOn(background)), background.refillSends === true ? t('pagesReadyTab.closedNoteAuto') : ''].filter(Boolean).join(' ');
+const closedWords = (background, key) => [t(`${key}${background.kept === true ? '' : 'Fresh'}`, GO_ON()), background.refillSends === true ? t('pagesReadyTab.closedNoteAuto') : ''].filter(Boolean).join(' ');
 const closedCard = (card, background, cancelling) => ({kind: 'closed', was: card.kind, kept: background.kept === true, live: false, title: t('pagesReadyTab.closedTitle'), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '',
   note: closedWords(background, 'pagesReadyTab.closedNote'), input: false, filling: '', submit: null, marks: false});
 
@@ -149,9 +149,8 @@ function cardOf(background, facts, options) {
   if (['submitting', 'receipt_confirmed'].includes(background.state)) return card;   // never "closed, nothing sent yet, Fill it again", nor questions: its Submit is out, and only the site's reply or the person settles it
   if (GONE_KINDS.has(card.kind) && (options.closed || formGone(background))) {
     const closed = closedCard(card, background, !!options.cancelling);
-    // Why (owner, 18 Dec 2026, via coordinator 27, "Only forward": a form from Ready to send "never falls back to Needs you or a re-fill"): its page and kept copy gone, Open in my browser is the way on.
-    if (wasReady(background)) return {...closed, keep: true, note: t('pagesReadyTab.closedNoteReady')};
-    return asks && card.kind !== 'check' ? {...closed, asks, title: t('pagesPipeline.asksClosedTitle', {count: asks}), note: closedWords(background, 'pagesPipeline.asksNoteClosed')} : closed;
+    // Why-changed: a closed form from Ready to send offered only Open in my browser (18 Dec 2026) — owner, 21 Dec 2026: "We should never have to 'Open in my browser'". It goes on here like any other and keeps its place in Ready to send.
+    return asks && card.kind !== 'check' && !wasReady(background) ? {...closed, asks, title: t('pagesPipeline.asksClosedTitle', {count: asks}), note: closedWords(background, 'pagesPipeline.asksNoteClosed')} : closed;
   }
   // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): a held page with fields left and named questions asks them in the drawer, one main button to the next one (owner, 19 Dec 2026, "Build it (Recommended)"); Show it waits in the ⋯.
   // Codex review on #4903: the page's facts come only once the live preview opens, so a held form asks its named questions before them (card.show waits on the facts).
@@ -190,18 +189,18 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
   return reviewCard(background, facts, {left, filled, note, cancelling});
 }
 
-/** A card that asks something (liveCard `asks`): one main button, to the next thing asked on a held page or Fill it again on a closed one; the rest waits in the ⋯ (owner, 19 Dec 2026, "Build it (Recommended)" on the render). */
+/** A card that asks something (liveCard `asks`): one main button, to the next thing asked on a held page or Continue on a closed one; the rest waits in the ⋯ (owner, 19 Dec 2026, "Build it (Recommended)" on the render). */
 const askButtons = (card, window) => {
   const held = card.kind === 'review';   // the page is still open: Show it (and Show in a window) can open it
-  return {row: [held ? 'answerNext' : 'continueFilling'], menu: [...(held ? ['showIt'] : []), ...(held && window ? ['showWindow'] : []), 'openBrowser', 'skip']};
+  return {row: [held ? 'answerNext' : 'continueFilling'], menu: [...(held ? ['showIt'] : []), ...(held && window ? ['showWindow'] : []), ...(held ? ['openBrowser'] : []), 'skip']};
 };
 
-// The kinds whose buttons never depend on anything else; `keep`: a form from Ready to send is never filled again.
-// One button, never two ways to choose from (owner, 20 Dec 2026, via coordinator 27: the next step is "very clear at any point"): Open in my browser waits in the ⋯.
+// The kinds whose buttons never depend on anything else. One button, never two ways to choose from (owner, 20 Dec 2026, via coordinator 27: the next step is "very clear at any point").
+// Why-changed: Open in my browser waited in a closed form's ⋯ — owner, 21 Dec 2026: it "opens the session from scrtach. We never want to reset a sessions."
 const KIND_BUTTONS = {
   waiting: () => ({row: ['stop'], menu: []}), unsure: () => ({row: ['unsure'], menu: []}), posting: () => ({row: ['removeJob'], menu: []}), unread: () => ({row: ['cancelRun'], menu: []}), noform: () => ({row: ['openBrowser'], menu: ['skip']}), window: () => ({row: ['sent'], menu: ['skip']}),
   linkedin: card => (card.paused ? {row: ['renewLinkedin'], menu: ['openBrowser', 'skip']} : {row: ['fillAgain'], menu: ['renewLinkedin', 'openBrowser', 'skip']}),
-  closed: card => (card.keep ? {row: ['openBrowser'], menu: ['skip']} : {row: ['fillAgain'], menu: ['openBrowser', 'skip']}),
+  closed: () => ({row: ['fillAgain'], menu: ['skip']}),
 };
 
 /**

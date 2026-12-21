@@ -53,8 +53,8 @@ before(() => {
   }});
 });
 
-test('the row names and counts only what the app can take; with only a consent left it opens the form', live, () => {
-  assert.deepEqual(screen.result.said.sort(), [['Ember Systems', 'Open the form to see what it asks', 'Open form'], ['Granite Pay', '1 question: “What is your notice period?”', 'Answer']]);
+test('the row names and counts only what the app can take; with only a consent left it says Apply', live, () => {
+  assert.deepEqual(screen.result.said.sort(), [['Ember Systems', 'Not started yet', 'Apply'], ['Granite Pay', '1 question: “What is your notice period?”', 'Answer']]);
   assert.equal(screen.result.names, false, 'the questions it opens do not name the consent either');
   assert.deepEqual(screen.result.severe, []);
 });

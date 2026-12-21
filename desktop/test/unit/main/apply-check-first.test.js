@@ -55,6 +55,19 @@ function app({settings = {apply: {mode: 'auto', chosenAt: 'c1', autoConfirmedAt:
 }
 const checkAll = async (ipc, check) => { for (const item of check.jobs) await ipc('applyCheckRead', check.plan, item.url); };
 
+test('turning ordinary consent off while a Full automation check is open makes its old confirmation stale', async () => {
+  let enabled = true;
+  const item = JOBS[0], label = 'May we contact you about your interview?';
+  const batch = createCheckFirst({settings: () => ({acceptConsents: enabled}),
+    stored: async () => ({...simple, questions: [label], match: {missing: [], unjudged: 0, consents: [{label, ordinary: true, control: 'tick'}]}}),
+    read: async () => assert.fail('no reread'), enqueue: async () => assert.fail('no stale confirmation'), openInChrome: async () => assert.fail('no external browser')});
+  const {check} = await batch.hold([item]);
+  assert.equal(batch.splitOf(check.plan).auto.length, 1);
+  enabled = false;
+  assert.equal(batch.splitOf(check.plan).fill.length, 1);
+  assert.equal((await batch.confirm(check.plan, [item.url])).ok, false);
+});
+
 // Owner, 3 Dec 2026: the batch window is the batch's only question, so a first batch with nothing saved in Settings goes through the first-Apply gate on its own pick
 // (lib/apply-choice-gate.js ASKED_IN_ITS_WINDOW) and its second step is not held either (NOT_GATED applyCheckConfirm); Full automation still runs only under the batch's own stamp.
 test('nothing saved in Settings: a Full automation batch from its window is held, checked and queued under its own confirmation, through the real first-Apply gate', async () => {

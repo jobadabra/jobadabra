@@ -36,8 +36,9 @@ export async function answerInPage(item, given, on, ask = askKeep, {more = false
     on.toast?.(t('pagesReadyTab.continueFilling'), missed.length ? `${said} ${missed.join(' · ')}` : said, sessionPlace(item), 'warn');
     return 'refused';
   }
+  for (const one of given) if (result.formOnly?.includes(one.question)) one.formOnly = true;   // remembered on the answer: the keep question may come only after a later one
   if (more) return 'done';   // questions are left: the run waits, and the keep question comes once, after the last
-  const keep = [...earlier, ...given].filter(one => one.value !== undefined);   // an agreement's tick, or this form's own options, are never kept for another application
+  const keep = [...earlier, ...given].filter(one => one.value !== undefined && !one.formOnly);   // an agreement's tick, this form's own options, or a permit question that names no place (A86) are never kept for another application
   if (keep.length) await offerToKeep(keep, on, item, ask);   // asked after the answers went in: the run already goes on in the page
   return 'done';
 }

@@ -6,6 +6,9 @@ export const field = (id, label, type, options, required = true) => ({field: id,
 export const FORMS = [
   {id: 'permit', fields: [field('sponsor', 'Will you now or in the future require sponsorship to work in Switzerland?', 'radio', ['Yes', 'No'])],
     expect: {sponsor: {value: ['No']}}, rests: ['Work permit: EU citizen (no sponsorship needed in Switzerland or the EU)']},
+  // Answered "No" in Berlin from an answer saved for a job in London (21 Dec 2026, met live).
+  {id: 'permit-that-country', applicant: 'permitOfAnotherJob', fields: [field('right', 'Do you have work authorization to work in that country?', 'radio', ['Yes', 'No'])],
+    expect: {right: {value: ['Yes']}}, rests: ['Work permit: EU citizen, no sponsorship needed in Switzerland or the EU']},
   {id: 'hybrid', fields: [field('hybrid', 'Are you comfortable working hybrid from our Zurich office?', 'radio', ['Yes', 'No'])],
     expect: {hybrid: {value: ['Yes']}}, rests: ['**Work mode:** Hybrid']},
   {id: 'notice', fields: [field('notice', 'Notice period', 'select', ['Immediately', '1 month', '2 months', '3 months', 'More than 3 months'])],

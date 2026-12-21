@@ -99,12 +99,15 @@
       if (!pairs.has(button.parentElement)) pairs.set(button.parentElement, []);
       pairs.get(button.parentElement).push(button);
     }
+    // What the fill marked on a question's own box (page/fill-report.js markFilled, page/propose.js), or on the one control inside it (`own`).
+    // Why (A86, 21 Dec 2026): a Yes/No of two buttons read neither, so the app said "by you" of one we pressed, and an answer we only suggested was not shown.
+    const marksOf = (box, own = {}) => ({byUs: !!own.byUs || box.hasAttribute('data-jobadabra-filled'), suggested: own.suggested || box.dataset.jobadabraSuggested || '', guess: !!own.guess || !!box.dataset.jobadabraGuess, options: own.options || box.dataset.jobadabraOptions || ''});
     for (const [box, buttons] of pairs) {
       const named = buttons.length > 1 && window.__jobadabraGroupTitle(box);   // two buttons; its own accessible name, else the nearest title before it no other control owns (page/label-before.js)
       if (!named) continue;
       const inner = [...groups].filter(([, entry]) => entry.el !== box && box.contains(entry.el)), title = named.el;
       inner.forEach(([key]) => groups.delete(key));   // what the fill marked on the checkbox (by us, suggested) stays with the question
-      groups.set(box, {...inner[0]?.[1], el: box, label: clean(named.text), ai: false, choices: choiceNames(buttons),
+      groups.set(box, {...inner[0]?.[1], el: box, label: clean(named.text), ...marksOf(box, inner[0]?.[1]), ai: false, choices: choiceNames(buttons),
         required: /required/i.test(title.className) || window.__jobadabraRequired.has(title),
         filled: buttons.some(button => button.getAttribute('aria-pressed') === 'true')});
     }
@@ -117,7 +120,7 @@
       if (options.length < 2 || !visible(box) || [...groups.values()].some(entry => entry.el === box || box.contains(entry.el))) continue;
       const named = window.__jobadabraOwnName?.(box) || window.__jobadabraGroupTitle?.(box);
       if (!named) continue;
-      groups.set(box, {el: box, choices: choiceNames(options), label: clean(named.text), ai: box.hasAttribute('data-jobadabra-ai'), byUs: box.hasAttribute('data-jobadabra-filled'), suggested: box.dataset.jobadabraSuggested || '', guess: !!box.dataset.jobadabraGuess, options: box.dataset.jobadabraOptions || '',
+      groups.set(box, {el: box, choices: choiceNames(options), label: clean(named.text), ai: box.hasAttribute('data-jobadabra-ai'), ...marksOf(box),
         required: box.getAttribute('aria-required') === 'true' || options.some(option => option.getAttribute('aria-required') === 'true') || (!!named.el && window.__jobadabraRequired.has(named.el)),
         filled: options.some(option => option.getAttribute('aria-checked') === 'true' || option.getAttribute('aria-pressed') === 'true' || option.dataset.jobadabraChosen === '1' || !!option.querySelector('input[type=radio]:checked'))});
     }

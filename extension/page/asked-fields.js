@@ -83,8 +83,12 @@
   // Every required question an untouched form shows that a list of its inputs does not say, for the readiness check: [{label, pick}]. Why (13 Dec 2026, seen live): the check listed typed boxes only, so a form
   // with six required menus was promised as "can be applied automatically" and the fill stopped at the first one.
   const questions = () => {
-    const picked = [...D.all('select, [role=combobox]')].filter(el => shown(el) && !el.disabled && R.marked(el)).map(el => ({label: R.clean(el.labels?.[0] || el.getAttribute('aria-label') || ''), pick: true}));
-    return [...openRows(), ...menus().filter(menu => menu.required && menu.state !== 'filled').map(menu => ({label: menu.label, pick: true})), ...picked].filter(row => row.label);
+    // Why (21 Dec 2026, consent readiness): only direct checkboxes and single-choice menus use the existing consent setting. A grouped choice can still require the owner.
+    const direct = [...D.all('select, [role=combobox], input[type=checkbox]')].filter(el => shown(el) && !el.disabled && R.marked(el));
+    const pairs = choices(), single = el => !el.multiple && el.getAttribute('aria-multiselectable') !== 'true';
+    const controls = direct.filter(el => el.type !== 'checkbox' || (!el.checked && !pairs.some(pair => pair.box.contains(el))))
+      .map(el => ({label: R.clean(el.labels?.[0] || el.getAttribute('aria-label') || ''), pick: el.type !== 'checkbox', consentControl: single(el)}));
+    return [...openRows(), ...menus().filter(menu => menu.required && menu.state !== 'filled').map(menu => ({label: menu.label, pick: true, consentControl: single(menu.el)})), ...controls].filter(row => row.label);
   };
   // filesShown(ms): resolves {waited, shown} once every file we attached shows in its field, or after `ms`. Why (13 Dec 2026, the practice app): a field that shows the CV's name 6 s after the attach was judged
   // in between as "the CV is missing", so a finished form went back to the person. The page's own change ends the wait; `ms` counts once per field, so one that never shows its file is not waited for again.

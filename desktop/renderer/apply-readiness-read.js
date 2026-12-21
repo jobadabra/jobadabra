@@ -1,4 +1,10 @@
 // The Jobs page's read of one job through Apply readiness (lib/apply-readiness.js), pure so a node test can play it.
+import {consentRead} from './apply-triage-mode.js';
+
+/** Project a held check against the current window preference once the desktop has supplied it. */
+export function currentReadiness(read, settings) {
+  return settings ? consentRead(read, settings) : read;
+}
 /**
  * The Jobs page's read of one job through Apply readiness (`pilot.applyReadiness`): the check as a read (`stored` when it came from the record), a kit that could not be drafted, when no form was read either, as an unreadable read that says why,
  * null when nothing was read. A drafted kit marks the job, so the next check does not draft it again. Takes the pilot bridge and the job row; never throws past the pilot's own rejection.

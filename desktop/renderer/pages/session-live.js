@@ -331,12 +331,12 @@ export function renderLive(shown, on) {
     document.dispatchEvent(new Event('ready-sending'));
     if (view === v) renderLive(v.item, v.on);
   }, 'send'), {disabled: !canSend(reviewed)}));
-  const goOnWords = buttonOf([card.kept ? 'Continue' : 'FillAgain']);   // the row's own words for a closed form (next-step.js)
-  // Fill it again (a closed form): the press turns it off until main answers; a refusal says why and the card stays as it was.
+  const goOnWords = buttonOf(['Continue']);   // the row's own words for a closed form (next-step.js)
+  // Continue (a closed form): the press turns it off until main answers; a refusal says why and the card stays as it was.
   const again = () => button(goOnWords, 'primary', async event => { event.currentTarget.disabled = true; await on.again?.(); });
   // Show it: the same held page, large, the fields left numbered and named (owner, 16 Dec 2026, approved as rendered); the person clicks and types on it as in the small view.
   const onPage = step => () => button(buttonOf([step]), 'primary', () => revealPreview(item.id, true));
-  // In the row, Open in my browser is the one way on of a form our servers filled (primary), and the second way of a closed one (secondary).
+  // In the row, Open in my browser is the one way on of a form our servers filled or whose form was never found; a closed one goes on here.
   const open = () => button(t('pagesSession.openBrowser'), ['served', 'noform'].includes(card.kind) ? 'primary' : 'secondary', on.open, 'external');
   // Fill it again on a closed form that still asks something: a page found open after all takes the answers in place (pages/held-answer-press.js, A01); a page that is gone keeps each answer like a Needs-you answer, then the form
   // is filled again in the background from its kept copy (lib/fill-again.js: it stops at Ready, nothing is pressed).
@@ -346,7 +346,7 @@ export function renderLive(shown, on) {
     const inPage = given.length && answersInPage(item) ? await answerInPage(item, given, on) : 'gone';
     if (inPage !== 'gone') { pressed.disabled = inPage === 'done'; return; }
     for (const one of given.filter(each => !each.picks)) {   // this form's own options are never kept as an answer (Claude review on #5041): they are asked again
-      const kept = await Promise.resolve(window.pilot.rememberAnswer(one.question, one.value)).catch(error => ({ok: false, error: String(error?.message || error)}));
+      const kept = await Promise.resolve(window.pilot.rememberAnswer(one.question, one.value, item.id)).catch(error => ({ok: false, error: String(error?.message || error)}));
       if (!kept?.ok) { pressed.disabled = false; on.toast?.(t('pagesReadyTab.answerNotSaved'), kept?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); return; }
     }
     await on.again?.();
@@ -365,7 +365,7 @@ export function renderLive(shown, on) {
   };
   const draw = {stop, submit, send, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), cancelRun: () => button(buttonOf(['CancelRun']), 'primary', () => on.cancel?.()), openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext,
     renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.())};
-  const opens = () => { const node = button(buttonOf([item.background.kept ? 'Continue' : 'FillAgain']), 'primary', () => {}); node.disabled = true; node.setAttribute('aria-busy', 'true'); return node; };
+  const opens = () => { const node = button(goOnWords, 'primary', () => {}); node.disabled = true; node.setAttribute('aria-busy', 'true'); return node; };
   const actions = reopening(item.id) ? [opens()] : row.filter(name => name !== 'hint').flatMap(name => [].concat(draw[name]()));
   drawActions($('ss-actions'), actions);
   paintEnding(item);
