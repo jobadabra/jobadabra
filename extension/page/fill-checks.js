@@ -59,6 +59,22 @@
   }, true);
   /** Whether the box stands as the person's own click left it, with the words it had then. */
   const setByHand = box => { const left = byTheirHand.get(box); return !!left && left.checked === box.checked && left.words === boxWords(box); };
+  // The groups of the page's own choices (page/radios.js) where the person's own press was the last one: one left with nothing chosen was emptied by them, not by the site.
+  const pressedGroups = new WeakSet();
+  window.addEventListener?.('click', event => {
+    if (!event.isTrusted || document.documentElement.hasAttribute('data-jobadabra-driving')) return;
+    for (const el of event.composedPath()) if (el.matches?.('[role=radiogroup], [data-jobadabra-group]')) { pressedGroups.add(el); return; }
+  }, true);
+  /**
+   * Each question answered with the page's own buttons (Yes/No buttons, drawn radios; page/radios.js), as a row of the kept form's snapshot (desktop/ready-fill/live.mjs): the words chosen, '' for none.
+   * Why (21 Dec 2026, seen live): only inputs, menus and text areas were read, so a "Yes" pressed for the person was lost at a restart and their ready form came back with the question open.
+   */
+  const choicesNow = () => window.__jobadabraFillKit.radioOps.ariaFields().map(({field, label}) => {
+    const group = window.__jobadabraFillKit.radioOps.groupOf(field.slice(5));
+    if (!group) return null;
+    const value = window.__jobadabraFillKit.radioOps.chosenOf(group), gave = group.dataset.jobadabraGave, ours = gave !== undefined && gave === value.slice(0, 160);
+    return {id: field, name: field, type: 'choice', label: label.slice(0, 300), value, shown: value, ours, declares: ours ? group.dataset.jobadabraDeclares || '' : '', emptied: (!value && pressedGroups.has(group)) || undefined};
+  }).filter(Boolean);
   /**
    * Puts back the boxes as the person had left them on this form before it was reopened (`boxes`: [{key, value, words, checked}], desktop/lib/kept-boxes.js).
    * Invariant: a box is pressed only when exactly one on the page has the same id or name, the same value and word for word the same text; changed words are asked again. Each box once, so a
@@ -124,5 +140,5 @@
     }
     return result;
   };
-  Object.assign(window.__jobadabraFillKit, {pickCheckboxOption, setCheckbox, wantsChecked, wantsUnchecked, boxOf, boxWords, setByHand, putBackBoxes, tickConsents, fillConsentChoices});
+  Object.assign(window.__jobadabraFillKit, {pickCheckboxOption, setCheckbox, wantsChecked, wantsUnchecked, boxOf, boxWords, choicesNow, setByHand, putBackBoxes, tickConsents, fillConsentChoices});
 })();

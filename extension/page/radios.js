@@ -103,6 +103,10 @@
       return isOn(option);
     };
     const checked = radios => radios.some(isOn);
+    /** The words of the option a group (its element) shows as chosen, '' for none. */
+    const chosenOf = group => { const on = radiosOf(group).find(isOn); return on ? nameOf(on) : ''; };
+    /** Marks a group as answered by our fill with what it shows now, however it was pressed (by the fill, or for real: page/press-real.js), so a later read tells ours from the person's (page/fill-checks.js choicesNow). */
+    const stampChoice = group => { group.setAttribute('data-jobadabra-filled', ''); group.dataset.jobadabraGave = chosenOf(group).slice(0, 160); };
     const pickAriaRadio = (key, answer) => {
       const group = groupOf(key);
       const match = group && optionFor(radiosOf(group), answer, nameOf);
@@ -167,6 +171,6 @@
       .map(row => ({...row, filled: checked(radiosOf(groupOf(row.field.slice(5))))}));
     // The option of a group (its element) whose name is the answer, for a press for real (page/press-real.js); null for a legal question or no such option.
     const optionOf = (group, answer) => { const match = group && optionFor(radiosOf(group), answer, nameOf); return match && !LEGAL.test(`${groupName(group, radiosOf(group))} ${nameOf(match)}`) ? match : null; };
-    return {nameOf, groupOf, nativeGroups, nativeKeys, nativeOptions, nativeOptionOf, pickRadio, pickAriaRadio, ariaFields, ariaRows, optionOf, isOn};
+    return {nameOf, groupOf, nativeGroups, nativeKeys, nativeOptions, nativeOptionOf, pickRadio, pickAriaRadio, ariaFields, ariaRows, optionOf, isOn, chosenOf, stampChoice};
   };
 })();

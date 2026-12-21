@@ -64,7 +64,7 @@
     if (!control) return false;
     const taken = holds(control, answer);
     window.__jobadabraAttempts?.note(control.el, 'press_real', before.get(field), taken);
-    if (taken) { window.__jobadabraForgetNotTaken?.(field); if (control.kind === 'menu') { window.__jobadabraReadBack?.notePick(control.el); window.__jobadabraReadBack?.notePicks?.(control.el, [answer]); } }
+    if (taken) { window.__jobadabraForgetNotTaken?.(field); if (control.kind === 'group') ops()?.stampChoice?.(control.el); if (control.kind === 'menu') { window.__jobadabraReadBack?.notePick(control.el); window.__jobadabraReadBack?.notePicks?.(control.el, [answer]); } }
     return taken;
   };
 })();

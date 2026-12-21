@@ -15,7 +15,7 @@ import {sessionTabUrl} from '../../../lib/session-tab.js';
 
 const url = 'https://jobs.example.test/analyst', NOW = Date.parse('2026-12-21T10:00:00Z'), SESSION = 's1', config = {mode: 'fill', chosenAt: 'c1'};
 const field = (name, value, more = {}) => ({id: name, name, field: name, label: `Question ${name}`, kind: 'text', type: 'text', value, ...more});
-const FORM = ['a', 'b', 'c', 'd', 'e'], FILLED = FORM.map(name => field(name, name === 'e' ? '' : `answer ${name}`, {ours: true}));
+const FORM = ['a', 'b', 'c', 'd', 'e'], FILLED = FORM.map(name => field(name, name === 'e' ? '' : `answer ${name}`, {ours: true, ...(name === 'd' ? {type: 'choice', shown: 'answer d'} : {})}));   // d: answered with the page's own Yes/No buttons (live.mjs)
 const FOUR = {a: 'answer a', b: 'answer b', c: 'answer c', d: 'answer d'};
 // Every reason a run is handed over for while its page may hold a form and the person may go on with it.
 const REASONS = ['no_progress', 'needs_user', 'incomplete_or_uncertain', 'judgment_unavailable', 'page_unavailable', 'page_moved', 'page_changed_or_incomplete', 'browser_session_unavailable',

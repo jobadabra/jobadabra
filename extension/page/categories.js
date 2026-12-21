@@ -5,13 +5,14 @@
 // what to agree to yourself. Guarded by desktop/test/unit/extension/fill-categories.test.js.
 (() => {
   const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
+  const groupAt = field => (String(field).startsWith('aria:') ? window.__jobadabraFillKit?.radioOps?.groupOf?.(String(field).slice(5)) : null);   // a question of the page's own buttons (page/radios.js)
   // clean-code-ok: Why (1 Nov 2026, rename to Jobadabra): only the old name in this function was renamed; its complexity is unchanged
   window.__jobadabraMarkCategories = (answers, rowOf) => {
     for (const item of answers || []) {
       const row = rowOf[item.field];
       // What the answer call read about the question (app-core/src/declared-facts.js): 'held' = a declaration about the person that nothing they saved states. Kept on the control, so a form
       // kept for later (desktop/lib/kept-forms.js) is not asked again and the check before an automatic send can see it.
-      const control = row && item.declares && (D.byId(item.field) || D.one(`[name="${CSS.escape(String(item.field).replace(/^(radio|group):/, ''))}"]`));
+      const control = row && item.declares && (groupAt(item.field) || D.byId(item.field) || D.one(`[name="${CSS.escape(String(item.field).replace(/^(radio|group):/, ''))}"]`));
       if (control) control.dataset.jobadabraDeclares = item.declares;
       if (!row || !['knockout', 'legal', 'demographic', 'preference', 'office_commitment', 'written', 'unanswered'].includes(item.category)) continue;
       if (item.category === 'preference' && item.use !== 'kind') continue;   // a proposed or typed preference is an ordinary answer; only the empty kind row is the person's own choice
