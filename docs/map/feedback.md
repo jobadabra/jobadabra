@@ -21,7 +21,7 @@ updated: 2026-12-21
 - `desktop/e2e/edit-codex.mjs`: the quick edit (two broker calls, no tools) that the Finder's self-review and the UI fixer use.
 - `desktop/e2e/lib/triage-findings.mjs`, `severity.mjs`: how Finder findings are judged and graded.
 - `desktop/lib/app-feedback.js`: "Send feedback" in the app; `tools/feedback-released.mjs` tells reporters which build carries their fix.
-- `desktop/lib/problem-report.js`: the one reporter of what the app notices by itself (fixed words only, once per application and cause, sent at once); `desktop/renderer/state-checks.js` holds the checks of states that cannot be, fed by `pages/state-watch.js`. A new check adds its codes there and in the site's `shared/problem-report.js`.
+- `desktop/lib/problem-report.js`: the one reporter of what the app notices by itself (fixed words only, once per application and cause, sent right away); `desktop/renderer/state-checks.js` holds the checks of states that cannot be, fed by `pages/state-watch.js`. A new check adds its codes there and in the site's `shared/problem-report.js`.
 - `tools/ci-agents.json`: the registry of CI agents (what each starts on, what it acts on).
 - More: `node desktop/scripts/codemap.mjs sentry fixer feedback`.
 

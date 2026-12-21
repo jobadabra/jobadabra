@@ -5,7 +5,7 @@
 // Invariants:
 //   - only a flow, a route, a step, an outcome and a reason from the lists here, seconds, and a random attempt id leave; any other reason is "other", never its text;
 //   - an attempt sends one start and one end; only one that finishes after it was called abandoned sends a second end, and the last end counts (the site's rule); a late Cancel is not one;
-//   - a failed or abandoned end carries the attempt's last ten steps with the seconds between them (`trail`, to the site only) and is sent at once;
+//   - a failed or abandoned end carries the attempt's last ten steps with the seconds between them (`trail`, to the site only) and is sent right away (at once, or at the end of the send already running);
 //   - reporting never changes, delays or breaks the flow: every send and file write is caught.
 // Guard: test/unit/main/flow-health.test.js.
 import crypto from 'node:crypto';

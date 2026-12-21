@@ -117,7 +117,7 @@ export function registerTelemetryHandlers(ctx) {
       }
     });
     // Key flows (Connect Gmail…): each attempt's start and end, and the ones the last run left open (lib/flow-health.js).
-    const direct = {storage, record: (kind, fields) => telemetry.record(kind, fields), flush: () => telemetry.flush(), enabled: telemetry.enabled};   // a failure is sent at once, not at the 10-minute tick
+    const direct = {storage, record: (kind, fields) => telemetry.record(kind, fields), flush: () => telemetry.flush(), enabled: telemetry.enabled};   // a failure is sent right away (or in the send already running), not at the 10-minute tick
     startFlowHealth({...direct, version: identity.version, track});
     startProblemReports(direct);
     startSnapshots({storage, track: analytics?.track, enabled: telemetry.enabled});   // what this install has switched on: daily and on change (lib/settings-snapshot.js)

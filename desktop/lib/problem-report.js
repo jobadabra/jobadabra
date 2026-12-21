@@ -1,4 +1,4 @@
-// The one reporter of a problem the app notices by itself: a state that cannot be, a silent press, a person who struggles. The checks call only this; it sends a technical report of kind "problem" at once.
+// The one reporter of a problem the app notices by itself: a state that cannot be, a silent press, a person who struggles. The checks call only this; it sends a technical report of kind "problem" right away: at once, or in the send already running, which takes it when it ends (lib/telemetry.js flush re-reads its queue).
 // Why (21 Dec 2026, owner: "detect all bugs/failures/problems/errors on every installation and act on them before user stop using the app"): spec docs/superpowers/specs/2026-12-21-catch-problems-first.md.
 // Invariants:
 //   - only words from the lists here and in flow-health.js FLOWS, whole numbers and the random attempt id leave; an unknown code or button is "other", any other unknown value is dropped;
