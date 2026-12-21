@@ -89,6 +89,8 @@ export const events = {
   'stuck': {url: 'string', host: 'string', why: 'string', needs: 'string?', accountStep: 'string?', tab: 'number', session: 'string?', boot: 'string?', page: 'string?'},
   'account-pressed': {host: 'string', url: 'string?', job: 'string?', state: 'string', session: 'string?', boot: 'string?'},
   'account-fact': {fact: 'string', text: 'string?', host: 'string?', url: 'string?', job: 'string?', session: 'string?', boot: 'string?'},
+  'submit-pressed': {press: 'number', url: 'string?', job: 'string?', session: 'string?', boot: 'string?'},
+  'submit-refused': {press: 'number', url: 'string?', job: 'string?', session: 'string?', boot: 'string?'},
   'ai-failed': {url: 'string?', host: 'string', why: 'string'},
   'take-over': {url: 'string', page: 'string?', host: 'string?', consent: 'boolean?'},
   'claude-auto': {on: 'boolean'},

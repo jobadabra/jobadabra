@@ -423,7 +423,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     return serial(async () => {
       if (!owner) ({owner} = await browserOf().start({port, token: token()}));
       const item = itemFor(id); if (!item) return {ok: false};
-      await markManual(item, 'cancelled');
+      const ended = await markManual(item, 'cancelled');
+      if (ended?.why === 'sending') return {ok: false, why: 'sending', closed: false};   // its tab reads the site's reply
       return {ok: true, closed: await browserOf().closeSession(id)};
     });
   }
@@ -470,6 +471,12 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const state = await store.read(item.url);
     return state?.session === item.id && state.state === 'ready_for_review' && !state.manualOverride && typeof state.submitControl === 'string' ? state.submitControl : '';
   }
+  /** The person's Submit in Chrome ('submit-pressed'), or the page's refusal of it ('submit-refused'): the store's mark, which holds every automatic send of the job. */
+  const personPress = async (type, url, press) => {
+    const settled = type === 'submit-refused';
+    await (settled ? store.pressRefused : store.pressedInChrome)(url, press);
+    log('apply', settled ? 'the page refused the Submit pressed in Chrome' : 'Submit pressed in Chrome: no automatic send of this job', {session: press.session});
+  };
   // A destination move runs before the hand-off commits so a failure leaves the original form open.
   async function handOver(id, read, {reason = 'opened_in_browser', needed = false, prepare} = {}) {
     return serial(async () => {
@@ -479,7 +486,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       const handoff = address ? await read(address).catch(() => null) : null;
       if ((needed || prepare) && !handoff) return {ok: false};
       const manual = await markManual(item, reason, prepare && (() => prepare(handoff)));
-      if (prepare && manual.ok === false) return {ok: false};
+      if (manual.ok === false) return {ok: false, why: manual.why || ''};   // not saved: the hidden form stays and nothing opens (A34)
       await browserOf().closeSession(id).catch(() => false);
       log('apply', 'background application opened in the person\'s browser', {session: item.id, handoff: !!handoff});
       return {ok: true, handoff};
@@ -487,5 +494,5 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   // cs 4/4 (lib/background-apply-cloud.js): which items the cloud may hold, the move of one, the site's outcome written back.
   const cloud = createCloudSide({store, terminals, serial, cache, itemFor, closeSession: id => browserOf().closeSession(id), notify, tellAway, applied: () => (applied ||= appliedMessageFor(storage)), log, now, ownFile: keeper.ownFile});
-  return {continuing: () => reopened.size, heldParts: {store, owner: () => owner, browser: browserOf, cache, serial, keeper, reopen: async (item, state) => { restored(item, state); terminals.clearStuck?.(item.id); ({owner} = await browserOf().start({port, token: token()})); wakeBrowser('a continued form'); }}, cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => { progress.sign(id); held.sign(id); }, keepForms, keepEdit, cancel, notSent, stopOne, stopMany: ids => stopBackground(ids, {itemFor, browser: browserOf, stopOne}), endHandoff, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, cannotRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
+  return {continuing: () => reopened.size, heldParts: {store, owner: () => owner, browser: browserOf, cache, serial, keeper, reopen: async (item, state) => { restored(item, state); terminals.clearStuck?.(item.id); ({owner} = await browserOf().start({port, token: token()})); wakeBrowser('a continued form'); }}, cloud, personPress, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => { progress.sign(id); held.sign(id); }, keepForms, keepEdit, cancel, notSent, stopOne, stopMany: ids => stopBackground(ids, {itemFor, browser: browserOf, stopOne}), endHandoff, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, cannotRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
 }

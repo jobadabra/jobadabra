@@ -1,5 +1,6 @@
 // Register the real session IPC flows with injected app services, so scenarios exercise the same handlers as Electron.
 import fs from 'node:fs';
+import {chromeMove} from './one-live-form-wiring.js';
 import path from 'node:path';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import * as terminals from './terminals.js';
@@ -9,7 +10,8 @@ import * as quitDialog from './quit-dialog.js';
 import {sessionIpc} from './session-contracts.js';
 import {closeFormTab, openFormTab} from './form-tab.js';
 import {sessionsNamedIn} from './session-tab.js';
-import {answersFromSnapshot, keepForJob} from './ready-handoff.js';
+import {keepForJob} from './ready-handoff.js';
+import {UNSURE, beingSentNow, moveOut} from './one-live-form.js';
 import {cloudRunsOf} from './cloud-runs.js';
 import {readHandoff} from './live-view-handlers.js';
 import {createFormWindow} from './form-window.js';
@@ -67,15 +69,23 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   // Store writes one at a time: each is its own engine process, and Cancel all closes many tabs at once (SQLite locks, Notion's rate limit).
   let storeTail = Promise.resolve();
   const storeTurn = work => { const result = storeTail.then(work); storeTail = result.catch(() => {}); return result; };
+  // Ends one application's fill and its tab. -> {closed}, or {why: 'sending'} when its Submit is out: then nothing was touched.
+  async function endRun(old) {
+    const retired = old.background ? await background().cancel(old.id) : null;
+    if (retired?.why === 'sending') return retired;   // the store knows better than this list: its press is out, so nothing of it is stopped or closed (A34)
+    terminals.stop(old.id);
+    review.queueClose(old.id);
+    return retired || {closed: await closeSessionTab({review, closeTab}, old)};
+  }
   // One application cancelled, the person already asked: its fill stops, its tab (Chrome's or the hidden browser's) closes, the job goes back to Kit ready, the session leaves.
   // Read again here: while the question was open it may have been submitted, or started sending (session-state.js cancellable); then it is left alone ({ok: true, skipped}).
   async function cancelOne(id) {
     const old = terminals.get(id);
     if (!old || !cancellable([old]).length) return {ok: true, skipped: true};
     const started = Date.now();
-    terminals.stop(old.id);
-    review.queueClose(old.id);
-    const closed = old.background ? (await background().cancel(old.id)).closed : await closeSessionTab({review, closeTab}, old);
+    const ended = await endRun(old);
+    if (ended.why === 'sending') return {ok: true, skipped: true};
+    const closed = ended.closed;
     const reset = DEMO ? {ok: true} : await storeTurn(() => pipeline.unapply(storage, old.url)).catch(error => ({ok: false, error: error.message}));
     if (!reset.ok) return {ok: false, error: `Notion: ${reset.error || 'not updated'}. The session stays; try again.`, closed};
     if (!DEMO) skipCancelled(storage, old.url);
@@ -86,13 +96,11 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   }
   const ask = async ({message, detail, buttons}, popup) => (await dialog.showMessageBox(getWindow() && !getWindow().isDestroyed() ? getWindow() : undefined,
     {popup, type: 'none', icon: nativeImage.createFromPath(path.join(here, 'assets', 'icon.png')), buttons, defaultId: 1, cancelId: 1, message, detail})).response === 0;
-  // Why (13 Dec 2026, owner's run): Submit was pressed and no confirmation came. A fill, Start again or Open in my browser here is the way to send the same application twice, so only the person's answer moves it.
-  const UNSURE = {ok: false, error: 'Submit was already pressed for this application. Check whether it went through, and do not send it again until you know.'};
   checkedSessions.handle('sessionCancel', async (_, id) => {
     const old = terminals.get(String(id));
     if (!old) return {ok: false, error: 'This session is no longer in the list.'};
     if (pressedUnsure(old.background)) return finish(old);
-    if (beingSent(old)) return {ok: false, error: `${old.company || 'This application'} is being sent right now. Its reply from the site settles it; wait a moment.`};
+    if (beingSent(old)) return beingSentNow(old.company);
     if (!await ask(quitDialog.cancel(old.company), 'cancel-application')) return {ok: false, cancelled: true};
     // Why (17 Dec 2026, the owner's run: one Cancel took 1.2-6.6 s, the store write, and its row looked unchanged until it left): the row says "Cancelling…" from the yes, as Cancel all does.
     terminals.setCancelling(old.id, true);
@@ -124,10 +132,10 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     const old = terminals.get(String(id));
     if (!old) return {ok: false, error: 'This session is no longer in the list.'};
     if (pressedUnsure(old.background)) return UNSURE;
-    const started = Date.now();
-    terminals.stop(old.id);
-    review.queueClose(old.id);
-    const closed = old.background ? (await background().cancel(old.id)).closed : await closeSessionTab({review, closeTab}, old);
+    if (beingSent(old)) return beingSentNow(old.company);
+    const started = Date.now(), ended = await endRun(old);
+    if (ended.why === 'sending') return beingSentNow(old.company);
+    const closed = ended.closed;
     // Applying is undone first (back to what it was: Kit ready), then the job is dismissed.
     const reset = DEMO ? {ok: true} : await pipeline.unapply(storage, old.url).catch(error => ({ok: false, error: error.message}));
     if (!reset.ok) return {ok: false, error: `Notion: ${reset.error || 'not updated'}. The session stays; try again.`, closed};
@@ -149,7 +157,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     terminals.setOutcome(old.id, 'restarted');
     // The new session first, then the old one goes: removed first, the page fell to another session for a moment (owner, 8 Oct 2026).
     const started = how === 'claude' ? await apply.claudeOne(storage, old.url, undefined, undefined, undefined, details(old))
-      : DEMO ? apply.openOne(old.url, {session: old.id}) : await apply.applyOne(storage, old.url, details(old));
+      : DEMO ? apply.openOne(old.url, {session: old.id}) : await apply.applyOne(storage, old.url, details(old), {move: chromeMove(storage)});
     appLog('sessions', `started again by the user: ${how}`, {id: old.id, kind: old.kind, ok: !!started?.ok, next: started?.session?.id || ''});
     if (started?.session?.id) terminals.show(started.session.id);
     if (started?.ok) terminals.remove(old.id); else terminals.setOutcome(old.id, '');
@@ -161,12 +169,8 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   const openInChrome = async old => {
     const missing = DEMO ? null : extensionGate();   // asked before the form is given away: without the extension nothing could put it back, and the card stays as it was
     if (missing) return missing;
-    const handed = await background().handOver(old.id, readHandoff);
-    if (!handed?.ok) return {ok: false, error: 'This application\'s hidden form could not be handed over. Try again.'};
-    const kept = handed.handoff || await cloudRunsOf(storage)?.handoff(old.id);   // a form our server filled has no hidden tab here: its hand-off is there
-    // A local hand-over carries no answers of its own (only our server's runs do): the page's own filled fields become them, typed back with no AI (ready-handoff.js answersFromSnapshot).
-    // No page kind: the hidden browser may have stopped on a posting or a sign-in page, so the person's Chrome reads its kind as usual (Claude review on #4819).
-    if (kept) keepHandoff(kept.night ? kept : {...kept, night: {role: '', answers: answersFromSnapshot(kept.snapshot?.fields)}}, old.url);
+    const moved = await moveOut(old, {background: background(), read: readHandoff, keep: keepHandoff, served: async id => cloudRunsOf(storage)?.handoff(id)});
+    if (!moved.ok) return moved;
     return restartAs(old, 'chrome');
   };
   // "Show in a window" (owner, 17 Dec 2026, D; "Ship it" on the render): a window opens first and receives the held tab's hand-off.
@@ -344,7 +348,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     if (pressedUnsure(old?.background)) throw new Error(UNSURE.error);
     if (old?.background) {
       const retired = await background().cancel(old.id);
-      if (!retired.ok) throw new Error(retired.error || 'The background application could not be stopped.');
+      if (!retired.ok) throw new Error(retired.why === 'sending' ? beingSentNow(old.company).error : retired.error || 'The background application could not be stopped.');
     }
     terminals.remove(String(id));
   });

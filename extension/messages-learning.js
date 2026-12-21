@@ -6,6 +6,7 @@ import {accountSkip} from './account.js';
 import {STARTING} from './panel-start.js';
 import {applyState, restored, setApply} from './apply-state.js';
 import {api} from './flow.js';
+import {firstPress, tellPressed} from './person-press.js';
 import {decide} from './log.js';
 import {stripMark} from './tab-pages.js';
 import {identityOf} from './tab-identity.js';
@@ -123,7 +124,7 @@ export function createLearningMessages(ctx) {
     if (message?.type === 'submitted' && sender.tab?.id != null) {
       const tabId = sender.tab.id;
       const url = pageKey(message.url || sender.tab.url || '');
-      const at = Date.now();
+      const at = Date.now(), press = firstPress(tabId, message.press);
       const fingerprint = pageFingerprint(message.snapshot || {});
       const where = submissionOutcome({at, from: url, to: url, before: fingerprint, after: fingerprint});
       // "Create account" or "Sign in" is not the application being sent: its "thanks for registering" must never mark it Applied.
@@ -131,6 +132,7 @@ export function createLearningMessages(ctx) {
         if (account) { decide('submitted', 'account page: a sign-in or sign-up press, not an application submit', {host: where.host, path: where.path}); return; }
         chrome.storage.session.set({[`submit:${tabId}`]: {at, url, fingerprint, calls: 0}}).then(() => watchSubmission(tabId)).catch(() => {});
         decide('submitted', 'submit pressed', {host: where.host, path: where.path});
+        tellPressed(sender.tab, press).catch(error => decide('submitted', `the app did not hear the press: ${error.message}`, {host: where.host}));
       });
       reply({ok: true});
       return false;

@@ -26,14 +26,14 @@ import {pageKey, sessionOfJob, markReportedConfirmations} from './server-pages.j
 import {fillNotice, noticeName, stateSoon} from './fill-notice.js';
 import * as terminals from './terminals.js';
 import {formIssue, notify, tabsHandler, accountPressedHandler, pageHandler, stuckHandler, takeOverHandler,
-  claudeAutoHandler, accountFactHandler, askStop, stopAsked, stopHeard, stoppedHandler, startedHandler} from './server-hooks.js';
+  claudeAutoHandler, accountFactHandler, personPressHandler, askStop, stopAsked, stopHeard, stoppedHandler, startedHandler} from './server-hooks.js';
 
 export {extensionToken, sessionSubmitted, APPLIED, appliedSessions, reconcileAppliedSessions, localEnv, latestExtension, staleExtension, issueTicket, checkTicket} from './server-env.js';
 export {kept, contactSaved, me} from './server-contact.js';
 export {sessionOfJob, pageKey, markReportedConfirmations, judgeConfirmation, decidePageKind, decideAccountJudge, decideEscalation} from './server-pages.js';
 export {setNotifier, setWindowSignal, setAppliedHook, setRenderer, setTabsHandler, setSharedLogger, setProposalReporter, setAnswerReporter, setSessionReporter,
   setSitePasswordHandler, setReviewHandler, setLearnedHandler, setVisitHandler, setVisitRoute, setVisitFilters, setMissesHandler,
-  setControlsHandler, setAliasesHandler, setRecipesHandler, setRememberHandler, setJoinHandler, setFocusHandler, setStuckHandler, setClaudeAutoHandler, setAccountFactHandler, setAccountPressedHandler, setPageHandler, setTakeOverHandler,
+  setControlsHandler, setAliasesHandler, setRecipesHandler, setRememberHandler, setJoinHandler, setFocusHandler, setStuckHandler, setPersonPressHandler, setClaudeAutoHandler, setAccountFactHandler, setAccountPressedHandler, setPageHandler, setTakeOverHandler,
   setErrorWatcher, setFormIssueHandler, setOpenHandler, setAccountCodeHandler, setStoppedHandler, setStartedHandler} from './server-hooks.js';
 
 export {DEFAULT_PORT, portFrom};   // defined in server-listen.js (the demo's card needs the port without this file's imports; the test-app guard reads portFrom)
@@ -132,6 +132,7 @@ async function reportEvent(storage, event) {
   if (event.type === 'stopped') { stoppedHandler(event, stopHeard(event)); return; }
   if (event.type === 'started') { startedHandler(event); return; }   // the person started it again on one tab: its session leaves "Stopped" (lib/stop-all.js startForm)
   if (event.type === 'page') { pageHandler(event); return; }   // the page's step, as it happens (extension/page-mark.js)   // the extension stopped: no job lookup, nothing else to do (the person's Stop)
+  if (event.type === 'submit-pressed' || event.type === 'submit-refused') { personPressHandler(event); return; }   // at once, before any job lookup: an automatic send may be a moment away
   // The page the panel reports may be the posting's form (Ashby /application, Lever /apply), not the posting itself.
   const url = ownJob(event);
   const find = jobs => jobs.find(j => sameJob(j.url, url)) || jobs.find(j => j.url && isFormOf(url, j.url));
