@@ -92,21 +92,64 @@ const namesItself = (item, write) => item.kind === 'tick' && !!write && !!item.a
 const rowHead = (item, write) => [...(namesItself(item, write) ? [] : [el('b', 'ss-need-title', item.unnamed ? t('pagesDynamicSessionReports.m350', {unnamed: item.unnamed, count: item.unnamed}) : item.label)]),
   ...(item.knockout ? [el('b', 'ss-need-knock', t('pagesDetails.knockout'))] : [])];
 
+/** What a given answer is shown as in its kept row: the value, the options picked, or nothing for an agreement (its text is the row's own). */
+const shownOf = row => (row.item.kind === 'tick' ? '' : row.item.kind === 'several' ? answerOf(row).picks.join(', ') : String(row.value || '').trim());
+
+// Two fields may share one label (askedItems marks both page-only): each row is its label and which of them it is, so neither is dropped (Codex review on #5091).
+const rowIds = items => items.map((item, at) => JSON.stringify([item.label, items.slice(0, at).filter(other => other.label === item.label).length]));
+
+/**
+ * Why (A77, 21 Dec 2026, 0.9.81, met live): the page stops asking a question once it is answered, so the drawn-again list lost its row and the next one moved up under the pointer, where a second press answered
+ * the wrong question in the employer's form. `memory` ({order, done, list}, one per open drawer, kept by pages/session-live.js asksBlock) keeps the rows in the order first shown: an answered one stays in its place as a
+ * row with its answer and no control (renderKept; the one place to give it a way to change the answer), a question the page asks again is open again, a new one comes after those shown.
+ */
+function withMemory(items, memory) {
+  memory.order ||= [];
+  memory.done ||= new Map();
+  for (const row of memory.list?.doneRows() || []) memory.done.set(row.id, row);
+  // Why (Codex review on #5091): a report can drop a question before its write has answered; that very row (its buttons off) is moved into the new list, and its writer finishes it there.
+  const flying = new Map((memory.list?.busyRows() || []).map(row => [row.id, row]));
+  const asked = new Map(rowIds(items).map((id, at) => [id, items[at]])), merged = [];
+  for (const id of memory.order) {
+    if (flying.has(id)) { merged.push({id, item: flying.get(id).item, live: flying.get(id)}); asked.delete(id); }
+    else if (asked.has(id)) { memory.done.delete(id); merged.push({id, item: asked.get(id)}); asked.delete(id); }
+    else if (memory.done.has(id)) merged.push({id, item: memory.done.get(id).item, shown: memory.done.get(id).shown});
+  }
+  for (const [id, item] of asked) merged.push({id, item});
+  memory.order = merged.map(each => each.id);
+  return merged;
+}
+
+/** A row that was answered here and is no longer asked by the page: its name, the answer given, "Filled in the page"; nothing to press. */
+function renderKept(row, number, shown) {
+  row.done = true;
+  row.shown = shown;
+  row.node.classList.add('is-used', 'is-kept');
+  // No box here to carry an agreement's text, so its name is always said (Codex review on #5091).
+  row.body.append(...rowHead(row.item, false), ...(shown ? [el('span', 'small', shown)] : []), el('span', 'muted small ss-ask-used', t('pagesReadyTab.usedOne')));
+  row.node.append(el('span', 'ss-need-num', '✓'), row.body);
+}
+
+// Why (Codex and Claude review on #5006; Codex review on #5091): two answers given quickly were each written while the other was still open, so neither was the last one and the run never went on. One write at a
+// time, on one chain per drawer (`turns` is its memory, so a redrawn list queues behind the one before), and whether it is the last is asked when its turn comes.
+function writeInTurn(write, turns) {
+  return write && ((item, answer, last) => (turns.turn = (turns.turn || Promise.resolve()).then(() => write(item, answer, {last: last()})).catch(() => 'refused')));
+}
+
 /**
  * `state`: the form's report. `write(item, {value} | {key, picks} | {tick, key, text}, {last})` -> 'done' | 'gone' | 'refused': puts one answer, or the person's tick of exactly that text, into the held page; null on a closed form, whose answers go
  * in with Fill it again. `namesOnly`: an open page that takes no answer from here: the questions are lines to read, with no box (Codex review on #5006). `showInPage(label)`: opens the page at a field only it can take. `typed`: {label: text} kept from an earlier drawing.
  * -> the list, or null when nothing is asked. `.answers()`: [{question, value, input}] of the rows not written yet, with {key, picks} for the options of a several-choice question (its `value` is only what a redraw needs, never an answer to write or save); `.next()`: the first row still open, one answered here before one only the page takes, {question, kind, input, onPage: only the page can take it} or null; `.used()`: whether one is being or was written; `.left()`: how many rows are still open.
  */
-export function askedList(state, {write = null, namesOnly = false, showInPage = () => {}, typed = {}} = {}) {
-  const items = askedItems(state);
-  if (!items.length) return null;
-  const rows = [], isLast = row => rows.every(other => other === row || other.done), list = el('ol', 'ss-asked');
-  // Why (Codex and Claude review on #5006): two answers given quickly were each written while the other was still open, so neither was the last one and the run never went on. One write at a
-  // time, and whether it is the last is asked when its turn comes.
-  let turn = Promise.resolve();
-  const inTurn = write && ((item, answer, last) => (turn = turn.then(() => write(item, answer, {last: last()})).catch(() => 'refused')));
-  for (const item of items) {
-    const row = {item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')};
+export function askedList(state, {write = null, namesOnly = false, showInPage = () => {}, typed = {}, memory = null} = {}) {
+  const shownItems = askedItems(state), merged = memory ? withMemory(shownItems, memory) : shownItems.map(item => ({item}));
+  if (!shownItems.length && !merged.some(each => each.shown !== undefined || each.live)) return null;
+  const rows = [], isLast = row => (memory?.list?.rows || rows).every(other => other === row || other.done), list = el('ol', 'ss-asked');
+  const inTurn = writeInTurn(write, memory || {});
+  for (const {id, item, shown, live} of merged) {
+    if (live) { rows.push(live); list.append(live.node); continue; }
+    const row = {id, item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')};
+    if (shown !== undefined) { renderKept(row, rows.length + 1, shown); rows.push(row); list.append(row.node); continue; }
     const line = el('div', 'ss-ask-line');
     if (!namesOnly) line.append(...controls(row, {write: inTurn, showInPage, typed, isLast}));
     row.body.append(...rowHead(item, write && !namesOnly), line);
@@ -119,6 +162,10 @@ export function askedList(state, {write = null, namesOnly = false, showInPage = 
   list.answers = () => rows.filter(row => !row.done && row.input && CONTROL[row.item.kind]).map(row => ({question: row.item.label, value: String(row.value || '').trim(), ...(row.item.kind === 'several' ? answerOf(row) : {}), input: row.input}));
   list.next = () => { const open = rows.filter(one => !one.done), row = open.find(one => !one.onPage && one.item.kind !== 'page') || open[0]; return row ? {question: row.item.label, kind: row.item.kind, input: row.input, onPage: !!row.onPage} : null; };
   list.used = () => rows.some(row => row.done || row.busy);   // also while one is being written: the run goes on, and the drawer is drawn again, before that write has answered
+  list.rows = rows;   // isLast reads the list on screen: a row moved here by a redraw asks it, not the list it left
+  list.busyRows = () => rows.filter(row => row.busy && !row.done);
+  list.doneRows = () => rows.filter(row => row.done).map(row => ({id: row.id, item: row.item, shown: row.shown ?? shownOf(row)}));
+  if (memory) memory.list = list;
   list.left = () => rows.filter(row => !row.done).length;
   return list;
 }

@@ -312,6 +312,9 @@ export const messages = {
   "submittedMarked": "Eingereicht · als Beworben markiert",
   "workingEllipsis": "In Bearbeitung…",
   "yourTurnSubmit": "Du bist dran: in Chrome prüfen und senden",
+  "openedHeld": "Stelle in Jobadabra geöffnet{when}",
+  "yourTurnSubmitGo": "Du bist dran: prüfen und auf {button} drücken",
+  "yourTurnFieldsGo": {"one": "Du bist dran: noch {count} Feld, dann auf {button} drücken", "other": "Du bist dran: noch {count} Felder, dann auf {button} drücken"},
   "unsaved": {
     "one": "{count} ungespeicherte Änderung",
     "other": "{count} ungespeicherte Änderungen"

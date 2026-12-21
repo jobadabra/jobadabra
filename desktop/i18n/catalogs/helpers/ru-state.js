@@ -312,6 +312,9 @@ export const messages = {
   "submittedMarked": "Отправлено · отмечено как поданное",
   "workingEllipsis": "В работе…",
   "yourTurnSubmit": "Ваша очередь: проверьте и отправьте в Chrome",
+  "openedHeld": "Вакансия открыта в Jobadabra{when}",
+  "yourTurnSubmitGo": "Ваша очередь: проверьте и нажмите «{button}»",
+  "yourTurnFieldsGo": {"one": "Ваша очередь: осталось {count} поле, затем нажмите «{button}»", "few": "Ваша очередь: осталось {count} поля, затем нажмите «{button}»", "many": "Ваша очередь: осталось {count} полей, затем нажмите «{button}»", "other": "Ваша очередь: осталось {count} поля, затем нажмите «{button}»"},
   "unsaved": {
     "one": "{count} несохранённое изменение",
     "few": "{count} несохранённых изменения",
