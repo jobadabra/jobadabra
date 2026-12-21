@@ -1,6 +1,7 @@
 // The app's side of the label meanings (site/src/aliases.js; format extension/alias-schema.js; plan in Notion "Knowledge as data"). The
 // extension asks the app, the app asks the site (with the same install token as the recipes), remembers the answer for a few hours and
 // passes on only what the shared schema accepts. Off with the Technical reports switch: nothing is asked, the built-in patterns work alone.
+import {LINK_KEYS} from './link-keys.js';
 import * as factAsks from './fact-asks.js';
 import {cleanLabel, validateBundle} from '../shared/alias-schema.js';
 import {FILE as DISCOVERY_FILE, cleanConfig} from './discovery-config.js';
@@ -46,8 +47,11 @@ export async function forExtension(storage, options = {}) {
   let local = {};
   try { local = JSON.parse(storage.readText('contact-label-keys.json') || '{}') || {}; } catch {}
   const mine = validateBundle(Object.entries(local).filter(([, key]) => key).map(([phrase, key]) => ({key, phrase: cleanLabel(phrase)})))
-    .map(({key, phrase}) => ({key, phrase})).filter(item => !shared.some(other => other.phrase === item.phrase));
-  return [...shared, ...mine];
+    .map(({key, phrase}) => ({key, phrase}));
+  // Why (A110, 21 Dec 2026): a shared meaning put a profile link into an exercise submission. A shared link meaning fills only when this Mac judged that wording the same.
+  const confirmed = item => !LINK_KEYS.includes(item.key) || mine.some(own => own.phrase === item.phrase && own.key === item.key);
+  const kept = shared.filter(confirmed);
+  return [...kept, ...mine.filter(item => !kept.some(other => other.phrase === item.phrase))];
 }
 // -> [{key, phrase}] for this install. Never throws: no meanings is a normal answer.
 export async function lookup(storage, {fetcher = globalThis.fetch, base = SITE, now = Date.now(), onSent = null} = {}) {

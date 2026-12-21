@@ -175,7 +175,7 @@ const ANSWER_SCHEMA = {
           category: { type: 'string', enum: ['knockout', 'legal', 'consent', 'demographic', 'contact', 'preference', 'office_commitment', 'normal', 'written'] },
           use: { type: 'string', enum: ['fill', 'propose'] },
           fact: { type: 'string', enum: FACT_KEYS },
-          link_box: { type: 'string', enum: ['work_page', 'own_site', 'other', 'none'] },   // the AI's reading of a link box (answer-facts.js LINK_RULE)
+          link_box: { type: 'string', enum: ['work_page', 'own_site', 'work_sample', 'other', 'none'] },   // the AI's reading of a link box (answer-facts.js LINK_RULE)
         },
       },
     },
