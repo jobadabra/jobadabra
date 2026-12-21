@@ -118,12 +118,15 @@ async function withFrames(cdp, main, {worlds = new Map(), targets = async () => 
   return merged;
 }
 
-// The first field a person can answer, scrolled to the top of the view; a page with none stays where it is.
-const FIRST_FIELD = `(() => {
+// The first field of the form with the most answerable fields, scrolled to the top of the view (a site search above the application is a form of one box and a search field: never it); a page with none stays where it is.
+export const FIRST_FIELD = `(() => {
   const shown = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
-  const first = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]), textarea, select, [role=combobox]')].find(e => !e.disabled && shown(e));
-  first?.scrollIntoView({block: 'start', behavior: 'instant'});
-  return !!first;
+  const fields = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=search]), textarea, select, [role=combobox]')].filter(e => !e.disabled && shown(e) && !e.closest('[role=search]'));
+  const groups = new Map();
+  for (const field of fields) { const home = field.closest('form') || document; groups.set(home, [...(groups.get(home) || []), field]); }
+  const best = [...groups.values()].sort((one, two) => two.length - one.length)[0];
+  best?.[0].scrollIntoView({block: 'start', behavior: 'instant'});
+  return !!best;
 })()`;
 
 // The one button whose words are `text` (the form judge's submit_control, copied from the page's own Buttons list), scrolled into view: its centre, or why not.
