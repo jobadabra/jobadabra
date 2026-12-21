@@ -69,6 +69,22 @@ class KindTests(unittest.TestCase):
             self.assertEqual(board_check.checked(board(1), entry, lambda url: '', '2026-12-21')[0], 'job board')
         self.assertNotIn('site_doubt', entry)
 
+    def test_listing_checks_do_not_reuse_the_home_only_or_previous_day_key(self):
+        entry = {'listing_seen': True, 'listing_companies': ['Employer A']}
+        with mock.patch('src.ai.decide.one', side_effect=self.ask('one employer')):
+            with mock.patch.object(careers, 'READER', 'auto'):
+                board_check.checked(board(1), entry, lambda url: HAULIER, '2026-12-21')
+                board_check.checked(board(1), entry, lambda url: HAULIER, '2026-12-22')
+        self.assertNotEqual(self.asked[0][1], board(1)['host'], 'the old home-only decision must not answer this richer question')
+        self.assertNotEqual(self.asked[0][1], self.asked[1][1], 'a cached answer from the first day is not a second verdict')
+        self.assertNotEqual(self.asked[0][2], self.asked[1][2], 'the shared wording cache must also see the distinct check')
+
+    def test_listing_evidence_precedes_a_home_digest_that_can_fill_the_ai_text_limit(self):
+        from src.ai import decide
+        board_check.kind(board(1), lambda url: '<title>' + 'x' * 1000 + '</title>',
+                         ask=self.ask('job board'), evidence={'listing_seen': True, 'listing_companies': ['Employer A']})
+        self.assertIn('Employer A', self.asked[0][2][:decide.MAX_TEXT])
+
     def test_no_address_or_no_home_page_is_gone_without_asking_the_ai(self):
         for error in (ValueError('not a public web address'), http(404), http(410), urllib.error.URLError(socket.gaierror(8, 'nodename'))):
             with self.subTest(error=error):

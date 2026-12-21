@@ -97,7 +97,7 @@ def checked(board, entry, fetch, day):
     """Keep an observed listing eligible until a contrary AI verdict is corroborated on a later day.
     Explicit earlier identities retain their existing handling; an unknown or busy answer confirms nothing.
     """
-    site, page = kind(board, fetch, evidence=entry)
+    site, page = kind(board, fetch, evidence={**entry, 'check_day': day})
     if site == 'job board':
         entry.pop('site_doubt', None)
     elif site in ('one employer', 'other') and entry.get('listing_seen') and entry.get('site_kind') is None:
@@ -132,10 +132,14 @@ def kind(board, fetch, ask=None, evidence=None):
         from ..ai import decide
         ask = decide.one
     # Why (21 Dec 2026, p8): the institutional home alone hid the public job-search section being classified.
-    text = f"Requested job listing: {board['search_url']}\nSite home:\n{digest(page)}"
+    key = urllib.parse.urlsplit(address).hostname
+    text = f"Requested job listing: {board['search_url']}\n"
     if evidence and evidence.get('listing_seen'):
-        text += '\nPreviously returned jobs. Observed company names (may be subsidiaries or inconsistent names): ' + json.dumps(evidence.get('listing_companies', []), ensure_ascii=False)
-    answer = ask(TOPIC, urllib.parse.urlsplit(address).hostname, text, KINDS, INSTRUCTIONS)
+        day = evidence.get('check_day', '')
+        key = f"{key}|listing:{board['search_url']}|{day}"
+        text += f"Identity check: {day}. Previously returned jobs. Observed company names (may be subsidiaries or inconsistent names): " + json.dumps(evidence.get('listing_companies', []), ensure_ascii=False) + '\n'
+    text += f"Site home:\n{digest(page)}"
+    answer = ask(TOPIC, key, text, KINDS, INSTRUCTIONS)
     return (answer if answer in KINDS else None), page
 
 
