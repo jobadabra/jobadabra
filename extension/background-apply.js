@@ -50,9 +50,8 @@ async function answerHeld(session, answers, {more = false} = {}) {
   try {
     for (const each of (Array.isArray(answers) ? answers : []).slice(0, 30)) {   // the app refuses more than 30 whole (desktop/lib/held-answer.js ANSWERS_MAX)
       const label = String(each?.label || '').slice(0, 1000), value = String(each?.value || '');   // the app refuses an answer past 4000 characters whole (desktop/lib/held-answer.js ANSWER_MAX)
-      if (typeof each?.tick === 'boolean') { done.push(await tickHeld(session, {key: String(each.key || ''), label, text: String(each.text || ''), tick: each.tick})); continue; }
-      if (Array.isArray(each?.picks)) { done.push(await pickHeld(session, {key: String(each.key || ''), label, picks: each.picks.map(String)})); continue; }
-      if (typeof each?.choose === 'string') { done.push(await chooseHeld(session, {key: String(each.key || ''), label, choose: each.choose})); continue; }
+      const press = personsPress(session, each, label);   // a tick, picks or one option: the person's own press, never a typed value
+      if (press) { done.push(await press); continue; }
       if (value.length > 4000) { done.push({label, found: false, ok: false, armed: false}); continue; }
       const at = label && value ? await owned().fieldIn(session, label) : null;
       if (!at) { done.push({label, found: false, ok: false, armed: false}); continue; }
@@ -64,6 +63,13 @@ async function answerHeld(session, answers, {more = false} = {}) {
     whole = done.length > 0 && done.every(each => each.ok);
   } finally { if (tabId && (more || !whole)) await pageHold(tabId); }   // also when a write threw: an opened page is never left running for the person's next answer
   return done;
+}
+/** The person's own press in the drawer for one answer: a tick (tickHeld), picks (pickHeld) or one option of an agreement (chooseHeld) -> its promise, or null for a typed value. */
+function personsPress(session, each, label) {
+  const key = String(each?.key || '');
+  if (typeof each?.tick === 'boolean') return tickHeld(session, {key, label, text: String(each.text || ''), tick: each.tick});
+  if (Array.isArray(each?.picks)) return pickHeld(session, {key, label, picks: each.picks.map(String)});
+  return typeof each?.choose === 'string' ? chooseHeld(session, {key, label, choose: each.choose}) : null;
 }
 /** The person's own tick of one agreement, in the one document that still shows exactly the text they read (page/tick-ask.js). It needs no page let go: the page's fill takes no part in it. */
 async function tickHeld(session, ask) {

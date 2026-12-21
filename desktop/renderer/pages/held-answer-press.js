@@ -22,7 +22,7 @@ export async function keepAnswers(given, on, item, {inPage = false} = {}) {
   return true;
 }
 
-// Why (21 Dec 2026): a drawer row also carries its control (`input`), which Electron's bridge cannot send, so a closed form's Fill it again failed before main could say the page was gone. Only an answer's own fields cross (a value, a tick with its text, or the picks with the field's key).
+// Why (21 Dec 2026): a drawer row also carries its control (`input`), which Electron's bridge cannot send, so a closed form's Fill it again failed before main could say the page was gone. Only an answer's own fields cross: a value, a tick with its text, the picks with the field's key, or the one option of an agreement (A163).
 const sent = ({question, value, key, picks, tick, text, choose}) => ({label: question, ...(typeof tick === 'boolean' ? {key, tick, text} : picks ? {key, picks} : choose ? {key, choose} : {value})});
 
 /**
