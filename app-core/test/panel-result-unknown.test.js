@@ -24,8 +24,11 @@ async function panel(session, needs = '', replies = null) {
   await new Promise((resolve) => setTimeout(resolve, 100));
   const root = window.document.getElementById('jobadabra-review-host').shadowRoot;
   root.querySelector('.pill').click();
-  await new Promise((resolve) => setTimeout(resolve, replies ? 4500 : 2500));
-  return { window, pill: root.querySelector('.pill b').textContent, sub: root.querySelector('.pill small').textContent, fill: !root.querySelector('.fill-box').hidden, again: !root.querySelector('.verify').hidden && !root.querySelector('.verify .v-again').hidden };
+  await new Promise((resolve) => setTimeout(resolve, replies ? 6500 : 2500));
+  if (root.querySelector('.card').hidden) root.querySelector('.pill').click();   // a closed card keeps its old drawing: read it as the person opens it
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  const line = root.querySelector('.unknown-note');
+  return { window, tag: root.querySelector('.job-meta .tag')?.textContent, line: line.hidden ? '' : line.textContent, pill: root.querySelector('.pill b').textContent, sub: root.querySelector('.pill small').textContent, fill: !root.querySelector('.fill-box').hidden, again: !root.querySelector('.verify').hidden && !root.querySelector('.verify .v-again').hidden };
 }
 
 const about = { id: 's1', url: 'https://jobs.example.com/1', title: 'Role', company: 'Example', status: 'input', note: '', live: false, kind: 'form', stuck: '' };
@@ -54,4 +57,13 @@ test('a lost poll keeps what is known; the app saying it has no such session giv
     assert.doesNotMatch(`${lost.pill} ${lost.sub}`, /submit|ready/i);
     assert.match(`${gone.pill} ${gone.sub}`, /submit|ready/i, 'the form is whole, so it is ready again: nothing stale is held');
   } finally { lost.window.close(); gone.window.close(); }
+});
+
+test('the tag never says "Not submitted" while the result is unknown, and does again after "It was not sent"', { skip: !JSDOM }, async () => {
+  const unknown = { matched: about.id, session: { ...about, resultUnknown: true }, watch: [], commands: [] };
+  const held = await panel(about, '', [unknown]), answered = await panel(about, '', [unknown, { matched: about.id, session: about, watch: [], commands: [] }]);
+  try {
+    assert.deepEqual([held.tag, held.line], ['Not confirmed yet', 'We don’t know if this was sent. Answer in Jobadabra before you send it again.']);
+    assert.deepEqual([answered.tag, answered.line], ['Not submitted', '']);
+  } finally { held.window.close(); answered.window.close(); }
 });

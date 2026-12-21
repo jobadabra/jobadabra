@@ -47,7 +47,9 @@
       $('.job').hidden = !title;
       $('.job-title').textContent = title || '';
       $('.job-meta').replaceChildren(...[company && Object.assign(document.createElement('span'), {textContent: company}),
-        Object.assign(document.createElement('span'), {className: `tag ${/applied/i.test(job?.stage || '') ? 'good' : ''}`, textContent: job?.stage || t("panel.notSubmitted", 'Not submitted')})].filter(Boolean));
+        Object.assign(document.createElement('span'), {className: `tag ${/applied/i.test(job?.stage || '') ? 'good' : ''}`, textContent: session?.resultUnknown ? t('panel.notConfirmed', 'Not confirmed yet') : job?.stage || t("panel.notSubmitted", 'Not submitted')})   // never claims either way after a Send with no result (owner, 22 Dec 2026)
+       ].filter(Boolean));
+      $('.unknown-note').hidden = !session?.resultUnknown;
       $('.go-there').hidden = !(moved && Number.isInteger(movedTab));
       const verify = $('.verify');
       verify.hidden = !needsYou || moved || filling;

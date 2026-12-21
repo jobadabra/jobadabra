@@ -85,6 +85,8 @@ export default {
   "panel.letterSetup": "Нужно подготовить сопроводительное письмо",
   "panel.required": "обязательные поля",
   "panel.notSubmitted": "Не отправлено",
+  "panel.notConfirmed": "Пока не подтверждено",
+  "panel.unknownSend": "Мы не знаем, отправлен ли отклик. Ответьте в Jobadabra, прежде чем отправлять снова.",
   "panel.yourAction": "Нужно ваше действие",
   "panel.movedSentence": "Отклик продолжается в другой вкладке.",
   "panel.working": "в процессе",

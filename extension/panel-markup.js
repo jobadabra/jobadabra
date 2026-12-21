@@ -158,6 +158,7 @@
         <div class="fill-box"><button class="primary fill"><i class="spin"></i><span class="label" data-jp-i18n="panel.fill">Fill this form</span></button><button class="stop-btn" type="button" title="Stops everything Jobadabra does, on every tab, until you press Apply in the app again" data-jp-title="panel.stopTitle" data-jp-i18n="panel.stop">Stop</button><p class="step-hint" data-jp-i18n="panel.countsHint">Counts update as new fields appear.</p></div>
         <div class="note trace-note" hidden><span data-jp-i18n="panel.trace">Chrome shows a debugging bar while Jobadabra keeps a trace of this fill, so you can report a problem.</span><button class="got-it" type="button" data-jp-i18n="panel.gotIt">Got it</button></div>
         <div class="note" hidden><span></span><button class="anyway" hidden data-jp-i18n="panel.anyway">Fill anyway</button></div>
+        <div class="note unknown-note" hidden><span data-jp-i18n="panel.unknownSend">We don’t know if this was sent. Answer in Jobadabra before you send it again.</span></div>
         <div class="left" hidden><h4 data-jp-i18n="panel.leftForYou">Left for you</h4><p class="knock" hidden></p><div class="list"></div></div>
         <div class="mine" hidden><h4 data-jp-i18n="panel.youAnswered">You answered</h4><div class="mine-list"></div></div>
         <button class="secondary recheck" type="button" hidden data-jp-i18n="panel.recheck">Check form again</button>

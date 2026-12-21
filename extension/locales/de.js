@@ -81,6 +81,8 @@ export default {
   "panel.letterSetup": "Anschreiben muss eingerichtet werden",
   "panel.required": "Pflichtfelder",
   "panel.notSubmitted": "Nicht abgesendet",
+  "panel.notConfirmed": "Noch nicht bestätigt",
+  "panel.unknownSend": "Wir wissen nicht, ob sie gesendet wurde. Antworte in Jobadabra, bevor du sie erneut sendest.",
   "panel.yourAction": "Du musst etwas tun",
   "panel.movedSentence": "Diese Bewerbung geht in einem anderen Tab weiter.",
   "panel.working": "in Arbeit",

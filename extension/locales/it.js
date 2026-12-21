@@ -81,6 +81,8 @@ export default {
   "panel.letterSetup": "Lettera di presentazione da preparare",
   "panel.required": "campi obbligatori",
   "panel.notSubmitted": "Non inviato",
+  "panel.notConfirmed": "Non ancora confermata",
+  "panel.unknownSend": "Non sappiamo se è stata inviata. Rispondi in Jobadabra prima di inviarla di nuovo.",
   "panel.yourAction": "Serve il tuo intervento",
   "panel.movedSentence": "Questa candidatura continua in un’altra scheda.",
   "panel.working": "in corso",
