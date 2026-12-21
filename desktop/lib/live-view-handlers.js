@@ -43,14 +43,17 @@ function reportEdits(id, keepEdit, channel, stale, log) {
  * Register livePage(session) -> {open, error?}, liveOpen(session) -> {ok, closed?, error?}, liveInput(session, message), liveClose(session), liveSubmit(session) and liveStop(session). page(session) -> the held tab's loopback CDP address
  * or null; submitControl(session) -> the page's own sending button the form judge named while its ready stands, else ''; stop(session) marks that one stopped.
  * Invariants: one view per session; input reaches only the session it names; a file is answered only from the person's CV or the app's own Open dialog;
+ * a view belongs to the window that opened it (the app's, or the page's own window: lib/live-window.js), hears only that one's close, and the newest open takes the picture;
  * Submit presses only the judge's button, only after a fresh read of the page finds no required field empty (the person's press: never retried).
  */
 export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWindow, page, submitControl = async () => '', stop = () => false, getWindow = () => null, dialog, log = () => {},
-  openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null, keepFile = () => null}) {
+  openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null, keepFile = () => null, liveWindow = null, review = null, filling = () => false}) {
   // Why (2026-10-28, Gitar on #2339, twice): a close or a newer open can land at ANY await of an open (the page's address, the CDP session, the attach). Each open takes
   // its token BEFORE the first await and re-checks it after each; a stale open detaches what it opened and attaches nothing. Guard: the class test in test/unit/ready-fill/live-view-handlers.test.js.
   const tokens = new Map();  // session -> the token of the open (or close) that is current
   const views = new Map();   // session -> {input, close}
+  const viewers = new Map();   // session -> the window that asked for the current view (its webContents)
+  const sayTo = sender => (liveWindow?.owns(sender) ? (channel, payload) => { if (!sender.isDestroyed()) sender.send(channel, payload); } : toWindow);
   const stale = (id, mine) => tokens.get(id) !== mine;
   const retire = id => { const view = views.get(id); views.delete(id); view?.close(); };
   const close = id => { tokens.set(id, Symbol('live')); retire(id); };
@@ -69,12 +72,12 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     const result = address === undefined ? {open: null} : address ? {open: true} : {open: false, error: CLOSED};
     return at === null ? result : {...result, savedAt: at};
   });
-  ipcMain.handle('liveOpen', async (_, session) => {
-    const id = String(session || '');
+  ipcMain.handle('liveOpen', async (event, session) => {
+    const id = String(session || ''), say = sayTo(event?.sender);
     log('apply', 'live view asked', {session: id});   // each ask is the person's Watch live (or a watched page coming back): the app log says when a picture streamed
     if (DEMO) return {ok: false, error: 'The demo app has no hidden browser.'};
     const mine = Symbol('live');
-    tokens.set(id, mine); retire(id);
+    tokens.set(id, mine); viewers.set(id, event?.sender); retire(id);
     const dropped = {ok: false, error: 'The live page was closed before it opened.'};
     const address = await page(id).catch(() => undefined);
     if (stale(id, mine)) return dropped;
@@ -84,11 +87,11 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     if (stale(id, mine)) { await cdp.detach().catch(() => {}); return dropped; }
     const frames = openFrameTargets(address, openCdp);   // iframes in their own process, read for the page's facts
     let input = () => {}, ended = () => {};
-    const channel = {send: message => toWindow('liveEvent', {session: id, message}), onMessage: fn => { input = fn; }, onClose: fn => { ended = fn; }};
+    const channel = {send: message => say('liveEvent', {session: id, message}), onMessage: fn => { input = fn; }, onClose: fn => { ended = fn; }};
     const view = {input: message => input(message), close: () => { ended(); frames.close(); }};
     views.set(id, view);
-    // Why (2026-10-28, review of the live-view fix): the window marks the view open once main says ok; when the page goes away on its own (a restart of the hidden form) it must hear it and ask again.
-    cdp.on?.('Session.closed', () => { if (views.get(id) !== view) return; views.delete(id); view.close(); toWindow('liveEvent', {session: id, message: {kind: 'closed'}}); });
+    // Why (2026-10-28, review of the live-view fix): the window that shows the view (the app's or the page's own) marks it open once main says ok; when the page goes away on its own (a restart of the hidden form) it must hear it and ask again.
+    cdp.on?.('Session.closed', () => { if (views.get(id) !== view) return; views.delete(id); view.close(); say('liveEvent', {session: id, message: {kind: 'closed'}}); });
     try {
       const onEdited = reportEdits(id, keepEdit, channel, () => stale(id, mine), log);
       await (attach || (await liveModule()).attachLive)(channel, cdp, {resolveFile, frameTargets: frames.list, onEdited,
@@ -103,11 +106,29 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     if (stale(id, mine)) { ended(); frames.close(); await cdp.detach().catch(() => {}); return dropped; }
     return {ok: true};
   });
-  ipcMain.handle('liveInput', (_, session, message) => { views.get(String(session || ''))?.input(message); return true; });
-  ipcMain.handle('liveClose', (_, session) => { close(String(session || '')); return true; });
+  // Why (21 Dec 2026): the page's own window does not follow the card, so main itself keeps the person's hands off a form the app is filling or sending.
+  ipcMain.handle('liveInput', (_, session, message) => { const id = String(session || ''); if (!filling(id)) views.get(id)?.input(message); return true; });
+  // Why (21 Dec 2026): the drawer closes its view when the person leaves the page; the same form shown in its own window must go on.
+  ipcMain.handle('liveClose', (event, session) => { const id = String(session || ''); if (viewers.get(id) === event?.sender) close(id); return true; });
+  // The page in its own window: the window opens its own view of it (renderer/live-window.js), which takes the picture from the drawer's.
+  ipcMain.handle('liveWindowOpen', (_, session, title) => {
+    if (DEMO || !liveWindow) return {ok: false, error: 'The demo app has no hidden browser.'};
+    liveWindow.open(String(session || ''), String(title || 'Jobadabra').slice(0, 200));
+    return {ok: true};
+  });
+  ipcMain.handle('liveWindowClose', (_, session) => { liveWindow?.close(String(session || '')); return true; });
+  ipcMain.handle('liveWindowSession', () => liveWindow?.session() || '');
   // Stop while the hidden fill runs: this application only; the controller hands it to the person at once (lib/background-apply-controller.js stopOne).
   ipcMain.handle('liveStop', async (_, session) => (DEMO ? {ok: false, error: 'The demo app has no hidden browser.'} : {ok: !!(await stop(String(session || '')))}));
-  ipcMain.handle('liveSubmit', async (_, session) => {
+  // The review before Send (lib/review-answers.js): every answer the form holds, and the person's correction of one.
+  ipcMain.handle('reviewRead', (_, session) => (DEMO || !review ? {ok: false, demo: true} : review.read(String(session || ''))));
+  ipcMain.handle('reviewSet', (_, session, ask) => (DEMO || !review ? {ok: false, why: 'demo'} : review.set(String(session || ''), ask)));
+  ipcMain.handle('reviewFile', async (_, session, ask) => {
+    const file = DEMO || !review ? null : await resolveFile('pick');
+    return file ? review.setFile(String(session || ''), ask, file) : {ok: false, why: 'cancelled'};
+  });
+  // `shown`: the answers the person read in the review; when the page no longer holds exactly those, nothing is pressed.
+  ipcMain.handle('liveSubmit', async (_, session, shown = null) => {
     const id = String(session || '');
     if (DEMO) return {ok: false, error: 'The demo app has no hidden browser.'};
     const control = await submitControl(id).catch(() => '');
@@ -121,6 +142,9 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
       const facts = await pageFacts(cdp, {targets: frames.list});
       if (!facts) return {ok: false, error: 'The page could not be read. Press Submit again in a moment.'};
       if (facts.left.length) return {ok: false, left: facts.left.length, error: `${plural(facts.left.length, 'required field')} left. Fill ${facts.left.length === 1 ? 'it' : 'them'} in the live page first.`};
+      const changed = Array.isArray(shown) && review ? await review.changedBeforeSend(id, cdp, {targets: frames.list}, shown) : [];
+      if (!changed) return {ok: false, error: 'The page could not be read. Press Submit again in a moment.'};
+      if (changed.length) return {ok: false, changed};
       // Held as a press before the click, like Full automation's (A13, 19 Dec 2026): no receipt is "check whether it went through", never Ready to send again.
       const pressed = await submitControl(id, () => pressText(cdp, control));
       log('apply', pressed.ok ? 'the person pressed Submit in the live view: pressed' : 'the person pressed Submit in the live view: not pressed', {session: id, why: pressed.why || ''});

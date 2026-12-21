@@ -14,8 +14,6 @@ import {keepForJob} from './ready-handoff.js';
 import {UNSURE, beingSentNow, moveOut} from './one-live-form.js';
 import {cloudRunsOf} from './cloud-runs.js';
 import {readHandoff} from './live-view-handlers.js';
-import {createFormWindow} from './form-window.js';
-import * as cv from './cv.js';
 import {pausedUntil} from './linkedin-session.js';
 
 // Close a session's form tab and say whether it is closed. A tab the app already knows is gone needs no wait: asking its page
@@ -66,7 +64,7 @@ const OPEN_ACK_INTERVAL_MS = 500;
 export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, dialog, nativeImage, here,
   DEMO, extensionGate = () => null, apply, pipeline, review, server, claudeConsent, getRecipeReporter = () => null, version = '',
   closeTab = closeFormTab, focusTab = openFormTab, verifyOpenedTab = !DEMO && process.platform === 'darwin',
-  pause = ms => new Promise(resolve => setTimeout(resolve, ms)), background = () => backgroundApplyFor(storage), keepHandoff = keepForJob, formWindow = () => createFormWindow(storage, {log: appLog}), backgroundRun = url => createBackgroundApplyStore(storage).read(url),
+  pause = ms => new Promise(resolve => setTimeout(resolve, ms)), background = () => backgroundApplyFor(storage), keepHandoff = keepForJob, backgroundRun = url => createBackgroundApplyStore(storage).read(url),
   learnUse = {remember: (labels, about) => learnedAnswers.rememberDefaults(storage, labels, about), save: payload => learnedAnswers.save(storage, payload)}}) {
   const reopenedAt = new Map();   // session id -> when Reopen last opened its form: a second press inside REOPEN_MS opens nothing
   const reopening = new Map();   // session id -> the pending extension acknowledgement shared with a second press
@@ -203,30 +201,6 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     if (!moved.ok) return moved;
     return restartAs(old, 'chrome');
   };
-  // "Show in a window" (owner, 17 Dec 2026, D; "Ship it" on the render): a window opens first and receives the held tab's hand-off.
-  // The original closes only after the move succeeds. The job is the person's there; nothing is submitted.
-  const cvFor = url => name => cv.fileNamed(storage, url, name);   // only the person's own CV, by the name the page held
-  checkedSessions.handle('sessionShowWindow', async (_, id) => {
-    const old = terminals.get(String(id));
-    if (!old?.background) return {ok: false, error: 'This session is no longer in the list.'};
-    if (pressedUnsure(old.background)) return UNSURE;
-    const opened = await formWindow().open().catch(error => ({ok: false, error: String(error?.message || error)}));
-    if (!opened.ok) return {ok: false, error: opened.error || 'Jobadabra\'s browser did not open a window.'};
-    let moved;
-    const handed = await background().handOver(old.id, readHandoff, {
-      reason: 'opened_in_window',
-      needed: true,
-      prepare: async handoff => {
-        moved = await opened.move(handoff, cvFor(old.url)).catch(() => ({ok: false}));
-        return moved?.ok === true;
-      },
-    }).catch(() => null);
-    if (moved) appLog('apply', 'background application shown in a window', {session: old.id, ok: !!moved.ok, kept: moved.kept ?? null, of: moved.of ?? null, files: moved.files ?? 0});
-    // A move that failed closes its blank or half-filled window, and the card does not say "in a window" (Claude review on #4838).
-    if (!handed?.ok || !moved?.ok) { opened.close(); return {ok: false, error: 'This form could not be moved to a window. It is still here.'}; }
-    terminals.setStage(old.id, 'window');
-    return {ok: true, kept: moved.kept, of: moved.of};
-  });
   // Fill it again: a background application whose form page is gone (lib/fill-again.js); `backgroundRun(url)` only reads the job's stored run (its choice stamp and eligibility).
   checkedSessions.handle('sessionFillAgain', (_, id) => fillAgain(terminals.get(String(id)), {controller: background(), read: backgroundRun, told: work => openFlow.continued(storeRoute(storage.settings()), () => hadAnswers(terminals.get(String(id)), background().heldParts?.keeper), work), linkedinPaused: () => pausedUntil(storage) > Date.now(), log: appLog}));
   // Continue filling on a held form: the person's answers into the page it holds, then the run goes on there (lib/held-answer.js); {gone: true} sends the window to Fill it again. Logged without values.

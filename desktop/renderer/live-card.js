@@ -166,7 +166,7 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
   if (background.state === 'queued') return waitingCard(background, linkOff, cancelling);
   const there = handedCard(background, cancelling) || linkedinCard(background, cancelling, now) || postingGoneCard(background, cancelling, note) || unreadCard(background, cancelling) || noFormCard(background, {cancelling, note, stuck});
   if (there) return there;
-  // Show in a window moved the form into a visible window of Jobadabra's browser (lib/form-window.js): no page here any more, the person sends it there.
+  // A form an earlier version moved into a visible browser of its own (gone 21 Dec 2026, lib/live-window.js): no page here any more, the person sends it there.
   if (inWindow) return {kind: 'window', live: false, title: t('helperFlow.inWindowTitle'), meta: '', pill: null, tone: 'info', frame: '', note: t('helperFlow.inWindowNote'), input: false, filling: '', submit: null, marks: false};
   // Why (2026-10-28, owner: "Finish the 'Full automation' flow"; project safety rule): Full automation waits before it presses Submit; the person sees the clock and can Stop. Stop keeps the filled form for them (a hand-off), it never discards it.
   if (background.state === 'waiting_to_submit') {

@@ -11,7 +11,7 @@ const ran = [];
 const cv = () => [{icon: 'scale', label: 'Check match', run() {}}, {icon: 'scissors', label: 'Tailor my CV', run() {}}];
 let page = null, dead = false;
 init({...Object.fromEntries(['viewJob', 'showIt', 'showWindow', 'openBrowser', 'submitted', 'reload', 'renewLinkedin', 'startAgain', 'pause', 'resume', 'stopClaude', 'log', 'cancel', 'dismiss'].map(name => [name, item => ran.push([name, item.id])])),
-  cv, form: () => null, page: () => page, opening: () => false, panelDead: () => dead, logShown: () => false});
+  cv, form: () => null, page: () => page, panelDead: () => dead, logShown: () => false});
 
 const held = (state, more = {}) => ({id: 'a', kind: 'form', status: 'input', live: false, url: 'https://jobs.example.test/1', background: {mode: 'fill', state, readyAt: 0, dueAt: 0, ...more}});
 const HAND = 'needs_user_handoff';   // words-ok: our own state id

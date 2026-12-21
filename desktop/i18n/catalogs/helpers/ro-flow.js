@@ -419,9 +419,6 @@ export const messages = {
   "filledOf": "{done} din {of} câmpuri completate în total",
   "showIt": "Arată",
   "showWindow": "Arată într-o fereastră",
-  "windowOpening": "Se deschide fereastra…",
-  "windowBusy": "Formularul se deschide într-o fereastră: aceeași pagină, aceleași răspunsuri…",
-  "windowFailed": "Fereastra nu s-a deschis",
   "inWindowTitle": "Deschis într-o fereastră: termină-l acolo",
   "inWindowNote": "Trimite-l din acea fereastră. Când e trimis, spune aici.",
   "thingsLeft": {"one": "A rămas {count} lucru: {list}. Apoi apasă Trimite pe pagină.", "few": "Au rămas {count} lucruri: {list}. Apoi apasă Trimite pe pagină.", "other": "Au rămas {count} de lucruri: {list}. Apoi apasă Trimite pe pagină."}

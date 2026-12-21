@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import * as terminals from '../../../lib/terminals.js';
-import {KEEP_DAYS, createKeptForms, keptFormsFor} from '../../../lib/kept-forms.js';
+import {KEEP_DAYS, createKeptForms, keptFormsFor, settable} from '../../../lib/kept-forms.js';
 
 const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'kept-forms-'));
 const text = (id, label, value) => ({id, name: id, type: 'text', label, value});
@@ -133,7 +133,7 @@ test('a LinkedIn form keeps its answers but never its cookies', () => {
   assert.equal(kept.read('s1').answers.length, 1);
 });
 
-// Review of #4853: a page's cookies are a sign-in (form-window.js keeps them a day), so a kept form keeps them a day at most; its answers stay.
+// Review of #4853: a page's cookies are a sign-in, so a kept form keeps them a day at most; its answers stay.
 test('a kept form keeps its cookies sealed and a day at most, then they leave the file and the answers stay; with nothing to seal them none is kept', () => {
   let time = 0;
   const where = folder(), kept = createKeptForms(where, {now: () => time, ...lock});
@@ -208,4 +208,9 @@ test('a kept answer says who gave it and whether it was judged: ours is asked on
   assert.deepEqual([first().value, first().mine, first().declares], ['Yes', true, undefined]);
   kept.save('s1', JOB, read(page, [radio('Yes', {ours: true, declares: ''})], []));
   assert.equal(first().mine, true, 'typed back by our fill, still the person\'s');
+});
+
+test('cookies keep only what Network.setCookies takes', () => {
+  assert.deepEqual(settable([{name: 'n', value: 'v', domain: '.x.test', path: '/', secure: true, httpOnly: false, sameSite: 'Lax', expires: -1, size: 2, session: true, priority: 'Medium'}]),
+    [{name: 'n', value: 'v', domain: '.x.test', path: '/', secure: true, httpOnly: false, sameSite: 'Lax'}]);
 });
