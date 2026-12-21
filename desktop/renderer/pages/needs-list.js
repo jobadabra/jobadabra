@@ -29,16 +29,18 @@ export function rowMore(items, title, ending = false) {
 }
 /**
  * One row. `entry`: {key, step, fit, title, company, tell, logo, press(step), menu?, ending?, open?, line?, current?}; `menu()` gives its ⋯, `ending`: it is being cancelled or dismissed, so its button says "Cancelling…" and nothing in it can be pressed; `open` is the press on the row itself (none for a job that has no application yet).
- * The button shows it is busy while its press runs, also across the list's redraws (ready-action.js), and a press that throws calls `failed(reason)` (the window's toast, passed in: importing it here would load the whole window). A step the app does itself has no button.
+ * `viewState` adds Needs you's mode, availability and last recorded step. The button shows it is busy while its press runs, also across the list's redraws (ready-action.js), and a press that throws calls `failed(reason)` (the window's toast, passed in: importing it here would load the whole window). A step the app does itself has no button.
  */
-export function rowOf({key, step, fit, title, company, tell = '', logo, press, menu = null, ending = false, open = null, line = '', current = false}, failed) {
+export function rowOf({key, step, fit, title, company, tell = '', logo, press, menu = null, ending = false, open = null, line = '', current = false, viewState = null}, failed) {
   const mine = !ending && !WORKING.has(step[0]), li = el('li', `ss-row tone-${mine ? 'warn' : 'info'}${current ? ' is-current' : ''}${open ? '' : ' is-job'}`), words = el('div', 'ss-row-words'), role = el('b', 'ss-row-role', title);
   Object.assign(li.dataset, {stage: 'needs', step: step[0], key});
   role.title = title;   // one line in the list; the whole title on hover
   const opens = reopening(key);   // pressed here or in its drawer: the row stays where it is and says so until the app answers
   const said = opens ? (step[0] === 'FillAgain' ? t('pagesCommon.starting') : word('lineReopening')) : line || lineOf(step), next = el('span', `small ss-row-next ${mine ? 'is-needs' : 'is-filling'}`, said);
   next.title = said;
-  words.append(role, el('span', 'muted small ss-row-top', [company, tell, Number.isFinite(fit) ? t('pagesReadyTab.match', {fit}) : ''].filter(Boolean).join(' · ')), next);
+  words.append(role, el('span', 'muted small ss-row-top', [company, tell, Number.isFinite(fit) ? t('pagesReadyTab.match', {fit}) : ''].filter(Boolean).join(' · ')));
+  if (viewState) words.append(el('span', 'small ss-row-context', viewState.context), el('span', 'muted small ss-row-last', viewState.last));
+  words.append(next);
   const label = ending ? t('pagesSessionStates.cancelling') : buttonOf(step);
   let button = null;
   if (label) {

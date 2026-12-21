@@ -6,8 +6,10 @@ import {formGone} from '../handed-words.js';
 const AGAIN_MS = 15000;   // a page rarely closes by itself; the list is drawn every few seconds
 const seen = new Map();   // session id -> {open, at}
 const heldPage = item => !!item.background && ['needs_user_handoff', 'manual_submit_required', 'ready_for_review'].includes(item.background.state) && !formGone(item.background);   // words-ok: our own state ids
+/** The latest known availability of this session's local held page. Null means no definitive report. */
+export const heldPageOpen = item => heldPage(item) ? seen.get(item.id)?.open ?? null : null;
 /** Whether `item`'s held page is known to be closed. */
-export const pageClosed = item => heldPage(item) && seen.get(item.id)?.open === false;
+export const pageClosed = item => heldPageOpen(item) === false;
 /** Asks for the pages of `list` not asked lately; `changed` runs once when an answer differs from what the rows show. */
 export async function askHeldPages(list, changed, now = Date.now) {
   const held = list.filter(heldPage), ids = new Set(held.map(item => item.id));
@@ -22,6 +24,8 @@ export async function askHeldPages(list, changed, now = Date.now) {
     if (!before || typeof answer?.open !== 'boolean' || answer.demo) continue;
     if ((before.open === false) !== (answer.open === false)) differs = true;
     seen.set(id, {...before, open: answer.open});
+    // Why (21 Dec 2026): the row also distinguishes a page first confirmed open from one it has yet to verify.
+    if (before.open === null && answer.open === true) differs = true;
   }
   if (differs) changed();
 }

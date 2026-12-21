@@ -1,6 +1,17 @@
 // The words of Applying → Ready to send (renderer/pages/ready-tab.js) in all seven supported display languages.
 const locales = ["en","de","fr","it","es","ro","ru"];
 const rows = {
+  needsPreflight: ['Readiness only · Application not started', 'Nur Bereitschaft geprüft · Bewerbung nicht gestartet', 'Préparation vérifiée · Candidature non démarrée', 'Solo verifica preliminare · Candidatura non avviata', 'Solo comprobación previa · Candidatura sin iniciar', 'Doar verificare preliminară · Candidatură neîncepută', 'Только проверка готовности · Отклик не начат'],
+  needsChecked: ['Readiness checked', 'Bereitschaft geprüft', 'Préparation vérifiée', 'Verifica preliminare completata', 'Comprobación previa completada', 'Verificare preliminară încheiată', 'Готовность проверена'],
+  needsCheckReached: ['Reached a human check', 'Bei einer Sicherheitsprüfung angehalten', 'Contrôle de sécurité atteint', 'Raggiunta una verifica di sicurezza', 'Se llegó a una comprobación de seguridad', 'S-a ajuns la o verificare de securitate', 'Дошли до проверки безопасности'],
+  needsRecoverySaved: ['Recovery copy saved', 'Wiederherstellungskopie gespeichert', 'Copie de récupération enregistrée', 'Copia di ripristino salvata', 'Copia de recuperación guardada', 'Copie de recuperare salvată', 'Копия для восстановления сохранена'],
+  needsLive: ['Live page', 'Seite geöffnet', 'Page ouverte', 'Pagina aperta', 'Página abierta', 'Pagină deschisă', 'Страница открыта'],
+  needsClosed: ['Page closed', 'Seite geschlossen', 'Page fermée', 'Pagina chiusa', 'Página cerrada', 'Pagină închisă', 'Страница закрыта'],
+  needsRemote: ['Remote page unavailable here', 'Remote-Seite hier nicht verfügbar', 'Page distante indisponible ici', 'Pagina remota non disponibile qui', 'Página remota no disponible aquí', 'Pagina la distanță nu este disponibilă aici', 'Удалённая страница здесь недоступна'],
+  needsUnverified: ['Page status unknown', 'Seitenstatus unbekannt', 'État de la page inconnu', 'Stato della pagina sconosciuto', 'Estado de la página desconocido', 'Starea paginii este necunoscută', 'Состояние страницы неизвестно'],
+  needsModeUnknown: ['Mode unknown', 'Modus unbekannt', 'Mode inconnu', 'Modalità sconosciuta', 'Modo desconocido', 'Mod necunoscut', 'Режим неизвестен'],
+  needsLastStep: ['Last step: {step}', 'Letzter Schritt: {step}', 'Dernière étape : {step}', 'Ultimo passaggio: {step}', 'Último paso: {step}', 'Ultimul pas: {step}', 'Последний шаг: {step}'],
+  needsNoStep: ['No step recorded', 'Kein Schritt protokolliert', 'Aucune étape enregistrée', 'Nessun passaggio registrato', 'Ningún paso registrado', 'Niciun pas înregistrat', 'Шаги не записаны'],
   applications: ["Applications","Bewerbungen","Candidatures","Candidature","Candidaturas","Aplicări","Заявки"],
   title: ["Ready to send","Bereit zum Senden","Prêtes à envoyer","Pronte da inviare","Listas para enviar","Gata de trimis","Готово к отправке"],
   lead: ["Forms filled and saved for you, waiting for your Submit","Für dich ausgefüllte und gespeicherte Formulare, die auf dein Absenden warten","Formulaires remplis et enregistrés pour vous, en attente de votre envoi","Moduli compilati e salvati per te, in attesa del tuo invio","Formularios rellenados y guardados para ti, a la espera de que los envíes","Formulare completate și salvate pentru tine, care așteaptă să le trimiți","Заполненные и сохранённые для вас формы ждут вашей отправки"],
