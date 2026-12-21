@@ -14,12 +14,13 @@ import {formGone} from './handed-words.js';
 import {leftForPerson} from './left-for-person.js';
 import {pressedUnsure, wasReady} from './ready-groups.js';
 
-/** The sections of Needs you, in the order shown: one action finishes it, questions to answer, then what to check or start again. */
+/** The sections of Needs you, in the order shown: a known single step, questions to answer, then what to check or start again. */
 export const SECTIONS = ['one', 'answer', 'restart'];
 // Every step and its section. Why a map and no fallback: a new step without a section fails its test instead of landing in a wrong place.
-const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', MakeAccount: 'one', ConfirmEmail: 'one', EnterCode: 'one', ApplyByEmail: 'one', OpenForm: 'one', Tick: 'one', CheckFile: 'one', CheckFileAny: 'one', CheckFiles: 'one', FrontTab: 'one', ReviewSubmit: 'one',
+// Why (21 Dec 2026, owner): OpenForm belongs under Check or restart because opening a form to see what it asks gives no estimate of the work left.
+const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', MakeAccount: 'one', ConfirmEmail: 'one', EnterCode: 'one', ApplyByEmail: 'one', Tick: 'one', CheckFile: 'one', CheckFileAny: 'one', CheckFiles: 'one', FrontTab: 'one', ReviewSubmit: 'one',
   Answer: 'answer', AnswerNamed: 'answer', AnswerIt: 'answer', FinishForm: 'answer',
-  ConfirmSent: 'restart', Continue: 'restart', FillAgain: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart', OpenPage: 'restart', OpenBrowser: 'restart'};
+  ConfirmSent: 'restart', Continue: 'restart', FillAgain: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart', OpenPage: 'restart', OpenBrowser: 'restart', OpenForm: 'restart'};
 export const STEPS = Object.keys(SECTION_OF);
 /** The section of a step (a name of STEPS): 'one' | 'answer' | 'restart'. Throws for a step it does not know. */
 export function sectionOf(step) {

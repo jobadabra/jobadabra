@@ -87,6 +87,18 @@ test('the sections go from the easiest to the hardest, each job once, an empty s
   assert.deepEqual(needSections([]), []);
 });
 
+test('an unread form sits under Check or restart while a known final review stays one step away', () => {
+  const reads = ['unknown', 'posting', 'frame', 'check'].map(why => ({eligible: true, captcha: false, login: false, accountCreation: false, simple: false, why, questions: []}));
+  const unknown = reads.map(read => ({item: {id: read.why}, step: jobStep(read), fit: 95}));
+  const final = {item: {id: 'final'}, step: nextStep({kind: 'form', status: 'done'}, {ready: true}), fit: 70};
+  assert.equal(final.step[0], 'ReviewSubmit');
+  assert.ok(unknown.every(({step}) => lineOf(step) === 'Open the form to see what it asks'));
+  assert.deepEqual(needSections([...unknown, final]).map(({name, rows}) => [name, rows.map(({item}) => item.id)]), [
+    ['one', ['final']],
+    ['restart', ['unknown', 'posting', 'frame', 'check']],
+  ]);
+});
+
 test('every step has a button and a line in every language, never a raw key', () => {
   const samples = STEPS.flatMap(step => (step === 'AnswerNamed' ? [[step, {question: 'Notice period', count: 0}], [step, {question: 'Notice period', count: 2}]] : [[step, {count: 2, name: 'cv.pdf'}]]));
   try {
@@ -162,7 +174,6 @@ test('a checked job with nothing named opens its form, with words for every reas
   const read = why => ({eligible: true, captcha: false, login: false, accountCreation: false, simple: false, why, questions: []});   // words-ok: our own read's fields
   for (const why of ['unknown', 'posting', 'frame', 'check']) {
     assert.equal(jobStep(read(why))[0], 'OpenForm', why);
-    assert.equal(needSections([{item: {}, step: jobStep(read(why)), fit: 1}])[0].name, 'one', 'opening the form is its one step');
     assert.match(chipOf(read(why)).detail, / /, `${why}: words, not an id`);
     assert.notEqual(chipOf(read(why)).detail, why);
   }
@@ -177,7 +188,7 @@ test('a checked job names and counts only the questions the app can take; with o
   assert.deepEqual(jobStep(read([CONSENT, ESSAY, NOTICE])), ['AnswerNamed', {question: NOTICE, count: 0}], 'mixed');
   assert.deepEqual(jobStep(read([CONSENT])), ['OpenForm', {}], 'only form-only ones left');
   assert.deepEqual([lineOf(jobStep(read([CONSENT, ESSAY]))), buttonOf(jobStep(read([CONSENT, ESSAY])))], ['Open the form to see what it asks', 'Open form']);
-  assert.equal(needSections([{item: {}, step: jobStep(read([CONSENT])), fit: 1}])[0].name, 'one');
+  assert.equal(needSections([{item: {}, step: jobStep(read([ESSAY])), fit: 1}])[0].name, 'restart');
 });
 
 // Owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)": "Finish the form" for a whole form everywhere, "Answer" only where the drawer can answer.
