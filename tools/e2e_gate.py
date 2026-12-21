@@ -10,6 +10,7 @@ A cancelled or skipped run says nothing about the product, so it is no verdict. 
 """
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -25,6 +26,16 @@ MAX_AGE = timedelta(days=2)
 # Why (3 Nov 2026, owner, "Only app tests block (Recommended)": "tooling/harness tests… There will be no impact for the users, it will be easy to fix/ack"): the Linux job also holds the python and
 # desktop tooling tests, which cannot be told apart until the tests/tooling and desktop/test/tooling move (planned, owner 3 Nov 2026); then its steps join this list.
 NON_BLOCKING_JOBS = ('harness / ',)
+
+
+# The approval line of a hot beta (tools/beta-approve.sh --hot): offered to testers on main's tests alone, so no road to stable accepts it until the full gate replaced it.
+# Why (owner, 21 Dec 2026: "I'd like a hot path for beta to just release. To have it in max 5 mins a new release"): the nightly and the promotion both read "Beta-approved", which until then always meant "every suite passed on this build".
+HOT_LINE = re.compile(r'^Beta-approved(?: \(Windows\))?: hot:', re.M)
+
+
+def is_hot(notes):
+    """Whether a platform of this release was offered by the hot path and the full gate has not replaced that line."""
+    return bool(HOT_LINE.search(notes or ''))
 
 
 def tested_commit(head_sha, title, sha, tag='', latest=False):
@@ -65,6 +76,8 @@ def verdict(runs, sha, mode, now=None, tag=''):
 def beta_verdict(notes, sha):
     """The release notes of a beta that BOTH platforms approved, each line naming this build's commit: the proof a manual promotion accepts (owner, 12 Oct 2026: the beta-approved
     artifact goes to stable as it is, same tag, same version, same build; no fresh run). One platform alone, or an approval of another commit, is none."""
+    if is_hot(notes):
+        return 'none'
     short = (sha or '')[:7]
     lines = [line.strip() for line in (notes or '').splitlines()]
     mac = any(line.startswith('Beta-approved:') and f'commit {short}' in line for line in lines)
@@ -154,6 +167,9 @@ def latest_beta(repo, gh=None):
             return ''
         tag = release['tagName']
         notes = gh('release', 'view', tag, '-R', repo, '--json', 'body', '-q', '.body')
+        if is_hot(notes):
+            print(f'{tag} is passed over: a hot beta, tested on main only. Run the full gate on it to promote it.', file=sys.stderr)
+            continue
         if beta_verdict(notes, gh('api', f'repos/{repo}/commits/{tag}', '-q', '.sha').strip()) == 'green':
             return tag
     return ''
@@ -162,6 +178,8 @@ def latest_beta(repo, gh=None):
 if __name__ == '__main__':
     if sys.argv[1] == 'latest-beta':   # python3 tools/e2e_gate.py latest-beta <repo>: the newest beta both platforms approved, or nothing
         print(latest_beta(sys.argv[2]))
+    elif sys.argv[1] == 'hot':   # gh release view <tag> --json body -q .body | python3 tools/e2e_gate.py hot -> yes | no
+        print('yes' if is_hot(sys.stdin.read()) else 'no')
     elif sys.argv[1] == 'beta':   # gh release view <tag> --json body -q .body | python3 tools/e2e_gate.py beta <commit-sha>
         print(beta_verdict(sys.stdin.read(), sys.argv[2] if len(sys.argv) > 2 else ''))
     elif sys.argv[1] == 'ci':   # gh run list --workflow build.yml --commit <sha> --status completed --json conclusion,databaseId | python3 tools/e2e_gate.py ci [<repo>]

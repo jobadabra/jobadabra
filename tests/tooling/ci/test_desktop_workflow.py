@@ -39,9 +39,11 @@ class DesktopWorkflowTest(unittest.TestCase):
         self.assertNotIn('GITHUB_EVENT_NAME', WORKFLOW)
         self.assertIn('workflow_dispatch:', triggers)
         self.assertIn("'desktop.yml': 'Nightly beta'", (pathlib.Path(__file__).resolve().parents[3] / 'app-core/src/scheduler.js').read_text())
-        self.assertIn("run-name: ${{ inputs.nightly && 'Nightly beta' || inputs.beta && 'Beta by hand'", WORKFLOW)
+        self.assertIn("run-name: ${{ inputs.nightly && 'Nightly beta' || inputs.hot && 'Hot beta by hand' || inputs.beta && 'Beta by hand'", WORKFLOW)
         self.assertEqual(WORKFLOW.split('run-name:', 1)[1].split('\n', 1)[0].count("'Nightly beta'"), 1, "only the Worker's nightly is named Nightly beta")
-        self.assertIn('select(.displayTitle == "Beta by hand")', (pathlib.Path(__file__).resolve().parents[3] / 'tools/beta-release.sh').read_text())
+        release = (pathlib.Path(__file__).resolve().parents[3] / 'tools/beta-release.sh').read_text()
+        self.assertIn('title="Beta by hand"; [ -z "$hot" ] || title="Hot beta by hand"', release)
+        self.assertIn('select(.displayTitle == \\"$title\\")', release)
         self.assertIn('if [ "$NIGHTLY" != true ]; then echo "build=true"', WORKFLOW)   # a run by hand always builds; a nightly diffs
         self.assertIn("if: steps.diff.outputs.build == 'true'", WORKFLOW)   # nothing new: no version, no tag, no release
         self.assertIn("if: needs.changes.outputs.released == 'true'", WORKFLOW)   # and so no lane
@@ -71,6 +73,9 @@ class DesktopWorkflowTest(unittest.TestCase):
         # 15-21 Nov 2026: GitHub lists the release marked Latest (an older stable) first; the newest by publish time still wins.
         self.assertEqual(pick([releases[3]] + releases[:3]), 'windows-beta')
         self.assertEqual(pick(releases[:2] + releases[3:]), 'stable')
+        # 21 Dec 2026: a hot beta ran no test on the built app, so the night still builds and tests that commit.
+        hot = {'tag_name': 'hot', 'draft': False, 'prerelease': True, 'body': 'notes\nBeta-approved: hot: x\nBeta-approved (Windows): hot: x', 'published_at': '2026-11-22T03:05:00Z'}
+        self.assertEqual(pick([hot] + releases), 'windows-beta')
         self.assertEqual(pick(releases[:2]), '')   # nothing reached anyone: build
 
     def test_release_403_after_main_moved_starts_a_fresh_build(self):
@@ -119,7 +124,7 @@ class DesktopWorkflowTest(unittest.TestCase):
         # Smoke tests only in beta mode (a nightly or a beta by hand), never on a "Build only" run (owner, 10 Oct 2026)
         for name in ('build', 'windows'):
             smoke = job(name).split('Smoke test ·')[1].split('- name:')[0]
-            self.assertIn("if: needs.changes.outputs.gate == 'true'", smoke)
+            self.assertIn("if: needs.changes.outputs.gate == 'true' || needs.changes.outputs.hot == 'true'", smoke)
         # Windows is not slower than the Mac in beta mode (owner, 10 Oct 2026: "why can't it be just like on Mac?"): its smoke is the same small set (mode smoke), and the slow
         # installed-app checks (add-on, update in place, in-app terminal: windows-smoke.mjs mode packaging) are the weekly run's (windows-smoke.yml, mode full), never a build step.
         self.assertNotIn('packaging', re.sub(r'#.*', '', job('windows')).replace('windows-smoke.mjs', ''))
@@ -165,7 +170,7 @@ class DesktopWorkflowTest(unittest.TestCase):
             self.assertIn('cancel-in-progress: false', offer)
             self.assertIn(f"if: needs.{name}.result == 'success'", offer)
             self.assertIn(f'needs: [changes, {name}]', offer)
-        self.assertEqual(WORKFLOW.count('group: release-promote'), 2)
+        self.assertEqual(WORKFLOW.count('group: release-promote'), 4)   # + the two lanes of a hot beta (21 Dec 2026), which write the same notes
         # Main's CI: awaited once, at the start (needs only `changes`, the gate's own condition), and a result that never said success refuses both lanes.
         ci = job('main-ci')
         self.assertIn('needs: changes', ci)
@@ -188,13 +193,14 @@ class DesktopWorkflowTest(unittest.TestCase):
         self.assertIn("name: ${{ format('Beta {0} · clean up old builds', needs.changes.outputs.version) }}", job('prune'))
         # Owner, 1 Nov 2026: "I'd like to receive on Telegram, CI Alerts, when a new version (beta or stable) is released": the last job alerts once when a lane released.
         self.assertIn('node desktop/e2e/release-alert.mjs beta "$TAG" --lanes "$LANES"', job('prune'))
-        self.assertIn("if: always() && (needs.release-mac-offer.result == 'success' || needs.release-windows-offer.result == 'success')", job('prune'))
+        self.assertIn("if: always() && (needs.release-mac-offer.result == 'success' || needs.release-windows-offer.result == 'success' || needs.hot-mac.result == 'success' || needs.hot-windows.result == 'success')", job('prune'))
         # Owner, 5 Nov 2026: "I didn't get any notification. I should have" (beta 0.9.12): the other half, a beta that reached NO lane (build failed, gate red or skipped) tells the owner too, from the last job, never a hold.
         self.assertIn('node desktop/e2e/release-failed-alert.mjs beta "$VERSION"', job('prune'))
         self.assertIn('NEEDS: ${{ toJSON(needs) }}', job('prune'))
         self.assertIn("if: ${{ !cancelled() && needs.changes.outputs.released == 'true' }}", job('prune'))
         self.assertIn('SELFHEAL_PUBLISH_KEY: ${{ secrets.SELFHEAL_PUBLISH_KEY }}', job('prune'))
-        self.assertIn('LANES: Mac=${{ needs.release-mac-offer.result }},Windows=${{ needs.release-windows-offer.result }}', job('prune'))
+        self.assertIn("LANES: Mac=${{ needs.changes.outputs.hot == 'true' && needs.hot-mac.result || needs.release-mac-offer.result }},"
+                      "Windows=${{ needs.changes.outputs.hot == 'true' && needs.hot-windows.result || needs.release-windows-offer.result }}", job('prune'))
         # Owner, 1 Nov 2026, on beta 13's red: a pick runs its own pipeline (a tag at the green commit); GitHub refuses a token without the workflows permission a tag on a commit whose workflows differ from
         # main's, so the tag and the release use the CI App's token (Workflows: write), with the run's own token as the fallback.
         changes = job('changes')
@@ -214,7 +220,7 @@ class DesktopWorkflowTest(unittest.TestCase):
         # the Windows fallback is a step of Build · Windows, not a box
         self.assertIn('if: failure()', job('windows'))
         self.assertNotIn('\n  mac-only:\n', WORKFLOW)
-        self.assertIn('needs: [changes, build, windows, test-mac, test-windows, release-mac, release-windows, release-mac-offer, release-windows-offer]', WORKFLOW)
+        self.assertIn('needs: [changes, build, windows, test-mac, test-windows, release-mac, release-windows, release-mac-offer, release-windows-offer, hot-mac, hot-windows]', WORKFLOW)
 
     def test_neither_platform_is_offered_unless_both_lanes_pass(self):
         # Owner, 30 Oct 2026: "Both lanes green, or neither platform is offered" (kept on 1 Nov 2026 when the Release jobs went parallel). What enforces it: each Release job reads BOTH lanes

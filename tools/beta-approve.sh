@@ -5,17 +5,23 @@
 #   tools/beta-approve.sh desktop-v0.5.3             Mac (and Linux): unit suites + every Mac/Linux end-to-end suite (e2e.yml promote)
 #   tools/beta-approve.sh --windows desktop-v0.5.3   Windows: unit suites + every Windows end-to-end suite (e2e-windows.yml approve-windows). Each platform
 #   reads only its own line (desktop/lib/updater.js approvedFor; one release, one version, neither platform waits for the other; owner, 6 Oct 2026).
+#   tools/beta-approve.sh --hot [--windows] desktop-v0.5.3   a hot beta (tools/beta-release.sh --hot): main's own tests are the proof, nothing ran on the built app. Its line starts
+#   "Beta-approved: hot:", so the app offers it like any beta, and no road to stable accepts it (tools/e2e_gate.py HOT_LINE). The full gate on the same tag later replaces that line.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/repos.sh"
 repo=$JOBADABRA_PUBLIC_REPO
-windows=''; if [ "${1:-}" = --windows ]; then windows=1; shift; fi
-tag=${1:?usage: tools/beta-approve.sh [--windows] <tag>}
+windows='' hot=''
+while :; do case "${1:-}" in --windows) windows=1; shift ;; --hot) hot=1; shift ;; *) break ;; esac; done
+tag=${1:?usage: tools/beta-approve.sh [--hot] [--windows] <tag>}
 marker='Beta-approved:'; [ -n "$windows" ] && marker='Beta-approved (Windows):'
 body=$(gh release view "$tag" -R "$repo" --json body -q .body)
+# Why (21 Dec 2026, owner: hot path): a hot line is no gate's verdict, so the full gate replaces it instead of reading "already approved".
+if [ -z "$hot" ] && grep -qF -- "$marker hot:" <<<"$body"; then body=$(grep -vF -- "$marker hot:" <<<"$body" || true); fi
 if grep -qF -- "$marker" <<<"$body"; then echo "$tag is already approved ($marker)."; exit 0; fi
 sha=$(gh api "repos/$repo/commits/$tag" -q '.sha[0:7]')
 line="$marker unit suites and every end-to-end suite passed on commit $sha ($(date -u +%Y-%m-%d))"
 [ -n "$windows" ] && line="$marker unit suites and every Windows end-to-end suite passed on commit $sha ($(date -u +%Y-%m-%d))"
+[ -n "$hot" ] && line="$marker hot: tested on main at $sha, not again on the built app ($(date -u +%Y-%m-%d))"
 # Why (1 Nov 2026, owner: "Auto-retry in betas only"): a beta released past a step that passed on its retry lists it ("Passed on retry in this beta: <suite · step>, …"); desktop.yml writes the line to the file, empty when none retried.
 retry=''; [ -n "${PASSED_ON_RETRY_FILE:-}" ] && [ -s "$PASSED_ON_RETRY_FILE" ] && retry=$(cat "$PASSED_ON_RETRY_FILE")
 # Why (1 Nov 2026, owner: "Safety strict, rest tolerant"): the gate let a red through that is neither safety nor data ("Red on main, not safety or data: <suite · step>, …", tools/red-main-gate.sh); the notes carry it too.

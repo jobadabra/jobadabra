@@ -15,13 +15,16 @@ const LANES = [
   {lane: 'Mac', stages: [['build', 'Build'], ['test-mac', 'E2E gate'], ['release-mac', 'Lane check'], ['release-mac-offer', 'Offer']]},
   {lane: 'Windows', stages: [['windows', 'Build'], ['test-windows', 'E2E gate'], ['release-windows', 'Lane check'], ['release-windows-offer', 'Offer']]},
 ];
+// A hot beta (tools/beta-release.sh --hot) has no tests of its own: each platform is built, then offered.
+const HOT_LANES = [{lane: 'Mac', stages: [['build', 'Build'], ['hot-mac', 'Offer']]}, {lane: 'Windows', stages: [['windows', 'Build'], ['hot-windows', 'Offer']]}];
+const isHot = needs => needs?.changes?.outputs?.hot === 'true';
 const resultOf = (needs, job) => needs?.[job]?.result || 'skipped';
 
 /** The lanes of a beta that did not reach testers -> [{lane, step, result}]; `gate` false (a build only) looks at the build alone. */
 export function failedLanes(needs, {gate = true} = {}) {
   const out = [];
-  for (const {lane, stages} of LANES) {
-    const stopped = stages.slice(0, gate ? stages.length : 1).find(([job]) => resultOf(needs, job) !== 'success');
+  for (const {lane, stages} of isHot(needs) ? HOT_LANES : LANES) {
+    const stopped = stages.slice(0, gate || isHot(needs) ? stages.length : 1).find(([job]) => resultOf(needs, job) !== 'success');
     if (stopped) out.push({lane, step: stopped[1], result: resultOf(needs, stopped[0])});
   }
   return out;
@@ -99,7 +102,7 @@ export function cancelledMessage({kind, version, mainCi = null, env = process.en
 export async function alertReleaseFailed({kind = 'beta', version, needs = {}, lanes = null, gate = true, env = process.env, fetcher = fetch}) {
   try {
     const stopped = lanes || failedLanes(needs, {gate});
-    const offered = !lanes && LANES.some(({stages}) => resultOf(needs, stages.at(-1)[0]) === 'success');
+    const offered = !lanes && (isHot(needs) ? HOT_LANES : LANES).some(({stages}) => resultOf(needs, stages.at(-1)[0]) === 'success');
     // A cancelled RUN can still get here (its clean-up job runs this step): it is said plainly (cancelledRun). A job that timed out may read `cancelled` and is told as "was cancelled" where it stopped (code review of 3/4b: a hang must not be silent).
     if (!version || !stopped.length || offered) return 'release-failed-alert: nothing to tell (a lane was offered, or nothing failed)';
     if (!lanes && cancelledRun(needs)) return await send(cancelledMessage({kind, version, env}), env, fetcher, {event: EVENT, state: `${kind}:${version}`});

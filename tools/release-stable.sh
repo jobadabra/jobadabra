@@ -46,6 +46,14 @@ is ${own} bytes, ${brand}-windows-x64.exe is ${generic}. Promote a build whose W
 # it (about 15 minutes), then decides by its result. E2E_NO_START=1 (the daily canary auto-promote, which cannot start a run) never starts one and accepts the newest
 # run on main instead. SKIP_E2E=1 promotes anyway (a hotfix while the journey itself is broken): say why in the release notes.
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# Why (21 Dec 2026, owner's hot path for betas): a hot beta ran no test on the built app. No switch below (SKIP_E2E, E2E_ALREADY_GREEN, E2E_NO_START, FRESH_E2E) makes it stable: the full gate
+# on the same tag replaces its "Beta-approved: hot:" lines first (tools/beta-approve.sh). Notes that cannot be read stop here too.
+hot=$(gh release view "$tag" -R "$repo" --json body -q .body | python3 "$here/e2e_gate.py" hot) || { echo "The release notes of $tag could not be read: not promoted." >&2; exit 1; }
+if [ "$hot" != no ]; then
+  echo "$tag is a hot beta: tested on main, not on the built app. It never becomes stable without the full gate. Promote a fully tested beta, or run the gate on this tag:
+gh workflow run e2e.yml -R $repo --ref main -f gate_tag=$tag   (it starts the Windows gate too)" >&2
+  exit 1
+fi
 # E2E_ALREADY_GREEN=1: the promote job of e2e.yml, which runs after every suite of the nightly run passed on this build's commit (that run is still in progress, so it
 # cannot be looked up; it is its own proof). DRY_RUN=1 prints what would happen and changes nothing.
 sha=$(gh api "repos/$repo/commits/$tag" -q .sha)

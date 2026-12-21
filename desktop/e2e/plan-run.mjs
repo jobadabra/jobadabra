@@ -82,7 +82,7 @@ export async function planRun({env, gh = realGh, all, minutes, os = async () => 
   // A night pass: the beta's own layout (the gate's suites, this Mac's store), without the release steps and without a paid model (except pass 1's one qualityai night-report run, lib/night-pass.mjs). A release run that is testing owns the per-suite groups, so the pass
   // skips itself rather than cancel a gate job waiting there (the same rule as a scheduled run's, below).
   else if (night) {
-    const releasing = json(['run', 'list', '-R', repo, '--workflow', 'desktop.yml', '-L', '5', '--json', 'status,displayTitle']).filter(run => run.status !== 'completed' && !/^Build only/.test(run.displayTitle || ''));
+    const releasing = json(['run', 'list', '-R', repo, '--workflow', 'desktop.yml', '-L', '5', '--json', 'status,displayTitle']).filter(run => run.status !== 'completed' && !/^(Build only|Hot beta)/.test(run.displayTitle || ''));
     suites = releasing.length ? [] : nightSuites(all, cadence, night.pass);
     why = releasing.length ? `${NIGHT_TITLE} ${night.pass}/5 skipped: a release run is testing (${releasing[0].displayTitle})` : night.why;
   }
@@ -96,7 +96,7 @@ export async function planRun({env, gh = realGh, all, minutes, os = async () => 
       let base = '';
       for (const {tagName} of json(['release', 'list', '-R', repo, '-L', '15', '--exclude-drafts', '--json', 'tagName'])) {   // `release list` has no body field: read each release
         if (tagName === tag) continue;
-        if (/^Beta-approved:/m.test(json(['release', 'view', tagName, '-R', repo, '--json', 'body']).body || '')) { try { base = gh(['api', `repos/${repo}/commits/${tagName}`, '-q', '.sha']).trim(); } catch { /* unreadable: run it */ } break; }
+        if (/^Beta-approved:(?! hot:)/m.test(json(['release', 'view', tagName, '-R', repo, '--json', 'body']).body || '')) { try { base = gh(['api', `repos/${repo}/commits/${tagName}`, '-q', '.sha']).trim(); } catch (error) { console.error(`plan-run: gh api commits/${tagName} failed (${error.message}): the nightly-only suites run`); } break; }
       }
       const files = base ? changed(base, ref) : null;
       const skip = nightly.filter(suite => files && !files.some(file => [...(watches[suite] || []), ...(judges[suite] || [])].some(watched => file === watched || file.startsWith(watched))));   // judges: a changed prompt the suite judges runs it (#2234)
@@ -108,7 +108,7 @@ export async function planRun({env, gh = realGh, all, minutes, os = async () => 
     exploring = decision.exploring; why = decision.why;
     // A release run is testing (desktop.yml, both lanes at once, 7 Oct 2026): its gate jobs wait in the per-suite groups (e2e-<suite>), and a newer job queued in a group
     // CANCELS the one already waiting there. A scheduled run then would cancel the release's gate: it skips, and the next one runs.
-    const releasing = json(['run', 'list', '-R', repo, '--workflow', 'desktop.yml', '-L', '5', '--json', 'status,displayTitle']).filter(run => run.status !== 'completed' && !/^Build only/.test(run.displayTitle || ''));
+    const releasing = json(['run', 'list', '-R', repo, '--workflow', 'desktop.yml', '-L', '5', '--json', 'status,displayTitle']).filter(run => run.status !== 'completed' && !/^(Build only|Hot beta)/.test(run.displayTitle || ''));
     if (releasing.length) { decision.run = false; why = `a release run is testing (${releasing[0].displayTitle}): skipped, so its gate jobs are not cancelled in the shared suite groups`; }
     // Exploring (an unchanged commit): only the suites that walk a different path each run; the others would repeat themselves at full cost. None vary: nothing to explore.
     suites = !decision.run ? [] : decision.exploring ? autoSuites(all, cadence, true).filter(suite => varies.includes(suite)) : autoSuites(all, cadence, true);
