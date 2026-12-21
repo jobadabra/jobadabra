@@ -92,17 +92,26 @@ function syncStatus() {
 }
 let shownJob = '';   // the job the drawer shows, so it is found again under a new session id
 const wanted = () => (shared.openWanted && Date.now() - shared.openWanted.at < 15000 ? shared.openWanted.id : null);
+// The session the drawer is on: the open one, or after its job got a new id (Continue) or was sent, that same job's.
+function openItem() {
+  const open = sessionList.find(entry => entry.id === shared.openSessionId);
+  if (open || !drawerOpen() || !shownJob) return open;
+  const item = sessionList.find(entry => entry.url === shownJob) || sentSessions.find(entry => entry.url === shownJob);
+  if (item) { shared.openSessionId = item.id; shared.termShownFor = null; } else if (!wanted()) closeDrawer();
+  return item;
+}
+// A list row's one line with the status mark; a Send is said in the drawer's words.
+function rowNext(entry, stage, label, status) {
+  const line = el('span', `small ss-row-next is-${stage}`, status?.kind === 'sending' ? `${status.title} · ${status.text}` : nextLine(stage, label));
+  if (status) line.prepend(statusMark(status, true));
+  return line;
+}
 export function renderSessionPage() {
   // The session shown is the open one; after a reload (⌘R) the one open before it, else the first. It becomes the
   // open session, so the log, replies and buttons act on the session you see (with none set, the log stayed empty).
   shared.openSessionId = shared.openSessionId || remembered('session') || null;
   // Why (A93, 21 Dec 2026, seen live): Continue gave the job a new session id and the open drawer showed another application. The drawer follows its job; one whose job is gone closes, and never shows another's.
-  let item = sessionList.find(entry => entry.id === shared.openSessionId);
-  if (!item && drawerOpen() && shownJob) {
-    item = sessionList.find(entry => entry.url === shownJob) || sentSessions.find(entry => entry.url === shownJob);
-    if (item) { shared.openSessionId = item.id; shared.termShownFor = null; } else if (!wanted()) closeDrawer();
-  }
-  item ||= sessionList[0];
+  const item = openItem() || sessionList[0];
   shownJob = item && (drawerOpen() || item.id === shared.openSessionId) ? item.url : shownJob;
   // A session opened a moment ago (Take over, a notification) may not be in this list yet: keep it asked for; the next list has it.
   // (9 Oct 2026: after Take over the app showed the oldest session, Manor, instead of the new one.)
@@ -120,21 +129,16 @@ export function renderSessionPage() {
   if (panels.loading) { clearHeader(); return; }  // nothing to describe yet
   paintApplying(sessionList, {titleOf: sessionTitle, companyOf: sessionCompany, stageOf});   // the count line, Did you submit these?, Just sent (pages/applying-page.js)
   // The Filling stage (owner, 17 Dec 2026: "which is working by itself … which needs his action"): each row has one line saying that the app works, instead of the state's pill (the stage is the tab).
-  const rowNext = (entry, stage, label) => {
-    const status = rowStatus(entry, sendingSince(entry.id)), line = el('span', `small ss-row-next is-${stage}`, nextLine(stage, label));
-    if (status) line.prepend(statusMark(status, true));
-    return line;
-  };
   const row = entry => {
-    const [label, tone] = stateOf(entry), stage = stageOf(entry);
+    const [label, tone] = stateOf(entry), stage = stageOf(entry), status = rowStatus(entry, sendingSince(entry.id));
     const li = el('li', `ss-row tone-${tone}${entry.id === item?.id && drawerOpen() ? ' is-current' : ''}`);
     li.dataset.stage = stage;
     const words = el('div', 'ss-row-words'), role = el('b', 'ss-row-role', sessionTitle(entry));
     role.title = sessionTitle(entry);  // one line in the list; the whole title on hover
     const tell = rowTell(entry, sessionList);   // two postings of one role at one company: the place or the posting number tells them apart
-    words.append(role, el('span', 'muted small ss-row-top', [sessionCompany(entry), tell, clockTime(entry.startedAt)].filter(Boolean).join(' · ')), rowNext(entry, stage, label));
+    words.append(role, el('span', 'muted small ss-row-top', [sessionCompany(entry), tell, clockTime(entry.startedAt)].filter(Boolean).join(' · ')), rowNext(entry, stage, label, status));
     const chips = el('div', 'ss-row-state');
-    chips.append(modeChip(entry));
+    if (status?.kind !== 'sending') chips.append(modeChip(entry));   // "Waits for your Submit" is not true of a Send that is going
     li.append(sessionLogo(entry), words, chips, rowMore(() => applicationMenu(entry), sessionTitle(entry), entry.cancelling));
     li.addEventListener('click', () => openSession(entry.id));
     return li;

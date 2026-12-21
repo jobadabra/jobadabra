@@ -176,19 +176,19 @@ function needLine(item) {
   return line;
 }
 
-/** The drawer's next step for `item`; one that is being ended says so instead, with nothing to press (session-ending.js). */
-export function renderNextStep(item) {
-  drawStep(item);
-  paintEnding(item);
-  if (item.background && isSubmitted(item)) sentBand(item);   // last: a sent application of Jobadabra's browser says only that, in the same band as its other states
-}
-// clean-code-ok: Why (21 Dec 2026): the 341 complexity is the whole next-step card, unchanged but for its name and the menu that left it; splitting it is its own refactor.
+// A sent application of Jobadabra's browser says only that, in the same band as its other states.
 function sentBand(item) {
   const status = drawerStatus({background: item.background, submitted: true});
   bandShown(status);
-  $('ss-question').replaceChildren(statusBand(status));   // nothing of the form that was sent stays under it
+  $('ss-question').replaceChildren(statusBand(status, {id: item.id}));   // nothing of the form that was sent stays under it
   $('ss-actions').replaceChildren();
 }
+/** The drawer's next step for `item`; one that is being ended says so instead, with nothing to press (session-ending.js). */
+export function renderNextStep(item) {
+  if (item.background && isSubmitted(item)) { closeLive(); sentBand(item); } else drawStep(item);
+  paintEnding(item);
+}
+// clean-code-ok: Why (21 Dec 2026): the 341 complexity is the whole next-step card, unchanged but for its name and the menu that left it; splitting it is its own refactor.
 function drawStep(item) {
   // A hidden-browser session (spec 2026-10-27-background-apply-execution, step B) has no Chrome tab of the person's: its card is the live page.
   if (item.background && !isSubmitted(item)) {
@@ -202,7 +202,6 @@ function drawStep(item) {
     return;
   }
   closeLive();
-  if (item.background && isSubmitted(item)) return;
   if (checkingTab(item)) { renderChecking(); return; }
   if (waitingChrome(item)) { renderWaiting(); return; }
   if (redirecting(item)) { renderRedirecting(item); return; }

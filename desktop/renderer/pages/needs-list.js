@@ -31,6 +31,12 @@ export function rowMore(items, title, ending = false) {
   more.addEventListener('click', event => event.stopPropagation());
   return more;
 }
+// The drawer's mark before a row's line; a refusal's words are red beside it, as the drawer's band.
+function markStatus(line, status) {
+  if (!status) return;
+  line.prepend(statusMark(status, true));
+  if (status.tone === 'bad') line.classList.add('is-bad');
+}
 /** Long named questions fold in place. An unchanged question can stay open when Needs you redraws. */
 function questionPreview(next, question, expandedText) {
   next.classList.add('ss-question-text');
@@ -62,7 +68,7 @@ export function rowOf({key, step, fit, title, company, identity = company, tell 
   const said = opens ? (step[1]?.fresh ? t('pagesCommon.starting') : word('lineReopening')) : line || lineOf(step), next = el('span', `small ss-row-next ${mine ? 'is-needs' : 'is-filling'}`, said);
   const question = expanded && !opens && !line && step[1]?.question;
   if (!question) next.title = said;
-  if (status) next.prepend(statusMark(status, true));
+  markStatus(next, status);
   words.append(role, el('span', 'muted small ss-row-top', [identity, tell, Number.isFinite(fit) ? t('pagesReadyTab.match', {fit}) : ''].filter(Boolean).join(' · ')),
     question ? questionPreview(next, question, expanded.get(String(key))) : next);
   words.append(...reportLinks(mine, step, key));

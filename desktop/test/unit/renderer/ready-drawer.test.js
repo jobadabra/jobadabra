@@ -28,7 +28,7 @@ test('Send is off until the answers are read and while a required one is empty; 
   renderLive(itemOf('a'), {problem: (...said) => calls.push(['problem', ...said])});
   assert.equal(!!button('Send').disabled, true, 'nothing read yet');
   await tick();
-  assert.deepEqual([!!button('Send').disabled, doc.getElementById('ss-next-title').textContent], [false, 'Read it, then send']);
+  assert.deepEqual([!!button('Send').disabled, doc.getElementById('ss-next-title').textContent], [false, 'Ready to send']);
   assert.match(body(), /The live page.*Show live.*Email.*a@example\.test/);
   submit = {ok: false, changed: ['Email']};
   press('Send'); await tick();
@@ -37,7 +37,7 @@ test('Send is off until the answers are read and while a required one is empty; 
   assert.equal(!!button('Send').disabled, false, 'read again, it can be sent');
   submit = {ok: true};
   press('Send'); await tick();
-  assert.ok(button('Sending…')?.disabled, 'sent once: no second press');
+  assert.deepEqual([!!button('Send'), doc.getElementById('ss-next-title').textContent], [false, 'Sending your application'], 'sent once: nothing left to press again, and the band says so');
 });
 
 test('an empty required answer, or a page that did not answer, keeps Send off', async t => {

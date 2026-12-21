@@ -8,24 +8,30 @@ import {statusMark} from '../status-mark.js';
 const MARKS = {done: 'tick', now: 'chevron', failed: 'close', todo: ''};
 let ticker = 0;
 
-/** The band for `status`; its clock counts from `status.since` while it is on the screen. */
-export function statusBand(status) {
+const startedAt = new Map();   // session id -> when this window first saw the app at work on it, for a step that carries no time of its own
+
+/** The band for `status` of session `id`; while the app works, its clock counts from `status.since`, or from when the work was first seen. `watch`: the quiet "Watch live" button of its corner, when there is one. */
+export function statusBand(status, {id = '', watch = null} = {}) {
+  if (!status.working) startedAt.delete(id); else if (!startedAt.has(id)) startedAt.set(id, status.since || Date.now());
+  const since = status.working ? status.since || startedAt.get(id) : 0;
   const band = el('div', `status-band tone-${status.tone}`);
   Object.assign(band.dataset, {kind: status.kind});
   band.setAttribute('role', 'status');
-  const words = el('div', 'status-words'), head = el('div', 'status-head'), time = el('span', 'status-time', elapsedLabel(status.since));
+  const words = el('div', 'status-words'), head = el('div', 'status-head'), time = el('span', 'status-time', elapsedLabel(since));
   head.append(el('b', 'status-title', status.title), time);
+  if (watch) head.append(watch);
   words.append(head, ...(status.text ? [el('p', 'status-text', status.text)] : []));
   const path = el('ol', 'status-path');
   path.append(...status.path.map(step => {
-    const li = el('li', `is-${step.mark}`), dot = el('span', 'status-dot');
+    const li = el('li', `is-${step.mark}`), dot = el('span', 'status-dot'), label = el('span', 'status-step', step.label);
     if (MARKS[step.mark]) dot.append(icon(MARKS[step.mark]));
-    li.append(dot, el('span', '', step.label));
+    if (step.time) label.append(el('small', '', step.time));
+    li.append(dot, label);
     return li;
   }));
   band.append(statusMark(status), words, path);
   clearInterval(ticker);
-  if (status.since) ticker = setInterval(() => { if (!time.isConnected) clearInterval(ticker); else time.textContent = elapsedLabel(status.since); }, 1000);
+  if (since) ticker = setInterval(() => { if (!time.isConnected) clearInterval(ticker); else time.textContent = elapsedLabel(since); }, 1000);
   return band;
 }
 

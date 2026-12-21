@@ -100,8 +100,10 @@ body.live-window .live-view.is-expanded { inset: 0; border: 0; border-radius: 0;
 .status-title { font-size: var(--fs-md); color: var(--ink); }
 .status-time { font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 .status-text { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--ink); }
-.status-path { grid-column: 1 / -1; display: flex; gap: var(--sp-2); margin: 0; padding: var(--sp-2) 0 0; border-top: 1px solid var(--line); list-style: none; font-size: var(--fs-sm); }
-.status-path li { flex: 1; display: flex; align-items: center; gap: var(--sp-1); color: var(--muted); min-width: 0; }
+.status-path { grid-column: 2; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-1) var(--sp-2); margin: 0; padding: var(--sp-1) 0 0; list-style: none; font-size: var(--fs-sm); }
+.status-path li { display: flex; align-items: flex-start; gap: var(--sp-1); color: var(--muted); min-width: 0; }
+.status-path li + li::before { content: ''; align-self: flex-start; width: 14px; height: 2px; margin: 8px var(--sp-1) 0 0; background: var(--line); }
+.status-step small { display: block; color: var(--muted); font-weight: 400; }
 .status-dot { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); flex: none; }
 .status-dot svg { width: 11px; height: 11px; }
 .status-path li.is-done { color: var(--ink); }
@@ -115,4 +117,4 @@ body.live-window .live-view.is-expanded { inset: 0; border: 0; border-radius: 0;
 .ss-main.has-band > .ss-next { border: 0; padding: 0; background: transparent; box-shadow: none; }
 .ss-main.is-app-working > #ss-needs-card, .ss-main.is-app-working > #ss-details-card { display: none; }
 .ss-row-next .status-icon.is-small { margin-right: var(--sp-1); vertical-align: middle; }
-.live-view.is-empty[data-stage='off'] .live-empty:not(:has(.live-empty-title)) { min-height: 0; padding: var(--sp-3); }
+.status-head > button { margin-left: auto; flex: none; align-self: center; }
