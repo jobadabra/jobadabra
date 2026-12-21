@@ -87,6 +87,7 @@ function showStage(name) {
 /** The arrows, Home and End on a stage tab move to and show another stage (the tabs pattern). */
 function tabKey(event) {
   const tabs = [...document.querySelectorAll('[data-applying-tab]')], i = tabs.indexOf(event.currentTarget);
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;   // a shortcut (Alt+Left is Back) is not ours
   const next = {ArrowLeft: (i + tabs.length - 1) % tabs.length, ArrowRight: (i + 1) % tabs.length, Home: 0, End: tabs.length - 1}[event.key];
   if (next === undefined) return;
   event.preventDefault();
