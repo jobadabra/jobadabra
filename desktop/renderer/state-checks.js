@@ -78,10 +78,13 @@ export function brokenRules(row) {
   return Object.entries(RULES).map(([check, rule]) => ({check, code: rule(row)})).filter(found => found.code);
 }
 
-/** The checks that judged `row` and found nothing wrong (`broken` = brokenRules(row)); none for a row the app is working on. */
-function quietChecks(row, broken) {
-  if (row.sending || row.cancelling || AT_WORK.has(row.background?.state)) return [];
-  return Object.keys(JUDGES).filter(check => JUDGES[check](row) && !broken.some(found => found.check === check));
+/** Counts into `looks` each check that judged a row and found nothing wrong, a row once per check (`looked`); a row the app is working on is not judged. */
+function addLooks(rows, looked, looks) {
+  for (const row of rows) {
+    if (row.sending || row.cancelling || AT_WORK.has(row.background?.state)) continue;
+    const broken = brokenRules(row), quiet = Object.keys(JUDGES).filter(check => JUDGES[check](row) && !broken.some(found => found.check === check) && !looked.has(`${row.id}|${check}`));
+    for (const check of quiet) { looked.add(`${row.id}|${check}`); looks[check] = (looks[check] || 0) + 1; }
+  }
 }
 
 /** The judge of one window. read(rows, now): `now` is ms since the window started. -> {found: [{key, check, code, seconds}] to report now, waiting: whether a suspicion must be read again}. takeLooks(): {check: rows it judged and found nothing wrong on} since the last take, a row once per check. */
@@ -94,10 +97,9 @@ export function createStateChecks() {
       const before = now - last > GAP_MS ? new Map() : seen, found = [];
       last = now;
       seen = new Map();
+      addLooks(rows, looked, looks);
       for (const row of rows) {
-        const broken = brokenRules(row);
-        for (const check of quietChecks(row, broken)) if (!looked.has(`${row.id}|${check}`)) { looked.add(`${row.id}|${check}`); looks[check] = (looks[check] || 0) + 1; }
-        for (const {check, code: said} of broken) {
+        for (const {check, code: said} of brokenRules(row)) {
           const key = `${row.id}|${check}`, since = before.get(key)?.code === said ? before.get(key).since : now;
           if (told.has(key)) continue;
           const hold = check === 'filling-nobody' ? IDLE_HOLD_MS : row.background?.restored || said === 'front-tab' ? LONG_MS : HOLD_MS;
