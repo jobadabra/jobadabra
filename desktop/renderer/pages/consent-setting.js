@@ -3,7 +3,6 @@
 import {t} from '../../i18n/index.js';
 import {bindSwitch} from '../setting-save.js';
 import {currentReadiness} from '../apply-readiness-read.js';
-import {shared} from './shared.js';
 
 export const consentOn = settings => settings?.acceptConsents !== false;
 /** Explain the actual consent preference in the question drawer. */
@@ -13,6 +12,8 @@ export function consentHelp(settings) {
 export async function init() {
   const box = document.getElementById('consent-tick');
   if (!box) return;
+  // Why (#5072 Linux CI): the extension guard imports consentOn without a renderer window, so only the screen initializer loads the window state.
+  const {shared} = await import('./shared.js');
   box.checked = consentOn((await window.pilot.state().catch(() => null))?.settings);
   bindSwitch(box, on => window.pilot.saveSettings({acceptConsents: on}), {target: {card: 'consent'}, done: settings => {
     const acceptConsents = consentOn(settings);
