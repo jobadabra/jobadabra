@@ -129,7 +129,7 @@ let recipeReporterRef = null;  // the batched, anonymous product counts (lib/rec
 let license = null;  // the free allowance and license keys (lib/license.js), made once storage exists
 const {dialog, show: showPopup} = createOwnPopup({ipcMain, system: systemDialog, app, getWindow: () => window, toWindow: (...args) => toWindow(...args), log: appLog});   // questions as our own pop-up
 const zoom = createZoom({screen, getWindow: () => window, getStorage: () => storage, toWindow});   // the window's size, remembered (lib/zoom-handlers.js)
-const {getUpdateOffer, setUpdateOffer, getUpdateCheckedAt, FROM_SOURCE, FROM_STORE, betaOn, testerOn, testerLogsOn, checkForUpdate, buildMenu, trackSetup, installUpdate, channels} =
+const {getUpdateOffer, getUpdateProgress, setUpdateOffer, getUpdateCheckedAt, FROM_SOURCE, FROM_STORE, betaOn, testerOn, testerLogsOn, checkForUpdate, buildMenu, trackSetup, installUpdate, channels} =
   createAppUpdates({zoom, Menu, app, dialog, isDemo: () => DEMO, getStorage: () => storage, getTelemetry: () => telemetry, toWindow, track, getWindow: () => window, openExternal: url => openOutside(shell, url)});   // lib/app-updates.js
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Demo mode (JOBADABRA_DEMO=1, with JOBADABRA_USER_DATA pointing at a copy of demo/): fictional
@@ -301,7 +301,7 @@ function handlers() {
   registerSessionHandlers({ipcMain, appLog, storage, getWindow: () => window, dialog, nativeImage, here,
     DEMO, extensionGate, apply, pipeline, review, server, notion, claudeConsent, getRecipeReporter: () => recipeReporterRef, version: app.getVersion()});
   registerAppMetaHandlers({DEMO, FROM_SOURCE, FROM_STORE, restartAfterQuitGuard: reason => restarter.askRestart(reason), app, betaOn, checkForUpdate, cloud, dialog, installUpdate, ipcMain, licenseState, log, storage, testerLogsOn, testerOn, track,
-    getLicense: () => license, getPlan, aiCaps, shell, getTelemetry: () => telemetry, getUpdateOffer, setUpdateOffer,
+    getLicense: () => license, getPlan, aiCaps, shell, getTelemetry: () => telemetry, getUpdateOffer, getUpdateProgress, setUpdateOffer,
     getUpdateCheckedAt, getWindow: () => window, channels});   // lib/app-meta-handlers.js
   const {showForm, ...applyCalls} = registerApplyHandlers({DEMO, extensionGate, aiNeeded: () => aiNeed(storage), allowanceBlock: allowanceGate, claudeConsent, cloud, here, ipcMain, log, nativeTheme, needsNotion, prepareKitFor, tailorCv, finishJob, getRecipeReporter: () => recipeReporterRef, shell, startClaude, storage, toWindow, track}); ({applyBatch, tailorFor} = applyCalls);   // lib/apply-handlers.js
   registerCvAndLettersHandlers({BrowserWindow, DEMO, aiGate, cvOf, handleImportant, ipcMain, keepLook, openTailoredCv, printPdf, shell, storage, tailorCv, tailoring, toWindow});   // lib/cv-handlers.js

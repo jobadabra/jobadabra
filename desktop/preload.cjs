@@ -92,7 +92,7 @@ contextBridge.exposeInMainWorld('pilot', {
   telemetryRecord: call('telemetryRecord'), telemetryShown: call('telemetryShown'), telemetrySet: call('telemetrySet'), testerLogsSet: call('testerLogsSet'), practiceInfo: call('practiceInfo'), practiceCaught: call('practiceCaught'),
   reportFormGet: call('reportFormGet'), reportFormSet: call('reportFormSet'), reportFormSent: call('reportFormSent'), reportFormDeleteAll: call('reportFormDeleteAll'),
   poolShareGet: call('poolShareGet'), poolShareSet: call('poolShareSet'), poolShareShown: call('poolShareShown'),
-  updateState: call('updateState'), updateStatus: call('updateStatus'), updateCheck: call('updateCheck'), updateInstall: call('updateInstall'), updateTold: call('updateTold'), betaState: call('betaState'), betaSet: call('betaSet'), testSet: call('testSet'), betaRollback: call('betaRollback'),
+  updateState: call('updateState'), updateStatus: call('updateStatus'), updateCheck: call('updateCheck'), updateInstall: call('updateInstall'), updateProgress: call('updateProgress'), updateTold: call('updateTold'), betaState: call('betaState'), betaSet: call('betaSet'), testSet: call('testSet'), betaRollback: call('betaRollback'),
   buildState: call('buildState'), restartApp: call('restartApp'),
   onUpdate: callback => ipcRenderer.on('update', (_, offer) => callback(offer)),
   onUpdateChannel: callback => ipcRenderer.on('updateChannel', (_, channel) => callback(channel)),   // the menu's Update Channel changed it
@@ -108,7 +108,8 @@ contextBridge.exposeInMainWorld('pilot', {
   onOpenFeedback: callback => ipcRenderer.on('openFeedback', () => callback()),
   onFind: callback => ipcRenderer.on('find', (_, what) => callback(what)),
   onOpenInterviews: callback => ipcRenderer.on('openInterviews', () => callback()),
-  onUpdateStep: callback => ipcRenderer.on('updateStep', (_, step) => callback(step)),
+  onUpdateProgress: callback => ipcRenderer.on('updateProgress', (_, state) => callback(state)),
+  onUpdateShow: callback => ipcRenderer.on('updateShow', () => callback()),
   onNotionProgress: callback => ipcRenderer.on('notionProgress', (_, progress) => callback(progress)),
   onDraftProgress: callback => ipcRenderer.on('draftProgress', (_, progress) => callback(progress)),
   onSaveProgress: callback => ipcRenderer.on('saveProgress', (_, progress) => callback(progress)),

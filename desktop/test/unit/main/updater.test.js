@@ -58,7 +58,7 @@ test('installing on Windows starts the installer itself, quiet, updating and reo
   const steps = [];
   await install({download: 'https://dl/exe'}, {
     platform: 'win32', pid: 4242, exe: 'C:\\Programs\\Job Pilotto\\Job Pilotto.exe',
-    fetcher: async () => ({ok: true, arrayBuffer: async () => new ArrayBuffer(4)}),
+    fetcher: async () => new Response(new Uint8Array(4)),
     spawn: (file, args, options) => { calls.push({file, args, options}); return fakeChild(calls, 'spawn'); },
     quit: () => calls.push('quit'),
     onStep: text => steps.push(text),
@@ -84,7 +84,7 @@ test('on Windows the person is told what happens before the app closes, and noth
   const explained = new Promise(resolve => { release = resolve; });
   const done = install({version: '0.6.24', download: 'https://dl/exe'}, {
     platform: 'win32', exe: 'C:\\Programs\\Job Pilotto\\Job Pilotto.exe',
-    fetcher: async () => ({ok: true, arrayBuffer: async () => new ArrayBuffer(4)}),
+    fetcher: async () => new Response(new Uint8Array(4)),
     spawn: (file, args, options) => { calls.push('installer'); return fakeChild(calls, 'spawn'); },
     quit: () => calls.push('quit'),
     explain: async update => { calls.push(`explain ${update.version}`); await explained; },
@@ -104,7 +104,7 @@ test('a Windows installer that cannot start leaves the app open and says why', a
   const calls = [];
   await assert.rejects(install({download: 'https://dl/exe'}, {
     platform: 'win32', exe: 'C:\\Programs\\Job Pilotto\\Job Pilotto.exe',
-    fetcher: async () => ({ok: true, arrayBuffer: async () => new ArrayBuffer(4)}),
+    fetcher: async () => new Response(new Uint8Array(4)),
     spawn: () => fakeChild(calls, 'error', new Error('blocked by group policy')),
     quit: () => calls.push('quit'),
   }), /The installer couldn't start: blocked by group policy/);

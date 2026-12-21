@@ -4,12 +4,14 @@
 import * as appMenu from './app-menu.js';
 import {askedBy} from './quit-asker.js';
 import {t} from '../i18n/native.js';
-import {updateStepText} from '../i18n/settings-native.js';
 import {displayText} from '../i18n/display-values.js';
 import * as setupFunnel from './setup-funnel.js';
 import * as updater from './updater.js';
 import {createUpdateChannel} from './update-channel.js';
+import {stopped} from './update-download.js';
 import {log as appLog, logFile} from './log.js';
+
+const STEP = {updateDownloading: 'download', updateUnpacking: 'unpack', updateReady: 'ready', updateInstalling: 'restart', updateRestarting: 'restart'};   // lib/updater.js onStep -> the window's step (renderer/update-view.js)
 
 export function createAppUpdates(ctx) {
   const {Menu, app, dialog, getStorage, getTelemetry, toWindow, track, getWindow, isDemo = () => false, openExternal = () => {}, zoom = null, windowsStore = process.windowsStore} = ctx;
@@ -37,8 +39,12 @@ export function createAppUpdates(ctx) {
     // From source there is nothing to update, except under the e2e's fake release server (JOBADABRA_E2E_UPDATES_URL): the update flow is tested on the real check.
     if (FROM_SOURCE && !(process.env.JOBADABRA_E2E && process.env.JOBADABRA_E2E_UPDATES_URL)) return asked ? {ok: true, offer: null, current: app.getVersion(), fromSource: true} : null;
     if (FROM_STORE) return asked ? {ok: true, offer: null, current: app.getVersion(), fromStore: true} : null;
+    // Why (21 Dec 2026, owner's 0.9.77 -> 0.9.78): the 5-minute check offered the version again in the middle of its download, over the button's step.
+    if (busy()) return {ok: true, offer: updateOffer, current: app.getVersion()};
     try {
-      updateOffer = triedBefore(await up.check(app.getVersion(), {channel: channel()}));
+      const found = await up.check(app.getVersion(), {channel: channel()});
+      if (busy()) return {ok: true, offer: updateOffer, current: app.getVersion()};   // an install began while GitHub answered
+      updateOffer = triedBefore(found);
       updateCheckedAt = new Date().toISOString();
       if (updateOffer && told) storage.saveSettings({updateTold: updateOffer.version});   // before the window hears of it: its claim then answers false
       if (updateOffer) { appLog('update', `available: ${updateOffer.version}`); toWindow('update', updateOffer); }
@@ -93,9 +99,24 @@ export function createAppUpdates(ctx) {
     track('setup_step', {step: event.step, minutes: event.minutes});
   }
 
+  // The running update as the window shows it (renderer/update-view.js): {step, version, beta, from, started, bytes, total, quiet, why, error, url}, null before the first. A failed one stays until the next try.
+  let progress = null;
+  const show = patch => { progress = {...progress, ...patch}; toWindow('updateProgress', progress); };
+  const quitForUpdate = () => { askedBy('update'); app.quit(); };
+  const busy = () => !!progress && progress.step !== 'failed';
   // One install at a time: a second Update now (the menu's dialog and the window's pop-up, or two clicks) joins the running one (18 Dec 2026: 0.9.68 "started" twice, 4 s apart).
-  let installing = null;
-  function installUpdate() {
+  // `again`: Start again on a download that stands still. The first one is over (its request, file and timer gone) before the second begins; past the download there is nothing to start again.
+  let installing = null, stop = null, restarting = null;
+  function installUpdate({again = false} = {}) {
+    if (restarting) return restarting;
+    if (again && installing && progress?.step === 'download') {
+      const first = installing;
+      stop.abort();
+      restarting = first.then(() => { restarting = null; return installUpdate(); });
+      return restarting;
+    }
+    // Its new version is ready and waits for this app to close (the person said "keep working" to the quit): ask the quit again. Never a second install: two swaps would wait for the same app.
+    if (!installing && busy()) { quitForUpdate(); return Promise.resolve({ok: true}); }
     if (!installing) installing = startInstall().finally(() => { installing = null; });
     return installing;
   }
@@ -108,24 +129,37 @@ export function createAppUpdates(ctx) {
       return {ok: false, manual: true, url: updateOffer.url,
         text: t('native.updateManual', {version: updateOffer.version})};
     }
+    const update = updateOffer;
+    stop = new AbortController();
+    progress = {version: update.version, beta: !!update.beta, from: app.getVersion(), url: update.url, started: Date.now(), bytes: 0, total: update.size || 0, quiet: 0};
     try {
       startedHere = true;
-      storage.saveSettings({updateTried: {to: updateOffer.version, from: app.getVersion()}});
-      appLog('update', `install ${updateOffer.version} over ${app.getVersion()}: started`);
-      await up.install(updateOffer, {exe: app.getPath('exe'), logFile: logFile(),
-        onStep: (text, key) => { appLog('update', `install ${updateOffer.version}: ${text}`); toWindow('updateStep', updateStepText(text, key)); },
-        quit: () => { appLog('update', `install ${updateOffer.version}: quitting so the new version can be put in place`); askedBy('update'); app.quit(); },
-        explain: async update => { await dialog.showMessageBox(parentWindow(), updater.windowsExplanation(update)); }});  // the quit dialog still asks if a job runs; the swap waits for the app to close
+      storage.saveSettings({updateTried: {to: update.version, from: app.getVersion()}});
+      appLog('update', `install ${update.version} over ${app.getVersion()}: started`);
+      show({step: 'download'});
+      let still = false;
+      await up.install(update, {exe: app.getPath('exe'), logFile: logFile(), signal: stop.signal,
+        onStep: (text, key) => { appLog('update', `install ${update.version}: ${text}`); if (STEP[key]) show({step: STEP[key], quiet: 0}); },
+        onProgress: ({bytes, total, quiet}) => {
+          if (still !== !!quiet) { still = !!quiet; appLog('update', `install ${update.version}: ${still ? 'the download stands still' : 'the download goes on'}`, {bytes, total}); }
+          show({bytes, total, quiet});
+        },
+        quit: () => { appLog('update', `install ${update.version}: quitting so the new version can be put in place`); quitForUpdate(); },
+        explain: async () => { await dialog.showMessageBox(parentWindow(), updater.windowsExplanation(update)); }});  // the quit dialog still asks if a job runs; the swap waits for the app to close
       return {ok: true};
     } catch (error) {
-      appLog('update', `install failed: ${error.message}`);
       startedHere = false;
       storage.saveSettings({updateTried: null});   // it never got to quit: nothing to read back at the next start, or the offer reads as "did not take" (#333)
-      return {ok: false, text: displayText(error, error.message), url: updateOffer.url};
+      if (stopped(error)) { progress = null; appLog('update', `install ${update.version}: the download was stopped to start again`); return {ok: false, stopped: true}; }
+      appLog('update', `install failed: ${error.message}`, {step: progress.step, bytes: progress.bytes, total: progress.total});
+      const text = displayText(error, error.message);
+      show({step: 'failed', quiet: 0, why: error.why || '', error: text});
+      return {ok: false, text, url: update.url};
     }
   }
   // Menu → Check for Updates…: always answers (up to date, an update to install, or why it couldn't check).
   async function checkForUpdatesNow() {
+    if (busy() && parentWindow()) { toWindow('updateShow'); return; }   // it is on its way: the window's own pop-up says how far
     const shown = appMenu.answer(await checkForUpdate(true, {told: true}), app.getVersion());
     const parent = parentWindow();
     const {response} = await dialog.showMessageBox(parent, {popup: 'update-ready', type: shown.type, message: shown.message, detail: shown.detail,
@@ -133,7 +167,7 @@ export function createAppUpdates(ctx) {
     if (!shown.install || response !== 0) return;
     const result = await installUpdate();
     if (result.manual && result.url) openExternal(result.url);
-    if (!result.ok) dialog.showMessageBox(parent, {popup: 'update-install-failed', type: 'warning', message: t('native.updateInstallFailed'), detail: result.text, buttons: [t('native.ok')]});
+    if (!result.ok && !(parent && progress?.step === 'failed')) dialog.showMessageBox(parent, {popup: 'update-install-failed', type: 'warning', message: t('native.updateInstallFailed'), detail: result.text, buttons: [t('native.ok')]});
   }
-  return {getUpdateOffer: () => updateOffer, setUpdateOffer: value => { updateOffer = value; }, getUpdateCheckedAt: () => updateCheckedAt, FROM_SOURCE, FROM_STORE, betaOn, testerOn, testerLogsOn, checkForUpdate, buildMenu, trackSetup, installUpdate, checkForUpdatesNow, channels};
+  return {getUpdateProgress: () => progress, getUpdateOffer: () => updateOffer, setUpdateOffer: value => { updateOffer = value; }, getUpdateCheckedAt: () => updateCheckedAt, FROM_SOURCE, FROM_STORE, betaOn, testerOn, testerLogsOn, checkForUpdate, buildMenu, trackSetup, installUpdate, checkForUpdatesNow, channels};
 }
