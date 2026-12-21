@@ -209,12 +209,12 @@ Site PRs are in jobadabra-web and land first. No step costs money, except the op
 9. A report from the place may be sent with no words, only a chip?
 
 ## Progress
-- [x] Plan and exam written (this file), one visual page for the owner
-- [x] Reports from the place added to the plan (owner, 21 Dec 2026)
-- [x] The owner's yes to build (21 Dec 2026); card words, pictures and optional 8 still come to him one by one
+- [x] Plan and exam written (this file), one visual page for the owner (proof: docs/superpowers/specs/2026-12-21-catch-problems-first.md)
+- [x] Reports from the place added to the plan (owner, 21 Dec 2026) (proof: docs/superpowers/specs/2026-12-21-catch-problems-first.md)
+- [x] The owner's yes to build (21 Dec 2026); card words, pictures and optional 8 still come to him one by one (proof: none: the owner's word in the coordinator's session)
 - [ ] Call lines agreed with ae, sa, ar, fa, fr; alert card agreed with tg (done 21 Dec: rules in section 3)
 - [ ] 1/7 web: accept problem reports, `about` and `attempt` on a feedback, Problems card, alert per cause
-- [x] 2/7 app: reporter, trail, send at once, checks 1, 3, 4 (the call is `pages/state-watch.js`, started by `app.js`, on the window's own list events)
+- [x] 2/7 app: reporter, trail, send at once, checks 1, 3, 4 (the call is `pages/state-watch.js`, started by `app.js`, on the window's own list events) (proof: desktop/integration/app/state-watch.test.js)
 - [ ] 3/7 app: Report this search, report this application, ⌘K (pictures first)
 - [ ] 4/7 app: checks 2, 5 to 10, safe repairs
 - [ ] 5/7 app: silent and slow presses; update, answer, cancel as flows

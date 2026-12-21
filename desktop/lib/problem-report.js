@@ -16,6 +16,7 @@ export const DAY_CAP = 20;
 const FILE = 'problems-told.json', KEPT = 500, STEPS = new Set(Object.values(FLOWS).flatMap(flow => flow.steps));
 const whole = value => Number.isInteger(value) && value >= 0 && value < 1e6;
 const listed = (list, value) => (list.includes(value) ? value : 'other');
+const cleanTrail = trail => (Array.isArray(trail) ? trail : []).filter(pair => Array.isArray(pair) && whole(pair[1])).slice(-TRAIL).map(([step, seconds]) => [STEPS.has(step) ? step : 'other', seconds]);
 
 /** The fields that may leave, or null for no known signal, or a state with no known check. Pure. */
 export function cleanProblem(said) {
@@ -31,7 +32,7 @@ export function cleanProblem(said) {
   if (typeof said.attempt === 'string' && /^[a-z0-9]{8}$/.test(said.attempt)) out.attempt = said.attempt;
   for (const name of ['seconds', 'n']) if (whole(said[name])) out[name] = said[name];
   if (['sqlite', 'notion'].includes(said.store)) out.store = said.store;
-  const trail = (Array.isArray(said.trail) ? said.trail : []).filter(pair => Array.isArray(pair) && whole(pair[1])).slice(-TRAIL).map(([step, seconds]) => [STEPS.has(step) ? step : 'other', seconds]);
+  const trail = cleanTrail(said.trail);
   if (trail.length) out.trail = trail;
   return out;
 }
