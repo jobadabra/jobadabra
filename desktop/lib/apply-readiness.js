@@ -27,8 +27,9 @@ export const storable = read => postingGone(read) || !!read && read.unreadable !
 export function pack(read, {posted = '', now = new Date()} = {}) {
   const core = Object.fromEntries(CORE.filter(key => read[key] !== undefined).map(key => [key, read[key]]));
   const make = extra => JSON.stringify({v: VERSION, at: now.toISOString(), posted: String(posted || ''), read: {...core, ...extra}});
-  const match = read.match ? {unjudged: read.match.unjudged || 0, unnamed: read.match.unnamed || 0, missing: (read.match.missing || []).filter(item => !(read.match.consents || []).some(fact => fact.label === item.label)), ...(read.match.consents?.length ? {consents: read.match.consents} : {})} : undefined;
+  const match = read.match ? {unjudged: read.match.unjudged || 0, unnamed: read.match.unnamed || 0, missing: (read.match.missing || []).filter(item => !(read.match.consents || []).some(fact => fact.label === item.label)), ...(read.match.consents?.length ? {consents: read.match.consents} : {}), ...(read.match.bySaved ? {bySaved: true} : {})} : undefined;
   for (const extra of [{questions: read.questions, picks: read.picks, consentControls: read.consentControls, match}, {match}, {match: match && {...match, missing: match.missing.slice(0, 5).map(item => ({...item, label: String(item.label).slice(0, 60)}))}}, {}]) {
+    if (read.match?.bySaved && !extra.questions) continue;   // without its questions it could never be compared again: not stored, so the form is read anew
     const text = make(Object.fromEntries(Object.entries(extra).filter(([, value]) => value !== undefined)));
     if (text.length <= MAX_CHARS && (extra.match || !read.match)) return text;
   }
@@ -36,7 +37,9 @@ export function pack(read, {posted = '', now = new Date()} = {}) {
 }
 
 // The same answer? By content: the stored match has its keys in another order (pack), so comparing the texts found a change every time and wrote the store for nothing.
-const matchContent = match => [match.missing, match.unjudged || 0, match.unnamed || 0, match.consents || []];
+const matchContent = match => [match.missing, match.unjudged || 0, match.unnamed || 0, match.consents || [], !!match.bySaved];
+// A check that can change with what is saved: something is still asked, or something is not asked only because of a saved fact.
+const restsOnSaved = match => !!(match?.missing?.length || match?.bySaved);
 const sameMatch = (a, b) => JSON.stringify(matchContent(a)) === JSON.stringify(matchContent(b));
 
 /**
@@ -63,13 +66,19 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     if (!isFresh(entry, job)) return null;
     const {read} = entry;
     const shown = current(read);   // Why (#5072 Codex): a blocker the settings leave on a consent is compared with the saved answers too, so a saved answer clears it
-    if (!shown.match?.missing?.length) return shown;
+    if (!restsOnSaved(shown.match)) return shown;
     if (!read.questions?.length) return !refreshCompact && read.match.consents?.length ? shown : null;
     const again = (await compare([askedOf(job.url, read)]).catch(() => ({})))?.[job.url];
-    if (!again || again.unjudged !== 0) return current(read);
+    // Why (early review, 22 Dec 2026): ready only because of a saved fact, and not compared this time (failed, timed out): no finished check, never "ready".
+    if (!again || again.unjudged !== 0) return read.match.bySaved && !shown.match.missing.length ? null : current(read);
     const updated = {...read, match: again};
-    if (!sameMatch(again, read.match)) await save(job, updated);
+    if (!sameMatch(again, read.match)) await saveCompared(job, updated, entry.at);
     return current(updated);
+  }
+
+  // A comparison is saved only over the check it was made from: a newer one (a fresh read, a closed or reposted posting) written meanwhile stays.
+  async function saveCompared(job, read, at) {
+    return unpack((await recordOf(job.url))?.apply_readiness)?.at === at && save(job, read);
   }
 
   /** storedCheck, or the read that still waits for its match (its answers not compared yet). For what a person looks at and for a check's own read: a batch, a schedule or a server reads storedCheck, a finished check. */
@@ -105,20 +114,21 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
   }
 
   /**
-   * Compares every stored check that lacked something with what is saved now, in ONE go (no browser; the AI is asked only what the change can have settled, lib/triage-match.js compareReads), and stores those that changed; the window hears each (`onStored`). Called after a saved answer (lib/saved-answers.js).
+   * Compares every stored check that lacked something, or counts a saved fact, with what is saved now, in ONE go (no browser; the AI is asked only what the change can have settled, lib/triage-match.js compareReads), and stores those that changed; the window hears each (`onStored`). Called after a saved answer (lib/saved-answers.js).
    * Why (13 Dec 2026): only the job whose drawer was open was compared again, so the others still said "needs your answer" with the answer saved. -> how many changed.
    */
   async function compareAgain() {
     const rows = (await call(storage, 'applications', 'list', {stages: NOT_SENT}) || []).map(record => ({record, entry: unpack(record.apply_readiness)}))
-      .filter(({record, entry}) => record.url && current(entry?.read || {}).match?.missing?.length && entry.read.questions?.length)
-      .sort((a, b) => b.entry.at.localeCompare(a.entry.at)).slice(0, AT_ONCE);
+      .filter(({record, entry}) => record.url && restsOnSaved(current(entry?.read || {}).match) && entry.read.questions?.length)
+      // What still asks something goes first, so ready ones never crowd a waiting job out of the 50.
+      .sort((a, b) => Number(!current(a.entry.read).match.missing?.length) - Number(!current(b.entry.read).match.missing?.length) || b.entry.at.localeCompare(a.entry.at)).slice(0, AT_ONCE);
     if (!rows.length) return 0;
     const found = await compare(rows.map(({record, entry}) => askedOf(record.url, entry.read))) || {};
     let changed = 0;
     for (const {record, entry} of rows) {
       const again = found[record.url];
       if (!again || again.unjudged !== 0 || sameMatch(again, entry.read.match)) continue;
-      if (await save({url: record.url, posted_at: entry.posted}, {...entry.read, match: again})) changed += 1;
+      if (await saveCompared({url: record.url, posted_at: entry.posted}, {...entry.read, match: again}, entry.at)) changed += 1;
     }
     return changed;
   }

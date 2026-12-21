@@ -79,7 +79,7 @@ export async function lookUp(storage, open, {given, client, jobOf = async () => 
   const known = keptOf(storage), fresh = {}, resultFor = ({url, label}) => fresh[keyFor(url, label)] || known[keyFor(url, label)];
   // never asked first, so none past MOST waits for good
   const waiting = client && saved.length ? open.filter(item => !holds(resultFor(item), now)) : [], isNew = item => !resultFor(item);
-  const todo = [...waiting.filter(isNew), ...waiting.filter(item => !isNew(item))].slice(0, MOST), counts = {asked: todo.length, answered: 0, open: 0, noReply: 0, fromProfile: 0, fromAnswers: 0, fromCv: 0};
+  const queued = [...waiting.filter(isNew), ...waiting.filter(item => !isNew(item))], todo = queued.slice(0, MOST), left = new Set(queued.slice(MOST).map(item => `${item.url}|${item.label}`)), counts = {asked: todo.length, answered: 0, open: 0, noReply: 0, fromProfile: 0, fromAnswers: 0, fromCv: 0};
   const jobs = new Map();
   for (const url of new Set(todo.map(item => item.url))) jobs.set(url, Promise.resolve(jobOf(url)).catch(() => ({})));   // an unknown job only leaves its place unsaid
   const items = await Promise.all(todo.map(async (item, id) => ({...item, id, job: await jobs.get(item.url) || {}})));
@@ -95,5 +95,5 @@ export async function lookUp(storage, open, {given, client, jobOf = async () => 
   }));
   if (Object.keys(fresh).length) storage.saveSettings({checkFacts: Object.fromEntries([...Object.entries(keptOf(storage)).filter(([key]) => !(key in fresh)), ...Object.entries(fresh)].slice(-KEEP))});
   if (counts.asked) log('apply', 'check facts: open questions looked up', counts);
-  return {answered: new Set(open.filter(item => { const entry = resultFor(item); return entry?.answered && holds(entry, now); }).map(item => `${item.url}|${item.label}`)), counts};
+  return {answered: new Set(open.filter(item => { const entry = resultFor(item); return entry?.answered && holds(entry, now); }).map(item => `${item.url}|${item.label}`)), left, counts};   // left: past this call's limit, so not judged yet
 }

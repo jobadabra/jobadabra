@@ -42,6 +42,8 @@ function wordsFor(yes, read, field) {
 }
 
 const FACTS = ['work_permit', 'sponsorship'];
+// Why a permit question was left to the person, as fixed words for the log and counts (A101, 21 Dec 2026: a Berlin question was held and nothing said why).
+const whyAsked = (read, yes, type) => (!read ? 'noReading' : !['work_right', 'sponsorship'].includes(read.asks) ? 'other' : !read.countries?.length ? 'noCountry' : yes === null ? 'table' : !yes && type === 'checkbox' ? 'noTick' : 'words');   // noTick: the table says no, so the box stays empty
 // A tick or a typed line that certifies or agrees is the person's own statement, whatever it says about a permit: a known right to work is no leave to sign for them (Codex review on #5098).
 // A choice among options is a question like any other, and the table answers it.
 const attests = (a, type) => ['legal', 'consent'].includes(a.category) && !['select', 'radio', 'combobox'].includes(type);
@@ -58,6 +60,7 @@ export function applyPermits(answers, reads, fields, table, { mine = [] } = {}) 
     if ((!read && !FACTS.includes(a.fact)) || own.has(plain(field?.label)) || attests(a, field?.type)) return a;
     const yes = read ? fromTable(read, table) : null, value = yes === null ? '' : wordsFor(yes, read, field);
     counts[value ? 'answered' : 'asked'] += 1;
+    if (!value) { const why = whyAsked(read, yes, field?.type); counts.why = { ...counts.why, [why]: (counts.why?.[why] || 0) + 1 }; }
     if (!value && ['work_right', 'sponsorship'].includes(read?.asks) && read.countries?.length === 1) {
       const code = String(read.countries[0]).trim().toUpperCase();
       if (!rightIn(code, table, true)) unknown.add(code);

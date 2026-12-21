@@ -110,7 +110,12 @@ async function withSavedFacts(storage, found, judged, {ai, savedFacts = savedFac
   const looked = open.length ? await savedFacts(storage, open, ai) : null;
   if (!looked) return found;
   factsLookedUp(looked.counts);
-  return Object.fromEntries(Object.entries(found).map(([url, match]) => [url, {...match, missing: match.missing.filter(item => !looked.answered.has(`${url}|${item.asked}`))}]));
+  // `bySaved`: something is left out only because of a saved fact, so the stored check is compared again (lib/apply-readiness.js): a removed fact brings its question back (Codex review on #5114).
+  return Object.fromEntries(Object.entries(found).map(([url, match]) => {
+    const missing = match.missing.filter(item => !looked.answered.has(`${url}|${item.asked}`));
+    const later = match.missing.filter(item => looked.left?.has(`${url}|${item.asked}`)).length;   // not looked up yet: not judged, so nothing is stored for it
+    return [url, {...match, missing, unjudged: match.unjudged + later, ...(missing.length < match.missing.length ? {bySaved: true} : {})}];
+  }));
 }
 
 /**
