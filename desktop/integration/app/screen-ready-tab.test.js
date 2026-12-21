@@ -28,14 +28,14 @@ before(() => {
     await kit.until(() => document.getElementById('triage-dialog').open && !document.getElementById('triage-start').disabled, 'the check to be offered');
     const offered = document.getElementById('triage-start').textContent.trim();
     document.getElementById('triage-start').click();
-    await kit.until(() => !document.getElementById('triage-dialog').open && document.querySelector('#ap-needs-sections .ss-row.is-job'), 'the finished check to close its dialog');
+    await kit.until(() => !document.getElementById('triage-dialog').open && document.querySelector('#ap-needs-sections .ss-row[data-key^="https://jobs.ready-tab.example/roles/"]'), 'the finished check to close its dialog');
     const landed = document.querySelector('.view[data-view=jobs]:not([hidden])') !== null;
     await kit.go('sessions');
     document.querySelector('[data-applying-tab="ready"]').click();
     await kit.until(() => !document.getElementById('ss-ready').hidden, 'Ready to send');
     const seen = {offered, landed, toast: document.getElementById('toasts').textContent, dialog: document.getElementById('triage-dialog').open, severe: kit.severe('sessions'),
       groups: Object.fromEntries([...document.querySelectorAll('.ready-group')].map(group => [group.dataset.group, [...group.querySelectorAll('.ss-row')].map(row => [row.querySelector('b').textContent, row.querySelector('button')?.textContent || ''])])),
-      needs: [...document.querySelectorAll('#ap-needs-sections .ss-row.is-job')].map(row => [row.querySelector('b').textContent, row.querySelector('.ss-row-do').textContent, row.closest('section').dataset.section]),
+      needs: [...document.querySelectorAll('#ap-needs-sections .ss-row[data-key^="https://jobs.ready-tab.example/roles/"]')].map(row => [row.querySelector('b').textContent, row.querySelector('.ss-row-do').textContent, row.closest('section').dataset.section]),
       words: document.getElementById('ss-ready').innerText};
     const {heardStored} = await import('./pages/jobs-triage.js');
     const LONG = ['What was your degree result, or the result you expect if you have not graduated?', 'How did you perform in mathematics at high school?', 'Please share your rationale or evidence for the performance you selected above'];
@@ -52,7 +52,7 @@ before(() => {
     document.dispatchEvent(new window.Event('open-ready-tab'));
     const again = await kit.until(() => !document.getElementById('ss-ready').hidden, 'the palette entry to show the tab');
     // A check the schedule stored while the tab is open, as main tells it (preload onReadinessStored -> pages/jobs-triage.js heardStored).
-    const rowsNow = () => [...document.querySelectorAll('#ap-needs-sections .ss-row.is-job b')].map(node => node.textContent);
+    const rowsNow = () => [...document.querySelectorAll('#ap-needs-sections .ss-row[data-key^="https://jobs.ready-tab.example/roles/"] b')].map(node => node.textContent);
     const before = rowsNow();
     heardStored({url: 'https://jobs.ready-tab.example/roles/4', read: {eligible: true, captcha: false, login: false, accountCreation: false, simple: true, why: '', questions: ['Why us?'], match: {missing: [{kind: 'answer', label: 'Why us?'}], unjudged: 0, unnamed: 0}}});   // words-ok: our own read's fields
     const live = await kit.until(() => rowsNow().includes('Tab Engineer 4'), 'the stored check to show on the open tab');
