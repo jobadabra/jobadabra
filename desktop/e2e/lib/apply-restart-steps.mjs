@@ -12,6 +12,11 @@ import {messages as nextStepPage} from '../../i18n/catalogs/pages/next-step.js';
 
 const stepWords = nextStepPage.en;
 
+/** Reads the job's background state into `seen.state`, so a timeout says what was last seen; a failed read says which call failed. */
+const stateReader = (ctx, url, seen) => async () => {
+  try { return (seen.state = await backgroundOf(ctx.page, url)); } catch (error) { seen.state = `backgroundOf(${url}) failed: ${error.message}`; return null; }
+};
+
 /** Starts one fixture job in `mode` (fill or auto, wait `waitMin`) and waits for the state the app holds it in. -> the posts count before the quit. */
 async function holdJob(ctx, {form, seed, mode, waitMin, held, seen}) {
   const {page, forms} = ctx;
@@ -28,9 +33,7 @@ async function holdJob(ctx, {form, seed, mode, waitMin, held, seen}) {
 async function reopenedAtReady(ctx, url, seen) {
   seen.what = 'after the start the filled form the quit closed was not reopened and ready again';
   // The window reloads after the start: a read that finds no page yet is named in the step's last state, and the wait reads again.
-  const read = async () => {
-    try { return (seen.state = await backgroundOf(ctx.page, url)); } catch (error) { seen.state = `backgroundOf(${url}) failed: ${error.message}`; return null; }
-  };
+  const read = stateReader(ctx, url, seen);
   const last = await waitOn(ctx, seen, read, record => (record?.state === 'ready_for_review' && record.restored) || record?.state === 'needs_user_handoff');   // the row still says Ready from before the quit until the start has read it
   if (last.state !== 'ready_for_review') throw new Error(`after the start the reopened form was handed to you as "${last.reason}" instead of waiting at Ready`);
   if (!last.restored || last.mode !== 'fill') throw new Error(`the ready job is not the reopened one waiting for your Submit (restored ${!!last.restored}, mode ${last.mode})`);
@@ -64,7 +67,7 @@ export async function runRestartSteps(ctx, {urls}) {
       const {dueAt} = await backgroundOf(ctx.page, autoForm.url);
       await ctx.relaunch();
       waiting.what = 'after the start the form the quit closed never waited its whole time again';
-      const again = await waitOn(ctx, waiting, async () => (waiting.state = await backgroundOf(ctx.page, autoForm.url).catch(() => null)), record => record?.state === 'needs_user_handoff' || (record?.state === 'waiting_to_submit' && record.dueAt > dueAt));
+      const again = await waitOn(ctx, waiting, stateReader(ctx, autoForm.url, waiting), record => record?.state === 'needs_user_handoff' || (record?.state === 'waiting_to_submit' && record.dueAt > dueAt));
       if (again.state !== 'waiting_to_submit' || again.mode !== 'auto') throw new Error(`after the start the job is ${again.mode}/${again.state} (${again.reason || 'no reason'}), not counting down in Full automation`);
       // Why (31 Oct 2026, owner, a8): a moved clock, not a real wait: past the due time the quit cut off, then the poll the alarm would run.
       await ctx.app.evaluate(moveAppWaitClock, {module: new URL('../../lib/background-apply-clock.js', import.meta.url).href, dueAt});
@@ -78,7 +81,7 @@ export async function runRestartSteps(ctx, {urls}) {
   await ctx.run('the app quits on a form stopped at a bot check: after it starts again nothing opens by itself, Fill it again brings the same form back with its answers to the check, and nothing is sent', async () => {
     const unlinked = linkRuntime(ctx.profile);
     if (unlinked) throw new Error(unlinked);
-    const atCheck = async () => (check.state = await backgroundOf(ctx.page, checkForm.url).catch(() => null)), stopped = record => /^captcha_/.test(record?.reason || '');
+    const atCheck = stateReader(ctx, checkForm.url, check), stopped = record => /^captcha_/.test(record?.reason || '');
     const page = async () => (await hiddenTargets(ctx.profile).catch(() => [])).find(item => item.type === 'page' && item.url.includes('check=restart'));
     const answers = async () => JSON.parse(await evaluateOn((await page()).webSocketDebuggerUrl, "JSON.stringify(Object.fromEntries([...document.querySelectorAll('input:not([type=file]):not([type=hidden]),textarea,select')].map(item => [item.name || item.id, item.type === 'checkbox' ? item.checked : item.value])))", {strict: true}));
     try {
