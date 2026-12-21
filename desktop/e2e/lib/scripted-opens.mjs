@@ -3,8 +3,11 @@
 // Job: serve stored answers
 // Why (13 Dec 2026, live): a job board that sends on to the employer's site stopped as "no form"; no fixture opened a tab with noopener or put a dialog or a check before it.
 export const OPENS = {plain: {}, noopener: {features: 'noopener'}, both: {features: 'noopener,noreferrer'}, fetched: {step: 'fetch'}, fetchedNoopener: {features: 'noopener', step: 'fetch'},
-  dialog: {step: 'dialog'}, dialogNoopener: {features: 'noopener', step: 'dialog'}, dialogCheck: {step: 'dialog', check: true}};
-const opening = ({features = ''}, formUrl) => `window.open('${formUrl}', '_blank'${features ? `, '${features}'` : ''})`;
+  dialog: {step: 'dialog'}, dialogNoopener: {features: 'noopener', step: 'dialog'}, dialogCheck: {step: 'dialog', check: true},
+  madeLink: {link: true}, madeLinkFetched: {link: true, step: 'fetch'}, madeLinkAmongOthers: {link: true, others: true}};   // 21 Dec 2026, live: a job board counts the press, then makes a new-tab link in memory and clicks it by script
+const clickNew = url => `Object.assign(document.createElement('a'), {target: '_blank', href: '${url}'}).click()`;
+// others: a link that is no web address before it and a second web link after it; only the form's may take the tab.
+const opening = ({features = '', link = false, others = false}, formUrl) => (link ? [...(others ? [clickNew('data:text/plain,x')] : []), clickNew(formUrl), ...(others ? [clickNew('/elsewhere')] : [])].join('; ') : `window.open('${formUrl}', '_blank'${features ? `, '${features}'` : ''})`);
 const CHECK = "document.getElementById('gate').innerHTML = '<h2>Just making sure you are human.</h2><button type=button disabled>Continue</button>'";   // never passed: its Continue stays off
 
 /** The Apply button's onclick for one of OPENS (an unknown or missing name: the plain way). */

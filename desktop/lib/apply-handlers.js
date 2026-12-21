@@ -422,8 +422,7 @@ export function registerApplyHandlers(ctx) {
     const {ids, unsure} = review.formStates(sessions.map(session => session.id), byLook);
     const line = `${ids.join(',') || 'none'}${unsure.length ? ` (not known: ${unsure.join(',')})` : ''}`;
     if (line !== lastFormsOpen) { lastFormsOpen = line; appLog('review', `forms open in Chrome: ${line}`, {sessions: sessions.length}); }   // who is open, when it changed
-    // Chrome paused the tab while its fill or a Use runs (lib/review.js pausedTabs). Only the person's own Chrome: the hidden browser runs with background throttling off.
-    const paused = review.pausedTabs(sessions.filter(session => !session.background).map(session => session.id));
+    const paused = review.pausedSessions(sessions);   // Chrome paused the tab while its fill or a Use runs
     return {known, ids, unsure, ...(paused.length ? {paused} : {})};
   });
   // latest + note: the pages show one wording for a stale copy (server.staleExtension), the same sentence the app

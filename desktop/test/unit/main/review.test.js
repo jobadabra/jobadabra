@@ -422,6 +422,18 @@ test('an unclaimed or closed command cannot complete a used answer', async t => 
   assert.equal(await closing, 'failed');
 });
 
+// Why (21 Dec 2026, seen live, via coordinator 27): a run that ended "could not tell how to apply" left its last "a fill runs" standing, and its row said "Chrome paused its tab" while its drawer said how it ended.
+test('a run that ended is never paused by Chrome, whatever its page last said; one still running is', () => {
+  review._reset();
+  const t0 = Date.now();
+  review.report(sessions, form({tab: 7, boot: 'run1', busy: true}), t0);
+  review.noteTabs({ids: [7], boot: 'run1'});
+  const paused = extra => review.pausedSessions([{id: 's1', ...extra}], t0 + 60000);
+  assert.deepEqual(paused({}), ['s1'], 'still running: paused');
+  for (const stuck of ['other', 'told', 'email', 'no-form', 'site_broken', 'incomplete', 'account', 'stopped']) assert.deepEqual(paused({stuck}), [], stuck);
+  assert.deepEqual(paused({background: {state: 'filling'}}), [], 'the hidden browser never pauses a tab');
+});
+
 // Why (19 Dec 2026, owner's retest of 0.9.71 via 27): Chrome froze the 9fin form's background tab. Its page's reports (every 2 s) stopped at 16:29:06 while its fill ran, and a Use
 // asked at 16:31:59 waited until the page came back at 16:32:17. Said on the row only while a fill or a Use runs, the tab is open and its page has said nothing for 20 s.
 test('a form whose page stops reporting while its fill runs is paused by Chrome; not when idle, closed, or reporting again', async () => {

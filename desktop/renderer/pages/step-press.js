@@ -21,7 +21,7 @@ const PRESS = {
   OpenBrowser: item => restartSession(item),   // the drawer's own "Open in my browser"
   EnterCode: onPage,   // the person types the code on the site, never the app
   CheckFiles: onPage,   // the file is seen on the form itself
-  SignIn: onPage, MakeAccount: onPage, ReadPage: onPage, FrontTab: onPage,
+  SignIn: onPage, MakeAccount: onPage, ReadPage: onPage, OpenPage: onPage, FrontTab: onPage,
   AnswerNamed: askOne, AnswerNew: askOne,
 };
 /** Does `step` ([name, values] of nextStep) of the application `item`; `button` is the one pressed. */

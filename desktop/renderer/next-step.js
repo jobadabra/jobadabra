@@ -9,6 +9,7 @@ import {fixAllOf, readinessOf} from './apply-readiness-view.js';
 import {accountNeed} from './apply-triage-mode.js';
 import {closedQuestions} from './live-card.js';
 import {askedItems, readyDrafts} from './asked-items.js';
+import {endingTitle} from './ending-words.js';
 import {formGone} from './handed-words.js';
 import {pressedUnsure, wasReady} from './ready-groups.js';
 
@@ -17,7 +18,7 @@ export const SECTIONS = ['one', 'answer', 'restart'];
 // Every step and its section. Why a map and no fallback: a new step without a section fails its test instead of landing in a wrong place.
 const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', MakeAccount: 'one', ConfirmEmail: 'one', EnterCode: 'one', ApplyByEmail: 'one', OpenForm: 'one', Tick: 'one', CheckFile: 'one', CheckFileAny: 'one', CheckFiles: 'one', FrontTab: 'one', ReviewSubmit: 'one',
   Answer: 'answer', AnswerNamed: 'answer', AnswerIt: 'answer', FinishForm: 'answer',
-  ConfirmSent: 'restart', Continue: 'restart', FillAgain: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart'};
+  ConfirmSent: 'restart', Continue: 'restart', FillAgain: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart', OpenPage: 'restart', OpenBrowser: 'restart'};
 export const STEPS = Object.keys(SECTION_OF);
 /** The section of a step (a name of STEPS): 'one' | 'answer' | 'restart'. Throws for a step it does not know. */
 export function sectionOf(step) {
@@ -47,6 +48,9 @@ export function nextStep(item, facts = {}, now = Date.now()) {
   const step = stepOf(item, facts, now);
   return facts.closed && item?.background && ON_PAGE.has(step[0]) ? goOn(item.background) : step;
 }
+// Why (21 Dec 2026, seen live, via coordinator 27): a run that ended before it filled anything said "Finish the fields that are left" on its row, with no field to finish, while its drawer said how it
+// ended. These endings have one step, the drawer's own: open the page and apply there. The account, a mail and the page's own instructions keep the steps they have (pipeline-stage.js turnAction).
+const NOTHING_FILLED = new Set(['other', 'no-form', 'site_broken', 'incomplete']);   // words-ok: our own ending ids (application-journey.js STUCK), not page knowledge
 function stepOf(item, facts, now) {
   const held = item?.background || {}, reason = String(held.reason || '');
   if (pressedUnsure(held)) return ['ConfirmSent', {}];
@@ -55,6 +59,8 @@ function stepOf(item, facts, now) {
   if (isCheck(reason)) return ['SolveCheck', {}];
   if (reason === 'linkedin_signed_out') return linkedinStep(held, now);   // words-ok: our own hand-off reason id, not page knowledge
   if (reason === 'sign_in_required') return ['SignIn', {}];   // words-ok: our own hand-off reason id, not page knowledge
+  if (reason === 'no_form') return ['OpenBrowser', {ending: item.stuck || 'no-form'}];   // words-ok: our own hand-off reason id, not page knowledge
+  if (!item?.background && !facts.gone && NOTHING_FILLED.has(item?.stuck)) return ['OpenPage', {ending: item.stuck}];   // a closed tab is reopened first, as the drawer says
   const [step, values] = turnAction(item, facts);
   // A held or closed form names its first question whenever it knows one. One that names none, with or without a count of empty fields, has nothing to answer in the app: its page is
   // finished by hand (sa, 20 Dec 2026).
@@ -74,9 +80,10 @@ export const WORKING = new Set(['Sending', 'Reopening']);   // the app's own wor
 // A whole form is finished there, whatever is left in it: one word for it everywhere (owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)").
 const WHOLE_FORM = new Set(['CheckFile', 'CheckFileAny', 'CheckFiles']);
 /** A step [name, values] -> its button's words, '' while the app is working. Every way to answer says Answer; a whole form, files included, says Finish the form. */
-export const buttonOf = ([step]) => (WORKING.has(step) ? '' : t(`pagesNextStep.button${ANSWERS.has(step) ? 'Answer' : WHOLE_FORM.has(step) ? 'FinishForm' : step === 'ReadDraft' ? 'ReviewSend' : step}`));
+export const buttonOf = ([step]) => (WORKING.has(step) ? '' : step === 'OpenPage' ? t('pagesCommon.openChrome') : t(`pagesNextStep.button${ANSWERS.has(step) ? 'Answer' : WHOLE_FORM.has(step) ? 'FinishForm' : step === 'ReadDraft' ? 'ReviewSend' : step}`));
 /** The row's one line for a step: what is left, with the first question by name when it is known. */
 export function lineOf([step, values]) {
+  if (values.ending || step === 'OpenPage') return endingTitle(values.ending);
   if (step === 'AnswerNew' && !values.count) return t('pagesNextStep.lineAnswerNew', {question: values.question});
   if (step === 'ReadDraft') return t(`pagesNextStep.lineReadDraft${values.count ? 'More' : ''}`, {question: values.question, count: values.count + 1});
   if (!['AnswerNamed', 'AnswerNew'].includes(step)) {
