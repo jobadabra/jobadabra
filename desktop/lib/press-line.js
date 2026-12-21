@@ -48,7 +48,7 @@ export function createPressLines({log = appLog, now = Date.now} = {}) {
       if (last?.result === 'pending' && state.state === 'ready_for_review') { said.delete(app.id); say({...last.line, result: 'not_pressed'}); }
       return;
     }
-    if (!result) return;
+    if (!result || (state.unsurePress && result !== 'confirmed' && last?.press !== press)) return;   // a form filled again after a press an earlier run of the app already told: not a second press (27, 21 Dec 2026: counted again after each restart, "seconds 9484")
     const line = {press: press.slice(0, 40), ...lineOf(app.url, state, result), ...(result === 'pending' ? {} : seconds(state.submittedAt, state.receiptAt || state.handoffAt))};
     if (last?.press === press && last.result === result && last.line.after === line.after) return;
     said.set(app.id, {press, result, line});

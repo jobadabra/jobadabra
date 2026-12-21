@@ -28,7 +28,7 @@ function world({hook = async () => {}, mode = 'fill', held = {}, log = () => {}}
     startForm: given => { const open = list().find(item => sameJob(item.url, given.url) && !item.outcome); if (open) return open; const item = {...given, kind: 'form', outcome: '', startedAt: new Date(NOW).toISOString()}; records.set(given.id, item); return item; }};
   const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW});
   const keeper = {settle: () => {}, has: () => false, snap: async () => {}, outlives: () => false, launch: async (job, claimed, from) => { launches.push([job.session, from]); return {...job, from}; }};
-  const controller = createBackgroundApplyController({}, {store, terminals, keeper, notify: () => {}, log, stop: () => false, now: () => ++clock, uuid: () => `run-${String(++made).padStart(4, '0')}`, token: () => 'fictional', port: 1,
+  const controller = createBackgroundApplyController({}, {started: NOW, store, terminals, keeper, notify: () => {}, log, stop: () => false, now: () => ++clock, uuid: () => `run-${String(++made).padStart(4, '0')}`, token: () => 'fictional', port: 1,
     config: () => ({mode, chosenAt: 'c1', autoConfirmedAt: 'a1'}), waiting: {add: () => {}},
     browser: {ready: () => true, start: async () => ({owner: 'o1'}), wake: () => { woken++; }, closeSession: async id => { closed.push(id); return true; }, sessionsWithPage: async () => new Set()}});
   return {controller, terminals, records, calls, launches, store, most: () => most, woken: () => woken, states: () => [...sections].map(([key, text]) => [key, JSON.parse(text)]), state: i => JSON.parse(sections.get(url(i)) || 'null'),

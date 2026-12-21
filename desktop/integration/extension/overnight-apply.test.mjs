@@ -138,20 +138,26 @@ test('Full automation: ten jobs, five receipts, reopen each of five missing answ
 
   const next = await boot(t, dir, morning, 'morning');
   await next.controller.sweepInterrupted();
-  const reopened = await next.poll();
-  assert.deepEqual(reopened.map(job => job.session).sort(), [...waiting.keys()].sort());
   at('restoring only the five incomplete sessions');
-  for (const start of reopened) {
-    assert.equal(start.restored, true);
-    // Owner, 19 Dec 2026: "Yes, always continue (Recommended)": in its own mode with its own confirmation. The evening's stamp goes on; a restart never makes a new one.
-    assert.equal(start.mode, 'auto', 'it continues in its own mode');
-    assert.equal((await next.store.read(waiting.get(start.session).job.url)).autoConfirmedAt, new Date(evening).toISOString(), 'a restart must not renew permission to send');
-    const restored = next.kept.answersFor(start.url, fields);
-    assert.deepEqual(restored?.rest, [fields[waiting.get(start.session).missing]]);
-    const {decision} = await next.open(start, restored.answers);
-    assert.equal(decision.reason, 'incomplete_or_uncertain');
-    assert.ok(!decision.submit);
+  const reopened = [];
+  // Two at a time since 21 Dec 2026 (lib/background-apply-controller.js REOPENED_AT_ONCE): a form that has done its fill lets the next one in.
+  for (const opensNow of [2, 2, 1]) {
+    const starts = await next.poll();
+    assert.equal(starts.length, opensNow, 'at most two reopened forms fill side by side');
+    for (const start of starts) {
+      assert.equal(start.restored, true);
+      // Owner, 19 Dec 2026: "Yes, always continue (Recommended)": in its own mode with its own confirmation. The evening's stamp goes on; a restart never makes a new one.
+      assert.equal(start.mode, 'auto', 'it continues in its own mode');
+      assert.equal((await next.store.read(waiting.get(start.session).job.url)).autoConfirmedAt, new Date(evening).toISOString(), 'a restart must not renew permission to send');
+      const restored = next.kept.answersFor(start.url, fields);
+      assert.deepEqual(restored?.rest, [fields[waiting.get(start.session).missing]]);
+      const {decision} = await next.open(start, restored.answers);
+      assert.equal(decision.reason, 'incomplete_or_uncertain');
+      assert.ok(!decision.submit);
+      reopened.push(start);
+    }
   }
+  assert.deepEqual(reopened.map(job => job.session).sort(), [...waiting.keys()].sort());
   // Inspect before Playwright can scroll or fill the field. The session reveal alone must expose the right page.
   for (const i of [3, 0, 4, 1, 2]) {
     const {session} = reopened[i], {job, missing} = waiting.get(session);
