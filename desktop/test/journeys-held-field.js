@@ -96,3 +96,14 @@ test('scenario: what they pick on a closed form is still theirs after the app re
   restarted.kept.forget('closed-form');
   assert.deepEqual(app().drafts.of('closed-form'), {});
 });
+
+// Met live, 22 Dec 2026: a permit question read while it was left for the person was never put to the table after a restart, and the page only offered what came for it.
+test('scenario: after a restart, a permit question once left for the person is asked again, and only the table may fill it', t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-permit-held-'));
+  t.after(() => fs.rmSync(folder, {recursive: true, force: true}));
+  const label = 'Do you have a work permit for that country?', job = 'https://jobs.example.test/role/9', url = 'https://jobs.example.test/apply/9#jobpilotto-fill=s9';
+  const kept = createKeptForms(folder, {permit: each => each === label});
+  kept.save('s9', job, {url, snapshot: {fields: [{type: 'radio', name: 'p', label, value: true, shown: 'Yes', declares: 'held'}], files: []}, storage: {cookies: []}});
+  assert.equal(kept.theirsFor(job).values[0].held, true);
+  assert.ok(kept.answersFor(url, [{field: 'p', label}], job).answers[0].recheck);
+});

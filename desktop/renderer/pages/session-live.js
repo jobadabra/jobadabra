@@ -42,8 +42,12 @@ async function loadDrafts(v) {
   if (view !== v || !drafts || !Object.keys(drafts).length) return;
   keepTyped(v);
   v.typed = {...v.typed, ...drafts, ...v.picked};
+  // The list is drawn again: the box the person is in (or was brought to) keeps the focus and its caret (Codex review on #5141).
+  const here = document.activeElement, inside = v.asks?.answers().find(one => one.input === here || one.input?.contains?.(here)), caret = here?.selectionStart;
   v.asks = null;
   if (v.on) renderLive(v.item, v.on);
+  const again = inside && v.asks?.answers().find(one => one.question === inside.question)?.input;
+  if (again && again !== here) { again.focus?.(); if (caret != null) again.setSelectionRange?.(caret, caret); }
 }
 // The session's live view, built once per session and kept across redraws (its picture never reloads while the card redraws).
 /** Expand or collapse the live page (its Expand button and Show it); the button's icon follows. */

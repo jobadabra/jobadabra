@@ -92,3 +92,21 @@ test('answers Continue has saved are no longer drafts', async t => {
   await settle();
   assert.deepEqual(stored.done, {});
 });
+
+test('drafts arriving later leave the focus in the box the person is in', async t => {
+  t.after(() => { closeLive(); globalThis.window.pilot.sessionDrafts = async id => ({drafts: {...stored[id]}}); });
+  let arrive;
+  globalThis.window.pilot.sessionDrafts = () => new Promise(resolve => { arrive = resolve; });
+  renderLive(closed('late'), {});
+  await settle();
+  const first = row('City').querySelector('.ss-ask-input'), focused = [];
+  doc.activeElement = first;
+  const proto = Object.getPrototypeOf(first);
+  proto.focus = function () { focused.push(this); doc.activeElement = this; };
+  arrive({drafts: {'Do you need a visa?': 'No'}});
+  await settle();
+  const now = row('City').querySelector('.ss-ask-input');
+  assert.notEqual(now, first, 'the list was drawn again');
+  assert.equal(focused.at(-1), now, 'and the box the person was in has the focus again');
+  delete proto.focus;
+});
