@@ -10,6 +10,7 @@ import {notePress, sendTurn} from './easy-apply-limits.js';
 import {PRE_READY} from './update-apply-recovery.js';
 import {log as appLog} from './log.js';
 import {BACKGROUND, lowerMode, maxOfReason, storedMax, unreadable, withMax} from '../renderer/max-automation.js';
+import {refillMode} from './refill-mode.js';
 import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, olderRun, reopenedNow} from './background-continue.js';
 import {heldIn} from './background-apply-words.js';
 
@@ -335,9 +336,11 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    */
   async function carryOn(url, session, {mode, pageGone = false}) {
     return serial(url, async app => {
+      const reserved = hasReservation(app);   // both reads at once: each is a store run of its own (A60)
+      reserved.catch(() => {});   // its failure is thrown where it is awaited
       const state = await load(app);
-      if (state?.session !== session || !mayCarryOn(state, {pageGone}) || await hasReservation(app)) return null;
-      const run = state.mode === 'auto' && mode === 'auto' && state.autoConfirmedAt && !limited(app, state) ? 'auto' : 'fill';
+      if (state?.session !== session || !mayCarryOn(state, {pageGone}) || await reserved) return null;
+      const run = mode === 'auto' && refillMode(state).mode === 'auto' && !limited(app, state) ? 'auto' : 'fill';   // decided on the state just loaded, whatever the press went by (refill-mode.js)
       if (!(run === 'auto' ? STARTABLE_STAGES.includes(app.stage) : canStart(app.stage))) return null;
       return save(app, {...state, continues: CONTINUES, mode: run, ...(run === 'fill' ? {autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}), state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0,
         restoredAt: realNow(), resumedAt: 0, reopenedBy: 'person', manualOverride: false, reason: '', handoffAt: 0});

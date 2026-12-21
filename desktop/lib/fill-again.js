@@ -6,28 +6,15 @@
 // Background ('fill': waits at Ready for the person's Submit) when its form showed a captcha or bot check (the held reason), or when it has no stamp: a refill never sends without one.
 // This replaces the 18 Dec rule (every refill in Background). A job whose Submit was pressed without a confirmation is refused before anything changes. Guard: test/unit/main/fill-again.test.js.
 import {pressedUnsure} from '../renderer/ready-groups.js';
-import {BACKGROUND, maxOfReason} from '../renderer/max-automation.js';
 import {NOTICES} from './background-apply-words.js';
 import {continueApplication} from './continue-application.js';
 import {LINKEDIN_NOTICES} from './easy-apply-batch.js';
+import {refillMode} from './refill-mode.js';
 import {linkedinAddress} from './submit-proof.js';
 
-const UNSURE = 'Submit was already pressed for this application. Check whether it went through, and do not send it again until you know.';
-// The judge's bot check has no limit of its own in the store, so its held reason is read here; a captcha or a sign-in wall is the job's own limit (renderer/max-automation.js).
-const BOT_CHECK = 'bot_check_unknown';   // words-ok: our own hand-off reason id
-const asksCheck = reason => String(reason || '').startsWith('captcha_') || reason === BOT_CHECK;   // words-ok: our own hand-off reason ids, not page knowledge
-/**
- * Pure: the mode a job is filled again in, and why it is Background when it was Full automation: {mode, capped: '' | 'captcha' | 'limit' | 'unconfirmed'}.
- * 'captcha': its form asked a captcha or a bot check; 'limit': the job is kept at Background (`maxAutomation`) and the held reason does not say why; 'unconfirmed': no confirmation stamp.
- */
-export function refillMode(kept) {
-  if (kept?.mode !== 'auto') return {mode: 'fill', capped: ''};
-  if (asksCheck(kept.reason)) return {mode: 'fill', capped: 'captcha'};   // words-ok: our own hand-off reason ids, not page knowledge
-  if (kept.maxAutomation === BACKGROUND || maxOfReason(kept.reason) === BACKGROUND) return {mode: 'fill', capped: 'limit'};
-  if (!kept.autoConfirmedAt) return {mode: 'fill', capped: 'unconfirmed'};
-  return {mode: 'auto', capped: ''};
-}
+export {refillMode};
 
+const UNSURE = 'Submit was already pressed for this application. Check whether it went through, and do not send it again until you know.';
 const pressed = new Map();   // session -> its press at work
 /**
  * `item`: the Applying list's session ({id, url, title, company, location, workMode, background}). `controller`: the background controller (stopOne, enqueue). `read(url)`: the stored run of the job.
@@ -38,14 +25,22 @@ export function fillAgain(item, parts) {
   if (!pressed.has(item?.id)) pressed.set(item?.id, start(item, parts).finally(() => pressed.delete(item?.id)));
   return pressed.get(item?.id);
 }
+/** Why a run is not filled again: its Submit may have been pressed, or its mode cannot be read. null when it may be. */
+const refusal = kept => (kept?.mode && !pressedUnsure(kept) ? null : {ok: false, error: kept?.mode ? UNSURE : 'This application\'s mode could not be read. Apply to it again from Jobs.'});
 async function start(item, {controller, read, linkedinPaused = () => false, log = () => {}}) {
   if (!item?.background) return {ok: false, error: 'This session is no longer in the list.'};
-  if (pressedUnsure(item.background)) return {ok: false, error: UNSURE};
   if (linkedinAddress(item.url) && linkedinPaused()) return {ok: false, error: LINKEDIN_NOTICES.linkedin_paused};
-  const kept = await read(item.url).catch(() => null);
-  if (!kept?.mode || pressedUnsure(kept)) return {ok: false, error: kept?.mode ? UNSURE : 'This application\'s mode could not be read. Apply to it again from Jobs.'};
+  // The run as the app last wrote it: enough to choose the kept form's way, whose one store read is carryOn's own. Anything else asks the store first (fa, 21 Dec 2026): memory may be older after "It was not
+  // sent" or another computer's write, and a refusal or a fresh start must not rest on it. Why (A60, seen live, 21 Dec 2026): this read alone was 2 of 9 store calls in a row, ~21 s from the press to the form.
+  const known = controller.heldParts?.lastRun?.(item.id), quick = known?.session === item.id && controller.heldParts.store.mayCarryOn(known) && controller.heldParts.keeper?.has(item.id, item.url);
+  const kept = quick ? known : await read(item.url).catch(() => null), refused = refusal(kept);
+  if (refused) return refused;
   const refill = refillMode(kept);
-  const result = await continueApplication(item, {kept, refill, controller, fresh: () => fillFresh(item, {kept, refill, controller, read})});
+  const fresh = async () => {
+    const now = quick ? await read(item.url).catch(() => null) : kept;
+    return refusal(now) || fillFresh(item, {kept: now, refill: refillMode(now), controller, read});
+  };
+  const result = await continueApplication(item, {kept, refill, controller, fresh});
   log('apply', 'background application filled again by the person', {session: item.id, how: result?.how || '', was: kept.mode, mode: result?.mode || refill.mode, capped: result?.capped || '', ok: !!result?.ok, next: result?.sessions?.[0] || ''});
   return result;
 }

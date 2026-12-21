@@ -7,6 +7,7 @@ import {el, pill} from '../components.js';
 import {actionButton} from './action-row.js';
 import {WORKING, buttonOf, lineOf, needSections} from '../next-step.js';
 import {readyPress} from '../ready-action.js';
+import {reopening} from '../reopening.js';
 
 const word = (key, values) => t(`pagesNextStep.${key}`, values);
 /** A section's head: the first says the gain ("4 jobs need just one step from you"), the others their name and count. */
@@ -25,7 +26,8 @@ export function rowOf({key, step, fit, title, company, tell = '', logo, press, o
   const mine = !WORKING.has(step[0]), li = el('li', `ss-row tone-${mine ? 'warn' : 'info'}${current ? ' is-current' : ''}${open ? '' : ' is-job'}`), words = el('div', 'ss-row-words'), role = el('b', 'ss-row-role', title);
   Object.assign(li.dataset, {stage: 'needs', step: step[0], key});
   role.title = title;   // one line in the list; the whole title on hover
-  const said = line || lineOf(step), next = el('span', `small ss-row-next ${mine ? 'is-needs' : 'is-filling'}`, said);
+  const opens = reopening(key);   // pressed here or in its drawer: the row stays where it is and says so until the app answers
+  const said = opens ? (step[0] === 'FillAgain' ? t('pagesCommon.starting') : word('lineReopening')) : line || lineOf(step), next = el('span', `small ss-row-next ${mine ? 'is-needs' : 'is-filling'}`, said);
   next.title = said;
   words.append(role, el('span', 'muted small ss-row-top', [company, tell, Number.isFinite(fit) ? t('pagesReadyTab.match', {fit}) : ''].filter(Boolean).join(' · ')), next);
   const label = buttonOf(step);
@@ -36,6 +38,7 @@ export function rowOf({key, step, fit, title, company, tell = '', logo, press, o
     button.classList.add('small-btn', 'ss-row-do');
     button.setAttribute('aria-label', [`${label}: ${title}`, step[1]?.question].filter(Boolean).join(', '));
     action.made(button);
+    if (opens) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
   }
   li.append(...[logo, words, button].filter(Boolean));
   if (open) li.addEventListener('click', open);

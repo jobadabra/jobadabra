@@ -20,6 +20,7 @@ import {askedItems, shortQuestion, readyDrafts} from '../asked-items.js';
 import {keyOf} from '../question-filter.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 import {markSending, sending} from '../ready-sending.js';
+import {asReopening, reopening} from '../reopening.js';
 import {answersInPage} from '../answers-in-page.js';
 import {buttonOf} from '../next-step.js';
 import {answerInPage} from './held-answer-press.js';
@@ -339,7 +340,8 @@ function drawCard(item, on = view?.on) {
  * Draw a hidden-browser session's card (renderNextStep hands background sessions here) -> the card drawn. on: {open, again, skip, unsure() (the buttons of a pressed Submit without a confirmation), problem(title, text), redraw(), toast(title, text, place, tone), formState(id)} the session's own actions; the last two feed a closed card's questions (passed in: importing them here closes an import cycle).
  * Submit presses the page's own sending button through main (liveSubmit), which reads the page again first.
  */
-export function renderLive(item, on) {
+export function renderLive(shown, on) {
+  const item = asReopening(shown);   // from the press on Continue, not only once the store has answered (renderer/reopening.js)
   if (!listening) { listening = true; window.pilot.onLiveEvent(liveEvent); }
   shared.liveMenu = null;   // only the card drawn now fills the drawer's ⋯: a pressed Submit (unsure), a wait or a closed card offers none (Claude review on #4832)
   const card = drawCard(item, on);
@@ -393,7 +395,8 @@ export function renderLive(item, on) {
   };
   const draw = {stop, submit, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), hint, openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext,
     renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.())};
-  const actions = row.flatMap(name => [].concat(draw[name]()));
+  const opens = () => { const node = button(buttonOf([item.background.kept ? 'Continue' : 'FillAgain']), 'primary', () => {}); node.disabled = true; node.setAttribute('aria-busy', 'true'); return node; };
+  const actions = reopening(item.id) ? [opens()] : row.flatMap(name => [].concat(draw[name]()));
   const items = {
     openBrowser: {label: t(card.asks ? 'pagesPipeline.openBrowserAgain' : 'pagesSession.openBrowser'), icon: 'external', run: on.open},
     showIt: {label: t('helperFlow.showIt'), icon: 'maximize', run: () => { setExpanded(view, true); view.screen.focus(); }},

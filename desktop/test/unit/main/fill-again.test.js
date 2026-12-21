@@ -75,7 +75,7 @@ test('the old run is handed over first, then the job is queued once, with its ow
 
 test('a pressed Submit with no confirmation, a gone session or an unreadable run changes nothing', async () => {
   for (const [given, stored, words] of [
-    [item({state: 'needs_user_handoff', reason: 'submission_outcome_unknown'}), {mode: 'fill'}, /already pressed/],
+    [item({state: 'needs_user_handoff', reason: 'submission_outcome_unknown'}), {mode: 'fill', state: 'needs_user_handoff', reason: 'submission_outcome_unknown'}, /already pressed/],   // the store says so, not only the card (continue-quick.test.js)
     [item(), {mode: 'fill', state: 'needs_user_handoff', reason: 'submission_outcome_unknown'}, /already pressed/],
     [null, {mode: 'fill'}, /no longer in the list/],
     [item(), null, /could not be read/],
