@@ -103,7 +103,10 @@ class ScoreModeTests(unittest.TestCase):
         from src import digest
 
         with store.connect(self.db_path) as db:
-            digest.mark_shown(db, [self.jobs[1]['id']], seed=123)
+            # The clock's second passed while SRE 4 to 7 were saved: they are the newest, so the queue starts with one of them (seen on CI, 21 Dec 2026, #5080).
+            db.execute("UPDATE jobs SET last_seen_at='2099-01-01T00:00:00+00:00' WHERE title >= 'SRE 4'")
+            first = score.queue(db, store.digest_jobs(db, only_new=False), PROFILE, scope='new')[0]
+            digest.mark_shown(db, [first['id']], seed=123)
         sent = []
         with mock.patch('src.daily_search_reporting.send_messages', side_effect=lambda messages, keyboards, token, chat: sent.extend(messages) or None), \
                 mock.patch('src.telegram.credentials', return_value=('token', 'chat')):
@@ -112,7 +115,8 @@ class ScoreModeTests(unittest.TestCase):
                 score_mode(args, self.stores)
         self.assertEqual(sent, [], 'the search digest already told the person about this queue job')
         with store.connect(self.db_path) as db:
-            self.assertEqual(db.execute('SELECT times FROM shown WHERE job_id=?', (self.jobs[1]['id'],)).fetchone()[0], 1)
+            self.assertEqual(db.execute('SELECT times FROM shown WHERE job_id=?', (first['id'],)).fetchone()[0], 1)
+        self.assertIsNotNone(self.fits()[first['title']], 'positive control: the job already shown is the one this run scored')
 
     def test_queue_next_button_saves_its_scored_job_scope(self):
         from types import SimpleNamespace
