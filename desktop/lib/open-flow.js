@@ -48,8 +48,9 @@ export function createOpenFlow({stateOf = () => '', start = startAttempt} = {}) 
     quietly(() => {
       if (!answer?.ok) { const code = refusedCode(answer); return attempt.end(THEIR_TURN.has(code) ? 'handoff' : 'failed', code); }
       if (answer.how === 'fresh' && had) return attempt.end('failed', 'answers-lost');
-      if (answer.how === 'running') return attempt.end('ok', 'running');
-      return waitFor(attempt, answer.sessions || [], answer.how === 'fresh' ? 'fresh' : 'kept');
+      // Why (21 Dec 2026, the owner's restart): a form still in line after a restart was reported as gone on at once, while it opened 42 s later and nobody was told. One already open ends here as before.
+      if (answer.how === 'running' && !(answer.sessions || []).some(id => stateOf(id) === 'queued')) return attempt.end('ok', 'running');
+      return waitFor(attempt, answer.sessions || [], ['fresh', 'running'].includes(answer.how) ? answer.how : 'kept');
     });
     return answer;
   }

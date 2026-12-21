@@ -37,7 +37,8 @@ async function goingOn(item, kept, parts) {
  * `fresh()`: a new run, for one the store may not carry on -> enqueue's answer. -> {ok, how: 'kept' | 'fresh' (its form is filled from the start, under the same id when `sessions` says so) | 'running' (already at work: nothing changed), sessions, mode, capped} or {ok: false, error?, busy?}. ('page', its page still open and left as it is, is fa's to add.)
  */
 export async function continueApplication(item, {kept, refill, controller, fresh}) {
-  const {store, browser, keeper, reopen, lastRun} = controller.heldParts || {};
+  const {store, browser, keeper, reopen, lastRun, first} = controller.heldParts || {};
+  first?.(item);   // the person's form goes before the others, also when a restart is already bringing it back
   const known = lastRun?.(item.id);
   const there = await goingOn(item, kept, controller.heldParts);
   if (there) return there;

@@ -6,6 +6,7 @@ import path from 'node:path';
 import {test} from 'node:test';
 import * as server from '../../../lib/server.js';
 import {setWindowSignal} from '../../../lib/server-hooks.js';
+import * as viewCache from '../../../lib/view-cache.js';
 import {strictSetSecret} from '../../strict-set-secret.js';
 
 const URL_ = 'https://jobs.example.test/acme/1';
@@ -15,7 +16,7 @@ const storage = () => {
 };
 const envOf = ({stamps, statusOk = true, stamp = async () => ({ok: true})}) => server.localEnv(storage(), () => {}, {
   find: async () => ({url: URL_, title: 'SRE', company: 'Acme', status: 'kit_ready'}),
-  setStatus: async () => ({ok: statusOk, error: 'no'}),
+  setStatus: async () => ({ok: statusOk, error: 'no'}), stageOf: async () => 'Kit ready', wait: async () => {},
   runs: {receiptRun: async (url, at) => { stamps.push([url, at]); return stamp(url, at); }},
 });
 
@@ -53,4 +54,28 @@ test('the window hears that a job became Applied, and hears nothing when it did 
   assert.deepEqual(told.filter(([channel]) => channel === 'moved'), []);
   await envOf({stamps: []}).markApplied(URL_, 'a confirmation page');
   assert.deepEqual(told.filter(([channel]) => channel === 'moved'), [['moved', ['applied']]]);
+});
+
+// Codex review of A102 (21 Dec 2026): the look-up of a confirmed Send now starts at the list the window has, and a failed save is asked again.
+test('a look-alike from the old list never becomes Applied: only the very address is taken from it, the rest is looked up fresh', async () => {
+  const at = `${'https://jobs.example.test/acme/jobs/'}123456`, files = new Map(), marked = [];
+  const kept = {...storage(), readText: name => { if (!files.has(name)) throw new Error('none'); return files.get(name); }, writeText: (name, text) => files.set(name, text)};
+  viewCache.remember(kept, 'jobs', {jobs: [{url: `${at}7`, title: 'Another job', company: 'Acme'}]});
+  assert.equal(viewCache.recall(kept, 'jobs').result.jobs.length, 1, 'the window has its list');
+  let reads = 0;
+  const env = server.localEnv(kept, () => {}, {readJobs: async () => { reads++; return {jobs: [{url: at, title: 'SRE', company: 'Acme'}]}; }, setStatus: async (_storage, url) => { marked.push(url); return {ok: true}; }, runs: {receiptRun: async () => ({ok: true})}});
+  assert.equal((await env.markApplied(at, 'a confirmation page')).ok, true);
+  assert.deepEqual([marked, reads], [[at], 1]);
+  assert.equal((await env.markApplied(`${at}7`, 'a confirmation page')).ok, true);
+  assert.deepEqual([marked[1], reads], [`${at}7`, 1], 'one the window lists needs no read of the whole list');
+});
+
+test('a save whose answer was lost is not repeated over a newer stage; one that never arrived is', async () => {
+  for (const [stage, saves] of [['Confirmation received', 1], ['Kit ready', 2]]) {
+    let calls = 0;
+    const env = server.localEnv(storage(), () => {}, {find: async () => ({url: URL_, title: 'SRE', company: 'Acme'}), stageOf: async () => stage, wait: async () => {},
+      setStatus: async () => { calls++; if (calls === 1) throw new Error('the answer was lost'); return {ok: true}; }, runs: {receiptRun: async () => ({ok: true})}});
+    assert.equal((await env.markApplied(URL_, 'a confirmation page')).ok, true);
+    assert.equal(calls, saves, stage);
+  }
 });

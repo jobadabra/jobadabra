@@ -1,6 +1,8 @@
 // Bridge canonical background state, the actual extension and its owned browser; every submit command is a persisted one-shot reservation.
 import {afterWord} from './after-send.js';
 import {createEndedRuns} from './background-ended.js';
+import {createStartChecks} from './start-checks.js';
+import {createOutcome} from './background-outcome.js';
 import {activityText, activityHandoff} from '../i18n/activity-notices.js';
 import {randomUUID} from 'node:crypto';
 import {backgroundWaitNow, onBackgroundWaitMove} from './background-apply-clock.js';
@@ -42,6 +44,7 @@ const instances = new WeakMap(), READ_NEWS = new Set(['triage-step', 'triage-rea
 const APP_STARTED = Date.now() - process.uptime() * 1000;   // when this run of the app began
 // Why (#5118): polling rebuilds the form state while the separate Applied write may already have failed.
 const receiptWriteFailed = (background, state) => state === 'receipt_confirmed' && background?.receiptWriteFailed === true;
+const REOPENED_AT_ONCE = 2;   // reopened forms filling side by side, and one more place for the form the person is at: more at once made every one slow (27, 21 Dec 2026: 7 at once, the person's ready after 4.5 min)
 const STALL_MS = 3 * 60000;   // a press with no receipt this long after it was sent is handed to the person (sweepStalled)
 export function backgroundApplyFor(storage) {
   if (!instances.has(storage)) instances.set(storage, createBackgroundApplyController(storage));
@@ -74,12 +77,15 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (!owner) ({owner} = await browserOf().start({port, token: token()}));
   }));
   const progress = createFillProgress({now, answering: answeringNow, log: (session, ms) => log('apply', 'longest silence of a fill', {session, seconds: Math.round(ms / 1000)})});
+  const AT_WORK = new Set(['preflight', 'filling']);
+  const placeFreed = (before, state) => { if (AT_WORK.has(before) && !AT_WORK.has(state) && terminals.list().some(each => each.background?.waitsForSlot && !each.outcome)) wakeBrowser('a free place'); };   // the next form in line opens now
+  const takesBack = (item, state) => !!latest.get(item.id)?.unsaved && state.state !== 'receipt_confirmed';   // the site confirmed the Send (outcome): nothing older takes that back
   const cache = (item, state, decision = null, waitsForSlot = false) => {
     const record = terminals.record(item.id);
-    if (!record || !state || state.ok === false) return;   // a store refusal is not a state: the next poll reads the store again (review of [ap] 6/7)
+    if (!record || !state || state.ok === false || takesBack(item, state)) return;   // a store refusal is not a state: the next poll reads the store again (review of [ap] 6/7)
     latest.set(item.id, state);
     checks.seen(item.id, state);
-    keeper.settle(item.id, state);   // an ended job's kept form goes with it
+    if (!state.unsaved) keeper.settle(item.id, state);   // an ended job's kept form goes with it
     const previous = record.background?.waitDecision, before = record.background?.state;
     const verdict = previous?.reason === 'authorized' ? previous : decision || previous;
     const testClock = process.env.JOBADABRA_E2E === '1' ? {waitClockOffset: now() - Date.now(), ...(verdict ? {waitDecision: verdict} : {})} : {};
@@ -87,6 +93,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, unsurePress: !!state.unsurePress, restored: !!state.restoredAt || (!!state.resumedAt && !!keeper.has?.(item.id, item.url)), pressed: state.reopenedBy === 'person', kept: !!keeper.has?.(item.id, item.url), fileLeft: state.manualOverride || state.state === 'ready_for_review' ? keeper.fileLeft?.(item.id) || '' : '', readyToSendAt: state.readyToSendAt || 0, ...(refillMode(state).mode === 'auto' ? {refillSends: true} : {}), ...(state.check ? {check: state.check} : {}), ...(state.held ? {held: state.held} : {}), ...(state.reason === 'submission_outcome_unknown' ? {afterPress: state.afterPress || ''} : {}), waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
     const words = stateWords(state);
     if (state.state !== before) { progress.sign(item.id); held.sign(item.id); }
+    placeFreed(before, state.state);
     if (state.state !== before) journal.note(item.id, journal.backgroundStep(state.state, words));   // the live step log: each new state once (lib/session-journal.js)
     terminals.report(item.id, {event: 'note', message: words});
   };
@@ -170,6 +177,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const current = config();
     return state.ok === false ? null : {state, current};
   }
+  const isReopened = state => state.restoredAt > 0 || state.resumedAt > 0;
   // Collect launches (every queued job, up to MAX_BACKGROUND_SESSIONS filling at once), due rechecks and permanent handoffs without ever reissuing a reserved press.
   function commandsForPoll(item, found, commands, via) {
     if (!found) return;
@@ -179,8 +187,11 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (HANDOFF.has(state.state)) { commands.handoffs.push({session: item.id, reason: state.reason, reveal: state.reason !== 'captcha_preflight'}); cache(item, state, decision); return; }   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     if (state.state === 'submitting') return;
     if (state.state === 'waiting_to_submit' && now() >= dueAt) commands.checks.push({session: item.id});
-    const full = state.state === 'queued' && commands.active >= MAX_BACKGROUND_SESSIONS, claimable = state.state === 'preflight' || (state.state === 'queued' && !full);
+    const turns = state.state === 'queued' && isReopened(state), theirs = turns && !!store.isFront?.(item.url);
+    const noTurn = turns && (commands.reopened > REOPENED_AT_ONCE || !theirs && commands.others >= REOPENED_AT_ONCE);   // the last place is the person's: opening one form after another never brings all of them back at once
+    const full = state.state === 'queued' && (commands.active >= MAX_BACKGROUND_SESSIONS || noTurn), claimable = state.state === 'preflight' || (state.state === 'queued' && !full);
     if (!claimable || reader.busy()) { cache(item, state, decision, full); return; }
+    if (turns) { commands.reopened++; if (!theirs) commands.others++; }
     if (state.state === 'queued') commands.active++;   // its place is taken here, in the list's order, before any store call: claims side by side never pass the limit. A failed claim's place is free at the next poll, which counts again
     commands.claims.push({item, state, decision});
   }
@@ -219,15 +230,16 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   async function poll(givenOwner, via = 'app') {
     if (!owner) ({owner} = await browserOf().start({port, token: token()}));
     if (!givenOwner || givenOwner !== owner) return {ok: false, jobs: [], checks: []};
-    await handOverAll(heldOpen, {quit: true});   // a poll before the start-up sweep checks the persisted restart state before it can issue a command
-    const open = terminals.list().filter(item => item.background && !item.outcome && !unsaved.has(item.id));   // a held job whose hand-over write threw is never continued (Gitar on #2598); the next poll tries again
+    await startChecks.some(terminals.list().filter(entry => entry.background && !entry.outcome && heldOpen(entry)));   // a poll before the start-up sweep checks the persisted restart state before it can issue a command
+    const open = terminals.list().filter(item => item.background && !item.outcome && !unsaved.has(item.id) && !startChecks.pending(item.id));   // a held job whose hand-over write threw is never continued (Gitar on #2598); the next poll tries again
     const found = await Promise.all(open.map(async item => [item, await alone(item, () => stateForPoll(item))]));   // read side by side, in list order: each touches only its own job (its store chain, its cache entry); 7 in a row took ~21 s a poll
     await linkedin.settle(found, markManual);   // Why (13 Nov 2026, owner: "Today's browser (Recommended)"): before any launch, so a LinkedIn job never opens signed out or while paused
     // Why (5 Nov 2026, owner: "We want to be able to run 10 sessions in parallel, headless, and being very performant"; plan decision 3, "all of a batch, up to 10";
     // replaces #2646's one job at a time): every queued job fills at once, each in its own hidden window (extension/background-session.mjs). A job already claimed
     // (preflight) or past a multi-step form's middle step (filling) counts against the limit, whatever the list order; states are read first.
     const active = found.filter(([, each]) => each && ['preflight', 'filling'].includes(each.state.state)).length;
-    const commands = {checks: [], handoffs: [], claims: [], active};
+    const reopenedAtWork = found.filter(([, each]) => each && isReopened(each.state) && AT_WORK.has(each.state.state));
+    const commands = {checks: [], handoffs: [], claims: [], active, reopened: reopenedAtWork.length, others: reopenedAtWork.filter(([item]) => !store.isFront?.(item.url)).length};
     for (const [item, each] of found) await alone(item, () => commandsForPoll(item, each, commands, via));
     const {checks, handoffs, claims} = commands, jobs = await claimAll(claims);
     // Why (2026-10-30, owner: triage read, PR C2a; 21 Dec 2026, A57: jobs being claimed count as opened): a form read never runs beside an application at work: a read waits until none is being opened, filled or sent, and an application waits (at most the read's timeout) for a read that is queued or out (Gitar, #2602).
@@ -264,11 +276,18 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   // A restart closed this form; it is queued again with any matching answers (lib/kept-forms.js).
   const reopened = new Set();
-  function restored(item, state) {
-    reopened.add(item.id); cache(item, state);
+  function restored(item, state, wakes = true) {
+    reopened.add(item.id); cache(item, state); if (wakes) reopenedReady();
     log('apply', 'background application reopened after interruption', {session: item.id, mode: state.mode});
     return null;
   }
+  // Each reopened form is asked for as soon as it may open, not when the last one may.
+  let asking = false;
+  const reopenedReady = () => {
+    if (asking) return;
+    asking = true;
+    serial(async () => { asking = false; if (!owner) ({owner} = await browserOf().start({port, token: token()})); }).then(() => wakeBrowser('reopened forms'), error => log('apply', 'the hidden browser did not start for the reopened forms', {error: String(error?.message || error)}));
+  };
   // After the hidden browser restarted under them (lib/browser-unanswered.js): every unfinished form it held is queued again in its own mode (lib/background-continue.js). -> true, for the health check.
   /** Whether restoreOpen brings this list item back: the one pick, which the lost-browser watch reads too (createFillWatch kept). */
   const comesBack = item => !!item && !item.outcome && item.stuck !== 'stopped' && mayContinue(item.background);
@@ -284,12 +303,13 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   const keepForms = () => keeper.snapAll(terminals.list()), keepEdit = id => keeper.keepEdit(id, itemFor);
   // Hands to the person every background job of `fits` the interrupted check accepts; returns their session ids.
   async function handOverAll(fits, options) {
-    const handed = [], told = options.quit && updatedStart ? {...options, updated: true} : options;   // Why (7 Nov 2026, review): a poll can reach a held job before the start-up sweep; both say "updated"
+    const handed = [];
     const items = terminals.list().filter(entry => entry.background && !entry.outcome && fits(entry));   // side by side, as restoreOpen
-    (await Promise.all(items.map(item => handOverInterrupted(item, told)))).forEach((state, i) => { if (state) handed.push(items[i].id); });
+    (await (options.quit ? startChecks.all(items) : Promise.all(items.map(item => handOverInterrupted(item, options))))).forEach((state, i) => { if (state) handed.push(items[i].id); });
     return handed;
   }
   let updatedStart = false, updateInterrupted = new Set();
+  const startChecks = createStartChecks({check: item => handOverInterrupted(item, updatedStart ? {quit: true, updated: true} : {quit: true})});   // Why (7 Nov 2026, review; 21 Dec 2026, one look for both): a poll can reach a held job before the start-up sweep, so they share this one check and its word "updated"
   /** Mark a version change and its proven interrupted sessions before the poll or startup sweep can run. */
   const markUpdatedStart = (sessions = []) => { updatedStart = true; updateInterrupted = new Set(sessions); };
   const heldBefore = (item, startedBefore = started) => Date.parse(item.startedAt) < startedBefore;   // a job an earlier run of the app held: its quit cut it off
@@ -300,12 +320,10 @@ export function createBackgroundApplyController(storage, {store = null, browser 
    * "Submission attempted" for ever. Why (2026-10-29, Gitar on the PR): the sweep waits for the start-up moves, so a press this run started meanwhile is still in flight; only sessions older than this run were cut off by a quit.
    * Why (30 Oct 2026, #2598; 19 Dec 2026, owner: "Yes, always continue (Recommended)"): the wait a quit cut off never presses: the form is filled, judged and waited for again. Returns the session ids it handed over.
    */
-  const sweepInterrupted = (startedBefore = started) => serial(async () => {
-    keeper.sweep();   // kept forms past their days
-    const handed = await handOverAll(entry => heldBefore(entry, startedBefore) && !reopened.has(entry.id), {quit: true});
-    if (reopened.size) { ({owner} = await browserOf().start({port, token: token()})); wakeBrowser('reopened forms'); }   // the reopened forms fill now, not at the next Apply
-    return handed;
-  });
+  const sweepInterrupted = async (startedBefore = started) => {
+    await serial(async () => { keeper.sweep(); });   // kept forms past their days
+    return handOverAll(entry => heldBefore(entry, startedBefore) && !reopened.has(entry.id), {quit: true});   // outside the serial turn: a form that may open fills now, beside the look at the others (start-checks.js)
+  };
   /**
    * While the app runs: a press with no receipt `afterMs` after it was sent is handed to the person too, because a reply that never arrives (the extension closed, the tab gone) has no other reader.
    * Why (2026-10-29, owner: "Hand-off PR first, then the switch"): the extension's watcher hands off after its own two reads, but with the extension closed nothing runs; this is the app's own timer. 3 minutes
@@ -314,6 +332,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
    */
   async function sweepStalled(afterMs = STALL_MS) {
     // Why (13 Dec 2026, live check; 20 Dec 2026, A26): a fill that stands still keeps the form reads and its place in the queue for ever, also when its browser is gone; a late verdict finds a run that was handed over.
+    await settleReceipts();
     const handed = await fills.sweep();
     handed.push(...await held.sweep());   // a job held in queued/preflight on a browser that does not answer (lib/browser-unanswered.js)
     const pressed = await handOverAll(entry => entry.background?.state === 'submitting', {afterMs});   // the cached state (set by every store move) spares the store a subprocess per idle session every 30 s (Gitar on #2451)
@@ -323,7 +342,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const context = body?.background, item = itemFor(context?.session);
     if (item && context?.owner && !owner) ({owner} = await browserOf().start({port, token: token()}));
     if (!item || !owner || context.owner !== owner) return null;
-    const state = await store.read(item.url);
+    const state = await store.read(item.url, {known: true});
     if (!state || state.owner !== owner || state.session !== item.id || state.manualOverride) return null;
     const proof = uuid(), signature = formSignature(body.sketch || {});
     judgments.set(proof, {session: item.id, answer, signature, page: String(body.sketch?.url || ''), at: now()});   // page: the address the judge saw, for the send gate (lib/submit-proof.js sendAllowedAt)
@@ -367,7 +386,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       }
       if (HANDOFF.has(state.state)) return {ok: true, manual: true, reason: state.reason};
       const permit = await store.reserve(item.url, item.id, owner, {...proof, filesLeft: keeper.filesLeft?.(item.id), notTheirs: keeper.notTheirs?.(item.id)}, config());
-      const reserved = await store.read(item.url);
+      const reserved = await store.read(item.url, {known: true});
       cache(item, reserved, reserved && {via: 'extension', at: now(), dueAt: reserved.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000, state: reserved.state, reason: permit.submit ? 'authorized' : permit.reason});
       if (permit.submit) log('apply', 'one-shot automatic submit authorized', {session: item.id, attempt: permit.attempt, signature: judgment.signature});
       return {ok: true, ...permit, manual: HANDOFF.has(permit.state)};
@@ -382,17 +401,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       return {ok: shown === true || shown?.ok === true, found: shown?.found ?? null};
     });
   }
-  async function outcome(context, confirmed) {
-    const item = itemFor(context?.session);
-    if (item && context?.owner && !owner) ({owner} = await browserOf().start({port, token: token()}));
-    if (!item || context.owner !== owner) return {ok: false};
-    const state = !context.attempt && confirmed === true ? await store.humanReceipt(item.url, item.id, owner, context.humanAt) : await store.receipt(item.url, item.id, context.attempt, confirmed);
-    if (state.ok === false) return state;
-    cache(item, state);
-    // Why (8 Nov 2026, owner: "an e-mail for every automation"): only an attempt the app itself pressed (context.attempt) and the site confirmed is Full automation sending; the person's own press never is.
-    if (context.attempt && confirmed === true && state.state === 'receipt_confirmed') { try { (applied ||= appliedMessageFor(storage)).add({id: item.id, title: item.title, company: item.company, at: now()}); } catch (error) { log('apply', `applied message not queued: ${error.message}`); } }   // a mail that cannot be queued never undoes the receipt
-    return {ok: true};
-  }
+  // How a Send ended, from the page's own word (lib/background-outcome.js).
+  const {outcome, settleReceipts} = createOutcome({store, latest, cache, itemFor, log, now, owner: async () => { if (!owner) ({owner} = await browserOf().start({port, token: token()})); return owner; }, sent: item => (applied ||= appliedMessageFor(storage)).add({id: item.id, title: item.title, company: item.company, at: now()})});
   async function cancel(id) {
     return serial(async () => {
       if (!owner) ({owner} = await browserOf().start({port, token: token()}));
@@ -440,10 +450,10 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (!event?.session || event.why !== 'no-form' || event.needs) return null;
     return handOverIf(String(event.session), beforeForm, 'no_form');   // filling: a form was reached, its steps stay the person's
   }
-  async function page(id) { return itemFor(id) ? browserOf().pageSocket(id) : null; }   // The live view reads only this hidden session's own tab.
+  async function page(id) { const item = itemFor(id); if (item) store.front?.(item.url); return item ? browserOf().pageSocket(id) : null; }   // The live view reads only this hidden session's own tab.
   // The page's own sending button for the app's Submit (the person's press): only while the form judge's ready stands, never after a hand-off. With `press`, the Send itself, held as a press (store.personPress).
   async function submitControl(id, press = null) {
-    const item = itemFor(id); if (!item) return press ? {ok: false, why: 'not_ready'} : ''; if (press) { try { return await store.personPress(item.url, item.id, press); } finally { const state = await store.read(item.url).catch(() => null); if (state) cache(item, state); } }   // cached as pressed, so the 3-minute sweep (sweepStalled) can hand it over (Codex on #4938)
+    const item = itemFor(id); if (!item) return press ? {ok: false, why: 'not_ready'} : ''; if (press) { try { return await store.personPress(item.url, item.id, press); } finally { const state = await store.read(item.url, {known: true}).catch(() => null); if (state) cache(item, state); } }   // cached as pressed, so the 3-minute sweep (sweepStalled) can hand it over (Codex on #4938)
     const state = await store.read(item.url);
     return state?.session === item.id && state.state === 'ready_for_review' && !state.manualOverride && typeof state.submitControl === 'string' ? state.submitControl : '';
   }
@@ -468,5 +478,5 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   // cs 4/4 (lib/background-apply-cloud.js): which items the cloud may hold, the move of one, the site's outcome written back.
   const cloud = createCloudSide({store, terminals, serial, cache, itemFor, closeSession: id => browserOf().closeSession(id), notify, tellAway, applied: () => (applied ||= appliedMessageFor(storage)), log, now, ownFile: keeper.ownFile});
-  return {continuing: () => reopened.size, heldParts: {store, lastRun: id => latest.get(id) || null, owner: () => owner, browser: browserOf, askAgain: item => store.afterCheck(item.url, item.id, owner, {retry: true}), cache, serial, keeper, reopen: async (item, state) => { restored(item, state); terminals.clearStuck?.(item.id); ({owner} = await browserOf().start({port, token: token()})); wakeBrowser('a continued form'); }}, cloud, personPress, enqueue, queueing, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => { progress.sign(id); held.sign(id); }, keepForms, keepEdit, cancel, notSent, stopOne, stopMany: ids => stopBackground(ids, {itemFor, browser: browserOf, stopOne}), endHandoff, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, cannotRead, triageRead, cancelTriage};
+  return {continuing: () => reopened.size, heldParts: {store, lastRun: id => latest.get(id) || null, owner: () => owner, browser: browserOf, askAgain: item => store.afterCheck(item.url, item.id, owner, {retry: true}), cache, serial, keeper, first: item => { store.front?.(item.url); wakeBrowser('the form the person is at'); }, reopen: async (item, state) => { restored(item, state, false); terminals.clearStuck?.(item.id); ({owner} = await browserOf().start({port, token: token()})); wakeBrowser('a continued form'); }}, cloud, personPress, enqueue, queueing, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => { progress.sign(id); held.sign(id); }, keepForms, keepEdit, cancel, notSent, stopOne, stopMany: ids => stopBackground(ids, {itemFor, browser: browserOf, stopOne}), endHandoff, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, cannotRead, triageRead, cancelTriage};
 }
