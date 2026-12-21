@@ -114,3 +114,18 @@ test('a row in Filling that nothing works on is told after three awake minutes, 
   assert.deepEqual(stay([idle], 190_000).map(({check, code}) => [check, code]), [['filling-nobody', 'no-work']]);
   for (const healthy of [row(null, {stage: 'filling', live: true}), row({state: 'queued', manualOverride: false}, {stage: 'filling', live: false}), row({state: 'filling', manualOverride: false}, {stage: 'filling', live: false}), row(null, {stage: 'needs', live: false})]) assert.deepEqual(stay([healthy], 190_000), []);
 });
+
+test('a row a check judged and found nothing wrong on is one look, once per row and check; a broken row and a row at work are none', () => {
+  const checks = createStateChecks(), fine = row(READY, {facts: {total: 8}}), broken = row(READY, {facts: {left: 1, total: 8}});
+  checks.read([fine, {id: 'tab:needs', tabNumber: 2, tabRows: 2}], MIN);
+  const first = checks.takeLooks();
+  assert.equal(first['ready-open-question'], 1);
+  assert.equal(first['counter-rows'], 1);
+  checks.read([fine, {id: 'tab:needs', tabNumber: 2, tabRows: 2}], MIN + 1000);
+  assert.deepEqual(checks.takeLooks(), {}, 'the same rows are not counted again');
+  const other = createStateChecks();
+  other.read([broken, {...fine, id: 's9', sending: true}, {id: 'tab:needs', tabNumber: 3, tabRows: 2}], MIN);
+  const looks = other.takeLooks();
+  assert.equal(looks['ready-open-question'], undefined, 'a broken row is no look, nor one being sent');
+  assert.equal(looks['counter-rows'], undefined);
+});

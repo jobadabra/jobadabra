@@ -24,7 +24,7 @@ export const keyHealth = storage => keyHealthOf(storage, claudeCode.engine(stora
 
 export function createAppAllowance(ctx) {
   const {DEMO, getLicense, log, getStorage, getTelemetry, toWindow} = ctx;
-  const HEALTH_VERSION = 5;  // bump when the daily health line gets new fields (2: outcome counts, 3: runsOk/runsFailed, 4: allowance, 5: licenseId)
+  const HEALTH_VERSION = 6;  // bump when the daily health line gets new fields (2: outcome counts, 3: runsOk/runsFailed, 4: allowance, 5: licenseId, 6: checks)
   // The Pro plan (lib/plan.js), made when first asked: the storage may not exist yet when this is built.
   let planOnce = null;
   const getPlan = () => (planOnce ||= createPlan(getStorage(), {stored: DEMO}));
@@ -114,7 +114,7 @@ export function createAppAllowance(ctx) {
     const has = name => !!getStorage().secret(name);
     getTelemetry().record('health', {ai: has('ANTHROPIC_API_KEY'), aiEngine: reportedEngine(getStorage(), getPlan().state().plan), notion: has('NOTION_TOKEN'), telegram: has('TELEGRAM_BOT_TOKEN'),
       serpapi: has('SERPAPI_API_KEY'), alwaysOn: !!settings.cloud?.repo, theme: settings.theme || 'dark',
-      sessions: terminals.list().length, runsKept: pipeline.runs(getStorage()).length, ...outcomes(settings), ...allowanceHealth(), ...getTelemetry().takeRuns()});
+      sessions: terminals.list().length, runsKept: pipeline.runs(getStorage()).length, ...outcomes(settings), ...allowanceHealth(), ...getTelemetry().takeRuns(), ...getTelemetry().takeLooks()});
   }
   // The allowance on the health line, to measure it: licensed or not, the license kind and its random id (never the
   // name: only the owner can map an id to a person, in his private Notion 🔑 Licenses via tools/license.py sync),

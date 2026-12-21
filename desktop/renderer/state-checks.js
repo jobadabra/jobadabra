@@ -64,6 +64,9 @@ function fillingNobody({stage, live, background}) {
   if (stage !== 'filling' || live !== false) return '';
   return background?.state === 'queued' ? '' : 'no-work';
 }
+// Which rows a check can judge at all: a row it judged and found nothing wrong on is one "look" (the proof that a fix holds: the check looked and stayed quiet). A cancelled job that came back is only ever seen broken, so it has no look.
+const JUDGES = {'ready-open-question': row => row.stage === 'ready', 'sent-asked-no-press': row => row.step === 'ConfirmSent' || !!row.jobAsks, 'step-without-page': row => !!row.step && !!row.stage, 'two-states': row => !!row.workStage,
+  'counter-rows': row => Number.isInteger(row.tabNumber) && Number.isInteger(row.tabRows), 'filling-nobody': row => row.stage === 'filling'};
 const RULES = {'ready-open-question': readyOpenQuestion, 'sent-asked-no-press': sentAskedNoPress, 'step-without-page': stepWithoutPage, 'two-states': twoStates, 'counter-rows': counterRows, 'cancelled-returns': cancelledReturns, 'filling-nobody': fillingNobody};
 
 /**
@@ -75,17 +78,26 @@ export function brokenRules(row) {
   return Object.entries(RULES).map(([check, rule]) => ({check, code: rule(row)})).filter(found => found.code);
 }
 
-/** The judge of one window. read(rows, now): `now` is ms since the window started. -> {found: [{key, check, code, seconds}] to report now, waiting: whether a suspicion must be read again}. */
+/** The checks that judged `row` and found nothing wrong (`broken` = brokenRules(row)); none for a row the app is working on. */
+function quietChecks(row, broken) {
+  if (row.sending || row.cancelling || AT_WORK.has(row.background?.state)) return [];
+  return Object.keys(JUDGES).filter(check => JUDGES[check](row) && !broken.some(found => found.check === check));
+}
+
+/** The judge of one window. read(rows, now): `now` is ms since the window started. -> {found: [{key, check, code, seconds}] to report now, waiting: whether a suspicion must be read again}. takeLooks(): {check: rows it judged and found nothing wrong on} since the last take, a row once per check. */
 export function createStateChecks() {
   let seen = new Map(), last = 0;   // `${id}|${check}` -> {code, since}
-  const told = new Set();
+  const told = new Set(), looked = new Set(), looks = {};
   return {
+    takeLooks() { const taken = {...looks}; for (const check of Object.keys(looks)) delete looks[check]; return taken; },
     read(rows, now) {
       const before = now - last > GAP_MS ? new Map() : seen, found = [];
       last = now;
       seen = new Map();
       for (const row of rows) {
-        for (const {check, code: said} of brokenRules(row)) {
+        const broken = brokenRules(row);
+        for (const check of quietChecks(row, broken)) if (!looked.has(`${row.id}|${check}`)) { looked.add(`${row.id}|${check}`); looks[check] = (looks[check] || 0) + 1; }
+        for (const {check, code: said} of broken) {
           const key = `${row.id}|${check}`, since = before.get(key)?.code === said ? before.get(key).since : now;
           if (told.has(key)) continue;
           const hold = check === 'filling-nobody' ? IDLE_HOLD_MS : row.background?.restored || said === 'front-tab' ? LONG_MS : HOLD_MS;
