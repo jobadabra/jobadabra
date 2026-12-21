@@ -21,6 +21,7 @@ import * as review from './review.js';
 import * as terminals from './terminals.js';
 import {startTracking} from './tab-expect.js';
 import {applicationReport, startApplicationReport} from './application-report.js';
+import {reportPresses} from './press-line.js';
 import {startKnockoutCounts} from './knockout-counts.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
 import {scheduledKind} from './scheduled-sessions.js';
@@ -94,6 +95,8 @@ export function registerTelemetryHandlers(ctx) {
     server.setAppliedHook(info => track('applied', info));
     startKnockoutCounts(track);
     startApplicationReport({track, bySchedule: id => scheduledKind(storage, id) === 'apply', formOf: id => review.allStates().find(state => state.id === id)});   // one event per application (lib/application-report.js)
+    // Sent only with Technical reports on (analytics.track says so), and then listed in "See what's sent".
+    reportPresses(props => { if (analytics?.track('submit_press', props)) telemetry.noteShown({event: 'submit_press', ...props}); });
     review.onState(applicationReport.form);
     app.on('before-quit', () => { applicationReport.flush(); void analytics?.flush(); });
     pipeline.onRunEnd(({args, code, seconds, tail, timedOut, endedByTime, stopped, result, errorKind, warned, slept}) => {

@@ -1,12 +1,21 @@
 // One app.log line for every Submit press and its result, codes only: how often a send ends confirmed, at a check, refused or unknown (A90).
+import {siteOf} from './application-report.js';
 import {log as appLog} from './log.js';
 
 // Never text from a page, a name or an answer: the site's host, fixed codes and seconds. A later result of the same press is one more line with the same `press`.
+// With the usage data (owner, 21 Dec 2026) only the known form system or "other", browser, who pressed, result and seconds go: see usageOf.
 const PREFIX = 'submit press';
 const UNKNOWN = 'submission_outcome_unknown';   // words-ok: our own hand-off reason id, not page knowledge
 const chromePresses = new Map();   // job url -> the person's press in their own Chrome still waiting for a result
 const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };
 const seconds = (from, to) => (from && to > from ? {seconds: Math.round((to - from) / 1000)} : {});
+
+let report = () => {};
+/** What goes with the usage data for one line: these five and nothing else, so a new field of the log line never leaves the computer by itself. Pure. */
+export const usageOf = ({host, browser, by, result, seconds: took}) => ({site: siteOf(`https://${host}/`), browser, by, result, ...(took ? {seconds: took} : {})});
+/** `send(props)` hears every line from now on. */
+export const reportPresses = send => { report = line => send(usageOf(line)); };
+const write = (log, line) => { log('apply', PREFIX, line); report(line); };
 
 /** A stored run's result after a press: 'pending' | 'confirmed' | 'check' | 'unknown', or '' while it says nothing about the press. Pure. */
 export function resultOf(state) {
@@ -29,26 +38,26 @@ const lineOf = (url, state, result) => ({
 /** The store's own lines: `saved(app, state)` hears every state it writes, `chrome(url, press, refused)` the person's Submit in their own Chrome. */
 export function createPressLines({log = appLog, now = Date.now} = {}) {
   const said = new Map();   // Application id -> the press last said and what was said of it
-  const write = line => log('apply', PREFIX, line);
+  const say = line => write(log, line);
   function saved(app, state) {
     const result = resultOf(state), press = pressOf(state, result), last = said.get(app.id);
     if (!press) {
       // The click did not happen (covered, not found): the form is back at Ready and no attempt was used.
-      if (last?.result === 'pending' && state.state === 'ready_for_review') { said.delete(app.id); write({...last.line, result: 'not_pressed'}); }
+      if (last?.result === 'pending' && state.state === 'ready_for_review') { said.delete(app.id); say({...last.line, result: 'not_pressed'}); }
       return;
     }
     if (!result) return;
     const line = {press: press.slice(0, 40), ...lineOf(app.url, state, result), ...(result === 'pending' ? {} : seconds(state.submittedAt, state.receiptAt || state.handoffAt))};
     if (last?.press === press && last.result === result && last.line.after === line.after) return;
     said.set(app.id, {press, result, line});
-    write(line);
+    say(line);
   }
   function chrome(url, press, refused) {
     const line = {press: String(press), host: hostOf(url), mode: 'standard', browser: 'own-chrome', by: 'person'};
-    if (refused) { chromePresses.delete(url); write({...line, result: 'refused', ...seconds(press, now())}); return; }
+    if (refused) { chromePresses.delete(url); say({...line, result: 'refused', ...seconds(press, now())}); return; }
     if (chromePresses.get(url)?.press === line.press) return;   // a button's click and its form's submit event are one press, told twice
     chromePresses.set(url, line);
-    write({...line, result: 'pending'});
+    say({...line, result: 'pending'});
   }
   return {saved, chrome};
 }
@@ -58,5 +67,5 @@ export function confirmedInChrome(url, {log = appLog, now = Date.now} = {}) {
   const line = chromePresses.get(url);
   if (!line) return;
   chromePresses.delete(url);
-  log('apply', PREFIX, {...line, result: 'confirmed', ...seconds(Number(line.press), now())});
+  write(log, {...line, result: 'confirmed', ...seconds(Number(line.press), now())});
 }
