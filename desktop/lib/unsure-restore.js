@@ -9,15 +9,31 @@ const REFILLING = new Set(['queued', 'preflight', 'filling']);
 const REFUSED = new Set(['refused', 'spam']);   // what the page said after the press (lib/after-send.js): the site did not take it
 const MODES = new Set(['fill', 'auto']), TRIES = 2;   // as background-continue.js: a page that will not stay open is the person's after two reopenings in ten minutes
 
-/** Pure: a run whose Submit has no known result, handed over already: it stays exactly as it is. */
-export const staysUnsure = state => state.state === 'needs_user_handoff' && state.reason === UNKNOWN;   // words-ok: our own state id
-/** Pure: whether this run, a press the site refused, may be opened again at `now`. The person's "It was not sent" and a press on our servers are not this. */
-export const refusedComesBack = (state, {now}) => (staysUnsure(state) || refilledUnsure(state)) && REFUSED.has(state.afterPress) && MODES.has(state.mode)
-  && !state.cloudAt && !state.notSentAt && !state.receiptAt && reopenedNow(state, now).length <= TRIES;
-/** Pure: the run as it is kept once its page is gone: "the form is still open" was true of that page only, so what is left is the question. `unsurePress`: its press was counted already (lib/press-line.js). */
-export const withoutPage = state => ({...state, unsurePress: true, afterPress: ''});
-/** Pure: an earlier version was filling such a form again when the app closed: it goes back to "check whether it went through". */
-export const refilledUnsure = state => !!state.unsurePress && REFILLING.has(state.state);
+const handedOver = state => state.state === 'needs_user_handoff' && state.reason === UNKNOWN;   // words-ok: our own state id
+const refilling = state => !!state.unsurePress && REFILLING.has(state.state);
+// A press the site refused. The person's "It was not sent" and a press on our servers are not this.
+const refused = (state, now) => REFUSED.has(state.afterPress) && MODES.has(state.mode) && !state.cloudAt && !state.notSentAt && !state.receiptAt && reopenedNow(state, now).length <= TRIES;
+
+/**
+ * Pure: what a restart at `now` does with a run whose Submit has no known result; null for any other run. `mayRefill`: its form was kept, nobody stopped it and the job can still be applied to.
+ * {does: 'refill', state}: fill it again in Background. An earlier resume is over: the extension refuses `resumed` over a pressed row.
+ * {does: 'ask'}: an earlier version was filling it again when the app closed: back to "check whether it went through".
+ * {does: 'stay'}: it stays closed; with `state`, that is saved: "the form is still open" was true of the lost page only. `unsurePress` there: its press was counted already (lib/press-line.js).
+ */
+export function unsureRestart(state, {now, mayRefill}) {
+  if (!handedOver(state) && !refilling(state)) return null;
+  if (mayRefill && refused(state, now)) return {does: 'refill', state: {...state, unsurePress: true, resumedAt: 0, reopens: reopenedNow(state, now)}};
+  if (refilling(state)) return {does: 'ask'};
+  return {does: 'stay', state: state.afterPress === 'form' ? {...state, unsurePress: true, afterPress: ''} : null};
+}
+
+/** Carries out what unsureRestart decided, with the store's own writes. -> the saved run, or null when it stays closed. */
+export async function settleUnsure({does, state}, {refill, ask, keep}) {
+  if (does === 'refill') return refill(state);
+  if (does === 'ask') return ask();
+  if (state) await keep(state);
+  return null;
+}
 
 /** The reason a hand-over is saved with: a run filled again after an unknown press stays "check whether it went through", whatever ends it. */
 export const handoffReason = (state, reason) => (state.unsurePress ? UNKNOWN : reason);

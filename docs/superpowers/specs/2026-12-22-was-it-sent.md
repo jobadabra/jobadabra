@@ -18,5 +18,5 @@ Until it is known, the form stays closed after a restart. A form the site itself
 - Decide what a page or an email means from a list of words: that is the AI's judgment.
 
 ## Progress
-- [x] 1/2 The form stays closed after a restart until its Send is known (`desktop/lib/unsure-restore.js`)
+- [x] 1/2 The form stays closed after a restart until its Send is known (proof: desktop/test/unit/main/unsure-restore.test.js)
 - [ ] 2/2 The site's reply at the press, then the confirmation email, settle it; a signal tells us how often it stays unknown. A picture of any new words goes to the owner first
