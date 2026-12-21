@@ -59,7 +59,7 @@ test('a live key updates cold recovery through its own session and publishes onl
   const handles = new Map(), sent = [], url = 'https://jobs.example.test/apply/1';
   const item = {id: 's1', url, background: {state: 'ready_for_review'}};
   let value = '7', time = 100, checkpoint;
-  const snapshot = () => ({url, snapshot: {fields: [{id: 'amount', label: 'Amount', type: 'number', value}]}});
+  const snapshot = () => ({url, snapshot: {fields: [{id: 'amount', label: 'Amount', type: 'number', value, ...(value === '' ? {emptied: true} : {})}]}});   // emptied by the person's Backspace, as the page says it (live.mjs)
   const kept = createKeptForms(dir, {now: () => time});
   kept.save(item.id, url, snapshot());
   const page = async id => id === item.id ? 'ws://127.0.0.1:9/devtools/page/A' : null;

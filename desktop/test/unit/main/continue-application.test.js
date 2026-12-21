@@ -15,7 +15,7 @@ import {sessionTabUrl} from '../../../lib/session-tab.js';
 const url = 'https://jobs.example.test/analyst', NOW = Date.parse('2026-12-20T10:00:00Z');
 const field = (name, value) => ({id: name, name, field: name, label: `Question ${name}`, kind: 'text', type: 'text', value});
 const FIRST = ['a', 'b', 'c', 'd', 'e'].map(name => field(name, `answer ${name}`));
-const EDITED = [field('a', 'the person changed this'), field('b', ''), ...FIRST.slice(2)];
+const EDITED = [field('a', 'the person changed this'), {...field('b', ''), emptied: true}, ...FIRST.slice(2)];   // `emptied`: by the person's own hand (ready-fill/live.mjs)
 const page = fields => ({url: sessionTabUrl(url, 'old'), storage: {cookies: []}, snapshot: {fields, files: []}});
 
 // The real store, controller, keeper and kept file; only the engine call and the browser are stand-ins. `pages`: the sessions whose tab is open, or null for a browser that does not answer.
