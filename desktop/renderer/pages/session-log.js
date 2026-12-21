@@ -61,10 +61,15 @@ export async function openSession(id) {
   await refreshSessions();
 }
 // The header has nothing to say about a session that isn't there (or isn't known yet).
+/** The title row's hover text: the whole "company · role" a long title cuts (A162). A page without the drawer's header (a test's small page) has no row. */
+function hoverTitle(text) {
+  const row = $('ss-title-row');
+  if (row) row.title = text;
+}
 function clearHeader() {
   $('ss-title').textContent = t('pagesSessionStates.sessions');
   $('ss-role').textContent = '';
-  $('ss-title-row').title = '';
+  hoverTitle('');
   $('ss-status').replaceChildren();
   $('ss-more').replaceChildren();
   $('ss-actions').replaceChildren();
@@ -183,7 +188,7 @@ export function renderSessionPage() {
   // "Acme Robotics · Cloud Engineering Manager", then one status line (renderNextStep writes it): the list row beside it already shows the state's pill and mode.
   $('ss-title').textContent = sessionCompany(item);
   $('ss-role').textContent = `· ${sessionTitle(item)}`;
-  $('ss-title-row').title = `${sessionCompany(item)} · ${sessionTitle(item)}`;   // A162: a long title is cut with …; the whole one shows on hover
+  hoverTitle(`${sessionCompany(item)} · ${sessionTitle(item)}`);   // A162: a long title is cut with …; the whole one shows on hover
   $('ss-status').replaceChildren();
   show($('ss-log'), terminalShown(item));   // the terminal only for a Claude conversation with Claude help on, or when asked (session-steps.js)
   renderSteps(item);   // no terminal behind a form session: the form in Chrome is the whole story
