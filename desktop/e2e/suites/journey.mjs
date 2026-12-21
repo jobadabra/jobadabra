@@ -123,7 +123,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     const began = Date.now();
     await answer.first().click();
     row.clicks++;
-    const box = ctx.page.getByRole('textbox', {name: SALARY.question});
+    const box = ctx.page.getByLabel(SALARY.question, {exact: true});   // by its label: a number question has a number box, which is no "textbox" (#5041)
     await until('the salary box never became ready to type', () => box.isEditable().catch(() => false));
     row.ms.editable = Date.now() - began;
     const changed = changedBesides(state.values, await hiddenForm(ctx.profile, first.url), SALARY.field);
@@ -133,8 +133,8 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
   await step('the amount and "Use" write one field, settle at once and touch nothing else', async row => {
     state.needed = (await until('the Applying counts never arrived', () => applyingCounts(ctx.page), Boolean)).value.needs;
     await openSessionCard(ctx.page, first);
-    const line = ctx.page.getByRole('listitem').filter({hasText: SALARY.question}).filter({has: ctx.page.getByRole('textbox')});   // the asked question, not Before you submit's list of empty fields
-    await line.getByRole('textbox').fill(AMOUNT);
+    const line = ctx.page.getByRole('listitem').filter({hasText: SALARY.question}).filter({has: ctx.page.getByLabel(SALARY.question, {exact: true})});   // the asked question, not Before you submit's list of empty fields
+    await line.getByLabel(SALARY.question, {exact: true}).fill(AMOUNT);
     const use = line.getByRole('button', {name: 'Use'});
     // Each asked question has its own Use (asked-list.js); a drawer without one is the retest's A01 again, said at once.
     if (!(await use.count())) throw new Error(`the salary has no "Use" of its own; the drawer offers: ${(await ctx.page.getByRole('button').allTextContents()).filter(text => /continue|use|fill/i.test(text)).join(', ')}`);
