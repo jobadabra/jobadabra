@@ -114,9 +114,11 @@ class DesktopTests(unittest.TestCase):
         app = stores.applications.create({'url': 'https://x.test/1', 'title': 'Site Reliability Engineer', 'company': 'Acme'}, 'Kit ready')
         stores.applications.set_section(app['id'], kit_module.KIT_HEADING,
                                         '```json\n{"answers": [{"question": "Notice period", "answer": "1 month"}], "cover_letter": "Dear Acme"}\n```')
+        self.db.execute("UPDATE jobs SET description='Keep the site up.' WHERE url='https://x.test/1'")
         self.assertEqual(desktop.set_status(self.db, 'https://x.test/1', 'applied', stores)['stage'], 'Applied')
         record = json.loads(stores.applications.section(app['id'], RECORD_HEADING).split('```json\n')[1].split('\n```')[0])
         self.assertEqual(([a['question'] for a in record['answers']], record['answers'][0]['answer'], record['cover_letter']), (['Notice period'], '1 month', 'Dear Acme'))
+        self.assertEqual(record['job']['description'], 'Keep the site up.', 'the posting as the search kept it, with no site visit')
         frozen = stores.applications.section(app['id'], RECORD_HEADING)
         desktop.set_status(self.db, 'https://x.test/1', 'applied', stores)
         self.assertEqual(stores.applications.section(app['id'], RECORD_HEADING), frozen, 'written once: a second Applied keeps what was sent')

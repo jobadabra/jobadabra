@@ -53,14 +53,15 @@ def _day(on):
     return (None, 'That day has not come yet.') if day.isoformat() > base.local_today() else (day.isoformat(), '')
 
 
-def _freeze(stores, url, status, outcome):
+def _freeze(stores, url, status, outcome, description=''):
     """A job newly Applied from the app (our Send, "I submitted it", the cloud) freezes its application record once, as the CLI's mark_applied
     does: what Application -> Submitted shows (A132, owner live on 0.9.89, 22 Dec 2026). Never blocks the mark; a failure is said on stderr."""
     if status != 'applied' or outcome in (None, 'unchanged'):
         return
     from . import ledger_store
     try:
-        ledger_store.record(stores, url, posting=lambda _url: None)   # no site visit while a Send waits: the posting text is the search's own copy
+        # No site visit while a Send waits: the posting text is the search's own copy (empty for a job only in the store).
+        ledger_store.record(stores, url, posting=lambda _url: {'description': description})
     except Exception as error:  # noqa: BLE001 — Applied stands; the record can be redone (`record --force`)
         print(f'application record not frozen: {type(error).__name__}', file=sys.stderr)
 
@@ -102,7 +103,8 @@ def set_status(db, url, status, stores=None, on=None):
         except Exception as error:  # noqa: BLE001 — shown to the user; the local cache stays as it was
             return _failed(stores, error)
     if stores:
-        _freeze(stores, row['url'], status, outcome)
+        kept = db.execute('SELECT description FROM jobs WHERE id=?', (row['id'],)).fetchone()
+        _freeze(stores, row['url'], status, outcome, (kept['description'] if kept else '') or '')
     store.set_application_status(db, row['id'], 'dismissed' if stage == 'Closed' else status)
     db.commit()
     return {'ok': True, 'notion': outcome, 'stage': stage, **_before(status, was)} if outcome else {'ok': True}
