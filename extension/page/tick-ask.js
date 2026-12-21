@@ -1,7 +1,7 @@
 // Ticks one agreement on a held page for the person, who read its whole text in the app's drawer and ticked it there, or sets the options they picked there (background-apply.js answerHeld is the only caller).
 // Why (owner, 19 Dec 2026, asked via AskUserQuestion: "Tick in the drawer", for every agreement, "I certify" too).
-// Invariants: only a real checkbox, found by the key the page's report gave it (page/open-asks.js), still the same question with exactly the text the person read; it presses nothing else, never a button
-// or a link; picks are the form's own options word for word, all of them or none, and the boxes are then the person's (data-jobadabra-given: no fill sets them after, page/fill-theirs.js); no fill, AI or Full automation calls it. Extension's own world, after page/open-asks.js. Guards: desktop/test/guards/safety/held-answer-no-press.test.js, desktop/integration/extension/held-agreement-tick.test.mjs.
+// Invariants: only a real checkbox, found by the key the page's report gave it (page/open-asks.js), still the same question with exactly the text the person read (an agreement asked as options: still an agreement by the report's own words, still offering exactly the options the person saw, and only the one they picked is pressed); it presses nothing else: no submit or
+// navigation button, no link, and of an option agreement only the one option the person picked, never a default; picks are the form's own options word for word, all of them or none, and the boxes are then the person's (data-jobadabra-given: no fill sets them after, page/fill-theirs.js); no fill, AI or Full automation calls it. Extension's own world, after page/open-asks.js. Guards: desktop/test/guards/safety/held-answer-no-press.test.js, desktop/integration/extension/held-agreement-tick.test.mjs.
 (() => {
   if (window.__jobadabraTickAsk) return;
   const identity = text => window.__jobadabraPanelForm.clean(text).slice(0, 120).toLowerCase();   // the app keeps 120 characters of a label (desktop/lib/review.js)
@@ -25,9 +25,11 @@
   };
   // The option elements of an agreement asked as one of several options (radios, Yes/No buttons), as the report offers them now: [{name, option}] or null.
   const choicesOf = ask => {
-    const field = fieldOf(ask), [now] = field ? window.__jobadabraOpenAsks([{...field, filled: false, draft: false}], () => true) : [];
+    const field = fieldOf(ask), agrees = label => window.__jobadabraPanelForm.AGREE.test(label);   // the report's own words for an agreement: a radio that is no agreement is never pressed here
+    const [now] = field ? window.__jobadabraOpenAsks([{...field, filled: false, draft: false}], agrees) : [];
     const kit = window.__jobadabraFillKit, el = field && (field.control || field.el), group = field?.group;
-    if (!now || now.key !== ask.key || now.type !== 'radio' || !now.agreement || !el) return null;
+    const read = Array.isArray(ask.options) ? ask.options.map(String) : null;   // the options the person saw: the page must still offer exactly these
+    if (!now || now.key !== ask.key || now.type !== 'radio' || !now.agreement || !el || !read || read.length !== now.options.length || read.some((name, at) => name !== now.options[at])) return null;
     const options = group?.options || kit?.radioOps?.nativeOptions?.(el.name) || [];
     return options.length === now.options.length ? options.map((option, at) => ({name: now.options[at], option})) : null;
   };

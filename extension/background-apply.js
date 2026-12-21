@@ -69,7 +69,7 @@ function personsPress(session, each, label) {
   const key = String(each?.key || '');
   if (typeof each?.tick === 'boolean') return tickHeld(session, {key, label, text: String(each.text || ''), tick: each.tick});
   if (Array.isArray(each?.picks)) return pickHeld(session, {key, label, picks: each.picks.map(String)});
-  return typeof each?.choose === 'string' ? chooseHeld(session, {key, label, choose: each.choose}) : null;
+  return typeof each?.choose === 'string' ? chooseHeld(session, {key, label, choose: each.choose, options: Array.isArray(each.options) ? each.options.map(String) : []}) : null;
 }
 /** The person's own tick of one agreement, in the one document that still shows exactly the text they read (page/tick-ask.js). It needs no page let go: the page's fill takes no part in it. */
 async function tickHeld(session, ask) {

@@ -13,7 +13,7 @@ const CONTROL = {choice: 'single', several: 'multi', text: 'text'};
 
 // What one row says to the page: the options picked, exactly as the form names them, or the typed value.
 const answerOf = ({item, value}) => (item.kind === 'several' ? {key: item.key, picks: exactPicks.of(value, item.options)}
-  : item.consent ? {key: item.key, choose: String(value || '').trim()} : {value: String(value || '').trim()});   // an agreement drawn as options: the person's press of one of them (A163)
+  : item.consent ? {key: item.key, choose: String(value || '').trim(), options: item.options} : {value: String(value || '').trim()});   // an agreement drawn as options: the person's press of one of them (A163)
 
 // One row's way of writing (`write(item, answer, last)`: askedList's inTurn): off while the page answers, then "Filled in the page", or on again when the page refused it. `last`: nothing else is left, so the run may go on.
 function writer(row, write, isLast) {

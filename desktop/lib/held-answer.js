@@ -14,7 +14,7 @@ export {answersInPage};
 // One answer as the page takes it: a tick with the text the person read, the options they picked (the form's own words, by the field's key), or a typed value.
 const answerOf = each => (typeof each?.tick === 'boolean' ? {key: String(each.key || ''), tick: each.tick, text: String(each.text || '')}
   : Array.isArray(each?.picks) ? {key: String(each.key || ''), picks: each.picks.map(String).filter(Boolean)}
-  : typeof each?.choose === 'string' ? {key: String(each.key || ''), choose: each.choose} : {value: String(each?.value || '')});   // choose: the option of an agreement the person pressed (A163)
+  : typeof each?.choose === 'string' ? {key: String(each.key || ''), choose: each.choose, options: Array.isArray(each.options) ? each.options.map(String) : []} : {value: String(each?.value || '')});   // choose: the option of an agreement the person pressed (A163)
 const writing = new Map();   // session -> its last write: one session's answers go in one at a time
 
 /**

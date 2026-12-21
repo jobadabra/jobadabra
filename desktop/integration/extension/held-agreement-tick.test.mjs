@@ -41,7 +41,7 @@ const AT_MOST_TWO = `${SEVERAL}<script>document.getElementById('tools').addEvent
 // An agreement asked as two options (A163, 22 Dec 2026, owner: "can't we just tick a checkbox, that will tick it on the headless browser?"): a required radio pair, neither chosen.
 const CONSENT_OPTIONS = ['Yes, I consent to this.', 'No, I do not consent.'];
 const CONSENT = `<fieldset id="privacy"><legend>Do you consent to the privacy notice? *</legend>${CONSENT_OPTIONS.map((name, n) => `<label><input type="radio" name="privacy" value="c${n}" required> ${name}</label>`).join('')}</fieldset>`;
-Object.assign(BOXES, {several: SEVERAL, most: AT_MOST_TWO, consent: CONSENT});
+Object.assign(BOXES, {several: SEVERAL, most: AT_MOST_TWO, consent: CONSENT, colour: CONSENT.replace('Do you consent to the privacy notice?', 'Which colour do you prefer?')});
 
 let standIn, context, worker, profile, app;
 const worlds = {}, reviews = [], posts = [], aiAsked = [], told = [];   // told: what the extension reported at each check and the app's answer, the evidence a red prints
@@ -225,11 +225,18 @@ test('an agreement asked as options is pressed only by the person, on the option
   const {job, held, page, report} = await heldForm('consent'), ask = (report()?.asks || []).find(each => /privacy notice/.test(each.label));
   const chosen = () => page.locator('[name=privacy]').evaluateAll(radios => radios.map(radio => radio.checked));
   assert.deepEqual([ask?.agreement, ask?.type, ask?.chooseable, ask?.options, await chosen()], [true, 'radio', true, CONSENT_OPTIONS, [false, false]], `nothing is chosen for the person: ${JSON.stringify(ask)}`);
-  const give = async (over, options) => answerHeld(await job.item(), [{label: ask.label, key: ask.key, choose: CONSENT_OPTIONS[0], ...over}], job.controller.heldParts, options);
-  for (const [why, over] of [['an option the form does not offer', {choose: 'Yes'}], ['a part of an option', {choose: 'Yes, I consent'}], ['an old key', {key: 'gone-1'}], ['another question', {label: 'First name'}], ['no key', {key: ''}]]) {
+  const give = async (over, options) => answerHeld(await job.item(), [{label: ask.label, key: ask.key, choose: CONSENT_OPTIONS[0], options: CONSENT_OPTIONS, ...over}], job.controller.heldParts, options);
+  for (const [why, over] of [['an option the form does not offer', {choose: 'Yes'}], ['a part of an option', {choose: 'Yes, I consent'}], ['an old key', {key: 'gone-1'}], ['another question', {label: 'First name'}], ['no key', {key: ''}], ['options the person did not see', {options: ['Yes', 'No']}], ['no options read', {options: []}]]) {
     assert.deepEqual([(await give(over)).ok, await chosen()], [false, [false, false]], why);
   }
   assert.equal((await job.store.read(job.url)).state, held.state, 'refused: the form stays with the person');
   assert.equal((await give({})).ok, true);
   assert.deepEqual([await chosen(), posts], [[true, false], []], 'their press, on that option, and nothing was sent');
+}));
+
+test('a radio pair that is no agreement is never pressed from the drawer, even with its key and options', {timeout: CAP_MS + 30000}, clocked(CAP_MS, async () => {
+  const {job, page, report} = await heldForm('colour'), ask = (report()?.asks || []).find(each => /colour/.test(each.label));
+  assert.deepEqual([ask?.agreement, ask?.chooseable], [false, undefined], JSON.stringify(ask));
+  const given = await answerHeld(await job.item(), [{label: ask.label, key: ask.key, choose: CONSENT_OPTIONS[0], options: CONSENT_OPTIONS}], job.controller.heldParts);
+  assert.deepEqual([given.ok, await page.locator('[name=privacy]').evaluateAll(radios => radios.map(radio => radio.checked))], [false, [false, false]]);
 }));
