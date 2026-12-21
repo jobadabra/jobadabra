@@ -74,16 +74,16 @@ test('a consent, a private trait, a statement only the person can make, a work p
   assert.equal(mayLookUp({...item, kind: 'detail'}, plain), false, 'an empty line of Your details is asked as that line');
 });
 
-test('an answered question is not asked again while its lines are saved; an open one is asked again only when something saved changed', async () => {
+test('nothing is asked again while the saved facts are unchanged; a change asks again, since a new line may make an answer ambiguous (Codex review on #5114)', async () => {
   const kept = storage(), client = ai({'Languages?': {lines: ['English: C1'], says: 'answered'}, 'Main language?': {says: 'open'}}), both = [at('Languages?'), at('Main language?')];
   const run = (given, asks = client) => lookUp(kept, both, {given, client: asks});
   await run(GIVEN);
   assert.deepEqual([...(await run(GIVEN)).answered], [key('Languages?')]);
   assert.equal(client.calls.length, 1, 'opening the job again costs nothing');
   await run({...GIVEN, standard: '- Willing to relocate: No'});
-  assert.deepEqual(client.calls[1].asked.map(item => item.question), ['Main language?']);
+  assert.deepEqual(client.calls[1].asked.map(item => item.question), ['Languages?', 'Main language?']);
   const gone = await run({...GIVEN, profile: PROFILE.replace('- English: C1\n', '')}, null);
-  assert.deepEqual([...gone.answered], [], 'its line is gone: no longer answered, also with the AI off');
+  assert.deepEqual([...gone.answered], [], 'something changed and the AI is off: no longer answered');
   const text = JSON.stringify(kept.settings().checkFacts);
   for (const secret of ['English', 'jobs.example', 'Languages']) assert.ok(!text.includes(secret), 'only keys and hashes are kept');
 });

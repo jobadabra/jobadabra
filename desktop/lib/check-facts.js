@@ -29,7 +29,7 @@ ${CV_FACTS_RULE}
 For each question:
 - kind: "worked_here" when it asks whether they work or worked for this employer before; "person" when only the applicant can state it (a public official, a conflict of interest, a directorship or ownership, a criminal record, a relative or friend at the company, an agreement that binds them, a consent, a signature, a preference or commitment they have not stated); "plain" for every other question.
 - lines: the saved lines the answer rests on, each copied word for word, at most 6; several when one is not enough (one line per language spoken). Empty when none does.
-- says: "answered" when those lines, read plainly, give one clear answer for this job (a salary only when a line covers this job's country or says what to use elsewhere; experience only when a line shows it). "ambiguous" when they allow more than one answer (a single main language when they use several). "open" when nothing saved answers it. Not mentioned is never "no", except "worked_here": when <cv_facts> lists the jobs, it is "answered" whether or not this employer is among them.
+- says: "answered" when those lines, read plainly, give one clear answer for this job (a salary only when a line covers this job's country or says what to use elsewhere; experience only when a line shows it). "ambiguous" when they allow more than one answer (a single main language when they use several). "open" when nothing saved answers it. Not mentioned is never "no", except "worked_here": when <cv_facts> lists the jobs and this employer is not among them, it is "answered"; when the employer is among them, it is "open" (the person confirms it).
 Answer every id.`;
 
 const hash = text => createHash('sha256').update(String(text)).digest('hex').slice(0, 12);
@@ -42,8 +42,8 @@ export const completeHistory = cv => Array.isArray(cv?.jobs) && cv.jobs.length >
 /** Whether a question left for the person may be looked up at all, from its missing item and its verdict (lib/question-verdicts.js). Pure. */
 export const mayLookUp = (item, verdict) => item?.kind === 'answer' && !!verdict && verdict.reuse !== 'consent' && verdict.sensitive === false && verdict.person_only !== true && !verdict.asks && !isJobOnly(verdict);
 
-// A kept result still holds: an answered one while every line it rests on is still saved (no AI call for an unrelated edit), an open one until anything saved changed.
-const holds = (entry, now) => !!entry && entry.rule === RULE && (!entry.answered ? entry.sig === now.sig : entry.history ? entry.history === now.history : entry.lines.length > 0 && entry.lines.every(line => now.lineKeys.has(line)));
+// A kept result holds while what it was judged from is unchanged: any new saved line may make an answer ambiguous (a second main language; Codex review on #5114); "worked here" rests on the CV alone.
+const holds = (entry, now) => !!entry && entry.rule === RULE && (entry.history ? entry.history === now.history : entry.sig === now.sig);
 
 function verdictsIn(response) {
   try { return response.stop_reason === 'max_tokens' ? [] : JSON.parse(response.content.find(block => block.type === 'text').text).verdicts || []; } catch { return []; }   // unreadable: no reply, so its questions stay open and are asked again
@@ -59,7 +59,7 @@ function resultOf(own, now) {
   const [{kind, lines, says}] = own, found = (Array.isArray(lines) ? lines : []).map(line => now.saved.find(each => each === String(line).trim()) || lineOf(line, now.saved));
   if (says === 'answered' && kind === 'worked_here' && now.history) return {rule: RULE, answered: true, history: now.history, from: ['cv']};
   const real = says === 'answered' && kind === 'plain' && found.length > 0 && found.every(Boolean);
-  return real ? {rule: RULE, answered: true, lines: [...new Set(found.map(hash))], from: [...new Set(found.map(now.sourceOf))]} : {rule: RULE, answered: false, sig: now.sig};
+  return real ? {rule: RULE, answered: true, sig: now.sig, from: [...new Set(found.map(now.sourceOf))]} : {rule: RULE, answered: false, sig: now.sig};
 }
 
 async function ask(client, items, given) {
@@ -75,7 +75,7 @@ async function ask(client, items, given) {
  * `given`: {profile, standard, cvFacts, cv} as a fill reads them; `jobOf(url)`: {company, title, place}; `client`: the AI, or null (kept results only). Results are kept in the settings (keys and hashes, never a text). Never throws.
  */
 export async function lookUp(storage, open, {given, client, jobOf = async () => ({}), log = () => {}}) {
-  const saved = savedLines(given), now = {saved, lineKeys: new Set(saved.map(hash)), sig: hash(JSON.stringify([given.profile, given.standard, given.cvFacts])), history: completeHistory(given.cv) ? hash(given.cvFacts) : '', sourceOf: sourcesOf(given)};
+  const saved = savedLines(given), now = {saved, sig: hash(JSON.stringify([given.profile, given.standard, given.cvFacts])), history: completeHistory(given.cv) ? hash(given.cvFacts) : '', sourceOf: sourcesOf(given)};
   const known = keptOf(storage), fresh = {}, resultFor = ({url, label}) => fresh[keyFor(url, label)] || known[keyFor(url, label)];
   // never asked first, so none past MOST waits for good
   const waiting = client && saved.length ? open.filter(item => !holds(resultFor(item), now)) : [], isNew = item => !resultFor(item);
@@ -93,7 +93,7 @@ export async function lookUp(storage, open, {given, client, jobOf = async () => 
       if (result) fresh[keyFor(item.url, item.label)] = result;
     }
   }));
-  if (Object.keys(fresh).length) storage.saveSettings({checkFacts: Object.fromEntries(Object.entries({...keptOf(storage), ...fresh}).slice(-KEEP))});
+  if (Object.keys(fresh).length) storage.saveSettings({checkFacts: Object.fromEntries([...Object.entries(keptOf(storage)).filter(([key]) => !(key in fresh)), ...Object.entries(fresh)].slice(-KEEP))});
   if (counts.asked) log('apply', 'check facts: open questions looked up', counts);
   return {answered: new Set(open.filter(item => { const entry = resultFor(item); return entry?.answered && holds(entry, now); }).map(item => `${item.url}|${item.label}`)), counts};
 }
