@@ -161,6 +161,8 @@ function cardOf(background, facts, options) {
 }
 function openCard(background, facts, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false, inWindow = false, stuck = ''} = {}) {
   const left = facts ? facts.left.length : null, filled = at(background.readyAt);
+  // A form filled again after a Submit with no result keeps asking; it has no page yet, so no picture (lib/unsure-restore.js).
+  if (background.state === 'queued' && background.unsurePress) return {...unsureCard(background, cancelling), live: false};
   // Why (2026-10-28, owner screenshot: Air France, queued behind GLOCK, drew "Filling" and a broken picture): a queued job has no page yet, so no picture is asked for (waitingCard: live false).
   // Why (30 Oct 2026, owner's demo: cards stuck with no reason): with the app's connection closed (`formsOpen.linkOff`) the hidden browser's extension is never told to start, so a queued job is worded as waiting on the connection, not on the job before it; its pill is the session's one label (session-state.js sessionLabel, 8 Nov 2026), Cancel all included.
   if (background.state === 'queued') return waitingCard(background, linkOff, cancelling);

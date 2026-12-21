@@ -67,6 +67,7 @@ test('an ended job drops its form; a closed app, a check or "Open in my browser"
   assert.deepEqual(await keeper.launch(job, {restoredAt: 1}, 'queued'), {...job, restored: true, held: true});
   assert.deepEqual(sent, [['Storage.setCookies', {cookies: [{name: 'sid', value: 'fictional', domain: 'jobs.example.test', path: '/', secure: true, httpOnly: true}]}]]);
   assert.deepEqual(await keeper.launch(job, {restoredAt: 1, resumedAt: 1}, 'queued'), {...job, resumed: true, restored: true, held: true}, 'it went on once before: consent stays manual');
+  assert.deepEqual(await keeper.launch(job, {restoredAt: 1, unsurePress: true}, 'queued'), {...job, restored: true}, 'a refill after an unknown press is not held: the extension would turn it back over its own pressed row');
   assert.deepEqual(await keeper.launch(job, {restoredAt: 1, reopenedBy: 'person'}, 'queued'), {...job, restored: true}, 'the person\'s own Fill it again');
   assert.deepEqual(await keeper.launch(job, {resumedAt: 1}, 'queued'), {...job, resumed: true, restored: true}, 'cut off mid-run');
   keeper.settle('s1', {state: 'needs_user_handoff', reason: 'stopped', manualOverride: true});
