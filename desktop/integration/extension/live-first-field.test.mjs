@@ -32,3 +32,16 @@ test('a page with no field stays where it is', async () => {
     assert.equal(await page.evaluate(() => window.scrollY), 500);
   } finally { await page.close(); }
 });
+
+// Why (A134, 22 Dec 2026, live): "Open in form" for a box low in the form revealed the live view at the form's top: the page was scrolled to the box, then the first opening scrolled it back to the first field.
+test('a page already scrolled to a field (the one "Open in form" was asked for) stays there on the first opening', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.setContent(PAGE);
+    await page.evaluate(() => document.getElementById('why').scrollIntoView({block: 'center', behavior: 'instant'}));
+    const before = await page.evaluate(() => window.scrollY);
+    assert.ok(before > 0);
+    await page.evaluate(FIRST_FIELD);
+    assert.equal(await page.evaluate(() => window.scrollY), before, 'the place is kept');
+  } finally { await page.close(); }
+});

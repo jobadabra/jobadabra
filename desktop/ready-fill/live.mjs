@@ -125,6 +125,7 @@ export const FIRST_FIELD = `(() => {
   const groups = new Map();
   for (const field of fields) { const home = field.closest('form') || document; groups.set(home, [...(groups.get(home) || []), field]); }
   const best = [...groups.values()].sort((one, two) => two.length - one.length)[0];
+  if (best && scrollY > 0) return true;   // already scrolled (to the field "Open in form" asked for): the place is kept (A134)
   best?.[0].scrollIntoView({block: 'start', behavior: 'instant'});
   return !!best;
 })()`;
