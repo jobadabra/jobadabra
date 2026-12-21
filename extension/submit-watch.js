@@ -9,6 +9,7 @@ import {LATE_CONFIRMATION_MS} from './tab-pages.js';
 import {SUBMIT_WAIT_MS} from './tab-pages.js';
 import {accountOutcomePending} from './account-step.js';
 import {readAfterPress} from './after-press-read.js';
+import {trafficSince} from './press-traffic.js';
 import {apiFor} from './flow.js';
 import {confirmationOf} from './tab-pages.js';
 import {decide} from './log.js';
@@ -104,10 +105,12 @@ export function createSubmitWatch(ctx) {
   // `mayLook`: the press has had one AI read at most; the later read is its second and last.
   async function handOver(tabId, word, reading, gate, pressAt, mayLook) {
     await backgroundChallenge(tabId, 'submission_outcome_unknown', word, Date.now());
-    if (mayLook && (word === '' || word === 'form')) lookLater(tabId, reading, gate, pressAt).catch(error => decide('submitted', `the later look failed: ${error.message}`, {host: gate.host}));
+    if (mayLook && (word === '' || word === 'form')) lookLater(tabId, reading, gate, pressAt, word).catch(error => decide('submitted', `the later look failed: ${error.message}`, {host: gate.host}));
+    const {left, statuses} = await trafficSince(tabId, pressAt);
+    decide('submitted?', 'what left the page after the press', {host: gate.host, path: gate.path, after: word, left, statuses: statuses.join(' ')});
   }
-  // Why (21 Dec 2026, live, A88): the site's refusal ("flagged as possible spam") appeared about 30 s after the verdict "unknown", so it was never read. One more AI look, on the settled changed page, up to LATE_CONFIRMATION_MS after the press.
-  async function lookLater(tabId, reading, gate, pressAt) {
+  // Why (21 Dec 2026, live, A88): the site's refusal ("flagged as possible spam") appeared about 30 s after the verdict "unknown", so it was never read. So the page is watched up to LATE_CONFIRMATION_MS after the press: one more AI look once it changed and settled; still the same form at the end, its own requests say whether anything was sent at all (A128, 22 Dec 2026).
+  async function lookLater(tabId, reading, gate, pressAt, word) {
     const seen = JSON.stringify(reading), from = (await chrome.tabs.get(tabId).catch(() => null))?.url || '';
     let last = seen, still = 0;
     while (Date.now() < pressAt + LATE_CONFIRMATION_MS) {
@@ -124,6 +127,13 @@ export function createSubmitWatch(ctx) {
       if (looked.read) await backgroundChallenge(tabId, 'submission_outcome_unknown', looked.after, Date.now());
       return;
     }
+    if (word === 'form') await settleUnsent(tabId, gate, pressAt);
+  }
+  // A128: the AI said the form is still there, the page never changed, and nothing left it: it was not sent. Asked only at the end of the long look: a request still under way is not in the page's list yet.
+  async function settleUnsent(tabId, gate, pressAt) {
+    const {[`submit:${tabId}`]: submit} = await sessionGet(`submit:${tabId}`), {left, statuses} = await trafficSince(tabId, pressAt, submit?.clickedAt);   // from the click in the page: this worker may have heard of it much later
+    decide('submitted?', 'what left the page by the end of the look', {host: gate.host, path: gate.path, left, statuses: statuses.join(' ')});
+    if (left === 'none' && submit?.at === pressAt) await backgroundChallenge(tabId, 'submission_outcome_unknown', 'unsent', Date.now());
   }
   // One watch per tab. Samples the page until it changes and settles, or the wait runs out. A second sample
   // is allowed when the first read was a loading state rather than the outcome.

@@ -11,8 +11,8 @@ const hostOf = url => { try { return new URL(url).hostname; } catch { return '';
 const seconds = (from, to) => (from && to > from ? {seconds: Math.round((to - from) / 1000)} : {});
 
 let report = () => {};
-// Why (21 Dec 2026, owner: "yes to all", point 3; asked for every install by coordinator 27): an unconfirmed Send says which kind it was, in `result`, as one of these fixed codes. No new field.
-const AFTER_RESULT = {form: 'form_still', moved: 'moved_on', refused: 'site_refused', spam: 'spam'};
+// Why (21 Dec 2026, owner: "yes to all", point 3; asked for every install by coordinator 27): an unconfirmed Send says which kind it was, in `result`, as one of these fixed codes and in no new field. A Send that never left the page (unsent, A128, 22 Dec 2026) goes as form_still: a new code would be new data.
+const AFTER_RESULT = {form: 'form_still', unsent: 'form_still', moved: 'moved_on', refused: 'site_refused', spam: 'spam'};
 /** What goes with the usage data for one line: these five and nothing else, so a new field of the log line never leaves the computer by itself. Pure. */
 export const usageOf = ({host, browser, by, result, after, seconds: took}) => ({site: siteOf(`https://${host}/`), browser, by, result: (result === 'unknown' && AFTER_RESULT[after]) || result, ...(took ? {seconds: took} : {})});
 /** `send(props)` hears every line from now on. */
