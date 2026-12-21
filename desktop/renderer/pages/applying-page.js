@@ -63,7 +63,8 @@ function paintSent(jobs, moved, pending, words) {
     status: {text: word(item.background.receiptWriteFailed ? 'receiptSaveFailed' : 'receiptSaving'), tone: 'neutral'}, actions: []}));
   const rows = receipts.concat(unconfirmed, jobs.map(job => {
     const waiting = ['Applied', 'Confirmation received'].includes(job.stage || 'Applied');
-    return {key: job.url, open: () => deps.sentJob(job), title: job.title || '', why: word('sentLine', {company: job.company || '', date: day(Date.parse(String(job.applied_on).slice(0, 10)))}).replace(/^\s*·\s*/, ''),   // no company known: the date alone
+    // A160: a sent job's Submitted page never opens beside a session's drawer, so the drawer closes first (a press on the backdrop reaches this row too).
+    return {key: job.url, open: () => { closeDrawer(); deps.sentJob(job); }, title: job.title || '', why: word('sentLine', {company: job.company || '', date: day(Date.parse(String(job.applied_on).slice(0, 10)))}).replace(/^\s*·\s*/, ''),   // no company known: the date alone
       status: waiting ? {text: word('waitingReply'), tone: 'neutral'} : {text: stageName(job.stage), tone: stageTone(job.stage)}, actions: []};
   }));
   const link = el('button', 'secondary small-btn ap-see-all', word('seeApplied'));
@@ -133,12 +134,7 @@ export const rowUnder = stack => stack.map(node => node.closest?.('#ss-grid .ss-
 // Why (22 Dec 2026, A105's neighbour, the owner on 0.9.85: "it blocked the tabs for me"): a press on a stage tab closes the drawer and shows that stage.
 function backdropPress(event) {
   const stack = document.elementsFromPoint(event.clientX, event.clientY), row = rowUnder(stack), tab = tabUnder(stack);
-  if (row && !row.classList.contains('is-current')) openUnder(row); else { closeDrawer(); tab?.click(); }
-}
-// A sent job opens its own Submitted page, not a session: the drawer closes first so it never stays open beside it; a session row switches the drawer.
-function openUnder(row) {
-  if (row.closest('#ap-sent')) closeDrawer();
-  row.click();
+  if (row && !row.classList.contains('is-current')) row.click(); else { closeDrawer(); tab?.click(); }
 }
 
 /** -> the Applying stage's tab under a press on the backdrop, or null. */
