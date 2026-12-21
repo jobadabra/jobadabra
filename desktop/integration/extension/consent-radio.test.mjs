@@ -20,11 +20,12 @@ let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
-async function fill(accept) {
+async function fill(accept, byHand = false) {
   const tab = await browser.newPage();
   await tab.route('**/*', route => route.fulfill({contentType: 'text/html; charset=utf-8', body: PAGE}));
   await tab.goto('https://jobs.example.com/apply');
   for (const file of PAGE_FILES) await tab.addScriptTag({content: fs.readFileSync(new URL(`../../../extension/${file}`, import.meta.url), 'utf8')});
+  if (byHand) await tab.evaluate(() => { document.querySelector('input[name=dc][value=n]').checked = true; });
   const buttonField = await tab.evaluate(async () => (await window.__jobadabraDescribeForm()).find(row => /keep your data/.test(row.label))?.field);
   const given = [
     {field: 'radio:dc', question: 'Data Consent', value: 'Yes, I consent.', category: 'legal', use: 'kind', consent: true},
@@ -45,4 +46,9 @@ test('with Accept consents on, a radio consent and a Yes/No-button consent the A
 
 test('with Accept consents off, nothing is accepted', async () => {
   assert.deepEqual(await fill(false), {consent: '', pressed: [], official: ''});
+});
+
+// Owner, 22 Dec 2026 ("Yes, reopened too"; boxes changed by hand stay the person's): a consent the person already set to No on a reopened form is not turned to Yes.
+test('a consent radio the person already set by hand stays as they set it', async () => {
+  assert.equal((await fill(true, true)).consent, 'n');
 });

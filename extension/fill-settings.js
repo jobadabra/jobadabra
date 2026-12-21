@@ -27,5 +27,5 @@ export async function readFillSettings({storage, ask}) {
 /** Layer saved fill values over the caller's configuration and the defaults. */
 export const withValues = (config, values) => ({...FILL_DEFAULTS, ...config, ...values});
 
-/** Preserve an opt-out from either response. A fill resumed after an update always leaves consent to the person. */
-export const mayAcceptConsents = (config, me) => config.resumed !== true && config.acceptConsents !== false && me?.acceptConsents !== false;
+/** Preserve an opt-out from either response. A form resumed or reopened keeps the standing setting (owner, 22 Dec 2026: "Yes, reopened too"); a box the person changed by hand stays theirs (page/fill-theirs.js). */
+export const mayAcceptConsents = (config, me) => config.acceptConsents !== false && me?.acceptConsents !== false;
