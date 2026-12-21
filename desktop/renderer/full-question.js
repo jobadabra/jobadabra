@@ -20,6 +20,12 @@ export function fullWordings(payload) {
   return Object.fromEntries([...found].filter(([, whole]) => whole));
 }
 
+/** What a report keeps of them: {full} when some label is longer than its key, else nothing. */
+export function fullField(payload) {
+  const full = fullWordings(payload);
+  return Object.keys(full).length ? {full} : {};
+}
+
 // A screen may have trimmed a field's required star off the key it holds.
 const bare = text => String(text || '').replace(/^\s*\*\s*|\s*\*\s*$/g, '').trim();
 /** The whole wording of `label` as `full` knows it, else `label` itself. */

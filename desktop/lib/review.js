@@ -7,7 +7,7 @@
 //  1. A form page is matched to its session by the job, the company, or neither (never a guess) (desktop/test/unit/main/review.test.js).
 //  2. The last form states come back after a restart only for sessions that still exist (desktop/test/unit/main/review.test.js).
 //  3. A job address alone never moves a session to a tab of another browser run that still reports; the tab's own session mark still does (desktop/test/unit/main/session-tab.test.js). The same holds for every other job-address match (focus report, account handlers, stuck report): they ask this file's heldElsewhere (desktop/test/guards/rules/tab-match-class.test.js).
-import {FULL_MAX, fullWordings, wholeOf} from '../renderer/full-question.js';
+import {FULL_MAX, fullField, wholeOf} from '../renderer/full-question.js';
 import fs from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {markedSession} from './session-tab.js';
@@ -338,8 +338,7 @@ export function report(sessions, payload, now = Date.now()) {
     value: String(item?.value || '').slice(0, 200), key: CONTACT_KEYS.includes(item?.key) ? item.key : '', guess: item?.guess === true,   // the AI's likely answer, not a stated fact
     options: (Array.isArray(item?.options) ? item.options : []).slice(0, 60).map(option => String(option).slice(0, 80)).filter(Boolean)}))
     .filter(item => item.label && (item.value || item.key));
-  const full = fullWordings(payload);
-  if (Object.keys(full).length) state.full = full;
+  Object.assign(state, fullField(payload));
   state.choices = cleanChoices(payload.choices);
   state.asks = cleanAsks(payload.asks);
   // A sign-in or sign-up page (the extension's page rule, or the panel saw a password box): its fields are the account's, never the

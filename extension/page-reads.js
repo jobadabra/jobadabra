@@ -44,6 +44,7 @@ async function choiceGroups(tabId) {
 // (never its value), and the buttons and short links a person could press. In the page's own language: nothing here matches words.
 // The label right before a box (page/label-before.js) and the required mark (page/required-mark.js) must be in this world when the sketch asks for them.
 export const labelReaderIn = tabId => chrome.scripting.executeScript({target: {tabId}, files: ['page/deep-dom.js', 'page/required-mark.js', 'page/label-before.js']}).catch(() => {});
+/** The tab's fields, buttons and headings for the form check; labels are cut at `labelMax` (80, or the whole question for the check, A114). Fails as chrome.scripting does. */
 export function pageSketchOf(tabId, {labelMax = 80} = {}) {
   return chrome.scripting.executeScript({target: {tabId}, args: [labelMax], func: labelMax => {   // a closed script: desktop/e2e/ladder-capture.mjs runs its body on its own (no arguments)
     // Never the extension's own UI (the panel's shadow root, the step box, the note, the Submit guard: ids jobadabra-*, jobadabra-*): what the AI is shown is the page,
