@@ -153,7 +153,8 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
       if (!changed) return {ok: false, error: 'The page could not be read. Press Submit again in a moment.'};
       if (changed.length) return {ok: false, changed};
       // Held as a press before the click, like Full automation's (A13, 19 Dec 2026): no receipt is "check whether it went through", never Ready to send again.
-      const pressed = await submitControl(id, () => pressText(cdp, control));
+      const press = Object.assign(() => pressText(cdp, control), {shown: liveWindow?.session() === id});   // pressed with the form's own window open (lib/press-line.js)
+      const pressed = await submitControl(id, press);
       log('apply', pressed.ok ? 'the person pressed Submit in the live view: pressed' : 'the person pressed Submit in the live view: not pressed', {session: id, why: pressed.why || ''});
       return pressed.ok ? {ok: true} : {ok: false, error: PRESS_FAILED[pressed.why] || PRESS_FAILED.not_found};
     } finally { await frames.close(); await cdp.detach().catch(() => {}); }
