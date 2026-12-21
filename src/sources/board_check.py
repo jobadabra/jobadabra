@@ -82,12 +82,13 @@ def home(board):
 
 
 
-def confirm(board, entry):
-    """Confirm an unknown board identity from accepted yield or shared evidence; never replace an explicit verdict.
-    Prior relevant counts, paid role history and the Scout/fit proof identify the site, independently of the current role.
+def confirm(board, entry, jobs=()):
+    """Confirm unknown board identity from listing shape or accepted history; never replace an explicit verdict.
+    A parsed listing with multiple employers, prior relevant counts, paid role history or Scout/fit proof identifies the site.
     """
     from ..ai import board_ideas
-    if entry.get('site_kind') is None and (entry.get('paid_for') or entry.get('relevant') or board_ideas._proved(board)):
+    employers = {job.get('company') for job in jobs if job.get('company')}
+    if entry.get('site_kind') is None and (len(employers) > 1 or entry.get('paid_for') or entry.get('relevant') or board_ideas._proved(board)):
         entry['site_kind'] = 'job board'
         entry.pop('site_page', None)
         entry.pop('gone_days', None)

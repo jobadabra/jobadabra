@@ -5,7 +5,7 @@ moment the round ends. One owner: the thread that keeps the boards (found_boards
 (relevant or not, another way, read next time) is still decided once, when the board ends, and then hands only what no round gave.
 Why (run 43416392766, a data analyst in Nuremberg): a board gave its jobs only when ALL its rounds had ended. Four boards read 40 new local jobs
 in rounds that ended between second 35 and 125, were still in a later round at the search's end, and the search listed none of them.
-Invariants: a board's thread only queues (ended); nothing is judged or kept in it. A job is handed once per board read (rest). The listener
+Invariants: a board's thread queues jobs (ended) and may record observed listing identity in its own entry; no AI judgment or job-store write runs there. A job is handed once per board read (rest). The listener
 travels on the board's own fetch function, passed down: no state of the module's own.
 Tests: tests/unit/sources/test_board_rounds.py.
 """
@@ -25,9 +25,13 @@ class Rounds:
     def __init__(self, hand):
         self.hand, self.queued, self.given = hand, queue.SimpleQueue(), {}
 
-    def listen(self, fetch, read_item):
-        """`fetch`, the one function this board's read fetches through, now also carries where its rounds go (ended)."""
-        fetch.on_round = lambda jobs: self.queued.put((read_item, jobs))
+    def listen(self, fetch, read_item, observe=None):
+        """`fetch`, the one function this board's read fetches through, now also carries where its rounds go (ended); observe records the page shape in its reader thread."""
+        def ended(jobs):
+            if observe is not None:
+                observe(jobs)
+            self.queued.put((read_item, jobs))
+        fetch.on_round = ended
         return fetch
 
     def take(self):

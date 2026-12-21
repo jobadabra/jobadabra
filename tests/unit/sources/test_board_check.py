@@ -50,6 +50,13 @@ class KindTests(unittest.TestCase):
     def kind(self, fetch, answer='one employer'):
         return board_check.kind(board(1, 'haulier.example'), fetch, ask=self.ask(answer))[0]
 
+    def test_jobs_from_one_employer_do_not_confirm_a_board(self):
+        entry = {}
+        board_check.confirm(board(1), entry, [{'company': 'Employer A'}, {'company': 'Employer A'}])
+        self.assertNotIn('site_kind', entry)
+        board_check.confirm(board(1), entry, [{'company': 'Employer A'}, {'company': 'Employer B'}])
+        self.assertEqual(entry.get('site_kind'), 'job board')
+
     def test_no_address_or_no_home_page_is_gone_without_asking_the_ai(self):
         for error in (ValueError('not a public web address'), http(404), http(410), urllib.error.URLError(socket.gaierror(8, 'nodename'))):
             with self.subTest(error=error):

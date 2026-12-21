@@ -367,13 +367,13 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
         through = board_pages.once(fetch, fetched if early else pages, remember_new=early, errors=(http.client.IncompleteRead,))
         if board['host'] in late_pages:   # read after the last search's cut, or its ladder was cut: that page, not a second read
             return tuple(late_pages.pop(board['host']))
-        via = rounds.listen(through, read_item) if rounds else through
+        via = rounds.listen(through, read_item, lambda jobs: board_check.confirm(board, entry, jobs)) if rounds else through
         result = board_country.elsewhere(board, entry, fetch, search) or board_search_first.read(board, entry, read_item[4], search, via, is_relevant or board_yield.is_relevant, show, early, read_board) \
             or read_board(board, search, via, entry.get('route'), early=early, show=show)   # a general board's link with no word: its own search first
         if board.get('charset'):   # learned on this read (board_paths.read): its next searches ask in it at once
             entry['charset'] = board['charset']
         # Why (21 Dec 2026, owner, p8): accepted yield/shared evidence confirms an unknown identity before a home-only verdict.
-        board_check.confirm(board, entry)
+        board_check.confirm(board, entry, result[0])
         if not result[0] and result[1] not in ('browser', 'abroad') and entry.get('site_kind') in (None, 'gone'):
             site, page = board_check.kind(board, fetch)
             if site:
