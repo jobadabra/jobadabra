@@ -29,6 +29,9 @@ before(() => {
     const press = key => { document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', {key, bubbles: true})); return {chosen: chosen(), focused: document.activeElement.dataset.applyingTab, stops: tabs().filter(one => one.tabIndex === 0).map(one => one.dataset.applyingTab)}; };
     tabs()[0].focus();
     const keys = [press('ArrowRight'), press('End'), press('ArrowRight'), press('ArrowLeft'), press('Home')];
+    tabs()[0].click(); tabs()[0].focus();
+    const withKey = init => { document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true, ...init})); return chosen(); };
+    const modified = ['altKey', 'ctrlKey', 'metaKey', 'shiftKey'].map(name => withKey({[name]: true}));
     const labelled = document.getElementById('ss-apps').getAttribute('aria-labelledby');
     tabs()[1].click();
     (await kit.until(unsure, 'the unsure row')).click();
@@ -39,7 +42,7 @@ before(() => {
     await kit.until(() => !layer.hidden, 'the drawer again');
     const box = tabs()[0].getBoundingClientRect(), at = {clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, bubbles: true};
     document.getElementById('ss-drawer-backdrop').dispatchEvent(new window.MouseEvent('click', at));
-    return {keys, labelled, deferred, pressed: {closed: layer.hidden, stage: chosen()}};
+    return {keys, modified, labelled, deferred, pressed: {closed: layer.hidden, stage: chosen()}};
   }});
 });
 
@@ -56,4 +59,8 @@ test('"Check later" closes the drawer and the question stays in Needs you', live
 
 test('a press on a stage tab while a drawer is open closes it and shows that stage', live, async () => {
   assert.deepEqual((await probe).result.pressed, {closed: true, stage: 'filling'});
+});
+
+test('an arrow with Alt, Ctrl, Cmd or Shift held leaves the stage alone', live, async () => {
+  assert.deepEqual((await probe).result.modified, ['filling', 'filling', 'filling', 'filling']);
 });
