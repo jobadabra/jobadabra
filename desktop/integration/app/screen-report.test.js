@@ -27,17 +27,20 @@ before(() => {
     const row = window_();
     $('report-chips').children[0].click();
     $('report-send').click();
+    $('report-chips').children[1].click();   // a reason pressed while it is being sent must not turn Send back on
+    const sendHeld = $('report-send').disabled;
     await kit.until(() => !dialog().open, 'the window closing after Send');
     await kit.until(() => document.body.textContent.includes('Report sent'), 'the toast');
     $('ss-tell').click();
     await kit.until(() => dialog().open, 'the window from the drawer\'s flag');
     const flag = {title: $('report-title').textContent, pressed: [...$('report-chips').children].filter(one => one.getAttribute('aria-pressed') === 'true').length};
-    return {linkText, row, flag, severe: kit.severe('report')};
+    return {linkText, row, sendHeld, flag, severe: kit.severe('report')};
   }});
 });
 
 test('"Something wrong?" and the drawer\'s flag open the application report, set and with nothing to attach', live, () => {
-  const {linkText, row, flag, severe} = screen.result;
+  const {linkText, row, sendHeld, flag, severe} = screen.result;
+  assert.equal(sendHeld, true, 'one report per window: Send stays off while it is being sent');
   assert.equal(linkText, 'Something wrong?');
   assert.equal(row.title, 'Report this application');
   assert.deepEqual(row.chips, ['It is stuck', 'Wrong answer filled', "I don't know what to do next", 'It says sent, but it was not']);

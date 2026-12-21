@@ -30,7 +30,6 @@ const drawnChips = place => place.chips.map(([code, word]) => {
     button.setAttribute('aria-pressed', String(on));
     button.className = `${on ? 'primary' : 'secondary'} small`;
     open.chips[on ? 'add' : 'delete'](code);
-    $('report-send').disabled = false;
   });
   return button;
 });
@@ -117,6 +116,7 @@ export function init(deps) {
     button.disabled = true;
     const result = await window.pilot.sendFeedback(text, '', {screenshot: true, logs: true, page: true, profile: false},
       {about: mine.about, chips: [...mine.chips], captureId: mine.captureId}).catch(error => ({ok: false, error: error.message}));
+    if (open !== mine) { if (result?.ok) app.toast(t('pagesReport.sent'), t('pagesReport.answerHere'), NO_PLACE.done, 'good'); return; }   // another report window opened meanwhile: it is not this answer's to close
     if (!result?.ok) { button.disabled = false; $('report-message').textContent = plainError(result?.error || t('pagesStatus.notSent')); return; }
     $('report-dialog').close();
     app.toast(t('pagesReport.sent'), t('pagesReport.answerHere'), NO_PLACE.done, 'good');
