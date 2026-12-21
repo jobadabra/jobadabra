@@ -76,9 +76,13 @@ export function readinessView(ctx, redraw) {
   ];
   const actions = el('div', 'jd-actions');
   const fixAll = fixAllOf(view.todo);
-  if (fixAll) actions.append(button(t(fixAll.count === 1 ? 'pagesReadinessTab.answerIt' : 'pagesReadinessTab.fixAll', {count: fixAll.count}), () => drawerActions.openQueue(ctx.job, fixAll.first), 'primary'));
-  else if (view.onlyForm) actions.append(button(t('pagesReadyTab.apply'), () => drawerActions.apply(ctx.job), 'primary'));   // the job's own Apply: its form asks the rest when it runs
-  actions.append(checkButton(ctx, redraw, view.button, Boolean(fixAll) || view.onlyForm));
+  // One item left is named by its kind, as its row is: a saved detail is "Add it", a question "Answer it".
+  const one = fixAll?.first.queue === 'details' ? 'pagesReadinessTab.addIt' : 'pagesReadinessTab.answerIt';
+  // A job already applied to, dismissed or being applied to is not started again from an old check (Codex on #5084).
+  const startable = view.onlyForm && ctx.job.url && !['applied', 'dismissed'].includes(ctx.job.status) && ctx.job.stage !== 'Applying';
+  if (fixAll) actions.append(button(t(fixAll.count === 1 ? one : 'pagesReadinessTab.fixAll', {count: fixAll.count}), () => drawerActions.openQueue(ctx.job, fixAll.first), 'primary'));
+  else if (startable) actions.append(button(t('pagesReadyTab.apply'), () => drawerActions.apply(ctx.job), 'primary'));   // the job's own Apply: its form asks the rest when it runs
+  actions.append(checkButton(ctx, redraw, view.button, Boolean(fixAll) || Boolean(startable)));
   const summary = el('section', 'jd-card jd-readiness');
   summary.append(head, factStrip(cells), ...(log ? [] : [el('p', 'muted small', t('pagesReadinessTab.noLog'))]), actions);   // a check from the store, or one before a restart, has no step times: say so (Gitar on #4379)
   const todo = view.todo.length ? card(t('pagesReadinessTab.missing'), ...view.todo.map(item => todoRow(ctx, item))) : null;

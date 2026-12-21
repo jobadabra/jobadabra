@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
-import {fixAllOf, readinessOf, askedHere} from '../../../renderer/apply-readiness-view.js';
+import {accountOf, fixAllOf, readinessOf, askedHere} from '../../../renderer/apply-readiness-view.js';
 
 const consent = {kind: 'answer', label: 'Data policy', asked: 'Do you accept the data policy?', formOnly: true};
 const local = {kind: 'answer', label: 'Describe a project you led', asked: 'Describe a project you led'};
@@ -37,4 +37,30 @@ test('the drawer row of a form-only question has no button; a local question kee
   localRow.buttons.find(node => node.press).press();
   assert.equal(opened.length, 1);
   assert.deepEqual(external, []);
+});
+
+// Renders the drawer's real readinessView with stand-in parts; returns the labels of the buttons in the card's action row.
+function actionsFor(job, missing) {
+  const body = fs.readFileSync(new URL('../../../renderer/job-drawer/application-readiness.js', import.meta.url), 'utf8').replace(/^import .*;.*$|^export \{.*$/gm, '').replace(/export /g, '');
+  const node = (tag, cls = '') => ({tag, cls, kids: [], append(...kids) { this.kids.push(...kids); }, classList: {add() {}}});
+  const el = (tag, cls, text) => Object.assign(node(tag, cls), {text});
+  const labels = [];
+  const run = Function('t', 'el', 'pill', 'button', 'card', 'factStrip', 'foldCard', 'iconRow', 'skeleton', 'stateCard', 'accountOf', 'fixAllOf', 'readinessOf', 'checkJob', 'readOf', 'stepsOf', 'drawerActions', 'window',
+    `${body}\nreturn readinessView;`)(key => key, el, () => node('pill'), (label, press, kind) => { labels.push(label); return node('button'); }, () => node('card'), () => node('strip'), () => node('fold'), () => node('row'),
+    () => node('skeleton'), () => node('state'), accountOf, fixAllOf, readinessOf, () => {}, () => read(missing), () => [], {openQueue() {}, apply() {}}, {});
+  run({job}, () => {});
+  return labels;
+}
+const detail = {kind: 'detail', label: 'Notice period', asked: 'When can you start?'};
+
+test('the drawer offers Apply for a form-only job only while it is not applied, dismissed or applying', () => {
+  const open = {url: 'https://jobs.example.test/1'};
+  assert.ok(actionsFor(open, [consent]).includes('pagesReadyTab.apply'));
+  for (const gone of [{status: 'applied'}, {status: 'dismissed'}, {stage: 'Applying'}]) assert.ok(!actionsFor({...open, ...gone}, [consent]).includes('pagesReadyTab.apply'), JSON.stringify(gone));
+});
+
+test('one item left is named by its kind: a saved detail is Add it, a question Answer it', () => {
+  const job = {url: 'https://jobs.example.test/1'};
+  assert.ok(actionsFor(job, [detail]).includes('pagesReadinessTab.addIt'));
+  assert.ok(actionsFor(job, [local, consent]).includes('pagesReadinessTab.answerIt'));
 });
