@@ -73,8 +73,9 @@ test('a Sent band does not give the press time as the time the site received it'
 
 // The two warnings the apply suite reads (21 Dec 2026): what follows a site's check, and that a countdown sends by itself.
 test('a site check says what to do on the page and after it; a countdown keeps its warning', () => {
-  const check = of({mode: 'fill', state: 'needs_user_handoff', reason: 'captcha_runtime'});
-  assert.match(check.text, /Solve the check on the page yourself.*After the check, use the page's own Submit\./);
+  const held = {mode: 'fill', state: 'manual_submit_required', reason: 'captcha_runtime', manualOverride: true};
+  assert.equal(of(held).text, 'Solve the check, then Jobadabra goes on. You press Send.', 'the run goes on after the check (#5127)');
+  for (const theirs of [{check: {again: 2}}, {submittedAt: AT}, {manualOverride: false}]) assert.match(of({...held, ...theirs}).text, /Solve the check on the page yourself.*After the check, use the page's own Submit\./, JSON.stringify(theirs));
   const waiting = {mode: 'auto', state: 'waiting_to_submit', dueAt: AT};
   assert.match(of(waiting).text, /Nothing is sent until the timer ends\. Stop keeps the filled form/);
 });

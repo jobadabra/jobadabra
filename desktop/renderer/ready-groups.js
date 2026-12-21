@@ -39,10 +39,12 @@ const LET_GO = new Set(['stopped', 'cancelled', 'mode_changed', 'no_form', 'post
  * Whether a form reached Ready to send in this run (the store's readyToSendAt stamp, lib/background-apply-store.js ready).
  * Ready to send means only Send is left. Why (owner, 21 Dec 2026, live, on a form that stood here with a required question open): "The session is in "Ready to send" but asks for "Answer"... This is a bug.
  * IN ready to send should be only the button "Send"... No further action from the user." So a hand-over that leaves something for the person (left-for-person.js) is Needs you.
- * This replaces the exception of 18 Dec 2026 ("something from 'Ready to send' can move only forward"), which now holds only for what asks nothing on the form: the app's own reopening, a page found closed, a press with no confirmation.
+ * This replaces the exception of 18 Dec 2026 ("something from 'Ready to send' can move only forward"), which now holds only for what asks nothing on the form: the app's own reopening, a page found closed.
+ * Why-changed: a press with no confirmation stayed in Ready to send — A103 (owner's 0.9.85 report): it stood both there and in Needs you, and Ready to send offers Send. An unconfirmed Send is never Ready: its page moved on = Sent
+ * "Not confirmed yet" (A63/A65), else Needs you.
  * held: a session's background (null-safe) -> true while its run keeps the stamp and has not ended for good (LET_GO).
  */
-export const wasReady = held => Number(held?.readyToSendAt) > 0 && held.state !== 'receipt_confirmed' && !(HANDED.has(held.state) && (LET_GO.has(held.reason) || leftForPerson(held.reason))) && !pressedForm(held) && !pressedRefused(held);   // a form still open after Send asks the person: Needs you, never Ready to send (Codex on #5087)   // the renderer's background has no `attempt`: a Stop after a Submit press lets go too (review on #4917)
+export const wasReady = held => Number(held?.readyToSendAt) > 0 && held.state !== 'receipt_confirmed' && !(HANDED.has(held.state) && (LET_GO.has(held.reason) || leftForPerson(held.reason))) && !pressedUnsure(held);
 /** A form filled ahead with only Submit left (our server's, or the hidden browser's review): Ready to send's "submit" group, as the reports read it. One that reached Ready and was handed back
  * keeps its real group (needs, unsure) for the reports; the screens place it on Ready to send (readyHeld; Codex review on #4917). */
 export const filledAhead = held => !!held && (filledAway(held) || (held.mode === 'fill' && held.state === 'ready_for_review'));
@@ -58,7 +60,7 @@ export function readyGroups(jobs = [], sessions = [], readOf = () => null, {allo
   // The groups say each form's real state (the scheduled report and the daily message read them; Codex review on #4917); only the screens place one from Ready to send there (readyHeld).
   const groups = {unsure: inState(pressedUnsure), submit: inState(held => filledAhead(held) && !pressedUnsure(held)), auto: [], needs: [], waiting: []};
   // Screens only (readyHeld): every other state of a Ready form, reopening included; not enumerable, so the reports' groups keep their shape.
-  Object.defineProperty(groups, 'held', {value: inState(held => wasReady(held) && !pressedMoved(held) && !(filledAhead(held) && !pressedUnsure(held)))});   // a moved-on one is in Sent
+  Object.defineProperty(groups, 'held', {value: inState(held => wasReady(held) && !filledAhead(held))});
   for (const job of jobs) {
     if (job.cancelled) continue;   // the person cancelled its application: it stays on Jobs until they apply again, which ends the mark (lib/scheduled-apply.js appliedAgain; A66, seen live 21 Dec 2026)
     const read = startable(job, {allowIneligible}) && !going.has(job.url) ? readOf(job.url) : null;
@@ -75,6 +77,6 @@ export function readyGroups(jobs = [], sessions = [], readOf = () => null, {allo
 /** Count jobs with a send or start action. The comparison and verification groups have their own totals. */
 // Why (owner, 18 Dec 2026, via coordinator 27, "Yes, build it (Recommended)"): Ready to send holds saved, filled forms only; a job the check only read waits on Jobs, not here.
 export const readyCount = groups => groups.submit.length + readyHeld(groups).length;
-/** The forms that reached Ready to send and are in any other state since (reopening, a question, a check, a press with no confirmation): drawn on Ready to send's own list, their
+/** The forms that reached Ready to send and are in any other state since (reopening, a question, a check): drawn on Ready to send's own list, their
  * row saying what each waits on (next-step.js readyStep); the reports read the other groups, never this one (Codex review on #4917). -> [{session}] */
 export const readyHeld = groups => groups.held || [];

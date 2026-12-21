@@ -31,7 +31,7 @@ const CASES = [
   ['a form from Ready to send whose Submit press brought a new question', {kind: 'form', status: 'running', background: held('needs_user_handoff', {reason: 'incomplete_or_uncertain', readyToSendAt: 5})}, 'needs'],
   ['a form from Ready to send reopened from its kept copy after a restart', {kind: 'form', status: 'running', live: true, background: held('queued', {readyToSendAt: 5, restored: true})}, 'ready'],
   ['a form from Ready to send whose page is gone', {kind: 'form', status: 'running', background: held('needs_user_handoff', {reason: 'app_closed', readyAt: 1, readyToSendAt: 5})}, 'ready'],
-  ['a form from Ready to send pressed with no confirmation', {kind: 'form', status: 'input', background: held('needs_user_handoff', {reason: 'submission_outcome_unknown', readyToSendAt: 5})}, 'ready'],
+  ['a form from Ready to send pressed with no confirmation', {kind: 'form', status: 'input', background: held('needs_user_handoff', {reason: 'submission_outcome_unknown', readyToSendAt: 5})}, 'needs'],
   ['a form from Ready to send the employer confirmed', {kind: 'form', status: 'done', background: held('receipt_confirmed', {readyToSendAt: 5})}, 'sent'],
   ['submitted', {status: 'done', outcome: 'submitted', live: false}, 'sent'],
   ['the employer confirmed the receipt', {kind: 'form', status: 'done', background: held('receipt_confirmed')}, 'sent'],
@@ -76,6 +76,7 @@ const ACTIONS = {
   'the site refused the sign-in': 'sign in on the site',
   'Claude stopped with an error': 'start it again or close it',
   'Submit pressed and no confirmation came back': 'say whether it was sent',
+  'a form from Ready to send pressed with no confirmation': 'say whether it was sent',
   'the app closed under its filled form': 'continue it',
   'an update restarted the app under its form': 'continue it',
 };

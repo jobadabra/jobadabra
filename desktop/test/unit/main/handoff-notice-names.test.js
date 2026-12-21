@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {namedNotice} from '../../../lib/fill-notice.js';
 import {activityHandoff} from '../../../i18n/activity-notices.js';
 import {SUPPORTED_LOCALES, setLocale} from '../../../i18n/index.js';
-import {wentOn} from '../../../lib/check-resume.js';
+import {goesOnByItself} from '../../../lib/check-resume.js';
 
 test('the sentence starts with the job and the company; with neither known it stays as it is', () => {
   assert.equal(namedNotice({title: 'Platform Engineer', company: 'Harbor Labs'}, 'Solve the check.'), 'Platform Engineer · Harbor Labs: Solve the check.');
@@ -17,7 +17,7 @@ test('where the run goes on after the check, the notice says so and who presses 
   const held = {manualOverride: true, reason: 'captcha_runtime', state: 'manual_submit_required'};
   const cases = [[held, true], [{...held, reason: 'captcha_preflight'}, true], [{...held, check: {again: 1}}, true],
     [{...held, attempt: {id: 'a'}}, false], [{...held, submittedAt: 5}, false], [{...held, check: {again: 2}}, false]];
-  for (const [state, goes] of cases) assert.equal(wentOn(state) !== null, goes);
+  for (const [state, goes] of cases) assert.equal(goesOnByItself(state), goes);
   for (const locale of SUPPORTED_LOCALES) {
     setLocale(locale);
     for (const reason of ['captcha_runtime', 'captcha_preflight']) {

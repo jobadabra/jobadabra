@@ -343,7 +343,7 @@ export async function proveBotCheck(ctx, {form, mode, seed, until}) {
     if (!/Needs you/i.test(card.pill)) throw new Error(`the card's pill says "${card.pill.trim()}", not "Needs you"`);
     // Submit shows only when it can be pressed (owner, 17 Dec 2026): a bot check leaves none on the card.
     if (card.submit.length !== 0) throw new Error(`the card shows a Submit application on a bot check: ${JSON.stringify(card.submit)}`);
-    if (!/use the page's own Submit/i.test(card.hint)) throw new Error(`the bot-check card does not say what to do instead of Submit: "${card.hint}"`);
+    if (!/Solve the check, then Jobadabra goes on\. You press Send\./.test(card.hint)) throw new Error(`the bot-check card does not say what happens after the check: "${card.hint}"`);
     await page.click('.nav[data-view="sessions"]');
     // Why (30 Oct 2026, found on CI apply-1of2; 17 Dec 2026, the pipeline): the list marks one row current, and the page falls back to another session's (a Lever job "Ready to submit") when the open one is not the pick, so the check reads the company's rows in both stage lists (Filling, Needs you): the other jobs of this company are Applied or skipped, only this one can say "Solve the check".
     const rows = await page.locator('#ss-grid .ss-row').filter({hasText: form.company}).allInnerTexts();
