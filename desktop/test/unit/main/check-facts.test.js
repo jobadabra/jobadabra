@@ -153,3 +153,24 @@ test('a check that is ready only because of a saved fact is compared again, so a
   stated = false;
   assert.equal(await readiness.compareAgain(), 1, 'a ready one is compared after a change too');
 });
+
+test('a comparison that fails never leaves a fact-settled check ready, and never overwrites a newer one; over the call limit is not judged', async () => {
+  const kept = storage(), url = 'https://jobs.example/race', question = 'Which languages do you speak?';
+  kept.saveSettings({store: 'sqlite', telemetry: false});
+  const id = (await engine.call(kept, 'applications', 'create', {job: {url, title: 'SRE', company: 'Acme'}, stage: 'Saved'})).id;
+  const read = {eligible: true, simple: true, questions: [question], picks: []}, ready = {...read, match: {missing: [], unjudged: 0, bySaved: true}};
+  const store = async text => engine.call(kept, 'applications', 'update', {app_id: id, fields: {apply_readiness: text}});
+  const stored = async () => (await engine.call(kept, 'applications', 'get', {url})).apply_readiness;
+  let compare = async () => ({});
+  const readiness = createReadiness({storage: kept, prepareKit: async () => ({ok: true}), readForm: async () => null, cannotRead: () => '', match: async () => ({}), compare: asked => compare(asked)});
+  await store(pack(ready, {now: new Date('2026-12-21T00:00:00Z')}));
+  assert.equal(await readiness.storedCheck({url}), null, 'timed out: not a finished check');
+  const newer = pack({...read, match: {missing: [{kind: 'answer', label: 'Q', asked: 'Q'}], unjudged: 0}}, {now: new Date('2026-12-21T01:00:00Z')});
+  compare = async () => { await store(newer); return {[url]: {missing: [], unjudged: 0}}; };
+  await readiness.compareAgain();
+  assert.equal(JSON.parse(await stored()).at, JSON.parse(newer).at, 'the newer check stays');
+  assert.equal(pack({...ready, questions: ['x'.repeat(3000)]}), '', 'a fact-settled check without its questions is not stored');
+  const many = Array.from({length: 41}, (_, i) => at(`Q${i}?`));
+  const done = await lookUp(storage(), many, {given: GIVEN, client: ai(Object.fromEntries(many.map(item => [item.label, {says: 'open'}])))});
+  assert.equal(done.left.size, 1);
+});

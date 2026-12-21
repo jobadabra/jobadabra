@@ -27,5 +27,5 @@ test('a held permit question also says why, as counts', () => {
   const sent = [];
   startKnockoutCounts((name, props) => sent.push(props));
   knockoutsChecked({engine: 'api', permits: {answered: 0, asked: 1, why: {noCountry: 1, label: 'never'}}});
-  assert.deepEqual(sent, [{engine: 'api', answered: 0, asked: 1, no_reading: 0, other_kind: 0, no_country: 1, table_silent: 0, words: 0}]);
+  assert.deepEqual(sent, [{engine: 'api', answered: 0, asked: 1, no_reading: 0, other_kind: 0, no_country: 1, table_silent: 0, words: 0, no_tick: 0}]);
 });

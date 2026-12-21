@@ -29,6 +29,7 @@ export function pack(read, {posted = '', now = new Date()} = {}) {
   const make = extra => JSON.stringify({v: VERSION, at: now.toISOString(), posted: String(posted || ''), read: {...core, ...extra}});
   const match = read.match ? {unjudged: read.match.unjudged || 0, unnamed: read.match.unnamed || 0, missing: (read.match.missing || []).filter(item => !(read.match.consents || []).some(fact => fact.label === item.label)), ...(read.match.consents?.length ? {consents: read.match.consents} : {}), ...(read.match.bySaved ? {bySaved: true} : {})} : undefined;
   for (const extra of [{questions: read.questions, picks: read.picks, consentControls: read.consentControls, match}, {match}, {match: match && {...match, missing: match.missing.slice(0, 5).map(item => ({...item, label: String(item.label).slice(0, 60)}))}}, {}]) {
+    if (read.match?.bySaved && !extra.questions) continue;   // without its questions it could never be compared again: not stored, so the form is read anew
     const text = make(Object.fromEntries(Object.entries(extra).filter(([, value]) => value !== undefined)));
     if (text.length <= MAX_CHARS && (extra.match || !read.match)) return text;
   }
@@ -68,10 +69,16 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     if (!restsOnSaved(shown.match)) return shown;
     if (!read.questions?.length) return !refreshCompact && read.match.consents?.length ? shown : null;
     const again = (await compare([askedOf(job.url, read)]).catch(() => ({})))?.[job.url];
-    if (!again || again.unjudged !== 0) return current(read);
+    // Why (early review, 22 Dec 2026): ready only because of a saved fact, and not compared this time (failed, timed out): no finished check, never "ready".
+    if (!again || again.unjudged !== 0) return read.match.bySaved && !shown.match.missing.length ? null : current(read);
     const updated = {...read, match: again};
-    if (!sameMatch(again, read.match)) await save(job, updated);
+    if (!sameMatch(again, read.match)) await saveCompared(job, updated, entry.at);
     return current(updated);
+  }
+
+  // A comparison is saved only over the check it was made from: a newer one (a fresh read, a closed or reposted posting) written meanwhile stays.
+  async function saveCompared(job, read, at) {
+    return unpack((await recordOf(job.url))?.apply_readiness)?.at === at && save(job, read);
   }
 
   /** storedCheck, or the read that still waits for its match (its answers not compared yet). For what a person looks at and for a check's own read: a batch, a schedule or a server reads storedCheck, a finished check. */
@@ -113,14 +120,15 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
   async function compareAgain() {
     const rows = (await call(storage, 'applications', 'list', {stages: NOT_SENT}) || []).map(record => ({record, entry: unpack(record.apply_readiness)}))
       .filter(({record, entry}) => record.url && restsOnSaved(current(entry?.read || {}).match) && entry.read.questions?.length)
-      .sort((a, b) => b.entry.at.localeCompare(a.entry.at)).slice(0, AT_ONCE);
+      // What still asks something goes first, so ready ones never crowd a waiting job out of the 50.
+      .sort((a, b) => Number(!current(a.entry.read).match.missing?.length) - Number(!current(b.entry.read).match.missing?.length) || b.entry.at.localeCompare(a.entry.at)).slice(0, AT_ONCE);
     if (!rows.length) return 0;
     const found = await compare(rows.map(({record, entry}) => askedOf(record.url, entry.read))) || {};
     let changed = 0;
     for (const {record, entry} of rows) {
       const again = found[record.url];
       if (!again || again.unjudged !== 0 || sameMatch(again, entry.read.match)) continue;
-      if (await save({url: record.url, posted_at: entry.posted}, {...entry.read, match: again})) changed += 1;
+      if (await saveCompared({url: record.url, posted_at: entry.posted}, {...entry.read, match: again}, entry.at)) changed += 1;
     }
     return changed;
   }

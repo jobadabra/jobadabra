@@ -112,5 +112,6 @@ test('a permit question left to the person says why, in fixed words (A101)', () 
   assert.deepEqual(why([{ ...read, countries: [] }]), { noCountry: 1 });
   assert.deepEqual(why([{ ...read, countries: ['CA'] }]), { table: 1 });
   assert.deepEqual(why([{ ...read, no: 'Nope' }]), { words: 1 });
+  assert.deepEqual(applyPermits([guess], [read], [{ ...radio, type: 'checkbox' }], table('yes, freely')).counts.why, { noTick: 1 });
   assert.equal(applyPermits([guess], [read], [radio], table('yes, freely')).counts.why, undefined);
 });
