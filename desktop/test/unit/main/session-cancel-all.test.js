@@ -45,6 +45,7 @@ test('one question names every unfinished application; after yes each is cancell
   assert.deepEqual(await s.cancelAll(), {ok: true, count: 3});
   assert.equal(s.dialogs.length, 1, 'asked once, not once per application');
   assert.deepEqual([...s.settings.scheduledApply.taken].sort(), [1, 2, 3].map(n => `https://jobs.example.test/${n}`), 'no schedule sends by itself what the person just cancelled');
+  assert.deepEqual([...s.settings.scheduledApply.cancelled].sort(), [1, 2, 3].map(n => `https://jobs.example.test/${n}`), 'each is marked as cancelled by the person, so Applying leaves it out (A66)');
   assert.match(s.dialogs[0].message, /all 3 applications/);
   assert.match(s.dialogs[0].detail, /Northwind[^\n]*\n[^\n]*Contoso[^\n]*\n[^\n]*Fabrikam/, 'one line per application');
   assert.doesNotMatch(s.dialogs[0].detail, /Litware|Tailspin|Board read/, 'a submitted application, one being sent, or a board read is not in the question');

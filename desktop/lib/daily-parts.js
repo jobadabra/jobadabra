@@ -25,7 +25,8 @@ const nameOf = item => [item.title, item.company].filter(Boolean).join(' · ');
 export function questionsOf(needs) {
   const found = [];
   for (const {job, read} of needs) {
-    for (const {label} of (job && read?.match?.missing) || []) {
+    for (const {label, formOnly} of (job && read?.match?.missing) || []) {
+      if (formOnly) continue;   // only its form takes it: the job then counts among those with one step left, as on its row (A61, 21 Dec 2026)
       const has = found.find(each => sameQuestion(each.label, label));
       if (!has) found.push({label, urls: new Set([job.url])}); else has.urls.add(job.url);
     }

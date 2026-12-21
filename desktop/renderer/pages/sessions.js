@@ -52,9 +52,14 @@ export const sessionCompany = item => item.company || sessionJob(item).company |
 // (owner, 7 Oct 2026: "this is only for applying to jobs"): its result is in Recent activity. This list feeds the page, the badge, the dock and
 // "N sessions need you", so leaving it out here leaves it out of all of them.
 const stillOpen = items => (items || []).filter(item => !isSubmitted(item) && item.kind !== 'read');
+/** An application that read "Cancelling…" and is gone was cancelled: its job says so at once, one or all of them. Why (A66, seen live 21 Dec 2026): until the job list was read again its row came back under Needs you as a job only checked. */
+function markCancelled(before, now) {
+  const left = new Set(now.map(item => item.id));
+  for (const item of before) if (item.cancelling && !left.has(item.id)) Object.assign(sessionJob(item), {cancelled: true});
+}
 export async function refreshSessions() {
   const fresh = await window.pilot.sessions().catch(() => null);
-  if (fresh) { sessionList = stillOpen(fresh); rememberSessions(sessionList); }  // a failed read keeps what we have, it doesn't blank it
+  if (fresh) { markCancelled(sessionList, fresh); sessionList = stillOpen(fresh); rememberSessions(sessionList); }  // a failed read keeps what we have, it doesn't blank it
   sessionsLoaded = true;
   sessionsFromCache = false;
   // Paint before listeners run: one of them throwing used to skip the paint and leave the spinner up.

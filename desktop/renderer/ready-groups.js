@@ -33,7 +33,7 @@ export const wasReady = held => Number(held?.readyToSendAt) > 0 && !(held.state 
 export const filledAhead = held => !!held && (filledAway(held) || (held.mode === 'fill' && held.state === 'ready_for_review'));
 /**
  * -> {unsure: [{session}], submit: [{session}], auto: [{job, read}], needs: [{session} | {job, read}], waiting: [{job, read}]}, best score first; in `needs` the forms already filled come before the jobs only checked.
- * A job with an application going on is only its session; a job never checked, not eligible or not readable is in none.
+ * A job with an application going on is only its session; a job never checked, not eligible, not readable or cancelled by the person is in none.
  * `readOf(url)` gives a job's check or null; `sessions` is the Applying list; `allowIneligible` is the saved "Apply to jobs marked not eligible" (apply-settings-model.js applyOf).
  * Why (19 Dec 2026, owner's 0.9.71 retest A04): a job marked not eligible stood under "Needs you first" because its form was readable; a readable form is not eligibility.
  */
@@ -45,6 +45,7 @@ export function readyGroups(jobs = [], sessions = [], readOf = () => null, {allo
   // Screens only (readyHeld): every other state of a Ready form, reopening included; not enumerable, so the reports' groups keep their shape.
   Object.defineProperty(groups, 'held', {value: inState(held => wasReady(held) && !(filledAhead(held) && !pressedUnsure(held)))});
   for (const job of jobs) {
+    if (job.cancelled) continue;   // the person cancelled its application: it stays on Jobs until they apply again, and then its session shows (A66, seen live 21 Dec 2026)
     const read = startable(job, {allowIneligible}) && !going.has(job.url) ? readOf(job.url) : null;
     if (!read || read.unreadable === true) continue;
     if (awaitsMatch(read)) { groups.waiting.push({job, read}); continue; }

@@ -7,6 +7,7 @@ import * as aiFree from './ai-free.js';
 import * as github from './github.js';
 import * as migrate from './migrate.js';
 import * as notionGate from './notion-gate.js';
+import {startOldCancels} from './old-cancels.js';
 import * as pipeline from './pipeline.js';
 import * as poolShare from './pool-share.js';
 import * as reminders from './interview-reminders.js';
@@ -184,6 +185,7 @@ export function registerBackgroundHandlers(ctx) {
     scheduleResume(pipeline, storage, {cloud: !!storage.settings().cloud?.repo, begin: resumeQueue, delayMs: resumeDelay()});  // after the schedule's own catch-up check has queued what's due; the queue is read now, not then
   }
   if (DEMO) setInterval(announceRuns, 5000);   // a demo run's end is said in the window too (lib/app-notify.js)
+  startOldCancels(storage, {demo: DEMO, toWindow});
   if (!DEMO) startDailyMessage(storage, {app});   // one e-mail or Telegram message a day with everything that waits
   if (!DEMO) setInterval(() => focusReminder().catch(() => {}), 5 * 60 * 1000);
   watchUnreached({DEMO, storage, toWindow, log: appLog});   // a form not reached in 2 h ends (owner, 17 Dec 2026); never in a demo or the twin

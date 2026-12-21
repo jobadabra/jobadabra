@@ -19,7 +19,7 @@ import {checkingTab, tabLost, formGone, formReady, formShown, reviewStates, sile
 import {nudgeMissingDetails} from './contact-proposals.js';
 import {sessionPanels} from '../sessions-cache.js';
 import {pressedUnsure} from '../ready-groups.js';
-import {cancelSession, isLive, logChoice, openLog, refreshSessions, renderNextStep, restartSession, resumeSession, sessionCompany, sessionDuration, sessionJob, sessionList, sessionLogo, sessionMenu, sessionReview, sessionState, sessionTail, sessionTitle, sessionsFromCache, sessionsLoaded, ticking} from './sessions.js';
+import {cancelSession, isLive, logChoice, openLog, refreshSessions, renderDock, renderNextStep, restartSession, resumeSession, sessionCompany, sessionDuration, sessionJob, sessionList, sessionLogo, sessionMenu, sessionReview, sessionState, sessionTail, sessionTitle, sessionsFromCache, sessionsLoaded, ticking} from './sessions.js';
 import {richText} from './rich-text.js';
 import {renderSteps, terminalShown, toggleTechnicalLog} from './session-steps.js';
 import {toastMessage} from './startup.js';
@@ -339,7 +339,8 @@ export async function init() {
     refreshSessions().then(() => { if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs(); });
   });
   if (!sessionList.length) renderSessionPage();  // nothing remembered: the spinner, not an empty workspace
-  document.addEventListener('applying-stage', () => renderSessionPage());   // a stage tab pressed, or Needs you's job count changed (pages/ready-tab.js)
+  // A stage tab pressed, or Needs you's job count changed (pages/ready-tab.js). Why the sidebar too (A66, seen live 21 Dec 2026): its number was drawn before that count, so it stayed at 30 after several cancels.
+  document.addEventListener('applying-stage', () => { renderSessionPage(); renderDock(); });
   refreshSessions();
   // Background automation chosen and its browser not there yet: the Applying page offers the download (the person's press starts it).
   startBrowserProgress().then(async () => offerBrowser($('ss-browser'), needsBrowser((await window.pilot.state().catch(() => null))?.settings))).catch(() => {});

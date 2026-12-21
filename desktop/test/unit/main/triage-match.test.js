@@ -102,13 +102,13 @@ test('a required question only the person can answer (an own-words consent, an i
     'Why this company?': {reuse: 'one_job', sensitive: false},
   });
   const asked = ['I confirm I did not use AI to write this application', 'Can you attend an interview in our office on 3 Dec?', 'I accept the privacy terms', 'Why this company?'];
-  assert.deepEqual(missingOf(asked, verdicts, FACTS).missing, [{kind: 'answer', label: asked[0], asked: asked[0]}, {kind: 'answer', label: asked[1], asked: asked[1]}]);
+  assert.deepEqual(missingOf(asked, verdicts, FACTS).missing, [{kind: 'answer', label: asked[0], asked: asked[0], formOnly: true}, {kind: 'answer', label: asked[1], asked: asked[1], formOnly: true}], 'both are answered on the form only (A61)');
   // the real path: the AI's person_only flag survives classify and the kept verdict
   const client = {messages: {create: async () => ({content: [{type: 'text', text: JSON.stringify({verdicts: [
     {label: asked[0], verdict: 'consent', covered_by: '', value: '', topic: 'no ai', fact: '', asks: '', country: '', sensitive: false, person_only: true},
     {label: asked[2], verdict: 'consent', covered_by: '', value: '', topic: 'privacy', fact: '', asks: '', country: '', sensitive: false, person_only: false}]})}], usage: {}})}};
   const found = await matchReads(storage(), [{url: 'https://a.example/1', questions: [asked[0], asked[2]]}], {ai: {client}, facts: FACTS, answered: []});
-  assert.deepEqual(found['https://a.example/1'].missing, [{kind: 'answer', label: asked[0], asked: asked[0]}]);
+  assert.deepEqual(found['https://a.example/1'].missing, [{kind: 'answer', label: asked[0], asked: asked[0], formOnly: true}]);
 });
 
 // Seen in the staging app (13 Dec 2026): "Phone *" with no phone saved came back as a question in the person's own words; the answers page takes no contact field, so "Answer it" opened nothing.

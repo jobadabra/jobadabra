@@ -3,7 +3,7 @@
 // Guarded by: test/unit/main/lead-confirm.test.js, test/app.test.js, test/unit/main/app-scenarios.test.js, test/unit/main/notion-trying.test.js.
 // Split out of pipeline.js (a pure move); pipeline.js re-exports everything.
 import {copyMessage, copyFields} from '../i18n/display-copy.js';
-import {markFinished, markNotSent} from './job-flags.js';
+import {markCancelled, markFinished, markFormOnly, markNotSent} from './job-flags.js';
 import {jobFrom, jobFromResult} from './job-line.js';
 import {log as appLog} from './log.js';
 import {OUTDATED_LINE} from '../renderer/errors.js';   // the one restart line, the same on both sides
@@ -34,7 +34,7 @@ export const jobs = sharedRead('engine jobs', async (storage, limit = 200, run =
   let outdated = false;
   const {code, stdout} = await run(storage, ['src.desktop', 'jobs', '--limit', String(limit)], line => { if (/was updated while it was open/.test(line)) outdated = true; });
   if (code !== 0) throw new Error(outdated ? OUTDATED_LINE : 'Could not read the job list');
-  return viewCache.withHeldWrites(storage, markNotSent(storage, markFinished(storage, JSON.parse(stdout.trim().split('\n').pop()))));   // Why (#2758; 13 Dec 2026): the app's own recent writes and the person's "It was not sent", for every caller of the list (view-cache.js, job-flags.js)
+  return viewCache.withHeldWrites(storage, markFormOnly(storage, markCancelled(storage, markNotSent(storage, markFinished(storage, JSON.parse(stdout.trim().split('\n').pop()))))));   // Why (#2758; 13 and 21 Dec 2026): the app's own recent writes, the person's "It was not sent" and cancels, and the questions only a form takes, for every caller of the list (view-cache.js, job-flags.js)
 }, {keyOf: (storage, limit) => limit ?? 200});
 
 // The Calendar's jobs: Applications rows only (src/desktop.py calendar), a fraction of the full list's read.

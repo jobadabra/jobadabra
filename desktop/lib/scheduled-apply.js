@@ -102,8 +102,8 @@ export function leaveOut(storage, url) {
 }
 /** The person cancelled this job's application: neither schedule starts it again by itself (14 Dec 2026: its stage goes back to Kit ready, so the next run could have sent what they had just stopped). Applying to it themselves still works. */
 export function skipCancelled(storage, url) {
-  const mine = saved(storage.settings()), taken = mine.taken || [];
-  if (!taken.includes(url)) storage.saveSettings({scheduledApply: {...mine, taken: [...taken, url].slice(-KEEP_TAKEN)}});
+  const mine = saved(storage.settings()), add = (list = []) => (list.includes(url) ? list : [...list, url].slice(-KEEP_TAKEN));
+  storage.saveSettings({scheduledApply: {...mine, taken: add(mine.taken), cancelled: add(mine.cancelled)}});   // cancelled: the person's own cancels only (`taken` also holds what a run started); lib/job-flags.js marks the job with it
 }
 /** What a run on our servers changes in the schedule: `used` = this run's time is taken and its jobs are not picked again, `again` = these may be. */
 export const cloudMarks = (storage, clock = Date.now) => {

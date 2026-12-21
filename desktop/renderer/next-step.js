@@ -5,7 +5,7 @@
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 import {fileStep, turnAction} from './pipeline-stage.js';
-import {fixAllOf, readinessOf} from './apply-readiness-view.js';
+import {askedHere, readinessOf} from './apply-readiness-view.js';
 import {accountNeed} from './apply-triage-mode.js';
 import {closedQuestions} from './live-card.js';
 import {askedItems, readyDrafts} from './asked-items.js';
@@ -117,7 +117,7 @@ export function jobStep(read) {
   const account = accountNeed(read)?.why;
   if (account) return [account === 'create' ? 'MakeAccount' : 'SignIn', {}];
   if (read?.captcha === true) return ['SolveCheck', {}];   // words-ok: the read's own flag, not page knowledge
-  const {todo, blocked} = readinessOf(read), missing = blocked ? null : fixAllOf(todo);
+  const missing = readinessOf(read).blocked ? null : askedHere(read);
   return missing ? ['AnswerNamed', {question: missing.first.label, count: missing.count - 1}] : ['OpenForm', {}];
 }
 

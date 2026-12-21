@@ -56,7 +56,7 @@ export async function cancelSession(item) {
   if (result?.cancelled) return;
   if (!result?.ok) { toastMessage(t('pagesSessionStates.notCancelled'), result?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); await refreshSessions(); return; }
   const job = sessionJob(item);
-  jobsChanged(job, job.stage === 'Applying' ? {stage: 'Kit ready', status: 'saved'} : {});
+  jobsChanged(job, {cancelled: true, ...(job.stage === 'Applying' ? {stage: 'Kit ready', status: 'saved'} : {})});   // cancelled: lib/job-flags.js sets it on every later read
   // Why (2026-11-05, owner): Localized display keys preserve this rule: cancellation confirms only the result, without internal stages or missing-tab instructions.
   toastMessage(t('pagesSessionStates.cancelled'), '', NO_PLACE.done, 'info');
   letGo(item);

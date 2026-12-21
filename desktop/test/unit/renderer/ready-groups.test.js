@@ -157,3 +157,10 @@ test('Ready to send draws again when the saved setting arrives and after every s
   for (const event of ['apply-settings-read', 'apply-saved']) assert.match(tab, new RegExp(`addEventListener\\('${event}', paintSoon\\)`), event);
   assert.match(settings, /current = state\?\.settings \|\| \{\}; document\.dispatchEvent\(new CustomEvent\('apply-settings-read'\)\)/);
 });
+
+// Why (A66, seen live 21 Dec 2026): a cancelled job came straight back under Needs you as a job only checked, so the cancel looked failed.
+test('a job the person cancelled is in no group, whatever its check says; applied to again, its application shows', () => {
+  const jobs = [1, 2, 3].map(n => job(n, {cancelled: true})), reads = {[url(1)]: MISSING, [url(2)]: READY, [url(3)]: {...READY, match: {missing: [], unjudged: 1, unnamed: 0}}};
+  assert.deepEqual(groupsOf(jobs, [], reads), {unsure: [], submit: [], auto: [], needs: [], waiting: []});
+  assert.deepEqual(groupsOf(jobs, [held(1, 'needs_user_handoff'), held(2, 'ready_for_review')], reads), {unsure: [], submit: ['s2'], auto: [], needs: ['s1'], waiting: []});
+});

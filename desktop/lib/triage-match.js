@@ -5,7 +5,7 @@ import * as verdicts from './question-verdicts.js';
 import * as questions from './questions.js';
 import {claudeAi} from './question-ai.js';
 import {factsOf} from './base-facts.js';
-import {keyOf, looksLikeFieldId} from '../renderer/question-filter.js';
+import {keyOf, looksLikeFieldId, onForm} from '../renderer/question-filter.js';
 import {log as appLog} from './log.js';
 import * as sharedMeanings from './aliases.js';
 import {keysFor} from './contact-keys.js';
@@ -28,9 +28,12 @@ async function contactsOf(storage, labels, read = contactKeys) {
 // Whether a judged question needs nothing from the person: a saved answer covers it, or the apply step writes or ticks it for this one job. A question answered by choosing (`picked`) is never written for them.
 function settled(verdict, label, picked, saved) {
   if (verdict.covered_by) return true;
-  if (!picked && ['consent', 'one_job'].includes(verdict.reuse)) return true;
+  if (!picked && onForm(verdict)) return true;
   return verdict.reuse !== 'details' && (picked || verdict.reuse === 'reusable') && saved.has(keyOf(label));
 }
+
+// A question left for the person, marked when only its form can take the answer: Needs you then neither names nor counts it (A61, seen live 21 Dec 2026).
+const answerOf = (label, verdict) => ({kind: 'answer', label, asked: label, ...(onForm(verdict) ? {formOnly: true} : {})});
 
 /**
  * What stops a form from being applied automatically, from its required questions' verdicts. Pure.
@@ -47,7 +50,7 @@ function settled(verdict, label, picked, saved) {
  * @param {Set<string>} saved the questions the answers page answers in these very words (lib/questions.js answeredKeys): a reusable one is covered, with no judgment needed
  * @param {number[]} picks places in `labels` of the questions answered by choosing (a menu, a Yes/No pair, options): the apply step can write a text for this one job or tick an agreement, but not choose for the person,
  *   so a one_job or consent question among them blocks unless a saved answer covers it (13 Dec 2026, seen live: "Have you ever been employed by us?" in a menu)
- * @returns {{missing: {kind: 'detail'|'answer', label: string, asked: string}[], unjudged: number, unnamed: number}}
+ * @returns {{missing: {kind: 'detail'|'answer', label: string, asked: string, formOnly?: true}[], unjudged: number, unnamed: number}}
  */
 export function missingOf(labels, judged, facts, contactOf = () => '', saved = new Set(), picks = []) {
   const has = new Set(facts.filter(fact => String(fact.value ?? '').trim()).map(fact => fact.label));
@@ -58,14 +61,14 @@ export function missingOf(labels, judged, facts, contactOf = () => '', saved = n
     if (looksLikeFieldId(label)) { unnamed += 1; continue; }   // a required box the page gave no question text (only its field id): it is never judged, so it has its own lasting state, not "busy AI"
     const verdict = judged[keyOf(label)];
     if (!verdict || !verdict.reuse) { unjudged += 1; continue; }
-    // Why (owner, 18 Dec 2026: "Yes, your saved answer counts"): a sensitive question is never answered FOR the person, but the answer they saved themselves covers it, as the fill uses it;
+    // Why (owner, 18 Dec 2026: "Yes, your saved answer counts"; 21 Dec 2026: a consent among them is marked as the form's own): a sensitive question is never answered FOR the person, but the answer they saved themselves covers it, as the fill uses it;
     // an own-words consent or an in-person question (person_only) stays theirs on each form (owner, 14 Nov 2026).
-    if (verdict.person_only === true || (verdict.sensitive === true && !saved.has(keyOf(label)))) { add({kind: 'answer', label, asked: label}); continue; }
+    if (verdict.person_only === true || (verdict.sensitive === true && !saved.has(keyOf(label)))) { add(answerOf(label, verdict)); continue; }
     if (settled(verdict, label, picks.includes(at), saved)) continue;
     if (verdict.reuse === 'details') { if (!has.has(verdict.fact)) add({kind: 'detail', label: verdict.fact || label, asked: label}); continue; }
     const detail = contactOf(label);
     if (detail && has.has(detail)) continue;   // the fill writes it from Your details
-    add(detail ? {kind: 'detail', label: detail, asked: label} : {kind: 'answer', label, asked: label});
+    add(detail ? {kind: 'detail', label: detail, asked: label} : answerOf(label, verdict));
   }
   return {missing, unjudged, unnamed};
 }
