@@ -98,7 +98,7 @@ async function autoNight({batch, chromium, site, token, fetchImpl, log, told, ex
 // A held run's way out for the person's own Submit (held-press.mjs, loaded only for it): the site keeps the one attempt. Words only in the log.
 async function personsPress({site, token, fetchImpl, log, egress}) {
   const {createHeldPress} = await import('./held-press.mjs');
-  return createHeldPress({reserve: job => post(fetchImpl, site, token, 'reserve', {job}), egress, tell: (_job, word) => log('held form: the person\'s Submit', {word})});
+  return createHeldPress({reserve: (job, attempt) => post(fetchImpl, site, token, 'reserve', {job, attempt}), egress, tell: (_job, step) => log('held form: the person\'s Submit', step)});
 }
 
 // Pure: one press of a form (the night's first list, or a Fill again: the site counts its `turn` up). The container fills each press once, whatever the site
@@ -112,7 +112,7 @@ async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fill
   try { ({context, profile} = await openNightBrowser({chromium, standIn, extensionDir: EXTENSION_DIR, extraArgs, launchOptions})); }
   catch (error) { await standIn.close().catch(() => {}); throw error; }   // a setup that fails closes what it opened (the browser and profile: night-browser.mjs; the stand-in here), so the process can end
   const guard = press ? await net(context, {allow: press.allow, stay: true}) : await net(context);   // `press`: a held run only, and then only the person's own (held-press.mjs)
-  if (press) context.on('response', press.answered);
+  if (press) { context.on('response', press.answered); context.on('requestfailed', press.failed); }
   // PAGES: no page of a night is ever closed (owner, 16 Dec 2026: "kill, don't close"): a closing page runs pagehide, where a beacon slipped past the net about 1 in 60.
   // The night ends by a kill instead (night-browser.mjs endNight). Bounded: a batch holds at most 15 jobs (jobadabra-web api/ready.js MAX_JOBS) and a run 3 h, so a
   // night keeps at most about 15 pages open besides the held forms.
@@ -133,7 +133,7 @@ async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fill
       if (!await moreFor(line)) break;
       continue;
     }
-    if (done.page && ['prepared', 'partial'].includes(done.state)) { held.set(job.id, done.page); press?.hold(job.id, done.page); }   // only a filled form is worth holding (PAGES above)
+    if (done.page && ['prepared', 'partial'].includes(done.state)) { held.set(job.id, done.page); await press?.hold(job.id, done.page); }   // only a filled form is worth holding (PAGES above)
     const usd = standIn.outcome(job.url)?.usd || 0;
     const video = await sendVideo(fetchImpl, site, token, job.id, done.video);   // before the result: the last result ends the night, and its token with it
     const night = {role: standIn.role(job.url), answers: standIn.said(job.url)};

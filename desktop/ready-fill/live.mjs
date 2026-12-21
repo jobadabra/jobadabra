@@ -276,10 +276,10 @@ export const SLOT_OF = `function() {
  * onEdited() signals input that might change fields after CDP accepted the command. The caller reads the result; no answer is taken from the message.
  * resolveFile(choice) -> a path the APP allows (the person's CVs, a file they picked in the app's own dialog) or null; a path from the channel is never used.
  * onFile({slot, label, alone}, path) tells which upload slot got the person's file (its id or name, and its title as page/upload.js reads it).
- * onHand(message): each mouse or key message, just before the page gets it (ready-fill/held-press.mjs learns of the person's press from it).
+ * beforePress(message): asked before the page gets a press (the left button, Enter, Space), at most LOOK_MS; onOpen(say) -> the end: `say({state, reason})` reaches the viewer as {kind: 'press'}. Both: ready-fill/held-press.mjs.
  * Invariant: every page change here follows one message from the person; nothing presses, picks or uploads on its own.
  */
-export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => [], onEdited = () => {}, onFile = () => {}, onHand = () => {}, firstOpen = false} = {}) {
+export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => [], onEdited = () => {}, onFile = () => {}, beforePress = null, onOpen = () => {}, firstOpen = false} = {}) {
   const frames = {worlds: new Map(), targets: frameTargets};   // the iframes' worlds, kept for the whole view
   let seq = 0, nextId = 0, swallowRelease = false, lastFacts = '', factsTimer = null, closed = false;
   const selects = new Map(), choosers = new Map();
@@ -357,6 +357,11 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   };
   // Why (21 Dec 2026, continue run 50726006330): the viewer sends a press and its release without waiting between them, and a press first asks the page what is under it. On a slow page the
   // release, or the next key, went by before its press and the click was lost. What the person does after a press waits for that answer, so the page gets it in their order; at most LOOK_MS, so a page that never answers cannot hold the rest back.
+  const pressSaid = async message => {
+    if (!beforePress) return;
+    let timer = null;
+    await Promise.race([Promise.resolve(beforePress(message)).catch(fail), new Promise(done => { timer = setTimeout(done, LOOK_MS); })]).finally(() => clearTimeout(timer));
+  };
   let looking = null;   // the last press's question while it is open
   const itsTurn = async () => { try { await looking; } catch { /* its own press reports the failure */ } };
   const handle = async message => {
@@ -365,19 +370,22 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     if (message?.t === 'choose') return choose(message);
     if (message?.t === 'file') return setFile(message);
     if (message?.t === 'mouse' && message.type === 'mousePressed' && message.button === 'left') {
-      const mine = looking = itsTurn().then(() => listUnder(message));
+      const mine = looking = itsTurn().then(async () => await listUnder(message) || (await pressSaid(message), false));
       try { if (await mine) return; } finally { if (looking === mine) looking = null; }
+    } else if (beforePress && message?.t === 'key' && !message.up && ['Enter', ' '].includes(message.key)) {
+      const mine = looking = itsTurn().then(() => pressSaid(message));
+      try { await mine; } finally { if (looking === mine) looking = null; }
     } else if (looking) await itsTurn();
     if (message?.t === 'mouse' && message.type === 'mouseReleased' && swallowRelease) { swallowRelease = false; return; }
     const call = inputToCdp(message);
     if (call) {
-      onHand(message);
       await cdp.send(...call);
       if (canEdit(message)) onEdited();
     }
   };
   channel.onMessage(message => handle(message).catch(fail));
-  channel.onClose(() => { closed = true; clearTimeout(factsTimer); cdp.send('Page.stopScreencast').catch(() => {}); cdp.detach().catch(() => {}); });
+  const left = onOpen(state => { if (!closed) send('press', state); });
+  channel.onClose(() => { closed = true; left?.(); clearTimeout(factsTimer); cdp.send('Page.stopScreencast').catch(() => {}); cdp.detach().catch(() => {}); });
   // Why (21 Dec 2026, the own window's test on a busy Mac): the listening came after the first picture and the read of the page's facts, so a press made as soon as the picture showed was lost.
   const {cssVisualViewport: view = {}} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
   send('first', {data: (await cdp.send('Page.captureScreenshot', {format: 'jpeg', quality: 60})).data, w: view.clientWidth || 0, h: view.clientHeight || 0});

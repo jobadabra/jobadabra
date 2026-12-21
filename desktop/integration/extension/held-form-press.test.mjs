@@ -23,11 +23,11 @@ before(async () => { forms = await startForms(); });
 after(async () => { await forms?.close(); });
 
 // One held run of the one job; `reserve` is the site's answer to the person's press.
-async function heldRun(hold, reserve = {ok: true, attempt: 'a-1'}) {
+async function heldRun(hold, reserve = {ok: true}) {
   const reserved = [];
   const fetchImpl = async (url, options = {}) => {
     const route = new URL(url).pathname.split('/').pop();
-    if (route === 'reserve') reserved.push(JSON.parse(options.body).job);
+    if (route === 'reserve') { const given = JSON.parse(options.body); reserved.push(given.job); if (reserve.ok) reserve = {ok: true, attempt: given.attempt}; }
     const value = route === 'batch' ? {ok: true, contact: CONTACT, jobs: [JOB], facts: {}} : route === 'reserve' ? reserve : {ok: true};
     return {ok: true, status: 200, json: async () => value};
   };
@@ -35,37 +35,46 @@ async function heldRun(hold, reserve = {ok: true, attempt: 'a-1'}) {
     extraArgs: [`--host-resolver-rules=${hostRules(forms.port)}`, '--ignore-certificate-errors'], launchOptions: {ignoreHTTPSErrors: true}});
   return {night, reserved, page: night.held.get('j1')};
 }
-// The person's click on the form's button through the live view: the button's place, then the two messages the app's screen sends.
-async function clickSend(page, options) {
-  const ws = Object.assign(new EventEmitter(), {readyState: 1, OPEN: 1, send: () => {}, close: () => {}});
+// The person's screen: what it hears about the send, and a click through the live view (the control's place, then the two messages the app sends).
+async function viewer(page, options) {
+  const said = [], ws = Object.assign(new EventEmitter(), {readyState: 1, OPEN: 1, close: () => {}, send: raw => { const message = JSON.parse(raw); if (message.kind === 'press') said.push(`${message.state} ${message.reason}`.trim()); }});
   await attach(ws, page, options);
-  const button = page.getByRole('button', {name: 'Submit Application'});
+  return {said, click: async target => clickOn(ws, target), key: key => { for (const up of [false, true]) ws.emit('message', JSON.stringify({t: 'key', key, up, text: key === 'Enter' ? '\r' : '', code: 13})); }};
+}
+const sendButton = page => page.getByRole('button', {name: 'Submit Application'});
+async function clickOn(ws, button) {
   await button.scrollIntoViewIfNeeded();
   const box = await button.boundingBox(), at = {t: 'mouse', x: box.x + box.width / 2, y: box.y + box.height / 2, button: 'left', clickCount: 1};
   for (const type of ['mousePressed', 'mouseReleased']) ws.emit('message', JSON.stringify({...at, type}));
 }
 
-test('a held form sends exactly once, after the person\'s press and the one reserved attempt; the page alone sends nothing', {timeout: NIGHT_MS}, async () => {
+test('a held form sends exactly once, after the person\'s press on its button; the page alone, a click into an answer and Enter there send nothing', {timeout: NIGHT_MS}, async () => {
   const {night, page, reserved} = await heldRun(true), before = forms.posts.length;
   try {
     assert.ok(page, 'the filled form is held');
-    await page.locator('form').evaluate(form => form.requestSubmit());   // the page by itself: no press in the live view
-    await until(() => night.guard.blocked.length === 1);
+    const me = await viewer(page, night.press.view(page)), blocked = n => until(() => night.guard.blocked.length === n), send = () => page.locator('form').evaluate(form => form.requestSubmit());
+    await send(); await blocked(1);   // the page by itself
+    await me.click(page.locator('#email')); await until(() => page.evaluate('document.activeElement.id').then(id => id === 'email'));
+    await send(); await blocked(2);
+    me.key('Enter'); await blocked(3);
     assert.deepEqual([reserved, forms.posts.length - before], [[], 0]);
-    await clickSend(page, night.press.view(page));
-    await until(() => forms.posts.length > before);
+    await me.click(sendButton(page));
     await page.locator('#done').waitFor();
-    assert.deepEqual([reserved, forms.posts.length - before, night.press.stateOf('j1')], [['j1'], 1, {state: 'held', attempt: 'a-1'}]);
+    await until(() => me.said.at(-1) === 'sent answered');
+    await page.locator('form').evaluate(form => form.requestSubmit()).catch(() => {});
+    await me.click(sendButton(page)).catch(() => {});
+    assert.deepEqual([reserved, forms.posts.length - before, me.said.slice(-3)], [['j1'], 1, ['asking', 'sent', 'sent answered']]);
   } finally { await night.close(); }
 });
 
-test('an attempt already taken for this job sends nothing', {timeout: NIGHT_MS}, async () => {
+test('an attempt already taken for this job sends nothing, says so, and leaves the form with its answers', {timeout: NIGHT_MS}, async () => {
   const {night, page, reserved} = await heldRun(true, {ok: false, error: 'already'}), before = forms.posts.length;
   try {
-    await clickSend(page, night.press.view(page));
+    const me = await viewer(page, night.press.view(page));
+    await me.click(sendButton(page));
     await until(() => night.guard.blocked.length === 1);
-    assert.deepEqual([reserved, forms.posts.length - before, night.press.stateOf('j1').state], [['j1'], 0, 'refused']);
-    assert.ok(await page.locator('input[name=email], #email').first().inputValue(), 'the form is still there with its answers');
+    assert.deepEqual([reserved, forms.posts.length - before, me.said.at(-1)], [['j1'], 0, 'refused attempt_already_reserved']);
+    assert.ok(await page.locator('#email').inputValue(), 'the form is still there with its answers');
   } finally { await night.close(); }
 });
 
@@ -73,7 +82,7 @@ test('a run that is not held keeps the full net, also under a press', {timeout: 
   const {night, page, reserved} = await heldRun(false), before = forms.posts.length;
   try {
     assert.equal(night.press, null);
-    await clickSend(page);
+    await (await viewer(page)).click(sendButton(page));
     await until(() => night.guard.blocked.length === 1);
     assert.deepEqual([reserved, forms.posts.length - before], [[], 0]);
   } finally { await night.close(); }

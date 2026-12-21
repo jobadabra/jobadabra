@@ -4,82 +4,105 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {createHeldPress, isPress} from '../../../ready-fill/held-press.mjs';
+import {createHeldPress, isPress, outcomeOf} from '../../../ready-fill/held-press.mjs';
 import {PRESSED_MS} from '../../../ready-fill/submit-gate.js';
 
-const FORM = 'https://jobs.example.test/apply/1';
-const pageAt = url => ({url: () => url});
-const sendOf = (page, url = `${FORM}/submit`, {main = true, navigation = true} = {}) => ({url: () => url, isNavigationRequest: () => navigation, frame: () => ({page: () => page, url: () => page.url(), parentFrame: () => (main ? null : {})})});
-function world(answer = async () => ({ok: true, attempt: 'a-1'})) {
+const FORM = 'https://jobs.example.test/apply/1', MOUSE = {t: 'mouse', type: 'mousePressed', button: 'left', x: 1, y: 1};
+const pageAt = (url, parent = null) => { const page = {on: (_name, fn) => { page.seen = fn; }, mainFrame: () => page.main}; page.main = {url: () => url, page: () => page, parentFrame: () => parent}; return page; };
+const sendOf = (page, url = `${FORM}/submit`, frame = page.main, method = 'POST') => ({url: () => url, method: () => method, isNavigationRequest: () => true, frame: () => frame});
+const answer = (status, request) => ({status: () => status, request: () => request});
+async function world(reply = async (_job, attempt) => ({ok: true, attempt})) {
   let at = 1000;
-  const asked = [], told = [], opened = [], page = pageAt(FORM);
-  const press = createHeldPress({reserve: async job => { asked.push(job); return answer(job); }, tell: (job, word) => told.push(word), egress: {allowOnce: (address, ms) => opened.push([address, ms])}, now: () => at});
-  press.hold('j1', page);
-  return {press, page, asked, told, opened, wait: ms => { at += ms; }};
+  const w = {asked: [], said: [], opened: [], page: pageAt(FORM), found: {button: true}, made: 5, wait: ms => { at += ms; }};
+  w.press = createHeldPress({reserve: async (job, attempt) => { w.asked.push(attempt); return reply(job, attempt); }, egress: {allowOnce: (address, ms) => w.opened.push([address, ms])}, now: () => at, askMs: 50,
+    look: async page => ({frame: page.main, ...w.found}), opened: async () => w.made});
+  await w.press.hold('j1', w.page);
+  w.view = w.press.view(w.page);
+  w.view.onOpen(step => w.said.push(`${step.state} ${step.reason}`.trim()));
+  w.click = (message = MOUSE) => w.view.beforePress(message);
+  w.send = request => w.press.allow(request || sendOf(w.page));
+  return w;
 }
 
-test('a page that sends itself is refused, and never takes the attempt', async () => {
-  const w = world();
-  assert.equal(await w.press.allow(sendOf(w.page)), false);
-  w.press.pressed(w.page); w.wait(PRESSED_MS + 1);
-  assert.equal(await w.press.allow(sendOf(w.page)), false, 'a press from before does not count');
+test('a page that sends itself is refused and never takes the attempt; so is one long after the press', async () => {
+  const w = await world();
+  assert.equal(await w.send(), false);
+  await w.click(); w.wait(PRESSED_MS + 1);
+  assert.equal(await w.send(), false);
   assert.deepEqual([w.asked, w.opened], [[], []]);
 });
 
-test('the person\'s press lets the page send once the site has reserved the attempt; two requests of one press share it', async () => {
-  const w = world();
-  w.press.pressed(w.page);
-  assert.deepEqual(await Promise.all([w.press.allow(sendOf(w.page)), w.press.allow(sendOf(w.page))]), [true, true]);
-  assert.deepEqual([w.asked, w.told, w.press.stateOf('j1')], [['j1'], ['reserved'], {state: 'held', attempt: 'a-1'}]);
-  assert.deepEqual(w.opened[0], [FORM, 30000], 'the floor opens for the page that sends');
-  w.wait(PRESSED_MS + 1);
-  assert.equal(await w.press.allow(sendOf(w.page)), false, 'also with the attempt in hand nothing goes without the person');
-  w.press.pressed(w.page);
-  assert.equal(await w.press.allow(sendOf(w.page)), true, 'the next step of a form that sends each step');
-  assert.equal(w.asked.length, 1);
+test('one press lets one request go, and after it the form sends nothing more: no second click, no retry, no twin request', async () => {
+  const w = await world();
+  await w.click();
+  const first = sendOf(w.page);
+  assert.deepEqual(await Promise.all([w.send(first), w.send()]), [true, false]);
+  w.press.answered(answer(303, first));
+  await w.click();
+  assert.equal(await w.send(), false);
+  assert.deepEqual([w.asked.length, w.opened, w.said], [1, [[FORM, 30000]], ['idle', 'asking', 'sent', 'sent answered']]);
 });
 
-test('an attempt taken elsewhere is final; a site that did not answer is asked again only by the next press', async () => {
-  const taken = world(async () => ({ok: false, error: 'already'}));
-  taken.press.pressed(taken.page);
-  assert.equal(await taken.press.allow(sendOf(taken.page)), false);
-  taken.press.pressed(taken.page);
-  assert.equal(await taken.press.allow(sendOf(taken.page)), false);
-  assert.deepEqual([taken.asked.length, taken.told], [1, ['attempt_already_reserved']]);
-  let down = true;
-  const silent = world(async () => { if (down) throw new Error('network'); return {ok: true, attempt: 'a-2'}; });
-  silent.press.pressed(silent.page);
-  assert.equal(await silent.press.allow(sendOf(silent.page)), false, 'no answer never sends');
-  down = false; silent.press.pressed(silent.page);
-  assert.equal(await silent.press.allow(sendOf(silent.page)), true);
-  assert.deepEqual(silent.told, ['reserve_failed', 'reserved']);
+test('only a press on a button of this very document counts: not a click into an answer, Enter in a field, another page in the tab, or another frame', async () => {
+  const w = await world();
+  w.found = {button: false};
+  await w.click(); assert.equal(await w.send(), false);
+  await w.click({t: 'key', key: 'Enter'}); assert.equal(await w.send(), false);
+  w.found = {button: true};
+  await w.click(); await w.click({t: 'mouse', type: 'mousePressed', button: 'left'}); w.found = {button: false}; await w.click(); assert.equal(await w.send(), false, 'a later press on something else ends the first');
+  w.found = {button: true}; w.made = 6;
+  await w.click(); assert.equal(await w.send(), false, 'another posting opened in the same tab');
+  w.made = 5;
+  await w.click(); w.page.seen(sendOf(w.page, 'https://jobs.example.test/other', w.page.main, 'GET')); assert.equal(await w.send(), false, 'the press opened another page');
+  await w.click(); assert.equal(await w.send(sendOf(w.page, `${FORM}/submit`, {page: () => w.page, url: () => FORM, parentFrame: () => w.page.main})), false, 'a frame the person did not press in');
+  assert.deepEqual([w.asked, w.said], [[], ['idle', 'idle not_a_button', 'idle not_a_button', 'idle not_a_button', 'idle other_page']]);
 });
 
-test('never LinkedIn, never another page, never after the page refused us', async () => {
-  const w = world(), linkedin = pageAt('https://www.linkedin.com/jobs/view/1'), other = pageAt('https://other.example.test/');
-  w.press.hold('j2', linkedin);
-  w.press.pressed(linkedin); w.press.pressed(other); w.press.pressed(w.page);
-  assert.equal(await w.press.allow(sendOf(linkedin, 'https://www.linkedin.com/apply')), false);
-  assert.equal(await w.press.allow(sendOf(w.page, 'https://www.linkedin.com/apply')), false, 'nor a send from elsewhere to it');
-  assert.equal(await w.press.allow(sendOf(w.page, 'https://elsewhere.example.test/submit')), false, 'the floor refuses another host: no attempt is spent on it');
-  assert.equal(await w.press.allow(sendOf(other)), false);
+test('an attempt used elsewhere is final; a site that did not answer is asked again only by the next press, with the same attempt', async () => {
+  const taken = await world(async () => ({ok: false, error: 'already'}));
+  await taken.click(); assert.equal(await taken.send(), false);
+  await taken.click(); assert.equal(await taken.send(), false);
+  assert.deepEqual([taken.asked.length, taken.said.at(-1)], [1, 'refused attempt_already_reserved']);
+  let mode = 'silent';
+  const w = await world(async (_job, attempt) => { if (mode === 'silent') return new Promise(() => {}); if (mode === 'down') throw new Error('network'); return {ok: true, attempt}; });
+  await w.click(); assert.equal(await w.send(), false, 'the page does not wait for ever');
+  assert.equal(await w.send(), false, 'nor does the same press ask again');
+  mode = 'down'; await w.click(); assert.equal(await w.send(), false);
+  mode = 'up'; await w.click(); assert.equal(await w.send(), true);
+  assert.deepEqual([w.asked.length, new Set(w.asked).size], [3, 1]);
+});
+
+test('a reservation that came too late lets nothing go', async () => {
+  let w; w = await world(async (_job, attempt) => { w.wait(PRESSED_MS + 1); return {ok: true, attempt}; });
+  await w.click();
+  assert.deepEqual([await w.send(), w.opened], [false, []]);
+});
+
+test('never LinkedIn, never another host, never after the page refused us, also while the site is asked', async () => {
+  const w = await world();
+  for (const url of ['https://www.linkedin.com/apply', 'https://elsewhere.example.test/submit']) { await w.click(); assert.equal(await w.send(sendOf(w.page, url)), false, url); }
+  assert.deepEqual(w.asked, []);
   assert.equal(await w.press.allow({url: () => FORM, frame: () => { throw new Error('a service worker'); }}), false);
-  const answer = (status, request) => ({status: () => status, request: () => request});
-  w.press.answered(answer(403, sendOf(w.page, FORM, {main: false})));
-  assert.equal(w.press.stateOf('j1').state, 'idle', 'an iframe\'s answer is not the page\'s');
-  w.press.answered(answer(401, sendOf(w.page)));
-  assert.equal(await w.press.allow(sendOf(w.page)), false);
-  assert.deepEqual([w.asked, w.told], [[], ['send_not_allowed_here', 'send_not_allowed_here', 'other_host', 'blocked_status', 'blocked_status']]);
+  assert.equal(await w.send(sendOf(pageAt(FORM))), false, 'a page nobody holds');
+  let go; const slow = await world((_job, attempt) => new Promise(done => { go = () => done({ok: true, attempt}); }));
+  await slow.click();
+  const going = slow.send();
+  await new Promise(done => { setImmediate(done); });
+  slow.press.answered(answer(429, sendOf(slow.page, FORM, slow.page.main, 'GET')));
+  go();
+  assert.deepEqual([await going, slow.said.at(-1)], [false, 'refused blocked_status']);
+  await slow.click(); assert.equal(await slow.send(), false);
 });
 
-test('a page that refuses us while the site is asked is not sent to', async () => {
-  let reply; const w = world(() => new Promise(done => { reply = done; }));
-  w.press.pressed(w.page);
-  const going = w.press.allow(sendOf(w.page));
-  await new Promise(done => { setImmediate(done); });
-  w.press.answered({status: () => 429, request: () => sendOf(w.page)});
-  reply({ok: true, attempt: 'a-1'});
-  assert.deepEqual([await going, w.press.stateOf('j1').state], [false, 'blocked']);
+test('the person hears how the send ended, also when the view opens again; only a form the employer did not accept may go again', async () => {
+  assert.deepEqual([200, 303, 400, 422, 401, 429, 500].map(status => outcomeOf(status).join(' ')), ['sent answered', 'sent answered', 'idle not_taken', 'idle not_taken', 'refused blocked_status', 'refused blocked_status', 'sent no_answer']);
+  const w = await world(), first = sendOf(w.page), second = sendOf(w.page), again = [];
+  await w.click(); await w.send(first); w.press.answered(answer(422, first));
+  await w.click(); assert.equal(await w.send(second), true, 'corrected and pressed again');
+  w.press.failed(second);
+  w.press.view(w.page).onOpen(step => again.push(step));
+  assert.deepEqual([again, new Set(w.asked).size], [[{state: 'sent', reason: 'no_answer'}], 1]);
+  await w.click(); assert.equal(await w.send(), false);
 });
 
 test('only pressing counts as a press', () => {
