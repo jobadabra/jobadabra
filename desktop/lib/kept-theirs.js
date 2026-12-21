@@ -48,12 +48,18 @@ function take(kept, each, byPerson) {
   // while the form is theirs: a control of the site's own that we filled may carry no mark either.
   const {mine, ...answer} = each.answer, {ours, ...row} = each, theirs = byPerson && !(ours && value.length <= STAMPED) && (changed || (!before && mine === true));
   // Why (A152, 22 Dec 2026, live): a page that renames its ids at each load left one entry per load for the same question. One entry a question, the newest; the person's own earlier answer is never replaced by ours.
-  const older = each.label ? [...kept.answers].filter(([other, one]) => other !== key && one.label === each.label && one.field !== each.field) : [];
-  for (const [other, one] of older) if (!(one.answer.mine && !theirs)) kept.answers.delete(other);
+  dropOlder(kept.answers, each, key, theirs);
   kept.answers.delete(key);
   kept.answers.set(key, {...row, answer: theirs ? {...answer, mine: true} : answer});
   return undefined;
 }
+
+// One entry a question: an older one under another id goes, unless it is the person's own and this one is ours (A152).
+function dropOlder(answers, each, key, theirs) {
+  if (!each.label) return;
+  for (const [other, one] of [...answers]) if (other !== key && one.label === each.label && one.field !== each.field && !(one.answer.mine && !theirs)) answers.delete(other);
+}
+
 
 /**
  * The kept answers after one read of the page. `old`: the kept form or null; `read`: the read's answers, blanks included (ready-handoff.js answersFromSnapshot); `others`: the
