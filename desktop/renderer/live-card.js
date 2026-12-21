@@ -153,6 +153,9 @@ export function liveCard(background = {}, facts = null, options = {}) {
 /** Pure: the card of the application `item`; the drawer passes what its open page said (`facts`, `closed`), a row of the list what it knows, so both read one state. */
 export const sessionCard = (item, {facts = null, asks = 0, open = 0, left, closed = false, linkOff = null} = {}) => liveCard(item.background || {}, facts, {asks, open, left, note: item.note || '', stuck: item.stuck, linkOff, cancelling: !!item.cancelling,
   inWindow: item.stage === 'window', closed, takes: answersInPage(item)});
+/** A closed card that still asks: the questions left in its title, and words that name the button it shows (A140). */
+const askingClosed = (closed, background, {asks, open = 0, left = asks}) => ({...closed, asks, open, title: left ? t('pagesPipeline.asksClosedTitle', {count: left}) : closed.title,
+  note: closedWords(background, open ? 'pagesPipeline.asksNoteClosedOpen' : 'pagesPipeline.asksNoteClosed')});
 /** The card for a session's state, before liveCard words its pill: a gone page, questions to ask, or the page as it stands. */
 function cardOf(background, facts, options) {
   const card = openCard(background, facts, options), asks = options.asks || 0;
@@ -161,7 +164,7 @@ function cardOf(background, facts, options) {
   if (GONE_KINDS.has(card.kind) && (options.closed || formGone(background))) {
     const closed = closedCard(card, background, !!options.cancelling);
     // Why-changed: a closed form from Ready to send offered only Open in my browser (18 Dec 2026) — owner, 21 Dec 2026: "We should never have to 'Open in my browser'". It goes on here like any other and keeps its place in Ready to send.
-    return asks && card.kind !== 'check' && !wasReady(background) ? {...closed, asks, open: options.open || 0, title: options.left === 0 ? closed.title : t('pagesPipeline.asksClosedTitle', {count: options.left ?? asks}), note: closedWords(background, `pagesPipeline.asksNoteClosed${options.open ? 'Open' : ''}`)} : closed;
+    return asks && card.kind !== 'check' && !wasReady(background) ? askingClosed(closed, background, options) : closed;
   }
   // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): a held page with fields left and named questions asks them in the drawer, one main button to the next one (owner, 19 Dec 2026, "Build it (Recommended)"); Show it waits in the ⋯.
   // Codex review on #4903: the page's facts come only once the live preview opens, so a held form asks its named questions before them (card.show waits on the facts).

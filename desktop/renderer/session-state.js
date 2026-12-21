@@ -139,6 +139,8 @@ export const panelAnswered = result => !!result?.taken;
 // How long it worked (until it ended or waited for you), "42s", "3m 05s", "1h 02m".
 /** When the work now going on began (ms): a reopened run's own start, else the application's. */
 export const runStart = item => Math.max(Date.parse(item.startedAt), item.background?.runAt || 0);
+/** The same start as a date, for a clock that ticks. */
+export const runSince = item => (item.background?.runAt ? new Date(runStart(item)).toISOString() : item.startedAt);
 // Why (A130, 22 Dec 2026, seen live): a form reopened after days said "Filling · 74h 54m", 27 s into its run. One application keeps its first start, so a reopened run counts from its own (`background.runAt`), and a hand-over before it does not end it.
 export function sessionDuration(item, now = Date.now()) {
   const start = runStart(item), last = Date.parse(item.endedAt || item.needsYouSince || '');

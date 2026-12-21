@@ -17,12 +17,12 @@
       return (account ? (document.documentElement.getAttribute('data-jobadabra-account-step') === 'sign_up' ? t("panel.reviewCreate", 'Review, then create it') : document.documentElement.getAttribute('data-jobadabra-account-step') === 'sign_in' ? t("panel.reviewSignIn", 'Review, then sign in') : t("panel.reviewContinue", 'Review, then continue')) : middleStep() ? t("panel.reviewContinue", 'Review, then continue') : t("panel.reviewSubmit", 'Review, then submit'));
     }
 
-    // The first line after a Send whose result is not known (A154): a count or the app's name there read as "go on and submit".
-    const unknownWords = () => t('panel.notConfirmed', 'Not confirmed yet');
+    // The first line when it is not a count: ready, what the page needs, or a Send whose result is not known (A154: a count or the app's name there read as "go on and submit"); '' otherwise.
+    const stateWords = ({ready, needsYou, readyWords, session}) => ready || needsYou ? readyWords : session?.resultUnknown ? t('panel.notConfirmed', 'Not confirmed yet') : '';
 
     // Return the pill's primary line, keeping moved and page-mark states ahead of counts.
-    function pillTitle({moved, pageMark, ready, needsYou, readyWords, letterMissing, total, left, session}) {
-      return moved ? t("panel.moved", 'Continues in another tab') : pageMark ? (window.__jobadabraPanelI18n.step(MARK_WORDS[pageMark]) || t("panel.redirect", 'Apply button detected. Redirecting…')) : ready || needsYou ? readyWords : session?.resultUnknown ? unknownWords() : letterMissing ? t("panel.letterSetup", 'Cover letter needs setup') : total ? t('panel.left', '{count} left', {count:left}) : 'Jobadabra';
+    function pillTitle({moved, pageMark, letterMissing, total, left, ...state}) {
+      return moved ? t("panel.moved", 'Continues in another tab') : pageMark ? (window.__jobadabraPanelI18n.step(MARK_WORDS[pageMark]) || t("panel.redirect", 'Apply button detected. Redirecting…')) : stateWords(state) || (letterMissing ? t("panel.letterSetup", 'Cover letter needs setup') : total ? t('panel.left', '{count} left', {count:left}) : 'Jobadabra');
     }
 
     // Return the pill's company, restored-fill note or review instruction.
@@ -109,8 +109,8 @@
     }
 
     // Return the open card's heading for a moved, working, marked, ready or counted page.
-    function progressTitle({pageMark, ready, needsYou, readyWords, total, left, moved, markStepWords, session}, {title, company}) {
-      return moved ? t("panel.moved", 'Continues in another tab') : markStepWords ? (title || company || 'Jobadabra') : pageMark ? (window.__jobadabraPanelI18n.step(MARK_WORDS[pageMark]) || t("panel.redirect", 'Apply button detected. Redirecting…')) : ready || needsYou ? readyWords : session?.resultUnknown ? unknownWords() : total ? t('panel.of', '{done} of {total}', {done:total-left,total}) : t("panel.noRequired", 'No required fields');
+    function progressTitle({pageMark, total, left, moved, markStepWords, ...state}, {title, company}) {
+      return moved ? t("panel.moved", 'Continues in another tab') : markStepWords ? (title || company || 'Jobadabra') : pageMark ? (window.__jobadabraPanelI18n.step(MARK_WORDS[pageMark]) || t("panel.redirect", 'Apply button detected. Redirecting…')) : stateWords(state) || (total ? t('panel.of', '{done} of {total}', {done:total-left,total}) : t("panel.noRequired", 'No required fields'));
     }
 
     // Name the required-field count and the remaining actions separately, using the panel's existing field classifications.

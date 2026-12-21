@@ -13,7 +13,7 @@ import {clockTime} from './activity.js';
 import {$, show} from './core.js';
 import {renderJobs} from './jobs.js';
 import {openView, remembered} from './nav.js';
-import {cancelAllButton, chromePaused, isSubmitted, rowTell, runStart, stopShown, tabAddress} from '../session-state.js';
+import {cancelAllButton, chromePaused, isSubmitted, rowTell, runSince, stopShown, tabAddress} from '../session-state.js';
 import {sessionModeChip} from '../background-status.js';
 import {checkingTab, tabLost, formGone, formReady, formShown, reviewStates, silentChrome, waitingChrome} from './session-needs.js';
 import {nudgeMissingDetails} from './contact-proposals.js';
@@ -223,7 +223,7 @@ export function renderSessionPage() {
     : item.status === 'input' && !isLive(item) ? [t('pagesFinalLabels.closedWithApp'), 'neutral']
     : item.status === 'input' ? [t('pagesFinalLabels.waitingReply'), 'warn'] : [label, tone];
   const livePill = pill(`${logLabel} · ${sessionDuration(item)}`, logTone, {dot: true});
-  if (item.status === 'running') ticking(livePill, `${logLabel} · `, item.background?.runAt ? new Date(runStart(item)).toISOString() : item.startedAt);
+  if (item.status === 'running') ticking(livePill, `${logLabel} · `, runSince(item));
   $('ss-live-state').replaceChildren(livePill);
   $('ss-log-last').textContent = `> ${isSubmitted(item) ? t('pagesDynamicSessionReports.m344', {"storeName": storeName()}) : review ? t('pagesSessionStates.filledReview') : item.note || t('pagesCommon.starting')}`;
   // A session that isn't running (closed with the app, or ended) takes no typing: say so, with Resume one click away.
