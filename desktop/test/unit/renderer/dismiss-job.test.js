@@ -19,12 +19,14 @@ doc.getElementById = id => {
 doc.querySelector = (real => selector => real(selector) || {hidden: true})(doc.querySelector.bind(doc));
 const calls = [];
 let answer;
+let undoOnly;
+let skipAnswer = {ok: false, error: 'the dismissal was refused'};
 const application = {id: 'a', kind: 'form', url: 'https://jobs.example.test/2', title: 'Engineer', company: 'Contoso', status: 'input', background: {mode: 'fill', state: 'needs_user_handoff', reason: 'stopped'}};   // words-ok: our own state ids
 globalThis.window.pilot = new Proxy({
   setStatus: (url, status) => { calls.push(['setStatus', url, status]); return new Promise(resolve => { answer = resolve; }); },
-  sessionCancel: async () => ({ok: false, error: 'the cancel was refused'}), sessionSkip: async () => ({ok: false, error: 'the dismissal was refused'}),
+  sessionCancel: async () => ({ok: false, error: 'the cancel was refused'}), sessionSkip: async () => skipAnswer,
   sessions: async () => { calls.push(['sessions']); return [{...application, cancelling: false}]; },
-  undoDismiss: async url => { calls.push(['undoDismiss', url]); return {ok: true, stage: 'Kit ready', status: 'saved'}; },
+  undoDismiss: async url => { calls.push(['undoDismiss', url]); return undoOnly && url !== undoOnly ? {ok: false, error: 'This link was not dismissed'} : {ok: true, stage: 'Kit ready', status: 'saved'}; },
 }, {get: (all, key) => all[key] || (async (...args) => { calls.push([key, ...args]); return null; })});
 const {cancelSession, dismissJob, isDismissing, skipSession} = await import('../../../renderer/pages/session-actions.js');
 const {shared} = await import('../../../renderer/pages/shared.js');
@@ -66,4 +68,37 @@ for (const [name, press, reason] of [['Cancel application', cancelSession, /the 
   const item = sessions.sessionList.find(one => one.id === 'a');
   const row = rowOf({key: 'a', step: ['FillAgain', {stopped: true}], title: 'Engineer', company: 'Contoso', press() {}, menu: () => [], ending: !!item.cancelling}, () => {});
   assert.ok([...row.querySelectorAll('button')].every(button => !button.disabled), 'both its button and its ⋯');
+});
+
+test('session Undo restores only its dismissed URL when the job has multiple copies', async () => {
+  const merged = {...job, url: application.url, copies: [application.url, job.url]};
+  shared.allJobs = [merged];
+  skipAnswer = {ok: true, closed: true};
+  undoOnly = application.url;
+  await skipSession(application);
+  assert.equal(merged.stage, 'Dismissed');
+  calls.length = 0;
+  [...doc.getElementById('toasts').querySelectorAll('button')].filter(button => /Undo/.test(button.textContent)).at(-1).click();
+  await settle();
+  assert.deepEqual(calls.filter(([name]) => name === 'undoDismiss'), [['undoDismiss', application.url]]);
+  assert.equal(merged.stage, 'Kit ready');
+  assert.match(told(), /back/i);
+});
+
+test('checked-job Undo restores every copy dismissed by that row', async () => {
+  undoOnly = null;
+  const merged = {...job, copies: [job.url, application.url]};
+  shared.allJobs = [merged];
+  calls.length = 0;
+  const press = dismissJob(merged);
+  answer({ok: true, stage: 'Dismissed'});
+  await settle();
+  answer({ok: true, stage: 'Dismissed'});
+  await press;
+  assert.deepEqual(calls.filter(([name]) => name === 'setStatus').map(([, url]) => url), merged.copies);
+  calls.length = 0;
+  [...doc.getElementById('toasts').querySelectorAll('button')].filter(button => /Undo/.test(button.textContent)).at(-1).click();
+  await settle();
+  assert.deepEqual(calls.filter(([name]) => name === 'undoDismiss').map(([, url]) => url), merged.copies);
+  assert.equal(merged.stage, 'Kit ready');
 });

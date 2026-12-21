@@ -1,4 +1,4 @@
-/* global document, window, MouseEvent, KeyboardEvent */
+/* global document, KeyboardEvent */
 // Applying's rows carry the application's ⋯ and the drawer's footer is one line in every state (owner, 21 Dec 2026: "let's add this action menu in the main list."; "the buttons placements and the
 // action menu is very chaotic"), and an application being cancelled says so on its row and in its drawer with nothing to press ("doesn't show any loading/progress state"). Layer 2: the real demo window.
 import assert from 'node:assert/strict';

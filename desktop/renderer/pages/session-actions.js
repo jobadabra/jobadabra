@@ -65,19 +65,19 @@ export async function skipSession(item) {
   if (!result?.ok) { toastMessage(t('pagesSessionStates.notSkipped'), result?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); await refreshSessions(); return; }
   jobsChanged(sessionJob(item), {stage: 'Dismissed', status: 'dismissed'});
   if (item.background?.reason === 'posting_gone') toastMessage(t('pagesReadyTab.postingRemoved'), t('pagesReadyTab.postingRemovedWhere', {jobs: t('screenCommon.jobs'), list: t('helpers.stageDismissed'), save: t('pagesCommon.save')}), jobPlace(sessionJob(item)), 'info');   // words-ok: our own hand-off reason id
-  else dismissedToast(sessionJob(item), item, result.closed);
+  else dismissedToast(sessionJob(item), {...item, copies: [item.url]}, result.closed);
   letGo(item);
   await refreshSessions();
   if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs();
 }
-/** "Job dismissed" with its Undo, for the application or checked job `about` ({url, title, company}); `closed` false: its form's tab was not found, so the person closes it. */
+/** "Job dismissed" with its Undo, for the application or checked job `about` ({url, title, company, copies}); `closed` false: its form's tab was not found, so the person closes it. */
 export function dismissedToast(job, about, closed = true) {
   toastMessage({title: t('pagesSessionStates.jobDismissed'), body: closed ? [about.title, about.company].filter(Boolean).join(' · ') : t('pagesSessionStates.skipMissingTab'), target: jobPlace(job), tone: closed ? 'info' : 'warn',
     action: {label: t('pagesCommon.undo'), run: () => undoDismiss(job, about)}});
 }
-/** Undo of a dismissal: the job's earlier stage, on every copy of its posting. It starts nothing: the job is back in the list, and applying is the person's press. */
+/** Undo of a dismissal: the job's earlier stage, only on the links that action dismissed. It starts nothing: the job is back in the list, and applying is the person's press. */
 async function undoDismiss(job, about) {
-  const result = await onEveryCopy({url: about.url, copies: job.copies}, url => window.pilot.undoDismiss(url));
+  const result = await onEveryCopy({url: about.url, copies: about.copies}, url => window.pilot.undoDismiss(url));
   if (!result?.ok) { toastMessage(t('pagesJobs.notChanged'), result?.error || t('pagesCommon.tryAgain'), jobPlace(job), 'bad'); return; }
   jobsChanged(job, {stage: result.stage, status: result.status, cancelled: false});
   toastMessage(t('pagesSessionStates.jobBack'), t('pagesSessionStates.jobBackNote'), jobPlace(job), 'good');
