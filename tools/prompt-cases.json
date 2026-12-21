@@ -16,7 +16,7 @@
     },
     "knockout-check": {
       "live": false,
-      "about": "An answer an employer can reject on by itself is typed only when a second reading of the saved lines agrees (21 Dec 2026: \"Do you have the Right to Work in France?\" was filled No beside a profile that allows the EU / EEA): offline checks with a stub client that agrees is typed, contradicts leaves no answer, and unsure, an unsaved line or no reply is shown for the person to confirm.",
+      "about": "An answer an employer can reject on by itself is typed only when a second reading of the saved lines agrees (21 Dec 2026: \"Do you have the Right to Work in France?\" was filled No beside a profile that allows the EU / EEA): offline checks with a stub client that agrees is typed, contradicts leaves no answer, and unsure, an unsaved line or no reply is shown for the person to confirm. A86, the same day: a saved line that names no place (\"the location of the role\") decides nothing for another job, and a reading that does not say where the line holds is no agreement.",
       "cases": ["app-core/test/knockout-check.test.js"],
       "prompts": {"app-core/src/knockout-check.js": ["KNOCKOUT_INSTRUCTIONS"]}
     },

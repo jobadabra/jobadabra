@@ -39,6 +39,7 @@ import {applyFlowWatch} from './apply-flow-watch.js';
 import {hadAnswers, openFlow, storeRoute} from './open-flow.js';
 import {trackEnding} from './ending-flow.js';
 import {fillAgain} from './fill-again.js';
+import {isPlaceless} from './placeless-permits.js';
 import {answerHeld} from './held-answer.js';
 import {createBackgroundApplyStore} from './background-apply-store.js';
 import {WINDOW_MS} from './tab-expect.js';
@@ -207,7 +208,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   checkedSessions.handle('sessionAnswerHeld', async (_, id, answers, more = false) => {
     const result = await answerHeld(terminals.get(String(id)), answers, background().heldParts, {more: more === true});
     appLog('apply', 'held form answered in its page', {session: String(id), ok: !!result.ok, gone: !!result.gone, written: (result.written || []).filter(each => each.ok).length, more: more === true, judged: !!result.judged});
-    return result;
+    return {...result, formOnly: (Array.isArray(answers) ? answers : []).map(each => String(each?.label || '')).filter(label => isPlaceless(storage, label))};   // never offered for later applications (lib/placeless-permits.js)
   });
   checkedSessions.handle('sessionRestart', async (_, id) => {
     const old = terminals.get(String(id));

@@ -10,3 +10,6 @@ export const APPLICANTS = {
 };
 // nationalitySaved (14 Nov 2026, Canonical's Greenhouse form held "Nationality" though the Profile had it): the same applicant with a Nationality row saved.
 APPLICANTS.nationalitySaved = {...APPLICANTS.sreNoBacklog, profile: APPLICANTS.sreNoBacklog.profile.replace('| Work permit / visa | EU citizen |', '| Nationality | Spanish |\n| Work permit / visa | EU citizen |')};
+// permitOfAnotherJob (21 Dec 2026, met live): beside the permit, an answer saved on a form for a job in London that names no place. It decides nothing for a job in Zurich.
+APPLICANTS.permitOfAnotherJob = {...APPLICANTS.sreNoBacklog, answers: APPLICANTS.sreNoBacklog.answers.replace('- Notice period:', '- Are you legally authorized to work in the location of the role?: No\n- Will you now or in the future require sponsorship within the location of the role?: Yes\n- Notice period:'),
+  page: 'Senior Site Reliability Engineer, on site in Berlin, Germany. Kubernetes, AWS, on-call.'};

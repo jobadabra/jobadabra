@@ -40,3 +40,36 @@ test('a checked answer read again with the same value keeps its verdict: no seco
   kept.save('s1', JOB, read(PAGE, [text('years', 'Years of Python', '6')]));
   assert.equal(kept.answersFor(PAGE, asked).answers[0].recheck, undefined);
 });
+
+// Why (A86, 21 Dec 2026, met live on 0.9.82): "Do you have work authorization to work in that country?" stood at "No" in Berlin, read twice by a build that never asked where the saved line holds. Kept as
+// 'settled', it was typed again at every reopen and never read again.
+const PLACE = 'Do you have work authorization to work in that country?', RIGHT = 'Do you have the right to work in France?';
+const radio = (name, label, shown, over) => ({name, type: 'radio', label, value: true, shown, declares: 'settled', ...over});
+const permits = () => createKeptForms(fs.mkdtempSync(path.join(os.tmpdir(), 'kept-permit-')), {placeless: label => label === PLACE});
+
+test('a permit answer that names no place, settled by an older build, is asked once more, then trusted; one that names a country is not', () => {
+  const kept = permits(), asked = [{field: 'p', label: PLACE}, {field: 'f', label: RIGHT}];
+  kept.save('s1', JOB, read(PAGE, [radio('p', PLACE, 'No'), radio('f', RIGHT, 'Yes')]));
+  kept.noteAsked(PAGE, {asked: asked.map(each => ({...each, answer: {field: each.field, value: each.field === 'p' ? 'No' : 'Yes', use: 'fill'}})), facts: []}, JOB);
+  const [permit, named] = kept.answersFor(PAGE, asked, JOB).answers;
+  assert.deepEqual([permit.declares, Boolean(permit.recheck), named.declares], ['none', true, 'settled'], 'what was said of it before does not count as its check');
+  assert.equal(kept.theirsFor(JOB).values.find(each => each.field === 'p').once, true, 'a kit answer that is only offered is not covered by it');
+  kept.markChecked(PAGE, [{key: permit.recheck, answer: {field: 'p', value: 'No', use: 'fill', declares: 'settled'}}], JOB);
+  assert.deepEqual([kept.answersFor(PAGE, asked, JOB).answers[0].declares, kept.answersFor(PAGE, asked, JOB).answers[0].recheck], ['settled', undefined], 'once');
+});
+
+test('the person\'s own answer to such a question is never asked again', () => {
+  const kept = permits();
+  kept.save('s1', JOB, read(PAGE, [radio('p', PLACE, 'No', {ours: false})]), {byPerson: true});
+  assert.equal(kept.answersFor(PAGE, [{field: 'p', label: PLACE}], JOB).answers[0].mine, true);
+});
+
+test('an answer given in the app for a closed form is kept in that form alone, as the person\'s', () => {
+  const kept = permits();
+  kept.save('s1', JOB, read(PAGE, [text('first', 'First name', 'Ada')]));
+  kept.noteAsked(PAGE, {asked: [{field: 'p', label: PLACE, answer: null}], facts: []}, JOB);
+  assert.equal(kept.answerMine('s1', 'A question this form does not have', 'No'), false);
+  assert.equal(kept.answerMine('s1', PLACE, 'No'), true);
+  assert.deepEqual(kept.theirsFor(JOB).values.find(each => each.field === 'p'), {field: 'p', label: PLACE, value: 'No', mine: true});
+  assert.equal(kept.notTheirs('s1'), 'unproven', 'nothing is sent before the page is read holding it');
+});

@@ -25,7 +25,7 @@ function model(answers, states = 'yes') {
     if (!request.output_config.format.schema.properties.verdicts) { calls.form += 1; return reply({ eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], answers }); }
     if (request.output_config.format.schema.properties.verdicts.items.properties.says) {   // the reading of a knockout answer has its own test (knockout-check.test.js): here it agrees
       const { saved, answers: given } = JSON.parse(request.messages[0].content);
-      return reply({ verdicts: given.map(({ id }) => ({ id, line: saved.find((line) => line.length > 12), says: 'agrees' })) });
+      return reply({ verdicts: given.map(({ id }) => ({ id, line: saved.find((line) => line.length > 12), place: 'named', says: 'agrees' })) });
     }
     calls.check.push(request);
     if (states instanceof Error) throw states;
