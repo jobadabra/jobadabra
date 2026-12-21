@@ -69,7 +69,7 @@ test('the card folds for the field it would cover, and stays for one it does not
     at('the person opens a card that folded for a check: it stays open, whatever the page draws again');
     await page.evaluate(() => { const root = document.getElementById('jobadabra-review-host').shadowRoot, frame = document.createElement('iframe'); frame.id = 'check'; frame.style.cssText = 'position:fixed;right:40px;bottom:40px;width:300px;height:80px'; document.body.append(frame); root.querySelector('.verify').hidden = true; root.querySelector('.verify').hidden = false; });
     await page.waitForFunction(() => !window.cardOpen());
-    await page.evaluate(() => document.getElementById('jobadabra-review-host').dispatchEvent(new MouseEvent('mousedown', {bubbles: true})));   // the person presses the pill
+    await page.evaluate(() => document.getElementById('jobadabra-review-host').dispatchEvent(new window.MouseEvent('mousedown', {bubbles: true})));   // the person presses the pill
     await page.evaluate(() => { window.reopen(); const verify = document.getElementById('jobadabra-review-host').shadowRoot.querySelector('.verify'); verify.hidden = true; verify.hidden = false; });
     assert.equal(await after(() => {}), true);
   } finally { await browser.close(); }
