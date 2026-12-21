@@ -81,8 +81,9 @@ ship_run_alive() {  # <pid>: a live tools/ship.sh process
   case "$(ps -o command= -p "$1" 2>/dev/null)" in *ship.sh*) return 0 ;; esac
   return 1
 }
-ship_lock_write() { printf '%s\n%s\n' "$1" "$log" > "$lockfile"; }
-ship_lock_create() { ( set -C; printf '%s\n%s\n' "$1" "$log" > "$lockfile" ) 2>/dev/null; }   # atomic: noclobber fails when the file exists
+# Why (22 Dec 2026, red on #5148): a lock written in place is empty for a moment, and a run that read it then took it for stale (6 racing runs: 2 went through). Written beside it and put in place whole.
+ship_lock_write() { printf '%s\n%s\n' "$1" "$log" > "$lockfile.$$" && mv -f "$lockfile.$$" "$lockfile"; }
+ship_lock_create() { local made=0; printf '%s\n%s\n' "$1" "$log" > "$lockfile.$$"; ln "$lockfile.$$" "$lockfile" 2>/dev/null || made=1; rm -f "$lockfile.$$"; return "$made"; }   # atomic: ln fails when the file exists
 ship_lock_release() { [ "$(sed -n 1p "$lockfile" 2>/dev/null)" != "$$" ] || rm -f "$lockfile"; }   # only this run's own file: a newer run's stays
 ship_lock_refuse() {  # <holder pid> <holder log>
   refusal_line="ship: FAILED refused: a ship run (pid $1) is alive on this worktree; this call pushed nothing and that run goes on, its log: ${2:-unknown}"
