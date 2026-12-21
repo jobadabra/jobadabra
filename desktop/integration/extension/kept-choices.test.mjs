@@ -59,7 +59,7 @@ for (const [how, realOnly] of [['the fill\'s own click', false], ['a real press'
   try {
     at('the first fill');
     const first = await open(), of = label => first.asked.find(row => row.label === label).field;
-    await fill(first.page, [[WORK, 'Yes', 'none'], [VISA, 'No', 'none']].map(([label, value, declares]) => ({field: of(label), value, declares, source: 'the AI', use: 'fill', confidence: 'high', category: 'knockout'})));
+    await fill(first.page, [[WORK, 'Yes', 'settled'], [VISA, 'No', 'settled']].map(([label, value, declares]) => ({field: of(label), value, declares, source: 'the AI', use: 'fill', confidence: 'high', category: 'knockout'})));
     assert.deepEqual(await shown(first.page), {[WORK]: 'Yes', [VISA]: 'No', [OFFICE]: ''}, 'positive control: the fill pressed them');
     kept.save('s1', job, await handoffOf(first.cdp));
 

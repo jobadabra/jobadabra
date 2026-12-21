@@ -14,6 +14,12 @@
       "cases": ["app-core/test/declared-facts.test.js"],
       "prompts": {"app-core/src/declared-facts.js": ["DECLARES_RULE", "CHECK_INSTRUCTIONS"]}
     },
+    "knockout-check": {
+      "live": false,
+      "about": "An answer an employer can reject on by itself is typed only when a second reading of the saved lines agrees (21 Dec 2026: \"Do you have the Right to Work in France?\" was filled No beside a profile that allows the EU / EEA): offline checks with a stub client that agrees is typed, contradicts leaves no answer, and unsure, an unsaved line or no reply is shown for the person to confirm.",
+      "cases": ["app-core/test/knockout-check.test.js"],
+      "prompts": {"app-core/src/knockout-check.js": ["KNOCKOUT_INSTRUCTIONS"]}
+    },
     "salary-market": {
       "live": false,
       "about": "Which salary fact of Your details is for a job's market (lib/salary-markets.js; owner's 0.9.71 retest A11): a London job and \"Salary expectation, United Kingdom\"; offline checks with a stub client that only a listed label is kept and the AI sees no amount.",

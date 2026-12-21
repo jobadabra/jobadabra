@@ -27,10 +27,10 @@ function load() {
 // → {value, key, from} or null (proposal-pick.js decides).
 export function proposalFor(item, label) {
   load();
-  const {proposals = [], choices: fieldChoices = []} = reviewStates.get(item.id) || {};   // the field's own options, not `choices` below (the AI's picks)
+  const {proposals = [], knockouts = [], choices: fieldChoices = []} = reviewStates.get(item.id) || {};   // the field's own options, not `choices` below (the AI's picks)
   const reported = proposals.find(proposal => proposal.label === label);
   if (!reported?.value && !reported?.key) keys.request(label);
-  const proposal = pickProposal({proposals, choices: fieldChoices, label, key: keys.key(label), contact, cv: fromCv});
+  const proposal = pickProposal({proposals, knockouts, choices: fieldChoices, label, key: keys.key(label), contact, cv: fromCv});
   if (!proposal?.options?.length || !proposal.value) return proposal;
   const ask = `${proposal.value}|${proposal.options.join('|')}`;
   if (!choices.has(ask) && !proposal.options.some(option => option.toLowerCase() === proposal.value.toLowerCase())) {

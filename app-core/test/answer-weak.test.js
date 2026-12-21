@@ -4,6 +4,7 @@
 // so it was only proposed (a knockout guess). Made-up profile and form; the model is a fake that plays both answers.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { agreeing } from './helpers/knockout-agrees.js';
 import { answerForm } from '../src/extension.js';
 import { quotesSaved, weakAnswer } from '../src/answer-missing.js';
 
@@ -13,7 +14,7 @@ const city = { field: 'city', label: 'City', type: 'text' };
 const reply = (answers) => ({ stop_reason: 'end_turn', usage: { billing: 'subscription' }, content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', answers }) }] });
 const guess = { field: 'notice', value: '2 weeks', confidence: 'medium', note: 'typical notice', category: 'knockout', use: 'propose', fact: 'none', link_box: 'none', declares: 'none' };
 const town = { field: 'city', value: 'Basel', confidence: 'high', note: '', category: 'contact', use: 'fill', fact: 'home_location', link_box: 'none' };
-const model = (second) => { const asked = []; return { asked, client: { messages: { create: async (request) => { asked.push(request.messages[0].content); return reply(asked.length === 1 ? [guess, town] : second); } } } }; };
+const model = (second) => { const asked = []; return { asked, client: agreeing(async (request) => { asked.push(request.messages[0].content); return reply(asked.length === 1 ? [guess, town] : second); }) }; };
 const fill = (client, traces = []) => answerForm({ PROFILE_TEXT: `${PROFILE}\nCity: Basel`, ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', onAnswer: (t) => traces.push(t) }, { url: 'https://forms.example.com/a', fields: [notice, city], page_text: '' }, client);
 
 test('a notice the profile states, first answered "none" and unsure, is asked once more and typed from the saved fact', async () => {
@@ -38,7 +39,7 @@ test('still "none", or a fact it cannot quote from the saved text: the first ans
     assert.deepEqual([held.value, held.use, traces[0].settled], ['2 weeks', 'propose', 0], note);
   }
   const sure = model([]);
-  sure.client.messages.create = async (request) => { sure.asked.push(request); return reply([{ ...guess, value: '1 month', confidence: 'high', use: 'fill', fact: 'notice_period' }, town]); };
+  sure.client = agreeing(async (request) => { sure.asked.push(request); return reply([{ ...guess, value: '1 month', confidence: 'high', use: 'fill', fact: 'notice_period' }, town]); });
   await fill(sure.client);
   assert.equal(sure.asked.length, 1);
 });

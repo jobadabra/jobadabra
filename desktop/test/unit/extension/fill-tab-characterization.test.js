@@ -131,7 +131,7 @@ test('no kit: ask before the first fill, await afterwards, then fill only the AI
 test('kit answers are mapped with review confidence and no AI call for covered fields', async () => {
   const got = await run({kitAnswers: [{field: 'q', answer: 'Tomorrow', question: 'Availability', needs_review: true, category: 'fact', declares: 'none'}]});
   assert.ifError(got.error);
-  assert.deepEqual(got.fills[0][0], [{field: 'q', value: 'Tomorrow', question: 'Availability', source: 'kit', confidence: 'low', category: 'fact', declares: 'none'}]);
+  assert.deepEqual(got.fills[0][0], [{field: 'q', value: 'Tomorrow', question: 'Availability', source: 'kit', confidence: 'low', category: 'fact', declares: 'settled'}]);
   assert.equal(got.requests.some(item => item.path === '/extension/answer'), false);
   assert.equal(got.result.card.kit, true);
 });
@@ -335,4 +335,15 @@ test('a tab closed while gathering question context does not become an AI error'
   assert.ok(result);
   assert.equal(result.aiError, null);
   assert.ok(!requests.some(item => item.path === '/extension/answer'));
+});
+
+// A71, 21 Dec 2026: a wrong "No" to the right to work could be typed from the kit with no second reading.
+test('a kit\'s knockout answer is asked of the AI, never typed from the kit; with the AI off, or failing, it is offered', async () => {
+  const form = [{...QUESTION, label: 'Do you have the right to work in France?', type: 'radio', options: ['Yes', 'No']}];
+  const kitAnswers = [{field: 'q', answer: 'No', question: form[0].label, category: 'knockout', declares: 'none'}];
+  const offered = got => got.fills.map(fill => fill[0].map(each => [each.value, each.source, each.use]));
+  const asked = await run({kitAnswers, hasKit: true}, {form});
+  assert.deepEqual([asked.fills[0][0], asked.fills[1][0][0].source], [[], 'Claude (on the page)']);
+  assert.deepEqual(offered(await run({kitAnswers, hasKit: true, useAI: false}, {form})), [[['No', 'kit', 'propose']]]);
+  assert.deepEqual(offered(await run({kitAnswers, hasKit: true}, {form, aiError: true})), [[], [['No', 'kit', 'propose']]]);
 });

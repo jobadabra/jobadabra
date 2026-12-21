@@ -29,7 +29,8 @@
       if (!row || held.has(row.field) || given.some(answer => answer.source === OWN)) continue;
       if (each.cleared) { held.add(row.field); rest = rest.map(answer => (answer.field === row.field && answer.use !== 'kind' ? {...answer, use: 'propose'} : answer)); continue; }
       // An earlier fill's value takes the place of the kit's and the details' only: any other question goes through the answer call, which gives the same value back once checked (app-core/src/kept-recheck.js).
-      if (!each.mine && (given.some(answer => answer.source !== 'kit') || !(given.length || details.has(row.field)))) continue;
+      // `once`: read by a build that did not read a knockout twice, so a kit answer that is only offered stays offered: the old value is not typed in its place.
+      if (!each.mine && (given.some(answer => answer.source !== 'kit' || (each.once && answer.use === 'propose')) || !(given.length || details.has(row.field)))) continue;
       held.add(row.field);
       rest = rest.filter(answer => answer.field !== row.field);
       mine.push({field: row.field, value: each.value, question: each.label, source: each.mine ? 'you' : 'the earlier fill', confidence: 'high', use: 'fill', category: 'normal', ...(each.draft && !each.mine ? {draft: each.draft} : {})});

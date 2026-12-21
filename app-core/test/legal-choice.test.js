@@ -2,13 +2,14 @@
 // typed from a saved answer, otherwise asked once; only a lone tick (a checkbox) or typed text stays the person's. Structure only: the field's type, never its words.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { agreeing } from './helpers/knockout-agrees.js';
 import { answerForm } from '../src/extension.js';
 import { LEGAL_CHOICE_RULE } from '../src/answer-declarations.js';
 
 let seen;
 const ask = async (fields, answers) => {
-  const client = { messages: { create: async (request) => { seen = request; return { stop_reason: 'end_turn', usage: {}, content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', pay_asks: [], answers }) }] }; } } };
-  const env = { PROFILE_TEXT: '# Alex', ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', SEARCH_TEXT: '', CV_FACTS_TEXT: '', store: { findJob: async () => null, kit: async () => null } };
+  const client = agreeing(async (request) => { seen = request; return { stop_reason: 'end_turn', usage: {}, content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', pay_asks: [], answers }) }] }; });
+  const env = { PROFILE_TEXT: '# Alex Doe, no public office', ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', SEARCH_TEXT: '', CV_FACTS_TEXT: '', store: { findJob: async () => null, kit: async () => null } };
   return (await answerForm(env, { url: 'https://example.com/j', fields, page_text: 'x' }, client)).answers;
 };
 const answer = (over) => ({ field: 'a', value: 'No', confidence: 'high', note: '', category: 'legal', use: 'fill', fact: 'other_saved', declares: 'none', ...over });

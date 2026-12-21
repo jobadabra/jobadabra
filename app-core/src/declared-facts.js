@@ -44,7 +44,8 @@ export function lineOf(source, lines) {
 export const canDeclare = (a, field) => !['contact', 'written', 'demographic'].includes(a.category) && String(a.value ?? '') !== '' && !!field && (['checkbox', 'select', 'radio', 'combobox'].includes(field.type) || !!field.options?.length
   || (/[?？؟;]\s*\*?\s*$/.test(field.label || '') && String(a.value ?? '').length <= 80));
 const isDeclared = (a) => a.declares === 'person' || (a.declares === 'worked_here' && a.fact !== 'employment_history') || (a.fact === 'relatives_at_this_company');
-const held = (a, type) => ({ ...a, value: '', use: 'propose', guess: undefined, fact: 'none', declares: 'held',
+/** The answer taken out and left for the person: no value, no suggestion, and the page is marked so the Submit gate waits (extension/page/categories.js). */
+export const held = (a, type) => ({ ...a, value: '', use: 'propose', guess: undefined, fact: 'none', declares: 'held',
   category: ['legal', 'consent'].includes(a.category) && !CHOICES.includes(type) ? 'legal' : 'knockout' });   // a lone tick stays the person's own agreement
 
 /**

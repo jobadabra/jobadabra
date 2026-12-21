@@ -10,6 +10,7 @@ import {t} from '../i18n/server-notices.js';
 import {t as own} from '../i18n/own-popup.js';
 import {NO_PLACE} from '../renderer/targets.js';
 import {applicationReport} from './application-report.js';
+import {knockoutsChecked} from './knockout-counts.js';
 import {availableLetter} from './letter-availability.js';
 import {createAsks, runMomentOf} from './asks.js';
 import {takeCrashMark} from './crash-monitors.js';
@@ -176,7 +177,7 @@ export function registerExtServerHandlers(ctx) {
     asks.moment(result);   // last: a failing settings write must not skip the counts above
   });
   server.setProposalReporter(items => recipeReporter.proposal(items));
-  server.setAnswerReporter(trace => { if (!testRun()) recipeReporter.answer(trace); });   // per-AI-family answer metrics, never from a test run
+  server.setAnswerReporter(trace => { if (!testRun()) { recipeReporter.answer(trace); knockoutsChecked(trace); } });   // per-AI-family answer metrics, never from a test run
   // After a search: how much of the market the role keywords caught (data/coverage.json, src/coverage.py), as anonymous counts, once per crawl.
   pipeline.onRunEnd(({args, code}) => {
     if (code !== 0 || args[1] !== 'daily') return;

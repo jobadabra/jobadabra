@@ -5,13 +5,15 @@
 // Guarded by app-core/test/kept-recheck.test.js.
 
 import { canDeclare } from './declared-facts.js';
+import { readsAsKnockout } from './knockout-check.js';
 
 // A date (2027-02-01, 1.2.2027, 01/02/27) or a number (6, 120 000, 3.5): the kinds of value a field's meaning decides; a name or a sentence is never asked again.
 const DATE_OR_NUMBER = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d[\d\s'.,]*)$/;
 const plain = ({ recheck, mine, ...answer }) => answer;   // the marks never reach the page
-// Why (20 Dec 2026, coordinator 27: a kept form "may hold such an answer from before the fix"): a choice, a tick or a short answer to a written question may be a declaration about the person that
-// nothing saved states (declared-facts.js), so one never judged (no `declares`) is asked once too. By the control's shape only; what the person answered themselves (`mine`) is never asked.
-const mayDeclare = (a, field) => !a.mine && !a.declares && canDeclare(a, field);
+// Why (20 and 21 Dec 2026, coordinator 27: a kept form "may hold such an answer from before the fix"; A71, a wrong "No" to the right to work): a choice, a tick or a short answer to a written
+// question may be a declaration nothing saved states (declared-facts.js) or a knockout read only once (knockout-check.js), so one never judged (no `declares`), or judged by an older build
+// ('none'), is asked once, then 'settled'. By the control's shape only; what the person answered themselves (`mine`) is never asked.
+const mayDeclare = (a, field) => !a.mine && (!a.declares || a.declares === 'none') && canDeclare(a, field);
 const suggested = ({ choice, ...answer }) => (choice ? { ...answer, use: 'propose' } : answer);   // never judged: shown, not typed
 
 /**
@@ -55,7 +57,8 @@ export function settleKept(kept, answers) {
     // A legal reading (an agreement, a certification, a declaration in a text box or a tick) is never an ordinary answer, with or without `declares`: what it says holds, the old value does not come back (Codex review on #4991).
     if (a.category === 'legal') { checked.push({ ...asked, answer: a }); return a; }
     // A choice was asked only whether it is a declaration: one the AI says is not comes back as it was, whatever the AI would answer now. "Worked here before" is one: its answer follows the CV's history, so an older "No" is compared below.
-    if (choice && a.declares === 'none') { const verdict = { ...held, declares: 'none' }; checked.push({ ...asked, answer: verdict }); return verdict; }
+    // A knockout is not: its answer was read twice now, the old one was not, so the two are compared below.
+    if (choice && a.declares === 'settled' && !readsAsKnockout(a)) { const verdict = { ...held, declares: 'settled' }; checked.push({ ...asked, answer: verdict }); return verdict; }
     // No word on it is "not known", never "ordinary": the old value is shown, not typed, and stays unchecked.
     if (choice && !a.declares) return { ...held, use: 'propose' };
     // The same value: the person's own text with the check's use, confidence and note, so its doubt stays a proposal (Codex review on #4933).

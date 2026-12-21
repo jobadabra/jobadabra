@@ -2,11 +2,12 @@
 // none is only proposed, and on this Mac's store the ask gets the job and its drafted kit (before, a SQLite user's ask got neither).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { agreeing } from './helpers/knockout-agrees.js';
 import { FACT_KEYS, FACT_RULE, typeGuess } from '../src/answer-facts.js';
 
 const reply = (answers) => ({ stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5, billing: 'subscription' },
   content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', answers }) }] });
-const fakeClient = (answers, seen = []) => ({ messages: { create: async (request) => { seen.push(request); return reply(answers); } } });
+const fakeClient = (answers, seen = []) => agreeing(async (request) => { seen.push(request); return reply(answers); });
 const env = { PROFILE_TEXT: 'Work permit: EU citizen', ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '' };
 const fields = [{ field: 'permit', label: 'Do you need sponsorship to work in Switzerland?', type: 'radio', options: ['Yes', 'No'], required: true },
   { field: 'heard', label: 'How did you hear about us?', type: 'select', options: ['Website', 'Friend'], required: true }];
