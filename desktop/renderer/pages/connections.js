@@ -251,7 +251,7 @@ async function disconnectGoogle() {
   settingDone(result, {done: t('pagesDynamicSetup.m93', {"value1": result.github === true ? t('pagesDynamicSetup.hereAlways') : '', "value2": result.revoked ? '' : t('pagesDynamicSetup.googleRevokeHelp')}), target: {card: 'google'}});
   showGoogle();
 }
-function alertLine(name, text) { const line = document.querySelector(`[data-secret="${name}"]`); line.textContent = text; line.classList.remove('on'); line.classList.add('is-plain'); document.dispatchEvent(new CustomEvent('message-said', {detail: {id: name, tone: 'error', line}})); }
+function alertLine(name, text) { const line = document.querySelector(`[data-secret="${name}"]`); line.textContent = text; line.classList.remove('on'); line.classList.add('is-plain'); document.dispatchEvent?.(new CustomEvent('message-said', {detail: {id: name, tone: 'error', line}})); }
 
 // Run at start-up, in the order the window has always done it (app.js calls each page's init in turn).
 export async function init() {

@@ -7,7 +7,7 @@
 import {featureUsed} from './feature-steps.js';
 import {WAKE_SETTLE_MS} from './awake.js';
 import {connected} from './connect-tries.js';
-import {FLOWS, NO_ATTEMPT, startAttempt, trackFlow} from './flow-health.js';
+import {FLOWS, startAttempt, trackFlow} from './flow-health.js';
 import {JOB_STOPPED, runFailure} from './run-failure.js';
 import {MAIL_WORDS} from './run-result.js';
 

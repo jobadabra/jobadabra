@@ -5,6 +5,7 @@ import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
 import {reportable, whyKey} from '../connect-report-model.js';
 import {reportConnection} from './report.js';
+import {SERVICES} from './services-list.js';
 
 const reportButton = (service, found) => {
   const button = Object.assign(el('button', 'secondary connect-report', t('pagesReport.connectButton')), {type: 'button'});
@@ -13,7 +14,7 @@ const reportButton = (service, found) => {
 };
 
 // The same connections outside the Connections list (setup, suggestions, pop-ups): under the line that says the try did not work.
-const NAMES = {gmail: 'Gmail', google: 'Google Calendar', ai: 'AI', 'linkedin-jobs': 'LinkedIn jobs', notion: 'Notion', telegram: 'Telegram', cloud: 'GitHub', 'tg-cloud': 'Telegram', extension: 'Chrome extension'};
+const nameOf = id => SERVICES.find(service => service.id === id)?.name;   // the connection's own name, as its card says it
 const LINES = {'gmail-message': 'gmail', 'gmail-imap-message': 'gmail', 'google-message': 'google', 'set-notion-message': 'notion', 'notion-connect-message': 'notion', NOTION_TOKEN: 'notion',
   'telegram-message': 'telegram', 'tg-cloud-message': 'tg-cloud', 'cloud-message': 'cloud', 'ai-message': 'ai', 'ai-openai-message': 'ai', 'ai-gemini-message': 'ai', 'ai-openrouter-message': 'ai', 'ai-free-message': 'ai'};
 document.addEventListener('message-said', async ({detail: {id, tone, line = document.getElementById(id)}}) => {
@@ -22,7 +23,7 @@ document.addEventListener('message-said', async ({detail: {id, tone, line = docu
   const said = line.dataset.said = String(Number(line.dataset.said || 0) + 1);
   if (tone === 'ok' || tone === 'waiting' || !line.textContent) return;
   const connection = LINES[id], found = reportable((await window.pilot.connectTries().catch(() => ({})))[connection], false);
-  if (found && line.dataset.said === said) line.after(reportButton({id: connection, name: NAMES[connection]}, found));
+  if (found && line.dataset.said === said) line.after(reportButton({id: connection, name: nameOf(connection)}, found));
 });
 
 // What the Connections list last drew, so ⌘K offers only what its rows would.
@@ -30,10 +31,10 @@ let drawn = {on: {}, lost: {}, turn: 0};
 async function reportLatest() {
   const tries = await window.pilot.connectTries().catch(() => ({}));
   const found = [...new Set([...Object.keys(tries), ...Object.keys(drawn.lost).filter(id => drawn.lost[id])])]
-    .map(id => [id, reportable(tries[id], drawn.on[id], {lost: !!drawn.lost[id]})]).filter(([id, tried]) => tried && NAMES[id]).sort((a, b) => b[1].at - a[1].at)[0];
+    .map(id => [id, reportable(tries[id], drawn.on[id], {lost: !!drawn.lost[id]})]).filter(([id, tried]) => tried && nameOf(id)).sort((a, b) => b[1].at - a[1].at)[0];
   if (!found) { document.querySelector('.nav[data-view=settings]:not([data-settings])')?.click(); document.querySelector('[data-settings-go=connections]')?.click(); return; }
   const [id, tried] = found;
-  void reportConnection({id, name: NAMES[id]}, tried, t(`pagesReport.${whyKey(tried.reason)}`));
+  void reportConnection({id, name: nameOf(id)}, tried, t(`pagesReport.${whyKey(tried.reason)}`));
 }
 addCommand({group: 'Go to', name: () => t('pagesReport.connectCommand'), hint: '', keywords: 'report connection connect gmail linkedin notion telegram extension failed', run: () => void reportLatest()});
 
