@@ -38,7 +38,7 @@ test('live changes and clears are available to a cold reader without the quit sn
   await keeper.snap(item);
   async function editAt(value, url = handoff.url) {
     now += 10;
-    edit = {url, snapshot: {fields: [{...handoff.snapshot.fields[0], value}]}};
+    edit = {url, snapshot: {fields: [{...handoff.snapshot.fields[0], value, ...(value === '' ? {emptied: true} : {})}]}};
     await keeper.keepEdit(item.id, () => item);
     return createKeptForms(dir, {...lock, now: () => now}).read('s1');
   }

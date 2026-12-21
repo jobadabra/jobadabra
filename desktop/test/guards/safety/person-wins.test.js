@@ -15,18 +15,20 @@ import {sessionTabUrl} from '../../../lib/session-tab.js';
 const JOB = 'https://jobs.example.test/role-1', PAGE = sessionTabUrl(JOB, 's1');
 const HELD = {id: 's1', url: JOB, background: {state: 'ready_for_review'}}, FILLING = {...HELD, background: {state: 'filling'}};
 const LABELS = {notice: 'Notice period', company: 'Current company', email: 'Email'}, FILLED = {notice: '3 months', company: 'Acme', email: 'ada@example.test'};
-const read = values => ({url: PAGE, snapshot: {fields: Object.entries(values).map(([id, value]) => ({id, type: 'text', label: LABELS[id], value})), files: []}});
+// `gone`: the fields the person emptied by hand, as the page says it (live.mjs `emptied`; the real page and real keys: integration/app/emptied-by-hand.test.mjs).
+const read = (values, gone = []) => ({url: PAGE, snapshot: {fields: Object.entries(values).map(([id, value]) => ({id, type: 'text', label: LABELS[id], value, ...(gone.includes(id) ? {emptied: true} : {})})), files: []}});
 
 // A form filled once and kept, as it stands when the app hands it to the person.
 async function rig(t, first = FILLED) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'person-wins-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
-  let page = first;
-  const kept = createKeptForms(dir, {now: () => 1000}), answer = async () => page && read(page);
+  let page = first, gone = [];
+  const kept = createKeptForms(dir, {now: () => 1000}), answer = async () => page && read(page, gone);
   const keeper = createFormKeeper({kept, page: async () => 'ws://held', send: async () => {}, read: answer, readEdit: answer, editMs: 1});
   await keeper.snap(FILLING);
   const theirs = () => Object.fromEntries((kept.theirsFor(JOB)?.values || []).filter(each => each.mine || each.cleared).map(each => [each.field, each.cleared ? 'cleared' : each.value]));
-  return {dir, kept, keeper, theirs, file: path.join(dir, 's1.json'), shows: values => { page = {...page, ...values}; }, only: values => { page = values; }, edit: async values => { page = {...page, ...values}; await keeper.keepEdit('s1', () => HELD); }};
+  const hand = values => { page = {...page, ...values}; gone = Object.keys(page).filter(id => page[id] === '' && (id in values || gone.includes(id))); };   // the person's own keys
+  return {dir, kept, keeper, theirs, file: path.join(dir, 's1.json'), shows: values => { page = {...page, ...values}; }, only: values => { page = values; }, hand, edit: async values => { hand(values); await keeper.keepEdit('s1', () => HELD); }};
 }
 
 test('an edit and a clear in the live view are theirs; what the fill typed is not', async t => {
@@ -54,9 +56,9 @@ test('what they type into an empty field is theirs; a field first seen already f
 
 test('the last edits before the app closes or the form is closed are theirs too', async t => {
   const r = await rig(t);
-  r.shows({notice: '2 months'});
+  r.hand({notice: '2 months'});
   await r.keeper.snapAll([HELD]);
-  r.shows({company: ''});
+  r.hand({company: ''});
   await r.keeper.snap(HELD, {byPerson: r.keeper.editable(HELD)});
   assert.deepEqual(r.theirs(), {notice: '2 months', company: 'cleared'});
 });
@@ -116,7 +118,7 @@ for (const [state, left, shown, sent] of STATES) {
     const answer = async () => fields && {url: PAGE, snapshot: {fields, files: []}}, kept = createKeptForms(dir, {now: () => 1000});
     const keeper = createFormKeeper({kept, page: async () => 'ws://held', send: async () => {}, read: answer, readEdit: answer, editMs: 1});
     await keeper.snap(FILLING);
-    fields = left;
+    fields = left.map(each => (each.value === '' ? {...each, emptied: true} : each));
     await keeper.snap(HELD, {byPerson: true});
     const owned = () => JSON.stringify(kept.theirsFor(JOB).values.filter(each => each.mine || each.cleared)), mine = owned();
     assert.notEqual(mine, '[]');
@@ -153,12 +155,34 @@ test('an answer proven on one step stays proven when the next step no longer sho
   assert.equal(r.keeper.notTheirs('s1'), 'unproven', 'a page that can no longer be read proves nothing');
 });
 
-test('a page that loaded again empty clears nothing', async t => {
+test('a page that loaded again empty, or that emptied its own fields, clears nothing', async t => {
+  const r = await rig(t);
+  await r.edit({notice: '2 months'});
+  r.shows({notice: '', company: '', email: ''});
+  await r.edit({});
+  assert.deepEqual(r.theirs(), {notice: '2 months'});
+  assert.equal(r.kept.keptAnswers('s1').answers.length, 3, 'every answer is still kept');
+  assert.equal(r.keeper.notTheirs('s1'), 'unproven', 'and nothing is sent until the page holds them again');
+  await r.edit({email: 'new@example.test'});
+  assert.deepEqual(r.theirs(), {notice: '2 months', email: 'new@example.test'}, 'one answer typed after it clears none of the others');
+});
+
+// Why (#5026, 21 Dec 2026): a reload was told by counting the empty fields, more than one of them.
+test('a person who empties every field at once gets none of the old answers back, only an offer', async t => {
   const r = await rig(t);
   await r.edit({notice: '2 months'});
   await r.edit({notice: '', company: '', email: ''});
-  assert.deepEqual(r.theirs(), {notice: '2 months'});
-  assert.equal(r.kept.keptAnswers('s1').answers.length, 3, 'every answer is still kept');
+  assert.deepEqual(r.theirs(), {notice: 'cleared', company: 'cleared', email: 'cleared'});
+  assert.deepEqual([r.kept.keptAnswers('s1').answers, r.kept.theirsFor(JOB).values.filter(each => each.value)], [[], []]);
+});
+
+test('a form of one field: emptied by the person it stays empty, loaded again its answer stays', async t => {
+  const emptied = await rig(t, {notice: '3 months'}), loaded = await rig(t, {notice: '3 months'});
+  await emptied.edit({notice: ''});
+  assert.deepEqual(emptied.theirs(), {notice: 'cleared'});
+  loaded.shows({notice: ''}); await loaded.edit({});
+  assert.deepEqual(loaded.theirs(), {});
+  assert.equal(loaded.kept.keptAnswers('s1').answers[0].answer.value, '3 months');
 });
 
 test('a long letter they edited comes back whole, and a change at its end is noticed', async t => {

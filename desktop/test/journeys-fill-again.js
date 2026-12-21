@@ -2,11 +2,15 @@
 // Applying → the drawer said "The page is closed … Open in my browser" with no such button. Now the card says the form was closed and its row offers Fill it again, which queues
 // the job again in its own mode (owner, 19 Dec 2026: "Fill it again keeps the job's mode unless its max is background"): a Full automation one goes on with its own confirmation stamp.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import * as terminals from '../lib/terminals.js';
 import {registerSessionHandlers} from '../lib/session-handlers.js';
 import {registerApplyHandlers} from '../lib/apply-handlers.js';
+import {createKeptForms} from '../lib/kept-forms.js';
+import {createFormKeeper} from '../lib/kept-forms-keeper.js';
 import {liveButtons, liveCard} from '../renderer/live-card.js';
 
 test('scenario: a form closed by a restart says so, and Fill it again queues it in its own mode', async () => {
@@ -45,4 +49,21 @@ test('scenario: an unconfirmed send keeps its attempt when stale Jobs and drawer
   assert.match((await handles.get('sessionSkip')({}, id)).error, /check whether it went through/i);
   await assert.rejects(handles.get('sessionRemove')({}, id), /check whether it went through/i);
   assert.deepEqual(terminals.byUrl(url).background, background);
+});
+
+// Why (#5026, 21 Dec 2026): the app took a person who emptied every field for a page that had loaded again, and the next fill typed the old answers back. Real keys in a real page: integration/app/emptied-by-hand.test.mjs.
+test('scenario: every answer emptied by hand in the live view is only offered by Fill it again; after a reload, or a reset by the site, the answers come back', async t => {
+  const url = 'https://jobs.example.test/three-questions', LABELS = {notice: 'Notice period', company: 'Current company', city: 'City'}, FILLED = {notice: '3 months', company: 'Acme', city: 'Bern'};
+  for (const [left, byHand] of [['emptied by the person', true], ['loaded again, or reset by the site', false]]) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fill-again-emptied-')), item = {id: 's1', url, background: {state: 'ready_for_review'}};
+    t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+    let page = Object.entries(FILLED).map(([id, value]) => ({id, type: 'text', label: LABELS[id], value, declares: 'none'}));
+    const kept = createKeptForms(dir), read = async () => ({url, snapshot: {fields: page, files: []}});
+    const keeper = createFormKeeper({kept, page: async () => 'ws://held', send: async () => {}, read, readEdit: read, editMs: 1});
+    await keeper.snap({...item, background: {state: 'filling'}});
+    page = page.map(each => ({...each, value: '', ...(byHand ? {emptied: true} : {})}));
+    await keeper.keepEdit('s1', () => item);
+    const given = Object.fromEntries(kept.theirsFor(url).values.map(each => [each.field, each.cleared ? 'only offered' : each.value]));   // what the next fill of this job types before anything else
+    assert.deepEqual(given, byHand ? {notice: 'only offered', company: 'only offered', city: 'only offered'} : FILLED, left);
+  }
 });

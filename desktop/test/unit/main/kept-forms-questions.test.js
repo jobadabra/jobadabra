@@ -45,7 +45,7 @@ async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = 
   return {asked, judged, together, typed, proposed: Object.fromEntries(body.answers.filter(each => each.use === 'propose').map(each => [each.field, each.value])), open: FIELDS.map(each => each.field).filter(field => !typed[field])};
 }
 // The page as the hidden tab holds it when the app goes away: what was typed, the open questions empty.
-const snapshot = typed => ({url: PAGE, storage: {cookies: [], origins: []}, snapshot: {files: [], fields: FIELDS.map(({field, label}) => ({id: field, name: field, type: 'text', label, value: typed[field] || ''}))}});
+const snapshot = typed => ({url: PAGE, storage: {cookies: [], origins: []}, snapshot: {files: [], fields: FIELDS.map(({field, label}) => ({id: field, name: field, type: 'text', label, value: typed[field] || '', ...(typed[field] === '' ? {emptied: true} : {})}))}});   // '' = the person emptied it (live.mjs `emptied`)
 async function filledThenRestarted() {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kept-questions-')), kept = createKeptForms(folder), first = await fill(kept, FIRST);
   assert.deepEqual(first.open, ['visa', 'languages'], 'before the restart: two questions for the person');

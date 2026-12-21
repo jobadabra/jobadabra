@@ -60,10 +60,10 @@ function take(kept, each, byPerson) {
 export function keptTheirs(old, read, {byPerson = false, others = []} = {}) {
   const byKey = list => new Map((list || []).map(each => [keyOf(each), each]));
   const kept = {answers: byKey(old?.answers), cleared: byKey(old?.cleared), blanks: new Set(old?.blanks || [])};
-  const held = read.filter(each => kept.answers.has(keyOf(each)));
-  // Every answer gone at once is a page that loaded again, never a person emptying it field by field: the kept ones stay.
-  const reloaded = held.length > 1 && held.every(each => each.answer.value === '');
-  if (!reloaded) for (const each of read) take(kept, each, byPerson);
+  // An empty field takes a kept answer away only when the page says the person emptied it by hand (live.mjs `emptied`). A page that loaded again, or a site that emptied its own field, takes nothing away.
+  // Why (#5026, 21 Dec 2026): it was told by counting (more than one answer, all empty), so a person who emptied every field got the old answers back, and one reload of a one-field form lost its answer.
+  const unsaid = each => each.answer.value === '' && !each.emptied && kept.answers.has(keyOf(each));
+  for (const each of read) if (!unsaid(each)) take(kept, each, byPerson);
   const answers = [...kept.answers.values()], cleared = [...kept.cleared.values()], page = [...read.map(({field, label, answer}) => ({field, label, value: answer.value})), ...others];
   return {answers, cleared, proven: provenBy(new Set(old?.proven || []), owed({answers, cleared}), page), blanks: [...kept.blanks].slice(-MAX_BLANKS)};
 }

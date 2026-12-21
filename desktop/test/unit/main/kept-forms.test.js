@@ -44,7 +44,7 @@ const form = 'https://jobs.example.test/apply';
 const role = id => `${form}?job=${id}`;
 const salary = [{field: 'salary', label: 'Expected pay'}];
 const answerAt = (kept, url, job) => kept.answersFor(url, salary, job)?.answers[0]?.value ?? null;
-const savePay = (kept, session, job, page, value) => kept.save(session, job, read(page, [text('salary', 'Expected pay', value)], []));
+const savePay = (kept, session, job, page, value) => kept.save(session, job, read(page, [{...text('salary', 'Expected pay', value), ...(value === '' ? {emptied: true} : {})}], []));   // '' = the person emptied it (live.mjs `emptied`)
 
 test('query-distinct role answers survive either session-file order; an unseen role gets none', () => {
   for (const first of ['aaa', 'zzz']) {
@@ -122,7 +122,7 @@ test('resetting a dropdown to an empty placeholder removes the old choice withou
   const kept = createKeptForms(folder()), page = role(1);
   const pick = (value, shown, picked) => ({id: 'select', type: 'select-one', label: 'Select one', value, shown, picked});
   kept.save('clear', page, read(page, [pick('one', 'One', true)], []));
-  kept.save('clear', page, read(page, [pick('', 'Pick one', false)], []));
+  kept.save('clear', page, read(page, [{...pick('', 'Pick one', false), emptied: true}], []));
   assert.deepEqual(kept.read('clear').answers, []);
 });
 

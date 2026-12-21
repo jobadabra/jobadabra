@@ -38,7 +38,7 @@ function snapshotValue(field) {
  * Why (16 Dec 2026, owner: "when I try to finish the missing fields/steps, it basically starts a new session from scratch"): only our server's
  * runs carried answers, so a local hand-over's form was read and asked again. */
 export function answersFromSnapshot(fields = [], {includeClears = false} = {}) {
-  const answer = (field, label, value, each) => ({field: String(field).slice(0, 200), label: String(label || '').slice(0, 300), ...(includeClears && each.ours === true ? {ours: true} : {}),   // ours: still as our fill left it (kept-theirs.js)
+  const answer = (field, label, value, each) => ({field: String(field).slice(0, 200), label: String(label || '').slice(0, 300), ...(includeClears && each.ours === true ? {ours: true} : {}), ...(includeClears && value === '' && each.emptied === true ? {emptied: true} : {}),   // ours: still as our fill left it; emptied: by the person's own hand (kept-theirs.js)
     answer: {field: String(field).slice(0, 200), value: String(value).slice(0, MAX_VALUE), confidence: 'high', note: 'filled before the hand-over', category: 'normal', use: 'fill', fact: 'none', link_box: 'none',
       ...(each.declares ? {declares: each.declares} : {}), ...(DRAFTS.has(each.draft) ? {draft: each.draft} : {}), ...(each.ours === false ? {mine: true} : {})}});   // mine: the person's own answer, never asked again (app-core/src/kept-recheck.js)
   const out = [];
