@@ -1,5 +1,5 @@
 name: CI · PR verdict
-run-name: ${{ github.event_name == 'workflow_dispatch' && 'PR verdict sweep · on time (Worker cron)' || github.event_name == 'schedule' && 'PR verdict sweep · GitHub schedule (backup)' || 'CI · PR verdict' }}
+run-name: ${{ inputs.sha && format('PR verdict · asked by run {0}', inputs.ended_run) || github.event_name == 'workflow_dispatch' && 'PR verdict sweep · on time (Worker cron)' || github.event_name == 'schedule' && 'PR verdict sweep · GitHub schedule (backup)' || 'CI · PR verdict' }}
 # Job: report health
 # Design: counted runs: the newest per workflow; for E2E for PR runs, per workflow + title.
 # tools/pr-verdict.py alone owns verdict(H) = f(H's workflow runs, read fresh).
@@ -13,6 +13,17 @@ on:
   schedule:
     - cron: '*/10 * * * *'
   workflow_dispatch:
+    # Why (21 Dec 2026, owner saw "running 7.1 min" on a finished run): GitHub sends no workflow_run for a run the workflow token started (none of 100 event writers came from
+    # one), so the PR's e2e run asks here itself when it ends (e2e.yml `tell-verdict`). No inputs: the sweep.
+    inputs:
+      sha:
+        description: 'One commit to judge now (empty = sweep the pending open PRs)'
+        type: string
+        default: ''
+      ended_run:
+        description: 'With sha: the run that asked; waited for (2 min at most), so it is read as ended'
+        type: string
+        default: ''
   workflow_run:
     types: [completed]
     workflows:
@@ -48,7 +59,7 @@ permissions:
 jobs:
   sweep:
     name: Find pending open PR heads
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.sha)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -98,13 +109,14 @@ jobs:
       always() && (
       (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_sha == github.event.workflow_run.pull_requests[0].head.sha)
       || startsWith(github.event.workflow_run.display_title, 'E2E for PR · ')
+      || inputs.sha
       || (needs.sweep.result == 'success' && needs.sweep.outputs.heads != '[]'))
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        sha: ${{ fromJSON(needs.sweep.outputs.heads || format('["{0}"]', github.event.workflow_run.head_sha)) }}
+        sha: ${{ fromJSON(needs.sweep.outputs.heads || format('["{0}"]', inputs.sha || github.event.workflow_run.head_sha)) }}
     # Why (30 Oct 2026, owner: "PR verdicts still don't work properly"): branch queues drop completions; newest per-head writer reads later.
     # Concurrency applies before if: skipped events use run_id, never a handled head's group. Sweeps share the head's group.
     concurrency:
@@ -113,7 +125,7 @@ jobs:
         || startsWith(github.event.workflow_run.display_title, 'E2E for PR · ')) && github.event.workflow_run.head_sha
         || (github.event_name != 'workflow_run' && matrix.sha) || github.run_id }}
       cancel-in-progress: true
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: write         # the commit's workflow runs (read) and the search pair's start (write: tools/pr_verdict_pair.py, workflow_dispatch of search-pair.yml; owner via sa, 14 Nov 2026)
       checks: write          # failed steps' annotations (read: desktop/e2e/ci-alert.mjs stepCauses, tools/pr_flaky.py) and one display row per by-hand run on the PR's current head (write: tools/pr_verdict_rows.py; never a required check)
@@ -153,6 +165,17 @@ jobs:
         with:
           phase: start
         timeout-minutes: 5
+      - name: Wait for the run that asked to end
+        if: inputs.ended_run
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.ended_run }}
+        run: |
+          for _ in $(seq 1 24); do
+            [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .status)" = completed ] && break
+            sleep 5
+          done
       - name: All checks passed?
         id: verdict
         timeout-minutes: 5

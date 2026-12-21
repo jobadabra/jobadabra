@@ -18,6 +18,27 @@ def run(id, title='E2E for PR · jobs · topic', status='completed', conclusion=
     return {'databaseId': id, 'workflowName': 'E2E', 'displayTitle': title, 'status': status, 'conclusion': conclusion if status == 'completed' else '', 'event': event, 'createdAt': at, 'updatedAt': end}
 
 
+class AReplacedCommitAndARunWithNoEvent(unittest.TestCase):
+    def test_a_replaced_commit_has_its_open_rows_closed_and_nothing_else(self):
+        gh = Gh(open_rows=[{'id': 9, 'external_id': 'pr-verdict-row:5'}])
+        rows.retire(REPO, 'old', gh)
+        patch = [c for c in gh.calls if 'PATCH' in c]
+        self.assertEqual(len(patch), 1)
+        self.assertIn('repos/o/r/check-runs/9', patch[0])
+        self.assertIn('output[title]=superseded by a newer commit', patch[0])
+        dry = Gh(open_rows=[{'id': 9, 'external_id': 'pr-verdict-row:5'}])
+        rows.retire(REPO, 'old', dry, dry_run=True)
+        self.assertEqual(dry.calls, [])
+
+    def test_the_prs_e2e_run_asks_the_verdict_itself_and_the_verdict_takes_the_commit(self):
+        """21 Dec 2026: a token-started run sends no workflow_run event, so without this its row stays "running" until the sweep, and for ever on a replaced commit."""
+        e2e, verdict = ((ROOT / '.github' / 'workflows' / name).read_text(encoding='utf-8') for name in ('e2e.yml', 'pr-verdict.yml'))
+        self.assertIn('gh workflow run pr-verdict.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$GITHUB_SHA" -f ended_run="$GITHUB_RUN_ID"', e2e)
+        self.assertIn("    name: Update the PR's verdict\n    needs: [plan, suite, report]", e2e)
+        for part in ("      sha:\n", "      ended_run:\n", "!inputs.sha)", "|| inputs.sha\n", "inputs.sha || github.event.workflow_run.head_sha"):
+            self.assertIn(part, verdict)
+
+
 class Gh:
     def __init__(self, listed=(), open_rows=()):
         self.listed, self.open_rows, self.calls = list(listed), list(open_rows), []
