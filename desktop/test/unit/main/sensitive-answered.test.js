@@ -24,7 +24,7 @@ const ofAsked = list => (list || []).filter(row => row.question === ASKED).map(r
 
 for (const flag of ['sensitive', 'person_only']) {
   test(`a ${flag} question blocks until the person saves an answer${flag === 'sensitive' ? '; then it is covered and leaves the answers queue' : ', and stays theirs on each form even then'}`, async () => {
-    const s = fresh({[keyOf(ASKED)]: {reuse: 'reusable', covered_by: '', sensitive: flag === 'sensitive', person_only: flag === 'person_only', question: ASKED, asked: 1, v: 8}});
+    const s = fresh({[keyOf(ASKED)]: {reuse: 'reusable', covered_by: '', sensitive: flag === 'sensitive', person_only: flag === 'person_only', question: ASKED, asked: 1, v: 9}});
     assert.deepEqual((await matchNow(s)).map(item => item.kind), ['answer'], 'nothing saved: only the person can answer it');
     const queued = await queueMissing(s, JOB, {check: async () => ({questions: [ASKED], match: {missing: await matchNow(s), unjudged: 0, unnamed: 0}}), questions, verdicts});
     assert.equal(queued.added, 1);

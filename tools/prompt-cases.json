@@ -114,6 +114,12 @@
         "src/ai/mail_config.py": ["SYSTEM"]
       }
     },
+    "check-facts": {
+      "live": false,
+      "about": "whether what the person saved answers a question the form check would call missing (desktop/lib/check-facts.js; owner, 21 Dec 2026: \"Yes, build it\"): languages, a salary covering the job's country, experience, notice and worked here before are answered; a main language with two in use, a skill or licence not mentioned, a relative or directorship are not. Replayed through claude -p on a fictional applicant.",
+      "cases": ["desktop/test/fixtures/check-facts-cases.json"],
+      "prompts": {"desktop/lib/check-facts.js": ["INSTRUCTIONS"]}
+    },
     "question-reuse": {
       "live": false,
       "about": "whether a form question is reusable, one job's or consent (desktop/lib/question-reuse.js): a question about this one employer is one job's even when unnamed (how did you hear, applied here before, which office); worked here before is reusable, its no being the complete employment history (owner, 18 Dec 2026); stances and facts stay reusable (owner, 28 Oct 2026: the 21-item queue). Replayed before/after on Haiku through claude -p",

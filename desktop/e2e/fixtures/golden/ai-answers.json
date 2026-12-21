@@ -166,6 +166,11 @@
         "refuse": "no-answer"
       }
     },
+    "check_facts": {
+      "answer": {
+        "refuse": "no-answer"
+      }
+    },
     "question_formats": {
       "answer": {
         "refuse": "no-answer"

@@ -10,6 +10,7 @@ import {pack, unpack} from '../lib/apply-readiness.js';
 import {mayTake, skipCancelled} from '../lib/scheduled-apply.js';
 import {createStorage} from '../lib/storage.js';
 import * as engine from '../lib/store/engine.js';
+import {openStore} from '../lib/store/index.js';
 import * as questions from '../lib/questions.js';
 import * as verdicts from '../lib/question-verdicts.js';
 import {queueMissing} from '../lib/queue-job-missing.js';
@@ -46,7 +47,7 @@ test('scenario: a 404 closes a saved job, and leaves one whose filled form waits
 test('scenario: "Answer it" on one checked job, answered in the queue: the other job that asked the same is ready too, and the window hears both', async t => {
   const s = fresh(), ASKED = 'Do you have a driving licence?', urls = ['https://jobs.example/open', 'https://jobs.example/other'], match = {missing: [{kind: 'answer', label: ASKED, asked: ASKED}], unjudged: 0, unnamed: 0};
   const read = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: true, simple: true, why: 'a simple form', questions: [ASKED]};
-  s.saveSettings({questionVerdicts: {[keyOf(ASKED)]: {reuse: 'reusable', covered_by: '', question: ASKED, v: 8, sig: '', sensitive: false, person_only: false}}});
+  s.saveSettings({questionVerdicts: {[keyOf(ASKED)]: {reuse: 'reusable', covered_by: '', question: ASKED, v: 9, sig: '', sensitive: false, person_only: false}}});
   for (const url of urls) {
     const app = await engine.call(s, 'applications', 'create', {job: {url, title: 'SRE', company: 'Acme'}, stage: 'Saved'});
     await engine.call(s, 'applications', 'update', {app_id: app.id, fields: {apply_readiness: pack({...read, match}, {posted: ''})}});
@@ -67,7 +68,7 @@ test('scenario: "Answer it" on one checked job, answered in the queue: the other
 test('scenario: a required menu about this one employer keeps a form from "Can be applied automatically"; the same words in a text box do not', async () => {
   const s = fresh(), ASKED = 'Have you worked for us before?', url = 'https://jobs.example/menu';
   const app = await engine.call(s, 'applications', 'create', {job: {url, title: 'SRE', company: 'Acme'}, stage: 'Kit ready'});
-  s.saveSettings({questionVerdicts: {[keyOf(ASKED)]: {reuse: 'one_job', covered_by: '', question: ASKED, v: 8, sig: '', sensitive: false, person_only: false}}});
+  s.saveSettings({questionVerdicts: {[keyOf(ASKED)]: {reuse: 'one_job', covered_by: '', question: ASKED, v: 9, sig: '', sensitive: false, person_only: false}}});
   const match = handlersOf(s).get('applyReadinessMatch');
   assert.deepEqual((await match({}, [{url, questions: [ASKED], picks: [0]}]))[url].missing.map(item => item.label), [ASKED]);
   assert.deepEqual((await match({}, [{url, questions: [ASKED]}]))[url].missing, []);
@@ -112,4 +113,31 @@ test('scenario: a job the app applied to by itself leaves the window\'s "Can be 
   assert.equal((await env.markApplied(url, 'our servers')).ok, true);
   await writes.settled();
   assert.equal(offered(), 0);
+});
+
+// Why (A76, 21 Dec 2026, seen live): a salary saved for the job's country, and the languages spoken, said "needs your answer" on jobs the fill then answered: the check read only the names of Your details.
+test('scenario: a question the Profile answers for this job\'s country does not hold it back; the same question on a job in another country still asks, and a second look asks no AI', async t => {
+  const s = fresh(), PAY = 'Salary Expectations', LANGUAGES = 'Which languages do you speak?', PAY_LINE = 'Salary expectation, UK (GBP): 70000 GBP/year', saved = globalThis.fetch, asked = [];
+  await openStore(s).page('profile').write(`## Details\n- ${PAY_LINE}\n- English: C1\n`);
+  s.saveSettings({aiEngine: 'gemini'});
+  s.setSecret('GEMINI_API_KEY', 'test-key');
+  const jobs = [['https://jobs.example/london', 'London, UK'], ['https://jobs.example/tokyo', 'Tokyo, Japan']];
+  for (const [url, location] of jobs) await engine.call(s, 'applications', 'create', {job: {url, title: 'SRE', company: 'Acme', location}, stage: 'Kit ready'});
+  const LINES = {[LANGUAGES]: () => 'English: C1', [PAY]: job => (/UK/.test(job.place) ? PAY_LINE : '')};
+  const firstJudgment = question => ({label: question, verdict: 'reusable', covered_by: '', value: '', topic: question, fact: '', asks: '', country: '', sensitive: false, person_only: false, market_pay: false});
+  const lookUp = system => ({id, question, job}) => { const line = LINES[question](job); return {id, kind: 'plain', lines: [line], says: line && system.includes(line) ? 'answered' : 'open'}; };
+  globalThis.fetch = async (_url, {body}) => {   // the AI alone, told apart by the answer's shape: it reads the job's place and the saved lines from what it was sent, as the real one does
+    const sent = JSON.parse(body), schema = JSON.stringify(sent.generationConfig.responseFormat?.text.schema || {}), questions = sent.contents[0].parts[0].text.match(/<questions>\n(.*)\n<\/questions>/s);
+    const items = questions ? JSON.parse(questions[1]) : [], isLookUp = schema.includes('"says"');
+    if (isLookUp) asked.push(...items);
+    const answer = isLookUp ? {verdicts: items.map(lookUp(sent.systemInstruction.parts[0].text))} : schema.includes('"covered_by"') ? {verdicts: items.map(firstJudgment)} : {};
+    return new Response(JSON.stringify({candidates: [{finishReason: 'STOP', content: {parts: [{text: JSON.stringify(answer)}]}}]}));
+  };
+  t.after(() => { globalThis.fetch = saved; });
+  const match = handlersOf(s).get('applyReadinessMatch'), reads = jobs.map(([url]) => ({url, questions: [PAY, LANGUAGES]}));
+  for (const look of ['first', 'second']) {
+    const found = await match({}, reads);
+    assert.deepEqual(jobs.map(([url]) => [found[url].unjudged, found[url].missing.map(item => item.label)]), [[0, []], [0, [PAY]]], look);
+    assert.equal(asked.length, 4, look);
+  }
 });

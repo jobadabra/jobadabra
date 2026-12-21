@@ -90,7 +90,7 @@ test('an answer the app saved settles the same question in other words on 50 sto
 // answer counts"): a sensitive one the person answered themselves is settled too; an own-words consent or in-person one still is not.
 test('the same words on the answers page settle a reusable question only: one employer\'s, unjudged, person-only and still open ones stay as they were', async () => {
   const s = fresh(), parts = {ai: {}, facts: [CITY], contactKeys: KEYS}, one = async (question, verdict, saved = true) => {
-    s.saveSettings({questionVerdicts: verdict ? {[keyOf(question)]: {covered_by: '', question, v: 8, sig: 'City', sensitive: false, person_only: false, ...verdict}} : {}});
+    s.saveSettings({questionVerdicts: verdict ? {[keyOf(question)]: {covered_by: '', question, v: 9, sig: 'City', sensitive: false, person_only: false, ...verdict}} : {}});
     const held = saved && await questions.answeredKeys(s);
     if (held) assert.ok(held.has(keyOf(question)), `${question}: the line is there`);
     const reads = [{url: 'u', questions: [question]}];
