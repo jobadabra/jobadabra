@@ -4,6 +4,7 @@
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {titleCase} from '../fragment-words.js';
+import {hostOf} from '../form-fills-view.js';
 import {el, moreButton, pill} from '../components.js';
 import {actionButton} from './action-row.js';
 import {WORKING, buttonOf, lineOf, needSections} from '../next-step.js';
@@ -70,7 +71,8 @@ function companySpellings(entries) {
 }
 /** The job's identity uses available facts only. Its code belongs to the posting across application attempts. */
 function identityOf(entry, names) {
-  const company = names.get(companyWords(entry.company).toLowerCase())?.name;
+  // Why (21 Dec 2026, #5074): a live application without a company still identifies the site it came from.
+  const company = names.get(companyWords(entry.company).toLowerCase())?.name || (entry.url && hostOf(entry.url));
   const code = entry.code?.trim();
   return [company, entry.location?.trim(), code && `#${code}`].filter(Boolean).join(' · ');
 }

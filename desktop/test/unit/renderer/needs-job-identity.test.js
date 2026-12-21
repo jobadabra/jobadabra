@@ -46,12 +46,14 @@ test('similar checked and live jobs show a consistent company, each city and eac
 
 test('absent identity fields leave only the available values and brand styling survives', () => {
   const empty = {key: 'old-session', step: ['Continue', {}], company: ' ', location: ' ', code: '', press() {}};
+  const withHost = {...empty, key: 'session-with-address', url: 'https://www.careers.example.test/posting', code: 'd710cba5'};
   const branded = checked('new', {company: 'iExample', code: '765abc12'});
   const slug = checked('slug', {company: 'iexample'});
   shared.allJobs = [slug, branded];
   paintReady();
-  paintNeeds(box, [empty, ...shared.needRows]);
+  paintNeeds(box, [empty, withHost, ...shared.needRows]);
   assert.equal(shown(empty.key), '');
+  assert.equal(shown(withHost.key), 'careers.example.test · #d710cba5');
   assert.match(shown(branded.url), /^iExample · #765abc12(?: · |$)/);
   assert.match(shown(slug.url), /^iExample(?: · |$)/);
 });
