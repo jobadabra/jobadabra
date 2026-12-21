@@ -130,7 +130,7 @@ export function createLearningMessages(ctx) {
       // "Create account" or "Sign in" is not the application being sent: its "thanks for registering" must never mark it Applied.
       onAccountPage(sender.tab, message.account, message.url).then(account => {
         if (account) { decide('submitted', 'account page: a sign-in or sign-up press, not an application submit', {host: where.host, path: where.path}); return; }
-        chrome.storage.session.set({[`submit:${tabId}`]: {at, url, fingerprint, calls: 0}}).then(() => watchSubmission(tabId)).catch(() => {});
+        chrome.storage.session.set({[`submit:${tabId}`]: {at, url, fingerprint, calls: 0, ...(message.over ? {overAtPress: true} : {})}}).then(() => watchSubmission(tabId)).catch(() => {});
         decide('submitted', 'submit pressed', {host: where.host, path: where.path});
         tellPressed(sender.tab, press).catch(error => decide('submitted', `the app did not hear the press: ${error.message}`, {host: where.host}));
       });

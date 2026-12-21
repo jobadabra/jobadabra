@@ -15,7 +15,8 @@ const fakeChrome = {
     session: {get: async keys => Object.fromEntries([].concat(keys).filter(key => key in store).map(key => [key, store[key]])), set: async items => { Object.assign(store, items); }, remove: async keys => { for (const key of [].concat(keys)) delete store[key]; }},
   },
   tabs: {get: async id => (id === 7 && landed ? {id, url: landed.url, status: 'complete'} : null)},
-  scripting: {executeScript: async () => [{result: landed?.reading || null}]},
+  // The check read (check-over.js drawnOver) answers from `landed.check()`; every other read gets the page.
+  scripting: {executeScript: async ({func} = {}) => [{result: func?.name === 'drawnOver' ? !!landed?.check?.() : landed?.reading || null}]},
 };
 /** The extension's modules, loaded under the fake Chrome, which lives only for this test (journeys.test.js runs other scenarios in the same process). */
 async function extension(t) {
@@ -196,4 +197,66 @@ test('J-submit: a redirect after the person\'s Send is read once more, and a lat
   assert.equal(reads.length, 2, `the first read and the redirected page: ${reads.length}`);
   assert.deepEqual(reports.map(report => report.afterPress), ['form', undefined]);
   assert.ok(reports[1].readAt > reports[0].readAt, 'the later read is timed, so it replaces the word');
+});
+
+test('J-submit: while a check stands over the page nothing is said about the press; once it is gone the page is read as usual (owner, 21 Dec 2026)', async t => {
+  const ext = await extension(t), {createSubmitWatch} = ext;
+  let now = 4_000_000;
+  const pressed = now, asked = [];
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
+  t.mock.method(globalThis, 'fetch', async url => { asked.push({path: new URL(url).pathname, after: now - pressed}); return new Response(JSON.stringify({ok: true, confirmation: false}), {status: 200, headers: {'content-type': 'application/json'}}); });
+  personSubmitted(now, ext);
+  landed = {...FORM, check: () => now - pressed < 60_000};   // the person takes a minute over the check
+  await createSubmitWatch({note: async () => {}}).watchSubmission(7);
+  const reads = asked.filter(call => call.path === '/extension/confirmation');
+  assert.equal(reads.length, 2, 'read once while held, once after');
+  assert.ok(reads[0].after >= 20_000 && reads[0].after < 30_000, `the held page is read at the usual time: ${reads[0].after} ms`);
+  assert.ok(reads[1].after >= 79_000, `no verdict while the check was open, then the page's 20 s again: ${reads[1].after} ms`);
+});
+
+test('J-submit: a check solved late: the fill stays held all that time, and the confirmation it leads to is read at once, a widget over it or not (review on #5103)', async t => {
+  const ext = await extension(t), {createSubmitWatch, afterOwnSubmit} = ext;
+  let now = 5_000_000;
+  const pressed = now, asked = [], held = [];
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
+  t.mock.method(globalThis, 'fetch', async url => { asked.push({path: new URL(url).pathname, after: now - pressed}); return new Response(JSON.stringify({ok: true, confirmation: true}), {status: 200, headers: {'content-type': 'application/json'}}); });
+  personSubmitted(now, ext);
+  landed = {...FORM, check: () => {
+    held.push(afterOwnSubmit(7, FORM.url));
+    if (now - pressed >= 40_000) landed = {...CONFIRMATION, check: () => true};   // solved at 40 s: the site moves on, with a chat widget over its thank-you page
+    return true;
+  }};
+  await createSubmitWatch({note: async () => {}}).watchSubmission(7);
+  assert.deepEqual([...new Set(await Promise.all(held))], ['judging'], 'no new fill on the tab while its press is held');
+  const reads = asked.filter(call => call.path === '/extension/confirmation');
+  assert.equal(reads.length, 1);
+  assert.ok(reads[0].after < 50_000, `the confirmation is not held by what lies over it: ${reads[0].after} ms`);
+});
+
+test('J-submit: a second press while the first is being looked at is never overwritten by it (review on #5103)', async t => {
+  const ext = await extension(t), {createSubmitWatch} = ext;
+  let now = 6_000_000;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
+  personSubmitted(now, ext);
+  const second = {...store['submit:7'], at: now + 500};
+  landed = {...FORM, check: () => { store['submit:7'] = second; return true; }};   // pressed again between the watch's read and its write
+  await createSubmitWatch({note: async () => {}}).watchSubmission(7);
+  assert.deepEqual(store['submit:7'], second);
+});
+
+test('J-submit: a widget already over the page at the press holds nothing: the press is judged at the usual time (review on #5103)', async t => {
+  const ext = await extension(t), {createSubmitWatch} = ext;
+  let now = 7_000_000;
+  const pressed = now;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ok: true, confirmation: false}), {status: 200, headers: {'content-type': 'application/json'}}));
+  personSubmitted(now, ext);
+  store['submit:7'].overAtPress = true;
+  landed = {...FORM, check: () => true};
+  await createSubmitWatch({note: async () => {}}).watchSubmission(7);
+  assert.ok(now - pressed < 30_000, `no hold: the watch ended ${now - pressed} ms after the press`);
 });
