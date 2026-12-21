@@ -18,7 +18,9 @@
     }
 
     // The first line when it is not a count: ready, what the page needs, or a Send whose result is not known (A154: a count or the app's name there read as "go on and submit"); '' otherwise.
-    const stateWords = ({ready, needsYou, readyWords, session}) => ready || needsYou ? readyWords : session?.resultUnknown ? t('panel.notConfirmed', 'Not confirmed yet') : '';
+    // One rule for the tag and both titles: when this holds, the title says "Not confirmed yet", so the tag beside it is not drawn (Claude review on #5161). A page's own ask still comes first.
+    const unknownFirst = ({needsYou, session}) => !needsYou && !!session?.resultUnknown;
+    const stateWords = state => unknownFirst(state) ? t('panel.notConfirmed', 'Not confirmed yet') : state.ready || state.needsYou ? state.readyWords : '';
 
     // Return the pill's primary line, keeping moved and page-mark states ahead of counts.
     function pillTitle({moved, pageMark, letterMissing, total, left, ...state}) {
@@ -50,7 +52,7 @@
       $('.job').hidden = !title;
       $('.job-title').textContent = title || '';
       $('.job-meta').replaceChildren(...[company && Object.assign(document.createElement('span'), {textContent: company}),
-        !(session?.resultUnknown && !needsYou && !moved && !pageMark) && Object.assign(document.createElement('span'), {className: `tag ${/applied/i.test(job?.stage || '') ? 'good' : ''}`, textContent: session?.resultUnknown ? t('panel.notConfirmed', 'Not confirmed yet') : job?.stage || t("panel.notSubmitted", 'Not submitted')})   // never claims either way after a Send with no result (owner, 22 Dec 2026)
+        !(unknownFirst({needsYou, session}) && !moved && !pageMark) && Object.assign(document.createElement('span'), {className: `tag ${/applied/i.test(job?.stage || '') ? 'good' : ''}`, textContent: session?.resultUnknown ? t('panel.notConfirmed', 'Not confirmed yet') : job?.stage || t("panel.notSubmitted", 'Not submitted')})   // never claims either way after a Send with no result (owner, 22 Dec 2026)
        ].filter(Boolean));
       $('.unknown-note').hidden = !session?.resultUnknown;
       $('.go-there').hidden = !(moved && Number.isInteger(movedTab));
@@ -110,7 +112,7 @@
 
     // Return the open card's heading for a moved, working, marked, ready or counted page.
     function progressTitle({pageMark, total, left, moved, markStepWords, ...state}, {title, company}) {
-      return moved ? t("panel.moved", 'Continues in another tab') : markStepWords ? (title || company || 'Jobadabra') : pageMark ? (window.__jobadabraPanelI18n.step(MARK_WORDS[pageMark]) || t("panel.redirect", 'Apply button detected. Redirecting…')) : stateWords(state) || (total ? t('panel.of', '{done} of {total}', {done:total-left,total}) : t("panel.noRequired", 'No required fields'));
+      return moved ? t("panel.moved", 'Continues in another tab') : markStepWords && !unknownFirst(state) ? (title || company || 'Jobadabra') : pageMark ? (window.__jobadabraPanelI18n.step(MARK_WORDS[pageMark]) || t("panel.redirect", 'Apply button detected. Redirecting…')) : stateWords(state) || (total ? t('panel.of', '{done} of {total}', {done:total-left,total}) : t("panel.noRequired", 'No required fields'));
     }
 
     // Name the required-field count and the remaining actions separately, using the panel's existing field classifications.
