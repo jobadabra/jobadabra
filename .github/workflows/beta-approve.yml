@@ -88,6 +88,13 @@ jobs:
             tools/beta-approve.sh "$TAG"
             echo "Beta-approved: $TAG (unit suites and every end-to-end suite passed on its commit). It becomes stable through canary-promote.yml: more end-to-end runs, no blocking finding, then healthy beta use."
           else
-            tools/release-stable.sh "$TAG"
-            echo "Stable: $TAG (every suite passed on its commit)"
+            # A full gate on a hot beta (tools/beta-release.sh --hot) replaces this platform's hot line first, or release-stable.sh would refuse it for ever (21 Dec 2026).
+            hot() { gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json body -q .body | python3 tools/e2e_gate.py hot; }
+            if [ "$(hot)" = yes ]; then tools/beta-approve.sh "$TAG"; fi
+            if [ "$(hot)" = yes ]; then
+              echo "Beta-approved: $TAG for Mac. Not stable: the Windows line is still hot; after the Windows gate passes, promote it with tools/release-stable.sh $TAG."
+            else
+              tools/release-stable.sh "$TAG"
+              echo "Stable: $TAG (every suite passed on its commit)"
+            fi
           fi

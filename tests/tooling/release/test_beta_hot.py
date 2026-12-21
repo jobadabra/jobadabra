@@ -101,6 +101,30 @@ class ApprovalLine(unittest.TestCase):
         self.assertIsNone(self.approve(FULL_MAC, '--hot'))
 
 
+class FullGateWithTheSoakOff(unittest.TestCase):
+    def release(self, notes):
+        """Run beta-approve.yml's own last step (Mac, soak off) on these notes -> the tools it called, in order."""
+        step = (ROOT / '.github' / 'workflows' / 'beta-approve.yml').read_text().split('- name: Release it to this platform')[1]
+        script = ''.join(line[10:] + '\n' for line in step.split('        run: |\n')[1].splitlines())
+        with tempfile.TemporaryDirectory() as folder:
+            tools = Path(folder) / 'tools'
+            tools.mkdir()
+            (tools / 'e2e_gate.py').write_text(f'import runpy, sys\nsys.path.insert(0, {str(ROOT / "tools")!r})\nrunpy.run_path({str(ROOT / "tools" / "e2e_gate.py")!r}, run_name="__main__")\n')
+            fake(tools, 'beta-approve.sh', 'echo approve >> "$LOG"\ngrep -v "^Beta-approved: hot:" "$NOTES" > "$NOTES.new"; mv "$NOTES.new" "$NOTES"\n')
+            fake(tools, 'release-stable.sh', 'echo stable >> "$LOG"\n')
+            fake(folder, 'gh', 'cat "$NOTES"\n')
+            body, log = Path(folder) / 'notes', Path(folder) / 'log'
+            body.write_text(notes + '\n')
+            env = {**os.environ, 'PATH': f'{folder}{os.pathsep}{os.environ["PATH"]}', 'NOTES': str(body), 'LOG': str(log), 'TAG': 'desktop-v0.9.90', 'PLATFORM': 'mac', 'SOAK': '', 'GITHUB_REPOSITORY': 'o/r'}
+            subprocess.run(['bash', '-eo', 'pipefail', '-c', script], cwd=folder, env=env, check=True, capture_output=True, text=True, timeout=30)
+            return log.read_text().split()
+
+    def test_the_hot_line_is_replaced_before_a_promotion_and_a_hot_windows_line_waits(self):
+        self.assertEqual(self.release(f'{HOT_MAC}\n{FULL_WIN}'), ['approve', 'stable'])
+        self.assertEqual(self.release(f'{HOT_MAC}\n{HOT_WIN}'), ['approve'], 'Windows is not tested yet')
+        self.assertEqual(self.release('notes'), ['stable'], 'a normal release goes straight to stable, as before')
+
+
 class OnlyATestedCommit(unittest.TestCase):
     def test_journeys_must_be_finished_and_green_for_the_commit_and_finished_for_the_ones_before_it(self):
         def why(runs, before=()):   # (merge the run was started for, commit it tested when that differs, status, conclusion)
