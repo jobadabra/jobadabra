@@ -28,7 +28,7 @@ function editor(row, value, onChange) {
   if (row.kind === 'date') { const node = el('input', ''); node.type = 'date'; if (row.type) node.type = row.type; Object.assign(node, {value, ariaLabel}); node.addEventListener('input', () => onChange(node.value)); return node; }
   if (row.kind === 'tick') return answerControl({control: 'single', options: [w('ticked'), w('unticked')]}, w(value ? 'ticked' : 'unticked'), next => onChange(next === w('ticked') ? 'on' : ''), {ariaLabel, exact: true});
   // Why (A144, 22 Dec 2026, live): a 300-character answer sat in a one-line box and only its end showed. A text answer too long for one line is edited in the multi-line box a long answer gets.
-  const control = {choice: 'single', long: 'textarea', number: 'number'}[row.kind] || (row.kind === 'text' && String(value || row.value || '').length > 80 ? 'textarea' : 'text');
+  const control = {choice: 'single', long: 'textarea', number: 'number'}[row.kind] || (row.kind === 'text' && String(value ?? row.value ?? '').length > 80 ? 'textarea' : 'text');
   return answerControl({control, options: row.options || []}, value, onChange, {ariaLabel, exact: row.kind === 'choice'});
 }
 
