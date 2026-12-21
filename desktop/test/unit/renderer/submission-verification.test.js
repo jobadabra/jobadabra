@@ -12,7 +12,7 @@ const {sentDay, sentQuestion} = await import('../../../renderer/pages/session-se
 const {liveCard, liveButtons} = await import('../../../renderer/live-card.js');
 
 const item = {id: 'unsure', title: 'Engineer', company: 'Northwind', startedAt: '2026-12-15T09:00:00Z', background: {
-  state: 'needs_user_handoff', reason: 'submission_outcome_unknown', attempt: 'reserved-1',
+  submittedAt: Date.parse('2026-12-15T09:00:00Z'), state: 'needs_user_handoff', reason: 'submission_outcome_unknown', attempt: 'reserved-1',
 }};
 const mount = id => { const node = document.createElement('div'); node.id = id; document.body.append(node); return node; };
 
@@ -30,7 +30,7 @@ test('Needs you asks about every uncertain application first in Check or restart
   assert.deepEqual(pressed, [['cloud', 'ConfirmSent']]);
 });
 
-test('the drawer keeps verification when a page is gone and records only an individual confirmed outcome', () => {
+test('the drawer keeps verification when a page is gone and records only an individual confirmed outcome', async () => {
   const card = liveCard(item.background, null, {closed: true});
   assert.equal(card.kind, 'unsure');
   assert.match(card.note, /confirmation email or the employer’s application portal/);
@@ -46,8 +46,15 @@ test('the drawer keeps verification when a page is gone and records only an indi
   assert.deepEqual(recorded, []);
   const [sent, notSent] = actions.querySelectorAll('button');
   const input = actions.querySelector('input');
-  input.value = '2026-12-16';
+  assert.equal(input.getAttribute('value'), null, 'no sent date inferred from the attempt');
+  assert.equal(input.parentNode.hidden, true, 'ask for a sent date only after confirmation');
+  assert.match(actions.textContent, /Attempted 2026-12-15/);
+  assert.doesNotMatch(actions.textContent, /\{date\}/);
   sent.click();
+  assert.deepEqual(recorded, [], 'confirmation alone records no date or Sent status');
+  assert.equal(input.parentNode.hidden, false);
+  input.value = '2026-12-16';
+  await sent.listeners.click[0]({});
   notSent.click();
   assert.deepEqual(recorded, [['sent', '2026-12-16'], ['not sent']]);
 });

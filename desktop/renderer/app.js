@@ -24,7 +24,7 @@ import {init as theme} from './pages/theme.js';
 import {init as textSize} from './pages/text-size.js';
 import {init as nav, paletteCommands, openView} from './pages/nav.js';
 import {showTour} from './pages/menu.js';
-import {drawerActions} from './job-drawer/drawer-actions.js';
+import {nextPart, drawerActions} from './job-drawer/drawer-actions.js';
 import {openFact, openReadinessQueue} from './pages/jobs-readiness-queue.js';
 import {init as sidebarRail} from './sidebar-rail.js';
 import {init as jobs, showJobsIn} from './pages/jobs.js';
@@ -98,7 +98,7 @@ import {startListening as saveProgress} from './save-progress.js';
 import {openJobPanel} from './pages/job-panel.js';
 import {renderFindCard, wireFindRow} from './pages/jobs-find.js';
 import {stopRunning} from './stop-task.js';
-drawerActions.openQueue = (job, items) => openReadinessQueue(job, items, {fallback: () => rowApply(job).start(null, {pick: {mode: 'check'}})});   // Why (17 Dec 2026, owner): when a missing question is hidden from What we learned, open its live form from Jobs as well as Ready to send
+drawerActions.openQueue = (job, items) => openReadinessQueue(job, items);   // Why (17 Dec 2026, owner): answering readiness must never start an application
 
 ownPopup({'linkedin-renew': () => openLinkedinConsent({mode: 'renew'})});   // before anything can ask (the question about interrupted jobs comes at the start)
 await core();
@@ -170,8 +170,8 @@ await sessionNeeds();
 const rowApply = job => createRowApply(job, {rerender: renderJobs, refresh: refreshSessions}), showReady = () => { openView('sessions'); showApplyingTab('ready'); };
 sessionMenu();
 readyTab({sessions: () => sessionList, logo: sessionLogo, open: {   // Applying → Ready to send: each button starts what the app already has; nothing here submits
-  ...jobRuns, session: item => openSession(item.id), step: doStep, answer: (job, missing) => openReadinessQueue(job, missing, {fallback: () => rowApply(job).start(null, {pick: {mode: 'check'}}), stay: true}),
-  apply: job => rowApply(job).start(null), form: job => rowApply(job).start(null, {pick: {mode: 'check'}}),   // the Jobs row's own Apply, in the saved mode; "Open form": in Chrome, where the person passes a check or signs in
+  ...jobRuns, session: item => openSession(item.id), step: doStep, answer: (job, missing) => openReadinessQueue(job, missing, {stay: true}),
+  apply: job => rowApply(job).start(null), details: job => { nextPart.set(job.url, 'readiness'); openJobPanel(job, 'application'); },
   check: () => document.getElementById('triage-open').click(), schedule: () => openSetting('schedule')}});
 // Applying's sections open the verification drawer or the Applied list on Jobs.
 const showApplied = () => { openView('jobs'); const card = document.querySelector('[data-stat="applied"]'); if (card?.getAttribute('aria-pressed') !== 'true') card?.click(); };

@@ -95,7 +95,7 @@ test('every to-do gets its one button: the site for a sign-in, an account or a c
 test('a job mixing a form-only question with a queueable one still opens the queue, and names the other (#4850 review)', () => {
   const fallback = () => {}, hidden = 'Please confirm your Data Consent choice for this application';
   assert.equal(queueRoute({hidden, keys: ['q-hobbies'], fallback}), 'queue-and-name');
-  assert.equal(queueRoute({hidden, keys: [], fallback}), 'form');
+  assert.equal(queueRoute({hidden, keys: [], fallback}), 'elsewhere');
   assert.equal(queueRoute({hidden: undefined, keys: ['q-hobbies'], fallback}), 'queue');
   assert.equal(queueRoute({hidden, keys: [], fallback: undefined}), 'elsewhere', 'the Jobs drawer without a fallback keeps its own way');
 });

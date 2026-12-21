@@ -100,7 +100,7 @@ test('"Fix all" is the same press for this job\'s first item: the queue focused 
 test('what the queue does not hold is never a silent return: a question is named in a pop-up, a detail opens Your details', live, () => {
   assert.equal(screen.result.asked.title, 'Describe a project you led');
   assert.equal(screen.result.asked.job, 'Acme · Readiness Actions Engineer');
-  assert.deepEqual(screen.result.asked.buttons, ['Open and fill in Chrome', 'Save answer'], 'the button says what it does before the press (A05)');
+  assert.deepEqual(screen.result.asked.buttons, ['Save answer'], 'the button says what it does before the press (A05)');
   assert.equal(screen.result.said.filter(text => /form is open for you/.test(text)).length, 0, 'Close opened nothing in Chrome');
   assert.deepEqual(screen.result.phone, {opened: 'settings', reviewOpen: false, contact: true});
 });
