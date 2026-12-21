@@ -25,9 +25,10 @@ export async function fillOne({tabId, target, top = true, label, value, expires 
   if (!result.ok && result.armed && top && Date.now() < expires && (await withFillSettings(await settings(), tabId)).clickDropdowns !== false) {
     const combos = await clickCombos(tabId).catch(() => []);
     const same = text => String(text || '').replace(/^[\s*]+|[\s*:]+$/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
-    const mine = combos.find(combo => combo.picked && same(combo.label) === same(label));
+    const own = result.label || label;   // the field's own words: a label saved before may be cut (A114)
+    const mine = combos.find(combo => combo.picked && same(combo.label) === same(own));
     if (mine) {
-      const [read] = await chrome.scripting.executeScript({target, world: 'MAIN', args: [label, value],
+      const [read] = await chrome.scripting.executeScript({target, world: 'MAIN', args: [own, value],
         func: (l, v) => window.__jobadabraOneKept?.(l, v)});
       result = {...result, ok: mine.matched === true && read?.result === true, armed: false, picked: true, matched: mine.matched};
     }

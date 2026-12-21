@@ -147,7 +147,9 @@
   function find(label, list = fields()) {
     const wanted = norm(label);
     if (!wanted) return null;
-    return list.find(f => norm(f.label) === wanted) || list.find(f => norm(f.label).includes(wanted) || (norm(f.label).length > 8 && wanted.includes(norm(f.label))))
+    const exact = list.find(f => norm(f.label) === wanted);
+    if (!exact && String(label).length === 120 && list.filter(f => norm(f.label).includes(wanted)).length > 1) return null;   // a cut key two questions share shows neither (A114)
+    return exact || list.find(f => norm(f.label).includes(wanted) || (norm(f.label).length > 8 && wanted.includes(norm(f.label))))
       || byWords(wanted, list);
   }
   // Claude shortens questions ("Rationale or evidence for the high school selections" for "Please share your rationale

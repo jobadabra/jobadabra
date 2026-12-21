@@ -1,6 +1,7 @@
 // One match of a check's required form questions against Your details and the standard answers (L2b of #3519): which "Simple form" can apply automatically and which needs the person's details first.
 // Why (7 Nov 2026, owner: "Simple form, but can or not be applied automatically", then "B: match once per check"): the questions of every simple form in a check go to the AI's question judgment in ONE small call
 // (lib/question-verdicts.js ensure, kept per question, so a question is never judged twice); the code then only compares the verdicts with what is saved. The AI decides what a question means; this file decides nothing about words.
+import {fullWordings} from '../renderer/full-question.js';
 import * as verdicts from './question-verdicts.js';
 import * as questions from './questions.js';
 import {claudeAi} from './question-ai.js';
@@ -129,7 +130,7 @@ export async function matchReads(storage, reads, parts = {}) {
   const ai = parts.ai || claudeAi(storage);
   const {facts, answered, saved} = await heldBy(storage, parts);
   const labels = [...new Set(asked.flatMap(read => read.questions))];
-  const {verdicts: judged, failed} = await verdicts.ensure(storage, labels, {answered, facts, ai}).catch(error => ({verdicts: {}, failed: error}));
+  const {verdicts: judged, failed} = await verdicts.ensure(storage, labels, {answered, facts, ai, full: fullWordings({pending: asked.flatMap(read => Object.values(read.full || {}))})}).catch(error => ({verdicts: {}, failed: error}));
   // A failed judgment leaves its questions unjudged, which the chip says ("answers not checked"); the cause goes to app.log.
   if (failed) (parts.log || appLog)('apply', 'triage: the question judgment failed', {error: String(failed?.message || failed).slice(0, 300)});
   const contactOf = await contactsOf(storage, labels, parts.contactKeys);

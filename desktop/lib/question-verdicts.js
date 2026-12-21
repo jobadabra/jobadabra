@@ -1,6 +1,7 @@
 // The AI's verdict per question, kept on this Mac so a question is never asked twice (settings.questionVerdicts, keyed by the question's normalized words),
 // what every list shows reads through renderer/question-filter.js: the two drawers and the saved answers that are no learning (lib/question-lists.js openShown),
 // and the session's "what Claude needs". Guarded by test/guards/rules/question-lists.test.js and test/unit/main/question-queues.test.js.
+import {wholeOf} from '../renderer/full-question.js';
 import {createHash} from 'node:crypto';
 import {classify} from './question-reuse.js';
 import {keyOf, looksLikeFieldId} from '../renderer/question-filter.js';
@@ -32,7 +33,7 @@ const AGAIN_FOR_ANSWERS = 20;   // open questions asked again in one call becaus
  * marketScope: refresh older reusable verdicts for the labels being confirmed in the app.
  * A group the AI could not answer leaves its labels unjudged and comes back as `failed`; it throws only when no group was answered.
  */
-export async function ensure(storage, labels, {answered: answersNow = null, facts: factsNow = null, company = '', host = '', ai = {}, marketScope = false} = {}) {
+export async function ensure(storage, labels, {answered: answersNow = null, facts: factsNow = null, company = '', host = '', ai = {}, marketScope = false, full = null} = {}) {
   const answered = answersNow || [], facts = factsNow || [], answersAt = answersNow ? answersSig(answersNow) : undefined;
   const known = cached(storage), now = new Map(answered.map(a => [a.question, a.answer])), sig = sigOf(facts), have = new Set(facts.map(fact => fact.label));
   const values = new Map(facts.map(fact => [fact.label, String(fact.value ?? '')]));
@@ -50,9 +51,11 @@ export async function ensure(storage, labels, {answered: answersNow = null, fact
   const real = [...new Set(labels.filter(label => label && !looksLikeFieldId(label)))], isNew = label => !known[keyOf(label)] || stale(known[keyOf(label)]);
   const fresh = [...real.filter(isNew), ...real.filter(label => !isNew(label) && mayBeAnswered(known[keyOf(label)])).slice(0, AGAIN_FOR_ANSWERS)];
   if (!fresh.length || !(ai.client || ai.apiKey)) return {verdicts: known, usage: null};
-  const found = await classify({labels: fresh, answered, facts, company, host, apiKey: ai.apiKey, client: ai.client});
+  // The AI reads each question whole when the read brought it (A114); the verdict is kept under the label asked.
+  const keyFor = new Map(fresh.map(label => [wholeOf(full, label), label]));
+  const found = await classify({labels: [...keyFor.keys()], answered, facts, company, host, apiKey: ai.apiKey, client: ai.client});
   const next = {...cached(storage)};
-  for (const [label, verdict] of found) next[keyOf(label)] = {...next[keyOf(label)], ...verdict, v: VERSION, sig: factsNow ? sig : 'not read', answers: answersAt, question: label, asked: next[keyOf(label)]?.asked || 0, at: new Date().toISOString().slice(0, 10)};
+  for (const [whole, verdict] of found) { const label = keyFor.get(whole) ?? whole; next[keyOf(label)] = {...next[keyOf(label)], ...verdict, v: VERSION, sig: factsNow ? sig : 'not read', answers: answersAt, question: label, asked: next[keyOf(label)]?.asked || 0, at: new Date().toISOString().slice(0, 10)}; }
   const keys = Object.keys(next);
   for (const key of keys.slice(0, Math.max(0, keys.length - MAX))) delete next[key];
   storage.saveSettings({questionVerdicts: next});
