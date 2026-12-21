@@ -36,8 +36,10 @@ def with_working(board, entry, read, history=None, planned=()):
         if url != board['search_url'] and known.get('source_kind'):
             chosen['source_kind'] = known['source_kind']
         result = read(chosen, url)
-        if chosen.get('charset'):
-            board['charset'] = chosen['charset']
+        # Why (#5056): fallback readers must keep learned encoding and unresolved country evidence from this address.
+        for field in ('charset', 'country_unsure'):
+            if field in chosen:
+                board[field] = chosen[field]
         return result
 
     used = working or board['search_url']
