@@ -120,10 +120,11 @@ test('a pressed Submit with no confirmation: every place says to check, none say
   assert.equal(dockBucket(item), 'needs', 'it is the person\'s to look at');
   assert.equal(sessionModeChip(item), null, 'no outcome tag: nothing is promised while the outcome is unknown');
   const card = liveCard(background, {left: []});
-  assert.deepEqual([card.kind, card.title, card.submit, card.input, card.marks], ['unsure', 'Verify outcome', null, false, false]);
+  assert.deepEqual([card.kind, card.title, card.submit, card.input, card.marks], ['unsure', 'Verify outcome', null, true, false], 'the person\'s own clicks reach the page, for a check the site asks after the press; no Submit of ours');
   assert.equal(card.pill, null, 'the title says it once');
   assert.match(card.note, /do not send again while the outcome is unclear/);
-  assert.equal(liveCard({...background, cloudAt: 1}, null).live, false, 'pressed on our servers: no page here to show');
+  const away = liveCard({...background, cloudAt: 1}, null);
+  assert.deepEqual([away.live, away.input], [false, false], 'pressed on our servers: no page here to show or click');
 });
 
 test('the menu counts a hidden application handed to the person as one that needs them, as the dock and the tab do', async () => {

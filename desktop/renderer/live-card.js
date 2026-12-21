@@ -55,9 +55,10 @@ function serverCard(background, cancelling) {
   return {...base, kind: 'served', title: t('pagesCloudConsent.needsTitle'), tone: 'warn', note: [serverReason(background), kept('pagesCloudConsent.needsNote')].filter(Boolean).join(' ')};
 }
 
-// Why (13 Dec 2026, the end-to-end run): Submit was pressed and no confirmation came, so nothing here offers to fill, type or submit: the page can only be looked at, when it is still open in this app.
+// Why (13 Dec 2026, the end-to-end run): Submit was pressed and no confirmation came, so nothing here offers to fill or submit. While its page is open in this app, the person's own mouse and keys reach it: a site may
+// ask for a check after the press, and only the person can do it. Why-changed (owner, 21 Dec 2026, live on 0.9.81: "I cannot click, cannot solve the captcha in this live preview"; "Can't we make the clicks propagate?"): it was only to be looked at.
 function unsureCard(background, cancelling) {
-  return {kind: 'unsure', live: !background.cloudAt, title: t('pagesApplying.verifyOutcome'), meta: '', pill: cancelling ? pillOf(background, cancelling) : null, tone: 'warn', frame: '', note: t('pagesApplying.verifyHelp'), input: false, filling: '', submit: null, marks: false};
+  return {kind: 'unsure', live: !background.cloudAt, title: t('pagesApplying.verifyOutcome'), meta: '', pill: cancelling ? pillOf(background, cancelling) : null, tone: 'warn', frame: '', note: t('pagesApplying.verifyHelp'), input: !background.cloudAt, filling: '', submit: null, marks: false};
 }
 
 // Why (A01, 20 Dec 2026): LinkedIn's own sign-in page ended this run. The general card ("The form closed", Fill it again) hid that, and a new fill inside LinkedIn's 24 h pause

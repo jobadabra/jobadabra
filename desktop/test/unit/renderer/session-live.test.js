@@ -247,3 +247,11 @@ test('a form an earlier version moved into a browser window of its own draws no 
   const card = liveCard({mode: 'fill', state: 'ready_for_review'}, {fields: 5, filled: 3, left: []}, {inWindow: true});
   assert.deepEqual([card.kind, card.live, card.submit], ['window', false, null]);
 });
+
+// Why (owner, 21 Dec 2026, live on 0.9.81: "I cannot click, cannot solve the captcha in this live preview"): the site asked for its check after the press, over the form.
+test('a pressed Submit without a confirmation: the person\'s own clicks and keys reach the open page, and nothing of ours can submit it', () => {
+  const pressed = {state: 'needs_user_handoff', reason: 'submission_outcome_unknown', mode: 'fill', attempt: 'a1', submittedAt: 1}, card = liveCard(pressed, null, {at});   // words-ok: our own hand-off reason id
+  assert.deepEqual([card.kind, card.live, card.input, card.submit, liveButtons(card)], ['unsure', true, true, null, {row: ['unsure'], menu: []}]);
+  const away = liveCard({...pressed, cloudAt: 1}, null, {at});
+  assert.deepEqual([away.live, away.input], [false, false], 'sent from our servers: no page here to click');
+});
