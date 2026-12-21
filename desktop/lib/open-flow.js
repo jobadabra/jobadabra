@@ -7,6 +7,7 @@ import {ENDED_BY_PERSON, HANDED} from './apply-flow-watch.js';
 import {startAttempt} from './flow-health.js';
 import {allStates} from './review.js';
 import * as terminals from './terminals.js';
+export {storeRoute} from './continue-report.js';
 
 const quietly = work => { try { return work(); } catch { return undefined; } };   // reporting never breaks applying
 const THEIR_TURN = new Set(['no-browser', 'no-room', 'sent-unsure', 'linkedin-paused', 'held', 'not-eligible']);   // a refusal that is right: something only the person can settle
@@ -70,12 +71,7 @@ export function createOpenFlow({stateOf = () => '', start = startAttempt} = {}) 
   return {continued, batch, session};
 }
 
-/** A restored form's fill that only offered answers it had typed before (`count`, lib/kept-forms.js offeredAgain): a failed Continue, "answers-lost". Why (A80b, 21 Dec 2026): six saved survey answers were lost this way at an update and nothing told us. */
-export const answersOffered = (route, count, start = startAttempt) => { if (count > 0) quietly(() => start('continue', route).end('failed', 'answers-lost')); };
-
 /** This app's one watcher (session events: lib/session-handlers.js watchSessions); without a tracker every attempt is a no-op. */
 export const openFlow = createOpenFlow({stateOf: id => terminals.record(id)?.background?.state || ''});
-/** The store's kind as the report's route: a Notion store is slower by nature, so the site compares like with like (agreed with cp, 21 Dec 2026). */
-export const storeRoute = settings => (settings?.store === 'sqlite' ? 'sqlite' : 'notion');
 /** Whether the application had answers before this press: a kept form, or a form last seen with fields filled in. */
 export const hadAnswers = (item, keeper) => !!item && (keeper?.has?.(item.id, item.url) === true || allStates().some(state => state.id === item.id && state.total > 0 && state.left < state.total));

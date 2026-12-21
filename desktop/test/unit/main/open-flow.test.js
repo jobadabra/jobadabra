@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import {afterEach, beforeEach, test} from 'node:test';
 import {trackBatch} from '../../../lib/batch-flow.js';
 import {FLOWS, startAttempt, startFlowHealth} from '../../../lib/flow-health.js';
-import {answersOffered, createOpenFlow} from '../../../lib/open-flow.js';
+import {answersOffered} from '../../../lib/continue-report.js';
+import {createOpenFlow} from '../../../lib/open-flow.js';
 
 let sent, at;
 beforeEach(() => { sent = []; at = 0; startFlowHealth({storage: {readText: () => '', writeText: () => {}}, version: '1', record: (_kind, fields) => sent.push(fields), track: () => {}, now: () => at, setTimer: () => null, clearTimer: () => {}}); });
