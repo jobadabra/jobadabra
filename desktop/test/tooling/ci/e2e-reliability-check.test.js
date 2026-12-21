@@ -323,7 +323,7 @@ test('rule F covers the flip reporter and requires its design job', () => {
 test('both push and PR checks run the gate; review rules block E, F and excessive Gitar rounds', () => {
   const script = fs.readFileSync(path.join(root, 'tools/pre-push-check.sh'), 'utf8');
   assert.match(script, /node tools\/e2e-reliability-check\.mjs --base origin\/main/);
-  assert.ok(script.indexOf('node tools/e2e-reliability-check.mjs') < script.indexOf('case "$command" in *SHIP_PR=1*|*CI_GATES=1*)'));
+  assert.ok(script.indexOf('node tools/e2e-reliability-check.mjs') < script.indexOf('*SHIP_PR=1*|*CI_GATES=1*)'));
   assert.match(fs.readFileSync(path.join(root, '.github/workflows/pr-gate.yml'), 'utf8'), /bash tools\/pre-push-check\.sh/);
   const review = fs.readFileSync(path.join(root, '.gitar/review/e2e-reliability.md'), 'utf8');
   for (const text of ['Rule B', 'Rule E', 'Rule F', '2 rounds', 'blocking', 'tolerant']) assert.ok(review.includes(text), text);

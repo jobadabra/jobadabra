@@ -137,9 +137,14 @@ export const dockOrder = (item, gone = () => false) => gone(item) && !sessionEnd
 // button to press by habit next to Open filled form (1 Oct 2026).
 export const panelAnswered = result => !!result?.taken;
 // How long it worked (until it ended or waited for you), "42s", "3m 05s", "1h 02m".
+/** When the work now going on began (ms): a reopened run's own start, else the application's. */
+export const runStart = item => Math.max(Date.parse(item.startedAt), item.background?.runAt || 0);
+/** The same start as a date, for a clock that ticks. */
+export const runSince = item => (item.background?.runAt ? new Date(runStart(item)).toISOString() : item.startedAt);
+// Why (A130, 22 Dec 2026, seen live): a form reopened after days said "Filling · 74h 54m", 27 s into its run. One application keeps its first start, so a reopened run counts from its own (`background.runAt`), and a hand-over before it does not end it.
 export function sessionDuration(item, now = Date.now()) {
-  const end = item.endedAt || item.needsYouSince;
-  const seconds = Math.max(0, Math.round(((end ? new Date(end) : new Date(now)) - new Date(item.startedAt)) / 1000));
+  const start = runStart(item), last = Date.parse(item.endedAt || item.needsYouSince || '');
+  const seconds = Math.max(0, Math.round(((last >= start ? last : now) - start) / 1000));
   if (seconds >= 3600) return `${Math.floor(seconds / 3600)}h ${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}m`;
   return seconds >= 60 ? `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s` : `${seconds}s`;
 }

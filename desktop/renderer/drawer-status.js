@@ -65,7 +65,8 @@ function marks(kind, background, send) {
 
 // The step of a form being opened again, from what the app really knows: the run's state and the page's own count of fields.
 function reopenStep(background, facts) {
-  if (background.state !== 'filling') return word('stepOpening');
+  // Why (A127, 0.9.87 live): a page that already counts its fields is past opening, whatever the run's state says.
+  if (background.state !== 'filling' && !facts?.fields) return word('stepOpening');
   if (!facts?.fields) return word('stepAnswers');
   return facts.filled < facts.fields ? word('stepAnswersCount', {done: facts.filled, total: facts.fields}) : word('stepChecking');
 }

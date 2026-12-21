@@ -21,6 +21,7 @@ import {log as appLog} from './log.js';
 import {joinProWaitlist} from './pro-waitlist.js';
 import {caughtFor, practiceLedger} from './practice-mode.js';
 import {openOutside} from './open-outside.js';
+import {changelogLink} from './changelog-link.js';
 
 export function registerAppMetaHandlers(ctx) {
   const {DEMO, FROM_SOURCE, FROM_STORE = false, restartAfterQuitGuard, app, betaOn, checkForUpdate, cloud, installUpdate, ipcMain, licenseState, log, storage, testerLogsOn, testerOn, track, getLicense, getPlan, aiCaps = null, shell, getTelemetry, getUpdateOffer, getUpdateProgress = () => null, getUpdateCheckedAt, channels} = ctx;
@@ -59,7 +60,7 @@ export function registerAppMetaHandlers(ctx) {
   ipcMain.handle('licenseRemove', () => { const state = getLicense().remove(); return {...state, text: licenseLib.text(state)}; });
   ipcMain.handle('telemetryRecord', (_, kind, fields) => {
     // Only a problem's fixed words leave, once and right away; a silent press also says which store the person has (a Notion one is slow by nature).
-    if (kind === 'problem') { reportProblem(fields?.signal === 'silent' ? {...fields, store: storeRoute(storage.settings())} : fields); return true; }
+    if (kind === 'problem') { reportProblem(['silent', 'struggle'].includes(fields?.signal) ? {...fields, store: storeRoute(storage.settings())} : fields); return true; }
     // A window error also goes to app.log (type and message; the stack stays in the report): it was invisible there.
     if (kind === 'advice') appLog('advice', `${String(fields?.act || '?').slice(0, 10)} ${String(fields?.advice || '?').slice(0, 20)} on ${String(fields?.where || '?').slice(0, 20)}`, fields?.source ? {source: String(fields.source).slice(0, 30)} : {});   // what the app recommended, and what was taken
     if (kind === 'crash') appLog('window', `error on ${String(fields?.page || '?').slice(0, 30)}: ${String(fields?.type || 'Error').slice(0, 40)}: ${String(fields?.message || '').slice(0, 300)}`);
@@ -88,6 +89,8 @@ export function registerAppMetaHandlers(ctx) {
   ipcMain.handle('updateInstall', (_event, options) => installUpdate({again: options?.again === true}));
   ipcMain.handle('updateProgress', () => getUpdateProgress());
   // The pop-up about a new version opens by itself once, ever: true the first time it is asked for a version (renderer/update-ready.js).
+  // The offer's "See what's new": the version's page only once the site has it (A156). Demo mode, tests and the e2e reach no site: the page is taken as there.
+  ipcMain.handle('changelogLink', (_event, version) => changelogLink(version, DEMO || process.env.JOBADABRA_E2E ? async () => ({status: 200}) : undefined));
   ipcMain.handle('updateTold', (_event, version) => {
     if (typeof version !== 'string' || !version || storage.settings().updateTold === version) return false;
     storage.saveSettings({updateTold: version});

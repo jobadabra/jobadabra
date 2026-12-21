@@ -86,7 +86,8 @@ test('a finished check closes its dialog and ends on Jobs; Ready to send lists n
   assert.equal(mine.auto, undefined, 'no "Can be applied automatically" group');
   assert.equal(mine.waiting, undefined);
   assert.doesNotMatch(screen.result.words, /Tab Engineer/, 'Ready to send lists none of the checked jobs');
-  assert.deepEqual(screen.result.needs.filter(([title]) => title.startsWith('Tab Engineer')), [['Tab Engineer 2', 'Answer', 'answer'], ['Tab Engineer 3', 'Apply', 'restart']]);
+  // Why-changed: a job only checked, never started, offered Apply as a restart — owner, 22 Dec 2026, via coordinator 27, A117 "Own section": it waits under "Not started yet", and Apply starts it.
+  assert.deepEqual(screen.result.needs.filter(([title]) => title.startsWith('Tab Engineer')), [['Tab Engineer 2', 'Answer', 'answer'], ['Tab Engineer 3', 'Apply', 'start']]);
   assert.doesNotMatch(screen.result.words, /Tab Engineer 4/, 'a form that could not be read is promised nowhere');
   assert.deepEqual(screen.result.severe, []);
 });

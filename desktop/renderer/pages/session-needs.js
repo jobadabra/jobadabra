@@ -265,7 +265,7 @@ async function showHeldResult(item, result, label = '') {
   }
   if (result?.went !== 'live') return false;
   if (result.taken) {
-    shared.revealHeldPreview?.(item.id);
+    shared.revealHeldPreview?.(item.id, false, !!label && result.found === true);
     if (label && result.found !== true) toastMessage(t('pagesSession.notField'), t('pagesDynamicSessionReports.m353', {label}), sessionPlace(item), 'warn');
   } else {
     const closed = await shared.showHeldRecovery?.(item.id);

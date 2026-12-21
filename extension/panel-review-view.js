@@ -17,9 +17,14 @@
       return (account ? (document.documentElement.getAttribute('data-jobadabra-account-step') === 'sign_up' ? t("panel.reviewCreate", 'Review, then create it') : document.documentElement.getAttribute('data-jobadabra-account-step') === 'sign_in' ? t("panel.reviewSignIn", 'Review, then sign in') : t("panel.reviewContinue", 'Review, then continue')) : middleStep() ? t("panel.reviewContinue", 'Review, then continue') : t("panel.reviewSubmit", 'Review, then submit'));
     }
 
+    // The first line when it is not a count: ready, what the page needs, or a Send whose result is not known (A154: a count or the app's name there read as "go on and submit"); '' otherwise.
+    // One rule for the tag and both titles: when this holds, the title says "Not confirmed yet", so the tag beside it is not drawn (Claude review on #5161). A page's own ask still comes first.
+    const unknownFirst = ({needsYou, session}) => !needsYou && !!session?.resultUnknown;
+    const stateWords = state => unknownFirst(state) ? t('panel.notConfirmed', 'Not confirmed yet') : state.ready || state.needsYou ? state.readyWords : '';
+
     // Return the pill's primary line, keeping moved and page-mark states ahead of counts.
-    function pillTitle({moved, pageMark, ready, needsYou, readyWords, letterMissing, total, left}) {
-      return moved ? t("panel.moved", 'Continues in another tab') : pageMark ? (window.__jobadabraPanelI18n.step(MARK_WORDS[pageMark]) || t("panel.redirect", 'Apply button detected. Redirecting…')) : ready || needsYou ? readyWords : letterMissing ? t("panel.letterSetup", 'Cover letter needs setup') : total ? t('panel.left', '{count} left', {count:left}) : 'Jobadabra';
+    function pillTitle({moved, pageMark, letterMissing, total, left, ...state}) {
+      return moved ? t("panel.moved", 'Continues in another tab') : pageMark ? (window.__jobadabraPanelI18n.step(MARK_WORDS[pageMark]) || t("panel.redirect", 'Apply button detected. Redirecting…')) : stateWords(state) || (letterMissing ? t("panel.letterSetup", 'Cover letter needs setup') : total ? t('panel.left', '{count} left', {count:left}) : 'Jobadabra');
     }
 
     // Return the pill's company, restored-fill note or review instruction.
@@ -32,7 +37,7 @@
       const {moved, pageMark, ready, needsYou, total, left, done, account} = state;
       jp.classList.toggle('ready', ready && !needsYou);
       $('.ring').style.setProperty('--done', done);
-      $('.ring span').textContent = moved ? '↗' : pageMark ? '…' : ready && !needsYou ? '✓' : needsYou && !left ? '!' : total ? window.__jobadabraPanelI18n.number(left) : '–';
+      $('.ring span').textContent = moved ? '↗' : pageMark ? '…' : ready && !needsYou ? '✓' : (needsYou || state.session?.resultUnknown) && !left ? '!' : total ? window.__jobadabraPanelI18n.number(left) : '–';
       const readyWords = readyLabel(needsYou, account);
       // A tab the application has moved on from (the app bound another tab of it) never says Ready or counts: only the tab with the form does.
       $('.pill b').textContent = pillTitle({...state, readyWords});
@@ -47,7 +52,7 @@
       $('.job').hidden = !title;
       $('.job-title').textContent = title || '';
       $('.job-meta').replaceChildren(...[company && Object.assign(document.createElement('span'), {textContent: company}),
-        Object.assign(document.createElement('span'), {className: `tag ${/applied/i.test(job?.stage || '') ? 'good' : ''}`, textContent: session?.resultUnknown ? t('panel.notConfirmed', 'Not confirmed yet') : job?.stage || t("panel.notSubmitted", 'Not submitted')})   // never claims either way after a Send with no result (owner, 22 Dec 2026)
+        !(unknownFirst({needsYou, session}) && !moved && !pageMark) && Object.assign(document.createElement('span'), {className: `tag ${/applied/i.test(job?.stage || '') ? 'good' : ''}`, textContent: session?.resultUnknown ? t('panel.notConfirmed', 'Not confirmed yet') : job?.stage || t("panel.notSubmitted", 'Not submitted')})   // never claims either way after a Send with no result (owner, 22 Dec 2026)
        ].filter(Boolean));
       $('.unknown-note').hidden = !session?.resultUnknown;
       $('.go-there').hidden = !(moved && Number.isInteger(movedTab));
@@ -106,8 +111,8 @@
     }
 
     // Return the open card's heading for a moved, working, marked, ready or counted page.
-    function progressTitle({pageMark, ready, needsYou, readyWords, total, left, moved, markStepWords}, {title, company}) {
-      return moved ? t("panel.moved", 'Continues in another tab') : markStepWords ? (title || company || 'Jobadabra') : pageMark ? (window.__jobadabraPanelI18n.step(MARK_WORDS[pageMark]) || t("panel.redirect", 'Apply button detected. Redirecting…')) : ready || needsYou ? readyWords : total ? t('panel.of', '{done} of {total}', {done:total-left,total}) : t("panel.noRequired", 'No required fields');
+    function progressTitle({pageMark, total, left, moved, markStepWords, ...state}, {title, company}) {
+      return moved ? t("panel.moved", 'Continues in another tab') : markStepWords && !unknownFirst(state) ? (title || company || 'Jobadabra') : pageMark ? (window.__jobadabraPanelI18n.step(MARK_WORDS[pageMark]) || t("panel.redirect", 'Apply button detected. Redirecting…')) : stateWords(state) || (total ? t('panel.of', '{done} of {total}', {done:total-left,total}) : t("panel.noRequired", 'No required fields'));
     }
 
     // Name the required-field count and the remaining actions separately, using the panel's existing field classifications.
@@ -119,11 +124,11 @@
     }
 
     // Draw the open card's count and bar for required fields. The compact ring still counts every blocker.
-    function renderProgress({pageMark, ready, needsYou, readyWords, moved, markStepWords, tally, shown}, heading) {
+    function renderProgress({pageMark, ready, needsYou, readyWords, moved, markStepWords, tally, shown, session}, heading) {
       const {required: total, filled} = tally;
       const done = total ? Math.round(100 * filled / total) : 0;
-      $('.progress-line b').textContent = progressTitle({pageMark, ready, needsYou, readyWords, total, left: total - filled, moved, markStepWords}, heading);
-      $('.progress-line span').textContent = moved || pageMark || needsYou ? '' : ready ? t('panel.allFilled', 'every required field is filled') : total ? t('panel.requiredFilled', 'required fields filled') : '';
+      $('.progress-line b').textContent = progressTitle({pageMark, ready, needsYou, readyWords, total, left: total - filled, moved, markStepWords, session}, heading);
+      $('.progress-line span').textContent = moved || pageMark || needsYou || session?.resultUnknown ? '' : ready ? t('panel.allFilled', 'every required field is filled') : total ? t('panel.requiredFilled', 'required fields filled') : '';
       $('.bar i').style.width = `${moved || pageMark ? 0 : ready ? 100 : done}%`;
       const breakdown = $('.progress-breakdown');
       breakdown.textContent = moved || pageMark ? '' : progressDetails(tally, shown);
