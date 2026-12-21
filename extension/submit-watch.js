@@ -109,7 +109,7 @@ export function createSubmitWatch(ctx) {
     const {left, statuses} = await trafficSince(tabId, pressAt);
     decide('submitted?', 'what left the page after the press', {host: gate.host, path: gate.path, after: word, left, statuses: statuses.join(' ')});
   }
-  // Why (21 Dec 2026, live, A88): the site's refusal ("flagged as possible spam") appeared about 30 s after the verdict "unknown", so it was never read. One more AI look, on the settled changed page, up to LATE_CONFIRMATION_MS after the press.
+  // Why (21 Dec 2026, live, A88): the site's refusal ("flagged as possible spam") appeared about 30 s after the verdict "unknown", so it was never read. So the page is watched up to LATE_CONFIRMATION_MS after the press: one more AI look once it changed and settled; still the same form at the end, its own requests say whether anything was sent at all (A128, 22 Dec 2026).
   async function lookLater(tabId, reading, gate, pressAt, word) {
     const seen = JSON.stringify(reading), from = (await chrome.tabs.get(tabId).catch(() => null))?.url || '';
     let last = seen, still = 0;
