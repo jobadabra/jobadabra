@@ -46,3 +46,9 @@ test('an answer saved before, under the cut key alone, still lands when only one
   assert.equal((await use(ONE.slice(0, 120), 'old')).ok, true);
   assert.equal(inputs.q0.value, 'old');
 });
+
+test('a cut key saved before is not taken for the field whose whole words equal it when a longer one begins with it', async () => {
+  const {use, inputs} = page([ONE.slice(0, 120), ONE]);
+  assert.equal((await use(ONE.slice(0, 120), 'answer')).ok, false);
+  assert.deepEqual([inputs.q0.value, inputs.q1.value], ['', '']);
+});

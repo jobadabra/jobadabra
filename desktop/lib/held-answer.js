@@ -38,7 +38,8 @@ async function writeHeld(item, answers, {store, owner, browser, cache, serial}, 
   const pages = await browser().sessionsWithPage([item.id]).catch(() => null);   // a Set of the sessions whose tab is open (lib/background-browser.js); null: the browser did not answer
   if (!pages) return {ok: false, busy: true};
   if (!pages.has(item.id)) return {ok: false, gone: true};
-  // The page gets each question's whole wording (A114); the answer comes back under the key the drawer holds.
+  // The page gets each question's whole wording (A114); the answer comes back under the key the drawer holds. A key two questions have shared is written nowhere.
+  if (given.some(each => !fullLabel(item.id, each.label))) return {ok: false, written: given.map(each => ({label: each.label, found: false, ok: false}))};
   const sent = await browser().answer(item.id, given.map(each => ({...each, label: fullLabel(item.id, each.label)})), {more}).catch(() => null);
   if (!Array.isArray(sent)) return {ok: false, busy: true};
   const written = sent.map((each, at) => (given[at] ? {...each, label: given[at].label} : each));

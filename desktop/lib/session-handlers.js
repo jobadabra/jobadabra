@@ -243,7 +243,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     if (outcome === 'unavailable') return {ok: false, unavailable: true};
     if (outcome !== 'filled') return {ok: false};
     if (contactEdit) return {ok: true};
-    const {remembered} = await keepEditedAnswer(row, review.fullLabel(id, label), value);
+    const {remembered} = await keepEditedAnswer(row, review.fullLabel(id, label) || label, value);
     return {ok: true, remembered};
   });
   // A manually typed answer put in the takeover queue has its own explicit save path and uses the same scope policy.
@@ -251,7 +251,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     const value = raw.trim(), row = terminals.get(id);
     if (!row || !label.trim() || !value || value.length > 300) return {ok: false};
     if (DEMO) return {ok: true, remembered: true};
-    return keepEditedAnswer(row, review.fullLabel(id, label), value);
+    return keepEditedAnswer(row, review.fullLabel(id, label) || label, value);
   });
   // What the person did with a proposed answer (lib/proposal-use.js): fixed words, counted by the form's board and this app's version.
   checkedSessions.handle('sessionProposalUse', (_, id, given, act) => {

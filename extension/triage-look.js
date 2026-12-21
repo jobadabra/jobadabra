@@ -129,7 +129,6 @@ const sameQuestion = (one, other) => { const [a, b] = [keyed(one), keyed(other)]
  */
 export async function requiredQuestions(tabId, {sketch = pageSketchOf, labels = labelReaderIn, shown = questionsShown} = {}) {
   let page = null, more = null;
-  // The form check matches the whole question, not the sketch's 80 characters (A114).
   try { await labels(tabId); page = await sketch(tabId, {labelMax: 500}); more = page && await shown(tabId); } catch { return null; }   // null: the page refused this read; the form is still simple but its answers were not read, and the app says so (never a guess)
   if (!page || !Array.isArray(more)) return null;
   const typed = (page.controls || []).filter(control => control.required === true && TYPED.has(control.type)).map(control => ({label: String(control.label || '').trim(), pick: control.type === 'select'}));

@@ -13,7 +13,7 @@ function namedField(label, focus) {
   const identity = text => panel.clean(text).slice(0, 120).toLowerCase();
   const wanted = identity(label);
   const same = wanted ? panel.fields().filter(field => panel.clean(field.label).toLowerCase() === panel.clean(label).toLowerCase()) : [];
-  const matches = same.length ? same : wanted ? panel.fields().filter(field => identity(field.label) === wanted) : [];   // the whole wording first, then the cut key (A114)
+  const matches = same.length && String(label).length !== 120 ? same : wanted ? panel.fields().filter(field => identity(field.label) === wanted) : [];   // the whole wording first, then the cut key; 120 characters may be a cut key (A114)
   if (focus && matches.length === 1) panel.flash(matches[0].el, {nearest: true});
   return matches.length;
 }
@@ -25,7 +25,7 @@ function namedFieldWhole(label) {
   const identity = text => panel.clean(text).slice(0, 120).toLowerCase();
   const wanted = identity(label);
   const same = wanted ? panel.fields().filter(field => panel.clean(field.label).toLowerCase() === panel.clean(label).toLowerCase()) : [];
-  const matches = same.length ? same : wanted ? panel.fields().filter(field => identity(field.label) === wanted) : [];   // the whole wording first, then the cut key (A114)
+  const matches = same.length && String(label).length !== 120 ? same : wanted ? panel.fields().filter(field => identity(field.label) === wanted) : [];   // the whole wording first, then the cut key; 120 characters may be a cut key (A114)
   return {count: matches.length, label: matches.length === 1 ? String(matches[0].label || '') : ''};
 }
 
