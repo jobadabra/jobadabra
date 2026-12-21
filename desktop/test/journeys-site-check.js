@@ -60,7 +60,7 @@ test('scenario: a job handed over at a site\'s check says so on its page, and "C
   try {
     const stop = await import('../../extension/stop-state.js'), wasStopped = stop.isStopped();
     stop.restart();   // an earlier journey may have left the extension stopped (module state): this one starts it as the person does, and gives it back
-    t.after(() => { if (wasStopped) stop.markStopped(Date.now()); });
+    t.after(() => { if (wasStopped) stop.markStopped(Date.now()); });   // clock: relative the extension's Stop stamp is only compared with zero
     const {backgroundPage, backgroundCheckAgain, setBackgroundReader} = await import('../../extension/background-apply.js?site-check');   // its own copy: it keeps the first Chrome it saw, and earlier journeys have theirs
     setBackgroundReader({askKind: async () => ({botCheck: wall}), readAgain: async () => { read.push(wall); }});
     assert.equal(await backgroundPage(7, 'no-form', true), true);
@@ -71,7 +71,7 @@ test('scenario: a job handed over at a site\'s check says so on its page, and "C
     assert.equal(await backgroundCheckAgain(7), true);
     assert.deepEqual([said(), read], [['filling', ''], [false]]);
     // A hand-over that began before that pass and arrives after it is dropped: it must not put the line back.
-    local.backgroundApplySessions.s1.resumedAt = Date.now() + 60_000;
+    local.backgroundApplySessions.s1.resumedAt = Date.now() + 60_000;   // clock: relative the extension's own real clock decides a late hand-over (resumedAt against its start)
     await backgroundPage(7, 'no-form', true);
     assert.deepEqual(said(), ['filling', '']);
   } finally { [globalThis.chrome, globalThis.document] = had; }
