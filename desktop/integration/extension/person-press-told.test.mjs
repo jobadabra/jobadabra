@@ -14,11 +14,15 @@ const PROOF = {answer: 'ready', step: 'final', submitControl: 'Send', requiredCo
 const AUTO = {mode: 'auto', chosenAt: '2026-12-20T10:00:00Z', autoConfirmedAt: '2026-12-20T10:00:01Z', answers: 'facts', auto: {waitMin: 0}};
 const FIELDS = '<label>First name <input id="first_name" name="first_name" required></label><label>Last name <input id="last_name" name="last_name" required></label><label>Email <input id="email" name="email" type="email" required></label>';
 const SEND = "fetch('/sent', {method: 'POST'})";
-// What each made-up employer does with a press: takes it and stays on the page; takes it and clears the form; is stopped by the browser (a required choice left open); marks a field as wrong and sends nothing.
+// What each made-up employer does with a press: takes it and stays on the page; takes it and clears the form; is stopped by the browser (a required choice left open); marks a field as wrong and sends nothing; goes on to its next step.
+const STEP = `<form onsubmit="event.preventDefault(); this.innerHTML = '<h2>Step 2 of 2: your experience</h2><label>Current employer <input name=employer required></label><label>Notice period <input name=notice required></label><label>City <input name=city required></label><button type=submit>Submit application</button>'">${FIELDS}<button type="submit">Continue</button></form>`;
 const PAGES = {
   takes: {form: `<form onsubmit="event.preventDefault(); ${SEND}">${FIELDS}<button type="submit">Submit application</button></form>`, sent: 1, hidden: 0},
   clears: {form: `<form onsubmit="event.preventDefault(); ${SEND}; this.reset()">${FIELDS}<button type="submit">Submit application</button></form>`, sent: 1, hidden: 0},
   stopped: {form: `<form onsubmit="event.preventDefault(); ${SEND}">${FIELDS}<label>Notice period in weeks <input name="notice" required></label><button type="submit">Submit application</button></form>`, sent: 0, hidden: 1},
+  // A form of several steps: Continue sends nothing and shows the next step. With a robot check on the next page nobody knows yet, so the hold stays.
+  steps: {form: STEP, sent: 0, hidden: 1},
+  'robot check': {form: STEP, sent: 0, hidden: 0, botCheck: true},
   marks: {form: `<form novalidate onsubmit="event.preventDefault(); document.getElementById('email').setAttribute('aria-invalid', 'true')">${FIELDS}<button type="submit">Submit application</button></form>`, sent: 0, hidden: 1},
 };
 
@@ -40,14 +44,14 @@ async function hiddenRun() {
 }
 
 test('a Submit in Chrome and the hidden run of the same application: the employer gets it once', CAP, clocked(TEST_MS, async () => {
-  let store, heard = [], sent = 0, html = '';
+  let store, heard = [], sent = 0, html = '', now = '';
   const event = body => { const it = JSON.parse(body); if (/^submit-/.test(it.type)) { heard.push(it.type); void (it.type === 'submit-pressed' ? store.pressedInChrome : store.pressRefused)(JOB, {session: it.session, press: it.press}); } return {ok: true}; };
-  const app = await startRealExtension({allowAllSites: true, onCleanup: onHang, answer: {'/extension/event': event}});
+  const app = await startRealExtension({allowAllSites: true, onCleanup: onHang, answer: {'/extension/event': event, '/extension/confirmation': () => ({ok: true, confirmation: false, error: '', botCheck: !!PAGES[now].botCheck})}});
   try {
     await app.context.route('https://jobs.example.test/**', route => (route.request().url().endsWith('/sent') ? (sent++, route.fulfill({status: 200, body: 'ok'}))
       : route.fulfill({status: 200, contentType: 'text/html', body: `<!doctype html><title>ML Engineer</title><body><h1>Apply: ML Engineer</h1>${html}`})));
     for (const [name, want] of Object.entries(PAGES)) {
-      store = await hiddenRun(); heard = []; sent = 0; html = want.form;
+      store = await hiddenRun(); heard = []; sent = 0; html = want.form; now = name;
       const page = await app.context.newPage();
       await page.goto(`${JOB}#jobpilotto-fill=chrome-${name}`);
       const over = await pollUntil(() => page.evaluate(() => ({fill: document.documentElement.dataset.jobpilottoFill || '', panel: !!document.getElementById('jobadabra-review-host')})), seen => /"state":"(done|error|stopped)"/.test(seen.fill) && seen.panel, {capMs: capOf(30000), log: () => {}});
@@ -55,8 +59,8 @@ test('a Submit in Chrome and the hidden run of the same application: the employe
       assert.ok(over.value.panel, `${name}: the panel is there`);
       await page.click('button[type=submit]');
       const last = want.hidden ? 'submit-refused' : 'submit-pressed';
-      await pollUntil(async () => heard.includes(last), yes => yes, {capMs: capOf(10000), log: () => {}});
-      if (!want.hidden) await page.waitForTimeout(4000);   // past the page's own look back, where a wrong refusal would come
+      await pollUntil(async () => heard.includes(last), yes => yes, {capMs: capOf(25000), log: () => {}});
+      if (!want.hidden) await page.waitForTimeout(want.botCheck ? 9000 : 4000);   // past the page's own look back, where a wrong refusal would come
       assert.equal(heard.includes('submit-pressed'), true, `${name}: the app heard the press`);
       assert.equal(heard.includes('submit-refused'), !!want.hidden, `${name}: ${heard}`);
       const permit = await store.reserve(JOB, 'hidden01', 'o1', PROOF, AUTO);

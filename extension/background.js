@@ -8,7 +8,8 @@ import {oneFillPerTab, retireFill} from './one-fill.js';
 import {decide, pushDecisions} from './log.js';
 import {PANEL_FILES} from './panel-files.js';
 import {logFieldsLine} from './fill-fields.js';
-import {createLearningMessages, pressRefusedMessages} from './messages-learning.js';
+import {createLearningMessages} from './messages-learning.js';
+import {pressRefusedMessages} from './person-press.js';
 import {afterOwnSubmit, createSubmitWatch} from './submit-watch.js';
 import {createTabReport} from './tab-report.js';
 import {createPanelMessages} from './messages-panel.js';
@@ -493,7 +494,7 @@ initFillFlow({started, fillOpenedTab, reportFlow, onPage, fillsNow, arm, progres
 // Message groups: registered here, after everything they use exists, in the order the messages were answered before.
 messageHandlers.push(createStopMessages());   // stop-messages.js: first, so a stopped worker refuses before any other group acts
 messageHandlers.push(createLearningMessages({arm, fillOpenedTab, handOff, jobOf, panelRefused, reportFlow, stepBox, stepNow, watchSubmission}));   // messages-learning.js
-messageHandlers.push(pressRefusedMessages);   // messages-learning.js: the page refused the person's Submit
+messageHandlers.push(pressRefusedMessages);   // person-press.js
 messageHandlers.push(createPanelMessages({fillOpenedTab, jobOf, prefetch, readyHandoff, started}));   // messages-panel.js
 messageHandlers.push(createAppMessages({bootId, jobOf}));   // messages-app.js
 messageHandlers.push(createReportMessages());   // messages-report.js: the panel's "Report this form" flag
