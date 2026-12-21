@@ -26,7 +26,7 @@ class FoundViaTests(unittest.TestCase):
     def test_only_a_public_name_is_kept(self):
         db = self.jobs()
         self.assertEqual(self.job(db, 'Hand-added', kind='you', url='https://jobs.example/role/2'), 'added by hand')
-        self.assertEqual(self.job(db, 'Board https://x.example/s?q=nurse+zurich', url='https://jobs.example/role/3'), '', 'a URL or a search text is never kept')
+        self.assertEqual(self.job(db, 'Board https://x.example/s?q=nurse+zurich', url='https://jobs.example/role/3'), '', 'a URL or a query string is never kept')
         self.assertEqual(self.job(db, 'Board q=nurse', url='https://jobs.example/role/4'), '')
 
     def test_a_job_found_before_stays_empty(self):

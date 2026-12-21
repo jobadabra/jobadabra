@@ -66,7 +66,7 @@ NEWER = (('posted_at', 'TEXT'), ('description', 'TEXT'), ('identity', 'TEXT'), (
 # found_via: the public name of the board or feed that FIRST found the job ('added by hand' for one the person added), '' for a job found before this column
 # existed: never guessed, never changed by a later source (A146, owner, 22 Dec 2026: "track it down exactly how did we get/reach that job").
 def public_source(name, kind=''):
-    """The source's name as found_via keeps it: only a plain board or feed name; '' for a URL, a search text or anything with parameters."""
+    """The source's name as found_via keeps it: a plain board or feed name; '' for a URL or anything with parameters or punctuation that carries a query. Callers pass a fixed board, feed or alert name (src/sources/*: aggregators, google_jobs.SOURCE, job_alerts, employer feeds), never a search text: this guard only stops a URL or a query string from slipping in."""
     if kind == 'you':
         return 'added by hand'
     name = (name or '').strip()
