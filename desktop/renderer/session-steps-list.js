@@ -49,7 +49,7 @@ function yourTurnWords(item, left, go) {
 export const goName = (item, held) => (!item.background ? '' : buttonOf([held?.id === item.id && held.live ? 'ReviewSend' : 'Continue']));
 // The steps the window derives from the session and its form report: a Chrome session, or a hidden one whose log is gone (the app restarted).
 // `go`: the name of the drawer's own next button for a session in Jobadabra's browser (Send when its page is held, Continue or Fill it again when it is closed), from the card (pages/session-steps.js).
-/** -> the panel's one count from its report ({total, left}: required questions, uploads included, plus Claude's answers Ready waits on), or null from an older panel. */
+/** -> the panel's one count from its report ({total, left}: required questions, uploads included, plus the AI's answers Ready waits on), or null from an older panel. */
 export const oneCount = state => (Number(state?.count?.total) > 0 ? {total: Number(state.count.total), left: Math.max(0, Number(state.count.left) || 0)} : null);
 function derivedSteps(item, state, submitted, time, go) {
   const there = serverSteps(item, time);   // no Chrome tab ever opened for an application our servers worked on
