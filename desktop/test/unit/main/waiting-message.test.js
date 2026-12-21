@@ -113,6 +113,18 @@ test('only the channels that work are used: e-mail alone, or Telegram alone', as
   assert.deepEqual([bot.sent.email.length, bot.sent.telegram.length], [0, 1]);
 });
 
+// Why (owner, 22 Dec 2026: "too many repetitive email/telegram notifications in the same day"): six messages of one application each came beside the daily one.
+test('a channel that has the daily message gets no message of its own; the other channel still does, and nobody left means nothing is sent', async () => {
+  const mail = world({settings: {dailyMessage: {joins: {email: true}}}});
+  mail.message.add(job('a'));
+  await mail.advance(WINDOW_MS + 1);
+  assert.deepEqual([mail.sent.email.length, mail.sent.telegram.length], [0, 1], 'only Telegram, which has no daily message yet');
+  const both = world({settings: {dailyMessage: {joins: {email: true, telegram: true}}}});
+  for (const id of ['a', 'b', 'c']) { both.message.add(job(id)); await both.advance(2 * HOUR_MS); }
+  assert.deepEqual([both.sent.email.length, both.sent.telegram.length], [0, 0]);
+  assert.equal(both.saved.waitingMessageAt, undefined, 'nothing sent: the hour is not used up');
+});
+
 test('the same application asked twice in a window is listed once', async () => {
   const {message, advance, sent} = world();
   message.add(job('a')); message.add(job('a'));

@@ -40,3 +40,39 @@ test('scenario: a site\'s check asked twice and then passed still goes on', asyn
   assert.equal((await tell({action: 'check-passed', solved: false})).ok, true, 'the count never refuses a pass');
   assert.equal(run().background.manualOverride, false);
 });
+
+// Why (22 Dec 2026, the owner's QA): at a check the page kept our "Apply button detected. Redirecting…" mark, so nothing told the person it waited for them.
+// Through the extension's own hand-over and "Check again" (background-apply.js) against the app's controller: only Chrome and the page-kind AI are stand-ins.
+test('scenario: a job handed over at a site\'s check says so on its page, and "Check again" goes on once it is passed', async t => {
+  const {tell, run} = await held('fill'), attributes = new Map([['data-jobadabra-page', 'posting']]), had = [globalThis.chrome, globalThis.document];
+  const url = 'https://jobs.example.test/held#jobpilotto-fill=s1', row = {session: 's1', mode: 'fill', tab: 7, window: 3, url, manualRequired: false}, read = [];
+  const local = {backgroundOwner: 'o1', workerUrl: 'http://127.0.0.1:47111', token: 'fictional', backgroundApplySessions: {s1: row}}, session = {'session:7': 's1'};
+  const area = store => ({get: async keys => Object.fromEntries([keys].flat().filter(name => name in store).map(name => [name, store[name]])), set: async value => { Object.assign(store, value); }, remove: async () => {}});
+  globalThis.document = {documentElement: {setAttribute: (name, value) => attributes.set(name, value), getAttribute: name => attributes.get(name) ?? null, removeAttribute: name => attributes.delete(name)}};
+  globalThis.chrome = {storage: {local: area(local), session: area(session)}, tabs: {get: async () => ({id: 7, url, windowId: 3, status: 'complete'}), sendMessage: async () => {}},
+    scripting: {executeScript: async ({func, args = []}) => [{frameId: 0, documentId: 'd1', result: await func(...args)}]}};
+  t.mock.method(globalThis, 'fetch', async (to, init) => {
+    const answer = String(to).endsWith('/extension/background-apply') ? await tell(JSON.parse(init.body)) : {ok: true};
+    return {ok: true, status: 200, json: async () => answer};
+  });
+  const said = () => [sessionCard(run()).kind, attributes.get('data-jobadabra-needs') || ''];
+  let wall = true;
+  try {
+    const stop = await import('../../extension/stop-state.js'), wasStopped = stop.isStopped();
+    stop.restart();   // an earlier journey may have left the extension stopped (module state): this one starts it as the person does, and gives it back
+    t.after(() => { if (wasStopped) stop.markStopped(Date.now()); });   // clock: relative the extension's Stop stamp is only compared with zero
+    const {backgroundPage, backgroundCheckAgain, setBackgroundReader} = await import('../../extension/background-apply.js?site-check');   // its own copy: it keeps the first Chrome it saw, and earlier journeys have theirs
+    setBackgroundReader({askKind: async () => ({botCheck: wall}), readAgain: async () => { read.push(wall); }});
+    assert.equal(await backgroundPage(7, 'no-form', true), true);
+    assert.deepEqual([said(), attributes.has('data-jobadabra-page')], [['check', 'Solve this site’s check'], false]);
+    assert.equal(await backgroundCheckAgain(7), true);
+    assert.deepEqual([said(), read], [['check', 'Solve this site’s check'], []], 'the check stands: still said, nothing read or typed behind it');
+    wall = false;
+    assert.equal(await backgroundCheckAgain(7), true);
+    assert.deepEqual([said(), read], [['filling', ''], [false]]);
+    // A hand-over that began before that pass and arrives after it is dropped: it must not put the line back.
+    local.backgroundApplySessions.s1.resumedAt = Date.now() + 60_000;   // clock: relative the extension's own real clock decides a late hand-over (resumedAt against its start)
+    await backgroundPage(7, 'no-form', true);
+    assert.deepEqual(said(), ['filling', '']);
+  } finally { [globalThis.chrome, globalThis.document] = had; }
+});

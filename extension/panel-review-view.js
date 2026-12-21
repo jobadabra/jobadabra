@@ -54,6 +54,7 @@
       const verify = $('.verify');
       verify.hidden = !needsYou || moved || filling;
       if (!verify.hidden) { stoppedCard(false); $('.verify .v-title').textContent = needsYou === '1' ? t("panel.yourAction", 'Your action is needed') : needsYou; }   // the AI's own words for what the page waits on
+      $('.verify .v-show').hidden = needsYou === t('panel.checkNeeds');   // a site's check is no field of the form: nothing to show on it
       for (const part of ['.verify .v-again', '.verify .v-text']) $(part).hidden = !!session?.resultUnknown;   // Check again fills the form
       renderClaude({pageMark, moved, session});
       return {title, company};

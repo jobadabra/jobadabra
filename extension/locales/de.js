@@ -111,6 +111,7 @@ export default {
   "panel.reloading": "Wird neu geladen…",
   "panel.needsYou": "Du bist gefragt: {detail}",
   "panel.seePage": "sieh nach, was die Seite verlangt",
+  "panel.checkNeeds": "Löse die Prüfung dieser Website",
   "panel.left": "{count} übrig",
   "panel.night": "Das Ausfüllen von letzter Nacht ist wieder da",
   "panel.aiFilling": "Die KI füllt dieses Formular aus · {note}",

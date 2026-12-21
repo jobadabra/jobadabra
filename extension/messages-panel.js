@@ -1,6 +1,7 @@
 // The extension worker's messages from the page's panel (moved out of background.js, 8 Oct 2026): the job it shows, Fill, bringing the tab forward or closing it, taking over with
 // Claude, the tip and opening the app. Each returns a function that answers the messages it owns and returns undefined for any other. A FLOW FILE
 // (docs/flows/applying.md). Guards: the panel and review tests in desktop/test and the matrix (npm run flows).
+import {backgroundCheckAgain} from './background-apply.js';
 import {panelJobFailure} from './display-errors.js';
 import {withDisplayLocale} from './panel-locale-message.js';
 import {TIPS} from './tips-pool.js';
@@ -53,7 +54,7 @@ function applicationPanelMessages(ctx) {
         sayStep(sender.tab.id, '');
         return result;
       };
-      forgetAI(sender.tab).then(() => fillOpenedTab(sender.tab, url, !!message.force, {fast: true})).then(judge).then(result => reply({
+      backgroundCheckAgain(sender.tab.id).then(atCheck => (atCheck ? {ok: true} : forgetAI(sender.tab).then(() => fillOpenedTab(sender.tab, url, !!message.force, {fast: true})).then(judge))).then(result => reply({
         ok: !result?.error, error: result?.error || '', errorDisplay:result?.errorDisplay, ineligible: !!result?.ineligible, note: result?.note || '',
         filled: result?.filled || 0, todo: (result?.todo || []).slice(0, 20), coverLetter: result?.coverLetter || '',
         sharedNote: sharedFixNote(sharedFixes(result?.operated))}));

@@ -113,6 +113,7 @@ export default {
   "panel.reloading": "Se reîncarcă…",
   "panel.needsYou": "Este nevoie de tine: {detail}",
   "panel.seePage": "vezi ce cere pagina",
+  "panel.checkNeeds": "Rezolvă verificarea acestui site",
   "panel.left": "{count} rămase",
   "panel.night": "Completarea de azi-noapte a fost restaurată",
   "panel.aiFilling": "AI completează formularul · {note}",

@@ -1,7 +1,8 @@
 // The message to the person's e-mail and Telegram when an application waits for them (spec docs/superpowers/specs/2026-11-02-waiting-message-design.md): until now only the app's own
-// notification said it, and a person who is away heard nothing. One message an hour at most; a burst (the jobs an earlier run held, handed over at start) is one message; none
+// notification said it, and a person who is away heard nothing. Only on a channel without the daily message (lib/daily-message.js `joins`). One message an hour at most; a burst (the jobs an earlier run held, handed over at start) is one message; none
 // without a working channel. Never for a Claude session's own question (lib/app-reminders.js sessionNeedsYou: the 1 Oct 2026 noise reason). Guard: test/unit/main/waiting-message.test.js.
 import {waitingWords} from '../i18n/user-notifications.js';
+import {joins} from './daily-message.js';
 import {notificationLanguage} from './notification-language.js';
 import * as notifyChannel from './notify-channel.js';
 import {allowed} from './mail-choices.js';
@@ -28,7 +29,9 @@ export function createWaitingMessage(storage, {now = Date.now, setTimer = defaul
   async function send(queued) {
     const items = queued.filter(item => item.open?.() !== false);   // `open`: the caller's own check that the person has not handled it
     if (!items.length) return;
-    const by = channels(), mail = by.includes('email'), bot = by.includes('telegram');
+    // Why (owner, 22 Dec 2026: "There is no point to send it every time, for every little application"): a channel with the daily message says it there, once a day, with everything that waits.
+    const working = channels(), by = working.filter(channel => !joins(storage, channel)), mail = by.includes('email'), bot = by.includes('telegram');
+    if (!mail && !bot && by.length < working.length) { log('apply', 'waiting application left to the daily message', {count: items.length}); return; }
     if (!mail && !bot) { log('apply', 'waiting application not sent: no e-mail or Telegram works', {count: items.length}); return; }
     const locale = notificationLanguage(storage), textOf = waitingWords(locale);
     const subject = textOf('waiting', {count: items.length});
