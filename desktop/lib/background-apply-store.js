@@ -25,7 +25,7 @@ const ONE_PRESS_MS = 1000;   // a button's click and its form's submit event are
 const UNKNOWN = 'submission_outcome_unknown';   // words-ok: our own hand-off reason id, not page knowledge
 const wordFor = (reason, word) => (reason === UNKNOWN ? word : '');   // the page's word after a Send (A63/A65) belongs only to an unknown outcome
 // A word that arrives after a quit already handed it over is filled in once; a later press's read replaces it, also with "unknown" (Codex on #5087: the person fixes the form and sends again). A late report of the same or an earlier press changes nothing.
-const newerRead = (state, word, at) => (!!word && !state.afterPress) || (!!state.afterAt && at > state.afterAt);
+const newerRead = (state, word, at) => (state.afterAt ? at > state.afterAt : !!word && !state.afterPress);   // once a read is timed, only a newer one counts, also over an empty word
 const fillsWord = (state, reason, word, at) => reason === UNKNOWN && state.reason === UNKNOWN && !!state.manualOverride && newerRead(state, word, at);
 // The reasons of the person's own buttons that take a form out of the hidden browser. Invariant: none of them ever replaces `submitting` (A34, 21 Dec 2026: "Open in my browser" during the press opened a second form to send).
 const OPENED = new Set(['opened_in_browser', 'opened_in_window']), TAKES_AWAY = new Set([...OPENED, 'cancelled']);   // words-ok: our own hand-off reason ids

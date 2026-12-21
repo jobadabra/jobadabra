@@ -86,4 +86,5 @@ test('a later press replaces what the page was, a late report of an earlier pres
   assert.equal((await say('moved', 200)).afterPress, 'moved', 'the person pressed again and the page moved on');
   assert.equal((await say('form', 150)).afterPress, 'moved', 'an earlier press reported late');
   assert.equal((await say('', 300)).afterPress, undefined, 'a later press with no clear page is unknown again: "Was this sent?"');
+  assert.equal((await say('moved', 150)).afterPress, undefined, 'an earlier read reported late never refills it (Codex on #5087)');
 });
