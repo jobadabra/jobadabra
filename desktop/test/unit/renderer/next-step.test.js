@@ -184,7 +184,7 @@ test('a checked job that asks for a check or a sign-in says Apply too: nothing o
   const read = more => ({eligible: true, captcha: false, login: false, accountCreation: false, simple: false, why: 'unknown', questions: [], ...more});   // words-ok: our own read's fields
   const said = step => [buttonOf(step), lineOf(step), sectionOf(step[0])];
   assert.deepEqual(said(jobStep(read({captcha: true}))), ['Apply', 'Not started yet. This site asks for a check', 'restart']);   // words-ok: our own read's fields
-  assert.deepEqual([said(jobStep(read({login: true}))), said(jobStep(read({accountCreation: true})))], [['Apply', 'Not started yet', 'restart'], ['Apply', 'Not started yet', 'restart']]);
+  assert.deepEqual([said(jobStep(read({login: true}))), said(jobStep(read({accountCreation: true})))], [['Apply', 'Not started yet. This site asks you to sign in', 'restart'], ['Apply', 'Not started yet. This site asks you to sign in', 'restart']]);
 });
 
 // Why (A61, seen live 21 Dec 2026): a checked job's row named "Data Consent" with an Answer button, and the app has no place to answer a consent; with only that left the step is Apply (owner, 21 Dec 2026), since nothing is open yet.

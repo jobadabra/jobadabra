@@ -102,7 +102,7 @@ export function lineOf([step, values]) {
   if (values.ending || step === 'OpenPage') return endingTitle(values.ending);
   if (step === 'ReadDraft') return t(`pagesNextStep.lineReadDraft${values.count ? 'More' : ''}`, {question: values.question, count: values.count + 1});
   if (step !== 'AnswerNamed') {
-    const line = t(`pagesNextStep.line${values.fresh ? 'ContinueSaved' : values.check ? 'ApplyCheck' : LINE_AS[step] || step}`, values);
+    const line = t(`pagesNextStep.line${values.fresh ? 'ContinueSaved' : values.check ? 'ApplyCheck' : values.account ? 'ApplySignIn' : LINE_AS[step] || step}`, values);
     return values.stopped ? `${t('pagesNextStep.youStopped')} ${line}.` : line;   // two sentences, so the second ends with its stop too
   }
   return namedLine(values);
@@ -127,11 +127,11 @@ export function readyStep(item, facts = {}) {
   return nextStep(item, facts);
 }
 
-/** The one step of a job that was checked but not started, from its stored check (`read`): the first question it has no answer for, else Apply, which starts it as its Jobs row does; `check`: the site was seen asking for a check.
- * Why-changed: it said Sign in, Solve the check or Open form, and nothing was open to do that on — owner, 21 Dec 2026, on the picture: "Yes, as shown (Recommended)". */
+/** The one step of a job that was checked but not started, from its stored check (`read`): the first question it has no answer for, else Apply, which starts it as its Jobs row does; `check` / `account`: the site was seen asking for a check / a sign-in.
+ * Why-changed: it said Sign in, Solve the check or Open form, and nothing was open to do that on — owner, 21 Dec 2026, on the picture: "Yes, as shown (Recommended)", and for a sign-in: "Say it needs a sign-in (Recommended)". */
 export function jobStep(read) {
   if (read?.captcha === true) return ['Apply', {check: true}];   // words-ok: the read's own flag, not page knowledge
-  if (accountNeed(read)?.why) return ['Apply', {}];
+  if (accountNeed(read)?.why) return ['Apply', {account: true}];
   const missing = readinessOf(read).blocked ? null : askedHere(read);
   return missing ? ['AnswerNamed', {question: missing.first.label, count: missing.count - 1}] : ['Apply', {}];
 }
