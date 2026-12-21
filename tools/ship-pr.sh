@@ -1,7 +1,9 @@
 # Source it from tools/ship.sh: land the branch through a pull request with auto-merge instead of pushing to main (owner, 12 Oct 2026).
 # Guarded by tests/test_ship_pr.py (a fake gh: tests/fake_gh.py). The checks that must pass run in CI on the PR (.github/workflows/pr-gate.yml, build.yml, page-cases.yml);
 # the local push hook runs only its fast pure checks (SHIP_PR=1 in tools/pre-push-check.sh).
-#   ship_mode                 prints pr (origin is on GitHub and gh answers: main takes pull requests only) or direct (any other origin: the old push to main); SHIP_MODE=pr|direct forces one
+#   ship_mode                 prints pr (origin is on GitHub and gh answers: main takes pull requests only) or direct (any other origin: the old push to main); SHIP_MODE=pr|direct forces one;
+#                             gh with no answer is asked again, then the run stops (exit 1), never direct
+#   ship_may_push_main <mode> true only when <mode> is direct AND it was chosen (SHIP_MODE=direct) or origin is not on GitHub: ship.sh checks it right before a push to main
 #   ship_review               true while the owner reviews every PR by hand (owner, 12 Oct 2026): always, whatever the repository setting (that is the owner's own Enable auto-merge button); SHIP_REVIEW=0 = auto-merge
 #   ship_pr_land              push the branch, open (or reuse) the PR; with auto-merge: turn it on and wait until merged (sets `sha`, `files`); in review: wait until the required
 #                             checks are green, then stop with the PR open for the owner (sets `review_n`, `review_url`: ship.sh prints `ship: REVIEW #n <url>`)
@@ -11,9 +13,23 @@
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/pr-rest-lib.sh"
 ship_mode() {
   case "${SHIP_MODE:-auto}" in pr|direct) echo "$SHIP_MODE"; return ;; esac
-  # main takes pull requests only (ruleset): a GitHub origin gh can read lands through a PR, with or without auto-merge (review mode, ship_review). No answer from gh = direct.
-  case "$(git remote get-url origin 2>/dev/null)" in *github.com*) command -v gh >/dev/null && [ -n "$(gh api "repos/$(ship_repo)" --jq .full_name 2>/dev/null)" ] && { echo pr; return; } ;; esac
-  echo direct
+  # main takes pull requests only (ruleset): a GitHub origin lands through a PR, with or without auto-merge (review mode, ship_review).
+  # Why (20 Dec 2026, #5007, bug D18): one gh call with no answer read as "direct": the full suites ran on the Mac and HEAD was pushed to main (the ruleset refused it). gh is asked again
+  # (SHIP_MODE_BACKOFF seconds, doubled each time); still no answer stops the run with nothing pushed. Guard: tests/tooling/ci/test_ship_mode_no_answer.py.
+  ship_on_github || { echo direct; return; }
+  local wait="${SHIP_MODE_BACKOFF:-2}" try
+  for try in 1 2 3; do
+    command -v gh >/dev/null && [ -n "$(gh api "repos/$(ship_repo)" --jq .full_name 2>/dev/null)" ] && { echo pr; return; }
+    [ "$try" -lt 3 ] && sleep "$wait" && wait=$((wait * 2))
+  done
+  echo "ship: FAILED GitHub did not answer whether main takes pull requests only (gh api repos/$(ship_repo), 3 tries); nothing was pushed. Run again, or set SHIP_MODE=pr." >&2
+  return 1
+}
+ship_on_github() { case "$(git remote get-url origin 2>/dev/null)" in *github.com*) return 0 ;; esac; return 1; }
+# The second check, right before any push to main (ship.sh): the mode must be direct, and direct must come from a real answer: chosen (SHIP_MODE=direct) or an origin not on GitHub.
+ship_may_push_main() {
+  [ "$1" = direct ] || return 1
+  [ "${SHIP_MODE:-}" = direct ] || ! ship_on_github
 }
 ship_repo() { git remote get-url origin | sed -E 's#^.*github.com[:/]##; s#\.git$##'; }
 ship_review() {
