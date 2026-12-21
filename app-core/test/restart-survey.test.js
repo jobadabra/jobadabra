@@ -1,14 +1,14 @@
-// The journey of A80b (21 Dec 2026, met live), registered by journeys.test.js: a form's survey answers, filled from what the person saved, are filled again after an update restarted the app.
+// The journey of A80b (21 Dec 2026, met live), from the restart to the page: a form's survey answers, filled from what the person saved, are filled again after an update restarted the app.
 // The extension's own page scripts, the page reader, the kept forms and the answer route; only the AI is stood in. Fictional answers, no Submit.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {loadJsdom, openPage} from '../../app-core/test/helpers/page.js';
-import {createKeptForms} from '../lib/kept-forms.js';
-import {handoffOf} from '../ready-fill/live.mjs';
-import {handleExtension} from '../shared/app-core/extension.js';
+import {loadJsdom, openPage} from './helpers/page.js';
+import {createKeptForms} from '../../desktop/lib/kept-forms.js';
+import {handoffOf} from '../../desktop/ready-fill/live.mjs';
+import {handleExtension} from '../src/extension.js';
 
 const JSDOM = await loadJsdom(), JOB = 'https://jobs.example.test/role-1', QUESTION = 'Which communities do you belong to?', OPTIONS = ['Veteran', 'Parent', 'None of the above'];
 const HTML = `<form><fieldset><legend>${QUESTION}</legend>${OPTIONS.map((name, at) => `<label><input type="checkbox" name="comm" value="c${at}"> ${name}</label>`).join('')}</fieldset><button>Send</button></form>`;

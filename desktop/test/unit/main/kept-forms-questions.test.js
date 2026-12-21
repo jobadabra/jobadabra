@@ -155,7 +155,7 @@ async function surveyAgain(typed, declares, placeless) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kept-survey-')), kept = createKeptForms(folder), first = await fill(kept, survey(declares), {fields: SURVEY});
   assert.deepEqual(Object.keys(first.typed), ['first', 'radio:age', 'group:comm'], 'control: the first fill typed all three');
   kept.save('s1', JOB, surveyPage(typed));
-  return {first, kept: createKeptForms(folder, {placeless}), folder};
+  return {first, kept: createKeptForms(folder, {permit: placeless}), folder};
 }
 for (const [when, typed] of [['on the page', true], ['not on the page yet', false]]) for (const declares of ['none', undefined]) {
   test(`saved survey answers ${when} at a restart are filled again, not only offered (the AI ${declares ? 'judged them ordinary' : 'left that word out'})`, async () => {

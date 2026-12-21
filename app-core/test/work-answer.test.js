@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { answerForm } from '../src/extension.js';
+import { keptOnly, recheckKept, settleKept } from '../src/kept-recheck.js';
+import { applyPermits, fromTable } from '../src/work-answer.js';
+
+const EU = ['DE', 'FR', 'CH'];
+const table = (status, nationality = []) => ({ nationality, rows: [{ codes: EU, status }, { codes: ['GB'], status: 'no, needs sponsorship' }] });
+const ask = (asks, countries, searched = false) => ({ asks, countries, searched, yes: 'Yes', no: 'No' });
+
+test('one table answers both directions of the question for every status', () => {
+  const cases = [['yes, freely', false, true], ['yes, with a permit', true, true], ['yes, with a permit', false, null], ['no, needs sponsorship', true, false], ['', true, null]];
+  for (const [status, searched, may] of cases) {
+    assert.equal(fromTable(ask('work_right', ['DE'], searched), table(status)), may, `${status} searched ${searched}: may work`);
+    assert.equal(fromTable(ask('sponsorship', ['DE'], searched), table(status)), may === null ? null : !may, `${status} searched ${searched}: needs sponsorship`);
+  }
+});
+
+test('a London job and a Berlin job are each answered from their own country (A86)', () => {
+  assert.equal(fromTable(ask('work_right', ['GB']), table('yes, freely')), false);
+  assert.equal(fromTable(ask('work_right', ['DE']), table('yes, freely')), true);
+});
+
+test('several countries are answered only when they all agree; a country outside the table, no country and another kind of question are asked', () => {
+  assert.equal(fromTable(ask('work_right', ['DE', 'FR']), table('yes, freely')), true);
+  assert.equal(fromTable(ask('work_right', ['DE', 'GB']), table('yes, freely')), null);
+  assert.equal(fromTable(ask('work_right', ['CA']), table('yes, freely')), null);
+  assert.equal(fromTable(ask('work_right', ['CA']), table('yes, freely', ['CA'])), true, 'a citizen');
+  assert.equal(fromTable(ask('work_right', []), table('yes, freely')), null);
+  assert.equal(fromTable(ask('other', ['DE']), table('yes, freely')), null);
+});
+
+const radio = { field: 'q', label: 'Do you need sponsorship?', type: 'radio', options: ['Ja', 'Nein'] };
+const guess = { field: 'q', value: 'Ja', category: 'normal', use: 'fill', fact: 'sponsorship' };
+const read = { field: 'q', asks: 'sponsorship', countries: ['DE'], searched: true, yes: 'Ja', no: 'Nein' };
+
+test('the AI answer never stands: the table replaces it, and with no reading or no row the person is asked', () => {
+  const done = applyPermits([guess], [read], [radio], table('yes, freely'));
+  assert.equal(done.answers[0].value, 'Nein');
+  assert.equal(done.answers[0].use, 'fill');
+  assert.deepEqual(done.counts, { answered: 1, asked: 0 });
+  for (const [reads, held] of [[[], table('yes, freely')], [[read], undefined], [[{ ...read, no: 'Nope' }], table('yes, freely')]]) {
+    const left = applyPermits([guess], reads, [radio], held).answers[0];
+    assert.notEqual(left.use, 'fill');
+    assert.equal(left.value, '');
+  }
+});
+
+test('an answer the person gave for this job stays, and other fields are not touched', () => {
+  assert.equal(applyPermits([guess], [read], [radio], table('yes, freely'), { mine: [radio.label] }).answers[0], guess);
+  const other = { field: 'n', value: '3', fact: 'notice_period', use: 'fill' };
+  assert.deepEqual(applyPermits([other], [], [{ field: 'n' }], table('yes, freely')), { answers: [other], counts: null, unknown: [] });
+});
+
+const LABEL = 'Are you legally authorized to work in the location of the role?';
+const asked = { field: 'q', label: LABEL, type: 'radio', options: ['Yes', 'No'], required: true };
+const said = { field: 'q', note: '', value: 'No', confidence: 'high', category: 'knockout', use: 'fill', fact: 'work_permit', link_box: 'none', declares: 'none', source: '' };
+const client = (countries) => ({ messages: { create: async () => ({ stop_reason: 'end_turn', usage: { billing: 'subscription' }, content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', pay_asks: [], start_asks: [],
+  permit_asks: [{ field: 'q', asks: 'work_right', countries, searched: false, yes: 'Yes', no: 'No' }], answers: [said] }) }] }) } });
+const env = (held) => ({ PROFILE_TEXT: '- Are you legally authorized to work in the location of the role?: No', ANSWERS_TEXT: '', CV_FACTS_TEXT: '', WORK_TABLE: Promise.resolve(held), store: { findJob: async () => null, kit: async () => null } });
+
+test('a saved line that once answered another job changes nothing: the job\'s own country is read from the table (A86)', async () => {
+  for (const [countries, value] of [[['DE'], 'Yes'], [['GB'], 'No']]) {
+    const out = await answerForm(env(table('yes, freely')), { url: 'https://forms.example.test/a', fields: [asked] }, client(countries));
+    assert.deepEqual([out.answers[0].value, out.answers[0].use], [value, 'fill'], countries[0]);
+  }
+  const unknown = await answerForm(env(table('yes, freely')), { url: 'https://forms.example.test/a', fields: [asked] }, client(['CA']));
+  assert.deepEqual([unknown.answers[0].value, unknown.answers[0].use], ['', 'kind'], 'a country the table does not hold is asked');
+});
+
+test('a country the table has no word on is named once for the app to ask; a permit it cannot use, a zone and several countries are not', () => {
+  const ca = { ...read, countries: ['CA'] };
+  assert.deepEqual(applyPermits([guess], [ca], [radio], table('yes, freely')).unknown, ['CA']);
+  for (const other of [read, { ...read, countries: ['CA', 'DE'] }, { ...read, searched: false }]) assert.deepEqual(applyPermits([guess], [other], [radio], table('yes, with a permit')).unknown, []);
+});
+
+test('a permit answer kept from before is worked out again, without its old value; the person\'s own is not touched', () => {
+  const old = { field: 'q', value: 'No', use: 'fill', fact: 'work_permit', declares: 'settled' };
+  const again = recheckKept({ answers: [old], rest: [] }, [asked], true);
+  assert.deepEqual([again.answers, again.rest], [[], [asked]]);
+  const fresh = { field: 'q', value: 'Yes', use: 'fill', fact: 'work_permit', computed: 'work_table', declares: 'settled' };
+  assert.deepEqual(settleKept(again, [fresh]).answers, [fresh]);
+  assert.equal(recheckKept({ answers: [old], rest: [] }, [asked], false).answers[0].use, 'propose', 'no AI: shown, never typed');
+  for (const kept of [{ ...old, mine: true }, fresh]) assert.deepEqual(recheckKept({ answers: [kept], rest: [] }, [asked], true).answers.map((a) => a.value), [kept.value]);
+});
+
+test('a tick or a line that certifies stays the person\'s, whatever the table says; a choice called legal is answered from the table (Codex review on #5098)', () => {
+  const tick = { field: 'q', label: 'I certify that I may work there', type: 'checkbox' };
+  for (const category of ['legal', 'consent']) {
+    const kept = { ...guess, value: 'checked', category };
+    assert.equal(applyPermits([kept], [{ ...read, asks: 'work_right' }], [tick], table('yes, freely')).answers[0], kept);
+  }
+  assert.equal(applyPermits([{ ...guess, category: 'legal' }], [read], [radio], table('yes, freely')).answers[0].value, 'Nein');
+});
+
+test('a permit answer read back from a page carries no fact: the app\'s mark has it worked out again', () => {
+  const old = { field: 'q', value: 'No', use: 'fill', fact: 'none', declares: 'none', permit: true, recheck: 'k' };
+  const again = recheckKept({ answers: [old], rest: [] }, [asked], true);
+  assert.deepEqual([again.answers, again.rest], [[], [asked]], 'asked without its old value');
+  const fresh = { field: 'q', value: 'Yes', use: 'fill', fact: 'work_permit', computed: 'work_table', declares: 'settled' };
+  assert.deepEqual(settleKept(again, [fresh]).checked.map((each) => each.answer), [fresh]);
+  const off = recheckKept({ answers: [old], rest: [] }, [asked], false).answers[0];
+  assert.deepEqual([off.use, off.permit], ['propose', undefined], 'no AI: shown, never typed; the mark never reaches the page');
+  const failed = keptOnly(again, again.rest).answers[0];
+  assert.deepEqual([failed.use, failed.permit], ['propose', undefined], 'a failed check never types the old answer back');
+});

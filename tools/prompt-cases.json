@@ -14,9 +14,15 @@
       "cases": ["app-core/test/declared-facts.test.js"],
       "prompts": {"app-core/src/declared-facts.js": ["DECLARES_RULE", "CHECK_INSTRUCTIONS"]}
     },
+    "work-table": {
+      "live": false,
+      "about": "A right-to-work or sponsorship question is only read by the AI and answered by the code from the person's table (owner, 21 Dec 2026; a job in Berlin answered No from a London line): offline checks with a stub reading that both question directions give one answer per status, that a country the table does not hold, several that disagree or no reading leaves the person asked.",
+      "cases": ["app-core/test/work-answer.test.js"],
+      "prompts": {"app-core/src/work-answer.js": ["PERMIT_RULE"]}
+    },
     "knockout-check": {
       "live": false,
-      "about": "An answer an employer can reject on by itself is typed only when a second reading of the saved lines agrees (21 Dec 2026: \"Do you have the Right to Work in France?\" was filled No beside a profile that allows the EU / EEA): offline checks with a stub client that agrees is typed, contradicts leaves no answer, and unsure, an unsaved line or no reply is shown for the person to confirm. A86, the same day: a saved line that names no place (\"the location of the role\") decides nothing for another job, and a reading that does not say where the line holds is no agreement.",
+      "about": "A licence or language answer an employer can reject on is typed only when a second reading of the saved lines agrees: offline checks with a stub client that agrees is typed, contradicts leaves no answer, and unsure, an unsaved line or no reply is shown for the person to confirm. Permit questions are not read here (work-table set).",
       "cases": ["app-core/test/knockout-check.test.js"],
       "prompts": {"app-core/src/knockout-check.js": ["KNOCKOUT_INSTRUCTIONS"]}
     },

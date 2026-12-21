@@ -19,6 +19,9 @@ function keysOf(storage) {
 /** Whether this question is one; false when it was never judged. */
 export const isPlaceless = (storage, question) => keysOf(storage).has(keyOf(question));
 
+/** Whether it was judged a right-to-work or sponsorship question at all: the table answers those (app-core/src/work-answer.js), so a kept answer to one is asked once more. */
+export const isPermit = (storage, question) => Boolean(storage.settings?.()?.questionVerdicts?.[keyOf(question)]?.asks) || isPlaceless(storage, question);
+
 /** The lines ({label, value}) of Work eligibility that may be read for any job. */
 export function placed(storage, lines) {
   const keys = keysOf(storage);

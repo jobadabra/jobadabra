@@ -62,12 +62,12 @@ test('a guess is typed and marked (owner, 14 Oct 2026); a low-confidence, knocko
 test('answerForm: the saved-fact answer is typed, the guess is typed and marked', async () => {
   const { answerForm } = await import('../src/extension.js');
   const out = await answerForm(env, { url: 'https://example.test/job/1', fields }, fakeClient([
-    { field: 'permit', value: 'No', confidence: 'high', note: '', category: 'knockout', use: 'fill', fact: 'sponsorship', declares: 'none' },
+    { field: 'permit', value: 'No', confidence: 'high', note: '', category: 'knockout', use: 'fill', fact: 'other_saved', declares: 'none' },
     { field: 'heard', value: 'Website', confidence: 'medium', note: 'guess', category: 'normal', use: 'fill', fact: 'none', declares: 'none' }]));
   const use = Object.fromEntries(out.answers.map((a) => [a.field, a.use]));
   assert.deepEqual(use, { permit: 'fill', heard: 'fill' });
   assert.equal(out.answers.find((a) => a.field === 'heard').guess, true);
-  assert.equal(out.answers.find((a) => a.field === 'permit').fact, 'sponsorship');
+  assert.equal(out.answers.find((a) => a.field === 'permit').fact, 'other_saved');
 });
 
 test('with the data on this Mac (env.store) the ask gets the job and its drafted kit, and returns the job', async () => {

@@ -8,7 +8,7 @@ import {t} from '../i18n/index.js';
 import {el, pill} from './components.js';
 import {shortLabel, valueAndNote} from './survey-rows.js';
 import {splitPermit, splitSalary} from './question-values.js';
-import {NATIONALITY, ZONES, eligibilityOf, isOldAsked, isRowName, zoneOfLabel} from './work-eligibility.js';
+import {NATIONALITY, ZONES, eligibilityOf, isOldAsked, isCountryRow, isRowName, zoneOfLabel} from './work-eligibility.js';
 
 export const SHOWN = 4;   // lines before "Show all N"
 const VALUE_MAX = 48;
@@ -87,7 +87,7 @@ export function eligibilityView(lines, chipLine) {
   const detail = value => statuses[splitPermit(value).status] ? t(statuses[splitPermit(value).status]) : shortValue(value);
   const zoneText = zone => t({eu: 'helperFlow.zoneEU', uk: 'helperFlow.zoneUK', us: 'helperFlow.zoneUS'}[zone.id]);
   const {nationality, rows} = eligibilityOf(lines);
-  const rest = lines.filter(line => line.label !== NATIONALITY && !(line.kind === 'per_country' && zoneOfLabel(line.label)) && String(line.value ?? '').trim() && !isOldAsked(line));
+  const rest = lines.filter(line => line.label !== NATIONALITY && !(line.kind === 'per_country' && isRowName(line.label)) && String(line.value ?? '').trim() && !isOldAsked(line));
   const zoneChip = zone => {
     const row = rows.find(each => zoneOfLabel(each.label) === zone);
     if (!row) return {text: zoneText(zone), detail: t('helpers.notSet'), tone: 'warn'};
@@ -96,7 +96,7 @@ export function eligibilityView(lines, chipLine) {
   const box = el('div', 'fact-eligibility');
   const head = (words, node) => { const part = el('div', 'fact-eligibility-part'); part.append(el('span', 'fact-sum-label', words), node); return part; };
   box.append(head(t('helperFlow.nationality'), nationality?.length ? chipLine(nationality) : pill(t('helpers.notSet'), 'warn')),
-    head(t('helperFlow.whereWork'), chipLine(ZONES.map(zoneChip))));
+    head(t('helperFlow.whereWork'), chipLine([...ZONES.map(zoneChip), ...rows.filter(row => isCountryRow(row.label)).map(row => ({text: row.label, detail: detail(row.value)}))])));
   if (rest.length) box.append(summaryView(rest));
   const earlier = lines.some(line => line.earlier);
   if (earlier) box.append(el('p', 'muted small', t('helperFlow.earlierAnswers')));

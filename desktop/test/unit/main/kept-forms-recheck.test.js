@@ -45,7 +45,7 @@ test('a checked answer read again with the same value keeps its verdict: no seco
 // 'settled', it was typed again at every reopen and never read again.
 const PLACE = 'Do you have work authorization to work in that country?', RIGHT = 'Do you have the right to work in France?';
 const radio = (name, label, shown, over) => ({name, type: 'radio', label, value: true, shown, declares: 'settled', ...over});
-const permits = () => createKeptForms(fs.mkdtempSync(path.join(os.tmpdir(), 'kept-permit-')), {placeless: label => label === PLACE});
+const permits = () => createKeptForms(fs.mkdtempSync(path.join(os.tmpdir(), 'kept-permit-')), {permit: label => label === PLACE});
 
 test('a permit answer that names no place, settled by an older build, is asked once more, then trusted; one that names a country is not', () => {
   const kept = permits(), asked = [{field: 'p', label: PLACE}, {field: 'f', label: RIGHT}];

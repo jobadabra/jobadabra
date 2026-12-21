@@ -14,7 +14,7 @@ import * as contactDetails from './contact.js';
 import * as questions from './questions.js';
 import * as learnings from './learnings.js';
 import * as verdicts from './question-verdicts.js';
-import {isPlaceless} from './placeless-permits.js';
+import {isPermit} from './placeless-permits.js';
 import {factsOf} from './base-facts.js';
 import {client as engineClient} from './ai/index.js';
 import {splitMark} from '../renderer/question-kind.js';
@@ -66,7 +66,7 @@ export async function save(storage, payload, {notify = () => {}, contactSaved = 
     const page = await openStore(storage, {fetcher}).page('answers').text();
     const answered = new Set(page.split('\n').map(line => splitMark(line.replace(/^[-*]\s+/, '')).text.trim().toLowerCase()));   // a line's kind mark is the form's words (Gitar, #2326)
     const aliases = await sharedMeanings.lookup(storage).catch(() => []);   // the shared label meanings (cached; none with technical reports off)
-    const items = (Array.isArray(payload?.items) ? payload.items : []).filter(item => !isPlaceless(storage, clean(item?.label)));   // a permit question that names no place: the answer is this job's alone and stays in its form (A86)
+    const items = (Array.isArray(payload?.items) ? payload.items : []).filter(item => !isPermit(storage, clean(item?.label)));   // a permit answer given on a form stays with its form, never a fact of the Profile: the table is the one place (owner, 21 Dec 2026)
     const {details, answers, jobOnly} = plan(items, {contact, answered, aliases});
     if (jobOnly.length) verdicts.noteJobOnly(storage, jobOnly.map(each => each.label), {url: String(payload?.job || '')});
     if (Object.keys(details).length) { const merged = await contactDetails.save(storage, {...contact, ...details}, fetcher); contactSaved(merged); }
@@ -98,7 +98,7 @@ export async function rememberDefaults(storage, labels, {client = engineClient(s
     .catch(() => ({verdicts: verdicts.cached(storage)}));
   return Object.fromEntries(asked.map(label => {
     const entry = known[keyOf(label)];
-    if (verdicts.isJobOnly(entry) || isPlaceless(storage, label)) return [label, false];
+    if (verdicts.isJobOnly(entry) || isPermit(storage, label)) return [label, false];
     // A confirmed Use can teach other employers only after the classifier establishes scope for this question.
     const reusable = confirmedUse
       ? !!entry?.topic && ['reusable', 'details'].includes(entry.reuse) && entry.marketPay === false && !entry.person_only && !entry.sensitive

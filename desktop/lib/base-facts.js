@@ -6,7 +6,8 @@
 import * as contact from './contact.js';
 import * as sections from './profile-sections.js';
 import * as missing from './missing-facts.js';
-import {eligibilityOf} from '../renderer/work-eligibility.js';
+import {tableOf} from './work-table.js';
+import {eligibilityOf, isCountryRow, nameOfCode} from '../renderer/work-eligibility.js';
 
 export async function factsOf(storage, fetcher) {
   const [details, extra] = await Promise.all([contact.read(storage, fetcher).catch(() => ({})), sections.read(storage, fetcher).catch(() => ({}))]);
@@ -21,4 +22,23 @@ export async function factsOf(storage, fetcher) {
   lines.push(...concluded);
   const gone = missing.listed(storage, [...own, ...lines].map(item => item.label));   // the facts of the catalogue nothing holds: asked once, as their own item (lib/missing-facts.js)
   return [...own, ...lines.filter(item => item.value), ...lines.filter(item => !item.value), ...gone].filter((item, at, all) => all.findIndex(each => each.label === item.label) === at);
+}
+
+/** The work-eligibility table of the Profile saved in `storage` (lib/work-table.js). -> null when it cannot be read, so the person is asked. */
+export async function workTable(storage) {
+  try { return tableOf((await sections.read(storage)).eligibility); }
+  catch { return null; }
+}
+
+/**
+ * A form asked about these countries (ISO codes) and the table has no word on them: each one outside the zones gets its own unanswered row in Your details, asked once and kept
+ * (owner, 21 Dec 2026). -> how many rows were added; a failed read or write adds none and the next form asks again.
+ */
+export async function askCountries(storage, codes) {
+  try {
+    const lines = (await sections.read(storage)).eligibility || [], have = new Set(lines.map(line => String(line.label).trim().toLowerCase()));
+    const names = [...new Set((codes || []).map(nameOfCode))].filter(name => isCountryRow(name) && !have.has(name.toLowerCase()));
+    if (names.length) await sections.save(storage, 'eligibility', [...lines, ...names.map(label => ({label, value: '❓', kind: 'per_country'}))]);
+    return names.length;
+  } catch { return 0; }
 }
