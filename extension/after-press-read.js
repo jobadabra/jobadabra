@@ -26,6 +26,9 @@ export function composeReading(frames, pressAt) {
 
 /** The tab's reading after a press, or null when no frame could be read. */
 export async function readAfterPress(tabId, pressAt) {
-  const frames = await chrome.scripting.executeScript({target: {tabId, allFrames: true}, func: frameRead}).catch(() => []);
-  return composeReading(frames.filter(frame => frame?.result), pressAt);
+  const read = allFrames => chrome.scripting.executeScript({target: {tabId, allFrames}, func: frameRead}).catch(() => []);
+  let frames = (await read(true)).filter(frame => frame?.result);
+  // Review on #5109: a frame the browser may not read can refuse the whole injection; the top page is then read alone, as before.
+  if (!frames.length) frames = (await read(false)).filter(frame => frame?.result);
+  return composeReading(frames, pressAt);
 }

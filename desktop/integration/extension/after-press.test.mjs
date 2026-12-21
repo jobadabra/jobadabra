@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {after, before, test} from 'node:test';
-import {composeReading, frameRead} from '../../../extension/after-press-read.js';
+import {composeReading, frameRead, readAfterPress} from '../../../extension/after-press-read.js';
 import {chromium} from '../../e2e/lib/visit-page.mjs';
 
 const SCRIPT = readFileSync(new URL('../../../extension/panel-after.js', import.meta.url), 'utf8');
@@ -70,4 +70,16 @@ test('a page that did not change after the press has nothing new: the same text 
 test('what the person types into an editable box is never counted as the page\'s news', async () => {
   const read = await reading(`${FORM}<div id="box" contenteditable="true"></div>`, () => { document.getElementById('box').textContent = 'my private words'; });
   assert.doesNotMatch(read.text.split('|| THE PAGE:')[0], /private words/);
+});
+
+test('a frame the browser may not read does not lose the page: the top page is read alone', async t => {
+  const saved = globalThis.chrome, asked = [];
+  t.after(() => { globalThis.chrome = saved; });
+  globalThis.chrome = {scripting: {executeScript: async ({target}) => {
+    asked.push(target.allFrames);
+    if (target.allFrames) throw new Error('Cannot access contents of the frame');
+    return [{frameId: 0, result: {title: 'Thank you', headings: [], text: 'Your application has been received.', inputs: 0, since: {marked: false, now: [], gone: []}}}];
+  }}};
+  assert.match((await readAfterPress(7, 1)).text, /has been received/);
+  assert.deepEqual(asked, [true, false]);
 });
