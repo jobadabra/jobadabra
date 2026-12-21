@@ -25,7 +25,7 @@ from .paths import JOBS_DB
 # and the tests patch the shared modules (digest, score, store) through this one.
 from .desktop_jobs import (GONE, blank_profile, NO_POSTING, NOT_ELIGIBLE, NOT_YET, _deleted_urls, _fit_detail, has_kit, jobs, store_posting, posting,  # noqa: F401
                            needs_kinds, origin_events, stage_status, with_kinds)
-from .desktop_status import NOTION_STAGES, InProcess, _mark, _matches_rows, delete_job, set_status  # noqa: F401
+from .desktop_status import NOTION_STAGES, InProcess, _mark, _matches_rows, delete_job, set_status, undo_dismiss  # noqa: F401
 from .desktop_strategy import (COMPONENTS, mark_outdated, profile_for_scores, GOAL_ROWS, _goals, _quietly, _readable, _section, _visits, calendar_jobs,  # noqa: F401
                                feeds_remote_wanted, strategy)
 
@@ -74,6 +74,9 @@ def _parse_args(argv):
     marking.add_argument('url')
     marking.add_argument('status', choices=STATUSES)
     marking.add_argument('--on', default=None)   # an Applied's day, YYYY-MM-DD (Applying's "If yes, when?"); else today
+    undoing = sub.add_parser('undo-dismiss')   # the Undo of a dismissal: back to the stage it had
+    undoing.add_argument('url')
+    undoing.add_argument('--to', default='')
     sub.add_parser('unapply').add_argument('url')  # a session ended without a submission: Applying -> Kit ready
     sub.add_parser('not-submitted').add_argument('url')  # an Applied was wrong: back to Applying (never a stage with evidence)
     sub.add_parser('posting').add_argument('code')
@@ -331,6 +334,12 @@ def _status(db, args):
     return set_status(db, args.url, args.status, stores, **({'on': args.on} if args.on else {})), False
 
 
+# -> the result of undoing a dismissal.
+def _undo_dismiss(db, args):
+    from .stores import open_stores
+    return undo_dismiss(db, args.url, args.to, open_stores(tracker=_tracker())), False
+
+
 # -> the browser-only sites for the current search.
 def _visit_list(db, args):
     from .paths import load_search_config
@@ -354,6 +363,7 @@ _COMMANDS = {
     'jobs': _jobs,
     'delete': _delete,
     'status': _status,
+    'undo-dismiss': _undo_dismiss,
     'unapply': _unapply,
     'not-submitted': _not_submitted,
     'posting': _posting,
@@ -394,7 +404,7 @@ _COMMANDS = {
 }
 
 # These commands printed after the database context exited; all others printed inside it.
-_OUTPUT_AFTER_DB = frozenset(('jobs', 'delete', 'status'))
+_OUTPUT_AFTER_DB = frozenset(('jobs', 'delete', 'status', 'undo-dismiss'))
 
 
 # -> the common JSON stdout record and successful exit code.

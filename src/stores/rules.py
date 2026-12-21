@@ -39,8 +39,8 @@ def new_job(job):
             **{k: v for k, v in job.items() if k in base.APPLICATION_FIELDS and v not in (None, '')}}
 
 
-def mark(stores, job, stage, today=None):
-    """A button's stage (Telegram, the app): (record, created | updated | unchanged).
+def mark_from(stores, job, stage, today=None):
+    """A button's stage (Telegram, the app): (record, created | updated | unchanged, the stage it had before, '' for none).
 
     Saved/Dismissed never replace a real stage (Applied, Interviewing, ...); Applied replaces Saved/Dismissed.
     Kit ready only lands on a new row or one with no stage: drafting a kit never overrides a ⭐ or a later stage."""
@@ -50,11 +50,26 @@ def mark(stores, job, stage, today=None):
         stage_now = current['stage'] or None
         if stage_now == stage or (stage in SOFT_STAGES and stage_now not in SOFT_STAGES and stage_now is not None) \
                 or (stage == 'Kit ready' and stage_now is not None):
-            return current, base.UNCHANGED
+            return current, base.UNCHANGED, stage_now or ''
         row, _ = stores.applications.set_stage(job, stage, today)
-        return row, UPDATED
+        return row, UPDATED, stage_now or ''
     row, _ = stores.applications.set_stage(new_job(job), stage, today)
-    return row, base.CREATED
+    return row, base.CREATED, ''
+
+
+def mark(stores, job, stage, today=None):
+    """mark_from without the earlier stage: (record, created | updated | unchanged)."""
+    return mark_from(stores, job, stage, today)[:2]
+
+
+def revert_dismissed(stores, url, stage):
+    """Undo of a dismissal: back to `stage`, the one the job had before ('' = none). Only from Dismissed or Closed: a stage written since is newer and stays.
+    Returns 'updated' | 'unchanged'."""
+    current = stores.applications.get(url)
+    if not current or current['stage'] not in ('Dismissed', 'Closed'):
+        return base.UNCHANGED
+    stores.applications.update(current['id'], {'stage': stage})
+    return UPDATED
 
 
 def revert_applying(stores, url):

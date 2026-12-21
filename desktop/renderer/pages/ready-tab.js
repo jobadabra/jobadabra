@@ -13,6 +13,7 @@ import {readOf} from './jobs-triage.js';
 import {jobStep} from '../next-step.js';
 import {stepAt} from './session-step.js';
 import {rowOf} from './needs-list.js';
+import {applicationMenu, jobMenu} from './session-menu.js';
 import {savedApply} from './apply-settings.js';
 
 const word = (key, values) => t(`pagesReadyTab.${key}`, values);
@@ -23,13 +24,13 @@ const stepFailed = reason => toastMessage(word('actionFailed'), reason, null, 'b
 /** One saved form's row (pages/needs-list.js), with the one step it waits on and the press that does it. */
 function readyRow({session}) {
   const step = stepAt(session, 'ready'), job = shared.allJobs.find(each => each.url === session.url);
-  return rowOf({key: session.id, step, fit: session.fit ?? job?.fit, title: session.title || '', company: session.company || '', logo: deps.logo(session), open: () => deps.open.session(session), press: (what, button) => deps.open.step(session, what, button)}, stepFailed);
+  return rowOf({key: session.id, step, fit: session.fit ?? job?.fit, title: session.title || '', company: session.company || '', logo: deps.logo(session), open: () => deps.open.session(session), press: (what, button) => deps.open.step(session, what, button), menu: () => applicationMenu(session), ending: !!session.cancelling}, stepFailed);
 }
 let drawnNeeds = '[]';
 /** A checked job that waits for the person before it can start, as a row of Needs you (pages/needs-list.js): its step, and the press that does it. */
 function needRowOf({job, read}) {
   const step = jobStep(read), run = step[0].startsWith('Answer') ? () => deps.open.answer(job, askedHere(read).first) : () => deps.open.form(job);
-  return {key: job.url, step, fit: job.fit, title: job.title || '', company: job.company || '', logo: deps.logo(job), press: run};
+  return {key: job.url, step, fit: job.fit, title: job.title || '', company: job.company || '', logo: deps.logo(job), press: run, ending: deps.open.dismissing(job), menu: () => jobMenu({view: () => deps.open.view(job), cv: deps.open.cv(job), dismiss: () => deps.open.dismiss(job)})};
 }
 function readyCard(entries) {
   const card = el('section', 'card ready-group ap-now'), head = el('div', 'ready-group-head'), list = el('ol', 'ss-list');
@@ -53,7 +54,7 @@ export function paintReady() {
   show($('ss-ready-count'), count > 0);
   shared.readyCount = count;
   const needsJobs = groups.needs.filter(entry => entry.job);   // its sessions are Needs you's own rows (pipeline-stage.js): only the jobs not started come here
-  const rows = needsJobs.map(needRowOf), seen = JSON.stringify(rows.map(({key, step, line, fit, title}) => [key, step, line, fit, title]));
+  const rows = needsJobs.map(needRowOf), seen = JSON.stringify(rows.map(({key, step, line, fit, title, ending}) => [key, step, line, fit, title, ending]));
   shared.readyNeeds = rows.length;
   shared.needRows = rows;   // drawn in Needs you's sections by session-log.js, beside the applications
   if (seen !== drawnNeeds) { drawnNeeds = seen; document.dispatchEvent(new Event('applying-stage')); }

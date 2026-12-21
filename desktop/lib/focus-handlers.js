@@ -9,6 +9,7 @@ import * as autoPrep from './auto-prep.js';
 import * as notionGate from './notion-gate.js';
 import {forWindow} from './site-accounts.js';
 import * as pipeline from './pipeline.js';
+import {offSchedules} from './scheduled-apply.js';
 import * as server from './server.js';
 import * as strategy from './strategy.js';
 import * as viewCache from './view-cache.js';
@@ -64,6 +65,14 @@ export function registerFocusHandlers(ctx) {
     const result = await pipeline.setStatus(storage, job, status, on).catch(error => ({ok: false, error: error.message}));
     appLog('applied', `asked from the app (you): ${job} -> ${result?.ok ? 'marked applied' : result?.error || 'failed'}`);
     if (result?.ok) { track('applied', {how: 'manual'}); cloudAutoOf(storage)?.stopForUrl(job); server.sessionSubmitted(job); }   // the job is Applied: its sessions are over, as for a submit the extension saw
+    return result;
+  });
+  // Undo of a dismissal: the job's earlier stage. Neither schedule may start it by itself afterwards (owner via 27, 21 Dec 2026: Undo must "never start a fill by itself"), so it leaves them first.
+  ipcMain.handle('undoDismiss', async (_, url) => {
+    if (DEMO) return {ok: true, stage: 'Kit ready', status: 'saved'};
+    offSchedules(storage, String(url));
+    const result = await pipeline.undoDismiss(storage, String(url)).catch(error => ({ok: false, error: error.message}));
+    appLog('jobs', result.ok ? 'dismissal undone by the user' : 'dismissal not undone', {stage: result.stage, error: result.error});
     return result;
   });
   // Focus: what to do next (Notion, no AI); Done on a reply logs a "Replied" event.

@@ -12,7 +12,6 @@ import {icon} from '../icons.js';
 import {PROBLEM, isDevTalk, latestStep, readSessionMessage, sortChecks, splitLabel} from '../session-message.js';
 import {accountProgress, askOutdated, linkOffLine, pageLine, asksYou, leftForYou, firstLine, isLive, isSubmitted, panelAnswered, sessionReview, sessionStage, accountRecordLine} from '../session-state.js';
 import {endingTitle} from '../ending-words.js';
-import {resumeOffered} from '../claude-help.js';
 import {offerParts} from '../claude-offer.js';
 import {$, show} from './core.js';
 import {actionButton, drawActions} from './action-row.js';
@@ -23,8 +22,9 @@ import {openSession, renderSessionPage, say} from './session-log.js';
 import {applyFormStates, askRow, reviewStates, opening, openForm, showInForm, reopenClosedTab, checkingTab, redirecting, silentChrome, waitingChrome, tabLost, formGone, formReady, emptyFields, emptyRow, explainExtension, needRow, showFormState, updateNeedsCount, watchAgreements} from './session-needs.js'; import {showSendBar} from './need-send.js';
 import {toastMessage} from './startup.js';
 import {sentQuestion} from './session-sent-question.js';
-import {fillAgainSession, markSubmitted, pauseSession, removeSession, restartSession, resumeSession, skipSession} from './session-actions.js';
+import {fillAgainSession, markSubmitted, removeSession, restartSession, skipSession} from './session-actions.js';
 import {closeLive, renderLive} from './session-live.js';
+import {paintEnding} from './session-ending.js';
 import {renewLinkedin} from './linkedin-consent.js';
 import {storeName} from '../store-words.js';
 import {INFORM_STUCK} from '../session-steps-list.js';
@@ -38,8 +38,6 @@ import {NO_PLACE, sessionPlace} from '../targets.js';
 const panelDead = new Set();
 const hhmmOf = iso => displayDate(new Date(iso), {hour: '2-digit', minute: '2-digit'});
 const sessionButton = actionButton;
-// A button the state offers that is not the next step: drawn in the header's ⋯ menu, not beside the status line (shared.stepMenu, read by session-log.js when ⋯ opens).
-const quiet = button => { button.dataset.menu = '1'; return button; };
 // A row that shows one line and unfolds the rest on click (a › that turns).
 function foldRow(short, more) {
   const li = el('li', 'ss-check');
@@ -56,6 +54,31 @@ function foldRow(short, more) {
   li.addEventListener('click', () => { detail.hidden = !detail.hidden; li.classList.toggle('is-open', !detail.hidden); });
   li.append(detail);
   return li;
+}
+/** Whether `id`'s form page failed to answer: only then its ⋯ offers Reload the tab (a reload loses what was typed since the last save, 1 Oct 2026). */
+export const panelIsDead = id => panelDead.has(id);
+/** Reloads the tab of a form whose panel died (the extension was uninstalled and installed again), which puts the extension back onto it; what went wrong is said in a toast. */
+export async function reloadTab(item) {
+  const result = await window.pilot.reviewReload(item.id, item.url, sessionCompany(item)).catch(() => null);
+  if (result?.result === 'reloaded' || result?.result === 'reloaded-chrome') {
+    panelDead.delete(item.id);
+    renderSessionPage();
+    if (result.went !== 'tab') toastMessage(t('pagesSession.reloadedWaiting'), t('pagesSessionHelp.freshTabWait'), NO_PLACE.outside, 'warn');
+    return;
+  }
+  if (result?.outdated) {
+    toastMessage(t('pagesSession.reloadExtension'), t('pagesDynamicSessionReports.m374', {"extension": result.extension, "latest": result.latest}) +
+      t('pagesSessionHelp.reloadExtensionHelp'), {card: 'extension'}, 'warn');
+    return;
+  }
+  const why = {permission: t('pagesAuditPunct.a61'),
+    // Chrome running with no windows means an automation's headless Chrome holds the scripting connection, not the window the user is working in: say so, rather than "no tab matches" about a tab that is right there.
+    'no-window': t('pagesAuditThird.a191'),
+    'no-tab': t('pagesAuditThird.a192'),
+    'no-chrome': t('pagesAuditThird.a193'),
+    // Chrome's scripting is macOS-only. Saying "Chrome isn't running" on Windows would be untrue, and the generic advice names ⌘R, which isn't a key there.
+    manual: t('pagesAuditThird.a194')}[result?.result];
+  toastMessage(t('pagesSession.reloadFailed'), why || t('pagesAuditThird.a195'), sessionPlace(item), 'bad');
 }
 let fullFor = null, reportFor = null;  // the session whose Claude's message the banner shows (folded again for another one)
 // "I submitted it": you sent the application and the app missed it (the Jobs row and Notion move to Applied). On every
@@ -150,11 +173,16 @@ function needLine(item) {
   return line;
 }
 
+/** The drawer's next step for `item`; one that is being ended says so instead, with nothing to press (session-ending.js). */
 export function renderNextStep(item) {
+  drawStep(item);
+  paintEnding(item);
+}
+// clean-code-ok: Why (21 Dec 2026): the 341 complexity is the whole next-step card, unchanged but for its name and the menu that left it; splitting it is its own refactor.
+function drawStep(item) {
   // A hidden-browser session (spec 2026-10-27-background-apply-execution, step B) has no Chrome tab of the person's: its card is the live page.
   if (item.background && !isSubmitted(item)) {
-    shared.stepMenu = [];
-    const card = renderLive(item, {toast: toastMessage, showInPage: label => showInForm(item, label), formState: id => reviewStates.get(id), redraw: () => renderNextStep(item), open: () => restartSession(item), again: () => fillAgainSession(item), renewLinkedin, skip: () => skipSession(item), window: () => window.pilot.sessionShowWindow(item.id), sent: () => submittedButton(item, t('pagesSession.iSubmitted'), 'primary'), unsure: () => sentQuestion(item, {sent: day => markSubmitted(item, day), notSent: () => removeSession(item, 'notSent')}), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
+    const card = renderLive(item, {toast: toastMessage, showInPage: label => showInForm(item, label), formState: id => reviewStates.get(id), redraw: () => renderNextStep(item), open: () => restartSession(item), again: () => fillAgainSession(item), renewLinkedin, skip: () => skipSession(item), sent: () => submittedButton(item, t('pagesSession.iSubmitted'), 'primary'), unsure: () => sentQuestion({sent: day => markSubmitted(item, day), notSent: () => removeSession(item, 'notSent')}), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
     show($('ss-full-toggle'), false); $('ss-full').hidden = true;
     const {checks, needs: forYou, audit, done} = readSessionMessage(item.question);
     // A closed form has no page for the list's Use or Open in form (owner, 18 Dec 2026: "Ship + hide list (Recommended)"): only Fill it again and Open in my browser are left.
@@ -252,9 +280,6 @@ export function renderNextStep(item) {
     actions.push(...offer.buttons);
     if (offer.notes.length) $('ss-question').append(...offer.notes);
   }
-  // Claude is the safety net, never the main action (owner, 9 Oct 2026: "remove Resume Claude from being orange"): always secondary; the way to the form is promoted below.
-  const resume = () => quiet(sessionButton(t('pagesSession.resumeClaude'), 'secondary', () => resumeSession(item), 'refresh'));
-  const pushResume = () => { if (resumeOffered()) actions.push(resume()); };   // off for now: see resumeOffered in claude-help.js
   if (gone || stopped) {
     // Nothing to bring forward: the tab is gone. The app opens the job with the fill mark, the way "Fill in Chrome" does.
     actions.push(sessionButton(t('pagesSession.reopenForm'), 'primary', event => reopenClosedTab(item, event.currentTarget), 'link'));
@@ -262,8 +287,7 @@ export function renderNextStep(item) {
   if (review) {
     if (!gone) actions.push(sessionButton(t('pagesSession.openFilled'), 'primary', async event => {
       const result = await opening(event.currentTarget, () => window.pilot.showBrowser(item.url, sessionCompany(item), item.id));
-      // The page's panel answered: nothing to repair. When it didn't, the repair appears right here, and the row is
-      // redrawn so it is there before the next click.
+      // The page's panel answered: nothing to repair. When it didn't, the repair is in the toast and in the ⋯ from now on.
       if (panelAnswered(result)) {
         if (panelDead.delete(item.id)) renderSessionPage();
         return;
@@ -271,54 +295,20 @@ export function renderNextStep(item) {
       if (result?.went === 'none') { await reopenClosedTab(item, event.currentTarget); return; }   // no tab to bring forward: open the form again
       panelDead.add(item.id);
       renderSessionPage();
-      toastMessage(t('pagesSession.formTabMissing'), t('pagesAuditPunct.a60')
-        + t('pagesAuditThird.a190'), sessionPlace(item), 'bad');
+      toastMessage({title: t('pagesSession.formTabMissing'), body: t('pagesAuditPunct.a60') + t('pagesAuditThird.a190'), target: sessionPlace(item), tone: 'bad', action: {label: t('pagesSession.reloadTab'), run: () => reloadTab(item)}});
     }, 'link'));
-    // A form page whose panel died (the extension was uninstalled and installed again) can't answer the app: reload
-    // that tab, which is what puts the extension back onto it — then the focus handshake works again. Offered only
-    // after a page has just failed to answer (panelDead), never as an everyday action: a reload loses whatever was
-    // typed in the form since the last save (1 Oct 2026).
-    if (panelDead.has(item.id) && !gone) actions.push(sessionButton(t('pagesSession.reloadTab'), 'secondary', async event => {
-      const result = await opening(event.currentTarget, () => window.pilot.reviewReload(item.id, item.url, sessionCompany(item)));
-      if (result?.result === 'reloaded' || result?.result === 'reloaded-chrome') {
-        panelDead.delete(item.id);
-        renderSessionPage();
-        if (result.went !== 'tab') toastMessage(t('pagesSession.reloadedWaiting'), t('pagesSessionHelp.freshTabWait'), NO_PLACE.outside, 'warn');
-        return;
-      }
-      if (result?.outdated) {
-        toastMessage(t('pagesSession.reloadExtension'), t('pagesDynamicSessionReports.m374', {"extension": result.extension, "latest": result.latest}) +
-          t('pagesSessionHelp.reloadExtensionHelp'), {card: 'extension'}, 'warn');
-        return;
-      }
-      const why = {permission: t('pagesAuditPunct.a61'),
-        // Chrome running with no windows means an automation's headless Chrome holds the scripting connection, not
-        // the window the user is working in: say so, rather than "no tab matches" about a tab that is right there.
-        'no-window': t('pagesAuditThird.a191'),
-        'no-tab': t('pagesAuditThird.a192'),
-        'no-chrome': t('pagesAuditThird.a193'),
-        // Chrome's scripting is macOS-only. Saying "Chrome isn't running" on Windows would be untrue, and the
-        // generic advice names ⌘R, which isn't a key there.
-        manual: t('pagesAuditThird.a194')}[result?.result];
-      toastMessage(t('pagesSession.reloadFailed'), why || t('pagesAuditThird.a195'), sessionPlace(item), 'bad');
-    }, 'refresh'));
     if (item.kind !== 'form') actions.push(submittedButton(item));  // you pressed Submit in Chrome: say so here too (a form session's submit is seen by the extension)
-    if (live) actions.push(quiet(sessionButton(t('pagesCommon.skipRole'), 'secondary', () => skipSession(item))));
-    else if (item.resumable) pushResume();
   } else if (asking && !live) {
-    if (item.resumable) pushResume();
     // Claude closed with the app, but the form may still be open in Chrome.
     if (item.url && !gone) actions.push(sessionButton(t('pagesCommon.openChrome'), 'secondary', async event => {
       await openForm(item, event.currentTarget);
     }, 'link'));
     actions.push(submittedButton(item));
-    actions.push(quiet(sessionButton(t('pagesSession.removeList'), 'secondary', () => removeSession(item))));
   } else if (asking) {
     // Continue only means something after a pause (Esc). When Claude asked for something, "Continue." gives it nothing
     // new and it asks again (a 4-hour loop on 1 Oct 2026): the main action is to answer it.
     if (/^Paused/i.test(item.note || '')) {
       actions.push(sessionButton(t('pagesCommon.continue'), 'primary', () => say('Continue.')));
-      actions.push(quiet(sessionButton(t('pagesSession.ownWords'), 'link', () => openLog(true), 'chat')));
     } else {
       actions.push(sessionButton(t('pagesCommon.answer'), 'primary', () => openLog(true), 'chat'));
     }
@@ -327,16 +317,12 @@ export function renderNextStep(item) {
       await openForm(item, event.currentTarget);
     }, 'link'));
     actions.push(submittedButton(item));
-    actions.push(quiet(sessionButton(t('pagesCommon.skipRole'), 'secondary', () => skipSession(item))));
   } else if (running) {
     if (item.url) actions.push(sessionButton(t('pagesCommon.openChrome'), 'primary', async event => {
       await openForm(item, event.currentTarget);
     }, 'link'));
-    actions.push(quiet(sessionButton(t('pagesSession.pause'), 'secondary', pauseSession)));
     actions.push(submittedButton(item));
-    actions.push(quiet(sessionButton(t('pagesSession.watchLog'), 'link', () => openLog(true), 'eye')));
   } else if (item.resumable && !submitted) {
-    pushResume();
     actions.push(submittedButton(item));
   }
   // Every state with a job keeps a way to its form (owner, 8 Oct 2026: an ended session showed only Resume Claude).
@@ -351,9 +337,8 @@ export function renderNextStep(item) {
     const toIt = actions.find(button => toForm.test(button.textContent));
     if (toIt) { toIt.classList.replace('secondary', 'primary'); actions.splice(actions.indexOf(toIt), 1); actions.unshift(toIt); }
   }
-  // Beside the status line: the way to the form, I submitted it and the state's own answer; the rest (Pause, Skip, Watch the log, Resume, Remove) in ⋯ (owner, 9 Dec 2026).
-  shared.stepMenu = actions.filter(button => button.dataset?.menu).map(button => ({label: button.textContent.trim(), run: () => button.click()}));
-  drawActions($('ss-actions'), actions.filter(button => !button.dataset?.menu));
+  // One line: the next step, and at most one plain button that is a real alternative to it now (owner, 21 Dec 2026, on the footer: "very chaotic"); everything else is in the ⋯ (session-menu.js).
+  drawActions($('ss-actions'), actions.slice(0, 2));
   // The list leads the status line when the form's fields are what is left: open (in Chrome) and a filled form's review.
   const fromList = !gone && (open || review);
   renderCards(item, {checks, forYou, audit, done, review, asking, gone, running, fromList});

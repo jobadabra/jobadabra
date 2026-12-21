@@ -1,6 +1,6 @@
 /* global document, window */
 // Applying's list and drawer in the app's demo window (coordinator 27's QA, 19 Dec 2026; plan docs/superpowers/plans/2026-12-19-max-automation.md 3/3): an application that may already be
-// sent comes first on Needs you, one press switches rows while the drawer is open, the ⋯ of one session ends with "Cancel all applications", the dock and the sidebar say one number,
+// sent comes first on Needs you, one press switches rows while the drawer is open, "Cancel all applications" is in the ⋯ of the whole list, the dock and the sidebar say one number,
 // and a long question in Fill your details never pushes the Next arrow out of the drawer.
 import assert from 'node:assert/strict';
 import {before, test} from 'node:test';
@@ -37,9 +37,9 @@ before(() => {
     await kit.until(() => open() && title() === named[0], 'the first row in the drawer');
     press(rows()[1]);   // lands on the backdrop, over the second row
     const switched = await kit.until(() => title() === named[1] && marked() === 1 && {open: open()}, 'one press to show the second row');
-    document.querySelector('#ss-more button').click();
+    document.querySelector('#ss-list-more button').click();
     const menu = await kit.until(() => { const items = [...document.querySelectorAll('.ui-menu [role=menuitem]')].map(item => item.textContent.trim()); return items.length ? items : null; }, 'the ⋯ menu');
-    document.querySelector('#ss-more button').click();
+    document.querySelector('#ss-list-more button').click();
     press(rows()[1]);   // the row already shown
     await kit.until(() => !open(), 'a press on the row shown to close the drawer');
     return {dock, foot, unsureFirst, switched, menu, left: marked()};
@@ -65,9 +65,9 @@ test('with the drawer open, one press on another row shows that row; a press on 
   assert.equal(list.left, 0, 'no row stays marked once the drawer is closed');
 });
 
-test('the menu of one session ends with "Cancel all applications"', live, () => {
+// Owner, 21 Dec 2026, "B: only this job's actions (Recommended)": what acts on every application left the menu of one (screen-row-menu.test.js holds that menu).
+test('the menu at the top of the list ends with "Cancel all applications"', live, () => {
   assert.equal(list.menu.at(-1), 'Cancel all applications', list.menu.join(' | '));
-  assert.ok(list.menu.length > 1, 'the session\'s own actions come before it');
 });
 
 test('the dock says the sidebar\'s number, and a filled form that only waits for Submit is ready to send', live, () => {

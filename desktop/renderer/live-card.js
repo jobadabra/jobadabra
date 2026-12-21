@@ -13,6 +13,7 @@ import {servedForm, serverReason} from './server-form.js';
 import {isFileQuestion, isSecretQuestion, keyOf} from './question-filter.js';
 import {linkOffLine, sessionLabel} from './session-state.js';
 import {wasReady} from './ready-groups.js';
+import {answersInPage} from './answers-in-page.js';
 const FILLING = new Set(['preflight', 'filling']);
 const HANDOFF = new Set(['needs_user_handoff', 'manual_submit_required']);
 // The card's pill is the session's one label (session-state.js sessionLabel) with the card's own page facts; a hand-off with no word of its own says Needs you.
@@ -133,6 +134,9 @@ export function liveCard(background = {}, facts = null, options = {}) {
   // A form from Ready to send says that stage in its pill, whatever it waits on (owner, 18 Dec 2026, via coordinator 27, "Only forward"): never "Needs you" beside its Ready to send row.
   return wasReady(background) && card.pill ? {...card, pill: [t('pagesPipeline.ready'), 'neutral']} : card;
 }
+/** Pure: the card of the application `item`; the drawer passes what its open page said (`facts`, `closed`), a row of the list what it knows, so both read one state. */
+export const sessionCard = (item, {facts = null, asks = 0, closed = false, linkOff = null} = {}) => liveCard(item.background || {}, facts, {asks, note: item.note || '', stuck: item.stuck, linkOff, cancelling: !!item.cancelling,
+  inWindow: item.stage === 'window', closed, takes: answersInPage(item)});
 /** The card for a session's state, before liveCard words its pill: a gone page, questions to ask, or the page as it stands. */
 function cardOf(background, facts, options) {
   const card = openCard(background, facts, options), asks = options.asks || 0;
@@ -210,7 +214,7 @@ export function liveButtons(card, {window = false} = {}) {
   // Open in my browser: the one way on of a form our servers filled; for any other card it waits in the ⋯ (owner, 17 Dec 2026: "only the most relevant shows, the rest is hidden").
   (card.kind === 'served' ? row : menu).push('openBrowser');
   if (card.kind !== 'filling' && !card.stop) menu.push('skip');
-  if (card.show && window) menu.unshift('showWindow');
+  if (window && (card.step === 'finishForm' || card.step === 'signIn')) menu.unshift('showWindow');   // by the step, which a row knows before the page's facts, so the drawer and the row offer it alike
   return {row, menu};
 }
 

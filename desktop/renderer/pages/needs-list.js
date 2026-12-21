@@ -3,7 +3,7 @@
 // verification" and "Needs you first", so a job is in one place only. Rows come from session-log.js (applications) and ready-tab.js (checked jobs, not started); nothing here submits.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
-import {el, pill} from '../components.js';
+import {el, moreButton, pill} from '../components.js';
 import {actionButton} from './action-row.js';
 import {WORKING, buttonOf, lineOf, needSections} from '../next-step.js';
 import {readyPress} from '../ready-action.js';
@@ -18,29 +18,38 @@ function headOf(name, count) {
   if (name === 'answer') head.append(el('span', 'muted', word('answerLead')));
   return head;
 }
+/** A row's ⋯ (owner, 21 Dec 2026: "let's add this action menu in the main list."): its menu opens without opening the row; off while the application is being ended. */
+export function rowMore(items, title, ending = false) {
+  const more = moreButton(items, t('pagesCommon.more'));
+  more.classList.add('ss-row-more');
+  more.setAttribute('aria-label', `${t('pagesCommon.more')}: ${title}`);
+  more.disabled = ending;
+  more.addEventListener('click', event => event.stopPropagation());
+  return more;
+}
 /**
- * One row. `entry`: {key, step, fit, title, company, tell, logo, press(step), open?, line?, current?}; `open` is the press on the row itself (none for a job that has no application yet).
+ * One row. `entry`: {key, step, fit, title, company, tell, logo, press(step), menu?, ending?, open?, line?, current?}; `menu()` gives its ⋯, `ending`: it is being cancelled or dismissed, so its button says "Cancelling…" and nothing in it can be pressed; `open` is the press on the row itself (none for a job that has no application yet).
  * The button shows it is busy while its press runs, also across the list's redraws (ready-action.js), and a press that throws calls `failed(reason)` (the window's toast, passed in: importing it here would load the whole window). A step the app does itself has no button.
  */
-export function rowOf({key, step, fit, title, company, tell = '', logo, press, open = null, line = '', current = false}, failed) {
-  const mine = !WORKING.has(step[0]), li = el('li', `ss-row tone-${mine ? 'warn' : 'info'}${current ? ' is-current' : ''}${open ? '' : ' is-job'}`), words = el('div', 'ss-row-words'), role = el('b', 'ss-row-role', title);
+export function rowOf({key, step, fit, title, company, tell = '', logo, press, menu = null, ending = false, open = null, line = '', current = false}, failed) {
+  const mine = !ending && !WORKING.has(step[0]), li = el('li', `ss-row tone-${mine ? 'warn' : 'info'}${current ? ' is-current' : ''}${open ? '' : ' is-job'}`), words = el('div', 'ss-row-words'), role = el('b', 'ss-row-role', title);
   Object.assign(li.dataset, {stage: 'needs', step: step[0], key});
   role.title = title;   // one line in the list; the whole title on hover
   const opens = reopening(key);   // pressed here or in its drawer: the row stays where it is and says so until the app answers
   const said = opens ? (step[0] === 'FillAgain' ? t('pagesCommon.starting') : word('lineReopening')) : line || lineOf(step), next = el('span', `small ss-row-next ${mine ? 'is-needs' : 'is-filling'}`, said);
   next.title = said;
   words.append(role, el('span', 'muted small ss-row-top', [company, tell, Number.isFinite(fit) ? t('pagesReadyTab.match', {fit}) : ''].filter(Boolean).join(' · ')), next);
-  const label = buttonOf(step);
+  const label = ending ? t('pagesSessionStates.cancelling') : buttonOf(step);
   let button = null;
   if (label) {
     const action = readyPress(`step:${key}:${step[0]}`, async () => { await press(step, button); }, failed, t('pagesCommon.tryAgain'));
-    button = actionButton(label, 'primary', event => { event.stopPropagation(); return action.run(); });
+    button = actionButton(label, ending ? 'secondary' : 'primary', event => { event.stopPropagation(); return action.run(); });
     button.classList.add('small-btn', 'ss-row-do');
     button.setAttribute('aria-label', [`${label}: ${title}`, step[1]?.question].filter(Boolean).join(', '));
     action.made(button);
-    if (opens) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
+    if (opens || ending) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
   }
-  li.append(...[logo, words, button].filter(Boolean));
+  li.append(...[logo, words, button, menu && rowMore(menu, title, ending)].filter(Boolean));
   if (open) li.addEventListener('click', open);
   return li;
 }

@@ -16,11 +16,13 @@
 .ss-drawer-head #ss-title { font-size: var(--fs-xl, var(--fs-lg)); }
 .ss-drawer-body > .ss-main { margin: 0; }
 .ss-drawer-foot { justify-content: space-between; align-items: center; }
-.ss-drawer-foot:has(#ss-actions:empty):has(#ss-more:empty):has(#ss-quick:empty) { display: none; }
-/* The common actions in view (owner, 17 Dec 2026: "too hidden … We have a lot of space"): a row of icon buttons over the main one and ⋯. */
-.ss-drawer-foot { flex-wrap: wrap; row-gap: var(--sp-3); }
-.ss-quick { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: var(--sp-2); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--line); }
-.ss-quick:empty { display: none; }
+.ss-drawer-foot:has(#ss-actions:empty):has(#ss-more:empty) { display: none; }
+/* The footer is one line in every state (owner, 21 Dec 2026: "the buttons placements and the action menu is very chaotic"): the next step, at most one plain button, then ⋯. */
+/* The main button never leaves the drawer and ⋯ stays beside it, whatever the label and the language (owner, 21 Dec 2026: "button to wide. Overflows"): the actions take the width that is left, a longer label ends in "…". */
+.ss-drawer-foot > #ss-actions { flex: 1 1 0; min-width: 0; }
+.ss-drawer-foot > #ss-more { flex: none; }
+#ss-actions > button { max-width: 100%; }
+#ss-actions > button, #ss-actions > button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* 2/6, the drawer shows what is left (owner via 27, 17 Dec 2026): View job by the title, the bar under the status line, and the list's own head only when it says
    something the status line does not (a pill: an account step, ready to submit); the other folds are inside Details, flat (no box in a box). */
@@ -51,3 +53,6 @@
 #ap-needs-sections .ss-row-words { flex: 1 1 auto; min-width: 0; }
 #ap-needs-sections .ss-row.is-job { cursor: default; }
 .ss-row-do { flex: none; min-width: 150px; justify-content: center; }
+.ss-row-more { flex: none; }
+/* An application being cancelled or dismissed (pages/session-ending.js): its drawer says so and nothing in it can be pressed. */
+.ss-drawer.is-ending .ss-drawer-body, .ss-drawer.is-ending #ss-more { opacity: .6; }

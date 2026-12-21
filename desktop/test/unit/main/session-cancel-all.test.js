@@ -8,7 +8,7 @@ import {cancellable} from '../../../renderer/session-state.js';
 
 const here = path.resolve(import.meta.dirname, '../../..');
 
-function setup({choice = 0, unapply = async () => ({ok: true}), hiddenCancel = async () => ({closed: true}), whileAsked = () => {}, queueing = undefined} = {}) {
+function setup({choice = 0, unapply = async () => ({ok: true}), hiddenCancel = async () => ({closed: true}), whileAsked = () => {}, queueing = undefined, dismiss = async () => ({ok: true})} = {}) {
   terminals._reset();
   const handles = new Map(), calls = [], dialogs = [], logs = [], writes = {now: 0, most: 0}, settings = {};
   registerSessionHandlers({ipcMain: {handle: (name, fn) => handles.set(name, fn)}, appLog: (area, message) => logs.push(`${area}: ${message}`),
@@ -17,7 +17,7 @@ function setup({choice = 0, unapply = async () => ({ok: true}), hiddenCancel = a
     background: () => ({queueing, cancel: async id => { calls.push(`hidden browser closes ${id}`); return hiddenCancel(id); }}),
     closeTab: async ({id}) => { calls.push(`Chrome tab closes ${id}`); return true; },
     review: {queueClose: () => {}, tabOpen: () => undefined, delivered: async () => false, tabOf: () => '', forget: () => {}, allStates: () => []},
-    pipeline: {unapply: async (_storage, url) => {
+    pipeline: {setStatus: async (_storage, url, status) => dismiss(url, status), unapply: async (_storage, url) => {
       calls.push(`back to Kit ready ${url}`);
       writes.most = Math.max(writes.most, ++writes.now);
       try { await new Promise(setImmediate); return await unapply(url); } finally { writes.now--; }   // a write that takes a turn: an overlapping one would be counted
@@ -36,7 +36,7 @@ function setup({choice = 0, unapply = async () => ({ok: true}), hiddenCancel = a
   // Full automation pressed Submit on this one and waits for the site's reply: only that reply (or the person) settles it.
   terminals.startForm({id: 'sending', url: 'https://jobs.example.test/5', company: 'Tailspin'});
   terminals.record('sending').background = {mode: 'auto', state: 'submitting'};
-  return {cancelAll: () => handles.get('sessionsCancelAll')({}), cancel: id => handles.get('sessionCancel')({}, id), settings, calls, dialogs, logs, writes};
+  return {cancelAll: () => handles.get('sessionsCancelAll')({}), cancel: id => handles.get('sessionCancel')({}, id), dismissJob: id => handles.get('sessionSkip')({}, id), settings, calls, dialogs, logs, writes};
 }
 
 test('one question names every unfinished application; after yes each is cancelled its own way and the submitted one stays', async () => {
@@ -162,4 +162,25 @@ test('Cancel all while a batch is still being queued: the batch stops, a row tha
   const kept = setup({choice: 1, queueing: () => ({stop: () => { stopped++; }, ids: () => [], urls: () => urls})});
   await kept.cancelAll();
   assert.equal(stopped, 1, '"Keep them" lets the batch go on');
+});
+
+// Owner, 21 Dec 2026: "Cancelling an application, doesn't show any loading/progress state": the store takes 6-9 s, and Dismiss job said nothing meanwhile.
+test('with a slow store, Dismiss job says so from the press and ignores a second press; a refusal puts the row back and says why', async () => {
+  let answer;
+  const s = setup({dismiss: () => new Promise(resolve => { answer = resolve; })}), marked = () => terminals.get('chrome')?.cancelling;
+  const first = s.dismissJob('chrome');
+  assert.equal(marked(), true, 'at once, before the store answers');
+  assert.deepEqual(await s.dismissJob('chrome'), {ok: false, cancelled: true});
+  assert.deepEqual(await s.cancel('chrome'), {ok: false, cancelled: true}, 'nor is it cancelled meanwhile');
+  while (!answer) await new Promise(setImmediate);
+  answer({ok: false, error: 'busy'});
+  assert.match((await first).error, /busy/);
+  assert.equal(marked(), false, 'refused: its own state again');
+  answer = null;
+  const again = s.dismissJob('chrome');
+  while (!answer) await new Promise(setImmediate);
+  answer({ok: true});
+  assert.equal((await again).ok, true);
+  assert.equal(terminals.get('chrome'), null, 'done: it left');
+  assert.equal(s.dialogs.length, 0, 'no question');
 });

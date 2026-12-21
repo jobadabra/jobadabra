@@ -1,4 +1,4 @@
-"""The desktop app's application status writes: set_status() through the store (src/stores: the job's Stage, any store), and
+"""The desktop app's application status writes: set_status() through the store (src/stores: the job's Stage, any store), its undo for a dismissal, and
 delete_job() with the Notion pages first (it moves to the store with Job Matches).
 
 Guarded by tests/unit/stores/test_desktop.py and tests/unit/stores/test_import_url.py.
@@ -23,17 +23,17 @@ def _failed(stores, error):
 
 
 def _mark(stores, job, status, on=None):
-    """Write the status as the job's stage. Returns (outcome, stage now kept, or None when it is not known).
+    """Write the status as the job's stage. Returns (outcome, stage now kept, or None when it is not known, the stage before).
     The store keeps a real application stage (Interview scheduled, Applied...) against Saved/Dismissed (a Telegram misfire
     must not close an application, src/stores/rules.py), so a Dismiss the person clicked here closes the job instead; Saved on
     one is refused: telling the person it worked while the stage stayed is what made a dismissed interview come back."""
-    row, outcome = rules.mark(stores, job, NOTION_STAGES[status], on)
+    row, outcome, was = rules.mark_from(stores, job, NOTION_STAGES[status], on)
     current = (row or {}).get('stage') or None
     if outcome != 'unchanged' or not current or current == NOTION_STAGES[status] or stage_status(current) != 'applied':
-        return outcome, NOTION_STAGES[status] if outcome != 'unchanged' else current
+        return outcome, NOTION_STAGES[status] if outcome != 'unchanged' else current, was
     if status == 'dismissed':
         _, outcome = rules.mark(stores, job, 'Closed')
-        return outcome, 'Closed'
+        return outcome, 'Closed', was
     raise InProcess(f'It is already in process ({current}), so it can not be saved. Dismiss it to close it.')
 
 
@@ -68,28 +68,49 @@ def set_status(db, url, status, stores=None, on=None):
         if not item:
             return {'ok': False, 'error': 'job not found'}
         try:
-            outcome, stage = _mark(stores, {'title': item['title'], 'company': item['company'], 'location': item['location'],
+            outcome, stage, was = _mark(stores, {'title': item['title'], 'company': item['company'], 'location': item['location'],
                                             'url': url}, status, on)
         except InProcess as error:
             return {'ok': False, 'error': str(error)}
         except Exception as error:  # noqa: BLE001
             return _failed(stores, error)
-        return {'ok': True, 'notion': outcome, 'stage': stage}
+        return {'ok': True, 'notion': outcome, 'stage': stage, **_before(status, was)}
     if not row:
         return {'ok': False, 'error': 'job not found'}
-    outcome = stage = None
+    outcome = stage = was = None
     if stores and status in NOTION_STAGES:  # the store first: if it can't be written, nothing changes
         job = {'title': row['title'], 'company': row['company'], 'location': row['location'], 'url': row['url'],
                'posted': (row['posted_at'] or row['first_seen_at'] or '')[:10]}
         try:
-            outcome, stage = _mark(stores, job, status, on)
+            outcome, stage, was = _mark(stores, job, status, on)
         except InProcess as error:
             return {'ok': False, 'error': str(error)}
         except Exception as error:  # noqa: BLE001 — shown to the user; the local cache stays as it was
             return _failed(stores, error)
     store.set_application_status(db, row['id'], 'dismissed' if stage == 'Closed' else status)
     db.commit()
-    return {'ok': True, 'notion': outcome, 'stage': stage} if outcome else {'ok': True}
+    return {'ok': True, 'notion': outcome, 'stage': stage, **_before(status, was)} if outcome else {'ok': True}
+
+
+def _before(status, was):
+    """A dismissal says the stage it replaced, so its Undo can write it back (undo_dismiss); any other status says nothing."""
+    return {'was': was} if status == 'dismissed' and was not in (None, 'Dismissed', 'Closed') else {}
+
+
+def undo_dismiss(db, url, stage, stores):
+    """Undo of a dismissal: the job's stage before it, in the store first, then in the local job cache. It starts nothing.
+    Refused once the stage is no longer the dismissal's: a newer change is never overwritten."""
+    try:
+        outcome = rules.revert_dismissed(stores, url, stage)
+    except Exception as error:  # noqa: BLE001 — shown to the user; nothing changed
+        return _failed(stores, error)
+    if outcome == base.UNCHANGED:
+        return {'ok': False, 'error': 'The job is no longer dismissed, so there is nothing to undo.'}
+    status = stage_status(stage)
+    row = db.execute('SELECT id FROM jobs WHERE canonical_key IN (?, ?) OR url=?', store.job_keys(url)).fetchone()
+    if row:
+        store.set_application_status(db, row['id'], status)
+    return {'ok': True, 'notion': outcome, 'stage': stage, 'status': status}
 
 
 def _matches_rows(db, url):

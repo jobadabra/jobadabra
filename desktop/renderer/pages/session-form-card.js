@@ -148,5 +148,4 @@ export function showFormCard(item, state) {
   fillFold(card, item, state, parts);
 }
 // The session page's header reads these through shared (session-log.js would close an import cycle).
-shared.cvMenu = cvMenu;
 shared.cvLine = cvLine;

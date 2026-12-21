@@ -11,7 +11,7 @@
 export const ACTIONS = Object.freeze({
   // Jobs and search
   addLead: 'job_added', importJob: 'job_imported', deleteJob: 'job_deleted', setStage: 'stage_set', setStatus: 'status_set', markOutcome: 'outcome_marked',
-  unapplyJob: 'applied_undone', addApplied: 'applied_added', undoSetAside: 'set_aside_undone', matchCheck: 'match_checked', loosenSearch: 'search_loosened',
+  unapplyJob: 'applied_undone', undoDismiss: 'dismiss_undone', addApplied: 'applied_added', undoSetAside: 'set_aside_undone', matchCheck: 'match_checked', loosenSearch: 'search_loosened',
   rescoreOutdated: 'rescored', exportJobs: 'jobs_exported', reviewRejection: 'rejection_reviewed', stopTask: 'task_stopped',
   // Strategy and boards
   addRoles: 'roles_added', addPlaces: 'places_added', editGoal: 'goal_edited', editTargets: 'targets_edited', draftStrategy: 'strategy_drafted', setDailyTarget: 'daily_target_set',

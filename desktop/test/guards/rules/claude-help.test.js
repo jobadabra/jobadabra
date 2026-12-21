@@ -13,14 +13,12 @@ const files = dir => fs.readdirSync(dir, {withFileTypes: true}).flatMap(entry =>
 const ENTRY = /['"`](▶ )?(Resume Claude|Apply with Claude|Tell Claude…|Change with Claude…|Read with Claude|Let Claude finish this page)['"`]|`Reply "\$\{/;   // buttons, a menu's option, a reply to Claude
 
 test('every renderer file that draws a Claude entry point asks the one switch', () => {
-  const drawing = files(fileURLToPath(RENDERER)).filter(file => ENTRY.test(readScreenSource(file, 'utf8')));
+  const drawing = files(fileURLToPath(RENDERER)).filter(file => ENTRY.test(readScreenSource(file, 'utf8').replace(/^\s*\/\/.*$/gm, '')));   // a comment that quotes the owner draws nothing
   assert.ok(drawing.length >= 3, `found ${drawing.length} files`);
   // Asks the switch itself, or is told by its caller through an explicit `claude` flag (answer-options.js: session-needs.js passes claudeHelp()).
   for (const file of drawing) assert.match(readScreenSource(file, 'utf8'), /claudeHelp\(\)|resumeOffered\(\)|if \(claude\) /, `${path.basename(file)} draws a Claude button without claudeHelp()`);
   assert.match(readScreenSource(new URL('pages/session-needs.js', RENDERER), 'utf8'), /answerOptions\(need, knownAnswers, \{claude: resumeOffered\(\)\}\)/);
-  const sessions = readScreenSource(new URL('pages/session-next-step.js', RENDERER), 'utf8');
-  assert.equal((sessions.match(/actions\.push\(resume\(\)\)/g) || []).length, 1);   // only inside pushResume, which asks the switch
-  assert.match(sessions, /const pushResume = \(\) => \{ if \(resumeOffered\(\)\) actions\.push\(resume\(\)\); \};/);   // the resume entry asks resumeOffered, which wraps claudeHelp (claude-help.js)
+  assert.match(readScreenSource(new URL('pages/session-menu.js', RENDERER), 'utf8'), /if \(item\.resumable && resumeOffered\(\)\) entries\.push\(\{icon: 'chat', label: '(▶ )?Resume Claude'/);   // the ⋯ entry asks resumeOffered, which wraps claudeHelp (claude-help.js)
 });
 
 test('the switch is "Claude is ready" (installed + signed in), not a setting; the batch dialog has no second mode selector', async () => {

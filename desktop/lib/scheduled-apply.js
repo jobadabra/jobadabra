@@ -101,6 +101,11 @@ export function leaveOut(storage, url) {
   const mine = saved(storage.settings()), add = (list = []) => (list.includes(url) ? list : [...list, url].slice(-KEEP_TAKEN));
   storage.saveSettings({scheduledApply: {...mine, taken: add(mine.taken), notSent: add(mine.notSent)}});   // notSent: lib/job-flags.js marks the job with it
 }
+/** Neither schedule starts this job by itself from now on; the person still can. Undo of Dismiss job uses it alone: that job is back in their list, not cancelled. */
+export function offSchedules(storage, url) {
+  const mine = saved(storage.settings()), taken = mine.taken || [];
+  if (!taken.includes(url)) storage.saveSettings({scheduledApply: {...mine, taken: [...taken, url].slice(-KEEP_TAKEN)}});
+}
 /** The person cancelled this job's application: neither schedule starts it again by itself (14 Dec 2026: its stage goes back to Kit ready, so the next run could have sent what they had just stopped). Applying to it themselves still works. */
 export function skipCancelled(storage, url) {
   const mine = saved(storage.settings()), add = (list = []) => (list.includes(url) ? list : [...list, url].slice(-KEEP_TAKEN));
