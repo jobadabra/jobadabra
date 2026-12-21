@@ -55,6 +55,19 @@ test('a store that stays down: the card stays confirmed, and the app saves it la
   assert.deepEqual([cards, writes, mails.length], [['receipt_confirmed', 'receipt_confirmed'], 5, 1], 'saved once, then left alone');
 });
 
+test('a later save the store refuses shows the store\'s state again; one it takes tells the person although the session is gone', async () => {
+  for (const [answer, open, cards, mails] of [[{ok: false}, true, ['receipt_confirmed', 'submitting'], 0], [run(1, {state: 'receipt_confirmed'}), false, ['receipt_confirmed'], 1]]) {
+    const seen = [], sent = [], item = {id: 's1', url: url(1), title: 'Analyst'}, latest = new Map([['s1', run(1)]]);
+    let down = true, there = true;
+    const receipt = async () => { if (down) throw new Error('Notion is down'); return answer; };
+    const {outcome, settleReceipts} = createOutcome({store: {receipt}, latest, cache: (_item, state) => { seen.push(state.state); latest.set('s1', state); }, itemFor: () => (there ? item : null), owner: async () => 'o1', sent: job => sent.push(job.title), log: () => {}, now: () => 9, wait: async () => {}});
+    await outcome({session: 's1', owner: 'o1', attempt: 'a1'}, true);
+    down = false; there = open;   // marking the job Applied ends its session
+    await settleReceipts();
+    assert.deepEqual([seen, sent.length, !!latest.get('s1').unsaved], [cards, mails, !open]);
+  }
+});
+
 test('a write of the confirmation is asked again, and only so often', async () => {
   const waits = [], wait = async ms => { waits.push(ms); };
   let tries = 0;

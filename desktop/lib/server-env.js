@@ -2,7 +2,6 @@
 // check, and localEnv (the environment the shared worker code runs in) with the learning after a fill. Re-exported by server.js.
 // Guarded by desktop/test/unit/extension/local-server.test.js, automation.test.js, app.test.js and cover-letter.test.js.
 import {savedAgain} from './saved-again.js';
-import {call as storeCall} from './store/engine.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -105,7 +104,7 @@ const lastRead = new WeakMap();   // storage -> {at, jobs: Promise}: the last fr
  * `submitted` ends the session behind a confirmed submit. Tests inject `find` (the job list's lookup), `matchOf` (one job of the store by its address), `readJobs` (the fresh job-list read), `setStatus` (saves the stage) and `runs` (the store holding the fill rows); the defaults are the real ones.
  * Failures: `markApplied` returns {ok: false, error} when the job is unknown or its stage cannot be saved; a fill row that cannot be stamped Submitted is logged and never undoes Applied.
  */
-export function localEnv(storage, submitted = sessionSubmitted, {find: injected, setStatus = pipeline.setStatus, runs: injectedRuns, readJobs = pipeline.jobs, matchOf = url => matchAt(storage, url), stageOf = async url => (await storeCall(storage, 'applications', 'get', {url}))?.stage, wait = undefined, now = Date.now} = {}) {
+export function localEnv(storage, submitted = sessionSubmitted, {find: injected, setStatus = pipeline.setStatus, runs: injectedRuns, readJobs = pipeline.jobs, matchOf = url => matchAt(storage, url), stageOf = async url => { const app = await extensionStore(storage).findJob(url); return app?.url === url ? app.stage : ''; }, wait = undefined, now = Date.now} = {}) {
   const settings = storage.settings();
   const summary = job => ({title: job.title, company: job.company, stage: job.status, url: job.url, notion_url: ''});
   const inList = (jobs, url) => { const key = jobKey(url); return jobs.find(job => job.url === url || (key && job.url.includes(key))) || byQueryId(jobs, url); };
