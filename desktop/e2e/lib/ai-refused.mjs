@@ -1,5 +1,6 @@
 // When the AI refuses every call (the key's spend limit, a bad key: 400 BadRequestError / "usage limits" / "credit balance"), a failed step says so instead of a
-// downstream symptom ("listed: nothing", "0 new jobs"). Read from the engine's log in the test profile; used by every suite through lib/runner.mjs. Guarded by test/ai-refused.test.mjs.
+// downstream symptom ("listed: nothing", "0 new jobs"). Read from the engine's log in the test profile; used by every suite through lib/runner.mjs. Guarded by test/harness/armed-refusal.test.mjs.
+// Job: report health
 import fs from 'node:fs';
 import path from 'node:path';
 import {STUBBED} from './ai-proxy.mjs';
@@ -22,17 +23,17 @@ export function aiRefusals(text) {
   return {count, firstAt, limit};
 }
 
-// The sentence a failed step leads with, or '' (no profile, no log, no refusal).
+// The sentence a failed step leads with, or '' (no profile, no log, no refusal, or a suite that armed the refusals itself: then they are by design and the step's own words are the reason).
+// Why (bug D15, owner's Telegram of 21 Dec 2026): the armed refusal came first, the alert cut off what broke, and triage skipped a product failure as the environment's. Guard: test/harness/armed-refusal.test.mjs.
 export function refusalNote(profile, stubbed = STUBBED) {
-  if (!profile) return '';
+  if (!profile || stubbed.size) return '';
   let text = '';
   try { text = fs.readFileSync(path.join(profile, 'logs', 'engine.log'), 'utf8'); } catch { return ''; }
   const {count, firstAt, limit} = aiRefusals(text);
   if (!count) return '';
-  const stub = stubbed.size ? ` (the suite armed the stub ${[...stubbed].join(', ')} on purpose: these refusals are by design, not the account's money or limit)` : '';
   // Why (28 Oct 2026, Gitar on #2415): tools/pr-verdict.py greys a job only when the failure line names the cause; a bare "(400)" can be a request of ours that is wrong, so the
-  // phrase "spend limit or credit" is added only when EVERY refusal line carried the limit or credit message (round 2, Gitar: one such line must not excuse bare 400s next to it), and never under an armed stub.
+  // phrase "spend limit or credit" is added only when EVERY refusal line carried the limit or credit message (round 2, Gitar: one such line must not excuse bare 400s next to it).
   // A real out-of-credit log whose refusals do not each carry the message stays red, as before this grey existed; a recorded log of one decides whether to relax it.
-  const cause = limit === count && !stubbed.size ? ', spend limit or credit' : '';
-  return `the AI refused (400) ${count} time${count === 1 ? '' : 's'}${firstAt ? `, first at ${firstAt}` : ''}${cause}${stub}`;
+  const cause = limit === count ? ', spend limit or credit' : '';
+  return `the AI refused (400) ${count} time${count === 1 ? '' : 's'}${firstAt ? `, first at ${firstAt}` : ''}${cause}`;
 }
