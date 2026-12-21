@@ -251,7 +251,7 @@ test('our own unmarked or late fill is never called theirs, so it cannot hold a 
 test('a refill types an earlier value only when it was judged; a declaration left for the person is offered, unless they answered it', () => {
   const each = (field, answer) => ({field, label: field, answer: {field, value: 'No', use: 'fill', ...answer}});
   assert.deepEqual(theirsOf({answers: [each('judged', {declares: 'settled'}), each('older', {declares: 'none'}), each('unjudged', {}), each('held', {declares: 'held'}), each('theirs', {declares: 'held', mine: true})]}),
-    [{field: 'judged', label: 'judged', value: 'No', mine: false}, {field: 'older', label: 'older', value: 'No', mine: false, once: true}, {field: 'held', label: 'held', cleared: true}, {field: 'theirs', label: 'theirs', value: 'No', mine: true}]);
+    [{field: 'judged', label: 'judged', value: 'No', mine: false}, {field: 'older', label: 'older', value: 'No', mine: false, once: true}, {field: 'held', label: 'held', cleared: true, held: true}, {field: 'theirs', label: 'theirs', value: 'No', mine: true}]);
 });
 
 // Coordinator 27, 21 Dec 2026: the options picked in the drawer hold as their other answers do (#5008), so Full automation never sends a form that lost one.
