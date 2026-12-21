@@ -278,8 +278,7 @@ async function watchPage(step) {
   else await markPage(tab.id, role, pressed, kind, {working: !!watching});
   // Why (30 Oct 2026, applyflows 40992748380): a bot-check request and its page state must reach the person immediately (a check's words replace our "reading" mark, A111); so must a page that names its own outcome. A plain "no form" says its
   // state when the watch ends (leavePage): said at once, a form that drew late got two verdicts, so the dim lifted, came back for the fill and lifted again (#3871).
-  const endMark = () => (botCheck ? markCheck(tab.id) : markPage(tab.id, role, pressed, kind));
-  if (watching) step.watch = watchForFields(tab, jobUrl, undefined, botCheck ? 60 : 10, counts?.frameHosts || [], endMark).catch(async () => { await endMark(); return false; });
+  if (watching) step.watch = watchForFields(tab, jobUrl, undefined, botCheck ? 60 : 10, counts?.frameHosts || [], () => markPage(tab.id, role, pressed, kind)).catch(async () => { await markPage(tab.id, role, pressed, kind); return false; });
   if (late(tab, gen, 'page state')) return false;   // a stale read never writes the page's state (app-core/test/read-generation.test.js): checked again here, nothing between it and the write
   if (!step.verdictWaits) await writeState(tab.id, {state: role});
   return true;
