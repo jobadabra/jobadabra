@@ -8,13 +8,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {STUBBED} from '../../lib/ai-proxy.mjs';
+import {FAILURES} from '../../lib/ai-proxy.mjs';
 import {refusalNote} from '../../lib/ai-refused.mjs';
 import {failureRecords} from '../../lib/artifacts.mjs';
 import {createRunner} from '../../lib/runner.mjs';
 
 const REASON = 'the app refused to start Full automation: No job to apply to yet. Press Find jobs first.';
-const PLANTED = 'Technical: decide role-kind: BadRequestError (HTTP 400 invalid_request_error, said "e2e stand-in: no stored answer for this ask")\n';
+// A line as the engine logged it in that run, with the message the stub really sends for `mode`.
+const planted = mode => `Technical: decide role-kind: BadRequestError (HTTP 400 invalid_request_error, model claude-haiku-5-5, engine api, said "${FAILURES[mode].message}")\n`;
 const NO_CREDIT = "anthropic.BadRequestError: Error code: 400 - {'message': 'Your credit balance is too low to access the Anthropic API.'}\n";
 function profileWithRefusals(t, lines) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-armed-refusal-'));
@@ -25,9 +26,7 @@ function profileWithRefusals(t, lines) {
 }
 
 test('a refusal the suite armed on purpose is never the reason: the step says what broke, and it is not the environment', async t => {
-  const profile = profileWithRefusals(t, PLANTED.repeat(10)), had = [...STUBBED];
-  STUBBED.add('no-answer');
-  t.after(() => { STUBBED.clear(); had.forEach(mode => STUBBED.add(mode)); });
+  const profile = profileWithRefusals(t, planted('no-answer').repeat(10));
   const runner = createRunner(() => ({profile, keepLogs: async () => {}, shot: async () => {}}), {keepGoing: true});
   await runner.run('Full automation presses Submit once on its own', async () => { throw new Error(REASON); });
   const [record] = failureRecords('apply', runner.results);
@@ -36,13 +35,11 @@ test('a refusal the suite armed on purpose is never the reason: the step says wh
 });
 
 test('a refusal nobody armed still comes first: there the refusal is the cause', t => {
-  const note = refusalNote(profileWithRefusals(t, 'anthropic.BadRequestError: Error code: 400\n'.repeat(10)), new Set());
+  const note = refusalNote(profileWithRefusals(t, 'anthropic.BadRequestError: Error code: 400\n'.repeat(10)));
   assert.match(note, /^the AI refused \(400\) 10 times, first at 2026-12-21T01:49:15\.621Z$/);
 });
 
-test('a real refusal in a run that armed a stub earlier is still named, and only it is counted', t => {
-  const profile = profileWithRefusals(t, PLANTED.repeat(3) + NO_CREDIT.repeat(2));
-  for (const armed of [['no-answer'], ['no-answer', 'rate-limit']]) {
-    assert.match(refusalNote(profile, new Set(armed)), /^the AI refused \(400\) 2 times, first at .*, spend limit or credit$/);
-  }
+test('a real empty balance beside the same refusal from a stub is still named, and only it is counted', t => {
+  const profile = profileWithRefusals(t, planted('no-answer').repeat(3) + planted('no-credit').repeat(3) + NO_CREDIT.repeat(2));
+  assert.match(refusalNote(profile), /^the AI refused \(400\) 2 times, first at .*, spend limit or credit$/);
 });
