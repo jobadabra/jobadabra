@@ -159,6 +159,19 @@ if [ "$ship_push" = 1 ] && command -v node >/dev/null && [ -f "$repo/tools/clean
     echo "clean code (js): eslint-plugin-sonarjs is not in desktop/node_modules, left to CI" >&2
   fi
 fi
+# The two reds CI finds only minutes later although each takes about a second: ESLint on the desktop files a push changes, and the page-word ratchet when a file it reads changes.
+# Why (owner, 22 Dec 2026: "why it takes us so long to react and fix these PRs?"): #5144 and #5146 went red on these two alone, each after a full CI round.
+if [ "$ship_push" = 1 ] && command -v node >/dev/null && [ -d "$repo/desktop/node_modules/eslint" ] && git -C "$repo" rev-parse --verify -q origin/main >/dev/null; then
+  touched_js="$(git -C "$repo" diff --name-only --diff-filter=ACMR origin/main...HEAD -- '*.js' '*.mjs' '*.cjs' 2>/dev/null)"
+  app_js="$(grep -E '^(desktop|extension)/' <<<"$touched_js")"   # the two folders `npm run lint` reads
+  if [ -n "$app_js" ]; then
+    eslinted="$(cd "$repo" && tr '\n' '\0' <<<"$app_js" | timed "eslint (changed files)" xargs -0 node desktop/node_modules/eslint/bin/eslint.js --config eslint.config.mjs --max-warnings 0 --no-warn-ignored 2>&1)" || block "$eslinted"
+  fi
+  if [ -n "$touched_js" ] && [ -f "$repo/desktop/test/tooling/ci/hardcoded-page-words.test.js" ]; then
+    words="$(cd "$repo/desktop" && timed "page words" node --test test/tooling/ci/hardcoded-page-words.test.js 2>&1)" || block "a new page word or vendor list (CI would be red):
+$(grep -E '✖|AssertionError' <<<"$words" | head -6 | grep . || tail -6 <<<"$words")"
+  fi
+fi
 # JS cycles and measured browser/runtime boundaries ratchet against main (owner, 29 Oct 2026); old violations never block.
 # Why (1 Nov 2026, owner "Yes, delete Group 1", prune audit pa): 12,394 s of 145,185 s of gate time in 30 days for 6 stops in 1,403 runs; the ship push (SHIP_PR=1) leaves it to the PR's Fast checks
 # (CI_GATES=1 runs this script), like the lane registry; CI_GATES=1 and a direct push to main still run it. Guard: tests/tooling/hooks/test_pre_push_pr.py.
