@@ -126,13 +126,17 @@
     const el = fieldElement(row), wanted = valueFor(el, value);
     return !!wanted && accepts(row, el, wanted);
   };
+  // The stage a Use missed at, one fixed code for the log (never the answer).
+  const missWhy = (result, current, row, armed) => (result?.error ? 'fill-error' : result?.held ? 'page-held' : current?.field !== row.field ? 'field-moved' : armed ? 'menu-armed' : 'not-held');
   // A write count alone is only an attempt. Verify that the same control still holds the requested value.
   window.__jobadabraFillOne = async (label, value) => {
     try {
       const row = await find(label);
-      if (!row || !value || !window.__jobadabraExtensionFill) return {ok: false};
+      // `why`: one fixed code for the log, never the answer (A164: "could not fill one field asked from the app" named no cause).
+      if (!row) return {ok: false, why: 'no-field'};
+      if (!value || !window.__jobadabraExtensionFill) return {ok: false, why: value ? 'no-fill' : 'no-value'};
       const wanted = valueFor(fieldElement(row), value);
-      if (!wanted) return {ok: false};
+      if (!wanted) return {ok: false, why: 'value-refused'};
       const result = await window.__jobadabraExtensionFill([{field: row.field, value: wanted, source: 'you, from Jobadabra'}], {}, null, '', false);
       const el = fieldElement(row);
       const current = await find(label);
@@ -140,8 +144,9 @@
       if (ok) delete el.dataset.jobadabraSuggested;
       // Chrome's page translation rewrites the form's words, but not the answers.
       const armed = !!el?.closest('[data-jobadabra-armed]');
-      return {ok, armed, ...(armed ? {label: row.label} : {}),   // the armed menu is read back under the field's own words
+      const why = ok ? '' : missWhy(result, current, row, armed);
+      return {ok, armed, ...(why ? {why} : {}), ...(armed ? {label: row.label} : {}),   // the armed menu is read back under the field's own words
         translated: /\btranslated-(ltr|rtl)\b/.test(document.documentElement.className)};
-    } catch { return {ok: false}; }
+    } catch { return {ok: false, why: 'threw'}; }
   };
 })();
