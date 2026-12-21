@@ -30,11 +30,11 @@ import {applyChosen} from '../renderer/apply-settings-model.js';   // nothing is
 import {backgroundApplyFor} from './background-apply-controller.js';   // its filled forms are kept on disk when the computer goes away
 
 // What the AI may answer a form from: the same texts the normal Apply gives it (Profile, standard answers, search settings, the CV's facts).
-async function facts(storage) {
+export async function facts(storage) {
   const [{profile = '', answers = ''} = {}, {configForPrompt}, {cvFactsOf}] = await Promise.all([
     import('./strategy.js').then(strategy => strategy.profileTexts(storage)).catch(() => ({})), import('./config-text.js'), import('./server-env.js')]);
-  const {workTable} = await import('./base-facts.js');
-  return {profile: withoutPlaceless(storage, markUnconfirmed(storage, profile)), standard: withoutPlaceless(storage, answers), search: await configForPrompt(storage, 'search.json'), cvFacts: cvFactsOf(storage), knowledge: '', work: await workTable(storage)};
+  const {workTable} = await import('./base-facts.js'), table = await workTable(storage);   // the same table the Mac's own fill reads (the site keeps it as JSON)
+  return {profile: withoutPlaceless(storage, markUnconfirmed(storage, profile)), standard: withoutPlaceless(storage, answers), search: await configForPrompt(storage, 'search.json'), cvFacts: cvFactsOf(storage), knowledge: '', work: table ? JSON.stringify(table) : ''};
 }
 
 /** POST /extension/ready-handoff {url}: the kept hand-off of the job this tab's session is for, once; null for a tab of another job or of none (#4905). */

@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 AREA_DIR = {'worker': 'app-core'}
 AREAS = ('python', 'worker', 'desktop')
 WINDOWS_ARGS_BUDGET = 24000   # characters of test paths on one node command line, well under Windows' 32,767
+SMALL_PICK = 200   # a pick under this is not worth a second runner's setup: part 1 runs it whole (--part)
 
 
 def node_supported(version):
@@ -88,6 +89,37 @@ def desktop_app_only(folder, node, picked='all'):
     return [stage, *[(folder, [node, *desktop_test_flags(folder), *files]) for files in [*chunks, chunk]]]
 
 
+def part_files(picked, part):
+    """How many files part `i/n` of a desktop run has to do: 'all', or a count; a small pick is part 1's alone (0 for the others, which then stop before the install)."""
+    if picked == 'all':
+        return 'all'
+    if len(picked) >= SMALL_PICK:
+        return len(picked)
+    return len(picked) if part.startswith('1/') else 0
+
+
+def desktop_part(folder, node, npm, picked, part, app_only):
+    """One part of the desktop tests (the two-part Windows job): the stage, the lint where an unsplit run has it (part 1 only), then test/run-part.mjs over the same files the unsplit run names.
+    Why (owner, 21 Dec 2026: "Why windows tests are so slow? Should we split them into 2 also ?")."""
+    if not part_files(picked, part):
+        return []
+    planned = [(folder, [node, 'scripts/stage.mjs'])]
+    if picked == 'all' and not app_only and part.startswith('1/'):
+        planned.append((folder, [npm, 'run', 'lint']))
+    patterns = list(picked) if picked != 'all' else _app_tests().desktop_glob() if app_only else desktop_test_globs(folder)
+    if picked != 'all' and len(picked) < SMALL_PICK:
+        part = '1/1'
+    with tempfile.NamedTemporaryFile('w', suffix='.json', prefix='jobadabra-part-', delete=False) as listed:   # a list on the command line can pass Windows' limit
+        json.dump(patterns, listed)
+    return [*planned, (folder, [node, 'test/run-part.mjs', part, listed.name])]
+
+
+def desktop_test_globs(folder):
+    """The test patterns of `npm test` (package.json), without their quotes: what an unsplit full run names."""
+    words = json.loads((folder / 'package.json').read_text())['scripts']['test'].split('&&')[-1].split()
+    return [w.strip('\'"') for w in words[1:] if w.strip('\'"').startswith('test/')]
+
+
 def files_named(commands_):
     """How many test files these commands name: every `test/**.test.js` argument (a glob names none, so a picked run that falls back to one shows up as a gap)."""
     return sum(1 for _, command in commands_ for argument in command if re.fullmatch(r'test/[^*?\[\]]+\.test\.js', argument))
@@ -126,8 +158,10 @@ def run_commands(area, planned, env):
     return not failed
 
 
-def commands(area, fast, node, npm, picked='all', app_only=False):
+def commands(area, fast, node, npm, picked='all', app_only=False, part=''):
     """picked: 'all' or the list of this area's test files/modules to run (everything else is left to CI)."""
+    if part and area == 'desktop':
+        return desktop_part(ROOT / 'desktop', node, npm, picked, part, app_only)
     if app_only and area == 'desktop' and picked != 'all':
         return desktop_app_only(ROOT / 'desktop', node, picked)
     if area == 'python':
@@ -166,14 +200,15 @@ def clean_install(npm, env):
 
 
 def print_plan(args):
-    """`--plan`: print how many desktop test files this run would run (a count, or `all`) and nothing else on stdout; a workflow skips its installs when it is 0."""
+    """`--plan`: print how many desktop test files this run would run (a count, or `all`) and nothing else on stdout; a workflow skips its installs when it is 0. With --part: this part's share."""
     plan = affected(args.affected_from) or {}
     picked = plan.get('desktop', 'all')
     if picked == 'all' and args.affected_from:   # a picker outage must not look like a chosen full run
         reasons = plan.get('reasons') or {}
         print(f'check: plan: every test ({reasons.get("desktop") or reasons.get("all") or "the picker gave no answer"})', file=sys.stderr)
-    # Why (5 Nov 2026, owner: "Yes: reached tests, every PR"): a PR whose change reaches no desktop test ends its Windows job green in seconds, before the install.
-    print(picked if picked == 'all' else len(picked))
+    # Why (5 Nov 2026, owner: "Yes: reached tests, every PR"): a PR whose change reaches no desktop test ends its Windows job green in seconds, before the install; so does part 2 when a small pick is
+    # part 1's alone (owner, 21 Dec 2026: "Should we split them into 2 also ?").
+    print(part_files(picked, args.part) if args.part else picked if picked == 'all' else len(picked))
     return 0
 
 
@@ -184,6 +219,7 @@ def main(argv=None):
     parser.add_argument('--fast', action='store_true', help='desktop lint and focused lifecycle/contract checks (default area: desktop)')
     parser.add_argument('--affected-from', metavar='REF', help='local pushes: run only the tests this change (HEAD vs REF) can break; without it everything runs, as on CI')
     parser.add_argument('--plan', action='store_true', help='print how many desktop test files this run would run (a number, or "all") and stop: a workflow skips its installs when it is 0')
+    parser.add_argument('--part', default='', metavar='i/n', help='desktop: run only this part of the files (test/run-part.mjs); a pick under 200 files is part 1\'s alone')
     parser.add_argument('--clean-install', action='store_true', help='verify desktop and Worker lockfiles in temporary folders before checks')
     args = parser.parse_args(argv)
     areas = args.area or (['desktop'] if args.fast else list(AREAS))
@@ -226,8 +262,8 @@ def main(argv=None):
         picked = plan.get(area, 'all') if plan else 'all'
         reason = (plan or {}).get('reasons', {}).get(area) or (plan or {}).get('reasons', {}).get('all')
         print(started_line(area, picked, reason), flush=True)
-        planned = commands(area, args.fast, node, npm, picked, args.app_only)
-        if pick_gap(area, picked, planned) or not run_commands(area, planned, env):
+        planned = commands(area, args.fast, node, npm, picked, args.app_only, args.part)
+        if (not args.part and pick_gap(area, picked, planned)) or not run_commands(area, planned, env):
             failed.append(area)
         print(f'check: {area} {"FAILED" if area in failed else "passed"} ({time.monotonic() - started:.1f}s)', flush=True)
     if failed:
