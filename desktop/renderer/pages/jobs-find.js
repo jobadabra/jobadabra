@@ -112,7 +112,7 @@ function rowActions(model) {
 }
 
 // Report this search: the newest finished one, from either card.
-const reportLatest = state => reportSearch(rowContext.run, {failed: state === 'failed', few: !!rowContext.few});
+const reportLatest = state => reportSearch(rowContext.run, {failed: state === 'failed', few: !!rowContext.few, latest: true});
 
 // The card for a model: the compact row while collapsed (the default), else today's card, which as the row expanded gets collapse and a finished search's ×.
 function draw(model) {

@@ -67,8 +67,8 @@ export async function openReport({about, line = '', data = null, run = null, ses
   $('report-dialog').showModal();
 }
 
-/** The report of one finished search (the card, or Reports → Searches). `run`: {pageId, startedAt, endedAt, new, problem, log}; `latest`: it is the search that ran last, so the report carries its attempt. */
-export async function reportSearch(run, {failed = false, few = false, latest = true} = {}) {
+/** The report of one finished search (the card, or Reports → Searches). `run`: {pageId, startedAt, endedAt, new, problem, log}; `latest`: the find card's own search, the one this app ran last, so the report carries its attempt. */
+export async function reportSearch(run, {failed = false, few = false, latest = false} = {}) {
   if (!run) return;
   // The strategy is read by the engine and can take seconds: a press must answer, so it goes with the report only when it is there at once.
   const strategy = await Promise.race([warmStrategy(), new Promise(done => setTimeout(done, STRATEGY_WAIT, null))]), about = failed ? 'search-failed' : few ? 'search-few' : 'search';

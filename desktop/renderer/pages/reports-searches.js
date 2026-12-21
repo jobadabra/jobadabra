@@ -108,7 +108,7 @@ function listView() {
 function reportShown(row, view) {
   const at = state.runs.findIndex(run => run.id === row.id), earlier = state.runs.slice(at).map(run => { const one = listRow(run); return {ok: one.outcome !== 'Failed', new: one.added}; });
   return reportSearch({pageId: row.id, startedAt: view.at, new: view.added ?? undefined, problem: view.outcome === 'Failed' ? view.outcome : '', log: String(row.log || '').split('\n').filter(Boolean)},
-    {failed: view.outcome === 'Failed', few: broughtFew(earlier), latest: at === 0});
+    {failed: view.outcome === 'Failed', few: broughtFew(earlier)});   // no attempt id: the history also holds searches run elsewhere (cloud), which this app's id is not
 }
 
 function detailView(row) {
