@@ -76,3 +76,14 @@ test('scenario: a job handed over at a site\'s check says so on its page, and "C
     assert.deepEqual(said(), ['filling', '']);
   } finally { [globalThis.chrome, globalThis.document] = had; }
 });
+
+// Why (22 Dec 2026, owner live on 0.9.87, A148/A151): after the Send the site's check is the check's card, and a check the site could not verify is "not sent", never "was it sent?".
+test('scenario: a check after the Send is the check\'s card; a check the site could not verify says it was not sent', async () => {
+  const {tell, run} = await held('fill');
+  await tell({action: 'manual', reason: 'captcha_runtime'});
+  assert.equal(sessionCard(run()).kind, 'check');
+  await tell({action: 'manual', reason: 'submission_outcome_unknown', afterPress: 'check_failed', afterAt: 1});
+  const card = sessionCard(run());
+  assert.match(card.note, /It was not sent\. The site could not verify the check/);
+  assert.equal(run().background.afterPress, 'check_failed', 'kept for the drawer and the row');
+});

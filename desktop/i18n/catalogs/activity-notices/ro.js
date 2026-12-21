@@ -14,6 +14,7 @@ export default {
   "captchaRuntime": "Această candidatură s-a oprit la un CAPTCHA. Același formular este deschis pentru tine. Rezolvă verificarea și apasă personal Submit (Trimite).",
   "captchaPreflightGoesOn": "Această candidatură necesită o verificare CAPTCHA. Deschide-o. Rezolvă verificarea, apoi Jobadabra continuă. Tu apeși Trimite.",
   "captchaRuntimeGoesOn": "Această candidatură s-a oprit la un CAPTCHA. Același formular este deschis pentru tine. Rezolvă verificarea, apoi Jobadabra continuă. Tu apeși Trimite.",
+  "captchaAfterSend": "Site-ul are o verificare pentru tine. Rezolv-o și candidatura ta continuă.",
   "stopped": "Candidatura în fundal a fost oprită. Verifică și trimite personal acest formular.",
   "outcomeUnknown": "Nu a venit nicio confirmare pentru această candidatură. Verifică dacă a fost trimisă și nu o trimite din nou până nu știi sigur.",
   "appClosed": "Aplicația desktop a fost închisă în timp ce ținea această candidatură deschisă, deci nu s-a trimis nimic. Deschide-o, verifică formularul și trimite-l personal.",

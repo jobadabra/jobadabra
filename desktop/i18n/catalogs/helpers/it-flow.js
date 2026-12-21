@@ -349,6 +349,8 @@ export const messages = {
   "solveBotYourself": "Risolvi il controllo tu stesso nella pagina. Jobadabra non risolve mai i controlli anti-bot.",
   "afterBotSubmit": "Dopo il controllo, usa Invia nella pagina",
   "checkThenGoesOn": "Risolvi la verifica, poi Jobadabra continua. Premi tu Invia.",
+  "checkAfterSendTitle": "Completa la verifica del sito",
+  "checkAfterSendNote": "Risolvila qui e la tua candidatura prosegue da sola.",
   "requiredFilled": "· tutti i campi obbligatori compilati",
   "submitIsYou": "Premendo Invia, sei tu a inviare. Jobadabra legge poi la conferma.",
   "reviewFilled": "Controlla la candidatura compilata",

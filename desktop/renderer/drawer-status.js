@@ -53,12 +53,15 @@ function kindOf(background, card, send, submitted, names) {
   return 'yours';
 }
 
+/** The site's check came after the Send (A148): Send pressed is done and the site's answer waits on the check. */
+const afterSendCheck = background => !!background.submittedAt && background.reason === 'captcha_runtime';   // words-ok: our own hand-off reason id
+
 // done | now | failed | todo, for Filled → Send pressed → Site's answer.
 function marks(kind, background, send) {
   if (kind === 'sent') return ['done', 'done', background.state === 'receipt_confirmed' ? 'done' : 'todo'];
   if (kind === 'refused') return pressedRefused(background) ? ['done', 'done', 'failed'] : ['failed', 'todo', 'todo'];
   if (kind === 'sending') return send.step === 'waiting' ? ['done', 'done', 'now'] : ['done', 'now', 'todo'];
-  if (kind === 'unknown' || pressedUnsure(background)) return ['done', 'done', 'now'];
+  if (kind === 'unknown' || pressedUnsure(background) || afterSendCheck(background)) return ['done', 'done', 'now'];
   if (kind === 'ready' || background.reason === 'filled_on_server') return ['done', 'todo', 'todo'];   // words-ok: our own hand-off reason id
   return ['now', 'todo', 'todo'];
 }
@@ -96,9 +99,9 @@ function words(kind, {background, card, send, facts, names}) {
  */
 export function drawerStatus({background = {}, card = null, submitted = false, pressedAt = 0, facts = null, names = []} = {}) {
   const send = sendOf(background, pressedAt), kind = kindOf(background, card, send, submitted, names);
-  const spam = kind === 'refused' && afterPressOf(background) === 'spam';
-  const pressed = ['sent', 'unknown', 'refused'].includes(kind) || pressedUnsure(background) ? clock(background.submittedAt) : '';
-  const labels = [word(kind === 'reopening' ? 'pathReopening' : 'pathFilled'), word('pathPressed'), word(spam ? 'pathSpam' : 'pathAnswer')];
+  const spam = kind === 'refused' && ['spam', 'check_failed'].includes(afterPressOf(background)), failedCheck = kind === 'refused' && afterPressOf(background) === 'check_failed';
+  const pressed = ['sent', 'unknown', 'refused'].includes(kind) || pressedUnsure(background) || afterSendCheck(background) ? clock(background.submittedAt) : '';
+  const labels = [word(kind === 'reopening' ? 'pathReopening' : 'pathFilled'), word('pathPressed'), word(failedCheck ? 'pathCheckFailed' : spam ? 'pathSpam' : 'pathAnswer')];
   return {kind, ...LOOKS[kind], working: WORKING.has(kind), ...words(kind, {background, card, send, facts, names}), since: kind === 'sending' ? send.at || 0 : 0,
     path: marks(kind, background, send).map((mark, at) => ({label: labels[at], mark, time: at === 1 ? pressed : ''}))};
 }

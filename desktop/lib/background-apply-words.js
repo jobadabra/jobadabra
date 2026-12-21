@@ -21,6 +21,7 @@ export const heldIn = ({state, reason, held = []}) => {
 /** Hand-overs the person makes in the app themselves (Review, Open in my browser, Cancel): they are looking at it, so no notice, e-mail or Telegram says it. */
 export const OWN_STEPS = new Set(['review_requested', 'opened_in_browser', 'opened_in_window', 'cancelled']);   // words-ok: our own hand-off reason ids
 const STOPPED = 'Background application stopped. Review and submit this form yourself.';
+const SEND_CHECK = 'The site has a check for you. Solve it, and your application goes on from there.';   // a check opened after the Send (A148)
 export const NOTICES = {captcha_preflight: 'This application needs a CAPTCHA check. Open it, solve the check and press Submit yourself.', captcha_runtime: 'This application stopped at a CAPTCHA. The same form is open for you. Solve the check and press Submit yourself.', stopped: STOPPED, no_progress: STOPPED,   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
   submission_outcome_unknown: 'No confirmation of this application came back. Check whether it went through, and do not send it again until you know.',
   app_closed: 'The app was closed while it held this application, so nothing was sent. Open it, check the form and submit it yourself.',
@@ -31,7 +32,7 @@ export const NOTICES = {captcha_preflight: 'This application needs a CAPTCHA che
 const STATE_WORDS = {ready_for_review: 'Form filled — review the same background form and Submit', waiting_to_submit: 'Filled — waiting before automatic submission; Stop is available',
   submitting: 'Submission attempted — waiting for the site receipt', cloud: 'Handed to our cloud browser: it sends this application by itself, even with your computer off'};   // words-ok: our own state words
 /** What the live step log and the card's note say for a background state (a hand-over says its reason's words). */
-export const stateWords = state => (HANDOFF.has(state.state) ? NOTICES[state.reason] || 'This application needs you. Review and submit the same form yourself.' : STATE_WORDS[state.state] || 'Filling in the background');
+export const stateWords = state => (HANDOFF.has(state.state) ? (state.submittedAt && state.reason === 'captcha_runtime' ? SEND_CHECK : NOTICES[state.reason]) || 'This application needs you. Review and submit the same form yourself.' : STATE_WORDS[state.state] || 'Filling in the background');   // words-ok: our own hand-off reason id, not page knowledge
 
 // What an Apply batch says about the jobs it did not start: not eligible (the store refused), busy (the person already has the job open in Chrome) and live (still queued for Full automation, Gitar on #3409: skipped and said, never a refusal after earlier jobs of the batch were queued).
 export const SKIPS = {NOT_ELIGIBLE: 'skipped', LIVE_AUTO: 'live', RUN_UNREADABLE: 'unread'};   // the store's error codes that skip one job and keep the batch going

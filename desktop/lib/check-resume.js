@@ -51,10 +51,10 @@ export async function lookAgain(item, kept, {askAgain, browser} = {}) {
   return {ok: true, how: 'running', sessions: [item.id], mode: 'fill', capped: ''};
 }
 /** The extension's 'check-passed' | 'check-still' about a held page (extension/check-passed.js): stored, then shown and reported. {ok: false} when the run may not take it (stopped, a press, asked too often). */
-export async function checkStep({action, solved}, {item, store, owner, checks, stopped, cache}) {
+export async function checkStep({action, solved, pressed, looks}, {item, store, owner, checks, stopped, cache}) {
   const still = action === 'check-still', state = stopped ? null : await store.afterCheck(item.url, item.id, owner, {still, solved: solved === true});
   if (!state) return {ok: false};
-  if (still) checks.still(item.id, state.check.again); else if (state.check) checks.passed(item.id, state.check.solved);
+  if (still) checks.still(item.id, state.check.again, {pressed: pressed === true, looks: Number.isInteger(looks) ? looks : 0}); else if (state.check) checks.passed(item.id, state.check.solved);   // which look counted, codes only (27, A148)
   cache(item, state);
   return {ok: true};
 }
@@ -66,8 +66,8 @@ export function createCheckFlow({start = startAttempt, route = () => 'notion', l
       log('apply', solved ? 'check: solved by the person, the fill goes on' : 'check: no longer on the page, the fill goes on', {session: id});
       quietly(() => { const attempt = start('check', route()); attempt.step('solved'); going.set(id, attempt); });
     },
-    still(id, again) {
-      log('apply', 'check: a new page still asks for it, solving was not seen', {session: id, again});
+    still(id, again, {pressed = false, looks = 0} = {}) {
+      log('apply', 'check: a new page still asks for it, solving was not seen', {session: id, again, pressed, looks});
       quietly(() => { const attempt = start('check', route()); attempt.step('solved'); attempt.end('handoff', 'still-asked'); });
     },
     seen(id, state) {

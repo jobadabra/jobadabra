@@ -177,3 +177,12 @@ test('every field of the answer that the code reads is in the schema the model i
   for (const field of ['confirmation', 'bot_check', 'after', 'spam']) assert.ok(schema.properties[field] && schema.required.includes(field), field);
   assert.ok(schema.properties.after.enum.includes('refused'));
 });
+
+// A151 (owner's Amboss case, 22 Dec 2026): "There was a problem verifying this submission with CAPTCHA": the page's own words are read by the model; the app only keeps its fixed answer.
+test('a site that could not verify the check of the submission is check_failed, from the model\'s own reading (A151)', async () => {
+  const page = {url: 'https://jobs.example/a/application', title: 'Application', headings: ['Apply'], text: 'There was a problem verifying this submission with CAPTCHA. Please try turning off your ad blocker or try again later.'};
+  const ask = text => judgePage({messages: {create: async () => ({content: [{type: 'text', text}], usage: {}})}}, page);
+  assert.equal((await ask('{"confirmation":false,"bot_check":false,"after":"form","spam":false,"check_failed":true}')).after, 'check_failed');
+  assert.equal((await ask('{"confirmation":false,"bot_check":false,"after":"form","spam":false,"check_failed":false}')).after, 'form');
+  assert.equal((await ask('{"confirmation":true,"bot_check":false,"after":"form","spam":false,"check_failed":true}')).confirmation, true, 'a confirmation is never overruled');
+});

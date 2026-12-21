@@ -14,6 +14,7 @@ export default {
   "captchaRuntime": "Esta solicitud se ha detenido ante un CAPTCHA. El mismo formulario está abierto para ti. Resuelve la verificación y pulsa Submit (Enviar) tú mismo.",
   "captchaPreflightGoesOn": "Esta solicitud requiere una verificación CAPTCHA. Ábrela. Resuelve la verificación y Jobadabra seguirá. Tú pulsas Enviar.",
   "captchaRuntimeGoesOn": "Esta solicitud se ha detenido ante un CAPTCHA. El mismo formulario está abierto para ti. Resuelve la verificación y Jobadabra seguirá. Tú pulsas Enviar.",
+  "captchaAfterSend": "El sitio tiene una verificación para ti. Complétala y tu solicitud continúa.",
   "stopped": "La solicitud en segundo plano se ha detenido. Revisa y envía este formulario tú mismo.",
   "outcomeUnknown": "No se ha recibido confirmación de esta solicitud. Comprueba si se envió y no vuelvas a enviarla hasta saberlo.",
   "appClosed": "La app se cerró mientras mantenía esta solicitud abierta, así que no se envió nada. Ábrela, revisa el formulario y envíalo tú mismo.",
