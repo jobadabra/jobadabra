@@ -86,7 +86,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     const next = merged(kept, {session, jobUrl: kept.jobUrl, handoff, byPerson: true}, now());
     const said = ({answer}) => `${answer.draft || ''}\n${answer.value}`, before = new Map(kept.answers.map(answer => [keyOf(answer), said(answer)]));   // a draft that was read is a change too
     if (before.size === next.answers.length && next.answers.every(answer => before.get(keyOf(answer)) === said(answer)) &&
-      ['boxes', 'cleared', 'proven'].every(part => JSON.stringify(next[part]) === JSON.stringify(kept[part] || []))) return null;
+      ['boxes', 'cleared', 'emptied', 'proven'].every(part => JSON.stringify(next[part]) === JSON.stringify(kept[part] || []))) return null;
     return write(session, {...kept, at: next.at, answers: next.answers, cleared: next.cleared, proven: next.proven, ...(next.lost ? {lost: true} : {}), blanks: next.blanks, emptied: next.emptied, boxes: next.boxes, cookiesAt: kept.cookiesAt ?? kept.at}) === 'saved' ? next.at : null;
   }
   function write(session, next) {

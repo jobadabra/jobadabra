@@ -189,3 +189,13 @@ test('a fill that only offers our own earlier answers is counted (the live bug),
   assert.equal(kept.offeredAgain(run(group), JOB), 0, 'they unticked it');
   assert.equal(createKeptForms(fs.mkdtempSync(path.join(os.tmpdir(), 'kept-none-'))).offeredAgain(run(age), JOB), 0, 'a first fill');
 });
+
+test('a field cleared by hand before any read held its answer stays cleared after a crash', async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kept-clear-')), kept = createKeptForms(folder);
+  await fill(kept, FIRST);
+  kept.save('s1', JOB, snapshot({}));   // read while still empty: the fill's answer was never seen in the page
+  // Why (Codex on #5102): this read changes nothing but the mark that the person cleared it, and it was thrown away as "no change".
+  assert.ok(kept.saveEdit('s1', snapshot({first: ''}), kept.savedAt('s1')), 'the clear reaches the disk');
+  assert.equal((await fill(createKeptForms(folder), FIRST)).typed.first, undefined, 'and the answer is not typed again');
+  assert.equal(kept.saveEdit('s1', snapshot({first: ''}), kept.savedAt('s1')), null, 'the same read again writes nothing');
+});
