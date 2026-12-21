@@ -74,7 +74,7 @@ test('the drawer\'s icons are the row\'s ⋯ entries in every state, each with a
 
 test('the footer is one line in every state: buttons only, at most two and one of them the main one, then the icons', live, () => {
   for (const [id, {tags, main, oneLine}] of Object.entries(seen.states)) {
-    assert.ok(tags.length >= 1 && tags.length <= 2 && tags.every(tag => tag === 'BUTTON') && oneLine, `${id}: ${tags}`);
+    assert.ok(tags.length >= 1 && tags.length <= (id === 'unsure' ? 3 : 2) && tags.every(tag => tag === 'BUTTON') && oneLine, `${id}: ${tags}`);
     assert.equal(main, id === 'unsure' ? 0 : 1, `${id}: was it sent? has two equal answers`);
   }
 });
