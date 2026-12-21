@@ -26,6 +26,12 @@ async function atWork(kept, browser) {
   return kept.state !== 'filling' || !!(await browser?.().sessionsWithPage([kept.session]).catch(() => null))?.has(kept.session);
 }
 
+/** A run that needs no reopening: already at work, or held at a site's check with its page open (lib/check-resume.js lookAgain). -> continueApplication's answer, or null. */
+async function goingOn(item, kept, parts) {
+  if (await atWork(kept, parts?.browser)) return {ok: true, how: 'running', sessions: [kept.session || item.id], mode: kept.mode, capped: ''};
+  return lookAgain(item, kept, parts);
+}
+
 /**
  * `item`: the Applying list's session; `kept`: its stored run; `refill` ({mode, capped}): lib/fill-again.js refillMode. `controller`: heldParts ({store, browser, keeper, reopen}) and canQueue.
  * `fresh()`: a new run, for one the store may not carry on -> enqueue's answer. -> {ok, how: 'kept' | 'fresh' (its form is filled from the start, under the same id when `sessions` says so) | 'running' (already at work: nothing changed), sessions, mode, capped} or {ok: false, error?, busy?}. ('page', its page still open and left as it is, is fa's to add.)
@@ -33,9 +39,8 @@ async function atWork(kept, browser) {
 export async function continueApplication(item, {kept, refill, controller, fresh}) {
   const {store, browser, keeper, reopen, lastRun} = controller.heldParts || {};
   const known = lastRun?.(item.id);
-  if (await atWork(kept, browser)) return {ok: true, how: 'running', sessions: [kept.session || item.id], mode: kept.mode, capped: ''};
-  const held = await lookAgain(item, kept, controller.heldParts);   // at a site's check with its page open (lib/check-resume.js)
-  if (held) return held;
+  const there = await goingOn(item, kept, controller.heldParts);
+  if (there) return there;
   const anew = async () => { const result = await fresh(); return result?.ok ? {...result, how: 'fresh'} : result; };
   if (!store?.mayCarryOn(kept)) return anew();   // asked before anything ends the run
   const hasCopy = !!keeper?.has(item.id, item.url);
