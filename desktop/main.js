@@ -115,7 +115,7 @@ import {createMainWindow} from './lib/main-window.js'; import {openOutside} from
 import {createAppReminders} from './lib/app-reminders.js';
 import {createCvWindows} from './lib/cv-windows.js';
 import {createAppAllowance, keyHealth} from './lib/app-allowance.js';
-import {keepLegacyIdentity} from './lib/app-identity.js';
+import {keepLegacyIdentity} from './lib/app-identity.js'; import {helperReady} from './lib/helper-ready.js';
 import {registerTelemetryHandlers} from './lib/telemetry-handlers.js';
 
 // Recent activity: Notion ⏱️ Search runs rows (run-history.js), refreshed every 15 s, and the jobs just sent to
@@ -316,7 +316,7 @@ function handlers() {
 for (const stream of [process.stdout, process.stderr]) stream?.on?.('error', () => {});
 
 // A separate data folder for tests and demos (JOBADABRA_USER_DATA), so they never touch the real one (nor move it: lib/app-identity.js moves a pre-rename folder).
-const sealer = keepLegacyIdentity({app, safeStorage, isFirstCopy: () => firstCopy, userDataOverride: DEMO_FOLDER || process.env.JOBADABRA_USER_DATA || '', log: text => console.log(`[data folder] ${text}`)});   // macOS: the Keychain item is "Jobadabra Safe Storage", an older one is moved (lib/keychain-migration.js)
+const ready = helperReady({app, session, log: text => appLog('app', text)}), sealer = keepLegacyIdentity({app, ready, safeStorage, isFirstCopy: () => firstCopy, userDataOverride: DEMO_FOLDER || process.env.JOBADABRA_USER_DATA || '', log: text => console.log(`[data folder] ${text}`)});   // macOS: the Keychain item is "Jobadabra Safe Storage", an older one is moved (lib/keychain-migration.js)
 if (DEMO_FOLDER) app.setPath('userData', DEMO_FOLDER);
 else if (process.env.JOBADABRA_USER_DATA) app.setPath('userData', process.env.JOBADABRA_USER_DATA);
 // A live-test twin (lib/twin.js) on the real folder, or without the mirror's Notion token, stops here, before anything opens it.
@@ -343,7 +343,7 @@ function restartApp(reason, options) { restarter.restart(reason, options, {how: 
 app.on('will-quit', () => appLog('window', 'quitting'));
 process.on('exit', code => appLog('window', `process exit ${code}`));
 // One copy per data folder: lifecycle callbacks are tested without launching Electron.
-const firstCopy = claimInstance({app, getWindow: () => window, createWindow,   // Why (3 Nov 2026, #3060, Windows tester): a second copy quits at once; the first brings its window forward (lifecycle.js). It used to stop on a blocking box first.
+const firstCopy = claimInstance({app, started: () => !!storage, getWindow: () => window, createWindow,   // Why (3 Nov 2026, #3060, Windows tester): a second copy quits at once; the first brings its window forward (lifecycle.js), once its data is open (`started`: the start waits for lib/helper-ready.js since 21 Dec 2026). It used to stop on a blocking box first.
   quitting: () => !!quitGuard?.underWay(), reopen: () => restarter.reopenAfterQuit('a second copy was started during the quit'), onSecondCopy: duringQuit => appLog('window', duringQuit ? 'a second copy was started during the quit: it quits, the app opens again after the quit' : 'a second copy was started: it quits, this window is brought forward'),
 });
 if (firstCopy) installAppLinks({app, ipcMain, getWindow: () => window, createWindow, toWindow});
@@ -383,7 +383,7 @@ function mediaAccess(type) {
 // the recorder falls back to the microphone alone.
 app.commandLine.appendSwitch('enable-features', 'MacLoopbackAudioForScreenShare,MacSckSystemAudioLoopbackOverride');
 installCrashMonitors({getTelemetry: () => telemetry, getStorage: () => storage});   // lib/crash-monitors.js
-startWhenReady({app, firstCopy, getWindows: () => BrowserWindow.getAllWindows(), createWindow, start: () => {
+startWhenReady({app, ready, firstCopy, getWindows: () => BrowserWindow.getAllWindows(), createWindow, start: () => {   // clean-code-ok: Why (21 Dec 2026): only `ready` is added here; the start's own steps are older code, not changed by this
   initializeStartupLocale({app});
   // Moving to Applications: Electron quits and opens the moved copy, so this start ends.
   if (offerMove({app, dialog})) return false;

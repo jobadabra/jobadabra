@@ -78,12 +78,12 @@ export function migrateDataFolder(appData, {log = () => {}, store = false, now =
 //  - macOS, a real start: lib/keychain-migration.js picks "Jobadabra Safe Storage" and moves an install sealed under the old name (runs at ready, before the storage exists).
 //  - a test or demo folder, Windows (DPAPI: the key has no name) and Linux (not shipped): as before, seal once under the old name, then take the new one (menus, About).
 // TODO(AI): move Linux's libsecret item "Job Pilotto Safe Storage" the same way if Linux ever ships (3 Nov 2026).
-export function keepLegacyIdentity({app, safeStorage, displayName = 'Jobadabra', userDataOverride = '', log, store = !!process.windowsStore, platform = process.platform, exec, isFirstCopy = () => true}) {
+export function keepLegacyIdentity({app, safeStorage, displayName = 'Jobadabra', userDataOverride = '', log, store = !!process.windowsStore, platform = process.platform, exec, isFirstCopy = () => true, ready = null}) {
   app.setName(LEGACY_NAME);
   if (!userDataOverride) app.setPath('userData', migrateDataFolder(app.getPath('appData'), {log, store}));
   const keychain = platform === 'darwin' && !userDataOverride
     ? keychainSealing({app, safeStorage, names: {legacy: LEGACY_NAME, current: DATA_NAME}, log, exec}) : null;
-  app.whenReady().then(() => {
+  (ready || app.whenReady()).then(() => {   // the Keychain may ask the person here and block the app until they answer (lib/helper-ready.js)
     if (keychain) { if (isFirstCopy()) keychain.atReady(); }   // a second copy quits at once: no prompt, no rewrite
     else {
       // Why (Gitar on #3096, 3 Nov 2026): the live-test twin starts with a test folder that is a CLONE of the real one; once the real install is moved, the clone's secrets.json
