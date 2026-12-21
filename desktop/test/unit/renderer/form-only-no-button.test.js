@@ -17,17 +17,24 @@ test('Fix all counts and opens only the local questions; a job with only form-on
   assert.equal(askedHere(read([consent])), null);
 });
 
+test('the header counts only what can be answered here; only form-only questions left is its own state', () => {
+  const both = readinessOf(read([consent, local]));
+  assert.deepEqual([both.here, both.onlyForm, both.todo.map(item => item.words)], [1, false, [local.label, consent.label]], 'the form-only row comes last');
+  const alone = readinessOf(read([consent]));
+  assert.deepEqual([alone.here, alone.onlyForm], [0, true]);
+});
+
 test('the drawer row of a form-only question has no button; a local question keeps its Answer button', () => {
   const body = fs.readFileSync(new URL('../../../renderer/job-drawer/application-readiness.js', import.meta.url), 'utf8').replace(/^import .*;.*$|^export \{.*$/gm, '').replace(/export /g, '');
   const opened = [], external = [];
   const row = () => ({classList: {add() {}}, buttons: [], append(node) { this.buttons.push(node); }});
-  const todoRow = Function('drawerActions', 't', 'iconRow', 'button', 'window', `${body}\nreturn todoRow;`)(
-    {openQueue: (...args) => opened.push(args)}, key => key, row, (label, press) => ({label, press}), {pilot: {openExternal: url => external.push(url)}});
+  const todoRow = Function('drawerActions', 't', 'iconRow', 'button', 'window', 'el', `${body}\nreturn todoRow;`)(
+    {openQueue: (...args) => opened.push(args)}, key => key, row, (label, press) => ({label, press}), {pilot: {openExternal: url => external.push(url)}}, (tag, cls, text) => ({tag, text}));
   const todo = readinessOf(read([consent, local])).todo;
-  const [formRow, localRow] = todo.map(item => todoRow({job: {url: 'https://jobs.example.test/1'}}, item));
-  assert.deepEqual(formRow.buttons, []);
-  assert.equal(localRow.buttons.length, 1);
-  localRow.buttons[0].press();
+  const [localRow, formRow] = todo.map(item => todoRow({job: {url: 'https://jobs.example.test/1'}}, item));
+  assert.ok(formRow.buttons.every(node => !node.press), 'a note at most, never a button');
+  assert.equal(localRow.buttons.filter(node => node.press).length, 1);
+  localRow.buttons.find(node => node.press).press();
   assert.equal(opened.length, 1);
   assert.deepEqual(external, []);
 });

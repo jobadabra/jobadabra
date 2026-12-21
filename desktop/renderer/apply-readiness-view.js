@@ -76,11 +76,13 @@ function countsOf(read) {
 export function readinessOf(read) {
   const {label, tone, detail} = chipOf(read);
   if (!read) return {checked: false, chip: {label, tone}, found: '', todo: [], missing: [], counts: {questions: null, answered: null, unjudged: null}, blocked: false, button: t('pagesReadinessTab.check')};
-  const todo = todoOf(read);
+  // A question only the application's own form can take is listed after the ones the person can answer here, and is not counted with them (21 Dec 2026, owner audit).
+  const all = todoOf(read), todo = [...all.filter(item => !item.action.formOnly), ...all.filter(item => item.action.formOnly)];
+  const here = all.filter(item => !item.action.formOnly).length;
   const counts = countsOf(read);
   // Why (14 Nov 2026, Gitar on #4379): "it can be filled" only when the check read and matched every question and found it good; an unreadable, unmatched or not-simple form says its own words.
   const ready = !todo.length && tone === 'good' && counts.answered !== null;
-  return {checked: true, chip: {label, tone}, found: detail, todo, missing: todo.map(item => item.words), counts, ready, blocked: todo.some(item => item.action.type === 'site'),
+  return {checked: true, chip: {label, tone}, found: detail, todo, here, onlyForm: todo.length > 0 && here === 0, missing: todo.map(item => item.words), counts, ready, blocked: todo.some(item => item.action.type === 'site'),
     button: t('pagesReadinessTab.checkAgain')};
 }
 
