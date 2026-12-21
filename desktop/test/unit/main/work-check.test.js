@@ -6,6 +6,8 @@ import path from 'node:path';
 import {test} from 'node:test';
 import * as sections from '../../../lib/profile-sections.js';
 import {createStorage} from '../../../lib/storage.js';
+import {askCountries} from '../../../lib/base-facts.js';
+import {ensure} from '../../../lib/question-verdicts.js';
 import {permitCheck} from '../../../lib/work-check.js';
 import {missingOf} from '../../../lib/triage-match.js';
 import {keyOf} from '../../../renderer/question-filter.js';
@@ -41,4 +43,25 @@ test('the check lists what the table cannot say and drops what it answers, whate
   assert.deepEqual(run(() => ({missing: 'United Kingdom'})).missing, [{kind: 'detail', label: 'United Kingdom', asked: 'May you work there?'}]);
   assert.equal(run(null).unjudged, 0);
   assert.deepEqual(run(null).missing, [], 'with nothing from the table the old saved line still covers it');
+});
+
+test('countries asked at the same time each get their row, and the rest of the Profile is untouched (Codex review on #5108)', async () => {
+  const storage = fresh();
+  await sections.save(storage, 'eligibility', [{label: 'Nationality', value: 'Romania'}]);
+  await sections.save(storage, 'availability', [{label: 'Notice period', value: '2 months'}]);
+  await Promise.all([askCountries(storage, ['CA']), askCountries(storage, ['AU']), askCountries(storage, ['JP', 'CA'])]);
+  const all = await sections.read(storage);
+  assert.deepEqual(all.eligibility.map(line => line.label), ['Nationality', 'Canada', 'Australia', 'Japan']);
+  assert.deepEqual(all.availability.map(line => line.value), ['2 months']);
+});
+
+test('a permit verdict kept from before, which names no country, is judged once more', async () => {
+  const storage = fresh(), question = 'Are you authorised to work in the location of the role?';
+  storage.saveSettings({questionVerdicts: {[keyOf(question)]: {reuse: 'details', fact: 'Nationality', asks: 'work_right', v: 8, sig: 'Nationality', question}}});
+  let asked = 0;
+  const client = {messages: {create: async () => { asked += 1; return {stop_reason: 'end_turn', usage: {}, content: [{type: 'text', text: JSON.stringify({verdicts: [{label: question, verdict: 'reusable', covered_by: '', value: '', topic: 'right to work', fact: '', asks: 'work_right', country: '', sensitive: false, person_only: false, market_pay: false}]})}]}; }}};
+  const judge = () => ensure(storage, [question], {facts: [{label: 'Nationality', value: 'Romania'}], answered: [], ai: {client}});
+  assert.equal((await judge()).verdicts[keyOf(question)].country, '');
+  await judge();
+  assert.equal(asked, 1);
 });

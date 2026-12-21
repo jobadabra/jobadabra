@@ -141,7 +141,7 @@ export async function compareReads(storage, reads, parts = {}) {
 
 // Whether a question still open may be settled by a fact saved since it was judged (`sig`: the facts of then): a contact detail settles only the questions that ask for it; any other fact, or a changed right to work, may settle any of them. Pure.
 function settledBy(entry, {facts, detail, saved}) {
-  if (!entry?.reuse) return true;   // never judged
+  if (!entry?.reuse || verdicts.lacksCountry(entry)) return true;   // never judged, or judged before the check read the table
   if (!isOpen(entry, saved)) return false;
   const then = new Set(String(entry.sig || '').split('|')), filled = facts.filter(fact => String(fact.value ?? '').trim());
   const row = entry.asks && filled.find(fact => fact.label === (entry.row || entry.fact));

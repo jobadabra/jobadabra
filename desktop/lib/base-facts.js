@@ -30,11 +30,20 @@ export async function workTable(storage) {
   catch { return null; }
 }
 
+// One addition at a time per install: the section is read, then replaced line by line, so two at once saved over each other and could remove neighbouring Profile lines (Codex review on #5108).
+const adding = new WeakMap();
+
 /**
  * A form asked about these countries (ISO codes) and the table has no word on them: each one outside the zones gets its own unanswered row in Your details, asked once and kept
  * (owner, 21 Dec 2026). -> how many rows were added; a failed read or write adds none and the next form asks again.
  */
-export async function askCountries(storage, codes) {
+export function askCountries(storage, codes) {
+  const done = (adding.get(storage) || Promise.resolve()).then(() => addRows(storage, codes));
+  adding.set(storage, done);
+  return done;
+}
+
+async function addRows(storage, codes) {
   try {
     const lines = (await sections.read(storage)).eligibility || [], have = new Set(lines.map(line => String(line.label).trim().toLowerCase()));
     const names = [...new Set((codes || []).map(nameOfCode))].filter(name => isCountryRow(name) && !have.has(name.toLowerCase()));
