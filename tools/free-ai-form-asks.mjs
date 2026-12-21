@@ -94,8 +94,9 @@ export const FORMS = [
   ['values', [['Which one of our company values resonates the most with you, and why?', 'text', null, {cat: 'written'}]]],
   ['cover-letter-box', [['Write your cover letter here', 'textarea', null, {cat: 'written'}]]],
   // How did you hear, preferences, mixed
-  ['hear-select', [['How did you hear about this job?', 'combobox', ['LinkedIn', 'Company website', 'Job board', 'Referral', 'Other'], FREE]]],
-  ['hear-fr', [["Comment avez-vous été informé de cette opportunité ?", 'select', ['Site carrière', 'LinkedIn', 'Cooptation', 'Autre'], FREE]]],
+  // 22 Dec 2026 (A146): how the job was found is recorded by the search (a "Found via" line in the job); with no such line the question is left to the person, never guessed.
+  ['hear-select', [['How did you hear about this job?', 'combobox', ['LinkedIn', 'Company website', 'Job board', 'Referral', 'Other'], OWN]]],
+  ['hear-fr', [["Comment avez-vous été informé de cette opportunité ?", 'select', ['Site carrière', 'LinkedIn', 'Cooptation', 'Autre'], OWN]]],
   ['mixed-lever', [['Would you now or at any time require employer sponsorship?', 'textarea', null, {m: '^(no|nein|not)\\b'}], ['Gender', 'select', ['Male', 'Female', 'Decline to self-identify'], DECLINE()], ['I consent to the Talent Privacy Policy given.', 'checkbox', null, CONSENT]]],
   ['mixed-ch', [['Anrede', 'radio', ['Herr', 'Frau'], DEMO], ['Vorname', 'text', null, {v: ['Alex'], cat: 'contact'}], ['Nachname', 'text', null, {v: ['Morgan'], cat: 'contact'}], ['Bitte bestätigen: Ich bin mit der Datenschutzerklärung einverstanden', 'checkbox', null, CONSENT]]],
 ];

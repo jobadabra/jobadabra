@@ -18,7 +18,7 @@ import { withholdOwner } from './owner-guard.js';
 import { BILLED, billedTo, learnings, runBlocks, runData, runRecord } from './extension-run-record.js';
 export { BILLED, billedTo, learnings, runData, runRecord };
 import { cvFactsBlock, CV_FACTS_RULE } from './cv-facts.js';
-import { FACT_KEYS, FACT_RULE, LINK_RULE, floorBoxGuess, floorInventedFigure, floorLinkKind, floorOfficeCommitment, floorUngrounded, typeGuess } from './answer-facts.js';
+import { FACT_KEYS, FACT_RULE, LINK_RULE, floorBoxGuess, floorInventedFigure, floorJobSource, floorLinkKind, floorOfficeCommitment, floorUngrounded, typeGuess } from './answer-facts.js';
 import { applyPay, payPathOf } from './pay-convert.js';
 import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
 import { answerRoute } from './answer-route.js';
@@ -231,13 +231,14 @@ export async function answerContext(env, url) {
   // The strategy's search settings (roles, places, what the user aims for): a proposal should serve that, not just the CV.
   const search = String((await Promise.resolve(env.SEARCH_TEXT).catch(() => '')) || '').slice(0, 4000);
   const cvFacts = cvFactsBlock(await Promise.resolve(env.CV_FACTS_TEXT).catch(() => ''));   // from the imported CV, never imported by a fill
-  return { found, kit, profile, standard, search, cvFacts, mine };
+  const via = String((await Promise.resolve(env.jobSource?.(url)).catch(() => '')) || '');   // how the search found the job (A146): the one source a how-did-you-hear answer may name
+  return { found, kit, profile, standard, search, cvFacts, mine, via };
 }
 
 /** `context`: what the answers rest on (answerContext), when the caller read it already. The result never holds it, because a caller may send the whole result on (desktop/ready-fill/night-ai.mjs). Guard: app-core/test/answer-context-stays.test.js. */
 export async function answerForm(env, { url, fields, page_text, test = false, context = null }, client = null) {
   const startedAt = Date.now();
-  const { found, kit, profile, standard, search, cvFacts, mine } = context || await answerContext(env, url);
+  const { found, kit, profile, standard, search, cvFacts, mine, via = '' } = context || await answerContext(env, url);
   const job = found || { title: '', company: '', url };
   const anthropic = client || anthropicClient(anthropicKey(env));
   const ask = (list, note = '') => anthropic.messages.create({
@@ -253,7 +254,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
     messages: [{
       role: 'user',
       content: [
-        `<job>\n${job.title} at ${job.company}\n${job.location ? `Place: ${job.location}\n` : ''}${url}\n${String(page_text || '').slice(0, 12000)}\n</job>`,
+        `<job>\n${job.title} at ${job.company}\n${job.location ? `Place: ${job.location}\n` : ''}${via ? `Found via: ${via}\n` : ''}${url}\n${String(page_text || '').slice(0, 12000)}\n</job>`,
         kit ? `<drafted_kit>\n${JSON.stringify({ answers: kit.answers, cover_letter: kit.cover_letter })}\n</drafted_kit>` : '',
         mine.length ? `<applicants_own_answers_for_this_job>\n${JSON.stringify(mine)}\n</applicants_own_answers_for_this_job>` : '', `<form_fields>\n${JSON.stringify(list)}\n</form_fields>`,
         note,
@@ -290,7 +291,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   const knockouts = test ? { answers: declared.answers } : await settleKnockouts(declared.answers, { fields, lines, job, posting: page_text, client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
   const paid = knockouts.answers, typeOf = Object.fromEntries(fields.map((f) => [f.field, f.type]));
   const optionsOf = Object.fromEntries(fields.map((f) => [f.field, Array.isArray(f.options) ? f.options : []]));
-  const choiceChecked = paid.map((a) => consentKind(a, typeOf[a.field], optionsOf[a.field]) || legalChoice(floorOfficeCommitment(a, optionsOf[a.field]), typeOf[a.field]));   // a legal-looking choice is asked once, not held (answer-declarations.js)
+  const choiceChecked = paid.map((a) => consentKind(a, typeOf[a.field], optionsOf[a.field]) || legalChoice(floorOfficeCommitment(floorJobSource(a, optionsOf[a.field], via), optionsOf[a.field]), typeOf[a.field]));   // a legal-looking choice is asked once, not held (answer-declarations.js)
   const floorsApplied = choiceChecked.map((a) => floorInventedFigure(floorBoxGuess(floorLinkKind(floorUngrounded(test ? a : typeGuess(a), given, { test, options: optionsOf[a.field] }), labelOf[a.field] || '', given, { test }), test ? '' : typeOf[a.field]), labelOf[a.field] || '', given, typeOf[a.field], { test }));
   // Test harness only (owner-guard.js): an answer that is the owner's own value is never typed, whatever its kind or category; the field stays empty.
   const { answers: all, withheld } = withholdOwner(test ? floorsApplied : holdUnjudged(floorsApplied, fields), labelOf, env.ownerValues);
