@@ -20,13 +20,13 @@ doc.getElementById = id => {
   doc.body.append(node);
   return node;
 };
-const calls = [];
+const calls = [], keeps = [];   // keeps: whether each opening was told to keep the place Open in form scrolled to (A134)
 let focusResult = {taken: true, went: 'live', found: true};
 let pageResult = {open: true};
 globalThis.window.pilot = new Proxy({
   state: async () => ({settings: {}}),
   reviewFocus: async (id, label) => { calls.push(['focus', id, label]); return focusResult; },
-  liveOpen: async id => { calls.push(['open', id]); return {ok: true}; },
+  liveOpen: async (id, options) => { calls.push(['open', id]); keeps.push(options?.keepPlace === true); return {ok: true}; },
   liveInput: async (id, message) => calls.push(['input', id, message]),
   livePage: async id => { calls.push(['page', id]); return pageResult; },
   sessionFillAgain: async () => assert.fail('the field shortcut must not trigger recovery'),
@@ -47,6 +47,7 @@ test('Open in form shows the held view and focuses its screen without opening or
   await showInForm(item, 'Work location');
   await showInForm(item, 'Team location');
   assert.deepEqual(calls, [['focus', 'held', 'Work location'], ['open', 'held'], ['focus', 'held', 'Team location']]);
+  assert.deepEqual(keeps.slice(-1), [true], 'the opening that follows a found field keeps its place');
   assert.equal(doc.querySelector('.live-view').classList.contains('is-watching'), true);
   assert.deepEqual(focused.at(-1), {name: 'live-screen', options: {preventScroll: true}});
   assert.deepEqual(scrolled.at(-1).options, {block: 'nearest', inline: 'nearest'});

@@ -34,12 +34,12 @@ export function countdownLabel(dueAt, now) {
 }
 
 /** The card of a job that has not started: waiting for its turn, or (connection closed) waiting on the connection. Pure. */
-function waitingCard(background, linkOff, cancelling) {
+function waitingCard(background, linkOff, cancelling, pageOpen = false) {
   const base = {kind: 'waiting', live: false, meta: t('helperFlow.liveBrowserHidden'), frame: '', input: false, filling: '', submit: null, marks: false};
   if (linkOff) return {...base, title: t('helperFlow.liveBrowserUnheard'), pill: pillOf(background, cancelling, {linkOff}), tone: 'warn', note: linkOffLine(linkOff, t('helperFlow.liveHiddenBrowser'))};
   // Why (owner, 18 Dec 2026; coordinator 27, 20 Dec 2026): a kept form being reopened says so, not "waiting for its turn": closed by a restart it comes back by itself (lib/kept-forms.js),
-  // and one the person opened again (`pressed`, Fill it again) says nothing of a restart.
-  if (background.restored) return {...base, title: t('helperFlow.reopeningTitle'), pill: pillOf(background, cancelling), tone: 'info', note: t(background.pressed ? 'helperFlow.reopeningPressedNote' : 'helperFlow.reopeningNote')};
+  // and one the person opened again (`pressed`, Fill it again) says nothing about a restart. Its page opens before the run says so, so `probe` makes the drawer look for it and `pageOpen` then offers Watch live (A95, 22 Dec 2026).
+  if (background.restored) return {...base, live: pageOpen, probe: true, title: t('helperFlow.reopeningTitle'), pill: pillOf(background, cancelling), tone: 'info', note: t(background.pressed ? 'helperFlow.reopeningPressedNote' : 'helperFlow.reopeningNote')};
   // Why (owner's live test on 0.9.72, via coordinator 27, 19 Dec 2026): a job not yet claimed while slots are free is starting, not waiting its turn (background-status.js).
   if (!background.waitsForSlot) return {...base, title: t('pagesCommon.starting'), pill: pillOf(background, cancelling), tone: 'neutral', note: t('pagesReadyTab.startingNote')};
   return {...base, title: t('helperFlow.waitingTurn'), pill: pillOf(background, cancelling), tone: 'neutral', note: t('helperFlow.waitingTen')};
@@ -150,9 +150,9 @@ export function liveCard(background = {}, facts = null, options = {}) {
   // A form from Ready to send says that stage in its pill, whatever it waits on (owner, 18 Dec 2026, via coordinator 27, "Only forward"): never "Needs you" beside its Ready to send row.
   return wasReady(background) && card.pill ? {...card, pill: [t('pagesPipeline.ready'), 'neutral']} : card;
 }
-/** Pure: the card of the application `item`; the drawer passes what its open page said (`facts`, `closed`), a row of the list what it knows, so both read one state. */
-export const sessionCard = (item, {facts = null, asks = 0, open = 0, left, closed = false, linkOff = null} = {}) => liveCard(item.background || {}, facts, {asks, open, left, note: item.note || '', stuck: item.stuck, linkOff, cancelling: !!item.cancelling,
-  inWindow: item.stage === 'window', closed, takes: answersInPage(item)});
+/** Pure: the card of the application `item` (`pageOpen`: the drawer found the hidden page of a reopening form open, so it offers Watch live); the drawer passes what its open page said (`facts`, `closed`), a row of the list what it knows, so both read one state. */
+export const sessionCard = (item, {facts = null, asks = 0, open = 0, left, closed = false, linkOff = null, pageOpen = false} = {}) => liveCard(item.background || {}, facts, {asks, open, left, note: item.note || '', stuck: item.stuck, linkOff, cancelling: !!item.cancelling,
+  inWindow: item.stage === 'window', closed, pageOpen, takes: answersInPage(item)});
 /** A closed card that still asks: the questions left in its title, and words that name the button it shows (A140). */
 const askingClosed = (closed, background, {asks, open = 0, left = asks}) => ({...closed, asks, open, title: left ? t('pagesPipeline.asksClosedTitle', {count: left}) : closed.title,
   note: closedWords(background, open ? 'pagesPipeline.asksNoteClosedOpen' : 'pagesPipeline.asksNoteClosed')});
@@ -184,13 +184,13 @@ function liveCheckWords(background) {
   return goesOnAfterCheck(background) ? {title, note: t('helperFlow.checkThenGoesOn'), submit: null} : {title, note: t('helperFlow.solveBotYourself'), submit: {on: false, hint: t('helperFlow.afterBotSubmit')}};
 }
 
-function openCard(background, facts, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false, inWindow = false, stuck = ''} = {}) {
+function openCard(background, facts, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false, inWindow = false, stuck = '', pageOpen = false} = {}) {
   const left = facts ? facts.left.length : null, filled = at(background.readyAt);
   // A form filled again after a Submit with no result keeps asking; it has no page yet, so no picture (lib/unsure-restore.js).
   if (background.state === 'queued' && background.unsurePress) return {...unsureCard(background, cancelling), live: false};
   // Why (2026-10-28, owner screenshot: Air France, queued behind GLOCK, drew "Filling" and a broken picture): a queued job has no page yet, so no picture is asked for (waitingCard: live false).
-  // Why (30 Oct 2026, owner's demo: cards stuck with no reason): with the app's connection closed (`formsOpen.linkOff`) the hidden browser's extension is never told to start, so a queued job is worded as waiting on the connection, not on the job before it; its pill is the session's one label (session-state.js sessionLabel, 8 Nov 2026), Cancel all included.
-  if (background.state === 'queued') return waitingCard(background, linkOff, cancelling);
+  // Why (30 Oct 2026, owner's demo: cards stuck with no reason; A95, 22 Dec 2026: only a reopening one may offer Watch live, via `pageOpen`): with the app's connection closed (`formsOpen.linkOff`) the hidden browser's extension is never told to start, so a queued job is worded as waiting on the connection, not on the job before it; its pill is the session's one label (session-state.js sessionLabel, 8 Nov 2026), Cancel all included.
+  if (background.state === 'queued') return waitingCard(background, linkOff, cancelling, pageOpen);
   const there = handedCard(background, cancelling) || linkedinCard(background, cancelling, now) || postingGoneCard(background, cancelling, note) || unreadCard(background, cancelling) || noFormCard(background, {cancelling, note, stuck});
   if (there) return there;
   // A form an earlier version moved into a visible browser of its own (gone 21 Dec 2026, lib/live-window.js): no page here any more, the person sends it there.

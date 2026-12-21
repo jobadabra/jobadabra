@@ -59,12 +59,15 @@ function setExpanded(v, on) {
   v.root.classList.toggle('is-expanded', on);
   v.expand.replaceChildren(icon(on ? 'collapse' : 'maximize'), el('span', '', t(`pagesReadyReview.${on ? 'small' : 'large'}`)));
 }
-// Why (18 Dec 2026, QA N04): a checklist shortcut and Show it both reveal the current picture, keeping the same page and its input state.
-function revealPreview(id, expand = false) {
+// Why (18 Dec 2026, QA N04; 22 Dec 2026, A134): a checklist shortcut, Show it and Open in form reveal the current picture on the same page and input state; an Open in form that found its field asks the opening to keep the place the page was scrolled to.
+let keepPlaceFor = '';   // the session whose next opening follows an Open in form that found its field (A134)
+function revealPreview(id, expand = false, keepPlace = false) {
   const current = view;
   if (current?.id !== id || !current.card?.live || current.state.kind === 'closed') return;
   if (isAway(id)) { openAway(current.item); return; }   // it is in its own window: that window comes forward
+  keepPlaceFor = keepPlace ? id : '';
   dispatch(current, {type: 'watch'});
+  keepPlaceFor = '';
   if (expand) setExpanded(current, true);
   current.root.scrollIntoView({block: 'nearest', inline: 'nearest'});
   current.screen.focus({preventScroll: true});
@@ -161,8 +164,8 @@ function dispatch(v, event) {
   const {state, effect} = step(v.state, event), wasClosed = v.state.kind === 'closed', wasShown = streaming(v.state);
   v.state = state;
   if (effect === 'open') {
-    const ask = state.ask;
-    Promise.resolve().then(() => window.pilot.liveOpen(v.id)).then(result => result || {ok: false}, error => ({ok: false, error: plainError(String(error?.message || error))}))
+    const ask = state.ask, keepPlace = keepPlaceFor === v.id;   // read now: the open itself runs a moment later
+    Promise.resolve().then(() => window.pilot.liveOpen(v.id, {keepPlace})).then(result => result || {ok: false}, error => ({ok: false, error: plainError(String(error?.message || error))}))
       .then(result => { if (view === v) dispatch(v, {type: 'answer', ask, ok: !!result.ok, closed: !!result.closed, error: result.error || '', filling: v.card?.kind === 'filling'}); });
   }
   if (effect === 'close') { window.pilot.liveClose(v.id); v.pictures.clear(); }
@@ -178,6 +181,20 @@ function checkPage(v, kind) {
   v.checked = kind;
   if (kind === 'filling') { dispatch(v, {type: 'filling'}); return; }
   readLivePage(v).catch(error => window.pilot.uiLog('live view: the page check failed', {error: String(error?.message || error)}).catch(() => {}));   // Watch live is still offered; its own answer says why
+}
+// A saved form being reopened has no picture yet, but its hidden page opens before the run says so: look every 2 s until the page is there, then the card offers Watch live (A95).
+async function lookForPage(v, card) {
+  if (!card.probe) { v.pageOpen = false; return; }
+  if (v.looking || v.pageOpen) return;
+  v.looking = true;
+  try {
+    while (view === v && v.card?.probe && !v.pageOpen) {
+      const result = await window.pilot.livePage(v.id).catch(() => null);
+      if (view !== v || !v.card?.probe) break;
+      if (result?.open === true) { v.pageOpen = true; (v.on?.redraw || (() => renderLive(v.item, v.on)))(); break; }
+      await new Promise(done => setTimeout(done, 2000));
+    }
+  } finally { v.looking = false; }
 }
 // A fresh field check supersedes the card's earlier page check if they overlap.
 async function readLivePage(v) {
@@ -318,7 +335,7 @@ function drawCard(item, on = view?.on) {
   const form = on?.formState?.(item.id) || item.background, drafts = readyDrafts(item.background, form);
   const named = askedItems(form).filter(one => !drafts.includes(one.label)).length;   // what the drawer's one list asks: the number said is the number of its rows
   const v = viewFor(item), openCount = openHere(form, v.typed).length, leftCount = leftClosed(form, v.typed).length;
-  const card = sessionCard(item, {facts: v.facts, asks: named, open: openCount, left: leftCount, closed: v.state.kind === 'closed', linkOff: shared.formsOpen?.linkOff});
+  const card = sessionCard(item, {facts: v.facts, asks: named, open: openCount, left: leftCount, closed: v.state.kind === 'closed', linkOff: shared.formsOpen?.linkOff, pageOpen: !!v.pageOpen});
   v.card = card; v.item = item;
   holdTold(item.id, card.live === true);
   $('ss-decision').className = `ss-next tone-${card.tone}`;
@@ -329,6 +346,7 @@ function drawCard(item, on = view?.on) {
   $('ss-form-state').replaceChildren();
   v.root.dataset.frame = card.frame;
   v.root.classList.toggle('is-filling', card.kind === 'filling');
+  lookForPage(v, card);
   if (card.live) checkPage(v, card.kind);   // a queued job has no page yet: nothing to ask main for
   drawStage(v);
   v.filling.hidden = !card.filling;
