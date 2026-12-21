@@ -188,13 +188,14 @@ concurrency:   # a PR's newer push replaces its older run and frees its runner; 
 
 jobs:
   desktop:
-    name: desktop (Windows)
-    # fail-fast off, matrix of one: the row reads "Unit / desktop (Windows)" since 5 Nov 2026 (a8 1/4).
+    name: desktop (Windows) ${{ matrix.part }}/2
+    # Why (owner, 21 Dec 2026: "Why windows tests are so slow? Should we split them into 2 also ?"): two parts, each file in exactly one (tools/check.py --part, desktop/test/run-part.mjs). A pick
+    # under 200 files is part 1's alone; part 2 then ends green at its plan step, before the install. fail-fast off: one part's red never cancels the other's tests.
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
-    runs-on: ${{ matrix.os }}
+        part: [1, 2]
+    runs-on: windows-latest
     timeout-minutes: 15
     defaults:
       run:
@@ -202,6 +203,7 @@ jobs:
     env:
       # A PR: leave out lint, and run the files its change reaches (HEAD^1 is the PR's base). Main (build.yml calls this file on every push): everything, as the empty string says.
       CHECK_ARGS: ${{ github.event_name == 'pull_request' && '--app-only --affected-from HEAD^1' || '' }}
+      PART: ${{ matrix.part }}/2
     steps:
       - uses: actions/checkout@v5
         with:
@@ -217,11 +219,11 @@ jobs:
         id: plan
         run: |
           # shellcheck disable=SC2086  # CHECK_ARGS is several words
-          tests="$(python tools/check.py --plan --area desktop $CHECK_ARGS | tail -n 1)"
+          tests="$(python tools/check.py --plan --area desktop --part "$PART" $CHECK_ARGS | tail -n 1)"
           case "$tests" in all | [0-9]*) ;; *) tests=all ;; esac   # anything else runs everything
           echo "tests=$tests" >> "$GITHUB_OUTPUT"
-          echo "Windows runs: $tests desktop test files (main runs all)"
-          if [ "$tests" = "0" ]; then echo "No desktop test file is reached by this change: nothing to run on Windows." >> "$GITHUB_STEP_SUMMARY"; fi
+          echo "Windows part $PART runs: $tests desktop test files (main runs all)"
+          if [ "$tests" = "0" ]; then echo "No desktop test file for part $PART (none reached, or a small pick part 1 runs whole)." >> "$GITHUB_STEP_SUMMARY"; fi
       # Install exactly what a developer (and the release workflow) has, dev dependencies included: `npm test` runs scripts/stage.mjs, which needs esbuild.
       # Only Electron's large binary is skipped, as the tests don't start it. tools/pre-push-check.sh blocks `--omit` here.
       - run: npm ci
@@ -235,4 +237,4 @@ jobs:
       - if: steps.plan.outputs.tests != '0'
         run: |
           # shellcheck disable=SC2086  # CHECK_ARGS is several words
-          bash tools/check.sh --area desktop $CHECK_ARGS
+          bash tools/check.sh --area desktop --part "$PART" $CHECK_ARGS
