@@ -65,6 +65,8 @@ function look() {
     const rows = [...sessionList.map(item => rowOf(item, jobs)), {id: 'tab:needs', ...needsCounter()}, ...cancelledRows(sessionList, jobs, now)];
     const {found, waiting} = checks.read(rows, now);
     for (const problem of found) window.pilot.telemetryRecord('problem', {signal: 'state', ...repair(problem)}).catch(() => {});
+    const looks = checks.takeLooks();   // what each check judged and found nothing wrong on: counted on the computer, sent as numbers on the daily health line
+    if (Object.keys(looks).length) window.pilot.telemetryRecord('looks', looks).catch(() => {});
     if (waiting) { clearTimeout(timer); timer = setTimeout(look, AGAIN_MS); }
   } catch (error) { console.warn(`state-watch: ${error.message}`); }   // watching never breaks a screen
 }

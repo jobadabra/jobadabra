@@ -48,6 +48,20 @@ test('offline: kept for the next try; off: nothing recorded, the queue dropped',
   assert.equal(called, false);
 });
 
+test('the looks of each state check are counted as numbers per app version, taken by the health line, and leave as names and whole numbers only', () => {
+  const storage = fakeStorage({telemetryLooks: {version: '0.4.0', checks: {'two-states': 9}}});  // an older version's counts
+  const telemetry = create(storage, {version: '0.4.1', fetcher: async () => ({ok: true})});
+  telemetry.countLooks({'two-states': 2, 'counter-rows': 1});
+  telemetry.countLooks({'two-states': 3, 'Not A Check': 4, 'filling-nobody': 'many', 'kept-missing': -1});
+  assert.deepEqual(telemetry.takeLooks(), {checks: {'two-states': 5, 'counter-rows': 1}});
+  assert.deepEqual(telemetry.takeLooks(), {}, 'taken once');
+  storage.settings().telemetry = false;
+  telemetry.countLooks({'two-states': 1});
+  assert.deepEqual(telemetry.takeLooks(), {}, 'nothing is counted when Technical reports are off');
+  const sent = event('health', {checks: {'two-states': 5, 'a job at Acme': 1, 'counter-rows': 'x'}}, {install: 'i', version: '0.4.1'});
+  assert.deepEqual(sent.checks, {'two-states': 5});
+});
+
 test('finished runs are counted per app version and taken (then reset) by the health line', () => {
   const storage = fakeStorage({telemetryRuns: {version: '0.4.0', ok: 9, failed: 9}});  // an older version's counts
   const telemetry = create(storage, {version: '0.4.1', fetcher: async () => ({ok: true})});

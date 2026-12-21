@@ -64,6 +64,17 @@ function fillingNobody({stage, live, background}) {
   if (stage !== 'filling' || live !== false) return '';
   return background?.state === 'queued' ? '' : 'no-work';
 }
+// Which rows a check really judges: a row it judged and found nothing wrong on is one "look" (the proof that a fix holds: the check looked and stayed quiet). Each line repeats its rule's own "not judged" cases above,
+// so a row the rule skips is never counted as fine (Claude on #5172). A cancelled job that came back is only ever seen broken, so it has no look.
+const onItsPage = step => step === 'FrontTab' || CHECKS['step-without-page'].includes(code(step));
+const JUDGES = {
+  'ready-open-question': row => row.stage === 'ready' && !!row.step,
+  'sent-asked-no-press': row => (row.step === 'ConfirmSent' || !!row.jobAsks) && row.background?.mode !== 'auto' && !row.background?.server,
+  'step-without-page': row => !!row.step && onItsPage(row.step),
+  'two-states': row => !!row.workStage && !row.starting,
+  'counter-rows': row => Number.isInteger(row.tabNumber) && Number.isInteger(row.tabRows),
+  'filling-nobody': row => row.stage === 'filling' && row.background?.state !== 'queued',
+};
 const RULES = {'ready-open-question': readyOpenQuestion, 'sent-asked-no-press': sentAskedNoPress, 'step-without-page': stepWithoutPage, 'two-states': twoStates, 'counter-rows': counterRows, 'cancelled-returns': cancelledReturns, 'filling-nobody': fillingNobody};
 
 /**
@@ -75,15 +86,26 @@ export function brokenRules(row) {
   return Object.entries(RULES).map(([check, rule]) => ({check, code: rule(row)})).filter(found => found.code);
 }
 
-/** The judge of one window. read(rows, now): `now` is ms since the window started. -> {found: [{key, check, code, seconds}] to report now, waiting: whether a suspicion must be read again}. */
+/** Counts into `looks` each check that judged a row and found nothing wrong, a row once per check (`looked`); a row the app is working on is not judged. */
+function addLooks(rows, looked, looks) {
+  for (const row of rows) {
+    if (row.sending || row.cancelling || AT_WORK.has(row.background?.state)) continue;
+    const broken = brokenRules(row), quiet = Object.keys(JUDGES).filter(check => JUDGES[check](row) && !broken.some(found => found.check === check) && !looked.has(`${row.id}|${check}`));
+    for (const check of quiet) { looked.add(`${row.id}|${check}`); looks[check] = (looks[check] || 0) + 1; }
+  }
+}
+
+/** The judge of one window. read(rows, now): `now` is ms since the window started. -> {found: [{key, check, code, seconds}] to report now, waiting: whether a suspicion must be read again}. takeLooks(): {check: rows it judged and found nothing wrong on} since the last take, a row once per check. */
 export function createStateChecks() {
   let seen = new Map(), last = 0;   // `${id}|${check}` -> {code, since}
-  const told = new Set();
+  const told = new Set(), looked = new Set(), looks = {};
   return {
+    takeLooks() { const taken = {...looks}; for (const check of Object.keys(looks)) delete looks[check]; return taken; },
     read(rows, now) {
       const before = now - last > GAP_MS ? new Map() : seen, found = [];
       last = now;
       seen = new Map();
+      addLooks(rows, looked, looks);
       for (const row of rows) {
         for (const {check, code: said} of brokenRules(row)) {
           const key = `${row.id}|${check}`, since = before.get(key)?.code === said ? before.get(key).since : now;
