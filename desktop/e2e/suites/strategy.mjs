@@ -38,6 +38,9 @@ export async function run(ctx) {
   const SCORE = {score: 80, tier: 'B', components: {role_fit: 80, location: 80, compensation: 70, growth: 70, risk: 20}, basis: {salary_stated: false, level_stated: true},
     reason: 'stand-in score', strengths: ['stand-in'], gaps: [], confidence: 'high'};
   ctx.proxy.setCanned(body => (body.output_config?.format?.schema?.properties?.score ? JSON.stringify(SCORE) : {refuse: 'no-answer'}));
+  // Why (22 Dec 2026, red on #5154): a set-up app with no Gmail check yet starts one ~30 s after it opens, and its "Gmail check started" toast lay over Find jobs for a whole click.
+  // This suite is about the strategy, so that check is off, saved as Settings saves it, before the app counts as set up.
+  await page.evaluate(() => window.pilot.saveSettings({schedule: {mail: 0}}));
   await ensureSetUp(ctx);   // after the stand-in: the setup's own AI calls stay local too
   const read = file => JSON.parse(fs.readFileSync(path.join(ctx.profile, 'config', file), 'utf8'));
   // The app links (or creates) the page a moment after it connects (lib/migrate.js runs in the background): wait for it.
