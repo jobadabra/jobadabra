@@ -16,13 +16,15 @@ import {HOLDS, SLOT_OF} from './live.mjs';
 function inPage(ask) {
   const flat = text => String(text ?? '').replace(/\s+/g, ' ').trim(), plain = text => flat(text).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const roots = [document];
-  for (const root of roots) { const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT); for (let node = walk.nextNode(); node; node = walk.nextNode()) if (node.shadowRoot) roots.push(node.shadowRoot); }
+  for (const root of roots) { const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT); for (let node = walk.nextNode(); node; node = walk.nextNode()) if (node.shadowRoot && !String(node.id).startsWith('jobadabra')) roots.push(node.shadowRoot); }   // our own panels are never the form (A107)
   const seen = e => [e, ...(e.labels || [])].some(one => one.getClientRects().length > 0) && getComputedStyle(e).visibility !== 'hidden';
   const secret = e => e.type === 'password' || String(e.autocomplete || '').split(' ').some(word => word === 'one-time-code' || word.endsWith('password'));
   const controls = roots.flatMap(root => [...root.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea, [contenteditable=true], [contenteditable=""], [role=combobox]:not(input):not(select), button[aria-haspopup=listbox]')]).filter(e => !secret(e) && (seen(e) || e.type === 'file'));
   const units = [], groups = new Map();
   for (const e of controls) {
-    const key = ['radio', 'checkbox'].includes(e.type) && e.name ? `${e.type}\n${e.name}\n${e.form?.id || ''}` : '';
+    // Why (A107, 22 Dec 2026): a yes/no pair whose buttons share no name was asked twice. A radio alone under its name belongs to the group it stands in.
+    const alone = e.type === 'radio' && !controls.some(o => o !== e && o.type === 'radio' && e.name && o.name === e.name && o.form === e.form);
+    const key = alone ? e.closest('fieldset, [role=radiogroup]') || '' : ['radio', 'checkbox'].includes(e.type) && e.name ? `${e.type}\n${e.name}\n${e.form?.id || ''}` : '';
     if (key && groups.has(key)) { groups.get(key).push(e); continue; }
     const unit = [e]; units.push(unit); if (key) groups.set(key, unit);
   }
@@ -51,6 +53,8 @@ function inPage(ask) {
   const said = unit => {
     const [e] = unit;
     if (chosen.has(e)) return {kind: 'page', value: flat(chosen.get(e).value)};
+    // Buttons that share no name do not switch each other off, so a click from here could leave two chosen: shown, and changed only in the live page (review on #5138).
+    if (e.type === 'radio' && unit.some(one => !e.name || one.name !== e.name)) return {kind: 'page', value: unit.filter(one => one.checked).map(own).join(' · ')};
     if (e.type === 'radio') return {kind: 'choice', value: own(unit.find(one => one.checked) || {labels: [], getAttribute: () => ''}), options: unit.map(own)};
     if (e.type === 'checkbox' && unit.length > 1) return {kind: 'page', value: unit.filter(one => one.checked).map(own).join(' · ')};
     if (e.type === 'checkbox') return {kind: 'tick', value: e.checked ? 'on' : ''};
