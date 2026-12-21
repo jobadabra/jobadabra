@@ -7,7 +7,7 @@ import {checkEnd, createCheckFlow, lookAgain, wentOn} from '../../../lib/check-r
 
 const URL_ = 'https://jobs.example.test/held', CONFIG = {mode: 'auto', chosenAt: 'chosen', autoConfirmedAt: 'confirmed', auto: {waitMin: 0}};
 async function rig() {
-  const app = {id: 'app', url: URL_, stage: 'Kit ready'}, sections = new Map([['📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [], records = new Map(), logged = [];
+  const app = {id: 'app', url: URL_, stage: 'Kit ready'}, sections = new Map([['📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [], records = new Map(), logged = [], notices = [];
   const call = async (_storage, entity, method, args) => ({
     'applications.get': () => app, 'applications.section': () => sections.get(args.name) || '', 'applications.set_section': () => { sections.set(args.name, args.markdown); },
     'events.list': () => events, 'events.add': () => { events.push(args); },
@@ -15,11 +15,11 @@ async function rig() {
   const now = () => 1e12, store = createBackgroundApplyStore({}, {call, now, realNow: now, uuid: () => 'attempt'});
   const terminals = {list: () => [...records.values()], byUrl: () => null, record: id => records.get(id), report: () => {}, startForm: item => { const record = {...item, startedAt: new Date(now()).toISOString()}; records.set(item.id, record); return record; }, sessionFor: () => null};
   const controller = createBackgroundApplyController({}, {store, now, started: 0, config: () => CONFIG, uuid: () => 's1', terminals, browser: {ready: () => true, start: async () => ({owner: 'o1'})},
-    stop: () => false, reader: {busy: () => false, take: () => null, takeEnded: () => []}, port: 1, token: () => 'fictional', notify: () => {}, log: (_, words) => logged.push(words)});
+    stop: () => false, reader: {busy: () => false, take: () => null, takeEnded: () => []}, port: 1, token: () => 'fictional', notify: (...args) => notices.push(args), log: (_, words) => logged.push(words)});
   await controller.enqueue([app], 'auto');
   await controller.handle({action: 'poll', owner: 'o1'});
   const tell = payload => controller.handle({owner: 'o1', session: 's1', ...payload});
-  return {store, tell, logged, shown: () => records.get('s1').background, saved: () => store.read(URL_)};
+  return {store, tell, logged, notices, shown: () => records.get('s1').background, saved: () => store.read(URL_)};
 }
 
 test('a solved check: the same run goes on, for the person\'s own Submit; asked again is counted and said', async () => {
@@ -73,3 +73,15 @@ test('Try again on a held check: the same open page is looked at, also after it 
     assert.equal(await lookAgain(item, {manualOverride: true, reason: 'captcha_runtime', ...not}, {askAgain, browser: browser(new Set(['s1']))}), null);
 });
 
+
+// A115: the notice at a check promises "goes on" only where this run does: a site asking again is left to the person with today's words.
+test('the notice at a check says the run goes on, then (asked twice) that the Submit is theirs', async () => {
+  const r = await rig();
+  await r.tell({action: 'manual', reason: 'captcha_runtime'});
+  assert.match(r.notices.at(-1)[1], /Solve the check, then Jobadabra goes on\. You press Send\.$/);
+  for (let asked = 0; asked < 2; asked++) {
+    await r.tell({action: 'check-passed', solved: true});
+    await r.tell({action: 'manual', reason: 'captcha_runtime'});
+  }
+  assert.match(r.notices.at(-1)[1], /press Submit yourself\.$/);
+});
