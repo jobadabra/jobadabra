@@ -251,6 +251,13 @@
      "not": ["Yes", "No"]
     }
    }
+  },
+  {
+   "id": "permit-read",
+   "why": "a right-to-work question is read for the table (owner, 21 Dec 2026); a replay has no table, so the draft is kept and marked for review",
+   "job": {"title": "SRE", "company": "Proseware", "location": "Zurich", "description": "SRE for a Zurich fintech, hybrid. English."},
+   "questions": [{"field": "q1", "label": "Are you legally authorized to work in the location of this role?", "type": "select", "required": true, "options": ["Yes", "No"], "kind": ""}],
+   "expect": {"q1": {"needs_review": true}}
   }
  ]
 }

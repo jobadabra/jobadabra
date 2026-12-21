@@ -22,6 +22,15 @@ def load(config=None):
     return {'work_rights': [str(each) for each in older], 'permit_zones': [], 'unread': []}
 
 
+def table(config=None):
+    """{'nationality': [codes], 'rows': [{'codes', 'status'}]} as the app wrote it beside the rights (desktop/lib/work-rights.js), None when it has not."""
+    try:
+        kept = json.loads(((config or paths.CONFIG) / 'work-rights.json').read_text(encoding='utf-8')).get('table')
+    except (OSError, ValueError, AttributeError):
+        return None
+    return kept if isinstance(kept, dict) else None
+
+
 def words(rights, own_places):
     """The rights as the place AI reads them. A permit zone clears only the countries of the person's own search places (owner, 12 Nov 2026, asked via
     AskUserQuestion: a Swiss permit gives no right to work in Germany), so it is said with those places, never as the whole zone; no own places, no word."""

@@ -16,6 +16,9 @@ export const cached = storage => storage.settings().questionVerdicts || {};
 /** The person's saved Only this job preference on a cache entry, independent of the classifier's verdict. */
 export const isJobOnly = entry => entry?.onlyJob === true;
 
+/** A right-to-work verdict that does not say which country the question is about (lib/work-check.js needs it). */
+export const lacksCountry = entry => Boolean(entry?.asks) && typeof entry.country !== 'string';
+
 // Why (13 Dec 2026): the panel's Remember switch asks with neither, and a failed read gave an empty list: every kept verdict then looked outdated, was asked again WITHOUT the details, and the next check asked them all once more.
 // So a caller that cannot say (null) judges new labels only, and never makes a kept verdict old. Invariant: pass [] only when there really are none.
 const sigOf = facts => facts.map(fact => fact.label).sort().join('|');
@@ -37,7 +40,8 @@ export async function ensure(storage, labels, {answered: answersNow = null, fact
   // judged again: never judged, judged before answers could be deduced (no v: once), the saved answer its proposal came from changed (or is gone),
   // its Your details fact was emptied, or a fact was added since it was judged (a question kept as asked may now be answered from there)
   const missingScope = entry => marketScope && ['reusable', 'details'].includes(entry.reuse) && !isJobOnly(entry) && typeof entry.marketPay !== 'boolean';
-  const stale = entry => entry && (entry.v !== VERSION || (entry.reuse === 'consent' && typeof entry.ordinaryConsent !== 'boolean') || missingScope(entry) || (answersNow && entry.covered_by && now.get(entry.covered_by) !== entry.from)
+  // Why (21 Dec 2026, Codex review on #5108): a right-to-work verdict kept from before the form check read the table says no country; judged once more, or the check never uses the table for it.
+  const stale = entry => entry && (entry.v !== VERSION || lacksCountry(entry) || (entry.reuse === 'consent' && typeof entry.ordinaryConsent !== 'boolean') || missingScope(entry) || (answersNow && entry.covered_by && now.get(entry.covered_by) !== entry.from)
     || (factsNow && (moved(entry) || (entry.reuse === 'details' ? !have.has(entry.fact) : (entry.sig || '') !== sig))));
   // A question still open when it was judged may be what the person just answered in other words (13 Dec 2026: "Notice period" saved, "When can you start?" stayed open on every other form).
   // No signature (kept by an older version, or judged with the answers unread) counts as changed: asked once more, within the same limit.

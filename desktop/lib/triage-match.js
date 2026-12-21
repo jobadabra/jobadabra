@@ -4,7 +4,8 @@
 import * as verdicts from './question-verdicts.js';
 import * as questions from './questions.js';
 import {claudeAi} from './question-ai.js';
-import {factsOf} from './base-facts.js';
+import {factsOf, workTable} from './base-facts.js';
+import {permitCheck} from './work-check.js';
 import {keyOf, looksLikeFieldId, onForm} from '../renderer/question-filter.js';
 import {log as appLog} from './log.js';
 import * as sharedMeanings from './aliases.js';
@@ -41,7 +42,9 @@ const ownerOnly = (verdict, label, saved) => verdict.person_only === true || (ve
 const consentStand = (verdict, label, saved) => (verdict.reuse !== 'consent' || ownerOnly(verdict, label, saved) ? '' : verdict.covered_by || saved.has(keyOf(label)) ? 'settled' : 'fact');
 /** A consent as a stored fact: whether the AI judged it ordinary, and the control it sits on (tick box, choice; none when the read did not see a single direct control). */
 const consentFact = (label, verdict, control) => ({label, ordinary: verdict.ordinaryConsent === true, ...(control ? {control} : {})});
-function missingAnswer(label, verdict, {picked, has, contactOf, saved}) {
+function missingAnswer(label, verdict, {picked, has, contactOf, saved, permit}) {
+  const table = permit?.(verdict);   // a right-to-work question: the person's one table, before any saved answer (lib/work-check.js)
+  if (table) return table === 'covered' ? null : {kind: 'detail', label: table.missing, asked: label};
   if (ownerOnly(verdict, label, saved)) return answerOf(label, verdict);
   if (settled(verdict, label, picked, saved)) return null;
   if (verdict.reuse === 'details') return has.has(verdict.fact) ? null : {kind: 'detail', label: verdict.fact || label, asked: label};
@@ -67,7 +70,7 @@ function missingAnswer(label, verdict, {picked, has, contactOf, saved}) {
  * @param {{consentControls?: number[]}} fill positions of single controls a consent can sit on; each consent is kept as a fact {label, ordinary, control: tick|choice|none}
  * @returns {{missing: {kind: 'detail'|'answer', label: string, asked: string, formOnly?: true}[], unjudged: number, unnamed: number}}
  */
-export function missingOf(labels, judged, facts, contactOf = () => '', saved = new Set(), picks = [], {consentControls = []} = {}) {
+export function missingOf(labels, judged, facts, contactOf = () => '', saved = new Set(), picks = [], {consentControls = [], permit = null} = {}) {
   const has = new Set(facts.filter(fact => String(fact.value ?? '').trim()).map(fact => fact.label));
   const missing = [], consents = [];
   let unjudged = 0, unnamed = 0;
@@ -80,13 +83,20 @@ export function missingOf(labels, judged, facts, contactOf = () => '', saved = n
     const stand = consentStand(verdict, label, saved);
     if (stand === 'settled') continue;
     if (stand === 'fact') { consents.push(consentFact(label, verdict, consentControls.includes(at) && (picks.includes(at) ? 'choice' : 'tick'))); continue; }
-    const item = missingAnswer(label, verdict, {picked: picks.includes(at), has, contactOf, saved});
+    const item = missingAnswer(label, verdict, {picked: picks.includes(at), has, contactOf, saved, permit});
     if (item) add(item);
   }
   return {missing, unjudged, unnamed, ...(consents.length ? {consents} : {})};
 }
 
-const matchOf = (reads, judged, facts, contactOf, saved) => Object.fromEntries(reads.map(({url, questions, picks, consentControls}) => [url, missingOf(questions, judged, facts, contactOf, saved, picks, {consentControls})]));
+// Each read compared with its own job's work-permit resolver. -> {[url]: what missingOf says}.
+async function matchOf(storage, parts, reads, judged, facts, contactOf, saved) {
+  const table = await (parts.table !== undefined ? parts.table : workTable(storage));
+  return Object.fromEntries(await Promise.all(reads.map(async ({url, questions, picks, consentControls}) => {
+    const permit = await permitCheck(storage, url, {table, ...(parts.locationOf ? {locationOf: parts.locationOf} : {})});
+    return [url, missingOf(questions, judged, facts, contactOf, saved, picks, {consentControls, permit})];
+  })));
+}
 
 /**
  * The match of a whole check: `reads` = [{url, questions: string[]}] of its simple forms; returns {[url]: {missing, unjudged}}. One AI call for every question not judged before (nothing when the AI is off:
@@ -103,7 +113,7 @@ export async function matchReads(storage, reads, parts = {}) {
   // A failed judgment leaves its questions unjudged, which the chip says ("answers not checked"); the cause goes to app.log.
   if (failed) (parts.log || appLog)('apply', 'triage: the question judgment failed', {error: String(failed?.message || failed).slice(0, 300)});
   const contactOf = await contactsOf(storage, labels, parts.contactKeys);
-  return matchOf(asked, judged, facts || [], contactOf, saved);
+  return matchOf(storage, parts, asked, judged, facts || [], contactOf, saved);
 }
 
 // What is saved now: Your details, the standard answers, and the words of every question the answers page answers. null: not read, so no kept verdict is judged again without them (question-verdicts.js ensure).
@@ -126,12 +136,12 @@ export async function compareReads(storage, reads, parts = {}) {
   // The open questions judged with today's details go along: ensure asks them again only when the saved answers changed, at most 20 in one call. Those of older details stay out: ensure would ask them all.
   const sig = facts.map(fact => fact.label).sort().join('|'), open = labels.filter(label => factsNow && isOpen(known[keyOf(label)], saved.has(keyOf(label))) && known[keyOf(label)].sig === sig);
   const {verdicts: judged} = asks.length || open.length ? await verdicts.ensure(storage, [...new Set([...asks, ...open])], {answered, facts: factsNow, ai: parts.ai || claudeAi(storage)}).catch(() => ({verdicts: known})) : {verdicts: known};
-  return matchOf(reads, judged, facts, contactOf, saved);
+  return matchOf(storage, parts, reads, judged, facts, contactOf, saved);
 }
 
 // Whether a question still open may be settled by a fact saved since it was judged (`sig`: the facts of then): a contact detail settles only the questions that ask for it; any other fact, or a changed right to work, may settle any of them. Pure.
 function settledBy(entry, {facts, detail, saved}) {
-  if (!entry?.reuse) return true;   // never judged
+  if (!entry?.reuse || verdicts.lacksCountry(entry)) return true;   // never judged, or judged before the check read the table
   if (!isOpen(entry, saved)) return false;
   const then = new Set(String(entry.sig || '').split('|')), filled = facts.filter(fact => String(fact.value ?? '').trim());
   const row = entry.asks && filled.find(fact => fact.label === (entry.row || entry.fact));
