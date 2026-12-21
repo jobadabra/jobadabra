@@ -60,7 +60,7 @@ export const TASKS = ['fill', 'readiness', 'auto'];
 
 // chromium: Playwright's (main.mjs passes `playwright`'s; the fixture proof passes the desktop's), so this file loads without a browser package. task: one of TASKS.
 // -> {held: Map(jobId -> page), context, close()} once every job has been tried (a fill's pages stay open); a read holds no page and also returns {results}.
-export async function runNight({chromium, site, token, task = 'fill', fetchImpl = fetch, log = () => {}, fillSeconds = 120, extraArgs = [], launchOptions = {}, record = null, settleMs = 3000, readerOptions = {}, egress = null}) {   // extraArgs/launchOptions: the fixture proof's host rules and certificate (proof.mjs); egress: the container's floor (jobadabra-web ready-fill/egress-floor.mjs), or null
+export async function runNight({chromium, site, token, task = 'fill', fetchImpl = fetch, log = () => {}, fillSeconds = 120, extraArgs = [], launchOptions = {}, record = null, settleMs = 3000, readerOptions = {}, egress = null, hold = false}) {   // extraArgs/launchOptions: the fixture proof's host rules and certificate (proof.mjs); egress: the container's floor (jobadabra-web ready-fill/egress-floor.mjs), or null
   if (!TASKS.includes(task)) throw new Error(`unknown night task: ${String(task).slice(0, 20)}`);
   const batch = await post(fetchImpl, site, token, 'batch');
   const held = new Map(), told = new Set();   // told: the jobs whose result the site already has
@@ -75,7 +75,7 @@ export async function runNight({chromium, site, token, task = 'fill', fetchImpl 
       return {held, results, close: async () => {}};
     }
     if (task === 'auto') return {held, ...await autoNight({batch, chromium, site, token, fetchImpl, log, told, extraArgs, launchOptions, egress}), close: async () => {}};
-    return await fillAll({told, batch, chromium, site, token, fetchImpl, log, fillSeconds, extraArgs, launchOptions, held, record, settleMs});
+    return await fillAll({told, batch, chromium, site, token, fetchImpl, log, fillSeconds, extraArgs, launchOptions, held, record, settleMs, press: hold ? await personsPress({site, token, fetchImpl, log, egress}) : null});
   } catch (error) {   // the night could not start or stopped: each job not yet told is told, so the card says so at once instead of "waiting" until the night's end
     const failed = task === 'readiness' ? {task, state: 'failed', read: null, why: NIGHT_FAILED, ms: 0, costMicro: 0} : task === 'auto' ? {task, state: 'failed', why: NIGHT_FAILED, ms: 0, costMicro: 0}   // auto: a job with a press already told itself (auto-night.mjs)
       : {state: 'failed', filled: 0, left: 0, humanCheck: false, wall: NIGHT_FAILED, ms: 0, costMicro: 0};
@@ -95,17 +95,24 @@ async function autoNight({batch, chromium, site, token, fetchImpl, log, told, ex
   return autoAll({batch, chromium, extensionDir: EXTENSION_DIR, tell, client, answer: await answererFor({batch, site, token, fetchImpl}), told, log, extraArgs, launchOptions, egress});
 }
 
+// A held run's way out for the person's own Submit (held-press.mjs, loaded only for it): the site keeps the one attempt. Words only in the log.
+async function personsPress({site, token, fetchImpl, log, egress}) {
+  const {createHeldPress} = await import('./held-press.mjs');
+  return createHeldPress({reserve: (job, attempt) => post(fetchImpl, site, token, 'reserve', {job, attempt}), egress, tell: (_job, step) => log('held form: the person\'s Submit', step)});
+}
+
 // Pure: one press of a form (the night's first list, or a Fill again: the site counts its `turn` up). The container fills each press once, whatever the site
 // answers, so a stale or wrong list of waiting forms fills nothing (PR #1455's image check: j1 six times).
 export const pressOf = job => `${job.id}:${Number(job.turn) || 0}`;
 export const NIGHT_FAILED = 'the night could not start';   // the word the card shows beside "could not fill"; the error itself stays in the container's /state and log
 // clean-code-ok: Why (1 Nov 2026, rs 5a/6): a pure move from hosted/ (never checked) into desktop/; splitting this function is its own change, not part of the move.
-async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fillSeconds, extraArgs, launchOptions, held, record, settleMs}) {
+async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fillSeconds, extraArgs, launchOptions, held, record, settleMs, press = null}) {
   const standIn = await createStandIn(batch, {answer: await answererFor({batch, site, token, fetchImpl})});
   let profile = '', context = null;
   try { ({context, profile} = await openNightBrowser({chromium, standIn, extensionDir: EXTENSION_DIR, extraArgs, launchOptions})); }
   catch (error) { await standIn.close().catch(() => {}); throw error; }   // a setup that fails closes what it opened (the browser and profile: night-browser.mjs; the stand-in here), so the process can end
-  const guard = await net(context);
+  const guard = press ? await net(context, {allow: press.allow, stay: true}) : await net(context);   // `press`: a held run only, and then only the person's own (held-press.mjs)
+  if (press) { context.on('response', press.answered); context.on('requestfailed', press.failed); }
   // PAGES: no page of a night is ever closed (owner, 16 Dec 2026: "kill, don't close"): a closing page runs pagehide, where a beacon slipped past the net about 1 in 60.
   // The night ends by a kill instead (night-browser.mjs endNight). Bounded: a batch holds at most 15 jobs (jobadabra-web api/ready.js MAX_JOBS) and a run 3 h, so a
   // night keeps at most about 15 pages open besides the held forms.
@@ -126,7 +133,7 @@ async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fill
       if (!await moreFor(line)) break;
       continue;
     }
-    if (done.page && ['prepared', 'partial'].includes(done.state)) held.set(job.id, done.page);   // only a filled form is worth holding (PAGES above)
+    if (done.page && ['prepared', 'partial'].includes(done.state)) { held.set(job.id, done.page); await press?.hold(job.id, done.page); }   // only a filled form is worth holding (PAGES above)
     const usd = standIn.outcome(job.url)?.usd || 0;
     const video = await sendVideo(fetchImpl, site, token, job.id, done.video);   // before the result: the last result ends the night, and its token with it
     const night = {role: standIn.role(job.url), answers: standIn.said(job.url)};
@@ -138,7 +145,7 @@ async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fill
     if (answer.stop) { log('stopped by the Worker (cost cap or finished)'); break; }
     if (!await moreFor(line)) break;
   }
-  return {held, context, guard, standIn, nights, close};
+  return {held, context, guard, standIn, nights, press, close};
 
   // Reads the night again: forms queued since join the line. -> false when the night is over (its token refused: finished or stopped by the owner).
   async function moreFor(queue) {

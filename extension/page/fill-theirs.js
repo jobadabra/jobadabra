@@ -29,6 +29,8 @@
     for (const each of window.__jobadabraTheirs || []) {
       const row = rowFor(form, each), given = row && rest.filter(answer => answer.field === row.field);
       if (!row || held.has(row.field) || given.some(answer => answer.source === OWN)) continue;
+      // A declaration left for the person ('held') holds back the kit and the AI, never the work-rights table's own answer: the person's fact (app-core/src/work-answer.js; met live, 22 Dec 2026).
+      if (each.held && given.some(answer => answer.computed === 'work_table' && answer.use === 'fill')) continue;
       if (each.cleared) { held.add(row.field); rest = rest.map(answer => (answer.field === row.field && answer.use !== 'kind' ? {...answer, use: 'propose'} : answer)); continue; }
       // An earlier fill's value takes the place of the kit's and the details' only: any other question goes through the answer call, which gives the same value back once checked (app-core/src/kept-recheck.js).
       // `once`: read by a build that did not read a knockout twice, so a kit answer that is only offered stays offered: the old value is not typed in its place.

@@ -73,3 +73,23 @@ test('an answer given in the app for a closed form is kept in that form alone, a
   assert.deepEqual(kept.theirsFor(JOB).values.find(each => each.field === 'p'), {field: 'p', label: PLACE, value: 'No', mine: true});
   assert.equal(kept.notTheirs('s1'), 'unproven', 'nothing is sent before the page is read holding it');
 });
+
+// 22 Dec 2026, met live: a permit answer read while the question was left for the person was given back as it was, and the table was never asked.
+test('a permit answer kept as left for the person is put to the table again; until then the page still holds the field', () => {
+  const kept = permits(), asked = [{field: 'p', label: PLACE}];
+  kept.save('s1', JOB, read(PAGE, [radio('p', PLACE, 'Yes', {declares: 'held'})]));
+  assert.deepEqual(kept.theirsFor(JOB).values, [{field: 'p', label: PLACE, cleared: true, held: true}]);
+  const [permit] = kept.answersFor(PAGE, asked, JOB).answers;
+  assert.deepEqual([permit.declares, permit.use, Boolean(permit.recheck)], ['none', 'propose', true]);
+});
+
+test('a check that could not answer is asked again next time, and never replaces the person\'s own answer', () => {
+  const kept = permits(), asked = [{field: 'p', label: PLACE}];
+  kept.save('s1', JOB, read(PAGE, [radio('p', PLACE, 'Yes', {declares: 'held'})]));
+  const [permit] = kept.answersFor(PAGE, asked, JOB).answers;
+  kept.markChecked(PAGE, [{key: permit.recheck, answer: {field: 'p', value: '', use: 'propose', declares: 'held'}}], JOB);
+  assert.equal(Boolean(kept.answersFor(PAGE, asked, JOB).answers[0].recheck), true);
+  kept.answerMine('s1', PLACE, 'No');
+  assert.equal(kept.markChecked(PAGE, [{key: permit.recheck, answer: {field: 'p', value: 'Yes', use: 'fill', declares: 'settled'}}], JOB), 0);
+  assert.equal(kept.answersFor(PAGE, asked, JOB).answers[0].value, 'No');
+});

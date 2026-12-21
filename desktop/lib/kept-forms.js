@@ -128,13 +128,16 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   // Why (owner, 21 Dec 2026: the code answers permit questions from the person's one table): an answer kept from before is asked once more, as one read only once, so the table answers it.
   // Only a permit or sponsorship question (`permit`, lib/placeless-permits.js isPermit); `tabled` says it was. What the person answered themselves is never asked.
   const again = each => !each.tabled && !each.answer.mine && each.answer.declares === 'settled' && permit(each.label);
-  const reread = kept => (kept?.answers?.some(again) ? {...kept, answers: kept.answers.map(each => (again(each) ? {...each, checked: undefined, answer: {...each.answer, declares: 'none', permit: true}} : each))} : kept);
+  // Why (22 Dec 2026, met live on 0.9.87): one read while the question was left for the person ('held') was given back as it was and never put to the table. It is asked too, and only proposed if that check fails.
+  const left = each => !each.tabled && !each.answer.mine && each.answer.declares === 'held' && permit(each.label);
+  const answerAgain = answer => ({...answer, declares: 'none', permit: true, ...(answer.declares === 'held' ? {use: 'propose'} : {})});
+  const reread = (kept, asks = again) => (kept?.answers?.some(asks) ? {...kept, answers: kept.answers.map(each => (asks(each) ? {...each, checked: undefined, answer: answerAgain(each.answer)} : each))} : kept);
   function answersFor(url, fields, jobUrl) {
-    const before = keptOf(url, jobUrl), kept = reread(before);
+    const before = keptOf(url, jobUrl), kept = reread(before, each => again(each) || left(each));
     const said = kept ? questions.of(kept.session, kept.jobUrl) : [];
     if (!kept?.answers.length && !said.length) return null;   // a form left with every question open still has those (Codex on #4984)
     const found = matchAnswers(kept.answers.map(each => (each.checked || each.answer.mine ? each : {...each, answer: {...each.answer, recheck: keyOf(each)}})), fields);
-    const asks = new Set((before?.answers || []).filter(again).map(keyOf)), held = new Set((before?.answers || []).map(keyOf));
+    const asks = new Set((before?.answers || []).filter(each => again(each) || left(each)).map(keyOf)), held = new Set((before?.answers || []).map(keyOf));
     const unplaced = each => !held.has(keyOf(each)) && !!each.answer && again(each);   // one not on the page is filled again from this record (app-core/src/kept-open.js), so it is asked first
     return withQuestions(found, said.filter(each => !asks.has(keyOf(each)) && !unplaced(each)), [...(kept.emptied || []), ...(kept.cleared || [])]);   // what was said of it before is no check of it
   }
@@ -152,9 +155,9 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     let count = 0;
     const answers = kept.answers.map(each => {
       const verdict = (checked || []).find(item => item.key === keyOf(each));
-      if (!verdict?.answer) return each;
+      if (!verdict?.answer || each.answer.mine) return each;   // the person's own, given while the check ran, is never replaced
       count += 1;
-      return {...each, answer: {...verdict.answer, field: each.field, recheck: undefined}, checked: true, ...(permit(each.label) ? {tabled: true} : {})};
+      return {...each, answer: {...verdict.answer, field: each.field, recheck: undefined}, checked: true, ...(permit(each.label) && verdict.answer.value !== '' ? {tabled: true} : {})};
     });
     if (count) write(kept.session, {...kept, answers});
     return count;
