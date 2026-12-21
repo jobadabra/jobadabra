@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import {test} from 'node:test';
 import {SECTIONS, STEPS, buttonOf, jobStep, lineOf, needSections, nextStep, readyStep, sectionOf} from '../../../renderer/next-step.js';
 import {missingOf} from '../../../lib/triage-match.js';
+import {consentMatch} from '../../../renderer/apply-triage-mode.js';
 import {keyOf} from '../../../renderer/question-filter.js';
 import {chipOf} from '../../../renderer/apply-triage-pick.js';
 import {SUPPORTED_LOCALES, setLocale, t} from '../../../i18n/index.js';
@@ -191,7 +192,7 @@ test('a checked job that asks for a check or a sign-in says Apply too: nothing o
 test('a checked job names and counts only the questions the app can take; with only a consent left its step is Apply', () => {
   const NOTICE = 'What is your notice period?', CONSENT = 'Data Consent', ESSAY = 'Pick your office for this role';
   const judged = {[keyOf(NOTICE)]: {reuse: 'reusable', covered_by: ''}, [keyOf(CONSENT)]: {reuse: 'consent', covered_by: ''}, [keyOf(ESSAY)]: {reuse: 'one_job', covered_by: ''}};
-  const read = labels => ({eligible: true, captcha: false, login: false, accountCreation: false, simple: true, questions: labels, match: missingOf(labels, judged, [], () => '', new Set(), labels.map((_, at) => at))});   // words-ok: our own read's fields
+  const read = labels => ({eligible: true, captcha: false, login: false, accountCreation: false, simple: true, questions: labels, match: consentMatch(missingOf(labels, judged, [], () => '', new Set(), labels.map((_, at) => at)), {})});   // the stored consent fact, seen through the settings   // words-ok: our own read's fields
   assert.equal(read([CONSENT, NOTICE]).match.missing.length, 2, 'the check still knows both');
   assert.deepEqual(jobStep(read([CONSENT, ESSAY, NOTICE])), ['AnswerNamed', {question: NOTICE, count: 0}], 'mixed');
   assert.deepEqual(jobStep(read([CONSENT])), ['Apply', {}], 'only form-only ones left');
