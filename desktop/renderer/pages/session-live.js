@@ -59,12 +59,15 @@ function setExpanded(v, on) {
   v.root.classList.toggle('is-expanded', on);
   v.expand.replaceChildren(icon(on ? 'collapse' : 'maximize'), el('span', '', t(`pagesReadyReview.${on ? 'small' : 'large'}`)));
 }
-// Why (18 Dec 2026, QA N04): a checklist shortcut and Show it both reveal the current picture, keeping the same page and its input state.
-function revealPreview(id, expand = false) {
+// Why (18 Dec 2026, QA N04; 22 Dec 2026, A134): a checklist shortcut, Show it and Open in form reveal the current picture on the same page and input state; an Open in form that found its field asks the opening to keep the place the page was scrolled to.
+let keepPlaceFor = '';   // the session whose next opening follows an Open in form that found its field (A134)
+function revealPreview(id, expand = false, keepPlace = false) {
   const current = view;
   if (current?.id !== id || !current.card?.live || current.state.kind === 'closed') return;
   if (isAway(id)) { openAway(current.item); return; }   // it is in its own window: that window comes forward
+  keepPlaceFor = keepPlace ? id : '';
   dispatch(current, {type: 'watch'});
+  keepPlaceFor = '';
   if (expand) setExpanded(current, true);
   current.root.scrollIntoView({block: 'nearest', inline: 'nearest'});
   current.screen.focus({preventScroll: true});
@@ -161,8 +164,8 @@ function dispatch(v, event) {
   const {state, effect} = step(v.state, event), wasClosed = v.state.kind === 'closed', wasShown = streaming(v.state);
   v.state = state;
   if (effect === 'open') {
-    const ask = state.ask;
-    Promise.resolve().then(() => window.pilot.liveOpen(v.id)).then(result => result || {ok: false}, error => ({ok: false, error: plainError(String(error?.message || error))}))
+    const ask = state.ask, keepPlace = keepPlaceFor === v.id;   // read now: the open itself runs a moment later
+    Promise.resolve().then(() => window.pilot.liveOpen(v.id, {keepPlace})).then(result => result || {ok: false}, error => ({ok: false, error: plainError(String(error?.message || error))}))
       .then(result => { if (view === v) dispatch(v, {type: 'answer', ask, ok: !!result.ok, closed: !!result.closed, error: result.error || '', filling: v.card?.kind === 'filling'}); });
   }
   if (effect === 'close') { window.pilot.liveClose(v.id); v.pictures.clear(); }
