@@ -2,7 +2,7 @@
 // twin: Coop's "Formule d'appel" logged "left" twice while the page held the chosen "Monsieur").
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { settleTrace } from '../../extension/trace-settle.js';
+import { settleTrace, withoutCvOnOtherPages } from '../../extension/trace-settle.js';
 
 const row = (label, outcome, extra = {}) => ({ label, type: 'combobox', outcome, source: 'kit', reason: outcome === 'left' ? 'dropdown that opens only on a real click' : '', ...extra });
 
@@ -52,4 +52,19 @@ test('the Word document of the same CV is the CV: its slot settles the CV row', 
   const same = settleTrace([{label: 'CV', type: 'file', source: 'your CV', outcome: 'filled', reason: ''}], [], [], [{type: 'file', file: 'CV_Ada.pdf', state: 'unknown'}], 'CV_Ada.pdf');
   assert.deepEqual(rows, same);
   assert.notDeepEqual(rows, settleTrace([{label: 'CV', type: 'file', source: 'your CV', outcome: 'filled', reason: ''}], [], [], [], 'CV_Ada.pdf'), 'and the slot does change the row');
+});
+
+// 21 Dec 2026: all 5 "CV, required: no place to attach it" of two weeks of the owner's fills were pages with no CV field at all (sign-in, sign-up, an e-mail code, a closed posting's job list).
+test('a sign-in page and a job list say nothing about a CV; a form whose CV slot was not found still does', () => {
+  const cv = row('CV', 'left', { type: 'file', source: 'your CV', reason: 'no place to attach it was found on this page', required: true });
+  const said = (page, more = {}) => withoutCvOnOtherPages([row('Email', 'filled'), cv], { page, ...more }).some((r) => r.label === 'CV');
+  assert.equal(said({ role: 'account' }), false);
+  assert.equal(said({ role: 'form', byFields: true }, { fields: [{ label: 'Search', required: false }] }), false, 'a job list\'s filters');
+  assert.equal(said({ role: 'form' }), true, 'judged an application form: its slot was missed');
+  assert.equal(said({ role: 'form', byFields: true }, { contact: 2 }), true, 'a form on the posting\'s own page asks for the person');
+  assert.equal(said({ role: 'form', byFields: true }, { fields: [{ label: 'Motivation', required: true }] }), true);
+  assert.equal(said({ role: 'account' }, { files: true }), true, 'an account page with a file field');
+  assert.equal(said({}), true, 'nobody judged the page');
+  const given = { ...cv, outcome: 'filled' };
+  assert.deepEqual(withoutCvOnOtherPages([given], { page: { role: 'account' } }), [given], 'a CV that went in is always said');
 });

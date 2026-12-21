@@ -10,11 +10,15 @@ import {sessionGet} from './tab-memory.js';
 
 // Each tab's page type (tab-pages.js pageRole: 'account' | 'form' | 'no-form'), for the page it was decided on. The one rule both
 // flows go by: a sign-in or sign-up page feeds nothing on the application side (no learned answers, no fill misses, no "submitted").
-export async function noteRole(tabId, url, role) { await chrome.storage.session.set({[`role:${tabId}`]: {role, page: pageKey(url)}}).catch(() => {}); }
-export async function roleOf(tabId, url) {
+// `byFields`: a page judged a posting, taken as the form only because it has a form's fields (fill-flow-steps.js correctPosting).
+export async function noteRole(tabId, url, role, {byFields = false} = {}) { await chrome.storage.session.set({[`role:${tabId}`]: {role, page: pageKey(url), ...(byFields ? {byFields} : {})}}).catch(() => {}); }
+/** How this tab's page was judged: {role, byFields} as noteRole kept it, {} for a page nobody judged. */
+export async function judgedPage(tabId, url) {
   const stored = (await sessionGet(`role:${tabId}`).catch(() => ({})))[`role:${tabId}`];
-  return stored && stored.page === pageKey(url) ? stored.role : '';
+  return stored && stored.page === pageKey(url) ? {role: stored.role, byFields: stored.byFields === true} : {};
 }
+/** Just the role this tab's page was judged ('account' | 'form' | 'no-form'), '' for a page nobody judged. */
+export const roleOf = async (tabId, url) => (await judgedPage(tabId, url)).role || '';
 // A sign-in or sign-up page: the rule said so for this page, or the panel sees a password box on it now (a page that became one).
 export async function onAccountPage(tab, panelSaw = false, url = '') {
   const stored = (await sessionGet(`role:${tab.id}`).catch(() => ({})))[`role:${tab.id}`];

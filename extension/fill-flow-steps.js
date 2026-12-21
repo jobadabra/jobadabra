@@ -140,7 +140,7 @@ export async function correctPosting(step) {
   // Never for an "other", at any confidence: fields do not make a page a job page (13 Oct 2026, the owner's Chrome: a pull request was filled); the AI's answer stands, a weak one is asked again next visit (page-kind-final.js).
   if (kind?.role === 'no-form' && !pressed && ruled === 'form') {
     if (noJobPage(kind)) decide('fill', 'the AI says this is no job page: its fields do not make it a form', {host, confidence: kind.confidence});
-    else { await forgetKind(tab, kind, 'a posting with no Apply but a form\'s fields'); role = 'form'; await noteRole(tab.id, tab.url, role); }
+    else { await forgetKind(tab, kind, 'a posting with no Apply but a form\'s fields'); role = 'form'; await noteRole(tab.id, tab.url, role, {byFields: true}); }
   }
   await markPage(tab.id, role, pressed, kind, {working: true});   // after the Apply press: the form came (cleared) or is opening; the climbs below still work
   step.role = role;

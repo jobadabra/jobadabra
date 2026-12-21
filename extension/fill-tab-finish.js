@@ -8,7 +8,7 @@ import {plainWhy,plainWhyDisplay} from './ai-reply.js';
 import {verdictFields} from './eligibility-verdict.js';
 import {typeNotTakenOnTab} from './fill-verify.js';
 import {climbFill} from './ladder/fill-climb.js';
-import {readBackCounts, settleTrace} from './trace-settle.js';
+import {readBackCounts, settleTrace, withoutCvOnOtherPages} from './trace-settle.js';
 import {controlDoor} from './ladder/control-door.js';
 import {fillCard, markCardId} from './fill-card.js';
 import {markCauses} from './ladder/control-marks.js';
@@ -198,7 +198,7 @@ export async function retryFill({tab, step, inPage}) {
 }
 
 // Settles every trace row from the final form and read-back after the fill ladder.
-export async function settleFill({tab, config, summary, me, inPage}) {
+export async function settleFill({tab, config, summary, me, inPage, judged}) {
   // Every field's outcome as the page holds it once all passes are done (extension/trace-settle.js).
   const finalForm = await inPage(tab.id, () => window.__jobadabraDescribeForm?.(true)).catch(() => null);   // settled: a real first choice is an answer
   const gaveUp = await inPage(tab.id, () => window.__jobadabraRetypeGaveUp?.() || []).catch(() => []);
@@ -208,6 +208,8 @@ export async function settleFill({tab, config, summary, me, inPage}) {
   await logFillAttempts(tab, inPage);
   const lastRead = (await climbFill(tab, config, {turn: debuggerTurn, typeReal: typeNotTakenOnTab}).catch(() => null))?.readBack || readBack;   // the fill ladder's repair (test switch only) and the read after a late retype (ladder/fill-climb.js)
   summary.trace = settleTrace(summary.trace || [], Array.isArray(finalForm) ? finalForm : [], gaveUp, Array.isArray(lastRead) ? lastRead : [], (me?.resume || config.resume)?.name || '');
+  const files = Array.isArray(lastRead) && lastRead.some(row => row?.type === 'file') || await inPage(tab.id, () => (window.__jobadabraUpload?.slots?.() || []).length > 0 || document.querySelectorAll('input[type=file]').length > 0).catch(() => true);   // a page that cannot be read keeps its CV row
+  if (Array.isArray(finalForm)) summary.trace = withoutCvOnOtherPages(summary.trace, {page: judged, fields: finalForm, contact: summary.contact || 0, files: files !== false});
   if (Array.isArray(finalForm)) summary.unfilledRequired = finalForm.filter(row => row.required && !row.filled && !(row.field === 'resume' && summary.resumeAttached)).length;   // after trusted picks: the same settled form as the trace
 }
 

@@ -6,6 +6,7 @@ import {createBackgroundSession} from './background-session.mjs';
 import {prepareFillPage, resolveFillContact, resolveFillAnswers, recordFillForm, rememberedFillChoices, fillKnownFields} from './fill-tab-inputs.js';
 import {noteFirstFill, chooseFillMenus, fillLaterAnswers, snapshotFill, retryFill, settleFill, reportFill} from './fill-tab-finish.js';
 import {KEY, jobQuery, sessionOf} from './tab-identity.js';
+import {judgedPage} from './account.js';
 import {attachDebugger, detachDebugger} from './stop-state.js';
 import {StepTimeout, within} from './step-bound.js';
 import {askEnded, askStarted} from './ladder/silence.js';
@@ -336,7 +337,7 @@ export async function fillTab(tab, connection, {useAI = true, force = false, kit
   const step = name => { const now = Date.now(); debug.steps.push({step: name, ms: now - stepAt}); stepAt = now; };
   onStep('Reading the form…');
   const run = {tab, config, useAI, force, kitAnswers, hasKit, onStep, reuse, coverLetter, early, startedAt, askedAnyway, job, event, withKit, debug, step,
-    inPage, readForm, openQuestions, askAnswers, cacheKey, usesApp, withLetterFile};
+    inPage, readForm, openQuestions, askAnswers, cacheKey, usesApp, withLetterFile, judged: await judgedPage(tab.id, tab.url)};   // judged: read now, the tab may show another page by the end
   const gate = await prepareFillPage(run);
   if (gate) return gate;
   run.answers = kitAnswers.map(a => ({field: a.field, value: a.answer, question: a.question, source: 'kit',
