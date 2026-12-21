@@ -38,6 +38,7 @@ import {appliedAgain, leaveOut, skipCancelled} from './scheduled-apply.js';
 import {applicationReport} from './application-report.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
 import {hadAnswers, openFlow, storeRoute} from './open-flow.js';
+import {trackEnding} from './ending-flow.js';
 import {fillAgain} from './fill-again.js';
 import {answerHeld} from './held-answer.js';
 import {createBackgroundApplyStore} from './background-apply-store.js';
@@ -79,15 +80,21 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     review.queueClose(old.id);
     return retired || {closed: await closeSessionTab({review, closeTab}, old)};
   }
+  // Each cancel and dismissal, told to Flow health from the person's yes to its end (lib/ending-flow.js).
+  const tracked = (flow, old, work) => trackEnding(flow, old.background ? 'background' : 'chrome', work, () => review.tabOpen?.(old.id) === true);
   // One application cancelled, the person already asked: its fill stops, its tab (Chrome's or the hidden browser's) closes, the job goes back to Kit ready, the session leaves.
   // Read again here: while the question was open it may have been submitted, or started sending (session-state.js cancellable); then it is left alone ({ok: true, skipped}).
   async function cancelOne(id) {
     const old = terminals.get(id);
     if (!old || !cancellable([old]).length) return {ok: true, skipped: true};
+    return tracked('cancel', old, say => endCancelled(old, say));
+  }
+  async function endCancelled(old, say) {
     const started = Date.now();
     const ended = await endRun(old);
-    if (ended.why === 'sending') return {ok: true, skipped: true};
+    if (ended.why === 'sending') { say.leftAlone(); return {ok: true, skipped: true}; }
     const closed = ended.closed;
+    say.store();
     const reset = DEMO ? {ok: true} : await storeTurn(() => pipeline.unapply(storage, old.url)).catch(error => ({ok: false, error: error.message}));
     if (!reset.ok) return {ok: false, error: `Notion: ${reset.error || 'not updated'}. The session stays; try again.`, closed};
     if (!DEMO) skipCancelled(storage, old.url);
@@ -145,13 +152,14 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     if (beingSent(old)) return beingSentNow(old.company);
     // Why (owner, 21 Dec 2026: "Cancelling an application, doesn't show any loading/progress state"): two store writes follow, 6-9 s measured; its row and drawer say so from the press.
     terminals.setCancelling(old.id, true);
-    const result = await skipOne(old).catch(error => ({ok: false, error: String(error?.message || error)}));
+    const result = await tracked('dismiss', old, say => skipOne(old, say)).catch(error => ({ok: false, error: String(error?.message || error)}));
     if (!result.ok) terminals.setCancelling(old.id, false);   // refused: back to its own state
     return result;
   });
-  async function skipOne(old) {
+  async function skipOne(old, say) {
     const started = Date.now(), ended = await endRun(old);
-    if (ended.why === 'sending') return beingSentNow(old.company);
+    if (ended.why === 'sending') { say.leftAlone(); return beingSentNow(old.company); }
+    say.store();
     const closed = ended.closed;
     // Applying is undone first (back to what it was: Kit ready), then the job is dismissed.
     const reset = DEMO ? {ok: true} : await pipeline.unapply(storage, old.url).catch(error => ({ok: false, error: error.message}));
