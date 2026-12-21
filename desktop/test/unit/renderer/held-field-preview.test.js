@@ -258,3 +258,22 @@ test('when only the page can take what is left, the one button opens the form (F
   await Promise.resolve();
   assert.deepEqual(calls, [['open', open.id]], 'nothing is written and nothing goes on');
 });
+
+// Issue #5016: the drawer drew the agreement's box, but its write refused every tick, so the box reset and the person had to open the form to agree.
+test('ticking an agreement in the drawer writes it to the held page, and the box stays ticked (#5016)', async t => {
+  t.after(closeLive);
+  const words = 'I certify that everything here is accurate.', sent = [];
+  globalThis.window.pilot.sessionAnswerHeld = async (id, answers, more) => { sent.push([id, answers, more]); return {ok: true, written: answers.map(each => ({label: each.label, ok: true}))}; };
+  t.after(() => { delete globalThis.window.pilot.sessionAnswerHeld; });
+  const ask = {key: 'certify-1', label: 'I certify', type: 'checkbox', options: [], multiple: false, agreement: true, text: words, links: []};
+  const held = {...item, id: 'agree', background: {mode: 'fill', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', manual: ['I certify'], asks: [ask]}};
+  doc.getElementById('ss-actions').replaceChildren();
+  renderLive(held, {});
+  const box = [...doc.querySelectorAll('input')].find(node => node.type === 'checkbox' && node.ariaLabel === 'I certify');
+  assert.ok(box, 'the drawer draws the agreement\'s box');
+  box.checked = true;
+  for (const run of box.listeners?.change || []) await run({target: box});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(sent, [['agree', [{label: 'I certify', tick: true, key: 'certify-1', text: words}], false]], 'the tick of exactly the text read goes to the page; nothing else is asked, so the run goes on');
+  assert.equal(box.checked, true, 'the page took it: the box stays ticked');
+});

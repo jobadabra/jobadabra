@@ -30,7 +30,8 @@ import {causedByPlant} from './planted.js';
 
 import {noteUpdate} from './just-updated.js';
 import {runFailure, runWarned} from './run-failure.js';
-import {nameless, namelessError, namelessTail, personsOwn} from './nameless.js';
+import {nameless, namelessError, namelessTail, notForSentry} from './nameless.js';
+import {aroundWake} from './awake.js';
 export {runFailure};   // moved to lib/run-failure.js (fb 4/7, 5 Nov 2026); callers and tests keep this path
 
 export function registerTelemetryHandlers(ctx) {
@@ -74,7 +75,7 @@ export function registerTelemetryHandlers(ctx) {
       // Testers only (beta on), and only for one who switched it on (Settings → Technical reports): the scrubbed tail of the run log
       // rides along with a failed or hung run's report to Sentry (never to our own telemetry store).
       const logLines = kind => (['run_failed', 'stuck'].includes(kind) && testerOn() && testerLogsOn()) ? engineLog.tailLines(200) : undefined;
-      telemetry.record = (kind, fields) => { record(kind, fields); if (!personsOwn(kind, fields)) sentryClient.capture(kind, {...fields, logLines: logLines(kind)}); };
+      telemetry.record = (kind, fields) => { record(kind, fields); if (!notForSentry(kind, fields)) sentryClient.capture(kind, {...fields, logLines: logLines(kind)}); };
       if (sentryOnly || telemetry.enabled()) sentryLib.startNativeCrashes(crashReporter, {dsn: keys.sentryDsn, release: `jobadabra@${identity.version}`, installId: identity.installId});
       pipeline.setCrashReports({dsn: keys.sentryDsn, version: identity.version, installId: identity.installId, enabled: sentryOnly ? () => false : telemetry.enabled});   // the engine's own reports carry no environment tag: off in the journey
     }
@@ -88,7 +89,7 @@ export function registerTelemetryHandlers(ctx) {
     onSearchDone(info => { void reportSearch(storage, telemetry, info); });   // one report per finished Find jobs run (lib/search-report.js)
     server.setAppliedHook(info => track('applied', info));
     app.on('before-quit', () => { void analytics?.flush(); });
-    pipeline.onRunEnd(({args, code, seconds, tail, timedOut, endedByTime, stopped, result, errorKind, warned}) => {
+    pipeline.onRunEnd(({args, code, seconds, tail, timedOut, endedByTime, stopped, result, errorKind, warned, slept}) => {
       if (!(stopped && args[0] === 'src.sources.read_ahead'))   // ended because a new search began (lib/read-ahead.js): neither a good run nor a failed one
         telemetry.countRun(code === 0 || code === pipeline.JOB_STOPPED);  // the health line's runsOk / runsFailed (release check evidence)
       tellSearchDone({storage, track}, args, {code, seconds, timedOut, endedByTime});
@@ -96,12 +97,12 @@ export function registerTelemetryHandlers(ctx) {
       const job = `${args[0]}${mode ? ` ${mode}` : ''}`;
       tellWarning(telemetry, {job, seconds}, {code, endedByTime, timedOut, warned, result});
       if (code === 0) return;
-      const failure = runFailure({code, timedOut, stopped, tail, errorKind});
-      if (failure) telemetry.record('run_failed', {job, code, seconds, ...failure, error: namelessError(failure.error), tail: namelessTail(tail.slice(-5))});
+      const failure = runFailure({code, timedOut, stopped, tail, errorKind, slept});
+      if (failure) telemetry.record('run_failed', {job, code, seconds, ...failure, error: namelessError(failure.error, errorKind), tail: namelessTail(tail.slice(-5))});
     });
     server.setFormIssueHandler(fields => {
       // Claude not answering a form's questions is the AI step failing, not one unfilled field: a warning with its reason.
-      if (fields.type === 'ai') { telemetry.record('run_warning', {job: 'extension fill', warning: `The AI did not answer: ${fields.reason}`, site: fields.site}); return; }
+      if (fields.type === 'ai') { telemetry.record('run_warning', {job: 'extension fill', warning: `The AI did not answer: ${fields.reason}`, site: fields.site, aroundSleep: aroundWake()}); return; }
       telemetry.record('form_issue', fields);
       // A stale extension is not a filled field: it is the cause of the fields that failed, so the app's own log
       // says it too (once per version pair — the extension reports every field of every form).

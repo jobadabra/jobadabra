@@ -127,7 +127,7 @@ test('an out-of-date extension in Chrome loads the new copy by itself, and only 
   // Once per version: no reload loop. The rule moved to extension/self-reload.js (the hidden browser's copy never reloads); the report still passes what it last reloaded for.
   assert.match(read('extension/self-reload.js'), /reloadedFor !== latest/);
   assert.match(read('extension/tab-report.js'), /: \{latest: answer\?\.latest, running, reloadedFor\};\s*if \(mayReloadSelf\(\{\.\.\.target, busy/);
-  assert.match(background, /executeScript\(\{target: \{tabId, allFrames: true\}, files: \['page\/deep-dom\.js', 'page\/skeleton\.js', 'page\/required-mark\.js', 'page\/typed-check\.js', 'page\/read-back\.js', 'page\/label-before\.js', 'page\/coverage\.js', 'page\/option-groups\.js', 'page\/open-asks\.js', 'page\/review-payload\.js', 'hook\.js', 'panel-claude\.js', 'page\/submit-press\.js', \.\.\.PANEL_FILES\], injectImmediately: true\}\)/);
+  assert.match(background, /executeScript\(\{target: \{tabId, allFrames: true\}, files: \['page\/deep-dom\.js', 'page\/skeleton\.js', 'page\/required-mark\.js', 'page\/typed-check\.js', 'page\/read-back\.js', 'page\/label-before\.js', 'page\/coverage\.js', 'page\/option-groups\.js', 'page\/open-asks\.js', 'page\/review-payload\.js', 'hook\.js', 'panel-claude\.js', 'page\/submit-press\.js', 'page\/tick-ask\.js', \.\.\.PANEL_FILES\], injectImmediately: true\}\)/);
   assert.match(background, /jobadabra-review-host/);
   assert.match(readPanel(), /send\(\{type: 'panelAllowed'\}\)/);
   // A copy left behind by a reload gives way to the fresh one instead of blocking it.
@@ -192,7 +192,7 @@ test('the panel\'s Claude offer (panel-claude.js) shows only when Claude is read
   assert.match(panel, /const stuckNow = !!session\?\.stuck && /);
   assert.match(panel, /claudeAsk = \{takeover: reply\?\.claudeTakeover !== false, help: !!reply\?\.claudeHelp, always: !!reply\?\.claudeAlways, auto: !!reply\?\.claudeAuto, consent: !!reply\?\.claudeConsent\};/);
   assert.match(panel, /__jobadabraClaude\?\.mount\(root, send\)/);
-  assert.match(read('extension/background.js'), /'hook\.js', 'panel-claude\.js', 'page\/submit-press\.js', \.\.\.PANEL_FILES/);   // the offer's script is there before the panel mounts
+  assert.match(read('extension/background.js'), /'hook\.js', 'panel-claude\.js', 'page\/submit-press\.js', 'page\/tick-ask\.js', \.\.\.PANEL_FILES/);   // the offer's script is there before the panel mounts
   assert.match(read('desktop/lib/review.js'), /kind: session\.kind \|\| 'claude', stuck: session\.stuck \|\| ''\}/);
   assert.match(read('desktop/lib/ext-server-handlers.js'), /claudeHelp: takeoverOffered\(storage\), claudeTakeover: SHOW_RESUME_CLAUDE, claudeAlways: SHOW_RESUME_CLAUDE && !!storage\.settings\(\)\.claudeAuto/);
 });

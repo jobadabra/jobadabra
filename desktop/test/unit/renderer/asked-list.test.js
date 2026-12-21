@@ -10,9 +10,9 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 const button = (node, words) => [...node.querySelectorAll('button')].find(one => words.test(one.textContent));
 const recorder = (answer = 'done') => { const calls = []; return {calls, write: async (item, value, {last}) => { calls.push([item.label, value, last]); return answer; }}; };
 const TERMS = 'I certify that everything here is accurate, as the privacy notice asks.';
-const agreements = [{label: 'I certify this is accurate', text: TERMS, links: [{text: 'privacy notice', url: 'https://jobs.example/privacy'}]}];
+const asks = [{key: 'r-1', type: 'checkbox', agreement: true, label: 'I certify this is accurate', text: TERMS, links: [{text: 'privacy notice', url: 'https://jobs.example/privacy'}]}];
 const change = (node, set, type) => { Object.assign(node, set); for (const run of node.listeners?.[type] || []) run({target: node}); };
-const FORM = {agreements, pending: ['City', 'Do you need a visa?'], manual: ['I certify this is accurate'], choices: [{label: 'Do you need a visa?', options: ['Yes', 'No']}]};
+const FORM = {asks, pending: ['City', 'Do you need a visa?'], manual: ['I certify this is accurate'], choices: [{label: 'Do you need a visa?', options: ['Yes', 'No']}]};
 
 test('every question has one row, and the number left is the number of rows', () => {
   const list = askedList(FORM, recorder());
@@ -29,7 +29,7 @@ test('answers go in one at a time, and only the last one lets the run go on', as
   button(visa, /^No$/).click(); await settle();
   const box = agree.querySelector('input');
   change(box, {checked: true}, 'change'); await settle();
-  assert.deepEqual(calls, [['City', {value: 'Berlin'}, false], ['Do you need a visa?', {value: 'No'}, false], ['I certify this is accurate', {tick: true, text: TERMS}, true]]);
+  assert.deepEqual(calls, [['City', {value: 'Berlin'}, false], ['Do you need a visa?', {value: 'No'}, false], ['I certify this is accurate', {tick: true, key: 'r-1', text: TERMS}, true]]);
   assert.equal(list.left(), 0);
   assert.equal(list.used(), true);
 });
@@ -83,7 +83,7 @@ test('drawing the list writes nothing: a suggested answer waits for Use, an agre
 });
 
 test('a tick the page refused is taken off again, so the drawer never says more than the page', async () => {
-  const list = askedList({manual: ['I certify this is accurate'], agreements}, recorder('refused')), box = list.querySelector('input');
+  const list = askedList({manual: ['I certify this is accurate'], asks}, recorder('refused')), box = list.querySelector('input');
   change(box, {checked: true}, 'change'); await settle();
   assert.equal(box.checked, false);
   assert.equal(box.disabled, false);
@@ -113,11 +113,11 @@ test('the agreement shows the page\'s whole text and its links before it can be 
 });
 
 test('unticking here unticks the page, and the row is open again', async () => {
-  const {calls, write} = recorder(), list = askedList({manual: ['I certify this is accurate'], agreements}, {write}), box = list.querySelector('input');
+  const {calls, write} = recorder(), list = askedList({manual: ['I certify this is accurate'], asks}, {write}), box = list.querySelector('input');
   change(box, {checked: true}, 'change'); await settle();
   assert.equal(list.left(), 0);
   change(box, {checked: false}, 'change'); await settle();
-  assert.deepEqual(calls.at(-1), ['I certify this is accurate', {tick: false, text: TERMS}, false]);
+  assert.deepEqual(calls.at(-1), ['I certify this is accurate', {tick: false, key: 'r-1', text: TERMS}, false]);
   assert.equal(list.left(), 1);
 });
 
@@ -142,4 +142,19 @@ test('a question that takes several answers is never written here: it stays open
   assert.deepEqual([list.left(), list.next().kind], [1, 'page']);
   several.querySelector('button').click();
   assert.deepEqual(shown, ['Languages']);
+});
+
+test('an agreement is ticked in the drawer only when the page gave one checkbox of that name with its whole text; anything else is read and ticked on the page', () => {
+  const boxes = given => { const list = askedList({manual: ['I certify this is accurate'], asks: given}, {...recorder()}); return [list.querySelectorAll('input').length, /Open in form/.test(list.textContent)]; };
+  assert.deepEqual(boxes(asks), [1, false], 'the control');
+  for (const [why, given] of [['its text is not known whole', [{...asks[0], text: ''}]], ['a menu', [{...asks[0], type: 'select'}]], ['two boxes of one name', [asks[0], {...asks[0], key: 'r-2'}]], ['no key', [{...asks[0], key: ''}]], ['not reported', []]])
+    assert.deepEqual(boxes(given), [0, true], why);
+  assert.equal(askedList({pending: ['I certify this is accurate'], asks}, recorder()).querySelector('input').type, 'checkbox', 'the report alone says it is an agreement: never a text box');
+});
+
+test('an agreement that begins with its own name says it once; what only the page can take says so to the main button', () => {
+  const told = given => { const list = askedList({manual: [given.label], asks: [given]}, recorder()); return [list.querySelectorAll('.ss-need-title').length, list.next().onPage]; };
+  assert.deepEqual(told({...asks[0], label: 'I certify that everything here is accurate'}), [0, false]);
+  assert.deepEqual(told(asks[0]), [1, false], 'another name than its first words stays above it');
+  assert.deepEqual(told({...asks[0], text: ''}), [1, true]);
 });
