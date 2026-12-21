@@ -6,6 +6,7 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {judgeForm} from '../../../lib/form-judge.js';
 import {decideAccountJudge} from '../../../lib/server-pages.js';
+import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
 
 const page = {url: 'https://jobs.example.ch/apply/1?token=SECRET', title: 'Postuler', headings: ['Postuler'],
   controls: [{type: 'text', label: 'Prénom', required: true, state: 'filled', value: 'Ada'}, {type: 'select', label: 'Formule d\'appel', required: true, state: 'filled'}],
@@ -50,7 +51,7 @@ test('a ready final step names the page\'s own sending button; any other answer,
   const ask = answer => judgeForm(fake({answer: 'ready', needs: '', needs_kind: '', confidence: 0.9, ...answer}), steps);
   assert.equal((await ask({step: 'final', submit_control: 'envoyer'})).submitControl, 'Envoyer');   // the page's own wording
   assert.equal((await ask({step: 'middle', submit_control: 'Envoyer'})).submitControl, '');
-  assert.equal((await ask({answer: 'needs_person', step: 'final', submit_control: 'Envoyer'})).submitControl, '');
+  assert.equal((await ask({answer: 'needs_person', needs: 'Prénom', step: 'final', submit_control: 'Envoyer'})).submitControl, '');   // one naming nothing needed: the test below
   assert.equal((await ask({step: 'final', submit_control: 'Submit application'})).submitControl, '');   // not on the page
   assert.equal((await ask({step: 'final', submit_control: 'Prénom'})).submitControl, '');              // a field, not a button
   assert.equal((await ask({step: 'final'})).submitControl, '');                                         // a stored answer without it
@@ -142,3 +143,68 @@ test('the route passes the login and account flags on, and leaves them out when 
   const silent = await decideAccountJudge({}, {phase: 'form', sketch: covered}, {client: fake({answer: 'ready', needs: '', needs_kind: '', bot_check: false, confidence: 0.9})});
   assert.equal('loginWall' in silent || 'accountCreation' in silent, false);
 });
+
+// The shape met live (A100, 21 Dec 2026): every required answer in, two optional questions empty.
+const optional = {url: 'https://jobs.example.test/apply', controls: [{type: 'text', label: 'Name', required: true, state: 'filled'}, {type: 'radio', label: 'Right to work?', required: true, state: 'checked'},
+  {type: 'combobox', label: 'How did you first find out about this position?', required: false, state: 'empty'}, {type: 'textarea', label: 'Follow-up (OPTIONAL one sentence)', required: false, state: 'empty'}], buttons: ['Submit Application']};
+const inTurn = (answers, seen) => ({messages: {create: async body => { seen.push(body); return {content: [{type: 'text', text: JSON.stringify(answers[Math.min(seen.length, answers.length) - 1])}], stop_reason: 'end_turn'}; }}});
+const vague = {answer: 'needs_person', needs: '', needs_kind: 'choice', step: 'final', confidence: 0.9}, fine = {answer: 'ready', needs: '', needs_kind: '', step: 'final', submit_control: 'Submit Application', confidence: 0.95};
+
+test('a needs_person that names nothing, or an empty optional question, is asked once more with the open list', async () => {
+  for (const needs of ['', 'Where did you hear of us']) {
+    const seen = [], got = await judgeForm(inTurn([{...vague, needs}, fine], seen), optional);
+    assert.deepEqual([got.answer, got.submitControl, got.reasked, seen.length], ['ready', 'Submit Application', true, 2], needs);
+    assert.match(seen[1].messages[0].content, /Controls still open:\n- combobox · How did you first find out[^\n]*not marked required/);
+    assert.equal(got.unlisted, needs === 'Where did you hear of us' ? needs : undefined);
+  }
+});
+
+test('still unable to say what: unsure, never ready by the code; a second answer that names a control stands', async () => {
+  const seen = [], unsure = await judgeForm(inTurn([vague, vague], seen), optional);
+  assert.deepEqual([unsure.answer, unsure.needs, unsure.needsKind, unsure.submitControl, seen.length], ['unsure', '', '', '', 2]);
+  assert.equal(unsure.unnamed, true);
+  const named = await judgeForm(inTurn([vague, {...vague, needs: 'Name'}], []), optional);
+  assert.deepEqual([named.answer, named.needs, named.unnamed], ['needs_person', 'Name', undefined], 'a required one it names stands');
+});
+
+test('a needs_person that says what, or a robot check, is asked once', async () => {
+  for (const answer of [{...vague, needs: 'Name'}, {...vague, bot_check: true}, {...vague, login_wall: true}, {...vague, needs_kind: 'consent'}, {...vague, needs: 'How did you first find out about this position?'}]) {
+    const seen = [];
+    await judgeForm(inTurn([answer], seen), optional);
+    assert.equal(seen.length, 1, JSON.stringify(answer));
+  }
+});
+
+// To the screen (coordinator 27, 22 Dec 2026): the job reaches Ready with its Send; an automatic one, or a required field still open, does not.
+async function held(mode, requiredComplete, answers) {
+  const url = 'https://jobs.example.test/apply', app = {id: 'app', url, stage: 'Kit ready'}, sections = new Map([['📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [];
+  const call = async (_storage, entity, method, args) => ({'applications.get': () => app, 'applications.section': () => sections.get(args.name) || '', 'applications.set_section': () => { sections.set(args.name, args.markdown); },
+    'events.list': () => events, 'events.add': () => { events.push(args); }})[`${entity}.${method}`]?.() ?? null;
+  const store = createBackgroundApplyStore({}, {call, now: () => 1e12, realNow: () => 1e12, uuid: () => 'attempt'});
+  await store.queue(url, 's1', mode, {mode, chosenAt: 'c', ...(mode === 'auto' ? {autoConfirmedAt: 'a'} : {})});
+  await store.claim(url, 's1', 'o1');
+  const judged = await judgeForm(inTurn(answers, []), optional);
+  return store.ready(url, 's1', 'o1', {...judged, signature: 'sig', requiredComplete, safe: true, pageCurrent: true});
+}
+test('two empty optional questions: the person gets Ready with the page\'s Send; Full automation and an open required field do not', async () => {
+  const twice = [vague, {...vague, submit_control: 'Submit Application'}];
+  for (const answers of [twice, [vague, fine]]) {
+    const state = await held('fill', true, answers);
+    assert.deepEqual([state.state, state.submitControl], ['ready_for_review', 'Submit Application']);
+  }
+  for (const [mode, complete, answers] of [['auto', true, twice], ['auto', true, [vague, fine]], ['fill', false, twice]]) {
+    const state = await held(mode, complete, answers);
+    assert.deepEqual([state.state, state.reason], ['needs_user_handoff', 'incomplete_or_uncertain'], `${mode} ${complete}`);
+  }
+});
+
+test('a second ask that fails leaves the first answer; a file in doubt is not asked again; an address in a made-up label is masked', async () => {
+  let asks = 0;
+  const failing = {messages: {create: async () => { if (++asks > 1) throw new Error('429'); return {content: [{type: 'text', text: JSON.stringify(vague)}], stop_reason: 'end_turn'}; }}};
+  assert.equal((await judgeForm(failing, optional)).answer, 'needs_person');
+  const beside = {...optional, controls: [...optional.controls, {type: 'file', label: 'CV', required: true, state: 'filled', beside: 'File too large'}]}, seen = [];
+  const refused = await judgeForm(inTurn([{...vague, file_state: 'too_large'}, fine], seen), beside);
+  assert.deepEqual([refused.answer, refused.needs, seen.length], ['needs_person', 'CV', 1]);
+  assert.equal((await judgeForm(inTurn([{...vague, needs: 'Mail ada@example.test or 0041 791234567'}, fine], []), optional)).unlisted, 'Mail … or … …');
+});
+
