@@ -8,7 +8,7 @@ import { evalPanel } from './helpers/panel.js';
 const read = (path) => fs.readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const JSDOM = await loadJsdom();
 
-async function panel(session, needs = '') {
+async function panel(session, needs = '', replies = null) {
   const { window } = openPage(JSDOM, `<form>
   <label for="a">First name *</label><input id="a" required value="Ada">
   <label for="b">Email *</label><input id="b" type="email" required value="ada@example.com">
@@ -16,7 +16,7 @@ async function panel(session, needs = '') {
 </form>`);
   if (needs) window.document.documentElement.setAttribute('data-jobadabra-needs', needs);
   const reply = { matched: session.id, session, watch: [], commands: [] };
-  window.chrome = { runtime: { id: 'test', getManifest: () => ({ version: 'test' }), sendMessage: async (message) => (message.type === 'panelAllowed' ? { ok: true } : message.type === 'review' ? reply : {}), onMessage: { addListener() {} } } };
+  window.chrome = { runtime: { id: 'test', getManifest: () => ({ version: 'test' }), sendMessage: async (message) => (message.type === 'panelAllowed' ? { ok: true } : message.type === 'review' ? (replies ? (replies.length > 1 ? replies.shift() : replies[0]) : reply) : {}), onMessage: { addListener() {} } } };
   window.eval(read('extension/page/skeleton.js'));
   window.eval(read('extension/page/review-payload.js'));   // injected beside the panel: what a sync sends to the app
   window.document.documentElement.setAttribute('data-jobadabra-page', 'form');
@@ -24,7 +24,7 @@ async function panel(session, needs = '') {
   await new Promise((resolve) => setTimeout(resolve, 100));
   const root = window.document.getElementById('jobadabra-review-host').shadowRoot;
   root.querySelector('.pill').click();
-  await new Promise((resolve) => setTimeout(resolve, 2500));
+  await new Promise((resolve) => setTimeout(resolve, replies ? 4500 : 2500));
   return { window, pill: root.querySelector('.pill b').textContent, sub: root.querySelector('.pill small').textContent, fill: !root.querySelector('.fill-box').hidden, again: !root.querySelector('.verify').hidden && !root.querySelector('.verify .v-again').hidden };
 }
 
@@ -45,4 +45,13 @@ test('nor a Check again, which fills, while the page still asks for something', 
     assert.equal(before.again, true, 'positive control');
     assert.equal(after.again, false);
   } finally { before.window.close(); after.window.close(); }
+});
+
+test('a lost poll keeps what is known; the app saying it has no such session gives the form its own state back', { skip: !JSDOM }, async () => {
+  const unknown = { matched: about.id, session: { ...about, resultUnknown: true }, watch: [], commands: [] };
+  const lost = await panel(about, '', [unknown, { matched: null }]), gone = await panel(about, '', [unknown, { matched: null, session: null, watch: [], commands: [] }]);
+  try {
+    assert.doesNotMatch(`${lost.pill} ${lost.sub}`, /submit|ready/i);
+    assert.match(`${gone.pill} ${gone.sub}`, /submit|ready/i, 'the form is whole, so it is ready again: nothing stale is held');
+  } finally { lost.window.close(); gone.window.close(); }
 });
