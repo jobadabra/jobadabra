@@ -53,6 +53,7 @@ import {init as sessionNeeds} from './pages/session-needs.js';
 import {init as sessionStop} from './pages/session-stop.js';
 import {init as sessionCancelAll} from './pages/session-cancel-all.js';
 import {init as sessionLog} from './pages/session-log.js';
+import {init as stateWatch} from './pages/state-watch.js';
 import {init as runsPage} from './pages/runs-page.js';
 import {init as openItem} from './pages/open-item.js';
 import {init as reassign} from './pages/reassign.js';
@@ -184,6 +185,7 @@ document.addEventListener('open-schedules', () => openSetting('schedule'));   //
 sessionStop();
 sessionCancelAll();
 await sessionLog();
+stateWatch();   // states that cannot be, told to the app's reporter (pages/state-watch.js)
 await runsPage();
 employers();
 setTimeout(() => void sayBoardNews(toastMessage), 20000);   // a board this person asked for is supported, or can't be: said once (pages/employers-board.js)

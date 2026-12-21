@@ -42,7 +42,7 @@ export const sentryOnly = (env = process.env) => !!(env.JOBADABRA_E2E && env.GIT
 export const ENDPOINT = 'https://www.jobadabra.top/report/telemetry';
 const QUEUE = 'telemetry-queue.json';
 const MAX_QUEUE = 500, SHOWN = 20, BATCH = 50;
-export const KINDS = ['crash', 'run_failed', 'run_warning', 'form_issue', 'stuck', 'health', 'setup', 'control', 'advice', 'tab', 'search', 'flow'];   // advice: a recommendation shown / taken / dismissed (renderer/coverage-actions.js)
+export const KINDS = ['crash', 'run_failed', 'run_warning', 'form_issue', 'stuck', 'health', 'setup', 'control', 'advice', 'tab', 'search', 'flow', 'problem'];   // advice: a recommendation shown / taken / dismissed (renderer/coverage-actions.js)
 
 // Personal or secret data out of any text: keys and tokens, emails, phone numbers, the user's home folder, link
 // queries and fragments, long digit runs (IDs, card-like numbers). Then cut to `max` characters.
@@ -74,7 +74,7 @@ export function event(kind, fields, {install, version, platform = process.platfo
   for (const [key, value] of Object.entries(fields || {}).slice(0, MAX_FIELDS)) {
     if (value == null) continue;
     safe[scrub(key, 40)] = typeof value === 'number' || typeof value === 'boolean' ? value
-      : Array.isArray(value) ? value.slice(0, 20).map(item => scrub(item, 120)) : scrub(value, key === 'stack' ? 2000 : 500);
+      : Array.isArray(value) ? value.slice(0, 20).map(item => (key === 'trail' && Array.isArray(item) ? [scrub(item[0], 40), Number(item[1]) || 0] : scrub(item, 120))) : scrub(value, key === 'stack' ? 2000 : 500);
   }
   return {kind: KINDS.includes(kind) ? kind : 'crash', at: new Date(now).toISOString(), install, version, platform, os: osVersion, ...safe};
 }
@@ -124,7 +124,7 @@ export function create(storage, {version, fetcher = globalThis.fetch, endpoint =
     // Send what's queued, in batches; what the server took is removed. Off: the queue is dropped, nothing sent.
     async flush() {
       if (sending) return 0;
-      const data = load();
+      let data = load();
       if (!enabled()) { if (data.queue?.length) save({...data, queue: []}); return 0; }
       if (!data.queue?.length) return 0;
       sending = true;
@@ -134,7 +134,10 @@ export function create(storage, {version, fetcher = globalThis.fetch, endpoint =
           const batch = data.queue.slice(0, BATCH);
           const response = await fetcher(endpoint, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({events: batch})});
           if (!response.ok) break;
-          data.queue = data.queue.slice(batch.length);
+          // Why (21 Dec 2026): read again, since a report recorded while this one was on its way was overwritten by the older queue and lost. Guard: test/guards/privacy/problem-report.test.js.
+          const taken = batch.map(item => JSON.stringify(item));
+          data = load();
+          data.queue = (data.queue || []).filter(item => { const at = taken.indexOf(JSON.stringify(item)); if (at >= 0) taken.splice(at, 1); return at < 0; });   // one copy per report sent
           sent += batch.length;
           save(data);
         }
