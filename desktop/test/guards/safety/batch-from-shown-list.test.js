@@ -27,7 +27,10 @@ async function press(storage, n, {jobCodes, store = [row(0), row(1), row(2), row
     {release: async () => false, shown: asked => shownJobs(storage, asked), enqueue: async chosen => { queued = chosen.map(job => job.code); return {ok: true, outcomes: chosen.map(job => ({url: job.url, status: 'started'}))}; }});
   return {queued, reads};
 }
-beforeEach(() => viewCache.releaseHeldWrites());
+beforeEach(t => {
+  t.mock.timers.enable({apis: ['Date'], now: Date.parse('2026-12-21T10:00:00Z')});
+  viewCache.releaseHeldWrites();
+});
 
 test('a list read minutes ago chooses at once, the best jobs first; ticked jobs too', async () => {
   assert.deepEqual(await press(screen(), 2), {queued: ['n0', 'n1'], reads: 0});
@@ -60,8 +63,8 @@ test('the whole list is read when the one on screen is too old, of unknown age, 
   assert.equal((await press(drafted, 2)).reads, 1);
 });
 
-test('the age counts from the moment the store was asked, not from its answer', async () => {
+test('the age counts from the moment the store was asked, not from its answer', async t => {
   const storage = screen(), before = Date.now();
-  const read = await pipeline.jobs(storage, 200, async () => { await new Promise(resolve => setTimeout(resolve, 60)); return {code: 0, stdout: '{"jobs":[],"total":0}'}; });
-  assert.ok(Date.parse(read.readAt) - before < 50, 'stamped before the slow read');
+  const read = await pipeline.jobs(storage, 200, async () => { t.mock.timers.tick(60_000); return {code: 0, stdout: '{"jobs":[],"total":0}'}; });
+  assert.equal(Date.parse(read.readAt), before, 'stamped before the slow read');
 });
