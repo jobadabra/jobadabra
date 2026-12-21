@@ -34,6 +34,6 @@ export async function fillOne({tabId, target, top = true, label, value, expires 
     }
   }
   decide('fill', result.picked ? (result.matched === false ? 'a menu click selected another choice than asked, asked from the app' : 'a menu picked for you, asked from the app') : result.ok ? 'filled one field asked from the app' : result.armed ? 'a menu armed for your click, asked from the app' : 'could not fill one field asked from the app',
-    {field: label.slice(0, 60), translated: !!result.translated, ...(result.picked ? {matched: result.matched !== false} : {})});
+    {field: label.slice(0, 60), translated: !!result.translated, ...(result.picked ? {matched: result.matched !== false} : {}), ...(!result.ok && result.why ? {why: result.why} : {})});   // why: a fixed code, never the answer (A164)
   return result;
 }
