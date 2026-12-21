@@ -278,6 +278,16 @@ export function post(env = process.env, run = gh) {
  * "Claude: review failed" (failed() leaves the note the label reads), so a red job is never "not reviewed" (coordinator 27; Claude review on #4775). */
 export const planLimitOf = messages => planLimitHit(finalError(messages));
 
+/** After the first plan's failed Review step: writes `second=true` only when that plan is at its limit and a second plan's token is set (SECOND). Any other failure would fail the same way there, and hide its cause. */
+export function second(env = process.env) {
+  let messages = null;
+  try { messages = JSON.parse(fs.readFileSync(env.EXECUTION_FILE, 'utf8')); } catch { /* no execution file: nothing says it was a plan limit */ }
+  const limit = planLimitOf(messages), go = limit && env.SECOND === 'true';
+  if (limit) summary(go ? 'The first Claude plan is at its limit: the review runs on the second plan.' : 'The first Claude plan is at its limit and no second plan is set (CLAUDE_CODE_OAUTH_TOKEN_2).');
+  if (env.GITHUB_OUTPUT) fs.appendFileSync(env.GITHUB_OUTPUT, `second=${go}\n`);
+  return go;
+}
+
 /** After a failed Review step: a plan limit is a green job with one clear line and ONE note on the PR per head (the review is skipped, nothing is blocked, the owner sees why); any other failure stays red. */
 export function failed(env = process.env, run = gh) {
   let messages = [];
@@ -300,7 +310,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (process.argv[2] === 'gate') gate();
     else if (process.argv[2] === 'post') post();
     else if (process.argv[2] === 'failed') failed();
-    else throw new Error('usage: claude-review.mjs gate | post | failed');
+    else if (process.argv[2] === 'second') second();
+    else throw new Error('usage: claude-review.mjs gate | post | second | failed');
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
