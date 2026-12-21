@@ -95,6 +95,9 @@ const rowHead = (item, write) => [...(namesItself(item, write) ? [] : [el('b', '
 /** What a given answer is shown as in its kept row: the value, the options picked, or nothing for an agreement (its text is the row's own). */
 const shownOf = row => (row.item.kind === 'tick' ? '' : row.item.kind === 'several' ? answerOf(row).picks.join(', ') : String(row.value || '').trim());
 
+// Two fields may share one label (askedItems marks both page-only): each row is its label and which of them it is, so neither is dropped (Codex review on #5091).
+const rowIds = items => items.map((item, at) => JSON.stringify([item.label, items.slice(0, at).filter(other => other.label === item.label).length]));
+
 /**
  * Why (A77, 21 Dec 2026, 0.9.81, met live): the page stops asking a question once it is answered, so the drawn-again list lost its row and the next one moved up under the pointer, where a second press answered
  * the wrong question in the employer's form. `memory` ({order, done, list}, one per open drawer, kept by pages/session-live.js asksBlock) keeps the rows in the order first shown: an answered one stays in its place as a
@@ -103,14 +106,14 @@ const shownOf = row => (row.item.kind === 'tick' ? '' : row.item.kind === 'sever
 function withMemory(items, memory) {
   memory.order ||= [];
   memory.done ||= new Map();
-  for (const row of memory.list?.doneRows() || []) memory.done.set(row.item.label, row);
-  const asked = new Map(items.map(item => [item.label, item])), merged = [];
-  for (const label of memory.order) {
-    if (asked.has(label)) { memory.done.delete(label); merged.push({item: asked.get(label)}); asked.delete(label); }
-    else if (memory.done.has(label)) merged.push({item: memory.done.get(label).item, shown: memory.done.get(label).shown});
+  for (const row of memory.list?.doneRows() || []) memory.done.set(row.id, row);
+  const asked = new Map(rowIds(items).map((id, at) => [id, items[at]])), merged = [];
+  for (const id of memory.order) {
+    if (asked.has(id)) { memory.done.delete(id); merged.push({id, item: asked.get(id)}); asked.delete(id); }
+    else if (memory.done.has(id)) merged.push({id, item: memory.done.get(id).item, shown: memory.done.get(id).shown});
   }
-  for (const item of asked.values()) merged.push({item});
-  memory.order = merged.map(each => each.item.label);
+  for (const [id, item] of asked) merged.push({id, item});
+  memory.order = merged.map(each => each.id);
   return merged;
 }
 
@@ -136,8 +139,8 @@ export function askedList(state, {write = null, namesOnly = false, showInPage = 
   // time, and whether it is the last is asked when its turn comes.
   let turn = Promise.resolve();
   const inTurn = write && ((item, answer, last) => (turn = turn.then(() => write(item, answer, {last: last()})).catch(() => 'refused')));
-  for (const {item, shown} of merged) {
-    const row = {item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')};
+  for (const {id, item, shown} of merged) {
+    const row = {id, item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')};
     if (shown !== undefined) { renderKept(row, rows.length + 1, {write, namesOnly, shown}); rows.push(row); list.append(row.node); continue; }
     const line = el('div', 'ss-ask-line');
     if (!namesOnly) line.append(...controls(row, {write: inTurn, showInPage, typed, isLast}));
@@ -151,7 +154,7 @@ export function askedList(state, {write = null, namesOnly = false, showInPage = 
   list.answers = () => rows.filter(row => !row.done && row.input && CONTROL[row.item.kind]).map(row => ({question: row.item.label, value: String(row.value || '').trim(), ...(row.item.kind === 'several' ? answerOf(row) : {}), input: row.input}));
   list.next = () => { const open = rows.filter(one => !one.done), row = open.find(one => !one.onPage && one.item.kind !== 'page') || open[0]; return row ? {question: row.item.label, kind: row.item.kind, input: row.input, onPage: !!row.onPage} : null; };
   list.used = () => rows.some(row => row.done || row.busy);   // also while one is being written: the run goes on, and the drawer is drawn again, before that write has answered
-  list.doneRows = () => rows.filter(row => row.done).map(row => ({item: row.item, shown: row.shown ?? shownOf(row)}));
+  list.doneRows = () => rows.filter(row => row.done).map(row => ({id: row.id, item: row.item, shown: row.shown ?? shownOf(row)}));
   if (memory) memory.list = list;
   list.left = () => rows.filter(row => !row.done).length;
   return list;

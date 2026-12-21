@@ -4,6 +4,7 @@
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {serverSteps} from './server-form.js';
+import {buttonOf} from './next-step.js';
 export const INFORM_STUCK = ['email', 'told', 'other', 'site_broken'];
 
 // A hidden-browser session's own live log (lib/session-journal.js, sent with the session list), each step with its time. Its latest step is
@@ -44,6 +45,8 @@ function yourTurnWords(item, left, go) {
   if (left) return own ? t('helperState.yourTurnFieldsGo', {count: left, button: go}) : t('helperState.yourTurnFields', {count: left});
   return own ? t('helperState.yourTurnSubmitGo', {button: go}) : t('helperState.yourTurnSubmit');
 }
+/** The name of the drawer's own next button for a session in Jobadabra's browser (A78), from what its card said (`held`: {id, live}): Send while its page is held, else Continue, a closed application's one button. */
+export const goName = (item, held) => (!item.background ? '' : buttonOf([held?.id === item.id && held.live ? 'ReviewSend' : 'Continue']));
 // The steps the window derives from the session and its form report: a Chrome session, or a hidden one whose log is gone (the app restarted).
 // `go`: the name of the drawer's own next button for a session in Jobadabra's browser (Send when its page is held, Continue or Fill it again when it is closed), from the card (pages/session-steps.js).
 function derivedSteps(item, state, submitted, time, go) {

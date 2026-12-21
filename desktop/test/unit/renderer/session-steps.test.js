@@ -3,7 +3,7 @@
 import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {sessionSteps} from '../../../renderer/session-steps-list.js';
+import {goName, sessionSteps} from '../../../renderer/session-steps-list.js';
 
 const texts = steps => steps.map(step => `${step.tone}: ${step.text}`);
 
@@ -78,14 +78,21 @@ test('an application our servers worked on was never opened in Chrome, and its s
 });
 
 // A78 (21 Dec 2026, 0.9.81, met live): a form held in Jobadabra's own browser said "Opened the job in Chrome" and "then submit in Chrome"; nothing is in Chrome. The next button comes from the drawer's card:
-// Send while its page is held, Continue or Fill it again when the form is closed (pages/session-steps.js goName).
+// Send while its page is held, else Continue (goName).
 test('a form in Jobadabra\'s browser says so, never Chrome, and names the card\'s own next button', () => {
   const time = () => '14:45', held = {startedAt: 'x', status: 'running', note: 'Filling the form…', background: {mode: 'fill', state: 'needs_user_handoff'}};
   assert.deepEqual(texts(sessionSteps(held, null, {time}))[0], 'done: Opened the job in Jobadabra · 14:45');
   const last = (go, left = 1) => texts(sessionSteps({...held, status: 'done'}, {total: 3, left}, {time, go})).at(-1);
   assert.equal(last('Send'), 'now: Your turn: 1 field left, then press Send', 'a held page');
-  assert.equal(last('Fill it again', 2), 'now: Your turn: 2 fields left, then press Fill it again', 'a closed form with nothing kept');
-  assert.equal(last('Continue', 0), 'now: Your turn: review and press Continue', 'a closed form with its copy kept');
+  assert.equal(last('Continue', 2), 'now: Your turn: 2 fields left, then press Continue', 'a closed form');
+  assert.equal(last('Continue', 0), 'now: Your turn: review and press Continue', 'a closed form with nothing left');
   for (const go of ['Send', 'Continue']) assert.ok(!/Chrome/.test(texts(sessionSteps({...held, status: 'done'}, {total: 3, left: 1}, {time, go})).join(' | ')));
   assert.equal(last(''), 'now: Your turn: 1 field left, then submit in Chrome', 'a Chrome session (no card of ours) reads as before');
+});
+
+// Codex review on #5091: since #5085 a closed application's one button is Continue, kept copy or not; the step must not name a button that is not there.
+test('the step names the button the drawer has: Send for a held page, else Continue', () => {
+  assert.equal(goName({id: 'a', background: {}}, {id: 'a', live: true}), 'Send');
+  for (const background of [{kept: true}, {kept: false}, {}]) assert.equal(goName({id: 'a', background}, {id: 'a', live: false}), 'Continue');
+  assert.equal(goName({id: 'a'}, null), '');
 });

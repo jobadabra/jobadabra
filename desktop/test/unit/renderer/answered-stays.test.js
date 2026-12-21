@@ -39,3 +39,9 @@ test('a question the page asks again is open again, and a new question comes aft
   const third = askedList({pending: ['Salary', 'Notice', 'Visa']}, {write, memory});
   assert.equal(third.querySelectorAll('li')[0].querySelectorAll('input').length > 0, true, 'asked again: open again');
 });
+
+test('two fields with one label both keep their rows when the list remembers (Codex review on #5091)', () => {
+  const state = {pending: ['Phone', 'Phone', 'Notice']}, memory = {};
+  assert.deepEqual(titles(askedList(state, {memory})), ['Phone', 'Phone', 'Notice']);
+  assert.deepEqual(titles(askedList(state, {memory})), ['Phone', 'Phone', 'Notice'], 'and on the next draw');
+});
