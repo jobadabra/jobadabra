@@ -8,7 +8,7 @@ import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {test} from 'node:test';
-import {partOf, sizesOf} from '../../../integration/part.mjs';
+import {SLOW, partOf, testFiles} from '../../../integration/part.mjs';
 import {joinParts} from '../../../../tools/ci-intel/jobs/integration-intel-rows.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
@@ -66,9 +66,10 @@ test('every extension test runs in exactly one part of its CI job, and the page 
   const count = Number(parts[1]), numbers = parts[2].split(',').map(Number);
   assert.deepEqual(numbers, Array.from({length: count}, (_, at) => at + 1));
   assert.ok(text.includes(`integration/part.mjs \${{ matrix.part }}/${count}`), 'the job runs its own part');
-  const sizes = sizesOf();
-  assert.deepEqual(numbers.flatMap(number => partOf(`${number}/${count}`, sizes)).sort(), Object.keys(sizes).sort());
-  assert.throws(() => partOf('1/2', {}), /no test file/);
+  const files = testFiles();
+  assert.deepEqual(numbers.flatMap(number => partOf(`${number}/${count}`, files)).sort(), [...files].sort());
+  assert.deepEqual(Object.keys(SLOW).filter(name => !files.includes(`${name}.test.mjs`)), [], 'a renamed file keeps its seconds in part.mjs');
+  assert.throws(() => partOf('1/2', []), /no test file/);
   const one = {layer: 'extension', platform: 'linux', ms: 5, tests: [{name: 'a'}]}, two = {...one, ms: 9, tests: [{name: 'b'}]}, app = {...one, layer: 'app'};
   assert.deepEqual(joinParts([one, app, two]), [{...one, ms: 9, tests: [{name: 'a'}, {name: 'b'}]}, app]);
 });

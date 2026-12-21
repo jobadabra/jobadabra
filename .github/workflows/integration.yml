@@ -109,10 +109,8 @@ jobs:
       - name: The extension on recorded pages
         if: hashFiles('desktop/integration/extension/*.test.mjs') != ''
         working-directory: desktop/e2e
-        # desktop/integration/extension/*.test.mjs, this part of them; a part that cannot be cut stops the job here.
-        run: |
-          FILES=$(node ../integration/part.mjs ${{ matrix.part }}/2)
-          node --import ./test/stdout-to-stderr.mjs --test --test-timeout=180000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=../integration/results-reporter.mjs --test-reporter-destination="$RUNNER_TEMP/integration-results.json" $FILES
+        # desktop/integration/extension/*.test.mjs, this part of them, the slowest first; part.mjs starts them.
+        run: node ../integration/part.mjs ${{ matrix.part }}/2
       - uses: actions/upload-artifact@v6
         if: always() && hashFiles('desktop/integration/extension/*.test.mjs') != ''
         with:
