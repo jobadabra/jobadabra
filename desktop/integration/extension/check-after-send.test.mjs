@@ -82,7 +82,7 @@ after(async () => {
 /** Polls as the app's alarm does until `seen()` holds; a hang says the last state. */
 async function until(what, seen) {
   at(what);
-  for (const stop = Date.now() + capOf(CAP_MS); Date.now() < stop;) {
+  for (const stop = Date.now() + capOf(CAP_MS); Date.now() < stop;) {   // clock: relative a hang cap on this wait, not a time the test decides by
     if (await seen()) return;
     await worker.evaluate(() => globalThis.__jobPilottoBackgroundSessions.poll());
     await sleep(200);
@@ -110,9 +110,9 @@ test('a check that opens after the Send: within seconds the card is the check\'s
   const tab = context.pages().find(each => each.url().startsWith(job.url)), cdp = await context.newCDPSession(tab), hand = await liveOn(tab);
   assert.equal((await job.controller.submitControl('check123', () => pressText(cdp, SUBMIT))).ok, true, 'the Send in the drawer');
   await until('the check stands over the form', () => tab.frames().length === 2);
-  const standing = Date.now();
+  const standing = Date.now();   // clock: relative only the gap between the frame and the card is measured
   await until('the card says the site has a check for the person', () => liveCard(job.background()).kind === 'check');
-  assert.ok(Date.now() - standing < 12000, 'within seconds, not after the watch\'s 20 s');
+  assert.ok(Date.now() - standing < 12000, 'within seconds, not after the watch\'s 20 s');   // clock: relative the same gap, read again
   assert.equal(job.background().reason, 'captcha_runtime');   // words-ok: our own hand-off reason id
   const card = liveCard(job.background());
   assert.deepEqual([card.title, card.note, card.submit], ['Solve the site’s check', 'Solve it here, and your application goes on by itself.', null], 'the card says what the person does, and asks no Send of them');
