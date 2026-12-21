@@ -173,3 +173,16 @@ test('scenario: the last answer opens a new required question: it is asked next,
   assert.deepEqual(askedItems({pending: ['When does your visa end?']}).map(one => one.label), ['When does your visa end?'], 'the page\'s new report is the whole list');
   assert.equal((await answerHeld(await w.row(), [{label: 'When does your visa end?', value: '2027'}], w.controller.heldParts)).judged, true, 'and it is answered in place too');
 });
+
+// The owner, 19 Dec 2026 ("Tick in the drawer"): the person's own tick, of the text they read, goes to that page's one checkbox, and Full automation goes on only after it (#5016).
+test('scenario: Full automation held on an agreement goes on in the same page after the person ticks it in the drawer; a tick without its text writes nothing', async () => {
+  const words = 'I certify that everything here is accurate.', tick = [{label: 'I certify', key: 'certify-1', tick: true, text: words}];
+  const bare = world({mode: 'auto'}), first = await askedOne(bare, 'auto');
+  assert.deepEqual(await answerHeld(first, [{label: 'I certify', key: 'certify-1', tick: true, text: ''}], bare.controller.heldParts), {ok: false, written: []}, 'a tick without the text the person read is no tick');
+  assert.deepEqual(bare.calls, [], 'nothing written, nothing judged');
+  const w = world({mode: 'auto'}), item = await askedOne(w, 'auto');
+  const result = await answerHeld(item, tick, w.controller.heldParts);
+  assert.deepEqual([result.ok, result.judged], [true, true]);
+  assert.deepEqual(w.calls, [['answer', item.id, tick], ['goOn', item.id]], 'the tick into its own page, then the page judged again: the same run, no refill');
+  assert.deepEqual([(await w.store.read(url)).state, w.records.size], ['filling', 1]);
+});
