@@ -10,10 +10,10 @@ const doc = globalThis.document, find = doc.getElementById.bind(doc);
 Object.defineProperty(Object.getPrototypeOf(doc.createElement('button')), 'outerHTML', {configurable: true, get() { return `${this.tagName}|${this.className}|${this.textContent}|${!!this.disabled}`; }});
 doc.getElementById = id => { const old = find(id); if (old) return old; const node = doc.createElement('div'); node.id = id; doc.body.append(node); return node; };
 const ROW = {id: 'page:0', label: 'Email', kind: 'text', value: 'a@example.test', readable: true, required: true};
-let read = {ok: true, rows: [ROW], saved: [], open: []}, submit = {ok: true}, windowClosed = () => {};
+let read = {ok: true, rows: [ROW], saved: [], open: []}, submit = {ok: true}, windowClosed = () => {}, formReport = () => {};
 const calls = [];
 const known = {livePage: async () => ({open: true}), reviewRead: async () => read, liveSubmit: async (...args) => { calls.push(['liveSubmit', ...args]); return submit; },
-  liveWindowOpen: async (...args) => { calls.push(['liveWindowOpen', ...args]); return {ok: true}; }, liveOpen: async id => { calls.push(['liveOpen', id]); return {ok: true}; }, onLiveWindow: fn => { windowClosed = fn; }};
+  liveWindowOpen: async (...args) => { calls.push(['liveWindowOpen', ...args]); return {ok: true}; }, liveOpen: async id => { calls.push(['liveOpen', id]); return {ok: true}; }, onLiveWindow: fn => { windowClosed = fn; }, onReview: fn => { formReport = fn; }};
 globalThis.window.pilot = new Proxy(known, {get: (all, key) => all[key] || (async () => null)});
 const {renderLive, closeLive} = await import('../../../renderer/pages/session-live.js');
 await import('../../quiet-menu.js');
@@ -77,4 +77,38 @@ test('a receipt turns the drawer green at once, while its page picture is still 
   assert.deepEqual([band.dataset.kind, doc.getElementById('ss-next-title').textContent, !!button('Send')], ['sent', 'Submission confirmed', false]);
   assert.match(body(), /Saving to Sent/);
   assert.doesNotMatch(body(), /Show live|The live page/, 'the old form is not shown under it');
+});
+
+test('A142: a question the form shows empty is no longer open once it is filled there, and an answer that came by itself is marked as not read yet', async t => {
+  t.after(closeLive);
+  const permit = {id: 'page:1', label: 'Work permit', kind: 'text', value: '', readable: true, required: true};
+  read = {ok: true, rows: [ROW, permit], saved: [], open: ['Work permit']};
+  renderLive(itemOf('f'), {}); await tick();
+  assert.equal(!!button('Send').disabled, true, 'still empty');
+  read = {ok: true, rows: [ROW, {...permit, value: 'B permit'}], saved: [], open: []};
+  formReport({id: 'other', filled: [{label: 'Work permit'}], left: 0}); await tick();
+  assert.doesNotMatch(body(), /B permit/, 'another form’s report reads nothing');
+  formReport({id: 'f', filled: [{label: 'Email'}, {label: 'Work permit'}], left: 0}); await tick();
+  assert.match(body(), /Work permit.*Changed since you read it.*B permit/);
+  assert.equal(body().match(/Changed since you read it/g).length, 1, 'only the one that changed');
+  assert.equal(!!button('Send').disabled, false);
+});
+
+test('A142: the mark is not lost when another read overtakes, or when the page does not answer once', async t => {
+  t.after(closeLive);
+  const waits = [], landed = known.reviewRead;
+  read = {ok: true, rows: [ROW], saved: [], open: []};
+  renderLive(itemOf('g'), {}); await tick();
+  known.reviewRead = () => new Promise(done => waits.push(done));
+  t.after(() => { known.reviewRead = landed; });
+  const other = {ok: true, rows: [{...ROW, value: 'b@example.test'}], saved: [], open: []};
+  formReport({id: 'g', filled: [{label: 'Email'}], left: 1});
+  formReport({id: 'g', filled: [{label: 'Email'}], left: 0});
+  waits[0](other); await tick();
+  waits[1]({ok: false}); await tick();
+  assert.equal(!!button('Send').disabled, true, 'a page that did not answer is not sent');
+  formReport({id: 'g', filled: [{label: 'Email'}], left: 0});
+  assert.equal(waits.length, 3, 'the next report asks again');
+  waits[2](other); await tick();
+  assert.match(body(), /Changed since you read it.*b@example\.test/);
 });

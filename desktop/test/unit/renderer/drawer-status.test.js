@@ -89,3 +89,8 @@ test('a send the site refused for its check: not sent, solve it again, no "was i
   assert.equal(of(refused).kind, 'refused');
   assert.match(drawerStatus({background: refused, card: liveCard(refused)}).path.at(-1).label, /check not verified/);
 });
+
+test('A127: a reopened page that already counts its fields says the count, not "Opening the page"', () => {
+  assert.equal(of({state: 'queued', restored: true}, {facts: {filled: 5, fields: 7}}).text, 'Putting back your answers, 5 of 7');
+  assert.equal(of({state: 'preflight', restored: true}, {facts: {filled: 3, fields: 7}}).text, 'Putting back your answers, 3 of 7');
+});

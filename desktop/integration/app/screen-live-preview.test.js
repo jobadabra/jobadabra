@@ -84,15 +84,17 @@ test('a page that is gone says why and offers Continue, no Watch live and no Try
   assert.equal(tryAgain, false, 'no card says Try again');
 });
 
-test('a closed form asks each open question once, with Continue as its one main button, and what was typed survives a redraw', live, () => {
+test('a closed form asks each open question once, with Answer as its one main button, and what was typed survives a redraw', live, () => {
   const {asks} = probe.result;
   assert.deepEqual(asks.values, ['1 month', ''], 'the typed answer is still in its box after the drawer drew again');
   assert.deepEqual(probe.result.cursor, {had: true, redrawn: true, kept: true}, 'the drawer was drawn again and the cursor is still in the box');
-  assert.ok(asks.buttons.includes('Continue'), JSON.stringify(asks.buttons));
-  assert.deepEqual(asks.buttons.filter(text => /Continue filling|Later/.test(text)), []);
+  // Why-changed: its one main button was Continue — owner, 22 Dec 2026, via coordinator 27, A140 "Answer, then Continue": the questions asked here come first, then Continue.
+  assert.ok(asks.buttons.includes('Answer'), JSON.stringify(asks.buttons));
+  assert.deepEqual(asks.buttons.filter(text => /^Continue|Later/.test(text)), [], 'one main button, never Continue beside it');
   // Why-changed (owner, 21 Dec 2026: "instead of putting all the buttons in the actions menu. Let's use icons"): it waited in the drawer's menu.
   assert.deepEqual([asks.buttons.includes('Cancel application'), asks.words.includes('Cancel application')], [true, false], 'Cancel is an icon with its name in the label, never a second button with words');
-  assert.match(asks.title, /The form closed · 2 left/);
+  // Why-changed: it said 2 left with one already typed — owner, 22 Dec 2026, via coordinator 27, A140 "Answer, then Continue": a typed answer counts, so Continue comes once none is left.
+  assert.match(asks.title, /The form closed · 1 left/, 'the notice period is typed: one question is left');
   for (const question of ['What is your notice period?', 'Do you need a visa?']) assert.equal(asks.text.split(question).length - 1, 1, `"${question}" shows once in the whole drawer`);
   assert.match(asks.row, /2 questions, first: “What is your notice period\?”/, 'the row counts the questions and names the first (owner, 20 Dec 2026, the rows render)');
 });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
 import {SECTIONS, STEPS, buttonOf, jobStep, lineOf, needSections, nextStep, readyStep, sectionOf} from '../../../renderer/next-step.js';
+import {askedItems} from '../../../renderer/asked-items.js';
 import {missingOf} from '../../../lib/triage-match.js';
 import {consentMatch} from '../../../renderer/apply-triage-mode.js';
 import {keyOf} from '../../../renderer/question-filter.js';
@@ -88,7 +89,8 @@ test('the sections go from the easiest to the hardest, each job once, an empty s
   assert.deepEqual(needSections([]), []);
 });
 
-test('an unread form sits under Check or restart while a known final review stays one step away', () => {
+// Why-changed: it sat under Check or restart (owner, 21 Dec 2026) — owner, 22 Dec 2026, asked with choices: "Own section": a last section "Not started yet".
+test('A117: a job that was only checked sits in its own last section, never beside an interrupted application', () => {
   const reads = ['unknown', 'posting', 'frame', 'check'].map(why => ({eligible: true, captcha: false, login: false, accountCreation: false, simple: false, why, questions: []}));
   const unknown = reads.map(read => ({item: {id: read.why}, step: jobStep(read), fit: 95}));
   const final = {item: {id: 'final'}, step: nextStep({kind: 'form', status: 'done'}, {ready: true}), fit: 70};
@@ -96,8 +98,13 @@ test('an unread form sits under Check or restart while a known final review stay
   assert.ok(unknown.every(({step}) => lineOf(step) === 'Not started yet'));
   assert.deepEqual(needSections([...unknown, final]).map(({name, rows}) => [name, rows.map(({item}) => item.id)]), [
     ['one', ['final']],
-    ['restart', ['unknown', 'posting', 'frame', 'check']],
+    ['start', ['unknown', 'posting', 'frame', 'check']],
   ]);
+});
+
+test('A117: an interrupted application and a job never started are two sections, the never started one last', () => {
+  const sections = needSections([{item: {id: 'new'}, step: ['Apply', {}], fit: 99}, {item: {id: 'cut'}, step: ['Continue', {}], fit: 10}]);
+  assert.deepEqual(sections.map(({name, rows}) => [name, rows.map(({item}) => item.id)]), [['restart', ['cut']], ['start', ['new']]]);
 });
 
 test('every step has a button and a line in every language, never a raw key', () => {
@@ -184,8 +191,8 @@ test('a checked job with nothing named says Apply, with words for every reason t
 test('a checked job that asks for a check or a sign-in says Apply too: nothing of it is open yet', () => {
   const read = more => ({eligible: true, captcha: false, login: false, accountCreation: false, simple: false, why: 'unknown', questions: [], ...more});   // words-ok: our own read's fields
   const said = step => [buttonOf(step), lineOf(step), sectionOf(step[0])];
-  assert.deepEqual(said(jobStep(read({captcha: true}))), ['Apply', 'Not started yet. This site asks for a check', 'restart']);   // words-ok: our own read's fields
-  assert.deepEqual([said(jobStep(read({login: true}))), said(jobStep(read({accountCreation: true})))], [['Apply', 'Not started yet. This site asks you to sign in', 'restart'], ['Apply', 'Not started yet. This site asks you to sign in', 'restart']]);
+  assert.deepEqual(said(jobStep(read({captcha: true}))), ['Apply', 'Not started yet. This site asks for a check', 'start']);   // words-ok: our own read's fields
+  assert.deepEqual([said(jobStep(read({login: true}))), said(jobStep(read({accountCreation: true})))], [['Apply', 'Not started yet. This site asks you to sign in', 'start'], ['Apply', 'Not started yet. This site asks you to sign in', 'start']]);
 });
 
 // Why (A61, seen live 21 Dec 2026): a checked job's row named "Data Consent" with an Answer button, and the app has no place to answer a consent; with only that left the step is Apply (owner, 21 Dec 2026), since nothing is open yet.
@@ -197,7 +204,7 @@ test('a checked job names and counts only the questions the app can take; with o
   assert.deepEqual(jobStep(read([CONSENT, ESSAY, NOTICE])), ['AnswerNamed', {question: NOTICE, count: 0}], 'mixed');
   assert.deepEqual(jobStep(read([CONSENT])), ['Apply', {}], 'only form-only ones left');
   assert.deepEqual([lineOf(jobStep(read([CONSENT, ESSAY]))), buttonOf(jobStep(read([CONSENT, ESSAY])))], ['Not started yet', 'Apply']);
-  assert.equal(needSections([{item: {}, step: jobStep(read([ESSAY])), fit: 1}])[0].name, 'restart');
+  assert.equal(needSections([{item: {}, step: jobStep(read([ESSAY])), fit: 1}])[0].name, 'start');
 });
 
 // Owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)": "Finish the form" for a whole form everywhere, "Answer" only where the drawer can answer.
@@ -207,7 +214,8 @@ test('a row whose questions only the form can take (several answers, a file) say
   const pageOnly = nextStep({id: 'f', kind: 'form', status: 'input', background});
   assert.deepEqual([pageOnly[0], buttonOf(pageOnly)], ['FinishForm', 'Finish the form']);
   const mixed = nextStep({id: 'm', kind: 'form', status: 'input', background: {...background, pending: ['Notice period', ...background.pending]}});
-  assert.deepEqual([mixed[0], mixed[1].question, mixed[1].count, buttonOf(mixed)], ['AnswerNamed', 'Notice period', 0, 'Answer'], 'only what the drawer answers is named and counted');
+  // Why-changed: the count left out what only the page takes, so the row said 2 where its drawer listed 3 (A105) — coordinator 27, 22 Dec 2026: the row says the drawer's own number, and names the first one answered in the app.
+  assert.deepEqual([mixed[0], mixed[1].question, mixed[1].count + 1, buttonOf(mixed)], ['AnswerNamed', 'Notice period', 3, 'Answer'], 'named: the first the drawer answers; counted: all it lists');
   for (const step of ['CheckFile', 'CheckFileAny', 'CheckFiles']) assert.equal(buttonOf([step, {}]), buttonOf(['FinishForm', {}]), `${step}: one word for the whole form`);
 });
 
@@ -257,4 +265,34 @@ test('a refused application says the site did not accept it, under Check or rest
     assert.deepEqual([step[0], lineOf(step), buttonOf(step)], ['Refused', 'The site did not accept this application', 'Look at the form']);
   }
   assert.equal(sectionOf('Refused'), 'restart');   // nothing to answer in the app (owner's pictures, 21 Dec 2026, via coordinator 27)
+});
+
+test('A105: the row counts every question its drawer lists, one only the page can take included, and names the first the app can take', () => {
+  const form = {pending: ['Certificate', 'Notice period', 'Salary'], asks: [{key: 'c', label: 'Certificate', type: 'file', options: []}]};
+  for (const reason of ['incomplete_or_uncertain', 'app_closed']) {
+    const step = nextStep(held(reason), {left: 3, form});
+    assert.deepEqual(step, ['AnswerNamed', {question: 'Notice period', count: askedItems(form).length - 1}], reason);
+    assert.match(lineOf(step), /^3 questions/, reason);
+  }
+});
+
+// Owner, 22 Dec 2026, asked with choices: "Say why, wait for you". After a restart the row said only that the answers are kept.
+test('A136: a form that waited at the site\'s check, its page gone, says the site asked for a check and offers Continue', () => {
+  for (const kept of [true, false]) {
+    const step = nextStep(held('captcha_runtime', {kept}), {closed: true});
+    assert.deepEqual([lineOf(step), buttonOf(step)], ['The site asked for a check. Continue opens it again.', 'Continue']);
+  }
+  assert.equal(lineOf(nextStep(held('sign_in_required', {kept: true}), {closed: true})), 'Your answers are kept and go back into the form', 'another reason keeps its own words');
+});
+
+// Owner, 22 Dec 2026, asked with choices: "Answer, then Continue", the same in the row and the drawer.
+test('A140: a closed form says Answer while a question is open, then Continue once each is answered in the drawer', () => {
+  const file = {key: 'p', label: 'Portfolio (PDF)', type: 'file', options: [], multiple: false}, closed = held('app_closed', {kept: true, pending: ['Notice period', 'Salary', file.label], asks: [file]});
+  const said = drafts => { const step = nextStep(closed, {drafts}); return [buttonOf(step), step[1].question]; };
+  assert.deepEqual(said({}), ['Answer', 'Notice period']);
+  assert.deepEqual(said({'Notice period': '1 month'}), ['Answer', 'Salary'], 'the one still open is named');
+  assert.deepEqual(said({'Notice period': '1 month', Salary: '  '}), ['Answer', 'Salary'], 'a blank is no answer');
+  assert.deepEqual(said({'Notice period': '1 month', Salary: '90000'}), ['Continue', undefined], 'the file is taken on the page, once it is open again');
+  assert.equal(buttonOf(nextStep(held('app_closed', {kept: true, pending: [file.label], asks: [file]}))), 'Continue', 'nothing the closed drawer can take');
+  assert.equal(buttonOf(nextStep(held('incomplete_or_uncertain', {pending: ['Notice period']}), {drafts: {'Notice period': 'x'}})), 'Answer', 'an open page takes the answer itself: typed is not yet in it');
 });

@@ -21,8 +21,8 @@ export async function readHandoff(address, openCdp = openCdpSession, options) {
 /** Read only the editable fields for a recovery checkpoint, over a short session independent of the preview. */
 export const readFormEdit = address => readHandoff(address, undefined, {edits: true});
 
-// Why (5 Nov 2026, owner: the preview is "sometimes broken (\"Try again\")"; spec 2026-11-05-applying-redesign, decision 4): a page that is gone never comes back by asking again, so the card says why and points to the way out.
-const CLOSED = 'This application\'s form is no longer open in Jobadabra\'s browser: it was stopped, cancelled or the app restarted. Open in my browser opens the job in your own browser.';
+// Why (5 Nov 2026, owner: the preview is "sometimes broken (\"Try again\")"; spec 2026-11-05-applying-redesign, decision 4): a page that is gone never comes back by asking again, so the card says why and names the way on it really has, Continue (A131, 22 Dec 2026: it named a button the drawer does not offer).
+const CLOSED = 'This application\'s form is no longer open in Jobadabra\'s browser: it was stopped, cancelled or the app restarted. Once nothing is left to answer, Continue opens it again.';
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const SLOW_SEND_MS = 20000;   // from the press to the click done: past it we hear of it (flow-health.js), on any computer
 const PRESS_FAILED = {not_ready: 'This application was already sent, or it was handed to you. Check it in Applying.', covered: 'Something on the page covers its Submit button. Close it in the live page, then press Submit again.',
@@ -84,7 +84,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     const dropped = {ok: false, error: 'The live page was closed before it opened.'};
     const address = await page(id).catch(() => undefined);
     if (stale(id, mine)) return dropped;
-    if (address === undefined) return {ok: false, error: 'Jobadabra\'s browser did not answer. Press Watch live to ask again, or use Open in my browser.'};
+    if (address === undefined) return {ok: false, error: 'Jobadabra\'s browser did not answer. Press Watch live to ask again.'};
     if (!address) return {ok: false, closed: true, error: CLOSED};
     const cdp = await openCdp(address);
     if (stale(id, mine)) { await cdp.detach().catch(() => {}); return dropped; }
@@ -105,7 +105,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
       ended(); frames.close();
       await cdp.detach().catch(() => {});
       log('apply', 'the live page could not be opened', {session: id});
-      return {ok: false, error: 'The live page could not be opened. Press Watch live to ask again, or use Open in my browser.'};
+      return {ok: false, error: 'The live page could not be opened. Press Watch live to ask again.'};
     }
     if (stale(id, mine)) { ended(); frames.close(); await cdp.detach().catch(() => {}); return dropped; }
     opened.add(id);

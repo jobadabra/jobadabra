@@ -162,7 +162,14 @@ test('a form that still asks named questions has one main button, to the next qu
   assert.deepEqual([closed.kind, closed.asks], ['closed', 2]);
   assert.equal(closed.title, 'The form closed · 2 left');
   assert.match(closed.note, /Continue fills it from the start with your answers\.$/);
-  assert.deepEqual(liveButtons(closed, {window: true}), {row: ['continueFilling'], menu: ['skip']});
+  // Why-changed: a closed form always said Continue (#5085) — owner, 22 Dec 2026, asked with choices: "Answer, then Continue" (A140).
+  assert.deepEqual(liveButtons(liveCard({state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1}, facts(1), {at, asks: 2, open: 1}), {window: true}), {row: ['answerHere'], menu: ['skip']});
+  // Owner, 22 Dec 2026, on the pictures: "Yes, with the new text (Recommended)": while the button says Answer, no words name a Continue button.
+  const note = (kept, open) => liveCard({state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1, kept}, facts(1), {at, asks: 2, open}).note;
+  assert.equal(note(true, 1), 'Jobadabra’s browser closed this form. Your answers are kept. Answer what is left, then continue.');
+  assert.doesNotMatch(note(false, 1), /Continue|are kept/, 'with no copy it never says the answers are kept');
+  assert.match(note(true, 0), /Continue puts them in\.$/);
+  assert.deepEqual(liveButtons(closed, {window: true}), {row: ['continueFilling'], menu: ['skip']}, 'nothing left to answer here');
   const held = liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1}, facts(2), {at, asks: 2});
   assert.deepEqual([held.kind, held.show, held.asks, held.title], ['review', true, 2, '2 left · then Send']);
   const auto = liveCard({mode: 'auto', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1}, facts(2), {at, asks: 1});
@@ -191,6 +198,7 @@ test('a held human check stays interactive and a closed check hides stale questi
   assert.equal(closed.input, false);
   assert.equal(closed.asks, undefined);
   assert.equal(liveButtons(closed).row.includes('continueFilling'), false);
+  assert.equal(closed.note, 'The site asked for a check. Continue opens it again.', 'A136: says why it waits (owner, 22 Dec 2026)');
 });
 
 // Why-changed: it offered Open in my browser only (18 Dec 2026) — owner, 21 Dec 2026, via coordinator 27: "We should never have to 'Open in my browser' because this opens the session from scrtach". It keeps its place in Ready to send.

@@ -10,6 +10,7 @@ import {createBackgroundApplyStore} from '../lib/background-apply-store.js';
 import {createKeptForms} from '../lib/kept-forms.js';
 import {createFormKeeper} from '../lib/kept-forms-keeper.js';
 import {KIT_SECTION} from '../lib/store/kit-section.js';
+import {sessionDuration} from '../renderer/session-state.js';
 
 const url = 'https://jobs.example.test/role', session = 'original-session', owner = 'restarted-browser';
 const beforeUpdate = Date.parse('2026-12-18T08:15:00Z'), restart = beforeUpdate + 8 * 3600000;
@@ -198,4 +199,15 @@ test('only saved answers from the same session, job and checkpoint can refill a 
   assert.equal(kept.markChecked(marked(checkpoint), verdict, url), 1);
   const [checked] = kept.answersFor(marked(checkpoint), [field], url).answers;
   assert.deepEqual([checked.value, checked.recheck], ['Checked blue', undefined]);
+});
+
+// The owner's live test of 0.9.87 (A130, 22 Dec 2026): the log of a form reopened after days said "Filling · 74h 54m", 27 s into its run.
+test('a form reopened after a restart is timed from its reopening, not from the application\'s first start', async () => {
+  const {controller, record} = await world({mode: 'fill'});
+  controller.markUpdatedStart([session]);
+  await poll(controller);
+  assert.equal(record.background.state, 'preflight', 'the app is at work on it again');
+  assert.equal(record.background.runAt, restart);
+  assert.equal(sessionDuration(record, restart + 27000), '27s');
+  assert.equal(sessionDuration({...record, background: {...record.background, runAt: 0}}, restart + 27000), '8h 00m', 'what it said before: the time since the first start');
 });

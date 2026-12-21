@@ -13,14 +13,14 @@ import {clockTime} from './activity.js';
 import {$, show} from './core.js';
 import {renderJobs} from './jobs.js';
 import {openView, remembered} from './nav.js';
-import {cancelAllButton, chromePaused, isSubmitted, rowTell, stopShown, tabAddress} from '../session-state.js';
+import {cancelAllButton, chromePaused, isSubmitted, rowTell, runSince, stopShown, tabAddress} from '../session-state.js';
 import {sessionModeChip} from '../background-status.js';
 import {checkingTab, tabLost, formGone, formReady, formShown, reviewStates, silentChrome, waitingChrome} from './session-needs.js';
 import {nudgeMissingDetails} from './contact-proposals.js';
 import {sessionPanels} from '../sessions-cache.js';
 import {isLive, logChoice, openLog, refreshSessions, renderDock, renderNextStep, resumeSession, sessionCompany, sessionDuration, sessionJob, sessionList, sessionLogo, sessionReview, sessionState, sessionTail, sessionTitle, sentSessions, sessionsFromCache, sessionsLoaded, ticking} from './sessions.js';
 import {richText} from './rich-text.js';
-import {renderSteps, terminalShown, toggleTechnicalLog} from './session-steps.js';
+import {formLogText, renderFormLog, renderSteps, terminalShown, toggleTechnicalLog} from './session-steps.js';
 import {toastMessage} from './startup.js';
 import {storeName} from '../store-words.js';
 import {NO_PLACE} from '../targets.js';
@@ -32,7 +32,8 @@ import {stepAt} from './session-step.js';
 import {paintNeeds, rowMore} from './needs-list.js';
 import {applicationMenu, listMenu} from './session-menu.js';
 import {paintIconActions} from './icon-actions.js';
-import {askHeldPages} from './held-pages.js';
+import {askDrafts} from './drafts-seen.js';
+import {askHeldPages, pageClosed} from './held-pages.js';
 import {rowStatus} from '../drawer-status.js';
 import {sendingSince} from '../ready-sending.js';
 import {statusMark} from '../status-mark.js';
@@ -172,7 +173,9 @@ export function renderSessionPage() {
       company: job.company?.trim() || entry.company, location: job.location?.trim() || entry.location, code: job.code || entry.jobCode,
       logo: sessionLogo(entry), status: rowStatus(entry, sendingSince(entry.id)), open: () => openSession(entry.id), press: (step, button) => shared.doStep(entry, step, button), menu: () => applicationMenu(entry), ending: !!entry.cancelling, current: entry.id === item?.id && drawerOpen()};
   };
-  void askHeldPages(sessionList, () => document.dispatchEvent(new Event('applying-stage')));
+  const redraw = () => document.dispatchEvent(new Event('applying-stage'));
+  void askHeldPages(sessionList, redraw);
+  void askDrafts(sessionList, pageClosed, redraw);
   paintNeeds($('ap-needs-sections'), [...unsureOf(sessionList), ...rowsOf(sessionList, 'needs')].map(needRow).concat(shared.needRows || []), reason => toastMessage(t('pagesReadyTab.actionFailed'), reason, null, 'bad'));
   if (!item) { clearHeader(); return; }
   const [label, tone] = stateOf(item);
@@ -220,7 +223,7 @@ export function renderSessionPage() {
     : item.status === 'input' && !isLive(item) ? [t('pagesFinalLabels.closedWithApp'), 'neutral']
     : item.status === 'input' ? [t('pagesFinalLabels.waitingReply'), 'warn'] : [label, tone];
   const livePill = pill(`${logLabel} · ${sessionDuration(item)}`, logTone, {dot: true});
-  if (item.status === 'running') ticking(livePill, `${logLabel} · `, item.startedAt);
+  if (item.status === 'running') ticking(livePill, `${logLabel} · `, runSince(item));
   $('ss-live-state').replaceChildren(livePill);
   $('ss-log-last').textContent = `> ${isSubmitted(item) ? t('pagesDynamicSessionReports.m344', {"storeName": storeName()}) : review ? t('pagesSessionStates.filledReview') : item.note || t('pagesCommon.starting')}`;
   // A session that isn't running (closed with the app, or ended) takes no typing: say so, with Resume one click away.
@@ -233,6 +236,7 @@ export function renderSessionPage() {
     : item.resumable
     ? (resumeOffered() ? ai(t('pagesAuditPunct.a52')) : t('pagesSessionStates.conversationReference'))
     : t('pagesSessionStates.endedNew');
+  renderFormLog(item);   // a form in Jobadabra's browser has its own steps, never Claude's terminal (A97)
   openLog(logChoice[item.id] ?? item.status === 'running', false);
 }
 function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
@@ -271,6 +275,7 @@ export async function attachTerminal(id) {
   // A finished session reads as its conversation (page text, full width); the terminal is for a running Claude
   // (Resume brings it back). Without a transcript, the recorded screen.
   const item = sessionList.find(entry => entry.id === id);
+  if (item && renderFormLog(item)) { shared.termShownFor = id; return; }
   const talk = item && !isLive(item) ? await window.pilot.sessionTranscript(id).catch(() => null) : null;
   const asText = !!talk?.length;
   show($('ss-transcript'), asText);
@@ -330,7 +335,8 @@ export async function init() {
   $('ss-list-more').replaceChildren(moreButton(listMenu, t('pagesCommon.more')));   // what acts on every application
   $('ss-offline-resume').addEventListener('click', () => { const item = sessionList.find(entry => entry.id === shared.openSessionId); if (item) resumeSession(item); });
   $('ss-copy').addEventListener('click', async () => {
-    const text = (await window.pilot.sessionOutput(shared.openSessionId)).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '');
+    const form = sessionList.find(entry => entry.id === shared.openSessionId && entry.background);
+    const text = form ? formLogText(form) : (await window.pilot.sessionOutput(shared.openSessionId)).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '');
     await navigator.clipboard.writeText(text);
     toastMessage(t('pagesSessionStates.logCopied'), t('pagesSessionStates.outputClipboard'), NO_PLACE.done, 'good');
   });
