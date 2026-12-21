@@ -72,7 +72,7 @@
   window.__jobadabraTopLayer?.onMove(layer => { if (layer !== host) return; if (!inModal()) openedInModal = false; else if (open && !openedInModal) setOpen(false); });   // panel-top-layer.js moved it
   pill.onclick = () => { userMoved = true; setOpen(!open); openedInModal = open && inModal(); };
   const askOpen = () => { yielded = false; autoOpen(); };   // Why (Claude review on #5132): one fold must not keep a later note or check prompt in the pill
-  window.__jobadabraPanelYields?.({card, fold: () => { yielded = true; setOpen(false); }, wake: () => { if (yielded) askOpen(); }, busy: () => filling || applyWorking || stepShowing()});
+  window.__jobadabraPanelYields?.({card, fold: () => { yielded = true; setOpen(false); }, wake: () => { if (yielded) askOpen(); }, busy: () => filling || stepShowing() || (applyWorking && !stopped)});
   $('.min').onclick = () => { userMoved = true; setOpen(false); openedInModal = false; };   // minimise: back to the pill
   $('.x').onclick = () => { userMoved = true; setOpen(false); host.hidden = true; look(false); if (applyWorking) send({type: 'applyVerdict', verdict: 'your-turn'}).catch(() => {}); };   // close: the panel is out of the way until the page loads again; the overlay goes with it and a later step does not bring it back, as the Stop is on the panel (#1558)
   const stopButtons = [...root.querySelectorAll('.stop-btn, .pill-stop')], stopsBack = () => { for (const button of stopButtons) { button.disabled = false; button.textContent = t("panel.stop", 'Stop'); } };

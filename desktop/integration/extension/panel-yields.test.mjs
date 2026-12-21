@@ -94,7 +94,7 @@ test('the card folds for the field it would cover, and stays for one it does not
 const FORM = `<body style="margin:0;height:2400px">
   <label>First name <input id="first" required style="position:absolute;left:20px;top:200px"></label>
   <label>Last name <input id="last" required style="position:absolute;left:20px;top:250px"></label>
-  <label>Under the panel <input id="under" required style="position:absolute;right:40px;top:520px;width:200px"></label></body>`;
+  <label>Under the panel <input id="under" required style="position:absolute;right:40px;top:590px;width:200px"></label></body>`;
 
 test('the real panel: a fold stays a pill through progress, and a note or the pill opens it again', TEST_CAP, clocked(TEST_MS, async () => {
   at('starting Chromium');
@@ -125,6 +125,19 @@ test('the real panel: a fold stays a pill through progress, and a note or the pi
     assert.equal(await card.isVisible(), false);
     at('a note opens it');
     await page.evaluate(() => window.fromWorker({type: 'panelNote', text: 'A dialog is in the way'}));
+    await shown('visible');
+    const refold = async () => { await page.locator('#last').focus(); await page.keyboard.press('Tab'); await shown('hidden'); };
+    at('a Stop opens a folded panel');
+    const stop = () => page.evaluate(() => window.fromWorker({type: 'stopped', at: Date.now() + 1000}));
+    await stop();   // ends the step above: while the worker is at work a Tab never folds
+    await refold();   // a stopped page is not at work
+    await page.evaluate(() => { window.fromWorker({type: 'started'}); window.fromWorker({type: 'panelStep', text: 'Reading this page'}); });
+    assert.equal(await card.isVisible(), false);
+    await stop();
+    await shown('visible');
+    at('the page saying it needs the person opens it');
+    await refold();
+    await page.evaluate(() => document.documentElement.setAttribute('data-jobadabra-needs', 'captcha'));
     await shown('visible');
   } finally { await browser.close(); }
 }));
