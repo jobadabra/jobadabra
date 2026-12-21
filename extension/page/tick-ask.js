@@ -42,7 +42,8 @@
     const want = at => picks.has(options[at].name), kept = wanted => options.every(({box}, at) => box.isConnected && box.checked === wanted(at));
     await put(want);
     if (!kept(want)) { await put(at => before[at]); return false; }
-    for (const {box} of options) { delete box.dataset.jobadabraTicked; box.dataset.jobadabraTheirs = box.dataset.jobadabraGiven = ''; }   // the ones left empty too: the whole answer is theirs (desktop/ready-fill/live.mjs, page/fill-checks.js putBackBoxes)
+    const when = Date.now();
+    for (const [at, {box}] of options.entries()) { delete box.dataset.jobadabraTicked; box.dataset.jobadabraTheirs = ''; box.dataset.jobadabraGiven = `${want(at) ? 1 : 0}.${when}`; }   // the ones left empty too: the whole answer is theirs, and the mark says what it was (desktop/lib/kept-boxes.js, desktop/ready-fill/live.mjs, page/fill-checks.js putBackBoxes)
     return true;
   };
 })();

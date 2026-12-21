@@ -232,7 +232,7 @@ test('a refill types an earlier value only when it was judged; a declaration lef
 
 // Coordinator 27, 21 Dec 2026: the options picked in the drawer hold as their other answers do (#5008), so Full automation never sends a form that lost one.
 test('a form that does not hold every option the person picked, or ticks one they left empty, is not proven theirs', async t => {
-  const r = await rig(t), box = (value, checked) => ({key: 'tools', value, words: `Tools | ${value}`, checked, given: true}), picked = [box('Excel', true), box('Tableau', false)];
+  const r = await rig(t), box = (value, checked) => ({key: 'tools', value, words: `Tools | ${value}`, checked, given: `${checked ? 1 : 0}.100`}), picked = [box('Excel', true), box('Tableau', false)];
   const save = (boxes, seen = ['tools']) => { const page = read(FILLED); r.kept.save('s1', JOB, {...page, snapshot: {...page.snapshot, boxes, seen}}); };
   save(picked);
   assert.equal(r.kept.notTheirs('s1'), '');
@@ -244,4 +244,29 @@ test('a form that does not hold every option the person picked, or ticks one the
   assert.equal(r.kept.notTheirs('s1'), 'unproven', 'the pick is gone from the page');
   save(picked);
   assert.equal(r.kept.notTheirs('s1'), '', 'put back as they left it');
+});
+
+// Codex on #5041, 21 Dec 2026: the run reads the page right before Submit, and took what the site had changed for the person's answer.
+test('a box the site changes after the person answered never becomes their answer; a newer answer or their own hand does', async t => {
+  const r = await rig(t), words = value => `Tools | ${value}`, box = (value, checked, given) => ({key: 'tools', value, words: words(value), checked, ...(given ? {given} : {})});
+  const save = (boxes, byPerson = false) => { const page = read(FILLED); r.kept.save('s1', JOB, {...page, snapshot: {...page.snapshot, boxes, seen: ['tools']}}, {byPerson}); };
+  const theirs = () => r.kept.boxesFor(JOB).map(each => [each.value, each.checked]), answer = [['Excel', true], ['SQL', false]];
+  save([box('Excel', false, '1.100'), box('SQL', false, '0.100')]);
+  assert.deepEqual([theirs(), r.kept.notTheirs('s1')], [answer, 'unproven'], 'changed before the first read: the mark says what they answered');
+  save([box('Excel', true, '1.100'), box('SQL', false, '0.100')]);
+  assert.equal(r.kept.notTheirs('s1'), '');
+  for (const [what, boxes] of [['a pick taken off', [box('Excel', false, '1.100'), box('SQL', false, '0.100')]], ['one ticked beside it', [box('Excel', true, '1.100'), box('SQL', true, '0.100')]],
+    ['drawn again with another tick', [box('Excel', true), box('SQL', true)]], ['drawn again empty', []]]) {
+    save(boxes);
+    assert.deepEqual([theirs(), r.kept.notTheirs('s1')], [answer, 'unproven'], what);
+  }
+  save([], true);
+  assert.deepEqual([theirs(), r.kept.notTheirs('s1')], [answer, 'unproven'], 'drawn again empty while the form was theirs');
+  save([box('Excel', true), box('SQL', false)]);
+  assert.equal(r.kept.notTheirs('s1'), '', 'drawn again as they answered');
+  save([box('Excel', false, '0.200'), box('SQL', true, '1.200')]);
+  assert.deepEqual([theirs(), r.kept.notTheirs('s1')], [[['Excel', false], ['SQL', true]], ''], 'a second answer in the drawer');
+  save([box('Excel', true, '0.200'), box('SQL', true, '1.200')], true);
+  save([box('Excel', true, '0.200'), box('SQL', true, '1.200')]);
+  assert.deepEqual([theirs(), r.kept.notTheirs('s1')], [[['Excel', true], ['SQL', true]], ''], 'ticked by their own hand on the page, and still theirs at the next read');
 });

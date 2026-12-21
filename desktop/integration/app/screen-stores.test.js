@@ -52,7 +52,8 @@ before(async () => {
       const checked = await kit.until(() => { const found = [...document.querySelectorAll('.ui-multi [aria-checked="true"]')]; return found.length && found.map(node => node.dataset.id); }, 'the Show menu');
       if (!checked.includes(id)) document.querySelector(`.ui-multi [data-id="${id}"]`).click();
       for (const other of checked) if (other !== id) document.querySelector(`.ui-multi [data-id="${other}"]`).click();
-      document.dispatchEvent(new window.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+      document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));   // where a real key goes: the focused row of the open menu
+      await kit.until(() => !document.querySelector('.ui-multi'), 'the Show menu to close');
     };
     const rowUrls = () => [...document.querySelectorAll('#jobs-body .job-row')].map(row => row.dataset.url);
     await section('saved', async () => {

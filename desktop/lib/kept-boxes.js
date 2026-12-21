@@ -6,13 +6,18 @@ const MAX_BOXES = 500, MAX_WORDS = 8000;   // a longer text is not kept: cut wor
 const idOf = box => `${box.key}\n${box.value}`, proofOf = box => `box\n${idOf(box)}`;
 
 /** The next kept boxes from the last ones and a fresh read (live.mjs SNAPSHOT `boxes`: the person's, `seen`: every box the page has): one the page does not show stays, and a box now
- * read without their hand is let go only when the form was theirs at that read (`byPerson`): a fill that has not put it back yet takes nothing away. */
+ * read without their hand is let go only when the form was theirs at that read (`byPerson`): a fill that has not put it back yet takes nothing away.
+ * `given`: the mark of an answer to a several-choice question from the drawer, '1.<when>' ticked or '0.<when>' left empty (extension/page/tick-ask.js).
+ * Why (Codex on #5041, 21 Dec 2026): a read by the run took the page's own change for the person's answer, and Full automation then compared the page with itself. Such an answer changes only by their hand on a marked
+ * box, or by a newer answer of theirs; a box the page set, drew again or took away leaves it as it was, so the form is not proven theirs. */
 export function keptBoxes(old = [], {boxes = [], seen = []} = {}, {byPerson = false} = {}) {
   const before = new Map((old || []).map(box => [idOf(box), box]));
-  const shown = new Set(byPerson ? seen : []), next = new Map((old || []).filter(box => !shown.has(box.key)).map(box => [idOf(box), box]));
+  const shown = new Set(byPerson ? seen : []), next = new Map((old || []).filter(box => box.given || !shown.has(box.key)).map(box => [idOf(box), box]));
   for (const {key, value, words, checked, given} of boxes || []) {
-    const was = before.get(idOf({key, value}));   // a page that drew the box again lost our mark, not the person's answer
-    if (key && words && String(words).length <= MAX_WORDS) next.set(`${key}\n${value}`, {key: String(key), value: String(value ?? ''), words: String(words), checked: checked === true, ...(given || (was?.given && was.checked === (checked === true)) ? {given: true} : {})});
+    const was = before.get(idOf({key, value}));
+    if (was?.given && (!given || (!byPerson && given === was.given))) continue;   // `next` holds it already
+    const on = given && !byPerson ? given.startsWith('1') : checked === true;
+    if (key && words && String(words).length <= MAX_WORDS) next.set(`${key}\n${value}`, {key: String(key), value: String(value ?? ''), words: String(words), checked: on, ...(given ? {given} : {})});
   }
   return [...next.values()].slice(-MAX_BOXES);
 }
