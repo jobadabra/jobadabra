@@ -38,7 +38,7 @@ function waitingCard(background, linkOff, cancelling, pageOpen = false) {
   const base = {kind: 'waiting', live: false, meta: t('helperFlow.liveBrowserHidden'), frame: '', input: false, filling: '', submit: null, marks: false};
   if (linkOff) return {...base, title: t('helperFlow.liveBrowserUnheard'), pill: pillOf(background, cancelling, {linkOff}), tone: 'warn', note: linkOffLine(linkOff, t('helperFlow.liveHiddenBrowser'))};
   // Why (owner, 18 Dec 2026; coordinator 27, 20 Dec 2026): a kept form being reopened says so, not "waiting for its turn": closed by a restart it comes back by itself (lib/kept-forms.js),
-  // and one the person opened again (`pressed`, Fill it again) says nothing of a restart.
+  // and one the person opened again (`pressed`, Fill it again) says nothing about a restart. Its page opens before the run says so, so `probe` makes the drawer look for it and `pageOpen` then offers Watch live (A95, 22 Dec 2026).
   if (background.restored) return {...base, live: pageOpen, probe: true, title: t('helperFlow.reopeningTitle'), pill: pillOf(background, cancelling), tone: 'info', note: t(background.pressed ? 'helperFlow.reopeningPressedNote' : 'helperFlow.reopeningNote')};
   // Why (owner's live test on 0.9.72, via coordinator 27, 19 Dec 2026): a job not yet claimed while slots are free is starting, not waiting its turn (background-status.js).
   if (!background.waitsForSlot) return {...base, title: t('pagesCommon.starting'), pill: pillOf(background, cancelling), tone: 'neutral', note: t('pagesReadyTab.startingNote')};
@@ -178,7 +178,7 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
   // A form filled again after a Submit with no result keeps asking; it has no page yet, so no picture (lib/unsure-restore.js).
   if (background.state === 'queued' && background.unsurePress) return {...unsureCard(background, cancelling), live: false};
   // Why (2026-10-28, owner screenshot: Air France, queued behind GLOCK, drew "Filling" and a broken picture): a queued job has no page yet, so no picture is asked for (waitingCard: live false).
-  // Why (30 Oct 2026, owner's demo: cards stuck with no reason): with the app's connection closed (`formsOpen.linkOff`) the hidden browser's extension is never told to start, so a queued job is worded as waiting on the connection, not on the job before it; its pill is the session's one label (session-state.js sessionLabel, 8 Nov 2026), Cancel all included.
+  // Why (30 Oct 2026, owner's demo: cards stuck with no reason; A95, 22 Dec 2026: only a reopening one may offer Watch live, via `pageOpen`): with the app's connection closed (`formsOpen.linkOff`) the hidden browser's extension is never told to start, so a queued job is worded as waiting on the connection, not on the job before it; its pill is the session's one label (session-state.js sessionLabel, 8 Nov 2026), Cancel all included.
   if (background.state === 'queued') return waitingCard(background, linkOff, cancelling, pageOpen);
   const there = handedCard(background, cancelling) || linkedinCard(background, cancelling, now) || postingGoneCard(background, cancelling, note) || unreadCard(background, cancelling) || noFormCard(background, {cancelling, note, stuck});
   if (there) return there;

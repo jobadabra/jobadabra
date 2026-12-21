@@ -180,7 +180,8 @@ function checkPage(v, kind) {
   readLivePage(v).catch(error => window.pilot.uiLog('live view: the page check failed', {error: String(error?.message || error)}).catch(() => {}));   // Watch live is still offered; its own answer says why
 }
 // A saved form being reopened has no picture yet, but its hidden page opens before the run says so: look every 2 s until the page is there, then the card offers Watch live (A95).
-async function lookForPage(v) {
+async function lookForPage(v, card) {
+  if (!card.probe) { v.pageOpen = false; return; }
   if (v.looking || v.pageOpen) return;
   v.looking = true;
   try {
@@ -342,8 +343,7 @@ function drawCard(item, on = view?.on) {
   $('ss-form-state').replaceChildren();
   v.root.dataset.frame = card.frame;
   v.root.classList.toggle('is-filling', card.kind === 'filling');
-  if (!card.probe) v.pageOpen = false;
-  else lookForPage(v);
+  lookForPage(v, card);
   if (card.live) checkPage(v, card.kind);   // a queued job has no page yet: nothing to ask main for
   drawStage(v);
   v.filling.hidden = !card.filling;
