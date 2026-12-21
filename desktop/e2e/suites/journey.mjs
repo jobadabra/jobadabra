@@ -32,6 +32,14 @@ const HANDED = /^(needs_user_handoff|manual_submit_required|ready_for_review|wai
 const stepWords = nextStepPage.en, readyTabWords = readyTabPage.en;
 const kitOf = (form, extra = []) => ({answers: [...form.kit, ...extra], cover_letter: '', check_before_sending: [], eligible: true});
 
+/** The first Sent opens "Your first application is in" with Connect Gmail, whenever its receipt lands: the person says Not now, as nothing here reads mail (it covered the next step's click, 20 Dec 2026). */
+const sayNotNow = ctx => ctx.page.addLocatorHandler(ctx.page.getByRole('dialog').getByRole('button', {name: 'Not now'}), button => button.click());
+/** The person quits and opens the app again: a new window, so Not now is said there too (21 Dec 2026: Full automation run alone sent its first job after a relaunch, and the pop-up took the next click). */
+async function quitAndReopen(ctx) {
+  await ctx.relaunch({}, null, {how: 'quit'});
+  await sayNotNow(ctx);
+}
+
 /**
  * Plays the application journey in Background, then in Full automation, on the suite's own practice forms (ctx.forms, lib/journey-forms.mjs) with the stand-in AI.
  * Takes the harness context; returns nothing; each step records its own result (a known finding as expected red) and a refusal in setup stops the suite.
@@ -39,8 +47,7 @@ const kitOf = (form, extra = []) => ({answers: [...form.kit, ...extra], cover_le
 export async function run(ctx) {
   const report = journeyReport(), urls = JOURNEY_JOBS.map(form => form.url);
   await ensureSetUp(ctx);
-  // The first Sent opens "Your first application is in" with Connect Gmail, whenever its receipt lands: the person says Not now, as nothing here reads mail (it covered the next step's click, 20 Dec 2026).
-  await ctx.page.addLocatorHandler(ctx.page.getByRole('dialog').getByRole('button', {name: 'Not now'}), button => button.click());
+  await sayNotNow(ctx);
   await ctx.run('journey: the app has an applicant with a CV and the practice jobs', async () => {
     if (!ctx.forms?.journeyPosts) throw new Error('no practice forms server: the hidden browser would reach real sites (export const browser = true)');
     await ctx.page.evaluate(contact => window.pilot.saveContact(contact), CONTACT);
@@ -59,9 +66,9 @@ export async function run(ctx) {
 async function journeyOf(ctx, report, {mode, label, relaunch}) {
   const {first, second, silent, handed, refill} = journeyJobs(mode);
   const state = {};
-  // Why (20 Dec 2026, coordinator 27, from the rules "A quit is a Stop", owner, 30 Oct 2026, and "A quit the person makes stays a Stop", owner, 19 Dec 2026): the person quits and opens the app again in the Full
-  // automation journey, so its job comes back as Background (lib/background-apply-store.js requeue) and waits at Ready to send for their Send. Only the updater's own restart keeps the mode; no step plays that one.
-  const sendsAs = relaunch ? 'fill' : mode;
+  // Why (owner, 19 Dec 2026, asked via AskUserQuestion: "Yes, always continue (Recommended)", replacing "a quit the person makes stays a Stop"): the person's "Quit anyway" leaves the job in its
+  // own mode, so the Full automation journey's job comes back as Full automation after the relaunch, waits its own wait again from its new Ready, and sends once (lib/background-continue.js).
+  const sendsAs = mode, WAIT_MIN = 5;   // the first job's own wait before an automatic Submit (Full automation; Background has none)
   const written = {name: 'the salary written into the form by the step before', get value() { return !!state.written; }};   // read when each later step starts
   const step = async (title, body, options = {}) => {
     const row = {mode: label, step: title, ms: {}, clicks: 0};
@@ -75,7 +82,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
   await step('Start fills the CV and the five answers and leaves only the salary', async row => {
     await removeJobsByUrl(ctx, JOURNEY_JOBS.map(form => form.url));   // an earlier mode's jobs: Start takes the first job it finds
     const began = Date.now();
-    await startJob(ctx, {form: first, mode, waitMin: 5, seed: form => addKitJob(ctx, {title: form.title, company: form.company, url: form.url, kit: kitOf(form), description: POSTING})});
+    await startJob(ctx, {form: first, mode, waitMin: WAIT_MIN, seed: form => addKitJob(ctx, {title: form.title, company: form.company, url: form.url, kit: kitOf(form), description: POSTING})});
     await until('the first job never got its application', () => sessionOf(ctx.page, first.url));
     // The second job at the same employer, listed once the first has started (Start takes the first job it finds): the leak check's job, never started here.
     await addKitJob(ctx, {title: second.title, company: second.company, url: second.url, kit: kitOf(second), description: POSTING});
@@ -101,11 +108,12 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
 
   if (relaunch) await step('after a relaunch the held application still offers its salary question', async row => {
     await closeHiddenBrowser(ctx.profile);
-    await ctx.relaunch({}, null, {how: 'quit'});
+    state.quitAt = Date.now();   // the wait before Submit runs from a Ready after this, never from one before the quit
+    await quitAndReopen(ctx);
     state.posted = ctx.forms.journeyPosts.length;
     await until('the held application was gone after the relaunch', () => backgroundStateOf(ctx.page, first.url), value => HANDED.test(value || ''));
     const back = await backgroundOf(ctx.page, first.url);
-    if (back?.mode !== sendsAs) throw new Error(`after the person's quit the job came back in ${back?.mode}, not ${sendsAs}: it could send by itself`);
+    if (back?.mode !== sendsAs) throw new Error(`after the person's quit the job came back in ${back?.mode}, not its own ${sendsAs}`);
     await answerRow(row);
   }, {needs: ctx.needs});
 
@@ -166,7 +174,13 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
 
   await step('Send goes Ready → Sending… → Sent on the employer\'s receipt', async row => {
     const posted = ctx.forms.journeyPosts.length, began = Date.now();
-    if (relaunch && posted !== state.posted) throw new Error(`the app sent ${posted - state.posted} application(s) by itself after the person's quit`);
+    if (relaunch && posted !== state.posted) throw new Error(`the app sent ${posted - state.posted} application(s) after the person's quit, before the form was answered and judged again`);
+    if (relaunch && sendsAs === 'auto') {   // its own wait runs in full after the quit (the step before waited for waiting_to_submit)
+      const due = await backgroundOf(ctx.page, first.url);
+      if (!due?.readyAt) throw new Error(`the job has no Ready after the relaunch: ${JSON.stringify(due?.state)}`);
+      const dueAt = due.dueAt - (due.waitClockOffset || 0);   // the app's clock, which a test may move (lib/background-apply-controller.js cache), read as this machine's
+      if (!(dueAt >= state.quitAt + WAIT_MIN * 60000)) throw new Error(`the Submit was due ${Math.round((state.quitAt + WAIT_MIN * 60000 - dueAt) / 1000)} s before ${WAIT_MIN} min had passed since the quit`);
+    }
     await send(ctx, first, sendsAs);
     row.clicks += sendsAs === 'fill' ? 1 : 0;
     await until('the job never became Applied', () => stageOf(ctx, first.url), stage => stage === 'Applied');
@@ -216,7 +230,7 @@ async function refillStep(ctx, step, {form, mode, before}) {
     const stopped = await ctx.page.evaluate(id => window.pilot.liveStop(id), await sessionOf(ctx.page, form.url));   // the live view's Stop (lib/live-view-handlers.js)
     if (!stopped?.ok) throw new Error(`the app refused the person's Stop on the filled form: ${JSON.stringify(stopped)}`);
     await until('the Stop never handed the form over', () => backgroundOf(ctx.page, form.url), held => held?.reason === 'stopped');
-    await ctx.relaunch({}, undefined, {how: 'quit'});   // the person's quit saves the session list; a crash right after the Stop would lose it, and the card would still call the form Ready
+    await quitAndReopen(ctx);   // the person's quit saves the session list; a crash right after the Stop would lose it, and the card would still call the form Ready
     const old = await sessionOf(ctx.page, form.url);
     await openSessionCard(ctx.page, form);
     // The drawer's one button says what the press does: Continue from the answers the app kept, or Fill it again when it kept none (renderer/live-card.js goOn).
@@ -271,7 +285,7 @@ async function noReceiptSteps(ctx, step, state, {label, form, mode, mark, where,
   }, {needs: [...ctx.needs, once], ...mark});
   await step(`${label} nothing is sent again after a relaunch`, async () => {
     await closeHiddenBrowser(ctx.profile);
-    await ctx.relaunch({}, null, {how: 'quit'});
+    await quitAndReopen(ctx);
     await ctx.page.getByRole('button', {name: 'Applying'}).first().click();
     await until('the application was gone after the relaunch', () => backgroundStateOf(ctx.page, form.url));
     if (sent() !== 1) throw tooMany();

@@ -63,7 +63,7 @@ export const stepSharded = true;   // its slices are steps, not recorded cases (
 export const stepSeconds = {'a multi-step form': 16.2,
   'the person submits a form': 30.3, 'a Greenhouse-like form': 20.8,
   'a Workday-shaped form': 7.4, 'The hidden browser fills a form': 18,
-  'Full automation presses Submit once on its own': 109.2, 'a silent Chrome in Full automation': 19, 'the app quits while Background automation holds a filled form': 24.7, 'the app quits in Full automation\'s wait': 24.2,
+  'Full automation presses Submit once on its own': 109.2, 'a silent Chrome in Full automation': 19, 'the app quits while Background automation holds a filled form': 24.7, 'the app quits in Full automation\'s wait': 24.2, 'the app quits on a form stopped at a bot check': 60,
   'Stop on the card in Background automation': 18.3, 'Stop on the card in Full automation': 27.8,
   'checking jobs before the form read exists': 1.3, 'the triage bar moves per real read': 125,
   '"See which jobs can apply automatically"': 45, 'Background automation hands a bot check': 44.2, 'Full automation hands a bot check': 23.5, 'Background automation fills several queued jobs': 124.1,

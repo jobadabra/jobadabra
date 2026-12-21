@@ -342,6 +342,7 @@ export const messages = {
   "waitingTen": "Jobadabra fills up to 10 applications at once. This one starts as soon as one of them is done.",
   "reopeningTitle": "Reopening your filled form",
   "reopeningNote": "Jobadabra restarted. It opens this form again and puts back the same answers, with no AI. Nothing is sent.",
+  "reopeningPressedNote": "Jobadabra opens this form again and puts back the same answers, with no AI. Nothing is sent.",
   "submittingIn": "Submitting in {left}",
   "submittingNow": "Submitting now…",
   "everyCheckPassed": "· every check passed",

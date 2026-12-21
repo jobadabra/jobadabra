@@ -31,11 +31,11 @@ export function createKeptQuestions(folder, {addressOf, now = Date.now}) {
     return mine(kept, jobUrl) ? kept.said.map(({field, label, answer, set}) => ({field, label, answer, facts: kept.sets[set] || []})) : [];
   }
   const forget = session => { if (file(session)) fs.rmSync(file(session), {force: true}); };
-  /** Drops every record not written to for `keepMs`, or unreadable. */
-  function sweep(keepMs) {
+  /** Drops every record not written to for `keepMs` whose form is not kept either (`held`), or unreadable. */
+  function sweep(keepMs, held = () => false) {
     let names = [];
     try { names = fs.readdirSync(folder).filter(name => name.endsWith('.json')).map(name => name.slice(0, -5)); } catch { /* nothing kept yet */ }
-    for (const session of names) { const kept = load(session); if (!(kept?.version === 1 && now() - kept.at < keepMs)) forget(session); }
+    for (const session of names) { const kept = load(session); if (!(kept?.version === 1 && (held(session) || now() - kept.at < keepMs))) forget(session); }
   }
   return {note, of, forget, sweep};
 }

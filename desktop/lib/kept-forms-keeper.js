@@ -10,7 +10,7 @@ const ENDS = new Set(['cancelled', 'posting_gone', 'no_form', 'not_sent']);   //
 // Why (18 Dec 2026, QA N17): capture the held form during manual entry without reading and writing the whole form for each keystroke.
 const EDIT_MS = 250;
 const editable = item => !item?.outcome && (item?.background?.state === 'ready_for_review' ||
-  (item?.background?.state === 'needs_user_handoff' && ['incomplete_or_uncertain', 'review_requested'].includes(item.background.reason)));
+  (['needs_user_handoff', 'manual_submit_required'].includes(item?.background?.state) && ['incomplete_or_uncertain', 'review_requested', 'captcha_runtime'].includes(item.background.reason)));   // words-ok: our own hand-off reason ids
 const HELD_OPEN = new Set(['filling', 'ready_for_review', 'waiting_to_submit']);   // the states whose tab holds a form being or already filled
 /** The first of the names kept-files.js left() gives, as the row says it: a name, `true` for a list that cannot be read, '' for none. Pure. */
 export const fileLeftOf = names => (names.length ? names[0] || true : '');
@@ -71,7 +71,8 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
   }
   /**
    * The extension's start `job` of one claimed job (`claimed`: its state after the claim, `from`: its state before). A requeued job gets any matching cookies back
-   * before its tab loads and says `restored` so the extension drops a dead tab's row. `resumed` keeps consent manual across an update recovery. -> the start to send.
+   * before its tab loads and says `restored` so the extension drops a dead tab's row. `resumed` keeps consent manual across an update recovery.
+   * `held`: reopened afresh by itself, not by the person's press, so the extension expects its hand-over and still refuses a possible press or a bot check. -> the start to send.
    */
   async function launch(job, claimed, from) {
     if (from === 'queued') kept.files?.adopt(job.session, job.url);
@@ -80,7 +81,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
     kept.files?.unsee(job.session);
     kept.unprove?.(job.session);
     await reseed(job.session, job.url);
-    return {...command, restored: true};
+    return {...command, restored: true, ...(claimed.restoredAt && claimed.reopenedBy !== 'person' ? {held: true} : {})};
   }
   /**
    * When the computer goes away (quit, sleep, lock): every form of `items` (the sessions) that a tab holds is read in. -> how many were kept.
@@ -96,7 +97,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
     /** The names of the files the person chose that the form is not known to hold (lib/kept-files.js): nothing is sent by itself while there is one. */
     filesLeft: id => kept.files?.left(id) || [],
     /** Whether the person chose a file by hand for the job at `url` (or for session `id`, also when its list cannot be read): only this computer has it. */
-    ownFile: (url, id) => !!kept.files && (kept.files.has(url) || kept.files.left(id).length > 0),
+    ownFile: (url, id) => !!kept.files?.own(url, id),
     /** What the job's row asks to check: the first such file's name, `true` when the list cannot be read (no name to say), '' when none is left. */
     fileLeft: id => fileLeftOf(kept.files?.left(id) || [])};
 }

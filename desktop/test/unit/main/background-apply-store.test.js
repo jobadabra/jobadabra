@@ -5,7 +5,9 @@ import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js
 
 const config = {mode: 'auto', chosenAt: '2026-10-27T10:00:00Z', autoConfirmedAt: '2026-10-27T10:00:01Z', answers: 'facts', auto: {waitMin: 10}};
 const ready = {answer: 'ready', step: 'final', submitControl: 'Send my application', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'page-1'};
-function rig({now, realNow} = {}) {
+// `saved: asOlder`: runs as a version before 19 Dec 2026 saved them, without the stamp that lets them continue by themselves (lib/background-continue.js).
+const asOlder = markdown => markdown.replace('"continues":1,', '');
+function rig({now, realNow, saved = markdown => markdown} = {}) {
   let time = Date.parse('2026-10-27T12:00:00Z'), id = 0, failed = false;
   const apps = new Map(), sections = new Map(), events = [];
   const call = async (_storage, entity, method, args) => {
@@ -14,7 +16,7 @@ function rig({now, realNow} = {}) {
       if (method === 'get') return apps.get(args.url) || null;
       if (method === 'list') return [...apps.values()];
       if (method === 'section') return sections.get(`${args.app_id}:${args.name}`) || '';
-      if (method === 'set_section') { sections.set(`${args.app_id}:${args.name}`, args.markdown); return null; }
+      if (method === 'set_section') { sections.set(`${args.app_id}:${args.name}`, saved(args.markdown)); return null; }
     }
     if (entity === 'matches' && method === 'get') return null;
     if (entity === 'events' && method === 'list') return events.filter(e => !args.kind || e.kind === args.kind);
@@ -322,9 +324,9 @@ test('a press with no receipt after the wait is handed to the person; a younger 
   assert.equal((await store.reserve(job.url, session, 'owned-browser', ready, waitNow)).submit, false, 'never pressed again');
 });
 
-// An ordinary quit is a Stop (owner, 30 Oct 2026, after #2598's restart step saw Full automation press on the wait the quit cut off). Installer recovery has its own journey.
-test('a job a quit caught before its press (waiting, ready for review, filling) goes to the person as app_closed, whatever browser owned it, and is never pressed', async () => {
-  const r = rig(), waiting = await prepared(r, r.add('w'), 'auto'), held = await prepared(r, r.add('f', 'Other employer'), 'fill');
+// Before 19 Dec 2026 a quit was a Stop. Owner, 19 Dec 2026 ("Yes, always continue (Recommended)"): "An unfinished Background or Full automation job continues by itself after any restart, an update, a crash or the person's own quit". This is the rule for runs an older version queued.
+test('a job an older version queued that a quit caught before its press (waiting, ready for review, filling) goes to the person as app_closed, whatever browser owned it, and is never pressed', async () => {
+  const r = rig({saved: asOlder}), waiting = await prepared(r, r.add('w'), 'auto'), held = await prepared(r, r.add('f', 'Other employer'), 'fill');
   const filling = r.make(), job = r.add('q', 'Third employer'), row = await filling.queue(job.url, 'session-q', 'fill', {...config, mode: 'fill'});
   assert.equal((await filling.claim(job.url, row.session, 'owned-browser')).ok, true);
   r.advance(600000);   // the wait ran out while the app was closed
@@ -343,8 +345,8 @@ test('a job a quit caught before its press (waiting, ready for review, filling) 
 
 
 // Owner, 18 Dec 2026 (via coordinator 27): a filled form a restart closed comes back filled (lib/kept-forms.js), checked again before it is ready.
-test('a kept form a quit or a browser restart closed is queued again to be refilled; a press and a form with nothing kept are not', async () => {
-  const r = rig(), waiting = await prepared(r, r.add('w'), 'auto'), held = await prepared(r, r.add('f', 'Other employer'), 'fill');
+test('an older run: a kept form a quit or a browser restart closed is queued again to be refilled; a press and a form with nothing kept are not', async () => {
+  const r = rig({saved: asOlder}), waiting = await prepared(r, r.add('w'), 'auto'), held = await prepared(r, r.add('f', 'Other employer'), 'fill');
   const restarted = r.make();
   const back = await restarted.interrupted(held.job.url, held.session, {quit: true, kept: true});
   assert.deepEqual([back.state, back.owner, back.signature, back.readyAt, back.manualOverride, back.mode], ['queued', '', '', 0, false, 'fill']);
@@ -371,8 +373,8 @@ test('a kept form a quit or a browser restart closed is queued again to be refil
 });
 
 // Coordinator 27, 18 Dec 2026 (live, Doctolib): a filled form handed to the person (one question left) read "This form was closed" after a restart, though its form was kept.
-test('a kept hand-off before the press comes back queued to be refilled; a bot check stays with the person', async () => {
-  const r = rig(), unsure = {...ready, answer: 'not_ready', requiredComplete: false};
+test('an older run: a kept hand-off before the press comes back queued to be refilled; a bot check stays with the person', async () => {
+  const r = rig({saved: asOlder}), unsure = {...ready, answer: 'not_ready', requiredComplete: false};
   const handed = async (suffix, mode, proof = unsure) => { const one = await prepared(r, r.add(suffix, `Employer ${suffix}`), mode, mode === 'fill' ? {...config, mode} : config); return {...one, state: await one.store.ready(one.job.url, one.session, 'owned-browser', proof)}; };
   const fill = await handed('h', 'fill');
   assert.deepEqual([fill.state.state, fill.state.reason], ['needs_user_handoff', 'incomplete_or_uncertain']);

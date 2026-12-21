@@ -331,6 +331,10 @@
         "seconds": 420,
         "reason": "Preserved inline cap; see provenance."
       },
+      "the app quits on a form stopped at a bot check": {
+        "seconds": 420,
+        "reason": "As its sibling in Full automation's wait: one fill, one restart, one refill."
+      },
       "Stop on the card in Background automation": {
         "seconds": 300,
         "reason": "Preserved inline cap; see provenance."

@@ -64,8 +64,11 @@ test('an ended job drops its form; a closed app, a check or "Open in my browser"
   assert.equal(await keeper.launch(job, {state: 'preflight'}, 'queued'), job, 'positive control: a job never restored starts as before, no cookies sent');
   assert.equal(await keeper.launch(job, {restoredAt: 1}, 'preflight'), job, 'a restored job claimed again from preflight is not a reopening');
   assert.equal(sent.length, 0);
-  assert.deepEqual(await keeper.launch(job, {restoredAt: 1}, 'queued'), {...job, restored: true});
+  assert.deepEqual(await keeper.launch(job, {restoredAt: 1}, 'queued'), {...job, restored: true, held: true});
   assert.deepEqual(sent, [['Storage.setCookies', {cookies: [{name: 'sid', value: 'fictional', domain: 'jobs.example.test', path: '/', secure: true, httpOnly: true}]}]]);
+  assert.deepEqual(await keeper.launch(job, {restoredAt: 1, resumedAt: 1}, 'queued'), {...job, resumed: true, restored: true, held: true}, 'it went on once before: consent stays manual');
+  assert.deepEqual(await keeper.launch(job, {restoredAt: 1, reopenedBy: 'person'}, 'queued'), {...job, restored: true}, 'the person\'s own Fill it again');
+  assert.deepEqual(await keeper.launch(job, {resumedAt: 1}, 'queued'), {...job, resumed: true, restored: true}, 'cut off mid-run');
   keeper.settle('s1', {state: 'needs_user_handoff', reason: 'stopped', manualOverride: true});
   assert.equal(keeper.has('s1'), true, 'a Stop keeps it (owner, 20 Dec 2026)');
   keeper.settle('s1', {state: 'needs_user_handoff', reason: 'cancelled', manualOverride: true});
@@ -111,4 +114,17 @@ test('positive control: with nothing kept the same restart hands the form over a
     keeper: {has: () => false, settle: () => {}, sweep: () => 0}, now: () => now, started: now - 5000, token: () => 't', notify: () => {}, stop: () => false, log: () => {}});
   assert.deepEqual(await controller.sweepInterrupted(), ['s1']);
   assert.deepEqual(asked, [{quit: true}]);
+});
+
+// Found by the real-browser restart step, 20 Dec 2026: the form was filled up to its check, the press after a restart started an empty one.
+test('a form that stops at a captcha is kept at that moment; a page with no form yet is not', async () => {
+  for (const [reason, kept] of [['captcha_runtime', ['s1']], ['captcha_preflight', []], ['sign_in_required', []]]) {
+    const snapped = [], record = {id: 's1', url: JOB, background: {state: 'filling'}};
+    const controller = createBackgroundApplyController({}, {
+      store: {read: async () => ({session: 's1', mode: 'fill', state: 'filling'}), handoff: async () => ({session: 's1', mode: 'fill', state: 'manual_submit_required', reason, manualOverride: true})},
+      browser: {start: async () => ({owner: 'o1'})}, terminals: {list: () => [record], record: () => record, report: () => {}},
+      keeper: {has: () => false, settle: () => {}, sweep: () => 0, snap: async item => { snapped.push(item.id); }}, token: () => 't', notify: () => {}, stop: () => false, log: () => {}});
+    await controller.handle({action: 'manual', owner: 'o1', session: 's1', reason});
+    assert.deepEqual(snapped, kept, reason);
+  }
 });

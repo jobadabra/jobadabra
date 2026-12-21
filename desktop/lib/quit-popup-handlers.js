@@ -8,18 +8,20 @@ import * as alwaysOn from './quit-always-on.js';
 import {startsAgain, startsOver} from './quit-kinds.js';
 
 export const DRAWN_MS = 2000, LOAD_MS = 8000;
-const ANSWERS = new Set(['keep', 'quit', 'done']);
+const ANSWERS = new Set(['keep', 'quit', 'done', 'stop']);   // stop: every application ended for good, then the quit (lib/stop-before-quit.js)
 const SHOWN = 4;
 const word = (key, values) => t(`quitPopup.${key}`, values);
 
-/** What a quit stops, one row per thing: {title, note, waits, names?}. `names`: the note says which tasks, so it stays while the app waits. `waits`: "Quit when done" can wait for it (forms being filled it never waited for). Important work (an export, a Notion move) comes first. */
+/** What a quit stops, one row per thing: {title, note, waits, names?, goesOn?}. `goesOn`: it continues at the next start instead. `names`: the note says which tasks, so it stays while the app waits. `waits`: "Quit when done" can wait for it (forms being filled it never waited for). Important work (an export, a Notion move) comes first. */
 export function rowsOf({busy = null, queue = [], sessions = [], important = [], taskName, label}) {
   const names = list => [...new Set(list)].slice(0, SHOWN).join(', ') + (new Set(list).size > SHOWN ? '…' : '');
   const rows = important.map(what => ({title: criticalLabel(what), note: word(startsAgain(what) ? 'againNote' : startsOver(what) ? 'lostNote' : 'halfNote'), waits: true}));
   if (busy) rows.push({title: taskLabel(busy.kind, taskName), note: word((busy.kind || 'search') === 'search' ? 'searchNote' : 'taskNote'), waits: true});
   if (queue.length) rows.push({title: word('waiting', {count: queue.length}), note: names(queue.map(job => taskLabel(job.kind, taskName))), waits: true, names: true});
-  for (const [note, some] of [['hiddenNote', sessions.filter(session => session.background)], ['chromeNote', sessions.filter(session => !session.background)]])
-    if (some.length) rows.push({title: word('filling', {count: some.length}), note: word(note, {names: names(some.map(label))}), waits: false});
+  // Why (19 Dec 2026, owner: "Yes, always continue (Recommended)"): the hidden browser's applications go on at the next start (lib/background-continue.js), so they are not listed under "this stops".
+  const hidden = sessions.filter(session => session.background), auto = hidden.some(session => session.background.mode === 'auto');
+  for (const [note, some, more] of [[auto ? 'goesOnAutoNote' : 'goesOnNote', hidden, {goesOn: true}], ['chromeNote', sessions.filter(session => !session.background), {}]])
+    if (some.length) rows.push({title: word('filling', {count: some.length}), note: word(note, {names: names(some.map(label))}), waits: false, ...more});
   return rows;
 }
 
@@ -37,7 +39,7 @@ export const loaded = (contents, ms) => (contents.isLoading?.() ? new Promise(re
 
 /** `helps`: Always on does some of this work too (lib/quit-kinds.js); else the pop-up says nothing about it.
  *  deps: {ipcMain, getWindow, toWindow, storage() -> the store, log}. -> {ask({rows, helps}, onAnswer) -> false when no window can show it, tell(state) -> whether the open pop-up took it, close(), open()}.
- *  onAnswer gets 'keep' | 'quit' | 'done' | 'native'; after 'done' the pop-up stays open and a later 'keep' or 'quit' comes the same way. */
+ *  onAnswer gets 'keep' | 'quit' | 'stop' | 'done' | 'native'; after 'done' the pop-up stays open and a later 'keep' or 'quit' comes the same way. */
 export function createQuitPopup({ipcMain, getWindow, toWindow, storage, log = () => {}, drawnMs = DRAWN_MS, always = alwaysOn}) {
   let now = null, last = 0;
   const end = () => { const was = now; now = null; clearTimeout(was?.timer); return was; };

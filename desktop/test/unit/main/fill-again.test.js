@@ -179,3 +179,14 @@ test('a limit only the store knows still reaches the person: the run it saved sa
   const result = await fillAgain({id: 'old', url: 'https://jobs.example.test/1', background: kept}, {controller, read: async () => reads.shift()});
   assert.equal(result.capped, 'limit');
 });
+
+// Coordinator 27, 20 Dec 2026: LinkedIn's 24 h pause wins over the person's press; until it ends nothing opens and the press says why.
+test('a LinkedIn job is not opened again while LinkedIn is paused: the press says why and the job stays as it was', async () => {
+  const calls = [], read = async () => ({mode: 'fill', chosenAt: 'c', state: 'manual_submit_required', reason: 'captcha_runtime', manualOverride: true});
+  const on = {...item({state: 'manual_submit_required', reason: 'captcha_runtime'}), url: 'https://www.linkedin.com/jobs/view/1'}, press = (what, paused) => fillAgain(what, {controller: fake(calls), read, linkedinPaused: () => paused});
+  const held = await press(on, true);
+  assert.deepEqual([held.ok, calls.length], [false, 0]);
+  assert.match(held.error, /leaves LinkedIn alone for 24 hours/);
+  assert.equal((await press(on, false)).ok, true, 'the pause is over');
+  assert.equal((await press(item(), true)).ok, true, 'another site is not LinkedIn\'s');
+});

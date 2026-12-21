@@ -143,7 +143,9 @@ test('Full automation: ten jobs, five receipts, reopen each of five missing answ
   at('restoring only the five incomplete sessions');
   for (const start of reopened) {
     assert.equal(start.restored, true);
-    assert.equal(start.mode, 'fill', 'a restart must not renew permission to send');
+    // Owner, 19 Dec 2026: "Yes, always continue (Recommended)": in its own mode with its own confirmation. The evening's stamp goes on; a restart never makes a new one.
+    assert.equal(start.mode, 'auto', 'it continues in its own mode');
+    assert.equal((await next.store.read(waiting.get(start.session).job.url)).autoConfirmedAt, new Date(evening).toISOString(), 'a restart must not renew permission to send');
     const restored = next.kept.answersFor(start.url, fields);
     assert.deepEqual(restored?.rest, [fields[waiting.get(start.session).missing]]);
     const {decision} = await next.open(start, restored.answers);

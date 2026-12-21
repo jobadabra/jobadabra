@@ -15,12 +15,20 @@ async function pageOf(item, {browser, keeper, mayClose}) {
   return look();
 }
 
+// Why (coordinator 27, 20 Dec 2026): a second press found the reopened run already queued, ended it and started an empty form in a new session, so the kept answers were lost after all.
+/** Whether the job's run is already at work: waiting its turn, opening, or filling on an open page (a fill whose page is gone is not). */
+async function atWork(kept, browser) {
+  if (kept.manualOverride || !['queued', 'preflight', 'filling'].includes(kept.state)) return false;
+  return kept.state !== 'filling' || !!(await browser?.().sessionsWithPage([kept.session]).catch(() => null))?.has(kept.session);
+}
+
 /**
  * `item`: the Applying list's session; `kept`: its stored run; `refill` ({mode, capped}): lib/fill-again.js refillMode. `controller`: heldParts ({store, browser, keeper, reopen}) and canQueue.
- * `fresh()`: today's new run -> enqueue's answer. -> {ok, how: 'kept' | 'fresh', sessions, mode, capped} or {ok: false, error?, busy?}. ('page', its page still open and left as it is, is fa's to add.)
+ * `fresh()`: today's new run -> enqueue's answer. -> {ok, how: 'kept' | 'fresh' | 'running' (already at work: nothing changed), sessions, mode, capped} or {ok: false, error?, busy?}. ('page', its page still open and left as it is, is fa's to add.)
  */
 export async function continueApplication(item, {kept, refill, controller, fresh}) {
   const {store, browser, keeper, reopen} = controller.heldParts || {};
+  if (await atWork(kept, browser)) return {ok: true, how: 'running', sessions: [kept.session || item.id], mode: kept.mode, capped: ''};
   const anew = async () => { const result = await fresh(); return result?.ok ? {...result, how: 'fresh'} : result; };
   if (!keeper?.has(item.id, item.url) || !store.mayCarryOn(kept)) return anew();   // asked before anything ends the run: the next run is a new session, which reads no other's kept form
   const batch = {chosenAt: kept.chosenAt || '', ...(refill.mode === 'auto' ? {autoConfirmedAt: kept.autoConfirmedAt, linkedinConfirmedAt: kept.linkedinConfirmedAt || ''} : {})};

@@ -340,6 +340,7 @@ export const messages = {
   "waitingTen": "Jobadabra completează până la 10 candidaturi simultan. Aceasta începe când una se termină.",
   "reopeningTitle": "Se redeschide formularul completat",
   "reopeningNote": "Jobadabra a repornit. Redeschide acest formular și pune la loc aceleași răspunsuri, fără AI. Nu se trimite nimic.",
+  "reopeningPressedNote": "Jobadabra redeschide acest formular și pune la loc aceleași răspunsuri, fără AI. Nu se trimite nimic.",
   "submittingIn": "Se trimite în {left}",
   "submittingNow": "Se trimite acum…",
   "everyCheckPassed": "· toate verificările trecute",

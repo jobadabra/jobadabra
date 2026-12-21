@@ -336,6 +336,7 @@ export const messages = {
   "waitingTen": "Jobadabra rellena hasta 10 candidaturas a la vez. Esta empieza cuando una termina.",
   "reopeningTitle": "Reabriendo tu formulario rellenado",
   "reopeningNote": "Jobadabra se reinició. Vuelve a abrir este formulario y repone las mismas respuestas, sin IA. No se envía nada.",
+  "reopeningPressedNote": "Jobadabra vuelve a abrir este formulario y repone las mismas respuestas, sin IA. No se envía nada.",
   "submittingIn": "Enviando en {left}",
   "submittingNow": "Enviando ahora…",
   "everyCheckPassed": "· todas las comprobaciones superadas",

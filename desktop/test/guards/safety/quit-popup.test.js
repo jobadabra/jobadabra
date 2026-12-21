@@ -156,11 +156,13 @@ test('work that Always on cannot help with: the pop-up says nothing about Always
   for (const w of [alone, both]) await w.said('keep');
 });
 
-test('the rows: only work the app can wait for says so; forms being filled always stop', () => {
+test('the rows: only work the app can wait for says so; a hidden form continues at the next start, one in Chrome does not', () => {
   const rows = rowsOf({busy: {kind: 'search'}, queue: [{kind: 'mail'}], sessions: [FORM, {company: 'Globex'}], important: ['Exporting your data'], taskName: kind => ({search: 'Find jobs', mail: 'Gmail check'})[kind], label: session => session.company});
   assert.deepEqual(rows.map(row => [row.title, row.waits]), [['Exporting your data', true], ['Find jobs', true], ['1 task waiting', true], ['1 application being filled', false], ['1 application being filled', false]]);
   assert.match(rows[0].note, /half done/);
-  assert.match(rows[3].note, /^Acme\. You find them in Applying/);
+  assert.deepEqual(rows.map(row => !!row.goesOn), [false, false, false, true, false]);
+  assert.equal(rows[3].note, 'Acme. Nothing is sent without you.');
+  assert.equal(rowsOf({sessions: [FORM, {company: 'Initech', background: {mode: 'auto', state: 'queued'}}], label: session => session.company})[0].note, 'Acme, Initech. Full automation may send them then.');
 });
 
 test('a tailoring the person pressed can be waited for, and its line says the CV is lost, not "half done"', () => {

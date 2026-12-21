@@ -10,6 +10,7 @@ import {notePress, sendTurn} from './easy-apply-limits.js';
 import {PRE_READY} from './update-apply-recovery.js';
 import {log as appLog} from './log.js';
 import {BACKGROUND, lowerMode, maxOfReason, storedMax, unreadable, withMax} from '../renderer/max-automation.js';
+import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, olderRun, reopenedNow} from './background-continue.js';
 import {heldIn} from './background-apply-words.js';
 
 export const BACKGROUND_SECTION = 'Background Apply';
@@ -21,7 +22,7 @@ const TERMINAL = new Set(['manual_submit_required', 'needs_user_handoff', 'recei
 const HELD = new Set([...TERMINAL, 'cloud']);
 const BEFORE_PRESS = new Set([...PRE_READY, 'ready_for_review', 'waiting_to_submit']);
 // Why (18 Dec 2026, owner: "easily restorable in the final state" and "Wait at Ready"): a kept form reopens in Background for the person's Submit.
-// When a verified installer quit interrupted pre-ready work, the separate rule below keeps its original mode (19 Dec 2026, owner; #4927).
+// Only for runs an older version queued: newer ones continue in their own mode (lib/background-continue.js; 19 Dec 2026, owner).
 const RESTORE_MODES = new Set(['fill', 'auto']), RESTORE_STATES = new Set(['preflight', 'filling', 'ready_for_review', 'waiting_to_submit']);
 // Why (coordinator 27, 18 Dec 2026, live on a Doctolib form: "This form was closed… Fill it again" on a form kept with its answers): a form the check handed to the person before any press
 // (one question left: `incomplete_or_uncertain`) is the commonest form waiting for them, so it comes back too, refilled to stop at the same question. Never a bot check, a press or a press without a confirmation.
@@ -39,7 +40,6 @@ const mayCarryOn = (state, {pageGone = true} = {}) => !!state && RESTORE_MODES.h
   (refillable(state, pageGone) || (!state.manualOverride && RESTORE_STATES.has(state.state)));
 const HANDED_STATES = new Set(['needs_user_handoff', 'manual_submit_required']);
 const restorable = state => !!state && RESTORE_MODES.has(state.mode) && ((!state.manualOverride && RESTORE_STATES.has(state.state)) || keptHandoff(state));
-const noPress = state => !state.attempt && !state.submittedAt && !state.humanSubmittedAt && !state.receiptAt && !state.notSentAt;
 // Why (19 Dec 2026, owner: "Yes, resume after updates (Recommended)"): an update may resume pre-ready work with its own batch confirmation. A fresh form proof and full wait still gate any automatic press.
 const updateCanContinue = (state, stage) => !state.manualOverride && !state.readyAt && !state.reason && PRE_READY.has(state.state) &&
   !!state.chosenAt && (state.mode === 'fill' ? canStart(stage) : state.mode === 'auto' && !!state.autoConfirmedAt && STARTABLE_STAGES.includes(stage));
@@ -145,7 +145,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       const kept = limited(app, old);
       if (kept && storedMax(app.apply_readiness) !== BACKGROUND) await markBackground(app);   // an earlier write of the check failed: the hand-off still says it
       const run = kept ? lowerMode(mode, BACKGROUND) : mode;
-      return save(app, {version: 1, session, mode: run, ...(kept ? {maxAutomation: BACKGROUND} : {}), ...(old?.notSentAt ? {notSentAt: old.notSentAt} : {}), ...(run === 'fill' && config.readyToSendAt ? {readyToSendAt: config.readyToSendAt} : {}), chosenAt: config.chosenAt, allowIneligible: config.allowIneligible === true, ...(run === 'auto' ? {autoConfirmedAt: config.autoConfirmedAt || '', linkedinConfirmedAt: config.linkedinConfirmedAt || ''} : {}), state: 'queued', owner: '', manualOverride: false, queuedAt: realNow()});   // Why (7 Nov 2026, owner, #3363; 14 Nov 2026, plan 4b-1): a batch keeps its confirmation, its LinkedIn yes and its eligibility choice on its item, and (13 Dec 2026) the person's "It was not sent", so no later run sends it by itself; and (owner, 18 Dec 2026, "Only forward") a Ready to send form filled again keeps its Ready stamp, so it stays in Ready to send; and (owner, 19 Dec 2026) a job kept at Background runs as Background under a Full automation pick, carrying no Full automation confirmation.
+      return save(app, {version: 1, continues: CONTINUES, session, mode: run, ...(kept ? {maxAutomation: BACKGROUND} : {}), ...(old?.notSentAt ? {notSentAt: old.notSentAt} : {}), ...(run === 'fill' && config.readyToSendAt ? {readyToSendAt: config.readyToSendAt} : {}), chosenAt: config.chosenAt, allowIneligible: config.allowIneligible === true, ...(run === 'auto' ? {autoConfirmedAt: config.autoConfirmedAt || '', linkedinConfirmedAt: config.linkedinConfirmedAt || ''} : {}), state: 'queued', owner: '', manualOverride: false, queuedAt: realNow()});   // Why (7 Nov 2026, owner, #3363; 14 Nov 2026, plan 4b-1): a batch keeps its confirmation, its LinkedIn yes and its eligibility choice on its item, and (13 Dec 2026) the person's "It was not sent", so no later run sends it by itself; and (owner, 18 Dec 2026, "Only forward") a Ready to send form filled again keeps its Ready stamp, so it stays in Ready to send; and (owner, 19 Dec 2026) a job kept at Background runs as Background under a Full automation pick, carrying no Full automation confirmation; and (owner, 19 Dec 2026, "Yes, always continue (Recommended)") `continues` lets a restart go on with it (lib/background-continue.js).
     });
   }
   async function claim(url, session, owner) {
@@ -252,7 +252,9 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   async function recoverBeforePress(app, state, {updated, kept, wasStopped, resumeOnUpdate}) {
     const stoppedOnQuit = wasStopped || stopped();
-    if (!stoppedOnQuit && noPress(state) && canStart(app.stage)) {
+    if (!stoppedOnQuit && continuesAfterRestart(state, app.stage, {now: realNow()})) return goOn(app, state);
+    if (!stoppedOnQuit && state.manualOverride && !olderRun(state)) return null;   // refused: it stays the person's with its own reason; what follows is for older runs
+    if (!stoppedOnQuit && olderRun(state) && noPress(state) && canStart(app.stage)) {
       const continueFill = updated && resumeOnUpdate && updateCanContinue(state, app.stage);
       if (continueFill || kept && restorable(state)) return await hasReservation(app)
         ? manual(app, state, 'submission_outcome_unknown') : requeue(app, state, continueFill);
@@ -266,7 +268,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * Hands it to the person as `submission_outcome_unknown` ("check whether it went through") whichever browser owned it; the attempt stays used, so it is never reserved again.
    * `afterMs` (default 0): only a press older than that is handed over, for a reply that never came with the app still open (the extension closed); a younger press may still be answered.
    * `quit`: an earlier run held the job. `updated` describes the version change. `resumeOnUpdate` means the updater's accepted quit interrupted this session.
-   * Why (30 Oct 2026, owner: "A quit is a Stop"): #2598's restart step saw Full automation press 80 s after a restart on the wait the quit cut off, through the reused hidden browser. An ordinary quit remains a Stop for automatic sends.
+   * Why (30 Oct 2026, #2598): Full automation pressed 80 s after a restart on the wait the quit cut off, through the reused hidden browser; so a continued run starts over, its old wait and judgment gone.
+   * Why (19 Dec 2026, owner: "Yes, always continue (Recommended)"): a quit is no longer a Stop; only a run an older version queued still ends at one (lib/background-continue.js).
    * `kept`: a saved form can reopen in Background for review when it cannot use the updater-specific recovery path.
    * Returns the saved state, or null when this session's job is not mid-press or not old enough (another session's record is never touched).
    */
@@ -289,22 +292,27 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * Invariant: called only from a press in the app's window (lib/session-handlers.js, lib/apply-handlers.js), never for the extension, a page, the AI or a server. Guard: test/guards/safety/pressed-unsure.test.js.
    */
   // A restored form starts over at the queue, its owner and its last judgment cleared: only a fresh judgment of the reopened page makes it ready again.
-  // Only the update recovery path for pre-ready work keeps Full automation and its original stamps. A legacy kept form waits at Ready for the person.
-  const requeue = (app, state, continueFill = false) => save(app, {...state,
-    ...(state.mode === 'auto' && !continueFill ? {mode: 'fill', restoredFrom: 'auto', autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}),
+  // A run that continues by itself keeps its mode and its original stamps (`goOn` below, and the update recovery of older runs). An older version's kept form waits at Ready for the person.
+  // `keepMode`: the run keeps its mode and stamps. `resumed`: its page was cut off mid-run and goes on (the extension refuses that for a form already handed to the person); otherwise it is reopened afresh from its kept form.
+  const requeue = (app, state, keepMode = false, resumed = keepMode) => save(app, {...state,
+    ...(state.mode === 'auto' && !keepMode ? {mode: 'fill', restoredFrom: 'auto', autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}),
     state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0,
-    restoredAt: continueFill ? 0 : realNow(), resumedAt: continueFill ? realNow() : state.resumedAt,
+    restoredAt: resumed ? 0 : realNow(), resumedAt: resumed ? realNow() : state.resumedAt, reopenedBy: '',
     manualOverride: false, reason: '', handoffAt: 0});
-  /** The hidden browser restarted under a filled form (lib/browser-unanswered.js): it is queued again to be refilled from its kept form. -> the saved state, or null (not restorable, another session's). */
-  async function restore(url, session) {
+  // A run that continues by itself (lib/background-continue.js) keeps its mode and its own confirmation, unless its job may run in Background only; a reserved press is asked about instead.
+  const goOn = async (app, state) => (await hasReservation(app) ? manual(app, state, UNKNOWN) : requeue(app, {...state, reopens: reopenedNow(state, realNow())}, state.mode === 'fill' || !(limited(app, state) || backgroundOnly(state)), !(state.manualOverride || state.state === 'queued' && state.restoredAt)));   // a held form reopens afresh, also after a second restart while it still waits in the queue: found mid-question it was refused (journey, 21 Dec 2026)
+  /** The hidden browser restarted under a filled form (lib/browser-unanswered.js): it is queued again, refilled from its kept form when there is one (`kept`; an older version's run needs it). -> the saved state, or null (not restorable, stopped, applied meanwhile, another session's). */
+  async function restore(url, session, {kept = true} = {}) {
     return serial(url, async app => {
       const state = await load(app);
-      return state?.session === session && restorable(state) ? requeue(app, state) : null;
+      if (state?.session !== session || stopped()) return null;
+      if (continuesAfterRestart(state, app.stage, {now: realNow()})) return goOn(app, state);
+      return kept && olderRun(state) && restorable(state) && noPress(state) && canStart(app.stage) && !await hasReservation(app) ? requeue(app, state) : null;
     });
   }
   /**
    * The person goes on with a kept form whose page is gone (lib/continue-application.js): the SAME run is queued again, in `mode` (lib/fill-again.js refillMode) or lower when the job is kept at Background,
-   * with its own stamps. Its last judgment is cleared, so the form is judged again and Full automation waits its whole time again. -> the saved state, or null (another session, cancelled, pressed, applied).
+   * with its own stamps. Its last judgment is cleared, so the form is judged again and Full automation waits its whole time again. From this press on it continues after a restart by itself, also when an older version queued it. -> the saved state, or null (another session, cancelled, pressed, applied).
    * Why beside `restore` (20 Dec 2026, agreed with fa): that one is the browser's restart, where Full automation comes back as Background; a press keeps the job's mode (owner, 19 Dec 2026).
    */
   async function carryOn(url, session, {mode, pageGone = false}) {
@@ -313,8 +321,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (state?.session !== session || !mayCarryOn(state, {pageGone}) || await hasReservation(app)) return null;
       const run = state.mode === 'auto' && mode === 'auto' && state.autoConfirmedAt && !limited(app, state) ? 'auto' : 'fill';
       if (!(run === 'auto' ? STARTABLE_STAGES.includes(app.stage) : canStart(app.stage))) return null;
-      return save(app, {...state, mode: run, ...(run === 'fill' ? {autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}), state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0,
-        restoredAt: realNow(), resumedAt: 0, manualOverride: false, reason: '', handoffAt: 0});
+      return save(app, {...state, continues: CONTINUES, mode: run, ...(run === 'fill' ? {autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}), state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0,
+        restoredAt: realNow(), resumedAt: 0, reopenedBy: 'person', manualOverride: false, reason: '', handoffAt: 0});
     });
   }
   /**

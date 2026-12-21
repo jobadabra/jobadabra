@@ -219,7 +219,7 @@ test('journey: failed Notion reset keeps the stopped session available after res
 });
 
 for (const choice of [0, 1, 2]) test(`journey: quit during work, choose ${['when done', 'now', 'cancel'][choice]}`, async t => {
-  const s = scenario(t), id = await s.start(); s.busy(); s.choices.push(choice); s.app.quit();
+  const s = scenario(t), id = await s.start(); s.busy(); s.choices.push(choice); s.app.quit(); await new Promise(setImmediate);   // "now" stops the applications first (lib/stop-before-quit.js)
   if (choice === 2) {
     assert.equal((await s.view(id)).live, true); assert.ok(!s.commands.includes('quit'));
     assert.ok(!s.commands.includes('stop pipeline'));
@@ -233,7 +233,7 @@ for (const choice of [0, 1, 2]) test(`journey: quit during work, choose ${['when
 });
 
 for (const choice of [0, 1]) test(`journey: quit with only a working session, choose ${choice ? 'stop' : 'keep'}`, async t => {
-  const s = scenario(t), id = await s.start(); s.choices.push(choice); s.app.quit();
+  const s = scenario(t), id = await s.start(); s.choices.push(choice); s.app.quit(); await new Promise(setImmediate);
   if (choice) {
     assert.equal(s.processes[0].killed, true); s.restart(); assert.equal((await s.view(id)).resumable, true);
   } else {

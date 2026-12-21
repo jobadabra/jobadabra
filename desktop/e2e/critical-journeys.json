@@ -67,10 +67,11 @@
     {"suite": "apply", "step": "Full automation presses each of several queued jobs once, together, in queue order"},
     {"suite": "apply", "step": "Full automation asks once in Settings → Apply: Not now keeps the old mode and saves no confirmation, Turn on Full automation saves it"},
     {"suite": "apply", "step": "Full automation saved without its confirmation: the app refuses to start, and nothing is filled or sent"},
-    {"suite": "apply", "step": "the app quits in Full automation's wait: after it starts again the form is reopened filled and waits at Ready, and nothing is pressed when the old wait runs out"},
+    {"suite": "apply", "step": "the app quits in Full automation's wait: after it starts again the form is reopened filled with a whole new wait, and nothing is pressed when the old wait runs out"},
+    {"suite": "apply", "step": "the app quits on a form stopped at a bot check: after it starts again nothing opens by itself, Fill it again brings the same form back with its answers to the check, and nothing is sent"},
     {"suite": "apply", "step": "Stop on the card in Full automation: the wait says when it will submit, Stop hands it to you, and nothing is posted past the due time"},
-      {"suite": "continue", "step": "Full automation sends a form the kit answers whole by itself, once, and the receipt puts it in Sent"},
-      {"suite": "continue", "step": "Full automation sends a form the person finished, after Fill it again, once and with what they gave"}
+    {"suite": "continue", "step": "Full automation sends a form the kit answers whole by itself, once, and the receipt puts it in Sent"},
+    {"suite": "continue", "step": "Full automation sends a form the person finished, after Fill it again, once and with what they gave"}
    ],
    "tier": 1
   },

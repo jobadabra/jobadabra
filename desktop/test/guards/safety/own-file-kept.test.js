@@ -7,6 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
+import {offerFor} from '../../../lib/cloud-quit.js';
+import {CONSENT_VERSION} from '../../../lib/cloud-consent.js';
 import {createKeptForms} from '../../../lib/kept-forms.js';
 import {createFormKeeper} from '../../../lib/kept-forms-keeper.js';
 import {sessionTabUrl} from '../../../lib/session-tab.js';
@@ -135,6 +137,19 @@ for (const [when, ...pages] of [['was never in the form', [KITS]], ['was there a
   const refused = await store.reserve(JOB, 's1', 'owned', {...proof, filesLeft: r.keeper.filesLeft('s1')}, config);
   assert.equal(refused.submit, false);
   assert.deepEqual([events.length, (await store.read(JOB)).state], [0, 'needs_user_handoff'], 'no press reserved: it waits for the person');
+});
+
+// Why (21 Dec 2026, Claude review of #5035): the quit asked only whether the address had a chosen file, so with a list that could not be read it promised a hand-over that never came.
+test('a quit offers our servers nothing for a job whose list of chosen files cannot be read, as the hand-over itself does', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'own-file-quit-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const storage = {dir, settings: () => ({cloudConsent: {version: CONSENT_VERSION, at: '2026-12-13T10:00:00Z'}, plan: {at: Date.now(), status: {plan: 'pro', active: true}}, hosted: {on: true, email: 'ada@example.test'}})};   // clock: relative, the plan answer is "fresh" against the real clock
+  const auto = {id: 's1', url: JOB, background: {mode: 'auto', state: 'filling'}}, quit = files => offerFor(storage, [auto], {real: () => true, ownFile: (url, id) => files.own(url, id)});
+  const files = createKeptForms(path.join(dir, 'kept')).files;
+  assert.ok(quit(files), 'positive control: with no chosen file it offers');
+  fs.mkdirSync(path.join(dir, 'kept', 'files', 's1'), {recursive: true});
+  fs.writeFileSync(path.join(dir, 'kept', 'files', 's1', 'files.json'), '{broken');
+  assert.equal(quit(files), null);
 });
 
 // Why (20 Dec 2026, ae on #5008, coordinator 27): files went by their own list, so "Fill it again" put our CV back into a field the person had emptied on purpose.

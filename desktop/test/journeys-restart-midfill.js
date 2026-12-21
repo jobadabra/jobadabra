@@ -110,7 +110,6 @@ test('an update never resumes work with a Stop, a manual gate or a possible prio
     ['Stop', {configure: handoff('stopped')}, 'stopped'],
     ['Cancel', {configure: handoff('cancelled')}, 'cancelled'],
     ['manual gate', {configure: handoff('captcha_runtime')}, 'captcha_runtime'],
-    ['original wait', {configure: ready}, 'app_updated'],
     ['missing confirmation', {batch: {...original, autoConfirmedAt: ''}}, 'app_updated'],
     ['already applied', {configure: ({app}) => { app.stage = 'Applied'; }}, 'app_updated'],
     ['unknown receipt', {configure: press}, 'submission_outcome_unknown'],
@@ -128,9 +127,6 @@ test('an update never resumes work with a Stop, a manual gate or a possible prio
     assert.deepEqual(result.checks, []);
     assert.equal((await store.read(url)).reason, reason);
   });
-  const ordinaryQuit = await world();
-  assert.deepEqual((await poll(ordinaryQuit.controller)).jobs, []);
-  assert.equal((await ordinaryQuit.store.read(url)).reason, 'app_closed');
   const stopped = await world();
   stopped.record.stuck = 'stopped';
   stopped.controller.markUpdatedStart([session]);
@@ -143,6 +139,37 @@ test('an update never resumes work with a Stop, a manual gate or a possible prio
   otherSession.controller.markUpdatedStart([session]);
   assert.deepEqual((await poll(otherSession.controller)).jobs, []);
   assert.equal((await otherSession.store.read(url)).session, 'different-session');
+});
+
+// Owner, 19 Dec 2026, asked via AskUserQuestion: "Yes, always continue (Recommended)": "An unfinished Background or Full automation job continues by itself after any restart, an update, a crash or the person's own quit, in its own mode
+// with its own confirmation, through the same Submit gate." Until then a quit was a Stop, and a form already counting down ended at an update too.
+test('the person\'s own quit, and an update during the countdown, both start the form over with a full new wait', async t => {
+  const counting = {configure: ({old}) => old.ready(url, session, 'old-browser', {...final, signature: 'old-page'})};
+  for (const [label, options, update] of [['a quit while filling', {}, false], ['a quit during the countdown', counting, false], ['an update during the countdown', counting, true]]) await t.test(label, async () => {
+    const {store, controller, record, events} = await world(options);
+    if (update) controller.markUpdatedStart([session]);
+    const {jobs, checks, handoffs} = await poll(controller);
+    assert.deepEqual([jobs.map(job => [job.session, job.mode]), checks, handoffs], [[[session, 'auto']], [], []]);
+    const state = await store.read(url);
+    assert.deepEqual([state.autoConfirmedAt, state.readyAt, record.background.dueAt], [original.autoConfirmedAt, 0, 0]);
+    const {proof} = await controller.judgment({background: {session, owner}, sketch: {url}}, final);
+    const first = await controller.handle({...proofPayload, proof});
+    assert.deepEqual([first.submit, first.dueAt], [false, restart + 10 * 60000], 'the whole wait again, so the person can still stop it');
+    assert.equal(events.length, 0);
+  });
+});
+
+// ae's case, via coordinator 27, 19 Dec 2026: the list is saved 1.5 s after a change, so a kill right after a Stop leaves the card at Ready while the store says stopped.
+test('a Stop saved just before the app was killed wins over a card that still says Ready', async () => {
+  const {store, controller, record} = await world({configure: async ({old}) => {
+    await old.ready(url, session, 'old-browser', {...final, signature: 'old-page'});
+    await old.handoff(url, session, 'old-browser', 'stopped', undefined, 'user');
+  }});
+  record.background = {state: 'ready_for_review', mode: 'auto', manualOverride: false, reason: ''};
+  assert.deepEqual(await controller.sweepInterrupted(), []);
+  assert.deepEqual([record.background.state, record.background.reason, record.background.stopSource], ['needs_user_handoff', 'stopped', 'user'], 'the card follows the store before any browser asks');
+  const {jobs, checks} = await poll(controller);
+  assert.deepEqual([jobs, checks, (await store.read(url)).reason], [[], [], 'stopped']);
 });
 
 test('only saved answers from the same session, job and checkpoint can refill a resumed form', async t => {

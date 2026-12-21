@@ -60,8 +60,8 @@ import {clearlyTechnical} from './renderer/audience.js';   // pure (no DOM), the
 import * as notion from './lib/notion.js';
 import * as telegram from './lib/telegram.js';
 import * as pipeline from './lib/pipeline.js';
-import * as server from './lib/server.js';
-import * as terminals from './lib/terminals.js';
+import * as server from './lib/server.js'; import {stopBeforeQuit} from './lib/stop-before-quit.js';
+import * as terminals from './lib/terminals.js'; import {keptFormsFor} from './lib/kept-forms.js';
 import * as transcript from './lib/transcript.js';
 import {offerMove} from './lib/applications.js';
 import * as aiFree from './lib/ai-free.js';
@@ -453,7 +453,7 @@ startWhenReady({app, firstCopy, getWindows: () => BrowserWindow.getAllWindows(),
       ? `Chrome extension connection is off: port ${server.PORT} is used by another program.`
       : `Chrome extension connection failed: ${error.message}`));
   }
-  terminals.hideAsks(!takeoverOn); if (!DEMO) { terminals.persist(path.join(storage.dir, 'sessions.json')); terminals.restore(); }  // sessions of the last run
+  terminals.hideAsks(!takeoverOn); if (!DEMO) { terminals.persist(path.join(storage.dir, 'sessions.json')); terminals.restore(Date.now(), {keeps: id => keptFormsFor(storage).savedAt(id) !== null}); }  // sessions of the last run
   // Each form's last state (ready to submit?), so a restart shows it before Chrome's tabs report again.
   if (!DEMO) review.persist(path.join(storage.dir, 'review-states.json'), terminals.list().map(session => session.id));
   // A session's conversation (its Claude Code transcript) on its Agent Runs row, folded: the Mac's file doesn't last.
@@ -496,5 +496,5 @@ quitGuard = installQuitHandling({app, platform: process.platform,
   showDialog: (parent, options) => dialog.showMessageBoxSync(parent, options),
   icon: () => nativeImage.createFromPath(path.join(here, 'assets', 'icon.png')),
   getWindows: () => BrowserWindow.getAllWindows(), createWindow, askBox: options => dialog.showMessageBox(window, options), toWindow, notify, log: appLog, onCancel: () => restarter.cancel(),
-  popup: createQuitPopup({ipcMain, getWindow: () => window, toWindow, storage: () => storage, log: appLog}), powerMonitor,
+  popup: createQuitPopup({ipcMain, getWindow: () => window, toWindow, storage: () => storage, log: appLog}), powerMonitor, stopApplications: store => stopBeforeQuit(store, {log: appLog}),
 });

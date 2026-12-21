@@ -28,7 +28,13 @@ function namedFieldWhole(label) {
 /** A held Background or Full automation form's question hand-over, which the person's answer in the app may lift (resumeAfterAnswer): never a bot check, a press (attempt) or a read.
  * Why (owner, 19 Dec 2026, asked in session fa: "Yes, carry on (Recommended)"): Full automation goes on after the answer; its Submit stays the Mac's one gate (background-apply-store.js reserve). */
 // Our own hand-off reason ids that are never a question (a Stop, a Cancel, a sign-in, a press not confirmed, a page that could not be read); the app lifts only incomplete_or_uncertain.
-const NOT_A_QUESTION = new Set(['stopped', 'cancelled', 'sign_in_required', 'submission_outcome_unknown', 'judgment_unavailable', 'page_unavailable']);   // words-ok: our own hand-off reason ids, not page knowledge
+// THEIRS: the person's own turn, or a press. OURS: our failure to read or judge, which an answer cannot lift but a reopening can (desktop/lib/background-continue.js UNFINISHED).
+const THEIRS = ['stopped', 'cancelled', 'sign_in_required', 'submission_outcome_unknown'], OURS = ['judgment_unavailable', 'page_unavailable'];   // words-ok: our own hand-off reason ids, not page knowledge
+const NOT_A_QUESTION = new Set([...THEIRS, ...OURS]);
+// A form the app holds for the person and opens again by itself (`held`): its hand-over is known, so only what the app may not have heard keeps it theirs: a possible press, a bot check, a sign-in, a Stop.
+const heldRefusal = row => row?.attempt || THEIRS.includes(row?.manualReason) || /^(captcha_|bot_check|opened_in_)/.test(row?.manualReason || '') ? recoveryRefusal(row) : '';   // words-ok: our own hand-off reason prefixes, not page knowledge
+/** Why a start does not go on over this session's kept row, '' when it does: any hand-over for a page cut off mid-run (`resumed`), only the person's own turn for a held form (`held`). */
+const startRefusal = (row, {held, resumed}) => { if (held === true) return heldRefusal(row); return resumed === true ? recoveryRefusal(row) : ''; };
 const answerable = row => !!row && (row.mode === 'fill' || row.mode === 'auto') && !row.attempt && !!row.manualRequired && !String(row.manualReason || '').startsWith('captcha_') && !NOT_A_QUESTION.has(String(row.manualReason || ''));   // words-ok: our own hand-off reason prefix, not page knowledge
 
 /** Whether a session id is a triage read: a tab opened only to look at a form, which is no application (the row is kept before its tab opens). */
@@ -55,11 +61,11 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
   let tail = Promise.resolve();
   const serial = work => { const result = tail.then(work); tail = result.catch(() => {}); return result; };
   async function start(command) { const result = await serial(() => startOne(command)); if (result.manualRequired && result.reason === 'captcha_runtime' && !result.revealedAt) await reveal(command.session); return result; }
-  async function startOne({session, url, mode, restored = false, resumed = false}) {
+  async function startOne({session, url, mode, restored = false, resumed = false, held = false}) {
     const id = String(session || ''), target = String(url || '');
     if (!id || !target || !MODES.has(mode) || typeof parseMark !== 'function' || parseMark(target) !== id) return {ok: false, error: 'invalid background session'};
     const rows = await all(), old = rows[id];
-    const refusal = resumed === true && recoveryRefusal(old);
+    const refusal = startRefusal(old, {held, resumed});
     if (refusal) return {ok: false, reason: refusal};
     const recovery = {...(resumed === true ? {resumed: true} : {}), ...(restored === true ? {reopened: true} : {})};   // reopened: the page puts back the person's own boxes (page/fill-checks.js)
     const live = old && Number.isInteger(old.tab) ? await chrome.tabs.get(old.tab).catch(() => null) : null;
