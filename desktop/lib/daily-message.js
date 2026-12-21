@@ -1,6 +1,6 @@
 // The one daily message (owner, 13 Dec 2026: "One a day, joined"): the app writes what waits for the person (lib/daily-parts.js). For e-mail it hands the list to our site, which sends it at 10:00 even with this computer off
 // (jobadabra-web api/daily.js); for Telegram the app sends it itself, only while it is open, because no person's bot token is ever on our site.
-// Invariants: an old e-mail or Telegram message stops only once its channel joined (`joins`), so nothing is lost while the site cannot be reached; the list of a person without e-mail never leaves this computer; nothing new = nothing sent;
+// Invariants: an old e-mail or Telegram message stops only once its channel joined (`joins`), so nothing is lost while the site cannot be reached; the list of a person without e-mail never leaves this computer; nothing waits and nothing new = nothing sent;
 // the mark of what was said moves only after a real send; one a day, every second day after 3 days away, weekly after 7 (as the site); never from a twin, the demo, a test or CI (lib/cloud-on.js realInstall).
 // Settings: `dailyMessage` {joins: {email, telegram}, cameAt, emailAt, botAt, botKeys, sent: [{id, at}], few: {run, count, at}, handed: {at, sign}}. Guard: test/unit/main/daily-message.test.js.
 import {createHash} from 'node:crypto';
@@ -135,7 +135,8 @@ export function createDailyMessage(storage, {gather, channels, site, bot, allowe
     if (!botDue({now: at, cameAt: book.cameAt, botAt: book.botAt, cadence: storage.settings().notifyCadence})) return;
     const all = await list(Date.parse(book.botAt) || 0), isNew = part => part.keys.some(key => !book.botKeys.includes(key));
     const parts = all.filter(part => !part.once || isNew(part));
-    if (!parts.some(isNew)) return;
+    // Why (owner, 22 Dec 2026: "This information should reach the user at least once per day"): what still waits (a part not marked `once`) is said again the next day, new or not.
+    if (!parts.some(part => !part.once || isNew(part))) return;
     const {text, reply_markup} = botMessage(parts, notificationLanguage(storage));
     if (!await bot(text, {parse_mode: 'HTML', disable_web_page_preview: true, reply_markup})) { log('daily', 'Telegram did not take the message'); return; }
     // Why (Gitar on #4701): joined only once Telegram took a message, or the older ones would stop while nothing arrives.

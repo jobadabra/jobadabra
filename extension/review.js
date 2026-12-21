@@ -181,7 +181,7 @@
     const letterMissing = renderLetter(list, account);
     // Why (14 Nov 2026; QA N11): the ring and bar share required-count.js. A known agreement or page veto can still require the person even when every counted answer is full.
     const tally = window.__jobadabraRequiredCount(list.map(f => ({required: f.required, filled: f.filled, type: f.el?.type, blocks: !!(f.ai || f.changed || f.draft)})));
-    const total = needed.length, left = shown.length, pageMark = (m => (['form', 'account', 'sign-up'].includes(m) ? '' : m || 'reading'))(document.documentElement.getAttribute('data-jobadabra-page') || ''), ready = !moved && !pageMark && total > 0 && left === 0 && !session?.resultUnknown && !letterMissing, needsYou = needsNow || manual[0]?.label || '';
+    const total = needed.length, left = shown.length, pageMark = needsNow ? '' : (m => (['form', 'account', 'sign-up'].includes(m) ? '' : m || 'reading'))(document.documentElement.getAttribute('data-jobadabra-page') || ''), ready = !moved && !pageMark && total > 0 && left === 0 && !session?.resultUnknown && !letterMissing, needsYou = needsNow || manual[0]?.label || '';
     counts = {total: tally.total, left: tally.left};   // Why: the stopped note reads total − left as the answers held, which the filled required ones still are
     const done = tally.total ? Math.round(100 * (tally.total - tally.left) / tally.total) : 0;
     const readyWords = view.drawPill({moved, pageMark, ready, needsYou, total: session?.resultUnknown && !tally.left ? 0 : tally.total, left: tally.left, done, account, job, session, letterMissing});
@@ -409,7 +409,7 @@
   const soon = () => { clearTimeout(timer); timer = setTimeout(sync, 400); };
   document.addEventListener('input', soon, true);
   document.addEventListener('change', soon, true);
-  if (document.documentElement) new MutationObserver(soon).observe(document.documentElement, {childList: true, subtree: true});
+  if (document.documentElement) new MutationObserver(soon).observe(document.documentElement, {childList: true, subtree: true, attributes: true, attributeFilter: ['data-jobadabra-needs']});   // a need taken back (a check passed) leaves the card at once
   window.__jobadabraPanelI18n.bind(root);
   window.__jobadabraPanelI18n.onChange(async () => {
     // Invariant: locale redraw shares sync's first-state gate; unknown is never a verdict that lifts the early overlay.
