@@ -314,8 +314,14 @@ test('a second hand-over of a check the app was told about is not sent again; on
   Object.assign(row(), HELD, {told: false});
   await backgroundChallenge(7, 'captcha_preflight');
   assert.deepEqual([manuals(posted), row().told], [1, true], 'the app heard it now');
-  await backgroundChallenge(7, 'captcha_runtime');
+  await backgroundChallenge(7, 'captcha_preflight');
   assert.equal(manuals(posted), 1);
+  await backgroundChallenge(7, 'captcha_runtime');
+  assert.equal(manuals(posted), 2, 'a check on the form after one before it is news (review on #5136)');
+  row().manualReason = 'captcha_runtime';
+  await backgroundChallenge(7, 'captcha_preflight');
+  await backgroundChallenge(7, 'captcha_runtime');
+  assert.equal(manuals(posted), 2);
   await backgroundChallenge(7, 'sign_in_required');
-  assert.equal(manuals(posted), 2, 'another kind of hand-over still reaches the app');
+  assert.equal(manuals(posted), 3, 'another kind of hand-over still reaches the app');
 });
