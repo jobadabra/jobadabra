@@ -1,9 +1,13 @@
 // A held form's desktop field shortcut follows its session's browser and never reopens a posting.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {test} from 'node:test';
 import * as terminals from '../lib/terminals.js';
 import {registerApplyHandlers} from '../lib/apply-handlers.js';
 import {createBackgroundApplyController} from '../lib/background-apply-controller.js';
+import {createKeptForms} from '../lib/kept-forms.js';
 
 test('scenario: Open in form passes the exact checklist label to the held session, even with another job tab at the same URL', async t => {
   terminals._reset();
@@ -77,4 +81,15 @@ test('scenario: "Show on form" on a field under the panel folds the card; a fiel
   box.value = 'half an answer';
   assert.equal(window.__jobadabraPanelYield(at(550, 510)), false, 'nothing typed is folded away');
   assert.equal(folded, 1);
+});
+
+// Met live, 22 Dec 2026: a permit question read while it was left for the person was never put to the table after a restart, and the page only offered what came for it.
+test('scenario: after a restart, a permit question once left for the person is asked again, and only the table may fill it', t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-permit-held-'));
+  t.after(() => fs.rmSync(folder, {recursive: true, force: true}));
+  const label = 'Do you have a work permit for that country?', job = 'https://jobs.example.test/role/9', url = 'https://jobs.example.test/apply/9#jobpilotto-fill=s9';
+  const kept = createKeptForms(folder, {permit: each => each === label});
+  kept.save('s9', job, {url, snapshot: {fields: [{type: 'radio', name: 'p', label, value: true, shown: 'Yes', declares: 'held'}], files: []}, storage: {cookies: []}});
+  assert.equal(kept.theirsFor(job).values[0].held, true);
+  assert.ok(kept.answersFor(url, [{field: 'p', label}], job).answers[0].recheck);
 });
