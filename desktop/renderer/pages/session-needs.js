@@ -1,4 +1,5 @@
 // Session page: what Claude needs from you, and the form page in step.
+import {shownQuestion} from '../full-question.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {outcomeLabel} from './session-outcomes.js';
@@ -221,7 +222,7 @@ export function emptyRow(label, item) {
   const li = el('li', 'ss-need is-empty'), body = el('div', 'ss-need-body'), actions = el('div', 'ss-need-actions');
   li.dataset.empty = label;
   const more = /^\d+ more fields?$/.test(label), name = label.replace(/^\s*\*\s*|\s*\*\s*$/g, '');
-  body.append(titleLine(more ? t('pagesDynamicSessionReports.m350', {unnamed: Number.parseInt(label, 10), count: Number.parseInt(label, 10)}) : name), el('span', 'ss-need-desc small', more
+  body.append(titleLine(more ? t('pagesDynamicSessionReports.m350', {unnamed: Number.parseInt(label, 10), count: Number.parseInt(label, 10)}) : shownQuestion(state?.full, name)), el('span', 'ss-need-desc small', more
     ? t('pagesDynamicSessionReports.stillEmpty')
     : manual ? '' : draftNote(state, label) || reasonFor(reviewStates.get(item.id), label, sameQuestion) || t('pagesSession.sectionEmpty')));   // why the fill left it (reason-words.js)
   actions.append(more ? smallButton(t('pagesSession.openForm'), 'secondary is-review', event => openForm(item, event.currentTarget))

@@ -33,8 +33,10 @@
     }
     if (el && shown.length) el.dataset.jobadabraOptions = JSON.stringify(shown.slice(0, 60));
   };
+  // The whole wording first. A label of exactly 120 characters is a cut key saved before the app carried the whole question (A114): it names a field only when one field begins with it.
   const find = async label => {
-    const rows = ((await window.__jobadabraDescribeForm?.()) || []).filter(item => clean(item.label) === clean(label));
+    const all = (await window.__jobadabraDescribeForm?.()) || [], exact = all.filter(item => clean(item.label) === clean(label));
+    const rows = exact.length || String(label).length !== 120 ? exact : all.filter(item => clean(String(item.label).slice(0, 120)) === clean(label));
     return rows.length === 1 && !rows[0].legal ? rows[0] : null;
   };
   // A phone field by its type or autocomplete token; inputmode only picks the keyboard, so a phone field may ask for digits too (Codex on #4907).
