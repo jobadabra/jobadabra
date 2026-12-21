@@ -196,7 +196,7 @@ test('closing the channel stops the stream and lets the page go', async () => {
 const facts = (left = 1) => ({fields: 12, filled: 12 - left, left: Array.from({length: left}, (_, i) => ({label: `Field ${i}`, x: 0.1, y: 0.2 * i, w: 0.8, h: 0.05})), active: ''});
 test('the page\'s facts go out on attach, then after frames only when they change, read at most every half second', async () => {
   let now = facts(2), reads = 0;
-  const f = fakes({evaluate: () => { reads += 1; return {result: {value: now}}; }});
+  const f = fakes({evaluate: expression => { if (/jobadabraHandsSeen/.test(expression)) return {}; reads += 1; return {result: {value: now}}; }});   // the listener for the person's hands reads no facts
   await attachLive(f.channel, f.cdp);
   assert.deepEqual(f.sent.filter(message => message.kind === 'needs').map(message => message.left.length), [2]);
   for (let i = 0; i < 5; i += 1) await f.emit('Page.screencastFrame', {data: `jpeg-${i}`, sessionId: i});

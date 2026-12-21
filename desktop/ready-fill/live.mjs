@@ -18,7 +18,7 @@ const SELECT_OF = "function () { const s = this.closest ? this.closest('select')
 // The label's own words: a <label> that wraps its <select> would otherwise carry every option's text (measured 28 Oct 2026).
 const OPTIONS_OF = "function () { const l = this.labels?.[0]?.cloneNode(true); l?.querySelectorAll('select,option,input,textarea,button').forEach(e => e.remove()); return {label: (l?.textContent || this.getAttribute('aria-label') || this.name || '').replace(/\\s+/g, ' ').trim().slice(0, 120), value: this.value, options: [...this.options].map(o => ({value: o.value, label: (o.label || o.text).trim().slice(0, 120), disabled: o.disabled}))}; }";
 // The person's pick, set the way a page hears it: the native value setter (a framework's own setter would swallow it), then input and change.
-const CHOOSE = "function (value) { if (![...this.options].some(o => o.value === value && !o.disabled)) return false; this.focus(); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(this, value); this.dispatchEvent(new Event('input', {bubbles: true})); this.dispatchEvent(new Event('change', {bubbles: true})); return true; }";
+const CHOOSE = "function (value) { if (![...this.options].some(o => o.value === value && !o.disabled)) return false; this.focus(); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(this, value); if (value === '') (globalThis.__jobadabraByHand ||= new WeakSet()).add(this); this.dispatchEvent(new Event('input', {bubbles: true})); this.dispatchEvent(new Event('change', {bubbles: true})); return true; }";
 
 // Why (18 Dec 2026, QA N10): check the focused control before Chromium can filter a formatted paste into a different number.
 const PASTE_FIELD = `(() => {
@@ -158,6 +158,23 @@ const STAY = `(e, chosen) => {
   else if (last) last.over = true;
   return stays.get(e);
 }`;
+// Which controls the person emptied by hand, kept by the page from the live view's start (attachLive): a real key or press left it empty. A site's own script that empties a field sends no such event, and a page
+// that loaded again has new controls: neither is their doing, so the kept answer stays (lib/kept-theirs.js). Spaces alone are empty, as the kept answers read them (lib/ready-handoff.js snapshotValue).
+// Why (#5026, 21 Dec 2026): a reload was told by counting the empty fields, so a person who emptied every field got the old answers back.
+const BY_HAND = `(() => {
+  const by = globalThis.__jobadabraByHand ||= new WeakSet();
+  if (globalThis.__jobadabraHandsSeen) return;
+  globalThis.__jobadabraHandsSeen = true;
+  addEventListener('input', event => {
+    const e = event.composedPath()[0];
+    if (event.isTrusted && typeof e?.value === 'string') by[!e.value.trim() && !e.validity?.badInput ? 'add' : 'delete'](e);
+  }, true);
+})()`;
+const EMPTIED = `e => {
+  const by = globalThis.__jobadabraByHand;
+  if (e.value.trim()) by?.delete(e);
+  return !!by?.has(e);
+}`;
 const snapshotExpression = edits => `(() => {
   const safe = (read, none) => { try { return read(); } catch { return none; } };   // an opaque origin throws on its storage
   // label and shown (16 Dec 2026, owner: Open in my browser "starts a new session from scratch"): the question and the words a person sees, so the person's browser types the
@@ -178,7 +195,8 @@ const snapshotExpression = edits => `(() => {
   const pick = o => o.getAttribute?.('data-jobadabra-picked') || '';
   const changed = e => all(e).some(o => pick(o) && (o.selectedOptions || o.value) ? plain(o.selectedOptions ? o.selectedOptions[0]?.text : o.value).slice(0, 160) !== pick(o) : o.dataset?.jobadabraGave !== undefined && (o.type === 'radio' ? o.dataset.jobadabraGave !== String(o.checked) : same(o.dataset.jobadabraGave) !== same(String(o.value).slice(0, 160))));
   const ours = e => !changed(e) && (e.defaultChecked || all(e).some(o => pick(o) || o.hasAttribute?.('data-jobadabra-filled') || o.hasAttribute?.('data-jobadabra-typed')));
-  const fields = (${edits} ? controls.filter(usable) : controls).map(e => ({id: e.id, name: e.name, type: e.type, unseen: shows(e) ? undefined : true, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value,
+  const typed = e => e.type !== 'checkbox' && e.type !== 'radio', gone = new Set(controls.filter(typed).filter(${EMPTIED}));   // every control is looked at, also one this read leaves out
+  const fields = (${edits} ? controls.filter(usable) : controls).map(e => ({id: e.id, name: e.name, type: e.type, unseen: shows(e) ? undefined : true, emptied: gone.has(e) || undefined, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value,
       label: e.type === 'radio' ? (e.closest('fieldset')?.querySelector('legend')?.innerText || '').trim().slice(0, 300) : said(e),
       ours: ours(e), declares: changed(e) ? '' : all(e).map(o => o.dataset?.jobadabraDeclares || '').find(Boolean) || '', draft: e.dataset?.jobadabraDraft || undefined,   // an answer the AI wrote that nobody has read yet (page/fill-marks.js): a reopened form still says so
       shown: e.tagName === 'SELECT' ? (e.selectedOptions?.[0]?.text || '').trim() : e.type === 'radio' ? said(e) : '',
@@ -264,6 +282,7 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   cdp.on('Page.screencastFrame', async frame => { send('frame', {at: Date.now(), data: frame.data, w: frame.metadata?.deviceWidth || 0, h: frame.metadata?.deviceHeight || 0}); factsSoon(); await cdp.send('Page.screencastFrameAck', {sessionId: frame.sessionId}).catch(() => {}); });
   cdp.on('Page.fileChooserOpened', ({backendNodeId, mode}) => { const id = ++nextId; choosers.clear(); choosers.set(id, backendNodeId); send('file', {id, multiple: mode === 'selectMultiple'}); });
   await cdp.send('Page.enable').catch(() => {});
+  for (const [method, params] of [['Page.addScriptToEvaluateOnNewDocument', {source: BY_HAND}], ['Runtime.evaluate', {expression: BY_HAND}]]) cdp.send(method, params).catch(() => {});   // before the first key can go in; a page slow to answer holds nothing up
   await cdp.send('Page.setInterceptFileChooserDialog', {enabled: true}).catch(() => {});   // a hidden browser opens no dialog: the viewer is asked instead
   const {cssVisualViewport: view = {}} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
   send('first', {data: (await cdp.send('Page.captureScreenshot', {format: 'jpeg', quality: 60})).data, w: view.clientWidth || 0, h: view.clientHeight || 0});
