@@ -21,6 +21,7 @@ function hide() {
   current = null;
   if (tip) tip.hidden = true;
 }
+/** Shows the tooltip of `button` under it now (hover and focus call this; a picture calls it too). Nothing happens for a button with words of its own or one no longer in the page. */
 export function show(button) {
   const words = tipOf(button);
   if (!words || !button.isConnected) return;
