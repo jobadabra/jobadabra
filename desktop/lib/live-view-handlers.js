@@ -75,7 +75,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     const result = address === undefined ? {open: null} : address ? {open: true} : {open: false, error: CLOSED};
     return at === null ? result : {...result, savedAt: at};
   });
-  ipcMain.handle('liveOpen', async (event, session) => {
+  ipcMain.handle('liveOpen', async (event, session, options) => {
     const id = String(session || ''), say = sayTo(event?.sender);
     log('apply', 'live view asked', {session: id});   // each ask is the person's Watch live (or a watched page coming back): the app log says when a picture streamed
     if (DEMO) return {ok: false, error: 'The demo app has no hidden browser.'};
@@ -97,7 +97,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     cdp.on?.('Session.closed', () => { if (views.get(id) !== view) return; views.delete(id); view.close(); say('liveEvent', {session: id, message: {kind: 'closed'}}); });
     try {
       const onEdited = reportEdits(id, keepEdit, channel, () => stale(id, mine), log);
-      const firstOpen = !opened.has(id);
+      const firstOpen = !opened.has(id) && options?.keepPlace !== true;   // Open in form scrolled the held page to the asked field: that place is kept (A134); a plain first opening still starts at the first field (A80)
       await (attach || (await liveModule()).attachLive)(channel, cdp, {resolveFile, frameTargets: frames.list, onEdited, firstOpen,
         onFile: (slot, file) => { try { keepFile(id, slot, file); } catch (error) { log('apply', 'the chosen file could not be kept', {session: id, error: String(error?.code || 'failed')}); } }});
     } catch (error) {
