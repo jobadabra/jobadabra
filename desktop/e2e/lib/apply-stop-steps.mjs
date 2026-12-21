@@ -13,7 +13,7 @@ import {liveCard} from '../../renderer/live-card.js';
 const cardOf = page => page.evaluate(() => {
   const stop = [...document.querySelectorAll('#ss-actions button')].find(button => button.textContent.trim() === 'Stop');
   return {id: window.__jp.openSession?.id, background: window.__jp.openSession?.background, now: Date.now(),
-    title: document.querySelector('#ss-next-title')?.textContent, note: document.querySelector('#ss-question > p')?.textContent,
+    title: document.querySelector('#ss-next-title')?.textContent, note: document.querySelector('#ss-question .status-band .status-text')?.textContent,
     stop: !!stop && !stop.disabled && stop.getClientRects().length > 0};
 });
 

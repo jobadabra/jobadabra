@@ -70,3 +70,11 @@ test('Full automation says it sends after the last answer; a form our servers fi
 test('a Sent band does not give the press time as the time the site received it', () => {
   assert.doesNotMatch(of({state: 'receipt_confirmed', submittedAt: AT}).text, /\d:\d\d/);
 });
+
+// The two warnings the apply suite reads (21 Dec 2026): what follows a site's check, and that a countdown sends by itself.
+test('a site check says what to do on the page and after it; a countdown keeps its warning', () => {
+  const check = of({mode: 'fill', state: 'needs_user_handoff', reason: 'captcha_runtime'});
+  assert.match(check.text, /Solve the check on the page yourself.*After the check, use the page's own Submit\./);
+  const waiting = {mode: 'auto', state: 'waiting_to_submit', dueAt: AT};
+  assert.match(of(waiting).text, /Nothing is sent until the timer ends\. Stop keeps the filled form/);
+});
