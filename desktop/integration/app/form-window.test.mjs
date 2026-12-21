@@ -22,6 +22,11 @@ const FORM = `<!doctype html><title>Apply</title><form>
 <label><input name="setup" type="radio" value="office" checked> Office</label>
 <label><input name="setup" type="radio" value="remote"> Remote</label>
 </fieldset>
+<fieldset><legend>Tools</legend>
+<label><input name="tools" type="checkbox" value="1" checked> SQL</label>
+<label><input name="tools" type="checkbox" value="2"> Excel</label>
+<label><input name="tools" type="checkbox" value="3"> Python (pandas, NumPy)</label>
+</fieldset>
 <label for="pw">Password</label><input id="pw" type="password">
 </form>`;
 
@@ -41,17 +46,18 @@ test('the held form arrives in the window with its cookie, storage and answers, 
   const handoff = {url, storage: {cookies: [{name: 'sid', value: 'abc', domain: '127.0.0.1', path: '/', secure: false, httpOnly: false, size: 6, session: true}],
       origins: [{origin: new URL(url).origin, localStorage: [{name: 'draft', value: 'step-2'}]}]}, sessionStorage: {seen: '1'},
     snapshot: {fields: [{id: 'first', type: 'text', value: 'Ada'}, {id: 'mail', type: 'email', value: 'ada@example.test'}, {id: 'terms', type: 'checkbox', value: true},
-      {id: 'country', type: 'select-one', value: 'CH', picked: true}, {name: 'setup', type: 'radio', shown: 'Remote', value: true}, {id: 'pw', type: 'password', value: 'never'}], files: []}};
+      {id: 'country', type: 'select-one', value: 'CH', picked: true}, {name: 'setup', type: 'radio', shown: 'Remote', value: true},
+      ...[['SQL', false], ['Excel', true], ['Python (pandas, NumPy)', true]].map(([label, value]) => ({name: 'tools', type: 'checkbox', label, value})), {id: 'pw', type: 'password', value: 'never'}], files: []}};
   at('moving the form');
   const moved = await opened.move(handoff);
-  assert.deepEqual({ok: moved.ok, kept: moved.kept, of: moved.of}, {ok: true, kept: 5, of: 5}, 'every answer, never the password');
+  assert.deepEqual({ok: moved.ok, kept: moved.kept, of: moved.of}, {ok: true, kept: 7, of: 7}, 'every answer, never the password');
   at('reading the window');
   const profile = fs.readdirSync(storage.path('form-windows')).map(name => path.join(storage.path('form-windows'), name))[0];
   const port = Number(fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
   const page = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(target => target.type === 'page');
   const seen = await evaluate(page.webSocketDebuggerUrl, `JSON.stringify({url: location.href, cookie: document.cookie, draft: localStorage.getItem('draft'), seen: sessionStorage.getItem('seen'),
-    first: first.value, mail: mail.value, terms: terms.checked, country: country.value, setup: [...document.getElementsByName('setup')].map(radio => radio.checked), pw: pw.value})`);
-  assert.deepEqual(JSON.parse(seen), {url, cookie: 'sid=abc', draft: 'step-2', seen: '1', first: 'Ada', mail: 'ada@example.test', terms: true, country: 'CH', setup: [false, true], pw: ''});
+    first: first.value, mail: mail.value, terms: terms.checked, country: country.value, setup: [...document.getElementsByName('setup')].map(radio => radio.checked), tools: [...document.getElementsByName('tools')].map(box => box.checked), pw: pw.value})`);
+  assert.deepEqual(JSON.parse(seen), {url, cookie: 'sid=abc', draft: 'step-2', seen: '1', first: 'Ada', mail: 'ada@example.test', terms: true, country: 'CH', setup: [false, true], tools: [false, true, true], pw: ''}, 'each pick on its own option, and the one left empty is empty');
   at('closing the window');
   opened.close();
   for (const end = Date.now() + 10000; fs.existsSync(profile) && Date.now() < end;) await new Promise(resolve => setTimeout(resolve, 100));

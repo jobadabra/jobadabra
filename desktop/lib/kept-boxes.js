@@ -2,15 +2,36 @@
 // Why (owner, 20 Dec 2026, asked in session fa: "Yes, same words only (Recommended)", agreements included, also under Full automation): the same agreement is not asked twice, a changed one is.
 // Invariant: a tick the Consent setting made is never kept (that setting decides again), with every word beside the box; the page puts one back only where those words are the same
 // (extension/page/fill-checks.js putBackBoxes). Guard: app-core/test/kept-boxes.test.js.
-const MAX_BOXES = 60, MAX_WORDS = 8000;   // a longer text is not kept: cut words could never prove the same agreement
-const idOf = box => `${box.key}\n${box.value}`;
+const MAX_BOXES = 500, MAX_WORDS = 8000;   // a longer text is not kept: cut words could never prove the same agreement
+const idOf = box => `${box.key}\n${box.value}`, proofOf = box => `box\n${idOf(box)}`;
 
 /** The next kept boxes from the last ones and a fresh read (live.mjs SNAPSHOT `boxes`: the person's, `seen`: every box the page has): one the page does not show stays, and a box now
- * read without their hand is let go only when the form was theirs at that read (`byPerson`): a fill that has not put it back yet takes nothing away. */
+ * read without their hand is let go only when the form was theirs at that read (`byPerson`): a fill that has not put it back yet takes nothing away.
+ * `given`: the mark of an answer to a several-choice question from the drawer, '1.<when>' ticked or '0.<when>' left empty (extension/page/tick-ask.js).
+ * Why (Codex on #5041, 21 Dec 2026): a read by the run took the page's own change for the person's answer, and Full automation then compared the page with itself. Such an answer changes only by their hand on a marked
+ * box, or by a newer answer of theirs; a box the page set, drew again or took away leaves it as it was, so the form is not proven theirs. */
 export function keptBoxes(old = [], {boxes = [], seen = []} = {}, {byPerson = false} = {}) {
-  const shown = new Set(byPerson ? seen : []), next = new Map((old || []).filter(box => !shown.has(box.key)).map(box => [idOf(box), box]));
-  for (const {key, value, words, checked} of boxes || []) {
-    if (key && words && String(words).length <= MAX_WORDS) next.set(`${key}\n${value}`, {key: String(key), value: String(value ?? ''), words: String(words), checked: checked === true});
+  const before = new Map((old || []).map(box => [idOf(box), box]));
+  const shown = new Set(byPerson ? seen : []), next = new Map((old || []).filter(box => box.given || !shown.has(box.key)).map(box => [idOf(box), box]));
+  for (const {key, value, words, checked, given, name} of boxes || []) {
+    const was = before.get(idOf({key, value}));
+    if (was?.given && (!given || (given === was.given && (!byPerson || was.words !== words)))) continue;   // `next` holds it already
+    const on = given && !byPerson ? given.startsWith('1') : checked === true;
+    if (key && words && String(words).length <= MAX_WORDS) next.set(`${key}\n${value}`, {key: String(key), value: String(value ?? ''), words: String(words), checked: on, ...(given ? {given, name: String(name || '')} : {})});
   }
   return [...next.values()].slice(-MAX_BOXES);
 }
+
+/** The options the person picked in the drawer (`given`), each proven to stand in the page as they left it, as their other answers are (kept-theirs.js `proven`). `before`: the last proof; the read: its `boxes` and `seen`; a box
+ * the page does not have now (a step already passed) keeps its last proof. Why (Codex on #5041, 21 Dec 2026): a form can use the same box for another option, or tick one it adds to the question, so the words must be the
+ * ones they answered, and nothing else of that question may be ticked. -> [keys] */
+export function provenBoxes(before = [], kept = [], {boxes = [], seen = []} = {}) {
+  const now = new Map((boxes || []).map(box => [idOf(box), box])), shown = new Set(seen || []), known = new Set(before || []);
+  const given = kept.filter(box => box.given), theirs = new Set(given.map(idOf)), partOf = (box, other) => other.key === box.key || (!!box.name && other.name === box.name);
+  const added = box => (boxes || []).some(other => other.checked && !theirs.has(idOf(other)) && partOf(box, other));
+  const holds = (box, read) => read.checked === box.checked && read.words === box.words;
+  const stands = box => !added(box) && (now.has(idOf(box)) ? holds(box, now.get(idOf(box))) : shown.has(box.key) ? !box.checked : known.has(proofOf(box)));
+  return given.filter(stands).map(proofOf);
+}
+/** Whether every option the person picked, and every one they left empty beside it, is proven to be in the page. */
+export const boxesProven = kept => { const proven = new Set(kept?.proven || []); return (kept?.boxes || []).every(box => !box.given || proven.has(proofOf(box))); };

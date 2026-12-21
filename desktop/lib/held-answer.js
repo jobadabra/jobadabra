@@ -10,10 +10,13 @@ const GOES_ON = 'incomplete_or_uncertain';   // words-ok: our own hand-off reaso
 export const ANSWERS_MAX = 30;   // answers in one press: the most questions a form report keeps pending (lib/review.js); more is refused whole, never cut (Codex on #4935)
 export const ANSWER_MAX = 4000;   // characters of one answer, a long free-text field's room; extension/background-apply.js answerHeld keeps the same
 export {answersInPage};
+// One answer as the page takes it: a tick with the text the person read, the options they picked (the form's own words, by the field's key), or a typed value.
+const answerOf = each => (typeof each?.tick === 'boolean' ? {key: String(each.key || ''), tick: each.tick, text: String(each.text || '')}
+  : Array.isArray(each?.picks) ? {key: String(each.key || ''), picks: each.picks.map(String).filter(Boolean)} : {value: String(each?.value || '')});
 const writing = new Map();   // session -> its last write: one session's answers go in one at a time
 
 /**
- * `item`: the Applying list's session. `answers`: [{label, value}] the person typed in the drawer, or {label, key, tick, text} for an agreement they ticked there after reading `text` (at most ANSWERS_MAX; the tick is copied to this one page and kept nowhere). `parts`: the controller's {store, owner(), browser(), cache, serial}.
+ * `item`: the Applying list's session. `answers`: [{label, value}] the person typed in the drawer, or {label, key, tick, text} for an agreement they ticked there after reading `text` (at most ANSWERS_MAX; the tick is copied to this one page and kept nowhere), or {label, key, picks} for the options they picked of a several-choice question. `parts`: the controller's {store, owner(), browser(), cache, serial}.
  * -> {ok: true, written: [{label, found, ok, armed}], judged} when at least one answer went in and the run goes on; {ok: false, gone: true} when the page is not held (the caller fills it
  * again from its kept copy); {ok: false, written} when any field did not take its answer (the form stays with the person; `written` says which went in); {ok: false, tooLong: true} for an answer past ANSWER_MAX ({tooMany: true} past ANSWERS_MAX answers)
  * (refused whole, never cut). `more`: the drawer still asks something else, so the answer is written and the run does not go on (A01 2/2, 19 Dec 2026: going on after each one refused the next); {ok: false, busy: true} when the hidden browser did not answer (the page may still be open: never a refill, the person tries again).
@@ -26,8 +29,8 @@ export async function answerHeld(item, answers, parts, {more = false} = {}) {
 }
 async function writeHeld(item, answers, {store, owner, browser, cache, serial}, more) {
   if (!answersInPage(item)) return {ok: false, gone: true};
-  const given = (Array.isArray(answers) ? answers : []).map(each => ({label: String(each?.label || '').slice(0, 1000), ...(typeof each?.tick === 'boolean' ? {key: String(each.key || ''), tick: each.tick, text: String(each.text || '')} : {value: String(each?.value || '')})}))
-    .filter(each => each.label && (each.value || (each.key && each.text)));   // a tick without the text the person read is no tick
+  const given = (Array.isArray(answers) ? answers : []).map(each => ({label: String(each?.label || '').slice(0, 1000), ...answerOf(each)}))
+    .filter(each => each.label && (each.value || (each.key && (each.text || each.picks?.length))));   // a tick without the text the person read is no tick
   if (given.length > ANSWERS_MAX) return {ok: false, tooMany: true};
   if (given.some(each => (each.value || '').length > ANSWER_MAX)) return {ok: false, tooLong: true};
   if (!given.length) return {ok: false, written: []};

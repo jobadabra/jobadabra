@@ -56,6 +56,10 @@
 .ss-asked .ss-need-title { white-space: normal; overflow: visible; }
 .ss-asked .ss-ask-line { gap: var(--sp-2); }
 .ss-asked .ss-ask-input:is(input, select) { flex: 1 1 160px; min-width: 0; max-width: none; }
+.ss-asked .ss-ask-input[type=number] { flex: 0 0 140px; }
+.ss-asked .ss-ask-input:is(.segmented, .qa-several) { flex: 0 1 auto; max-width: calc(100% - 72px); }
+.ss-asked .qa-several { min-width: 0; }
+.ss-asked .qa-several .select-button { width: auto; max-width: 100%; }
 .ss-agree { display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3); background: var(--surface-2); border-radius: var(--r-md); font-size: var(--fs-sm); color: var(--ink-2); }
 .ss-agree > span { white-space: pre-line; font-weight: 400; }   /* the page's own paragraphs */
 .ss-agree > input { flex: none; width: 18px; height: 18px; margin: 0; }

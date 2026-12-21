@@ -38,18 +38,18 @@ const STORAGE = `((s) => { if (location.origin !== s.origin || sessionStorage.ge
   const put = (area, items) => { for (const [k, v] of Object.entries(items || {})) { try { if (area.getItem(k) === null) area.setItem(k, v); } catch {} } };
   put(localStorage, s.local); put(sessionStorage, s.session); try { sessionStorage.setItem('__jobadabra_window', '1'); } catch {} })`;
 
-// Resolve the saved radio option itself for both read-back and restore. A name alone identifies a group.
-const RADIO = `((f) => {
+// Resolve the saved option itself, a radio or a box, for both read-back and restore. A name alone identifies a group: every pick of a "pick all that apply" question once landed on its first box (21 Dec 2026).
+const OPTION = `((f) => {
   const said = e => (e.labels?.[0]?.innerText || e.getAttribute('aria-label') || e.placeholder || '').trim().slice(0, 300);
-  const matches = [...document.querySelectorAll('input[type=radio]')].filter(e =>
-    e.name === f.name && (f.id ? e.id === f.id : f.shown && said(e) === f.shown));
+  const named = [...document.querySelectorAll('input[type=' + f.type + ']')].filter(e => e.name === (f.name || '') && (!f.id || e.id === f.id)), words = f.type === 'radio' ? f.shown : f.label;
+  const matches = f.id || (f.type === 'checkbox' && named.length === 1) ? named : named.filter(e => words && said(e) === words);
   return matches.length === 1 ? matches[0] : null;
 })`;
 
-// In the page: the field a snapshot row names (id first, then name; a radio by its name and own label), focused for typing, or how it was set. Never a password field.
+// In the page: the field a snapshot row names (id first, then name; a radio or a box by its name and own label), focused for typing, or how it was set. Never a password field.
 const PUT = `((f) => {
   const all = [...document.querySelectorAll('input:not([type=file]):not([type=password]),select,textarea')];
-  const e = f.type === 'radio' ? ${RADIO}(f)
+  const e = f.type === 'radio' || f.type === 'checkbox' ? ${OPTION}(f)
     : all.find(x => f.id && x.id === f.id) || all.find(x => f.name && x.name === f.name && x.type === f.type);
   if (!e || e.disabled) return 'none';
   if (e.type === 'checkbox' || e.type === 'radio') { if (e.checked !== (f.value === true)) e.click(); return 'set'; }
@@ -58,7 +58,7 @@ const PUT = `((f) => {
   e.focus(); e.select?.(); return 'type';
 })`;
 const READ = `((f) => {
-  const e = f.type === 'radio' ? ${RADIO}(f) : (f.id && document.getElementById(f.id)) || document.getElementsByName(f.name)[0];
+  const e = f.type === 'radio' || f.type === 'checkbox' ? ${OPTION}(f) : (f.id && document.getElementById(f.id)) || document.getElementsByName(f.name)[0];
   return e ? (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value) : null;
 })`;
 
@@ -67,14 +67,14 @@ export const answered = fields => (fields || []).filter(f => f && (f.id || f.nam
 
 /**
  * Types the hidden tab's answers back into the window's page over `cdp` ({send}): a text by real key input (Input.insertText, so a page's own handlers see it), a box or a picked
- * dropdown in the page. Asked twice: a page that starts up after load clears what it found. -> {kept, of}.
+ * dropdown in the page, and a box left empty there is emptied here when the site ticks it by itself. Asked twice: a page that starts up after load clears what it found. -> {kept, of} of the answered ones.
  */
 export async function typeBack(cdp, fields, {wait = pause} = {}) {
-  const rows = answered(fields);
+  const rows = answered(fields), empty = (fields || []).filter(f => f?.type === 'checkbox' && (f.id || f.name) && f.value === false);
   const evaluate = async (fn, arg) => (await cdp.send('Runtime.evaluate', {expression: `${fn}(${JSON.stringify(arg)})`, returnByValue: true}).catch(() => ({})))?.result?.value;
-  const same = async f => { const now = await evaluate(READ, f); return f.type === 'checkbox' || f.type === 'radio' ? now === true : now === f.value; };
+  const same = async f => { const now = await evaluate(READ, f); return now === f.value; };
   for (let round = 0; round < 2; round += 1) {
-    for (const f of rows) {
+    for (const f of [...rows, ...empty]) {
       if (await same(f)) continue;
       if (await evaluate(PUT, f) === 'type') await cdp.send('Input.insertText', {text: String(f.value)}).catch(() => {});
     }

@@ -1,4 +1,4 @@
-// Integration test (extension layer): the person ticks an agreement in the drawer (A01, C11; owner, 19 Dec 2026, asked via AskUserQuestion: "Tick in the drawer", for every agreement, "I certify" too).
+// Integration test (extension layer): the person ticks an agreement in the drawer, or picks several options of one question there (last tests; owner, 21 Dec 2026) (A01, C11; owner, 19 Dec 2026, asked via AskUserQuestion: "Tick in the drawer", for every agreement, "I certify" too).
 // The box on the held page is empty until that press, in both modes; the tick goes in only while the page still shows the exact text the person read, and the run then goes on in that same page.
 // Real: the extension as the app copies it for its hidden browser (owned), a headless Chromium, the app's controller, store and answer path (lib/held-answer.js). Stood in: the engine's store
 // (kept in memory), the employer's page (a fictional form) and the form judge, which always says "ready": the open agreement itself must hold the job back, not the AI.
@@ -34,6 +34,11 @@ const DRAWN = `<div id="terms"><div id="certify" role="checkbox" aria-checked="f
 // A page that takes the tick off again by itself, a moment after it.
 const UNDONE = `${REAL}<script>document.getElementById('certify').addEventListener('change', event => setTimeout(() => { event.target.checked = false; }, 100));</script>`;
 const BOXES = {fill: REAL, auto: REAL, drawn: DRAWN, named: DRAWN.replace('<span id="words">', '<label id="words">').replace('*</span>', '*</label>'), undone: UNDONE};
+// A question that takes several answers, as real checkboxes sharing a name; the other page takes two at most, and a third press is undone by the page itself.
+const TOOLS = ['Excel', 'Python (pandas, NumPy)', 'SQL', 'Tableau'];
+const SEVERAL = `<fieldset id="tools"><legend>Tools you use *</legend>${TOOLS.map((name, n) => `<label><input type="checkbox" name="tools" value="t${n}"> ${name}</label>`).join('')}</fieldset>`;
+const AT_MOST_TWO = `${SEVERAL}<script>document.getElementById('tools').addEventListener('change', event => { if (document.querySelectorAll('[name=tools]:checked').length > 2) event.target.checked = false; });</script>`;
+Object.assign(BOXES, {several: SEVERAL, most: AT_MOST_TWO});
 
 let standIn, context, worker, profile, app;
 const worlds = {}, reviews = [], posts = [], aiAsked = [], told = [];   // told: what the extension reported at each check and the app's answer, the evidence a red prints
@@ -186,4 +191,29 @@ test('a tick the page takes off again is not counted as done: the app reads the 
   const {job, held, box} = await heldForm('undone'), [ask] = await askedOn(held.session);
   const given = await answerHeld(await job.item(), [{label: ask.label, key: ask.key, tick: true, text: ask.text}], job.controller.heldParts);
   assert.deepEqual([given.ok, await box.isChecked(), (await job.store.read(job.url)).state, posts], [false, false, held.state, []]);
+}));
+
+// Owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)": the picks of the drawer are set exactly as the form names them, all or none.
+const toolsOn = page => page.locator('[name=tools]').evaluateAll(boxes => boxes.map(box => box.checked));
+const toolsAsk = report => (report()?.asks || []).find(ask => /^Tools you use/.test(ask.label));
+
+test('the options picked in the drawer are set exactly on the held page; an answer with one the form does not offer changes nothing; the run then goes on', {timeout: CAP_MS + 30000}, clocked(CAP_MS, async () => {
+  const {job, held, page, report} = await heldForm('several'), ask = toolsAsk(report);
+  assert.deepEqual([ask?.pickable, ask?.options, await toolsOn(page)], [true, TOOLS, [false, false, false, false]], JSON.stringify(ask));
+  const give = async (over, options) => answerHeld(await job.item(), [{label: ask.label, key: ask.key, picks: ['Excel', 'Python (pandas, NumPy)'], ...over}], job.controller.heldParts, options);
+  for (const [why, over] of [['one not offered', {picks: ['Excel', 'Fortran']}], ['a part of an option', {picks: ['Python']}], ['options in one text', {picks: ['Excel, SQL']}], ['an old key', {key: 'gone-1'}], ['another question', {label: 'First name'}]]) {
+    assert.deepEqual([(await give(over)).ok, await toolsOn(page)], [false, [false, false, false, false]], why);
+  }
+  assert.equal((await job.store.read(job.url)).state, held.state, 'refused: the form stays with the person');
+  assert.equal((await give({picks: ['SQL']}, {more: true})).ok, true);
+  assert.equal((await give({})).ok, true);
+  assert.deepEqual(await toolsOn(page), [true, true, false, false], 'exactly the last answer: SQL is off again');
+  assert.equal((await settled(job, state => state.state === 'ready_for_review', 'the form ready once the question is answered')).session, held.session);
+  assert.deepEqual([await toolsOn(page), await page.locator('[name=tools][data-jobadabra-given]').count(), posts], [[true, true, false, false], 4, []], 'every option, picked or not, is now the person\'s; nothing was sent');
+}));
+
+test('a page that does not keep every pick gets back the boxes it had, and the form stays with the person', {timeout: CAP_MS + 30000}, clocked(CAP_MS, async () => {
+  const {job, held, page, report} = await heldForm('most'), ask = toolsAsk(report);
+  const given = await answerHeld(await job.item(), [{label: ask.label, key: ask.key, picks: ['Excel', 'SQL', 'Tableau']}], job.controller.heldParts);
+  assert.deepEqual([given.ok, await toolsOn(page), await page.locator('[data-jobadabra-given]').count(), (await job.store.read(job.url)).state], [false, [false, false, false, false], 0, held.state]);
 }));

@@ -186,3 +186,15 @@ test('scenario: Full automation held on an agreement goes on in the same page af
   assert.deepEqual(w.calls, [['answer', item.id, tick], ['goOn', item.id]], 'the tick into its own page, then the page judged again: the same run, no refill');
   assert.deepEqual([(await w.store.read(url)).state, w.records.size], ['filling', 1]);
 });
+
+// Owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)": a several-choice question is answered in the drawer, exactly as the form's options.
+test('scenario: the options picked of a several-choice question reach the held page as a list by the field\'s key, and the run goes on; with nothing picked nothing is written', async () => {
+  const w = world(), item = await askedOne(w), picked = [{label: 'Tools', key: 'g-1', picks: ['Excel', 'Python (pandas, NumPy)']}];
+  for (const nothing of [{label: 'Tools', key: 'g-1', picks: []}, {label: 'Tools', key: '', picks: ['Excel']}]) assert.deepEqual(await answerHeld(item, [nothing], w.controller.heldParts), {ok: false, written: []});
+  assert.deepEqual(w.calls, []);
+  const result = await answerHeld(item, picked, w.controller.heldParts);
+  assert.deepEqual([result.ok, w.calls], [true, [['answer', item.id, picked], ['goOn', item.id]]]);
+  const refusing = world({refuses: 'Tools'}), held = await askedOne(refusing);
+  assert.equal((await answerHeld(held, picked, refusing.controller.heldParts)).ok, false);
+  assert.equal((await refusing.store.read(url)).state, 'needs_user_handoff', 'a page that did not keep every pick: the form stays with the person');
+});

@@ -19,11 +19,11 @@ async function offerToKeep(given, on, item, ask) {
   }
 }
 
-// Why (21 Dec 2026): a drawer row also carries its control (`input`), which Electron's bridge cannot send, so a closed form's Fill it again failed before main could say the page was gone. Only an answer's own fields cross.
-const sent = ({question, value, key, tick, text}) => ({label: question, ...(typeof tick === 'boolean' ? {key, tick, text} : {value})});
+// Why (21 Dec 2026): a drawer row also carries its control (`input`), which Electron's bridge cannot send, so a closed form's Fill it again failed before main could say the page was gone. Only an answer's own fields cross (a value, a tick with its text, or the picks with the field's key).
+const sent = ({question, value, key, picks, tick, text}) => ({label: question, ...(typeof tick === 'boolean' ? {key, tick, text} : picks ? {key, picks} : {value})});
 
 /**
- * `item`: the held session; `given`: [{question, value}] typed in the drawer, or {question, tick, key, text} for an agreement ticked there; `on`: the drawer's callbacks (toast); `ask`: the keep question (a test answers it);
+ * `item`: the held session; `given`: [{question, value}] typed in the drawer, {question, key, picks} for the options picked of a several-choice question, or {question, tick, key, text} for an agreement ticked there; `on`: the drawer's callbacks (toast); `ask`: the keep question (a test answers it);
  * `more`: something else is still asked; `earlier`: what was written before this one, for the one keep question. -> 'done' (written, the run goes on), 'gone' (the page is not held:
  * fill it again), or 'refused' (no field took an answer, or the call failed: said in a toast, the form stays as it was).
  */
@@ -37,7 +37,7 @@ export async function answerInPage(item, given, on, ask = askKeep, {more = false
     return 'refused';
   }
   if (more) return 'done';   // questions are left: the run waits, and the keep question comes once, after the last
-  const keep = [...earlier, ...given].filter(one => one.value !== undefined);   // an agreement's tick is never kept for another application
+  const keep = [...earlier, ...given].filter(one => one.value !== undefined);   // an agreement's tick, or this form's own options, are never kept for another application
   if (keep.length) await offerToKeep(keep, on, item, ask);   // asked after the answers went in: the run already goes on in the page
   return 'done';
 }

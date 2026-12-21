@@ -175,3 +175,49 @@ test('an agreement that begins with its own name says it once; what only the pag
   assert.deepEqual(told(asks[0]), [1, false], 'another name than its first words stays above it');
   assert.deepEqual(told({...asks[0], text: ''}), [1, true]);
 });
+
+// Owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)": several options are pressed, then Use puts exactly those into the form.
+const TOOLS = ['Amplitude', 'BigQuery', 'dbt', 'Excel', 'Looker', 'Python (pandas, NumPy)', 'Tableau'];
+const severalOf = (label, options) => ({pending: [label], asks: [{key: 'g-1', label, type: 'checkbox-group', options, multiple: true, pickable: true}]});
+
+test('several short options are pressed, and only Use writes them, as the form names them', async () => {
+  const {calls, write} = recorder(), list = askedList(severalOf('Languages', ['English', 'French', 'German']), {write});
+  assert.match(list.textContent, /Pick all that apply/);
+  button(list, /^Use$/).click(); await settle();
+  assert.deepEqual(calls, [], 'nothing picked: nothing sent');
+  for (const pick of [/^German$/, /^English$/, /^French$/, /^French$/]) button(list, pick).click();
+  await settle();
+  assert.deepEqual(calls, [], 'a pick alone writes nothing');
+  button(list, /^Use$/).click(); await settle();
+  assert.deepEqual(calls, [['Languages', {key: 'g-1', picks: ['English', 'German']}, true]]);
+  assert.equal(list.left(), 0);
+});
+
+test('a longer list is ticked in a menu, and an option with a comma in it stays one option, also when the drawer is drawn again', async () => {
+  const {calls, write} = recorder(), form = severalOf('Tools', TOOLS), first = askedList(form, {write}), menu = () => globalThis.document.querySelector('.ui-multi');
+  const tick = name => menu().listeners.click[0]({target: [...menu().querySelectorAll('button')].find(one => one.dataset.id === name)});
+  assert.equal(menu(), null, 'no list in the window until it is opened');
+  first.querySelector('.select-button').click();
+  tick('Python (pandas, NumPy)'); tick('Excel');
+  assert.equal(menu().querySelector('.ui-multi-clear').textContent, 'Clear', 'words, not a key');
+  assert.match(first.querySelector('.select-button').textContent, /Excel, Python \(pandas, NumPy\)/);
+  assert.deepEqual(first.answers().map(({key, picks}) => ({key, picks})), [{key: 'g-1', picks: ['Excel', 'Python (pandas, NumPy)']}], 'handed on as picks, not as text');
+  const typed = Object.fromEntries(first.answers().map(one => [one.question, one.value])), again = askedList(form, {write, typed});
+  button(again, /^Use$/).click(); await settle();
+  assert.deepEqual(calls, [['Tools', {key: 'g-1', picks: ['Excel', 'Python (pandas, NumPy)']}, true]]);
+  menu().remove();
+});
+
+test('a suggestion picks only options the form offers; on a closed form there is nothing to press', () => {
+  const form = {...severalOf('Languages', ['English', 'French']), proposals: [{label: 'Languages', value: 'French && Klingon'}]};
+  const [answer] = askedList(form, recorder()).answers();
+  assert.equal(answer.value, '["French"]');
+  const closed = askedList(form);
+  assert.deepEqual([closed.querySelectorAll('button').length, closed.answers()], [0, []]);
+  assert.equal(askedList(form, {...recorder(), typed: {Languages: 'French, English'}}).answers()[0].picks.length, 0, 'words typed before are no picks, and break nothing');
+});
+
+test('a number of the form is asked in a number box', () => {
+  const list = askedList({pending: ['Years'], asks: [{key: 'n', label: 'Years', type: 'number', options: [], multiple: false}]}, recorder());
+  assert.equal(list.querySelector('input').type, 'number');
+});

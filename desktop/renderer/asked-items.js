@@ -17,11 +17,14 @@ export function shortQuestion(label) {
 // The form's own control (extension/page/open-asks.js `asks`), when one answer typed or picked here cannot fill it: several answers, a file, a password, a lone checkbox, a control the app does
 // not know, or a list too long to be sent whole. Why (Codex review on #5006): "Languages" was drawn as one choice and written after the first pick, so a run could go on with half an answer.
 const PAGE_TYPES = new Set(['file', 'password', 'checkbox', '']);
-const pageOnly = (asked, options) => !!asked && (asked.multiple === true || (PAGE_TYPES.has(asked.type) && !options.length) || options.length === 1 || (options.length > 1 && !asked.options?.length));
-// tick: an agreement, the person's own; page: only the page itself can take it (a file, a secret, an unnamed field, pageOnly); choice: the form's own options; text: anything else.
+// Since 21 Dec 2026 (owner, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)") several answers are picked here when the page says each option can be set and read back (`pickable`).
+const several = asked => asked?.pickable === true && !!asked.key && asked.options?.length > 1;
+const pageOnly = (asked, options) => !!asked && ((asked.multiple === true && !several(asked)) || (PAGE_TYPES.has(asked.type) && !options.length) || options.length === 1 || (options.length > 1 && !asked.options?.length));
+// tick: an agreement, the person's own; page: only the page itself can take it (a file, a secret, an unnamed field, pageOnly); choice: one of the form's own options; several: any of them; text: anything else.
 function kindOf(label, {agreed, options, asked}) {
   if (agreed) return 'tick';
   if (UNNAMED.test(label) || isFileQuestion(label) || isSecretQuestion(label) || pageOnly(asked, options)) return 'page';
+  if (several(asked)) return 'several';
   return options.length > 1 ? 'choice' : 'text';
 }
 
@@ -32,7 +35,7 @@ function agreementOf(state, key) {
 }
 
 /**
- * Pure: `state`: the form's report (lib/review.js) -> [{label, kind: 'text'|'choice'|'tick'|'page', options, suggested, guess, agreement, knockout, personal, unnamed}], each question once, in the form's order.
+ * Pure: `state`: the form's report (lib/review.js) -> [{label, kind: 'text'|'choice'|'several'|'tick'|'page', key: the page's name of a several-choice field, options, suggested, guess, agreement, knockout, personal, unnamed}], each question once, in the form's order.
  * `agreement`: {key, label, text, links: [{text, url}]}, the box and its whole text as the page has it (null: not known whole, so it is read and ticked on the page).
  * A personal choice never carries a suggested answer. [] for a sign-in page or no report.
  */
@@ -46,7 +49,7 @@ export function askedItems(state) {
   return [...open, ...agreements].map(label => {
     const key = keyOf(label), twin = times.get(key) > 1, mine = personal.has(key), proposal = mine ? null : named(state.proposals, key);
     const asked = named(state.asks, key), options = asked?.options?.length ? asked.options : named(state.choices, key)?.options || proposal?.options || [];   // `asks` holds the list whole, `choices` its first 60
-    return {label, kind: twin ? 'page' : kindOf(label, {agreed: manual.has(key), options, asked}), options, type: asked?.type || '', suggested: proposal?.value || '', guess: proposal?.guess === true,
+    return {label, kind: twin ? 'page' : kindOf(label, {agreed: manual.has(key), options, asked}), options, ...(several(asked) ? {key: asked.key} : {}), type: asked?.type || '', suggested: proposal?.value || '', guess: proposal?.guess === true,
       agreement: agreementOf(state, key), knockout: knockouts.has(key), personal: mine, unnamed: Number(label.match(UNNAMED)?.[1]) || 0};
   });
 }

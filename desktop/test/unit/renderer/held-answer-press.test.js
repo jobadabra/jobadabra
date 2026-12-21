@@ -69,3 +69,11 @@ test('only the answer\'s own fields are sent to the page: never the drawer\'s co
   await answerInPage(item, [{question: 'Notice period', value: 'One month', input: control}, {question: 'I certify', tick: true, key: 'c-1', text: 'I certify it.', input: control}], on, async () => false);
   assert.deepEqual(calls[0][2], [{label: 'Notice period', value: 'One month'}, {label: 'I certify', key: 'c-1', tick: true, text: 'I certify it.'}]);
 });
+
+test('the options picked of a several-choice question go in as a list with the field\'s key, and are never offered for saving', async () => {
+  calls.length = 0; reply = {ok: true, written: [], judged: true};
+  let asked = 0;
+  const picks = ['Excel', 'Python (pandas, NumPy)'];
+  assert.equal(await answerInPage(item, [{question: 'Tools', key: 'g-1', picks}], on, async () => { asked += 1; return true; }), 'done');
+  assert.deepEqual([calls, asked], [[['inPage', 's1', [{label: 'Tools', key: 'g-1', picks}]]], 0]);
+});

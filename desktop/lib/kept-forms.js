@@ -13,7 +13,7 @@ import {markedSession} from './session-tab.js';
 import {linkedinAddress} from './submit-proof.js';
 import {settable} from './form-window.js';
 import {writePrivate} from './private-file.js';
-import {keptBoxes} from './kept-boxes.js';
+import {boxesProven, keptBoxes, provenBoxes} from './kept-boxes.js';
 import {allProven, keptTheirs, theirsOf} from './kept-theirs.js';
 import {createKeptFiles} from './kept-files.js';
 import {createKeptQuestions, withQuestions} from './kept-questions.js';
@@ -32,12 +32,13 @@ const sameJob = (kept, jobUrl) => !!addressKey(jobUrl) && addressKey(kept?.jobUr
 export function merged(old, {session, jobUrl, handoff, byPerson = false}, at) {
   const page = String(handoff?.url || '');
   const read = handoff?.snapshot?.fields, {answers, cleared, proven, blanks} = keptTheirs(old, answersFromSnapshot(read, {includeClears: true}), {byPerson, others: otherPlaces(read)});
+  const boxes = keptBoxes(old?.boxes, handoff?.snapshot, {byPerson});
   const linkedin = linkedinAddress(jobUrl) || linkedinAddress(page) || linkedinAddress(old?.start);
   // Older builds still read addresses on a rollback. This build only trusts the complete URLs in pages.
   return {version: 1, session, jobUrl, start: old?.start || page, since: old?.since ?? at, at,
     addresses: [...new Set([...(old?.addresses || []), pageKey(page)].filter(Boolean))],
     pages: [...new Set([...(old?.pages || []), addressKey(page)].filter(Boolean))],
-    cookies: linkedin ? [] : settable(handoff?.storage?.cookies), answers: answers.slice(-MAX_ANSWERS), cleared: cleared.slice(-MAX_ANSWERS), proven, blanks, ...(old?.lost || [...answers.slice(0, -MAX_ANSWERS).filter(each => each.answer.mine), ...cleared.slice(0, -MAX_ANSWERS)].length ? {lost: true} : {}), boxes: keptBoxes(old?.boxes, handoff?.snapshot, {byPerson})};
+    cookies: linkedin ? [] : settable(handoff?.storage?.cookies), answers: answers.slice(-MAX_ANSWERS), cleared: cleared.slice(-MAX_ANSWERS), proven: [...proven, ...provenBoxes(old?.proven, boxes, handoff?.snapshot)], blanks, ...(old?.lost || [...answers.slice(0, -MAX_ANSWERS).filter(each => each.answer.mine), ...cleared.slice(0, -MAX_ANSWERS)].length ? {lost: true} : {}), boxes};
 }
 
 /**
@@ -153,7 +154,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   /** What a fill of this very job must put back before anything else it knows (extension/page/fill-theirs.js): {session, values}, or null. */
   function theirsFor(jobUrl) { const kept = byJob(addressKey(jobUrl)), values = theirsOf(kept); return values.length ? {session: kept.session, values} : null; }
   /** Why a form is not sent by itself: the person's own answers could not be read ('lost'), or not each of them is proven to be in the page ('unproven', kept-theirs.js); '' when all are. */
-  const notTheirs = session => { const kept = load(session); return unread(session) || kept?.lost ? 'lost' : allProven(kept) ? '' : 'unproven'; };
+  const notTheirs = session => { const kept = load(session); return unread(session) || kept?.lost ? 'lost' : allProven(kept) && boxesProven(kept) ? '' : 'unproven'; };
   /** The form opens again, or its page cannot be read: nothing of theirs is known to be in it. */
   const unprove = session => { const kept = load(session); if (kept?.version === 1 && kept.proven?.length) write(session, {...kept, proven: []}); };
   return {files, boxesFor, theirsFor, unread, notTheirs, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, noteAsked, markChecked, keptAnswers};

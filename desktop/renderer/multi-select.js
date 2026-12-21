@@ -6,13 +6,13 @@ import {el, menuStep} from './components.js';
 import {icon} from './icons.js';
 import {multiRows} from './multi-rows.js';
 
-// button: the control's face (its text is set by .render). Options: label (the list's name for screen readers), onToggle(id), onClear().
-export function multiSelect(button, {label = 'Filters', onToggle, onClear}) {
+// button: the control's face (its text is set by .render). Options: label (the list's name for screen readers), clearWord, onToggle(id), onClear().
+// The list and its two window listeners are there only while it is open: a drawer draws its rows again on every page event, and each earlier menu would have stayed behind (21 Dec 2026).
+export function multiSelect(button, {label = 'Filters', clearWord = 'Clear', onToggle, onClear}) {
   const list = el('div', 'ui-menu ui-multi');
   list.hidden = true;
   list.setAttribute('role', 'menu');
   list.setAttribute('aria-label', label);
-  document.body.append(list);
   button.setAttribute('aria-haspopup', 'menu');
   button.setAttribute('aria-expanded', 'false');
   let state = {groups: [], selected: [], counts: {}, face: '', canClear: false};
@@ -21,6 +21,9 @@ export function multiSelect(button, {label = 'Filters', onToggle, onClear}) {
   function close(refocus = false) {
     if (list.hidden) return;
     list.hidden = true;
+    list.remove();
+    document.removeEventListener('click', outside);
+    document.removeEventListener('keydown', escape);
     button.setAttribute('aria-expanded', 'false');
     if (refocus) button.focus();
   }
@@ -43,7 +46,7 @@ export function multiSelect(button, {label = 'Filters', onToggle, onClear}) {
         row.count == null ? '' : el('span', 'ui-multi-count', String(row.count)));
       return item;
     });
-    const clear = Object.assign(el('button', 'ui-multi-clear', 'Clear'), {type: 'button', disabled: !state.canClear});
+    const clear = Object.assign(el('button', 'ui-multi-clear', clearWord), {type: 'button', disabled: !state.canClear});
     clear.setAttribute('role', 'menuitem');
     nodes.push(el('hr'), clear);
     list.replaceChildren(...nodes);
@@ -65,15 +68,18 @@ export function multiSelect(button, {label = 'Filters', onToggle, onClear}) {
   button.addEventListener('click', () => {
     if (!list.hidden) { close(); return; }
     paintList();
+    document.body.append(list);
     list.hidden = false;
+    document.addEventListener('click', outside);
+    document.addEventListener('keydown', escape);
     button.setAttribute('aria-expanded', 'true');
     place();
     (items().find(node => node.getAttribute('aria-checked') === 'true') || items()[0])?.focus();
   });
   button.addEventListener('keydown', event => { if (event.key === 'ArrowDown' && list.hidden) { event.preventDefault(); button.click(); } });
   // composedPath, not contains(target): a tick redraws the list, so the clicked row has already left the page when this runs (it would read as "outside").
-  document.addEventListener('click', event => { const path = event.composedPath(); if (!list.hidden && !path.includes(list) && !path.includes(button)) close(); });
-  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !list.hidden && !list.contains(document.activeElement)) { close(true); event.preventDefault(); } });
+  function outside(event) { const path = event.composedPath(); if (!path.includes(list) && !path.includes(button)) close(); }
+  function escape(event) { if (event.key === 'Escape' && !list.contains(document.activeElement)) { close(true); event.preventDefault(); } }
 
   return {
     // The face text, the groups, what is ticked and the counts: redrawn at once while the list is open.

@@ -61,3 +61,11 @@ test('each control of a form is asked the way one answer can fill it, else in th
   const [cut] = askedItems({pending: ['School'], asks: [{label: 'School', type: 'select', options: [], multiple: false}], choices: [{label: 'School', options: many.slice(0, 60)}]});
   assert.equal(cut.kind, 'page', 'a list too long to be sent whole is picked in the page');
 });
+
+// Owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)".
+test('a several-choice question is answered here only when the page says each option can be set and read back', () => {
+  const ask = {key: 'g-1', label: 'Languages', type: 'checkbox-group', options: ['English', 'French'], multiple: true, pickable: true}, kindOf = more => askedItems({pending: ['Languages'], asks: [{...ask, ...more}]})[0].kind;
+  assert.deepEqual([kindOf({}), askedItems({pending: ['Languages'], asks: [ask]})[0].key], ['several', 'g-1']);
+  for (const [why, more] of [['a menu or boxes the page draws itself', {pickable: false}], ['an older extension', {pickable: undefined}], ['a list not sent whole', {options: []}], ['no name to find it by', {key: ''}]]) assert.equal(kindOf(more), 'page', why);
+  assert.equal(kindOf({agreement: true}), 'tick', 'an agreement is never a list of picks');
+});

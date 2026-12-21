@@ -51,13 +51,23 @@
       .map(link => ({text: link.innerText.replace(/\s+/g, ' ').trim(), url: link.href})).filter(link => link.text);
     return {text, links};
   };
-  /** The open questions of the panel's list -> [{key, label, section, required, type, options, multiple, agreement, text?, links?}], in the form's order. agrees(label): the panel's agreement words. */
+  // Why (owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)"): a several-choice question is answered in the drawer only where each option is a real checkbox that can be
+  // set, read back and found again on a reopened form (desktop/lib/kept-boxes.js): its own name, and an id or name with a value no other box has. Any other one (a multiple select, a menu, drawn boxes) is the page's.
+  const MAX_PICKS = 100;
+  /** The boxes of a several-choice question as [{name: the option as the app shows it, box}], or null when they cannot be answered from the app. */
+  window.__jobadabraPickBoxes = field => {
+    const boxes = field.group?.options || [], names = boxes.length > 1 && boxes.length <= MAX_PICKS ? window.__jobadabraPanelForm.choicesOf(boxes[0], field.group, LIMIT) || [] : [];
+    if (!names.length || names.length !== boxes.length || !boxes.every(box => box.matches('input[type=checkbox]') && !box.disabled && (box.id || box.name))) return null;   // fewer names than boxes: two read the same
+    const idOf = box => `${box.id || box.name}\n${box.value}`, all = (window.__jobadabraDeep?.all('input[type=checkbox]') || [...document.querySelectorAll('input[type=checkbox]')]).map(idOf);
+    return boxes.every(box => all.filter(id => id === idOf(box)).length === 1) ? boxes.map((box, at) => ({name: names[at], box})) : null;
+  };
+  /** The open questions of the panel's list -> [{key, label, section, required, type, options, multiple, pickable, agreement, text?, links?}], in the form's order. agrees(label): the panel's agreement words. */
   window.__jobadabraOpenAsks = (list, agrees) => list.filter(field => !field.filled && !field.draft && field.el?.isConnected && field.label)
     .sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_PRECEDING ? 1 : -1)).slice(0, 40).map(field => {
       const el = field.control || field.el, type = typeOf(field);
       const options = window.__jobadabraPanelForm.choicesOf(el, field.group, LIMIT) || field.choices || [];
       const agreement = field.category === 'legal' || field.category === 'consent' || agrees(field.label);
       return {key: keyOf(el), label: String(field.label).slice(0, 500), section: sectionOf(el), required: !!field.required, type, options: [...options],
-        multiple: type === 'checkbox-group' || (el.matches('select') ? el.multiple : !!window.__jobadabraReadBack.takesSeveral(el)), agreement, ...(agreement ? wordingOf(field, el) : {})};
+        multiple: type === 'checkbox-group' || (el.matches('select') ? el.multiple : !!window.__jobadabraReadBack.takesSeveral(el)), pickable: !agreement && type === 'checkbox-group' && !!window.__jobadabraPickBoxes(field), agreement, ...(agreement ? wordingOf(field, el) : {})};
     });
 })();

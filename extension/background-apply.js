@@ -31,7 +31,7 @@ const own = (tabId, frameId, func, args = []) => chrome.scripting.executeScript(
 /**
  * Continue filling on a held form (owner, 18 Dec 2026, via coordinator 27: "fill only the newly answered fields into that same page"): each answer the person gave in the app goes into
  * its one named field of this session's owned tab, by the extension's own fill (fill-one.js). `answers`: [{label, value}], at most 30. Never presses anything.
- * An agreement the person ticked in the drawer is {label, key, tick, text} (tickHeld). `more`: something is still asked, so the page stays stopped as the hand-over left it.
+ * An agreement the person ticked in the drawer is {label, key, tick, text} (tickHeld), the options they picked of a several-choice question {label, key, picks} (pickHeld). `more`: something is still asked, so the page stays stopped as the hand-over left it.
  * -> [{label, found, ok, armed}] in the same order (found: false when the label names no field or more than one).
  */
 async function answerHeld(session, answers, {more = false} = {}) {
@@ -45,6 +45,7 @@ async function answerHeld(session, answers, {more = false} = {}) {
     for (const each of (Array.isArray(answers) ? answers : []).slice(0, 30)) {   // the app refuses more than 30 whole (desktop/lib/held-answer.js ANSWERS_MAX)
       const label = String(each?.label || '').slice(0, 1000), value = String(each?.value || '');   // the app refuses an answer past 4000 characters whole (desktop/lib/held-answer.js ANSWER_MAX)
       if (typeof each?.tick === 'boolean') { done.push(await tickHeld(session, {key: String(each.key || ''), label, text: String(each.text || ''), tick: each.tick})); continue; }
+      if (Array.isArray(each?.picks)) { done.push(await pickHeld(session, {key: String(each.key || ''), label, picks: each.picks.map(String)})); continue; }
       if (value.length > 4000) { done.push({label, found: false, ok: false, armed: false}); continue; }
       const at = label && value ? await owned().fieldIn(session, label) : null;
       if (!at) { done.push({label, found: false, ok: false, armed: false}); continue; }
@@ -63,6 +64,14 @@ async function tickHeld(session, ask) {
   if (!at || isStopped()) return said;
   const [read] = await chrome.scripting.executeScript({target: {tabId: at.tabId, documentIds: [at.documentId]}, func: wanted => globalThis.__jobadabraTickAsk(wanted), args: [ask]}).catch(() => []);
   decide('fill', read?.result === true ? 'an agreement set as the person ticked it in the app' : 'an agreement the person ticked in the app did not hold on the page', {field: ask.label.slice(0, 60), tick: ask.tick});
+  return {...said, ok: read?.result === true};
+}
+/** The options the person picked of one several-choice question, set as the form names them, all or none (page/tick-ask.js). The page stays stopped, as for a tick. */
+async function pickHeld(session, ask) {
+  const at = ask.label && ask.key && ask.picks.length ? await owned().agreementIn(session, ask) : null, said = {label: ask.label, found: !!at, ok: false, armed: false};
+  if (!at || isStopped()) return said;
+  const [read] = await chrome.scripting.executeScript({target: {tabId: at.tabId, documentIds: [at.documentId]}, func: wanted => globalThis.__jobadabraPickAsk(wanted), args: [ask]}).catch(() => []);
+  decide('fill', read?.result === true ? 'the options the person picked in the app are set' : 'the options the person picked in the app did not all hold on the page', {field: ask.label.slice(0, 60), picks: ask.picks.length});
   return {...said, ok: read?.result === true};
 }
 /** The page's own stop flag (page/fill.js refuses while it is set): cleared in one document for the person's answer, set again in every frame as a hand-over leaves it. */
