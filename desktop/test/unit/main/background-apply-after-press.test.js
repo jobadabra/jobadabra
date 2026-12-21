@@ -6,8 +6,6 @@ import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js
 
 const config = {mode: 'auto', chosenAt: '2026-10-27T10:00:00Z', autoConfirmedAt: '2026-10-27T10:00:01Z', answers: 'facts', auto: {waitMin: 10}};
 const ready = {answer: 'ready', step: 'final', submitControl: 'Send my application', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'page-1'};
-// `saved: asOlder`: runs as a version before 19 Dec 2026 saved them, without the stamp that lets them continue by themselves (lib/background-continue.js).
-const asOlder = markdown => markdown.replace('"continues":1,', '');
 function rig({now, realNow, saved = markdown => markdown} = {}) {
   let time = Date.parse('2026-10-27T12:00:00Z'), id = 0, failed = false;
   const apps = new Map(), sections = new Map(), events = [];

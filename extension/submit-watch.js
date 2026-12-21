@@ -21,6 +21,14 @@ import {tabArmed} from './tab-pages.js';
 const AFTER = new Set(['form', 'moved']);   // what the app's read says a page that is no confirmation is (A63/A65); anything else is unknown ''
 export {afterOwnSubmit} from './after-submit.js';   // the gate fill-flow.js and background.js read: its own module, below the flow (no import cycle)
 
+  // Why (21 Dec 2026, review on #5087; owner's rule "the AI decides what a page means"): a page that did not change is no proof the form is still open (a site may confirm in place), so the AI reads it once like any other page after the press.
+  // Its word (form, moved) goes with the hand-over; no word, or the AI unreachable, is "unknown" and the person is asked. A confirmation it finds is marked by askAboutOutcome and nothing is handed over.
+  async function settleUnchanged(tabId, tab, reading, gate, {key, submit, pressAt}) {
+    await chrome.storage.session.set({[key]: {...submit, closed: true}});
+    const looked = await askAboutOutcome(tabId, tab, reading, gate, pressAt);
+    if (!looked.done) await backgroundChallenge(tabId, 'submission_outcome_unknown', looked.after);
+    logOnce(tabId, 'submit, page unchanged: not marked', {host: gate.host, path: gate.path});
+  }
 export function createSubmitWatch(ctx) {
   // ended(tabId, confirmed): the watch's end. Confirmed: the Apply is over (the dim lifts); not a confirmation: the page is read as usual (the fill afterOwnSubmit held back).
   const {note, ended = async () => {}} = ctx;
@@ -130,12 +138,7 @@ export function createSubmitWatch(ctx) {
         const gate = submissionOutcome({
           at: pressAt, now, from: submit.url, to: tab.url, before: submit.fingerprint, after, stableFor: now - stableSince,
         });
-        if (gate.why === 'unchanged') {
-          await chrome.storage.session.set({[key]: {...submit, closed: true}});
-          await backgroundChallenge(tabId, 'submission_outcome_unknown', 'form');   // the form is still there: the person is shown what it asks, never a second automatic send
-          logOnce(tabId, 'submit, page unchanged: not marked', {host: gate.host, path: gate.path});
-          return;
-        }
+        if (gate.why === 'unchanged') { await settleUnchanged(tabId, tab, reading, gate, {key, submit, pressAt}); return; }
         // A blank document mid-navigation is not the outcome. Wait for content, unless this is the last sample.
         const blank = !reading || (!reading.title && !reading.text && !(reading.headings || []).length);
         if (!gate.ask || (blank && now < deadline)) continue;
