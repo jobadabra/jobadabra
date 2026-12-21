@@ -31,9 +31,10 @@ const TODO_ICON = {'sign-in': 'key', account: 'user', check: 'shield', detail: '
 
 /** One "What's missing" row with the one button it gets: the site for a sign-in, an account or a check only the person passes; the queue for a saved detail ("Add it") or a question ("Answer it"). */
 function todoRow(ctx, item) {
-  const row = iconRow(TODO_ICON[item.kind] || 'edit', item.words);
+  const row = iconRow(item.action.formOnly ? 'info' : TODO_ICON[item.kind] || 'edit', item.words);
   const {action} = item;
   row.classList.add('has-action');
+  if (action.formOnly) { row.append(el('span', 'muted small', t('pagesReadinessTab.askedInApp'))); return row; }   // asked when the application runs: a note, no button before then (21 Dec 2026, owner audit)
   if (action.type === 'site') row.append(button(t('pagesReadinessTab.openSite'), () => window.pilot.openExternal(ctx.job.url)));   // the app never types a password or solves a check
   else row.append(button(t(item.kind === 'answer' ? 'pagesReadinessTab.answerIt' : 'pagesReadinessTab.addIt'), () => drawerActions.openQueue(ctx.job, {queue: action.queue, labels: [action.label], asked: [action.asked]})));   // keep fact label and full asked question for the two queue lookups
   return row;
@@ -64,19 +65,24 @@ export function readinessView(ctx, redraw) {
   if (!view.checked) return [stateCard({icon: 'search', title: t('pagesReadinessTab.notCheckedTitle'), text: t('pagesReadinessTab.notCheckedText'), actions: [checkButton(ctx, redraw, view.button)]})];
   const log = checkLog(ctx.job.url);
   const head = el('div', 'jd-readiness-head');
-  head.append(pill(view.chip.label, TONE[view.chip.tone] || 'info', {dot: true}), el('b', '', view.todo.length ? t('pagesReadinessTab.toDoLine', {count: view.todo.length}) : view.ready ? t('pagesReadinessTab.readyLine') : view.found || view.chip.label));
+  head.append(pill(view.chip.label, TONE[view.chip.tone] || 'info', {dot: true}), el('b', '', view.here ? t('pagesReadinessTab.toDoLine', {count: view.here}) : view.onlyForm ? t('pagesReadinessTab.askedInApp') : view.ready ? t('pagesReadinessTab.readyLine') : view.found || view.chip.label));
   const {questions, answered} = view.counts;
   const unread = t('pagesReadinessTab.notRead');
   const cells = [
     {icon: 'file-text', label: t('pagesReadinessTab.questions'), value: questions === null ? unread : String(questions)},
     {icon: 'check-circle', label: t('pagesReadinessTab.answered'), value: answered === null ? unread : String(answered)},
-    {icon: 'alert', label: t('pagesReadinessTab.toDo'), value: String(view.todo.length)},
+    {icon: 'alert', label: t('pagesReadinessTab.toDo'), value: String(view.here)},
     ...(log ? [{icon: 'clock', label: t('pagesReadinessTab.took'), value: t('helperTail.triageStepSeconds', {count: log.total})}] : []),
   ];
   const actions = el('div', 'jd-actions');
   const fixAll = fixAllOf(view.todo);
-  if (fixAll) actions.append(button(t('pagesReadinessTab.fixAll', {count: fixAll.count}), () => drawerActions.openQueue(ctx.job, fixAll.first), 'primary'));
-  actions.append(checkButton(ctx, redraw, view.button, Boolean(fixAll)));
+  // One item left is named by its kind, as its row is: a saved detail is "Add it", a question "Answer it".
+  const one = fixAll?.first.queue === 'details' ? 'pagesReadinessTab.addIt' : 'pagesReadinessTab.answerIt';
+  // A job already applied to, dismissed or being applied to is not started again from an old check (Codex on #5084).
+  const startable = view.onlyForm && ctx.job.url && !['applied', 'dismissed'].includes(ctx.job.status) && ctx.job.stage !== 'Applying';
+  if (fixAll) actions.append(button(t(fixAll.count === 1 ? one : 'pagesReadinessTab.fixAll', {count: fixAll.count}), () => drawerActions.openQueue(ctx.job, fixAll.first), 'primary'));
+  else if (startable) actions.append(button(t('pagesReadyTab.apply'), () => drawerActions.apply(ctx.job), 'primary'));   // the job's own Apply: its form asks the rest when it runs
+  actions.append(checkButton(ctx, redraw, view.button, Boolean(fixAll) || Boolean(startable)));
   const summary = el('section', 'jd-card jd-readiness');
   summary.append(head, factStrip(cells), ...(log ? [] : [el('p', 'muted small', t('pagesReadinessTab.noLog'))]), actions);   // a check from the store, or one before a restart, has no step times: say so (Gitar on #4379)
   const todo = view.todo.length ? card(t('pagesReadinessTab.missing'), ...view.todo.map(item => todoRow(ctx, item))) : null;

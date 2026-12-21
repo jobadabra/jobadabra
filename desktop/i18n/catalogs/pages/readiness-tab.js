@@ -35,6 +35,7 @@ const rows = {
   openCredentials: ["Open Credentials","Zugangsdaten öffnen","Ouvrir les identifiants","Apri credenziali","Abrir credenciales","Deschide datele de acces","Открыть учётные данные"],
   openSite: ["Open the site","Seite öffnen","Ouvrir le site","Apri il sito","Abrir el sitio","Deschide site-ul","Открыть сайт"],
   addIt: ["Add it","Ergänzen","L’ajouter","Aggiungilo","Añadirlo","Adaugă","Добавить"],
+  askedInApp: ["Asked in the application","Wird in der Bewerbung gefragt","Demandé dans la candidature","Richiesto nella candidatura","Se pregunta en la candidatura","Se întreabă în candidatură","Спросят в отклике"],
   answerIt: ["Answer it","Beantworten","Y répondre","Rispondi","Responder","Răspunde","Ответить"],
   fixAll: ["Fix all {count} in the queue","Alle {count} in der Warteschlange erledigen","Tout régler ({count}) dans la file","Risolvi tutti e {count} nella coda","Resolver las {count} en la cola","Rezolvă toate cele {count} în coadă","Исправить все ({count}) в очереди"],
   notQueued: ["“{question}” is not in your questions","„{question}“ steht nicht in deinen Fragen","« {question} » n’est pas dans vos questions","“{question}” non è tra le tue domande","«{question}» no está entre tus preguntas","„{question}” nu este printre întrebările tale","«{question}» нет среди ваших вопросов"],
