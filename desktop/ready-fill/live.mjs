@@ -258,6 +258,9 @@ const EDIT_KEYS = new Set(['Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'Arrow
 const canEdit = message => (message.t === 'key' && !message.up && (message.text || EDIT_KEYS.has(message.key))) ||
   (message.t === 'mouse' && message.type === 'mouseReleased' && message.button === 'left');
 
+/** Pure: is this message the person pressing something: the left button going down, or Enter or Space? Typing, moving and scrolling are not. */
+export const isPress = message => (message?.t === 'mouse' && message.type === 'mousePressed' && message.button === 'left') || (message?.t === 'key' && !message.up && ['Enter', ' '].includes(message.key));
+
 const LOOK_MS = 2000;   // how long a press waits for the page to say what is under it
 
 // A file just chosen in the live view: its stay is known at once. Why (Codex on #5031): removed as the next action, no read ever saw it there.
@@ -362,6 +365,11 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     let timer = null;
     await Promise.race([Promise.resolve(beforePress(message)).catch(fail), new Promise(done => { timer = setTimeout(done, LOOK_MS); })]).finally(() => clearTimeout(timer));
   };
+  const lookFirst = async message => {   // -> whether the viewer drew a list instead
+    if (message.t === 'mouse' && await listUnder(message)) return true;
+    await pressSaid(message);
+    return false;
+  };
   let looking = null;   // the last press's question while it is open
   const itsTurn = async () => { try { await looking; } catch { /* its own press reports the failure */ } };
   const handle = async message => {
@@ -369,12 +377,9 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     if (message?.t === 'ping') return channel.send({kind: 'pong', id: message.id});
     if (message?.t === 'choose') return choose(message);
     if (message?.t === 'file') return setFile(message);
-    if (message?.t === 'mouse' && message.type === 'mousePressed' && message.button === 'left') {
-      const mine = looking = itsTurn().then(async () => await listUnder(message) || (await pressSaid(message), false));
+    if (isPress(message)) {
+      const mine = looking = itsTurn().then(() => lookFirst(message));
       try { if (await mine) return; } finally { if (looking === mine) looking = null; }
-    } else if (beforePress && message?.t === 'key' && !message.up && ['Enter', ' '].includes(message.key)) {
-      const mine = looking = itsTurn().then(() => pressSaid(message));
-      try { await mine; } finally { if (looking === mine) looking = null; }
     } else if (looking) await itsTurn();
     if (message?.t === 'mouse' && message.type === 'mouseReleased' && swallowRelease) { swallowRelease = false; return; }
     const call = inputToCdp(message);

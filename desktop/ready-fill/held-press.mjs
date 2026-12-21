@@ -6,14 +6,12 @@
 //   `attempt` is made here, so asking again after an answer that never came finds the same one at the site instead of a locked job.
 // Invariants: no saved mode, no timer and no AI word opens this; never LinkedIn; never after the page answered 401, 403 or 429. The log and what the app hears are fixed words, never an answer or an address.
 // Guard: desktop/test/guards/safety/held-press.test.js; in a real browser desktop/integration/extension/held-form-press.test.mjs.
+import {isPress} from './live.mjs';
 import {BLOCKED_STATUS, gatePersonPress, personRefusal} from './submit-gate.js';
 
 export const SEND_MS = 30000;      // how long the container's floor stays open for that one write (auto-commands.mjs PRESS_WINDOW_MS, the same)
 export const ASK_MS = 8000;        // how long the site may take to reserve: the page waits meanwhile, inside the gate's PRESSED_MS
 export const NOT_TAKEN = [400, 422];   // the employer's site read the form and did not accept it: the person may correct it and press again
-
-/** Pure: is this live view message the person pressing something: the left button going down, or Enter or Space? Typing, moving and scrolling are not. */
-export const isPress = message => (message?.t === 'mouse' && message.type === 'mousePressed' && message.button === 'left') || (message?.t === 'key' && !message.up && ['Enter', ' '].includes(message.key));
 
 // In the page: what is under the point, or has the keys, through open shadow roots.
 const ELEMENT = point => {

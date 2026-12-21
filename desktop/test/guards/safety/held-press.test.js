@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {createHeldPress, isPress, outcomeOf} from '../../../ready-fill/held-press.mjs';
+import {createHeldPress, outcomeOf} from '../../../ready-fill/held-press.mjs';
+import {isPress} from '../../../ready-fill/live.mjs';
 import {PRESSED_MS} from '../../../ready-fill/submit-gate.js';
 
 const FORM = 'https://jobs.example.test/apply/1', MOUSE = {t: 'mouse', type: 'mousePressed', button: 'left', x: 1, y: 1};

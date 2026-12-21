@@ -61,8 +61,7 @@ test('a held form sends exactly once, after the person\'s press on its button; t
     await me.click(sendButton(page));
     await page.locator('#done').waitFor();
     await until(() => me.said.at(-1) === 'sent answered');
-    await page.locator('form').evaluate(form => form.requestSubmit()).catch(() => {});
-    await me.click(sendButton(page)).catch(() => {});
+    await me.click(sendButton(page)); await blocked(4);   // the page still shows its form: a second press sends nothing
     assert.deepEqual([reserved, forms.posts.length - before, me.said.slice(-3)], [['j1'], 1, ['asking', 'sent', 'sent answered']]);
   } finally { await night.close(); }
 });
