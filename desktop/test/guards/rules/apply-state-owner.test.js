@@ -13,7 +13,7 @@ const using = re => files.filter(name => re.test(read(name))).sort();
 
 test('only the state owner and its verdict senders write an Apply state', () => {
   const writers = using(/\b(setApply|sayApply)\(/).filter(name => name !== 'apply-state.js');
-  assert.deepEqual(writers, ['background.js', 'early-dim.js', 'fill-flow.js', 'messages-learning.js', 'stop.js', 'tabs.js'], 'a new writer of the state is a new way to flicker the dim: add it here only with the owner\'s say');
+  assert.deepEqual(writers, ['background-apply.js', 'background.js', 'early-dim.js', 'fill-flow.js', 'messages-learning.js', 'stop.js', 'tabs.js'], 'a new writer of the state is a new way to flicker the dim: add it here only with the owner\'s say');   // background-apply.js: the hand-over of a site\'s check (owner, 21 Dec 2026: "Yes, add it")
 });
 
 test('no timer, page event or removed layer lifts the dim or ends the working look', () => {
