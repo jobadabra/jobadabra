@@ -59,6 +59,7 @@
   window.__jobadabraClaude?.mount(root, send);   // the stuck page's Claude offer: its own script (panel-claude.js)
   const SHOW_TIPS = false;   // the tip line (Fact / Recruiters say / Tip / Worth trying) is off for now (owner, 15 Oct 2026: "hide, disable it, we'll get back to it"); true brings it back
   let stopped = false, stuckSince = 0, stepAt = 0, lastStuck = '', startedAt = 0;   // stopped: the person's Stop reached this page (stop.js), until they start again here (`started`); stuckSince/stepAt: which came last
+  let receiptConfirmed = false;
   let counts = {total: 0, left: 0}, moved = false, movedTab = null, open = false, shown = [], job = null, session = null, connection = null, build = null, claudeAsk = {}, filling = false, userMoved = false, cv = null, tipFor = null, coverLetterStatus = null;
 
   const setOpen = value => { open = value; card.hidden = !open; pill.setAttribute('aria-expanded', String(open)); if (open) render(); };   // the pill says whether the card is open (a screen reader, the replay's press)
@@ -90,6 +91,7 @@
   // ---- drawing ----
   // Draw the current page state in the pill and, when open, the review card.
   function render(list = fields()) {
+    if (receiptConfirmed) { look(false); host.remove(); return null; }
     const needsNow = document.documentElement.getAttribute('data-jobadabra-needs');
     const account = !!document.querySelector('input[type=password]');
     const manual = account ? [] : list.filter(field => field.required && !field.filled && (field.category === 'legal' || field.el?.type === 'checkbox' && AGREE.test(field.label)));
@@ -342,6 +344,24 @@
       setTimeout(sync, 50);
     });
   }
+  function runReviewCommands(commands, list) {
+    // The app asked to see this form (and maybe one field): this tab comes forward, then the field.
+    for (const command of commands) {
+      // The app asked this page to reload itself: the repair for a page whose panel died with an older extension
+      // instance (an uninstall/reinstall leaves it unable to answer). This panel is alive, so it can do it.
+      if (command.reload) { Promise.resolve(send({type: 'panelReloading'})).catch(() => {}).then(() => location.reload()); return true; }
+      if (command.close) { send({type: 'panelCloseTab'}).catch(() => {}); return true; }
+      if (command.fill) { sendFill(command.fill); continue; }
+      send({type: 'panelShowTab'}).catch(() => {});
+      if (!open) { setOpen(true); openedInModal = inModal(); }   // the person's own "Show it in the form" in the app
+      if (command.focus) {
+        const field = find(command.focus, list);
+        if (field) flash(field.el);
+        send({type: 'focusResult', found: !!field}).catch(() => {});
+      }
+    }
+    return false;
+  }
   async function sync() {
     if (!chrome.runtime?.id) { host.remove(); clearInterval(tick); return; }  // this copy was replaced by a reload
     await stepFirst;   // the worker's answer about the step on this page comes before the first draw (above)
@@ -353,27 +373,15 @@
     try {
       const reply = await reportReview(state);
       moved = !!reply?.moved; movedTab = Number.isInteger(reply?.tab) ? reply.tab : null;
+      // Why (21 Dec 2026, Haystack QA): the receipt can be known while the confirmation request still waits for Applied to save.
+      if (reply?.receiptConfirmed) { receiptConfirmed = true; render([]); return; }
       session = reply?.session || null; claudeAsk = {takeover: reply?.claudeTakeover !== false, help: !!reply?.claudeHelp, always: !!reply?.claudeAlways, auto: !!reply?.claudeAuto, consent: !!reply?.claudeConsent}; claudeAsk.aiStopped = reply?.aiStopped || null;   // the app's Claude readiness and choices (lib/claude-ready.js)
       cv = reply?.cv || null;
       coverLetterStatus = reply?.coverLetterStatus || null;
       if (reply?.theme === 'light' || reply?.theme === 'dark') jp.dataset.theme = reply.theme; else delete jp.dataset.theme;   // the app's setting, live; 'system' or no app: the system's (panel-markup.js)
       const before = JSON.stringify(watch);
       watch = Array.isArray(reply?.watch) ? reply.watch : [];
-      // The app asked to see this form (and maybe one field): this tab comes forward, then the field.
-      for (const command of reply?.commands || []) {
-        // The app asked this page to reload itself: the repair for a page whose panel died with an older extension
-        // instance (an uninstall/reinstall leaves it unable to answer). This panel is alive, so it can do it.
-        if (command.reload) { Promise.resolve(send({type: 'panelReloading'})).catch(() => {}).then(() => location.reload()); return; }
-        if (command.close) { send({type: 'panelCloseTab'}).catch(() => {}); return; }
-        if (command.fill) { sendFill(command.fill); continue; }
-        send({type: 'panelShowTab'}).catch(() => {});
-        if (!open) { setOpen(true); openedInModal = inModal(); }   // the person's own "Show it in the form" in the app
-        if (command.focus) {
-          const field = find(command.focus, state.list);
-          if (field) flash(field.el);
-          send({type: 'focusResult', found: !!field}).catch(() => {});
-        }
-      }
+      if (runReviewCommands(reply?.commands || [], state.list)) return;
       // The job once per page (and again when a session matched): title, stage, kit.
       const wanted = session?.url || location.href;
       // The job's details load on the side (Notion can be slow or busy): the check-in, and the app's "show this

@@ -40,6 +40,8 @@ export {watchStalled} from './background-apply-batch.js';   // its old home: bac
 const instances = new WeakMap(), READ_NEWS = new Set(['triage-step', 'triage-read']);
 /** Return this app profile's single serialized controller; settings and store are rechecked for each proposed submit. */
 const APP_STARTED = Date.now() - process.uptime() * 1000;   // when this run of the app began
+// Why (#5118): polling rebuilds the form state while the separate Applied write may already have failed.
+const receiptWriteFailed = (background, state) => state === 'receipt_confirmed' && background?.receiptWriteFailed === true;
 const STALL_MS = 3 * 60000;   // a press with no receipt this long after it was sent is handed to the person (sweepStalled)
 export function backgroundApplyFor(storage) {
   if (!instances.has(storage)) instances.set(storage, createBackgroundApplyController(storage));
@@ -81,7 +83,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const previous = record.background?.waitDecision, before = record.background?.state;
     const verdict = previous?.reason === 'authorized' ? previous : decision || previous;
     const testClock = process.env.JOBADABRA_E2E === '1' ? {waitClockOffset: now() - Date.now(), ...(verdict ? {waitDecision: verdict} : {})} : {};
-    record.background = {...testClock, mode: state.mode, state: state.state, submittedAt: state.submittedAt || 0, reason: state.reason || '', handoffAt: state.handoffAt || 0, stopSource: state.reason === 'stopped' ? state.stopSource || 'unknown' : '', readyAt: state.readyAt || 0,
+    record.background = {...testClock, mode: state.mode, state: state.state, receiptWriteFailed: receiptWriteFailed(record.background, state.state), submittedAt: state.submittedAt || 0, reason: state.reason || '', handoffAt: state.handoffAt || 0, stopSource: state.reason === 'stopped' ? state.stopSource || 'unknown' : '', readyAt: state.readyAt || 0,
       dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, unsurePress: !!state.unsurePress, restored: !!state.restoredAt || (!!state.resumedAt && !!keeper.has?.(item.id, item.url)), pressed: state.reopenedBy === 'person', kept: !!keeper.has?.(item.id, item.url), fileLeft: state.manualOverride || state.state === 'ready_for_review' ? keeper.fileLeft?.(item.id) || '' : '', readyToSendAt: state.readyToSendAt || 0, ...(refillMode(state).mode === 'auto' ? {refillSends: true} : {}), ...(state.check ? {check: state.check} : {}), ...(state.held ? {held: state.held} : {}), ...(state.reason === 'submission_outcome_unknown' ? {afterPress: state.afterPress || ''} : {}), waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
     const words = stateWords(state);
     if (state.state !== before) { progress.sign(item.id); held.sign(item.id); }

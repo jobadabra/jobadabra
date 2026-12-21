@@ -133,7 +133,11 @@ export function registerExtServerHandlers(ctx) {
   const formSeen = id => { if (id && terminals.formInChrome(id)) appLog('sessions', 'form open in Chrome: the session is active again', {id}); };
   // The app's theme (Settings → Appearance, main-window.js applyTheme) travels with every answer, so an open panel follows it live: light, dark, or system (the panel then follows the browser).
   const themeOf = () => { const saved = storage.settings().theme; return saved == null || saved === '' ? 'dark' : ['light', 'dark'].includes(saved) ? saved : 'system'; };
-  server.setReviewHandler(payload => ({...reviewAnswer(payload), theme: themeOf()}));
+  server.setReviewHandler(payload => {
+    const answer = reviewAnswer(payload);
+    const receiptConfirmed = answer.matched && terminals.record(answer.matched)?.background?.state === 'receipt_confirmed';
+    return {...answer, theme: themeOf(), ...(receiptConfirmed ? {receiptConfirmed: true} : {})};
+  });
   watchReview(review);   // the "Form filled" notice reads the panel's count (lib/fill-notice.js)
   // A session whose fill stopped because its AI cannot answer (lib/application-journey.js 'ai_stopped'): the panel names the AI and why, in the app's language, and offers
   // the Built-in AI unless that is the AI in use (extension/panel-claude.js 'ai'). The words are the app's one reading of a stopped AI (i18n/ai-stop-words.js).

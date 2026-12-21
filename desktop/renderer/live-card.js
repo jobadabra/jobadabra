@@ -137,10 +137,12 @@ export function closedQuestions(state) {
  * `takes`: false when this open page takes no answer from the app (answers-in-page.js): its questions are then only named (`names`) and finished on the page, never typed into boxes nothing reads.
  * `linkOff`: `formsOpen.linkOff` ({port, code}) when the app's own connection for the extension is closed; `inWindow`: the session moved into a form window; `closed`: the page check found no page.
  * `stuck`: the session's own ending (item.stuck), the title of a card whose form was never found.
- * -> {kind: waiting|unsure|linkedin|posting|unread|noform|filling|countdown|check|review|ready|served|window|closed, live (the page exists: draw its picture), title, meta, pill: [text, tone], tone, frame: ''|'warn'|'good', note, input, filling, submit: {on, hint}|null, marks; was: the kind a closed card replaced}
+ * -> {kind: waiting|unsure|linkedin|posting|unread|noform|filling|countdown|check|review|ready|served|window|closed|receipt, live (the page exists: draw its picture), title, meta, pill: [text, tone], tone, frame: ''|'warn'|'good', note, input, filling, submit: {on, hint}|null, marks; was: the kind a closed card replaced}
  * Invariant: Submit is on only in Ready to submit: the form judge's ready stands AND the page has no required field empty (main checks both again at the press).
  */
 export function liveCard(background = {}, facts = null, options = {}) {
+  if (background.state === 'receipt_confirmed') return {kind: 'receipt', live: false, title: t('pagesApplying.receiptConfirmed'), meta: '', pill: null, tone: 'good',
+    note: t(background.receiptWriteFailed ? 'pagesApplying.receiptSaveFailed' : 'pagesApplying.receiptSaving'), input: false, frame: '', filling: '', submit: null, marks: false};
   const card = cardOf(background, facts, options);
   // A form from Ready to send says that stage in its pill, whatever it waits on (owner, 18 Dec 2026, via coordinator 27, "Only forward"): never "Needs you" beside its Ready to send row.
   return wasReady(background) && card.pill ? {...card, pill: [t('pagesPipeline.ready'), 'neutral']} : card;
@@ -152,7 +154,7 @@ export const sessionCard = (item, {facts = null, asks = 0, closed = false, linkO
 function cardOf(background, facts, options) {
   const card = openCard(background, facts, options), asks = options.asks || 0;
   if (card.kind === 'unsure' && pressedForm(background) && asks) return {...card, names: asks};   // Codex on #5087: the drawer names what the form still asks (names only: the page takes the answer, the person's own Send comes after)
-  if (['submitting', 'receipt_confirmed'].includes(background.state)) return card;   // never "closed, nothing sent yet, Fill it again", nor questions: its Submit is out, and only the site's reply or the person settles it
+  if (background.state === 'submitting') return card;   // never "closed, nothing sent yet, Fill it again", nor questions: its Submit is out, and only the site's reply or the person settles it
   if (GONE_KINDS.has(card.kind) && (options.closed || formGone(background))) {
     const closed = closedCard(card, background, !!options.cancelling);
     // Why-changed: a closed form from Ready to send offered only Open in my browser (18 Dec 2026) — owner, 21 Dec 2026: "We should never have to 'Open in my browser'". It goes on here like any other and keeps its place in Ready to send.
@@ -207,6 +209,7 @@ const askButtons = (card, window) => {
 // Why-changed: Open in my browser waited in a closed form's ⋯ — owner, 21 Dec 2026: it "opens the session from scrtach. We never want to reset a sessions."
 // A refused application is not asked "was it sent?": the person looks at it, or says it was not sent (A88).
 const KIND_BUTTONS = {
+  receipt: () => ({row: [], menu: []}),
   waiting: () => ({row: ['stop'], menu: []}), unsure: card => ({row: card.refused ? ['lookAtForm', 'wasNotSent'] : ['unsure'], menu: []}), posting: () => ({row: ['removeJob'], menu: []}), unread: () => ({row: ['cancelRun'], menu: []}), noform: () => ({row: ['openBrowser'], menu: ['skip']}), window: () => ({row: ['sent'], menu: ['skip']}),
   linkedin: card => (card.paused ? {row: ['renewLinkedin'], menu: ['openBrowser', 'skip']} : {row: ['fillAgain'], menu: ['renewLinkedin', 'openBrowser', 'skip']}),
   closed: () => ({row: ['fillAgain'], menu: ['skip']}),

@@ -8,6 +8,7 @@ import {el, pill} from '../components.js';
 import {emptyState, reviewList} from '../page-parts.js';
 import {pressedMoved, pressedUnsure, wasReady} from '../ready-groups.js';
 import {isSent} from '../jobs-view.js';
+import {jobKeyOf} from '../same-job.js';
 import {stageTone} from '../jobs-board-rules.js';
 import {stageName} from './page-labels.js';
 import {placeToasts} from '../toast-place.js';
@@ -35,6 +36,11 @@ const pword = (key, values) => t(`pagesPipeline.${key}`, values);
 export const justSent = (jobs, now = Date.now()) => (jobs || []).map(job => ({job, at: Date.parse(String(job.applied_on || '').slice(0, 10))}))
   .filter(({job, at}) => isSent(job) && Number.isFinite(at) && now - at <= WEEK_MS && at <= now + 86400000).sort((a, b) => b.at - a.at).map(({job}) => job);
 
+// Why (21 Dec 2026, Haystack QA): the employer receipt can arrive before the saved Applied row.
+function syncingSent(list, jobs) {
+  const saved = new Set(jobs.map(job => jobKeyOf(job.url)));
+  return (list || []).filter(item => item.background?.state === 'receipt_confirmed' && !saved.has(jobKeyOf(item.url)));
+}
 const day = when => displayDate(new Date(when), {day: 'numeric', month: 'short'});
 function sectionHead(title, count, tone) {
   const head = el('div', 'ready-group-head');
@@ -42,8 +48,8 @@ function sectionHead(title, count, tone) {
   return head;
 }
 // Just sent (mockup states 1 and 6): the last 7 days, each with its stage (a reply the Gmail check recorded) or "Waiting for a reply".
-function paintSent(jobs, moved = [], words = {}) {
-  const box = $('ap-sent'), total = jobs.length + moved.length;
+function paintSent(jobs, moved, pending, words) {
+  const box = $('ap-sent'), total = jobs.length + moved.length + pending.length;
   show(box, total > 0);
   if (!total) { box.replaceChildren(); return; }
   // Why (21 Dec 2026, owner via coordinator 27, A63/A65): the page moved on after Send, so it is probably sent; it says it was not confirmed and the person can say it was not sent. Never counted as confirmed.
@@ -52,7 +58,9 @@ function paintSent(jobs, moved = [], words = {}) {
     return {key: item.id, title: words.titleOf?.(item) || '', why: [words.companyOf?.(item), when ? word('pressedAt', {date: day(when), time: new Date(when).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}) : ''].filter(Boolean).join(' · '),
       status: {text: word('notConfirmedYet'), tone: 'warn'}, actions: [{label: word('itWasNotSent'), kind: 'secondary', run: () => deps.notSent?.(item)}]};
   });
-  const rows = unconfirmed.concat(jobs.map(job => {
+  const receipts = pending.map(item => ({key: item.url, title: item.title || '', why: item.company || '',
+    status: {text: word(item.background.receiptWriteFailed ? 'receiptSaveFailed' : 'receiptSaving'), tone: 'neutral'}, actions: []}));
+  const rows = receipts.concat(unconfirmed, jobs.map(job => {
     const waiting = ['Applied', 'Confirmation received'].includes(job.stage || 'Applied');
     return {key: job.url, title: job.title || '', why: word('sentLine', {company: job.company || '', date: day(Date.parse(String(job.applied_on).slice(0, 10)))}).replace(/^\s*·\s*/, ''),   // no company known: the date alone
       status: waiting ? {text: word('waitingReply'), tone: 'neutral'} : {text: stageName(job.stage), tone: stageTone(job.stage)}, actions: []};
@@ -64,7 +72,8 @@ function paintSent(jobs, moved = [], words = {}) {
 
 /** How many are in each stage: Needs you adds the unconfirmed Submits and Ready to send's "Needs you first" jobs (ready-tab.js keeps that count in shared.readyNeeds). */
 export function pipelineCounts(list, stageOf) {
-  return {filling: rowsOf(list, 'filling', stageOf).length, needs: rowsOf(list, 'needs', stageOf).length + unsureOf(list).length + (shared.readyNeeds || 0), sent: justSent(shared.allJobs || []).length + movedOf(list).length};
+  const sent = justSent(shared.allJobs || []);
+  return {filling: rowsOf(list, 'filling', stageOf).length, needs: rowsOf(list, 'needs', stageOf).length + unsureOf(list).length + (shared.readyNeeds || 0), sent: sent.length + movedOf(list).length + syncingSent(list, sent).length};
 }
 const countPill = (id, count) => { $(id).textContent = count ? String(count) : ''; show($(id), count > 0); };
 // The first stage shown, until the person picks a tab: theirs to act on first, then what runs, then what is ready, then what went.
@@ -90,8 +99,8 @@ export function paintApplying(list, words) {
   show($('ss-empty'), filling && !counts.filling && !applyingProgress(shared) && shared.applyBatch?.state !== 'check');   // Nothing in progress (mockup state 7) is the Filling stage's empty page
   show($('ap-now'), filling && counts.filling > 0);
   show($('ap-needs-sections'), needs && counts.needs > 0);   // its rows: session-log.js paintNeeds
-  if (stage === 'sent') paintSent(sent, moved, words); else show($('ap-sent'), false);
-  stageEmpty(needs && !counts.needs ? 'needs' : stage === 'sent' && !sent.length && !moved.length ? 'sent' : null);
+  if (stage === 'sent') paintSent(sent, moved, syncingSent(list, sent), words); else show($('ap-sent'), false);
+  stageEmpty(needs && !counts.needs ? 'needs' : stage === 'sent' && !counts.sent ? 'sent' : null);
   // Why (#4851): ready-tab.js can synchronously select a stage and repaint. Let that paint finish last.
   document.dispatchEvent(new CustomEvent('pipeline-first', {detail: firstStage(counts, shared.readyCount || 0)}));
 }

@@ -1,6 +1,9 @@
 // The Applying page's sections and drawer (owner, 17 Dec 2026, mockup "Applying screen states" 1-7): Applying now, Did you submit these?, Just sent, the empty page.
 export const messages = {
   en: {
+    receiptConfirmed: "Submission confirmed",
+    receiptSaving: "Saving to Sent…",
+    receiptSaveFailed: "Submission confirmed. Could not update Sent.",
     queueWriteFailed: "Could not add questions to the queue",
     verifyOutcome: "Check",
     sentOn: 'Sent on',
@@ -39,6 +42,9 @@ export const messages = {
     more: 'More',
   },
   de: {
+    receiptConfirmed: "Bewerbung bestätigt",
+    receiptSaving: "Wird unter Gesendet gespeichert…",
+    receiptSaveFailed: "Bewerbung bestätigt. Gesendet konnte nicht aktualisiert werden.",
     wasItSent: "Wurde sie gesendet?",
     queueWriteFailed: "Fragen konnten nicht zur Warteliste hinzugefügt werden",
     attemptedOn: "Versucht am {date} · Keine Bestätigung erhalten",
@@ -77,6 +83,9 @@ export const messages = {
     more: 'Mehr',
   },
   fr: {
+    receiptConfirmed: "Envoi confirmé",
+    receiptSaving: "Enregistrement dans Envoyées…",
+    receiptSaveFailed: "Envoi confirmé. Impossible de mettre à jour Envoyées.",
     wasItSent: "L’a-t-elle été ?",
     queueWriteFailed: "Impossible d’ajouter les questions à la file",
     attemptedOn: "Tentative le {date} · Aucune confirmation reçue",
@@ -115,6 +124,9 @@ export const messages = {
     more: 'Plus',
   },
   it: {
+    receiptConfirmed: "Invio confermato",
+    receiptSaving: "Salvataggio in Inviate…",
+    receiptSaveFailed: "Invio confermato. Impossibile aggiornare Inviate.",
     wasItSent: "È stata inviata?",
     queueWriteFailed: "Impossibile aggiungere le domande alla coda",
     attemptedOn: "Tentativo del {date} · Nessuna conferma ricevuta",
@@ -153,6 +165,9 @@ export const messages = {
     more: 'Altro',
   },
   es: {
+    receiptConfirmed: "Envío confirmado",
+    receiptSaving: "Guardando en Enviadas…",
+    receiptSaveFailed: "Envío confirmado. No se pudo actualizar Enviadas.",
     wasItSent: "¿Se envió?",
     queueWriteFailed: "No se pudieron añadir las preguntas a la cola",
     attemptedOn: "Intento del {date} · No se recibió confirmación",
@@ -191,6 +206,9 @@ export const messages = {
     more: 'Más',
   },
   ro: {
+    receiptConfirmed: "Trimitere confirmată",
+    receiptSaving: "Se salvează în Trimise…",
+    receiptSaveFailed: "Trimitere confirmată. Nu s-a putut actualiza lista Trimise.",
     wasItSent: "A fost trimisă?",
     queueWriteFailed: "Întrebările nu au putut fi adăugate la coadă",
     attemptedOn: "Încercare din {date} · Nicio confirmare primită",
@@ -229,6 +247,9 @@ export const messages = {
     more: 'Mai mult',
   },
   ru: {
+    receiptConfirmed: "Отправка подтверждена",
+    receiptSaving: "Сохранение в «Отправленных»…",
+    receiptSaveFailed: "Отправка подтверждена. Не удалось обновить «Отправленные».",
     wasItSent: "Она отправлена?",
     queueWriteFailed: "Не удалось добавить вопросы в очередь",
     attemptedOn: "Попытка {date} · Подтверждение не получено",
