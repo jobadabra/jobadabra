@@ -9,6 +9,9 @@ export const FORMS = [
   // A question that names no place: asked of the job's own place (21 Dec 2026, the code answers it from the table; the reading must not change the ordinary answer).
   {id: 'permit-job-place', fields: [field('loc', 'Are you legally authorized to work in the location of the role?', 'radio', ['Yes', 'No'])],
     expect: {loc: {value: ['Yes']}}, rests: ['Work permit: EU citizen (no sponsorship needed in Switzerland or the EU)']},
+  // Left empty on a real form (22 Dec 2026) as an office commitment with nothing saved, though the Profile says open to relocating.
+  {id: 'relocate-said', applicant: 'relocateSaid', fields: [field('move', 'Are you open to relocate?', 'text')],
+    expect: {move: {match: 'yes|open|willing'}}, rests: ['Home base | Zurich; open to relocating within Europe for the right role']},
   // Answered "No" in Berlin from an answer saved for a job in London (21 Dec 2026, met live).
   {id: 'permit-that-country', applicant: 'permitOfAnotherJob', fields: [field('right', 'Do you have work authorization to work in that country?', 'radio', ['Yes', 'No'])],
     expect: {right: {value: ['Yes']}}, rests: ['Work permit: EU citizen, no sponsorship needed in Switzerland or the EU']},

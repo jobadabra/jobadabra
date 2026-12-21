@@ -13,3 +13,5 @@ APPLICANTS.nationalitySaved = {...APPLICANTS.sreNoBacklog, profile: APPLICANTS.s
 // permitOfAnotherJob (21 Dec 2026, met live): beside the permit, an answer saved on a form for a job in London that names no place. It decides nothing for a job in Zurich.
 APPLICANTS.permitOfAnotherJob = {...APPLICANTS.sreNoBacklog, answers: APPLICANTS.sreNoBacklog.answers.replace('- Notice period:', '- Are you legally authorized to work in the location of the role?: No\n- Will you now or in the future require sponsorship within the location of the role?: Yes\n- Notice period:'),
   page: 'Senior Site Reliability Engineer, on site in Berlin, Germany. Kubernetes, AWS, on-call.'};
+// relocateSaid (22 Dec 2026, met live: "Are you open to relocate?" left empty though the Profile says so): the willingness stands inside the "Home base" line.
+APPLICANTS.relocateSaid = {...APPLICANTS.sreNoBacklog, page: 'Senior Site Reliability Engineer, on site in Berlin, Germany. Kubernetes, AWS, on-call.'};
