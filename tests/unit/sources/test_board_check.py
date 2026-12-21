@@ -105,6 +105,11 @@ class KindTests(unittest.TestCase):
         self.assertIn('Employer 0', text)
         self.assertLessEqual(len(self.asked[-1][2]), decide.MAX_TEXT)
 
+    def test_home_links_keep_the_unused_budget_of_a_short_requested_url(self):
+        page = HAULIER.replace('Ihr Partner für Megatrailer-Transporte', 'x' * 310)
+        self.kind(lambda url: page)
+        self.assertIn('Frachtanfrage', self.asked[-1][2], 'a short URL must not reserve half the question and hide the site links')
+
     def test_no_address_or_no_home_page_is_gone_without_asking_the_ai(self):
         for error in (ValueError('not a public web address'), http(404), http(410), urllib.error.URLError(socket.gaierror(8, 'nodename'))):
             with self.subTest(error=error):

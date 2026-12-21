@@ -118,6 +118,8 @@ class HandedPerRound(unittest.TestCase):
                 mock.patch.object(late_reads, 'when_done'), mock.patch.object(board_ideas, 'save') as saved:
             found_boards.read(SEARCH, [BOARD], early=True, web=False, fetch=lambda url: '', is_relevant=list,
                               dead=set(), on_board=lambda jobs: None)
+        self.assertNotIn('listing_seen', board_ideas.load.return_value['boards'][BOARD['host']],
+                         'the unfinished reader entry must stay separate from the saved observation snapshot')
         entry = saved.call_args.args[0]['boards'][BOARD['host']]
         self.assertTrue(entry.get('listing_seen'), 'the unfinished listing must be remembered')
         self.assertEqual(entry.get('listing_companies'), ['Employer A', 'Employer B'])

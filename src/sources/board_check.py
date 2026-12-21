@@ -93,6 +93,17 @@ def remember(board, entry, jobs=()):
         entry.pop('site_doubt', None)
 
 
+def with_rounds(data, rounds):
+    """Add streamed listing facts to the save snapshot, never to an entry an unfinished reader owns."""
+    if rounds is None:
+        return data
+    saved = json.loads(json.dumps(data))
+    for read_item, jobs in rounds.observed:
+        board = read_item[0]
+        remember(board, saved['boards'][board['host']], jobs)
+    return saved
+
+
 def checked(board, entry, fetch, day):
     """Keep an observed listing eligible until a contrary AI verdict is corroborated on a later day.
     Explicit earlier identities retain their existing handling; an unknown or busy answer confirms nothing.
@@ -133,14 +144,14 @@ def kind(board, fetch, ask=None, evidence=None):
         ask = decide.one
     # Why (21 Dec 2026, p8): the institutional home alone hid the public job-search section being classified.
     key = urllib.parse.urlsplit(address).hostname
-    parts = [f"Requested job listing: {board['search_url']}", f"Site home:\n{digest(page)}"]
+    parts = [f"Requested job listing: {board['search_url']}"[:decide.MAX_TEXT // 3]]
     if evidence and evidence.get('listing_seen'):
         day = evidence.get('check_day', '')
         key = f"{day}|{key}|listing:{board['search_url']}"
-        parts.insert(0, f"Identity check: {day}. Previously returned jobs. Company strings (may be subsidiaries): " + json.dumps(evidence.get('listing_companies', []), ensure_ascii=False))
+        parts.insert(0, f"Identity check: {day}. Previously returned jobs. Company strings (may be subsidiaries): " + json.dumps(evidence.get('listing_companies', []), ensure_ascii=False)[:decide.MAX_TEXT // 6])
     # Why (21 Dec 2026, p8): company evidence must not crowd the listing and home out of the classifier's fixed text allowance.
-    each = (decide.MAX_TEXT - len(parts) + 1) // len(parts)
-    text = '\n'.join(part[:each] for part in parts)
+    prefix = '\n'.join(parts) + '\nSite home:\n'
+    text = prefix + digest(page)[:decide.MAX_TEXT - len(prefix)]
     answer = ask(TOPIC, key, text, KINDS, INSTRUCTIONS)
     return (answer if answer in KINDS else None), page
 

@@ -367,7 +367,7 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
         through = board_pages.once(fetch, fetched if early else pages, remember_new=early, errors=(http.client.IncompleteRead,))
         if board['host'] in late_pages:   # read after the last search's cut, or its ladder was cut: that page, not a second read
             return tuple(late_pages.pop(board['host']))
-        via = rounds.listen(through, read_item, lambda jobs: board_check.remember(board, entry, jobs)) if rounds else through
+        via = rounds.listen(through, read_item) if rounds else through
         result = board_country.elsewhere(board, entry, fetch, search) or board_search_first.read(board, entry, read_item[4], search, via, is_relevant or board_yield.is_relevant, show, early, read_board) \
             or read_board(board, search, via, entry.get('route'), early=early, show=show)   # a general board's link with no word: its own search first
         if board.get('charset'):   # learned on this read (board_paths.read): its next searches ask in it at once
@@ -485,7 +485,7 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
     for read_item in reads:   # a board still open at the cut: its replacements read before it
         board_later.kept_spares(taken, lock, [read_item], keep)
     more = board_web.finish(searching, proposed, data=data)   # its web search, started with the run or the read: its boards are read now, in this run
-    board_ideas.save_read(data, base)
+    board_ideas.save_read(board_check.with_rounds(data, rounds), base)
     jobs = [job for turn in by_turn for job in turn]
     board_employers.note(jobs, 'Job boards found')
     if more and read_budget.past_cut():   # found too late for this search: kept with the web search's boards, read by the next one
