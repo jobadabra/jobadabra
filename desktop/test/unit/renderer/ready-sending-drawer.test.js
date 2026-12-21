@@ -34,5 +34,5 @@ test('a live page event redrawing the drawer while its Submit is on its way keep
   const after = buttons();
   assert.ok(!after.some(([label, off]) => label === 'Send' && !off), 'no Send to press again ' + JSON.stringify(after));
   // The band says the step and no button stands in for Send (the owner's approved pictures, 21 Dec 2026).
-  assert.equal(document.getElementById('ss-next-title').textContent, 'Sending your application');
+  assert.equal(doc.getElementById('ss-next-title').textContent, 'Sending your application');
 });
