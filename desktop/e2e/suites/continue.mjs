@@ -57,7 +57,7 @@ async function entriesOf(ctx, report, {mode, label}) {
   await step('Fill it again on a closed form goes on from step 2 with the person\'s edits, box and file', async row => {
     const form = jobs.refill, {before, session} = await stoppedAtStepTwo(ctx, form, mode, ownFile, row);
     // The press needs the page gone: the app answers "busy, try again" while the browser still answers (lib/continue-application.js pageOf).
-    if (!await closeHiddenBrowser(ctx.profile)) throw new Error('the hidden browser still answered when the step\'s time ran out after it was closed, so its page was not gone before Fill it again');
+    if (!await closeHiddenBrowser(ctx.profile)) throw new Error('the hidden browser was still running when the step\'s time ran out, so its page was not gone before Fill it again');
     await goesOn(ctx, form, {before, session, mode, row, press: () => ctx.page.evaluate(id => window.pilot.sessionFillAgain(id), session)});
   });
   if (mode !== 'auto') return;
@@ -69,7 +69,7 @@ async function entriesOf(ctx, report, {mode, label}) {
   });
   await step('Full automation sends a form the person finished, after Fill it again, once and with what they gave', async row => {
     const form = SENDS.reopened, {session} = await stoppedAtStepTwo(ctx, form, mode, ownFile, row, {salary: AMOUNT});
-    if (!await closeHiddenBrowser(ctx.profile)) throw new Error('the hidden browser still answered when the step\'s time ran out after it was closed, so its page was not gone before Fill it again');
+    if (!await closeHiddenBrowser(ctx.profile)) throw new Error('the hidden browser was still running when the step\'s time ran out, so its page was not gone before Fill it again');
     const began = Date.now(), pressed = await ctx.page.evaluate(id => window.pilot.sessionFillAgain(id), session);
     if (pressed?.ok === false) throw new Error(`Fill it again was refused: ${pressed.error}`);
     const post = await sendsOnce(ctx, form, row, began), wrong = [];
@@ -81,7 +81,11 @@ async function entriesOf(ctx, report, {mode, label}) {
   });
 }
 
-const kitJob = (ctx, job) => addKitJob(ctx, {title: job.title, company: job.company, url: job.url, kit: {answers: job.kit, cover_letter: '', check_before_sending: [], eligible: true}, description: POSTING});
+/** Adds the step's job, after removing every practice job: Start takes the first job it finds, so one left by a step that failed must not be the one it starts. */
+const kitJob = async (ctx, job) => {
+  await removeJobsByUrl(ctx, CONTINUE_JOBS.map(form => form.url));
+  return addKitJob(ctx, {title: job.title, company: job.company, url: job.url, kit: {answers: job.kit, cover_letter: '', check_before_sending: [], eligible: true}, description: POSTING});
+};
 
 /** Full automation's own send of `form`: its wait, its one press, the receipt and Sent; then nothing more is sent. -> the one post the employer saw. */
 async function sendsOnce(ctx, form, row, began) {
@@ -96,7 +100,6 @@ async function sendsOnce(ctx, form, row, began) {
   await closeHiddenBrowser(ctx.profile);
   const sent = posted();
   if (sent.length !== 1) throw new Error(`expected one Submit, the employer saw ${sent.length}`);
-  await removeJobsByUrl(ctx, [form.url]);   // Start takes the first job it finds
   return sent[0];
 }
 
@@ -131,5 +134,4 @@ async function goesOn(ctx, form, {before, session, mode, row, press}) {
   if (ctx.forms.journeyPosts.length !== posted) wrong.push('it was sent');
   if (wrong.length) throw new Error(wrong.join(' · '));
   await closeHiddenBrowser(ctx.profile);
-  await removeJobsByUrl(ctx, [form.url]);   // Start takes the first job it finds
 }
