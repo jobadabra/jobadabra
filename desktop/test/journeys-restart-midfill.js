@@ -5,6 +5,7 @@ import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createBackgroundApplyController} from '../lib/background-apply-controller.js';
+import {GIVE_UP_MS} from '../lib/browser-unanswered.js';
 import {createBackgroundApplyStore} from '../lib/background-apply-store.js';
 import {createKeptForms} from '../lib/kept-forms.js';
 import {createFormKeeper} from '../lib/kept-forms-keeper.js';
@@ -88,7 +89,7 @@ test('the startup sweep resumes a queued Background fill, and records one privac
   assert.deepEqual(await controller.sweepInterrupted(), []);
   const results = await poll(controller);
   assert.deepEqual(results.jobs.map(({session, mode}) => [session, mode]), [[session, 'fill']]);
-  for (let minute = 0; minute < 10; minute++) {
+  for (let minute = 0; minute < GIVE_UP_MS / 60000; minute++) {   // the browser answers, so the fill has its full term (lib/browser-unanswered.js createFillWatch)
     assert.deepEqual(await controller.sweepStalled(), []);
     advance(60000);
   }
