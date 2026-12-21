@@ -79,8 +79,18 @@ export async function judgeConfirmation(storage, body, {judge = judgePage, clien
   if (!verdict.confirmation) return {ok: true, confirmation: false, error: verdict.error || '', after: verdict.after || ''};   // after: what the page is (form, moved or unknown ''), kept with the hand-over (A63/A65)
   if (body?.background && !(await (background || backgroundApplyFor(storage)).outcome(body.background, true)).ok) return {ok: false, confirmation: false, error: 'No matching submission attempt.'};
   const marker = mark || (url => localEnv(storage).markApplied(url, `submit, then a page change read as a confirmation (${verdict.host}${verdict.path})`));
-  const result = await marker(job);
+  let result;
+  try { result = await marker(job); }
+  finally { tellReceiptSaveFailed(sessions, body?.background?.session, result); }
   return {ok: !!result?.ok, confirmation: true, error: result?.ok ? '' : (result?.error || 'not marked'), message: result?.message || ''};
+}
+
+function tellReceiptSaveFailed(sessions, id, result) {
+  if (result?.ok || !id) return;
+  const record = sessions.record?.(id);
+  if (record?.background?.state !== 'receipt_confirmed') return;
+  record.background = {...record.background, receiptWriteFailed: true};
+  sessions.report(id, {event: 'note', message: 'Employer receipt confirmed; the Applied record could not be saved.'});
 }
 
 // What kind of page is this (lib/page-kind.js): the AI decides once per site and page shape, the answer is kept on this Mac. The extension

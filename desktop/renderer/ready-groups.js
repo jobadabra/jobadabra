@@ -17,7 +17,7 @@ const filledAway = held => HANDED.has(held.state) && held.reason === 'filled_on_
  * Whether Submit was pressed on an application and no confirmation came back (a session's `background`): the person checks whether it went through. Never sent, and never a form to fill or send.
  * Why (13 Dec 2026, the end-to-end run): three of them stood under "Needs you first" as "its filled form waits for you", which asks for the same application twice.
  */
-export const pressedUnsure = held => !!held?.unsurePress || HANDED.has(held?.state) && held.reason === 'submission_outcome_unknown';   // unsurePress: the form is being filled again after it (lib/unsure-restore.js)
+export const pressedUnsure = held => held?.state !== 'receipt_confirmed' && (!!held?.unsurePress || HANDED.has(held?.state) && held.reason === 'submission_outcome_unknown');   // unsurePress: the form is being filled again after it (lib/unsure-restore.js)
 
 const AFTER_WORDS = new Set(['form', 'moved', 'refused', 'spam']);
 /**
@@ -42,7 +42,7 @@ const LET_GO = new Set(['stopped', 'cancelled', 'mode_changed', 'no_form', 'post
  * This replaces the exception of 18 Dec 2026 ("something from 'Ready to send' can move only forward"), which now holds only for what asks nothing on the form: the app's own reopening, a page found closed, a press with no confirmation.
  * held: a session's background (null-safe) -> true while its run keeps the stamp and has not ended for good (LET_GO).
  */
-export const wasReady = held => Number(held?.readyToSendAt) > 0 && !(HANDED.has(held.state) && (LET_GO.has(held.reason) || leftForPerson(held.reason))) && !pressedForm(held) && !pressedRefused(held);   // a form still open after Send asks the person: Needs you, never Ready to send (Codex on #5087)   // the renderer's background has no `attempt`: a Stop after a Submit press lets go too (review on #4917)
+export const wasReady = held => Number(held?.readyToSendAt) > 0 && held.state !== 'receipt_confirmed' && !(HANDED.has(held.state) && (LET_GO.has(held.reason) || leftForPerson(held.reason))) && !pressedForm(held) && !pressedRefused(held);   // a form still open after Send asks the person: Needs you, never Ready to send (Codex on #5087)   // the renderer's background has no `attempt`: a Stop after a Submit press lets go too (review on #4917)
 /** A form filled ahead with only Submit left (our server's, or the hidden browser's review): Ready to send's "submit" group, as the reports read it. One that reached Ready and was handed back
  * keeps its real group (needs, unsure) for the reports; the screens place it on Ready to send (readyHeld; Codex review on #4917). */
 export const filledAhead = held => !!held && (filledAway(held) || (held.mode === 'fill' && held.state === 'ready_for_review'));
