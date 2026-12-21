@@ -16,6 +16,7 @@ import {kitForForm, kitStance} from './tab-pages.js';
 import {driving} from './input-gap.js';
 import {PAGE_FILES} from './page-files.js';
 import {hasEarly, keepEarly} from './early-answers.js';
+import {PERSONAL, contextRows, withShown} from './filled-context.js';   // what the form already answers goes with the questions (A157)
 import {decide, span} from './log.js';
 import {guarded} from './read-gen.js';   // the one guard for every AI answer applied to a page (a newer judgment of the same page, a page left)
 import './popup-guard.js';   // the worker's answer to the page's gate (page/guard-gate.js)
@@ -243,16 +244,20 @@ export const answerFieldType = ({type, custom}) => custom ? 'combobox' : type;
 
 // What goes to Claude is only what nothing else answers: not a field the kit covers (answered, or left empty on purpose: an optional question it
 // chose to skip), not your contact details and CV (the app's, filled by the fill itself), not a file. A form the kit was drafted from needs no call.
+// The filled questions read with a list of open ones, kept beside that very list, so every caller's askAnswers sends them along without being handed them.
+const givenWith = new WeakMap();
 async function openQuestions(tab, form, kitAnswers, me, config) {
   const consentsOn = mayAcceptConsents(config, me);
   const fromKit = new Set(kitAnswers.filter(a => !consentsOn || a.category !== 'legal').map(a => a.field).filter(Boolean));
   const contact = new Set((await inPage(tab.id, (rows, profile) => window.__jobadabraProfileEntries(rows, profile).map(e => e.field),
     [form || [], me?.contact || config.profile || {}]).catch(() => [])) || []);
-  const PERSONAL = /^(first_name|last_name|preferred_name|email|phone|resume|resume_text|cover_letter|cover_letter_text|longitude|latitude)$/;
   const eligible = (form || []).filter(f => !f.filled && f.type !== 'file' && (f.legal ? consentsOn : !fromKit.has(f.field)) && !PERSONAL.test(f.field)).map(row => ({field: row.field, label: row.label, type: answerFieldType(row), required: row.required, options: row.options, ...(row.multiple ? {multiple: true} : {})}));
   const ask = [...new Map(eligible.map(field => [field.field, field])).values()];
-  // Why (#2200; 30 Oct 2026, owner): contact boxes ride along only when other questions need AI; expose the same profile-covered ids for triage's saved-facts check without changing that call rule.
-  return {fromKit, contact, open: ask.some(f => !contact.has(f.field)) ? ask : []};
+  // Why (#2200; 30 Oct 2026, owner): contact boxes go to the AI only beside other questions that need it, and only such a list gets the form's filled context (A157, 22 Dec 2026); triage's saved-facts check reads the same profile-covered ids without changing that call rule.
+  const open = ask.some(f => !contact.has(f.field)) ? ask : [];
+  const given = open.length ? contextRows(form, contact) : [];   // what the form already answers, short and plain, goes with these questions (filled-context.js)
+  if (given.length) givenWith.set(open, withShown(given, await inPage(tab.id, ids => Object.fromEntries(ids.map(id => [id, window.__jobadabraReadBack.shownFor(id)])), [given.map(f => f.field)]).catch(() => ({}))));
+  return {fromKit, contact, open};
 }
 // Claude's answers for a fill, or the news that they were dropped: the app call gives null when the tab had left the page the answer was asked for (read-gen.js), and the fill went on to read
 // null.answers (beta 17 Oct 2026, "Cannot read properties of null (reading 'answers')" shown as "Claude did not answer"). A dropped answer is no error of the fill: the next read of the page asks again.
@@ -262,7 +267,8 @@ export function answersOrDropped(ai) {
 }
 // An unreadable reply (ai-reply.js) is asked again once, then fails: never kept as sure; the fill goes on without it.
 const askAnswers = async (tab, config, open) => {
-  const body = JSON.stringify({url: tab.url, fields: open, page_text: await inPage(tab.id, () => window.__jobadabraPageText()), test: !!config.testMode});
+  const given = givenWith.get(open) || [];
+  const body = JSON.stringify({url: tab.url, fields: open, page_text: await inPage(tab.id, () => window.__jobadabraPageText()), test: !!config.testMode, ...(given.length ? {filled_fields: given} : {})});
   const ask = () => apiFor(tab.id, config, '/extension/answer', {method: 'POST', body}).then(readReply);
   return ask().catch(error => { if (!error.unreadable) throw error; decide('fill', 'Claude reply unreadable: asking again once', {fields: open.length}); return ask(); });
 };

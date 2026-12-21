@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply: Example role</title></head>
+<body>
+<!-- Recorded page (hand-made from the shape met on 0.9.89, A157): a posting in three countries; the applicant has already chosen the place in the form's own Location, and a sponsorship question is open. Hand-made, no real site, no personal data. -->
+<h1>Apply for Example role</h1>
+<p>Offices: Amsterdam, London, Zurich.</p>
+<form id="apply" onsubmit="return false">
+<label for="location">Location</label>
+<select id="location" name="location" required>
+  <option value="">Select...</option><option value="ams">Amsterdam, North Holland, Netherlands</option><option value="lon">London, England, United Kingdom</option><option value="zur">Zürich, Zurich, Switzerland</option>
+</select>
+<label for="contact-mail">Contact e-mail</label> <input id="contact-mail" name="contact-mail" type="email" value="someone@example.test">
+<label for="why">Why us?</label> <textarea id="why" name="why">I have long admired the team and its open work on large model training clusters.</textarea>
+<label for="sponsor">If hired, will you require immigration assistance or employer sponsorship?</label>
+<select id="sponsor" name="sponsor" required><option value="">Select...</option><option>Yes</option><option>No</option></select>
+</form>
+<script>
+// The person chose Zurich before the fill started (the page's own default is "Select...").
+document.getElementById('location').value = 'zur';
+</script>
+</body></html>

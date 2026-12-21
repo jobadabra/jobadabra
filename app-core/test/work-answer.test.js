@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerForm } from '../src/extension.js';
+import { answerForm, handleExtension } from '../src/extension.js';
 import { keptOnly, recheckKept, settleKept } from '../src/kept-recheck.js';
 import { applyPermits, fromTable } from '../src/work-answer.js';
 
@@ -116,11 +116,39 @@ test('a permit question left to the person says why, in fixed words (A101)', () 
   assert.equal(applyPermits([guess], [read], [radio], table('yes, freely')).counts.why, undefined);
 });
 
-// A157, 22 Dec 2026 (Nebius, met live on 0.9.89): the posting lists Amsterdam, London and Zurich; the person chose Zurich and holds a Swiss B permit. Read for Zurich alone, the table
-// answers the sponsorship question No. Read for the posting's three countries it cannot say (they disagree), so it is the person's. Not yet in the code: the answer call does not see the
-// form's chosen Location (app-core/src/answer-route.js askedOf sends no field values), so the reading takes the job's place, NL/GB/CH, and the log says why ("table").
-test('a posting in three countries, applied to for Zurich with a Swiss B permit: the table says No for Zurich and cannot say for all three', () => {
-  const swiss = { nationality: [], rows: [{ codes: ['CH'], status: 'yes, with a permit' }, { codes: ['NL', 'GB'], status: 'no, needs sponsorship' }] };
-  assert.equal(fromTable(ask('sponsorship', ['CH'], true), swiss), false, 'Zurich: no sponsorship needed');
-  assert.equal(fromTable(ask('sponsorship', ['NL', 'GB', 'CH'], true), swiss), null, 'the three countries disagree: asked of the person');
+// A157, 22 Dec 2026 (Nebius, met live on 0.9.89): the posting lists Amsterdam, London and Zurich; the person chose Zurich in the form's Location and holds a Swiss B permit.
+// The extension sends the questions the form already answers (filled_fields, extension/filled-context.js); the reading takes the chosen place's country, and the table answers No.
+// What asserted the opposite before: the 3-country case below stayed the person's, because the answer call never saw the chosen Location.
+const SWISS = { nationality: [], rows: [{ codes: ['CH'], status: 'yes, with a permit' }, { codes: ['NL', 'GB'], status: 'no, needs sponsorship' }] };
+const SPONSOR = { field: 's', label: 'If hired, will you require immigration assistance or employer sponsorship?', type: 'select', options: ['Yes', 'No'], required: true };
+async function nebius(filled) {
+  const prompts = [];
+  const aiClient = { messages: { create: async (request) => {
+    const text = request.messages[0].content;
+    prompts.push(text);
+    const countries = /<filled_fields>[^<]*Zürich, Zurich, Switzerland/.test(text) ? ['CH'] : ['NL', 'GB', 'CH'];   // the stand-in reads the place as the rule asks; the real reading is a prompt case
+    return { stop_reason: 'end_turn', usage: { billing: 'subscription' }, content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', pay_asks: [], start_asks: [],
+      permit_asks: [{ field: 's', asks: 'sponsorship', countries, searched: true, yes: 'Yes', no: 'No' }], answers: [{ ...said, field: 's', value: '', use: 'propose', confidence: 'low' }] }) }] };
+  } } };
+  const body = { url: 'https://jobs.example.test/apply/1', fields: [SPONSOR], page_text: 'Offices: Amsterdam, London, Zurich', ...(filled ? { filled_fields: filled } : {}) };
+  const response = await handleExtension(new Request('http://127.0.0.1/extension/answer', { method: 'POST', headers: { Authorization: 'Bearer fictional', 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    { ...env(SWISS), EXTENSION_TOKEN: 'fictional', aiClient });
+  return { out: await response.json(), prompts };
+}
+
+test('a posting in three countries, applied to for Zurich with a Swiss B permit: the chosen Location reaches the reading, and the table answers No', async () => {
+  const zurich = await nebius([{ field: 'location', label: 'Location', value: 'Zürich, Zurich, Switzerland' }]);
+  assert.match(zurich.prompts[0], /<filled_fields>\n.*\n\[\{"field":"location","label":"Location","value":"Zürich, Zurich, Switzerland"\}\]\n<\/filled_fields>/);
+  assert.deepEqual([zurich.out.answers[0].value, zurich.out.answers[0].use], ['No', 'fill']);
+  const none = await nebius(null);
+  assert.doesNotMatch(none.prompts[0], /<filled_fields>/, 'nothing filled, no block');
+  assert.equal(none.out.answers[0].use === 'fill' && none.out.answers[0].value, false, 'the three countries disagree: the person is asked');
+  assert.equal(fromTable(ask('sponsorship', ['CH'], true), SWISS), false);
+});
+
+test('filled_fields from the page are kept only as plain short rows', async () => {
+  const { filledOf } = await import('../src/filled-fields.js');
+  assert.deepEqual(filledOf([{ field: 'location', label: 'Location', value: ' Zürich ' }, { field: 'x', label: 'X', value: 'y'.repeat(81) }, { field: '', value: 'a' }, { field: 'n', value: 3 }, 'junk']),
+    [{ field: 'location', label: 'Location', value: 'Zürich' }]);
+  assert.deepEqual(filledOf('nope'), []);
 });
