@@ -129,3 +129,18 @@ test('a form that stops at a captcha is kept at that moment; a page with no form
     assert.deepEqual(snapped, kept, reason);
   }
 });
+
+// Why (A58, 21 Dec 2026: 4 of 5 answers lost and nobody told us): a form that reached its answers and has no kept copy after a read is told to `missing`, once per read, with why; one with nothing filled or a copy already kept says nothing.
+test('a form that reached Ready and could not be kept is told with its cause; one with a copy, or none reached, is not', async () => {
+  const kept = keptIn(), said = [], ready = {state: 'ready_for_review', readyAt: 1}, early = {state: 'filling'};
+  const keeper = createFormKeeper({kept, page: async id => (id === 'lost' ? null : 'ws://held'), read: async () => handoff, send: async () => {}, missing: (item, code) => said.push([item.id, code])});
+  await keeper.snap({id: 'lost', url: JOB, background: ready}, {handed: true});
+  await keeper.snap({id: 'early', url: JOB, background: {...early}}, {handed: true});
+  await keeper.snap({id: 'kept', url: JOB, background: ready}, {handed: true});
+  assert.deepEqual(said, [['lost', 'unread']]);
+  const failing = createFormKeeper({kept: {...kept, read: () => null, save: () => null, unprove() {}, files: undefined}, page: async () => 'ws://held', read: async () => handoff, send: async () => {}, missing: (item, code) => said.push([item.id, code])});
+  await failing.snap({id: 'nowrite', url: JOB, background: ready});
+  assert.deepEqual(said.at(-1), ['nowrite', 'not-saved']);
+  const throwing = createFormKeeper({kept, page: async () => null, read: async () => handoff, send: async () => {}, missing: () => { throw new Error('reporter broke'); }, log: () => {}});
+  assert.equal(await throwing.snap({id: 'never-breaks', url: JOB, background: ready}), null, 'the read goes on');
+});

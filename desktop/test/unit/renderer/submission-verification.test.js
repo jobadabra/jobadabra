@@ -25,7 +25,7 @@ test('Needs you asks about every uncertain application first in Check or restart
   assert.deepEqual([...box.querySelectorAll('section')].map(each => each.dataset.section), ['restart']);
   assert.doesNotMatch(box.textContent, /no session|mark all|not sent|yes, applied/i);
   const buttons = [...box.querySelectorAll('button')];
-  assert.deepEqual(buttons.map(button => button.textContent), ['Check', 'Check', 'Continue']);
+  assert.deepEqual(buttons.map(button => button.textContent), ['Check submission', 'Check submission', 'Continue']);
   buttons[1].click();
   assert.deepEqual(pressed, [['cloud', 'ConfirmSent']]);
 });
@@ -42,7 +42,7 @@ test('the drawer keeps verification when a page is gone and records only an indi
     notSent: () => recorded.push(['not sent']),
     again: () => assert.fail('verification must never offer retry'),
   }));
-  assert.deepEqual([...actions.querySelectorAll('button')].map(button => button.textContent), ['Yes, it was sent', 'No, it wasn’t']);
+  assert.deepEqual([...actions.querySelectorAll('button')].map(button => button.textContent), ['Yes, it was sent', 'No, it wasn’t', 'Check later']);
   assert.equal(actions.querySelector('.primary'), null);
   assert.deepEqual(recorded, []);
   const [sent, notSent] = actions.querySelectorAll('button');

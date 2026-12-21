@@ -44,7 +44,7 @@ test('three sections, the easiest first; each row says its one step and has one 
   const said = section => section.rows.map(({company, line, buttons}) => [company, line, ...buttons]);
   assert.deepEqual(said(one).sort(), [['Aurora Grid', 'Solve the check that you are human', 'Solve the check'], ['Boreal Labs', 'Sign in on the site', 'Sign in']]);
   assert.deepEqual(said(answer), [['Ember Systems', '1 question: “What is your notice period?”', 'Answer'], ['Granite Pay', '3 questions, first: “Expected salary”', 'Answer']], 'fewest questions first');
-  assert.deepEqual(said(restart)[0], ['Harbor Mobility', 'Send was pressed and no confirmation came. Was it sent?', 'Check'], 'what may already be sent comes first');
+  assert.deepEqual(said(restart)[0], ['Harbor Mobility', 'Send was pressed and no confirmation came. Was it sent?', 'Check submission'], 'what may already be sent comes first');
   assert.deepEqual(said(restart).slice(1).sort(), [['Iris Cloud', 'You stopped it. Your answers are kept and go back into the form.', 'Continue'],
     ['Juniper Works', 'You stopped it. Goes on with your saved answers and CV.', 'Continue'], ['Kestrel Data', 'The posting is closed', 'Something wrong?', 'Remove']]);   // an application that ended badly also offers its report
   assert.ok(screen.result.sections.flatMap(section => section.rows).every(row => row.solid));

@@ -11,8 +11,16 @@ export const CHECKS = {
   'ready-open-question': ['fields-left', 'answer', 'answer-named', 'answer-it', 'finish-form', 'still-asks', 'form-still-open', 'refused'],
   'sent-asked-no-press': ['confirm-sent', 'was-it-sent'],
   'step-without-page': ['front-tab', 'solve-check', 'sign-in', 'make-account', 'tick', 'finish-form', 'check-file', 'check-file-any', 'check-files', 'review-submit'],
+  'two-states': ['step-differs', 'applied-not-sent'],
+  'counter-rows': ['number-above', 'number-below', 'repaired'],   // repaired: the window drew its lists again and the number and the rows then agreed (section 4: a tab is counted again from its rows)
+  'cancelled-returns': ['back-in-needs'],
+  'filling-nobody': ['no-work'],
+  // The ones that are judged elsewhere: lib/state-checks.js (main process: a Send the page refused, a form with answers that nothing kept) and the press that refused a question (pages/state-watch.js answerRefused).
+  'send-refused': ['form-open', 'refused', 'spam'],
+  'kept-missing': ['unread', 'not-saved'],
+  'answer-not-asked': ['refused-press'],
 };
-const START_MS = 60_000, HOLD_MS = 5000, LONG_MS = 60_000, GAP_MS = 30_000;
+const START_MS = 60_000, HOLD_MS = 5000, LONG_MS = 60_000, GAP_MS = 30_000, IDLE_HOLD_MS = 180_000;   // IDLE_HOLD_MS: a row in Filling that nothing works on (the computer asleep does not count: a gap restarts the wait)
 /** How soon the rows are read again: with a suspicion, and with none (a form's own report or the jobs may change with no event of the list). Both under GAP_MS. */
 export const AGAIN_MS = HOLD_MS, IDLE_MS = 15_000;
 // Our own background states while the app works on the form or sends it.
@@ -38,7 +46,25 @@ function stepWithoutPage({step, closed, stuck}) {
   if (step === 'FrontTab') return closed || stuck ? 'front-tab' : '';
   return closed && CHECKS['step-without-page'].includes(code(step)) ? code(step) : '';
 }
-const RULES = {'ready-open-question': readyOpenQuestion, 'sent-asked-no-press': sentAskedNoPress, 'step-without-page': stepWithoutPage};
+/** A55: Jobs and Applying name different steps for one application, or its job is "applied" while its application is not sent. `starting`: its Apply press is still being queued, so the two may differ for a moment. */
+function twoStates({workStage, jobsStep, applyingStep, jobStatus, jobStage, starting}) {
+  if (!workStage || starting) return '';
+  if (jobsStep && applyingStep && jobsStep !== applyingStep) return 'step-differs';
+  return jobStatus === 'applied' && jobStage !== 'Applying' && workStage !== 'sent' ? 'applied-not-sent' : '';
+}
+/** A66: a tab's number (`tabNumber`) differs from the rows drawn under it (`tabRows`), both read from one draw. A row with no number to compare is not judged. */
+function counterRows({tabNumber, tabRows}) {
+  if (!Number.isInteger(tabNumber) || !Number.isInteger(tabRows) || tabNumber === tabRows) return '';
+  return tabNumber > tabRows ? 'number-above' : 'number-below';
+}
+/** A66: the job of an application the person cancelled is listed in Needs you again though nothing was pressed since (`returned`, read by pages/state-watch.js). */
+const cancelledReturns = ({returned}) => (returned ? 'back-in-needs' : '');
+/** A row in Filling that no one works on: the app's own work is none of queued, filling, sending, and the session itself is not live. A queued job that never starts has its own rule elsewhere. */
+function fillingNobody({stage, live, background}) {
+  if (stage !== 'filling' || live !== false) return '';
+  return background?.state === 'queued' ? '' : 'no-work';
+}
+const RULES = {'ready-open-question': readyOpenQuestion, 'sent-asked-no-press': sentAskedNoPress, 'step-without-page': stepWithoutPage, 'two-states': twoStates, 'counter-rows': counterRows, 'cancelled-returns': cancelledReturns, 'filling-nobody': fillingNobody};
 
 /**
  * The rules one row breaks now, before any waiting: [{check, code}]. `row`: {id, stage (pipeline-stage.js), step (a name of next-step.js), left and total (the form's own report), closed (its page or tab is known to be gone),
@@ -62,7 +88,7 @@ export function createStateChecks() {
         for (const {check, code: said} of brokenRules(row)) {
           const key = `${row.id}|${check}`, since = before.get(key)?.code === said ? before.get(key).since : now;
           if (told.has(key)) continue;
-          const hold = row.background?.restored || said === 'front-tab' ? LONG_MS : HOLD_MS;
+          const hold = check === 'filling-nobody' ? IDLE_HOLD_MS : row.background?.restored || said === 'front-tab' ? LONG_MS : HOLD_MS;
           if (now < START_MS || now - since < hold) { seen.set(key, {code: said, since}); continue; }
           told.add(key);
           found.push({key: row.id, check, code: said, seconds: Math.round((now - since) / 1000)});
