@@ -97,7 +97,7 @@ test('known answer: a value sealed by OpenSSL opens with the key made from the K
   assert.throws(() => openV10(blob, osKey('another password')));
 });
 
-// The owner's Mac, 21 Dec 2026, seen live after each update: the item has the account "Job Pilotto Key", the move asked for "Job Pilotto" and renamed the app too late (at ready).
+// The owner's Mac, 21 Dec 2026, seen live after each update: the "Job Pilotto Safe Storage" item has the account "… Key", the move asked for the plain account and renamed the app too late (at ready).
 test('the update: every token of an install sealed under "Job Pilotto Safe Storage" reads back under "Jobadabra Safe Storage", the old item is untouched', async () => {
   const appData = tmp(), keychain = fakeKeychain();
   const dir = await seedOldBuild(appData, keychain);
