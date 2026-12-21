@@ -14,18 +14,19 @@ import {streamOf as claudeStreamOf} from './broker-relay.mjs';
 // Why (#2450 slice 3): test/ai-answers.test.mjs and test/applycheck.test.mjs still import this shared wrapper here.
 export {message} from './ai-answers.mjs';
 
-// The stub modes any proxy of this run was armed with: a refusal that matches one came from the suite's own stub, not from the account (lib/ai-refused.mjs).
-export const STUBBED = new Set();
+// Every refusal this proxy invents starts with these words, so a log line tells it from the account's own (lib/ai-refused.mjs). First, because a log may cut a long message's end.
+export const PLANTED = 'e2e stand-in:';
 
 // What the Anthropic API sends for each failure the app must survive (bodies copied from the real API's error shape).
 export const FAILURES = {
   'rate-limit': {status: 429, type: 'rate_limit_error', message: 'Number of request tokens has exceeded your per-minute rate limit'},
   'server-error': {status: 500, type: 'api_error', message: 'Internal server error'},
   'invalid-key': {status: 401, type: 'authentication_error', message: 'invalid x-api-key'},
-  'no-credit': {status: 400, type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.'},
+  'no-credit': {status: 400, type: 'invalid_request_error', message: `${PLANTED} Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.`},
   // Why (17 Dec 2026, #4816 and the app-wide AI stop): an offline suite's ask with no stored answer is "no answer here", not "your key was refused": a refused key is a real
-  // AI stop now (the pop-up, lib/ai-paused.js), and a blanket 401 put it on every offline suite. A plain 400 is no stop and no retry, in the app and in the engine.
-  'no-answer': {status: 400, type: 'invalid_request_error', message: 'e2e stand-in: no stored answer for this ask'},
+  // AI stop now (the pop-up, lib/ai-paused.js), and a blanket 401 put it on every offline suite. A plain 400 is no stop and no retry (app and engine), and its
+  // first words (PLANTED) keep a failed step from blaming the account for it (21 Dec 2026, bug D15).
+  'no-answer': {status: 400, type: 'invalid_request_error', message: `${PLANTED} no stored answer for this ask`},
 };
 // -> {status, body} for a failure mode, or null for "pass the request through" (and for 'hang', which never answers).
 export function failureFor(mode) {
@@ -196,7 +197,7 @@ export async function startAiProxy({delayMs = 0, target = 'https://api.anthropic
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   return {url: `http://127.0.0.1:${server.address().port}`, stats, setDelay: ms => { stats.delayMs = ms; },
     // 'pass' (default), 'hang', or a key of FAILURES. Every call after this one is answered that way.
-    setMode: mode => { if (mode !== 'pass' && mode !== 'hang' && !FAILURES[mode]) throw new Error(`unknown proxy mode: ${mode}`); if (mode !== 'pass') { stats.armed++; STUBBED.add(mode); } stats.mode = mode; const retired = stats.fault; stats.fault = faultScope(mode); Object.defineProperty(retired, 'released', {value: releaseHung(retired)}); return stats.fault; },   // `retired.released`: its hung connections are closed (see releaseHung)
+    setMode: mode => { if (mode !== 'pass' && mode !== 'hang' && !FAILURES[mode]) throw new Error(`unknown proxy mode: ${mode}`); if (mode !== 'pass') stats.armed++; stats.mode = mode; const retired = stats.fault; stats.fault = faultScope(mode); Object.defineProperty(retired, 'released', {value: releaseHung(retired)}); return stats.fault; },   // `retired.released`: its hung connections are closed (see releaseHung)
     // From now on, calls `answer` returns a text for are answered with it (no model, no cost); the rest go through.
     setCanned: answer => { canned = answer; }, canned: () => canned, close: () => { for (const finish of pending) finish(); server.closeAllConnections?.(); return new Promise(resolve => server.close(resolve)); }};
 }
@@ -212,7 +213,7 @@ const AI_WARNING_WORDS = ['limit', 'the ai call failed', 'busy or unavailable', 
 /** Send the same provider-shaped error for a suite stand-in and a declared stored refusal. */
 function sendRefusal(res, mode, openai, stats) {
   const refusal = openai ? openaiFailureFor(mode) : failureFor(mode);
-  stats.failed++; STUBBED.add(mode);
+  stats.failed++;
   // Why (se, 4 Nov 2026, owner: "fix the noise"; Gitar on #3163): a stand-in or declared refusal is a failure served on purpose, like serveFault's; unmarked, the app reported its
   // warning to Sentry as a real spending-limit/AI-call-failed issue (APP-6: 187 events from the strategy suite, whose stand-in refuses every non-scoring call with "no-credit").
   // The plant names the words the app's AI warnings use (src/ai/providers/contract.py reason/detail), not "any warning": the strategy suite refuses all through its run, so a
@@ -273,9 +274,9 @@ export const streamOf = text => [{type: 'response.created', response: {...respon
 export const OPENAI_FAILURES = {
   'rate-limit': {status: 429, type: 'requests', code: 'rate_limit_exceeded', message: 'Rate limit reached for requests'},
   'server-error': {status: 500, type: 'server_error', code: null, message: 'The server had an error while processing your request.'},
-  'invalid-key': {status: 401, type: 'invalid_request_error', code: 'invalid_api_key', message: 'Incorrect API key provided'},
+  'invalid-key': {status: 401, type: 'invalid_request_error', code: 'invalid_api_key', message: `${PLANTED} Incorrect API key provided`},
   'no-credit': {status: 429, type: 'insufficient_quota', code: 'insufficient_quota', message: 'You exceeded your current quota, please check your plan and billing details.'},
-  'no-answer': {status: 400, type: 'invalid_request_error', code: null, message: 'e2e stand-in: no stored answer for this ask'},   // see FAILURES['no-answer']
+  'no-answer': {status: 400, type: 'invalid_request_error', code: null, message: `${PLANTED} no stored answer for this ask`},   // see FAILURES['no-answer']
 };
 export function openaiFailureFor(mode) {
   const failure = OPENAI_FAILURES[mode];
