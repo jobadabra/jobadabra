@@ -8,7 +8,7 @@ globalThis.window.pilot.state = async () => ({settings: {}});
 const document = globalThis.document;
 const {paintNeeds} = await import('../../../renderer/pages/needs-list.js');
 const {nextStep} = await import('../../../renderer/next-step.js');
-const {sentQuestion} = await import('../../../renderer/pages/session-sent-question.js');
+const {sentDay, sentQuestion} = await import('../../../renderer/pages/session-sent-question.js');
 const {liveCard, liveButtons} = await import('../../../renderer/live-card.js');
 
 const item = {id: 'unsure', title: 'Engineer', company: 'Northwind', startedAt: '2026-12-15T09:00:00Z', background: {
@@ -36,7 +36,7 @@ test('the drawer keeps verification when a page is gone and records only an indi
   assert.match(card.note, /confirmation email or the employer’s application portal/);
   assert.deepEqual(liveButtons(card), {row: ['unsure'], menu: []});
   const actions = mount('ss-actions'), recorded = [];
-  actions.append(...sentQuestion(item, {
+  actions.append(sentDay(item), ...sentQuestion({
     sent: date => recorded.push(['sent', date]),
     notSent: () => recorded.push(['not sent']),
     again: () => assert.fail('verification must never offer retry'),

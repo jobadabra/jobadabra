@@ -1,6 +1,8 @@
 // A session's state as the window shows it, from what the app reports (lib/terminals.js publicView) and Claude's
 // last message. No window needed: tested in desktop/test/unit/renderer/session-state.test.js.
 import '../i18n/screens-helpers.js';
+import '../i18n/screens-pages.js';
+import '../i18n/screens-pages.js';
 import '../i18n/session-counts.js';
 import {number} from '../i18n/format.js';
 import {t} from '../i18n/index.js';
@@ -255,7 +257,7 @@ export const linkOffLine = (off, who = t('helperState.extensionWho')) => (off.co
   : t('helperState.linkCannotOpen', {who, port: off.port, code: off.code}));
 
 /** The state a row shows while Cancel all applications is closing it ([label, tone]), or null: it comes before the row's own state, so a queued or filling application does not look untouched. */
-export const cancellingState = item => (item?.cancelling ? ['Cancelling…', 'neutral'] : null);
+export const cancellingState = item => (item?.cancelling ? [t('pagesSessionStates.cancelling'), 'neutral'] : null);
 
 /** The header button of Cancel all applications: hidden with nothing to cancel; while some are being closed it says how many and is off (owner, 7 Nov 2026: a greyed button and the old list showed nothing). */
 export function cancelAllButton(list) {

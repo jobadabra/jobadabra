@@ -10,13 +10,13 @@ import {icon} from '../icons.js';
 import {$} from './core.js';
 import {actionButton, drawActions} from './action-row.js';
 import {shared} from './shared.js';
-import {keyMessage, liveButtons, liveCard, recoveryLabel, toPage} from '../live-card.js';
+import {keyMessage, liveButtons, liveCard, recoveryLabel, sessionCard, toPage} from '../live-card.js';
 import {onLeaveView} from './view-leave.js';
 import {START, step, streaming} from '../live-view-state.js';
 import {createLagMeter, createPictureSink, stageState} from '../live-frames.js';
 import {plainError} from '../run-warnings.js';
 import {askedList} from './asked-list.js';
-import {askedItems, shortQuestion, readyDrafts} from '../asked-items.js';
+import {askedItems, buttonName, readyDrafts, shortQuestion} from '../asked-items.js';
 import {keyOf} from '../question-filter.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 import {markSending, sending} from '../ready-sending.js';
@@ -24,6 +24,8 @@ import {asReopening, reopening} from '../reopening.js';
 import {answersInPage} from '../answers-in-page.js';
 import {buttonOf} from '../next-step.js';
 import {answerInPage} from './held-answer-press.js';
+import {sentDay} from './session-sent-question.js';
+import {paintEnding} from './session-ending.js';
 
 const ZOOMS = [50, 75, 100, 125, 150];
 
@@ -61,6 +63,21 @@ async function showHeldRecovery(id) {
   return true;
 }
 shared.showHeldRecovery = showHeldRecovery;
+/** What the page open in the drawer said, for the application `id`: {facts, closed}, or null when it is another's or none (pages/session-menu.js). */
+export const openPage = id => (view?.id === id ? {facts: view.facts, closed: view.state.kind === 'closed'} : null);
+/** Whether `id`'s form is moving into a visible window now, so nothing offers it twice. */
+export const windowOpening = id => opening === id;
+/** Show it: the page kept for `id`, large, in its drawer. */
+export const showHeld = id => revealPreview(id, true);
+/** Show in a window: the held form moves into a visible window; `failed(reason)` says why it did not. The card says it is opening while it does. */
+export async function showInWindow(id, failed) {
+  const redraw = () => { if (view?.id === id && view.on) renderLive(view.item, view.on); };
+  opening = id; redraw();
+  const result = await window.pilot.sessionShowWindow(id).catch(error => ({ok: false, error: error.message}));
+  opening = null;
+  if (!result?.ok) failed(result?.error);
+  redraw();
+}
 
 function viewFor(item) {
   if (view?.id === item.id) return view;
@@ -236,7 +253,6 @@ export function liveEvent({session, message} = {}) {
 }
 /** Close the open live view (another session shown, or none): the stream stops in main. */
 export function closeLive() {
-  shared.liveMenu = null;
   clearInterval(clock);
   if (!view) return;
   window.pilot.liveClose(view.id);
@@ -296,7 +312,7 @@ function drawInPlace(box, nodes) {
 function drawCard(item, on = view?.on) {
   const form = on?.formState?.(item.id) || item.background, drafts = readyDrafts(item.background, form);
   const named = askedItems(form).filter(one => !drafts.includes(one.label)).length;   // what the drawer's one list asks: the number said is the number of its rows
-  const v = viewFor(item), card = liveCard(item.background || {}, v.facts, {asks: named, note: item.note || '', stuck: item.stuck, linkOff: shared.formsOpen?.linkOff, cancelling: !!item.cancelling, inWindow: item.stage === 'window', closed: v.state.kind === 'closed', takes: answersInPage(item)});
+  const v = viewFor(item), card = sessionCard(item, {facts: v.facts, asks: named, closed: v.state.kind === 'closed', linkOff: shared.formsOpen?.linkOff});
   v.card = card; v.item = item;
   $('ss-decision').className = `ss-next tone-${card.tone}`;
   $('ss-next-title').textContent = card.title;
@@ -330,7 +346,10 @@ function drawCard(item, on = view?.on) {
   keepTyped(v);
   const asks = card.asks || card.names ? asksBlock(v, item, card, on) : KEEPS_USED.has(card.kind) && v.asks?.used?.() ? v.asks : null;
   v.asks = asks;
-  drawInPlace($('ss-question'), [...busy, ...(card.live ? [v.root] : []), el('p', 'rich-p muted small', card.note), ...(asks ? [asks] : [])]);
+  // No Submit to press: what to do instead is said here ("Use the page's own Submit", "Reading the page…"; Claude review on #4832), never beside the button (owner, 21 Dec 2026, the footer: "very chaotic").
+  const hint = liveButtons(card).row.includes('hint') ? [el('p', 'muted small live-hint', card.submit.hint)] : [];
+  const day = card.kind === 'unsure' ? (v.day ||= sentDay(item)) : null;   // kept with the view: an edited day survives a redraw
+  drawInPlace($('ss-question'), [...busy, ...(card.live ? [v.root] : []), el('p', 'rich-p muted small', card.note), ...hint, ...(day ? [day] : []), ...(asks ? [asks] : [])]);
   focusAsked(item, asks);
   clearInterval(clock);
   if (card.kind === 'countdown') clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') $('ss-next-title').textContent = liveCard(item.background, v.facts).title; }, 1000);
@@ -343,13 +362,11 @@ function drawCard(item, on = view?.on) {
 export function renderLive(shown, on) {
   const item = asReopening(shown);   // from the press on Continue, not only once the store has answered (renderer/reopening.js)
   if (!listening) { listening = true; window.pilot.onLiveEvent(liveEvent); }
-  shared.liveMenu = null;   // only the card drawn now fills the drawer's ⋯: a pressed Submit (unsure), a wait or a closed card offers none (Claude review on #4832)
   const card = drawCard(item, on);
-  shared.liveAsks = card.asks ? item.id : null;
   view.on = on;
-  // Why (owner, 17 Dec 2026, via coordinator 27: "only the most relevant shows, the rest is hidden"): one primary button; the rest go into the drawer's ⋯ (live-card.js liveButtons says which).
+  // Why (owner, 17 Dec 2026, via coordinator 27: "only the most relevant shows, the rest is hidden"): one primary button; the rest are in the ⋯ (pages/session-menu.js, from the same live-card.js liveButtons).
   const asks = viewFor(item).asks;
-  const {row, menu} = liveButtons(card, {window: !!on.window});
+  const {row} = liveButtons(card);
   const stop = () => button(t('pagesCommon.stop'), 'secondary', async event => { event.currentTarget.disabled = true; await window.pilot.liveStop(item.id); });
   // A redraw while its Submit is on its way keeps Sending…, disabled (ready-sending.js; Codex review on #4917).
   const submit = () => (sending(item.id) ? Object.assign(button(t('pagesNextStep.lineSending'), 'primary', () => {}), {disabled: true}) : button(t('pagesSession.submit'), 'primary', async event => {
@@ -367,8 +384,6 @@ export function renderLive(shown, on) {
   const again = () => button(goOnWords, 'primary', async event => { event.currentTarget.disabled = true; await on.again?.(); });
   // Show it: the same held page, large, the fields left numbered and named (owner, 16 Dec 2026, approved as rendered); the person clicks and types on it as in the small view.
   const onPage = step => () => button(buttonOf([step]), 'primary', () => revealPreview(item.id, true));
-  // No Submit to press: what to do instead stays said ("Use the page's own Submit", "After the check, use the page's own Submit", "Reading the page…"; Claude review on #4832).
-  const hint = () => el('span', 'muted small live-hint', card.submit.hint);
   // In the row, Open in my browser is the one way on of a form our servers filled (primary), and the second way of a closed one (secondary).
   const open = () => button(t('pagesSession.openBrowser'), ['served', 'noform'].includes(card.kind) ? 'primary' : 'secondary', on.open, 'external');
   // Fill it again on a closed form that still asks something: a page found open after all takes the answers in place (pages/held-answer-press.js, A01); a page that is gone keeps each answer like a Needs-you answer, then the form
@@ -391,29 +406,16 @@ export function renderLive(shown, on) {
     if (!next) return [];
     if (next.kind === 'page') return onPage('FinishForm')();
     if (next.onPage) return button(t('pagesSession.openInForm'), 'primary', () => on.showInPage?.(next.question));
-    return button(next.kind === 'tick' ? t('pagesPipeline.readTick') : t('pagesPipeline.answerOne', {name: shortQuestion(next.question)}), 'primary', () => { const now = asks.next() || next; now.input?.scrollIntoView?.({block: 'center'}); now.input?.focus?.(); });
+    const named = name => t('pagesPipeline.answerOne', {name}), name = buttonName(next.question), tick = next.kind === 'tick';
+    const go = button(tick ? t('pagesPipeline.readTick') : name ? named(name) : buttonOf(['AnswerNamed']), 'primary', () => { const now = asks.next() || next; now.input?.scrollIntoView?.({block: 'center'}); now.input?.focus?.(); });
+    if (!tick && !name) go.setAttribute('aria-label', named(shortQuestion(next.question)));   // the whole question for a screen reader
+    return go;
   };
-  const draw = {stop, submit, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), hint, openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext,
+  const draw = {stop, submit, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext,
     renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.())};
   const opens = () => { const node = button(buttonOf([item.background.kept ? 'Continue' : 'FillAgain']), 'primary', () => {}); node.disabled = true; node.setAttribute('aria-busy', 'true'); return node; };
-  const actions = reopening(item.id) ? [opens()] : row.flatMap(name => [].concat(draw[name]()));
-  const items = {
-    openBrowser: {label: t(card.asks ? 'pagesPipeline.openBrowserAgain' : 'pagesSession.openBrowser'), icon: 'external', run: on.open},
-    showIt: {label: t('helperFlow.showIt'), icon: 'maximize', run: () => { setExpanded(view, true); view.screen.focus(); }},
-    skip: {label: t('pagesCommon.skipRole'), run: on.skip},
-    renewLinkedin: {label: t('pagesLinkedinServices.renewLabel'), run: () => on.renewLinkedin?.()},
-    // Show in a window (owner, 17 Dec 2026: "Ship it" on the render): first in the ⋯, only on a held form with fields left; while it opens it reads "Opening the window…" and is off.
-    showWindow: {label: t(opening === item.id ? 'helperFlow.windowOpening' : 'helperFlow.showWindow'), icon: 'maximize', disabled: opening === item.id, run: async () => {
-      opening = item.id; renderLive(item, on);
-      const result = await on.window().catch(error => ({ok: false, error: error.message}));
-      opening = null;
-      if (!result?.ok) { on.problem(t('helperFlow.windowFailed'), result?.error || t('pagesCommon.tryAgain')); if (view?.id === item.id) renderLive(item, on); }
-    }},
-  };
-  const more = menu.map(name => items[name]);
-  view.more = more;
-  // Why (owner, 17 Dec 2026, via coordinator 27; ar): the drawer's own ⋯ (#ss-more, pages/session-log.js detailMenu) shows these first, so there is one menu, not two; a card with none (a wait, a pressed Submit) leaves it empty.
-  if (more.length) shared.liveMenu = {id: item.id, items: more};
+  const actions = reopening(item.id) ? [opens()] : row.filter(name => name !== 'hint').flatMap(name => [].concat(draw[name]()));
   drawActions($('ss-actions'), actions);
+  paintEnding(item);
   return card;
 }

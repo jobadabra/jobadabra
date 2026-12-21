@@ -33,7 +33,6 @@ const CHEVRON_FILES = {
   'pages/jobs-fit.js': 'Collapse button, not a fold bar',
   'pages/jobs-render.js': 'the fit cell opens the breakdown',
   'pages/session-next-step.js': 'a link line, not a fold',
-  'pages/session-log.js': 'the › at the end of an Applying row: the whole row opens the drawer, not a fold',
   'funnel-view.js': 'a separator arrow, not a fold',
   'job-drawer/header.js': 'previous / next buttons, not a fold',
   'pages/question-review.js': 'the arrow on Confirm & next, not a fold',

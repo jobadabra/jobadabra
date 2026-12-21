@@ -78,6 +78,26 @@ class DesktopTests(unittest.TestCase):
         self.assertFalse(refused['ok'])
         self.assertIn('already in process', refused['error'])
 
+    def test_undo_brings_a_dismissed_job_back_to_the_stage_it_had(self):
+        # Owner, 21 Dec 2026, on Dismiss job: "Yes, add Undo (Recommended)"
+        url = 'https://x.test/1'
+        for stage in ('Kit ready', 'Saved', 'Interview scheduled', ''):
+            with self.subTest(stage=stage):
+                stores = memory.open_store()
+                stores.applications.create({'url': url, 'title': 'Site Reliability Engineer'}, stage)
+                said = desktop.set_status(self.db, url, 'dismissed', stores)
+                self.assertEqual(said['was'], stage)
+                undone = desktop.undo_dismiss(self.db, url, said['was'], stores)
+                self.assertEqual((undone['ok'], undone['stage'], stores.applications.get(url)['stage']), (True, stage, stage))
+                self.assertEqual(desktop.jobs(self.db)['jobs'][0]['status'], desktop.stage_status(stage))
+
+    def test_undo_never_overwrites_a_newer_stage(self):
+        stores = memory.open_store()
+        desktop.set_status(self.db, 'https://x.test/1', 'dismissed', stores)
+        desktop.set_status(self.db, 'https://x.test/1', 'applied', stores)
+        self.assertFalse(desktop.undo_dismiss(self.db, 'https://x.test/1', 'Saved', stores)['ok'])
+        self.assertEqual(stores.applications.get('https://x.test/1')['stage'], 'Applied')
+
     def test_a_job_only_in_the_store_gets_its_status_there(self):
         stores = memory.open_store()
         stores.applications.create({'url': 'https://x.test/elsewhere', 'title': 'SRE', 'company': 'Beta'}, 'Saved')

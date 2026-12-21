@@ -3,7 +3,6 @@
 import {whileReopening} from '../reopening.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
-import {isLive} from '../session-state.js';
 import {pressedUnsure} from '../ready-groups.js';
 import {shared} from './shared.js';
 import {jobsChanged, renderJobs, startedApplying} from './jobs.js';
@@ -11,6 +10,7 @@ import {openSession} from './session-log.js';
 import {closeDrawer} from './applying-page.js';
 import {toastMessage} from './startup.js';
 import {logChoice, refreshSessions, sessionJob} from './sessions.js';  // cycle by design: used inside functions only
+import {onEveryCopy} from './jobs-copies.js';
 import {storeName} from '../store-words.js';
 import {jobPlace, NO_PLACE, sessionPlace} from '../targets.js';
 
@@ -44,11 +44,6 @@ export async function markSubmitted(item, on) {
   jobsChanged(sessionJob(item), {stage: 'Applied', status: 'applied'});   // its Jobs row too
   return true;
 }
-// Close: Claude stops (if it runs), then the session goes; a job still Applying asks "Did you submit?" first.
-export async function closeSession(item) {
-  if (isLive(item)) await window.pilot.sessionStop(item.id);
-  await removeSession(item);
-}
 // Cancel: Claude stops, the form tab closes, the job goes back to Kit ready, the session goes (asked once).
 export async function cancelSession(item) {
   if (pressedUnsure(item.background)) return removeSession(item);   // Submit was pressed: the one question is whether it was sent
@@ -63,16 +58,46 @@ export async function cancelSession(item) {
   await refreshSessions();
   if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs();
 }
-// Skip this role: give up. Claude stops, the form tab closes, the job is dismissed, the session goes (no question).
+/** Dismiss job: give up on it. Its fill stops, the form tab closes, the job goes to Dismissed and the session leaves, with no question; the toast's Undo brings the job back (owner, 21 Dec 2026: "Yes, add Undo (Recommended)"). */
 export async function skipSession(item) {
   const result = await window.pilot.sessionSkip(item.id);
+  if (result?.cancelled) return;   // already ending: the first press goes on
   if (!result?.ok) { toastMessage(t('pagesSessionStates.notSkipped'), result?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); await refreshSessions(); return; }
   jobsChanged(sessionJob(item), {stage: 'Dismissed', status: 'dismissed'});
   if (item.background?.reason === 'posting_gone') toastMessage(t('pagesReadyTab.postingRemoved'), t('pagesReadyTab.postingRemovedWhere', {jobs: t('screenCommon.jobs'), list: t('helpers.stageDismissed'), save: t('pagesCommon.save')}), jobPlace(sessionJob(item)), 'info');   // words-ok: our own hand-off reason id
-  else if (!result.closed) toastMessage(t('pagesSessionStates.roleSkipped'), t('pagesSessionStates.skipMissingTab'), NO_PLACE.outside, 'warn');
+  else dismissedToast(sessionJob(item), {...item, copies: [item.url]}, result.closed);
   letGo(item);
   await refreshSessions();
   if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs();
+}
+/** "Job dismissed" with its Undo, for the application or checked job `about` ({url, title, company, copies}); `closed` false: its form's tab was not found, so the person closes it. */
+export function dismissedToast(job, about, closed = true) {
+  toastMessage({title: t('pagesSessionStates.jobDismissed'), body: closed ? [about.title, about.company].filter(Boolean).join(' · ') : t('pagesSessionStates.skipMissingTab'), target: jobPlace(job), tone: closed ? 'info' : 'warn',
+    action: {label: t('pagesCommon.undo'), run: () => undoDismiss(job, about)}});
+}
+/** Undo of a dismissal: the job's earlier stage, only on the links that action dismissed. It starts nothing: the job is back in the list, and applying is the person's press. */
+async function undoDismiss(job, about) {
+  const result = await onEveryCopy({url: about.url, copies: about.copies}, url => window.pilot.undoDismiss(url));
+  if (!result?.ok) { toastMessage(t('pagesJobs.notChanged'), result?.error || t('pagesCommon.tryAgain'), jobPlace(job), 'bad'); return; }
+  jobsChanged(job, {stage: result.stage, status: result.status, cancelled: false});
+  toastMessage(t('pagesSessionStates.jobBack'), t('pagesSessionStates.jobBackNote'), jobPlace(job), 'good');
+  if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs();
+}
+const dismissing = new Set();   // addresses of the checked jobs being dismissed
+/** Whether checked job `job` is being dismissed now: its row says so and cannot be pressed. */
+export const isDismissing = job => dismissing.has(job.url);
+/** Dismisses a checked job that has no application yet (Needs you), as its row in Jobs does, with the same Undo. A refusal says why and changes nothing. */
+export async function dismissJob(job) {
+  if (dismissing.has(job.url)) return;
+  const draw = () => document.dispatchEvent(new Event('sessions-loaded'));   // Applying draws Needs you again
+  dismissing.add(job.url);
+  draw();   // the store can take seconds: the row says so from the press
+  try {
+    const result = await onEveryCopy(job, url => window.pilot.setStatus(url, 'dismissed'));
+    if (!result?.ok) { toastMessage(t('pagesSessionStates.notSkipped'), result?.error || t('pagesCommon.tryAgain'), jobPlace(job), 'bad'); return; }
+    jobsChanged(job, {stage: result.stage || 'Dismissed', status: 'dismissed'});
+    dismissedToast(job, job);
+  } finally { dismissing.delete(job.url); draw(); }
 }
 // Start again: this session closes and a new one starts on the same job (asked once, in a dialog).
 export async function restartSession(item) {
@@ -107,4 +132,5 @@ export async function resumeSession(item) {
   shared.termShownFor = null;
   await refreshSessions();
 }
-export function pauseSession() { if (shared.openSessionId) window.pilot.sessionWrite(shared.openSessionId, '\x1b'); }  // Esc interrupts Claude
+/** Pauses the Claude working on `item`. */
+export function pauseSession(item) { window.pilot.sessionWrite(item.id, '\x1b'); }  // Esc interrupts Claude

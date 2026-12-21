@@ -219,6 +219,16 @@ export const setStatus = afterWrite(async (storage, url, status, {on} = {}) => {
   const {stdout} = await run(storage, ['src.desktop', 'status', url, status, ...(on ? ['--on', on] : [])]);
   const result = JSON.parse(stdout.trim().split('\n').pop() || '{}');
   if (result.ok) viewCache.statusChanged(storage, url, status, result.stage);   // whoever asked: the row's menu, a session's Skip or Close, the extension's report
+  if (result.ok && typeof result.was === 'string') dismissedFrom.set(url, result.was);
+  return result;
+});
+const dismissedFrom = new Map();   // job url -> the stage its dismissal replaced, as the engine said it, for Undo; kept while the app runs (its toast lasts seconds)
+/** Undo of a dismissal (owner, 21 Dec 2026, on Dismiss job: "Yes, add Undo (Recommended)"): the job's earlier stage again. The stage comes from the dismissal itself, never from the window; it starts nothing. */
+export const undoDismiss = afterWrite(async (storage, url) => {
+  if (!dismissedFrom.has(url)) return {ok: false, error: 'There is nothing to undo for this job.'};
+  const {stdout} = await run(storage, ['src.desktop', 'undo-dismiss', url, '--to', dismissedFrom.get(url)]);
+  const result = JSON.parse(stdout.trim().split('\n').pop() || '{"ok":false}');
+  if (result.ok) { dismissedFrom.delete(url); viewCache.statusChanged(storage, url, result.status, result.stage); }
   return result;
 });
 // A posting its own page called closed while its application was open (lib/unreached-forms.js): the stage Closed, the store's word for a gone posting

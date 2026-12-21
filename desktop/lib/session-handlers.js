@@ -101,6 +101,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   checkedSessions.handle('sessionCancel', async (_, id) => {
     const old = terminals.get(String(id));
     if (!old) return {ok: false, error: 'This session is no longer in the list.'};
+    if (old.cancelling) return {ok: false, cancelled: true};   // already ending: a second press asks and writes nothing twice
     if (pressedUnsure(old.background)) return finish(old);
     if (beingSent(old)) return beingSentNow(old.company);
     if (!await ask(quitDialog.cancel(old.company), 'cancel-application')) return {ok: false, cancelled: true};
@@ -134,13 +135,21 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     appLog('sessions', 'Cancel all applications', {asked: open.length, cancelled: count, failed: failed.length});
     return failed.length ? {ok: false, count, error: `Not cancelled: ${failed.join(', ')}. Try again.`} : {ok: true, count};
   });
-  // Skip this role: give up on the job. Claude stops, the form tab closes, the job is Dismissed in Notion (hidden from the
+  // Dismiss job: give up on the job. Claude stops, the form tab closes, the job is Dismissed in Notion (hidden from the
   // list, as Dismiss in its menu), the session goes. No question: the button says it.
   checkedSessions.handle('sessionSkip', async (_, id) => {
     const old = terminals.get(String(id));
     if (!old) return {ok: false, error: 'This session is no longer in the list.'};
+    if (old.cancelling) return {ok: false, cancelled: true};
     if (pressedUnsure(old.background)) return UNSURE;
     if (beingSent(old)) return beingSentNow(old.company);
+    // Why (owner, 21 Dec 2026: "Cancelling an application, doesn't show any loading/progress state"): two store writes follow, 6-9 s measured; its row and drawer say so from the press.
+    terminals.setCancelling(old.id, true);
+    const result = await skipOne(old).catch(error => ({ok: false, error: String(error?.message || error)}));
+    if (!result.ok) terminals.setCancelling(old.id, false);   // refused: back to its own state
+    return result;
+  });
+  async function skipOne(old) {
     const started = Date.now(), ended = await endRun(old);
     if (ended.why === 'sending') return beingSentNow(old.company);
     const closed = ended.closed;
@@ -153,7 +162,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     terminals.setOutcome(old.id, 'cancelled');
     terminals.remove(old.id);
     return {ok: true, closed};
-  });
+  }
   // A new session on the same job, this one closed (its statistics are kept in Notion): in Chrome (a form session, the
   // extension fills it) or with Claude, as the person chose. Start again never starts Claude by itself.
   const details = old => ({title: old.title, company: old.company, location: old.location, workMode: old.workMode});

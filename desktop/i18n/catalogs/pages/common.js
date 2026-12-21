@@ -85,7 +85,6 @@ const rows = {
   yes: ["Yes","Ja","Oui","Sì","Sí","Da","Да"],
   mainGoals: ["Main goals","Hauptziele","Objectifs principaux","Obiettivi principali","Objetivos principales","Obiective principale","Основные цели"],
   stop: ["Stop","Anhalten","Arrêter","Ferma","Detener","Oprește","Остановить"],
-  skipRole: ["Skip this role","Diese Stelle überspringen","Passer cette offre","Salta questa posizione","Omitir este puesto","Omite acest rol","Пропустить эту вакансию"],
   addRoleWords: ["Add role words","Rollenbegriffe hinzufügen","Ajouter des termes de poste","Aggiungi termini del ruolo","Añadir términos de puesto","Adaugă termeni de rol","Добавить названия должностей"],
   loosen: ["Loosen your filters","Filter lockern","Assouplir vos filtres","Allenta i filtri","Ampliar tus filtros","Relaxează filtrele","Смягчить фильтры"],
   remoteWork: ["Remote work","Fernarbeit","Télétravail","Lavoro da remoto","Trabajo remoto","Lucru la distanță","Удалённая работа"],

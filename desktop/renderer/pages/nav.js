@@ -161,15 +161,14 @@ function addJobsToolbar(button) {
 
 /** ⌘K "Re-score N": listed only while old scores wait (the Jobs bar's row, rescore-entry.js); asks for the same Re-score dialog, never starts it.
  * Why (5 Nov 2026, arch-check no-circular): an event, not an import of jobs.js / startup.js, which import this page; pages/focus-suggestions.js answers it with the row's own handler. */
-/** The Sessions header's two ways out, as ⌘K entries: Stop the extension (always) and Cancel all applications (only while one is unfinished; its button is pressed from the header's ⋯). */
+/** The Sessions header's two ways out, as ⌘K entries: Stop the extension (always) and Cancel all applications (only while one is unfinished; it is in the ⋯ at the top of the list). */
 function addSessionExits(addNode) {
   // Why (7 Nov 2026, #2512): only the palette label/hint is localized; choosing this entry still opens Sessions and reveals Stop for 30 s, never presses it (owner, 18 Oct 2026; header reveal, 5 Nov 2026).
   addNode($('ss-stop'), 'Sessions', finalText('nav1'), finalText('nav2'), 'stop freeze halt panic extension chrome everything cancel emergency', () => {
     openView('sessions'); shared.stopPinnedUntil = Date.now() + 30 * 1000; $('ss-stop').hidden = false;
     setTimeout(() => { $('ss-stop').hidden = !stopShown(shared.stopPinnedUntil); }, 30 * 1000 + 100);   // a later reveal moved the pin: the first timer must not hide it early
   });
-  // Cancel all is pressed from the session ⋯, which sits in the drawer's footer: the entry opens the drawer too (pages/applying-page.js).
-  if ($('ss-cancel-all').dataset.offered) addNode($('ss-cancel-all'), 'Sessions', finalText('nav3'), finalText('nav4'), 'cancel all clear every applications sessions stop end close', () => { openView('sessions'); document.dispatchEvent(new Event('session-drawer-open')); }, {target: $('ss-more').querySelector('button') || $('ss-more')});   // the button lives in the header's ⋯ (owner, 9 Dec 2026): Enter brings you to ⋯, never presses
+  if ($('ss-cancel-all').dataset.offered) addNode($('ss-cancel-all'), 'Sessions', finalText('nav3'), finalText('nav4'), 'cancel all clear every applications sessions stop end close', () => openView('sessions'), {target: $('ss-list-more').querySelector('button') || $('ss-list-more')});   // the button lives in the list's ⋯ (owner, 9 Dec 2026): Enter brings you to ⋯, never presses
 }
 /** Applying's other stages (the pipeline, owner 17 Dec 2026): each tab is a palette entry, like Ready to send. */
 function addApplyingStages(add) {

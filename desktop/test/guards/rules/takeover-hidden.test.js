@@ -28,7 +28,7 @@ const SURFACES = [
   ['The Claude terminal on the session page', 'pages/session-steps.js', /terminalShown = item => \(resumeOffered\(\)/],
   ['The session steps instead of the terminal', 'pages/session-steps.js', /const steps = !\(resumeOffered\(\)/],
   ['Apply with Claude in the ⋯ menu on Jobs', 'pages/jobs-render.js', /if \(jobsState\.claudeReady && resumeOffered\(\)\)/],
-  ['Resume Claude (session menu)', 'pages/sessions.js', /resumeOffered\(\)\) menu\.push\(\{label: '▶ Resume Claude'/],
+  ['Resume Claude (session menu)', 'pages/session-menu.js', /item\.resumable && resumeOffered\(\)\) entries\.push\(\{icon: 'chat', label: '▶ Resume Claude'/],
   ['Tell Claude / Change with Claude (Needs your attention)', 'pages/session-needs.js', /claude: resumeOffered\(\)/],
   ['Send answers to a Claude session (footer bar)', 'pages/need-send.js', /show\(bar, resumeOffered\(\) &&/],
   ['A typed answer goes to Claude only as a fallback (Needs your attention)', 'pages/need-send.js', /if \(resumeOffered\(\) && unavailable\) \{\s+queue\(/],

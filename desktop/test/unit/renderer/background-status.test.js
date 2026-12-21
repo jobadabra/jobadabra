@@ -89,7 +89,7 @@ test('every place that words a hidden-browser job tells backgroundStatus whether
   // Why (8 Nov 2026, owner: "Yes, build it (Recommended)"): the list's pill is the one label (session-state.js sessionLabel), told the connection; the page header reads the list's own label.
   assert.match(fs.readFileSync(path.join(renderer, 'pages/sessions.js'), 'utf8'), /sessionLabel\(item, \{linkOff:/, 'the list words the job with the connection');
   assert.match(fs.readFileSync(path.join(renderer, 'pages/session-log.js'), 'utf8'), /const stateOf = item => sessionState\(item\)/, 'the page header reads the list\'s label');
-  assert.match(fs.readFileSync(path.join(renderer, 'pages/session-live.js'), 'utf8'), /liveCard\([^)]*linkOff:/, 'the live card is told too');
+  assert.match(fs.readFileSync(path.join(renderer, 'pages/session-live.js'), 'utf8'), /sessionCard\([^)]*linkOff:/, 'the live card is told too');
 });
 
 test('each session shows what will happen to it, never its mode\'s name (owner, 5 Nov and 19 Dec 2026)', async () => {

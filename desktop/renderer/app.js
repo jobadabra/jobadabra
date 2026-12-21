@@ -47,6 +47,7 @@ import {init as logs} from './pages/logs.js';
 import {init as happened} from './pages/happened.js';
 import {init as sessions} from './pages/sessions.js';
 import {init as readyTab, showApplyingTab} from './pages/ready-tab.js';
+import {init as sessionMenu, jobRuns} from './pages/session-menu-runs.js';
 import {init as applyingPage} from './pages/applying-page.js';
 import {init as sessionNeeds} from './pages/session-needs.js';
 import {init as sessionStop} from './pages/session-stop.js';
@@ -167,8 +168,9 @@ await happened();
 await sessions();
 await sessionNeeds();
 const rowApply = job => createRowApply(job, {rerender: renderJobs, refresh: refreshSessions}), showReady = () => { openView('sessions'); showApplyingTab('ready'); };
+sessionMenu();
 readyTab({sessions: () => sessionList, logo: sessionLogo, open: {   // Applying → Ready to send: each button starts what the app already has; nothing here submits
-  session: item => openSession(item.id), step: doStep, answer: (job, missing) => openReadinessQueue(job, missing, {fallback: () => rowApply(job).start(null, {pick: {mode: 'check'}}), stay: true}),
+  ...jobRuns, session: item => openSession(item.id), step: doStep, answer: (job, missing) => openReadinessQueue(job, missing, {fallback: () => rowApply(job).start(null, {pick: {mode: 'check'}}), stay: true}),
   apply: job => rowApply(job).start(null), form: job => rowApply(job).start(null, {pick: {mode: 'check'}}),   // the Jobs row's own Apply, in the saved mode; "Open form": in Chrome, where the person passes a check or signs in
   check: () => document.getElementById('triage-open').click(), schedule: () => openSetting('schedule')}});
 // Applying's sections open the verification drawer or the Applied list on Jobs.

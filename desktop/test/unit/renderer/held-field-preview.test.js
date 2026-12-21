@@ -9,6 +9,7 @@ const realInterval = globalThis.setInterval;
 globalThis.setInterval = (...args) => realInterval(...args).unref();
 const doc = globalThis.document, find = doc.getElementById.bind(doc), focused = [], scrolled = [];
 const element = Object.getPrototypeOf(doc.createElement('div'));
+Object.defineProperty(element, 'outerHTML', {configurable: true, get() { return `${this.tagName}|${this.className}|${this.textContent}`; }});   // drawActions compares the buttons by their markup
 element.focus = function (options) { focused.push({name: this.className, options}); };
 element.scrollIntoView = function (options) { scrolled.push({name: this.className, options}); };
 doc.getElementById = id => {
@@ -250,7 +251,6 @@ test('when only the page can take what is left, the one button opens the form (F
   t.after(closeLive);
   const ask = {label: 'Languages', type: 'checkbox-group', options: ['English', 'French', 'German'], multiple: true};
   const open = {...item, id: 'several', background: {mode: 'auto', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', pending: ['Languages'], asks: [ask], choices: [ask]}};
-  doc.getElementById('ss-actions').replaceChildren();   // tiny-dom has no outerHTML, so drawActions would keep the last test's button
   renderLive(open, {});
   assert.deepEqual([...doc.getElementById('ss-actions').querySelectorAll('button')].map(button => button.textContent), ['Finish the form']);
   calls.length = 0;

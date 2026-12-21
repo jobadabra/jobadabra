@@ -18,19 +18,19 @@ import {sessionModeChip} from '../background-status.js';
 import {checkingTab, tabLost, formGone, formReady, formShown, reviewStates, silentChrome, waitingChrome} from './session-needs.js';
 import {nudgeMissingDetails} from './contact-proposals.js';
 import {sessionPanels} from '../sessions-cache.js';
-import {pressedUnsure} from '../ready-groups.js';
-import {cancelSession, isLive, logChoice, openLog, refreshSessions, renderDock, renderNextStep, restartSession, resumeSession, sessionCompany, sessionDuration, sessionJob, sessionList, sessionLogo, sessionMenu, sessionReview, sessionState, sessionTail, sessionTitle, sessionsFromCache, sessionsLoaded, ticking} from './sessions.js';
+import {isLive, logChoice, openLog, refreshSessions, renderDock, renderNextStep, resumeSession, sessionCompany, sessionDuration, sessionJob, sessionList, sessionLogo, sessionReview, sessionState, sessionTail, sessionTitle, sessionsFromCache, sessionsLoaded, ticking} from './sessions.js';
 import {richText} from './rich-text.js';
 import {renderSteps, terminalShown, toggleTechnicalLog} from './session-steps.js';
 import {toastMessage} from './startup.js';
 import {storeName} from '../store-words.js';
-import {NO_PLACE, sessionPlace} from '../targets.js';
+import {NO_PLACE} from '../targets.js';
 import {offerBrowser, startBrowserProgress} from './browser-progress.js';
 import {needsBrowser} from '../apply-settings-model.js';
 import {drawerOpen, openDrawer, paintApplying, rowsOf as stageRows, unsureOf} from './applying-page.js';
 import {nextLine, pipelineStage} from '../pipeline-stage.js';
 import {stepAt} from './session-step.js';
-import {paintNeeds} from './needs-list.js';
+import {paintNeeds, rowMore} from './needs-list.js';
+import {applicationMenu, listMenu} from './session-menu.js';
 import {askHeldPages} from './held-pages.js';
 
 /** The pipeline stage of a session (pipeline-stage.js), with this page's knowledge of its Chrome tab; Applying's rows and counts use it. */
@@ -59,7 +59,6 @@ function clearHeader() {
   $('ss-role').textContent = '';
   $('ss-status').replaceChildren();
   $('ss-more').replaceChildren();
-  $('ss-quick')?.replaceChildren();   // a page without the quick row (a test's stand-in) has none to clear
   $('ss-actions').replaceChildren();
   $('ss-next-title').textContent = '';
   $('ss-next-state').textContent = '';
@@ -68,7 +67,7 @@ function clearHeader() {
 // The header says what the list says: the one label (session-state.js sessionLabel through sessions.js), so the two can no longer drift.
 const stateOf = item => sessionState(item);
 // The header's way out of every unfinished application at once (session-state.js cancellable). While it works the button says how many are closing (owner, 7 Nov 2026: a greyed button and the old list showed nothing).
-// The button itself stays hidden (owner, 9 Dec 2026: it affects every session, so it sits in ⋯, not beside Open in Chrome); ⋯ and ⌘K press it.
+// The button itself stays hidden (owner, 9 Dec 2026: it affects every session, so it sits in the list's own ⋯); that ⋯ and ⌘K press it.
 function paintCancelAll(button, list) {
   const {closing, hidden, ...paint} = cancelAllButton(list);
   Object.assign(button, paint, {hidden: true});
@@ -84,38 +83,6 @@ function syncStatus() {
   const tone = /tone-(\w+)/.exec($('ss-decision').className)?.[1] || 'neutral';
   $('ss-status-line').className = `ss-subtitle ss-status-line tone-${tone}`;
   show($('ss-decision'), [...$('ss-question').childNodes].some(node => node.nodeType !== 3 ? node.textContent.trim() || node.children?.length || node.classList?.contains('skeleton') : node.textContent.trim()));
-}
-// A pressed Submit not yet confirmed (#4688) offers neither Start again nor Cancel: starting again could apply twice.
-const stillOpen = item => !isSubmitted(item) && !pressedUnsure(item.background);
-// The drawer's visible row (owner, 17 Dec 2026: "the menu actions button is too hidden … We have a lot of space"): the common actions of this session,
-// with their icons: Cancel application, then Check match and Tailor my CV (or Add job to my list). -> [{icon, label, run}]
-function quickActions(item) {
-  if (pressedUnsure(item.background) || item.background?.reason === 'posting_gone') return [];   // words-ok: our own hand-off reason id. A posting that is gone has one way on, Remove
-  const quick = stillOpen(item) ? [{icon: 'undo', label: t('pagesSessionStates.cancelApplication'), run: () => cancelSession(item)}] : [];
-  return [...quick, ...(shared.cvMenu?.(item, {done: () => renderSessionPage(), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')}) || [])];
-}
-// The footer's ⋯ (owner, 9 Dec 2026; 17 Dec 2026): the rare and the risky ways out, each with its icon. View job is by the title, the common actions in the row above.
-const asksHere = item => !!item.background && shared.liveAsks === item.id;   // the drawer's card asks something (session-live.js)
-function detailMenu(item) {
-  const open = stillOpen(item), again = open && item.kind !== 'form';
-  // A background card's own actions (Open in my browser, Skip this role) come first: the one ⋯ of the drawer (pages/session-live.js renderLive, owner 17 Dec 2026).
-  const menu = open && item.background && shared.liveMenu?.id === item.id ? [...shared.liveMenu.items] : [];   // never after a pressed Submit or once it is done
-  if (asksHere(item)) menu.push(...quickActions(item));   // one main button in the row, the rest here (owner, 19 Dec 2026, the drawer render)
-  if (again) menu.push({icon: 'refresh', label: t('pagesSessionStates.startAgain'), run: () => restartSession(item)});
-  menu.push(...(shared.stepMenu || []));   // the state's quiet buttons: Pause, Skip, Watch the log, Resume, Remove (session-next-step.js)
-  menu.push({icon: 'terminal', label: terminalShown(item) && !resumeOffered() ? t('pagesCommon.hideLog') : t('pagesCommon.technicalLog'), run: () => { toggleTechnicalLog(item); renderSessionPage(); }});
-  menu.push(...sessionMenu(item).slice(1));   // the session's own menu (sessions.js) without its first entry, the posting: View job is by the title
-  // Last (19 Dec 2026): it ends every application, so it never leads the menu of one.
-  if ($('ss-cancel-all').dataset.offered) menu.push({icon: 'layers', label: $('ss-cancel-all').textContent, danger: true, run: () => $('ss-cancel-all').click()});
-  return menu;
-}
-function drawQuick(item) {
-  $('ss-quick')?.replaceChildren(...(asksHere(item) ? [] : quickActions(item)).map(action => {
-    const button = el('button', 'secondary small-btn with-icon', icon(action.icon));
-    button.append(el('span', '', action.label));
-    button.addEventListener('click', () => action.run());
-    return button;
-  }));
 }
 export function renderSessionPage() {
   // The session shown is the open one; after a reload (⌘R) the one open before it, else the first. It becomes the
@@ -149,7 +116,7 @@ export function renderSessionPage() {
     words.append(role, el('span', 'muted small ss-row-top', [sessionCompany(entry), tell, clockTime(entry.startedAt)].filter(Boolean).join(' · ')), el('span', `small ss-row-next is-${stage}`, nextLine(stage, label)));
     const chips = el('div', 'ss-row-state');
     chips.append(modeChip(entry));
-    li.append(sessionLogo(entry), words, chips, icon('chevron'));
+    li.append(sessionLogo(entry), words, chips, rowMore(() => applicationMenu(entry), sessionTitle(entry), entry.cancelling));
     li.addEventListener('click', () => openSession(entry.id));
     return li;
   };
@@ -157,7 +124,7 @@ export function renderSessionPage() {
   // Needs you (owner, 20 Dec 2026): every application that waits for the person and every checked job that can't start without them, in three sections, one button each (needs-list.js).
   // The row shown in the drawer is marked while it is open. Two postings of one role at one company are told apart by the place or the posting number (rowTell).
   const needRow = entry => ({key: entry.id, step: stepAt(entry, 'needs'), fit: sessionJob(entry).fit, title: sessionTitle(entry), company: sessionCompany(entry), tell: rowTell(entry, sessionList),
-    logo: sessionLogo(entry), open: () => openSession(entry.id), press: (step, button) => shared.doStep(entry, step, button), current: entry.id === item?.id && drawerOpen()});
+    logo: sessionLogo(entry), open: () => openSession(entry.id), press: (step, button) => shared.doStep(entry, step, button), menu: () => applicationMenu(entry), ending: !!entry.cancelling, current: entry.id === item?.id && drawerOpen()});
   void askHeldPages(sessionList, () => document.dispatchEvent(new Event('applying-stage')));
   paintNeeds($('ap-needs-sections'), [...unsureOf(sessionList), ...rowsOf(sessionList, 'needs')].map(needRow).concat(shared.needRows || []), reason => toastMessage(t('pagesReadyTab.actionFailed'), reason, null, 'bad'));
   if (!item) { clearHeader(); return; }
@@ -166,8 +133,7 @@ export function renderSessionPage() {
   $('ss-title').textContent = sessionCompany(item);
   $('ss-role').textContent = `· ${sessionTitle(item)}`;
   $('ss-status').replaceChildren();
-  $('ss-more').replaceChildren(moreButton(() => detailMenu(item), t('pagesCommon.more')));
-  drawQuick(item);
+  $('ss-more').replaceChildren(moreButton(() => applicationMenu(item), t('pagesCommon.more')));
   show($('ss-log'), terminalShown(item));   // the terminal only for a Claude conversation with Claude help on, or when asked (session-steps.js)
   renderSteps(item);   // no terminal behind a form session: the form in Chrome is the whole story
   const job = sessionJob(item);
@@ -314,6 +280,7 @@ export async function init() {
   document.querySelectorAll('[data-say]').forEach(button => button.addEventListener('click', () => say(button.dataset.say)));
   $('ss-steps-log').addEventListener('click', () => { const item = sessionList.find(entry => entry.id === shared.openSessionId); if (item) { toggleTechnicalLog(item); renderSessionPage(); } });
   window.addEventListener('claude-help', () => { if (shared.openSessionId) renderSessionPage(); });   // Settings' Claude switch: the session's buttons follow it at once
+  $('ss-list-more').replaceChildren(moreButton(listMenu, t('pagesCommon.more')));   // what acts on every application
   $('ss-offline-resume').addEventListener('click', () => { const item = sessionList.find(entry => entry.id === shared.openSessionId); if (item) resumeSession(item); });
   $('ss-copy').addEventListener('click', async () => {
     const text = (await window.pilot.sessionOutput(shared.openSessionId)).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '');

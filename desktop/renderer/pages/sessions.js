@@ -8,15 +8,13 @@ import {icon} from '../icons.js';
 import {avatar} from '../jobs-view.js';
 import {chromePaused, dockEmptyView, dockOrder, firstLine, isLive, isSubmitted, sessionDuration, tickSessionClocks, sessionLabel, sessionReview, sessionUrgency, sessionsFoot} from '../session-state.js';
 import {shared} from './shared.js';
-import {resumeOffered} from '../claude-help.js';
 import {hasSessionCache, rememberSessions, rememberedSessions} from '../sessions-cache.js';
 import {$, show} from './core.js';
 import {pageKey} from './jobs.js';
 import {attachTerminal, fitTerminal, openSession, renderSessionPage} from './session-log.js';
 import {formGone, formReady, formShown, tabStatus} from './session-needs.js';
 import {stageCounts} from '../pipeline-stage.js';
-import {pressedUnsure} from '../ready-groups.js';
-import {cancelSession, closeSession, fillAgainSession, pauseSession, removeSession, restartSession, resumeSession, skipSession} from './session-actions.js';
+import {cancelSession, fillAgainSession, removeSession, restartSession, resumeSession, skipSession} from './session-actions.js';
 export {renderNextStep} from './session-next-step.js';   // the next-step card, moved out as a pure move (13 Oct 2026)
 export {cancelSession, fillAgainSession, removeSession, restartSession, resumeSession, skipSession};
 
@@ -193,16 +191,6 @@ function batchCard(view) {
     card.append(action);
   }
   return card;
-}
-export function sessionMenu(item) {
-  const menu = [{icon: 'external', label: t('pagesCommon.openPosting'), run: () => window.pilot.openExternal(item.url)}];
-  if (pressedUnsure(item.background)) return menu;  // Why (18 Dec 2026, QA N07): the unconfirmed attempt stays available for verification.
-  if (isLive(item)) menu.push({label: t('pagesSessionStates.pauseClaude'), run: () => pauseSession(), icon: 'clock'});
-  if (item.resumable && !isSubmitted(item) && resumeOffered()) menu.push({label: t('pagesSessionStates.resumeClaude'), run: () => resumeSession(item), icon: 'refresh'});
-  if (isLive(item)) menu.push({label: t('pagesSessionStates.stopClaude'), run: () => window.pilot.sessionStop(item.id), icon: 'bot'});
-  menu.push({label: t('pagesSessionStates.stopExtension'), run: () => $('ss-stop').click(), icon: 'puzzle'});   // always here: the header shows Stop only when ⌘K asks for it (owner, 29 Oct and 5 Nov 2026)
-  menu.push({label: t('pagesSessionStates.closeSession'), danger: true, run: () => closeSession(item), icon: 'close'});
-  return menu;
 }
 // Live while Claude works: a ticking duration, and its latest step from the log (the last "●" line it wrote).
 export const sessionTail = {};  // the end of each session's output, for its latest step

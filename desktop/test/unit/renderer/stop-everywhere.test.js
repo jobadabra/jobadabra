@@ -17,7 +17,7 @@ test('the app\'s surfaces: the sessions page button, the ⌘K entry, the IPC, th
   // The palette entry goes through addNode (an entry brings you to a button and never presses it, owner 18 Oct 2026); the header Stop is hidden while idle, so it is shown for 30 s first.
   assert.match(read('renderer/pages/nav.js'), /addNode\(\$\('ss-stop'\), 'Sessions', 'Stop the extension'[\s\S]*?shared\.stopPinnedUntil = Date\.now\(\)[\s\S]*?\$\('ss-stop'\)\.hidden = false/, 'the palette entry reveals the header Stop');
   assert.doesNotMatch(read('renderer/pages/nav.js'), /\$\('ss-stop'\)\.click\(\)/, 'the palette never presses Stop');
-  assert.match(read('renderer/pages/sessions.js'), /'🛑 Stop the extension', run: \(\) => \$\('ss-stop'\)\.click\(\)/, 'the ⋯ menu entry');
+  assert.match(read('renderer/pages/session-menu.js'), /'🛑 Stop the extension', run: \(\) => \$\('ss-stop'\)\.click\(\)/, 'the ⋯ at the top of the list');
   assert.match(read('renderer/index.html'), /id="ss-stop" hidden/, 'hidden until its ⌘K entry shows it (owner, 5 Nov 2026: Cancel all takes the header)');
   assert.match(read('renderer/pages/session-log.js'), /\$\('ss-stop'\)\.hidden = !stopShown\(shared\.stopPinnedUntil\)/);
   assert.match(read('renderer/pages/nav.js'), /\$\('ss-stop'\)\.hidden = !stopShown\(shared\.stopPinnedUntil\)/, 'the entry timer uses the same rule');

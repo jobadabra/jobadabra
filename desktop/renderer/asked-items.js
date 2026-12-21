@@ -20,6 +20,10 @@ export function shortQuestion(label) {
   return short || String(label || '').trim();
 }
 
+const NAME_MAX = 28;   // letters of a question that still read as a button's name ("Answer Expected annual salary")
+/** The short name of a question for its button, or '' when it is too long for one: the button then says only Answer, as the question itself stands right above it (owner, 21 Dec 2026: "button to wide. Overflows"). */
+export const buttonName = label => { const short = shortQuestion(label); return [...short].length <= NAME_MAX ? short : ''; };
+
 // The form's own control (extension/page/open-asks.js `asks`), when one answer typed or picked here cannot fill it: several answers, a file, a password, a lone checkbox, a control the app does
 // not know, or a list too long to be sent whole. Why (Codex review on #5006): "Languages" was drawn as one choice and written after the first pick, so a run could go on with half an answer.
 const PAGE_TYPES = new Set(['file', 'password', 'checkbox', '']);

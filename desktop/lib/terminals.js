@@ -122,7 +122,7 @@ const publicView = s => assertSession({id: s.id, kind: asksHidden(s) ? 'form' : 
   askAtStart: !!s.restored && !s.asked && !isLive(s),
   startedAt: s.startedAt || '', endedAt: s.endedAt || null, exitCode: s.exitCode ?? null, needsYouSince: s.needsYouSince || null,
   stuck: s.stuck || '', stuckAt: s.stuckAt || '', stopSource: s.stopSource || '', earlier: s.earlier || [], stage: s.stage || '', inChrome: !!s.inChrome, accountHost: s.accountHost || '', accountState: s.accountState || '', accountStep: s.accountStep || '', accountNeeds: s.accountNeeds || '', accountTerms: s.accountTerms || [], accountCode: !!s.accountCode, question: asksHidden(s) ? '' : s.question || '', brief: asksHidden(s) ? '' : briefly(s.question || s.note), location: s.location || '', workMode: s.workMode || ''});
-/** Marks a session as being cancelled by Cancel all applications (on) or back to its own state (off) and tells the window; never saved, so a restart does not bring it back. */
+/** Marks a session as being ended by the person (Cancel application, Cancel all, Dismiss job) (on) or back to its own state (off) and tells the window; never saved, so a restart does not bring it back. */
 export function setCancelling(id, on = true) {
   const session = sessions.get(id);
   if (!session || !!session.cancelling === !!on) return;

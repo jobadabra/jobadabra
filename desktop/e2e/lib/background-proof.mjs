@@ -102,7 +102,7 @@ export const backgroundOf = (page, url) => page.evaluate(target => window.pilot.
 /** The background state of the application of `url`, or ''. */
 export const backgroundStateOf = async (page, url) => (await backgroundOf(page, url))?.state || '';
 
-/** Ends a proof's job the way the person does ("Skip this role": the job is dismissed, its session closes).
+/** Ends a proof's job the way the person does ("Dismiss job": the job is dismissed, its session closes).
  * Why (30 Oct 2026, found by the bot-check steps): Start takes the first eligible job and the suite's steps assume one is left, so a job a proof leaves handed over is started again by the next proof. */
 export async function skipJob(page, form) {
   const left = await sessionOf(page, form.url).catch(() => '');
@@ -253,7 +253,7 @@ export async function hiddenBrief(profile, page, {targets: list = hiddenTargets}
 }
 
 /**
- * Runs a proof's `body`; when it throws, the jobs it started are ended the way the person ends them ("Skip this role") BEFORE the error goes on, and the hidden browser is closed on every path.
+ * Runs a proof's `body`; when it throws, the jobs it started are ended the way the person ends them ("Dismiss job") BEFORE the error goes on, and the hidden browser is closed on every path.
  * Why (1 Nov 2026, rule 7, apply-3of3 41267661024): "Full automation presses Submit once" threw at its poll with its auto session still queued; the next steps found it first ("Stop on the card" read its
  * card, "several queued jobs" counted it as one of the 4). A job that finished (Applied) is left as it is: only a failed step skips.
  */
@@ -337,7 +337,7 @@ export async function proveBotCheck(ctx, {form, mode, seed, until}) {
     await openSessionCard(page, form);
     const readCard = () => page.evaluate(() => ({title: document.querySelector('#ss-next-title')?.innerText || '', pill: document.querySelector('#ss-stage')?.innerText || '', open: document.querySelector('#ss-title, .ss-title')?.innerText || '',
       submit: [...document.querySelectorAll('#ss-actions button')].filter(button => /^Submit application$/i.test(button.innerText.trim())).map(button => button.disabled),
-      hint: document.querySelector('#ss-actions .live-hint')?.innerText || ''}));
+      hint: document.querySelector('#ss-question .live-hint')?.innerText || ''}));
     const card = await until('the Applying card never said "A bot check needs you"', async () => { const read = await readCard(); if (/A bot check needs you/.test(read.title)) return read; await openSessionCard(page, form); return null; }, 30000)   // asks for the card again: the page may have moved to another session meanwhile
       .catch(async error => { throw new Error(`${error.message} | the open card says ${JSON.stringify(await readCard())}; state: ${JSON.stringify(handed)}`); });
     if (!/Needs you/i.test(card.pill)) throw new Error(`the card's pill says "${card.pill.trim()}", not "Needs you"`);
@@ -431,7 +431,7 @@ export async function proveQueue(ctx, {jobs, mode, seed, stop = false}) {
     checkTogether(await Promise.all(ran.map(async job => ({job, held: await recordOf(ctx, job.url)}))));
     checkSent(mode, forms.posts.length - posted, ran.length);
   } finally {
-    // Why (30 Oct 2026, #2596): Start takes the first eligible job and the suite's steps assume none is left; the person ends each job with "Skip this role".
+    // Why (30 Oct 2026, #2596): Start takes the first eligible job and the suite's steps assume none is left; the person ends each job with "Dismiss job".
     for (const job of jobs) await skipJob(page, job);
     await closeHiddenBrowser(ctx.profile);
   }

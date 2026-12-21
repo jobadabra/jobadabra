@@ -21,16 +21,15 @@ test('every renderer line that builds or shows a Resume Claude entry is gated by
   const builders = [];
   for (const file of walk('renderer').filter(name => /\.js$/.test(name) && !name.endsWith('claude-help.js'))) {
     read(file).split('\n').forEach((line, index) => {
-      if (/^\s*\/\//.test(line) || /const resume = \(\)/.test(line)) return;   // the builder itself: only pushResume offers it
-      if (/['"`](?:▶ )?Resume Claude['"`]/.test(line) || /\bpushResume\(\)/.test(line) && !/const pushResume/.test(line) || /ss-offline-resume'\)\.hidden/.test(line)) builders.push([file, index + 1, line]);
+      if (/^\s*\/\//.test(line)) return;
+      if (/['"`](?:▶ )?Resume Claude['"`]/.test(line) || /ss-offline-resume'\)\.hidden/.test(line)) builders.push([file, index + 1, line]);
     });
   }
-  assert.ok(builders.length >= 3, 'the scan found the entries');
+  assert.ok(builders.length >= 2, 'the scan found the entries');
   for (const [file, number, line] of builders) {
-    const gated = /resumeOffered\(\)/.test(line) || /pushResume = /.test(line) || /\bpushResume\(\)/.test(line);
-    assert.ok(gated, `${file}:${number} offers Resume Claude without resumeOffered: ${line.trim().slice(0, 80)}`);
+    assert.ok(/resumeOffered\(\)/.test(line), `${file}:${number} offers Resume Claude without resumeOffered: ${line.trim().slice(0, 80)}`);
   }
-  assert.match(read('renderer/pages/session-next-step.js'), /const pushResume = \(\) => \{ if \(resumeOffered\(\)\)/);
+  assert.ok(builders.some(([file]) => file.endsWith('session-menu.js')), 'the ⋯ entry is one of them');
 });
 
 test('no text tells the person to press Resume Claude while it is hidden', () => {

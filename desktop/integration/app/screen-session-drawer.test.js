@@ -47,7 +47,7 @@ before(() => {
       bar: seen(document.getElementById('ss-needs-bar')) && !!document.getElementById('ss-needs-bar').closest('.ss-drawer-head'),
     };
     document.getElementById('ss-drawer-close').click();
-    const listButtons = [...document.querySelectorAll('#ap-needs-sections .ss-row[data-step=ConfirmSent] button')].filter(seen);
+    const listButtons = [...document.querySelectorAll('#ap-needs-sections .ss-row[data-step=ConfirmSent] button:not(.ss-row-more)')].filter(seen);
     const listActions = listButtons.map(button => button.innerText.trim());
     listButtons[0].click();
     const day = await kit.until(() => document.getElementById('ss-sent-day'), 'the sent-on day');

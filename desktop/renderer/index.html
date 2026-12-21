@@ -507,7 +507,7 @@
       <!-- Applying (owner, 17 Dec 2026, mockup "Applying screen states" 1-7): a title and one count line, then Applying now, Did you submit these? and Just sent; a session opens in the drawer below (#ss-drawer-layer). -->
       <header class="view-head">
         <div><h1 data-i18n="pagesApplying.title">Applying</h1><p class="muted subtitle" id="ap-count" data-i18n="pagesApplying.lead">Applications being filled, and ones to confirm</p></div>
-        <div class="head-actions"><span class="muted small" id="ss-refreshing" hidden data-i18n="screenStaticMain.text77">Updating…</span><button class="secondary small-button" id="ss-new" title="Start an application from the Jobs list" data-i18n="screenStaticMain.text89" data-i18n-title="screenStaticAttributes.text40">+ New session</button><button class="danger-outline" id="ss-cancel-all" hidden title="Stops applying to every job not finished yet and closes their forms. Nothing is submitted." data-i18n="screenStaticMain.text78" data-i18n-title="screenStaticAttributes.text37">Cancel all applications</button><button class="danger-outline" id="ss-stop" hidden title="Stops everything the Jobadabra extension does, on every tab, until you press Reopen form on an application" data-i18n="screenStaticMain.text79" data-i18n-title="screenStaticAttributes.text38">Stop the extension</button></div>
+        <div class="head-actions"><span class="muted small" id="ss-refreshing" hidden data-i18n="screenStaticMain.text77">Updating…</span><button class="secondary small-button" id="ss-new" title="Start an application from the Jobs list" data-i18n="screenStaticMain.text89" data-i18n-title="screenStaticAttributes.text40">+ New session</button><button class="danger-outline" id="ss-cancel-all" hidden title="Stops applying to every job not finished yet and closes their forms. Nothing is submitted." data-i18n="screenStaticMain.text78" data-i18n-title="screenStaticAttributes.text37">Cancel all applications</button><button class="danger-outline" id="ss-stop" hidden title="Stops everything the Jobadabra extension does, on every tab, until you press Reopen form on an application" data-i18n="screenStaticMain.text79" data-i18n-title="screenStaticAttributes.text38">Stop the extension</button><span id="ss-list-more"></span></div>
       </header>
       <div id="ss-browser" data-browser-progress="quiet" hidden></div>   <!-- Jobadabra's browser for Background automation (pages/browser-progress.js) -->
       <!-- Until the app answers, a spinner: the two-pane shell (message box, session log) used to paint first and
@@ -1903,7 +1903,7 @@
         </section>
       </section>
       </div>
-      <div class="jd-foot ss-drawer-foot"><div class="ss-quick" id="ss-quick"></div><span class="ss-decision-actions" id="ss-actions"></span><span id="ss-more"></span></div>
+      <div class="jd-foot ss-drawer-foot"><span class="ss-decision-actions" id="ss-actions"></span><span id="ss-more"></span></div>
       <div class="ss-next-job" id="ss-next-job"></div>
     </aside>
   </div>

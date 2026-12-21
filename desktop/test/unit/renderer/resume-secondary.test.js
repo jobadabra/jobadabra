@@ -8,9 +8,7 @@ const read = file => readScreenSource(new URL(file, import.meta.url), 'utf8');
 
 test('Resume Claude is secondary everywhere it is built, and the way to the form becomes the main action when nothing else is', () => {
   const sessions = read('../../../renderer/pages/session-next-step.js');
-  const builders = sessions.match(/sessionButton\('Resume Claude', ('[a-z]+'|kind)/g) || [];
-  assert.deepEqual(builders, ["sessionButton('Resume Claude', 'secondary'"]);   // one builder, one kind
-  assert.doesNotMatch(sessions, /resume\((?!\))/);                               // no call site passes a kind any more
+  assert.doesNotMatch(sessions, /sessionButton\('Resume Claude'/);   // not a button of the drawer: an entry of its ⋯ (session-menu.js)
   assert.match(sessions, /if \(!actions\.some\(button => button\.classList\.contains\('primary'\)\)\)/);
   assert.match(sessions, /toIt\.classList\.replace\('secondary', 'primary'\)/);
   // The banner shown when Claude is not running (session log): its Resume button is secondary too.

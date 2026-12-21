@@ -14,7 +14,7 @@ from unittest import mock
 from src import desktop
 
 
-COMMANDS = ('jobs delete status unapply not-submitted posting calendar clear-jobs strategy rescore-outdated '
+COMMANDS = ('jobs delete status undo-dismiss unapply not-submitted posting calendar clear-jobs strategy rescore-outdated '
             'refresh-locations score-tailored places-now tune explain-coverage visit-outcome visit-hide stuck-jobs stuck-dismiss '
             'set-description visit-list linkedin-searches visit-unblock visit-filters visit-context visit-session visit-jobpages '
             'visit-jobpage visit-read refused-queue headless-boards headless-begin refused-judge refused-outcome visit-understand visit-recipe role-ideas next-step board-check coverage').split()
@@ -438,7 +438,7 @@ import src.desktop
                     desktop.main(argv)
             self.assertEqual(raised.exception.code, 2)
             self.assertEqual(out.getvalue(), '')
-            self.assertTrue(err.getvalue().startswith(usage), err.getvalue())
+            self.assertTrue(' '.join(err.getvalue().split()).startswith(' '.join(usage.split())), err.getvalue())
             self.assertIn('desktop-test: error:', err.getvalue())
             self.assertIn(message, err.getvalue())
         self.connect.assert_not_called()
