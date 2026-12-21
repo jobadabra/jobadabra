@@ -34,6 +34,7 @@ class AReplacedCommitAndARunWithNoEvent(unittest.TestCase):
         """21 Dec 2026: a token-started run sends no workflow_run event, so without this its row stays "running" until the sweep, and for ever on a replaced commit."""
         e2e, verdict = ((ROOT / '.github' / 'workflows' / name).read_text(encoding='utf-8') for name in ('e2e.yml', 'pr-verdict.yml'))
         self.assertIn('gh workflow run pr-verdict.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$GITHUB_SHA" -f ended_run="$GITHUB_RUN_ID"', e2e)
+        self.assertIn("    name: Update the PR's verdict\n    needs: [plan, suite, report]", e2e)
         for part in ("      sha:\n", "      ended_run:\n", "!inputs.sha)", "|| inputs.sha\n", "inputs.sha || github.event.workflow_run.head_sha"):
             self.assertIn(part, verdict)
 

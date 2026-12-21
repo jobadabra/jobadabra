@@ -827,7 +827,7 @@ jobs:
   # waited for the 10-min sweep). Also when cancelled: a replaced head's rows are closed then. Never this run's verdict.
   tell-verdict:
     name: Update the PR's verdict
-    needs: [plan, suite]
+    needs: [plan, suite, report]   # every job a PR's run holds: a job still going would outlast the verdict's wait
     if: always() && inputs.pr_suites != '' && inputs.after_merge == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 3
