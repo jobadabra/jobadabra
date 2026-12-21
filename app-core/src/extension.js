@@ -219,7 +219,10 @@ export async function answerContext(env, url) {
   // What the person answered for THIS job only (never another's, never a standard answer): the job's own drafted answers, ahead of the kit's.
   const mine = row ? await readJobAnswers(env, row.id).catch(() => []) : stored && env.store.jobAnswers ? await env.store.jobAnswers(stored.id).catch(() => []) : [];
   const kit = asKitAnswers(drafted, mine);
-  const found = row ? summary(row) : stored ? (({ id, ...rest }) => rest)(stored) : null;
+  const own = row ? summary(row) : stored ? (({ id, ...rest }) => rest)(stored) : null;
+  // Why (A153, 22 Dec 2026, met live on 0.9.88): a job that is only a search match has no application, so its place ("Berlin; Germany") never reached the ask and "the country you are applying to" had none. The match's place fills a missing one.
+  const place = own?.location ? '' : await Promise.resolve(env.jobPlace?.(url)).catch(() => '');
+  const found = place ? { title: '', company: '', url, ...own, location: place } : own;
   // The desktop app passes the local Profile and standard answers; the Worker reads them from Notion.
   const [profile, standard] = await Promise.all([
     env.PROFILE_TEXT ?? pageText(env, env.NOTION_PROFILE_PAGE_ID),
