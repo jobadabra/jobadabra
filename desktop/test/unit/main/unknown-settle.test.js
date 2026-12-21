@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {DAY_MS, oldUnknown, settleOldUnknowns, startUnknownSettle, verdictOf} from '../../../lib/unknown-settle.js';
 import {CHECKS} from '../../../renderer/state-checks.js';
-import {cleanProblem} from '../../../lib/problem-report.js';
+import {cleanProblem, createProblemReporter} from '../../../lib/problem-report.js';
 
 const NOW = Date.parse('2026-12-22T12:00:00Z'), HOUR = 3_600_000;
 const held = (hoursAgo, more = {}) => ({state: 'needs_user_handoff', reason: 'submission_outcome_unknown', submittedAt: NOW - hoursAgo * HOUR, ...more});
@@ -21,7 +21,8 @@ test('only an outcome still unknown a day after its press is judged', () => {
 test('the evidence: the employer\'s answer in the Gmail check is Sent; a Gmail read a day after the press with none is not sent; anything less waits', () => {
   const pressedAt = NOW - 30 * HOUR;
   assert.equal(verdictOf({pressedAt, stage: 'Confirmation received', mailOkAt: 0}), 'sent');
-  assert.equal(verdictOf({pressedAt, stage: 'Rejected', mailOkAt: 0}), 'sent');
+  for (const stage of ['Rejected', 'Withdrawn', 'No response']) assert.equal(verdictOf({pressedAt, stage, mailOkAt: pressedAt + 2 * DAY_MS}), 'wait', `${stage} can be left from an earlier application: neither Sent nor not sent`);
+  assert.equal(verdictOf({pressedAt, stage: 'Interviewing', mailOkAt: 0}), 'sent');
   assert.equal(verdictOf({pressedAt, stage: 'Applying', mailOkAt: pressedAt + DAY_MS}), 'not-sent');
   assert.equal(verdictOf({pressedAt, stage: 'Applying', mailOkAt: pressedAt + DAY_MS - 1}), 'wait', 'the mail was read too soon after the press');
   assert.equal(verdictOf({pressedAt, stage: 'Applying', mailOkAt: 0}), 'wait', 'Gmail is not connected or never read');
@@ -42,7 +43,8 @@ test('the owner\'s four jobs: each is reported, the confirmed one goes to Sent, 
   assert.deepEqual(done, [['not-sent', 'amboss'], ['not-sent', 'quantexa'], ['sent', 'flink']]);
   assert.deepEqual(out, [{id: 'amboss', verdict: 'not-sent'}, {id: 'quantexa', verdict: 'not-sent'}, {id: 'flink', verdict: 'sent'}]);
   assert.equal(reports.length, 4, 'one report per old question, the failing one too');
-  assert.ok(reports.every(fields => Object.keys(fields).join() === 'seconds' && Number.isInteger(fields.seconds)), 'only a whole number leaves');
+  assert.deepEqual(reports.map(fields => fields.key), ['amboss', 'quantexa', 'clera', 'flink'], 'each with its own session, so the reporter tells each once');
+  assert.ok(reports.every(fields => Object.keys(fields).join() === 'key,seconds' && Number.isInteger(fields.seconds)), 'the key stays in the app; only a whole number leaves');
   assert.match(logged.find(([, fields]) => fields.session === 'clera')[0], /not settled/);
   const amboss = logged.find(([, fields]) => fields.session === 'amboss');
   assert.deepEqual([amboss[0], amboss[1].after, amboss[1].mailReadAfterPress, amboss[1].hours], ['"Was it sent?" a day old: not-sent', 'form', true, 41], 'the log says what the verdict stood on');
@@ -65,8 +67,20 @@ test('settling as not sent does what the person\'s own "It was not sent" does, i
     background: () => ({notSent: async url => { calls.push(['notSent', url]); return true; }}), leaveOut: (_, url) => calls.push(['leaveOut', url]), report: fields => calls.push(['report', Object.keys(fields).join()]), log() {}, after() {},
   });
   await pass();
-  assert.deepEqual(calls, [['report', 'seconds'], ['unapply', item.url], ['outcome', 'not submitted'], ['notSent', item.url], ['leaveOut', item.url], ['remove', 's1']]);
+  assert.deepEqual(calls, [['report', 'key,seconds'], ['unapply', item.url], ['outcome', 'not submitted'], ['notSent', item.url], ['leaveOut', item.url], ['remove', 's1']]);
   assert.equal(typeof ended, 'function', 'it looks again after every run that ended');
   assert.deepEqual(CHECKS['sent-unknown-long'], ['day']);
   assert.deepEqual(cleanProblem({signal: 'state', check: 'sent-unknown-long', code: 'day', seconds: 90_000}), {signal: 'state', check: 'sent-unknown-long', code: 'day', seconds: 90_000});
+});
+
+test('through the real reporter each stuck job is told once, however many passes run; a wait is logged once', async () => {
+  let kept = '';
+  const told = [], logged = [], waited = new Set();
+  const reporter = createProblemReporter({storage: {readText: () => kept, writeText: (_, text) => { kept = text; }}, record: (kind, fields) => told.push(fields), flush() {}, enabled: () => true, now: () => NOW});
+  const deps = {list: () => ['a', 'b', 'c', 'd'].map(id => ({id, url: id, background: held(50)})), stages: async () => new Map(), mailOkAt: () => 0, now: NOW, waited, sent: async () => {}, notSent: async () => {},
+    report: ({key, seconds}) => reporter({key, signal: 'state', check: 'sent-unknown-long', code: 'day', seconds}), log: text => logged.push(text)};
+  for (let pass = 0; pass < 3; pass += 1) await settleOldUnknowns(deps);
+  assert.equal(told.length, 4, 'four jobs, four reports, none again');
+  assert.ok(told.every(fields => !('key' in fields)), 'the session id never leaves');
+  assert.equal(logged.length, 4);
 });
