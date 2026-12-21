@@ -4,7 +4,9 @@ import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
 
 install();
-window.pilot.state = async () => ({settings: {}});
+globalThis.window.pilot.state = async () => ({settings: {}});
+const document = globalThis.document;
+const {createBackgroundApplyController} = await import('../../../lib/background-apply-controller.js');
 const {judgeConfirmation} = await import('../../../lib/server-pages.js');
 const {liveButtons, sessionCard} = await import('../../../renderer/live-card.js');
 const {paintApplying, pipelineCounts} = await import('../../../renderer/pages/applying-page.js');
@@ -52,17 +54,27 @@ test('the receipt removes Send and counts in Sent before the delayed Applied wri
 
 test('a failed Applied write leaves the confirmed receipt visible and Send unavailable', async () => {
   const url = 'https://jobs.example.test/platform';
-  const item = {id: 'fictional', url, background: {mode: 'fill', state: 'receipt_confirmed', readyToSendAt: 1, unsurePress: true}};
+  const at = Date.parse('2026-12-21T12:00:00Z');
+  const item = {id: 'fictional', url, startedAt: '2026-12-21T12:00:00Z', background: {mode: 'fill', state: 'submitting', readyToSendAt: 1}};
   const notices = [];
-  const result = await judgeConfirmation({}, {job: url, background: {session: item.id}}, {
+  const sessions = {record: id => id === item.id ? item : null, list: () => [item], report: (id, notice) => notices.push({id, ...notice})};
+  const background = createBackgroundApplyController({}, {
+    now: () => at, started: at, stop: () => false, config: () => ({mode: 'fill'}), log: () => {},
+    browser: {start: async () => ({owner: 'fictional-owner'})}, token: () => 'fictional',
+    store: {humanReceipt: async () => ({session: item.id, mode: 'fill', state: 'receipt_confirmed', readyToSendAt: 1, unsurePress: true})},
+    terminals: sessions, keeper: {settle: () => {}},
+    reader: {busy: () => false, take: () => null, takeEnded: () => []},
+  });
+  const result = await judgeConfirmation({}, {job: url, background: {session: item.id, owner: 'fictional-owner', humanAt: at}}, {
     client: null,
     judge: async () => ({confirmation: true, host: 'jobs.example.test', path: '/thanks'}),
-    background: {outcome: async () => ({ok: true})},
+    background,
     mark: async () => ({ok: false, error: 'Storage is unavailable'}),
-    sessions: {record: id => id === item.id ? item : null, report: (id, notice) => notices.push({id, ...notice})},
+    sessions,
   });
   assert.equal(result.error, 'Storage is unavailable');
-  assert.equal(notices[0].id, item.id);
+  assert.equal(notices.at(-1).id, item.id);
+  assert.equal((await background.handle({action: 'poll', owner: 'fictional-owner'})).ok, true);
   const card = sessionCard(item);
   assert.equal(card.title, 'Submission confirmed');
   assert.match(card.note, /could not update Sent/i);
