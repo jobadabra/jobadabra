@@ -3,6 +3,7 @@
 // fields still empty framed, a note line, then the actions. Four states: Filling, A bot check needs you, Review, Ready to submit. Pictures, the page's
 // facts and the dropdown/file asks come from main's 'liveEvent' (lib/live-view-handlers.js); the person's mouse and keys go back as liveInput.
 // Guard: test/unit/renderer/session-live.test.js.
+import {noteContinue, stopHeldFor} from '../stop-guard.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, pill} from '../components.js';
@@ -365,7 +366,12 @@ export function renderLive(shown, on) {
   const {row} = liveButtons(card), reviewed = showsReview(item, card) ? view.review : null;   // null while a Send is at work: no row is drawn then
   if (reviewed) row.splice(0, row.length, 'send');
   const settled = status => status.kind === 'sending' || status.kind === 'sent';
-  const stop = () => button(t('pagesCommon.stop'), 'secondary', async event => { event.currentTarget.disabled = true; await window.pilot.liveStop(item.id); });
+  const stop = () => {
+    const node = button(t('pagesCommon.stop'), 'secondary', async event => { event.currentTarget.disabled = true; await window.pilot.liveStop(item.id); });
+    const held = stopHeldFor(item.id);   // A129: Stop takes Continue's place, so the second click of a double click must not reach it
+    if (held) { node.disabled = true; setTimeout(() => { node.disabled = false; }, held); }
+    return node;
+  };
   // Why (A94, 21 Dec 2026, seen live): the press is marked at once, not once main answers, so no redraw in between draws a pressable Send again; a refusal unmarks it. While it is on its way the band says the step and no button is drawn.
   const press = async (act) => {
     markSending(item.id);
@@ -386,7 +392,7 @@ export function renderLive(shown, on) {
   const send = () => Object.assign(button(t('pagesNextStep.buttonReviewSend'), 'primary', () => { const v = view; return press(async () => (await sendRead(v, on.problem)).ok); }, 'send'), {disabled: !canSend(reviewed)});
   const goOnWords = buttonOf(['Continue']);   // the row's own words for a closed form (next-step.js)
   // Continue (a closed form): the press turns it off until main answers; a refusal says why and the card stays as it was.
-  const again = () => button(goOnWords, 'primary', async event => { event.currentTarget.disabled = true; await on.again?.(); });
+  const again = () => button(goOnWords, 'primary', async event => { event.currentTarget.disabled = true; noteContinue(item.id); await on.again?.(); });
   // Show it: the same held page, large, the fields left numbered and named (owner, 16 Dec 2026, approved as rendered); the person clicks and types on it as in the small view.
   const onPage = step => () => button(buttonOf([step]), 'primary', () => revealPreview(item.id, true));
   // In the row, Open in my browser is the one way on of a form our servers filled or whose form was never found; a closed one goes on here.
@@ -395,6 +401,7 @@ export function renderLive(shown, on) {
   // is filled again in the background from its kept copy (lib/fill-again.js: it stops at Ready, nothing is pressed).
   const carryOn = () => button(goOnWords, 'primary', async event => {
     const pressed = event.currentTarget, open = view, given = asks.answers().filter(one => (one.picks ? one.picks.length : one.value));
+    noteContinue(item.id);
     pressed.disabled = true;   // with nothing answered it still fills the form again: what is left is asked on the new page
     const inPage = given.length && answersInPage(item) ? await answerInPage(item, given, on) : 'gone';
     const taken = one => keepDraft(open, item, one.question, null, 'placed', one.value);   // saved or in the page: no draft any more (A112)
