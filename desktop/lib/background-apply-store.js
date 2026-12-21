@@ -10,6 +10,7 @@ import {notePress, sendTurn} from './easy-apply-limits.js';
 import {PRE_READY} from './update-apply-recovery.js';
 import {log as appLog} from './log.js';
 import {BACKGROUND, lowerMode, maxOfReason, storedMax, unreadable, withMax} from '../renderer/max-automation.js';
+import {leftForPerson} from '../renderer/left-for-person.js';
 import {refillMode} from './refill-mode.js';
 import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, olderRun, reopenedNow} from './background-continue.js';
 import {heldIn} from './background-apply-words.js';
@@ -116,7 +117,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     const lowers = maxOfReason(reason) === BACKGROUND;
     if (lowers) lowered.add(app.id);
     try {
-      return await save(app, {...state, state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now()});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+      return await save(app, {...state, state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now(), ...(state.readyToSendAt && leftForPerson(reason) ? {readyToSendAt: 0} : {})});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     } finally { if (lowers && storedMax(app.apply_readiness) !== BACKGROUND) await markBackground(app); }
   };
   // The person's own press, held like Full automation's: one reserved attempt (personPress, and handoff's page Submit).

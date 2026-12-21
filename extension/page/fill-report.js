@@ -35,15 +35,18 @@
     el.addEventListener('input', once); el.addEventListener('change', once);
   };
 
+  // The controls behind a filled row's name: a native radio's options, a checkbox group, or the one field.
+  const controlsOf = name => (name.startsWith('radio:') ? window.__jobadabraFillKit.radioOps.nativeOptions(name.slice(6))
+    : name.startsWith('group:') ? Array.from(D.all('input[type=checkbox]')).filter(b => questionOf(b) === name.slice(6))
+      : [D.byId(name) || D.one(`[name="${CSS.escape(name)}"]`)]);
+
   // Every field the fill set carries a mark, so the panel tells at Submit what you answered yourself (extension/review.js).
   // judged: a source that never answers a declaration about the person (saved details, the CV file, the consent setting), so a kept form does not ask about it (app-core/src/kept-recheck.js).
   // jobadabraGave: what the control held then, so a later read tells our value from one the person changed (desktop/ready-fill/live.mjs).
   const markFilled = (field, grounded, judged) => {
-    const name = String(field);
-    const els = name.startsWith('radio:') ? window.__jobadabraFillKit.radioOps.nativeOptions(name.slice(6))
-      : name.startsWith('group:') ? Array.from(D.all('input[type=checkbox]')).filter(b => questionOf(b) === name.slice(6))
-      : [D.byId(name) || D.one(`[name="${CSS.escape(name)}"]`)];
-    for (const el of els) if (el) { el.setAttribute('data-jobadabra-filled', ''); el.dataset.jobadabraGrounding = grounded ? 'known' : 'unknown'; if (judged) el.dataset.jobadabraDeclares ||= 'none'; el.dataset.jobadabraGave = /^(radio|checkbox)$/.test(el.type) ? String(el.checked) : String(el.value ?? '').slice(0, 160); }
+    const name = String(field), group = name.startsWith('aria:') && window.__jobadabraFillKit.radioOps.groupOf(name.slice(5));
+    const els = group ? [group] : controlsOf(name);
+    for (const el of els) if (el) { el.setAttribute('data-jobadabra-filled', ''); el.dataset.jobadabraGrounding = grounded ? 'known' : 'unknown'; if (judged) el.dataset.jobadabraDeclares ||= 'none'; if (group) window.__jobadabraFillKit.radioOps.stampChoice(group); else el.dataset.jobadabraGave = /^(radio|checkbox)$/.test(el.type) ? String(el.checked) : String(el.value ?? '').slice(0, 160); }
   };
 
   // Return the saved-detail key recognized for a row.

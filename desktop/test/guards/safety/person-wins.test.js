@@ -15,7 +15,7 @@ import {sessionTabUrl} from '../../../lib/session-tab.js';
 const JOB = 'https://jobs.example.test/role-1', PAGE = sessionTabUrl(JOB, 's1');
 const HELD = {id: 's1', url: JOB, background: {state: 'ready_for_review'}}, FILLING = {...HELD, background: {state: 'filling'}};
 const LABELS = {notice: 'Notice period', company: 'Current company', email: 'Email'}, FILLED = {notice: '3 months', company: 'Acme', email: 'ada@example.test'};
-// `gone`: the fields the person emptied by hand, as the page says it (live.mjs `emptied`; the real page and real keys: integration/app/emptied-by-hand.test.mjs).
+// `gone`: the fields the person emptied by hand, as the page says it (live.mjs `emptied`; the real page and real keys: integration/extension/emptied-by-hand.test.mjs).
 const read = (values, gone = []) => ({url: PAGE, snapshot: {fields: Object.entries(values).map(([id, value]) => ({id, type: 'text', label: LABELS[id], value, ...(gone.includes(id) ? {emptied: true} : {})})), files: []}});
 
 // A form filled once and kept, as it stands when the app hands it to the person.

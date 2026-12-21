@@ -2,6 +2,7 @@
 // The verdict is modeOfRead (apply-triage-mode.js), the same one the Jobs chip, the Full automation split and the schedule (lib/scheduled-apply.js) read; nothing is judged here.
 // Guard: test/unit/renderer/ready-groups.test.js.
 import {awaitsMatch, modeOfRead} from './apply-triage-mode.js';
+import {leftForPerson} from './left-for-person.js';
 import {startable} from './open-to-apply.js';
 
 /** unsure: Submit was pressed and no confirmation came back. submit: filled, only Submit is left. auto: the check found nothing for the person to do. needs: the person has to answer, sign in or pass a check first. waiting: only the app's own comparison with the saved answers is left, so it asks for nothing (13 Dec 2026). */
@@ -23,11 +24,12 @@ export const pressedUnsure = held => HANDED.has(held?.state) && held.reason === 
 const LET_GO = new Set(['stopped', 'cancelled', 'mode_changed', 'no_form', 'posting_gone', 'no_progress']);   // words-ok: our own hand-off reason ids, not page knowledge
 /**
  * Whether a form reached Ready to send in this run (the store's readyToSendAt stamp, lib/background-apply-store.js ready).
- * Why (owner, 18 Dec 2026, via coordinator 27, "Only forward": "something from 'Ready to send' can move only forward"): its later states (the check after its Submit press handing it back,
- * a restart's restore, a page found closed, a press with no confirmation) keep it in Ready to send, said on its row, until it is sent.
+ * Ready to send means only Send is left. Why (owner, 21 Dec 2026, live, on a form that stood here with a required question open): "The session is in "Ready to send" but asks for "Answer"... This is a bug.
+ * IN ready to send should be only the button "Send"... No further action from the user." So a hand-over that leaves something for the person (left-for-person.js) is Needs you.
+ * This replaces the exception of 18 Dec 2026 ("something from 'Ready to send' can move only forward"), which now holds only for what asks nothing on the form: the app's own reopening, a page found closed, a press with no confirmation.
  * held: a session's background (null-safe) -> true while its run keeps the stamp and has not ended for good (LET_GO).
  */
-export const wasReady = held => Number(held?.readyToSendAt) > 0 && !(held.state === 'needs_user_handoff' && LET_GO.has(held.reason));   // the renderer's background has no `attempt`: a Stop after a Submit press lets go too (review on #4917)
+export const wasReady = held => Number(held?.readyToSendAt) > 0 && !(HANDED.has(held.state) && (LET_GO.has(held.reason) || leftForPerson(held.reason)));   // the renderer's background has no `attempt`: a Stop after a Submit press lets go too (review on #4917)
 /** A form filled ahead with only Submit left (our server's, or the hidden browser's review): Ready to send's "submit" group, as the reports read it. One that reached Ready and was handed back
  * keeps its real group (needs, unsure) for the reports; the screens place it on Ready to send (readyHeld; Codex review on #4917). */
 export const filledAhead = held => !!held && (filledAway(held) || (held.mode === 'fill' && held.state === 'ready_for_review'));

@@ -49,3 +49,11 @@ test('every file an integration test reaches is in integration.yml\'s paths, so 
   const missed = files.filter(file => tracked.has(file) && !patterns.some(pattern => pattern.test(file)));
   assert.deepEqual(missed, [], 'add each to integration.yml\'s pull_request paths');
 });
+
+// Why (21 Dec 2026, Codex review on #5060): four .test.mjs files lay in integration/app, whose job runs *.test.js only, so they never ran on CI and a break they hold would have shipped green.
+test('every integration test has the name its folder\'s CI job runs', () => {
+  const ran = {app: /\.test\.js$/, extension: /\.test\.mjs$/}, text = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'integration.yml'), 'utf8');
+  assert.ok(text.includes('integration/app/*.test.js') && text.includes('integration/extension/*.test.mjs'), 'integration.yml still runs these names');
+  const never = Object.entries(ran).flatMap(([folder, name]) => fs.readdirSync(path.join(ROOT, 'desktop', 'integration', folder)).filter(file => /\.test\.[a-z]+$/.test(file) && !name.test(file)).map(file => `${folder}/${file}`));
+  assert.deepEqual(never, [], 'no job runs these: rename or move each');
+});

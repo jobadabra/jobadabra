@@ -7,6 +7,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
+import {spawn} from 'node:child_process';
 import {chromium} from '../../e2e/lib/visit-page.mjs';
 import {CLOSE_MS, at, clocked, onHang} from '../../e2e/lib/test-clock.mjs';
 import {evaluate} from '../../e2e/lib/cdp-evaluate.mjs';
@@ -39,7 +40,9 @@ test('the held form arrives in the window with its cookie, storage and answers, 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-form-window-'));
   const storage = {path: name => path.join(dir, name)};
   at('opening the window');
-  const opened = await createFormWindow(storage, {find: () => chromium.executablePath(), headless: true}).open();
+  const opened = await createFormWindow(storage, {find: () => chromium.executablePath(), headless: true,
+    // Why (21 Dec 2026, #5060): the Linux runner refuses a raw Chrome sandbox; Playwright's launches already disable it. This fixture-only launch uses the same flag and keeps startup errors visible.
+    spawn: (file, args, options) => spawn(file, [...args, '--no-sandbox'], {...options, stdio: ['ignore', 'ignore', 'inherit']})}).open();
   assert.equal(opened.ok, true, opened.error);
   onHang(() => opened.close());
   t.after(() => opened.close());

@@ -11,7 +11,8 @@ const live = {skip: needsElectron.skip};
 const HANDED = 'needs_user_handoff', url = id => `https://jobs.one-state.example/${id}`;
 const CASES = [['empty', 'Juniper Works', {reason: 'stopped', kept: false}], ['kept', 'Iris Cloud', {reason: 'stopped', kept: true}], ['check', 'Aurora Grid', {state: 'manual_submit_required', reason: 'captcha_runtime'}],
   ['sign', 'Boreal Labs', {reason: 'sign_in_required'}], ['three', 'Granite Pay', {reason: 'incomplete_or_uncertain', missing: ['Expected salary', 'Notice period', 'Do you need a visa?']}],
-  ['unsure', 'Harbor Mobility', {reason: 'submission_outcome_unknown'}], ['ready', 'Maple Freight', {state: 'ready_for_review', readyAt: 1, manualOverride: false}], ['applying', 'Lumen Post', {reason: 'no_form'}]];   // words-ok: our own hand-off reason ids
+  ['unsure', 'Harbor Mobility', {reason: 'submission_outcome_unknown'}], ['ready', 'Maple Freight', {state: 'ready_for_review', readyAt: 1, manualOverride: false}], ['applying', 'Lumen Post', {reason: 'no_form'}],
+  ['fell', 'Willow Rail', {reason: 'incomplete_or_uncertain', readyAt: 1, readyToSendAt: 1, missing: ['Do you have the right to work here?']}]];   // words-ok: our own hand-off reason ids
 // Why (#4881 passed on hand-made sessions with no `live`): these are made and listed by the app's own list (lib/terminals.js), so they carry exactly the fields the window gets.
 const SESSIONS = CASES.map(([id, company, background]) => {
   terminals.startForm({id, url: url(id), title: 'Platform Engineer', company});
@@ -29,11 +30,11 @@ before(() => {
   screen = probeWindow({picture: 'one-state-jobs', files: {'sessions.json': SESSIONS, 'jobs.json': {jobs: JOBS, total: JOBS.length, filtered: JOBS.length}}, timeout: 180000, script: async kit => {
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
     await kit.go('sessions');
-    const applying = {}, words = row => ({line: row.querySelector('.ss-row-next').textContent, button: row.querySelector('.ss-row-do')?.textContent || ''});
+    const applying = {}, tabs = {}, words = row => ({line: row.querySelector('.ss-row-next').textContent, button: row.querySelector('.ss-row-do')?.textContent || ''});
     for (const [tab, box] of [['needs', '#ap-needs-sections'], ['ready', '#ap-ready, [data-group=submit]']]) {
       document.querySelector(`[data-applying-tab=${tab}]`)?.click();
       await kit.until(() => document.querySelector(tab === 'needs' ? '#ap-needs-sections .ss-row' : '[data-group=submit] .ss-row'), `the rows of ${tab} (${box})`);
-      for (const row of document.querySelectorAll('.ss-row[data-key]')) if (row.getClientRects().length) applying[row.dataset.key] = words(row);
+      for (const row of document.querySelectorAll('.ss-row[data-key]')) if (row.getClientRects().length) { applying[row.dataset.key] = words(row); tabs[row.dataset.key] = tab; }
     }
     await kit.go('jobs');
     const rows = () => [...document.querySelectorAll('.job-row')];
@@ -44,7 +45,7 @@ before(() => {
     document.querySelector('[data-mode=board]').click();
     await kit.until(() => document.querySelector('.board-card'), 'the board');
     const board = Object.fromEntries([...document.querySelectorAll('.board-card')].map(card => [card.dataset.url.split('/').pop(), card.querySelector('.chip-row > .chip-tag')?.textContent.trim() || '']));
-    return {applying, jobs, board, listed: (window.__jp.shared.allJobs || []).length, severe: kit.severe('jobs')};
+    return {applying, tabs, jobs, board, listed: (window.__jp.shared.allJobs || []).length, severe: kit.severe('jobs')};
   }});
 });
 
@@ -55,6 +56,14 @@ test('Jobs, its board and Applying say the same line, and the list has the same 
     assert.deepEqual({line: jobs[id].line, button: jobs[id].button}, applying[id], id);
     assert.equal(board[id], applying[id].line, `${id} on the board`);
   }
+});
+
+// Why (A69, seen live 21 Dec 2026): a form that stood ready came back from a restart with a required Yes/No open and kept its Ready to send row, asking for "Answer". Owner, the same day:
+// "IN ready to send should be only the button "Send"... No further action from the user."
+test('a form that was ready and has a required question open is in Needs you, naming it; Ready to send holds only what is ready', live, () => {
+  const {applying, tabs} = screen.result;
+  assert.deepEqual([tabs.fell, applying.fell], ['needs', {line: '1 question: “Do you have the right to work here?”', button: 'Answer'}]);
+  assert.deepEqual(Object.keys(tabs).filter(id => tabs[id] === 'ready'), ['ready']);
 });
 
 // Why (A56, seen live 21 Dec 2026): a job at Applying whose run never reached a form asked "Was it sent?" beside its own open application. Only a job with none asks it (owner, 18 Dec 2026).

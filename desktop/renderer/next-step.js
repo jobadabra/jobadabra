@@ -11,6 +11,7 @@ import {closedQuestions} from './live-card.js';
 import {askedItems, readyDrafts} from './asked-items.js';
 import {endingTitle} from './ending-words.js';
 import {formGone} from './handed-words.js';
+import {leftForPerson} from './left-for-person.js';
 import {pressedUnsure, wasReady} from './ready-groups.js';
 
 /** The sections of Needs you, in the order shown: one action finishes it, questions to answer, then what to check or start again. */
@@ -74,7 +75,7 @@ function stepOf(item, facts, now) {
   return step === 'FillAgain' ? goOn(held) : [step, values];
 }
 
-const ANSWERS = new Set(['Answer', 'AnswerNamed', 'AnswerIt', 'AnswerNew']);   // four ways to know what is asked, one thing to do
+const ANSWERS = new Set(['Answer', 'AnswerNamed', 'AnswerIt']);   // three ways to know what is asked, one thing to do
 export const WORKING = new Set(['Sending', 'Reopening']);   // the app's own work on a Ready to send row: nothing to press
 /** The words of a step's one button, the same on the row and in the drawer. `step`: [name, values] of nextStep or readyStep; '' when there is nothing to press. */
 // A whole form is finished there, whatever is left in it: one word for it everywhere (owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)").
@@ -84,9 +85,8 @@ export const buttonOf = ([step]) => (WORKING.has(step) ? '' : step === 'OpenPage
 /** The row's one line for a step: what is left, with the first question by name when it is known. */
 export function lineOf([step, values]) {
   if (values.ending || step === 'OpenPage') return endingTitle(values.ending);
-  if (step === 'AnswerNew' && !values.count) return t('pagesNextStep.lineAnswerNew', {question: values.question});
   if (step === 'ReadDraft') return t(`pagesNextStep.lineReadDraft${values.count ? 'More' : ''}`, {question: values.question, count: values.count + 1});
-  if (!['AnswerNamed', 'AnswerNew'].includes(step)) {
+  if (step !== 'AnswerNamed') {
     const line = t(`pagesNextStep.line${step}`, values);
     return values.stopped ? `${t('pagesNextStep.youStopped')} ${line}.` : line;   // two sentences, so the second ends with its stop too
   }
@@ -101,6 +101,7 @@ const REOPENING = new Set(['queued', 'preflight', 'filling']);   // words-ok: ou
 export function readyStep(item, facts = {}) {
   const held = item?.background || {};
   if (pressedUnsure(held)) return ['ConfirmSent', {}];
+  if (held.state !== 'ready_for_review' && !facts.sending && leftForPerson(held.reason)) return nextStep(item, facts);   // something is left for the person: a Needs you row (ready-groups.js wasReady), never "only Send is left"
   if (wasReady(held) && held.state === 'ready_for_review' && !facts.sending && held.fileLeft) return fileStep(held);   // their own file first: it may not be in the form
   if (held.state === 'ready_for_review' && !facts.sending && fileOpen(held)) return ['CheckFiles', {}];   // a file of ours the form did not take: it would go without it
   const drafts = facts.sending ? [] : readyDrafts(held, facts.form);
@@ -109,7 +110,7 @@ export function readyStep(item, facts = {}) {
   if (formGone(held)) return ['OpenBrowser', {}];
   if (REOPENING.has(held.state)) return ['Reopening', {}];
   const step = nextStep(item, facts);
-  return step[0] === 'AnswerNamed' ? ['AnswerNew', step[1]] : ['Continue', 'FillAgain', 'ReopenForm', 'StartAgain'].includes(step[0]) ? ['OpenBrowser', {}] : step;
+  return ['Continue', 'FillAgain', 'ReopenForm', 'StartAgain'].includes(step[0]) ? ['OpenBrowser', {}] : step;
 }
 
 /** The one step of a job that was checked but not started, from its stored check (`read`): a sign-in, a check, the first question it has no answer for, else its form to open. */

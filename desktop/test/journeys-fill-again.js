@@ -51,7 +51,7 @@ test('scenario: an unconfirmed send keeps its attempt when stale Jobs and drawer
   assert.deepEqual(terminals.byUrl(url).background, background);
 });
 
-// Why (#5026, 21 Dec 2026): the app took a person who emptied every field for a page that had loaded again, and the next fill typed the old answers back. Real keys in a real page: integration/app/emptied-by-hand.test.mjs.
+// Why (#5026, 21 Dec 2026): the app took a person who emptied every field for a page that had loaded again, and the next fill typed the old answers back. Real keys in a real page: integration/extension/emptied-by-hand.test.mjs.
 test('scenario: every answer emptied by hand in the live view is only offered by Fill it again; after a reload, or a reset by the site, the answers come back', async t => {
   const url = 'https://jobs.example.test/three-questions', LABELS = {notice: 'Notice period', company: 'Current company', city: 'City'}, FILLED = {notice: '3 months', company: 'Acme', city: 'Bern'};
   for (const [left, byHand] of [['emptied by the person', true], ['loaded again, or reset by the site', false]]) {

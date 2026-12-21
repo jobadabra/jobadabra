@@ -27,8 +27,8 @@ const CASES = [
   ['a form our server filled, only Submit left', {kind: 'form', status: 'done', background: held('needs_user_handoff', {reason: 'filled_on_server'})}, 'ready'],
   ['a form filled ahead, waiting for review', {kind: 'form', status: 'done', background: held('ready_for_review')}, 'ready'],
   // Owner, 18 Dec 2026 (via coordinator 27, "Only forward"): "something from 'Ready to send' can move only forward". A form that reached Ready (the store's readyToSendAt stamp) stays there
-  // through every later state of its run, until it is sent: the check after its Submit press handing it back, a restart's restore, a page found closed, a press with no confirmation.
-  ['a form from Ready to send whose Submit press brought a new question', {kind: 'form', status: 'running', background: held('needs_user_handoff', {reason: 'incomplete_or_uncertain', readyToSendAt: 5})}, 'ready'],
+  // through a restart's restore, a page found closed, a press with no confirmation. Something left for the person is Needs you (owner, 21 Dec 2026: "IN ready to send should be only the button "Send"").
+  ['a form from Ready to send whose Submit press brought a new question', {kind: 'form', status: 'running', background: held('needs_user_handoff', {reason: 'incomplete_or_uncertain', readyToSendAt: 5})}, 'needs'],
   ['a form from Ready to send reopened from its kept copy after a restart', {kind: 'form', status: 'running', live: true, background: held('queued', {readyToSendAt: 5, restored: true})}, 'ready'],
   ['a form from Ready to send whose page is gone', {kind: 'form', status: 'running', background: held('needs_user_handoff', {reason: 'app_closed', readyAt: 1, readyToSendAt: 5})}, 'ready'],
   ['a form from Ready to send pressed with no confirmation', {kind: 'form', status: 'input', background: held('needs_user_handoff', {reason: 'submission_outcome_unknown', readyToSendAt: 5})}, 'ready'],
@@ -67,6 +67,7 @@ test('each row says who acts next: the app\'s state while it works, an action ve
 
 // The owner's verbs (17 Dec 2026: "Your turn: answer 1 question", "Your turn: review and submit"): one action for every Needs you case of CASES, read from facts, never the label.
 const ACTIONS = {
+  'a form from Ready to send whose Submit press brought a new question': 'finish the form',
   'Claude asks a question': 'answer its question',
   'a form handed back for an answer': 'finish the form',
   'a form ready for review in the hidden browser, not filled ahead': 'review and submit',

@@ -59,6 +59,35 @@
   }, true);
   /** Whether the box stands as the person's own click left it, with the words it had then. */
   const setByHand = box => { const left = byTheirHand.get(box); return !!left && left.checked === box.checked && left.words === boxWords(box); };
+  // The groups of the page's own choices (page/radios.js) that the person's own press left with nothing chosen: one that held a choice before the press and none once the page had handled it.
+  // Why (Codex on #5060, 21 Dec 2026): any press in the group counted, so a site that reset the group after the person chose "Yes" passed for the person clearing it, and their kept answer was deleted.
+  const clearedByHand = new WeakSet(), pressed = new Map();   // pressed: group -> what it showed before a press the page may still be handling
+  // Read once the page's own handlers have run: right after the press, or at a form read that comes before that.
+  const settlePresses = () => {
+    for (const [group, before] of pressed) if (before && !window.__jobadabraFillKit.radioOps.chosenOf(group)) clearedByHand.add(group);
+    pressed.clear();
+  };
+  window.addEventListener?.('click', event => {
+    if (!event.isTrusted || document.documentElement.hasAttribute('data-jobadabra-driving')) return;
+    const ops = window.__jobadabraFillKit.radioOps, groups = new Set(ops.ariaFields().map(({field}) => ops.groupOf(field.slice(5))));   // the very groups choicesNow reads: one of plain buttons with its own id has no mark
+    const group = event.composedPath().find(el => groups.has(el));
+    if (!group) return;
+    clearedByHand.delete(group);
+    pressed.set(group, ops.chosenOf(group));
+    setTimeout(settlePresses, 0);
+  }, true);
+  /**
+   * Each question answered with the page's own buttons (Yes/No buttons, drawn radios; page/radios.js), as a row of the kept form's snapshot (desktop/ready-fill/live.mjs): the words chosen, '' for none.
+   * Why (21 Dec 2026, seen live): only inputs, menus and text areas were read, so a "Yes" pressed for the person was lost at a restart and their ready form came back with the question open.
+   */
+  const choicesNow = () => (settlePresses(), window.__jobadabraFillKit.radioOps.ariaFields()).map(({field, label}) => {
+    const group = window.__jobadabraFillKit.radioOps.groupOf(field.slice(5));
+    if (!group) return null;
+    const value = window.__jobadabraFillKit.radioOps.chosenOf(group);
+    if (value) clearedByHand.delete(group);   // chosen again since: a later reset is the site's
+    const gave = group.dataset.jobadabraGave, ours = gave !== undefined && gave === value.slice(0, 160);
+    return {id: field, name: field, type: 'choice', label: label.slice(0, 300), value, shown: value, ours, declares: ours ? group.dataset.jobadabraDeclares || '' : '', emptied: clearedByHand.has(group) || undefined};
+  }).filter(Boolean);
   /**
    * Puts back the boxes as the person had left them on this form before it was reopened (`boxes`: [{key, value, words, checked}], desktop/lib/kept-boxes.js).
    * Invariant: a box is pressed only when exactly one on the page has the same id or name, the same value and word for word the same text; changed words are asked again. Each box once, so a
@@ -124,5 +153,5 @@
     }
     return result;
   };
-  Object.assign(window.__jobadabraFillKit, {pickCheckboxOption, setCheckbox, wantsChecked, wantsUnchecked, boxOf, boxWords, setByHand, putBackBoxes, tickConsents, fillConsentChoices});
+  Object.assign(window.__jobadabraFillKit, {pickCheckboxOption, setCheckbox, wantsChecked, wantsUnchecked, boxOf, boxWords, choicesNow, setByHand, putBackBoxes, tickConsents, fillConsentChoices});
 })();

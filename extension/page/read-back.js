@@ -306,6 +306,7 @@
   };
   const writtenByUs = el => {
     if (el.type === 'checkbox' || el.type === 'radio') return tickOfOurs(el);
+    if (el.matches('[role=radiogroup], [data-jobadabra-group]')) { const now = window.__jobadabraFillKit?.radioOps?.chosenOf(el).slice(0, 160); return now === undefined || (!!now && el.dataset.jobadabraGave === now); }   // the page's own buttons: no reader here is no proof it is theirs
     const shown = shownOf(el), gave = alnum(el.dataset.jobadabraGave);
     if (!alnum(shown)) return false;
     if (el.hasAttribute('data-jobadabra-picked')) return severalAt(el) ? oursAmong(el) : !pickedOther(el, String(shown).slice(0, 320)) || chipsOf(el).some(names => minePicks(el).some(pick => names.has(pick)));

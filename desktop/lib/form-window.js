@@ -4,7 +4,7 @@
 // kept in 6.9 s, Ashby 3/3 and its file in 7.1 s; an in-memory step of a one-page app is lost (it opens on its first step).
 // What moves: the address, the page's cookies, its origin's storage, the filled answers (typed back with no AI) and the CV the page held. Never a password, never Submit.
 // The browser is honest (its own user agent, the automation flag on, no stealth plugin). Its profile is deleted when the window closes (cookies are a sign-in).
-// Guards: test/unit/main/form-window.test.js (flags, the move's steps), desktop/integration/app/form-window.test.mjs (a real browser, headless, a local form).
+// Guards: test/unit/main/form-window.test.js (flags, the move's steps), desktop/integration/extension/form-window.test.mjs (a real browser, headless, a local form).
 import fs from 'node:fs';
 import path from 'node:path';
 import {spawn as spawnProcess} from 'node:child_process';
@@ -62,8 +62,8 @@ const READ = `((f) => {
   return e ? (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value) : null;
 })`;
 
-/** The snapshot rows worth typing back: answered, never a password, a dropdown only when an answer was picked (ready-handoff.js answersFromSnapshot keeps the same rule). */
-export const answered = fields => (fields || []).filter(f => f && (f.id || f.name) && f.type !== 'password' && (f.type === 'checkbox' || f.type === 'radio' ? f.value === true : f.type === 'select-one' || f.type === 'select-multiple' ? f.picked === true : String(f.value ?? '') !== ''));
+/** The snapshot rows worth typing back: answered, never a password or a question of the page's own buttons (type 'choice': nothing to type into), a dropdown only when an answer was picked (ready-handoff.js answersFromSnapshot keeps the same rule). */
+export const answered = fields => (fields || []).filter(f => f && (f.id || f.name) && f.type !== 'password' && f.type !== 'choice' && (f.type === 'checkbox' || f.type === 'radio' ? f.value === true : f.type === 'select-one' || f.type === 'select-multiple' ? f.picked === true : String(f.value ?? '') !== ''));
 
 /**
  * Types the hidden tab's answers back into the window's page over `cdp` ({send}): a text by real key input (Input.insertText, so a page's own handlers see it), a box or a picked
