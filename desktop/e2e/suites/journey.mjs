@@ -12,7 +12,6 @@ import {CONTACT, POSTING} from '../lib/apply-fixtures.mjs';
 import {HIDDEN_NEED, backgroundOf, backgroundStateOf, closeHiddenBrowser, evaluateOn, hiddenTargets, linkRuntime, openSessionCard, sessionOf, withFormJudge} from '../lib/background-proof.mjs';
 import {advancePastDue, startJob} from '../lib/apply-hold.mjs';
 import {messages as nextStepPage} from '../../i18n/catalogs/pages/next-step.js';
-import {messages as readyTabPage} from '../../i18n/catalogs/pages/ready-tab.js';
 import {applyingCounts, applyingRow, changedBesides, hiddenForm, journeyReport, until, watchCounts} from '../lib/journey-steps.mjs';
 
 export const name = 'journey';
@@ -29,7 +28,7 @@ export const store = 'sqlite';
 const AMOUNT = '85000';   // the fictional applicant's salary, typed by the test as the person
 const MODES = [{mode: 'fill', label: 'Background', relaunch: false}, {mode: 'auto', label: 'Full automation', relaunch: true}];
 const HANDED = /^(needs_user_handoff|manual_submit_required|ready_for_review|waiting_to_submit)$/;
-const stepWords = nextStepPage.en, readyTabWords = readyTabPage.en;
+const stepWords = nextStepPage.en;
 const kitOf = (form, extra = []) => ({answers: [...form.kit, ...extra], cover_letter: '', check_before_sending: [], eligible: true});
 
 /** The first Sent opens "Your first application is in" with Connect Gmail, whenever its receipt lands: the person says Not now, as nothing here reads mail (it covered the next step's click, 20 Dec 2026). */
@@ -239,8 +238,9 @@ async function refillStep(ctx, step, {form, mode, before}) {
     await until(`the closed form's drawer never offered ${word}`, () => again.isVisible(), Boolean);
     const tab = async () => (await ctx.page.getByRole('tab', {selected: true}).first().textContent())?.replace(/\s*\d+\s*$/, '').trim() || '';   // its name without the count, which the refill changes
     const tabBefore = await tab();
+    const closedTitle = (await ctx.page.locator('#ss-next-title').textContent()).trim();
     await again.click(); row.clicks++;
-    row.ms.feedback = (await until('the press said nothing', () => ctx.page.getByText(readyTabWords.fillingAgain, {exact: true}).first().isVisible(), Boolean)).ms;
+    row.ms.feedback = (await until('the press said nothing', () => ctx.page.locator('#ss-next-title').textContent(), title => !!title && title.trim() !== closedTitle)).ms;   // the drawer says it opens from the press on (renderer/reopening.js)
     // Why (#4977, owner, 20 Dec 2026, via coordinator 27: "We should only continue from that state if possible"): the press goes on in the same session, so its Stop ending is what must go, not its id.
     const {ms} = await until('the stopped job was never filled again', () => backgroundOf(ctx.page, form.url), seen => !!seen && seen.reason !== 'stopped');
     row.ms.answer = ms;

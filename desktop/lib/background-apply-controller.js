@@ -14,7 +14,8 @@ import {FILL_HANDOVER, createBrowserHealth, createFillWatch, createHeldWatch, lo
 import {createFillProgress} from './fill-progress.js';
 import {keptFormsFor} from './kept-forms.js';
 import {createFormKeeper} from './kept-forms-keeper.js';
-import {MAX_BACKGROUND_SESSIONS, WITH_PERSON, roomRefusal} from './background-slots.js';
+import {createBackgroundReads} from './background-reads.js';
+import {MAX_BACKGROUND_SESSIONS, roomRefusal} from './background-slots.js';
 import {extensionToken} from './server-env.js';
 import {notify as notifyDefault, hiddenStopAsked, tellWindow} from './server-hooks.js';
 import {log as appLog} from './log.js';
@@ -242,34 +243,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     jobs.push(...readCommands({filling}));
     return {ok: true, jobs, checks, handoffs, closes: reader.takeEnded().map(session => ({session}))};   // pages of reads Cancel or a timeout ended: the extension closes them (#2624)
   }
-  // Why (13 Dec 2026, measured: Apply on 3 jobs quickly stood still for 150 s): a queued application waits for the waiting reads (commandsForPoll), so it must not hold them back too. No new read joins meanwhile (canRead), so it starts right after them.
-  const readCommands = ({filling}) => {
-    const next = filling || working({queued: false}) ? null : reader.take();
-    return next ? [{session: next.id, url: sessionTabUrl(next.url, next.id), mode: 'read'}] : [];
-  };
-  // Why (13 Dec 2026, owner approved the Ready to send flow: up to 3 filled forms wait for hours while the next run checks new jobs; the same day, the 150 s wait above): an application the app still works on keeps a read
-  // out, an unknown state too. One that waits for the person does not: it has its own window and nothing more is done to it (before, any open application did, #2602). One that is only queued (nothing of it is open yet)
-  // keeps out a NEW read, never one that already waits: `queued: false` leaves it out (readCommands).
-  const working = ({queued = true} = {}) => terminals.list().some(item => {
-    const state = latest.get(item.id)?.state || item.background?.state;
-    return item.background && !item.outcome && !WITH_PERSON.has(state) && (queued || state !== 'queued');
-  });
-  /** Why no form can be read now: 'noBrowser' (not downloaded yet) or 'busy' (an application is being filled or sent in it); '' when one can. The words: renderer/apply-triage-pick.js. */
-  const cannotRead = () => (!browserOf().ready() ? 'noBrowser' : working() ? 'busy' : '');
-  const canRead = () => !cannotRead();
-  /** Reads one job's application form in the hidden browser without filling or pressing anything; resolves with the mode table's flags, {unreadable: true, why} when it could not be read (cannotRead, a timeout), or null after a Cancel. Takes the job ({url}). */
-  let triageCancels = 0;   // counts Cancels, so a read that was waiting for the browser can tell one arrived
-  async function triageRead(job) {
-    const why = cannotRead();
-    if (why) return {unreadable: true, why};
-    // Why (#2636 and 18 Dec 2026, QA #18): reconnect or start the owned browser for every read, since a remembered owner can outlive its browser. Show startup and queue time independently.
-    const generation = triageCancels, url = job?.url;
-    tellWindow('triageStep', {url, step: 'browser'});
-    ({owner} = await browserOf().start({port, token: token()}));
-    if (generation !== triageCancels) return null;   // Cancel came while the browser was starting: the read is never queued behind it (Gitar on #2636)
-    tellWindow('triageStep', {url, step: 'queued'});
-    return reader.read(url);
-  }
+  const {readCommands, cannotRead, canRead, triageRead, cancelTriage, readNews} = createBackgroundReads({reader, terminals, latest, browserOf, startBrowser: async () => { ({owner} = await browserOf().start({port, token: token()})); }});
   const unsaved = new Set();   // jobs an earlier run held whose quit hand-over write threw: the poll leaves them out until one saves (Gitar on #2598)
   // Hands one background job to the person through the store's interrupted check (`options`: afterMs, quit) with its own words; -> the saved state, or null when it was not handed over.
   async function handOverInterrupted(item, options) {
@@ -359,8 +333,6 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     for (const [key, value] of judgments) if (now() - value.at > 120000) judgments.delete(key);
     return {proof, signature};
   }
-  // A form read's step or answer: no application item behind it. `over`: the app gave this read up, so the extension presses nothing more for it.
-  const readNews = ({action, session, step, ...rest}, id = String(session || '')) => (action === 'triage-read' ? {ok: reader.report(id, rest)} : {ok: reader.step(id, String(step || '')), ...(reader.holds(id) ? {} : {over: true})});
   async function handle(payload = {}) {
     if (owner && payload.owner === owner && READ_NEWS.has(payload.action)) return readNews(payload);   // Why (13 Dec 2026): behind a poll of 18-27 s a read's news came too late for its 30 s
     return serial(async () => {
@@ -431,7 +403,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     });
   }
   /** The person's "It was not sent" on a pressed job (store.notSent), and its tab closes. -> whether the job held such a press. Called only by the window's own handlers. */
-  const notSent = url => serial(async () => { const item = terminals.byUrl(url); return !!await store.notSent(url) && (item?.background && await browserOf().closeSession(item.id).catch(() => false), true); });
+  const notSent = url => serial(async () => { const item = terminals.byUrl(url), state = await store.notSent(url); if (state && item?.background) { cache(item, state); await browserOf().closeSession(item.id).catch(() => false); } return !!state; });
   /**
    * The person's Stop on one hidden-browser application (the card, ⌘K): handed to them in the store at once. -> the saved state, or null (unknown, already theirs, being sent or sent).
    * Why (5 Nov 2026, review of [ap] 6/7): the Stop was only a mark on the session that the next poll read, and the job's own fill report cleared it first
@@ -496,5 +468,5 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   // cs 4/4 (lib/background-apply-cloud.js): which items the cloud may hold, the move of one, the site's outcome written back.
   const cloud = createCloudSide({store, terminals, serial, cache, itemFor, closeSession: id => browserOf().closeSession(id), notify, tellAway, applied: () => (applied ||= appliedMessageFor(storage)), log, now, ownFile: keeper.ownFile});
-  return {continuing: () => reopened.size, heldParts: {store, owner: () => owner, browser: browserOf, cache, serial, keeper, reopen: async (item, state) => { restored(item, state); terminals.clearStuck?.(item.id); ({owner} = await browserOf().start({port, token: token()})); wakeBrowser('a continued form'); }}, cloud, personPress, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => { progress.sign(id); held.sign(id); }, keepForms, keepEdit, cancel, notSent, stopOne, stopMany: ids => stopBackground(ids, {itemFor, browser: browserOf, stopOne}), endHandoff, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, cannotRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
+  return {continuing: () => reopened.size, heldParts: {store, lastRun: id => latest.get(id) || null, owner: () => owner, browser: browserOf, cache, serial, keeper, reopen: async (item, state) => { restored(item, state); terminals.clearStuck?.(item.id); ({owner} = await browserOf().start({port, token: token()})); wakeBrowser('a continued form'); }}, cloud, personPress, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => { progress.sign(id); held.sign(id); }, keepForms, keepEdit, cancel, notSent, stopOne, stopMany: ids => stopBackground(ids, {itemFor, browser: browserOf, stopOne}), endHandoff, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, cannotRead, triageRead, cancelTriage};
 }
