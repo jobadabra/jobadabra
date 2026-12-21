@@ -165,6 +165,7 @@ while :; do
     # Why (20 Dec 2026, owner: "all the PRs should have no findings from Claude or Codex. Everything should be fixed for the PR to be considered ready"): a PR that carries a "Codex: …" label (tools/codex-label.mjs)
     #   is READY only on "Codex: no findings" or "Codex: resolved", and only when Codex's own state comment says the same of THIS head: the label can lag a push or a second review. The comment is parsed as
     #   tools/codex-label.mjs stateOf does. A failed review holds it too, said once per failure: the owner decides.
+    #   Since 21 Dec 2026 (owner: "Don't hold") a late low Codex note does not hold, and a clean review also stands for a head with the same own change.
     # Why (21 Dec 2026, tools/review-carry.mjs): the workflow's own marker comments count too: a clean review carried to this head, and a review whose only open notes are late low ones.
     codex_said="$(jq -r '(.headRefOid // "") as $head | def from($who): ((.author.login // "") | sub("\\[bot\\]$"; "")) == $who;
         ([.comments[]? | select(from("github-actions")) | .body // ""]) as $ours

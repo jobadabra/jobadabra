@@ -141,7 +141,7 @@ export function reviewPayload(result, sha, {from = '', approveAllowed = true, pa
   if (held.length) lines.push('', ...held.map(item));
   // Why (owner, 21 Dec 2026, asked by the coordinator: "Don't hold"): a new low note about code unchanged since the last review opens no thread and holds nothing.
   if (later.length) lines.push('', '**For later** (new low notes about code unchanged since the last review; nothing to do before the merge):', ...later.map(f => `${item(f)}: ${String(f.body || '').replace(/\s+/g, ' ')}`));
-  // Why (owner, 14 Dec 2026, asked via AskUserQuestion: "Approve, but answer it (Recommended)"): `.gitar/config/approve.md` wants no finding of any severity left open, his 5 Nov rule never blocks on a low one; so a low one is approved and said here, also when it got no inline thread.
+  // Why (owner, 14 Dec 2026, asked via AskUserQuestion: "Approve, but answer it (Recommended)"): `.gitar/config/approve.md` wants no finding of any severity left open, his 5 Nov rule never blocks on a low one; so a low one is approved and said here, also when it got no inline thread. Since 21 Dec 2026 a later review's low note about unchanged code is only listed "For later", above (owner: "Don't hold").
   if (held.length && verdict === 'APPROVE') lines.push('', `Before the merge: fix or answer ${held.length === 1 ? 'the small finding' : `the ${held.length} small findings`} above.`);
   const packed = encodeURIComponent(JSON.stringify(findings.map(f => ({severity: f.severity, path: f.path, line: f.line, title: f.title})))).slice(0, 4000);
   lines.push('', `<!-- claude-review${part && verdict === 'APPROVE' ? '-part' : ''} sha=${sha} findings=${packed}${part ? ` paths=${encodeURIComponent(part.paths.join(' '))}` : ''} -->`);
@@ -246,6 +246,7 @@ export function promptFor({number, head, base, from, prior, rules = '', approval
   return template.replace('{{pr}}', () => number).replace('{{head}}', () => head).replace('{{range}}', () => range).replace('{{prior}}', () => previous).replace('{{rules}}', () => rules || '(this repository has no Gitar review rules: review by CLAUDE.md and AGENTS.md)').replace('{{approval}}', () => approval || '(this repository has no `.gitar/config/approve.md`)');
 }
 
+/** Says whether this head gets a model run (outputs for the workflow), or carries the last approval to it when the PR's own change is the same. */
 export function gate(env = process.env, run = gh) {
   const repo = env.GITHUB_REPOSITORY, manual = env.MODE === 'manual', number = env.PR;
   // Why (13 Nov 2026, cr): fail closed: an ask is the owner's or a member's, or a dispatcher's (who has write access); anything else, including an empty value, is refused.

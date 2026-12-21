@@ -10,6 +10,7 @@ const colors = {
 
 /** Our own marker comments, read only from the workflow's account: a clean review carried to a head whose own change is the same, and a reviewed head whose only open notes are late low ones. */
 export const carriedMark = (head, from) => `<!-- codex-carried: ${head} from=${from} -->`;
+/** The marker of a reviewed head whose only open Codex notes are late low ones. */
 export const laterMark = head => `<!-- codex-later: ${head} -->`;
 const said = (comments, mark) => comments.some(c => c.user?.login === 'github-actions[bot]' && (c.body || '').includes(mark));
 
