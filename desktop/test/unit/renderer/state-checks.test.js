@@ -129,3 +129,15 @@ test('a row a check judged and found nothing wrong on is one look, once per row 
   assert.equal(looks['ready-open-question'], undefined, 'a broken row is no look, nor one being sent');
   assert.equal(looks['counter-rows'], undefined);
 });
+
+test('a row its rule does not judge is no look: an apply still starting, Full automation or our servers asked whether it was sent, a Ready row with no step, a step that is not on the form\'s page', () => {
+  const looksOf = one => { const checks = createStateChecks(); checks.read([one], MIN); return checks.takeLooks(); };
+  assert.equal(looksOf({id: 'a', workStage: 'needs', starting: true})['two-states'], undefined);
+  assert.equal(looksOf({id: 'a', workStage: 'needs'})['two-states'], 1);
+  assert.equal(looksOf({id: 'b', step: 'ConfirmSent', total: 8, background: {mode: 'auto'}})['sent-asked-no-press'], undefined);
+  assert.equal(looksOf({id: 'b', jobAsks: true, total: 8, background: {server: true}})['sent-asked-no-press'], undefined);
+  assert.equal(looksOf({id: 'b', step: 'ConfirmSent', total: 8, background: {mode: 'fill'}})['sent-asked-no-press'], 1);
+  assert.equal(looksOf({id: 'c', stage: 'ready', step: ''})['ready-open-question'], undefined);
+  assert.equal(looksOf({id: 'd', stage: 'needs', step: 'Answer'})['step-without-page'], undefined);
+  assert.equal(looksOf({id: 'd', stage: 'needs', step: 'Tick'})['step-without-page'], 1);
+});
