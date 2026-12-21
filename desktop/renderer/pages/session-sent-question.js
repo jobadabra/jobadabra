@@ -12,7 +12,7 @@ export function sentDay(item) {
   field.append(el('span', 'muted small', word('sentOn')), input);
   const attempt = sessionDay(item.background?.submittedAt) || word('unknownDate');
   const line = el('div');
-  line.append(el('span', 'muted small', word('attemptedOn', {date: attempt})), field);
+  line.append(el('p', 'rich-p muted small', word('attemptedOn', {date: attempt})), field);
   return line;
 }
 /** The two ways to record a verified outcome, as #ss-actions' buttons: two equal answers, neither the yellow one. The day is read when the person confirms it was sent. */
