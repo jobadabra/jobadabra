@@ -24,6 +24,7 @@ export function rightsOf(lines) {
   for (const row of rows) {
     const zone = zoneOfLabel(row.label), status = OLDER[row.value] ?? row.value;
     if (zone && status === FREELY) work.push(...ZONE_WORDS[zone.id]);
+    else if (!zone && status === FREELY) work.push(row.label);   // a country's own row; with a permit it clears nothing here (the engine pairs permits with zones only)
     else if (zone && status === PERMIT) permit.push(zone.label);
   }
   const unread = (lines || []).filter(line => isOldLine(line) && String(line.value ?? '').trim() && !isAsked(line.value)).map(line => `${line.label}: ${line.value}`);
