@@ -105,7 +105,7 @@ export const reportPage = () => openReport({about: screenKey().split(':')[0]});
 export function init(deps) {
   app = deps;
   addCommand({group: 'Go to', name: () => t('pagesReport.problemTitle'), hint: '', keywords: 'report bug broken wrong problem feedback', run: () => void reportPage()});
-  const flag = $('ss-report');
+  const flag = $('ss-tell');
   flag.title = t('pagesReport.applicationButton');
   flag.setAttribute('aria-label', flag.title);
   flag.addEventListener('click', () => reportApplication(shared.openSessionId));

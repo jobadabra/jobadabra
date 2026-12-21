@@ -29,7 +29,7 @@ before(() => {
     $('report-send').click();
     await kit.until(() => !dialog().open, 'the window closing after Send');
     await kit.until(() => document.body.textContent.includes('Report sent'), 'the toast');
-    $('ss-report').click();
+    $('ss-tell').click();
     await kit.until(() => dialog().open, 'the window from the drawer\'s flag');
     const flag = {title: $('report-title').textContent, pressed: [...$('report-chips').children].filter(one => one.getAttribute('aria-pressed') === 'true').length};
     return {linkText, row, flag, severe: kit.severe('report')};

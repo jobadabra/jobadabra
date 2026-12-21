@@ -1,4 +1,4 @@
 /* Send feedback stays at full strength over any dialog's dimming: its button's shape is cut out of the backdrop (--feedback-hole, set by pages/app-feedback.js), because it works there. Not over feedback's own dialog. */
 dialog:not(#app-feedback-dialog)::backdrop { clip-path: var(--feedback-hole, none); }
 /* The report window of a place (pages/report.js): its reasons sit between the question and the box. */
-.report-chips { margin-bottom: var(--sp-4); }
+.report-reasons { margin-bottom: var(--sp-4); }
