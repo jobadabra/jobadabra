@@ -8,6 +8,9 @@ import {HIDDEN_NEED, autoFormOf, backgroundOf, closeHiddenBrowser, evaluateOn, h
 import {hangOf, moveAppWaitClock, pollOwnedBackground, startJob, waitOn} from './apply-hold.mjs';
 import {FORMS} from './forms.mjs';
 import {POSTING} from './apply-fixtures.mjs';
+import {messages as nextStepPage} from '../../i18n/catalogs/pages/next-step.js';
+
+const stepWords = nextStepPage.en;
 
 /** Starts one fixture job in `mode` (fill or auto, wait `waitMin`) and waits for the state the app holds it in. -> the posts count before the quit. */
 async function holdJob(ctx, {form, seed, mode, waitMin, held, seen}) {
@@ -87,8 +90,10 @@ export async function runRestartSteps(ctx, {urls}) {
       if (!Object.values(before).some(value => value && value !== true)) throw new Error(`the form at the check holds no answer to bring back: ${JSON.stringify(before)}`);
       await ctx.relaunch();
       await openSessionCard(ctx.page, checkForm);
-      const again = ctx.page.locator('#ss-actions button').filter({hasText: /^Fill it again$/}).first();
-      await again.waitFor({state: 'visible', timeout: 0});
+      // The drawer's one button says what the press does: Continue from the kept answers, or Fill it again when none were kept (renderer/live-card.js goOn).
+      const word = (await atCheck())?.kept ? stepWords.buttonContinue : stepWords.buttonFillAgain, again = ctx.page.getByRole('dialog').getByRole('button', {name: word, exact: true});
+      check.what = `the form at the check offered no ${word} after the start`;
+      await waitOn(ctx, check, () => again.isVisible().catch(() => false), Boolean);
       if (!stopped(await atCheck()) || await page()) throw new Error(`after the start the form at the check was opened with nobody there: ${JSON.stringify(check.state)}`);
       await again.click();
       check.what = 'the pressed form never came back to its check';
