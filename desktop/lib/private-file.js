@@ -59,6 +59,13 @@ function schedule(file, entry) {
   entry.timer.unref?.();
 }
 
+/** Removes `file` for good: a save still waiting for it is dropped, so it cannot bring the file back. */
+export function dropPrivate(file) {
+  const entry = waiting.get(file);
+  if (entry) settle(file, entry);
+  fs.rmSync(file, {force: true});
+}
+
 /** The Retry of "could not save": starts the wait again for the newest value. @returns {boolean} false when nothing is waiting for `file` */
 export function retryPrivate(file) {
   const entry = waiting.get(file);

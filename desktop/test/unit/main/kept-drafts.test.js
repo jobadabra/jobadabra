@@ -58,3 +58,30 @@ test('a draft that cannot be written is said so', () => {
   assert.deepEqual(drafts.put('s1', 'City', 'Berlin', 'kept'), {ok: false});
   assert.deepEqual(lines, [['drawer pick not kept', 'ENOSPC']]);
 });
+
+test('an older write\'s result never takes back a newer pick, and nothing is made again after the application ended', t => {
+  const at = folder(t), kept = createKeptForms(at);
+  kept.drafts.put('s1', 'Visa', 'Yes');
+  kept.drafts.put('s1', 'Visa', null, 'No');   // the result of the pick before this one
+  assert.deepEqual(kept.drafts.of('s1'), {Visa: 'Yes'});
+  kept.drafts.put('s1', 'Visa', null, 'Yes');
+  assert.deepEqual(kept.drafts.of('s1'), {});
+  kept.forget('s1');
+  kept.drafts.put('s1', 'Visa', null, 'Yes');   // the old drawer's word after the receipt
+  assert.deepEqual(fs.existsSync(path.join(at, 'drafts', 's1.json')), false);
+});
+
+// Windows holds a file open now and then: the write waits, and the disk still has the older words.
+test('the next pick is added to what this app last wrote, not to what the disk still holds', t => {
+  const at = folder(t), kept = createKeptForms(at);
+  kept.drafts.put('s1', 'City', 'Berlin');
+  fs.writeFileSync(path.join(at, 'drafts', 's1.json'), JSON.stringify({version: 1, session: 's1', at: Date.now(), drafts: []}));
+  kept.drafts.put('s1', 'Visa', 'No');
+  assert.deepEqual(kept.drafts.of('s1'), {City: 'Berlin', Visa: 'No'});
+});
+
+test('a value too long to keep is refused, never cut in half', t => {
+  const kept = createKeptForms(folder(t));
+  assert.equal(kept.drafts.put('s1', 'About you', 'x'.repeat(200_000)), false);
+  assert.deepEqual(kept.drafts.of('s1'), {});
+});

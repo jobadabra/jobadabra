@@ -34,7 +34,7 @@ export async function answerInPage(item, given, on, ask = askKeep, {more = false
     const missed = (result?.written || []).filter(each => !each?.ok).map(each => each.label).filter(Boolean);   // the fields that did not take their answer: named, their typed values kept in the drawer
     const said = result?.error || t(result?.tooLong ? 'pagesReadyTab.answerTooLong' : 'pagesReadyTab.answerNotInPage');
     on.toast?.(t('pagesReadyTab.continueFilling'), missed.length ? `${said} ${missed.join(' · ')}` : said, sessionPlace(item), 'warn');
-    return 'refused';
+    return missed.some(label => given.some(one => one.question === label)) ? 'refused' : 'failed';   // the page's own no to this field, or anything else (A112)
   }
   for (const one of given) if (result.formOnly?.includes(one.question)) one.formOnly = true;   // remembered on the answer: the keep question may come only after a later one
   if (more) return 'done';   // questions are left: the run waits, and the keep question comes once, after the last

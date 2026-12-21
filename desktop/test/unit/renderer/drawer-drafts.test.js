@@ -28,6 +28,7 @@ globalThis.window.pilot = new Proxy({
   sessionDrafts: async id => ({drafts: {...stored[id]}}),
   sessionDraft: async (id, label, value, why) => { logged.push([id, label, why]); stored[id] ||= {}; if (value === null) delete stored[id][label]; else stored[id][label] = value; return {ok: true}; },
   sessionAnswerHeld: async () => reply,
+  rememberAnswer: async () => ({ok: true}),
 }, {get: (all, key) => all[key] || (async () => null)});
 const {renderLive, closeLive} = await import('../../../renderer/pages/session-live.js');
 await import('../../quiet-menu.js');
@@ -79,4 +80,15 @@ test('after a restart the drawer shows what was kept on disk, and a cleared answ
   input.dispatch('input', {target: input});
   await settle();
   assert.equal(stored.three.City, '');
+});
+
+test('answers Continue has saved are no longer drafts', async t => {
+  t.after(closeLive);
+  await open(closed('done'));
+  press('Do you need a visa?', 'No').click();
+  await settle();
+  const on = [...doc.getElementById('ss-actions').querySelectorAll('button')].find(one => one.textContent === 'Continue');
+  on.dispatch('click', {currentTarget: on});
+  await settle();
+  assert.deepEqual(stored.done, {});
 });

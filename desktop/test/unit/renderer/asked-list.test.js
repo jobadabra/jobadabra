@@ -229,3 +229,12 @@ test('a choice the page refuses is not shown as chosen, and its draft is taken b
   assert.deepEqual([...list.querySelectorAll('button')].filter(one => one.getAttribute('aria-pressed') === 'true'), []);
   assert.deepEqual(kept, [['Visa', 'No', 'kept'], ['Visa', null, 'refused']]);
 });
+
+// Early review of A112: a browser that timed out is no refusal by the page.
+test('a write that failed for another reason keeps the pick, with Use to try again', async () => {
+  const kept = [], list = askedList({pending: ['Visa'], choices: [{label: 'Visa', options: ['Yes', 'No']}]}, {write: async () => 'failed', keep: (item, value, why) => kept.push(why)});
+  button(list, /^No$/).click(); await settle(); await settle();
+  assert.deepEqual([...list.querySelectorAll('button')].filter(one => one.getAttribute('aria-pressed') === 'true').map(one => one.textContent), ['No']);
+  assert.ok(button(list, /^Use$/));
+  assert.deepEqual(kept, ['kept']);
+});

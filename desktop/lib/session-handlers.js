@@ -210,7 +210,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   // What they pick or type in the drawer, kept with its session at once (A112, lib/kept-drafts.js).
   const draftOf = draftKeeping(() => keptFormsFor(storage).drafts, appLog);
   checkedSessions.handle('sessionDrafts', (_, id) => ({drafts: draftOf.of(String(id))}));
-  checkedSessions.handle('sessionDraft', (_, id, question, value, why) => draftOf.put(String(id), question, value, why, terminals.get(String(id))?.background?.asks));
+  checkedSessions.handle('sessionDraft', (_, id, question, value, why, was) => draftOf.put(String(id), question, value, why, terminals.get(String(id))?.background?.asks, was));
   // Continue filling on a held form: the person's answers into the page it holds, then the run goes on there (lib/held-answer.js); {gone: true} sends the window to Fill it again. Logged without values.
   checkedSessions.handle('sessionAnswerHeld', async (_, id, answers, more = false) => {
     const result = await answerHeld(terminals.get(String(id)), answers, background().heldParts, {more: more === true});
