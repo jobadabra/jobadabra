@@ -393,13 +393,13 @@ async function withEndedRuns(chosen, jobs, n, release, eligibility, signal) {
 
 // `prepare` gets a missing kit ready through Apply readiness (the app's step, one job at a time): with it, a batch with fewer than N ready jobs drafts the rest first.
 // mode 'background' (Background or Full automation, applyMode 'fill'/'auto'): the chosen jobs go to `enqueue` (the hidden browser's queue, lib/background-apply-controller.js).
-export async function start(storage, {n, mode, applyMode, jobCodes}, open = openBrowser, list = pipeline.jobs, launch = session.launch, next = nextWithKits, prepare = null, report = () => {}, {signal = null, focus = openFormTab, enqueue = null, tailor = null, admit = null, release = job => backgroundApplyFor(storage).releaseEnded(job), move = refuseMove} = {}) {
+export async function start(storage, {n, mode, applyMode, jobCodes}, open = openBrowser, list = pipeline.jobs, launch = session.launch, next = nextWithKits, prepare = null, report = () => {}, {signal = null, focus = openFormTab, enqueue = null, tailor = null, admit = null, release = job => backgroundApplyFor(storage).releaseEnded(job), move = refuseMove, shown = null} = {}) {
   n = Math.max(1, Math.min(10, Number(n) || 1));
   list = onlyThese(list, jobCodes);   // Apply to jobs… from the Jobs list's selection: only the ticked jobs (every read of the list, the redraft loop's too)
   // Why (2026-11-07, owner): one batch uses one saved eligibility choice across selection, drafting, and the reread after drafting.
   const eligibility = {allowIneligible: applyOf(storage.settings?.()).allowIneligible};
   if (mode === 'agents') return startAgents(storage, n, {list, launch, next, prepare, report, eligibility});
-  let {jobs} = await list(storage);
+  let jobs = shown?.({jobCodes, n, pick: read => pick(read, n, eligibility)}) || (await list(storage)).jobs;   // the list on screen when it holds every job asked for (lib/shown-list.js), else the store's
   let chosen = pick(jobs, n, eligibility);
   // Why (18 Dec 2026, QA #03): check real candidates for room before drafting kits or tailoring CVs; enqueue checks again with those actually going to the browser.
   const admission = await admit?.([...chosen, ...(prepare ? pickMissing(jobs, n - chosen.length, eligibility) : [])]);

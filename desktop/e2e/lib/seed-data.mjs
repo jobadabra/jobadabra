@@ -1,5 +1,6 @@
 // A suite's own data, written through the store the app uses (ctx.data, lib/store-call.mjs), so one seed works on this Mac's store and on Notion (P7 step 4).
 // Each helper writes what the app itself would: the same entities, fields and sections. Guarded by test/seed-data.test.mjs.
+// Job: serve stored answers
 import {tailoredFiles as notionTailoredFiles} from './notion.mjs';
 
 export const KIT_SECTION = '📝 Application kit';         // src/stores/base.py KIT_SECTION
@@ -15,6 +16,8 @@ export async function addKitJob(ctx, {title, company, url, kit, fit = 80, descri
   await ctx.data('applications', 'update', {app_id: made.id, fields: {fit, next_step: nextStep}});
   if (kit) await ctx.data('applications', 'set_section', {app_id: made.id, name: KIT_SECTION, markdown: kitMarkdown(kit)});
   if (description) await ctx.data('applications', 'set_section', {app_id: made.id, name: DESCRIPTION_SECTION, markdown: description});
+  // Why (21 Dec 2026, A57): on Notion a batch chooses from the list the window shows, and a job reaches a person's window by a list reload; one written behind the app's back had none.
+  if (ctx.store !== 'sqlite') await ctx.page?.evaluate(() => window.pilot?.jobs?.()).catch(error => console.log(`  the window's list was not reloaded after seeding: ${String(error?.message || error).slice(0, 120)}`));
   return made;
 }
 

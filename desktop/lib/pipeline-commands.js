@@ -32,9 +32,10 @@ export function focusDisplayReply(value) {
 export const jobs = sharedRead('engine jobs', async (storage, limit = 200, run = engineRun) => {
   // Why (2 Nov 2026, owner): an engine newer than this app refuses the run (src/paths.py OUTDATED_APP); the list says "Restart it", never a wrong or an empty list.
   let outdated = false;
+  const readAt = new Date().toISOString();   // before the read: a list is as old as its first question to the store, not its answer (lib/shown-list.js)
   const {code, stdout} = await run(storage, ['src.desktop', 'jobs', '--limit', String(limit)], line => { if (/was updated while it was open/.test(line)) outdated = true; });
   if (code !== 0) throw new Error(outdated ? OUTDATED_LINE : 'Could not read the job list');
-  return viewCache.withHeldWrites(storage, markFormOnly(storage, markCancelled(storage, markNotSent(storage, markFinished(storage, JSON.parse(stdout.trim().split('\n').pop()))))));   // Why (#2758; 13 and 21 Dec 2026): the app's own recent writes, the person's "It was not sent" and cancels, and the questions only a form takes, for every caller of the list (view-cache.js, job-flags.js)
+  return viewCache.withHeldWrites(storage, markFormOnly(storage, markCancelled(storage, markNotSent(storage, markFinished(storage, {...JSON.parse(stdout.trim().split('\n').pop()), readAt})))));   // Why (#2758; 13 and 21 Dec 2026): the app's own recent writes, the person's "It was not sent" and cancels, the questions only a form takes, and when the store was asked, for every caller of the list (view-cache.js, job-flags.js)
 }, {keyOf: (storage, limit) => limit ?? 200});
 
 // The Calendar's jobs: Applications rows only (src/desktop.py calendar), a fraction of the full list's read.

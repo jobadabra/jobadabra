@@ -24,8 +24,11 @@ export const FLOWS = {
   apply: {steps: ['open', 'take', 'fill'], limitMs: 10 * MIN,   // lib/apply-flow-watch.js; a form tab nobody took says nothing, so only this limit tells it
     reasons: ['no-browser', 'account', 'by-email', 'told', 'no-form', 'nothing-filled', 'unclear', 'site-broken', 'extension-stopped']},
   batch: {steps: ['prepare', 'start'], limitMs: 90 * MIN, reasons: ['form-check', 'no-browser', 'not-prepared', 'not-read', 'not-saved', 'none-to-start']},   // lib/batch-flow.js; up to 16 kits are drafted first, one at a time
+  'batch-open': {steps: ['press', 'open'], limitMs: 95 * MIN, reasons: ['never-opened', 'none-to-start', 'form-check'], notes: ['ready', 'prepared']},   // lib/open-flow.js: the press until the first form opens; kits and CVs may be made first
+  continue: {steps: ['press', 'open'], limitMs: 5 * MIN, notes: ['kept', 'fresh', 'running'],   // lib/open-flow.js: Continue and Fill it again
+    reasons: ['answers-lost', 'never-opened', 'browser-silent', 'not-saved', 'not-read', 'no-session', 'no-browser', 'no-room', 'sent-unsure', 'linkedin-paused', 'held', 'not-eligible']},
   background: {steps: ['queue', 'fill', 'ready', 'send'], limitMs: 150 * MIN,   // the person's own wait before a send is up to 120 min (renderer/apply-settings-model.js LIMITS.waitMin)
-    reasons: ['never-started', 'cloud', 'no-form', 'incomplete-or-uncertain', 'page-changed-or-incomplete', 'submission-outcome-unknown', 'attempt-already-reserved', 'browser-session-unavailable', 'judgment-unavailable', 'page-unavailable', 'page-moved', 'submit-not-pressed',
+    reasons: ['never-started', 'not-saved', 'cloud', 'no-form', 'incomplete-or-uncertain', 'page-changed-or-incomplete', 'submission-outcome-unknown', 'attempt-already-reserved', 'browser-session-unavailable', 'judgment-unavailable', 'page-unavailable', 'page-moved', 'submit-not-pressed',
       'captcha-preflight', 'captcha-runtime',   // words-ok: our own hand-off reason ids, not page knowledge
       'bot-check-unknown', 'not-eligible', 'send-not-allowed-here', 'needs-user', 'review-requested', 'opened-in-browser', 'sign-in-required', 'linkedin-not-confirmed', 'linkedin-send-off', 'linkedin-send-paused',
       // Why (16 Dec 2026, install on 0.9.62, Flow health "fill: other ×3"): the run's own endings (lib/background-apply-store.js FINISHED_REASONS) were missing, so a fill that stood still

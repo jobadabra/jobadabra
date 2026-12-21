@@ -105,7 +105,7 @@ test('a job the store refuses as not eligible comes back as a plain answer with 
   assert.deepEqual(touched, [], 'no session started, no browser launched');
 });
 
-test('in a batch, an ineligible job is skipped and said while the others still start; any other failure stops the batch with its own words', async () => {
+test('in a batch, an ineligible job is skipped and said while the others still start; any other failure is said on its own job', async () => {
   touched.length = 0;
   const queue = async url => (url.endsWith('/lead') ? refuse() : {session: `s-${url.slice(-1)}`});
   const terminals = {list: () => [], byUrl: () => null, record: () => null, startForm: ({id}) => { touched.push(`startForm ${id}`); return {id}; }};
@@ -117,9 +117,8 @@ test('in a batch, an ineligible job is skipped and said while the others still s
   assert.deepEqual(touched, ['startForm s-b', 'browser.start']);
   const broken = await make({config: fillConfig, store: {queue: async () => { throw new Error('Could not write the application record.'); }}, browser: {ready: () => true, start: spy('browser.start')}})
     .enqueue([{url: 'https://jobs.example.test/a'}, {url: 'https://jobs.example.test/b'}], 'fill');
-  assert.deepEqual(broken, {ok: false, error: 'Could not write the application record.', outcomes: [
-    {url: 'https://jobs.example.test/a', title: '', company: '', status: 'failed', reason: 'Could not write the application record.', fault: 'not-saved'},
-  ]}, 'a real failure stays distinct from "not eligible" and is shown for its job');
+  assert.deepEqual(broken, {ok: false, error: 'Could not write the application record.', outcomes: ['a', 'b'].map(id => (
+    {url: `https://jobs.example.test/${id}`, title: '', company: '', status: 'failed', reason: 'Could not write the application record.', fault: 'not-saved'}))}, 'a real failure stays distinct from "not eligible" and is shown for its job');
 });
 
 // Why (2026-10-28, owner: "Finish the 'Full automation' flow"; project safety rule "10-minute wait with Stop"): the one test of the wait: once the person has pressed Stop, an elapsed timer must never issue the press.

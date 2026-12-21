@@ -8,13 +8,13 @@ import {cancellable} from '../../../renderer/session-state.js';
 
 const here = path.resolve(import.meta.dirname, '../../..');
 
-function setup({choice = 0, unapply = async () => ({ok: true}), hiddenCancel = async () => ({closed: true}), whileAsked = () => {}} = {}) {
+function setup({choice = 0, unapply = async () => ({ok: true}), hiddenCancel = async () => ({closed: true}), whileAsked = () => {}, queueing = undefined} = {}) {
   terminals._reset();
   const handles = new Map(), calls = [], dialogs = [], logs = [], writes = {now: 0, most: 0}, settings = {};
   registerSessionHandlers({ipcMain: {handle: (name, fn) => handles.set(name, fn)}, appLog: (area, message) => logs.push(`${area}: ${message}`),
     storage: {settings: () => settings, saveSettings: patch => Object.assign(settings, patch)}, getWindow: () => null, here, DEMO: false, nativeImage: {createFromPath: () => ({})},
     dialog: {showMessageBox: async (_window, options) => { dialogs.push(options); whileAsked(); return {response: choice}; }},
-    background: () => ({cancel: async id => { calls.push(`hidden browser closes ${id}`); return hiddenCancel(id); }}),
+    background: () => ({queueing, cancel: async id => { calls.push(`hidden browser closes ${id}`); return hiddenCancel(id); }}),
     closeTab: async ({id}) => { calls.push(`Chrome tab closes ${id}`); return true; },
     review: {queueClose: () => {}, tabOpen: () => undefined, delivered: async () => false, tabOf: () => '', forget: () => {}, allStates: () => []},
     pipeline: {unapply: async (_storage, url) => {
@@ -144,4 +144,22 @@ test('a single Cancel the store refuses goes back to its own state', async () =>
   const result = await cancel('chrome');
   assert.equal(result.ok, false);
   assert.equal(terminals.get('chrome')?.cancelling, false, 'no longer "Cancelling…"');
+});
+
+test('Cancel all while a batch is still being queued: the batch stops, a row that came while the person was asked is cancelled too, and no schedule takes its jobs', async () => {
+  let stopped = 0;
+  const urls = ['https://jobs.example.test/late', 'https://jobs.example.test/not-yet'];
+  const s = setup({queueing: () => ({stop: () => { stopped++; }, ids: () => ['late'], urls: () => urls}), whileAsked: () => {
+    assert.equal(stopped, 0, 'nothing stops before the yes');
+    terminals.startForm({id: 'late', url: urls[0], company: 'Adventure Works'});
+    terminals.record('late').background = {mode: 'fill', state: 'queued'};
+    terminals.startForm({id: 'other', url: 'https://jobs.example.test/other', company: 'Own press'});
+  }});
+  assert.deepEqual(await s.cancelAll(), {ok: true, count: 4});
+  assert.equal(stopped, 1);
+  assert.deepEqual(terminals.list().map(item => item.id).sort(), ['other', 'reading', 'sending', 'sent'], 'an application the person started themselves meanwhile stays');
+  assert.ok(urls.every(url => s.settings.scheduledApply.taken[url] || s.settings.scheduledApply.taken.includes?.(url)));
+  const kept = setup({choice: 1, queueing: () => ({stop: () => { stopped++; }, ids: () => [], urls: () => urls})});
+  await kept.cancelAll();
+  assert.equal(stopped, 1, '"Keep them" lets the batch go on');
 });

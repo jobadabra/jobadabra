@@ -64,6 +64,8 @@ import {applyOf, batchOf, modeBuilt, modeRunner} from '../renderer/apply-setting
 import {pressedUnsure} from '../renderer/ready-groups.js';
 import {postingGone} from '../renderer/open-to-apply.js';
 import {networkUp} from './network-up.js';
+import {openFlow, storeRoute} from './open-flow.js';
+import {shownJobs} from './shown-list.js';
 
 /** One hidden-browser form read for the Jobs page: its flags, {unreadable: true, why} when it could not be made, null after a Cancel. A failure is logged with the job, never swallowed. */
 // Why (#2650, 1 Nov 2026): a browser-start error became a silent null, so a read that never reached its chip left no cause in any log; since 13 Dec 2026 the job's row gets the cause too ('notStarted', or 'offline' since 20 Dec 2026), never a null.
@@ -176,9 +178,13 @@ export function registerApplyHandlers(ctx) {
     const trackMode = hidden ? (applyMode === 'auto' ? 'auto' : 'fill') : mode === 'agents' ? 'agents' : 'chrome';
     const admit = hidden && background.canQueue ? jobs => background.canQueue(applyMode, batch, jobs) : null;
     const enqueue = (jobs, which, eligibility) => which === 'auto' && options?.checkFirst === true
-      ? holdForCheck(jobs, batch, eligibility) : background.enqueue(jobs, which, batch, eligibility);
-    return hooks.run(() => trackBatch(trackMode, track, async () => noBrowser || applyRunner.start(storage, {...options, mode, applyMode},
-      undefined, list, undefined, undefined, hooks.kit, hooks.report, {signal: hooks.signal, tailor: hooks.tailor, admit, enqueue, move: chromeMove(storage)})));
+      ? holdForCheck(jobs, batch, eligibility)
+      : (hooks.report('Queuing the applications', {step: 'queue'}), background.enqueue(jobs, which, batch, eligibility, {signal: hooks.signal}));   // the card's own line for it: with the jobs chosen at once, this is its first wait (A57)
+    let prepared = false;
+    const report = (text, info) => { prepared ||= ['kit', 'tailor'].includes(info?.step); hooks.report(text, info); };
+    const opened = work => (hidden && !list && !noBrowser ? openFlow.batch(storeRoute(storage.settings()), work, () => prepared) : work());   // the person's own press: how long until its first form opens
+    return hooks.run(() => opened(() => trackBatch(trackMode, track, async () => noBrowser || applyRunner.start(storage, {...options, mode, applyMode},
+      undefined, list, undefined, undefined, hooks.kit, report, {signal: hooks.signal, tailor: hooks.tailor, admit, enqueue, move: chromeMove(storage), shown: hidden && !list ? asked => shownJobs(storage, asked) : null}))));   // the schedule and Chrome read the whole list: only a queued job is read again in the store before it starts
   };
   const applyBatch = async (options, {list} = {}) => {
     const fromSettings = options?.mode === 'settings';   // Why (27 Oct 2026, owner): read after the first-choice gate replays the held call, so Start never uses a stale mode

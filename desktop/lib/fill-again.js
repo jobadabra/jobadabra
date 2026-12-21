@@ -19,17 +19,18 @@ const pressed = new Map();   // session -> its press at work
 /**
  * `item`: the Applying list's session ({id, url, title, company, location, workMode, background}). `controller`: the background controller (stopOne, enqueue). `read(url)`: the stored run of the job.
  * `linkedinPaused()`: whether LinkedIn's shared 24 h pause runs: then a LinkedIn job is not opened and stays as it is (coordinator 27, 20 Dec 2026: the pause wins over the press).
+ * `told(work)`: runs the press and reports how it ended (lib/open-flow.js), once for a press repeated while it works.
  * A second press while the first is at work gets the first one's answer. -> enqueue's answer ({ok, sessions, message} or {ok: false, error}).
  */
 export function fillAgain(item, parts) {
-  if (!pressed.has(item?.id)) pressed.set(item?.id, start(item, parts).finally(() => pressed.delete(item?.id)));
+  if (!pressed.has(item?.id)) pressed.set(item?.id, (parts.told || (work => work()))(() => start(item, parts)).finally(() => pressed.delete(item?.id)));
   return pressed.get(item?.id);
 }
 /** Why a run is not filled again: its Submit may have been pressed, or its mode cannot be read. null when it may be. */
-const refusal = kept => (kept?.mode && !pressedUnsure(kept) ? null : {ok: false, error: kept?.mode ? UNSURE : 'This application\'s mode could not be read. Apply to it again from Jobs.'});
+const refusal = kept => (kept?.mode && !pressedUnsure(kept) ? null : {ok: false, ...(kept?.mode ? {code: 'sent-unsure', error: UNSURE} : {code: 'not-read', error: 'This application\'s mode could not be read. Apply to it again from Jobs.'})});
 async function start(item, {controller, read, linkedinPaused = () => false, log = () => {}}) {
-  if (!item?.background) return {ok: false, error: 'This session is no longer in the list.'};
-  if (linkedinAddress(item.url) && linkedinPaused()) return {ok: false, error: LINKEDIN_NOTICES.linkedin_paused};
+  if (!item?.background) return {ok: false, code: 'no-session', error: 'This session is no longer in the list.'};
+  if (linkedinAddress(item.url) && linkedinPaused()) return {ok: false, code: 'linkedin-paused', error: LINKEDIN_NOTICES.linkedin_paused};
   // The run as the app last wrote it: enough to choose the kept form's way, whose one store read is carryOn's own. Anything else asks the store first (fa, 21 Dec 2026): memory may be older after "It was not
   // sent" or another computer's write, and a refusal or a fresh start must not rest on it. Why (A60, seen live, 21 Dec 2026): this read alone was 2 of 9 store calls in a row, ~21 s from the press to the form.
   const known = controller.heldParts?.lastRun?.(item.id), quick = known?.session === item.id && controller.heldParts.store.mayCarryOn(known) && controller.heldParts.keeper?.has(item.id, item.url);
