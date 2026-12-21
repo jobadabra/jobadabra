@@ -5,6 +5,8 @@
 // Invariants: a stopped batch queues and opens nothing (lib/apply.js start reads `signal`); a step past its deadline stops the batch, never a hang; the window learns every change.
 // Guard: test/unit/main/apply-batch-state.test.js.
 
+import {readsChanged} from './shared-read.js';
+
 export const DEADLINES = {kit: 4 * 60_000, tailor: 4 * 60_000};   // one job's kit (draft and form read), one tailored CV: about a minute each, so 4 is far past any normal step
 // The AI's own "cannot go on" answer: the engine's AiLimit (no credit, quota, a refused key). Its class name travels in the error text of a kit run and on a JS adapter's error.
 const finalAi = error => error?.final === true || /\bAiLimit\b/.test(String(error?.message || error || ''));   // words-ok: our own exception class name (lib/ai/contract.js, src/ai/providers/contract.py), not words of a page
@@ -129,6 +131,9 @@ export function batchHooks(ctx, {toWindow = () => {}, kit, tailor = null, log = 
     async run(work) {
       let result;
       log('apply', 'batch started', {card: !!ctx});
+      // Why (21 Dec 2026, apply-3of8 and apply-6of8 of run 50709809629): a job written outside the app (the engine, the extension, Always on) after a list read began was missing
+      // from the list Start joined (shared-read.js); the person's press reads the list fresh.
+      readsChanged();
       const watch = setTimer(() => log('apply', 'batch still under way', {...at, minutes: Math.round((now() - since) / 60_000)}), WATCH_MS);
       try { result = await work(); } catch (error) { log('apply', 'batch failed', {error: String(error?.message || error).slice(0, 160)}); throw error; } finally {
         clearTimer(watch);
