@@ -65,7 +65,7 @@ test('scenario: "not authorised in the location of the role", given on a London 
 
 test('scenario: a form asks about Canada, the table has no word on it: asked once in Fill your details, and the next form is answered from that row', async () => {
   const {answerForm} = await import('../shared/app-core/extension.js');
-  const sections = await import('../lib/profile-sections.js'), {workTable, askCountries} = await import('../lib/work-table.js'), review = await import('../lib/details-review.js');
+  const sections = await import('../lib/profile-sections.js'), {workTable, askCountries} = await import('../lib/base-facts.js'), review = await import('../lib/details-review.js');
   const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-canada-journey-')), {encrypt: v => v, decrypt: v => v});
   storage.saveSettings({store: 'sqlite', telemetry: false});
   await sections.save(storage, 'eligibility', [{label: 'Nationality', value: 'Romania'}]);

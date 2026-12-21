@@ -8,7 +8,8 @@ import {answer, pending} from '../../../lib/details-review.js';
 import * as sections from '../../../lib/profile-sections.js';
 import {createStorage} from '../../../lib/storage.js';
 import {rightsOf} from '../../../lib/work-rights.js';
-import {askCountries, tableOf, workTable} from '../../../lib/work-table.js';
+import {askCountries, workTable} from '../../../lib/base-facts.js';
+import {tableOf} from '../../../lib/work-table.js';
 
 const zone = (label, value) => ({label, value, kind: 'per_country'});
 

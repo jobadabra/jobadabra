@@ -1,7 +1,6 @@
 // What the extension's requests are answered with: its token, the Applied-session bookkeeping, the Apply-with-Claude tickets, the version
 // check, and localEnv (the environment the shared worker code runs in) with the learning after a fill. Re-exported by server.js.
 // Guarded by desktop/test/unit/extension/local-server.test.js, automation.test.js, app.test.js and cover-letter.test.js.
-import {askCountries, workTable} from './work-table.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,7 +39,7 @@ import {answerReporter, appliedHook, errorWatcher, formIssue, jobName, notify, p
 import {NAMES} from './ai/names.js';
 import {cvFactsText} from '../shared/app-core/cv-facts.js';
 import {configForPrompt} from './config-text.js';
-import {factsOf} from './base-facts.js';
+import {factsOf, askCountries, workTable} from './base-facts.js';
 import {OWNER_VALUES} from './owner-guard-env.js';   // test harness only: null in a user's app
 
 export function extensionToken(storage) {
