@@ -119,6 +119,51 @@ test('a press anywhere else is the person\'s press on the page', async () => {
   assert.ok(f.calls.some(([method]) => method === 'Input.dispatchMouseEvent'));
 });
 
+// Run 50726006330 (continue, 21 Dec 2026): the person's press on the file box asked for no file. The app sends a press and its release without waiting between them (liveInput), and a press
+// first asks the page what is under it.
+test('a release never overtakes its press while the page is still saying what is under the press', async () => {
+  const f = fakes(), answers = [], own = f.cdp.send;
+  f.cdp.send = (method, params) => (method === 'DOM.getNodeForLocation' ? new Promise(done => { answers.push(() => done({})); }) : own(method, params));
+  await attachLive(f.channel, f.cdp);
+  const mouse = type => f.message({t: 'mouse', type, x: 10, y: 20, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0});
+  const said = [mouse('mousePressed'), mouse('mouseReleased'), f.message({t: 'key', key: 'a', text: 'a'})];
+  await new Promise(setImmediate);   // whatever does not wait for the answer has gone by now
+  answers.shift()();
+  await Promise.all(said);
+  assert.deepEqual(f.calls.filter(([method]) => method.startsWith('Input.')).map(([, params]) => params.type), ['mousePressed', 'mouseReleased', 'keyDown']);
+});
+
+test('a page that never says what is under a press holds nothing back for good; its late answer changes nothing', async t => {
+  const f = fakes({nodeAt: at(select)}), late = [], own = f.cdp.send;
+  f.cdp.send = (method, params) => (method === 'DOM.getNodeForLocation' && !late.length ? new Promise(done => { late.push(() => done({backendNodeId: 7})); }) : own(method, params));
+  await attachLive(f.channel, f.cdp);
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const mouse = type => f.message({t: 'mouse', type, x: 50, y: 30, button: 'left', clickCount: 1});
+  const inputs = () => f.calls.filter(([method]) => method.startsWith('Input.')).map(([, params]) => params.type);
+  const said = [mouse('mousePressed'), mouse('mouseReleased'), f.message({t: 'key', key: 'a', text: 'a'})];
+  await new Promise(setImmediate);
+  assert.deepEqual(inputs(), []);
+  t.mock.timers.tick(2000);
+  await Promise.all(said);
+  assert.deepEqual(inputs(), ['mousePressed', 'mouseReleased', 'keyDown']);
+  late[0]();
+  await new Promise(setImmediate);
+  assert.equal(f.sent.some(message => message.kind === 'select'), false, 'a list that came too late is not drawn');
+  await mouse('mousePressed'); await mouse('mouseReleased');
+  assert.equal(f.sent.filter(message => message.kind === 'select').length, 1, 'the next press on the dropdown works');
+  assert.equal(inputs().length, 3);
+});
+
+test('the release of a press on a native dropdown is kept from the page also when it comes before the list', async () => {
+  const f = fakes({nodeAt: at(select)});
+  await attachLive(f.channel, f.cdp);
+  const mouse = type => f.message({t: 'mouse', type, x: 50, y: 30, button: 'left', clickCount: 1});
+  await Promise.all([mouse('mousePressed'), mouse('mouseReleased')]);
+  assert.deepEqual(f.calls.filter(([method]) => method.startsWith('Input.')), []);
+  await mouse('mouseReleased');
+  assert.equal(f.calls.filter(([method]) => method.startsWith('Input.')).length, 1, 'only that one release is kept back');
+});
+
 test('a file chooser asks the viewer; only a path the app resolves is set, never one the viewer sends', async () => {
   const f = fakes();
   const resolveFile = choice => (choice === 'cv-2' ? '/app/data/cv/Fictional-CV-2.pdf' : null);

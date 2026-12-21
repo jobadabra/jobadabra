@@ -225,6 +225,8 @@ const EDIT_KEYS = new Set(['Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'Arrow
 const canEdit = message => (message.t === 'key' && !message.up && (message.text || EDIT_KEYS.has(message.key))) ||
   (message.t === 'mouse' && message.type === 'mouseReleased' && message.button === 'left');
 
+const LOOK_MS = 2000;   // how long a press waits for the page to say what is under it
+
 // A file just chosen in the live view: its stay is known at once. Why (Codex on #5031): removed as the next action, no read ever saw it there.
 export const HOLDS = `function() { (${STAY})(this, true); }`;
 // `alone`: no other file input of the page has this one's id or name, so the id alone says which slot it is, whatever its label says now.
@@ -288,34 +290,51 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     const {result} = await cdp.send('Runtime.callFunctionOn', {objectId, functionDeclaration: CHOOSE, arguments: [{value: message.value}], returnByValue: true});
     if (result?.value === true) onEdited();
   };
+  const setFile = async message => {
+    const backendNodeId = choosers.get(message.id); choosers.delete(message.id);
+    const file = backendNodeId && message.choice ? await resolveFile(message.choice) : null;
+    if (!file) return;
+    const slot = await slotOf(backendNodeId);   // before the file goes in: a page may take the file and drop the input
+    await cdp.send('DOM.setFileInputFiles', {files: [file], backendNodeId});
+    await onInput(backendNodeId, HOLDS);
+    onFile(slot, file);
+  };
   const paste = async text => {
     const reason = await pasteIntoField(cdp, text);
     if (reason) send('paste-rejected', {reason});
     else onEdited();
   };
+  // The native <select> under a press, with its options, or null: also when the page has not said so within LOOK_MS (the press then goes to the page as any other).
+  const listAt = async ({x, y}) => {
+    const objectId = await selectAt(x, y);
+    if (!objectId) return null;
+    const {result} = await cdp.send('Runtime.callFunctionOn', {objectId, functionDeclaration: OPTIONS_OF, returnByValue: true});
+    return {objectId, options: result?.value};
+  };
+  // A press on a native <select> sends its list to the viewer and keeps the press and its release from the page. -> whether it was one
+  const listUnder = async message => {
+    let timer = null;
+    const late = new Promise(done => { timer = setTimeout(() => done(null), LOOK_MS); });
+    const list = await Promise.race([listAt(message), late]).finally(() => clearTimeout(timer));
+    if (!list) return false;
+    const id = ++nextId; selects.clear(); selects.set(id, list.objectId); swallowRelease = true;
+    send('select', {id, ...list.options});
+    return true;
+  };
+  // Why (21 Dec 2026, continue run 50726006330): the viewer sends a press and its release without waiting between them, and a press first asks the page what is under it. On a slow page the
+  // release, or the next key, went by before its press and the click was lost. What the person does after a press waits for that answer, so the page gets it in their order; at most LOOK_MS, so a page that never answers cannot hold the rest back.
+  let looking = null;   // the last press's question while it is open
+  const itsTurn = async () => { try { await looking; } catch { /* its own press reports the failure */ } };
   const handle = async message => {
-    if (message?.t === 'paste') return paste(message.text);
+    if (message?.t === 'paste') { if (looking) await itsTurn(); return paste(message.text); }
     if (message?.t === 'ping') return channel.send({kind: 'pong', id: message.id});
     if (message?.t === 'choose') return choose(message);
-    if (message?.t === 'file') {
-      const backendNodeId = choosers.get(message.id); choosers.delete(message.id);
-      const file = backendNodeId && message.choice ? await resolveFile(message.choice) : null;
-      if (!file) return;
-      const slot = await slotOf(backendNodeId);   // before the file goes in: a page may take the file and drop the input
-      await cdp.send('DOM.setFileInputFiles', {files: [file], backendNodeId});
-      await onInput(backendNodeId, HOLDS);
-      onFile(slot, file);
-      return;
-    }
-    if (message?.t === 'mouse' && message.type === 'mouseReleased' && swallowRelease) { swallowRelease = false; return; }
+    if (message?.t === 'file') return setFile(message);
     if (message?.t === 'mouse' && message.type === 'mousePressed' && message.button === 'left') {
-      const objectId = await selectAt(message.x, message.y);
-      if (objectId) {
-        const {result} = await cdp.send('Runtime.callFunctionOn', {objectId, functionDeclaration: OPTIONS_OF, returnByValue: true});
-        const id = ++nextId; selects.clear(); selects.set(id, objectId); swallowRelease = true;
-        return send('select', {id, ...result?.value});
-      }
-    }
+      const mine = looking = itsTurn().then(() => listUnder(message));
+      try { if (await mine) return; } finally { if (looking === mine) looking = null; }
+    } else if (looking) await itsTurn();
+    if (message?.t === 'mouse' && message.type === 'mouseReleased' && swallowRelease) { swallowRelease = false; return; }
     const call = inputToCdp(message);
     if (call) {
       await cdp.send(...call);
