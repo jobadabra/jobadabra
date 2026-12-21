@@ -5,8 +5,9 @@ import {BUTTONS, QUIET_MS, createPressWatch} from '../../../renderer/pages/press
 
 function rig() {
   const told = [], timers = [], changes = [];
-  const press = createPressWatch({observe: onChange => { changes.push(onChange); return () => {}; }, later: (work, ms) => timers.push({work, ms}), tell: fields => told.push(fields)});
-  return {press, told, timers, changes};
+  const clock = {at: 0};
+  const press = createPressWatch({observe: onChange => { changes.push(onChange); return () => {}; }, later: (work, ms) => timers.push({work, ms}), tell: fields => told.push(fields), now: () => clock.at});
+  return {press, told, timers, changes, clock};
 }
 
 test('a press that shows nothing for a second is told once, by the button\'s id alone', () => {
@@ -36,4 +37,23 @@ test('any change of the window in that second means the press was seen; one that
 test('every id it can say is one the app\'s reporter lets out', async () => {
   const {BUTTONS: allowed} = await import('../../../lib/problem-report.js');
   assert.deepEqual(BUTTONS.filter(button => !allowed.includes(button)), []);
+});
+
+test('the same button pressed 3 times in 30 s is one struggle with its id and the number; slower presses, or other buttons, are not', () => {
+  const r = rig();
+  for (const at of [0, 10_000, 20_000]) { r.clock.at = at; r.press('send'); }
+  assert.deepEqual(r.told, [{signal: 'struggle', button: 'send', code: 'repeat', n: 3}]);
+  r.clock.at = 25_000; r.press('send');
+  assert.equal(r.told.length, 1, 'a new count starts after one is told');
+  const slow = rig();
+  for (const at of [0, 20_000, 40_000, 60_000]) { slow.clock.at = at; slow.press('continue'); }
+  const mixed = rig();
+  for (const button of ['apply', 'continue', 'apply', 'continue', 'apply']) mixed.press(button);
+  assert.deepEqual([slow.told, mixed.told.map(each => each.signal)], [[], ['struggle']], 'the third apply is the only one');
+});
+
+test('the app lets a struggle out with its fixed code and number, and nothing else', async () => {
+  const {cleanProblem} = await import('../../../lib/problem-report.js');
+  assert.deepEqual(cleanProblem({signal: 'struggle', button: 'send', code: 'repeat', n: 3, text: 'Acme'}), {signal: 'struggle', code: 'repeat', button: 'send', n: 3});
+  assert.equal(cleanProblem({signal: 'struggle', code: 'anything'}).code, 'other');
 });

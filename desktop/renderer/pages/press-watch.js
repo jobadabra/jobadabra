@@ -1,5 +1,6 @@
 // A press that shows nothing: after a person presses one of the buttons that start work in Applying, the window must change within a second (a label, a spinner, a row, a toast, a panel). If nothing in the page changed, the press was silent and the app tells us.
 // Why (21 Dec 2026, owner: "detect all bugs/failures/problems/errors on every installation and act on them before user stop using the app"; the A61 and A66 days: presses that did nothing the person could see): docs/superpowers/specs/2026-12-21-catch-problems-first.md, "Slow or silent press".
+// It also counts: the same button pressed 3 times in 30 s is told once as a struggle (the person pressing again because nothing seems to happen), with the button's id and the number.
 // Invariants:
 //   - only the button's fixed id leaves (apply, continue, answer, use, send, stop, update), never its text, a job or a question; main adds the store type;
 //   - it only watches: no press is changed, delayed or repeated, and a failure here is swallowed;
@@ -9,12 +10,17 @@
 
 export const BUTTONS = ['apply', 'continue', 'answer', 'use', 'send', 'stop', 'update'];
 export const QUIET_MS = 1000;
+export const REPEAT = {presses: 3, ms: 30_000};   // the same button pressed this often within this time is a person who struggles
 
 /** The watcher with its parts handed in, so a test needs no window. `observe(onChange)` starts watching the page and returns its stop; `later` is setTimeout; `tell(fields)` sends the report. -> pressed(button). */
-export function createPressWatch({observe, later = setTimeout, tell}) {
+export function createPressWatch({observe, later = setTimeout, tell, now = Date.now}) {
+  const presses = new Map();   // button -> the times of its last presses
   return button => {
     if (!BUTTONS.includes(button)) return;
     try {
+      const recent = [...(presses.get(button) || []).filter(at => now() - at < REPEAT.ms), now()];
+      presses.set(button, recent.length >= REPEAT.presses ? [] : recent);
+      if (recent.length >= REPEAT.presses) tell({signal: 'struggle', button, code: 'repeat', n: recent.length});   // counts only: which button and how often, never why
       let changed = false;
       const stop = observe(() => { changed = true; });
       later(() => {

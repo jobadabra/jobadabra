@@ -59,7 +59,7 @@ export function registerAppMetaHandlers(ctx) {
   ipcMain.handle('licenseRemove', () => { const state = getLicense().remove(); return {...state, text: licenseLib.text(state)}; });
   ipcMain.handle('telemetryRecord', (_, kind, fields) => {
     // Only a problem's fixed words leave, once and right away; a silent press also says which store the person has (a Notion one is slow by nature).
-    if (kind === 'problem') { reportProblem(fields?.signal === 'silent' ? {...fields, store: storeRoute(storage.settings())} : fields); return true; }
+    if (kind === 'problem') { reportProblem(['silent', 'struggle'].includes(fields?.signal) ? {...fields, store: storeRoute(storage.settings())} : fields); return true; }
     // A window error also goes to app.log (type and message; the stack stays in the report): it was invisible there.
     if (kind === 'advice') appLog('advice', `${String(fields?.act || '?').slice(0, 10)} ${String(fields?.advice || '?').slice(0, 20)} on ${String(fields?.where || '?').slice(0, 20)}`, fields?.source ? {source: String(fields.source).slice(0, 30)} : {});   // what the app recommended, and what was taken
     if (kind === 'crash') appLog('window', `error on ${String(fields?.page || '?').slice(0, 30)}: ${String(fields?.type || 'Error').slice(0, 40)}: ${String(fields?.message || '').slice(0, 300)}`);
