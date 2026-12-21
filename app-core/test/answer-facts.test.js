@@ -133,3 +133,15 @@ test('an explicit saved office commitment uses only an option the employer offer
     ['wrong', '', 'kind'],
   ]);
 });
+
+test('a required exercise URL stays empty even when a saved profile is classified as a portfolio', async () => {
+  const { answerForm } = await import('../src/extension.js');
+  const value = 'https://medium.com/@fictional-candidate';
+  const fields = [
+    {field: 'exercise', label: 'Exercise Submission (Shared URL)', type: 'url', required: true},
+    {field: 'portfolio', label: 'Portfolio website', type: 'url', required: true},
+  ];
+  const answers = fields.map(({field}) => ({field, value, confidence: 'high', note: '', category: 'normal', use: 'fill', fact: 'links', link_box: 'work_page', declares: 'none'}));
+  const out = await answerForm({...env, PROFILE_TEXT: `Personal portfolio: ${value}`}, {url: 'https://jobs.example.test/engineer', fields}, fakeClient(answers));
+  assert.deepEqual(out.answers.map(({field, value}) => [field, value]), [['portfolio', value]]);
+});

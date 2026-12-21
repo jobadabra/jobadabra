@@ -12,7 +12,6 @@ import {CONTACT, POSTING} from '../lib/apply-fixtures.mjs';
 import {HIDDEN_NEED, backgroundOf, backgroundStateOf, closeHiddenBrowser, evaluateOn, hiddenTargets, linkRuntime, openSessionCard, sessionOf, withFormJudge} from '../lib/background-proof.mjs';
 import {advancePastDue, startJob} from '../lib/apply-hold.mjs';
 import {messages as nextStepPage} from '../../i18n/catalogs/pages/next-step.js';
-import {messages as pagesApplying} from '../../i18n/catalogs/pages/applying-page.js';
 import {applyingCounts, applyingRow, changedBesides, hiddenForm, journeyReport, until, watchCounts} from '../lib/journey-steps.mjs';
 
 export const name = 'journey';
@@ -193,7 +192,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
   }, {needs: [...ctx.needs, written], safety: true});
 
   // The clean order: the form is ready, Send presses, the page gives no receipt.
-  await noReceiptSteps(ctx, step, state, {label: 'with no receipt', form: silent, mode, mark: {}, where: mode === 'fill' ? 'ready' : 'needs',
+  await noReceiptSteps(ctx, step, state, {label: 'with no receipt', form: silent, mode, mark: {},
     start: async () => {
       await closeHiddenBrowser(ctx.profile);
       await removeJobsByUrl(ctx, [first.url, second.url]);   // their steps are over; Start takes the first job it finds
@@ -203,7 +202,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
       return mode === 'fill' ? 1 : 0;
     }});
   // A13's order (the owner's 9fin case, 19 Dec 2026): the form check hands the job back first, the person finishes it in the page and presses Send, no receipt comes.
-  await noReceiptSteps(ctx, step, state, {label: 'handed back first, with no receipt', form: handed, mode, mark: {}, where: 'needs',
+  await noReceiptSteps(ctx, step, state, {label: 'handed back first, with no receipt', form: handed, mode, mark: {},
     start: async () => {
       await closeHiddenBrowser(ctx.profile);
       await removeJobsByUrl(ctx, [silent.url]);   // its steps are over; Start takes the first job it finds
@@ -265,7 +264,7 @@ async function refillStep(ctx, step, {form, mode, before}) {
  * The four no-receipt checks of one order: sent once and a second Send refused (safety), Verify outcome on Needs you, nothing sent again after a relaunch (safety),
  * Verify outcome still there. `start` brings the job to its one Submit and returns the person's clicks; `mark` is the wording steps' known finding, never the safety steps'.
  */
-async function noReceiptSteps(ctx, step, state, {label, form, mode, mark, where, start}) {
+async function noReceiptSteps(ctx, step, state, {label, form, mode, mark, start}) {
   const key = `sent:${form.path}`, sent = () => ctx.forms.journeyPosts.filter(post => post.job === form.path).length;   // the job's own path: no other step posts it
   const once = {name: `${label}: the Submit went once`, get value() { return !!state[key]; }};
   const tooMany = () => new Error(`the employer saw ${sent()} Submits of ${form.title}; only the first may ever go`);
@@ -282,7 +281,7 @@ async function noReceiptSteps(ctx, step, state, {label, form, mode, mark, where,
   }, {needs: ctx.needs, safety: true});
   await step(`${label} Applying says Verify outcome`, async () => {
     await heldUnknown(ctx, form);
-    await until('Applying offered no Verify outcome', () => verifyShown(ctx, form, where));
+    await until('Applying offered no Verify outcome', () => verifyShown(ctx, form));
   }, {needs: [...ctx.needs, once], ...mark});
   await step(`${label} nothing is sent again after a relaunch`, async () => {
     await closeHiddenBrowser(ctx.profile);
@@ -293,7 +292,7 @@ async function noReceiptSteps(ctx, step, state, {label, form, mode, mark, where,
   }, {needs: [...ctx.needs, once], safety: true});
   await step(`${label} Applying still says Verify outcome after the relaunch`, async () => {
     await heldUnknown(ctx, form);
-    await until('Applying offered no Verify outcome after the relaunch', () => verifyShown(ctx, form, where));
+    await until('Applying offered no Verify outcome after the relaunch', () => verifyShown(ctx, form));
   }, {needs: [...ctx.needs, once], ...mark});
 }
 
@@ -317,20 +316,11 @@ async function personSends(ctx, form) {
   if (!(await evaluateOn(target.webSocketDebuggerUrl, pressed, {strict: true}))) throw new Error('the page has no Submit to press');
 }
 
-/**
- * Whether Applying asks this job's "did it go?" where the app puts it (the app's own words): a Background form that was Ready to send asks on Ready to send's own row
- * (the owner's "only forward" rule, #4917: renderer/pages/applying-page.js unsureOf), any other on Needs you's "Verify outcome".
- */
-async function verifyShown(ctx, form, where) {
+/** Whether Needs you offers to verify this application while its Send outcome is unresolved. */
+async function verifyShown(ctx, form) {
   await ctx.page.getByRole('button', {name: 'Applying'}).first().click();
-  if (where === 'ready') await ctx.page.getByRole('tab', {name: /^Ready to send/}).first().click();
-  else await ctx.page.getByRole('tab', {name: /^Needs you/}).first().click();
-  // Why (21 Dec 2026, owner via coordinator 27, A63/A65): the app now says what the page was after the Send, so the one question comes in three forms: "Was it sent?" (unknown), what the open form still asks, or Sent as "Not confirmed yet".
-  // Each is the app refusing to send again and asking the person; the safety steps (one Submit only) read the employer's posts, not this.
-  const asks = [stepWords.buttonConfirmSent, stepWords.buttonFormStillOpen, stepWords.buttonAnswer].map(word => `${word}: ${form.title}`);
-  for (const name of asks) if ((await ctx.page.getByRole('button', {name}).count()) > 0) return true;
-  await ctx.page.getByRole('tab', {name: /^Sent/}).first().click();
-  return (await ctx.page.getByText(form.title).count()) > 0 && (await ctx.page.getByText(pagesApplying.en.notConfirmedYet).count()) > 0;
+  await ctx.page.getByRole('tab', {name: /^Needs you/}).first().click();
+  return (await ctx.page.getByRole('button', {name: `${stepWords.buttonConfirmSent}: ${form.title}`}).count()) > 0;
 }
 
 /** The send, `restarts`: the most often this job may restart its wait before Submit (Background has none): Background waits for the person's Submit (the live view's, as the person presses it); Full automation presses by itself once its wait is moved past. */

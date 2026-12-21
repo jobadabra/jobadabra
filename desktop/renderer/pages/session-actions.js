@@ -42,7 +42,9 @@ export async function removeSession(item, said) {
 export async function markSubmitted(item, on) {
   const result = await window.pilot.setStatus(item.url, 'applied', on ? {on} : undefined).catch(error => ({ok: false, error: error.message}));
   if (!result.ok) { toastMessage(t('pagesSession.notMarked'), result.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); return false; }
-  jobsChanged(sessionJob(item), {stage: 'Applied', status: 'applied'});   // its Jobs row too
+  letGo(item);
+  void jobsChanged(sessionJob(item), {stage: 'Applied', status: 'applied'});   // the stored list supplies the actual day sent
+  await refreshSessions();
   return true;
 }
 // Cancel: Claude stops, the form tab closes, the job goes back to Kit ready, the session goes (asked once).

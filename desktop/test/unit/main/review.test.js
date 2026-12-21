@@ -454,3 +454,12 @@ test('a form whose page stops reporting while its fill runs is paused by Chrome;
   review._reset();
   assert.equal(await use, 'failed');
 });
+
+test('the browser panel is told to check a prior attempt even when the page reports every field filled', () => {
+  review._reset();
+  const read = form({left: 0});
+  const pending = {...sessions[0], background: {reason: 'submission_outcome_unknown'}};
+  assert.equal(review.report([pending], read).session.verifySubmission, true);
+  assert.equal(review.report([{...pending, outcome: 'submitted'}], read).session.verifySubmission, undefined);
+  assert.equal(review.report(sessions, read).session.verifySubmission, undefined);
+});

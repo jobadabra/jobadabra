@@ -13,6 +13,7 @@ import {markedSession} from './session-tab.js';
 import {isFormOf} from './form-address.js';
 import {LABELS} from './contact.js';
 import {controlReason} from '../shared/ladder/control-ending.js';
+import {UNKNOWN} from './after-send.js';
 import {writePrivate} from './private-file.js';
 const CONTACT_KEYS = Object.keys(LABELS);
 
@@ -173,6 +174,14 @@ const sameRun = (id, boot = bootId) => !runOf.get(id) || !boot || runOf.get(id) 
 // The session's tab is in another browser that still reports (a restarted or silent browser holds nothing: its tab ids are closed tabs).
 /** The ONE check every job-address match asks (pick here, journey-identity's resolveSession, session-flow's stuck report): is this session's tab in another browser run that still reports? (#43, #2747, #2753) */
 export const heldElsewhere = (id, boot) => !sameRun(id, boot) && liveRuns().some(run => run.boot === runOf.get(id));
+function panelSession(session) {
+  // The panel's header: which job this is and what Claude is doing on it (no answers, no personal data).
+  const background = session.background;
+  const verifySubmission = !session.outcome && (background?.unsurePress || background?.reason === UNKNOWN);
+  return {id: session.id, url: session.url, title: session.title || '', company: session.company || '', status: session.status,
+    ...(verifySubmission ? {verifySubmission: true} : {}), note: session.note || '', live: session.live ?? !session.endedAt, kind: session.kind || 'claude', stuck: session.stuck || ''};   // kind + stuck: the panel's Take over shows only when stuck (claude-help.js)
+}
+
 /** Whether another browser than `browser` (its id in the tab report) that still reports holds this session's tab: a Cancel in one Chrome profile never ends the other's form (lib/stop-all.js stopFrom). */
 export const inOtherBrowser = (id, browser) => { liveRuns(); return !!runOf.get(id) && [...runs].some(([key, run]) => key !== String(browser) && run.boot === runOf.get(id)); };
 function bind(id, tab, boot, by, host = '', keep = true) {
@@ -351,10 +360,7 @@ export function report(sessions, payload, now = Date.now()) {
   if (LINE_PAGES.includes(payload.page)) Object.assign(state, {...EMPTY, page: payload.page});
   if (JSON.stringify(last.get(session.id)) !== JSON.stringify(state)) { last.set(session.id, state); save(); reporter({...state, at: now}); for (const fn of stateListeners) { try { fn(state); } catch {} } }
   const due = takeCommands(session.id, payload, tab, boot, now);
-  // The panel's header: which job this is and what Claude is doing on it (no answers, no personal data).
-  const about = {id: session.id, url: session.url, title: session.title || '', company: session.company || '', status: session.status,
-    note: session.note || '', live: session.live ?? !session.endedAt, kind: session.kind || 'claude', stuck: session.stuck || ''};   // kind + stuck: the panel's Take over shows only when stuck (claude-help.js)
-  return {matched: session.id, session: about, watch: watches.get(session.id) || [],
+  return {matched: session.id, session: panelSession(session), watch: watches.get(session.id) || [],
     commands: due.map(({focus, close, reload, fill}) => (close ? {close: true} : reload ? {reload: true} : fill ? {fill} : {focus}))};
 }
 // The form's tab is gone and the page can't report (the extension can't reach the app): its cached "18 of 18, ready"

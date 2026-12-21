@@ -4,10 +4,10 @@
 import {init as core} from './pages/core.js';
 import {installPopupEvents} from './popup-events.js';
 installPopupEvents();   // every pop-up counted by its name, before any page can open one (owner, 15 Dec 2026)
-import {liveEvent} from './pages/session-live.js';   // __jp.liveEvent: a shot feeds the live card the pictures main would send
+import {closeLive, liveEvent} from './pages/session-live.js';   // __jp.liveEvent: a shot feeds the live card the pictures main would send
 import {offerBrowser, showBrowserProgress} from './pages/browser-progress.js';   // __jp.browserProgress: a shot draws a download step
 import {shared} from './pages/shared.js';
-import {applyingNow, fillingNow, refreshSessions, removeSession, sessionList, sessionLogo} from './pages/sessions.js';
+import {applyingNow, fillingNow, refreshSessions, sessionList, sessionLogo} from './pages/sessions.js';
 import {openSession} from './pages/session-log.js';
 import {doStep} from './pages/step-press.js';
 import {wireBoardSession} from './pages/jobs-board.js';
@@ -179,7 +179,7 @@ readyTab({sessions: () => sessionList, logo: sessionLogo, open: {   // Applying 
   check: () => document.getElementById('triage-open').click(), schedule: () => openSetting('schedule')}});
 // Applying's sections open the verification drawer or the Applied list on Jobs.
 const showApplied = () => { openView('jobs'); const card = document.querySelector('[data-stat="applied"]'); if (card?.getAttribute('aria-pressed') !== 'true') card?.click(); };
-applyingPage({open: item => openSession(item.id), applied: showApplied, notSent: item => removeSession(item, 'notSent')});   // "It wasn't sent" on a Sent row that was not confirmed (A63/A65): the same answer as the drawer's
+applyingPage({applied: showApplied, closed: closeLive});
 // Why-changed: a finished check opened Ready to send — owner, 18 Dec 2026, via coordinator 27, "Yes, build it (Recommended)": Ready to send holds saved forms only, so a check ends on Jobs, its reads on the rows.
 document.addEventListener('readiness-checked', () => openView('jobs'));
 document.addEventListener('open-ready-tab', showReady);   // ⌘K (pages/nav.js)

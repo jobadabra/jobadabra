@@ -57,9 +57,14 @@ export function createReviewAnswers({page, kept = () => null, savedAt = () => nu
     if (!rows.length || rows.some(row => !row.readable && row.required)) tell(session, rows.length ? 'review-answer-unread' : 'review-no-answers');
     return {ok: true, rows, saved: savedRows(kept(session), rows), savedAt: savedAt(session), open};
   }
-  async function read(session) {
+  const read = session => inTurn(session, () => readNow(session));
+  async function readNow(session) {
     const result = await onPage(session, async (cdp, frames, page) => ({rows: await page.readAnswers(cdp, frames), open: await leftOf(cdp, frames, page)}));
-    if (Array.isArray(result.rows)) return shown(session, result.rows, result.open);
+    if (Array.isArray(result.rows)) {
+      // Why (v0.9.85 QA): a previously Ready form can gain a required field while its saved readiness still stands.
+      if (result.open.length && ready(session)) await handBack(session);
+      return shown(session, result.rows, result.open);
+    }
     if (result.closed) return {ok: true, closed: true, rows: [], saved: savedRows(kept(session)), savedAt: savedAt(session), open: []};
     tell(session, 'review-page-silent');
     return {ok: false};

@@ -1,4 +1,4 @@
-// A Send whose page moved on with no error and no form is drawn in Sent as "Not confirmed yet" (A63/A65, owner via coordinator 27, 21 Dec 2026); one that is unknown or still open is not.
+// Applying requires a receipt or explicit verification to count a job as Sent.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
@@ -7,47 +7,42 @@ install();
 globalThis.window.pilot.state = async () => ({settings: {}});
 const document = globalThis.document;
 for (const id of ['pl-filling-count', 'pl-needs-count', 'pl-sent-count', 'ap-count', 'ss-grid', 'ss-empty', 'ap-now', 'ap-needs-sections', 'ap-sent', 'ap-stage-empty']) { const node = document.createElement('div'); node.id = id; document.body.append(node); }
-const {paintApplying, pipelineCounts, movedOf, unsureOf} = await import('../../../renderer/pages/applying-page.js');
+const {paintApplying, pipelineCounts, unsureOf} = await import('../../../renderer/pages/applying-page.js');
 const {shared} = await import('../../../renderer/pages/shared.js');
 const {pipelineStage} = await import('../../../renderer/pipeline-stage.js');
 const {readyGroups} = await import('../../../renderer/ready-groups.js');
 
 const pressed = (id, extra) => ({id, url: `https://jobs.example/${id}`, title: `Role ${id}`, company: `Co ${id}`, background: {mode: 'full', state: 'needs_user_handoff', reason: 'submission_outcome_unknown', manualOverride: true, submittedAt: Date.parse('2026-12-21T16:58:00'), ...extra}});
 const list = [pressed('moved', {afterPress: 'moved'}), pressed('form', {afterPress: 'form'}), pressed('unknown', {}), pressed('odd', {afterPress: 'other'})];
-const words = {titleOf: item => item.title, companyOf: item => item.company, stageOf: item => pipelineStage(item)};
+const stageOf = item => pipelineStage(item);
 
-test('only a page that moved on goes to Sent; a form still open and an unknown outcome stay in Needs you', () => {
-  assert.deepEqual(movedOf(list).map(item => item.id), ['moved']);
-  assert.deepEqual(unsureOf(list).map(item => item.id), ['form', 'unknown', 'odd']);
-  assert.equal(pipelineStage(list[0]), 'sent');
-  for (const item of list.slice(1)) assert.equal(pipelineStage(item), 'needs');
-  shared.allJobs = [];
-  assert.deepEqual(pipelineCounts(list, words.stageOf), {filling: 0, needs: 3, sent: 1});
-  assert.equal(readyGroups([], list.map(item => ({...item, background: {...item.background, readyToSendAt: 5}}))).held.some(({session}) => session.id === 'moved'), false, 'not on Ready to send either');
+test('every unresolved press goes to Needs you even when the page moved or the form was previously ready', async () => {
+  const {buttonOf} = await import('../../../renderer/next-step.js');
+  const {turnAction} = await import('../../../renderer/pipeline-stage.js');
+  const fromReady = list.map(item => ({...item, background: {...item.background, readyToSendAt: 5}}));
+  for (const sessions of [list, fromReady]) {
+    assert.deepEqual(unsureOf(sessions), sessions);
+    for (const item of sessions) assert.equal(pipelineStage(item), 'needs');
+    shared.allJobs = [];
+    assert.deepEqual(pipelineCounts(sessions, stageOf), {filling: 0, needs: 4, sent: 0});
+    const groups = readyGroups([], sessions);
+    assert.deepEqual(groups.held, []);
+    assert.deepEqual(groups.unsure.map(({session}) => session), sessions);
+    assert.equal(buttonOf(turnAction(sessions[0])), 'Check submission');
+  }
 });
 
-test('a form still open after a Send from Ready to send is a Needs you row, not a Ready one (Codex on #5087)', () => {
-  const fromReady = pressed('form', {afterPress: 'form', readyToSendAt: 5});
-  assert.deepEqual(unsureOf([fromReady]).map(item => item.id), ['form']);
-  assert.equal(pipelineStage(fromReady), 'needs');
-  assert.equal(readyGroups([], [fromReady]).held.length, 0, 'not on Ready to send');
-  const unknown = pressed('unknown', {readyToSendAt: 5});
-  assert.equal(readyGroups([], [unknown]).held.length, 1, 'an unknown outcome keeps its place on Ready to send, as before');
-});
-
-test('the Sent tab shows the row with "Not confirmed yet" and "It wasn\'t sent", and no empty box beside it', () => {
+test('Sent stays empty until the job has an Applied record with the day it went out', () => {
   shared.allJobs = []; shared.applyingStage = 'sent';
-  paintApplying(list, words);
+  paintApplying(list, stageOf);
   const box = document.getElementById('ap-sent');
+  assert.equal(box.hidden, true);
+  assert.equal(document.getElementById('ap-stage-empty').hidden, false);
+  shared.allJobs = [{url: list[0].url, title: list[0].title, stage: 'Applied', status: 'applied', applied_on: new Date().toISOString()}];
+  paintApplying([], stageOf);
   assert.equal(box.hidden, false);
   assert.match(box.textContent, /Role moved/);
-  assert.match(box.textContent, /Not confirmed yet/);
-  assert.match(box.textContent, /Send pressed.*(21 Dec|Dec 21)/);
-  assert.doesNotMatch(box.textContent, /Role form|Role unknown/);
-  assert.equal(document.getElementById('ap-stage-empty').hidden, true, '"Nothing sent this week" is gone while a row stands there');
-  assert.deepEqual([...box.querySelectorAll('button')].map(button => button.textContent).filter(text => /sent/i.test(text)), ["It wasn’t sent"]);
-  paintApplying(list.slice(1), words);
-  assert.equal(document.getElementById('ap-stage-empty').hidden, false, 'without it the empty page is back');
+  assert.equal(document.getElementById('ap-stage-empty').hidden, true);
 });
 
 test('the drawer of a form still open after Send names what it asks, and draws no box (Codex on #5087)', async () => {
@@ -55,7 +50,7 @@ test('the drawer of a form still open after Send names what it asks, and draws n
   const form = pressed('form', {afterPress: 'form'});
   assert.equal(sessionCard(form, {asks: 2}).names, 2);
   assert.equal(sessionCard(form, {asks: 0}).names, undefined, 'nothing to name: the plain card');
-  assert.equal(sessionCard(pressed('unknown'), {asks: 2}).names, undefined, 'an unknown outcome asks "Was this sent?", no list');
+  assert.equal(sessionCard(pressed('unknown'), {asks: 2}).names, undefined, 'an unknown outcome asks for verification without a field list');
 });
 
 test('the drawer of a refused application says it was not sent, spam only when the page said so (A88)', async () => {

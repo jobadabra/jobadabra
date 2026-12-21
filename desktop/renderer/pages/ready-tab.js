@@ -15,9 +15,13 @@ import {stepAt} from './session-step.js';
 import {rowOf} from './needs-list.js';
 import {applicationMenu, jobMenu} from './session-menu.js';
 import {savedApply} from './apply-settings.js';
+import {closeDrawer} from './applying-page.js';
+import {STAGES} from '../pipeline-stage.js';
 
 const word = (key, values) => t(`pagesReadyTab.${key}`, values);
-let tab = 'filling', picked = false, deps = {sessions: () => [], open: {}};
+const STAGE_TABS = STAGES.map(({name}) => name);
+const currentStage = () => shared.applyingStage || 'filling';
+let picked = false, buttons = [], entries = [], deps = {sessions: () => [], open: {}};
 
 /** A row's press that failed, said in a toast. */
 const stepFailed = reason => toastMessage(word('actionFailed'), reason, null, 'bad');
@@ -46,7 +50,7 @@ function readyCard(entries) {
 // Why (owner, 18 Dec 2026, via coordinator 27, "Yes, build it (Recommended)"): Applying holds only jobs the person chose, and Ready to send only their saved, filled forms (readyCard draws the submit group alone); the jobs Check jobs
 // only read ("Can be applied automatically", "waiting") stay on Jobs, where their read is the row's chip.
 /** Draws the tab's count, the Needs you jobs, and the tab when it is the one shown. */
-export function paintReady() {
+export function paintReady({repaint = false} = {}) {
   const checks = new Map((shared.allJobs || []).map(job => [job.url, job.check]));   // the row's stored check, for a row the Jobs page has not drawn yet
   const groups = readyGroups(shared.allJobs || [], deps.sessions(), url => readOf(url) || checks.get(url) || null, {allowIneligible: savedApply().allowIneligible});
   const count = readyCount(groups);
@@ -58,39 +62,76 @@ export function paintReady() {
   const seen = JSON.stringify(rows.map(({key, step, line, fit, title, company, location, code, ending}) => [key, step, line, fit, title, company, location, code, ending]));
   shared.readyNeeds = rows.length;
   shared.needRows = rows;   // drawn in Needs you's sections by session-log.js, beside the applications
-  if (seen !== drawnNeeds) { drawnNeeds = seen; document.dispatchEvent(new Event('applying-stage')); }
-  if (tab !== 'ready') return;
-  groups.submit = [...groups.submit, ...readyHeld(groups)];   // a form from Ready to send that was handed back says what it waits on on its own row here (only forward)
-  $('ready-groups').replaceChildren(...(groups.submit.length ? [readyCard(groups.submit)]
+  entries = [...groups.submit, ...readyHeld(groups)];
+  const needsChanged = seen !== drawnNeeds;
+  drawnNeeds = seen;
+  if (currentStage() === 'ready') paintReadyRows();
+  if (needsChanged || repaint) document.dispatchEvent(new Event('applying-stage'));
+}
+function paintReadyRows() {
+  $('ready-groups').replaceChildren(...(entries.length ? [readyCard(entries)]
     : [emptyState({icon: 'send', chip: word('emptyChip'), title: word('emptyTitle'), text: word('emptyText'), actions: [{label: word('checkJobs'), run: () => deps.open.check()}]})]));
 }
-let painting = false;   // a list read tells of every stored check in one go: one paint for all of them
-const paintSoon = () => { if (painting) return; painting = true; setTimeout(() => { painting = false; paintReady(); }, 0); };
-const STAGE_TABS = ['filling', 'needs', 'ready', 'sent'];
-/** Shows one stage of Applying: 'filling', 'needs', 'ready' or 'sent' (another name: the stage shown last, else Filling). A tab press, ⌘K or a link that opens a stage is kept over the first stage chosen for the person (pipeline-first). */
+let pending = false, jobListChanged = false;
+/** Coalesces updates from one IPC response, so a batch of stored checks paints once. */
+function paintSoon(event) {
+  jobListChanged ||= event.type === 'jobs-list-loaded';
+  if (pending) return;
+  pending = true;
+  queueMicrotask(() => {
+    pending = false;
+    const repaint = jobListChanged;
+    jobListChanged = false;
+    paintReady({repaint});
+  });
+}
+/** Shows one stage of Applying and keeps that choice over the automatic first stage. */
 export function showApplyingTab(name) {
   picked = true;
   showStage(name);
 }
 function showStage(name) {
-  tab = STAGE_TABS.includes(name) ? name : shared.applyingStage || 'filling';
-  if (tab !== 'ready') shared.applyingStage = tab;
-  document.querySelectorAll('[data-applying-tab]').forEach(node => { const on = node.dataset.applyingTab === tab; node.classList.toggle('is-active', on); node.setAttribute('aria-selected', String(on)); });
+  const tab = STAGE_TABS.includes(name) ? name : currentStage();
+  const switching = tab !== currentStage();
+  shared.applyingStage = tab;
+  for (const node of buttons) {
+    const selected = node.dataset.applyingTab === tab;
+    node.classList.toggle('is-active', selected);
+    node.setAttribute('aria-selected', String(selected));
+    node.tabIndex = selected ? 0 : -1;
+  }
+  $('ss-apps').setAttribute('aria-labelledby', `ss-tab-${tab}`);
   show($('ss-apps'), tab !== 'ready');
   show($('ss-ready'), tab === 'ready');
-  paintReady();
-  if (tab !== 'ready') document.dispatchEvent(new Event('applying-stage'));
+  if (switching) closeDrawer();
+  if (tab === 'ready') paintReadyRows();
+  document.dispatchEvent(new Event('applying-stage'));
+}
+function tabKey(event, node) {
+  const i = buttons.indexOf(node);
+  const next = {ArrowLeft: (i + buttons.length - 1) % buttons.length, ArrowRight: (i + 1) % buttons.length, Home: 0, End: buttons.length - 1}[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  const target = buttons[next];
+  target.focus();
+  showApplyingTab(target.dataset.applyingTab);
 }
 /** `sessions()` gives the Applying list and `open` supplies its row and toolbar actions. */
 export function init(given) {
   deps = given;
-  document.querySelectorAll('[data-applying-tab]').forEach(node => node.addEventListener('click', () => showApplyingTab(node.dataset.applyingTab)));
+  buttons = [...document.querySelectorAll('[data-applying-tab]')];
+  for (const node of buttons) {
+    node.addEventListener('click', () => showApplyingTab(node.dataset.applyingTab));
+    node.addEventListener('keydown', event => tabKey(event, node));
+  }
+  showStage(currentStage());
   $('ready-check').addEventListener('click', () => deps.open.check());
   $('ready-schedule').addEventListener('click', () => deps.open.schedule());
   document.addEventListener('session-opened', event => { if (event.detail?.stage) showApplyingTab(event.detail.stage); });   // an application opened from anywhere shows its stage
   // Until the person picks a tab, the first stage shown is theirs to act on, else what runs (applying-page.js firstStage).
-  document.addEventListener('pipeline-first', event => { if (!picked && event.detail !== tab) showStage(event.detail); });
+  document.addEventListener('pipeline-first', event => { if (!picked && event.detail !== currentStage()) showStage(event.detail); });
   document.addEventListener('sessions-loaded', paintSoon);
+  document.addEventListener('jobs-list-loaded', paintSoon);
   document.addEventListener('readiness-changed', paintSoon);
   document.addEventListener('ready-sending', paintSoon);   // a Submit pressed in a drawer: its row says Sending…
   // "Apply to jobs marked not eligible" decides who is in the groups (savedApply): its first read and every save draw them again (review of #4925).

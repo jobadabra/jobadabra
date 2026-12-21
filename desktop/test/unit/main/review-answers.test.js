@@ -31,6 +31,15 @@ test('the review shows the page\'s answers, an earlier step\'s as saved, and wha
   assert.ok(!/Ada|\+41/.test(JSON.stringify([s.logs, s.told])), 'no answer in the log or the report');
 });
 
+test('a fresh read of the same Ready form that gains a required field hands it back', async () => {
+  const s = setup({rows: [row('Name', 'Avery Example')]});
+  assert.deepEqual((await s.call('reviewRead', 's1')).open, []);
+  s.change([row('Name', 'Avery Example'), row('Exercise Submission (Shared URL)', '')]);
+  assert.deepEqual((await s.call('reviewRead', 's1')).open, ['Exercise Submission (Shared URL)']);
+  assert.deepEqual(s.backs, ['s1']);
+  assert.deepEqual(s.pressed, []);
+});
+
 test('a closed page shows only the saved copy, and a page that does not answer shows nothing', async () => {
   const closed = await setup({address: null}).review.read('s1');
   assert.deepEqual([closed.closed, closed.rows, closed.saved.map(one => one.label)], [true, [], ['name', 'Phone']]);

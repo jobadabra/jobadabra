@@ -13,6 +13,7 @@ import {$, show} from './core.js';
 import {pageKey} from './jobs.js';
 import {attachTerminal, fitTerminal, openSession, renderSessionPage} from './session-log.js';
 import {formGone, formReady, formShown, tabStatus} from './session-needs.js';
+import {closeDrawer} from './applying-page.js';
 import {stageCounts} from '../pipeline-stage.js';
 import {cancelSession, fillAgainSession, removeSession, restartSession, resumeSession, skipSession} from './session-actions.js';
 export {renderNextStep} from './session-next-step.js';   // the next-step card, moved out as a pure move (13 Oct 2026)
@@ -59,7 +60,15 @@ function markCancelled(before, now) {
 }
 export async function refreshSessions() {
   const fresh = await window.pilot.sessions().catch(() => null);
-  if (fresh) { markCancelled(sessionList, fresh); sessionList = stillOpen(fresh); rememberSessions(sessionList); }  // a failed read keeps what we have, it doesn't blank it
+  if (fresh) {
+    const open = shared.openSessionId;
+    const wasListed = open && sessionList.some(item => item.id === open);
+    markCancelled(sessionList, fresh);
+    sessionList = stillOpen(fresh);
+    // A receipt or an explicit confirmation can remove the open session without a drawer action.
+    if (wasListed && !sessionList.some(item => item.id === open)) closeDrawer();
+    rememberSessions(sessionList);
+  }  // a failed read keeps what we have, it doesn't blank it
   sessionsLoaded = true;
   sessionsFromCache = false;
   // Paint before listeners run: one of them throwing used to skip the paint and leave the spinner up.

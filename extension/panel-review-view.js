@@ -29,19 +29,19 @@
 
     // Draw the collapsed progress state and return the ready wording used in the open card.
     function drawPill(state) {
-      const {moved, pageMark, ready, needsYou, total, left, done, account} = state;
+      const {moved, pageMark, ready, needsYou, total, left, done, account, verifyWords} = state;
       jp.classList.toggle('ready', ready && !needsYou);
       $('.ring').style.setProperty('--done', done);
       $('.ring span').textContent = moved ? '↗' : pageMark ? '…' : ready && !needsYou ? '✓' : needsYou && !left ? '!' : total ? window.__jobadabraPanelI18n.number(left) : '–';
-      const readyWords = readyLabel(needsYou, account);
+      const readyWords = verifyWords || readyLabel(needsYou, account);
       // A tab the application has moved on from (the app bound another tab of it) never says Ready or counts: only the tab with the form does.
-      $('.pill b').textContent = pillTitle({...state, readyWords});
+      $('.pill b').textContent = pillTitle({...state, needsYou: verifyWords || needsYou, readyWords});
       $('.pill small').textContent = pillSubtitle(state);
       return readyWords;
     }
 
     // Draw the job identity and the person-needed card before the AI session line.
-    function renderHeader({pageMark, needsYou, job, session, moved, movedTab, filling}) {
+    function renderHeader({pageMark, needsYou, verifyWords, job, session, moved, movedTab, filling}) {
       // job + Claude
       const title = job?.title || session?.title, company = job?.company || session?.company;
       $('.job').hidden = !title;
@@ -51,6 +51,7 @@
       $('.go-there').hidden = !(moved && Number.isInteger(movedTab));
       const verify = $('.verify');
       verify.hidden = !needsYou || moved || filling;
+      $('.verify .v-show').hidden = !!verifyWords;
       if (!verify.hidden) { stoppedCard(false); $('.verify .v-title').textContent = needsYou === '1' ? t("panel.yourAction", 'Your action is needed') : needsYou; }   // the AI's own words for what the page waits on
       renderClaude({pageMark, moved, session});
       return {title, company};
@@ -65,7 +66,7 @@
 
     // Return the AI session line after the moved-page and extension-only session checks.
     function claudeWords({pageMark, moved, session}) {
-      return pageMark ? '' : moved ? t("panel.movedSentence", 'This application continues in another tab.')   // an older tab of the session: it no longer reports
+      return session?.verifySubmission || pageMark ? '' : moved ? t("panel.movedSentence", 'This application continues in another tab.')   // an older tab of the session: it no longer reports
         : session?.kind === 'form' ? ''   // the Apply button's session: the extension fills it, there is no Claude to name
         : liveClaudeWords(session);
     }
@@ -132,7 +133,7 @@
       const claudeFilling = session?.live && session.status === 'running';
       // A sign-in or sign-up page (a password box) is not the application: no CV goes there, so no CV line (owner, 8 Oct 2026).
       const canTailor = !!session && !!connection?.connected && !!connection.app && !!cv && !account && !pageMark;
-      $('.fill-box').hidden = moved || claudeFilling || (ready && !filling);  // nothing left to fill
+      $('.fill-box').hidden = !!session?.verifySubmission || moved || claudeFilling || (ready && !filling);  // nothing left to fill
       $('.fill').disabled = filling;
       return canTailor;
     }

@@ -59,11 +59,11 @@ function serverCard(background, cancelling) {
 // ask for a check after the press, and only the person can do it. Why-changed (owner, 21 Dec 2026, live on 0.9.81: "I cannot click, cannot solve the captcha in this live preview"; "Can't we make the clicks propagate?"): it was only to be looked at.
 function unsureCard(background, cancelling) {
   // Why (21 Dec 2026, owner via coordinator 27, A63/A65, A88; the pictures approved): a form still open after Send says what it still asks, a refused one says the site did not accept it, each with when Send was pressed (the person's own Send comes after reading that);
-  // every other case asks plainly "Was this sent?" with the press time. Neither draws a Submit: the person's own Send is on the page.
-  const refused = pressedRefused(background), form = refused || pressedForm(background), at = background.submittedAt, when = at ? t('pagesApplying.pressedAt', {date: date(at, {day: 'numeric', month: 'short'}), time: new Date(at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}) : '';
-  return {kind: 'unsure', live: !background.cloudAt, title: t(refused ? 'pagesApplying.refusedTitle' : form ? 'pagesApplying.formStillTitle' : 'pagesApplying.wasItSent'), meta: when, pill: cancelling ? pillOf(background, cancelling) : null, tone: 'warn', frame: '',
+  // every other case asks the applicant to verify the submission, with the press time. Neither draws a Submit: the person's own Send is on the page.
+  const refused = pressedRefused(background), form = refused || pressedForm(background), at = background.submittedAt, when = at ? t('pagesApplying.pressedAt', {date: date(at, {day: 'numeric', month: 'short'}), time: new Date(at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}) : t('pagesApplying.attemptTimeUnknown');
+  return {kind: 'unsure', live: !background.cloudAt, title: t(refused ? 'pagesApplying.refusedTitle' : form ? 'pagesApplying.formStillTitle' : 'pagesApplying.submissionUnconfirmed'), meta: when, pill: cancelling ? pillOf(background, cancelling) : null, tone: 'warn', frame: '',
     note: t(refused ? (afterPressOf(background) === 'spam' ? 'pagesApplying.spamNote' : 'pagesApplying.refusedNote') : form ? 'pagesApplying.formStillNote' : 'pagesApplying.verifyHelp'), input: !background.cloudAt, filling: '', marks: false,
-    submit: form ? {on: false, hint: t('helperFlow.usePageSubmit')} : null, ...(refused ? {refused} : {})};
+    submit: refused ? {on: false, hint: t('helperFlow.usePageSubmit')} : null, ...(refused ? {refused} : {})};
 }
 
 // Why (A01, 20 Dec 2026): LinkedIn's own sign-in page ended this run. The general card ("The form closed", Fill it again) hid that, and a new fill inside LinkedIn's 24 h pause
@@ -151,7 +151,7 @@ export const sessionCard = (item, {facts = null, asks = 0, closed = false, linkO
 /** The card for a session's state, before liveCard words its pill: a gone page, questions to ask, or the page as it stands. */
 function cardOf(background, facts, options) {
   const card = openCard(background, facts, options), asks = options.asks || 0;
-  if (card.kind === 'unsure' && pressedForm(background) && asks) return {...card, names: asks};   // Codex on #5087: the drawer names what the form still asks (names only: the page takes the answer, the person's own Send comes after)
+  if (card.kind === 'unsure') return unsureOnPage(card, background, options, asks);
   if (['submitting', 'receipt_confirmed'].includes(background.state)) return card;   // never "closed, nothing sent yet, Fill it again", nor questions: its Submit is out, and only the site's reply or the person settles it
   if (GONE_KINDS.has(card.kind) && (options.closed || formGone(background))) {
     const closed = closedCard(card, background, !!options.cancelling);
@@ -164,6 +164,12 @@ function cardOf(background, facts, options) {
   if (asks && card.kind === 'review' && options.takes === false) return {...card, names: asks, ...(card.step ? {} : {step: 'finishForm', title: t('helperFlow.youFinish', {count: asks})})};   // Codex review on #5006: a run stopped part-way, or a filled form with a field emptied since
   const auto = background.mode === 'auto';
   return asks && card.kind === 'review' ? {...card, asks, title: t(auto ? 'pagesPipeline.asksThenAuto' : 'pagesPipeline.asksThenSend', {count: asks}), note: t(auto ? 'pagesPipeline.asksNoteAuto' : 'pagesPipeline.asksNote')} : card;
+}
+function unsureOnPage(card, background, {closed}, asks) {
+  const current = closed && !card.refused
+    ? {...card, live: false, input: false, title: t('pagesApplying.submissionUnconfirmed'), note: t('pagesApplying.checkClosedSubmission'), submit: null}
+    : card;
+  return pressedForm(background) && asks ? {...current, names: asks} : current;
 }
 function openCard(background, facts, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false, inWindow = false, stuck = ''} = {}) {
   const left = facts ? facts.left.length : null, filled = at(background.readyAt);

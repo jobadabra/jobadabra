@@ -71,6 +71,7 @@ export default {
   "panel.createReady": "Ready to create the account",
   "panel.signInReady": "Ready to sign in",
   "panel.continueReady": "Ready to continue",
+  "panel.verifySubmission": "Submission not confirmed",
   "panel.submitReady": "Ready to submit",
   "panel.reviewCreate": "Review, then create it",
   "panel.reviewSignIn": "Review, then sign in",

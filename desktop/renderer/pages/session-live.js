@@ -26,7 +26,8 @@ import {asReopening, reopening} from '../reopening.js';
 import {answersInPage} from '../answers-in-page.js';
 import {buttonOf} from '../next-step.js';
 import {answerInPage} from './held-answer-press.js';
-import {sentDay} from './session-sent-question.js';
+import {closeDrawer} from './applying-page.js';
+import {sentDay, submissionPortal} from './session-sent-question.js';
 import {paintEnding} from './session-ending.js';
 import {paintIconActions} from './icon-actions.js';
 
@@ -260,6 +261,16 @@ function livePart(v, card, review) {
   if (!card.live) return [];
   return isAway(v.id) || (review && !streaming(v.state) && !v.state.note) ? [liveLine(v.id, () => revealPreview(v.id))] : [v.root];
 }
+function verificationParts(v, card, report) {
+  if (!asksIfSent(card)) return [];
+  const day = v.day ||= sentDay(v.item);   // keep the date edit across redraws
+  const portal = submissionPortal(report);
+  if (!portal) return [day];
+  if (v.portal?.url !== portal) {
+    v.portal = {url: portal, control: button(t('pagesApplying.openEmployerPortal'), 'secondary', () => window.pilot.openExternal(portal), 'external')};
+  }
+  return [v.portal.control, day];
+}
 function drawCard(item, on = view?.on) {
   const form = on?.formState?.(item.id) || item.background, drafts = readyDrafts(item.background, form);
   const named = askedItems(form).filter(one => !drafts.includes(one.label)).length;   // what the drawer's one list asks: the number said is the number of its rows
@@ -297,10 +308,9 @@ function drawCard(item, on = view?.on) {
   v.asks = asks;
   // No Submit to press: what to do instead is said here ("Use the page's own Submit", "Reading the page…"; Claude review on #4832), never beside the button (owner, 21 Dec 2026, the footer: "very chaotic").
   const hint = liveButtons(card).row.includes('hint') ? [el('p', 'muted small live-hint', card.submit.hint)] : [];
-  const day = asksIfSent(card) ? (v.day ||= sentDay(item)) : null;   // kept with the view: an edited day survives a redraw
   const review = showsReview(item, card) ? answersOf(v) : null;
   if (review) { $('ss-next-title').textContent = reviewTitle(); state.textContent = reviewMeta(review); }
-  drawInPlace($('ss-question'), [...livePart(v, card, review), ...(review ? [review.root] : [el('p', 'rich-p muted small', card.note), ...hint]), ...(day ? [day] : []), ...(asks ? [asks] : [])]);
+  drawInPlace($('ss-question'), [...livePart(v, card, review), ...(review ? [review.root] : [el('p', 'rich-p muted small', card.note), ...hint]), ...verificationParts(v, card, form), ...(asks ? [asks] : [])]);
   focusAsked(item, asks);
   clearInterval(clock);
   if (card.kind === 'countdown') clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') $('ss-next-title').textContent = liveCard(item.background, v.facts).title; }, 1000);
@@ -373,7 +383,7 @@ export function renderLive(shown, on) {
     if (!tick && !name) go.setAttribute('aria-label', named(shortQuestion(next.question)));   // the whole question for a screen reader
     return go;
   };
-  const draw = {stop, submit, send, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), cancelRun: () => button(buttonOf(['CancelRun']), 'primary', () => on.cancel?.()), openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext,
+  const draw = {stop, submit, send, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), cancelRun: () => button(buttonOf(['CancelRun']), 'primary', () => on.cancel?.()), openBrowser: open, sent: () => on.sent(), unsure: () => [...on.unsure(), button(t('pagesApplying.checkLater'), 'secondary', closeDrawer)], continueFilling: carryOn, answerNext,
     renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.()),
     lookAtForm: () => button(buttonOf(['Refused']), 'primary', () => revealPreview(item.id, true)), wasNotSent: () => button(t('pagesApplying.itWasNotSent'), 'secondary', () => on.notSent?.())};
   const opens = () => { const node = button(goOnWords, 'primary', () => {}); node.disabled = true; node.setAttribute('aria-busy', 'true'); return node; };

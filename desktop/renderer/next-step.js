@@ -19,8 +19,8 @@ export const SECTIONS = ['one', 'answer', 'restart'];
 // Every step and its section. Why a map and no fallback: a new step without a section fails its test instead of landing in a wrong place.
 // Why (21 Dec 2026, owner): Apply belongs under Check or restart because a form that was only looked at gives no estimate of the work left.
 const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', MakeAccount: 'one', ConfirmEmail: 'one', EnterCode: 'one', ApplyByEmail: 'one', Tick: 'one', CheckFile: 'one', CheckFileAny: 'one', CheckFiles: 'one', FrontTab: 'one', ReviewSubmit: 'one',
-  Answer: 'answer', AnswerNamed: 'answer', AnswerIt: 'answer', FinishForm: 'answer', StillAsks: 'answer', FormStillOpen: 'answer', Refused: 'answer',
-  ConfirmSent: 'restart', Continue: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart', OpenPage: 'restart', OpenBrowser: 'restart', Apply: 'restart', CancelRun: 'restart'};
+  Answer: 'answer', AnswerNamed: 'answer', AnswerIt: 'answer', FinishForm: 'answer', Refused: 'answer',
+  ConfirmSent: 'restart', StillAsks: 'restart', FormStillOpen: 'restart', Continue: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart', OpenPage: 'restart', OpenBrowser: 'restart', Apply: 'restart', CancelRun: 'restart'};
 export const STEPS = Object.keys(SECTION_OF);
 /** The section of a step (a name of STEPS): 'one' | 'answer' | 'restart'. Throws for a step it does not know. */
 export function sectionOf(step) {
@@ -87,12 +87,12 @@ function stepOf(item, facts, now) {
   return step === 'Continue' || (step === 'StartAgain' && item?.background) ? goOn(held) : [step, values];   // a hidden-browser application is never started a second time
 }
 
-const ANSWERS = new Set(['Answer', 'AnswerNamed', 'AnswerIt', 'StillAsks']);   // three ways to know what is asked, one thing to do
+const ANSWERS = new Set(['Answer', 'AnswerNamed', 'AnswerIt']);
 export const WORKING = new Set(['Sending', 'Reopening']);   // the app's own work on a Ready to send row: nothing to press
 /** The words of a step's one button, the same on the row and in the drawer. `step`: [name, values] of nextStep or readyStep; '' when there is nothing to press. */
 // A whole form is finished there, whatever is left in it: one word for it everywhere (owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)").
 const WHOLE_FORM = new Set(['CheckFile', 'CheckFileAny', 'CheckFiles']);
-const BUTTON_AS = {CancelRun: 'pagesSessionStates.cancelApplication', OpenPage: 'pagesCommon.openChrome'};   // steps whose button has its words elsewhere
+const BUTTON_AS = {StillAsks: 'pagesNextStep.buttonConfirmSent', CancelRun: 'pagesSessionStates.cancelApplication', OpenPage: 'pagesCommon.openChrome'};   // steps whose button has its words elsewhere
 /** A step [name, values] -> its button's words, '' while the app is working. Every way to answer says Answer; a whole form, files included, says Finish the form. */
 export const buttonOf = ([step]) => (WORKING.has(step) ? '' : BUTTON_AS[step] ? t(BUTTON_AS[step]) : t(`pagesNextStep.button${ANSWERS.has(step) ? 'Answer' : WHOLE_FORM.has(step) ? 'FinishForm' : step === 'ReadDraft' ? 'ReviewSend' : step}`));
 const LINE_AS = {CancelRun: 'StartAgain'};   // a step said in another step's words
@@ -146,7 +146,7 @@ const best = fit => (Number.isFinite(fit) ? fit : -1);
  * in 'restart' an application that may already be sent comes before the rest (a second send is the risk). `entries`: [{item, step, fit}], `step` as nextStep answers it.
  */
 export function needSections(entries = []) {
-  const rank = ({step}) => (step[0] === 'ConfirmSent' ? 0 : 1);
+  const rank = ({step}) => (['ConfirmSent', 'StillAsks', 'FormStillOpen'].includes(step[0]) ? 0 : 1);
   return SECTIONS.map(name => ({name, rows: entries.filter(({step}) => sectionOf(step[0]) === name)
     .sort((a, b) => rank(a) - rank(b) || byWork(a, b) || best(b.fit) - best(a.fit))})).filter(({rows}) => rows.length);
 }

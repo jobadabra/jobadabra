@@ -29,3 +29,31 @@ test('the first Applying render shows the Needs you row under its selected tab',
   });
   assert.deepEqual(result, {before: 'filling', selected: 'needs', visibleRow: 'Fixture role', fillingEmpty: false});
 });
+
+test('keyboard selection paints the target stage immediately and closes a drawer from the previous stage', needsElectron, () => {
+  const session = {id: 'unconfirmed', kind: 'form', status: 'done', note: '', title: 'Fixture role', company: 'Fable Systems',
+    url: 'https://jobs.example.test/fixture', startedAt: new Date().toISOString(),
+    background: {state: 'needs_user_handoff', reason: 'submission_outcome_unknown', submittedAt: Date.now()}};
+  const {result} = probeWindow({
+    files: {'sessions.json': [session], 'review.json': []},
+    script: async kit => {
+      const {openSession} = await import('./pages/session-log.js');
+      await kit.until(() => window.__jp?.sessions.some(item => item.id === 'unconfirmed'), 'the unresolved session');
+      await openSession('unconfirmed');
+      const drawer = document.querySelector('#ss-drawer-layer');
+      const later = [...drawer.querySelectorAll('button')].find(button => button.textContent === 'Check later');
+      later?.click();
+      const deferred = {closed: drawer.hidden, preserved: window.__jp.sessions.some(item => item.id === 'unconfirmed')};
+      await openSession('unconfirmed');
+      const needs = document.querySelector('[data-applying-tab="needs"]');
+      const filling = document.querySelector('#ss-list'), anyReplace = filling.replaceChildren.bind(filling);
+      let fillingPaints = 0;
+      filling.replaceChildren = (...nodes) => { fillingPaints += 1; return anyReplace(...nodes); };
+      needs.focus();
+      needs.dispatchEvent(new window.KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
+      return {deferred, closed: drawer.hidden, selected: document.querySelector('[data-applying-tab][aria-selected="true"]')?.dataset.applyingTab,
+        focused: document.activeElement.dataset.applyingTab, visible: !document.getElementById('ss-ready').hidden, fillingPaints};
+    },
+  });
+  assert.deepEqual(result, {deferred: {closed: true, preserved: true}, closed: true, selected: 'ready', focused: 'ready', visible: true, fillingPaints: 0});
+});

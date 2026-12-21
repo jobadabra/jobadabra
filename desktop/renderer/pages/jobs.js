@@ -187,6 +187,7 @@ export function showJobsData(data) {
       toastMessage(t('pagesJobsFinal.postingRemoved'), t('pagesDynamicJobs.m243', {"value1": job.company ? `${job.company} · ` : '', "value2": job.title || job.url}), jobPlace(job), 'warn');
     }
     shared.allJobs = data.jobs;
+    document.dispatchEvent(new Event('jobs-list-loaded'));   // Applying re-reads Sent when the store has recorded it
     noteOutdated(data.outdated);   // the scores from the previous strategy: Strategy's own count, kept by rescore-run.js (after the rows: its redraw reads them)
     markReady(data.jobs);   // the jobs the night filled, from the codes known so far
     refreshReady(data.jobs, () => renderJobs());   // then the app's answer; the list is drawn again when it differs

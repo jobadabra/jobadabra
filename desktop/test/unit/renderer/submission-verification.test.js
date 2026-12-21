@@ -8,7 +8,7 @@ globalThis.window.pilot.state = async () => ({settings: {}});
 const document = globalThis.document;
 const {paintNeeds} = await import('../../../renderer/pages/needs-list.js');
 const {nextStep} = await import('../../../renderer/next-step.js');
-const {sentDay, sentQuestion} = await import('../../../renderer/pages/session-sent-question.js');
+const {sentDay, sentQuestion, submissionPortal} = await import('../../../renderer/pages/session-sent-question.js');
 const {liveCard, liveButtons} = await import('../../../renderer/live-card.js');
 
 const item = {id: 'unsure', title: 'Engineer', company: 'Northwind', startedAt: '2026-12-15T09:00:00Z', background: {
@@ -25,7 +25,7 @@ test('Needs you asks about every uncertain application first in Check or restart
   assert.deepEqual([...box.querySelectorAll('section')].map(each => each.dataset.section), ['restart']);
   assert.doesNotMatch(box.textContent, /no session|mark all|not sent|yes, applied/i);
   const buttons = [...box.querySelectorAll('button')];
-  assert.deepEqual(buttons.map(button => button.textContent), ['Check', 'Check', 'Continue']);
+  assert.deepEqual(buttons.map(button => button.textContent), ['Check submission', 'Check submission', 'Continue']);
   buttons[1].click();
   assert.deepEqual(pressed, [['cloud', 'ConfirmSent']]);
 });
@@ -33,8 +33,8 @@ test('Needs you asks about every uncertain application first in Check or restart
 test('the drawer keeps verification when a page is gone and records only an individual confirmed outcome', async () => {
   const card = liveCard(item.background, null, {closed: true});
   assert.equal(card.kind, 'unsure');
-  assert.match(card.note, /confirmation email or check their application portal/);
-  assert.equal(card.title, 'Was this sent?');
+  assert.match(card.note, /confirmation email.*application history/);
+  assert.equal(card.title, 'Submission not confirmed');
   assert.deepEqual(liveButtons(card), {row: ['unsure'], menu: []});
   const actions = mount('ss-actions'), recorded = [];
   actions.append(sentDay(item), ...sentQuestion(item.id, {
@@ -48,7 +48,9 @@ test('the drawer keeps verification when a page is gone and records only an indi
   const [sent, notSent] = actions.querySelectorAll('button');
   const input = actions.querySelector('input');
   assert.equal(input.getAttribute('value'), '2026-12-15');
-  assert.match(actions.textContent, /Attempted 2026-12-16 · No confirmation received/);
+  assert.match(card.meta, /Send pressed.*(?:Dec 16|16 Dec)/);
+  assert.equal(card.live, false);
+  assert.equal(card.submit, null);
   input.value = '2026-12-16';
   assert.equal(input.parentNode.hidden, true, 'the day is asked only after Yes');
   sent.click();
@@ -60,4 +62,12 @@ test('the drawer keeps verification when a page is gone and records only an indi
   await new Promise(resolve => setTimeout(resolve, 0));
   notSent.click();
   assert.deepEqual(recorded, [['sent', '2026-12-16'], ['not sent']]);
+});
+
+test('an employer link requires an actual secure address observed on the application form', () => {
+  const url = 'https://careers.example.test/my-applications';
+  assert.equal(submissionPortal({url, total: 1}), url);
+  assert.equal(submissionPortal({url, total: 1, page: 'posting'}), '');
+  assert.equal(submissionPortal({url: 'https://user:password@careers.example.test', total: 1}), '');
+  assert.equal(submissionPortal(), '');
 });

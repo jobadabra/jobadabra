@@ -12,7 +12,7 @@ import {shared} from './shared.js';
 import {clockTime} from './activity.js';
 import {$, show} from './core.js';
 import {renderJobs} from './jobs.js';
-import {openView, remembered} from './nav.js';
+import {openView} from './nav.js';
 import {cancelAllButton, chromePaused, isSubmitted, rowTell, stopShown, tabAddress} from '../session-state.js';
 import {sessionModeChip} from '../background-status.js';
 import {checkingTab, tabLost, formGone, formReady, formShown, reviewStates, silentChrome, waitingChrome} from './session-needs.js';
@@ -43,13 +43,12 @@ const rowsOf = (list, stage) => stageRows(list, stage, stageOf);
 
 export async function openSession(id) {
   if (!id) return;
-  if (id !== shared.openSessionId) shared.termShownFor = null;  // the log shows this session's output once it's open
-  shared.openSessionId = id;
-  shared.openWanted = {id, at: Date.now()};   // asked for now: a render with a list from before it existed must not swap it for another
   const opened = sessionList.find(each => each.id === id);
   document.dispatchEvent(new CustomEvent('session-opened', {detail: {stage: opened ? stageOf(opened) : null}}));   // Applying shows the stage it is in (pages/ready-tab.js)
+  if (id !== shared.openSessionId) shared.termShownFor = null;
+  shared.openSessionId = id;
+  openDrawer();
   openView('sessions');  // the list we already have, before the log is read (that read is what made the page feel stuck)
-  openDrawer();   // the session's detail is Applying's drawer (owner, 17 Dec 2026, mockup state 3)
   if (!sessionTail[id]) {
     const output = await window.pilot.sessionOutput(id).catch(() => '');
     if (shared.openSessionId === id) sessionTail[id] = String(output || '').slice(-6000);
@@ -65,6 +64,7 @@ function clearHeader() {
   $('ss-actions').replaceChildren();
   $('ss-next-title').textContent = '';
   $('ss-next-state').textContent = '';
+  $('ss-question').replaceChildren();
   $('ss-stage').replaceChildren();
 }
 // The header says what the list says: the one label (session-state.js sessionLabel through sessions.js), so the two can no longer drift.
@@ -87,27 +87,7 @@ function syncStatus() {
   $('ss-status-line').className = `ss-subtitle ss-status-line tone-${tone}`;
   show($('ss-decision'), [...$('ss-question').childNodes].some(node => node.nodeType !== 3 ? node.textContent.trim() || node.children?.length || node.classList?.contains('skeleton') : node.textContent.trim()));
 }
-export function renderSessionPage() {
-  // The session shown is the open one; after a reload (⌘R) the one open before it, else the first. It becomes the
-  // open session, so the log, replies and buttons act on the session you see (with none set, the log stayed empty).
-  shared.openSessionId = shared.openSessionId || remembered('session') || null;
-  const item = sessionList.find(entry => entry.id === shared.openSessionId) || sessionList[0];
-  // A session opened a moment ago (Take over, a notification) may not be in this list yet: keep it asked for; the next list has it.
-  // (9 Oct 2026: after Take over the app showed the oldest session, Manor, instead of the new one.)
-  const wanted = shared.openWanted && Date.now() - shared.openWanted.at < 15000 ? shared.openWanted.id : null;
-  if (item && item.id !== shared.openSessionId && shared.openSessionId !== wanted) { shared.openSessionId = item.id; shared.termShownFor = null; }
-  if (item) remembered('session', item.id);
-  // Nothing read yet → the spinner. A remembered list, even an empty one, is the page (Updating… until the app
-  // answers). The app's own empty list → the empty state. The shell never paints before one of those is known.
-  const panels = sessionPanels({loaded: sessionsLoaded, count: sessionList.length, fromCache: sessionsFromCache});
-  show($('ss-loading'), panels.loading);
-  show($('ss-empty'), panels.empty);
-  show($('ss-grid'), panels.grid);
-  show($('ss-refreshing'), panels.refreshing);
-  paintCancelAll($('ss-cancel-all'), sessionList);
-  $('ss-stop').hidden = !stopShown(shared.stopPinnedUntil);   // shown for 30 s by its ⌘K entry only (nav.js)
-  if (panels.loading) { clearHeader(); return; }  // nothing to describe yet
-  paintApplying(sessionList, {titleOf: sessionTitle, companyOf: sessionCompany, stageOf});   // the count line, Did you submit these?, Just sent (pages/applying-page.js)
+function paintStageRows(stage, item) {
   // The Filling stage (owner, 17 Dec 2026: "which is working by itself … which needs his action"): each row has one line saying that the app works, instead of the state's pill (the stage is the tab).
   const row = entry => {
     const [label, tone] = stateOf(entry), stage = stageOf(entry);
@@ -123,7 +103,7 @@ export function renderSessionPage() {
     li.addEventListener('click', () => openSession(entry.id));
     return li;
   };
-  $('ss-list').replaceChildren(...rowsOf(sessionList, 'filling').reverse().map(row));
+  if (stage === 'filling') $('ss-list').replaceChildren(...rowsOf(sessionList, 'filling').reverse().map(row));
   // Needs you (owner, 20 Dec 2026): every application that waits for the person and every checked job that can't start without them, in three sections, one button each (needs-list.js).
   // The row shown in the drawer is marked while it is open.
   const needRow = entry => {
@@ -132,16 +112,41 @@ export function renderSessionPage() {
       company: job.company?.trim() || entry.company, location: job.location?.trim() || entry.location, code: job.code || entry.jobCode,
       logo: sessionLogo(entry), open: () => openSession(entry.id), press: (step, button) => shared.doStep(entry, step, button), menu: () => applicationMenu(entry), ending: !!entry.cancelling, current: entry.id === item?.id && drawerOpen()};
   };
-  void askHeldPages(sessionList, () => document.dispatchEvent(new Event('applying-stage')));
-  paintNeeds($('ap-needs-sections'), [...unsureOf(sessionList), ...rowsOf(sessionList, 'needs')].map(needRow).concat(shared.needRows || []), reason => toastMessage(t('pagesReadyTab.actionFailed'), reason, null, 'bad'));
-  if (!item) { clearHeader(); return; }
-  const [label, tone] = stateOf(item);
+  if (stage === 'needs') {
+    void askHeldPages(sessionList, () => document.dispatchEvent(new Event('applying-stage')));
+    paintNeeds($('ap-needs-sections'), [...unsureOf(sessionList), ...rowsOf(sessionList, 'needs')].map(needRow).concat(shared.needRows || []), reason => toastMessage(t('pagesReadyTab.actionFailed'), reason, null, 'bad'));
+  }
+}
+export function renderSessionPage() {
+  // A session requested before it is in the list may arrive on refresh. Keep its identity while waiting.
+  const item = drawerOpen() && sessionList.find(entry => entry.id === shared.openSessionId);
+  // Nothing read yet → the spinner. A remembered list, even an empty one, is the page (Updating… until the app
+  // answers). The app's own empty list → the empty state. The shell never paints before one of those is known.
+  const panels = sessionPanels({loaded: sessionsLoaded, count: sessionList.length, fromCache: sessionsFromCache});
+  show($('ss-loading'), panels.loading);
+  show($('ss-empty'), panels.empty);
+  show($('ss-grid'), panels.grid);
+  show($('ss-refreshing'), panels.refreshing);
+  paintCancelAll($('ss-cancel-all'), sessionList);
+  $('ss-stop').hidden = !stopShown(shared.stopPinnedUntil);   // shown for 30 s by its ⌘K entry only (nav.js)
+  if (panels.loading) { clearHeader(); return; }  // nothing to describe yet
+  const stage = paintApplying(sessionList, stageOf);
+  if (!stage) return;
+  paintStageRows(stage, item);
+  if (!item) { if (drawerOpen()) clearHeader(); return; }
   // "Acme Robotics · Cloud Engineering Manager", then one status line (renderNextStep writes it): the list row beside it already shows the state's pill and mode.
   $('ss-title').textContent = sessionCompany(item);
   $('ss-role').textContent = `· ${sessionTitle(item)}`;
   $('ss-status').replaceChildren();
   show($('ss-log'), terminalShown(item));   // the terminal only for a Claude conversation with Claude help on, or when asked (session-steps.js)
   renderSteps(item);   // no terminal behind a form session: the form in Chrome is the whole story
+  paintSessionDetails(item);
+  renderNextStep(item);
+  paintIconActions(item);
+  syncStatus();
+  paintSessionLog(item);
+}
+function paintSessionDetails(item) {
   const job = sessionJob(item);
   const head = el('div', 'ss-job-card');
   const words = el('div', 'ss-job-words');
@@ -169,16 +174,19 @@ export function renderSessionPage() {
   $('ss-view-job').onclick = event => { event.preventDefault(); window.pilot.openExternal(item.url); };
   head.append(words);
   $('ss-job').replaceChildren(head);
-  renderNextStep(item);
-  paintIconActions(item);
-  syncStatus();
+}
+function logStatus(item, review) {
+  if (isSubmitted(item)) return stateOf(item);
+  if (item.status === 'running') return [t('pagesCommon.working'), 'info'];
+  // A live Claude conversation can still be waiting for a reply after it has written a review.
+  if (review && isLive(item) && readSessionMessage(item.question || '').needs.length) return [t('pagesFinalLabels.waitingYou'), 'warn'];
+  if (review) return [t('pagesFinalLabels.completed'), 'good'];
+  if (item.status !== 'input') return stateOf(item);
+  return [t(isLive(item) ? 'pagesFinalLabels.waitingReply' : 'pagesFinalLabels.closedWithApp'), 'neutral'];
+}
+function paintSessionLog(item) {
   const review = sessionReview(item, formReady(item));
-  const [logLabel, logTone] = isSubmitted(item) ? [label, tone] : item.status === 'running' ? [t('pagesCommon.working'), 'info']
-    // Claude stopped on a list for you ("Needs you: tick the robot box, reply ok") in a live window: it waits, it has not completed (8 Oct 2026).
-    : review && isLive(item) && readSessionMessage(item.question || '').needs.length ? [t('pagesFinalLabels.waitingYou'), 'warn']
-    : review ? [t('pagesFinalLabels.completed'), 'good']
-    : item.status === 'input' && !isLive(item) ? [t('pagesFinalLabels.closedWithApp'), 'neutral']
-    : item.status === 'input' ? [t('pagesFinalLabels.waitingReply'), 'warn'] : [label, tone];
+  const [logLabel, logTone] = logStatus(item, review);
   const livePill = pill(`${logLabel} · ${sessionDuration(item)}`, logTone, {dot: true});
   if (item.status === 'running') ticking(livePill, `${logLabel} · `, item.startedAt);
   $('ss-live-state').replaceChildren(livePill);

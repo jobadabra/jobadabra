@@ -90,7 +90,9 @@
   // ---- drawing ----
   // Draw the current page state in the pill and, when open, the review card.
   function render(list = fields()) {
+    const verify = session?.verifySubmission;
     const needsNow = document.documentElement.getAttribute('data-jobadabra-needs');
+    const verifyWords = verify ? t('panel.verifySubmission', 'Submission not confirmed') : '';
     const account = !!document.querySelector('input[type=password]');
     const manual = account ? [] : list.filter(field => field.required && !field.filled && (field.category === 'legal' || field.el?.type === 'checkbox' && AGREE.test(field.label)));
     requestPassword(account);
@@ -99,19 +101,19 @@
     sawAgreement = list.length > 0 && (manual.length > 0 || (sawAgreement && agreementPage === location.href));
     if (manual.length) agreementPage = location.href;
     const keepForAgreement = sawAgreement && !account;
-    if (list.length < MIN_FIELDS && !keepForAgreement && !needsNow && !stepShowing() && !markWorking()) { look(false); host.remove(); return null; }
+    if (list.length < MIN_FIELDS && !keepForAgreement && !needsNow && !verify && !stepShowing() && !markWorking()) { look(false); host.remove(); return null; }
     if (!host.isConnected) document.documentElement.append(host);
     const handed = handoff(needsNow);
     renderMark(handed);
-    const progress = renderSummary(list, account, manual, needsNow);
+    const progress = renderSummary(list, account, manual, needsNow, verifyWords);
     if (!open) return progress.state;
-    // Why (#4896, page case next-step-consent): a manual agreement is named in the pill and progress line; only the AI's word (data-jobadabra-needs) opens the needs-you card, which hides Fill again.
-    const heading = view.renderHeader({...progress, needsYou: needsNow || '', job, session, moved, movedTab, filling});
+    // Why (#4896 and v0.9.85 QA): name manual agreements in the pill. Open the card for the page's request or an unresolved submission.
+    const heading = view.renderHeader({...progress, needsYou: verifyWords || needsNow || '', job, session, moved, movedTab, filling});
     view.renderProgress({...progress, moved, markStepWords, shown}, heading);
     const canTailor = view.renderFill({...progress, session, connection, cv, moved, filling});
     const knockouts = view.renderRemaining({...progress, moved, shown});
     renderTip(knockouts, canTailor);
-    view.renderActions({session, connection, claudeAsk, needsYou: progress.needsYou, handed, stopped, needs: () => shown[0] && flash(shown[0].el), again: () => fill()});
+    view.renderActions({session, connection, claudeAsk, needsYou: verifyWords || progress.needsYou, handed, stopped, needs: () => shown[0] && flash(shown[0].el), again: () => fill()});
     view.renderFooter({connection, session, build});
     return progress.state;
   }
@@ -168,7 +170,7 @@
   }
 
   // Count the needed fields, draw the collapsed summary and return the facts for the open card.
-  function renderSummary(list, account, manual, needsNow) {
+  function renderSummary(list, account, manual, needsNow, verifyWords) {
     // An answer Claude wrote that is now empty (marked amber) still needs you, required or not.
     written.update(list);
     const needed = list.filter(f => f.required || f.ai || f.changed || f.draft);
@@ -176,16 +178,16 @@
     const letterMissing = renderLetter(list, account);
     // Why (14 Nov 2026; QA N11): the ring and bar share required-count.js. A known agreement or page veto can still require the person even when every counted answer is full.
     const tally = window.__jobadabraRequiredCount(list.map(f => ({required: f.required, filled: f.filled, type: f.el?.type, blocks: !!(f.ai || f.changed || f.draft)})));
-    const total = needed.length, left = shown.length, pageMark = (m => (['form', 'account', 'sign-up'].includes(m) ? '' : m || 'reading'))(document.documentElement.getAttribute('data-jobadabra-page') || ''), ready = !moved && !pageMark && total > 0 && left === 0 && !letterMissing, needsYou = needsNow || manual[0]?.label || '';
+    const total = needed.length, left = shown.length, pageMark = (m => (['form', 'account', 'sign-up'].includes(m) ? '' : m || 'reading'))(document.documentElement.getAttribute('data-jobadabra-page') || ''), ready = !verifyWords && !moved && !pageMark && total > 0 && left === 0 && !letterMissing, needsYou = needsNow || manual[0]?.label || '';
     counts = {total: tally.total, left: tally.left};   // Why: the stopped note reads total − left as the answers held, which the filled required ones still are
     const done = tally.total ? Math.round(100 * (tally.total - tally.left) / tally.total) : 0;
-    const readyWords = view.drawPill({moved, pageMark, ready, needsYou, total: tally.total, left: tally.left, done, account, job, session, letterMissing});
+    const readyWords = view.drawPill({moved, pageMark, ready, needsYou, verifyWords, total: tally.total, left: tally.left, done, account, job, session, letterMissing});
     // A fill running (this panel's, Claude's, the popup's) or over: a field filled after it is yours.
     const busy = filling || (session?.live && session.status === 'running') || $('.fill').classList.contains('is-busy');
     jp.classList.toggle('busy', busy);   // the Stop beside the minimised pill shows while a fill runs
     const over = filledOnce || ['done', 'input'].includes(session?.status);
     return {state: {list, left, total, busy, over, account, manual, needsYou}, tally, total: tally.total, left: tally.left, pageMark,   // `state` is the app's report (review-payload.js), unchanged; total/left beside it are what the panel draws
-       ready, needsYou, done, readyWords};
+       ready, needsYou: verifyWords || needsYou, verifyWords, done, readyWords};
   }
 
   // Keep the original preferred tip and request it only when tips are enabled.

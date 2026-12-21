@@ -6,7 +6,7 @@ import {MAIL_NEEDS} from './account-mail.js';
 import {aboutToSend, dockBucket, isLive, isSubmitted, sessionReview, sessionState} from './session-state.js';
 import {readSessionMessage} from './session-message.js';
 import {formGone as appClosedForm} from './handed-words.js';
-import {filledAhead, pressedForm, pressedRefused, pressedMoved, pressedUnsure, wasReady} from './ready-groups.js';
+import {filledAhead, pressedForm, pressedRefused, pressedUnsure, wasReady} from './ready-groups.js';
 import {closedQuestions} from './live-card.js';
 import {askedItems} from './asked-items.js';
 
@@ -30,9 +30,8 @@ export const STAGES = [
  */
 export function pipelineStage(item, gone = () => false, formReady = false, paused = false, formShown = false) {
   if (isSubmitted(item) || item?.background?.state === 'receipt_confirmed') return 'sent';
-  if (pressedMoved(item?.background)) return 'sent';   // the page went on after Send: Sent, "not confirmed yet" (A63/A65)
+  if (pressedUnsure(item?.background)) return 'needs';   // only a receipt or the applicant can settle it
   if (wasReady(item?.background)) return 'ready';   // reached Ready to send and nothing is left for the person (owner, 21 Dec 2026: ready-groups.js wasReady)
-  if (pressedUnsure(item?.background)) return 'needs';   // "Did you send this application?" is the person's answer
   if (appClosedForm(item?.background)) return 'needs';   // the app closed with its hidden browser: no page waits at Ready, the person fills it again
   if (filledAhead(item?.background)) return 'ready';
   if (item?.background?.state === 'queued') return 'filling';   // waits its turn in the batch: still the app's
@@ -96,7 +95,7 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
   const account = accountTurn(item);
   if (account) return [account, {}];
   if (item.stuck === 'told') return ['ReadPage', {}];
-  if (ready || held.state === 'ready_for_review' || sessionReview(item, ready)) return ['ReviewSubmit', {}];
+  if (ready || (!(left || form?.needs || form?.manual?.length) && (held.state === 'ready_for_review' || sessionReview(item, ready)))) return ['ReviewSubmit', {}];
   if (named === 1 && asked[0].kind === 'tick') return ['Tick', {question: questions[0], count: 1}];
   // Only what the drawer can answer is named; a form whose questions only the page takes is finished there, as its drawer says (owner, 21 Dec 2026: "Yes, ship it (Recommended)").
   if (named) return namedOr(asked.filter(one => one.kind !== 'page').map(one => one.label), 'FinishForm');   // the questions the drawer asks, by name (A01), before the form's own count of empty fields

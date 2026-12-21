@@ -57,10 +57,11 @@ async function writeHeld(item, answers, {store, owner, browser, cache, serial}, 
   return {ok: true, written, judged};
 }
 
-/** A form in Ready to send whose required answer the person emptied is theirs to finish again: handed over on that question, as the form check does. -> whether it was. */
+/** A form in Ready to send whose live page reports a required answer missing is theirs to finish again: handed over on that question, as the form check does. -> whether it was. */
 export async function handBack(item, {store, owner, cache, serial}) {
   if (!item?.id) return false;
-  const back = await serial(() => store.handoff(item.url, item.id, owner(), GOES_ON));
+  // Use the store's prepared-handoff guard so a read or edit cannot overwrite a reserved or unresolved press.
+  const back = await serial(() => store.handoff(item.url, item.id, owner(), GOES_ON, () => true));
   if (back?.ok === false || !back) return false;
   cache(item, back);
   return true;

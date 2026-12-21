@@ -147,7 +147,7 @@ test('a Ready to send row has its own step and button, and none while the app wo
   assert.deepEqual(said(at('ready_for_review'), {sending: true}), ['Sending…', '']);
   assert.deepEqual(said(at('queued', {restored: true})), ['Reopening the saved form…', '']);
   assert.deepEqual(said(handed('app_closed')), ['Goes on with your saved answers and CV', 'Continue']);
-  assert.deepEqual(said(handed('submission_outcome_unknown')), ['Send was pressed and no confirmation came. Was it sent?', 'Check']);
+  assert.deepEqual(said(handed('submission_outcome_unknown')), ['Send was pressed and no confirmation came. Was it sent?', 'Check submission']);
   // Codex review on #4917: the questions are the form's own state (session-needs.js reviewStates), handed in as `form`.
   assert.deepEqual(said(handed('incomplete_or_uncertain'), {form: {pending: ['Notice period?', 'Visa?']}}), ['2 questions, first: “Notice period?”', 'Answer']);
   assert.deepEqual(said(handed('incomplete_or_uncertain'), {form: {pending: ['Visa?']}}), ['1 question: “Visa?”', 'Answer']);
@@ -241,10 +241,10 @@ test('a run that never left the queue goes on from what was kept; one that canno
 test('a Send whose form is still open says what it still asks, and one that is not known asks was it sent (A63/A65)', () => {
   const pressed = extra => ({id: 'p', kind: 'form', status: 'running', background: {mode: 'full', state: 'needs_user_handoff', reason: 'submission_outcome_unknown', manualOverride: true, ...extra}});
   const said = (item, facts) => { const step = nextStep(item, facts); return [step[0], lineOf(step), buttonOf(step)]; };
-  assert.deepEqual(said(pressed({afterPress: 'form'}), {form: {pending: ['Notice period?']}}), ['StillAsks', 'The site still asks: “Notice period?”', 'Answer']);
-  assert.deepEqual(said(pressed({afterPress: 'form'}), {form: {pending: ['Notice period?', 'Visa?']}}), ['StillAsks', 'The site still asks 2 questions, the first: “Notice period?”', 'Answer']);
-  assert.deepEqual(said(pressed({afterPress: 'form'})), ['FormStillOpen', 'Send was pressed, but the site kept the form open', 'Look at the form']);
-  assert.equal(sectionOf('StillAsks'), 'answer', 'under Answer questions, not Check or restart');
+  assert.deepEqual(said(pressed({afterPress: 'form'}), {form: {pending: ['Notice period?']}}), ['StillAsks', 'The site still asks: “Notice period?”', 'Check submission']);
+  assert.deepEqual(said(pressed({afterPress: 'form'}), {form: {pending: ['Notice period?', 'Visa?']}}), ['StillAsks', 'The site still asks 2 questions, the first: “Notice period?”', 'Check submission']);
+  assert.deepEqual(said(pressed({afterPress: 'form'})), ['FormStillOpen', 'Send was pressed, but the site kept the form open', 'Check submission']);
+  assert.equal(sectionOf('StillAsks'), 'restart', 'the prior attempt still needs verification');
   for (const extra of [{}, {afterPress: ''}, {afterPress: 'other'}, {afterPress: 'moved'}]) assert.equal(nextStep(pressed(extra))[0], 'ConfirmSent', 'unknown or any other word: the person is asked');
   assert.notEqual(nextStep(pressed({afterPress: 'form'}), {closed: true})[0], 'Continue', 'a closed page never turns a pressed Send into a fill again');
   assert.equal(nextStep(pressed({afterPress: 'form', reason: 'stopped'}))[0], 'Continue', 'only an unknown outcome carries the word');
