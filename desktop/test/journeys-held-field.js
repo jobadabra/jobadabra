@@ -144,3 +144,14 @@ test('scenario: after Continue, a reusable answer is saved for next time and a o
   assert.equal(JSON.stringify(createKeptForms(folder).keptAnswers('s7')).includes('I like it'), true, 'the one-job answer is still with its application after a restart');
   assert.equal(lines.length, 2, 'one log line each');
 });
+
+// A146, 22 Dec 2026 (owner: "track it down exactly how did we get/reach that job"): "How did you first hear about this job?" is typed only when it names the source the search recorded for that job, whatever fact the answer named; otherwise it is left for the person.
+test('scenario: how-did-you-hear is typed from the job\'s recorded source and left open when none is true', async () => {
+  const {floorJobSource} = await import('../../app-core/src/answer-facts.js');
+  const options = ['Example Board', 'LinkedIn', 'Other'], given = (value, fact) => ({field: 'h', value, use: 'fill', fact, first_heard: true, category: 'normal'});
+  assert.equal(floorJobSource(given('Example Board', 'job_source'), options, 'Example Board').value, 'Example Board');
+  for (const [value, fact, via] of [['LinkedIn', 'job_source', 'Example Board'], ['LinkedIn', 'none', 'Example Board'], ['Example Board', 'none', '']]) {
+    const out = floorJobSource(given(value, fact), options, via);
+    assert.deepEqual([out.value, out.use], ['', 'propose'], `${value} (${fact}, source "${via}") is left for the person`);
+  }
+});
