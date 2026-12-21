@@ -38,7 +38,7 @@ test('the page\'s own Submit on a handed-back form, with no receipt, is held as 
   assert.equal((await r.store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown')).attempt, state.attempt, 'a second report reserves nothing more');
   assert.equal(reserved(r).length, 1);
   const relaunch = await r.store.interrupted(URL, SESSION, {quit: true, kept: true});
-  assert.deepEqual([relaunch.state, relaunch.mode, relaunch.unsurePress, relaunch.attempt], ['queued', 'fill', true, state.attempt], 'after a relaunch the kept form is filled again and it still asks (lib/unsure-restore.js)');
+  assert.equal(relaunch, null, 'after a relaunch it stays closed and still asks (lib/unsure-restore.js)');
   assert.equal(await r.store.endHandoff(URL, SESSION), null, '"Fill it again" cannot start it over');
   assert.equal(await r.store.restore(URL, SESSION), null, 'nothing else refills it');
   assert.equal(reserved(r).length, 1, 'no second press is reserved');

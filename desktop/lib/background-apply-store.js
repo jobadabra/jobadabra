@@ -16,7 +16,7 @@ import {BACKGROUND, lowerMode, maxOfReason, storedMax, withMax} from '../rendere
 import {leftForPerson} from '../renderer/left-for-person.js';
 import {wasReady} from '../renderer/ready-groups.js';
 import {refillMode} from './refill-mode.js';
-import {handoffReason, unsureComesBack} from './unsure-restore.js';
+import {handoffReason, refilledUnsure, refusedComesBack, staysUnsure, withoutPage} from './unsure-restore.js';
 import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, olderRun, reopenedNow} from './background-continue.js';
 import {handedWord, keptAfter, replacesWord, UNKNOWN} from './after-send.js';
 import {heldIn} from './background-apply-words.js';
@@ -297,7 +297,9 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   async function recoverBeforePress(app, state, {updated, kept, wasStopped, resumeOnUpdate}) {
     const stoppedOnQuit = wasStopped || stopped();
-    if (!stoppedOnQuit && kept && canStart(app.stage) && unsureComesBack(state, {now: realNow()})) return requeue(app, {...state, unsurePress: true, resumedAt: 0, reopens: reopenedNow(state, realNow())});   // lib/unsure-restore.js; an earlier resume is over: the extension refuses `resumed` over a pressed row
+    if (!stoppedOnQuit && kept && canStart(app.stage) && refusedComesBack(state, {now: realNow()})) return requeue(app, {...state, unsurePress: true, resumedAt: 0, reopens: reopenedNow(state, realNow())});   // lib/unsure-restore.js; an earlier resume is over: the extension refuses `resumed` over a pressed row
+    if (staysUnsure(state)) { if (state.afterPress === 'form') await save(app, withoutPage(state)); return null; }   // closed until it is known whether it was sent
+    if (refilledUnsure(state)) return manual(app, state, UNKNOWN);
     if (!stoppedOnQuit && continuesAfterRestart(state, app.stage, {now: realNow()})) return goOn(app, state);
     if (!stoppedOnQuit && state.manualOverride && !olderRun(state)) return null;   // refused: it stays the person's with its own reason; what follows is for older runs
     if (!stoppedOnQuit && olderRun(state) && noPress(state) && canStart(app.stage)) {
