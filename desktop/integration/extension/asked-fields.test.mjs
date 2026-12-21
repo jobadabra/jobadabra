@@ -111,3 +111,9 @@ test('a required search box whose label is not tied to it keeps the form open; a
   assert.equal(marked.proof.requiredComplete, false, 'the check before Send refuses it');
   assert.equal(plain.proof.requiredComplete, true, 'no star: an empty box does not block');
 });
+
+// A147: a letter typed in a required search box, its list open and nothing picked, is no answer.
+test('text typed over an open list is not an answer to a required search box', async () => {
+  const typed = await filled(SEARCH_BOX(' *'), {act: async page => { await page.evaluate(() => { const box = document.querySelector('[role=combobox]'); box.value = 'c'; box.setAttribute('aria-expanded', 'true'); }); }});
+  assert.equal(typed.proof.requiredComplete, false);
+});

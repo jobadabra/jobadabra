@@ -62,7 +62,8 @@ function inPage(ask) {
     if (e.tagName === 'SELECT') return e.multiple ? {kind: 'page', value: [...e.selectedOptions].map(one => flat(one.text)).join(' · ')}
       : {kind: 'choice', value: e.value === '' ? '' : flat(e.selectedOptions[0]?.text), options: [...e.options].filter(one => !one.disabled && one.value !== '').map(one => flat(one.text))};
     if (e.isContentEditable) return {kind: 'page', value: String(e.innerText || '').trim()};
-    if (menu(e)) { const value = flat(e.value) || beside(e); return {kind: 'page', value, readable: !!value}; }
+    // Text typed in a search box whose list is still open is no answer until a choice is picked (A147).
+    if (menu(e)) { const value = (e.tagName === 'INPUT' && e.getAttribute('aria-expanded') === 'true' ? '' : flat(e.value)) || beside(e); return {kind: 'page', value, readable: !!value}; }
     return {kind: e.tagName === 'TEXTAREA' ? 'long' : e.type === 'number' ? 'number' : ['date', 'month', 'week', 'time', 'datetime-local'].includes(e.type) ? 'date' : 'text', value: String(e.value), type: e.type};
   };
   const row = (unit, at) => {
