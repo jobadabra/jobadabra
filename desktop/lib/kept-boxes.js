@@ -13,21 +13,25 @@ const idOf = box => `${box.key}\n${box.value}`, proofOf = box => `box\n${idOf(bo
 export function keptBoxes(old = [], {boxes = [], seen = []} = {}, {byPerson = false} = {}) {
   const before = new Map((old || []).map(box => [idOf(box), box]));
   const shown = new Set(byPerson ? seen : []), next = new Map((old || []).filter(box => box.given || !shown.has(box.key)).map(box => [idOf(box), box]));
-  for (const {key, value, words, checked, given} of boxes || []) {
+  for (const {key, value, words, checked, given, name} of boxes || []) {
     const was = before.get(idOf({key, value}));
-    if (was?.given && (!given || (!byPerson && given === was.given))) continue;   // `next` holds it already
+    if (was?.given && (!given || (given === was.given && (!byPerson || was.words !== words)))) continue;   // `next` holds it already
     const on = given && !byPerson ? given.startsWith('1') : checked === true;
-    if (key && words && String(words).length <= MAX_WORDS) next.set(`${key}\n${value}`, {key: String(key), value: String(value ?? ''), words: String(words), checked: on, ...(given ? {given} : {})});
+    if (key && words && String(words).length <= MAX_WORDS) next.set(`${key}\n${value}`, {key: String(key), value: String(value ?? ''), words: String(words), checked: on, ...(given ? {given, name: String(name || '')} : {})});
   }
   return [...next.values()].slice(-MAX_BOXES);
 }
 
 /** The options the person picked in the drawer (`given`), each proven to stand in the page as they left it, as their other answers are (kept-theirs.js `proven`). `before`: the last proof; the read: its `boxes` and `seen`; a box
- * the page does not have now (a step already passed) keeps its last proof. -> [keys] */
+ * the page does not have now (a step already passed) keeps its last proof. Why (Codex on #5041, 21 Dec 2026): a form can use the same box for another option, or tick one it adds to the question, so the words must be the
+ * ones they answered, and nothing else of that question may be ticked. -> [keys] */
 export function provenBoxes(before = [], kept = [], {boxes = [], seen = []} = {}) {
   const now = new Map((boxes || []).map(box => [idOf(box), box])), shown = new Set(seen || []), known = new Set(before || []);
-  const stands = box => (now.has(idOf(box)) ? now.get(idOf(box)).checked === box.checked : shown.has(box.key) ? !box.checked : known.has(proofOf(box)));
-  return kept.filter(box => box.given && stands(box)).map(proofOf);
+  const given = kept.filter(box => box.given), theirs = new Set(given.map(idOf)), partOf = (box, other) => other.key === box.key || (!!box.name && other.name === box.name);
+  const added = box => (boxes || []).some(other => other.checked && !theirs.has(idOf(other)) && partOf(box, other));
+  const holds = (box, read) => read.checked === box.checked && read.words === box.words;
+  const stands = box => !added(box) && (now.has(idOf(box)) ? holds(box, now.get(idOf(box))) : shown.has(box.key) ? !box.checked : known.has(proofOf(box)));
+  return given.filter(stands).map(proofOf);
 }
 /** Whether every option the person picked, and every one they left empty beside it, is proven to be in the page. */
 export const boxesProven = kept => { const proven = new Set(kept?.proven || []); return (kept?.boxes || []).every(box => !box.given || proven.has(proofOf(box))); };

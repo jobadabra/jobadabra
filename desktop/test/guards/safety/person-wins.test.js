@@ -270,3 +270,19 @@ test('a box the site changes after the person answered never becomes their answe
   save([box('Excel', true, '0.200'), box('SQL', true, '1.200')]);
   assert.deepEqual([theirs(), r.kept.notTheirs('s1')], [[['Excel', true], ['SQL', true]], ''], 'ticked by their own hand on the page, and still theirs at the next read');
 });
+
+// Codex on #5041, 21 Dec 2026: a box kept its id and value and stood for another option, and the tick alone was taken as proof.
+test('a box that now names another option, or one the site adds and ticks in the same question, proves nothing of what they picked', async t => {
+  const r = await rig(t), box = (id, word, checked, given) => ({key: id, value: 'on', name: 'tools', words: `Tools | ${word}`, checked, ...(given ? {given} : {})}), excel = box('t1', 'Excel', true, '1.100'), sql = box('t2', 'SQL', false, '0.100');
+  const save = (boxes, byPerson = false) => { const page = read(FILLED); r.kept.save('s1', JOB, {...page, snapshot: {...page.snapshot, boxes, seen: ['t1', 't2', 't3']}}, {byPerson}); };
+  const words = () => r.kept.boxesFor(JOB).filter(each => each.given).map(each => each.words), asked = ['Tools | Excel', 'Tools | SQL'];
+  for (const [what, boxes, byPerson] of [['renamed', [box('t1', 'Tableau', true), sql]], ['renamed with our mark on it', [box('t1', 'Tableau', true, '1.100'), sql]], ['renamed while the form was theirs', [box('t1', 'Tableau', true, '1.100'), sql], true],
+    ['one more option, ticked', [excel, sql, box('t3', 'Looker', true)]]]) {
+    save([excel, sql]);
+    assert.equal(r.kept.notTheirs('s1'), '', `${what}: as they answered first`);
+    save(boxes, byPerson);
+    assert.deepEqual([words(), r.kept.notTheirs('s1')], [asked, 'unproven'], what);
+  }
+  save([excel, sql], true);
+  assert.equal(r.kept.notTheirs('s1'), '', 'as they answered again');
+});

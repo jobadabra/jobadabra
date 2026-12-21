@@ -187,7 +187,7 @@ const snapshotExpression = edits => `(() => {
   // Consent setting had ticked it, or put back as cleared after a reopening (data-jobadabra-theirs). One the setting ticked is not theirs.
   const words = globalThis.__jobadabraFillKit?.boxWords;
   const boxes = !words ? [] : controls.filter(e => e.type === 'checkbox' && (e.id || e.name) && (e.checked ? !('jobadabraTicked' in e.dataset) : 'jobadabraTicked' in e.dataset || 'jobadabraTheirs' in e.dataset || e.defaultChecked))
-    .map(e => ({key: e.id || e.name, value: e.value, words: safe(() => words(e), ''), checked: e.checked, ...(e.dataset.jobadabraGiven ? {given: e.dataset.jobadabraGiven} : {})})).filter(box => box.words);
+    .map(e => ({key: e.id || e.name, value: e.value, words: safe(() => words(e), ''), checked: e.checked, ...(e.dataset.jobadabraGiven ? {given: e.dataset.jobadabraGiven} : {}), ...(e.name ? {name: e.name} : {})})).filter(box => box.words);
   const seen = !words ? [] : controls.filter(e => e.type === 'checkbox' && shows(e)).map(e => e.id || e.name).filter(Boolean);
   // The file slots; \`emptied\`: the id of the last stay of a file in this very input, once the input holds none and the page shows that file's name nowhere (a site that uploads a file may reset its input).
   // Said on every read until a file is back, so a read that failed loses nothing. A page that loaded again or drew the step anew has new inputs, which held nothing.
