@@ -17,24 +17,30 @@ import {startSchedule} from '../lib/schedule.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const python = process.env.JOBADABRA_CHECK_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
-// The reader is the real one, given the local address and a short wait (30 s in the app); the AI is a stand-in that is never asked, as no email arrives.
+// The reader is the real one, with the app's own waits (30 s an ask, 1 s between two); the AI is a stand-in that is never asked, as no email arrives.
+// Why (21 Dec 2026, red on Windows since 20 Dec): the test cut the wait to 1 s, so both asks shared 3 real seconds; on a busy runner the first took 4.26 s to time out and the second never went out.
+// The check reads the test's clock instead: a silent ask costs exactly the wait the reader gave it, however long the runner took. Only the first `silent` asks really wait, 1 s each.
 const CHECK = `
 import sys
 from unittest import mock
 from src.ai import engine, mail
 import time, urllib.request
 from src.sources import gmail_truto
-gmail_truto.TIMEOUT = 1
-_open, _t0 = urllib.request.urlopen, time.monotonic()
-def _timed(*args, **kwargs):
-    start = time.monotonic()
+_open, _silent, _clock, _asks = urllib.request.urlopen, float(sys.argv[2]), [0.0], []
+def _pass(seconds):
+    _clock[0] += seconds
+time.monotonic, time.sleep = lambda: _clock[0], _pass
+def _ask(request, timeout):
+    start = _clock[0]
+    _asks.append(start)
     try:
-        return _open(*args, **kwargs)
+        return _open(request, timeout=1 if len(_asks) <= _silent else timeout)
     except BaseException as error:
-        reason = getattr(error, 'reason', error)
-        print(f'ask: {start - _t0:.2f}s to {time.monotonic() - _t0:.2f}s, {type(error).__name__}({type(reason).__name__}, winerror={getattr(reason, "winerror", None)}, errno={getattr(reason, "errno", None)})', file=sys.stderr)
+        if isinstance(getattr(error, 'reason', error), TimeoutError):
+            _pass(timeout)
+        print(f'ask: {start:.0f}s to {_clock[0]:.0f}s of the check, {error!r}', file=sys.stderr)
         raise
-urllib.request.urlopen = _timed   # the test's own record of each ask: when it began, ended and how (red on Windows since 20 Dec 2026: one ask, not two)
+urllib.request.urlopen = _ask
 reader = gmail_truto.GmailTruto('t' * 43, 'acc-1', site=sys.argv[1])
 with mock.patch.object(mail, 'reader', return_value=reader), mock.patch.object(engine, 'client', return_value=object()):
     sys.exit(mail.main(['--no-calendar']))
@@ -53,7 +59,7 @@ async function check(t, silent) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-mail-silent-'));
   t.after(() => { server.closeAllConnections(); server.close(); fs.rmSync(home, {recursive: true, force: true}); });
   const env = {...process.env, JOBADABRA_DATA_DIR: home, CONFIG_DIR: home, JOBADABRA_STORE: 'sqlite', NOTION_TOKEN: '', PYTHONUTF8: '1'};
-  const child = spawn(python, ['-c', CHECK, `http://127.0.0.1:${server.address().port}`], {cwd: root, env});
+  const child = spawn(python, ['-c', CHECK, `http://127.0.0.1:${server.address().port}`, String(silent)], {cwd: root, env});
   let said = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { said += data; });
   const code = await new Promise(resolve => child.on('close', resolve));
@@ -73,8 +79,9 @@ test('scenario: the mail server never answers: the check asks twice, ends normal
 });
 
 test('scenario: the mail server is slow once: the check goes on as if nothing happened', async t => {
-  const {code, said} = await check(t, 1);
+  const {code, said, asked} = await check(t, 1);
   assert.equal(code, 0, said);
+  assert.ok(asked >= 2, `asked again after the silence\n${said}`);
   assert.equal(mailProblem(said), null);
   assert.match(said, /^Mail: 0 new email/m);
 });
