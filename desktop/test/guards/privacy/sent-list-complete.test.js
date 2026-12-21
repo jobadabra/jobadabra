@@ -1,4 +1,4 @@
-// Guard: privacy — without it a usage event can leave the computer and be missing from Settings → "See what's sent" ("Everything sent is listed below, nothing hidden").
+// Guard: privacy — without it a usage event can leave the computer and be missing from Settings → "See what's sent" ("Every kind of data we send is listed below, with the latest examples. Nothing hidden.").
 import assert from 'node:assert/strict';
 import {readdirSync, readFileSync} from 'node:fs';
 import {test} from 'node:test';
