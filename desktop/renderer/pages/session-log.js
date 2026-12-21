@@ -122,9 +122,13 @@ export function renderSessionPage() {
   };
   $('ss-list').replaceChildren(...rowsOf(sessionList, 'filling').reverse().map(row));
   // Needs you (owner, 20 Dec 2026): every application that waits for the person and every checked job that can't start without them, in three sections, one button each (needs-list.js).
-  // The row shown in the drawer is marked while it is open. Two postings of one role at one company are told apart by the place or the posting number (rowTell).
-  const needRow = entry => ({key: entry.id, step: stepAt(entry, 'needs'), fit: sessionJob(entry).fit, title: sessionTitle(entry), company: sessionCompany(entry), tell: rowTell(entry, sessionList),
-    logo: sessionLogo(entry), open: () => openSession(entry.id), press: (step, button) => shared.doStep(entry, step, button), menu: () => applicationMenu(entry), ending: !!entry.cancelling, current: entry.id === item?.id && drawerOpen()});
+  // The row shown in the drawer is marked while it is open.
+  const needRow = entry => {
+    const job = sessionJob(entry);
+    return {key: entry.id, step: stepAt(entry, 'needs'), fit: job.fit, title: sessionTitle(entry),
+      company: job.company?.trim() || entry.company, location: job.location?.trim() || entry.location, code: job.code || entry.jobCode,
+      logo: sessionLogo(entry), open: () => openSession(entry.id), press: (step, button) => shared.doStep(entry, step, button), menu: () => applicationMenu(entry), ending: !!entry.cancelling, current: entry.id === item?.id && drawerOpen()};
+  };
   void askHeldPages(sessionList, () => document.dispatchEvent(new Event('applying-stage')));
   paintNeeds($('ap-needs-sections'), [...unsureOf(sessionList), ...rowsOf(sessionList, 'needs')].map(needRow).concat(shared.needRows || []), reason => toastMessage(t('pagesReadyTab.actionFailed'), reason, null, 'bad'));
   if (!item) { clearHeader(); return; }
