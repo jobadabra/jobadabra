@@ -203,3 +203,14 @@ test('a page lost again and again is opened twice in ten minutes, then it is the
   assert.deepEqual([on([], T0), on([T0 - 1000], T0), on([T0 - 2000, T0 - 1000], T0), on([T0 - 2000, T0 - 1000], T0 + 600000)], [true, true, false, true]);
   assert.equal(continuesAfterRestart({...state, manualOverride: false, state: 'filling', reason: '', reopens: [T0 - 2000, T0 - 1000]}, 'Kit ready', {now: T0}), true, 'a form at work when the app closed always goes on');
 });
+
+// Why (21 Dec 2026, the journey's Full automation relaunch): a form held at its question came back marked as a page cut off mid-run, which the extension refuses for a form handed to the person,
+// so it was handed straight back with its page closed. A held form reopens afresh from its kept form; only a run cut off mid-way goes on as itself.
+test('a form held at a question reopens afresh after a quit; a run cut off mid-way goes on as itself, in both modes', async () => {
+  for (const mode of ['fill', 'auto']) {
+    const held = await (await world(mode, handed('incomplete_or_uncertain'))).store.interrupted(url, session, {quit: true});
+    assert.deepEqual([held.state, held.mode, held.restoredAt > 0, !held.resumedAt], ['queued', mode, true, true], `${mode}: held at a question`);
+    const filling = await (await world(mode, {state: 'filling'})).store.interrupted(url, session, {quit: true});
+    assert.deepEqual([filling.state, filling.mode, !filling.restoredAt, filling.resumedAt > 0], ['queued', mode, true, true], `${mode}: cut off while filling`);
+  }
+});

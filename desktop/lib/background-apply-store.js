@@ -292,13 +292,14 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    */
   // A restored form starts over at the queue, its owner and its last judgment cleared: only a fresh judgment of the reopened page makes it ready again.
   // A run that continues by itself keeps its mode and its original stamps (`goOn` below, and the update recovery of older runs). An older version's kept form waits at Ready for the person.
-  const requeue = (app, state, continueFill = false) => save(app, {...state,
-    ...(state.mode === 'auto' && !continueFill ? {mode: 'fill', restoredFrom: 'auto', autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}),
+  // `keepMode`: the run keeps its mode and stamps. `resumed`: its page was cut off mid-run and goes on (the extension refuses that for a form already handed to the person); otherwise it is reopened afresh from its kept form.
+  const requeue = (app, state, keepMode = false, resumed = keepMode) => save(app, {...state,
+    ...(state.mode === 'auto' && !keepMode ? {mode: 'fill', restoredFrom: 'auto', autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}),
     state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0,
-    restoredAt: continueFill ? 0 : realNow(), resumedAt: continueFill ? realNow() : state.resumedAt, reopenedBy: '',
+    restoredAt: resumed ? 0 : realNow(), resumedAt: resumed ? realNow() : state.resumedAt, reopenedBy: '',
     manualOverride: false, reason: '', handoffAt: 0});
   // A run that continues by itself (lib/background-continue.js) keeps its mode and its own confirmation, unless its job may run in Background only; a reserved press is asked about instead.
-  const goOn = async (app, state) => (await hasReservation(app) ? manual(app, state, UNKNOWN) : requeue(app, {...state, reopens: reopenedNow(state, realNow())}, state.mode === 'fill' || !(limited(app, state) || backgroundOnly(state))));
+  const goOn = async (app, state) => (await hasReservation(app) ? manual(app, state, UNKNOWN) : requeue(app, {...state, reopens: reopenedNow(state, realNow())}, state.mode === 'fill' || !(limited(app, state) || backgroundOnly(state)), !state.manualOverride));   // a held form reopens afresh: found mid-question it was refused (journey, 21 Dec 2026)
   /** The hidden browser restarted under a filled form (lib/browser-unanswered.js): it is queued again, refilled from its kept form when there is one (`kept`; an older version's run needs it). -> the saved state, or null (not restorable, stopped, applied meanwhile, another session's). */
   async function restore(url, session, {kept = true} = {}) {
     return serial(url, async app => {
