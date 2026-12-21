@@ -206,7 +206,9 @@ class TheRun(unittest.TestCase):
             self.assertIn("if: needs.changes.outputs.gate != 'true' && needs.changes.outputs.hot != 'true'", text)
 
     def test_a_hot_beta_never_counts_as_the_last_tested_release(self):
-        self.assertIn('Beta-approved(?! \\\\(Windows\\\\): hot:|: hot:)', job('changes'), 'the nightly still builds and tests that commit')
+        query = re.search(r"--jq '(.*?)' \|\| true\)", job('changes')).group(1)
+        self.assertIn('hot:', query, 'the nightly still builds and tests that commit')
+        self.assertNotIn('(?', query, "gh's own jq (Go regexp) refuses lookarounds; standalone jq accepts them, so only this line catches it")
         self.assertIn('/^Beta-approved:(?! hot:)/m', (ROOT / 'desktop/e2e/plan-run.mjs').read_text())
 
 
