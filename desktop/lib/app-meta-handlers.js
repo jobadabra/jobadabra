@@ -89,7 +89,7 @@ export function registerAppMetaHandlers(ctx) {
   ipcMain.handle('updateInstall', (_event, options) => installUpdate({again: options?.again === true}));
   ipcMain.handle('updateProgress', () => getUpdateProgress());
   // The pop-up about a new version opens by itself once, ever: true the first time it is asked for a version (renderer/update-ready.js).
-  ipcMain.handle('changelogLink', (_event, version) => changelogLink(version, DEMO ? async () => ({status: 200}) : undefined));   // demo mode and tests reach no site: the page is taken as there   // the offer's "See what's new": the version's page only once the site has it (A156)
+  ipcMain.handle('changelogLink', (_event, version) => changelogLink(version, DEMO || process.env.JOBADABRA_E2E ? async () => ({status: 200}) : undefined));   // demo mode, tests and the e2e reach no site: the page is taken as there   // the offer's "See what's new": the version's page only once the site has it (A156)
   ipcMain.handle('updateTold', (_event, version) => {
     if (typeof version !== 'string' || !version || storage.settings().updateTold === version) return false;
     storage.saveSettings({updateTold: version});
