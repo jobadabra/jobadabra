@@ -151,6 +151,7 @@ export const sessionCard = (item, {facts = null, asks = 0, closed = false, linkO
 /** The card for a session's state, before liveCard words its pill: a gone page, questions to ask, or the page as it stands. */
 function cardOf(background, facts, options) {
   const card = openCard(background, facts, options), asks = options.asks || 0;
+  if (card.kind === 'unsure' && pressedForm(background) && asks) return {...card, names: asks};   // Codex on #5087: the drawer names what the form still asks (names only: the page takes the answer, the person's own Send comes after)
   if (['submitting', 'receipt_confirmed'].includes(background.state)) return card;   // never "closed, nothing sent yet, Fill it again", nor questions: its Submit is out, and only the site's reply or the person settles it
   if (GONE_KINDS.has(card.kind) && (options.closed || formGone(background))) {
     const closed = closedCard(card, background, !!options.cancelling);

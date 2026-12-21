@@ -49,3 +49,11 @@ test('the Sent tab shows the row with "Not confirmed yet" and "It wasn\'t sent",
   paintApplying(list.slice(1), words);
   assert.equal(document.getElementById('ap-stage-empty').hidden, false, 'without it the empty page is back');
 });
+
+test('the drawer of a form still open after Send names what it asks, and draws no box (Codex on #5087)', async () => {
+  const {sessionCard} = await import('../../../renderer/live-card.js');
+  const form = pressed('form', {afterPress: 'form'});
+  assert.equal(sessionCard(form, {asks: 2}).names, 2);
+  assert.equal(sessionCard(form, {asks: 0}).names, undefined, 'nothing to name: the plain card');
+  assert.equal(sessionCard(pressed('unknown'), {asks: 2}).names, undefined, 'an unknown outcome asks "Was this sent?", no list');
+});

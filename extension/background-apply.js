@@ -143,8 +143,7 @@ export async function backgroundPage(tabId, role, botCheck) {
   const reason = await owned().observe(context.session, role, botCheck);
   return reason ? backgroundChallenge(tabId, reason) : false;
 }
-/** Persist a job's manual override before yielding; runtime challenges reveal its existing live form, while preflight goes to manual review. */
-/** `afterPress` ('form' | 'moved'): only with an unknown outcome, what the page was after the press (A63/A65); anything else is sent as unknown. */
+/** Persist a job's manual override before yielding; runtime challenges reveal its existing live form, while preflight goes to manual review. `afterPress` ('form' | 'moved'): only with an unknown outcome, what the page was after the press (A63/A65); anything else is sent as unknown. */
 export async function backgroundChallenge(tabId, reason = 'captcha_runtime', afterPress = '') {   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
   const context = await backgroundContext(tabId);
   if (!context || context.mode === 'read') return false;   // a triage read reports what it sees, whoever asks for the hand-over: the panel's password-box message came first on a sign-in page and silenced the read (13 Dec 2026)
