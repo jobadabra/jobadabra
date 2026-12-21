@@ -52,6 +52,11 @@ export function noticeName(job, session) {
   return of(job) || of(session) || t('serverNotice.thisJob');
 }
 
+/** `sentence` about one application, its job and company first; the sentence alone when neither is known. */
+export function namedNotice(item, sentence) {
+  return item?.title || item?.company ? `${noticeName(null, item)}: ${sentence}` : sentence;
+}
+
 /**
  * The notice for a finished fill.
  * @param {{event?: object, state?: object|null, session?: object|null, name: string}} input

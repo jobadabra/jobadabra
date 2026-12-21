@@ -12,6 +12,8 @@ export default {
   "readyBody": "Öffne das ausgefüllte Formular unter Bewerben, prüfe es und klicke selbst auf Submit (Absenden).",
   "captchaPreflight": "Diese Bewerbung erfordert eine CAPTCHA-Prüfung. Öffne sie, löse die Prüfung und klicke selbst auf Submit (Absenden).",
   "captchaRuntime": "Diese Bewerbung wurde bei einem CAPTCHA angehalten. Dasselbe Formular ist für dich geöffnet. Löse die Prüfung und klicke selbst auf Submit (Absenden).",
+  "captchaPreflightGoesOn": "Diese Bewerbung erfordert eine CAPTCHA-Prüfung. Öffne sie. Löse die Prüfung, dann macht Jobadabra weiter. Du klickst auf Senden.",
+  "captchaRuntimeGoesOn": "Diese Bewerbung wurde bei einem CAPTCHA angehalten. Dasselbe Formular ist für dich geöffnet. Löse die Prüfung, dann macht Jobadabra weiter. Du klickst auf Senden.",
   "stopped": "Die Bewerbung im Hintergrund wurde gestoppt. Prüfe dieses Formular und sende es selbst ab.",
   "outcomeUnknown": "Es kam keine Bestätigung für diese Bewerbung zurück. Prüfe, ob sie angekommen ist, und sende sie erst erneut, wenn du es weißt.",
   "appClosed": "Die App wurde geschlossen, während sie diese Bewerbung offen hielt. Deshalb wurde nichts gesendet. Öffne sie, prüfe das Formular und sende es selbst ab.",

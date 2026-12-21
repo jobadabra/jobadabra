@@ -12,6 +12,8 @@ export default {
   "readyBody": "Ouvrez le formulaire rempli dans Candidatures, vérifiez-le et cliquez vous-même sur Submit (Envoyer).",
   "captchaPreflight": "Cette candidature nécessite une vérification CAPTCHA. Ouvrez-la, résolvez la vérification et cliquez vous-même sur Submit (Envoyer).",
   "captchaRuntime": "Cette candidature s’est arrêtée à un CAPTCHA. Le même formulaire est ouvert pour vous. Résolvez la vérification et cliquez vous-même sur Submit (Envoyer).",
+  "captchaPreflightGoesOn": "Cette candidature nécessite une vérification CAPTCHA. Ouvrez-la. Résolvez la vérification, puis Jobadabra continue. Vous cliquez sur Envoyer.",
+  "captchaRuntimeGoesOn": "Cette candidature s’est arrêtée à un CAPTCHA. Le même formulaire est ouvert pour vous. Résolvez la vérification, puis Jobadabra continue. Vous cliquez sur Envoyer.",
   "stopped": "La candidature en arrière-plan a été arrêtée. Vérifiez ce formulaire et envoyez-le vous-même.",
   "outcomeUnknown": "Aucune confirmation de cette candidature n’est revenue. Vérifiez si elle a été envoyée et ne la renvoyez pas avant de le savoir.",
   "appClosed": "L’app a été fermée alors qu’elle gardait cette candidature ouverte ; rien n’a donc été envoyé. Ouvrez-la, vérifiez le formulaire et envoyez-le vous-même.",

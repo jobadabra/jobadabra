@@ -12,6 +12,8 @@ export default {
   "readyBody": "Open the filled form in Applying, review it and press Submit yourself.",
   "captchaPreflight": "This application needs a CAPTCHA check. Open it, solve the check and press Submit yourself.",
   "captchaRuntime": "This application stopped at a CAPTCHA. The same form is open for you. Solve the check and press Submit yourself.",
+  "captchaPreflightGoesOn": "This application needs a CAPTCHA check. Open it. Solve the check, then Jobadabra goes on. You press Send.",
+  "captchaRuntimeGoesOn": "This application stopped at a CAPTCHA. The same form is open for you. Solve the check, then Jobadabra goes on. You press Send.",
   "stopped": "Background application stopped. Review and submit this form yourself.",
   "outcomeUnknown": "No confirmation of this application came back. Check whether it went through, and do not send it again until you know.",
   "appClosed": "The app was closed while it held this application, so nothing was sent. Open it, check the form and submit it yourself.",
