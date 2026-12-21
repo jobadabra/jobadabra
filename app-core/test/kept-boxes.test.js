@@ -69,6 +69,8 @@ test('boxes add up across steps; a box read again without their hand is let go; 
 // Coordinator 27, 21 Dec 2026: Full automation could send a form with a newsletter box ticked that the person had cleared, when the site had changed the box's words since.
 const NEWS = 'Send me the newsletter.', REWORDED = 'Send me news and offers from partners.';
 const after = async (kept, window, byPerson = false) => { const page = await read(window), boxes = keptBoxes(kept.boxes, page, {byPerson}); return {boxes, proven: provenBoxes(kept.proven, boxes, page)}; };
+// A click as the person makes it (true), or as a script does (false).
+const press = (window, person) => { const event = new window.MouseEvent('click', {bubbles: true, cancelable: true, composed: true}); event.__jpTrusted = person; at(window, 'news').dispatchEvent(event); };
 const clearedOnce = async () => {
   const first = open(box('news', NEWS, 'checked'));
   at(first, 'news').click();
@@ -104,14 +106,13 @@ test('a cleared box with the same words is put back and the form goes on by itse
   const theirs = await after(back, same, true);
   assert.deepEqual([theirs.boxes.map(each => each.checked), boxesProven(theirs)], [[true], true], 'ticked by them');
   await fill(changed, {keptBoxes: kept.boxes});
-  at(changed, 'news').click();
+  press(changed, true);
   assert.equal(boxesProven(await after(kept, changed, true)), true);
 });
 
 // Codex on #5049, 21 Dec 2026: a reworded box that came back empty could not be answered: ticking it and clearing it again left no trace, so the job waited for good.
 test('a reworded box is answered by the person\'s own click, ticked or cleared again; a click of a script answers nothing', {skip}, async () => {
   const kept = await clearedOnce();
-  const press = (window, person) => { const event = new window.MouseEvent('click', {bubbles: true, cancelable: true, composed: true}); event.__jpTrusted = person; at(window, 'news').dispatchEvent(event); };
   for (const [what, person, times, ticked, answered] of [['ticked and cleared again', true, 2, false, true], ['ticked', true, 1, true, true], ['ticked and cleared by a script', false, 2, false, false], ['ticked by a script', false, 1, true, false]]) {
     const window = open(box('news', REWORDED));
     await fill(window, {keptBoxes: kept.boxes});
@@ -121,6 +122,9 @@ test('a reworded box is answered by the person\'s own click, ticked or cleared a
     assert.deepEqual([at(window, 'news').checked, boxesProven(held)], [ticked, answered], what);
     if (answered) assert.deepEqual(held.boxes.map(each => [each.words.includes(REWORDED), each.checked]), [[true, ticked]], `${what}: their new answer is kept`);
   }
+  const own = open(box('news', REWORDED, 'checked'));   // ticked in the page's own source, then cleared by its script (Claude review on #5049)
+  press(own, false);
+  assert.deepEqual([at(own, 'news').checked, boxesProven(await after(kept, own, true))], [false, false], 'cleared by the page itself');
   const window = open(box('news', REWORDED));
   press(window, true); press(window, true); at(window, 'news').click();
   assert.equal(boxesProven(await after(kept, window, true)), false, 'ticked by the page after their click');

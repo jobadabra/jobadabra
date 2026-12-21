@@ -5,12 +5,9 @@
 const MAX_BOXES = 500, MAX_WORDS = 8000;   // a longer text is not kept: cut words could never prove the same agreement
 const idOf = box => `${box.key}\n${box.value}`, proofOf = box => `box\n${idOf(box)}`;
 const cleared = box => !box.given && box.checked === false;
-// Whether this read ends the person's "no" to a box: their own click does (`hand`, page/fill-checks.js setByHand), or a tick on the same words, or their clearing it again whatever it says now.
+// Whether this read ends the person's "no" to a box: their own click does, whatever the box says now (`hand`, page/fill-checks.js setByHand), or a tick on the same words.
 // Why (coordinator 27, 21 Dec 2026): a newsletter box they had cleared came back with other words, ticked by the site or by the Consent setting; the read took that for their answer, and Full automation could send it.
-const answeredAgain = (was, {boxes, every}, byPerson) => {
-  const same = list => (list || []).filter(box => idOf(box) === idOf(was)), ticked = box => box.checked && (box.hand || box.words === was.words);
-  return byPerson && (same(boxes).some(box => !box.checked || ticked(box)) || same(every).some(ticked));
-};
+const answeredAgain = (was, {every}, byPerson) => byPerson && (every || []).some(box => idOf(box) === idOf(was) && (box.hand || (box.checked && box.words === was.words)));
 
 /** The next kept boxes from the last ones and a fresh read (live.mjs SNAPSHOT `boxes`: the person's, `seen`: every box the page has): one the page does not show stays, and a box now
  * read without their hand is let go only when the form was theirs at that read (`byPerson`): a fill that has not put it back yet takes nothing away.
@@ -19,7 +16,7 @@ const answeredAgain = (was, {boxes, every}, byPerson) => {
  * box, or by a newer answer of theirs; a box the page set, drew again or took away leaves it as it was, so the form is not proven theirs. */
 export function keptBoxes(old = [], {boxes = [], seen = [], every = []} = {}, {byPerson = false} = {}) {
   const before = new Map((old || []).map(box => [idOf(box), box]));
-  const stays = box => cleared(box) && !answeredAgain(box, {boxes, every}, byPerson);
+  const stays = box => cleared(box) && !answeredAgain(box, {every}, byPerson);
   const shown = new Set(byPerson ? seen : []), next = new Map((old || []).filter(box => box.given || stays(box) || !shown.has(box.key)).map(box => [idOf(box), box]));
   for (const {key, value, words, checked, given, name} of boxes || []) {
     const was = before.get(idOf({key, value}));
