@@ -23,8 +23,25 @@
     const field = fieldOf(ask), [now] = field ? window.__jobadabraOpenAsks([{...field, filled: false, draft: false}], () => false) : [];
     return now?.pickable ? window.__jobadabraPickBoxes(field) : null;
   };
-  /** Whether this document holds the agreement `ask` {key, label, text}, or the several-choice question {key, label, picks}. Reads only. */
-  window.__jobadabraHasAsk = ask => !!(ask.picks ? optionsOf(ask) : boxOf(ask));
+  // The option elements of an agreement asked as one of several options (radios, Yes/No buttons), as the report offers them now: [{name, option}] or null.
+  const choicesOf = ask => {
+    const field = fieldOf(ask), [now] = field ? window.__jobadabraOpenAsks([{...field, filled: false, draft: false}], () => true) : [];
+    const kit = window.__jobadabraFillKit, el = field && (field.control || field.el), group = field?.group;
+    if (!now || now.key !== ask.key || now.type !== 'radio' || !now.agreement || !el) return null;
+    const options = group?.options || kit?.radioOps?.nativeOptions?.(el.name) || [];
+    return options.length === now.options.length ? options.map((option, at) => ({name: now.options[at], option})) : null;
+  };
+  /** Whether this document holds the agreement `ask` {key, label, text}, the several-choice question {key, label, picks}, or the option agreement {key, label, choose}. Reads only. */
+  window.__jobadabraHasAsk = ask => !!(ask.picks ? optionsOf(ask) : ask.choose ? choicesOf(ask)?.some(({name}) => name === ask.choose) : boxOf(ask));
+  /** Presses the option `ask.choose` (the form's own words) of an agreement and reads it back after the page's own scripts ran. -> true when the page kept it. */
+  window.__jobadabraChooseAsk = async ask => {
+    const found = choicesOf(ask)?.filter(({name}) => name === ask.choose);
+    if (found?.length !== 1) return false;
+    const {option} = found[0];
+    globalThis.__jobadabraPress(option);
+    await settled();
+    return option.isConnected && (option.checked === true || option.getAttribute('aria-checked') === 'true' || option.getAttribute('aria-pressed') === 'true');
+  };
   /** Sets that box to `ask.tick` and reads it back after the page's own scripts ran. -> true when the page kept it. */
   window.__jobadabraTickAsk = async ask => {
     const box = boxOf(ask), want = ask.tick === true;

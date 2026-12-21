@@ -436,7 +436,7 @@ export function renderLive(shown, on) {
     const inPage = given.length && answersInPage(item) ? await answerInPage(item, given, on) : 'gone';
     const taken = one => keepDraft(open, item, one.question, null, 'placed', one.value);   // saved or in the page: no draft any more (A112)
     if (inPage !== 'gone') { if (inPage === 'done') given.forEach(taken); pressed.disabled = inPage === 'done'; return; }
-    const typed = given.filter(each => !each.picks);   // this form's own options are never kept as an answer (Claude review on #5041): they are asked again
+    const typed = given.filter(each => !each.picks && !each.choose);   // this form's own options, and a consent the person pressed, are never kept as an answer (Claude review on #5041): they are asked again
     if (!await keepAnswers(typed, on, item)) { pressed.disabled = false; return; }   // kept by the app's own judgment, no question (owner, 22 Dec 2026)
     typed.forEach(taken);
     await on.again?.();

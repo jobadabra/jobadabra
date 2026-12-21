@@ -52,6 +52,7 @@ async function answerHeld(session, answers, {more = false} = {}) {
       const label = String(each?.label || '').slice(0, 1000), value = String(each?.value || '');   // the app refuses an answer past 4000 characters whole (desktop/lib/held-answer.js ANSWER_MAX)
       if (typeof each?.tick === 'boolean') { done.push(await tickHeld(session, {key: String(each.key || ''), label, text: String(each.text || ''), tick: each.tick})); continue; }
       if (Array.isArray(each?.picks)) { done.push(await pickHeld(session, {key: String(each.key || ''), label, picks: each.picks.map(String)})); continue; }
+      if (typeof each?.choose === 'string') { done.push(await chooseHeld(session, {key: String(each.key || ''), label, choose: each.choose})); continue; }
       if (value.length > 4000) { done.push({label, found: false, ok: false, armed: false}); continue; }
       const at = label && value ? await owned().fieldIn(session, label) : null;
       if (!at) { done.push({label, found: false, ok: false, armed: false}); continue; }
@@ -70,6 +71,14 @@ async function tickHeld(session, ask) {
   if (!at || isStopped()) return said;
   const [read] = await chrome.scripting.executeScript({target: {tabId: at.tabId, documentIds: [at.documentId]}, func: wanted => globalThis.__jobadabraTickAsk(wanted), args: [ask]}).catch(() => []);
   decide('fill', read?.result === true ? 'an agreement set as the person ticked it in the app' : 'an agreement the person ticked in the app did not hold on the page', {field: ask.label.slice(0, 60), tick: ask.tick});
+  return {...said, ok: read?.result === true};
+}
+/** The option of an agreement the person pressed in the app, among the form's own options (page/tick-ask.js): their press, copied to this one page, never ours. */
+async function chooseHeld(session, ask) {
+  const at = ask.label && ask.key && ask.choose ? await owned().agreementIn(session, ask) : null, said = {label: ask.label, found: !!at, ok: false, armed: false};
+  if (!at || isStopped()) return said;
+  const [read] = await chrome.scripting.executeScript({target: {tabId: at.tabId, documentIds: [at.documentId]}, func: wanted => globalThis.__jobadabraChooseAsk(wanted), args: [ask]}).catch(() => []);
+  decide('fill', read?.result === true ? 'an agreement option set as the person pressed it in the app' : 'an agreement option the person pressed in the app did not hold on the page', {field: ask.label.slice(0, 60)});
   return {...said, ok: read?.result === true};
 }
 /** The options the person picked of one several-choice question, set as the form names them, all or none (page/tick-ask.js). The page stays stopped, as for a tick. */

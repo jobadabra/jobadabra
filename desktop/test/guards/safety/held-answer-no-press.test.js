@@ -47,6 +47,9 @@ test("an agreement is ticked only by the person's press in the drawer: one way i
   assert.deepEqual(using('pilot.sessionAnswerHeld'), ['desktop/renderer/pages/held-answer-press.js']);
   assert.deepEqual(using('tick: wanted'), ['desktop/renderer/pages/asked-list.js'], 'made from the change of the person\'s own box');
   const page = read('extension/page/tick-ask.js');
-  assert.deepEqual([...page.matchAll(/__jobadabraPress\((\w+)\)|\.click\(|submit\(|dispatchEvent|\.checked = /g)].map(match => match[0]), ['__jobadabraPress(box)']);
+  // A163 (22 Dec 2026, owner: "can't we just tick a checkbox, that will tick it on the headless browser?"): a second way in, for an agreement the form asks as options: the one option the person pressed.
+  assert.deepEqual(using('__jobadabraChooseAsk'), ['extension/background-apply.js', 'extension/page/tick-ask.js'], 'the option of an agreement: the same one way in');
+  assert.equal([...read('extension/background-apply.js').matchAll(/\bchooseHeld\(session, \{/g)].length, 1, 'called from answerHeld only');
+  assert.deepEqual([...page.matchAll(/__jobadabraPress\((\w+)\)|\.click\(|submit\(|dispatchEvent|\.checked = /g)].map(match => match[0]), ['__jobadabraPress(box)', '__jobadabraPress(option)']);
   assert.match(page, /matches\('input\[type=checkbox\]'\)/);
 });

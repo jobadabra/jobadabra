@@ -23,7 +23,7 @@ export async function keepAnswers(given, on, item, {inPage = false} = {}) {
 }
 
 // Why (21 Dec 2026): a drawer row also carries its control (`input`), which Electron's bridge cannot send, so a closed form's Fill it again failed before main could say the page was gone. Only an answer's own fields cross (a value, a tick with its text, or the picks with the field's key).
-const sent = ({question, value, key, picks, tick, text}) => ({label: question, ...(typeof tick === 'boolean' ? {key, tick, text} : picks ? {key, picks} : {value})});
+const sent = ({question, value, key, picks, tick, text, choose}) => ({label: question, ...(typeof tick === 'boolean' ? {key, tick, text} : picks ? {key, picks} : choose ? {key, choose} : {value})});
 
 /**
  * `item`: the held session; `given`: [{question, value}] typed in the drawer, {question, key, picks} for the options picked of a several-choice question, or {question, tick, key, text} for an agreement ticked there; `on`: the drawer's callbacks (toast): the keep question (a test answers it);

@@ -12,7 +12,8 @@ const flat = text => String(text || '').replace(/\s+/g, ' ').trim().toLowerCase(
 const CONTROL = {choice: 'single', several: 'multi', text: 'text'};
 
 // What one row says to the page: the options picked, exactly as the form names them, or the typed value.
-const answerOf = ({item, value}) => (item.kind === 'several' ? {key: item.key, picks: exactPicks.of(value, item.options)} : {value: String(value || '').trim()});
+const answerOf = ({item, value}) => (item.kind === 'several' ? {key: item.key, picks: exactPicks.of(value, item.options)}
+  : item.consent ? {key: item.key, choose: String(value || '').trim()} : {value: String(value || '').trim()});   // an agreement drawn as options: the person's press of one of them (A163)
 
 // One row's way of writing (`write(item, answer, last)`: askedList's inTurn): off while the page answers, then "Filled in the page", or on again when the page refused it. `last`: nothing else is left, so the run may go on.
 function writer(row, write, isLast) {
@@ -72,7 +73,7 @@ function answerPart(row, send, typed, keep) {
   // A typed answer, and a suggested choice nobody has picked yet, wait for the person's Use.
   const use = actionButton(t('pagesStrategy.use'), 'secondary', () => {
     const answer = answerOf(row);
-    if (!(answer.value || answer.picks?.length)) { input.focus(); return; }
+    if (!(answer.value || answer.picks?.length || answer.choose)) { input.focus(); return; }
     send(answer, [...parts, use]);
   });
   input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing && input.tagName !== 'TEXTAREA' && item.kind !== 'several') use.click(); });   // Enter in a paragraph box is a new line, on an option it picks it
@@ -177,7 +178,7 @@ export function askedList(state, {write = null, namesOnly = false, showInPage = 
     rows.push(row);
     list.append(row.node);
   }
-  list.answers = () => rows.filter(row => !row.done && row.input && CONTROL[row.item.kind]).map(row => ({question: row.item.label, value: String(row.value || '').trim(), ...(row.item.kind === 'several' ? answerOf(row) : {}), input: row.input}));
+  list.answers = () => rows.filter(row => !row.done && row.input && CONTROL[row.item.kind]).map(row => ({question: row.item.label, value: String(row.value || '').trim(), ...(row.item.kind === 'several' || row.item.consent ? answerOf(row) : {}), input: row.input}));
   list.next = () => { const open = rows.filter(one => !one.done), row = open.find(one => !one.onPage && one.item.kind !== 'page') || open[0]; return row ? {question: row.item.label, kind: row.item.kind, input: row.input, onPage: !!row.onPage} : null; };
   list.used = () => rows.some(row => row.done || row.busy);   // also while one is being written: the run goes on, and the drawer is drawn again, before that write has answered
   list.rows = rows;   // isLast reads the list on screen: a row moved here by a redraw asks it, not the list it left

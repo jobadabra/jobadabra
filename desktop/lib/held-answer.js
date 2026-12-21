@@ -13,7 +13,8 @@ export const ANSWER_MAX = 4000;   // characters of one answer, a long free-text 
 export {answersInPage};
 // One answer as the page takes it: a tick with the text the person read, the options they picked (the form's own words, by the field's key), or a typed value.
 const answerOf = each => (typeof each?.tick === 'boolean' ? {key: String(each.key || ''), tick: each.tick, text: String(each.text || '')}
-  : Array.isArray(each?.picks) ? {key: String(each.key || ''), picks: each.picks.map(String).filter(Boolean)} : {value: String(each?.value || '')});
+  : Array.isArray(each?.picks) ? {key: String(each.key || ''), picks: each.picks.map(String).filter(Boolean)}
+  : typeof each?.choose === 'string' ? {key: String(each.key || ''), choose: each.choose} : {value: String(each?.value || '')});   // choose: the option of an agreement the person pressed (A163)
 const writing = new Map();   // session -> its last write: one session's answers go in one at a time
 
 /**
@@ -31,7 +32,7 @@ export async function answerHeld(item, answers, parts, {more = false} = {}) {
 async function writeHeld(item, answers, {store, owner, browser, cache, serial}, more) {
   if (!answersInPage(item)) return {ok: false, gone: true};
   const given = (Array.isArray(answers) ? answers : []).map(each => ({label: String(each?.label || '').slice(0, 1000), ...answerOf(each)}))
-    .filter(each => each.label && (each.value || (each.key && (each.text || each.picks?.length))));   // a tick without the text the person read is no tick
+    .filter(each => each.label && (each.value || (each.key && (each.text || each.picks?.length || each.choose))));   // a tick without the text the person read is no tick
   if (given.length > ANSWERS_MAX) return {ok: false, tooMany: true};
   if (given.some(each => (each.value || '').length > ANSWER_MAX)) return {ok: false, tooLong: true};
   if (!given.length) return {ok: false, written: []};
