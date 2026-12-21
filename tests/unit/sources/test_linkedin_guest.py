@@ -112,6 +112,20 @@ class GuestTest(unittest.TestCase):
         self.assertEqual(first['id'], 'linkedin:4484998755')
         self.assertTrue(all(job['title'] and job['company'] and job['location'] for job in jobs))
 
+    def test_fractional_request_time_cannot_shorten_a_twenty_second_draw(self):
+        self.clock[0] = 1000.04
+        site = self.site(lambda url: EMPTY)
+        starts, open_page = [], site.open
+        def record_start(request, timeout=None):
+            starts.append(self.clock[0])
+            return open_page(request, timeout)
+        with mock.patch.object(site, 'open', side_effect=record_start), \
+                mock.patch.object(linkedin_guest.random, 'uniform', return_value=20.0):
+            linkedin_guest._get('https://guest.example/search?start=0')
+            linkedin_guest._get('https://guest.example/search?start=10')
+        self.assertEqual(len(starts), 2)
+        self.assertGreaterEqual(starts[1] - starts[0], 20.0)
+
     def test_a_search_reads_three_pages_at_most_twenty_to_forty_seconds_apart_with_no_cookie_and_our_own_user_agent(self):
         pages = iter([CARDS, renumbered(CARDS, 1), renumbered(CARDS, 2), renumbered(CARDS, 3)])
         site = self.site(lambda url: next(pages))
