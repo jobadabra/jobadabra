@@ -51,7 +51,6 @@ export async function markSubmitted(item, on) {
 // Cancel: Claude stops, the form tab closes, the job goes back to Kit ready, the session goes (asked once).
 export async function cancelSession(item) {
   if (pressedUnsure(item.background)) return removeSession(item);   // Submit was pressed: the one question is whether it was sent
-  pressed('cancel');
   const result = await window.pilot.sessionCancel(item.id);
   if (result?.cancelled) return;
   if (!result?.ok) { toastMessage(t('pagesSessionStates.notCancelled'), result?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); await refreshSessions(); return; }
