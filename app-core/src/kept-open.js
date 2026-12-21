@@ -1,5 +1,6 @@
 // The questions a restored form still had open (an AI proposal, or no answer), given back as they were, with no AI call: a second read of the same facts may word or judge them differently, so a
-// question vanished or appeared by itself after a restart. They are asked again only when a saved line is new since, and only those the AI says that line bears on.
+// question vanished or appeared by itself after a restart. They are asked again only when a saved line is new since, and only those the AI says that line bears on;
+// a permit or sponsorship question is always asked again, because the work table that answers it is not a saved line (A157, openAgain).
 // Why (20 Dec 2026, coordinator 27): two restored forms came back with other question counts (2 to 3, 2 to 1) with nothing saved in between.
 // The app keeps the record (desktop/lib/kept-questions.js): fingerprints of the saved lines, never their text. Guard: desktop/test/unit/main/kept-forms-questions.test.js.
 
