@@ -106,6 +106,15 @@
   // The page marks the box itself: the `required` attribute, aria-required, or a class that names it (a validator's "validate[required,custom[email]]", "is-required").
   // A control whose label (or aria-labelledby element) carries the mark, with no required attribute on the control itself (a page that checks in its script).
   const labelMarked = el => [...(el.labels || []), ...String(el.getAttribute?.('aria-labelledby') || '').split(/\s+/).map(id => reference(el, id))].some(label => !!label && has(label));
-  const marked = el => !!el && (labelMarked(el) || el.required || el.getAttribute('aria-required') === 'true' || /(^|[\s_\[,-])required([\s_\],-]|$)/i.test(String(el.className?.baseVal ?? el.className ?? '')));
-  window.__jobadabraRequired = {has, clean, read, rowTitle, starred, marked, hiddenIn, reference};
+  // Why (A145, 21 Dec 2026): a search-and-pick box stood empty while Send was offered. Its question's <label for> pointed at no control and the star was drawn by the page's CSS, so no reader saw it.
+  // The title above a box no label or name is tied to asks it; its star counts, in the words or drawn before or after them.
+  const untied = el => {
+    if (el.labels?.length || el.getAttribute?.('aria-labelledby') || el.getAttribute?.('aria-label') || /^(radio|checkbox|hidden|file|submit|button)$/.test(el.type || '')) return null;
+    const title = window.__jobadabraTitleAbove?.(el, 'label, legend');
+    return title?.matches('label, legend') ? title : null;
+  };
+  const drawnMark = el => has(el) || ['::before', '::after'].some(part => String(el.ownerDocument.defaultView.getComputedStyle(el, part).content || '').includes('*'));
+  const untiedMarked = el => (title => !!title && drawnMark(title))(untied(el));
+  const marked = el => !!el && (labelMarked(el) || untiedMarked(el) || el.required || el.getAttribute('aria-required') === 'true' || /(^|[\s_\[,-])required([\s_\],-]|$)/i.test(String(el.className?.baseVal ?? el.className ?? '')));
+  window.__jobadabraRequired = {has, clean, read, rowTitle, starred, marked, untied, hiddenIn, reference};
 })();

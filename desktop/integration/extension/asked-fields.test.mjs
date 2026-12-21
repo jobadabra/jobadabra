@@ -96,3 +96,18 @@ test('without the page reader nothing is called complete: the check only ever st
   assert.equal(gone.proof.requiredComplete, false);
   assert.equal(gone.sketch.controls.length, 4, 'the sketch is still read');
 });
+
+// Why (A145, 21 Dec 2026, live): a required search-and-pick box stood empty while the app offered Send. Its question's <label for> points at no control and the star is drawn by the page's CSS, so no reader saw it as required.
+const SEARCH_BOX = star => `<!doctype html><title>Apply</title><style>.req::after{content:"${star}"}</style><form>
+<label for="first">First name *</label><input id="first" required>
+<div class="entry"><label class="heading req" for="gone">How did you hear about us?</label><div class="box"><input role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Start typing..."><button type="button">v</button></div></div>
+<div class="entry"><label class="heading" for="gone-2">Anything else to add?</label><div class="box"><input role="combobox" aria-expanded="false" placeholder="Pick one..."><button type="button">v</button></div></div>
+${SUBMIT}</form>`;
+
+test('a required search box whose label is not tied to it keeps the form open; an optional one does not', async () => {
+  const marked = await filled(SEARCH_BOX(' *')), plain = await filled(SEARCH_BOX(''));
+  assert.deepEqual(marked.row('How did you hear about us?'), [[true, 'empty']]);
+  assert.deepEqual(marked.row('Anything else to add?'), [[false, 'empty']]);
+  assert.equal(marked.proof.requiredComplete, false, 'the check before Send refuses it');
+  assert.equal(plain.proof.requiredComplete, true, 'no star: an empty box does not block');
+});
