@@ -30,7 +30,7 @@ test('the extension fills by the shared meanings and this Mac\'s own answers (sh
 // Why (A110, 21 Dec 2026, seen live): "Exercise Submission (Shared URL)" had been judged "website", here and in the shared pack, so the quick step typed a profile link into it.
 test('a link judgment made before is made once more, and a shared link meaning fills only when this Mac judged the same', async () => {
   const box = 'exercise submission (shared url)', sent = [], settings = {};
-  const storage = memory({'contact-label-keys.json': JSON.stringify({[box]: 'website', 'rue et numéro': 'street'}), 'aliases-cache.json': JSON.stringify({at: Date.now(), aliases: [{key: 'website', phrase: box}]})});
+  const storage = memory({'contact-label-keys.json': JSON.stringify({[box]: 'website', 'rue et numéro': 'street'}), 'aliases-cache.json': JSON.stringify({at: Date.now(), aliases: [{key: 'website', phrase: box}]})});   // clock: relative (a shared pack read just now)
   storage.settings = () => settings; storage.saveSettings = more => Object.assign(settings, more);
   const offline = {fetcher: async () => { throw new Error('offline'); }};
   const keys = await keysFor(storage, ['Exercise Submission (Shared URL)', 'Rue et numéro'], {client: claude([{label: box, key: 'none'}], sent), aliases: [{key: 'website', phrase: box}]});

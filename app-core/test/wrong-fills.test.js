@@ -78,7 +78,7 @@ test('the answers ask carries the link_box reading: in the schema (every answer)
   const { LINK_RULE } = await import('../src/answer-facts.js');
   const item = schema.properties.answers.items;
   assert.ok(item.required.includes('link_box'));
-  assert.deepEqual(item.properties.link_box.enum, ['work_page', 'own_site', 'other', 'none']);
+  assert.deepEqual(item.properties.link_box.enum, ['work_page', 'own_site', 'work_sample', 'other', 'none']);
   const src = (await import('node:fs')).readFileSync(new URL('../src/extension.js', import.meta.url), 'utf8');
   assert.match(src, /\$\{FACT_RULE\}\n\$\{LINK_RULE\}/);
   for (const word of ['work_page', 'own_site', 'never a profile on a social or job network']) assert.ok(LINK_RULE.includes(word), word);

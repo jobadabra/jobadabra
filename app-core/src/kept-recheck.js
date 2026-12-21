@@ -33,7 +33,7 @@ export function recheckKept(kept, all, canAsk) {
   // The restored value goes with its question (kept_value, answer-facts.js FACT_RULE): the check judges it, a value typed by hand and saved nowhere is not lost (Codex review on #4933).
   const fields = again.map((a) => { const f = all.find((each) => each.field === a.field); return f && (stale(a) ? f : { ...f, kept_value: String(a.value) }); }).filter(Boolean);
   const asked = new Set(fields.map((f) => f.field));
-  return { answers: rows.filter((a) => !asked.has(a.field)).map(suggested).map(plain), rest: [...kept.rest, ...fields], rechecked: fields.map((f) => ({ field: f.field, label: f.label, key: rows.find((a) => a.field === f.field)?.recheck, ...(stale(rows.find((a) => a.field === f.field)) ? { replace: true } : {}) })),
+  return { answers: rows.filter((a) => !asked.has(a.field)).map(suggested).map(plain), rest: [...kept.rest, ...fields], rechecked: fields.map((f) => ({ field: f.field, label: f.label, key: rows.find((a) => a.field === f.field)?.recheck, ...(LINK.test(String(rows.find((a) => a.field === f.field)?.value ?? '').trim()) ? { link: true } : {}), ...(stale(rows.find((a) => a.field === f.field)) ? { replace: true } : {}) })),
     // A stale permit answer is downgraded before its mark goes: a failed check must not bring it back as one to type (Codex review on #5098).
     held: rows.filter((a) => asked.has(a.field)).map((a) => plain(stale(a) ? suggested(a) : a)) };
 }
@@ -60,6 +60,8 @@ export function settleKept(kept, answers) {
     // No verdict (answer-missing.js 'unanswered': the AI left it out, or start-date.js cleared a passed date): the restored value is only proposed, never
     // typed unconfirmed, and stays unchecked (Codex review on #4933).
     if (asked.replace) { checked.push({ ...asked, answer: a }); return a; }   // worked out again from the table: the old value never comes back
+    // A link was asked only whether the box wants a piece of work: the same link back stays as it was, typed or proposed (the kept value states no fact, which would read as a new guess; Codex review on #5128).
+    if (asked.link && String(a.value).trim() === String(held.value).trim()) { const verdict = { ...held, declares: a.declares || held.declares }; checked.push({ ...asked, answer: verdict }); return verdict; }
     if (a.category === 'unanswered') return { ...held, use: 'propose' };
     // A legal reading (an agreement, a certification, a declaration in a text box or a tick) is never an ordinary answer, with or without `declares`: what it says holds, the old value does not come back (Codex review on #4991).
     if (a.category === 'legal') { checked.push({ ...asked, answer: a }); return a; }

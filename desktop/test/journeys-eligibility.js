@@ -103,7 +103,7 @@ test('scenario: a shared list says "Exercise Submission (Shared URL)" is your we
   storage.saveSettings({store: 'sqlite', telemetry: false});
   const box = 'exercise submission (shared url)', shared = [{key: 'website', phrase: box}];
   storage.writeText('contact-label-keys.json', JSON.stringify({[box]: 'website'}));
-  storage.writeText('aliases-cache.json', JSON.stringify({at: Date.now(), aliases: shared}));
+  storage.writeText('aliases-cache.json', JSON.stringify({at: Date.now(), aliases: shared}));   // clock: relative (a shared pack read just now)
   const client = {messages: {create: async () => ({stop_reason: 'end_turn', content: [{type: 'text', text: JSON.stringify({items: [{label: box, key: 'none'}]})}]})}};
   assert.deepEqual(await keysFor(storage, [box], {client, aliases: shared}), {[box]: ''});
   assert.deepEqual(await forExtension(storage, {fetcher: async () => { throw new Error('offline'); }}), []);

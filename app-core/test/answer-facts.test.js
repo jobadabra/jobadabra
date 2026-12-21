@@ -155,4 +155,6 @@ test('a kept link is read once more, so one that stands in such a box comes back
   const settled = settleKept(again, [{ field: 'exercise', value: '', use: 'kind', category: 'knockout', declares: 'held' }]);
   assert.deepEqual([settled.answers[0].value, settled.checked[0].answer.value], ['', '']);
   assert.equal(recheckKept({ answers: [{ ...kept.answers[0], recheck: undefined, mine: true }], rest: [] }, [box], true).answers.length, 1, 'the person\'s own link stays');
+  const good = settleKept(again, [{ field: 'exercise', value: 'https://example.test/me', use: 'propose', category: 'normal', declares: 'stated' }]);
+  assert.deepEqual([good.answers[0].use, good.checked[0].answer.use], ['fill', 'fill'], 'a link that may stand there is restored as it was (Codex review on #5128)');
 });
