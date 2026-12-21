@@ -1,6 +1,7 @@
 // The one list of what a held or closed form still asks the person: the drawer draws it, and its length is the count said anywhere (pages/session-live.js).
 // Why (A01, the 0.9.71 retest, via coordinator 27; owner, 19 Dec 2026, "Build it (Recommended)" on the render): the drawer drew the same question twice, from closedQuestions
 // (live-card.js) and from the needs list (pages/session-needs.js), each with its own controls, and "Check these 5" sat above 6 rows because agreements were left out of the number.
+import {shownQuestion} from './full-question.js';
 import {isFileQuestion, isSecretQuestion, keyOf} from './question-filter.js';
 
 const UNNAMED = /^(\d+) more fields?$/;   // session-needs.js's marker for fields the page did not name
@@ -59,7 +60,7 @@ export function askedItems(state) {
   return [...open, ...agreements].map(label => {
     const key = keyOf(label), twin = times.get(key) > 1, mine = personal.has(key), proposal = mine ? null : named(state.proposals, key);
     const asked = named(state.asks, key), options = asked?.options?.length ? asked.options : named(state.choices, key)?.options || proposal?.options || [];   // `asks` holds the list whole, `choices` its first 60
-    return {label, kind: twin ? 'page' : kindOf(label, {agreed: manual.has(key), options, asked}), options, ...(several(asked) ? {key: asked.key} : {}), type: asked?.type || '', suggested: proposal?.value || '', guess: proposal?.guess === true,
+    return {label, shown: shownQuestion(state.full, label), kind: twin ? 'page' : kindOf(label, {agreed: manual.has(key), options, asked}), options, ...(several(asked) ? {key: asked.key} : {}), type: asked?.type || '', suggested: proposal?.value || '', guess: proposal?.guess === true,
       agreement: agreementOf(state, key), knockout: knockouts.has(key), personal: mine, unnamed: Number(label.match(UNNAMED)?.[1]) || 0};
   });
 }
