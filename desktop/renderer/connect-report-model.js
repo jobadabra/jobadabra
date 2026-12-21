@@ -1,7 +1,7 @@
 // What a connection's Report button says, and whether it shows: from the kept try (lib/connect-tries.js). Pure, no window.
 // Guard: test/unit/renderer/connect-report-model.test.js.
 const STALL_MS = 60_000;   // an extension added a moment ago is not stuck yet
-const WHY = {cancelled: 'whyClosed', timeout: 'whyTimeout', offline: 'whyOffline', unreachable: 'whyOffline', refused: 'whyRefused', account: 'whyRefused', password: 'whyRefused', 'no-browser': 'whyBrowser', 'no-answer': 'whyNoAnswer', closed: 'whyClosed', 'load-failed': 'whyOffline', 'signed-out': 'whySignedOut', 'needs-signin': 'whySignedOut'};
+const WHY = {cancelled: 'whyClosed', timeout: 'whyTimeout', offline: 'whyOffline', unreachable: 'whyOffline', refused: 'whyRefused', account: 'whyRefused', password: 'whyRefused', 'no-browser': 'whyBrowser', browser: 'whyBrowser', 'no-answer': 'whyNoAnswer', closed: 'whyClosed', 'load-failed': 'whyOffline', 'signed-out': 'whySignedOut', 'needs-signin': 'whySignedOut'};
 
 /** The pagesReport key that says why a try did not connect. */
 export const whyKey = reason => WHY[reason] || 'whyOther';

@@ -13,32 +13,39 @@ const reportButton = (service, found) => {
 };
 
 // The same connections outside the Connections list (setup, suggestions, pop-ups): under the line that says the try did not work.
-const LINES = {'gmail-message': ['gmail', 'Gmail'], 'gmail-imap-message': ['gmail', 'Gmail'], 'google-message': ['google', 'Google Calendar'], 'set-notion-message': ['notion', 'Notion'],
-  'notion-connect-message': ['notion', 'Notion'], 'telegram-message': ['telegram', 'Telegram'], 'cloud-message': ['cloud', 'GitHub']};
-document.addEventListener('message-said', async ({detail: {id, tone}}) => {
-  if (!LINES[id]) return;
-  const line = document.getElementById(id);
+const NAMES = {gmail: 'Gmail', google: 'Google Calendar', ai: 'AI', 'linkedin-jobs': 'LinkedIn jobs', notion: 'Notion', telegram: 'Telegram', cloud: 'GitHub', 'tg-cloud': 'Telegram', extension: 'Chrome extension'};
+const LINES = {'gmail-message': 'gmail', 'gmail-imap-message': 'gmail', 'google-message': 'google', 'set-notion-message': 'notion', 'notion-connect-message': 'notion', NOTION_TOKEN: 'notion',
+  'telegram-message': 'telegram', 'tg-cloud-message': 'tg-cloud', 'cloud-message': 'cloud', 'ai-message': 'ai', 'ai-openai-message': 'ai', 'ai-gemini-message': 'ai', 'ai-openrouter-message': 'ai', 'ai-free-message': 'ai'};
+document.addEventListener('message-said', async ({detail: {id, tone, line = document.getElementById(id)}}) => {
+  if (!LINES[id] || !line) return;
   line.parentElement.querySelector(':scope > .connect-report')?.remove();
-  if (tone === 'ok' || tone === 'waiting') return;
-  const [connection, name] = LINES[id], found = reportable((await window.pilot.connectTries().catch(() => ({})))[connection], false);
-  if (found && !line.parentElement.querySelector(':scope > .connect-report')) line.after(reportButton({id: connection, name}, found));
+  const said = line.dataset.said = String(Number(line.dataset.said || 0) + 1);
+  if (tone === 'ok' || tone === 'waiting' || !line.textContent) return;
+  const connection = LINES[id], found = reportable((await window.pilot.connectTries().catch(() => ({})))[connection], false);
+  if (found && line.dataset.said === said) line.after(reportButton({id: connection, name: NAMES[connection]}, found));
 });
 
-// ⌘K: the latest try that did not connect; with none, the Connections tab where each one is.
-const NAMES = {gmail: 'Gmail', google: 'Google Calendar', ai: 'AI', 'linkedin-jobs': 'LinkedIn jobs', notion: 'Notion', telegram: 'Telegram', cloud: 'GitHub', 'tg-cloud': 'Telegram', extension: 'Chrome extension'};
+// What the Connections list last drew, so ⌘K offers only what its rows would.
+let drawn = {on: {}, lost: {}, turn: 0};
 async function reportLatest() {
-  const [id, tried] = Object.entries(await window.pilot.connectTries().catch(() => ({}))).sort((a, b) => b[1].at - a[1].at)[0] || [];
-  if (!tried) { document.querySelector('.nav[data-view=settings]')?.click(); document.querySelector('[data-settings-go=connections]')?.click(); return; }
-  void reportConnection({id, name: NAMES[id] || id}, tried, t(`pagesReport.${whyKey(tried.reason)}`));
+  const tries = await window.pilot.connectTries().catch(() => ({}));
+  const found = [...new Set([...Object.keys(tries), ...Object.keys(drawn.lost).filter(id => drawn.lost[id])])]
+    .map(id => [id, reportable(tries[id], drawn.on[id], {lost: !!drawn.lost[id]})]).filter(([id, tried]) => tried && NAMES[id]).sort((a, b) => b[1].at - a[1].at)[0];
+  if (!found) { document.querySelector('.nav[data-view=settings]:not([data-settings])')?.click(); document.querySelector('[data-settings-go=connections]')?.click(); return; }
+  const [id, tried] = found;
+  void reportConnection({id, name: NAMES[id]}, tried, t(`pagesReport.${whyKey(tried.reason)}`));
 }
 addCommand({group: 'Go to', name: () => t('pagesReport.connectCommand'), hint: '', keywords: 'report connection connect gmail linkedin notion telegram extension failed', run: () => void reportLatest()});
 
 /** Puts "Report" beside the main button of each listed connection that was tried and did not connect. `services`: [{id, name}]; `on`: connected, by id; `lost`: on but not working. */
 export async function addReportButtons(services, on, lost = {}) {
+  const turn = drawn.turn + 1;
+  drawn = {on, lost, turn};
   const tries = await window.pilot.connectTries().catch(() => ({}));
+  if (drawn.turn !== turn) return;   // a newer drawing of the list asks for itself
   for (const service of services) {
     const found = reportable(tries[service.id], on[service.id], {lost: !!lost[service.id]}), actions = document.querySelector(`.service-card[data-service="${service.id}"] .service-actions`);
-    if (!found || !actions || actions.querySelector('.connect-report')) continue;
-    actions.insertBefore(reportButton(service, found), actions.querySelector('button'));
+    actions?.querySelector('.connect-report')?.remove();
+    if (found && actions) actions.insertBefore(reportButton(service, found), actions.querySelector('button'));
   }
 }

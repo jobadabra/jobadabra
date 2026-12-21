@@ -14,6 +14,7 @@ import {launchOnce} from './chrome-launch-once.js';
 import {extensionTarget, linkedinPageOpener, openExtensionPage} from './extension-target.js';
 import {newer} from './updater.js';
 import {extensionPressed} from './everyday-flows.js';
+import {extensionFrom} from '../renderer/service-status.js';
 import {registerLinkedinHandlers} from './linkedin-handlers.js';
 import {createExtensionUpdate} from './extension-update.js';
 import {registerFillSettings} from './fill-settings.js';
@@ -84,10 +85,12 @@ export function registerBrowserHandlers(ctx) {
   // front of the user, and its path on the clipboard — the Load unpacked dialog then takes ⌘⇧G, ⌘V, Return.
   // The step-1 chip: try to open Chrome on its extensions page, and put the URL on the clipboard too — Chrome
   // ignores chrome:// URLs handed to it from outside often enough that the paste has to be the reliable half.
+  // Talking to the app now, not once since it started: a check-in that stopped is a connection to make again.
+  const extensionLive = () => extensionFrom({seen: server.extensionSeen()}).on;
   // "Add to Chrome": the extension's Chrome Web Store page, in the browser the extension is (or will be) in.
   ipcMain.handle('extensionStore', async () => {
     const opened = await extensionInstall.openStorePage({browser: apply.extensionBrowser()});
-    extensionPressed({opened, seen: !!server.extensionSeen()});   // Flow health: it ends when the extension reaches the app
+    extensionPressed({opened, seen: extensionLive()});   // Flow health: it ends when the extension reaches the app
     return {opened};
   });
   // own: the page of the copy this app talks to (its version); without it, or with no copy known, the list, where the Update button is.
@@ -114,7 +117,9 @@ export function registerBrowserHandlers(ctx) {
   ipcMain.handle('extensionOptions', launchOnce(async () => {
     const found = extensionInstall.installed({folder: extensionFolder()});
     const copy = found.find(entry => entry.current) || found[0] || null;
-    return extensionTarget({seen: server.extensionSeen(), found}) ? await openPage('options.html') : await extensionInstall.openOptionsPage(copy?.folder || extensionFolder());
+    const answer = extensionTarget({seen: server.extensionSeen(), found}) ? await openPage('options.html') : await extensionInstall.openOptionsPage(copy?.folder || extensionFolder());
+    extensionPressed({opened: !!answer?.opened, seen: extensionLive()});   // Connect is a try too (Report on its card)
+    return answer;
   }, () => server.extensionSeen()?.at || 0));
   // LinkedIn jobs (lib/linkedin-handlers.js): the person signs in in a Jobadabra window (lib/linkedin-signin-window.js); the extension's own consent page is the shortcut when it is connected.
   // A press that opened nothing says why (lib/extension-target.js): never "extension needed" while the extension has checked in.

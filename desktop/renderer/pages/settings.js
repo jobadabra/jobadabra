@@ -141,7 +141,7 @@ function statusFrom({extension, google, gmail}) {
   const needs = signinLine(linkedinView);   // #3911: LinkedIn jobs is on but its sign-in needs the person: the card says so, never "Connected"
   const words = {extension: extension.on || extension.checking ? '' : extension.words, 'linkedin-jobs': needs || t('pagesCommon.off'), 'linkedin-easy-apply': easyApplyRow(easyApplyView).words, 'linkedin-messages': messagesView.on ? messagesWords(messagesView) : t('pagesCommon.off'), ai: ai.words};
   const checking = {google: !google, extension: extension.checking};
-  return {on, detail, words, checking, tone: {extension: standingTone(extension)}, needsYou: {'linkedin-jobs': !!needs, 'linkedin-easy-apply': easyApplyRow(easyApplyView).lost}, extensionIdle: extension.state === 'idle', missing: SERVICES.find(service => isRequired(service) && !on[service.id] && !checking[service.id]) || null};
+  return {on, detail, words, checking, tone: {extension: standingTone(extension)}, aiBroken: !!broken, needsYou: {'linkedin-jobs': !!needs, 'linkedin-easy-apply': easyApplyRow(easyApplyView).lost}, extensionIdle: extension.state === 'idle', missing: SERVICES.find(service => isRequired(service) && !on[service.id] && !checking[service.id]) || null};
 }
 // The extension's state: renderer/service-status.js extensionFrom (a kept record is judged at the time it was kept).
 // The extension card's first paint reads the same kept record (pages/extension-setup.js), so there is one copy.
@@ -224,7 +224,7 @@ function renderConnections(status) {
   $('conn-on').replaceChildren(...listed.filter(connected).map(card));
   $('conn-off').replaceChildren(...listed.filter(service => !connected(service)).map(card));
   show($('conn-off-head'), listed.some(service => !connected(service)));
-  void addReportButtons(listed, on, status.needsYou);
+  void addReportButtons(listed, on, {...status.needsYou, ai: status.aiBroken});
   autoConnect(status);
 }
 export async function renderOverview() {

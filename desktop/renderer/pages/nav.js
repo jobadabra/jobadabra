@@ -346,7 +346,7 @@ export function paletteCommands() {
   });
   // Connections are drawn as service cards (settings.js renderConnections): each one's Manage or Connect.
   document.querySelectorAll('#conn-on .service-card, #conn-off .service-card').forEach(card => {
-    const name = labelOf(card.querySelector('.service-text b')), node = card.querySelector('button');
+    const name = labelOf(card.querySelector('.service-text b')), node = card.querySelector('button:not(.connect-report)');
     if (name && node) addNode(node, 'Settings', `${name}: ${labelOf(node)}`, labelOf(card.querySelector('.service-text .muted')), 'settings connections connect', () => { openView('settings'); settingsPage('connections'); },
       {card: `setting-${card.dataset.service}`, part: labelOf(node)});   // a part of its connection's card (settings.js data-service), linked below
   });

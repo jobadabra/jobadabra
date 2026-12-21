@@ -3,3 +3,4 @@ dialog:not(#app-feedback-dialog)::backdrop { clip-path: var(--feedback-hole, non
 /* The report window of a place (pages/report.js): its reasons sit between the question and the box. */
 .report-reasons { margin-bottom: var(--sp-4); }
 .connect-report { align-self: flex-start; justify-self: start; }   /* beside a row's main button, or under the line that says a try failed */
+@container (max-width: 700px) { .service-card.is-row .service-actions > button.connect-report { grid-area: 3 / 2; justify-self: start; } }   /* a narrow list: its own line, never on the main button */

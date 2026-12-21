@@ -41,12 +41,12 @@ function preview({identity, page, logs, shot}) {
 }
 
 /** Opens the window for `about` (a place of ../report-places.js or a page's key). `line`: what it is about, in words; `data`: what that place knows; `run`: the search's run, for its log; `key`: the session or search it was pressed on. */
-export async function openReport({about, title = '', attempt = '', include = {screenshot: true, logs: true, page: true, profile: false}, line = '', data = null, run = null, sessionId = '', latestSearch = false}) {
+export async function openReport({about, title = '', attempt = '', include = {screenshot: true, logs: true, page: true, profile: false}, line = '', data = null, run = null, sessionId = '', only = '', latestSearch = false}) {
   const place = placeOf(about), mine = open = {about, captureId: '', chips: new Set(), include};
   const shown = data || readScreenData(about).data;
   // The picture is taken now, before this window draws over what the person is reporting.
   // Its own held copy (captureId): Send feedback opened on top takes another, and the attempt is the one of this moment.
-  const held = await window.pilot.feedbackPrepare(about, {screen: about, source: 'report', data: shown}, {run, report: {sessionId, latestSearch, attempt}}).catch(() => null);
+  const held = await window.pilot.feedbackPrepare(about, {screen: about, source: 'report', data: shown}, {run, report: {sessionId, latestSearch, attempt, only}}).catch(() => null);
   if (open !== mine) return;
   mine.captureId = held?.captureId || '';
   $('report-title').textContent = title || t(`pagesReport.${place.title}`);
@@ -98,7 +98,7 @@ export async function reportApplication(id, about = 'application') {
 }
 
 /** The report of one connection that did not connect: codes and counts only, and no picture (a sign-in or an address can be on screen). `why`: its words. */
-export const reportConnection = (service, tried, why) => openReport({about: 'connect', title: t('pagesReport.connectTitle', {name: service.name, why}), attempt: tried.attempt,
+export const reportConnection = (service, tried, why) => openReport({about: 'connect', only: 'app', title: t('pagesReport.connectTitle', {name: service.name, why}), attempt: tried.attempt,
   include: {screenshot: false, logs: true, page: true, profile: false},
   data: {connection: service.id, step: tried.step, reason: tried.reason, seconds: tried.seconds, at: new Date(tried.at).toISOString()}});
 

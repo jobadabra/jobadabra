@@ -2,21 +2,41 @@
 // Why (21 Dec 2026, owner: "after the user tried to install/connect any connection (Linkedin/Gmail...) let's add the 'Report' button, also customized for that specific situation").
 // Kept in memory only, and apart from the technical reports: the person's own report needs it even with those off. Fixed codes and counts only:
 // never an address, a password, a code, a cookie, a token or a page's text. Guard: test/unit/main/connect-tries.test.js.
-const tries = new Map();
-const CODE = /^[a-z][a-z0-9_-]{0,39}$/;
+const tries = new Map();     // connection -> the try to report
+const newest = new Map();    // connection -> the number of the press that may still write it
+let presses = 0;
+const CODE = /^[a-z][a-z0-9_-]{0,39}$/, ATTEMPT = /^[A-Za-z0-9_-]{1,40}$/;
 const word = value => (typeof value === 'string' && CODE.test(value) ? value : '');
+const id = value => (typeof value === 'string' && ATTEMPT.test(value) ? value : '');
 
-/** Keeps how a try at `connection` ended: its step, reason code, seconds and the attempt id of its automatic report ('' when reports are off). */
-export function noteTry(connection, {step = '', reason = '', seconds = 0, attempt = '', stalled = false} = {}, now = Date.now()) {
-  if (!word(connection)) return;
-  tries.set(connection, {step: word(step), reason: word(reason) || 'failed', seconds: Math.max(0, Math.round(seconds) || 0), attempt: word(attempt), stalled: !!stalled, at: now});
+/** A press at `connection` began: until it ends it is a stall with no answer (the button shows it after a minute). A press on top of a waiting one keeps the first start. -> its number, for end and step. */
+export function beginTry(connection, {attempt = ''} = {}, now = Date.now()) {
+  const mine = ++presses, waiting = tries.get(connection);
+  newest.set(connection, mine);
+  tries.set(connection, {step: waiting?.stalled ? waiting.step : '', reason: 'no-answer', attempt: id(attempt), stalled: true, at: waiting?.stalled ? waiting.at : now});
+  return mine;
 }
 
-/** It connected: nothing left to report. */
-export const connected = connection => { tries.delete(connection); };
+/** The waiting press reached `step`. */
+export function stepTry(connection, mine, step) {
+  if (newest.get(connection) === mine) tries.get(connection).step = word(step);
+}
 
-/** -> {connection: {step, reason, seconds, attempt, stalled, at}} of the tries that did not connect. */
-export const connectTries = () => Object.fromEntries(tries);
+/** How press `mine` ended: 'ok' clears the connection whatever came after it; 'handoff' (the person's turn) leaves nothing; else the failure is kept, unless a later press or a success came meanwhile. */
+export function endTry(connection, mine, outcome, reason = '', now = Date.now()) {
+  if (outcome === 'ok') return connected(connection);
+  if (newest.get(connection) !== mine) return;
+  const waiting = tries.get(connection);
+  if (outcome === 'handoff') return void tries.delete(connection);
+  tries.set(connection, {step: waiting.step, reason: outcome === 'cancelled' ? 'cancelled' : word(reason) || 'failed', attempt: waiting.attempt, stalled: false,
+    seconds: Math.max(0, Math.round((now - waiting.at) / 1000)), at: now});
+}
+
+/** It connected: nothing left to report, and an older press still waiting writes nothing. */
+export const connected = connection => { tries.delete(connection); newest.delete(connection); };
+
+/** -> {connection: {step, reason, seconds, attempt, stalled, at}} of the tries that did not connect (or have not yet). */
+export const connectTries = (now = Date.now()) => Object.fromEntries([...tries].map(([connection, kept]) => [connection, kept.stalled ? {...kept, seconds: Math.max(0, Math.round((now - kept.at) / 1000))} : {...kept}]));
 
 /** A connect handler's answer -> what trackFlow reads: a fixed code only, never its message. A needed choice or repository is the person's turn. */
 export const connectRead = answer => (answer?.ok ? {ok: true} : {ok: false, code: word(answer?.code || answer?.reason) || 'failed', handoff: !!(answer?.needsRepo || answer?.needsChoice)});

@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {connected, connectRead, connectTries, noteTry} from '../../../lib/connect-tries.js';
+import {beginTry, connected, connectRead, connectTries, endTry} from '../../../lib/connect-tries.js';
 import {trackFlow} from '../../../lib/flow-health.js';
 
 test('a try keeps codes and counts only: an address, a password or a sentence never gets in', () => {
-  noteTry('gmail', {step: 'consent', reason: 'me@example.com', seconds: 4.6, attempt: 'Password: hunter2', password: 'hunter2', url: 'https://accounts.example/?code=abc'}, 7);
-  assert.deepEqual(connectTries().gmail, {step: 'consent', reason: 'failed', seconds: 5, attempt: '', stalled: false, at: 7});
+  const mine = beginTry('gmail', {attempt: 'Password: hunter2'}, 0);
+  endTry('gmail', mine, 'failed', 'me@example.com', 4600);
+  assert.deepEqual(connectTries().gmail, {step: '', reason: 'failed', seconds: 5, attempt: '', stalled: false, at: 4600});
   connected('gmail');
 });
 
@@ -30,4 +31,20 @@ test('no connection keeps a password, a code, a cookie, a token or an address fr
       assert.ok(!JSON.stringify(connectTries()[flow]).includes(value), flow);
     }
   }
+});
+
+// The states a press goes through (early review, 21 Dec 2026): waiting, a later press, a success, the person's turn.
+test('a waiting press is a stall from its first press; an older ending never undoes a later one; the person\'s turn is no failure', () => {
+  const first = beginTry('gmail', {attempt: '1abc2345'}, 1000);
+  assert.deepEqual(connectTries(62_000).gmail, {step: '', reason: 'no-answer', attempt: '1abc2345', stalled: true, at: 1000, seconds: 61});
+  const second = beginTry('gmail', {}, 5000);
+  assert.equal(connectTries(62_000).gmail.at, 1000, 'pressed again while waiting: still the first start');
+  endTry('gmail', first, 'failed', 'timeout', 6000);
+  assert.equal(connectTries().gmail.stalled, true, 'the older press writes nothing');
+  endTry('gmail', second, 'ok');
+  endTry('gmail', first, 'failed', 'timeout', 7000);
+  assert.equal(connectTries().gmail, undefined, 'nor after a success');
+  const third = beginTry('cloud', {}, 0);
+  endTry('cloud', third, 'handoff');
+  assert.equal(connectTries().cloud, undefined, 'choosing a repository is the person\'s turn');
 });

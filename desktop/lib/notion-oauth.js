@@ -28,7 +28,10 @@ export async function connect(openExternal, {timeout = 5 * 60 * 1000, site = SIT
     onFailureResult: (answer, reason) => { if (reason === 'timeout' || openingFailed) withDisplay(answer, FAILURE_KEYS[reason]); }});
   try { await openExternal(`${site}/api/notion/start?state=${state}`); } catch { openingFailed = true; fail(FLOW, 'Your browser could not be opened.'); }
   const answer = await result;
-  if (!answer.ok) return answer;
+  if (!answer.ok) {
+    answer.code = answer.error === 'Cancelled.' ? 'cancelled' : openingFailed ? 'browser' : 'timeout';   // for the Report button (lib/connect-tries.js)
+    return answer;
+  }
   const {access_token: token, workspace_name: name = '', workspace_id: id = '', duplicated_template_id: template = '', refresh_token: refresh = ''} = answer.fields;
   if (!token) return withDisplay({ok: false, error: 'Notion did not send a token. Try again.'}, 'setupNotice.notionMissingToken');
   return {ok: true, access_token: token, workspace_name: name, workspace_id: id, duplicated_template_id: template || null, ...(refresh ? {refresh_token: refresh} : {})};

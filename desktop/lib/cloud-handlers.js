@@ -46,7 +46,7 @@ export function registerCloudHandlers(ctx) {
       return {ok: true, ...result};
     } catch (error) {
       if (error.status === 401) storage.setSecret('GITHUB_TOKEN', '');  // revoked: sign in again next time
-      return {ok: false, error: error.message, ...(error.needsRepo ? {needsRepo: true, createUrl: await github.createUrl(undefined, storage.secret('GITHUB_TOKEN')), installUrl: github.INSTALL_URL} : {}),
+      return {ok: false, error: error.message, ...(error.code === 'timeout' ? {code: 'timeout'} : {}), ...(error.needsRepo ? {needsRepo: true, createUrl: await github.createUrl(undefined, storage.secret('GITHUB_TOKEN')), installUrl: github.INSTALL_URL} : {}),
         ...(error.needsChoice ? {needsChoice: true, repos: error.repos} : {})};
     }
     }, connectRead);
@@ -117,7 +117,7 @@ export function registerCloudHandlers(ctx) {
       restartTelegram();
       return {ok: true, username: bot.username};
     } catch (error) {
-      return {ok: false, code: error.code === 401 ? 'refused' : 'failed', error: error.code === 401 ? 'Telegram rejected this token. Copy it again from @BotFather.' : error.message};
+      return {ok: false, code: error.code === 401 ? 'refused' : error.code === 'timeout' ? 'timeout' : 'failed', error: error.code === 401 ? 'Telegram rejected this token. Copy it again from @BotFather.' : error.message};
     }
     }, connectRead);
   });

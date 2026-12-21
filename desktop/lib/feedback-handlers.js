@@ -71,9 +71,10 @@ export function registerFeedbackHandlers({DEMO, app, ipcMain, storage, track, ge
     try { if (win && !win.isDestroyed()) shot = shotDataUrl(await win.webContents.capturePage()); } catch { /* no picture: the note still goes */ }
     const folder = logFile() ? path.dirname(logFile()) : path.join(app.getPath('userData'), 'logs');
     const runs = withWarningLines(pipeline.runs(storage));
-    const logs = buildLogs({folder, runs, run: onScreen?.run, dialogs: onScreen?.dialogs, state: supportState({app, storage, getPlan, screen: String(screen).slice(0, 60)})});
+    const mine = onScreen?.report?.only === 'app';   // a connection's report: the app's own log, no search's summary and no engine log
+    const logs = buildLogs({folder, runs: mine ? [] : runs, engine: !mine, run: onScreen?.run, dialogs: onScreen?.dialogs, state: supportState({app, storage, getPlan, screen: String(screen).slice(0, 60)})});
     let page = null;
-    try { if (pageData && typeof pageData === 'object') page = pageText(pageData, {runs}); } catch { /* a page that cannot be written sends nothing */ }
+    try { if (pageData && typeof pageData === 'object') page = pageText(pageData, {runs: mine ? [] : runs}); } catch { /* a page that cannot be written sends nothing */ }
     const keep = {shot, logs, page, profile: null, screen: String(screen).slice(0, 60), at: new Date()};
     if (onScreen?.report) {
       Object.assign(keep, {captureId: randomUUID(), attempt: attempts(onScreen.report)});
