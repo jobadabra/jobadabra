@@ -21,7 +21,7 @@ export const WEEK_MS = 7 * 24 * 3600 * 1000;
 let deps = {open: () => {}, applied: () => {}, sentJob: () => {}};
 
 /** Submit was pressed and no confirmation came back (ready-groups.js pressedUnsure): the person says whether it went. -> those sessions of the Applying list (none for a missing list). */
-export const unsureOf = list => (list || []).filter(item => pressedUnsure(item.background) && !pressedMoved(item.background) && !item.outcome);
+export const unsureOf = list => (list || []).filter(item => pressedUnsure(item.background) && !pressedMoved(item.background) && item.outcome !== 'submitted');
 /** Submit was pressed, the page went on with no error and no form, and no confirmation was read: drawn in Sent as "Not confirmed yet" (A63/A65). */
 export const movedOf = list => (list || []).filter(item => pressedMoved(item.background) && !item.outcome);
 /** The Applying list's other sessions, drawn under Applying now (none for a missing list). */

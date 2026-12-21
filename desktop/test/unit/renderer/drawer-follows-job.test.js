@@ -67,3 +67,18 @@ for (const [who, last, stage, text] of [['the site', {state: 'receipt_confirmed'
     shared.allJobs = [];
   });
 }
+
+test('the person\'s own "sent" keeps the drawer even before the Jobs list says Applied', async () => {
+  list = [item('other', 'other'), {...item('mine', 'mine'), live: true, background: {state: 'needs_user_handoff', reason: 'submission_outcome_unknown', mode: 'fill', submittedAt: 1}}];
+  await refreshSessions();
+  shared.openSessionId = 'mine';
+  layer.hidden = false;
+  shared.allJobs = [];
+  renderSessionPage();
+  shared.saidSent = new Set(['mine']);
+  list = [list[0]];
+  await refreshSessions();
+  renderSessionPage();
+  assert.deepEqual([shared.openSessionId, layer.hidden], ['mine', false]);
+  shared.saidSent.clear();
+});

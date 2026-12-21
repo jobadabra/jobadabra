@@ -8,12 +8,13 @@ import { evalPanel } from './helpers/panel.js';
 const read = (path) => fs.readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const JSDOM = await loadJsdom();
 
-async function panel(session) {
+async function panel(session, needs = '') {
   const { window } = openPage(JSDOM, `<form>
   <label for="a">First name *</label><input id="a" required value="Ada">
   <label for="b">Email *</label><input id="b" type="email" required value="ada@example.com">
   <label for="c">Why us? *</label><textarea id="c" required>Because.</textarea>
 </form>`);
+  if (needs) window.document.documentElement.setAttribute('data-jobadabra-needs', needs);
   const reply = { matched: session.id, session, watch: [], commands: [] };
   window.chrome = { runtime: { id: 'test', getManifest: () => ({ version: 'test' }), sendMessage: async (message) => (message.type === 'panelAllowed' ? { ok: true } : message.type === 'review' ? reply : {}), onMessage: { addListener() {} } } };
   window.eval(read('extension/page/skeleton.js'));
@@ -24,7 +25,7 @@ async function panel(session) {
   const root = window.document.getElementById('jobadabra-review-host').shadowRoot;
   root.querySelector('.pill').click();
   await new Promise((resolve) => setTimeout(resolve, 2500));
-  return { window, pill: root.querySelector('.pill b').textContent, sub: root.querySelector('.pill small').textContent, fill: !root.querySelector('.fill-box').hidden };
+  return { window, pill: root.querySelector('.pill b').textContent, sub: root.querySelector('.pill small').textContent, fill: !root.querySelector('.fill-box').hidden, again: !root.querySelector('.verify').hidden && !root.querySelector('.verify .v-again').hidden };
 }
 
 const about = { id: 's1', url: 'https://jobs.example.com/1', title: 'Role', company: 'Example', status: 'input', note: '', live: false, kind: 'form', stuck: '' };
@@ -35,5 +36,13 @@ test('after a Send with no result the panel offers no Fill and says nothing abou
     assert.match(before.pill, /Ready to submit/, 'positive control: the same full form is ready');
     assert.doesNotMatch(`${after.pill} ${after.sub}`, /submit|ready|0 left/i);
     assert.equal(after.fill, false);
+  } finally { before.window.close(); after.window.close(); }
+});
+
+test('nor a Check again, which fills, while the page still asks for something', { skip: !JSDOM }, async () => {
+  const before = await panel(about, 'a code'), after = await panel({ ...about, resultUnknown: true }, 'a code');
+  try {
+    assert.equal(before.again, true, 'positive control');
+    assert.equal(after.again, false);
   } finally { before.window.close(); after.window.close(); }
 });

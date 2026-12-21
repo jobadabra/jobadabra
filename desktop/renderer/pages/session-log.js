@@ -105,8 +105,8 @@ function openItem() {
 // Why (A106, 21 Dec 2026, seen live): after a confirmed Send the drawer showed another application; the owner's rule is that it stays on the sent job and never closes by itself.
 function keptAsSent() {
   const last = shown.item;
-  if (!last || (last.background?.state !== 'receipt_confirmed' && sessionJob(last).stage !== 'Applied')) return undefined;
-  return {...last, outcome: 'submitted', status: 'done', endedAt: last.endedAt || new Date().toISOString()};
+  if (!last || (last.background?.state !== 'receipt_confirmed' && !shared.saidSent?.has(last.id) && sessionJob(last).stage !== 'Applied')) return undefined;
+  return {...last, outcome: 'submitted', status: 'done', live: false, endedAt: last.endedAt || new Date().toISOString()};
 }
 // A list row's one line with the status mark; a Send is said in the drawer's words.
 function rowNext(entry, stage, label, status) {

@@ -32,7 +32,7 @@ export async function removeSession(item, said) {
     if (result?.cancelled) return false;
     if (!result?.ok) { toastMessage(t('pagesSessionStates.notRemoved'), result?.error || t('pagesDynamicSessionReports.m334', {"storeName": storeName()}), sessionPlace(item), 'bad'); return false; }
     jobsChanged(sessionJob(item), result.submitted ? {stage: 'Applied', status: 'applied'} : {stage: 'Kit ready', status: 'saved', ...(pressedUnsure(item.background) ? {notSent: true} : {})});   // notSent: lib/job-flags.js sets it on every later read
-    if (result.submitted) { await refreshSessions(); if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs(); return true; }   // the drawer stays on it and says Sent (A106)
+    if (result.submitted) { (shared.saidSent ||= new Set()).add(item.id); await refreshSessions();  if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs(); return true; }   // the drawer stays on it and says Sent (A106)
   } else await window.pilot.sessionRemove(item.id);
   letGo(item);
   await refreshSessions();
@@ -41,8 +41,9 @@ export async function removeSession(item, said) {
 }
 /** "I submitted it": the job is Applied in the store and in the list; `on` (YYYY-MM-DD) the day it was sent, else today. -> whether it was saved; a failure says why. */
 export async function markSubmitted(item, on) {
+  (shared.saidSent ||= new Set()).add(item.id);   // before the write: the session can leave the list before it answers
   const result = await window.pilot.setStatus(item.url, 'applied', on ? {on} : undefined).catch(error => ({ok: false, error: error.message}));
-  if (!result.ok) { toastMessage(t('pagesSession.notMarked'), result.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); return false; }
+  if (!result.ok) { shared.saidSent.delete(item.id); toastMessage(t('pagesSession.notMarked'), result.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); return false; }
   jobsChanged(sessionJob(item), {stage: 'Applied', status: 'applied'});   // its Jobs row too
   return true;
 }
