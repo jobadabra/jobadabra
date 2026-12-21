@@ -49,6 +49,15 @@
   };
 
   // Every word the box is asked with, uncut: the same words are the proof that it is the same agreement.
+  // The boxes the person's own click or key set, as they left them: no script's click counts, ours or the site's, nor the driver's (extension/input-gap.js).
+  // Why (Codex on #5049, 21 Dec 2026): a reworded box that came back empty, ticked and cleared again by them, looked untouched, so their job waited for good.
+  const byTheirHand = new WeakMap();
+  window.addEventListener('click', event => {
+    const box = event.composedPath()[0];
+    if (event.isTrusted && box?.matches?.('input[type=checkbox]') && !document.documentElement.hasAttribute('data-jobadabra-driving')) byTheirHand.set(box, {checked: box.checked, words: boxWords(box)});
+  }, true);
+  /** Whether the box stands as the person's own click left it, with the words it had then. */
+  const setByHand = box => { const left = byTheirHand.get(box); return !!left && left.checked === box.checked && left.words === boxWords(box); };
   const boxWords = box => clean([questionOf(box), ...[...(box.labels || [])].map(label => label.textContent), box.getAttribute('aria-label')].filter(Boolean).join(' | '));
   /**
    * Puts back the boxes as the person had left them on this form before it was reopened (`boxes`: [{key, value, words, checked}], desktop/lib/kept-boxes.js).
@@ -115,5 +124,5 @@
     }
     return result;
   };
-  Object.assign(window.__jobadabraFillKit, {pickCheckboxOption, setCheckbox, wantsChecked, wantsUnchecked, boxOf, boxWords, putBackBoxes, tickConsents, fillConsentChoices});
+  Object.assign(window.__jobadabraFillKit, {pickCheckboxOption, setCheckbox, wantsChecked, wantsUnchecked, boxOf, boxWords, setByHand, putBackBoxes, tickConsents, fillConsentChoices});
 })();

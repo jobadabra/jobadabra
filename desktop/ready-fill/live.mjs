@@ -184,13 +184,13 @@ const snapshotExpression = edits => `(() => {
       shown: e.tagName === 'SELECT' ? (e.selectedOptions?.[0]?.text || '').trim() : e.type === 'radio' ? said(e) : '',
       picked: e.tagName === 'SELECT' ? e.value !== '' && e.selectedIndex > 0 && !e.selectedOptions?.[0]?.disabled && !e.selectedOptions?.[0]?.hidden && !e.selectedOptions?.[0]?.defaultSelected : undefined}));   // a dropdown on its placeholder or first default is no answer (Claude review on #4819)
   // The boxes as the person left them, in the words the extension's own reader gives (page/fill-checks.js boxWords; without it none is kept): ticked by hand, or cleared where the page or the
-  // Consent setting had ticked it, or put back as cleared after a reopening (data-jobadabra-theirs). One the setting ticked is not theirs.
-  const words = globalThis.__jobadabraFillKit?.boxWords;
-  const boxes = !words ? [] : controls.filter(e => e.type === 'checkbox' && (e.id || e.name) && (e.checked ? !('jobadabraTicked' in e.dataset) : 'jobadabraTicked' in e.dataset || 'jobadabraTheirs' in e.dataset || e.defaultChecked))
+  // Consent setting had ticked it, or put back as cleared after a reopening (data-jobadabra-theirs), or set by their own click (setByHand). One the setting ticked is not theirs.
+  const words = globalThis.__jobadabraFillKit?.boxWords, byHand = e => safe(() => globalThis.__jobadabraFillKit.setByHand(e), false);
+  const boxes = !words ? [] : controls.filter(e => e.type === 'checkbox' && (e.id || e.name) && (byHand(e) || (e.checked ? !('jobadabraTicked' in e.dataset) : 'jobadabraTicked' in e.dataset || 'jobadabraTheirs' in e.dataset || e.defaultChecked)))
     .map(e => ({key: e.id || e.name, value: e.value, words: safe(() => words(e), ''), checked: e.checked, ...(e.dataset.jobadabraGiven ? {given: e.dataset.jobadabraGiven} : {}), ...(e.name ? {name: e.name} : {})})).filter(box => box.words);
   const seen = !words ? [] : controls.filter(e => e.type === 'checkbox' && shows(e)).map(e => e.id || e.name).filter(Boolean);
   // Every box as it stands, whoever set it: what a box the person cleared is compared with (lib/kept-boxes.js provenBoxes).
-  const every = !words ? [] : controls.filter(e => e.type === 'checkbox' && (e.id || e.name)).map(e => ({key: e.id || e.name, value: e.value, words: safe(() => words(e), ''), checked: e.checked}));
+  const every = !words ? [] : controls.filter(e => e.type === 'checkbox' && (e.id || e.name)).map(e => ({key: e.id || e.name, value: e.value, words: safe(() => words(e), ''), checked: e.checked, ...(byHand(e) ? {hand: true} : {})}));
   // The file slots; \`emptied\`: the id of the last stay of a file in this very input, once the input holds none and the page shows that file's name nowhere (a site that uploads a file may reset its input).
   // Said on every read until a file is back, so a read that failed loses nothing. A page that loaded again or drew the step anew has new inputs, which held nothing.
   const shown = document.body?.innerText || '';

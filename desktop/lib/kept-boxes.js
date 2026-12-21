@@ -5,10 +5,10 @@
 const MAX_BOXES = 500, MAX_WORDS = 8000;   // a longer text is not kept: cut words could never prove the same agreement
 const idOf = box => `${box.key}\n${box.value}`, proofOf = box => `box\n${idOf(box)}`;
 const cleared = box => !box.given && box.checked === false;
-// Whether this read ends the person's "no" to a box: only their own tick on the same words does, or their clearing it again whatever it says now.
+// Whether this read ends the person's "no" to a box: their own click does (`hand`, page/fill-checks.js setByHand), or a tick on the same words, or their clearing it again whatever it says now.
 // Why (coordinator 27, 21 Dec 2026): a newsletter box they had cleared came back with other words, ticked by the site or by the Consent setting; the read took that for their answer, and Full automation could send it.
 const answeredAgain = (was, {boxes, every}, byPerson) => {
-  const same = list => (list || []).filter(box => idOf(box) === idOf(was)), ticked = box => box.checked && box.words === was.words;
+  const same = list => (list || []).filter(box => idOf(box) === idOf(was)), ticked = box => box.checked && (box.hand || box.words === was.words);
   return byPerson && (same(boxes).some(box => !box.checked || ticked(box)) || same(every).some(ticked));
 };
 
