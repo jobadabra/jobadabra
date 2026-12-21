@@ -140,10 +140,12 @@ export function nightAnswers(url, fields, jobUrl, now = Date.now()) {
 /** Pure: `fields` answered from kept answers ({field, label, answer}), as the night's are matched -> {answers, rest}. Also a restored form's (lib/kept-forms.js). */
 export function matchAnswers(kept, fields) {
   const answers = [], rest = [];
-  const asked = label => words(String(label || '').slice(0, 300));   // kept labels are cut at 300; a page's may be longer (A114)
+  // Kept labels are cut at 300 and a page's may be longer (A114). A cut label answers a longer question only when one question on the form begins with it.
+  const asked = label => words(String(label || '').slice(0, 300));
+  const fits = (kept, label) => words(kept) === words(label) || (asked(kept) === asked(label) && (fields || []).filter(other => asked(other.label) === asked(kept)).length === 1);
   for (const field of fields || []) {
     const same = kept.find(each => each.field === field.field && (!words(each.label) || asked(each.label) === asked(field.label)));   // a hand-over's field without a label: its own id
-    const byQuestion = kept.filter(each => words(each.label) && asked(each.label) === asked(field.label));
+    const byQuestion = kept.filter(each => words(each.label) && fits(each.label, field.label));
     const found = same || (byQuestion.length === 1 ? byQuestion[0] : null);
     if (found) answers.push({...found.answer, field: field.field}); else rest.push(field);
   }

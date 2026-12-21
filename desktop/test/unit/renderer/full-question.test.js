@@ -62,6 +62,8 @@ test('a kept answer, cut at 300, still matches the same long question read at 50
   const long = `${ONE} ${'Say what you measured. '.repeat(12)}`;
   const found = matchAnswers([{field: 'q1', label: long.slice(0, 300), answer: {value: 'kept'}}], [{field: 'q1', label: long.slice(0, 500)}]);
   assert.deepEqual([found.answers.length, found.rest.length], [1, 0]);
+  const two = matchAnswers([{field: 'old', label: long.slice(0, 300), answer: {value: 'kept'}}], [{field: 'n1', label: `${long} first?`}, {field: 'n2', label: `${long} second?`}]);
+  assert.deepEqual([two.answers.length, two.rest.length], [0, 2], 'one kept answer is never put into two questions that begin alike');
 });
 
 test('the form check keeps 120-character keys and hands the whole question only to the AI', async () => {
