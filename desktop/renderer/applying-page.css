@@ -20,7 +20,9 @@
 /* The footer is one line in every state (owner, 21 Dec 2026: "the buttons placements and the action menu is very chaotic"): the next step, at most one plain button, then ⋯. */
 /* The main button never leaves the drawer and ⋯ stays beside it, whatever the label and the language (owner, 21 Dec 2026: "button to wide. Overflows"): the actions take the width that is left, a longer label ends in "…". */
 .ss-drawer-foot > #ss-actions { flex: 1 1 0; min-width: 0; }
-.ss-drawer-foot > #ss-more { flex: none; }
+.ss-drawer-foot > #ss-more { flex: none; display: flex; align-items: center; gap: var(--sp-1); }
+.icon-actions-gap { width: 1px; height: 20px; margin-inline: var(--sp-1); background: var(--line); }
+#ss-more > .is-danger { color: var(--bad); }
 #ss-actions > button { max-width: 100%; }
 #ss-actions > button, #ss-actions > button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
