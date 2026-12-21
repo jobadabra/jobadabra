@@ -33,6 +33,7 @@ import {beingSent, cancellable} from '../renderer/session-state.js';
 import * as journal from './session-journal.js';
 import {pressedUnsure} from '../renderer/ready-groups.js';
 import {leaveOut, skipCancelled} from './scheduled-apply.js';
+import {applicationReport} from './application-report.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
 import {fillAgain} from './fill-again.js';
 import {answerHeld} from './held-answer.js';
@@ -47,6 +48,7 @@ export function watchSessions(toWindow) {
   return (event, payload) => {
     if (event === 'update') journal.observe(payload);
     applyFlowWatch.session(event, payload);   // how each application ends, for Flow health
+    applicationReport.session(event, payload);
     toWindow('session', event, payload);
   };
 }

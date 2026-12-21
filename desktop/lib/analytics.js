@@ -14,6 +14,7 @@ export const EVENTS = ['app_start', 'page_view', 'setup_step', 'search_done', 'f
   'popup',   // a pop-up shown, a button in it pressed, or closed without one: names only (renderer/popup-events.js; owner, 15 Dec 2026)
   'discovery',   // a pop-up inviting the person to turn a feature on: shown, accepted or Not now, with the settings' version (lib/discovery-popups.js; owner, 15 Dec 2026)
   'flow_start', 'flow_end',   // one attempt at a key flow and how it ended (lib/flow-health.js; owner, 12 Dec 2026)
+  'application',   // one application: its mode, how it ended, how far it came and why it stopped (lib/application-report.js; owner, 21 Dec 2026)
   'ai_setup_state',   // ai_setup_state {family, state, os}: a readiness state of the person's own AI plan reached (lib/plan-handlers.js; owner, 2 Nov 2026: count who sits at "only the Claude app")
   'settings_snapshot', 'setting_changed',   // what this install has switched on, daily and on change (lib/settings-snapshot.js; owner, 15 Dec 2026: Feature adoption)
   'action'];   // one press of a main action from a fixed list (lib/action-events.js; owner, 15 Dec 2026: "as many analytics as possible")

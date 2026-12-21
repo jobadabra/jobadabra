@@ -33,6 +33,9 @@ function itemOf(storage, session, sessions) {
   return items.find(item => item.id === session) || items.find(item => !item.id && item.url === url && runs.some(run => run.id === item.run && run.starting));
 }
 
+/** Which schedule started this application: 'apply' (Apply for me), 'ready' (Ready to send) or '' for one the person started. */
+export const scheduledKind = (storage, session, sessions = terminals) => (session && itemOf(storage, session, sessions)?.kind) || '';
+
 /** Whether a schedule started this application and the person has not taken it to their own browser. */
 export const isScheduled = (storage, session, sessions = terminals) => !!session && !!itemOf(storage, session, sessions) && sessions.record(session)?.background?.reason !== 'opened_in_browser';   // words-ok: our own hand-off reason id
 
