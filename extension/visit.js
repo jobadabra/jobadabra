@@ -11,7 +11,8 @@ import {ALL_SITES, openAllowPage} from './site-allow.js';
 import {closeConsentEverywhere} from './consent.js';
 import {anotherWorks} from './one-copy.js';
 import {mayAct} from './stop-state.js';
-import {moveTab, noteMove} from './tabs.js';
+import {moveTab} from './tabs.js';
+import {noteMove} from './own-moves.js';
 
 // Canonical diagnostic stays in its existing owner; display builders receive it without changing the protocol words.
 const NO_CARDS_AI = ", none of them jobs by Claude's reading";

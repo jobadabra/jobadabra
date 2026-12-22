@@ -13,6 +13,7 @@ import {applyState, restored, setApply, WORKING} from './apply-state.js';
 import {decide} from './log.js';
 import {sessionGet} from './tab-memory.js';
 import {isStopped, restart} from './stop-state.js';
+import {noteMove} from './own-moves.js';
 
 export const navSources = new Map();   // new tab id → the tab whose page created it (webNavigation.onCreatedNavigationTarget)
 export const noteSource = details => { navSources.set(details.tabId, details.sourceTabId); setTimeout(() => navSources.delete(details.tabId), 60000); };
@@ -24,11 +25,7 @@ export async function openerOf(tab, waitMs = 250) {
 }
 // The extension moving an armed tab itself (visit.js, fill-flow.js): Chrome reports that navigation as from_api, the same as an address handed in from outside Chrome,
 // which the mark must not follow (tab-pages.js navigationKind). Noted by tab id for a few seconds, then forgotten.
-const ownMoves = new Map(), lastMoves = new Map();   // lastMoves: tab -> when we last moved it or pressed in it, kept for the log
-/** Records that the extension just moved, reloaded or pressed in this tab (msSinceOurMove reads it). */
-export const noteMove = tabId => { lastMoves.set(tabId, Date.now()); };
-/** How long ago the extension itself moved, reloaded or pressed in this tab, ms; null when it never did. */
-export const msSinceOurMove = tabId => (lastMoves.has(tabId) ? Date.now() - lastMoves.get(tabId) : null);
+const ownMoves = new Map();
 export const movedByUs = tabId => ownMoves.has(tabId);
 export async function moveTab(tabId, url, api = chrome) { noteMove(tabId); ownMoves.set(tabId, Date.now()); setTimeout(() => ownMoves.delete(tabId), 15000).unref?.(); return api.tabs.update(tabId, {url}); }   // api: a test's fake Chrome (refused-tab.js)
 export const applyPressed = new Map();   // tab id → {at, url}: when and on which page the extension pressed its Apply button

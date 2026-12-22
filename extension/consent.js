@@ -3,7 +3,7 @@
 // necessary, else the one that accepts (desktop/lib/server-pages.js pickChoice, by meaning, kept), and that one is pressed. The page-side half is
 // closeConsent in visit-page.js. Guards: app-core/test (extension consent tests), desktop/e2e/test/consent.test.mjs.
 import {apiFor, settings} from './flow.js';
-import {noteMove} from './tabs.js';
+import {noteMove} from './own-moves.js';
 import {closeConsent} from './visit-page.js';
 import {findPopup} from './popup-page.js';
 import {onTop} from './on-top.js';

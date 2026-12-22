@@ -15,7 +15,7 @@ import {allFactsSavedOf} from './triage-facts.js';
 import {fillOne} from './fill-one.js';
 import {permits} from './permit-wait-page.js';
 import {createCheckPassed} from './check-passed.js';
-import {msSinceOurMove} from './tabs.js';
+import {msSinceOurMove} from './own-moves.js';
 import {isCheckReason, saidAlready} from './check-wall.js';
 import {setApply, WORKING} from './apply-state.js';
 import {atWall} from './check-wall.js';

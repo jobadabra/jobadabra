@@ -5,7 +5,7 @@
 // log, and start when Allow is pressed. Guard: desktop/test/unit/extension/extension-site-allow.test.js.
 export const ALL_SITES = {origins: ['https://*/*']};   // as declared in manifest.json (optional_host_permissions)
 import {anotherWorks} from './one-copy.js';
-import {noteMove} from './tabs.js';
+import {noteMove} from './own-moves.js';
 import {displayText} from './display-cache.js';
 const WAIT = 'fillwait:';
 

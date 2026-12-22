@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createBackgroundSession} from '../../../../extension/background-session.mjs';
 import {createCheckPassed, LOOKS, widgetIn} from '../../../../extension/check-passed.js';
+import {msSinceOurMove, noteMove} from '../../../../extension/own-moves.js';
 
 const parseMark = url => new URL(url).hash.match(/jobpilotto-fill=([^&]+)/)?.[1] || '', URL_ = 'https://jobs.example.test/a#jobpilotto-fill=s1';
 /** A held tab: `page` {doc, widget (its check shows as done), kind (the AI's fresh look)}; `refuse`: the app does not take the form back. */
@@ -150,4 +151,12 @@ test('each new page at a check says how long before it a navigation of ours was,
   const r = await rig({kind: wall, sinceOurs: () => ago});
   await reload(r, ['r1']); ago = 1200; await reload(r, ['r2', 'r2']);
   assert.deepEqual(r.logged.filter(([message]) => message === 'check: a new page').map(([, fields]) => fields.ourMoveMsAgo), [null, 1200]);
+});
+
+test('our own moves are remembered per tab for an hour, then dropped', () => {
+  const at = 1_000_000;   // clock: relative the times are all passed in
+  noteMove(1, at);
+  assert.deepEqual([msSinceOurMove(1, at + 500), msSinceOurMove(2, at)], [500, null]);
+  noteMove(2, at + 2 * 60 * 60 * 1000);
+  assert.equal(msSinceOurMove(1, at + 500), null, 'the old entry is gone once another tab is noted');
 });
