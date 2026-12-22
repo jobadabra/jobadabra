@@ -10,7 +10,6 @@ import {isStopped} from './stop-state.js';
  */
 export async function fillOne({tabId, target, top = true, label, value, person = false, expires = Infinity, busy = () => false}) {
   const run = () => Date.now() >= expires || isStopped() ? Promise.resolve({ok: false}) : chrome.scripting.executeScript({target, world: 'MAIN', args: [label, value, person],   // person: their own press, which alone ends a draft's mark (A205)
-   
     func: (l, v, p) => (window.__jobadabraFillOne ? window.__jobadabraFillOne(l, v, p) : {ok: false, missing: true})}).then(([frame]) => frame?.result || {ok: false});
   // Never while this tab's fill is still running: its last pass arms and clicks the menus again and overrode the app's pick (8 Oct 2026, the
   // live twin: "Suisse" picked at 20:13:35, "Allemagne" after the fill's last pass at 20:13:42). Waits for it, at most 90 s.

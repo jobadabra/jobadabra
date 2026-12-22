@@ -159,7 +159,7 @@ test('what is left comes as the ring counts it, and an older extension sends no 
   assert.equal(heard.at(-1).pending, undefined);
 });
 
-test('text we drafted and the person has not read comes through as drafts (labels and a kind only), and is not a failure reason', () => {
+test('text we drafted and the person has not read comes through as drafts (an outline’s text is never kept), and is not a failure reason', () => {
   review._reset();
   const heard = [];
   review.setReporter(state => heard.push(state));

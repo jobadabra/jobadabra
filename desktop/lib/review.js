@@ -343,7 +343,7 @@ export function report(sessions, payload, now = Date.now()) {
     if (Array.isArray(payload[key])) state[key] = payload[key].slice(0, 30).map(label => String(label).slice(0, 120)).filter(Boolean);
   }
   // Text we drafted that the person has not read yet (extension/panel-written.js): counted as left, said as drafted, never as a failure (owner, 16 Oct 2026).
-  if (Array.isArray(payload.drafts)) state.drafts = payload.drafts.slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120), outline: item?.outline === true, ...(typeof item?.text === 'string' && item.text.length <= 4000 ? {text: item.text} : {})})).filter(item => item.label);
+  if (Array.isArray(payload.drafts)) state.drafts = payload.drafts.slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120), outline: item?.outline === true, ...(item?.outline !== true && typeof item?.text === 'string' && item.text.length <= 4000 ? {text: item.text} : {})})).filter(item => item.label);
   // Why each left control is left, as a reason class and an ending (shared/ladder/control-ending.js): fixed words only, whatever the panel sent.
   if (Array.isArray(payload.why)) state.reasons = payload.why.slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120), ...controlReason({cause: String(item?.cause || '').slice(0, 30), gaveUp: item?.tries ? 'tries' : '', unread: item?.unread === true}), ...(item?.waits ? {waitsFor: String(item.waits).slice(0, 120)} : {})})).filter(item => item.label);
   // What the fill proposed for a field it left (a value), or the contact detail it asks for (a key): the session page's rows offer it.
