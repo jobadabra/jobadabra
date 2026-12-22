@@ -8,9 +8,10 @@ import {isStopped} from './stop-state.js';
  * `top`: the target is the tab's top frame (a menu armed with the choice is then picked at once, as the fill does). `busy()`: this tab's own fill is still running. Logged without the value.
  * -> {ok, armed, picked?, matched?, translated?}; {ok: false} once `expires` passed or after a Stop.
  */
-export async function fillOne({tabId, target, top = true, label, value, expires = Infinity, busy = () => false}) {
-  const run = () => Date.now() >= expires || isStopped() ? Promise.resolve({ok: false}) : chrome.scripting.executeScript({target, world: 'MAIN', args: [label, value],
-    func: (l, v) => (window.__jobadabraFillOne ? window.__jobadabraFillOne(l, v) : {ok: false, missing: true})}).then(([frame]) => frame?.result || {ok: false});
+export async function fillOne({tabId, target, top = true, label, value, person = false, expires = Infinity, busy = () => false}) {
+  const run = () => Date.now() >= expires || isStopped() ? Promise.resolve({ok: false}) : chrome.scripting.executeScript({target, world: 'MAIN', args: [label, value, person],   // person: their own press, which alone ends a draft's mark (A205)
+   
+    func: (l, v, p) => (window.__jobadabraFillOne ? window.__jobadabraFillOne(l, v, p) : {ok: false, missing: true})}).then(([frame]) => frame?.result || {ok: false});
   // Never while this tab's fill is still running: its last pass arms and clicks the menus again and overrode the app's pick (8 Oct 2026, the
   // live twin: "Suisse" picked at 20:13:35, "Allemagne" after the fill's last pass at 20:13:42). Waits for it, at most 90 s.
   for (let waited = 0; busy() && waited < 90000 && Date.now() < expires; waited += 300) await new Promise(resolve => setTimeout(resolve, 300));

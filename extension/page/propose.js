@@ -131,7 +131,7 @@
   // The stage a Use missed at, one fixed code for the log (never the answer).
   const missWhy = (result, current, row, armed) => (result?.error ? 'fill-error' : result?.held ? 'page-held' : current?.field !== row.field ? 'field-moved' : armed ? 'menu-armed' : 'not-held');
   // A write count alone is only an attempt. Verify that the same control still holds the requested value.
-  window.__jobadabraFillOne = async (label, value) => {
+  window.__jobadabraFillOne = async (label, value, person = false) => {
     try {
       const row = await find(label);
       // `why`: one fixed code for the log, never the answer (A164: "could not fill one field asked from the app" named no cause).
@@ -144,6 +144,7 @@
       const current = await find(label);
       const ok = !result?.error && !result?.held && current?.field === row.field && accepts(row, el, wanted);
       if (ok) delete el.dataset.jobadabraSuggested;
+      if (ok && person) delete el.dataset.jobadabraDraft;   // the person pressed Use: a draft of ours is read (A205); an automatic refill never reads it for them
       // Chrome's page translation rewrites the form's words, but not the answers.
       const armed = !!el?.closest('[data-jobadabra-armed]');
       const why = ok ? '' : missWhy(result, current, row, armed);
