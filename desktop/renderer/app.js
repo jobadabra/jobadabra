@@ -100,6 +100,7 @@ import {init as employers} from './pages/employers.js';
 import {sayBoardNews} from './pages/employers-board.js';
 import {startListening as saveProgress} from './save-progress.js';
 import {openJobPanel} from './pages/job-panel.js';
+import {wireTargets} from './pages/open-target.js';
 import {showSubmitted} from './job-drawer/tab-application.js';
 import {renderFindCard, wireFindRow} from './pages/jobs-find.js';
 import {stopRunning} from './stop-task.js';
@@ -175,6 +176,7 @@ await logs();
 await happened();
 await sessions();
 await sessionNeeds();
+wireTargets({sessions: () => sessionList, openJobPanel, toast: toastMessage});   // where a notice's press leads (pages/open-target.js)
 const rowApply = job => createRowApply(job, {rerender: renderJobs, refresh: refreshSessions}), showReady = () => { openView('sessions'); showApplyingTab('ready'); };
 readyTab({sessions: () => sessionList, logo: sessionLogo, open: {   // Applying → Ready to send: each button starts what the app already has; nothing here submits
   ...jobRuns, session: item => openSession(item.id), step: doStep, answer: (job, missing) => openReadinessQueue(job, missing, {stay: true}),

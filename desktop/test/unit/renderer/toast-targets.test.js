@@ -66,3 +66,32 @@ test('a toast is built from the shared parts (its words, its ×) and has no butt
   const withButtons = jsFiles('renderer').filter(file => /className: 'toast[ '`]/.test(read(file)) && /createElement\('button'\)|el\('button'/.test(read(file)));
   assert.deepEqual(withButtons.map(file => file.replaceAll('\\', '/')).filter(file => file !== 'renderer/pages/startup.js'), ['renderer/pages/dismiss-reason.js']);
 });
+
+// A192 (owner, 22 Dec 2026: "all the toast notification related to a specific applying session or to a specific job... by clicking on it, open that job drawer or apply session drawer"): a place that
+// is a whole list is for news about several jobs or a run. Each such call is counted here by file; a new one must name its job or session, or be added with why it is about several.
+const LISTS = {
+  'lib/background-continue-notice.js': 1,   // the unfinished applications a start goes on with (a count)
+  'lib/server-env.js': 2,           // a form whose job the app does not know
+  'lib/server-routes.js': 1,        // tools/notify.sh sends a job's words, not its address
+  'renderer/pages/actions.js': 1,   // a task's own message, about no job
+  'renderer/pages/activity-visits.js': 1,   // a browser search's result: several jobs
+  'renderer/pages/batch-dock.js': 1,   // a batch just begun (a count)
+  'renderer/pages/data.js': 1,      // the list was cleared
+  'renderer/pages/jobs-apply.js': 1,   // a batch did not start
+  'renderer/pages/jobs-export.js': 1,  // the whole list was not saved
+  'renderer/pages/jobs-render.js': 1,  // a deleted job: it has no drawer any more
+  'renderer/pages/jobs.js': 6,      // added jobs, kept count, load more, and three refused searches: the list
+  'renderer/pages/session-cancel-all.js': 1,   // every application
+  'renderer/pages/session-stop.js': 1,   // every application
+  'renderer/pages/strategy.js': 1,  // the next score of every job
+};
+test('A192: a pop-up that names a whole list is one about several; everything else names its job or session', () => {
+  const found = {};
+  for (const site of sites()) {
+    if (!/\{\s*view:\s*'(jobs|sessions)'\s*\}/.test(site.args) && !topLevel(site.args).includes('null')) continue;
+    const file = site.where.split(':')[0].replaceAll('\\', '/');
+    found[file] = (found[file] || 0) + 1;
+  }
+  assert.deepEqual(found, LISTS);
+});
+

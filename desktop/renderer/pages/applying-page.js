@@ -108,7 +108,7 @@ export function paintApplying(list, words) {
 }
 
 /** The session drawer: open while a session is open from Applying; ✕, the backdrop, Esc, the Applying menu row or another page close it. */
-export const drawerOpen = () => !$('ss-drawer-layer').hidden;
+export const drawerOpen = () => $('ss-drawer-layer')?.hidden === false;   // a test's small page has no drawer
 /** Shows the drawer over Applying (pages/session-log.js openSession); already open: nothing. The toasts move beside it. */
 export function openDrawer() {
   if (drawerOpen()) return;
