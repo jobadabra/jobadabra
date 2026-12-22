@@ -33,3 +33,13 @@ test('only a list the page can set and read back is marked pickable', () => {
   const [picked, loose] = asksOf([ask({multiple: true, pickable: true}), ask({key: 'a-2', multiple: true, pickable: 'yes'})]);
   assert.deepEqual([picked.pickable, 'pickable' in loose], [true, false]);
 });
+
+// 22 Dec 2026, seen live: this cleaner dropped `chooseable` (open-asks.js, #5182), so the drawer never drew the choice and a consent kept "Open in form". The row the page
+// reports goes through here before the drawer sees it: what decides the control must survive.
+test('an agreement the page can press option by option reaches the drawer as a choice', async () => {
+  const [row] = asksOf([ask({type: 'radio', options: ['I agree', 'No, I do not agree'], agreement: true, chooseable: true, text: 'Data Consent\nI agree\nNo, I do not agree'})]);
+  assert.equal(row.chooseable, true);
+  const {askedItems} = await import('../../../renderer/asked-items.js');
+  const [item] = askedItems({pending: ['Pick one'], manual: ['Pick one'], asks: [row]});
+  assert.deepEqual([item.kind, item.consent, item.options], ['choice', true, ['I agree', 'No, I do not agree']]);
+});

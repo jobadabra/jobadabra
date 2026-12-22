@@ -13,6 +13,9 @@ import {chromium} from '../../e2e/lib/visit-page.mjs';
 import {createBackgroundApplyController} from '../../lib/background-apply-controller.js';
 import {createBackgroundApplyStore} from '../../lib/background-apply-store.js';
 import {answerHeld} from '../../lib/held-answer.js';
+import * as review from '../../lib/review.js';
+import {askedItems} from '../../renderer/asked-items.js';
+import {answerForm} from '../../../app-core/src/extension.js';
 import {KIT_SECTION} from '../../lib/store/kit-section.js';
 import {openNightBrowser} from '../../ready-fill/night-browser.mjs';
 import {createStandIn} from '../../ready-fill/stand-in.mjs';
@@ -41,9 +44,15 @@ const AT_MOST_TWO = `${SEVERAL}<script>document.getElementById('tools').addEvent
 // An agreement asked as two options (A163, 22 Dec 2026, owner: "can't we just tick a checkbox, that will tick it on the headless browser?"): a required radio pair, neither chosen.
 const CONSENT_OPTIONS = ['Yes, I consent to this.', 'No, I do not consent.'];
 const CONSENT = `<fieldset id="privacy"><legend>Do you consent to the privacy notice? *</legend>${CONSENT_OPTIONS.map((name, n) => `<label><input type="radio" name="privacy" value="c${n}" required> ${name}</label>`).join('')}</fieldset>`;
-Object.assign(BOXES, {several: SEVERAL, most: AT_MOST_TWO, consent: CONSENT, colour: CONSENT.replace('Do you consent to the privacy notice?', 'Which colour do you prefer?')});
+// The "Data Consent" question of a real posting as its page draws it (read 22 Dec 2026, headless, nothing typed or sent): a required radio pair. `required` added: the page marks it by style.
+const RECORDED = `<fieldset class="_container_8c4kb_28 _fieldEntry_1jxsh_28 ashby-application-form-input-radio-group"><label class="_heading_f7cvd_52 _required_f7cvd_91 _label_1jxsh_42 ashby-application-form-question-title" for="_systemfield_data_consent_ack">Data Consent</label><div class="_description_1jxsh_48 ashby-application-form-question-description"><p>Je donne à Doctolib l'autorisation de conserver mes données pour un usage en rapport aux futurs postes à pourvoir, ceci pour un maximum de 730 jours après la fin du traitement de ma présente candidature.</p><p><em>Note: The consent period lasts for 730 days </em></p></div><div class="_option_8c4kb_34 false ashby-application-form-input-radio-group-option"><span class="_container_132c8_28" data-disabled="false"><span class="_circle_132c8_77"></span><input type="radio" required id="eed3bfee-fd32-4f9b-bc5d-5f187b0ced9d__systemfield_data_consent_ack-labeled-radio-0" name="eed3bfee-fd32-4f9b-bc5d-5f187b0ced9d__systemfield_data_consent_ack" class="ashby-application-form-input-radio-group-option-radio"></span><label for="eed3bfee-fd32-4f9b-bc5d-5f187b0ced9d__systemfield_data_consent_ack-labeled-radio-0" class="_label_8c4kb_42  ashby-application-form-input-radio-group-option-label">I agree</label></div><div class="_option_8c4kb_34 false ashby-application-form-input-radio-group-option"><span class="_container_132c8_28" data-disabled="false"><span class="_circle_132c8_77"></span><input type="radio" required id="eed3bfee-fd32-4f9b-bc5d-5f187b0ced9d__systemfield_data_consent_ack-labeled-radio-1" name="eed3bfee-fd32-4f9b-bc5d-5f187b0ced9d__systemfield_data_consent_ack" class="ashby-application-form-input-radio-group-option-radio"></span><label for="eed3bfee-fd32-4f9b-bc5d-5f187b0ced9d__systemfield_data_consent_ack-labeled-radio-1" class="_label_8c4kb_42  ashby-application-form-input-radio-group-option-label">No, I do not agree</label></div></fieldset>`;
+Object.assign(BOXES, {accepts: RECORDED, asks: RECORDED, several: SEVERAL, most: AT_MOST_TWO, consent: CONSENT, colour: CONSENT.replace('Do you consent to the privacy notice?', 'Which colour do you prefer?')});
 
-let standIn, context, worker, profile, app;
+let standIn, context, worker, profile, app, acceptConsents = true;
+// Only the AI model's own reply is made up: it reads the consent as one. Everything after it is the app's and the extension's own code.
+const model = fields => ({messages: {create: async () => ({stop_reason: 'end_turn', usage: {}, content: [{type: 'text', text: JSON.stringify({eligible: true, eligibility_note: '', pay_asks: [],
+  answers: fields.filter(each => each.label === 'Data Consent').map(each => ({field: each.field, value: 'I agree', confidence: 'high', note: '', category: 'consent', use: 'fill', fact: 'none'}))})}]})}});
+const engine = {PROFILE_TEXT: '# Alex', ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', SEARCH_TEXT: '', CV_FACTS_TEXT: '', store: {findJob: async () => null, kit: async () => null}};
 const worlds = {}, reviews = [], posts = [], aiAsked = [], told = [];   // told: what the extension reported at each check and the app's answer, the evidence a red prints
 
 /** The app for one job: the real controller and store over an engine store in memory; its hidden browser is this test's Chromium, reached through the extension's own entry. */
@@ -84,8 +93,12 @@ before(async () => {
     return {ok: true, ...answer, background: await app.controller.judgment(body, answer)};
   };
   const jobs = Object.keys(BOXES).map(id => ({id, url: urlOf(id), title: 'Analyst', company: 'Lakeside Payments', kit: {answers: []}, cv: PDF, letterPdf: ''}));
-  const answer = body => { aiAsked.push(...(body?.fields || []).map(each => String(each.label || ''))); return {answers: [], usd: 0}; };   // the AI knows nothing here; it only says what it was asked
-  standIn = await createStandIn({contact: CONTACT, jobs}, {answer, background: handled, pageKind: () => ({role: 'form', kind: 'form', botCheck: false, by: 'ai'}), routes: {'/extension/account-judge': judge, '/extension/review': body => { reviews.push(body); return {}; }}});
+  const answer = async body => {
+    aiAsked.push(...(body?.fields || []).map(each => String(each.label || '')));
+    if (!(body?.fields || []).some(each => each.label === 'Data Consent')) return {answers: [], usd: 0};
+    return {...await answerForm({...engine}, {url: body.url, fields: body.fields, page_text: 'x'}, model(body.fields)), usd: 0};
+  };   // the AI knows nothing here; it only says what it was asked
+  standIn = await createStandIn({contact: CONTACT, jobs}, {answer, background: handled, pageKind: () => ({role: 'form', kind: 'form', botCheck: false, by: 'ai'}), routes: {'/extension/fill-settings': () => ({ok: true, checkEligibility: true, clickDropdowns: true, acceptConsents, testMode: false}), '/extension/account-judge': judge, '/extension/review': body => { reviews.push(body); return {}; }}});
   ({context, worker, profile} = await openNightBrowser({chromium, standIn, extensionDir: EXTENSION_DIR, owned: true, storage: {backgroundOwner: OWNER}}));
   await context.route('https://jobs.example.test/**', route => {   // the fictional employer: nothing reaches a network
     if (route.request().method() === 'POST') posts.push(route.request().url());
@@ -239,4 +252,28 @@ test('a radio pair that is no agreement is never pressed from the drawer, even w
   assert.deepEqual([ask?.agreement, ask?.chooseable], [false, undefined], JSON.stringify(ask));
   const given = await answerHeld(await job.item(), [{label: ask.label, key: ask.key, choose: CONSENT_OPTIONS[0], options: CONSENT_OPTIONS}], job.controller.heldParts);
   assert.deepEqual([given.ok, await page.locator('[name=privacy]').evaluateAll(radios => radios.map(radio => radio.checked))], [false, [false, false]]);
+}));
+
+const drawerOf = (job, report) => { review._reset(); let state; review.setReporter(heard => { state = heard; }); review.report([{id: 's1', url: job.url, company: 'Lakeside Payments', startedAt: '2026-12-19T00:00:00Z'}], {...report, url: job.url, session: 's1', job: '', tab: undefined}); return askedItems(state); };
+const radios = page => page.locator('input[type=radio]').evaluateAll(all => all.map(each => each.checked));
+
+test('the recorded consent radio, whole chain: with Accept consents on the app\'s reading of it gets it accepted by the fill', {timeout: CAP_MS + 30000}, clocked(CAP_MS, async () => {
+  onHang(() => context?.close()); onHang(() => standIn?.close());
+  acceptConsents = true;
+  const job = app = worlds.accepts;
+  assert.equal((await job.controller.enqueue([{url: job.url, title: 'Analyst', company: 'Lakeside Payments'}], job.mode)).ok, true);
+  await worker.evaluate(() => globalThis.__jobPilottoBackgroundSessions.poll());
+  await settled(job, state => state.state === 'ready_for_review', 'the form ready with the consent accepted');
+  const page = context.pages().find(each => each.url().split('#')[0] === job.url);
+  assert.deepEqual([await radios(page), posts], [[true, false], []], 'the agreeing option, and nothing sent');
+}));
+
+test('the recorded consent radio, whole chain: with Accept consents off it is left, and the drawer offers its two options', {timeout: CAP_MS + 30000}, clocked(CAP_MS, async () => {
+  acceptConsents = false;
+  try {
+    const {job, page, report} = await heldForm('asks');
+    assert.deepEqual(await radios(page), [false, false]);
+    const [item] = drawerOf(job, report());
+    assert.deepEqual([item.label, item.kind, item.consent, item.options], ['Data Consent', 'choice', true, ['I agree', 'No, I do not agree']]);
+  } finally { acceptConsents = true; }
 }));

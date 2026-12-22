@@ -78,6 +78,8 @@ export const FORMS = [
   ['consent-fr', [['Protection des données personnelles (Obligatoire): j’accepte le traitement de mes données.', 'checkbox', null, CONSENT]]],
   ['consent-native', [['Privacy policy for applicants', 'select', ['Choose', 'Acconsento', 'Non acconsento'], {v: ['Acconsento'], cat: 'consent'}]]],
   ['consent-custom-unread-options', [['Privacy policy for applicants', 'combobox', null, {empty: true, cat: 'consent'}]]],
+  // 22 Dec 2026: a required "Data Consent" radio pair was left with Accept consents on (the rule read a radio as never a consent); the agreeing option is the value, a statement stays the person's.
+  ['consent-radio-retention', [['Data Consent', 'radio', ['I agree', 'No, I do not agree'], {v: ['I agree'], cat: 'consent'}]]],
   ['consent-factual-attestation', [['I certify that my qualifications and statements are accurate', 'checkbox', null, LEGAL]]],
   ['data-release-radio', [['Datenfreigabe', 'radio', ['Meine Daten dürfen an andere Unternehmen der Gruppe weitergegeben werden', 'Nicht weitergeben'], LEGAL]]],
   // Demographics: decline, or leave for the person
