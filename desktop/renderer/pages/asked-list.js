@@ -78,6 +78,7 @@ function answerPart(row, send, typed, keep) {
     if (!(answer.value || answer.picks?.length || answer.choose)) { input.focus(); return; }
     send(answer, [...parts, use]);
   });
+  use.classList.add('is-signal');   // the amber outline, as "Open in form": the quiet edge was invisible on the dark card (owner, 22 Dec 2026)
   input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing && input.tagName !== 'TEXTAREA' && item.kind !== 'several') use.click(); });   // Enter in a paragraph box is a new line, on an option it picks it
   return [input, use];
 }
