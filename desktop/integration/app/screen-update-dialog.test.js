@@ -73,7 +73,7 @@ test('a running update: its pop-up opens, the button says the percent and stays 
 test('a stand-still and a failure say so with their ways out; the failure stays on the button until the next try, which goes on in the same pop-up', live, () => {
   assert.deepEqual([seen.still.button, seen.still.ways], ['Download not moving', ['page', 'restart', 'close']]);
   assert.match(seen.still.lead, /40 seconds/);
-  for (const at of [seen.failed, seen.failedAgain]) assert.deepEqual([at.button, at.usable, at.title, at.ways], ['Update failed', true, "The update to 0.9.79 beta didn't finish", ['page', 'again']]);
+  for (const at of [seen.failed, seen.failedAgain]) assert.deepEqual([at.button, at.usable, at.title, at.ways], ['Update failed', true, "The update to 0.9.79 beta didn't finish", ['report', 'page', 'again']]);
   assert.match(seen.failed.lead, /connection was lost.*80 of 161 MB/);
   assert.deepEqual([seen.retried.button, seen.retried.title, seen.boxes], ['Downloading 4%', 'Updating to 0.9.79 beta', 1]);
 });

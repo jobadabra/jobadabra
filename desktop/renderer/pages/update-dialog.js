@@ -49,7 +49,7 @@ export function askUpdate(update) {
 
 /**
  * The running (or failed) update: its steps, percent, MB and time left, or why it stopped (renderer/update-view.js says the words). Closing it stops nothing.
- * `actions`: {again(), page()}. -> {draw(state), open(), close()}: the same pop-up changed in place at every report; nothing is drawn once the person closed it.
+ * `actions`: {again(), page(), report()}. -> {draw(state), open(), close()}: the same pop-up changed in place at every report; nothing is drawn once the person closed it.
  */
 export function showUpdate(state, actions) {
   const {box, head, title, close, foot} = frame(''), progress = el('div', 'progress'), lead = el('p', 'dialog-lead'), note = el('p', 'dialog-lead update-note');
@@ -58,6 +58,7 @@ export function showUpdate(state, actions) {
   box.addEventListener('close', () => box.remove());
   const buttons = {
     close: [t('pagesCommon.close'), 'secondary', () => box.close()],
+    report: [t('pagesReport.updateButton'), 'secondary', () => { box.close(); actions.report(); }],   // the pop-up closes first: the report opens where it stood (owner, 22 Dec 2026: "Yes, as shown (Recommended)")
     page: [t('pagesUpdateProgress.downloadPage'), 'secondary', () => actions.page()],
     restart: [t('pagesUpdateProgress.startAgain'), 'secondary', () => actions.again()],
     again: [t('pagesCommon.tryAgainShort'), 'primary', () => actions.again()],

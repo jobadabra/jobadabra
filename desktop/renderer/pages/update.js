@@ -12,6 +12,7 @@ import {createReadyNotice} from '../update-ready.js';
 import {updateButton} from '../update-view.js';
 import {askUpdate, showUpdate} from './update-dialog.js';
 import {pressed} from './press-watch.js';
+import {reportUpdate} from './report.js';
 
 let offered = null;
 let running = null;   // the install under way or failed, as the app last said it; null: only an offer
@@ -34,7 +35,7 @@ export function offer(update) {
 }
 // Its buttons read the state at the press: a newer version may have replaced the failure while the pop-up stood open, and both ways on are then that version's.
 const openRunning = () => {
-  popup = showUpdate(running, {again: () => (running ? void install({again: true}) : $('nav-update').click()), page: () => window.pilot.openExternal((running || offered).url)});
+  popup = showUpdate(running, {again: () => (running ? void install({again: true}) : $('nav-update').click()), page: () => window.pilot.openExternal((running || offered).url), report: () => { if (running) void reportUpdate(running); }});
 };
 // One report of the install. Its first one opens the pop-up, whoever started it (this window's Update now, the menu's, Back to stable); one that fails with the pop-up closed says so in a toast too.
 export function report(state) {

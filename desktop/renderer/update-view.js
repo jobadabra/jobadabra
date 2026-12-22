@@ -39,7 +39,7 @@ export function updateView(state, {platform = 'darwin', now = Date.now()} = {}) 
   const version = versionOf(state);
   if (state.step === 'failed') {
     return {title: w('failedTitle', {version}), lead: state.why === 'lost' ? w('lost', {sizes: sizes(state)}) : state.error, note: w('stillWorks', {current: state.from}),
-      progress: {hidden: true}, buttons: ['page', 'again']};
+      progress: {hidden: true}, buttons: ['report', 'page', 'again']};
   }
   const download = state.step === 'download', part = download ? share(state) : 1;
   const {steps, last} = stepsOf(state, platform, now);
