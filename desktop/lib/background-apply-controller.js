@@ -25,7 +25,7 @@ import {sendRefused} from './state-checks.js';
 import {createBackgroundReads} from './background-reads.js';
 import {MAX_BACKGROUND_SESSIONS, roomRefusal} from './background-slots.js';
 import {extensionToken} from './server-env.js';
-import {notify as notifyDefault, hiddenStopAsked, tellWindow} from './server-hooks.js';
+import {notify as notifyDefault, hiddenStopAsked, setServedCopyGone, tellWindow} from './server-hooks.js';
 import {log as appLog} from './log.js';
 import {appliedMessageFor} from './applied-message.js';
 import {createCloudSide} from './background-apply-cloud.js';
@@ -68,6 +68,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   // Why (2026-10-28, CI #2324): the controller is created when the apply handlers register, before any background job exists; the browser reads storage.path, so it is built on first use.
   const browserOf = () => (browser ||= createBackgroundBrowser(storage));
   keeper ||= createFormKeeper({kept: keptFormsFor(storage), page: id => browserOf().pageSocket(id), send: (method, params) => browserOf().send(method, params), log, missing: (item, code) => reportProblem({key: item.id, signal: 'state', check: 'kept-missing', code})});
+  setServedCopyGone(id => keeper.forget(id));
   const linkedin = easyApplyBatch({storage, send: (method, params) => browserOf().send(method, params), readSession, log, now});
   // Asks the owned worker to poll now (lib/background-browser.js wake), never waited for: that poll is served on the serial turn that may have asked for it. Two unanswered
   // in a row stop the hung browser and start a verified one (lib/browser-unanswered.js); a job it held is retried once there, then handed back.
@@ -486,6 +487,6 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     });
   }
   // cs 4/4 (lib/background-apply-cloud.js): which items the cloud may hold, the move of one, the site's outcome written back.
-  const cloud = createCloudSide({store, terminals, serial, cache, itemFor, closeSession: id => browserOf().closeSession(id), notify, tellAway, applied: () => (applied ||= appliedMessageFor(storage)), log, now, ownFile: keeper.ownFile});
+  const cloud = createCloudSide({store, terminals, serial, cache, itemFor, closeSession: id => browserOf().closeSession(id), notify, tellAway, applied: () => (applied ||= appliedMessageFor(storage)), log, now, ownFile: keeper.ownFile, keeper});
   return {continuing: () => reopened.size, heldParts: {store, lastRun: id => latest.get(id) || null, owner: () => owner, browser: browserOf, askAgain: item => store.afterCheck(item.url, item.id, owner, {retry: true}), cache, serial, keeper, first: item => { store.front?.(item.url); wakeBrowser('the form the person is at'); }, reopen: async (item, state) => { restored(item, state, false); terminals.clearStuck?.(item.id); ({owner} = await browserOf().start({port, token: token()})); wakeBrowser('a continued form'); }}, cloud, personPress, enqueue, queueing, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => { progress.sign(id); held.sign(id); }, keepForms, keepEdit, cancel, notSent, stopOne, stopMany: ids => stopBackground(ids, {itemFor, browser: browserOf, stopOne}), endHandoff, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, cannotRead, triageRead, cancelTriage};
 }

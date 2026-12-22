@@ -60,7 +60,7 @@ export function registerFocusHandlers(ctx) {
     if (gate) return gate;
     if (status !== 'applied') {
       const write = () => pipeline.setStatus(storage, url, status);   // pipeline-commands.js mirrors it in the view cache
-      return status === 'dismissed' ? trackEnding('dismiss', 'job', say => { say.store(); return write(); }) : write();
+      return status === 'dismissed' ? trackEnding('dismiss', 'job', async say => { say.store(); const done = await write(); if (done?.ok !== false) server.dropServed(url); return done; }) : write();
     }
     const job = String(url);
     appLog('applied', `asked from the app (you): ${job}`);
