@@ -345,6 +345,7 @@ export const messages = {
   "typingNote": "La candidatura viene inviata dopo.",
   "fillingApplication": "Compilazione della candidatura",
   "watchWhileFilling": "Puoi guardare. Clic e digitazione attendono la fine della compilazione.",
+  pageMoved: "La pagina si è appena mossa, quindi quel clic non è stato inviato. Fai di nuovo clic.",
   "fillingHeld": "Jobadabra sta compilando. Puoi riprendere il controllo quando ha finito.",
   "fillingHeldCount": "Jobadabra sta compilando ({filled} campi su {fields}). Puoi riprendere il controllo quando ha finito.",
   "botNeedsYou": "Serve il tuo intervento per un controllo anti-bot",

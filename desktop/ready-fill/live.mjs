@@ -297,7 +297,7 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   };
   const factsSoon = () => { if (!factsTimer && !closed) factsTimer = setTimeout(() => readFacts().catch(() => {}), FACTS_MS); };
   // w/h: the page's viewport in CSS pixels, so a viewer maps a press on its picture back to the page (any picture size).
-  cdp.on('Page.screencastFrame', async frame => { send('frame', {at: Date.now(), data: frame.data, w: frame.metadata?.deviceWidth || 0, h: frame.metadata?.deviceHeight || 0}); factsSoon(); await cdp.send('Page.screencastFrameAck', {sessionId: frame.sessionId}).catch(() => {}); });
+  cdp.on('Page.screencastFrame', async frame => { send('frame', {at: Date.now(), data: frame.data, w: frame.metadata?.deviceWidth || 0, h: frame.metadata?.deviceHeight || 0, sx: frame.metadata?.scrollOffsetX || 0, sy: frame.metadata?.scrollOffsetY || 0}); factsSoon(); await cdp.send('Page.screencastFrameAck', {sessionId: frame.sessionId}).catch(() => {}); });
   cdp.on('Page.fileChooserOpened', ({backendNodeId, mode}) => { const id = ++nextId; choosers.clear(); choosers.set(id, backendNodeId); send('file', {id, multiple: mode === 'selectMultiple'}); });
   await cdp.send('Page.enable').catch(() => {});
   for (const [method, params] of [['Page.addScriptToEvaluateOnNewDocument', {source: BY_HAND}], ['Runtime.evaluate', {expression: BY_HAND}]]) cdp.send(method, params).catch(() => {});   // before the first key can go in; a page slow to answer holds nothing up
@@ -366,7 +366,18 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     let timer = null;
     await Promise.race([Promise.resolve(beforePress(message)).catch(fail), new Promise(done => { timer = setTimeout(done, LOOK_MS); })]).finally(() => clearTimeout(timer));
   };
-  const lookFirst = async message => {   // -> whether the viewer drew a list instead
+  // Why (A170, safety, owner live on 0.9.93, 22 Dec 2026): the page scrolled after the picture the person pressed on, and the press hit Submit. A press says where its picture was (sx, sy);
+  // a page that stands elsewhere takes nothing, and the viewer is told. -> whether the press was dropped
+  const movedSince = async message => {
+    if (message.t !== 'mouse' || !Number.isFinite(message.sx) || !Number.isFinite(message.sy)) return false;
+    const {cssVisualViewport: now} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
+    if (now && Math.abs((now.pageX || 0) - message.sx) <= 2 && Math.abs((now.pageY || 0) - message.sy) <= 2) return false;   // a page that cannot say where it is takes nothing
+    swallowRelease = true;
+    send('moved');
+    return true;
+  };
+  const lookFirst = async message => {   // -> whether the press goes no further: dropped, or the viewer drew a list instead
+    if (await movedSince(message)) return true;
     if (message.t === 'mouse' && await listUnder(message)) return true;
     await pressSaid(message);
     return false;
@@ -394,7 +405,7 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   channel.onClose(() => { closed = true; left?.(); clearTimeout(factsTimer); cdp.send('Page.stopScreencast').catch(() => {}); cdp.detach().catch(() => {}); });
   // Why (21 Dec 2026, the own window's test on a busy Mac): the listening came after the first picture and the read of the page's facts, so a press made as soon as the picture showed was lost.
   const {cssVisualViewport: view = {}} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
-  send('first', {data: (await cdp.send('Page.captureScreenshot', {format: 'jpeg', quality: 60})).data, w: view.clientWidth || 0, h: view.clientHeight || 0});
+  send('first', {data: (await cdp.send('Page.captureScreenshot', {format: 'jpeg', quality: 60})).data, w: view.clientWidth || 0, h: view.clientHeight || 0, sx: view.pageX || 0, sy: view.pageY || 0});
   await readFacts();
   if (closed) return;   // the viewer left meanwhile: its connection is gone
   await cdp.send('Page.startScreencast', {format: 'jpeg', quality: 60, everyNthFrame: 1});

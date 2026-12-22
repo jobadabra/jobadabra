@@ -345,6 +345,7 @@ export const messages = {
   "typingNote": "Tu solicitud se envía después.",
   "fillingApplication": "Rellenando la candidatura",
   "watchWhileFilling": "Puedes mirar. Los clics y la escritura esperan hasta que pare el rellenado.",
+  pageMoved: "La página acaba de moverse, así que ese clic no se envió. Haz clic de nuevo.",
   "fillingHeld": "Jobadabra está rellenando. Puedes tomar el control cuando termine.",
   "fillingHeldCount": "Jobadabra está rellenando ({filled} de {fields} campos). Puedes tomar el control cuando termine.",
   "botNeedsYou": "Una comprobación antibot te necesita",

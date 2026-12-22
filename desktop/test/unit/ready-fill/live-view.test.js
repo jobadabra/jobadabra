@@ -390,3 +390,21 @@ test('a chosen file\'s slot says whether its id is the only one on the page', ()
   const slotOf = runInNewContext(`(${SLOT_OF})`, {});
   assert.deepEqual(inputs.map(input => slotOf.call(Object.assign(input, {ownerDocument: document})).alone), [true, false, false, false]);
 });
+
+// Why (A170, safety, 0.9.93): the page scrolled after the picture the person pressed on, and the press hit Submit. The press says where its picture was; a page that is elsewhere takes nothing.
+test('a press on a picture the page has since scrolled away from never reaches the page, nor does its release', async () => {
+  const f = fakes(), at = {t: 'mouse', x: 10, y: 20, button: 'left', clickCount: 1, buttons: 1};
+  const send = f.cdp.send;
+  let pageY = 300;
+  f.cdp.send = async (method, params) => (method === 'Page.getLayoutMetrics' ? {cssVisualViewport: {pageX: 0, pageY, clientWidth: 800, clientHeight: 600}} : send(method, params));
+  await attachLive(f.channel, f.cdp);
+  const mice = () => f.calls.filter(([method]) => method === 'Input.dispatchMouseEvent').length;
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  f.message({...at, type: 'mousePressed', sx: 0, sy: 0}); f.message({...at, type: 'mouseReleased'});
+  for (let i = 0; i < 50; i++) await settle();
+  assert.equal(mice(), 0, 'the page scrolled 300 px since that picture');
+  assert.deepEqual(f.sent.filter(m => m.kind === 'moved').length, 1, 'the viewer is told');
+  f.message({...at, type: 'mousePressed', sx: 0, sy: 300}); f.message({...at, type: 'mouseReleased'});
+  for (let i = 0; i < 50; i++) await settle();
+  assert.equal(mice(), 2, 'a press on the page as it stands goes through');
+});

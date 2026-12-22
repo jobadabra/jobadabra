@@ -3,7 +3,7 @@
 // "Try again" for ever on a page that was gone). renderer/live-frames.js stageState decides what the stage draws.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {stageState} from '../../../renderer/live-frames.js';
+import {createSteadyGate, stageState, wheelGoesToPage} from '../../../renderer/live-frames.js';
 
 const CLOSED = 'This application\'s form is no longer open in Jobadabra\'s browser: it was stopped, cancelled or the app restarted. Open in my browser opens the job in your own browser.';
 
@@ -33,4 +33,63 @@ test('a failed open of a page that exists says so and offers Watch live again; n
     assert.ok(!/try again/i.test(JSON.stringify(out)), JSON.stringify(state));
     if (out.kind !== 'picture') assert.ok(out.title.length > 5 && out.text.length > 5, out.kind);
   }
+});
+
+// Why (A170, owner live on 0.9.93, 22 Dec 2026): the card above grew and pushed the picture down while the person was clicking, so the click landed elsewhere on the employer's page.
+test('a press counts only on a picture that has stood still for half a second', () => {
+  let now = 1000;
+  const gate = createSteadyGate(() => now);
+  gate.see('0,100,800');   // first sight: not a move
+  assert.equal(gate.steady(), true);
+  now += 100; gate.see('0,150,800');   // pushed down
+  assert.equal(gate.steady(), false);
+  now += 499; gate.see('0,150,800');
+  assert.equal(gate.steady(), false);
+  now += 1;
+  assert.equal(gate.steady(), true, 'still for 500 ms');
+  gate.see('0,150,800|0,300');   // the page inside the picture scrolled
+  assert.equal(gate.steady(), false);
+});
+
+// Why (A170, owner live on 0.9.93, 22 Dec 2026): scrolling over the live view scrolled the employer's page and the drawer together, moving the picture 78 px under the pointer.
+test('a wheel moves one thing: the page only when the window\'s own scroll can be stopped', () => {
+  assert.equal(wheelGoesToPage({cancelable: true}, true), true);
+  assert.equal(wheelGoesToPage({cancelable: false}, true), false, 'the drawer is already scrolling: it keeps the gesture');
+  assert.equal(wheelGoesToPage({cancelable: true}, false), false, 'the page is being filled');
+});
+
+// The window's side of A170: the press and its release are both held back when the picture has just moved under the pointer, and the picture says so.
+test('wired to the picture: a press just after it moved sends neither the press nor its release', async () => {
+  const sent = [], handlers = {}, said = [];
+  const node = () => new Proxy({appendChild(child) { said.push(child); return child; }}, {get: (own, key) => own[key] ?? (key === 'then' ? undefined : () => {}), set: (own, key, value) => { own[key] = value; return true; }});   // any other call does nothing
+  globalThis.window = {pilot: {liveInput: async (_, message) => { sent.push(message); return {}; }}};
+  globalThis.document = {createElement: node, body: node(), addEventListener() {}};
+  globalThis.window.addEventListener = () => {};
+  globalThis.Node = class {};   // components.js draws at import time, so the module is loaded here
+  const {wireInput} = await import('../../../renderer/pages/live-stage.js');
+  let top = 100, width = 0;
+  const img = {isConnected: false, addEventListener: (type, fn) => { handlers[type] = fn; }, getBoundingClientRect: () => ({left: 0, top: width ? top : 0, width, height: 450})};
+  const v = {id: 'a', img, screen: {addEventListener() {}, focus() {}, parentNode: node()}, w: 800, h: 450, sx: 0, sy: 40, takes: () => true};
+  const timer = globalThis.setInterval, watches = [], cleared = [];
+  const stop = globalThis.clearInterval;
+  globalThis.setInterval = fn => watches.push(fn);
+  globalThis.clearInterval = id => cleared.push(id);
+  wireInput(v);
+  assert.equal(watches.length, 0, 'no timer until a picture or a pointer');
+  v.place();   // the first picture, before it is laid out
+  width = 800;
+  const press = () => { handlers.mousedown({clientX: 10, clientY: 110, buttons: 1}); handlers.mouseup({clientX: 10, clientY: 110, buttons: 0}); };
+  press();
+  assert.deepEqual(sent.map(m => m.type), ['mousePressed', 'mouseReleased'], 'a still picture takes the click');
+  assert.deepEqual([sent[0].sx, sent[0].sy], [0, 40], 'the press says where its picture was');
+  top = 178;   // pushed down under the pointer
+  press();
+  assert.equal(sent.length, 2, 'nothing more was sent');
+  assert.equal(said.length, 1, 'the picture says why');
+  assert.equal(watches.length, 1, 'one watch, however often it was asked');
+  watches[0]();   // the picture is not in the page: the watch ends itself
+  assert.deepEqual(cleared, [1]);
+  globalThis.setInterval = timer; globalThis.clearInterval = stop;
+  clearTimeout(v.holdTimer);
+  delete globalThis.window; delete globalThis.document; delete globalThis.Node;
 });

@@ -348,6 +348,7 @@ export const messages = {
   "typingNote": "Danach wird Ihre Bewerbung gesendet.",
   "fillingApplication": "Bewerbung wird ausgefüllt",
   "watchWhileFilling": "Sie können zusehen. Klicken und Tippen ist möglich, sobald das Ausfüllen stoppt.",
+  pageMoved: "Die Seite hat sich gerade bewegt, deshalb wurde der Klick nicht gesendet. Klicke erneut.",
   "fillingHeld": "Jobadabra füllt gerade aus. Sie können übernehmen, wenn es fertig ist.",
   "fillingHeldCount": "Jobadabra füllt gerade aus ({filled} von {fields} Feldern). Sie können übernehmen, wenn es fertig ist.",
   "botNeedsYou": "Eine Bot-Prüfung braucht Sie",
