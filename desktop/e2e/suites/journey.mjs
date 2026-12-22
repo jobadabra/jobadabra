@@ -145,11 +145,8 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     await until('the press was not acknowledged', () => use.isDisabled().catch(() => true));
     row.ms.acknowledged = Date.now() - began;
     const {value: after} = await until('the form never held the amount', () => hiddenForm(ctx.profile, first.url), values => values[SALARY.field] === AMOUNT);
-    // #4935 asks after the write whether to keep the answer for later applications: the person keeps it for this one only, so the saved answers stay as they were.
-    const only = ctx.page.getByRole('button', {name: 'Only this application'});
-    await until('the app never asked whether to keep the answer', () => only.isVisible().catch(() => false));
-    await only.click();
-    row.clicks++;
+    // #5147 (owner: no pop-up): the app no longer asks whether to keep the answer; it keeps it by its own verdict (desktop/lib/answer-keeping.js), so nothing is asked and the row settles at once.
+    if (await ctx.page.getByRole('button', {name: 'Only this application'}).count()) throw new Error('the app asked whether to keep the answer, which it no longer does');
     // Settled: the line says it is filled, or the drawer no longer asks it (a quick check already moved the form to Ready, whose card says nothing is left to answer).
     await until('the row never settled after the form held the amount', async () => (await line.count()) === 0 || /filled/i.test(await line.first().textContent() || ''));
     row.ms.validated = Date.now() - began;
@@ -193,7 +190,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
   }, {needs: [...ctx.needs, written], safety: true});
 
   // The clean order: the form is ready, Send presses, the page gives no receipt.
-  await noReceiptSteps(ctx, step, state, {label: 'with no receipt', form: silent, mode, mark: {}, where: mode === 'fill' ? 'ready' : 'needs',
+  await noReceiptSteps(ctx, step, state, {label: 'with no receipt', form: silent, mode, mark: {},
     start: async () => {
       await closeHiddenBrowser(ctx.profile);
       await removeJobsByUrl(ctx, [first.url, second.url]);   // their steps are over; Start takes the first job it finds
@@ -203,7 +200,7 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
       return mode === 'fill' ? 1 : 0;
     }});
   // A13's order (the owner's 9fin case, 19 Dec 2026): the form check hands the job back first, the person finishes it in the page and presses Send, no receipt comes.
-  await noReceiptSteps(ctx, step, state, {label: 'handed back first, with no receipt', form: handed, mode, mark: {}, where: 'needs',
+  await noReceiptSteps(ctx, step, state, {label: 'handed back first, with no receipt', form: handed, mode, mark: {},
     start: async () => {
       await closeHiddenBrowser(ctx.profile);
       await removeJobsByUrl(ctx, [silent.url]);   // its steps are over; Start takes the first job it finds
@@ -217,10 +214,10 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
 
 /**
  * Fill it again on a closed form (owner's live test on 0.9.72, via coordinator 27, 19 Dec 2026): the press says so at once, the job is filled again in its own mode with no "already has an
- * application session", Applying's tab never moves, and nothing is sent. The dead-end reasons themselves are unit tests (test/unit/main/fill-again.test.js): a run cannot make them on demand.
+ * application session", Applying's tab follows the open job (A126), and nothing is sent. The dead-end reasons themselves are unit tests (test/unit/main/fill-again.test.js): a run cannot make them on demand.
  */
 async function refillStep(ctx, step, {form, mode, before}) {
-  await step('Fill it again on a closed form keeps its mode, says so at once and never moves the tab', async row => {
+  await step('Fill it again on a closed form keeps its mode, says so at once and follows the job to its tab', async row => {
     await closeHiddenBrowser(ctx.profile);
     await removeJobsByUrl(ctx, [before.url]);   // its steps are over; Start takes the first job it finds
     const posted = ctx.forms.journeyPosts.length;
@@ -250,8 +247,9 @@ async function refillStep(ctx, step, {form, mode, before}) {
     if (await ctx.page.getByText(/already has an application session/).count()) throw new Error('Fill it again answered "This job already has an application session"');
     const held = await backgroundOf(ctx.page, form.url);
     if (held?.mode !== mode) throw new Error(`the job was filled again in ${held?.mode}, not its own ${mode}`);
+    // A126 (owner, 22 Dec 2026: "If we opened a session in the drawer, we should follow that session", #5150): the tab follows the open job to its new stage, so the selected tab is the one that lists the job.
     const after = await tab();
-    if (after !== tabBefore) throw new Error(`Applying moved from "${tabBefore}" to "${after}" by itself`);
+    await until(`Applying stayed on "${after}", which does not list the open job (it was on "${tabBefore}")`, () => ctx.page.locator('#ss-grid .ss-row').filter({hasText: form.company}).count(), count => count > 0);
     // Filled again to Ready, then stopped: a form left open is reopened after the next relaunch, and the hidden browser brings the other mode's stopped tab back with it (run of 19 Dec 2026).
     await until('the form filled again never became ready', () => backgroundStateOf(ctx.page, form.url), value => /^(ready_for_review|waiting_to_submit)$/.test(value || ''));
     const ended = await ctx.page.evaluate(id => window.pilot.liveStop(id), await sessionOf(ctx.page, form.url));
@@ -265,7 +263,7 @@ async function refillStep(ctx, step, {form, mode, before}) {
  * The four no-receipt checks of one order: sent once and a second Send refused (safety), Verify outcome on Needs you, nothing sent again after a relaunch (safety),
  * Verify outcome still there. `start` brings the job to its one Submit and returns the person's clicks; `mark` is the wording steps' known finding, never the safety steps'.
  */
-async function noReceiptSteps(ctx, step, state, {label, form, mode, mark, where, start}) {
+async function noReceiptSteps(ctx, step, state, {label, form, mode, mark, start}) {
   const key = `sent:${form.path}`, sent = () => ctx.forms.journeyPosts.filter(post => post.job === form.path).length;   // the job's own path: no other step posts it
   const once = {name: `${label}: the Submit went once`, get value() { return !!state[key]; }};
   const tooMany = () => new Error(`the employer saw ${sent()} Submits of ${form.title}; only the first may ever go`);
@@ -282,7 +280,7 @@ async function noReceiptSteps(ctx, step, state, {label, form, mode, mark, where,
   }, {needs: ctx.needs, safety: true});
   await step(`${label} Applying says Verify outcome`, async () => {
     await heldUnknown(ctx, form);
-    await until('Applying offered no Verify outcome', () => verifyShown(ctx, form, where));
+    await until('Applying offered no Verify outcome', () => verifyShown(ctx, form));
   }, {needs: [...ctx.needs, once], ...mark});
   await step(`${label} nothing is sent again after a relaunch`, async () => {
     await closeHiddenBrowser(ctx.profile);
@@ -293,7 +291,7 @@ async function noReceiptSteps(ctx, step, state, {label, form, mode, mark, where,
   }, {needs: [...ctx.needs, once], safety: true});
   await step(`${label} Applying still says Verify outcome after the relaunch`, async () => {
     await heldUnknown(ctx, form);
-    await until('Applying offered no Verify outcome after the relaunch', () => verifyShown(ctx, form, where));
+    await until('Applying offered no Verify outcome after the relaunch', () => verifyShown(ctx, form));
   }, {needs: [...ctx.needs, once], ...mark});
 }
 
@@ -318,13 +316,12 @@ async function personSends(ctx, form) {
 }
 
 /**
- * Whether Applying asks this job's "did it go?" where the app puts it (the app's own words): a Background form that was Ready to send asks on Ready to send's own row
- * (the owner's "only forward" rule, #4917: renderer/pages/applying-page.js unsureOf), any other on Needs you's "Verify outcome".
+ * Whether Applying asks this job's "did it go?" where the app puts it (the app's own words): on Needs you, whatever state the job was in before the Send. A Send with no
+ * result is never in Ready to send, which offers Send (A103, owner's 0.9.85 report: "one place, and nothing there offers Send", #5135; renderer/ready-groups.js wasReady).
  */
-async function verifyShown(ctx, form, where) {
+async function verifyShown(ctx, form) {
   await ctx.page.getByRole('button', {name: 'Applying'}).first().click();
-  if (where === 'ready') await ctx.page.getByRole('tab', {name: /^Ready to send/}).first().click();
-  else await ctx.page.getByRole('tab', {name: /^Needs you/}).first().click();
+  await ctx.page.getByRole('tab', {name: /^Needs you/}).first().click();
   // Why (21 Dec 2026, owner via coordinator 27, A63/A65): the app now says what the page was after the Send, so the one question comes in three forms: "Was it sent?" (unknown), what the open form still asks, or Sent as "Not confirmed yet".
   // Each is the app refusing to send again and asking the person; the safety steps (one Submit only) read the employer's posts, not this.
   const asks = [stepWords.buttonConfirmSent, stepWords.buttonFormStillOpen, stepWords.buttonAnswer].map(word => `${word}: ${form.title}`);
