@@ -348,7 +348,7 @@ async function pressOnce(tab, frameId, context, inspected, permit, generation) {
   await owned().patch(context.session, {attempt: permit.attempt});
   // Why (2026-10-28, owner chose "compare what the click depends on" after the Full automation e2e: the AI sketch's field labels and required marks drift after a fill, and refused every press): the page must still
   // be the tab's own address and nobody asked to stop; the press itself (background-submit.js) then re-checks the value seal, the visible enabled Submit on top, the required fields and Stop. The same seal also binds the original judgment to this form.
-  heldAtSend(tab).then(keep => keep());   // started before the press and never waited for: a slow page cannot hold it back
+  const held = heldAtSend(tab);   // read before the press and never waited for: a slow page cannot hold it back; kept only once the press went through
   const refusal = await pressRefusal(tab, context.session, generation);
   if (refusal) { await backgroundChallenge(tab.id, refusal); return true; }
   // Looked at before the press, as the panel does for the person's own: a widget already over the page never holds it (review on #5103).
@@ -357,6 +357,7 @@ async function pressOnce(tab, frameId, context, inspected, permit, generation) {
   const tagged = await script(tab.id, frameId, submissionPage, ['press', {control: permit.control, seal: inspected.seal, mode: context.mode}]).catch(() => null);
   const pressed = tagged?.ready && !isStopped() && stopGeneration() === generation ? await own(tab.id, frameId, automaticPress, [tagged.token]).catch(() => null) : null;
   if (!pressed?.pressed) { await backgroundChallenge(tab.id, 'submit_not_pressed'); return true; }
+  held.then(keep => keep());
   watcher(tab.id);
   return true;
 }
