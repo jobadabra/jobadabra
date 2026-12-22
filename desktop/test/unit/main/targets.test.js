@@ -60,7 +60,7 @@ test('a session target opens that session\'s card, and every application notific
   // The class: a notification about filling a form, or a session needing you, carries its session (a window toast too).
   const fs = await import('node:fs');
   const server = fs.readFileSync(new URL('../../../lib/server.js', import.meta.url), 'utf8'), main = mainSource();
-  assert.equal(catalogs.en.fillLeftTitle.other,'{employer}: {count} questions left');
+  assert.equal(catalogs.en.fillLeftTitle,'{employer}: answers needed');
   const fill = server.match(/async function notifyFillDone\([\s\S]*?\n}\n/)[0];
   assert.match(fill, /notify\(notice\.title, notice\.body, \{view: 'sessions', \.\.\.\(id \? \{session: id\} : \{\}\)\}, notice\.tone, \{step: notice\.step\}\)/, 'the fill notice opens its session');
   assert.match(main, /notify\(title, text, \{view: 'sessions', session: session\.id\}, 'warn'\)/);

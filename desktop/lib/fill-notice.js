@@ -73,9 +73,9 @@ export function employerOf(job, session = null) {
  */
 export function fillNotice({event = null, state = null, session = null, name}) {
   const outcome = fillOutcome({event, state, session});
-  const employer = name, said = (title, step, tone = 'warn', count) => ({title: t(`serverNotice.${title}`, {employer, count}), body: '', step: t(`serverNotice.${step}`), tone});
+  const employer = name, said = (title, step, tone = 'warn') => ({title: t(`serverNotice.${title}`, {employer}), body: '', step: t(`serverNotice.${step}`), tone});
   if (outcome.kind === 'signin') return said('fillSigninTitle', 'stepSignIn');
   if (outcome.kind === 'none') return said('fillNoneTitle', 'stepOpen');
   if (outcome.kind === 'done') return said('fillDoneTitle', 'stepReview', 'good');
-  return said('fillLeftTitle', 'stepAnswer', 'warn', outcome.count);
+  return said('fillLeftTitle', 'stepAnswer');   // no number: the drawer's counts what the live page shows empty, which this process cannot see (A181)
 }

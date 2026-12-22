@@ -1,7 +1,7 @@
 // Bundled ru copy for extension-facing desktop notices; external values stay interpolation parameters.
 export const messages = {
   "fillDoneTitle": "{employer}: готово к отправке",
-  "fillLeftTitle": {"one": "{employer}: остался {count} вопрос", "few": "{employer}: осталось вопросов: {count}", "many": "{employer}: осталось вопросов: {count}", "other": "{employer}: осталось вопросов: {count}"},
+  "fillLeftTitle": "{employer}: нужны ответы",
   "fillSigninTitle": "{employer}: войдите, чтобы продолжить",
   "fillNoneTitle": "{employer}: форму не удалось заполнить",
   "appliedTitle": "{employer}: отмечено «Откликнулся»",

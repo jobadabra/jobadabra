@@ -1,7 +1,7 @@
 // Bundled es copy for extension-facing desktop notices; external values stay interpolation parameters.
 export const messages = {
   "fillDoneTitle": "{employer}: lista para enviar",
-  "fillLeftTitle": {"one": "{employer}: queda {count} pregunta", "other": "{employer}: quedan {count} preguntas"},
+  "fillLeftTitle": "{employer}: faltan respuestas",
   "fillSigninTitle": "{employer}: inicia sesión para continuar",
   "fillNoneTitle": "{employer}: no se pudo rellenar",
   "appliedTitle": "{employer}: marcada como enviada",

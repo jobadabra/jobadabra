@@ -1,7 +1,7 @@
 // Bundled ro copy for extension-facing desktop notices; external values stay interpolation parameters.
 export const messages = {
   "fillDoneTitle": "{employer}: gata de trimis",
-  "fillLeftTitle": {"one": "{employer}: {count} întrebare rămasă", "few": "{employer}: {count} întrebări rămase", "other": "{employer}: {count} întrebări rămase"},
+  "fillLeftTitle": "{employer}: sunt necesare răspunsuri",
   "fillSigninTitle": "{employer}: conectează-te ca să continui",
   "fillNoneTitle": "{employer}: formularul nu a fost completat",
   "appliedTitle": "{employer}: marcat ca aplicat",
