@@ -9,12 +9,15 @@ import json
 import shutil
 import unittest
 import urllib.request
+from datetime import datetime, timezone
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from pathlib import Path
 from unittest import mock
 
+from src import ledger_store
 from src.notion.client import Tracker
-from src.stores import base, notion
+from src.stores import base, notion, rules
 from tests import notion_stand_in
 from tests.store_contract import StoreContract
 
@@ -230,6 +233,33 @@ class NotionStoreTests(StoreContract, unittest.TestCase):
             self.s.agent_runs.list(limit=200)
         self.assertEqual(light, [])
         self.assertGreaterEqual(len([path for path in seen if path.startswith('blocks/')]), 5)
+
+    def test_a173_freezing_a_record_reads_no_past_runs_conversation(self):
+        # A173 (22 Dec 2026): "Marked Applied" came 3 minutes after the site confirmed; the record freeze read every past run's conversation.
+        url = 'https://jobs.example.com/sre-1'
+        rules.mark(self.s, {'url': url, 'title': 'SRE', 'company': 'Example'}, 'Applied')
+        for number in range(12):
+            self.s.agent_runs.add({'url': f'https://jobs.example.com/{number}', 'ats': 'Claude', 'transcript': 'talk'})
+        self.s.agent_runs.add({'url': url, 'ats': 'Claude', 'transcript': 'talk',
+                               'fields': {'agent': 'Claude', 'minutes': 4, 'started': '2026-12-22T07:00:00Z'}})
+        asked, real = [], self.tracker._request
+        frozen = {}
+        now = datetime(2026, 12, 22, 7, 12, tzinfo=timezone.utc)
+        listed = self.s.agent_runs.list
+        with TemporaryDirectory() as none:
+            def freeze():
+                ledger_store.record(self.s, url, force=True, now=now, posting=lambda _url: {}, run_dir=none, snapshot_dir=none)
+                return self.s.applications.section(self.s.applications.get(url)['id'], ledger_store.RECORD_HEADING)
+            with mock.patch.object(self.s.agent_runs, 'list', lambda **_: listed()):   # as before: every conversation read
+                frozen['before'] = freeze()
+            with mock.patch.object(self.tracker, '_request', lambda method, path, body=None: asked.append(path) or real(method, path, body)):
+                frozen['now'] = freeze()
+                asked.clear()
+                run = ledger_store.run_of(self.s, url, None, none)
+        self.assertEqual(run['agent'], 'claude')
+        self.assertEqual(run['minutes'], 4)
+        self.assertEqual(len(asked), 1, asked)   # the database query, whatever the number of past runs
+        self.assertEqual(frozen['now'], frozen['before'])
 
 
 class NotionRecordsTests(unittest.TestCase):
