@@ -9,6 +9,7 @@ from io import StringIO
 from unittest import mock
 
 from src import ledger_store
+from src.ai import rejection
 from src.notion import ledger
 from src.notion.ledger_record import RECORD_HEADING, record_blocks
 from src.stores import memory
@@ -50,6 +51,38 @@ class MarkAppliedTests(unittest.TestCase):
         out = ledger_store.mark_applied(stores, URL, **QUIET)
         self.assertEqual(out.splitlines()[0], f'{URL}: created')
         self.assertEqual(stores.applications.get(URL)['stage'], 'Applied')
+
+
+class SentFormTests(unittest.TestCase):
+    """What Application -> Submitted shows is what the form held (A211, owner's app, 22 Dec 2026: the kit's drafts were shown as sent on a form
+    that asked for a name, an e-mail and a CV only)."""
+
+    def sent(self, *rows):
+        stores, app = stores_with()
+        stores.agent_runs.add({'url': URL, 'fields': {'agent': 'Extension', 'started': '2026-10-09T10:00:00Z', 'data': {'fields': list(rows)}}})
+        ledger_store.mark_applied(stores, URL, today=date(2026, 10, 9), **QUIET)
+        section = stores.applications.section(app['id'], RECORD_HEADING)
+        return json.loads(section.split('```json\n')[1].split('\n```')[0])
+
+    def test_the_fills_own_record_wins_over_the_kits_drafts(self):
+        record = self.sent({'label': 'Name', 'value': 'Alex Example', 'outcome': 'filled', 'required': True},
+                           {'label': 'Resume', 'value': 'Alex-Example-CV.pdf', 'outcome': 'filled', 'source': 'your CV'})
+        self.assertEqual([(a['question'], a['answer']) for a in record['answers']], [('Name', 'Alex Example'), ('Resume', 'Alex-Example-CV.pdf')])
+        self.assertEqual(record['answers_captured'], 'Form')
+        self.assertEqual(record['cover_letter'], '')   # drafted, never attached
+
+    def test_the_rejection_analysis_never_calls_drafts_sent(self):
+        stores, app = stores_with()
+        ledger_store.mark_applied(stores, URL, today=date(2026, 10, 9), **QUIET)   # no fill kept: the drafts are all there is
+        drafts = rejection.material(stores, stores.applications.get(URL))
+        self.assertNotIn('Answers sent', drafts)
+        self.assertNotIn('Cover letter sent', drafts)
+        self.assertIn('## Answers (drafted; what was sent is unknown)', drafts)
+        stores.agent_runs.add({'url': URL, 'fields': {'started': '2026-10-09T10:00:00Z', 'data': {'fields': [{'label': 'Name', 'value': 'Alex Example', 'outcome': 'filled'}]}}})
+        ledger_store.record(stores, URL, **QUIET)
+        sent = rejection.material(stores, stores.applications.get(URL))
+        self.assertIn('## Answers sent\nQ: Name', sent.replace('\n\n', '\n'))
+        self.assertNotIn('Because.', sent)
 
 
 class SetStageTests(unittest.TestCase):

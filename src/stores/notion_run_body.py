@@ -12,8 +12,9 @@ LISTS = {'Left for you': 'left_for_you', 'Attached': 'attachments'}
 
 
 # The two rules of app-core/src/fill-values.js: a box asking for a secret, or a value shaped like a key, is never read back.
-SECRET_LABEL = re.compile(r'passw|passcode|passwort|kennwort|mot de passe|contraseña|senha|parol|пароль|one.?time|\botp\b|verification code|security code|\bpin\b|secret|token|api.?key|\bcvv\b|\bcvc\b|\biban\b', re.I)
-KEY_LIKE = re.compile(r'(?=.*\d)(?=.*[A-Za-z])[A-Za-z0-9_+/=-]{24,}')
+SECRET_LABEL = re.compile(r'passw|passcode|passwort|kennwort|mot de passe|contraseña|senha|parol|пароль|one.?time|\botp\b|verification code|security code|\bpin\b|secret|token|api.?key|\bcvv\b|\bcvc\b|\biban\b'
+                          r'|captcha|passport.{0,4}(?:no\b|num|n°|nr)|identity (?:card|number)|national id|social security|\bssn\b|\bahv\b|\bavs\b|national insurance|tax (?:id|number)|bank (?:account|details)|account number|sort code|routing number|card number|\bbic\b|steuernummer|steuer-?id|sozialversicherung|ausweisnummer|kontonummer|sécurité sociale|numéro de (?:passeport|compte|carte)', re.I)
+KEY_LIKE = re.compile(r'[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?|(?=.*\d)(?=.*[A-Za-z])[A-Za-z0-9_+/=-]{24,}')
 
 
 def kept_value(label, value):

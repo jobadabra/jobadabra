@@ -188,6 +188,14 @@
       .map(([label, value]) => ({label, value: String(value ?? '').trim().slice(0, 300)})).filter(each => each.label && each.value);
   };
 
+  // The same reading at the last press of a button, taken before the site answers it: a form may empty itself or leave at once (A211, extension/held-at-send.js). One listener a page.
+  if (!window.__jobadabraHeldAtPress) {
+    let last = {at: 0, values: []};
+    const note = event => { if (event.target?.closest?.('button, input[type=submit], [role=button]')) try { last = {at: Date.now(), values: window.__jobadabraFieldValues()}; } catch { /* the press goes on; the reading at Send is tried again */ } };
+    document.addEventListener('click', note, true);
+    window.__jobadabraHeldAtPress = () => (Date.now() - last.at < 3000 ? last.values : window.__jobadabraFieldValues());
+  }
+
   window.__jobadabraPageText = () => clean(document.body?.innerText || '').slice(0, 12000);
 
   // Identify the question by its controls' container or shared name, never by its displayed words.

@@ -100,6 +100,27 @@ test('a run update replaces the row of that run (same values as a new row would 
   assert.deepEqual([fields.fields.job, fields.fields.company, fields.fields.started], ['SRE', 'Acme', RUN.started], 'the row keeps its own job, company and start');
 });
 
+test('the form as it stood at Send changes the values of that run\'s rows and nothing else (A211)', async () => {
+  const mac = storeEnv();
+  assert.deepEqual(await ask(mac.env, 'run', {update: 'r1', held: [{label: 'Salary', value: '120'}]}), {ok: true, id: 'r1'});
+  const [{fields}] = mac.updated;
+  assert.deepEqual(Object.keys(fields), ['fields'], 'outcome and learnings stay the fill\'s');
+  assert.deepEqual([fields.fields.job, fields.fields.data.fields.map(row => [row.label, row.value])], ['SRE', [['Salary', '120']]]);
+});
+
+test('the same Send reading reaches a fill row kept in Notion; a row without Data is left alone (A211)', async () => {
+  const notion = notionEnv(), sent = [], data = {fields: [{label: 'Salary', value: '100', outcome: 'filled'}], left_for_you: ['x']};
+  const row = {properties: {Data: {rich_text: rich(JSON.stringify(data))}}};
+  notion.env.notionCall = async (route, method, body) => { if (method === 'PATCH') sent.push([route, body]); return row; };
+  assert.deepEqual(await ask(notion.env, 'run', {update: 'run1', held: [{label: 'Salary', value: '120'}]}), {ok: true, id: 'run1'});
+  const [[route, body]] = sent;
+  assert.equal(route, 'pages/run1');
+  assert.deepEqual(JSON.parse(body.properties.Data.rich_text[0].text.content), {fields: [{label: 'Salary', value: '120', outcome: 'filled'}], left_for_you: ['x']});
+  row.properties = {};
+  assert.deepEqual(await ask(notion.env, 'run', {update: 'run1', held: [{label: 'Salary', value: '130'}]}), {ok: false, skipped: true});
+  assert.equal(sent.length, 1);
+});
+
 test('an update with no store to place it (the Cloudflare worker) is skipped: no row is added', async () => {
   const notion = notionEnv();
   assert.deepEqual(await ask(notion.env, 'run', {...RUN, update: 'r1'}), {ok: false, skipped: true});

@@ -1,5 +1,6 @@
 // Completes one tab's fill passes, verifies the settled controls and records the original run report.
 // Invariants: see extension/fill-flow.js.
+import {keepRun} from './held-at-send.js';
 import {answerFieldType, apiFor, answersOrDropped, clickCombos, debuggerTurn} from './flow.js';
 import {MENU_REASONS, OLD_MENU_REASON, applyCombos} from './menu-reason.js';
 import {HELD, layerOnTop} from './dialog-after-fill.js';
@@ -244,7 +245,7 @@ export async function reportFill({tab, config, summary, debug, ai, aiError, useA
     values: [...values, ...((me?.resume || config.resume)?.name && summary.resumeAttached ? [{label: 'CV', value: (me?.resume || config.resume).name}] : [])],
     kit: withKit, todo: (summary.todo || []).slice(0, 8), trace: summary.trace || [], snapshots: snapshots || {}, debug: {...debug, aiUsd: ai?.usd || 0}};
   const logged = apiFor(tab.id, config, '/extension/run', {method: 'POST', body: JSON.stringify(runBody)})
-    .then(done => { if (done?.url) chrome.storage.session.set({[`run:${tab.id}`]: done.url}); return done; }).catch(() => null);
+    .then(done => { if (done?.url) chrome.storage.session.set({[`run:${tab.id}`]: done.url}); if (done?.id) keepRun(tab, done.id); return done; }).catch(() => null);
   // The record was sent: a box the page empties after this and the retype types again updates it once (ladder/record-update.js): the log line, and that run's row when the store gave an id.
   let sentTrace = runBody.trace;
   armRecordUpdate(tab.id, {page: tab.url, trace: sentTrace, resumeName: (me?.resume || config.resume)?.name || '', inPage, decide, onUpdate: async next => {

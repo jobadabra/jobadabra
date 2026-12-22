@@ -3,6 +3,7 @@
 // fill logs the same thing in either store. Guarded by test/unit/extension/extension-store.test.js.
 import * as engine from './engine.js';
 import {jobKey, runRecord} from '../../shared/app-core/extension.js';
+import {withHeld} from '../../shared/app-core/fill-values.js';
 import {byQueryId, queryIdsOf} from '../../shared/app-core/job-id.js';
 import {KIT_SECTION, kitOf} from './kit-section.js';
 import {JOB_ANSWERS_SECTION, jobAnswersOf} from '../../shared/app-core/job-answers.js';
@@ -36,6 +37,11 @@ export function extensionStore(storage, {call = engine.call} = {}) {
     async updateRun(run) {
       const id = String(run.update), was = await store('agent_runs', 'get', {run_id: id});
       if (!was) return {ok: false, skipped: true};
+      if (Array.isArray(run.held)) {   // the form as it stood at Send (extension/held-at-send.js): only the rows' values change
+        const kept = was.fields || {}, data = kept.data || {};
+        await store('agent_runs', 'update', {run_id: id, fields: {fields: {...kept, data: {...data, fields: withHeld(data.fields, run.held)}}}});
+        return {ok: true, id};
+      }
       const {outcome, learnings, fields} = runRecord(run, {});
       const changed = Object.fromEntries(Object.entries(fields).filter(([key]) => !['job', 'company', 'started'].includes(key)));   // the row keeps its own
       await store('agent_runs', 'update', {run_id: id, fields: {outcome, learnings, fields: {...(was.fields || {}), ...changed}}});
