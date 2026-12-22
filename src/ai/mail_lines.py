@@ -64,6 +64,17 @@ def only_updated_job(stats):
     return stats.get('update_jobs', {}).get(updates[0], '') if len(updates) == 1 else ''
 
 
+def print_updates(stats):
+    """One short line per update, for the desktop app's activity panel; with one update, its job first (the app's notice opens it, desktop/lib/pipeline-tasks.js mailResult)."""
+    if not (stats or {}).get('updates'):
+        return
+    if only_updated_job(stats):
+        print(f'Updated job: {only_updated_job(stats)}')
+    print('Updates:')
+    for line in stats['updates']:
+        print(line)
+
+
 def _job_name(row):
     """The job as every plain line of a check names it, its updates and its email trail: "Who — Role", unescaped.
     Why (5 Nov 2026, #3187): the desktop card joins an email to its update by this name (renderer/mail-report.js mailResults); a second

@@ -73,6 +73,9 @@ function openReadyTab() {
   document.dispatchEvent(reportStage(app.sessions()) === 'needs' ? new CustomEvent('open-applying-stage', {detail: 'needs'}) : new Event('open-ready-tab'));
 }
 
+// A job named from Applying is a batch of one (A197): its session first.
+const jobStep = (target, key) => (clean(target).view === 'sessions' ? openJobSession(key) : openJob(key));
+
 export function openTarget(target) {
   for (const step of plan(target)) {
     const [kind, ...rest] = step.split(':'), value = rest.join(':');
@@ -81,7 +84,7 @@ export function openTarget(target) {
     else if (kind === 'view') openView(value);
     else if (kind === 'tab') openReadyTab();
     else if (kind === 'section') settingsPage(value);
-    else if (kind === 'job') void (clean(target).view === 'sessions' ? openJobSession(value) : openJob(value));
+    else if (kind === 'job') void jobStep(target, value);
     else if (kind === 'item') document.dispatchEvent(new CustomEvent('open-item', {detail: value}));   // one item of the daily message (pages/open-item.js)
     else if (kind === 'session') void openSessionTarget(value, clean(target).job);
     else if (kind === 'card') openSetting(value);   // its page, scrolled to, the card glows (.is-arrived)
