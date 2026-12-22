@@ -1,0 +1,53 @@
+{
+ "shape": "a form whose refusal comes from the server a couple of seconds after the press, pressed again while it is still answering",
+ "origin": "hand-cut",
+ "why": "#5066: the second press was recorded by the app and never checked for the refusal, so the job stayed at \"did it go?\"",
+ "sample": "a hand-made application form (names made up)",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/acme/pressed-twice/application",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": []
+  }
+ },
+ "expect": {
+  "present": [
+   "#application"
+  ],
+  "seconds": 30
+ },
+ "start": "panel",
+ "then": {
+  "do": [
+   {
+    "click": "button[type=submit]"
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "button[type=submit]"
+   }
+  ],
+  "expect": {
+   "toldTimes": [
+    "2|\"type\":\"submit-refused\""
+   ],
+   "seconds": 20
+  }
+ }
+}
