@@ -9,7 +9,7 @@
   window.__jobadabraFillLoaded = true;
   const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const {LEGAL, clean, norm, once, sleep, visible, labelOf, questionOf, radioOps, putBackBoxes, tickConsents, fillConsentChoices, markAttention,
-    describePlan, planContact, planPlain, markContact, rearmLostText, fillAnswerChoices, armDemographics, armPhoneCountry, armProfileMenus,
+    describePlan, planContact, planPlain, markContact, rearmLostText, fillAnswerChoices, armUnpicked, armDemographics, armPhoneCountry, armProfileMenus,
     buildTrace, nameOf, markReviewAnswers} = window.__jobadabraFillKit;
 
   const letterBoxes = () => Array.from(D.all('textarea')).filter(el => visible(el) && window.__jobadabraUpload.fileKind(`${el.id} ${el.name} ${labelOf(el)}`, window.__jobadabraAliases || []) === 'cover_letter');
@@ -222,8 +222,9 @@
     armDemographics(open, answers, answered, armed);
     armPhoneCountry(form, profile, answers, answered, armed, theirs);
     armProfileMenus(open, profile, answers, answered, armed);
-    if (armed.length) todo.unshift(`Click the ${armed.length} highlighted dropdown(s); each picks its answer when opened`);
     if (window.__jobadabraControls && await gate()) filled += await fillControls(answers, todo);
+    armUnpicked(answers, rowOf, armed);
+    if (armed.length) todo.unshift(`Click the ${armed.length} highlighted dropdown(s); each picks its answer when opened`);
     // The files (page/upload.js): each upload slot is operated by what it asks for; a miss is reported by fingerprint like any control's.
     const uploads = !(await gate()) ? [] : await window.__jobadabraUpload.fill({resume: resume?.data ? resume : null, coverLetter: resume?.coverLetterFile || null, own: resume?.ownFiles || []}).catch(() => []);
     const {given, resumeAttached, letterFileAttached} = recordUploads(uploads, resume);
