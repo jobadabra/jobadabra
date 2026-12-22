@@ -59,7 +59,8 @@
   window.__jobadabraClaude?.mount(root, send);   // the stuck page's Claude offer: its own script (panel-claude.js)
   const SHOW_TIPS = false;   // the tip line (Fact / Recruiters say / Tip / Worth trying) is off for now (owner, 15 Oct 2026: "hide, disable it, we'll get back to it"); true brings it back
   let stopped = false, stuckSince = 0, stepAt = 0, lastStuck = '', startedAt = 0;   // stopped: the person's Stop reached this page (stop.js), until they start again here (`started`); stuckSince/stepAt: which came last
-  let receiptConfirmed = false;
+  let receiptConfirmed = false, sendingSaid = 0;   // when the app last said a Send is running (A179)
+  const SENDING_STALE_MS = 15000;
   let counts = {total: 0, left: 0}, moved = false, movedTab = null, open = false, shown = [], job = null, session = null, connection = null, build = null, claudeAsk = {}, filling = false, userMoved = false, cv = null, tipFor = null, coverLetterStatus = null;
 
   let waitsForPerson = false;
@@ -99,6 +100,10 @@
   // Draw the current page state in the pill and, when open, the review card.
   function render(list = fields()) {
     if (receiptConfirmed) { look(false); host.remove(); return null; }
+    // A179 (owner, 22 Dec 2026: "Yes, and hide it"): in the app's hidden browser the panel is out of the live view while a Send runs; how it looks only. The hiding lasts only while the app keeps
+    // saying so: a crash, a hang or an error mid-Send brings the panel back, as not confirmed.
+    if (session?.sending && Date.now() - sendingSaid > SENDING_STALE_MS) session = {...session, sending: false, sendTitle: '', resultUnknown: true};
+    jp.style.display = owned && session?.sending ? 'none' : '';
     const needsNow = document.documentElement.getAttribute('data-jobadabra-needs');
     const account = !!document.querySelector('input[type=password]');
     const manual = account ? [] : list.filter(field => field.required && !field.filled && (field.category === 'legal' || field.el?.type === 'checkbox' && AGREE.test(field.label)));
@@ -383,6 +388,7 @@
     busy = true;
     try {
       const reply = await reportReview(state);
+      if (reply?.session?.sending) sendingSaid = Date.now();
       moved = !!reply?.moved; movedTab = Number.isInteger(reply?.tab) ? reply.tab : null;
       // Why (21 Dec 2026, Haystack QA): the receipt can be known while the confirmation request still waits for Applied to save.
       if (reply?.receiptConfirmed) { receiptConfirmed = true; render([]); return; }

@@ -40,7 +40,7 @@
       const {moved, pageMark, ready, needsYou, total, left, done, account} = state;
       jp.classList.toggle('ready', ready && !needsYou && !afterSend(state.session));
       $('.ring').style.setProperty('--done', done);
-      $('.ring span').textContent = moved ? '↗' : pageMark ? '…' : ready && !needsYou && !afterSend(state.session) ? '✓' : (needsYou || afterSend(state.session)) && !left ? '!' : total ? window.__jobadabraPanelI18n.number(left) : '–';
+      $('.ring span').textContent = moved ? '↗' : pageMark ? '…' : ready && !needsYou && !afterSend(state.session) ? '✓' : state.session?.sending ? '…' : (needsYou || afterSend(state.session)) && !left ? '!' : total ? window.__jobadabraPanelI18n.number(left) : '–';
       const readyWords = readyLabel(needsYou, account);
       // A tab the application has moved on from (the app bound another tab of it) never says Ready or counts: only the tab with the form does.
       $('.pill b').textContent = pillTitle({...state, readyWords});
@@ -63,7 +63,7 @@
       verify.hidden = !needsYou || moved || filling;
       if (!verify.hidden) { stoppedCard(false); $('.verify .v-title').textContent = needsYou === '1' ? t("panel.yourAction", 'Your action is needed') : needsYou; }   // the AI's own words for what the page waits on
       $('.verify .v-show').hidden = needsYou === t('panel.checkNeeds');   // a site's check is no field of the form: nothing to show on it
-      for (const part of ['.verify .v-again', '.verify .v-text']) $(part).hidden = !!session?.resultUnknown;   // Check again fills the form
+      for (const part of ['.verify .v-again', '.verify .v-text']) $(part).hidden = !!(session?.resultUnknown || session?.sending);   // Check again fills the form
       renderClaude({pageMark, moved, session});
       return {title, company};
     }
@@ -145,7 +145,7 @@
       const claudeFilling = session?.live && session.status === 'running';
       // A sign-in or sign-up page (a password box) is not the application: no CV goes there, so no CV line (owner, 8 Oct 2026).
       const canTailor = !!session && !!connection?.connected && !!connection.app && !!cv && !account && !pageMark;
-      $('.fill-box').hidden = !!session?.resultUnknown || moved || claudeFilling || (ready && !filling);  // nothing left to fill, or Send was pressed and its result is unknown
+      $('.fill-box').hidden = !!(session?.resultUnknown || session?.sending) || moved || claudeFilling || (ready && !filling);  // nothing left to fill, or Send was pressed and its result is unknown
       $('.fill').disabled = filling;
       return canTailor;
     }

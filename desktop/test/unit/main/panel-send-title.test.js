@@ -34,3 +34,12 @@ test('no title before a Send, after a confirmed one, or when the app recorded it
   review._reset();
   assert.equal(review.report([{...session, outcome: 'submitted', background: lost}], form).session.sendTitle, undefined);
 });
+
+// A179 (live on 0.9.94): while a Send ran, the page's panel still said "Ready to submit" and offered its Fill.
+test('A179: while a Send runs the panel gets the drawer\'s "Sending" title and no result to act on', () => {
+  for (const background of [{state: 'ready_for_review', send: {step: 'checking', at: 1, since: 1}}, {state: 'submitting', submittedAt: 2}]) {
+    review._reset();
+    const said = review.report([{...session, background}], form).session;
+    assert.deepEqual([said.sendTitle, said.sending, said.resultUnknown], [t('pagesApplying.sendingTitle'), true, undefined], background.state);
+  }
+});
