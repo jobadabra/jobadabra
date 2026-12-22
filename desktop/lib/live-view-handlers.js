@@ -117,8 +117,9 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   // Why (22 Dec 2026, A108: a view froze on the form after a confirmed Send, and nothing said whether its pictures stopped or were dropped): the screen reports each change of its view's
   // state and of the Send's status; main writes it as codes and counts only, checked again here (traceOf), never what the page says.
   ipcMain.handle('liveTrace', (_, session, fact) => { const line = traceOf(fact || {}); if (line) log('apply', 'live view state', {session: String(session || '').slice(0, 16), ...line}); return true; });
-  // Why (21 Dec 2026; A96, 22 Dec 2026): the page's own window does not follow the card, so main itself keeps the person's hands off a form the app is filling or sending, and answers {held: true} so the window can say why nothing happened.
-  ipcMain.handle('liveInput', (_, session, message) => { const id = String(session || ''); if (filling(id)) return {held: true}; views.get(id)?.input(message); return true; });   // held: the window says why nothing happened (A96)
+  const sends = new Map();   // session -> its Send at work
+  // Why (21 Dec 2026; A96, 22 Dec 2026): the page's own window does not follow the card, so main itself keeps the person's hands off a form the app is filling, or checking and pressing Send on (owner, 22 Dec 2026: the view is open then), and answers {held: true} (with sending: true for a Send) so the window can say why nothing happened.
+  ipcMain.handle('liveInput', (_, session, message) => { const id = String(session || ''); if (filling(id) || sends.has(id)) return {held: true, ...(sends.has(id) ? {sending: true} : {})}; views.get(id)?.input(message); return true; });   // held: the window says why nothing happened (A96)
   // Why (21 Dec 2026; A176, 22 Dec 2026): the drawer closes its view when the person leaves the page, only its own, so the same form shown in its own window goes on. Before it closes, the field they typed
   // in is left (lib/leave-field.js): nobody sees that cursor any more, and nothing may keep waiting for it.
   ipcMain.handle('liveClose', async (event, session) => {
@@ -149,7 +150,6 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   // `shown`: the answers the person read in the review; when the page no longer holds exactly those, nothing is pressed.
   // Why (21 Dec 2026, Codex on #5083): a Send waits for the corrections of the same form already on their way to the page (`turn`), then compares with what the person read: if the correction changed it, nothing is sent.
   // Why (seen live by the owner, 21 Dec 2026, 0.9.84): the checks before the click took many seconds with nothing said; a second press meanwhile answered "Not submitted", while the first was on its way.
-  const sends = new Map();   // session -> its Send at work
   ipcMain.handle('liveSubmit', (_, session, shown) => {
     const id = String(session || '');
     if (sends.has(id)) return sends.get(id);

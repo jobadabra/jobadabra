@@ -14,7 +14,7 @@ export const streaming = state => STREAMING.has(state.kind);
 /**
  * Pure: the view's next state for one event, and what the view must do about it. -> {state, effect: ''|'open'|'close'}.
  * Events: {type: 'watch'} the person's Watch live; {type: 'hide'} Hide (or leaving the session); {type: 'answer', ask, ok, closed, error, filling} main's answer to liveOpen
- * number `ask`; {type: 'picture'} a picture arrived; {type: 'dropped'} main dropped the view on its own; {type: 'page', open: true|false|null, error, filling} main's livePage
+ * number `ask`; {type: 'picture'} a picture arrived; {type: 'done'} the site confirmed the Send: the stream ends and the last picture stays ('still'); {type: 'dropped'} main dropped the view on its own; {type: 'page', open: true|false|null, error, filling} main's livePage
  * (null: it could not tell); {type: 'filling'} the card shows a filling job.
  * Why (5 Nov 2026, owner: the preview "should not show by default, only on request", and "Try again" for ever; review of [ap] 7/7: four flags changed in four places left
  * a full-screen layer after Hide, a spinner for ever after Hide then Watch live, and a stream running behind a closed note): one state, one owner. Invariants: only Watch live
@@ -34,6 +34,7 @@ function answered(state, event) {
 }
 // main's livePage: open brings Watch live back; gone (not a filling job) closes, ending a stream; null (could not tell) changes nothing.
 function checked(state, event) {
+  if (state.kind === 'still') return same(state);   // the last picture of a confirmed Send stays, though its page is gone
   if (event.open === true) return state.kind === 'closed' ? to(state, 'hidden') : same(state);
   if (event.open === false && !event.filling) return to(state, 'closed', event.error || '', streaming(state) ? 'close' : '');
   return same(state);
@@ -43,6 +44,7 @@ const ON = {
   hide: state => (streaming(state) ? to(state, 'hidden', '', 'close') : same(state)),
   answer: answered,
   picture: state => (state.kind === 'opening' ? to(state, 'showing') : same(state)),
+  done: state => (state.kind === 'showing' ? to(state, 'still', '', 'close') : state.kind === 'opening' ? to(state, 'hidden', '', 'close') : same(state)),
   dropped: state => (streaming(state) ? to(state, 'hidden', DROPPED) : same(state)),
   page: checked,
   filling: state => (state.kind === 'closed' ? to(state, 'hidden') : same(state)),

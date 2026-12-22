@@ -283,7 +283,7 @@ function sendRig({pressed = {ok: true}, facts = {fields: 1, filled: 1, left: [],
     page: async () => 'ws://127.0.0.1:9/devtools/page/A', submitControl: async (_id, press) => (press ? press() : clicked ? '' : control), openCdp: async () => ({detach: async () => {}}),
     review: {tell: (...args) => slow.push(args)}, beingSent: () => clicked, sendStep: (id, send) => told.push(send && {id, ...send}),
     core: {pageFacts: async () => { await reading(); return facts; }, pressText: async () => { await clicking(); clicks.push('click'); clicked = pressed.ok; if (pressed.throws) { clicked = true; throw new Error('lost'); } return pressed; }}});
-  return {told, logs, gates, reached, clicks, slow, later: ms => { at += ms; }, send: (...shown) => handles.get('liveSubmit')(null, 's1', ...shown)};
+  return {told, logs, gates, reached, clicks, slow, handles, later: ms => { at += ms; }, send: (...shown) => handles.get('liveSubmit')(null, 's1', ...shown)};
 }
 test('a Send says each step until its click is done, and a second press at any step joins it: one click, never "Not submitted"', async () => {
   const s = sendRig(), first = s.send();
@@ -353,4 +353,17 @@ test('input to a form the app is filling is held, and the answer says so (A96: t
   const idle = setup();
   await idle.call('liveOpen', 's1');
   assert.equal(await idle.call('liveInput', 's1', {t: 'key', key: 'a'}), true, 'a form not being filled takes it as before');
+});
+
+// Owner, 22 Dec 2026: the preview is open while Send checks and presses; a click on it then must not reach the page, and the answer says why.
+test('input while a Send checks and presses is held, and passes again once the click is done', async () => {
+  const s = sendRig(), first = s.send();
+  await s.reached.reading;
+  assert.deepEqual(await s.handles.get('liveInput')(null, 's1', {t: 'key', key: 'a'}), {held: true, sending: true});
+  s.gates.reading();
+  await s.reached.clicking;
+  assert.deepEqual(await s.handles.get('liveInput')(null, 's1', {t: 'key', key: 'a'}), {held: true, sending: true});
+  s.gates.clicking();
+  await first;
+  assert.equal(await s.handles.get('liveInput')(null, 's1', {t: 'key', key: 'a'}), true, 'a check the site shows now is the person\'s');
 });

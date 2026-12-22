@@ -61,7 +61,7 @@ const nativePasteKey = event => !event.altKey && (((event.ctrlKey || event.metaK
 export function wireInput(v) {
   const send = message => {
     if (!v.takes()) return;
-    Promise.resolve(window.pilot.liveInput(v.id, message)).then(answer => { if (answer?.held && !(message.t === 'mouse' && message.type === 'mouseMoved')) noteHeld(v); }, () => {});
+    Promise.resolve(window.pilot.liveInput(v.id, message)).then(answer => { if (answer?.held && !(message.t === 'mouse' && message.type === 'mouseMoved')) noteHeld(v, answer.sending); }, () => {});
   };
   // Why (A170, safety, owner live on 0.9.93, 22 Dec 2026): the card above grew and pushed the picture down while the person was clicking, so the click landed elsewhere on the employer's page.
   // Where the picture stands (its place here, the page's scroll inside it) is looked at all the time; a press within half a second of a change is not sent, nor its release.
@@ -112,8 +112,8 @@ function sayOnPicture(v, ...parts) {
   clearTimeout(v.holdTimer);
   v.holdTimer = setTimeout(() => { v.hold.hidden = true; }, 4000);
 }
-/** `v`: a stage view. Shows the words for input held back while the app fills (A96); returns nothing. */
-export const noteHeld = v => sayOnPicture(v, el('span', 'spinner'), el('span', '', heldWords(v.progress)));
+/** `v`: a stage view. Shows the words for input held back while the app fills (A96), or checks and presses a Send (`sending`); returns nothing. */
+export const noteHeld = (v, sending) => sayOnPicture(v, el('span', 'spinner'), el('span', '', sending ? t('pagesApplying.sendingTitle') : heldWords(v.progress)));
 /** A click on a picture that had just moved: nothing was sent to the page (A170). */
 export const noteMoved = v => sayOnPicture(v, el('span', '', t('helperFlow.pageMoved')));
 /** Draws what stands in the picture's place for the view's state `v.state` (live-frames.js stageState): a waiting, closed or not-watched note; `watchButton(label)` builds its Watch live button. Returns nothing. */

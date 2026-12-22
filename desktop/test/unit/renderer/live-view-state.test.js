@@ -55,3 +55,13 @@ test('main dropped the view while it streamed: the note says so and Watch live i
   const failed = run([{type: 'watch'}, {type: 'answer', ask: 1, ok: false, error: 'Jobadabra\'s browser did not answer.'}]).state;
   assert.deepEqual([failed.kind, failed.note], ['hidden', 'Jobadabra\'s browser did not answer.']);
 });
+
+// Owner, 22 Dec 2026: the preview opens on Send; after the confirmation the site's thank-you page stays as a picture instead of an empty drawer.
+test('a confirmed Send ends the stream and keeps the last picture, also once the page is gone', () => {
+  const still = run([{type: 'watch'}, {type: 'answer', ask: 1, ok: true}, {type: 'picture'}, {type: 'done'}]);
+  assert.deepEqual([still.state.kind, still.effects, streaming(still.state)], ['still', ['open', 'close'], false]);
+  const after = run([{type: 'done'}, {type: 'dropped'}, {type: 'page', open: false, error: GONE}, {type: 'hide'}], still.state);
+  assert.deepEqual([after.state.kind, after.effects], ['still', []]);
+  assert.equal(run([{type: 'watch'}, {type: 'done'}]).state.kind, 'hidden', 'no picture yet: nothing to keep');
+  assert.equal(run([{type: 'done'}]).effects.length, 0, 'a view nobody opened stays as it is');
+});
