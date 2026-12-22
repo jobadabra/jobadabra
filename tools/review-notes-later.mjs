@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Lists the low Claude review notes still open on merged PRs, for the one PR that fixes them all. Usage: GITHUB_REPOSITORY=o/r node tools/review-notes-later.mjs [since PR, default 5205]
+// Lists the low Claude review notes still open on merged PRs, for the one PR that fixes them all. Usage: GITHUB_REPOSITORY=o/r node tools/review-notes-later.mjs [since PR, default 5207]
 // Why (owner, 22 Dec 2026, "Yes, collect them (Recommended)"): low notes no longer hold a PR; their open threads on GitHub are the only list, no second store.
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
@@ -17,7 +17,7 @@ export const linesOf = pr => openThreads(pr.reviewThreads?.nodes).filter(t => se
 });
 
 const repo = process.env.GITHUB_REPOSITORY;
-const since = JSON.parse(gh('pr', 'view', process.argv[2] || '5205', '--json', 'mergedAt', '-R', repo)).mergedAt;
+const since = JSON.parse(gh('pr', 'view', process.argv[2] || '5207', '--json', 'mergedAt', '-R', repo)).mergedAt;
 const found = [];
 for (let after = '', more = true; more;) {
   const page = JSON.parse(gh('api', 'graphql', '-f', `query=${QUERY}`, '-f', `q=repo:${repo} is:pr is:merged merged:>=${since}`, ...(after ? ['-f', `after=${after}`] : []))).data.search;
