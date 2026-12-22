@@ -72,10 +72,16 @@ const paintSoon = () => { if (painting) return; painting = true; setTimeout(() =
 const STAGE_TABS = ['filling', 'needs', 'ready', 'sent'];
 /** A stage the person picked on its tab: a step Back returns from. */
 function pickTab(name) { visitPart('sessions', name, tab); showApplyingTab(name); }
+// The tab the person was on comes back after a refresh, a quit or an update (A210, owner, 0.9.97: "refreshing/restarting in Applying screen doesn't rememember/keep the same tab").
+// Kept: a press, a link, ⌘K, or following an open application; never the first tab the app chose by itself (pipeline-first). Unavailable storage leaves the tabs as before.
+const KEPT = 'jobadabra.applying-tab';
+const keptTab = () => { try { const name = localStorage.getItem(KEPT); return STAGE_TABS.includes(name) ? name : null; } catch { return null; } };
+const keepTab = name => { try { localStorage.setItem(KEPT, name); } catch { /* memory is optional */ } };
 /** Shows one stage of Applying: 'filling', 'needs', 'ready' or 'sent' (another name: the stage shown last, else Filling). A tab press, ⌘K or a link that opens a stage is kept over the first stage chosen for the person (pipeline-first). */
 export function showApplyingTab(name) {
   picked = true;
   showStage(name);
+  if (STAGE_TABS.includes(name)) keepTab(name);
 }
 function showStage(name) {
   tab = STAGE_TABS.includes(name) ? name : shared.applyingStage || 'filling';
@@ -102,7 +108,7 @@ function tabKey(event) {
 export function init(given) {
   deps = given;
   document.querySelectorAll('[data-applying-tab]').forEach(node => { node.addEventListener('click', () => pickTab(node.dataset.applyingTab)); node.addEventListener('keydown', tabKey); });
-  registerPart('sessions', showStage);
+  registerPart('sessions', showApplyingTab);   // Back lands on a tab: it is the one to keep too
   document.querySelectorAll('[data-applying-tab]').forEach(node => { node.tabIndex = node.dataset.applyingTab === tab ? 0 : -1; });   // one tab is in the tab order from the start
   $('ready-check').addEventListener('click', () => deps.open.check());
   $('ready-schedule').addEventListener('click', () => deps.open.schedule());
@@ -115,5 +121,7 @@ export function init(given) {
   // "Apply to jobs marked not eligible" decides who is in the groups (savedApply): its first read and every save draw them again (review of #4925).
   document.addEventListener('apply-settings-read', paintSoon);
   document.addEventListener('apply-saved', paintSoon);
-  paintReady();
+  const kept = keptTab();
+  if (kept) showApplyingTab(kept);
+  else paintReady();
 }
