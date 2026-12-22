@@ -25,7 +25,7 @@ test('the same words again within ten seconds are one event; later they are a ne
   keep(s, say('one'), NOW); keep(s, say('one'), NOW + 9000);
   assert.equal(list(s, NOW).items.length, 1);
   keep(s, say('one'), NOW + 60000);
-  assert.equal(list(s, NOW).items.length, 2);
+  assert.deepEqual(list(s, NOW + 60000).items.map(item => item.at), [NOW + 60000], 'the newest only (A197, owner, 22 Dec 2026)');
 });
 
 test(`at most ${KEEP_ITEMS} items and ${KEEP_DAYS} days`, () => {

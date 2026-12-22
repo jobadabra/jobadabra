@@ -35,7 +35,7 @@ function fakeSite(clock) {
   return site;
 }
 
-function rig({allowed = true, jobs = {apply: [job(1), job(2)], ready: [job(3)]}, settings = {}, attachments = {}} = {}) {
+function rig({keeper = null, allowed = true, jobs = {apply: [job(1), job(2)], ready: [job(3)]}, settings = {}, attachments = {}} = {}) {
   let id = 0;
   const r = {now: T0, allowed, jobs, settings, next: {apply: SLOT, ready: SLOT}, applied: [], used: [], again: [], mails: [], reports: [], began: [], storeDown: false};
   const apps = new Map(), sections = new Map(), events = [];
@@ -53,7 +53,7 @@ function rig({allowed = true, jobs = {apply: [job(1), job(2)], ready: [job(3)]},
   r.records = new Map();
   const terminals = {list: () => [...r.records.values()], byUrl: at => [...r.records.values()].find(each => each.url === at) || null, remove: session => r.records.delete(session), report: () => {}, startForm: given => { const item = {...given, startedAt: new Date(r.now).toISOString()}; r.records.set(given.id, item); return item; }};
   const cache = (item, state) => { item.background = {mode: state.mode, state: state.state, reason: state.reason || ''}; };
-  const side = createCloudSide({store: r.store, terminals, serial: work => work(), cache, itemFor: session => r.records.get(session) || null, closeSession: async () => true, notify: () => {}, tellAway: () => {}, applied: () => ({add: row => r.mails.push(row.title)}), log: () => {}, now: () => r.now});
+  const side = createCloudSide({keeper, store: r.store, terminals, serial: work => work(), cache, itemFor: session => r.records.get(session) || null, closeSession: async () => true, notify: () => {}, tellAway: () => {}, applied: () => ({add: row => r.mails.push(row.title)}), log: () => {}, now: () => r.now});
   r.site = fakeSite(() => r.now);
   const storage = {settings: () => copy(r.settings), saveSettings: patch => { r.settings = {...r.settings, ...copy(patch)}; }};
   // A new `open` is a new start of the app on the same store, settings and Applying list: what a crash leaves.
@@ -227,6 +227,27 @@ test('forms filled for Ready to send come back as the person\'s, complete or sto
   await r.runs.back();
   assert.deepEqual([[...r.records.keys()], r.settings.cloudRuns.entries], [[second], []]);
   assert.ok(r.again.includes(url(3)));
+});
+
+test('A118: a filled form\'s page is kept here; its card outlives our copy, and a run that may press is never kept', async () => {
+  const kept = new Map();
+  const keeper = {keepServed: (session, at, handoff) => !!kept.set(session, {at, handoff}), has: session => kept.has(session)};
+  const r = rig({keeper, jobs: {apply: [job(1)], ready: [job(3), job(4)]}});
+  await r.runs.leave('lock');
+  r.now = SLOT;
+  for (const task of ['auto', 'fill']) { const row = r.site.start(task, task === 'fill' ? ['prepared', 'prepared'] : []); if (task === 'fill') { row.state = 'finished'; for (const each of row.jobs) each.at = new Date(SLOT).toISOString(); } }
+  r.now = SLOT + HOUR;
+  await r.runs.back({all: true});
+  const filled = [...r.records.values()].filter(each => each.background.reason === FILLED);
+  assert.deepEqual([[...kept.values()].map(each => each.at), filled.map(each => each.background.server.saved)], [[url(3), url(4)], [true, true]], 'never the job of the run that sends by itself');
+  kept.delete(filled[1].id);   // its copy went (30 days, or the person ended it)
+  r.now = T0 + 25 * HOUR;
+  await r.runs.back();
+  assert.deepEqual([filled.map(each => r.records.has(each.id)), r.settings.cloudRuns.entries.filter(entry => entry.state === 'filled').map(entry => entry.jobs.map(each => each.url))], [[true, false], [[url(3)]]]);
+  assert.ok(r.again.includes(url(4)) && !r.again.includes(url(3)));
+  kept.delete(filled[0].id);
+  await r.runs.back();
+  assert.deepEqual([r.records.has(filled[0].id), r.settings.cloudRuns.entries.filter(entry => entry.state === 'filled')], [false, []]);
 });
 
 test('turning it off: results first; what cannot be asked is counted, kept, and written when the site answers again', async () => {

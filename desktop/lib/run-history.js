@@ -201,6 +201,7 @@ export function notice(run, locale) {
   if (run.scoreQueue) return null;   // the scoring queue after a Find jobs run (lib/pipeline-tasks.js scoreQueue): the scores land in the list, the run itself already said it ended
   if (run.tally) return {...scheduledWords(run.tally, locale), target: scheduledTarget(run.tally)};   // a scheduled Apply run (lib/scheduled-report.js): its words say it all, and a click opens where the person acts
   const said = run.rescore ? rescoreNotice(run, locale) : noticeText(run, locale);
+  if (said && run.kind === 'mail' && run.updateJob && run.ok !== false) return {...said, target: {view: 'jobs', job: run.updateJob}};   // one update: its job (A197)
   return said && (run.id == null ? said : {...said, target: {run: run.id}});   // no id, nothing to open
 }
 // Why (7 Nov 2026, #3108): a time-limited search keeps its partial verdict in every language; this helper formats authored copy separately from the run record and its raw result.

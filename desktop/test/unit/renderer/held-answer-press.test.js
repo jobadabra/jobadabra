@@ -5,6 +5,7 @@ import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
 
 install();
+const {SUPPORTED_LOCALES, setLocale} = await import('../../../i18n/index.js');
 const calls = [], reusable = new Set(['Notice period', 'Salary']);
 let reply = {ok: true, written: [{label: 'Notice period', found: true, ok: true}], judged: true}, keepReply = null;
 globalThis.window.pilot = {
@@ -35,7 +36,18 @@ test('a page that is gone goes back to Fill it again; a page that took nothing s
   reply = {ok: false, written: [{label: 'Notice period', found: false, ok: false}]};
   assert.equal(await answerInPage(item, given, on), 'refused');
   assert.deepEqual(names(), ['inPage', 'inPage'], 'nothing kept');
-  assert.match(toasts.at(-1)[1], /did not take this answer/);
+  assert.deepEqual(toasts.at(-1).slice(0, 2), ['The form did not take your answer', 'Notice period: type it in the live page.']);
+});
+
+// A178 (0.9.94, live): the toast was titled "Continue filling" and said "press Continue" on a drawer with no such button.
+test('a refused Use names the question and the step that works, and no button: nothing back, a failed call, an answer too long', async () => {
+  for (const [given_, words] of [[{ok: false, written: []}, 'Notice period: type it in the live page.'], [{ok: false, error: 'The browser did not answer.'}, 'The browser did not answer.'],
+    [{ok: false, tooLong: true}, 'Essay: at most 4000 characters. Shorten it, or type it in the live page.']]) {
+    reset(); reply = given_;
+    await answerInPage(item, given_.tooLong ? [...given, {question: 'Essay', value: 'x'.repeat(4001)}] : given, on);
+    assert.deepEqual(toasts.map(toast => toast.slice(0, 2)), [['The form did not take your answer', words]]);
+    assert.doesNotMatch(toasts[0].slice(0, 2).join(' '), /Continue/);
+  }
 });
 
 test('one of two answers refused: one notice names that field, nothing is kept, the drawer keeps what was typed (refused, no redraw)', async () => {
@@ -111,4 +123,24 @@ test('on a closed form, an answer no kept copy could hold is said, not dropped; 
   reset(); keepReply = {ok: true, saved: false, here: false};
   assert.equal(await keepAnswers(given, on, item, {inPage: true}), true);
   assert.equal(toasts.length, 0);
+});
+
+test('a question that ends its own sentence gets no colon after it, in every language', async () => {
+  const ask = async question => { reset(); reply = {ok: false, written: [{label: question, ok: false}]}; await answerInPage(item, [{question, value: 'x'}], on); return toasts[0][1]; };
+  assert.equal(await ask('Why here?'), 'Why here? Type it in the live page.');
+  assert.equal(await ask('Why here? *'), 'Why here? * Type it in the live page.');
+  assert.equal(await ask('Location'), 'Location: type it in the live page.');
+  try {
+    for (const locale of SUPPORTED_LOCALES) {
+      setLocale(locale);
+      for (const question of ['Why here?', 'Tell us.', 'Note:']) {
+        const words = await ask(question);
+        assert.ok(words.startsWith(`${question} `), `${locale}: ${words}`);
+        const next = words.slice(question.length + 1);
+        assert.equal(next[0], next[0].toLocaleUpperCase(), `${locale}: ${words}`);
+        assert.doesNotMatch(next, /^:/, `${locale}: ${words}`);
+      }
+      assert.match(await ask('Location'), /^Location\s?: /, locale);
+    }
+  } finally { setLocale('en'); }
 });

@@ -7,7 +7,7 @@
 // removed from the file. The answers and the address stay 30 days, and a form reopened later may ask its site's sign-in again. Guard: test/unit/main/kept-forms.test.js.
 import fs from 'node:fs';
 import path from 'node:path';
-import {answersFromSnapshot, matchAnswers, otherPlaces, pageKey} from './ready-handoff.js';
+import {answersFromSnapshot, matchAnswers, nightOf, otherPlaces, pageKey} from './ready-handoff.js';
 import {addressKey, formUrl} from './form-address.js';
 import {markedSession} from './session-tab.js';
 import {linkedinAddress} from './submit-proof.js';
@@ -76,6 +76,17 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     const lost = unread(session), next = {...merged(previous, {session, jobUrl, handoff, byPerson}, now()), ...(lost ? {lost} : {})};
     write(session, {...next, cookies: undefined, sealed: next.cookies.length && seal ? seal(JSON.stringify(next.cookies)) : ''});
     return seal ? next : {...next, cookies: []};
+  }
+  // Why (A118, owner, 22 Dec 2026: "Yes, with both changes"): a form our servers filled could only be opened in the person's browser. Its hand-off's fields are the last page's only, so the night's own
+  // answers for the earlier steps are kept beside them, and the form starts again from the job's address. Never a LinkedIn job (its session stays in the Keychain).
+  /** Keeps a form our server filled (the site's hand-off: {url, storage, snapshot, night}) as this session's kept form. -> the kept form, or null (nothing to fill from, or it cannot be kept). */
+  function saveServed(session, jobUrl, handoff) {
+    if (linkedinAddress(jobUrl) || !save(session, jobUrl, handoff)) return null;
+    const saved = load(session), held = new Set(saved.answers.map(keyOf)), earlier = nightOf(handoff.night).answers.filter(each => !held.has(keyOf(each)));
+    const next = {...saved, start: jobUrl, addresses: [...new Set([...saved.addresses, pageKey(jobUrl)])], pages: [...new Set([...saved.pages, addressKey(jobUrl)])], answers: [...earlier, ...saved.answers].slice(-MAX_ANSWERS)};
+    if (!next.answers.length) { forget(session); return null; }
+    write(session, next);
+    return read(session);
   }
   const savedAt = session => { const kept = load(session); return fresh(kept) ? kept.at : null; };
   /** Apply a manual read to the same known form and checkpoint. Preserves the original cookie capture time. */
@@ -190,7 +201,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const unproven = session => unprovenFields(load(session));
   /** The form opens again, or its page cannot be read: nothing of theirs is known to be in it. */
   const unprove = session => { const kept = load(session); if (kept?.version === 1 && kept.proven?.length) write(session, {...kept, proven: []}); };
-  return {drafts, files, boxesFor, theirsFor, unread, notTheirs, unproven, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, offeredAgain, noteAsked, markChecked, answerMine, keptAnswers};
+  return {saveServed, drafts, files, boxesFor, theirsFor, unread, notTheirs, unproven, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, offeredAgain, noteAsked, markChecked, answerMine, keptAnswers};
 }
 
 const instances = new WeakMap();

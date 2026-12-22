@@ -152,11 +152,21 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     const back = [], again = [], forms = row && row.state !== 'deleted' ? row.jobs : [];
     for (const job of entry.jobs) {
       const told = forms.find(each => each.job === job.code), reason = reasonOf(told);
-      if (reason && await side.adoptFilled(job, {...config('fill'), reason}, formFacts(entry, row, told, reason))) back.push(job); else again.push(job.url);
+      const filled = reason ? await site.handoff(storage, job.code).catch(() => null) : null;   // the page to keep here (A118); none: the card offers Open in my browser, as before
+      if (reason && await side.adoptFilled(job, {...config('fill'), reason}, formFacts(entry, row, told, reason), filled?.ok ? filled : null)) back.push(job); else again.push(job.url);
     }
     schedule.again(again);
     if (back.length) { report.began(report.expect(entry.kind, back), back.map(job => job.url), {server: true, waits: entry.waits}); put({...entry, state: 'filled', until: Date.parse(row.at) + COPY_MS, jobs: back}); } else drop(entry);
     log('scheduled run: forms are back', {kind: entry.kind, forms: back.length, again: again.length});
+  }
+
+  /** Our server's copy of these forms is gone: each leaves the list, except one whose copy is kept on this computer. */
+  async function expire(entry) {
+    const gone = [], kept = [];
+    for (const job of entry.jobs) (await side.savedServed(job.session) ? kept : gone).push(job);
+    for (const job of gone) await side.letGo(job.session, [FILLED, NEEDS]);
+    if (gone.length) schedule.again(gone.map(job => job.url));
+    if (kept.length) put({...entry, jobs: kept}); else drop(entry);
   }
 
   /** The computer is here: `all` when the person is back, else only what is due. Asks who does each run, collects results, and lets go of forms whose copy on our server is gone. */
@@ -167,7 +177,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
       for (const job of entry.jobs.filter(each => each.stopped && !each.heard)) await tellStop(job.code);   // a Stop pressed with no network is told again
       if (entry.state === 'free') await release(entry);
       else if (['handing', 'sent'].includes(entry.state)) { if (entry.back || entry.slot <= now() || !allowed() || schedule.next(entry.kind) === null) await ask(entry); }
-      else if (entry.state === 'filled' && now() > entry.until) { for (const job of entry.jobs) await side.letGo(job.session, [FILLED, NEEDS]); schedule.again(entry.jobs.map(job => job.url)); drop(entry); }
+      else if (entry.state === 'filled' && now() > entry.until) await expire(entry);
       if (fresh(entry).state === 'held') await collect(fresh(entry));
     }
     return book().entries.length;

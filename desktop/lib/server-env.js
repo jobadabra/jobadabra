@@ -41,7 +41,7 @@ import {keptFormsFor} from './kept-forms.js';
 import {applicationSent} from './mail-after-send.js';
 import * as gmailOffer from './gmail-offer.js';
 import {t} from '../i18n/server-notices.js';
-import {answerReporter, appliedHook, errorWatcher, formIssue, notify, proposalReporter, sharedLogger, tellWindow} from './server-hooks.js';
+import {answerReporter, appliedHook, errorWatcher, formIssue, notify, servedCopyGone, proposalReporter, sharedLogger, tellWindow} from './server-hooks.js';
 import {NAMES} from './ai/names.js';
 import {cvFactsText} from '../shared/app-core/cv-facts.js';
 import {configForPrompt} from './config-text.js';
@@ -67,9 +67,19 @@ export function sessionSubmitted(url) {
   const found = terminals.list().filter(session => String(session.url || '').replace(/\/$/, '') === same);
   for (const session of found) {
     if (session.outcome !== 'submitted') terminals.setOutcome(session.id, 'submitted');
+    if (session.background?.server?.saved) servedCopyGone(session.id);   // sent: its saved answers and sign-in go with it (A118)
     terminals.remove(session.id);
   }
   return found.length ? found[found.length - 1].id : null;
+}
+
+/** The job at `url` was dismissed on Jobs: a card that would go on from a copy kept here leaves the list, and the copy is deleted (A118). */
+export function dropServed(url) {
+  const same = String(url || '').replace(/\/$/, '');
+  for (const session of terminals.list().filter(each => each.background?.server?.saved && String(each.url || '').replace(/\/$/, '') === same)) {
+    servedCopyGone(session.id);
+    terminals.remove(session.id);
+  }
 }
 
 // Sessions whose job is already Applied (or past it) in Notion: the form was submitted — that is what Applied
