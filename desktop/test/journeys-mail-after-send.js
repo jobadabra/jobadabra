@@ -64,7 +64,7 @@ test('journey: marked Applied here, then a receipt our servers read is applied w
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mail-cloud-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   const kept = {hostedSearch: {on: true}};
-  const storage = {settings: () => kept, saveSettings: patch => Object.assign(kept, patch), path: name => path.join(dir, name), secret: () => ''};
+  const storage = {settings: () => kept, saveSettings: patch => Object.assign(kept, patch), path: name => path.join(dir, name), secret: () => '', setSecret: () => {}, userData: dir, dataDir: dir, readText: () => '', writeText: () => {}};
   await localEnv(storage, () => {}, {find: async url => ({url, title: 'SRE', company: 'Acme', status: 'unreviewed'}), setStatus: async () => ({ok: true}), runs: null, wait: async () => {}}).markApplied('https://jobs.example.test/obs');
   let given;
   const call = async (_, route, options = {}) => (route.endsWith('/decisions') && !options.method ? {ok: true, decisions: [{id: '1111222233334444', kind: 'Confirmation received'}]} : {ok: true});
