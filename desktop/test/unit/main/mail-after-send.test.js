@@ -94,19 +94,3 @@ test('that check asks only for mail since the last one that read it; a check you
   assert.ok(!mailArgs(storage, NOON).includes('--after'));
   assert.ok(!mailArgs({settings: () => ({}), secret: () => ''}, NOON, {sinceLast: true}).includes('--after'), 'never checked: the usual look-back');
 });
-
-test('a job the app marks Applied starts the clock; one it could not save does not', async t => {
-  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
-  const {localEnv} = await import('../../../lib/server-env.js');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mail-after-'));
-  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
-  const {state, start, kept} = rig();
-  t.after(start().stop);
-  const storage = {settings: () => kept, saveSettings: patch => Object.assign(kept, patch), secret: () => '', setSecret: () => {}, userData: dir, dataDir: dir, readText: () => '', writeText: () => {}};
-  const env = saved => localEnv(storage, () => {}, {find: async url => ({url, title: 'SRE', company: 'Acme', status: 'unreviewed'}), setStatus: async () => saved, runs: null, wait: async () => {}});
-  await env({ok: false, error: 'no'}).markApplied('https://jobs.example.test/1');
-  assert.equal(kept.mailAfterSend, undefined);
-  await env({ok: true}).markApplied('https://jobs.example.test/1');
-  assert.deepEqual(kept.mailAfterSend, {first: NOON, last: NOON});
-  assert.ok(state.due);
-});

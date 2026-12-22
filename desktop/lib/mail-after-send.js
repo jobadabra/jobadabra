@@ -6,6 +6,7 @@ import {cadence} from './cadence.js';
 import {gmailConnected} from './gmail-offer.js';
 import {log as appLog} from './log.js';
 import {nextMailAt} from './schedule.js';
+import {isTwin} from './twin.js';
 
 export const AFTER_MS = 3 * 60000, MOST_MS = 10 * 60000, NEAR_MS = 10 * 60000, STALE_MS = 60 * 60000, BUSY_MS = 30000, START_MS = 60000;
 const CONFIRMED = /Application received/;   // the check's own words for a recorded confirmation (src/ai/mail_lines.py)
@@ -14,6 +15,7 @@ let active = null;
 /** An application was sent (lib/server-env.js markApplied). Nothing where no check was started: a twin, a demo, a test. */
 export const applicationSent = () => active?.sent();
 
+/** -> when the group {first, last} (ms of its first and last send) is due its check (ms). */
 export const dueAt = group => Math.min(group.last + AFTER_MS, group.first + MOST_MS);
 
 /** -> why this group gets no check, or '' when it does. */
@@ -26,12 +28,21 @@ export function skipWhy(settings, group, now, {connected = gmailConnected, track
   return next != null && next <= now + NEAR_MS ? 'a scheduled check is due' : '';
 }
 
+/** -> the app's own check() and busy() for startMailAfterSend: the ordinary Gmail check, narrowed to mail since the last one, and whether anything runs or waits. */
+export const mailAfterSendParts = (storage, {pipeline, log, notionGate}) => ({
+  check: () => pipeline.checkMail(storage, log, 'schedule', {sinceLast: true}),
+  busy: () => !!pipeline.running() || pipeline.queued().length > 0,
+  tracking: () => notionGate.tracking(storage),
+  twin: isTwin,   // a twin runs nothing by itself (lib/twin.js)
+});
+
 /**
  * check(): runs the ordinary Gmail check -> {ok, run}. busy(): a search or a check is running or waiting; then this waits.
  * connected(), tracking(): whether Gmail and the store are there. -> {sent, stop}
  */
-export function startMailAfterSend(storage, {check, busy, connected = gmailConnected, tracking = () => true, clock = Date.now, log = appLog,
+export function startMailAfterSend(storage, {check, busy, connected = gmailConnected, tracking = () => true, twin = () => false, clock = Date.now, log = appLog,
   timers = {set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id)}}) {
+  if (twin()) return {sent() {}, stop() {}};
   let timer = null, checking = false;
   const group = () => storage.settings().mailAfterSend || null;
   const keep = value => storage.saveSettings({mailAfterSend: value});

@@ -86,16 +86,16 @@ def _allowed(google, part):
     return granted is None or part in granted
 
 
-def reader(read_budget=None):
+def reader(read_budget=None, after=None):
     """Where the check reads mail: the Gmail route src/sources/gmail_route.py picks (Truto, then the app password while it is
     switched on), with Calendar through the Google sign-in if there is one; otherwise the Google sign-in alone (Calendar only while
-    google_scopes.GMAIL_THROUGH_GOOGLE is off). None: nothing connected. The desktop supplies a budget for relay reads."""
+    google_scopes.GMAIL_THROUGH_GOOGLE is off). None: nothing connected. The desktop supplies a budget for relay reads. `after` (epoch seconds): searches ask only for mail since then."""
     deadline = time.monotonic() + read_budget if read_budget is not None else None
     google = Google.from_env()
     found = mail_reader(google) or google
     if deadline is not None and isinstance(found, gmail_route.GmailTruto):
         found.read_deadline = deadline
-    return found
+    return Since(found, after) if after and found else found
 
 
 def reads_calendar(found):
@@ -213,13 +213,11 @@ def main(argv=None):
     parser.add_argument('--log-run', action='store_true',
                         help='log this check to Notion ⏰ Search runs even without --send (the desktop app always does)')
     args = parser.parse_args(argv)
-    google = reader(args.read_budget)
+    google = reader(args.read_budget, args.after)
     if not google:
         print('Gmail + Calendar is off: Google is not connected or JOBADABRA_DISABLE includes mail. '
               'See README → Gmail and Calendar.')
         return 0
-    if args.after:
-        google = Since(google, args.after)
     stores = open_stores()  # the active store: this Mac's (sqlite) or Notion; JOBADABRA_STORE picks it
     sender = reminder_sender = items_sender = None
     from ..features import disabled

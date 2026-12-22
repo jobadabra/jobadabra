@@ -1,0 +1,30 @@
+// Journey (A182), registered by journeys.test.js: a job the app marks Applied gets one Gmail check 3 minutes later, narrowed to mail since the last one; a job it could not save gets none.
+// The app's own markApplied and scheduler; the check, the store's write and the clock are fakes.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {test} from 'node:test';
+import {mailAfterSendParts, startMailAfterSend} from '../lib/mail-after-send.js';
+import {localEnv} from '../lib/server-env.js';
+
+test('journey: Applied, then one check 3 minutes later', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mail-after-'));
+  const NOON = new Date(2026, 11, 22, 12, 30).getTime();
+  const kept = {setupDone: true, lastMailAt: new Date(NOON - 3600000).toISOString(), lastMailOkAt: new Date(NOON - 3600000).toISOString()};
+  const storage = {settings: () => kept, saveSettings: patch => Object.assign(kept, patch), secret: () => '', setSecret: () => {}, userData: dir, dataDir: dir, readText: () => '', writeText: () => {}};
+  const asked = [], state = {now: NOON, due: null};
+  const pipeline = {checkMail: async (...args) => { asked.push(args[3]); return {ok: true, run: {}}; }, running: () => null, queued: () => []};
+  const running = startMailAfterSend(storage, {...mailAfterSendParts(storage, {pipeline, log: () => {}, notionGate: {tracking: () => true}}), connected: () => true, clock: () => state.now, log: () => {},
+    timers: {set: (fn, ms) => { state.due = {fn, ms}; return state.due; }, clear: () => { state.due = null; }}});
+  t.after(() => { running.stop(); fs.rmSync(dir, {recursive: true, force: true}); });
+  const env = saved => localEnv(storage, () => {}, {find: async url => ({url, title: 'SRE', company: 'Acme', status: 'unreviewed'}), setStatus: async () => saved, runs: null, wait: async () => {}});
+  await env({ok: false, error: 'no'}).markApplied('https://jobs.example.test/1');
+  assert.equal(state.due, null, 'not saved: no check');
+  await env({ok: true}).markApplied('https://jobs.example.test/1');
+  assert.equal(state.due.ms, 3 * 60000);
+  state.now += state.due.ms;
+  await state.due.fn();
+  assert.deepEqual(asked, [{sinceLast: true}]);
+  assert.equal(kept.mailAfterSend, null);
+});
