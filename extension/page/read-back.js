@@ -157,6 +157,17 @@
   // so every correct pick read as another one (Breitling: Country and language left). Guard: app-core/test/picklist-hidden-key.test.js.
   const comboShown = (el, value) => (value.type === 'hidden' ? el.value : value.textContent || value.value);
   // What the fill's own marks say of a control: gaveUp, its attempt log is spent (page/attempts.js); real, rung 0 typed it for real, kept or lost (page/fill-verify.js).
+  // The words a filled question shows, by the field id the form reader gave it (A157, 22 Dec 2026: a place the applicant chose goes with the open questions, extension/filled-context.js):
+  // a menu's chosen option, a custom dropdown's choice, a radio group's checked option, a box's text; '' for anything empty or else.
+  const shownFor = id => {
+    const radio = id.startsWith('radio:') && [...document.getElementsByName(id.slice(6))].find(each => each.type === 'radio' && each.checked);
+    if (radio) return String(radio.labels?.[0]?.textContent || radio.value || '');
+    const el = document.getElementById(id) || document.getElementsByName(id)[0];
+    if (!el || stateOf(el) !== 'committed') return '';
+    if (el.tagName === 'SELECT') return el.options[el.selectedIndex]?.text || '';
+    if (el.getAttribute('role') === 'combobox') { const value = comboValue(el); return value ? String(comboShown(el, value) || '') : ''; }
+    return ['checkbox', 'radio', 'password', 'file'].includes(el.type) || el.tagName === 'TEXTAREA' ? '' : String(el.value || '');
+  };
   const marksOf = el => ({...(el.hasAttribute('data-jobadabra-gaveup') ? {gaveUp: true} : {}), ...(el.getAttribute('data-jobadabra-real') ? {real: el.getAttribute('data-jobadabra-real')} : {})});
   const stateOf = el => {
     if (!el) return 'empty';
@@ -312,5 +323,5 @@
     if (el.hasAttribute('data-jobadabra-picked')) return severalAt(el) ? oursAmong(el) : !pickedOther(el, String(shown).slice(0, 320)) || chipsOf(el).some(names => minePicks(el).some(pick => names.has(pick)));
     return gave ? gave === alnum(String(shown).slice(0, 160)) : ourMark(el);
   };
-  window.__jobadabraReadBack = {writtenByUs, notePicks, customSelects, choicesOf, optionsOf, takesSeveral, stateOf, MENU, answered, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, takes, fileState, fileWhy, fileSilent, besideFile, newWords, shownText, baseline, namesIn, shownSlot, pass};
+  window.__jobadabraReadBack = {writtenByUs, notePicks, customSelects, choicesOf, optionsOf, takesSeveral, stateOf, MENU, answered, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, takes, fileState, fileWhy, fileSilent, besideFile, newWords, shownText, baseline, namesIn, shownSlot, pass, shownFor};
 })();

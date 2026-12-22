@@ -1,0 +1,53 @@
+{
+ "shape": "a posting in several countries whose form asks which place the applicant applies for; the place is already chosen and a sponsorship question is open",
+ "origin": "hand-cut",
+ "why": "A157, 22 Dec 2026 (met live on 0.9.89): the person chose Zurich in the form's Location, but the answer call saw only the open questions, so the work table read Amsterdam, London and Zurich, they disagreed, and the sponsorship question stayed the person's though a Swiss B permit answers it. The questions the form already answers now go with the open ones (extension/filled-context.js); an e-mail box and a free-text answer never do.",
+ "control": {
+  "build": "0.9.89",
+  "failed": "told: the chosen Location with the answer call"
+ },
+ "sample": "a hand-made form: Location chosen, an e-mail box and a free-text answer filled, the sponsorship question open",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/chosen-place-with-permit-question-1/apply",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": [
+    {
+     "field": "sponsor",
+     "question": "If hired, will you require immigration assistance or employer sponsorship?",
+     "value": "No",
+     "confidence": "high",
+     "note": "",
+     "category": "knockout",
+     "use": "fill"
+    }
+   ]
+  }
+ },
+ "expect": {
+  "told": [
+   "\"filled_fields\":[{\"field\":\"location\",\"label\":\"Location\",\"value\":\"Zürich, Zurich, Switzerland\"}]"
+  ],
+  "notTold": [
+   "pressed the submit",
+   "{\"field\":\"contact-mail\",\"label\":\"Contact e-mail\",\"value\"",
+   "{\"field\":\"why\",\"label\":\"Why us?\",\"value\""
+  ],
+  "seconds": 30
+ },
+ "start": "panel"
+}
