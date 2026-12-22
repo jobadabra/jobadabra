@@ -1000,7 +1000,7 @@ button.danger-solid:disabled { opacity: 1; background: var(--danger-surface); co
 .cvc-fixrow { display: flex; gap: var(--sp-3); align-items: flex-start; margin-top: var(--sp-3); }
 .cvc-fixrow .ui-pill { flex: none; }
 /* Application session → Form completion: "Before you submit" (knockout questions, which CV goes in). */
-.ss-before { display: grid; gap: var(--sp-2); margin: var(--sp-3) 0 0; }
+.ss-before { display: grid; gap: var(--sp-2); }   /* A135: a part of the drawer's column (.ss-main spaces it), no longer inside the one list */
 .ss-before-row { display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--surface-2); }
 .ss-before-row > div { flex: 1; min-width: 0; }
 .ss-before-row b { display: block; }

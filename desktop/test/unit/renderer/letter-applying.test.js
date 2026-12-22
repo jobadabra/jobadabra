@@ -73,3 +73,47 @@ test('Applying forwards failed delivery and offers the same manual recovery stat
   assert.equal(document.getElementById('ss-before-letter-btn').textContent, 'Open cover letter');
   assert.doesNotMatch(document.getElementById('ss-form-pill').textContent, /Ready to submit/);
 });
+
+// A135, Claude's note on #5188: the drawer's "one more left" for a letter must not outlive what is known. A check with no answer, or a form card no longer drawn, clears it.
+test('A135: the letter counted as one more left is cleared when the check finds nothing or the form card is no longer drawn', async () => {
+  const {letterLeft} = await import('../../../renderer/letter-open.js');
+  const item = {id: 'stale', url: 'https://example.test/stale', kind: 'form', status: 'done', inChrome: true};
+  const before = window.pilot.cvOf;
+  try {
+    window.pilot.cvOf = async () => ({tailored: false, coverLetterStatus: status});
+    showFormCard(item, {total: 3, left: 1, letterAsked: true});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(letterLeft('stale'), 1, 'positive control: a letter not ready is one more left');
+    window.pilot.cvOf = async () => null;
+    showFormCard({...item, url: 'https://example.test/stale-2'}, {total: 3, left: 1, letterAsked: true});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(letterLeft('stale'), 0, 'the check found nothing: not counted');
+    window.pilot.cvOf = async () => ({tailored: false, coverLetterStatus: status});
+    showFormCard({...item, url: 'https://example.test/stale-3'}, {total: 3, left: 1, letterAsked: true});
+    await new Promise(resolve => setImmediate(resolve));
+    showFormCard(item, {total: 0, left: 0});   // the form card is not drawn: nothing to count
+    assert.equal(letterLeft('stale'), 0, 'no form card: not counted');
+  } finally { window.pilot.cvOf = before; }
+});
+
+// A135, Claude's second note on #5188: a check still running when the card hides must not count the letter again,
+// and a draw of another application must not drop this application's own answer.
+test('A135: a letter check that answers late counts only for the latest draw of its own application', async () => {
+  const {letterLeft} = await import('../../../renderer/letter-open.js');
+  const before = window.pilot.cvOf;
+  const late = [];
+  window.pilot.cvOf = url => new Promise(resolve => late.push({url, answer: () => resolve({tailored: false, coverLetterStatus: status})}));
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  try {
+    const a = {id: 'late-a', url: 'https://example.test/late-a', kind: 'form', status: 'done', inChrome: true};
+    showFormCard(a, {total: 3, left: 1, letterAsked: true});
+    showFormCard(a, {total: 0, left: 0});   // the card hides while the check runs
+    late.shift().answer(); await tick();
+    assert.equal(letterLeft('late-a'), 0, 'a hidden card counts no letter, even when its check answers late');
+    const b = {id: 'late-b', url: 'https://example.test/late-b', kind: 'form', status: 'done', inChrome: true};
+    showFormCard({...a, url: 'https://example.test/late-a2'}, {total: 3, left: 1, letterAsked: true});   // a new address: the 4 s answer cache does not answer it
+    showFormCard(b, {total: 3, left: 1, letterAsked: false});   // another application drawn before A's answer
+    late.shift().answer(); late.shift().answer(); await tick();
+    assert.equal(letterLeft('late-a'), 1, "A's own answer still counts for A");
+  } finally { window.pilot.cvOf = before; }
+});

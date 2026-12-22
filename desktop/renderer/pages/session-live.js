@@ -3,6 +3,7 @@
 // fields still empty framed, a note line, then the actions. Four states: Filling, A bot check needs you, Review, Ready to submit. Pictures, the page's
 // facts and the dropdown/file asks come from main's 'liveEvent' (lib/live-view-handlers.js); the person's mouse and keys go back as liveInput.
 // Guard: test/unit/renderer/session-live.test.js.
+import {letterLeft} from '../letter-open.js';
 import {oneCount} from '../session-steps-list.js';
 import {noteContinue, stopHeldFor} from '../stop-guard.js';
 import '../../i18n/screens-pages.js';
@@ -345,12 +346,12 @@ function watchButton(v, card) {
 // The band's status, with the questions still open by name: the form's own list, or else the fields the page shows empty.
 function statusOf(v, item, card, form, drafts) {
   const open = askedItems(form).map(one => one.label).filter(label => !drafts.includes(label));
-  return drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id), facts: v.facts, count: oneCount(form), names: [...new Set([...open, ...(v.facts?.left || []).map(box => box.label)])]});
+  return drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id), facts: v.facts, count: oneCount(form), names: [...new Set([...open, ...(v.facts?.left || []).map(box => box.label)]), ...(letterLeft(item.id) ? ['setup:cover-letter'] : [])]});   // A135: the letter counts too
 }
 function drawCard(item, on = view?.on) {
   const form = on?.formState?.(item.id) || item.background, drafts = readyDrafts(item.background, form);
   const named = askedItems(form).filter(one => !drafts.includes(one.label)).length;   // what the drawer's one list asks: the number said is the number of its rows
-  const v = viewFor(item), openCount = openHere(form, v.typed).length, leftCount = leftClosed(form, v.typed).length;
+  const v = viewFor(item), openCount = openHere(form, v.typed).length, leftCount = leftClosed(form, v.typed).length + letterLeft(item.id);   // A135: a letter not ready is one more left
   const card = sessionCard(item, {facts: v.facts, asks: named, open: openCount, left: leftCount, closed: v.state.kind === 'closed', linkOff: shared.formsOpen?.linkOff, pageOpen: !!v.pageOpen, check: form?.check === true, count: oneCount(form)});
   v.card = card; v.item = item;
   holdTold(item.id, card.live === true);

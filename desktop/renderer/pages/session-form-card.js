@@ -1,6 +1,7 @@
 // Session page: the form's progress (the list's thin bar and its pill), the "Filled answers" fold, the missing-letter row, and the CV actions the ⋯ menu offers
 // (owner, 9 Dec 2026: one list, the rest folded; Tailor my CV, Check match and Add job to my list moved from a row into ⋯). Moved out of session-needs.js, which calls
 // showFormCard from showFormState. Guarded by test/unit/main/form-tab-closed.test.js, test/unit/renderer/letter-applying.test.js and need-proposal.test.js.
+import {noteLetter} from '../letter-open.js';
 import {shownQuestion} from '../full-question.js';
 import '../../i18n/screens-pages.js';
 import {addWords} from './add-result.js';
@@ -19,6 +20,8 @@ import {formGone} from './session-needs.js';  // cycle by design: used inside fu
 // The letter row and the ⋯ menu's CV actions read which CV and letter go in (lib cvOf): the general CV or one tailored to this job, with a way to tailor it.
 // A knockout question is marked on its own row of the list (need-knockout.js), not in a row of its own here (owner, 9 Dec 2026: "the visa question appears twice").
 let beforeRead = 0; // only the latest card draw may use an asynchronous letter/CV answer
+const letterReads = new Map();   // A135: session id → its latest letter check; only that one may set its count (Claude's note on #5188)
+const nextRead = item => { const n = (letterReads.get(item.id) || 0) + 1; letterReads.set(item.id, n); return n; };
 const cvSeen = new Map();   // job url → {at, info}
 async function cvInfo(url, given, failed) {
   const key = `${url}:${!!given}:${!!failed}`, known = cvSeen.get(key);
@@ -64,16 +67,17 @@ export function cvMenu(item, {done = () => {}, problem = () => {}} = {}) {
 }
 // The missing approved letter: a row above the list (it decides an application more than any field), its pill beside the bar.
 function showBefore(item, account = false, letterGiven = false, letterAsked = false, letterFailed = false) {
-  const read = ++beforeRead;
+  const read = ++beforeRead, mine = nextRead(item);
   lastDraw.set(item.id, [account, letterGiven, letterAsked, letterFailed]);
   show($('ss-before-letter'), false);
   show($('ss-before'), false);
   // A sign-in or sign-up page is not the application: no CV goes there (owner, 8 Oct 2026).
-  if (isSubmitted(item) || !item.url || account) return;
+  if (isSubmitted(item) || !item.url || account) { noteLetter(item, false); return; }
   cvInfo(item.url, letterGiven, letterFailed).then(info => {
-    if (!info || read !== beforeRead) return;
-    const letter = info.coverLetterStatus;
-    const letterMissing = letterAsked && letter && !letter.ready;
+    const letter = info?.coverLetterStatus;
+    const letterMissing = !!(letterAsked && letter && !letter.ready);
+    if (letterReads.get(item.id) === mine) noteLetter(item, letterMissing);   // A135: its own latest check sets the count; nothing known, nothing counted
+    if (read !== beforeRead || !info) return;
     show($('ss-before-letter'), !!letterMissing);
     show($('ss-before'), !!letterMissing);
     if (!letterMissing) return;
@@ -144,7 +148,7 @@ export function showFormCard(item, state) {
   showBar(item, state, parts);
   $('ss-form-pill').replaceChildren(...formPill(item, state, parts));
   card.hidden = !state?.total || gone;
-  if (card.hidden) { show($('ss-before'), false); return; }
+  if (card.hidden) { show($('ss-before'), false); nextRead(item); noteLetter(item, false); return; }   // A135: no form card, no letter counted
   showBefore(item, !!state.account, state.letterGiven === true, state.letterAsked === true, state.letterFailed === true);
   fillFold(card, item, state, parts);
 }

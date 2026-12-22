@@ -1,4 +1,5 @@
 import {date as displayDate} from '../../i18n/format.js';
+import {onLetterChange} from '../letter-open.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {silentChromeButtons} from './silent-chrome.js';
@@ -184,6 +185,8 @@ function sentBand(item) {
   $('ss-actions').replaceChildren();
 }
 /** The drawer's next step for `item`; one that is being ended says so instead, with nothing to press (session-ending.js). */
+// A135: when the letter row's check finds the letter ready or not, the drawer draws again so its count follows.
+onLetterChange(item => renderNextStep(item));
 export function renderNextStep(item) {
   if (item.background && isSubmitted(item)) { closeLive(); sentBand(item); } else drawStep(item);
   paintEnding(item);
