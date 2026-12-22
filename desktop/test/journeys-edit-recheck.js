@@ -112,12 +112,14 @@ test('scenario (A176): only an app that cannot be reached is said on the panel; 
   const run = async replies => {
     const said = [], note = {hidden: true}, asked = [], timers = [];
     const recheck = new Function('send', 'note', 'APP_DOWN', '$', 'NOTE', 'setTimeout', 'waitsForPerson', 'filling', 'stopped', `${body}; return recheck;`)(
-      async () => { asked.push(1); return replies.shift(); }, text => { said.push(text); note.hidden = false; }, () => 'down', () => note, '.note', fn => timers.push(fn), true, false, false);
+      async () => { asked.push(1); const reply = replies.shift(); if (reply === 'lost') throw new Error('port closed'); return reply; }, text => { said.push(text); note.hidden = false; }, () => 'down', () => note, '.note', fn => timers.push(fn), true, false, false);
     await recheck();
     while (timers.length) { timers.shift()(); await new Promise(resolve => setImmediate(resolve)); }
     return {said, asked: asked.length, note, recheck};
   };
   assert.deepEqual((({said, asked}) => ({said, asked}))(await run([{ok: false}, {ok: false}])), {said: [], asked: 2}, 'busy: one more try, no words');
+  const lost = await run(['lost']);
+  assert.deepEqual([lost.said, lost.asked], [['down'], 1], 'the message itself failing is said too');
   const down = await run([{ok: false, down: true}, {ok: true}]);
   assert.deepEqual([down.said, down.asked], [['down'], 1]);
   await down.recheck();

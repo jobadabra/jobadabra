@@ -419,9 +419,9 @@
   // Silent: a busy or unsure AI is asked once more and nothing is said. Only an app that cannot be reached is said on the panel (and unsaid once it answers), so an old count is never left without a word.
   let saidDown = false;
   const recheck = (again = false) => send({type: 'panelCheck'}).catch(() => null).then(answer => {
-    if (answer?.down) { saidDown = true; note(APP_DOWN()); return; }
-    if (answer?.ok && saidDown) { saidDown = false; $(NOTE).hidden = true; }
-    if (answer && !answer.ok && !again) setTimeout(() => { if (waitsForPerson && !filling && !stopped) recheck(true); }, 15000);
+    if (!answer || answer.down) { saidDown = true; note(APP_DOWN()); return; }
+    if (answer.ok && saidDown) { saidDown = false; $(NOTE).hidden = true; }
+    if (!answer.ok && !again) setTimeout(() => { if (waitsForPerson && !filling && !stopped) recheck(true); }, 15000);
   });
   const afterEdit = window.__jobadabraRecheckAfterEdit?.({run: () => recheck(), waiting: () => waitsForPerson, busy: () => filling || stopped});
   for (const kind of afterEdit?.events || []) document.addEventListener(kind, afterEdit, {capture: true, passive: true});
