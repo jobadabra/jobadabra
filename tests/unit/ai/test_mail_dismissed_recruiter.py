@@ -32,6 +32,11 @@ class DismissedRecruiterTests(unittest.TestCase):
     def test_a_message_from_before_the_dismissal_does_not(self):
         self.assertEqual(self.check(message('2020-01-01T10:00:00+00:00')), 'Dismissed')
 
+    def test_a_closed_job_keeps_its_stage(self):
+        """Closed is what Dismiss writes past the lead stage: bringing it back as a lead would lose where it was."""
+        self.stores.applications.update(self.stores.applications.get(URL)['id'], {'stage': 'Closed'})
+        self.assertEqual(self.check(message('2099-01-01T10:00:00+00:00')), 'Closed')
+
     def test_another_sender_does_not(self):
         self.assertEqual(self.check(message('2099-01-01T10:00:00+00:00', 'Bo <bo@other.example>')), 'Dismissed')
 

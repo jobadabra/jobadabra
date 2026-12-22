@@ -192,10 +192,10 @@ def said_role(role, email):
 
 def dismissed_recruiter(rows, email):
     """The recruiter's job the person dismissed without applying, when `email` is a newer message from its contact's address; else None.
-    `rows`: the store's applications. The dismissal's time is the row's last change, so nothing written before it brings the job back."""
+    Only a Dismissed row: a Closed one had a later stage, which a return to Recruiter lead would overwrite. `rows`: the store's applications. The dismissal's time is the row's last change, so nothing written before it brings the job back."""
     sender = email.get('from', '')
     for row in rows:
-        if _field(row, 'stage') not in ('Dismissed', 'Closed') or _field(row, 'applied_on') or not _same_person(row, sender):
+        if _field(row, 'stage') != 'Dismissed' or _field(row, 'applied_on') or not _same_person(row, sender):
             continue
         when = lambda value: datetime.fromisoformat(str(value).replace('Z', '+00:00'))
         try:
