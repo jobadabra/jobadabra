@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {KEPT_CHARS, keptValue, withHeld, withoutPrivate} from '../src/fill-values.js';
-import {notionExtras, runData} from '../src/extension-run-record.js';
+import {notionExtras, runBlocks, runData} from '../src/extension-run-record.js';
 import {answerProblems} from '../../tools/free-ai-eval-metrics.mjs';
 
 const kept = {}, posted = [];
@@ -81,4 +81,10 @@ test('the form eval catches an ID field the answer call did not name', () => {
   const want = {pesel: {empty: true, private: true}};
   assert.deepEqual(answerProblems({answers: [], private_fields: ['pesel']}, want), []);
   assert.deepEqual(answerProblems({answers: [], private_fields: []}, want), ['pesel: not named in private_fields']);
+});
+
+test('the Notion page’s Debug data holds no value of a field named private', () => {
+  const label = 'Numer PESEL', number = '84121276451';
+  const page = JSON.stringify(runBlocks({private: [label], trace: [{label, outcome: 'filled'}], debug: {form: [{field: 'f1', label}], answers: [{field: 'f1', value: number}]}}, 1));
+  assert.equal(page.includes(number), false);
 });

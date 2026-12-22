@@ -52,7 +52,7 @@ export function runBlocks(run, minutes) {
   if (attachedOf(run).length) { blocks.push(h('Attached')); blocks.push(...attachedOf(run).map(li)); }
   if (run.debug) {
     // The full record (step timings, the form as read, every answer and its source, dropdown clicks, errors).
-    const json = JSON.stringify(run.debug, null, 1).slice(0, 190000);
+    const json = JSON.stringify(withoutPrivate(run).debug, null, 1).slice(0, 190000);
     const chunks = [];
     for (let i = 0; i < json.length; i += 1900) chunks.push({ type: 'text', text: { content: json.slice(i, i + 1900) } });
     blocks.push(h('Debug data'));
@@ -79,19 +79,19 @@ export function runRecord(run, job = {}) {
       data: runData(run)}};
 }
 
-// The two columns a fill's row also carries in Notion: its company, and the table as `Data` (A186: without it the window showed no fields). 1,900 characters a text part, Notion's limit.
 /** The record's data as JSON that fits the 100 pieces: cut off there it would no longer parse, so the longest values are halved until it fits. */
 function fitted(data) {
   let json = JSON.stringify(data);
   const rows = (data?.fields || []).map(row => ({ ...row }));
   while (json.length > 190000) {
     const longest = rows.reduce((best, row) => ((row.value?.length || 0) > (best?.value?.length || 0) ? row : best), null);
-    if (!(longest?.value?.length > 100)) break;
+    if (!(longest?.value?.length > 100)) return JSON.stringify({ ...data, fields: rows.map(({ value, ...row }) => row), steps: [] });   // nothing left to halve: the values and timings go, never half a JSON
     longest.value = longest.value.slice(0, Math.floor(longest.value.length / 2));
     json = JSON.stringify({ ...data, fields: rows });
   }
   return json;
 }
+// The two columns a fill's row also carries in Notion: its company, and the table as `Data` (A186: without it the window showed no fields). 1,900 characters a text part, Notion's limit.
 export function notionExtras(f) {
   const json = fitted(f.data), parts = [];
   for (let at = 0; at < json.length && parts.length < 100; at += 1900) parts.push({ type: 'text', text: { content: json.slice(at, at + 1900) } });
