@@ -241,7 +241,7 @@ test('every local route preserves its access, malformed-body, method and preflig
     await request('/extension/event',{body:JSON.stringify({type:'fill-started',url:'https://jobs.test/1'})});
     assert.ok(!calls.some(call => call[0] === 'notify'),'a started fill says nothing');
     // The notice waits for the panel's count (lib/fill-notice.js); with none reported, the tally words it.
-    for (const [left,title,step,tone] of [[0,'Fixture: ready to send','Review','good'],[2,'Fixture: 2 questions left','Answer','warn']]) {
+    for (const [left,title,step,tone] of [[0,'Fixture: ready to send','Review','good'],[2,'Fixture: answers needed','Answer','warn']]) {
       calls.length = 0;
       await request('/extension/event',{body:JSON.stringify({type:'fill-done',url:'https://jobs.test/1',filled:3,left})});
       for (let tries = 0; tries < 50 && !calls.some(call => call[0] === 'notify'); tries++) await new Promise(resolve => setTimeout(resolve, 10));

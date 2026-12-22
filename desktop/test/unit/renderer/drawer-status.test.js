@@ -130,3 +130,9 @@ test('"Send pressed" shows the time of the press that counted, not an earlier re
   assert.equal(pressed, of({state: 'receipt_confirmed', submittedAt: AT}).path[1].time);
   assert.notEqual(pressed, of({state: 'receipt_confirmed', submittedAt: first}).path[1].time);
 });
+
+test('A175: one question left is "it", more are "them"', () => {
+  const said = names => drawerStatus({background: {state: 'needs_user_handoff'}, card: {kind: 'review', step: 'finishForm', title: 't', note: 'n'}, names}).text;
+  assert.equal(said(['Salary']), 'Finish it here. Send comes after.');
+  assert.equal(said(['Salary', 'Notice period']), 'Finish them here. Send comes after.');
+});

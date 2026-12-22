@@ -1,7 +1,7 @@
 // Bundled it copy for extension-facing desktop notices; external values stay interpolation parameters.
 export const messages = {
   "fillDoneTitle": "{employer}: pronta da inviare",
-  "fillLeftTitle": {"one": "{employer}: {count} domanda rimasta", "other": "{employer}: {count} domande rimaste"},
+  "fillLeftTitle": "{employer}: servono risposte",
   "fillSigninTitle": "{employer}: accedi per continuare",
   "fillNoneTitle": "{employer}: modulo non compilato",
   "appliedTitle": "{employer}: segnata come inviata",

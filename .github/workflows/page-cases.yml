@@ -133,7 +133,6 @@ on:
       - 'desktop/renderer/answers-model.js'
       - 'desktop/renderer/apply-settings-model.js'
       - 'desktop/renderer/apply-triage-mode.js'
-      - 'desktop/renderer/asked-items.js'
       - 'desktop/renderer/changelog-url.js'
       - 'desktop/renderer/countries.js'
       - 'desktop/renderer/cv-files.js'
