@@ -7,6 +7,7 @@ from .mail_read import _field, _is_calendar_address, _people, _role
 
 
 ENDED = {'Rejected', 'Withdrawn', 'Closed', 'Dismissed', 'No response', 'Not seen'}
+LEVELS = {'junior', 'intern', 'senior', 'staff', 'lead', 'principal', 'head'}   # left out of STOP's comparisons, yet what tells two such roles of one employer apart
 STOP = {'senior', 'staff', 'lead', 'principal', 'engineer', 'the', 'and', 'for', 'with', 'remote', 'hybrid', 'of', 'm', 'f', 'd', 'w'}
 
 
@@ -16,10 +17,15 @@ def _ambiguous(apps, row, email):
     words = lambda text: set(re.findall(r'[a-z0-9]+', (text or '').lower()))
     org = lambda r: ' '.join(sorted(words(_field(r, 'company') or _field(r, 'via'))))
     mine = org(row)
-    if not mine or not any(r is not row and org(r) == mine and _field(r, 'stage') not in ENDED for r in apps):
+    others = [r for r in apps if r is not row and org(r) == mine and _field(r, 'stage') not in ENDED]
+    if not mine or not others:
         return False
     title = words(_role(row)) - STOP
     text = words(f"{email.get('subject', '')} {email.get('body', '')[:6000]}")
+    level = words(_role(row)) & LEVELS
+    twins = [r for r in others if words(_role(r)) & LEVELS != level and (words(_role(r)) - STOP <= title or title <= words(_role(r)) - STOP)]
+    if twins and not (level and level <= text):
+        return True   # Senior and Staff are all that tells them apart, and the email does not say this one's
     return bool(title) and len(title & text) < max(1, (len(title) + 1) // 2)
 
 
@@ -165,5 +171,19 @@ def only_job(apps, company, role):
     waiting = [row for row in apps if company and of_company(row, company) and _field(row, 'stage') not in {*ENDED, *PREPARED_STAGES, 'Saved'}]
     if len(waiting) != 1:
         return None
-    named, title = set(_words(role)) - STOP, set(_words(_role(waiting[0]))) - STOP
-    return waiting[0] if named <= title or title <= named else None
+    return waiting[0] if same_role(role, _role(waiting[0])) else None
+
+
+def same_role(named, title):
+    """Whether a role as an e-mail names it can be this title: neither has a word the other lacks, and two levels that are both said must agree (Senior is not Staff)."""
+    one, other = set(_words(named)), set(_words(title))
+    if one & LEVELS and other & LEVELS and one & LEVELS != other & LEVELS:
+        return False
+    one, other = one - STOP, other - STOP
+    return one <= other or other <= one
+
+
+def said_role(role, email):
+    """The role when the e-mail's own subject or text has its words, else '': a role the AI guessed names no job (A189, 22 Dec 2026)."""
+    wanted = set(_words(re.sub(r'\([^)]*\)', ' ', role or '')))
+    return role if wanted and wanted <= set(_words(f"{email.get('subject', '')} {email.get('body', '')[:6000]}")) else ""
