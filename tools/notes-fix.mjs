@@ -41,6 +41,7 @@ export function givenUp(prs) {
 export function readMark(body) {
   try { return JSON.parse(Buffer.from(MARK.exec(body || '')?.[1] || '', 'base64url').toString()) || []; } catch { return []; }
 }
+/** `record` as the hidden line a notes PR's body carries (readMark reads it back). */
 export const writeMark = record => `<!-- notes-fixer ${Buffer.from(JSON.stringify(record)).toString('base64url')} -->`;
 
 /** What the AI is given: fixed words, then the notes as data. A note on a walled file is not given to it at all. */
