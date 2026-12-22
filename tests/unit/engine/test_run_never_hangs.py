@@ -30,7 +30,7 @@ class ThePlaceWords(unittest.TestCase):
         from src import places
         release = threading.Event()
         try:
-            with mock.patch.object(places, 'refresh', lambda search: release.wait(30)), mock.patch('builtins.print') as said:
+            with mock.patch.object(places, 'refresh', lambda search, **kw: release.wait(30)), mock.patch('builtins.print') as said:
                 began = time.monotonic()
                 places.refresh_quietly(wait=0.2)
                 took = time.monotonic() - began
@@ -39,11 +39,31 @@ class ThePlaceWords(unittest.TestCase):
         finally:
             release.set()
 
+    def test_a_late_answer_never_writes_the_place_cache_the_run_has_moved_past(self):
+        from src import places
+        from src.ai import engine
+        release, cache = threading.Event(), Path(self.folder.name) / 'places.json'
+        cache.write_text('{"kept": {}}')
+
+        def late(client, words):
+            release.wait(30)
+            return {'lisbon': {'kind': 'city'}}
+        with mock.patch.object(places, 'path', lambda: cache), mock.patch.object(places, 'stale_words', lambda *a: ['lisbon']), \
+                mock.patch.object(places, 'unread', lambda search: []), mock.patch.object(places, 'from_pack', lambda words: {}), \
+                mock.patch.object(places, 'ask', late), mock.patch.object(engine, 'ready', lambda: True), \
+                mock.patch.object(engine, 'client', lambda **kw: object()), mock.patch('builtins.print'):
+            places.refresh_quietly(wait=0.2)
+            release.set()
+            for thread in threading.enumerate():
+                if thread.name == 'place-words':
+                    thread.join(10)
+        self.assertEqual(cache.read_text(), '{"kept": {}}')
+
     def test_the_wait_is_the_runs_own_when_less_is_left(self):
         from src import places, time_budget
         release = threading.Event()
         try:
-            with mock.patch.object(places, 'refresh', lambda search: release.wait(30)), \
+            with mock.patch.object(places, 'refresh', lambda search, **kw: release.wait(30)), \
                     mock.patch.object(time_budget, 'end', lambda: time.monotonic() + 0.2), mock.patch('builtins.print'):
                 began = time.monotonic()
                 places.refresh_quietly(wait=30)

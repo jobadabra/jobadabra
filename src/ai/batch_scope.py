@@ -16,33 +16,32 @@ _local = threading.local()
 
 # Why (22 Dec 2026, the owner's Always on run_025ae0fdc9c8e1b1 on 0.9.89): a reader's answers landed in feeds' shared maps while a new scope copied them, and the copy
 # crashed ("dictionary changed size during iteration"). Every write into a shared answer map and the scope's snapshot take this one lock.
-WRITERS = threading.RLock()
-
-
 class Shared(dict):
-    """A shared answer map (src/sources/feeds.py): its writes and its copy take WRITERS, so a snapshot never sees it change mid-copy."""
+    """A shared answer map (src/sources/feeds.py): its writes and its copy take LOCK, so a snapshot never sees it change mid-copy."""
+    LOCK = threading.RLock()   # one for every shared map and the scope's snapshot
+
     def __setitem__(self, key, value):
-        with WRITERS:
+        with self.LOCK:
             super().__setitem__(key, value)
 
     def __delitem__(self, key):
-        with WRITERS:
+        with self.LOCK:
             super().__delitem__(key)
 
     def update(self, *args, **kwargs):
-        with WRITERS:
+        with self.LOCK:
             super().update(*args, **kwargs)
 
     def setdefault(self, key, default=None):
-        with WRITERS:
+        with self.LOCK:
             return super().setdefault(key, default)
 
     def pop(self, *args):
-        with WRITERS:
+        with self.LOCK:
             return super().pop(*args)
 
     def __deepcopy__(self, memo):
-        with WRITERS:
+        with self.LOCK:
             return {key: copy.deepcopy(value, memo) for key, value in list(self.items())}
 
 
@@ -74,7 +73,7 @@ def concurrent():
     from .. import geo  # noqa: F401 — importing registers what each module watches
     from ..sources import feeds  # noqa: F401
     from . import place_triage, title_triage  # noqa: F401
-    with WRITERS:   # no reader's answer lands in a shared map while it is copied
+    with Shared.LOCK:   # no reader's answer lands in a shared map while it is copied
         snapshot = {topic: copy.deepcopy(load()) for topic, (load, _) in list(_WATCHED.items())}
     _by_reader.clear()
     _frozen = snapshot

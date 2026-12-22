@@ -9,6 +9,7 @@ No CV and no personal data is sent: the place words of the search, nothing more.
 """
 import functools
 import json
+import os
 import re
 import unicodedata
 from datetime import datetime, timezone
@@ -393,7 +394,15 @@ def region_countries(word, cache=None):
     return list(entry.get('countries') or []) if entry.get('kind') == 'region' else []
 
 
-def refresh(search, client=None, file=None):
+def _store(file, cache):
+    """Written beside and moved into place, so a reader mid-run never sees half a file."""
+    file.parent.mkdir(parents=True, exist_ok=True)
+    part = file.with_name(file.name + '.part')
+    part.write_text(json.dumps(cache, indent=1, ensure_ascii=False) + '\n')
+    os.replace(part, file)
+
+
+def refresh(search, client=None, file=None, store=_store):
     """Work out the place words of this search that are not in the cache yet; returns how many it asked about. Nothing is asked when all are known."""
     file = file or path()
     cache = load(file)
@@ -410,8 +419,7 @@ def refresh(search, client=None, file=None):
         cache.update(shared)
         words = [word for word in words if _key(word) not in shared]
         if not words:
-            file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text(json.dumps(cache, indent=1, ensure_ascii=False) + '\n')
+            store(file, cache)
             print(f"Places: {len(shared)} place word{'' if len(shared) == 1 else 's'} placed from the shared pool")
             return 0
     if client is None:
@@ -420,8 +428,7 @@ def refresh(search, client=None, file=None):
             return 0
         client = engine.client(action='places')
     cache.update(ask(client, words))
-    file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(json.dumps(cache, indent=1, ensure_ascii=False) + '\n')
+    store(file, cache)
     print(f"Places: worked out {len(words)} place word{'' if len(words) == 1 else 's'} with AI: {', '.join(words)}")
     return len(words)
 
@@ -432,16 +439,23 @@ WAIT = 30
 
 
 def refresh_quietly(wait=WAIT):
-    """Before a crawl: a failure (offline, no AI set up, a refusal) or no answer within `wait` s leaves the crawl exactly as it was; a late answer is kept for the next run."""
+    """Before a crawl: a failure (offline, no AI set up, a refusal) or no answer within `wait` s leaves the crawl exactly as it was.
+    A late answer is dropped, never written: the run reads the cache while that thread is still alive, and the next run asks again."""
     import threading
     import time
     from . import time_budget
     end, done, failed = time_budget.end(), threading.Event(), []
+    gate, gone = threading.Lock(), threading.Event()   # set when the run stops waiting; held across a write, so it is either done before or never
+
+    def store(file, cache):
+        with gate:
+            if not gone.is_set():
+                _store(file, cache)
 
     def work():
         try:
             from .paths import CONFIG
-            refresh(json.loads((CONFIG / 'search.json').read_text()))
+            refresh(json.loads((CONFIG / 'search.json').read_text()), store=store)
         except Exception as error:  # noqa: BLE001 — the places stay as the user wrote them
             failed.append(error)
         finally:
@@ -449,6 +463,8 @@ def refresh_quietly(wait=WAIT):
     threading.Thread(target=work, name='place-words', daemon=True).start()   # daemon: a call still waiting never holds the process (src/run_exit.py)
     limit = wait if end is None else max(0.0, min(wait, end - time.monotonic()))
     if not done.wait(limit):
+        with gate:
+            gone.set()
         error = TimeoutError(f'the AI did not answer within {limit:.0f} s')
         print(f'Warning: place names were not translated ({error}); matching them as written.')
         detail('place words', error)
