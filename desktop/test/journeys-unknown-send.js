@@ -52,3 +52,25 @@ test('J-unknown-send: A179, while a Send runs the page panel is told "Sending", 
   assert.equal(confirmed.sending, undefined);
 });
 
+// The owner's morning of 23 Dec 2026: the app starts, three "Was it sent?" are over a day old, the Gmail check comes a little later and settles them. The owner was alerted all the same.
+test('journey: three old "Was it sent?" wait for the morning\'s Gmail check, which settles them, and nobody is alerted; with Gmail off each is reported once with that reason', async () => {
+  const {startUnknownSettle} = await import('../lib/unknown-settle.js');
+  const {createProblemReporter} = await import('../lib/problem-report.js');
+  const HOUR = 3_600_000, now = Date.now();   // clock: relative the press and the Gmail reads are set against now, as the app compares them
+  const morning = connected => {
+    const told = [], ended = [], kept = {settings: {lastMailOkAt: new Date(now - 14 * HOUR).toISOString()}, file: ''};
+    const reporter = createProblemReporter({storage: {readText: () => kept.file, writeText: (_, text) => { kept.file = text; }}, record: (_, fields) => told.push(fields.code), flush() {}, enabled: () => true});
+    let open = ['a', 'b', 'c'].map(id => ({id, url: `https://jobs.example.test/${id}`, background: {state: 'needs_user_handoff', reason: 'submission_outcome_unknown', submittedAt: now - 30 * HOUR}}));
+    const pass = startUnknownSettle({connected: () => connected, after() {}, log() {}, leaveOut() {}, report: said => reporter({...said, signal: 'state', check: 'sent-unknown-long'}),
+      storage: {settings: () => kept.settings}, background: () => ({notSent: async () => true}), pipeline: {jobs: async () => ({jobs: []}), unapply: async () => ({ok: true}), onRunEnd() {}},
+      terminals: {list: () => open, setOutcome: (id, outcome) => ended.push(outcome), remove: id => { open = open.filter(one => one.id !== id); }}});
+    return {told, ended, pass, gmailRead: () => { kept.settings.lastMailOkAt = new Date(now).toISOString(); }};
+  };
+  const day = morning(true);
+  await day.pass(); assert.deepEqual([day.told, day.ended], [[], []], 'they wait for the Gmail check: no problem');
+  day.gmailRead(); await day.pass();
+  assert.deepEqual([day.told, day.ended], [[], ['not submitted', 'not submitted', 'not submitted']]);
+  const off = morning(false);
+  await off.pass(); await off.pass();
+  assert.deepEqual([off.told, off.ended], [['gmail-off', 'gmail-off', 'gmail-off'], []]);
+});
