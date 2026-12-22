@@ -21,7 +21,7 @@ export function permitWait({read, ask, fill, clear, replace, hold, typing, store
     if (!place) { one.seen = ''; return; }
     if (await typing(tab)) return;
     const reply = await ask(tab, {fields: [one.row], filled_fields: [{field: one.on, label: one.onLabel, value: place}]});
-    if (!Array.isArray(reply?.answers) || await typing(tab)) return;   // no answer yet (the call or the AI failed): asked again next time, ours still marked
+    if (!reply || !Array.isArray(reply.answers) || await typing(tab)) return;   // no answer yet (the call or the AI failed): asked again next time, ours still marked
     one.seen = place;
     const answer = reply.answers.find(a => a.field === one.row.field);
     const value = answer?.use === 'fill' && answer.computed === 'work_table' ? answer.value || '' : '';
@@ -48,7 +48,8 @@ export function permitWait({read, ask, fill, clear, replace, hold, typing, store
       if (running.has(tab.id)) return;
       running.add(tab.id);
       try {
-        const list = (await store.get(KEY(tab.id)) || []).filter(one => one.url === pageOf(tab));   // another page in this tab has its own questions
+        const kept = await store.get(KEY(tab.id)) || [], list = kept.filter(one => one.url === pageOf(tab));
+        if (list.length < kept.length) await store.set(KEY(tab.id), list);   // the tab moved on: the other page's questions are gone, not waited on
         if (!list.length) return;
         const shown = await read(tab, list.flatMap(one => [one.on, one.row.field]));
         for (const one of list) await renew(tab, one, shown);

@@ -101,3 +101,11 @@ test('our old answer is marked stale before the new place is asked about, and st
   await busy.again({id: 1});
   assert.equal(at.held.sponsor, true);
 });
+
+test('another page in the tab drops the held questions: coming back does not wake them', async () => {
+  const at = page({location: 'Zurich'});
+  await at.note();
+  await at.wait.again({id: 1, url: 'https://jobs.example.test/another'});
+  await at.wait.again({id: 1});
+  assert.deepEqual([at.asked.length, at.filled.length], [0, 0]);
+});
