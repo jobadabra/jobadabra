@@ -72,7 +72,8 @@ function showBefore(item, account = false, letterGiven = false, letterAsked = fa
   // A sign-in or sign-up page is not the application: no CV goes there (owner, 8 Oct 2026).
   if (isSubmitted(item) || !item.url || account) { noteLetter(item, false); return; }
   cvInfo(item.url, letterGiven, letterFailed).then(info => {
-    if (!info || read !== beforeRead) return;
+    if (read !== beforeRead) return;
+    if (!info) { noteLetter(item, false); return; }   // A135: nothing known, nothing counted (Claude's note on #5188)
     const letter = info.coverLetterStatus;
     const letterMissing = letterAsked && letter && !letter.ready;
     noteLetter(item, letterMissing);   // A135: the drawer counts it as one more left
@@ -146,7 +147,7 @@ export function showFormCard(item, state) {
   showBar(item, state, parts);
   $('ss-form-pill').replaceChildren(...formPill(item, state, parts));
   card.hidden = !state?.total || gone;
-  if (card.hidden) { show($('ss-before'), false); return; }
+  if (card.hidden) { show($('ss-before'), false); noteLetter(item, false); return; }   // A135: no form card, no letter counted
   showBefore(item, !!state.account, state.letterGiven === true, state.letterAsked === true, state.letterFailed === true);
   fillFold(card, item, state, parts);
 }
