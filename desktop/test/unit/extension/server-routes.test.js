@@ -32,7 +32,7 @@ const stubs = {
     export const latestExtension = () => 'fixture'; export const developmentCopy = () => false;
     export const extensionChangedNote = () => ({}); export const newestExtensionFile = () => 0;
     export const noteExtensionId = id => globalThis.__serverRouteTest.calls.push(['extension-id',id]);
-    export const staleExtension = () => ''; export const sessionSubmitted = () => {};
+    export const staleExtension = () => ''; export const sessionSubmitted = () => {}; export const dropServed = () => {};
     export const APPLIED = []; export const appliedSessions = () => []; export const reconcileAppliedSessions = () => [];
   `,
   'server-pages.js': `
