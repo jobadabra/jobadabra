@@ -57,6 +57,9 @@ test('nothing is judged while a box has the cursor or a menu is open; a pick fro
     assert.deepEqual(await held(), ['city', false, 'Zuri'], 'the hold ends, the cursor and the words stay');
     await page.locator('#text').click();
     assert.equal(await later(), 2);
+    at('the mark left with the cursor: a later focus by a fill holds nothing');
+    assert.deepEqual(await page.evaluate(() => { document.getElementById('city').focus(); return [document.activeElement.id, document.activeElement.dataset.jobadabraHand === undefined]; }), ['city', true]);
+    await page.locator('#text').click();
     at('a menu left open holds it');
     await page.locator('#consent').click();
     assert.equal(await later(), 2, 'opening a menu sets nothing');
