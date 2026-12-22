@@ -390,10 +390,9 @@ export function createBackgroundApplyController(storage, {store = null, browser 
         return {ok: true, review: true};
       }
       if (HANDOFF.has(state.state)) return {ok: true, manual: true, reason: state.reason};
-      const filesLeft = keeper.filesLeft?.(item.id), notTheirs = keeper.notTheirs?.(item.id);
-      const permit = await store.reserve(item.url, item.id, owner, {...proof, filesLeft, notTheirs}, config());
-      // Why (22 Dec 2026, A168): the hand-back said only incomplete_or_uncertain, so which of these held a ready form could not be told from a stranger's log.
-      if (!permit.submit && (notTheirs || filesLeft?.length)) log('apply', 'send held: not proven theirs', {session: item.id, answers: notTheirs, fields: keeper.unproven?.(item.id) || [], files: filesLeft?.length || 0, reason: permit.reason});
+      const theirs = {filesLeft: keeper.filesLeft?.(item.id), notTheirs: keeper.notTheirs?.(item.id)};
+      const permit = await store.reserve(item.url, item.id, owner, {...proof, ...theirs}, config());
+      keeper.heldSend?.(item.id, permit, theirs);
       const reserved = await store.read(item.url, {known: true});
       cache(item, reserved, reserved && {via: 'extension', at: now(), dueAt: reserved.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000, state: reserved.state, reason: permit.submit ? 'authorized' : permit.reason});
       if (permit.submit) log('apply', 'one-shot automatic submit authorized', {session: item.id, attempt: permit.attempt, signature: judgment.signature});
