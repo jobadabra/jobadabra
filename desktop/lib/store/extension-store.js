@@ -39,7 +39,7 @@ export function extensionStore(storage, {call = engine.call} = {}) {
       if (!was) return {ok: false, skipped: true};
       if (Array.isArray(run.held)) {   // the form as it stood at Send (extension/held-at-send.js): only the rows' values change
         const kept = was.fields || {}, data = kept.data || {};
-        await store('agent_runs', 'update', {run_id: id, fields: {fields: {...kept, data: {...data, fields: withHeld(data.fields, run.held)}}}});
+        await store('agent_runs', 'update', {run_id: id, fields: {fields: {...kept, data: {...data, fields: withHeld(data.fields, run.held, data.private)}}}});
         return {ok: true, id};
       }
       const {outcome, learnings, fields} = runRecord(run, {});

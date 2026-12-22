@@ -5,10 +5,23 @@
 const SECRET_LABEL = /passw|passcode|passwort|kennwort|mot de passe|contraseña|senha|parol|пароль|one.?time|\botp\b|verification code|security code|\bpin\b|secret|token|api.?key|\bcvv\b|\bcvc\b|\biban\b|captcha|passport.{0,4}(?:no\b|num|n°|nr)|identity (?:card|number)|national id|social security|\bssn\b|\bahv\b|\bavs\b|national insurance|tax (?:id|number)|bank (?:account|details)|account number|sort code|routing number|card number|\bbic\b|steuernummer|steuer-?id|sozialversicherung|ausweisnummer|kontonummer|sécurité sociale|numéro de (?:passeport|compte|carte)/i;
 const looksLikeKey = text => /^[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?$/.test(text) || /^[A-Za-z0-9_+/=-]{24,}$/.test(text) && /\d/.test(text) && /[A-Za-z]/.test(text);
 
-/** A value fit to keep beside `label`, at most 300 characters; null for a secret or nothing. */
+// The longest a value is kept, the same in extension/page/fill-read.js and src/stores/notion_run_body.py: a long own answer is kept whole (the usual long box takes 1,000-2,000 characters).
+// This Mac has no limit of its own; Notion's Data column holds 100 pieces of 1,900, so a record that would not fit has its longest values shortened (extension-run-record.js notionExtras).
+export const KEPT_CHARS = 2000;
+
+const hiddenOf = list => new Set((Array.isArray(list) ? list : []).map(label => String(label || '').slice(0, 200)));
+/** `run` without the answers its debug data holds for the fields named private (`run.private`, their labels). */
+export function withoutPrivate(run) {
+  const hidden = hiddenOf(run.private);
+  if (!hidden.size || !run.debug?.answers) return run;
+  const ids = new Set((run.debug.form || []).filter(field => hidden.has(String(field.label || '').slice(0, 200))).map(field => field.field));
+  return { ...run, debug: { ...run.debug, answers: run.debug.answers.map(answer => (ids.has(answer.field) ? { ...answer, value: '' } : answer)) } };
+}
+
+/** A value fit to keep beside `label`, at most KEPT_CHARS; null for a secret or nothing. */
 export function keptValue(label, value) {
   const text = String(value ?? '').trim();
-  return !text || SECRET_LABEL.test(String(label || '')) || looksLikeKey(text) ? null : text.slice(0, 300);
+  return !text || SECRET_LABEL.test(String(label || '')) || looksLikeKey(text) ? null : text.slice(0, KEPT_CHARS);
 }
 
 /**
@@ -20,9 +33,10 @@ export function valuesOf(run) {
   for (const each of Array.isArray(run.values) ? run.values : []) put(each?.label, each?.value);
   const given = new Map((run.debug?.answers || []).map(answer => [answer.field, answer.value]));
   const answered = new Map((run.debug?.form || []).filter(field => given.has(field.field)).map(field => [String(field.label || '').slice(0, 200), given.get(field.field)]));
+  const hidden = hiddenOf(run.private);
   return (run.trace || []).map(row => {
     const key = String(row.label || '').slice(0, 200), read = queue.get(key)?.shift();
-    return row.outcome === 'filled' ? keptValue(row.label, read ?? (row.type === 'file' ? '' : answered.get(key))) : null;
+    return row.outcome === 'filled' && !hidden.has(key) ? keptValue(row.label, read ?? (row.type === 'file' ? '' : answered.get(key))) : null;
   });
 }
 
@@ -33,9 +47,9 @@ const ABOUT_PERSON = /gender|\bsex\b|sexual|orientation|pronoun|transgender|ethn
  * A fill's kept rows with what the form held at Send (`held`, [{label, value}]): a box read then has that value, one not read keeps the fill's (a form that cleared itself loses nothing),
  * and a box the fill never listed is added as the person's own. The same privacy rules as above.
  */
-export function withHeld(rows, held) {
-  const queue = new Map(), key = label => String(label || '').slice(0, 200);
-  for (const each of held.slice(0, 90)) { const value = keptValue(each?.label, each?.value); if (value !== null) queue.set(key(each.label), [...(queue.get(key(each.label)) || []), value]); }
+export function withHeld(rows, held, secret = []) {
+  const queue = new Map(), key = label => String(label || '').slice(0, 200), hidden = hiddenOf(secret);
+  for (const each of held.slice(0, 90)) { const value = hidden.has(key(each?.label)) ? null : keptValue(each?.label, each?.value); if (value !== null) queue.set(key(each.label), [...(queue.get(key(each.label)) || []), value]); }
   const next = (rows || []).map(row => { const value = queue.get(key(row.label))?.shift(); return value === undefined || value === row.value ? row : {...row, outcome: 'filled', value: ABOUT_PERSON.test(row.label) ? 'Answered' : value}; });
   const known = new Set(next.map(row => row.value));
   const added = [...queue].flatMap(([label, values]) => values.filter(value => label && !known.has(value)).map(value => ({value: ABOUT_PERSON.test(label) ? 'Answered' : value, label, required: false, source: 'you', outcome: 'filled', confidence: '', reason: ''})));

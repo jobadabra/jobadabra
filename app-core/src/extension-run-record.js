@@ -2,7 +2,7 @@
 // the run's Notion page body (runBlocks) and the store-neutral run record and its data (runRecord, runData). No AI; logRun in extension.js writes them, and only heldInNotion calls Notion, through the client it is given.
 // Guarded by app-core/test/extension.test.js and desktop/test/unit/extension/local-server.test.js.
 
-import { valuesOf, withHeld } from './fill-values.js';
+import { valuesOf, withHeld, withoutPrivate } from './fill-values.js';
 
 // "Billed to" in 🎏 Agent Runs, from the answer's own usage (the desktop app's client may be any engine; the Worker's own is Anthropic's).
 // The same words as src/ai/providers/__init__.py PLAN_BILLED and API_BILLED; a provider without a row here is Anthropic's.
@@ -52,7 +52,7 @@ export function runBlocks(run, minutes) {
   if (attachedOf(run).length) { blocks.push(h('Attached')); blocks.push(...attachedOf(run).map(li)); }
   if (run.debug) {
     // The full record (step timings, the form as read, every answer and its source, dropdown clicks, errors).
-    const json = JSON.stringify(run.debug, null, 1).slice(0, 190000);
+    const json = JSON.stringify(withoutPrivate(run).debug, null, 1).slice(0, 190000);
     const chunks = [];
     for (let i = 0; i < json.length; i += 1900) chunks.push({ type: 'text', text: { content: json.slice(i, i + 1900) } });
     blocks.push(h('Debug data'));
@@ -79,9 +79,21 @@ export function runRecord(run, job = {}) {
       data: runData(run)}};
 }
 
+/** The record's data as JSON that fits the 100 pieces: cut off there it would no longer parse, so the longest values are halved until it fits. */
+function fitted(data) {
+  let json = JSON.stringify(data);
+  const rows = (data?.fields || []).map(row => ({ ...row }));
+  while (json.length > 190000) {
+    const longest = rows.reduce((best, row) => ((row.value?.length || 0) > (best?.value?.length || 0) ? row : best), null);
+    if (!(longest?.value?.length > 100)) return JSON.stringify({ ...data, fields: rows.map(({ value, ...row }) => row), steps: [] });   // nothing left to halve: the values and timings go, never half a JSON
+    longest.value = longest.value.slice(0, Math.floor(longest.value.length / 2));
+    json = JSON.stringify({ ...data, fields: rows });
+  }
+  return json;
+}
 // The two columns a fill's row also carries in Notion: its company, and the table as `Data` (A186: without it the window showed no fields). 1,900 characters a text part, Notion's limit.
 export function notionExtras(f) {
-  const json = JSON.stringify(f.data), parts = [];
+  const json = fitted(f.data), parts = [];
   for (let at = 0; at < json.length && parts.length < 100; at += 1900) parts.push({ type: 'text', text: { content: json.slice(at, at + 1900) } });
   return { Data: { rich_text: parts }, Company: { rich_text: [{ type: 'text', text: { content: String(f.company || '').slice(0, 200) } }] } };
 }
@@ -97,20 +109,23 @@ export async function heldInNotion(call, run) {
   const json = (page?.properties?.Data?.rich_text || []).map((part) => part.plain_text ?? part.text?.content ?? '').join('');
   if (!json) return skipped;
   const data = JSON.parse(json);
-  await call(`pages/${run.update}`, 'PATCH', { properties: { Data: notionExtras({ data: { ...data, fields: withHeld(data.fields, run.held) } }).Data } });
+  await call(`pages/${run.update}`, 'PATCH', { properties: { Data: notionExtras({ data: { ...data, fields: withHeld(data.fields, run.held, data.private) } }).Data } });
   return { ok: true, id: String(run.update) };
 }
 
 // The page body's table, "Left for you" and step timings as the record's `fields.data` (spec "Agent run shapes"), so the store on this Mac
 // keeps what Notion's page shows (desktop renderer/pages/form-fills.js). Each filled row's value too (fill-values.js): the record stays in the person's own store, this Mac or their own Notion (the row's Data column, notionExtras).
 const cut = (value, n = 200) => String(value ?? '').slice(0, n);
-export function runData(run) {
+/** `given` (the extension's run) -> the record's data: rows with their kept values, what is left, attachments and step timings; fields named private keep no value. */
+export function runData(given) {
+  const run = withoutPrivate(given);
   const values = valuesOf(run);
   return {
     fields: (run.trace || []).slice(0, 90).map((f, at) => ({...(values[at] === null ? {} : {value: values[at]}), label: cut(f.label), required: !!f.required, source: cut(f.source, 60),
       outcome: f.outcome === 'filled' ? 'filled' : 'left', confidence: f.low ? 'low' : '', reason: cut([f.reason, f.low && `check: ${f.low}`].filter(Boolean).join(' · '))})),
     left_for_you: (run.todo || []).slice(0, 30).map((item) => cut(item)),
     attachments: attachedOf(run),
+    ...(run.private?.length ? {private: run.private.slice(0, 30).map((label) => cut(label))} : {}),   // their values are never added at Send either
     steps: (run.debug?.steps || []).slice(0, 60).map(({step, ms}) => ({step: cut(step, 60), ms: Math.max(0, Math.round(Number(ms) || 0))})),
   };
 }
