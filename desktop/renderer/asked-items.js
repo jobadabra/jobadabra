@@ -15,6 +15,9 @@ const named = (list, key) => (list || []).find(one => keyOf(clean(one?.label)) =
  */
 export const readyDrafts = (held, form) => (held?.state !== 'ready_for_review' ? [] : (form?.drafts || []).filter(one => one.outline !== true).map(one => clean(one.label)).filter(Boolean));   // words-ok: our own state, not page knowledge
 
+/** What the drawer's boxes hold now, by question, for the next drawing. An untouched empty box is not an answer: a draft that arrives later still shows (A205); a box the person cleared is kept as cleared by its own keep. */
+export const typedIn = answers => Object.fromEntries((answers || []).filter(one => one.value).map(one => [one.question, one.value]));
+
 /** A field's label as a button's short name: without its bracketed parts and its end marks ("Expected annual salary (GBP) *" → "Expected annual salary"); a label that is all brackets keeps itself. */
 export function shortQuestion(label) {
   const short = String(label || '').replace(/\s*[([{][^)\]}]*[)\]}]/g, ' ').replace(/[\s*:?.!¿¡]+$/u, '').replace(/\s+/g, ' ').trim();
@@ -62,10 +65,10 @@ export function askedItems(state) {
   const agreements = (state.manual || []).map(clean).filter((label, i, all) => label && !times.has(keyOf(label)) && all.findIndex(one => keyOf(one) === keyOf(label)) === i);
   return [...open, ...agreements].map(label => {
     const key = keyOf(label), twin = times.get(key) > 1, mine = personal.has(key), proposal = mine ? null : named(state.proposals, key);
-    const asked = named(state.asks, key), options = asked?.options?.length ? asked.options : named(state.choices, key)?.options || proposal?.options || [];   // `asks` holds the list whole, `choices` its first 60
+    const asked = named(state.asks, key), drafted = mine ? '' : named(state.drafts, key)?.text || '', options = asked?.options?.length ? asked.options : named(state.choices, key)?.options || proposal?.options || [];   // `asks` holds the list whole, `choices` its first 60
     const kind = twin ? 'page' : kindOf(label, {agreed: manual.has(key), options, asked});
     const waitsFor = named(state.reasons, key)?.waitsFor || '';   // a permit question held until the form's own place is chosen (A157)
-    return {label, shown: shownQuestion(state.full, label), kind, options, ...(waitsFor ? {waitsFor} : {}), ...(several(asked) ? {key: asked.key} : {}), type: asked?.type || '', suggested: proposal?.value || '', guess: proposal?.guess === true,
+    return {label, shown: shownQuestion(state.full, label), kind, options, ...(waitsFor ? {waitsFor} : {}), ...(several(asked) ? {key: asked.key} : {}), type: asked?.type || '', suggested: drafted || proposal?.value || '', guess: proposal?.guess === true,
       ...(kind === 'choice' && manual.has(key) ? {consent: true, key: asked.key, ...(options.length === 2 && options.includes(asked.agrees) ? {agrees: asked.agrees, words: asked.text || asked.agrees} : {})} : {}),
       agreement: agreementOf(state, key), knockout: knockouts.has(key), personal: mine, unnamed: Number(label.match(UNNAMED)?.[1]) || 0};
   });
