@@ -98,7 +98,13 @@ async function settled(job, accepts, what) {
     await poll();
     await new Promise(resolve => setTimeout(resolve, 200));
   }
-  throw new Error(`${what}: last state ${JSON.stringify(state && {state: state.state, reason: state.reason, check: state.check})}; told: ${JSON.stringify(told.slice(-6))}`);
+  throw new Error(`${what}: last state ${JSON.stringify(state && {state: state.state, reason: state.reason, check: state.check})}; told: ${JSON.stringify(told.slice(-6))}; extension log: ${JSON.stringify(await sessionLog(state?.session))}`);
+}
+// Why (22 Dec 2026, main red, run 50911593582, via coordinator 27): the red said what the app was told, never which way the extension went; its own lines for this session (extension/log.js) name it.
+/** The extension's last log lines for `session`, text only (the fixture's own words). */
+async function sessionLog(session) {
+  const lines = await worker.evaluate(async () => (await globalThis.chrome.storage.local.get('jp-decisions'))['jp-decisions'] || []).catch(() => []);
+  return lines.filter(line => !session || line.fields?.session === session).slice(-12).map(line => line.text);
 }
 /** Starts the job and waits until it is held for `reason`. -> {job, held, tab}. */
 async function heldAt(path, reason) {

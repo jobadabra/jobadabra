@@ -69,9 +69,13 @@ test('scenario: a job handed over at a site\'s check says so on its page, and "C
     assert.deepEqual([said(), attributes.has('data-jobadabra-page')], [['check', 'Solve this site’s check'], false]);
     assert.equal(await backgroundCheckAgain(7), true);
     assert.deepEqual([said(), read], [['check', 'Solve this site’s check'], []], 'the check stands: still said, nothing read or typed behind it');
+    const readBegan = Date.now() - 1;   // clock: relative a page read that began while the wall stood
     wall = false;
     assert.equal(await backgroundCheckAgain(7), true);
     assert.deepEqual([said(), read], [['filling', ''], [false]]);
+    // Why (22 Dec 2026, main red, run 50911593582): that read answers only now, after the pass; it must not hold the passed page again.
+    await backgroundPage(7, 'no-form', true, readBegan);
+    assert.deepEqual(said(), ['filling', ''], 'a read begun before the pass holds nothing');
     // A hand-over that began before that pass and arrives after it is dropped: it must not put the line back.
     local.backgroundApplySessions.s1.resumedAt = Date.now() + 60_000;   // clock: relative the extension's own real clock decides a late hand-over (resumedAt against its start)
     await backgroundPage(7, 'no-form', true);
