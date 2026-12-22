@@ -3,9 +3,33 @@
 Why (A186, 22 Dec 2026): a fill wrote its table only into the page, so the window said "No field-by-field record" for every fill kept in Notion.
 Read for one opened run only, never for a list. Guarded by tests/unit/stores/test_store_notion.py.
 """
+import json
+import re
+
 from . import notion_rows as rows
 
 LISTS = {'Left for you': 'left_for_you', 'Attached': 'attachments'}
+
+
+# The two rules of app-core/src/fill-values.js: a box asking for a secret, or a value shaped like a key, is never read back.
+SECRET_LABEL = re.compile(r'passw|passcode|passwort|kennwort|mot de passe|contraseña|senha|parol|пароль|one.?time|\botp\b|verification code|security code|\bpin\b|secret|token|api.?key|\bcvv\b|\bcvc\b|\biban\b', re.I)
+KEY_LIKE = re.compile(r'(?=.*\d)(?=.*[A-Za-z])[A-Za-z0-9_+/=-]{24,}')
+
+
+def kept_value(label, value):
+    """A value fit to show beside `label` (at most 300 characters), from a page's own data; None for a secret or nothing."""
+    text = str(value if value is not None else '').strip()
+    return None if not text or SECRET_LABEL.search(label or '') or KEY_LIKE.fullmatch(text) else text[:300]
+
+
+def _answers(code):
+    """{field label: the answer the fill gave} from the page's "Debug data" JSON; {} when it is cut or unreadable."""
+    try:
+        debug = json.loads(''.join(code))
+        given = {a.get('field'): a.get('value') for a in debug.get('answers') or []}
+        return {f.get('label'): given[f.get('field')] for f in debug.get('form') or [] if f.get('field') in given}
+    except (ValueError, AttributeError, TypeError):
+        return {}
 
 
 def _cells(row):
@@ -20,7 +44,7 @@ def _field(cells):
 
 def read_data(blocks, children):
     """`blocks`: the run page's blocks; `children(id)`: a block's own. → {fields, left_for_you, attachments}, or None when the page has none."""
-    found, heading = {}, ''
+    found, heading, code = {}, '', []
     for block in blocks:
         kind = block.get('type')
         if kind == 'heading_3':
@@ -28,6 +52,13 @@ def read_data(blocks, children):
         elif kind == 'table' and heading == 'Field by field':
             table = [_cells(row) for row in children(block['id'])]
             found['fields'] = [_field(cells) for cells in table[1:] if cells]
+        elif kind == 'code' and heading == 'Debug data':
+            code.extend(part.get('plain_text') or part.get('text', {}).get('content', '') for part in block['code'].get('rich_text') or [])
         elif kind == 'bulleted_list_item' and heading in LISTS:
             found.setdefault(LISTS[heading], []).append(rows.plain_text(block[kind].get('rich_text')))
+    answers = _answers(code) if code else {}
+    for field in found.get('fields') or []:
+        value = kept_value(field['label'], answers.get(field['label'])) if field['outcome'] == 'filled' else None
+        if value is not None:
+            field['value'] = value
     return found or None

@@ -26,7 +26,8 @@
       "source": "your details",
       "outcome": "filled",
       "confidence": "",
-      "reason": "typed (0.1 s)"
+      "reason": "typed (0.1 s)",
+      "value": "Alex"
      },
      {
       "label": "Email",
@@ -34,7 +35,8 @@
       "source": "your details",
       "outcome": "filled",
       "confidence": "",
-      "reason": "typed (0.1 s)"
+      "reason": "typed (0.1 s)",
+      "value": "alex.martin@example.com"
      },
      {
       "label": "Resume/CV",
@@ -42,7 +44,8 @@
       "source": "your CV",
       "outcome": "filled",
       "confidence": "",
-      "reason": "file attached"
+      "reason": "file attached",
+      "value": "Alex-Martin-CV.pdf"
      },
      {
       "label": "Cover letter",
@@ -50,7 +53,8 @@
       "source": "this job's letter",
       "outcome": "filled",
       "confidence": "",
-      "reason": "file attached"
+      "reason": "file attached",
+      "value": "Cover-letter-Northwind.pdf"
      },
      {
       "label": "Work authorization in Switzerland",
@@ -58,7 +62,8 @@
       "source": "kit",
       "outcome": "filled",
       "confidence": "",
-      "reason": "dropdown clicked (0.2 s)"
+      "reason": "dropdown clicked (0.2 s)",
+      "value": "Yes, B permit"
      },
      {
       "label": "Expected salary",
@@ -66,7 +71,8 @@
       "source": "kit",
       "outcome": "filled",
       "confidence": "low",
-      "reason": "typed \u00b7 check: low confidence"
+      "reason": "typed \u00b7 check: low confidence",
+      "value": "CHF 130,000"
      },
      {
       "label": "Portfolio link",
@@ -132,7 +138,8 @@
       "source": "your details",
       "outcome": "filled",
       "confidence": "",
-      "reason": "typed (0.1 s)"
+      "reason": "typed (0.1 s)",
+      "value": "Alex"
      },
      {
       "label": "Email",
@@ -140,7 +147,8 @@
       "source": "your details",
       "outcome": "filled",
       "confidence": "",
-      "reason": "typed (0.1 s)"
+      "reason": "typed (0.1 s)",
+      "value": "alex.martin@example.com"
      },
      {
       "label": "Resume/CV",
@@ -148,7 +156,8 @@
       "source": "your CV",
       "outcome": "filled",
       "confidence": "",
-      "reason": "file attached"
+      "reason": "file attached",
+      "value": "Alex-Martin-CV.pdf"
      },
      {
       "label": "Cover letter",
@@ -156,7 +165,8 @@
       "source": "this job's letter",
       "outcome": "filled",
       "confidence": "",
-      "reason": "file attached"
+      "reason": "file attached",
+      "value": "Cover-letter-Northwind.pdf"
      },
      {
       "label": "Work authorization in Switzerland",
@@ -172,7 +182,8 @@
       "source": "kit",
       "outcome": "filled",
       "confidence": "low",
-      "reason": "typed \u00b7 check: low confidence"
+      "reason": "typed \u00b7 check: low confidence",
+      "value": "CHF 120,000"
      },
      {
       "label": "Portfolio link",

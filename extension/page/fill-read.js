@@ -169,6 +169,25 @@
     return fields.filter(f => f.field);
   };
 
+  // What each control holds after a fill, for the person's own record (Reports → Form fills; app-core/src/fill-values.js): never a password, a one-time code or a card. Apart from
+  // describeForm, so no value ever reaches the AI's sketch of the form, a snapshot or a log.
+  const PRIVATE_BOX = /one-time-code|password|^cc-/i;
+  const unread = el => !visible(el) || el.disabled || ['hidden', 'submit', 'button', 'reset', 'search', 'file', 'image', 'password'].includes(el.type) || PRIVATE_BOX.test(el.getAttribute('autocomplete') || '');
+  // -> [its question, what it holds], or null for an unticked box or a menu on its placeholder.
+  const heldBy = el => {
+    if (el.tagName === 'SELECT') { const picked = el.options[el.selectedIndex]; return picked?.value ? [labelOf(el), clean(picked.text)] : null; }
+    if (el.type !== 'radio' && el.type !== 'checkbox') return [labelOf(el), el.value];
+    if (!el.checked) return null;
+    const label = labelOf(el), question = questionOf(el);
+    if (el.type === 'radio') return [question || label, label];
+    return [question && question !== label ? `${question}: ${label}` : label, 'Yes'];
+  };
+  window.__jobadabraFieldValues = () => {
+    const menus = window.__jobadabraReadBack.customSelects(visible).filter(el => window.__jobadabraReadBack.answered(el)).map(el => [labelOf(el), clean(el.innerText || '')]);
+    return [...Array.from(D.all('input, textarea, select')).filter(el => !unread(el)).map(heldBy).filter(Boolean), ...menus]
+      .map(([label, value]) => ({label, value: String(value ?? '').trim().slice(0, 300)})).filter(each => each.label && each.value);
+  };
+
   window.__jobadabraPageText = () => clean(document.body?.innerText || '').slice(0, 12000);
 
   // Identify the question by its controls' container or shared name, never by its displayed words.

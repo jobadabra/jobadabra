@@ -210,6 +210,7 @@ export async function settleFill({tab, config, summary, me, inPage, judged}) {
   summary.trace = settleTrace(summary.trace || [], Array.isArray(finalForm) ? finalForm : [], gaveUp, Array.isArray(lastRead) ? lastRead : [], (me?.resume || config.resume)?.name || '');
   const files = Array.isArray(lastRead) && lastRead.some(row => row?.type === 'file') || await inPage(tab.id, () => (window.__jobadabraUpload?.slots?.() || []).length > 0 || document.querySelectorAll('input[type=file]').length > 0).catch(() => true);   // a page that cannot be read keeps its CV row
   if (Array.isArray(finalForm)) summary.trace = withoutCvOnOtherPages(summary.trace, {page: judged, fields: finalForm, contact: summary.contact || 0, files: files !== false});
+  summary.values = await inPage(tab.id, () => window.__jobadabraFieldValues?.() || []).catch(() => []) || [];   // for the person's own record only (runBody.values)
   if (Array.isArray(finalForm)) summary.unfilledRequired = finalForm.filter(row => row.required && !row.filled && !(row.field === 'resume' && summary.resumeAttached)).length;   // after trusted picks: the same settled form as the trace
 }
 
@@ -233,6 +234,7 @@ export async function reportFill({tab, config, summary, debug, ai, aiError, useA
   // One row in 🎏 Job Apply — Agent Runs (Agent = Extension), comparable with the agent runs there.
   const runBody = {url: job, pageUrl: tab.url, started: startedAt.toISOString(),
     ended: new Date().toISOString(), fields: summary.filled || 0, unfilled: summary.unfilledRequired || 0, usd: ai?.usd || 0, billed_to: ai?.billed_to || '',
+    values: [...(summary.values || []), ...((me?.resume || config.resume)?.name && summary.resumeAttached ? [{label: 'CV', value: (me?.resume || config.resume).name}] : [])],
     kit: withKit, todo: (summary.todo || []).slice(0, 8), trace: summary.trace || [], snapshots: snapshots || {}, debug: {...debug, aiUsd: ai?.usd || 0}};
   const logged = apiFor(tab.id, config, '/extension/run', {method: 'POST', body: JSON.stringify(runBody)})
     .then(done => { if (done?.url) chrome.storage.session.set({[`run:${tab.id}`]: done.url}); return done; }).catch(() => null);
