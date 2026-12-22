@@ -5,7 +5,7 @@
 // Never after a Submit press (attempt), a Stop or a Cancel. What goes on waits for the person's own Submit (desktop/lib/check-resume.js).
 // Guard: desktop/test/unit/extension/check-passed.test.js.
 import {atWall} from './check-wall.js';
-import {decide} from './log.js';
+import {decide, logBoot} from './log.js';
 
 /** New pages looked at with no press by the person: a check page that loads itself again and again is not asked about for ever. */
 export const LOOKS = 4;
@@ -55,7 +55,7 @@ export function createCheckPassed({owned, tell, go, hold, done, reader, judge, j
     if (isStopped() || !(await owned().resumeAfterCheck(session, solved))) {
       // Why (22 Dec 2026, main red, run 50911593582): a held page again after a pass said nothing of which way it came; this names it (a stop, or the row no longer at the check).
       decide('apply', 'after the check: the resume was refused, the page stays the person\'s', {session, stopped: isStopped(), reason: row.manualReason || ''});
-      await tell(session, {action: 'manual', reason: isStopped() ? 'stopped' : row.manualReason}).catch(() => null);
+      await tell(session, {action: 'manual', reason: isStopped() ? 'stopped' : row.manualReason, post: 'refused pass', run: logBoot}).catch(() => null);
       return '';
     }
     decide('apply', solved ? 'the check was solved: the fill goes on' : 'the check is behind us: the fill goes on', {session, by});
