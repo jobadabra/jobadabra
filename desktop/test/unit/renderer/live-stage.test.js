@@ -70,9 +70,12 @@ test('wired to the picture: a press just after it moved sends neither the press 
   let top = 100, width = 0;
   const img = {isConnected: false, addEventListener: (type, fn) => { handlers[type] = fn; }, getBoundingClientRect: () => ({left: 0, top: width ? top : 0, width, height: 450})};
   const v = {id: 'a', img, screen: {addEventListener() {}, focus() {}, parentNode: node()}, w: 800, h: 450, sx: 0, sy: 40, takes: () => true};
-  const timer = globalThis.setInterval;
-  globalThis.setInterval = () => 0;   // the watch of the picture's place is asked at the press itself here
-  try { wireInput(v); } finally { globalThis.setInterval = timer; }
+  const timer = globalThis.setInterval, watches = [], cleared = [];
+  const stop = globalThis.clearInterval;
+  globalThis.setInterval = fn => watches.push(fn);
+  globalThis.clearInterval = id => cleared.push(id);
+  wireInput(v);
+  assert.equal(watches.length, 0, 'no timer until a picture or a pointer');
   v.place();   // the first picture, before it is laid out
   width = 800;
   const press = () => { handlers.mousedown({clientX: 10, clientY: 110, buttons: 1}); handlers.mouseup({clientX: 10, clientY: 110, buttons: 0}); };
@@ -83,6 +86,10 @@ test('wired to the picture: a press just after it moved sends neither the press 
   press();
   assert.equal(sent.length, 2, 'nothing more was sent');
   assert.equal(said.length, 1, 'the picture says why');
+  assert.equal(watches.length, 1, 'one watch, however often it was asked');
+  watches[0]();   // the picture is not in the page: the watch ends itself
+  assert.deepEqual(cleared, [1]);
+  globalThis.setInterval = timer; globalThis.clearInterval = stop;
   clearTimeout(v.holdTimer);
   delete globalThis.window; delete globalThis.document; delete globalThis.Node;
 });

@@ -68,13 +68,14 @@ export function wireInput(v) {
   const gate = createSteadyGate();
   const place = () => { const box = v.img.getBoundingClientRect(); if (!box.width) return;   // not laid out yet: no place, so appearing is no move (CI, 22 Dec 2026: the window's first click was dropped)
     gate.see([box.left, box.top, box.width].map(Math.round).join() + `|${v.sx || 0},${v.sy || 0}`); };
-  v.place = place;
-  let shown = false;
-  const watch = setInterval(() => { if (v.img.isConnected) { shown = true; place(); } else if (shown) clearInterval(watch); }, 100);
+  // The watch runs only while the picture is on screen: each picture painted, pointer move or press starts it, leaving the page ends it (CI, 22 Dec 2026: a timer that outlived its view kept test runs open).
+  let watch = 0;
+  const look = () => { if (v.img.isConnected) place(); else { clearInterval(watch); watch = 0; } };
+  v.place = () => { place(); watch ||= setInterval(look, 100); };
   let dropped = false;
   const mouse = type => event => {
     if (!v.w || !v.h) return;
-    if (type === 'mousePressed') { place(); dropped = !gate.steady(); if (dropped) { if (v.takes()) noteMoved(v); return; } }
+    if (type === 'mousePressed') { v.place(); dropped = !gate.steady(); if (dropped) { if (v.takes()) noteMoved(v); return; } }
     if (type === 'mouseReleased' && dropped) { dropped = false; return; }
     const at = toPage(event.clientX, event.clientY, v.img.getBoundingClientRect(), v.w, v.h);
     send({t: 'mouse', type, ...at, ...(type === 'mousePressed' ? {sx: v.sx || 0, sy: v.sy || 0} : {}), button: type === 'mouseMoved' ? 'none' : 'left', buttons: event.buttons, clickCount: type === 'mouseMoved' ? 0 : 1});
@@ -82,7 +83,7 @@ export function wireInput(v) {
   let moved = 0;
   v.img.addEventListener('mousedown', event => { v.screen.focus(); mouse('mousePressed')(event); });
   v.img.addEventListener('mouseup', mouse('mouseReleased'));
-  v.img.addEventListener('mousemove', event => { if (Date.now() - moved > 50) { moved = Date.now(); mouse('mouseMoved')(event); } });
+  v.img.addEventListener('mousemove', event => { if (Date.now() - moved > 50) { moved = Date.now(); v.place(); mouse('mouseMoved')(event); } });
   v.img.addEventListener('wheel', event => {
     if (!v.w || !wheelGoesToPage(event, v.takes())) return;
     event.preventDefault();
