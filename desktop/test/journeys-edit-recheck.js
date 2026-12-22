@@ -8,9 +8,9 @@ await import('../../extension/panel-recheck.js');
 const recheck = globalThis.window.__jobadabraRecheckAfterEdit;
 
 function setup({waiting = true, busy = false} = {}) {
-  const state = {waiting, busy, runs: 0, due: null, cleared: 0};
+  const state = {waiting, busy, runs: 0, due: null, cleared: 0, now: 100000};
   const timers = {set: (fn, ms) => { state.due = {fn, ms}; return 1; }, clear: () => { state.cleared++; state.due = null; }};
-  const listen = recheck({run: () => { state.runs++; }, waiting: () => state.waiting, busy: () => state.busy, inUse: () => !!state.inUse, ours: () => !!state.ours, timers});
+  const listen = recheck({run: () => { state.runs++; }, waiting: () => state.waiting, busy: () => state.busy, inBox: () => !!state.inBox, menuOpen: () => !!state.menu, ours: () => !!state.ours, now: () => state.now, timers});
   const edit = ({type = 'change', ...rest}) => listen({type, ...rest});
   return {state, edit, listen, fire: () => { const due = state.due; state.due = null; due?.fn(); }};
 }
@@ -38,11 +38,26 @@ test('scenario (A176): while the person is still in the page nothing is judged: 
   edit({isTrusted: true});
   for (const type of ['keydown', 'pointerdown', 'wheel', 'scroll']) edit({isTrusted: true, type});
   assert.equal(state.cleared, 5, 'each moved the wait');
-  state.inUse = true; fire();
-  assert.equal(state.runs, 0);
-  assert.ok(state.due, 'asked again later');
-  state.inUse = false; fire();
+  state.menu = true; state.now += 60000; fire();
+  assert.equal(state.runs, 0, 'an open menu holds however long they are idle');
+  state.menu = false; fire();
   assert.equal(state.runs, 1);
+});
+
+test('scenario (A176): an idle box with the cursor holds the judgment 15 s, not 4; leaving it later judges again', () => {
+  const {state, edit, fire} = setup();
+  state.inBox = true; edit({isTrusted: true, type: 'input'});
+  state.now += 4000; fire();
+  assert.equal(state.runs, 0);
+  assert.equal(state.due.ms, 11000, 'the rest of the 15 s');
+  state.now += 11000; fire();
+  assert.equal(state.runs, 1, 'judged with the cursor still there: the count updates');
+  state.inBox = false; edit({isTrusted: true, type: 'focusout'});
+  assert.equal(state.due.ms, 4000);
+  state.now += 4000; fire();
+  assert.equal(state.runs, 2, 'and again once they left, so it can go on');
+  edit({isTrusted: true, type: 'focusout'});
+  assert.equal(state.due, null, 'leaving a box with nothing owed starts nothing');
 });
 
 test("scenario (A176): an option picked from a page's own menu counts, another click does not, nor the extension's own input", () => {
@@ -59,7 +74,7 @@ test('scenario: review.js feeds the re-check what the person did: waiting state,
   const worker = fs.readFileSync(new URL('../../extension/messages-panel.js', import.meta.url), 'utf8');
   const check = worker.slice(worker.indexOf('function recheckAfterEdit'), worker.indexOf('export function createPanelMessages'));
   assert.match(worker, /message\?\.type === 'panelCheck' && sender\.tab \? recheckAfterEdit\(sender\.tab, reply\)/);
-  assert.match(check, /judgePage\(tab\)/);
+  assert.match(check, /judgePage\(tab, undefined, \{quiet: true\}\)/, 'no cover over the page while they are in it');
   assert.doesNotMatch(check, /fillOpenedTab|startTab|forgetAI/, "the re-check never fills, and is not the person's press");
   assert.ok(fs.readFileSync(new URL('../../extension/panel-files.js', import.meta.url), 'utf8').includes("'panel-recheck.js'"), 'the helper is injected before review.js');
 });
@@ -70,7 +85,7 @@ test("scenario: the default timers are called the way a window needs (never as m
   globalThis.setTimeout = strict('setTimeout'); globalThis.clearTimeout = strict('clearTimeout');
   try {
     let runs = 0;
-    const edit = recheck({run: () => { runs++; }, waiting: () => true, busy: () => false, inUse: () => false, ours: () => false, wait: 5});
+    const edit = recheck({run: () => { runs++; }, waiting: () => true, busy: () => false, inBox: () => false, menuOpen: () => false, ours: () => false, wait: 5});
     edit({isTrusted: true, type: 'change'}); edit({isTrusted: true, type: 'change'});
     await new Promise(done => real.set(done, 30));
     assert.equal(runs, 1);

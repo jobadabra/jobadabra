@@ -341,6 +341,8 @@ export const messages = {
   "submittingNow": "Invio in corso…",
   "everyCheckPassed": "· tutti i controlli superati",
   "submitTimerNote": "Nulla viene inviato prima della fine del timer. Interrompi mantiene qui il modulo compilato per controllarlo e inviarlo tu stesso.",
+  "typingTitle": "Finisci di scrivere, poi fai clic fuori dal campo",
+  "typingNote": "La candidatura viene inviata dopo.",
   "fillingApplication": "Compilazione della candidatura",
   "watchWhileFilling": "Puoi guardare. Clic e digitazione attendono la fine della compilazione.",
   "fillingHeld": "Jobadabra sta compilando. Puoi riprendere il controllo quando ha finito.",

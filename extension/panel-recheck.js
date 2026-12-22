@@ -6,31 +6,36 @@
 (() => {
   // What starts a wait (they set something: a pick from a page's own menu emits no input or change) and what only moves a wait already running (they are still in the page).
   const SETS = new Set(['input', 'change']), OPTION = '[role=option], [role=menuitem], [role=menuitemradio]';
-  const EVENTS = ['input', 'change', 'click', 'keydown', 'pointerdown', 'wheel', 'scroll'];
-  // Still in the middle of something: the cursor in a box one types into, or a menu or suggestion list open.
-  const holding = () => !!document.activeElement?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), textarea, [contenteditable=true]')
-    || !!document.querySelector('[role=combobox][aria-expanded=true], [aria-haspopup][aria-expanded=true]');
+  const EVENTS = ['input', 'change', 'click', 'keydown', 'pointerdown', 'wheel', 'scroll', 'focusout'];
+  // Still in the middle of something: a menu or suggestion list open holds it; the cursor in a box one types into holds it only until they have done nothing for `idle` (their words stay safe: nothing is filled, and nothing is pressed or sent with the cursor there, hand-in-field.js).
+  const inBox = () => !!document.activeElement?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), textarea, [contenteditable=true]');
+  const menuOpen = () => !!document.querySelector('[role=combobox][aria-expanded=true], [aria-haspopup][aria-expanded=true]');
   const driven = () => !!document.documentElement?.hasAttribute('data-jobadabra-driving');   // the extension's own debugger input is trusted too (input-gap.js)
   /**
-   * @param {{run: () => void, waiting: () => boolean, busy: () => boolean, wait?: number, timers?: object, inUse?: () => boolean, ours?: () => boolean}} parts run: judge the page; waiting: the page waits for the person;
-   * busy: a fill runs or the person stopped it; inUse: the person is in a box or a menu; ours: the input is the extension's own
+   * @param {{run: () => void, waiting: () => boolean, busy: () => boolean, wait?: number, idle?: number, timers?: object, inBox?: () => boolean, menuOpen?: () => boolean, ours?: () => boolean, now?: () => number}} parts run: judge the page;
+   * waiting: the page waits for the person; busy: a fill runs or the person stopped it; ours: the input is the extension's own
    * @returns {((event: Event) => void) & {events: string[]}} the listener for `events`: the person's own (trusted) edit starts the wait, anything else of theirs moves it
    */
-  window.__jobadabraRecheckAfterEdit = ({run, waiting, busy, wait = 4000, inUse = holding, ours = driven, timers = {set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id)}}) => {   // not bare setTimeout/clearTimeout as methods: a window method called on this object throws Illegal invocation (Claude review on #5173)
-    let timer = 0, pending = false;
-    const later = () => {
+  window.__jobadabraRecheckAfterEdit = ({run, waiting, busy, wait = 4000, idle = 15000, inBox: boxed = inBox, menuOpen: open = menuOpen, ours = driven, now = () => Date.now(), timers = {set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id)}}) => {   // not bare setTimeout/clearTimeout as methods: a window method called on this object throws Illegal invocation (Claude review on #5173)
+    let timer = 0, pending = false, owed = false, last = 0;   // owed: judged with the cursor still in a box: judged again once it leaves, so the form can go on
+    const later = (ms = wait) => {
       timers.clear(timer);
       timer = timers.set(() => {
         if (!waiting() || busy()) { pending = false; return; }
-        if (inUse()) { later(); return; }
+        const still = boxed() ? idle - (now() - last) : 0;
+        if (open()) { later(); return; }
+        if (still > 0) { later(still); return; }
         pending = false;
+        owed = boxed();
         run();
-      }, wait);
+      }, ms);
     };
     const listen = event => {
       if (event?.isTrusted !== true || ours() || !waiting() || busy()) return;
-      const sets = SETS.has(event.type) || (event.type === 'click' && !!event.target?.closest?.(OPTION));
+      const left = event.type === 'focusout';
+      const sets = SETS.has(event.type) || (event.type === 'click' && !!event.target?.closest?.(OPTION)) || (left && owed);
       if (!sets && !pending) return;
+      if (!left) last = now();
       pending = true;
       later();
     };

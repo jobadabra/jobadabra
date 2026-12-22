@@ -17,19 +17,20 @@ import {forgetJudged, formNext, handGivenUpToPerson} from './form-ready.js';
 
 /** Compose display-only locale routing around the unchanged application-action router. */
 // What the page needs now, asked of the AI: the old verdict goes, the judges set it again if the page still needs the person. Nothing is filled here (fill-flow.js invariant 4).
-async function judgePage(tab, trace) {
+// `quiet`: no step is shown: the step's layer dims the page and holds the person's own keys and clicks (A176).
+async function judgePage(tab, trace, {quiet = false} = {}) {
   forgetJudged(tab.id);
-  sayStep(tab.id, 'Checking the form…');
+  if (!quiet) sayStep(tab.id, 'Checking the form…');
   await chrome.scripting.executeScript({target: {tabId: tab.id}, func: () => document.documentElement.removeAttribute('data-jobadabra-needs')}).catch(() => {});
   await handGivenUpToPerson(tab, 0, trace).catch(() => {});
   await formNext(tab, 0, 'panel').catch(() => {});
-  sayStep(tab.id, '');
+  if (!quiet) sayStep(tab.id, '');
 }
 
 // The person's own edit (panel-recheck.js): the page is judged as it stands, never filled (A176: a refill came over the page while they typed).
 function recheckAfterEdit(tab, reply) {
   decide('panel', "re-check after the person's edit", {tab: tab.id});
-  backgroundCheckAgain(tab.id).then(atCheck => (atCheck ? null : judgePage(tab))).then(() => reply({ok: true}), () => reply({ok: false}));
+  backgroundCheckAgain(tab.id).then(atCheck => (atCheck ? null : judgePage(tab, undefined, {quiet: true}))).then(() => reply({ok: true}), () => reply({ok: false}));
   return true;
 }
 

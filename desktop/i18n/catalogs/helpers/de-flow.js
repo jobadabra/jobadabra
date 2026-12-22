@@ -344,6 +344,8 @@ export const messages = {
   "submittingNow": "Wird jetzt gesendet…",
   "everyCheckPassed": "· alle Prüfungen bestanden",
   "submitTimerNote": "Vor Ablauf des Timers wird nichts gesendet. Stoppen behält das ausgefüllte Formular hier zum Prüfen und eigenen Absenden.",
+  "typingTitle": "Fertig tippen, dann außerhalb des Felds klicken",
+  "typingNote": "Danach wird Ihre Bewerbung gesendet.",
   "fillingApplication": "Bewerbung wird ausgefüllt",
   "watchWhileFilling": "Sie können zusehen. Klicken und Tippen ist möglich, sobald das Ausfüllen stoppt.",
   "fillingHeld": "Jobadabra füllt gerade aus. Sie können übernehmen, wenn es fertig ist.",

@@ -204,8 +204,10 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
   // Why (2026-10-28, owner: "Finish the 'Full automation' flow"; project safety rule): Full automation waits before it presses Submit; the person sees the clock and can Stop. Stop keeps the filled form for them (a hand-off), it never discards it.
   if (background.state === 'waiting_to_submit') {
     const left = countdownLabel(background.dueAt, now() + (background.waitClockOffset || 0));
-    return {kind: 'countdown', live: true, title: left ? t('helperFlow.submittingIn', {left}) : t('helperFlow.submittingNow'), meta: t('helperFlow.everyCheckPassed'), pill: pillOf(background, cancelling), tone: 'info', frame: '', stop: true,
-      note: t('helperFlow.submitTimerNote'), input: false, filling: '', submit: null, marks: false};
+    // Why (A176, owner's words): held while their cursor is in a field they typed in, so the card says what it waits for instead of a clock that goes nowhere.
+    const title = background.typing ? t('helperFlow.typingTitle') : left ? t('helperFlow.submittingIn', {left}) : t('helperFlow.submittingNow');
+    return {kind: 'countdown', live: true, title, meta: t('helperFlow.everyCheckPassed'), pill: pillOf(background, cancelling), tone: 'info', frame: '', stop: true,
+      note: t(background.typing ? 'helperFlow.typingNote' : 'helperFlow.submitTimerNote'), input: false, filling: '', submit: null, marks: false};
   }
   if (FILLING.has(background.state)) {
     return {kind: 'filling', live: true, title: t('helperFlow.fillingApplication'), meta: t('helperFlow.liveBrowserHidden'), pill: pillOf(background, cancelling, {fields: facts?.fields ? {done: facts.filled, of: facts.fields} : null}),

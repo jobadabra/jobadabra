@@ -345,6 +345,8 @@ export const messages = {
   "submittingNow": "Se trimite acum…",
   "everyCheckPassed": "· toate verificările trecute",
   "submitTimerNote": "Nimic nu se trimite până expiră temporizatorul. Oprește păstrează formularul completat aici pentru verificare și trimitere personală.",
+  "typingTitle": "Termină de scris, apoi dă clic în afara câmpului",
+  "typingNote": "Candidatura se trimite după aceea.",
   "fillingApplication": "Se completează candidatura",
   "watchWhileFilling": "Poți privi. Apăsările și scrierea așteaptă până se oprește completarea.",
   "fillingHeld": "Jobadabra completează. Poți prelua controlul când termină.",

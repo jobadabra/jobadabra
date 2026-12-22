@@ -117,3 +117,19 @@ test('text typed over an open list is not an answer to a required search box', a
   const typed = await filled(SEARCH_BOX(' *'), {act: async page => { await page.evaluate(() => { const box = document.querySelector('[role=combobox]'); box.value = 'c'; box.setAttribute('aria-expanded', 'true'); }); }});
   assert.equal(typed.proof.requiredComplete, false);
 });
+
+// A176: once the live view is closed the hold on the person's field ends and the page is judged as it stands: text they typed in a search box and never picked is no answer, list open or closed.
+test('unpicked text in a required search box stays one question left after the live view is closed', async () => {
+  const {leaveField} = await import('../../lib/leave-field.js');
+  const form = `<!doctype html><title>Apply</title><form><label for="first">First name *</label><input id="first" required><label for="src">City *</label><input id="src" role="combobox" aria-autocomplete="list" aria-expanded="false" required>${SUBMIT}</form>`;
+  for (const listOpen of ['false', 'true']) {
+    let left = null;
+    const judged = await filled(form, {act: async page => {
+      await page.evaluate(open => { const box = document.querySelector('#src'); box.value = 'zzq'; box.setAttribute('aria-expanded', open); box.focus(); box.dataset.jobadabraHand = ''; }, listOpen);
+      await leaveField([await page.context().newCDPSession(page)]);
+      left = await page.evaluate(() => [window.__jobadabraAsked.open(), document.querySelector('#src').value, document.activeElement.id, document.querySelector('#src').dataset.jobadabraHand === undefined]);
+    }});
+    assert.deepEqual(left, [['City'], 'zzq', 'src', true], `list open ${listOpen}: one question left, their text and cursor kept, the hold over`);
+    assert.equal(judged.proof.requiredComplete, false, `list open ${listOpen}: nothing is sent`);
+  }
+});

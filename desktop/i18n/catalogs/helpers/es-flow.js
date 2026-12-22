@@ -341,6 +341,8 @@ export const messages = {
   "submittingNow": "Enviando ahora…",
   "everyCheckPassed": "· todas las comprobaciones superadas",
   "submitTimerNote": "Nada se envía hasta que termine el temporizador. Detener conserva aquí el formulario para que lo revises y envíes tú mismo.",
+  "typingTitle": "Termina de escribir y haz clic fuera del campo",
+  "typingNote": "Tu solicitud se envía después.",
   "fillingApplication": "Rellenando la candidatura",
   "watchWhileFilling": "Puedes mirar. Los clics y la escritura esperan hasta que pare el rellenado.",
   "fillingHeld": "Jobadabra está rellenando. Puedes tomar el control cuando termine.",
