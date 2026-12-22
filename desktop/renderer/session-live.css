@@ -58,6 +58,14 @@
 .ss-asked > .ss-need.is-used { border-left-color: var(--good); }
 .ss-asked .ss-need-body { flex: 1; min-width: 0; display: grid; gap: var(--sp-2); }
 .ss-asked .ss-need-title { white-space: normal; overflow: visible; }
+.ss-need-open { justify-self: start; display: inline-flex; align-items: center; gap: var(--sp-2); }
+/* An answered row is smaller than an open one: a quiet name, the answer and its done state on one line. */
+.ss-asked > .ss-need.is-kept, .ss-asked > .ss-need.is-used:not(.is-tick) { padding-block: var(--sp-1); }
+.ss-asked > .ss-need.is-used:not(.is-tick) .ss-need-body { gap: 0; }
+.ss-asked > .ss-need.is-used:not(.is-tick) .ss-need-title { font-weight: 500; font-size: var(--fs-sm); color: var(--muted); }
+.ss-ask-done { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.ss-asked > .ss-need.is-used .ss-need-num { background: var(--good-soft); color: var(--good); }
+.ss-ask-done b { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ss-asked .ss-ask-line { gap: var(--sp-2); }
 .ss-asked .ss-ask-input:is(input, select) { flex: 1 1 160px; min-width: 0; max-width: none; }
 .ss-asked .ss-ask-input[type=number] { flex: 0 0 140px; }
@@ -76,7 +84,7 @@ body.live-window .live-view.is-expanded { inset: 0; border: 0; border-radius: 0;
 .live-strip > button, .live-strip > b { flex: none; white-space: nowrap; }
 
 /* The one status of an application (renderer/drawer-status.js): colour always with its icon and words. */
-.status-band { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-2) var(--sp-3); padding: var(--sp-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface-2); }
+.status-band { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-2) var(--sp-3); padding: var(--sp-3) var(--sp-3) var(--sp-5); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface-2); }
 .status-band.tone-info { background: var(--info-soft); border-color: var(--info-line); }
 .status-band.tone-warn { background: var(--warn-soft); border-color: var(--warn-line); }
 .status-band.tone-good { background: var(--good-soft); border-color: var(--good); }
@@ -105,10 +113,18 @@ body.live-window .live-view.is-expanded { inset: 0; border: 0; border-radius: 0;
 .status-time { font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 .status-text { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--muted); }   /* A138: one quiet line under the bold title, never a second headline */
 /* A138 (owner, 22 Dec 2026, via coordinator 27): the path Filled · Send pressed · Site's answer on its own row, smaller, under a thin line. */
-.status-path { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-1) var(--sp-2); margin: 0; padding: var(--sp-2) 0 0; border-top: 1px solid var(--line); list-style: none; font-size: var(--fs-xs); }
-.status-path li { display: flex; align-items: flex-start; gap: var(--sp-1); color: var(--muted); min-width: 0; }
-.status-path li + li::before { content: ''; align-self: flex-start; width: 14px; height: 2px; margin: var(--sp-2) var(--sp-1) 0 0; background: var(--line); }
-.status-step small { display: block; color: var(--muted); font-weight: 400; }
+.status-path { grid-column: 2; display: flex; align-items: flex-start; gap: var(--sp-2); margin: 0; padding: var(--sp-2) 0 0; border-top: 1px solid var(--line); list-style: none; font-size: var(--fs-xs); }   /* one left edge: under the title, not under the icon (A171) */
+.status-path li { display: flex; align-items: center; gap: var(--sp-1); color: var(--muted); min-width: 0; white-space: nowrap; }
+.status-path li + li { flex: 1 1 auto; }
+/* The line before each step takes the free width, so the three spread edge to edge. */
+.status-path li + li::before { content: ''; flex: 1 1 var(--sp-4); height: 2px; margin-right: var(--sp-1); background: var(--line); }
+.status-step { position: relative; }
+.status-when { position: absolute; top: 100%; left: 0; white-space: nowrap; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+/* Title and two lines of text are one height in every state; a shorter text sits centred beside the icon, so the spare line is no hole (A171). */
+.status-band .status-words { min-height: calc(1lh + var(--sp-1) + 2 * 1.5em); display: flex; flex-direction: column; justify-content: center; }
+/* A narrow card: the steps take the whole width, under the icon too. */
+.status-band { container-type: inline-size; }
+@container (max-width: 440px) { .status-path { grid-column: 1 / -1; } }
 .status-dot { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); flex: none; }
 .status-dot svg { width: 9px; height: 9px; }
 .status-path li.is-done { color: var(--ink); }

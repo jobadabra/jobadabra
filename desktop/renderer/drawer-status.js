@@ -103,7 +103,7 @@ function words(kind, {background, card, send, facts, names, count}) {
 export function drawerStatus({background = {}, card = null, submitted = false, pressedAt = 0, facts = null, names = [], count = null} = {}) {
   const send = sendOf(background, pressedAt), kind = kindOf(background, card, send, submitted, names);
   const spam = kind === 'refused' && ['spam', 'check_failed'].includes(afterPressOf(background)), failedCheck = kind === 'refused' && afterPressOf(background) === 'check_failed';
-  const pressed = ['sent', 'unknown', 'refused'].includes(kind) || pressedUnsure(background) || afterSendCheck(background) ? clock(background.submittedAt) : '';
+  const pressed = ['sent', 'unknown', 'refused'].includes(kind) || pressedUnsure(background) || afterSendCheck(background) ? clock(background.humanSubmittedAt || background.submittedAt) : '';   // the person's own confirmed press is the one that counted, not an earlier refused one
   const labels = [word(kind === 'reopening' ? 'pathReopening' : 'pathFilled'), word('pathPressed'), word(failedCheck ? 'pathCheckFailed' : spam ? 'pathSpam' : 'pathAnswer')];
   return {kind, ...LOOKS[kind], working: WORKING.has(kind), ...words(kind, {background, card, send, facts, names, count}), since: kind === 'sending' ? send.at || 0 : 0,
     path: marks(kind, background, send).map((mark, at) => ({label: labels[at], mark, time: at === 1 ? pressed : ''}))};
