@@ -11,6 +11,7 @@ import {openFrameTargets} from './frame-targets.js';
 import {leaveField} from './leave-field.js';
 import {CV_FILES} from '../renderer/cv-files.js';
 import {traceOf} from '../renderer/live-trace.js';
+import {watchPictures} from './live-quiet.js';
 
 const liveModule = () => import(pathToFileURL(path.join(ROOT, 'desktop', 'ready-fill', 'live.mjs')).href);
 
@@ -65,6 +66,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   // its token BEFORE the first await and re-checks it after each; a stale open detaches what it opened and attaches nothing. Guard: the class test in test/unit/ready-fill/live-view-handlers.test.js.
   const tokens = new Map();  // session -> the token of the open (or close) that is current
   const views = new Map();   // session -> {input, close}
+  const pressed = new Set();   // sessions whose Send was clicked from here: a freeze says on which side of it it came
   const opened = new Set();   // sessions whose view was shown once: the first opening starts at the first field, every later one keeps the place
   const viewers = new Map();   // session -> the window that asked for the current view (its webContents)
   const sayTo = sender => (liveWindow?.owns(sender) ? (channel, payload) => { if (!sender.isDestroyed()) sender.send(channel, payload); } : toWindow);
@@ -102,7 +104,8 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     const frames = openFrameTargets(address, openCdp);   // iframes in their own process, read for the page's facts
     let input = () => {}, ended = () => {};
     const channel = {send: message => say('liveEvent', {session: id, message}), onMessage: fn => { input = fn; }, onClose: fn => { ended = fn; }};
-    const view = {input: message => input(message), close: () => { ended(); frames.close(); },
+    const quiet = watchPictures(cdp);
+    const view = {quiet, input: message => input(message), close: () => { quiet.stop(); ended(); frames.close(); },
       leave: async () => leaveField([cdp, ...(await frames.list().catch(() => [])).map(frame => frame.cdp)])};
     views.set(id, view);
     // Why (2026-10-28, review of the live-view fix): the window that shows the view (the app's or the page's own) marks it open once main says ok; when the page goes away on its own (a restart of the hidden form) it must hear it and ask again.
@@ -114,12 +117,12 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
         onFile: (slot, file) => { try { keepFile(id, slot, file); } catch (error) { log('apply', 'the chosen file could not be kept', {session: id, error: String(error?.code || 'failed')}); } }});
     } catch (error) {
       if (!stale(id, mine)) views.delete(id);
-      ended(); frames.close();
+      quiet.stop(); ended(); frames.close();
       await cdp.detach().catch(() => {});
       log('apply', 'the live page could not be opened', {session: id});
       return {ok: false, error: 'The live page could not be opened. Press Watch live to ask again.'};
     }
-    if (stale(id, mine)) { ended(); frames.close(); await cdp.detach().catch(() => {}); return dropped; }
+    if (stale(id, mine)) { quiet.stop(); ended(); frames.close(); await cdp.detach().catch(() => {}); return dropped; }
     opened.add(id);
     return {ok: true};
   });
@@ -127,6 +130,14 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   // state and of the Send's status; main writes it as codes and counts only, checked again here (traceOf), never what the page says.
   ipcMain.handle('liveTrace', (_, session, fact) => { const line = traceOf(fact || {}); if (line) log('apply', 'live view state', {session: String(session || '').slice(0, 16), ...line}); return true; });
   const sends = new Map();   // session -> its Send at work
+  // A108: the screen painted nothing for a while. One line only when pictures were still sent, or the page moved on: codes and counts, never what the page shows.
+  ipcMain.handle('liveQuiet', async (_, session, quietMs) => {
+    const id = String(session || ''), view = views.get(id), ms = Number(quietMs) || 0;
+    const found = view ? await view.quiet.check(ms) : null;
+    if (!found || views.get(id) !== view || !(found.sentSince || found.pageChanged)) return false;
+    log('apply', 'live view froze', {session: id.slice(0, 16), quietS: Math.round(ms / 1000), stage: pressed.has(id) || sends.has(id) || beingSent(id) ? 'after' : 'before', ...found});
+    return true;
+  });
   // Why (21 Dec 2026; A96, 22 Dec 2026): the page's own window does not follow the card, so main itself keeps the person's hands off a form the app is filling, or checking and pressing Send on (owner, 22 Dec 2026: the view is open then), and answers {held: true} (with sending: true for a Send) so the window can say why nothing happened.
   ipcMain.handle('liveInput', (_, session, message) => { const id = String(session || ''); if (filling(id) || sends.has(id)) return {held: true, ...(sends.has(id) ? {sending: true} : {})}; views.get(id)?.input(message); return true; });   // held: the window says why nothing happened (A96)
   // Why (21 Dec 2026; A176, 22 Dec 2026): the drawer closes its view when the person leaves the page, only its own, so the same form shown in its own window goes on. Before it closes, the field they typed
@@ -165,7 +176,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     if (!DEMO && beingSent(id)) return {ok: true, sending: true};   // clicked already, the site has not answered: nothing is pressed again
     const at = clock();
     let clickAt = 0;
-    const clicking = () => { clickAt = clock(); sendStep(id, {step: 'pressing', at, since: clickAt}); };
+    const clicking = () => { pressed.add(id); clickAt = clock(); sendStep(id, {step: 'pressing', at, since: clickAt}); };
     const work = async () => {
       let result = null;
       try { return (result = await sendNow(id, shown, clicking)); } finally {
