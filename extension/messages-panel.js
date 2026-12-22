@@ -16,6 +16,16 @@ import {sayStep} from './fill-flow.js';
 import {forgetJudged, formNext, handGivenUpToPerson} from './form-ready.js';
 
 /** Compose display-only locale routing around the unchanged application-action router. */
+// What the page needs now, asked of the AI: the old verdict goes, the judges set it again if the page still needs the person. Nothing is filled here (fill-flow.js invariant 4).
+async function judgePage(tab, trace) {
+  forgetJudged(tab.id);
+  sayStep(tab.id, 'Checking the form…');
+  await chrome.scripting.executeScript({target: {tabId: tab.id}, func: () => document.documentElement.removeAttribute('data-jobadabra-needs')}).catch(() => {});
+  await handGivenUpToPerson(tab, 0, trace).catch(() => {});
+  await formNext(tab, 0, 'panel').catch(() => {});
+  sayStep(tab.id, '');
+}
+
 export function createPanelMessages(ctx) {
   return withDisplayLocale(applicationPanelMessages(ctx));
 }
@@ -40,21 +50,16 @@ function applicationPanelMessages(ctx) {
       })().then(reply, () => reply({connected: false}));
       return true;
     }
+    // The person's own edit (panel-recheck.js): the page is judged as it stands, never filled (A176: a refill came over the page while they typed).
+    if (message?.type === 'panelCheck' && sender.tab) {
+      decide('panel', "re-check after the person's edit", {tab: sender.tab.id});
+      backgroundCheckAgain(sender.tab.id).then(atCheck => (atCheck ? null : judgePage(sender.tab))).then(() => reply({ok: true}), () => reply({ok: false}));
+      return true;
+    }
     if (message?.type === 'panelFill' && sender.tab) {
       const url = String(message.url || sender.tab.url).split('#')[0];
       started.add(sender.tab.id);
-      // Its end is judged like any fill's (fill-flow.js invariant 4): the AI says what the page needs now, so Check again clears a "needs you" the person dealt with, or keeps it.
-      const judge = async result => {
-        if (result?.error || result?.ineligible) return result;
-        forgetJudged(sender.tab.id);
-        sayStep(sender.tab.id, 'Checking the form…');
-        await chrome.scripting.executeScript({target: {tabId: sender.tab.id}, func: () => document.documentElement.removeAttribute('data-jobadabra-needs')}).catch(() => {});   // the old verdict goes; the judges below set it again if the page still needs the person
-        await handGivenUpToPerson(sender.tab, 0, result?.trace).catch(() => {});
-        await formNext(sender.tab, 0, 'panel').catch(() => {});
-        sayStep(sender.tab.id, '');
-        return result;
-      };
-      backgroundCheckAgain(sender.tab.id).then(atCheck => (atCheck ? {ok: true} : forgetAI(sender.tab).then(() => fillOpenedTab(sender.tab, url, !!message.force, {fast: true})).then(judge))).then(result => reply({
+      backgroundCheckAgain(sender.tab.id).then(atCheck => (atCheck ? {ok: true} : forgetAI(sender.tab).then(() => fillOpenedTab(sender.tab, url, !!message.force, {fast: true})).then(async result => { if (!result?.error && !result?.ineligible) await judgePage(sender.tab, result?.trace); return result; }))).then(result => reply({
         ok: !result?.error, error: result?.error || '', errorDisplay:result?.errorDisplay, ineligible: !!result?.ineligible, note: result?.note || '',
         filled: result?.filled || 0, todo: (result?.todo || []).slice(0, 20), coverLetter: result?.coverLetter || '',
         sharedNote: sharedFixNote(sharedFixes(result?.operated))}));

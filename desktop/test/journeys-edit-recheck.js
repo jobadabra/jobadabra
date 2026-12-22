@@ -10,14 +10,15 @@ const recheck = globalThis.window.__jobadabraRecheckAfterEdit;
 function setup({waiting = true, busy = false} = {}) {
   const state = {waiting, busy, runs: 0, due: null, cleared: 0};
   const timers = {set: (fn, ms) => { state.due = {fn, ms}; return 1; }, clear: () => { state.cleared++; state.due = null; }};
-  const edit = recheck({run: () => { state.runs++; }, waiting: () => state.waiting, busy: () => state.busy, timers});
-  return {state, edit, fire: () => { const due = state.due; state.due = null; due?.fn(); }};
+  const listen = recheck({run: () => { state.runs++; }, waiting: () => state.waiting, busy: () => state.busy, inUse: () => !!state.inUse, ours: () => !!state.ours, timers});
+  const edit = ({type = 'change', ...rest}) => listen({type, ...rest});
+  return {state, edit, listen, fire: () => { const due = state.due; state.due = null; due?.fn(); }};
 }
 
-test("scenario: a person's edit on a page that waits for them re-checks once, 2.5 s after the last edit", () => {
+test("scenario: a person's edit on a page that waits for them is judged once, 4 s after they last touched it", () => {
   const {state, edit, fire} = setup();
   edit({isTrusted: true}); edit({isTrusted: true});
-  assert.equal(state.due.ms, 2500);
+  assert.equal(state.due.ms, 4000);
   assert.equal(state.cleared, 2, 'each edit moves the wait');
   fire();
   assert.equal(state.runs, 1);
@@ -30,12 +31,35 @@ test("scenario: the page's own scripted change, a page that does not wait, a run
   const late = setup(); late.edit({isTrusted: true}); late.state.busy = true; late.fire(); assert.equal(late.state.runs, 0, 'a fill that began in the wait is not doubled');
 });
 
+test('scenario (A176): while the person is still in the page nothing is judged: a key, press or scroll moves the wait, and a focused box or open menu holds it', () => {
+  const {state, edit, fire} = setup();
+  for (const type of ['keydown', 'pointerdown', 'wheel', 'scroll']) edit({isTrusted: true, type});
+  assert.equal(state.due, null, 'looking at the page starts nothing');
+  edit({isTrusted: true});
+  for (const type of ['keydown', 'pointerdown', 'wheel', 'scroll']) edit({isTrusted: true, type});
+  assert.equal(state.cleared, 5, 'each moved the wait');
+  state.inUse = true; fire();
+  assert.equal(state.runs, 0);
+  assert.ok(state.due, 'asked again later');
+  state.inUse = false; fire();
+  assert.equal(state.runs, 1);
+});
+
+test("scenario (A176): an option picked from a page's own menu counts, another click does not, nor the extension's own input", () => {
+  const picked = setup(); picked.edit({isTrusted: true, type: 'click', target: {closest: () => ({})}}); assert.ok(picked.state.due);
+  const elsewhere = setup(); elsewhere.edit({isTrusted: true, type: 'click', target: {closest: () => null}}); assert.equal(elsewhere.state.due, null);
+  const driver = setup(); driver.state.ours = true; driver.edit({isTrusted: true}); assert.equal(driver.state.due, null);
+});
+
 test('scenario: review.js feeds the re-check what the person did: waiting state, the busy rule and both capture listeners', () => {
   const review = fs.readFileSync(new URL('../../extension/review.js', import.meta.url), 'utf8');
   assert.match(review, /waitsForPerson = handed;/, 'the panel records that the page waits for the person');
-  assert.match(review, /__jobadabraRecheckAfterEdit\?\.\(\{run: \(\) => fill\(\), waiting: \(\) => waitsForPerson, busy: \(\) => filling \|\| stopped\}\)/, 'it runs Check again (fill), never during a fill or after Stop');
-  assert.match(review, /addEventListener\('input', afterEdit, true\)/);
-  assert.match(review, /addEventListener\('change', afterEdit, true\)/);
+  assert.match(review, /__jobadabraRecheckAfterEdit\?\.\(\{run: \(\) => send\(\{type: 'panelCheck'\}\)\.catch\(\(\) => \{\}\), waiting: \(\) => waitsForPerson, busy: \(\) => filling \|\| stopped\}\)/, 'it runs Check again (fill), never during a fill or after Stop');
+  assert.match(review, /for \(const kind of afterEdit\?\.events \|\| \[\]\) document\.addEventListener\(kind, afterEdit, \{capture: true, passive: true\}\);/);
+  const worker = fs.readFileSync(new URL('../../extension/messages-panel.js', import.meta.url), 'utf8');
+  const check = worker.slice(worker.indexOf("message?.type === 'panelCheck'"), worker.indexOf("message?.type === 'panelFill' && sender.tab"));
+  assert.match(check, /judgePage\(sender\.tab\)/);
+  assert.doesNotMatch(check, /fillOpenedTab|startTab|forgetAI/, "the re-check never fills, and is not the person's press");
   assert.ok(fs.readFileSync(new URL('../../extension/panel-files.js', import.meta.url), 'utf8').includes("'panel-recheck.js'"), 'the helper is injected before review.js');
 });
 
@@ -45,8 +69,8 @@ test("scenario: the default timers are called the way a window needs (never as m
   globalThis.setTimeout = strict('setTimeout'); globalThis.clearTimeout = strict('clearTimeout');
   try {
     let runs = 0;
-    const edit = recheck({run: () => { runs++; }, waiting: () => true, busy: () => false, wait: 5});
-    edit({isTrusted: true}); edit({isTrusted: true});
+    const edit = recheck({run: () => { runs++; }, waiting: () => true, busy: () => false, inUse: () => false, ours: () => false, wait: 5});
+    edit({isTrusted: true, type: 'change'}); edit({isTrusted: true, type: 'change'});
     await new Promise(done => real.set(done, 30));
     assert.equal(runs, 1);
     assert.deepEqual(calls.slice(0, 4), ['clearTimeout', 'setTimeout', 'clearTimeout', 'setTimeout']);

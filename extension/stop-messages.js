@@ -28,7 +28,7 @@ export function createStopMessages() {
     }
     if (PERSON_STARTS.includes(message?.type)) {   // the group that owns the message answers it
       const was = restart(`the person pressed ${message.type}`);
-      startTab(Number.isInteger(message.tabId) ? message.tabId : sender?.tab?.id, message.type, was);   // the page's own Stop, on the tab it was pressed for (the popup names it; its own tab is not the page)
+      startTab(Number.isInteger(message.tabId) ? message.tabId : sender?.tab?.id, message.by ? `${message.type}: ${String(message.by).slice(0, 30)}` : message.type, was);   // the page's own Stop, on the tab it was pressed for (the popup names it; its own tab is not the page)
       return undefined;
     }
     if (isStopped() && REFUSED.includes(message?.type)) { reply({ok: false, stopped: true}); return true; }
