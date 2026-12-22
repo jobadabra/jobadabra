@@ -88,3 +88,15 @@ def finish(code):
         print(f"⏱ {pooled} task(s) still running at the run's time (a call in flight or a pooled read): the next search redoes that work",
               file=sys.stderr, flush=True)
     leave(code)
+
+
+def crash_ends(main):
+    """main()'s code; an uncaught crash is said in full and ends the process at once, whatever thread still runs.
+    Why (22 Dec 2026, the owner's Always on run_025ae0fdc9c8e1b1 on 0.9.89): a crash at 8 min left its traceback in the log, but open threads kept the process,
+    so the hosted runner's /run never answered and the Worker cut it at 14 min with no cause; now /run answers the error at once."""
+    import traceback
+    try:
+        return main()
+    except Exception:  # noqa: BLE001 — said in full, then the one hard exit
+        traceback.print_exc()
+        leave(1)

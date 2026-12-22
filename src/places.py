@@ -426,11 +426,32 @@ def refresh(search, client=None, file=None):
     return len(words)
 
 
-def refresh_quietly():
-    """Before a crawl: a failure (offline, no AI set up, a refusal) leaves the crawl exactly as it was."""
-    try:
-        from .paths import CONFIG
-        refresh(json.loads((CONFIG / 'search.json').read_text()))
-    except Exception as error:  # noqa: BLE001 — the places stay as the user wrote them
-        print(f'Warning: place names were not translated ({reason(error)}); matching them as written.')
+# Why (22 Dec 2026, the owner's Always on run_025ae0fdc9c8e1b1 on 0.9.89): this call waited the AI library's own 10 minutes for a busy Free AI, before the
+# run's clock even began, and the run hit the Worker's 14-minute limit. The words are worked out beside the run for at most WAIT s, or what the run has left.
+WAIT = 30
+
+
+def refresh_quietly(wait=WAIT):
+    """Before a crawl: a failure (offline, no AI set up, a refusal) or no answer within `wait` s leaves the crawl exactly as it was; a late answer is kept for the next run."""
+    import threading
+    import time
+    from . import time_budget
+    end, done, failed = time_budget.end(), threading.Event(), []
+
+    def work():
+        try:
+            from .paths import CONFIG
+            refresh(json.loads((CONFIG / 'search.json').read_text()))
+        except Exception as error:  # noqa: BLE001 — the places stay as the user wrote them
+            failed.append(error)
+        finally:
+            done.set()
+    threading.Thread(target=work, name='place-words', daemon=True).start()   # daemon: a call still waiting never holds the process (src/run_exit.py)
+    limit = wait if end is None else max(0.0, min(wait, end - time.monotonic()))
+    if not done.wait(limit):
+        error = TimeoutError(f'the AI did not answer within {limit:.0f} s')
+        print(f'Warning: place names were not translated ({error}); matching them as written.')
         detail('place words', error)
+    elif failed:
+        print(f'Warning: place names were not translated ({reason(failed[0])}); matching them as written.')
+        detail('place words', failed[0])
