@@ -7,13 +7,15 @@ import {$} from './core.js';
 import {lastActivity, openActivity, renderActivity} from './activity.js';
 import {openView} from './nav.js';
 import {openSession} from './session-log.js';
-import {sessionList} from './sessions.js';
 import {reportStage} from '../ready-groups.js';
-import {openJobPanel} from './job-panel.js';
-import {toastMessage} from './startup.js';
 import {openSetting, settingsPage} from './settings.js';
 
 const FLASH_MS = 2200;
+
+// What a click needs from pages that themselves lead here (startup.js): handed in by app.js, so no import cycle.
+let app = {sessions: () => [], openJobPanel: () => {}, toast: () => {}};
+/** Gives the targets the app's open sessions, its job drawer and its toast; called once at start. */
+export function wireTargets(parts) { app = parts; }
 
 // Scroll to a job's row or Board card (its code, else its address) and flash it; the page may still be drawing, so look a few times.
 export function focusJob(key, tries = 12) {
@@ -32,7 +34,7 @@ export function focusJob(key, tries = 12) {
 // The job's drawer, its row flashed behind it when it is on screen (A192: a notice about one job opens that job, also when the list filters it out). Jobs may still be loading, and the window holds
 // only the first page of them: looked for a few times, then read in full; only a full list without it says it is gone.
 const named = (jobs, key) => (jobs || []).find(each => each.code === key || (each.url && sameJob(each.url, key)));
-function showJob(job) { focusJob(job.code || job.url); void openJobPanel(job); }
+function showJob(job) { focusJob(job.code || job.url); void app.openJobPanel(job); }
 /** Opens the drawer of the job with this code or address (from the window's list, else one full read of the store); says it is gone only when that full list lacks it; a failed read says nothing. */
 export async function openJob(key, tries = 12) {
   const job = named(shared.allJobs, key);
@@ -41,26 +43,26 @@ export async function openJob(key, tries = 12) {
   const full = await window.pilot.jobs({limit: EVERY_JOB}).catch(() => null);
   const found = named(full?.jobs, key);
   if (found) showJob(found);
-  else if (full?.jobs) toastMessage(activityText('jobMissing'), '', NO_PLACE.done, 'info');
+  else if (full?.jobs) app.toast(activityText('jobMissing'), '', NO_PLACE.done, 'info');
 }
 const EVERY_JOB = 100000;
 
 // The session's drawer; one that is over (sent, dismissed, gone) opens its job, never another application's drawer (A192, A193). `job`: the address the notice kept.
 /** Opens session `id` when it is open (or just made); once over, the drawer of its job (`job`: the address the notice kept); with neither known, says so. */
 export async function openSessionTarget(id, job = '') {
-  if (sessionList.some(each => each.id === id)) return openSession(id);
+  if (app.sessions().some(each => each.id === id)) return openSession(id);
   const all = await window.pilot.sessions().catch(() => null);
   const found = all?.find(each => each.id === id);
   if (!all || (found && !found.outcome)) return openSession(id);   // one just made, not in this list yet
   const url = found?.url || job;
-  if (!url) { toastMessage(activityText('jobMissing'), '', NO_PLACE.done, 'info'); return; }
+  if (!url) { app.toast(activityText('jobMissing'), '', NO_PLACE.done, 'info'); return; }
   openView('jobs');
   return openJob(url);
 }
 
 // The Ready to send tab a report points at; its jobs may have moved since: a press that may not have gone through waits in Needs you (A194).
 function openReadyTab() {
-  document.dispatchEvent(reportStage(sessionList) === 'needs' ? new CustomEvent('open-applying-stage', {detail: 'needs'}) : new Event('open-ready-tab'));
+  document.dispatchEvent(reportStage(app.sessions()) === 'needs' ? new CustomEvent('open-applying-stage', {detail: 'needs'}) : new Event('open-ready-tab'));
 }
 
 export function openTarget(target) {
