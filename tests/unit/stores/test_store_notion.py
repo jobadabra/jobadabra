@@ -18,6 +18,7 @@ from unittest import mock
 from src import ledger_store
 from src.notion.client import Tracker
 from src.stores import base, notion, rules
+from src.stores.notion_run_body import kept_value
 from tests import notion_stand_in
 from tests.store_contract import StoreContract
 
@@ -74,10 +75,14 @@ class NotionStoreTests(StoreContract, unittest.TestCase):
                 row('Field', 'Required', 'Answer from', 'Result', 'Why / note'),
                 row('Email', 'yes', 'your details', '✅ filled', ''), row('Portfolio', '', '—', '⬜ left', 'no answer')]}},
             {'type': 'heading_3', 'heading_3': {'rich_text': text('Left for you')}},
-            {'type': 'bulleted_list_item', 'bulleted_list_item': {'rich_text': text('Portfolio')}}]})
+            {'type': 'bulleted_list_item', 'bulleted_list_item': {'rich_text': text('Portfolio')}},
+            {'type': 'heading_3', 'heading_3': {'rich_text': text('Debug data')}},
+            {'type': 'code', 'code': {'language': 'json', 'rich_text': text(json.dumps({'form': [{'field': 'e', 'label': 'Email'}], 'answers': [{'field': 'e', 'value': 'alex@example.com'}]}))}}]})
         data = store.agent_runs.get(run['id'])['fields']['data']
         self.assertEqual([(f['label'], f['required'], f['outcome']) for f in data['fields']], [('Email', True, 'filled'), ('Portfolio', False, 'left')])
         self.assertEqual(data['left_for_you'], ['Portfolio'])
+        self.assertEqual([f.get('value') for f in data['fields']], ['alex@example.com', None])
+        self.assertEqual([kept_value('Password', 'hunter2'), kept_value('API key', 'x'), kept_value('Note', 'sk1234567890abcdefghijklmn'), kept_value('City', 'Geneva')], [None, None, None, 'Geneva'])
         self.assertNotIn('data', store.agent_runs.list(transcript=False)[0]['fields'])
 
     def test_every_method_takes_the_interfaces_parameter_names(self):
