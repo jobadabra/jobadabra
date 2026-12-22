@@ -105,6 +105,14 @@ class ShipWatchReadyCleanTest(unittest.TestCase):
             self.assertTrue(any('READY' in line for line in self.watch(['clean'], labels='Claude: approved', reviews=[ok], heads=SHA, claude='true')))
             self.assertFalse(asked.exists())
 
+    def test_an_approval_with_only_low_notes_left_is_ready(self):
+        """Owner, 22 Dec 2026 ("Yes, collect them"): "Claude: approved · N small notes later" counts as approved, for this head's review only."""
+        ok = {'node_id': 'r1', 'user': {'login': 'github-actions[bot]'}, 'state': 'COMMENTED', 'submitted_at': '2026-12-22T10:00:00Z', 'body': f'**Claude review: ✅ Approve**\n\n<!-- claude-review sha={SHA} findings= -->'}
+        ready = lambda label, review: any('READY' in line for line in self.watch(['clean'], labels=label, reviews=[review], heads=SHA, claude='true'))
+        self.assertTrue(ready('Claude: approved · 1 small note later', ok))
+        self.assertTrue(ready('Claude: approved · 3 small notes later', ok))
+        self.assertFalse(ready('Claude: approved · 1 small note later', dict(ok, body=ok['body'].replace(SHA, 'b' * 40))), 'the newest review is of another head')
+
     def codex(self, label, verdict=None, sha=SHA, login='chatgpt-codex-connector[bot]', before=0, then=None):
         """The watcher's lines for a PR that meets every other condition, with this Codex label and, after `before` other comments, Codex's own state comment: `verdict` (default: the label's) on `sha`.
         then: the verdicts of later looks. The marker is spaced and its keys reordered: only its meaning counts (tools/codex-label.mjs parses it too)."""

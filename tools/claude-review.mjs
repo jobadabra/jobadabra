@@ -43,14 +43,25 @@ export function ourReviews(reviews) {
   }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
-/** How many review threads that our reviewer opened are still unresolved: `threads` is GraphQL's list ({isResolved, comments: the first one, with its review's body}). A person's thread, or another workflow's, is not counted.
- *  An outdated thread counts too: a later review reads only the diff since the last one, so a line that moved does not show the note was dealt with, and READY asks for 0 unresolved threads (owner, 14 Dec 2026). Whoever fixes or answers a note resolves it. */
-export function openNotes(threads) {
+/** The review threads our reviewer opened that are still unresolved: `threads` is GraphQL's list ({isResolved, comments: the first one, with its review's body}). A person's thread, or another workflow's, is not listed.
+ *  An outdated thread counts too: a later review reads only the diff since the last one, so a line that moved does not show the note was dealt with. Whoever fixes or answers a note resolves it. */
+export function openThreads(threads) {
   return (threads || []).filter(Boolean).filter(t => {
     const first = t.comments?.nodes?.[0], body = first?.pullRequestReview?.body || '';
     return !t.isResolved && BOTS.includes(first?.author?.login) && (MARK.test(body) || PART.test(body));
-  }).length;
+  });
 }
+
+/** 'high' | 'medium' | 'low' as the thread's first line says it (reviewPayload() writes it), or '' when it cannot be read. */
+export const severityOf = thread => /^(?:🔴|🟠|⚪) \*\*(high|medium|low)\*\*/u.exec(thread?.comments?.nodes?.[0]?.body || '')?.[1] || '';
+
+/** How many of our review threads are open, low ones included: `threads` as openThreads() takes it. The label counts these. */
+export const openNotes = threads => openThreads(threads).length;
+
+/** The open notes that hold a PR: all but the low ones, so also one whose severity cannot be read.
+ * Why (owner, 22 Dec 2026, asked via AskUserQuestion: "Yes, collect them (Recommended)"; "implementing that one low comment, delays the PR merge by 20 mins"): low notes are fixed later, together, in one PR
+ * (tools/review-notes-later.mjs lists them); it replaces the 14 and 15 Dec "0 open notes". */
+export const heldNotes = threads => openThreads(threads).filter(t => severityOf(t) !== 'low').length;
 
 /** How many of our reviews were submitted since 00:00 UTC of `now`'s day, over the PRs GraphQL listed (`prs`: [{reviews:{nodes}}]). */
 export function reviewsToday(prs, now = Date.now()) {
@@ -74,7 +85,7 @@ export function decide({pr, repo, manual = false, wantedSha = '', reviews = [], 
   return {go: true, reason: manual ? 'asked by "@claude review"' : 'a pushed head'};
 }
 
-/** What a new head needs after the review of `last` (whole PR), given `diff` = compareOwn()'s answer, `notes` = our open threads and `linear` = the new commits are a straight line on top of it:
+/** What a new head needs after the review of `last` (whole PR), given `diff` = compareOwn()'s answer, `notes` = our open threads that hold (heldNotes()) and `linear` = the new commits are a straight line on top of it:
  * {carry: true} when the PR's own change is the same and that review approved with nothing open; else {from} (only the new commits), {files} (only these files' own change) or {} (the whole PR). Pure. */
 export function rereview({last, diff, notes = 0, linear = false}) {
   if (!last || !diff) return {};
@@ -141,8 +152,8 @@ export function reviewPayload(result, sha, {from = '', approveAllowed = true, pa
   if (held.length) lines.push('', ...held.map(item));
   // Why (owner, 21 Dec 2026, asked by the coordinator: "Don't hold"): a new low note about code unchanged since the last review opens no thread and holds nothing.
   if (later.length) lines.push('', '**For later** (new low notes about code unchanged since the last review; nothing to do before the merge):', ...later.map(f => `${item(f)}: ${String(f.body || '').replace(/\s+/g, ' ')}`));
-  // Why (owner, 14 Dec 2026, asked via AskUserQuestion: "Approve, but answer it (Recommended)"): `.gitar/config/approve.md` wants no finding of any severity left open, his 5 Nov rule never blocks on a low one; so a first review's low note, or a later one on changed code, is approved and said here, also when it got no inline thread; a later one on unchanged code is only listed "For later", above (owner, 21 Dec 2026: "Don't hold").
-  if (held.length && verdict === 'APPROVE') lines.push('', `Before the merge: fix or answer ${held.length === 1 ? 'the small finding' : `the ${held.length} small findings`} above.`);
+  // Why (owner, 22 Dec 2026, "Yes, collect them (Recommended)"; replaces the 14 Dec "fix or answer before the merge"): an approval's findings are all low, and low ones do not hold the merge.
+  if (held.length && verdict === 'APPROVE') lines.push('', `${held.length === 1 ? 'The small finding above does' : `The ${held.length} small findings above do`} not hold the merge: fixed later, together with other small notes.`);
   const packed = encodeURIComponent(JSON.stringify(findings.map(f => ({severity: f.severity, path: f.path, line: f.line, title: f.title})))).slice(0, 4000);
   lines.push('', `<!-- claude-review${part && verdict === 'APPROVE' ? '-part' : ''} sha=${sha} findings=${packed}${part ? ` paths=${encodeURIComponent(part.paths.join(' '))}` : ''} -->`);
   const comments = held.filter(f => f.path && f.line).map(f => ({path: f.path, line: Number(f.line), side: 'RIGHT', body: `${ICON[f.severity] || '⚪'} **${f.severity}**: ${f.title || ''}\n\n${f.body || ''}`.trim()}));
@@ -206,12 +217,12 @@ const PR_QUERY = `query($owner: String!, $name: String!, $pr: Int!) { repository
 const CAP_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { reviews(last: 10) { nodes { author { login } submittedAt body } } } } } }`;
 const graphql = (query, vars, run = gh) => JSON.parse(run('api', 'graphql', '-f', `query=${query}`, ...Object.entries(vars).flatMap(([k, v]) => ['-F', `${k}=${v}`]))).data.repository;
 
-/** Reads the PR for decide() and the label: -> {pr: {…, labels}, reviews, notes: openNotes(), comments}. */
+/** Reads the PR for decide() and the label: -> {pr: {…, labels}, reviews, notes: openNotes(), held: heldNotes(), comments}. */
 export function readPr(repo, number, run = gh) {
   const [owner, name] = repo.split('/');
   const p = graphql(PR_QUERY, {owner, name, pr: number}, run).pullRequest;
   return {pr: {number: p.number, state: p.state, isDraft: p.isDraft, title: p.title, head: p.headRefOid, base: p.baseRefName, headRepo: p.headRepository?.nameWithOwner || '',
-    labels: p.labels.nodes.map(l => l.name)}, reviews: ourReviews(p.reviews.nodes), notes: openNotes(p.reviewThreads?.nodes), threads: p.reviewThreads?.nodes || [], comments: p.comments.nodes.filter(Boolean).map(c => c.body)};
+    labels: p.labels.nodes.map(l => l.name)}, reviews: ourReviews(p.reviews.nodes), notes: openNotes(p.reviewThreads?.nodes), held: heldNotes(p.reviewThreads?.nodes), threads: p.reviewThreads?.nodes || [], comments: p.comments.nodes.filter(Boolean).map(c => c.body)};
 }
 
 /** The reviews of ours submitted today across the 100 most recently updated PRs. */
@@ -251,7 +262,7 @@ export function gate(env = process.env, run = gh) {
   const repo = env.GITHUB_REPOSITORY, manual = env.MODE === 'manual', number = env.PR;
   // Why (13 Nov 2026, cr): fail closed: an ask is the owner's or a member's, or a dispatcher's (who has write access); anything else, including an empty value, is refused.
   if (manual && !['OWNER', 'MEMBER', 'DISPATCH'].includes(env.ASKED_BY)) { out('go', 'false'); return summary('Claude review skipped: only the repository owner or a member can ask for it.'); }
-  const {pr, reviews, comments, notes, threads} = readPr(repo, number, run);
+  const {pr, reviews, comments, held, threads} = readPr(repo, number, run);
   const cap = Number(env.CLAUDE_REVIEW_DAILY_CAP) > 0 ? Number(env.CLAUDE_REVIEW_DAILY_CAP) : CAP_DEFAULT;
   const today = readToday(repo, Date.now(), run);
   const verdict = decide({pr, repo, manual, wantedSha: env.SHA || '', reviews, today, cap});
@@ -260,7 +271,7 @@ export function gate(env = process.env, run = gh) {
   const diff = last && (verdict.go || verdict.reason === 'cap') ? compareOwn(run, repo, pr.base, last.sha, pr.head) : null;
   const between = diff ? JSON.parse(run('api', `repos/${repo}/compare/${last.sha}...${pr.head}`)) : null;
   const linear = between?.status === 'ahead' && between.commits?.length === between.total_commits && between.commits.every(c => c.parents.length === 1);
-  const again = rereview({last, diff, notes, linear});
+  const again = rereview({last, diff, notes: held, linear});
   if (again.carry && !manual) {   // an ask by hand is a request for a review, never answered by a carried one
     const file = path.join(os.tmpdir(), `claude-carried-${process.pid}.json`);
     submitReview(carriedPayload(pr.head, last.sha), p => { fs.writeFileSync(file, JSON.stringify({commit_id: pr.head, ...p})); run('api', '-X', 'POST', `repos/${repo}/pulls/${number}/reviews`, '--input', file); });
