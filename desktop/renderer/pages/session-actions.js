@@ -15,6 +15,7 @@ import {onEveryCopy} from './jobs-copies.js';
 import {storeName} from '../store-words.js';
 import {jobPlace, sessionPlace} from '../targets.js';
 import {pressed} from './press-watch.js';
+import {provideDismissToast} from '../dismiss-toast.js';
 
 // An ended application is no longer the open one, and its drawer closes. Why (20 Dec 2026, Remove tried in the demo app): the drawer stayed open on the next job of the list, with that job's main button
 // where the pressed one had been. Guard: test/unit/renderer/ended-session-drawer.test.js.
@@ -79,6 +80,7 @@ export function dismissedToast(job, about, closed = true, {note = '', onUndone =
   toastMessage({title: t('pagesSessionStates.jobDismissed'), body: closed ? [about.title, about.company, note].filter(Boolean).join(' · ') : t('pagesSessionStates.skipMissingTab'), target: jobPlace(job), tone: closed ? 'info' : 'warn',
     action: {label: t('pagesCommon.undo'), run: () => undoDismiss(job, about, onUndone)}});
 }
+provideDismissToast(dismissedToast);
 /** Undo of a dismissal: the job's earlier stage, only on the links that action dismissed. It starts nothing: the job is back in the list, and applying is the person's press. */
 async function undoDismiss(job, about, onUndone = () => {}) {
   const result = await onEveryCopy({url: about.url, copies: about.copies}, url => window.pilot.undoDismiss(url));

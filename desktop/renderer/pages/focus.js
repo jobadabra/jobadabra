@@ -14,7 +14,7 @@ import {OUTDATED_LINE, isOutdated, relaunch, restartButton} from '../errors.js';
 import {$, savedAgo, show} from './core.js';
 import {jobsChanged, openLogFor, showJobsIn} from './jobs.js';
 import {isSent} from '../jobs-view.js';
-import {dismissedToast} from './session-actions.js';
+import {sayDismissed} from '../dismiss-toast.js';
 import {openView} from './nav.js';
 import {openJobPanel} from './job-panel.js';
 import {loadReports} from './reports.js';
@@ -195,7 +195,7 @@ const letGo = item => finishItem(item, () => window.pilot.markOutcome({url: item
 const notInterested = item => {
   const job = {url: item.job_url, title: item.job, company: item.company};
   return finishItem(item, () => window.pilot.setStatus(item.job_url, 'dismissed').then(result => {
-    if (result?.ok) { jobsChanged(); dismissedToast(job, job, true, {note: t('pagesFocusReports.nothingSent'), onUndone: () => releaseItem(item)}); }
+    if (result?.ok) { jobsChanged(); sayDismissed(job, job, true, {note: t('pagesFocusReports.nothingSent'), onUndone: () => releaseItem(item)}); }
     return result;
   }));
 };
