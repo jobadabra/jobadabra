@@ -8,7 +8,8 @@ let page = [];
 globalThis.chrome = {storage: {session: {get: async key => ({[key]: kept[key]}), set: async values => { Object.assign(kept, values); }}, local: {get: async () => ({workerUrl: 'http://127.0.0.1:48993', token: 'fixture'})}, sync: {get: async () => ({})}, onChanged: {addListener() {}}},
   runtime: {getURL: path => path, getManifest: () => ({version: '0'}), onMessage: {addListener() {}}}, tabs: {onRemoved: {addListener() {}}}, scripting: {executeScript: async () => [{result: page}]}};
 globalThis.fetch = async (url, options = {}) => { if (options.method === 'POST' && String(url).includes('/extension/run')) posted.push(JSON.parse(options.body)); return new Response('{"ok":true}', {headers: {'content-type': 'application/json'}}); };
-const {heldAtSend, keepRun} = await import('../../extension/held-at-send.js');
+const {heldAtSend} = await import('../../extension/held-at-send.js');
+const {keepRun} = await import('../../extension/run-row.js');
 const settled = async () => { for (let turn = 0; turn < 20 && !posted.length; turn += 1) await new Promise(done => { setImmediate(done); }); };
 
 const rows = [{label: 'Salary', value: '100', outcome: 'filled', source: 'your details'}, {label: 'Notice', outcome: 'left', source: ''}, {label: 'CV', value: 'Alex.pdf', outcome: 'filled', source: 'your CV'}];

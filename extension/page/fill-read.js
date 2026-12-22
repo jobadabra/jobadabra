@@ -192,7 +192,7 @@
   if (!window.__jobadabraHeldAtPress) {
     let last = {at: 0, values: []};
     const note = event => { if (event.target?.closest?.('button, input[type=submit], [role=button]')) try { last = {at: Date.now(), values: window.__jobadabraFieldValues()}; } catch { /* the press goes on; the reading at Send is tried again */ } };
-    document.addEventListener('click', note, true);
+    document.addEventListener?.('click', note, true);
     window.__jobadabraHeldAtPress = () => (Date.now() - last.at < 3000 ? last.values : window.__jobadabraFieldValues());
   }
 
