@@ -81,12 +81,13 @@ function wallStep(held, reason, now) {
 }
 /** The site's own check is open on the filled form (A166): the row's one step, as in its drawer (A195, 22 Dec 2026: the row said Answer where the drawer said Solve the check). */
 const checkStands = (held, facts) => facts.form?.check === true && !facts.gone && !facts.closed && !held.submittedAt;
+/** No page is open for it, whatever it asked before: a copy kept here goes on from it (A118), and one that never left the queue starts. */
+const noPageYet = (held, reason) => keptHere(held) || reason === 'not_started';   // words-ok: our own hand-off reason id, not page knowledge
 function stepOf(item, facts, now) {
   const held = item?.background || {}, reason = String(held.reason || '');
   if (pressedUnsure(held)) return turnAction(item, facts);   // a pressed Send: "was it sent?", or what the open form still asks (pipeline-stage.js)
   if (Object.hasOwn(ONLY_STEP, reason)) return [ONLY_STEP[reason], {}];
-  if (keptHere(held)) return goOn(held);
-  if (reason === 'not_started') return goOn(held);   // words-ok: our own hand-off reason id. It never left the queue: no page is open, whatever it asked before
+  if (noPageYet(held, reason)) return goOn(held);
   if (ENDED.has(reason)) return goOn(held, reason === 'stopped' && (held.stopSource || item.stopSource) === 'user');   // "You stopped it" only when the person pressed Stop (application-journey.js stopSource)
   const wall = wallStep(held, reason, now);
   if (wall) return wall;
