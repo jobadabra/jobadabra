@@ -8,13 +8,14 @@
   <button type="submit">Submit application</button>
 </form>
 <script>
-  // The site checks on its server: the refusal comes 2 s after the press, and sends nothing.
+  // The site checks on its server and answers only after the person has pressed a second time (made to happen on that press, so the order never depends on a timer);
+  // as many sites do, the button rests while the first request leaves, then takes a press again before the answer is back.
+  let presses = 0;
   document.getElementById('application').addEventListener('submit', event => {
     event.preventDefault();
-    // As many sites do: the button rests while the request leaves, then takes a press again before the answer is back.
+    if (++presses > 1) { document.getElementById('email').setAttribute('aria-invalid', 'true'); return; }
     const button = event.target.querySelector('button');
     button.disabled = true;
-    setTimeout(() => { button.disabled = false; }, 1500);
-    setTimeout(() => document.getElementById('email').setAttribute('aria-invalid', 'true'), 2000);
+    setTimeout(() => { button.disabled = false; }, 1100);
   });
 </script>

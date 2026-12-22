@@ -27,7 +27,8 @@ const PAGES = {
   steps: {form: STEP, sent: 0, hidden: 0},
   marks: {form: `<form novalidate onsubmit="event.preventDefault(); document.getElementById('email').setAttribute('aria-invalid', 'true')">${FIELDS}<button type="submit">Submit application</button></form>`, sent: 0, hidden: 1},
   // Pressed again while the site was still answering (a double click, or an impatient second one, #5066): both presses are two to the app, and the page's refusal answers both.
-  'pressed again while it thinks': {form: `<form novalidate onsubmit="event.preventDefault(); setTimeout(() => document.getElementById('email').setAttribute('aria-invalid', 'true'), 2000)">${FIELDS}<button type="submit">Submit application</button></form>`, again: 1500, sent: 0, hidden: 1},
+  // The refusal is made by the second press itself, so it never races it; the button rests past the app's one-press second, and the click waits for it.
+  'pressed again while it thinks': {form: `<form novalidate onsubmit="event.preventDefault(); if (this.dataset.pressed) { document.getElementById('email').setAttribute('aria-invalid', 'true'); return; } this.dataset.pressed = '1'; const b = this.querySelector('button'); b.disabled = true; setTimeout(() => { b.disabled = false; }, 1100)">${FIELDS}<button type="submit">Submit application</button></form>`, again: true, sent: 0, hidden: 1},
 };
 
 async function hiddenRun() {
@@ -62,7 +63,7 @@ test('a Submit in Chrome and the hidden run of the same application: the employe
       assert.match(over.value.fill, /done/, `${name}: the fill is over: ${JSON.stringify(over.value)}`);
       assert.ok(over.value.panel, `${name}: the panel is there`);
       await page.click('button[type=submit]');
-      if (want.again) { await page.waitForTimeout(want.again); await page.click('button[type=submit]'); }
+      if (want.again) await page.click('button[type=submit]');
       const last = want.hidden ? 'submit-refused' : 'submit-pressed';
       await pollUntil(async () => heard.includes(last), yes => yes, {capMs: capOf(25000), log: () => {}});
       if (!want.hidden || want.again) await page.waitForTimeout(4000);   // past the page's own look back, where a wrong refusal (or a second one) would come
