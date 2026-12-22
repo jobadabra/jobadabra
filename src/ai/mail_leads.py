@@ -8,7 +8,7 @@ from .. import notification_cards as cards
 from ..notion.ledger import REPLY
 from ..stores import rules
 from . import opportunity
-from .mail_lines import _job_name, item
+from .mail_lines import _job_name, item, note_job
 from .mail_match import PLATFORMS, _matches, _same_person, _sender_org, person_name
 from .mail_read import _field, _role
 from .mail_record import changes_of
@@ -69,6 +69,7 @@ def _from_email(stores, apps, result, email, stats, lines, on_new=None):
         lines.append(item(row, 'Applied'))
         if stats is not None:
             stats.setdefault('updates', []).append(f"➕ Marked applied · {company} — {role[:70]}")
+            note_job(stats, stats['updates'][-1], row)
         return row
     # No job found for it: asked, never created (owner, 7 Oct 2026: a photographer's Gmail check created two Anthropic SRE applications from the
     # inbox's own past, each a row with a Gmail link for its posting, no description, and fit 5). The caller asks "Which job?" in Focus; the
@@ -146,6 +147,7 @@ def new_lead(stores, client, model, email, apps, stats, on_new=None):
         # Why (5 Nov 2026, #3187): named as every other line of the check names it (mail_lines._job_name), so the desktop card joins it to
         # this email's row; opportunity.label() ("Role — Client via Agency") drew a second card. Telegram below keeps the full label.
         stats.setdefault('updates', []).append(f"🤝 Recruiter lead · {_job_name(row)}"[:140])
+        note_job(stats, stats['updates'][-1], row)
     page = stores.link(row['id'])  # a store without pages (this Mac) has no link: the card shows none
     link = cards.join('', [f'<a href="{escape(page, quote=True)}">', cards.words('mail.inNotion'), '</a>']) if page else ''
     return [cards.block(cards.words('mail.newLead', {'label': escape(opportunity.label(lead))}),

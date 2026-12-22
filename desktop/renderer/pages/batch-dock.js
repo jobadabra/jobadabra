@@ -11,7 +11,7 @@ export const TICK_MS = 15_000;
 let ticker = null;
 /** A new state from the app (null: no batch): kept, drawn, and the redraw clock runs only while it prepares. `announce`: a batch just begun says so once (not a window that opens mid-batch). */
 export function setBatch(state, {announce = true} = {}) {
-  if (announce && justBegun(shared.applyBatch, state)) toastMessage({...begunToast(state), target: {view: 'sessions'}, tone: 'info'});   // only once the app has begun it (review of #4805)
+  if (announce && justBegun(shared.applyBatch, state)) toastMessage({...begunToast(state), target: begunToast(state).target, tone: 'info'});   // only once the app has begun it (review of #4805)
   shared.applyBatch = state || null;
   paintProgress();
 }

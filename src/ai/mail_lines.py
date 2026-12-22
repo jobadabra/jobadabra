@@ -47,7 +47,21 @@ def _short(stats, kind, row, extra='', changes=''):
     Confirmation received; Confirmation email set")."""
     if stats is not None:
         detail = f" · {changes}" if changes else ''
-        stats.setdefault('updates', []).append(f"{EMOJI.get(kind, '•')} {SHORT_KIND.get(kind, kind)} · {_job_name(row)}{extra}{detail}")
+        line = f"{EMOJI.get(kind, '•')} {SHORT_KIND.get(kind, kind)} · {_job_name(row)}{extra}{detail}"
+        stats.setdefault('updates', []).append(line)
+        note_job(stats, line, row)
+
+
+def note_job(stats, line, row):
+    """Keeps which job one update line is about, so a check with one update opens that job (A197)."""
+    if _field(row, 'url'):
+        stats.setdefault('update_jobs', {})[line] = _field(row, 'url')
+
+
+def only_updated_job(stats):
+    """The address of the one job a check updated, when it recorded one update and no more; else ''."""
+    updates = (stats or {}).get('updates') or []
+    return stats.get('update_jobs', {}).get(updates[0], '') if len(updates) == 1 else ''
 
 
 def _job_name(row):

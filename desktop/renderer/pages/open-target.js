@@ -47,6 +47,14 @@ export async function openJob(key, tries = 12) {
 }
 const EVERY_JOB = 100000;
 
+// A197: a batch of one is said before its session exists; at the click its session is the place, else (none yet) the job.
+/** Opens the open session of the job with this code or address, else the job's drawer. */
+export async function openJobSession(key) {
+  const job = named(shared.allJobs, key), url = job?.url || key;
+  const found = app.sessions().find(each => !each.outcome && each.url && sameJob(each.url, url));
+  return found ? openSession(found.id) : openJob(key);
+}
+
 // The session's drawer; one that is over (sent, dismissed, gone) opens its job, never another application's drawer (A192, A193). `job`: the address the notice kept.
 /** Opens session `id` when it is open (or just made); once over, the drawer of its job (`job`: the address the notice kept); with neither known, says so. */
 export async function openSessionTarget(id, job = '') {
@@ -73,7 +81,7 @@ export function openTarget(target) {
     else if (kind === 'view') openView(value);
     else if (kind === 'tab') openReadyTab();
     else if (kind === 'section') settingsPage(value);
-    else if (kind === 'job') void openJob(value);
+    else if (kind === 'job') void (clean(target).view === 'sessions' ? openJobSession(value) : openJob(value));
     else if (kind === 'item') document.dispatchEvent(new CustomEvent('open-item', {detail: value}));   // one item of the daily message (pages/open-item.js)
     else if (kind === 'session') void openSessionTarget(value, clean(target).job);
     else if (kind === 'card') openSetting(value);   // its page, scrolled to, the card glows (.is-arrived)

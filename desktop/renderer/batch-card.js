@@ -37,7 +37,8 @@ export function leftOut({asked = 0, kept = 0, left = {}, error = '', leftJobs = 
 export const justBegun = (prev, next) => next?.state === 'preparing' && next.step === 'list' && !next.at && !(prev?.state === 'preparing' && prev.since === next.since);
 /** The toast for a batch just begun: {title, body}; the title names the batch's apply mode ("… in the background · Full automation"). */
 // Why (17 Dec 2026, owner: the dialog closed with no word on which mode went): the mode is this batch's own pick, so the toast says it.
-export const begunToast = batch => ({title: [w('started', {count: batch.asked || batch.count || 0}), MODES.find(mode => mode.id === batch.mode)?.title].filter(Boolean).join(' · '), body: w('startedText')});
+export const begunToast = batch => ({title: [w('started', {count: batch.asked || batch.count || 0}), MODES.find(mode => mode.id === batch.mode)?.title].filter(Boolean).join(' · '), body: w('startedText'),
+  target: {view: 'sessions', ...(batch.asked === 1 && batch.jobCodes?.length === 1 ? {job: batch.jobCodes[0]} : {})}});
 
 /** One batch state -> {title, pill: {label, tone, dot}, dock: the folded dock's words, note, more, share (0..1 or null), action: 'stop' | 'ai' | 'check' | 'again' | null}, or null when there is no batch to show. */
 export function batchView(batch, now = Date.now()) {
