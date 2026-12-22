@@ -176,6 +176,36 @@ test('J-submit: after an automatic Send is handed over, a late refusal is still 
   assert.match(reads[1].text, /couldn't submit/);
 });
 
+// A169 (owner, live, 22 Dec 2026: "Missing entry for required field: Data Consent", then "Was it sent?" 24 s later): the site's own refusal is told at once, with the names, and a page that shows an error but did send is still marked.
+test('J-submit: a refusal naming a field is told at once, the hand-over is a question again, and a confirmation that follows is still read', async t => {
+  let now = 8_000_000, sent = false;
+  const start = now, asked = [], told = [];
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; if (now > start + 30_000 && !sent) { sent = true; landed = CONFIRMATION; } queueMicrotask(callback); return 0; });
+  const ext = await extension(t), {createSubmitWatch} = ext;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const path = new URL(url).pathname, body = JSON.parse(init?.body || '{}');
+    if (path === '/extension/confirmation') asked.push({at: now, text: body.text});
+    if (path === '/extension/background-apply') told.push({at: now, ...body});
+    return new Response(JSON.stringify(sent ? {ok: true, confirmation: true} : {ok: true, confirmation: false, after: 'form', missing: ['Data Consent']}), {status: 200, headers: {'content-type': 'application/json'}});
+  });
+  personSubmitted(now, ext);
+  Object.assign(local, {backgroundOwner: 'owned-browser', backgroundApplySessions: {[SESSION]: {mode: 'auto', attempt: 'a1', manualRequired: false, revealedAt: 1}}});
+  t.after(() => { delete local.backgroundOwner; delete local.backgroundApplySessions; });
+  store['submit:7'] = {...store['submit:7'], automation: true, attempt: 'a1'};
+  landed = {url: FORM.url, reading: {...FORM.reading, text: 'Your form needs corrections. Missing entry for required field: Data Consent'}};
+  await createSubmitWatch({note: async () => {}, ended: async () => {}}).watchSubmission(7);
+  const manual = told.filter(each => each.action === 'manual');
+  assert.deepEqual(manual.map(each => [each.reason, each.afterPress, each.missing]), [['submission_outcome_unknown', 'form', ['Data Consent']]]);
+  assert.ok(manual[0].at - start <= 5000, `told within seconds: ${manual[0].at - start} ms`);
+  const row = local.backgroundApplySessions[SESSION];
+  assert.deepEqual([row.attempt, row.manualReason], ['', 'incomplete_or_uncertain'], "the person's answer may lift it");
+  for (let i = 0; i < 2000 && asked.length < 2; i++) await new Promise(resolve => setImmediate(resolve));
+  for (let i = 0; i < 50; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(asked.length, 2, 'the later confirmation is read');
+  assert.equal(told.filter(each => each.action === 'manual').length, 1, 'and nothing takes the refusal back');
+});
+
 // A128 (owner, 22 Dec 2026: "collect enough data/logs/evidences so that we can answer this question programtically"): the form is still there and nothing left the page, so it was not sent. Said only at the end of the long look.
 test('J-submit: a Send that kept the form open and sent nothing is told as not sent, only at the end; anything that left the page keeps it unknown', async t => {
   let now = 9_000_000, statuses = [];

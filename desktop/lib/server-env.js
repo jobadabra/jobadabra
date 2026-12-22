@@ -1,6 +1,7 @@
 // What the extension's requests are answered with: its token, the Applied-session bookkeeping, the Apply-with-Claude tickets, the version
 // check, and localEnv (the environment the shared worker code runs in) with the learning after a fill. Re-exported by server.js.
 // Guarded by desktop/test/unit/extension/local-server.test.js, automation.test.js, app.test.js and cover-letter.test.js.
+import {noteSent} from './sent-jobs.js';
 import {employerOf} from './fill-notice.js';
 import {savedAgain} from './saved-again.js';
 import crypto from 'node:crypto';
@@ -169,6 +170,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     // extension.js reads the Profile and standard answers pages from Notion.
     JOBADABRA_KIT_MODEL: pipeline.MODELS.kit,
     markApplied: async (url, decision = '') => {
+      const sentAt = Date.now();   // before the store's write, which can take minutes: the employer's receipt comes meanwhile
       const job = (!injected && viewCache.recall(storage, 'jobs')?.result?.jobs?.find(each => each.url === url)) || await find(url);   // Why (21 Dec 2026, A102): this read the whole job list first, 30 s in which a confirmed Send was not marked. Only the very address: a look-alike from an old list must not become Applied
       // Irreversible, so what decided it and on what evidence goes to the app's log (grep 'extension' logs/app.log):
       // for a month the app could not answer "why is this Applied?" after the fact (1 Oct 2026).
@@ -193,6 +195,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       if (runs) await runs.receiptRun(job.url, new Date().toISOString()).then(stamped => { if (!stamped.ok) appLog('extension', `no fill row to stamp as submitted: ${job.url}`); }, error => appLog('extension', `run row not stamped as submitted: ${error.message}`));
       appliedHook({how: 'extension'});
       applicationSent();   // a Gmail check in a few minutes, for the employer's confirmation (lib/mail-after-send.js)
+      noteSent(storage, url, sentAt);   // the Gmail check tells by it which job a receipt is about (lib/sent-jobs.js)
       try { gmailOffer.afterApply({storage, tell: tellWindow, employer: job.company}); } catch (error) { appLog('extension', `Gmail offer not made: ${error.message}`); }   // Why (2 Nov 2026, owner): the first Submit is the moment to offer Gmail; an offer that fails never undoes Applied
       const where = notionGate.notionInUse(storage) ? t('serverNotice.whereNotion') : t('serverNotice.whereApp');   // about Notion
       notify(t('serverNotice.appliedTitle', {employer: employerOf(job)}), '', {view: 'jobs', job: job.code || job.url}, 'good', {step: t('serverNotice.stepOpen')});

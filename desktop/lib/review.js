@@ -307,7 +307,7 @@ const cleanAsks = asks => (Array.isArray(asks) ? asks : []).slice(0, 40).map(ite
   const options = (Array.isArray(item?.options) ? item.options : []).map(option => String(option).trim()).filter(Boolean), text = String(item?.text || '');
   const links = (Array.isArray(item?.links) ? item.links : []).slice(0, 20).map(link => ({text: str(link?.text, 300), url: str(link?.url, 2000)})).filter(link => /^https?:\/\//.test(link.url));
   return {key: str(item?.key, 40), label: str(item?.label, 120), section: str(item?.section, 200), required: item?.required === true, type: str(item?.type, 20),
-    options: options.length <= 300 && options.every(option => option.length <= 500) ? options : [], multiple: item?.multiple === true, ...(item?.pickable === true ? {pickable: true} : {}), ...(item?.chooseable === true ? {chooseable: true} : {}), agreement: item?.agreement === true,
+    options: options.length <= 300 && options.every(option => option.length <= 500) ? options : [], multiple: item?.multiple === true, ...(item?.pickable === true ? {pickable: true} : {}), ...(item?.chooseable === true ? {chooseable: true} : {}), ...(options.includes(item?.agrees) ? {agrees: item.agrees} : {}), agreement: item?.agreement === true,
     ...(item?.agreement === true ? {text: text.length <= 8000 ? text : '', links} : {})};
 }).filter(item => item.label);
 export function report(sessions, payload, now = Date.now()) {

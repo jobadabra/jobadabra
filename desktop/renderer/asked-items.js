@@ -65,7 +65,7 @@ export function askedItems(state) {
     const asked = named(state.asks, key), options = asked?.options?.length ? asked.options : named(state.choices, key)?.options || proposal?.options || [];   // `asks` holds the list whole, `choices` its first 60
     const kind = twin ? 'page' : kindOf(label, {agreed: manual.has(key), options, asked});
     return {label, shown: shownQuestion(state.full, label), kind, options, ...(several(asked) ? {key: asked.key} : {}), type: asked?.type || '', suggested: proposal?.value || '', guess: proposal?.guess === true,
-      ...(kind === 'choice' && manual.has(key) ? {consent: true, key: asked.key} : {}),
+      ...(kind === 'choice' && manual.has(key) ? {consent: true, key: asked.key, ...(options.length === 2 && options.includes(asked.agrees) ? {agrees: asked.agrees, words: asked.text || asked.agrees} : {})} : {}),
       agreement: agreementOf(state, key), knockout: knockouts.has(key), personal: mine, unnamed: Number(label.match(UNNAMED)?.[1]) || 0};
   });
 }

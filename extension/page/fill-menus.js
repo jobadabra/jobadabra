@@ -20,9 +20,16 @@
   const OPTION = '[class*="option"], [role="option"], [role="listbox"] > *, [class*="dropdown-item"]';   // the choices of a list that names no option (a listbox's own children)
   // The innermost option elements of an open menu (not the phone field's hidden country list).
   // A suggest-only box (suggestPick below) has no markup of its own to find its options by: what appeared beside it once it was typed in is its list (page/suggest-box.js).
-  let suggestCtx = null;
-  const optionNodes = () => (suggestCtx ? window.__jobadabraSuggest.appeared(suggestCtx.el, suggestCtx.before) : Array.from(D.all(OPTION))
-    .filter(o => o.offsetParent !== null && !o.querySelector(OPTION) && !/iti__/.test(o.className)));
+  let suggestCtx = null, menu = null;   // menu: the control being picked
+  // A menu that names its own list (aria-controls, aria-owns) offers that list's lines and no others. Why (A163, 22 Dec 2026, live): a two-choice consent menu was asked about with six
+  // "choices", other lists' lines among them, and the AI picked none. A menu that names no list, or whose named list shows no line, is read as before.
+  const ownList = () => String(menu?.getAttribute('aria-controls') || menu?.getAttribute('aria-owns') || '').split(/\s+/).map(id => id && window.__jobadabraRequired?.reference(menu, id)).find(Boolean);
+  const optionNodes = () => {
+    if (suggestCtx) return window.__jobadabraSuggest.appeared(suggestCtx.el, suggestCtx.before);
+    const all = Array.from(D.all(OPTION)).filter(o => o.offsetParent !== null && !o.querySelector(OPTION) && !/iti__/.test(o.className)), list = ownList();
+    const own = list ? all.filter(o => list.contains(o)) : [];
+    return own.length ? own : all;
+  };
   // A menu that draws its choices page by page (SuccessFactors: 100 of 200 countries) loads the next page when its list is scrolled: scroll the open list's own scroller to its end.
   const loadMoreOptions = () => {
     const last = optionNodes().pop();
@@ -177,6 +184,7 @@
       // clean-code-ok: Why (1 Nov 2026, rename to Jobadabra): only the old name in this function was renamed; its complexity is unchanged
       setTimeout(async () => { window.__jobadabraPicking = true; let took = null; try {   // flow.js/combo-click.js waits for it: no second click while the page is still deciding
         if (opts.suggest) { took = await suggestPick(el, answer, control, badge, done); return; }   // a box that only takes a suggestion the page offers (page/suggest-box.js)
+        menu = el;
         let option = null;
         if (opts.consent) {
           let choices = [];
@@ -212,7 +220,7 @@
           peek: option ? '' : Array.from(D.all('[class*="menu-notice"], [class*="menu-list"], [role="listbox"]')).filter(n => !/iti__|country/.test(String(n.className))).map(n => clean(n.textContent).slice(0, 30)).slice(0, 3).join(' | '), ...took};   // choices, peek: the form's own wording of a menu nothing matched (its choices, or its "No options" notice), for the log; never the answer
         if (took.selectedAfter) { el.setAttribute('data-jobadabra-picked', clean(option.textContent).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').slice(0, 160)); window.__jobadabraReadBack?.notePicks(el, [option.textContent]); done(); if (rest.length) moreChoices.push([field, rest.join(' && ')]); return; }   // the fill's own pick, for the one reader's mismatch (page/read-back.js)
         badge.textContent = suggested(answer); if (!option) window.__jobadabraMenuMissed?.(el, shown);   // page/propose.js: no text left in the box; its choices go to the app
-      } finally { window.__jobadabraPicking = false; attemptLog?.note(el, 'pick', before, !!took?.selectedAfter); } }, 120);
+      } finally { menu = null; window.__jobadabraPicking = false; attemptLog?.note(el, 'pick', before, !!took?.selectedAfter); } }, 120);
     };
     control.addEventListener('mousedown', onOpen, true); control.__jobadabraDisarm = done;
     return true;

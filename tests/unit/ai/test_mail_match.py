@@ -41,8 +41,9 @@ class MailMatchTests(MailCase):
         # 7 Oct 2026: a photographer's Gmail check created two Anthropic SRE applications from the inbox's past (a Gmail link as the posting,
         # fit 5). No job found for an email: Focus asks "Which job?" (a job, a new job or none); nothing is created by itself.
         apps = [app('p1', 'Grafana Labs', 'Staff SRE | Sweden | Remote')]
-        google = FakeGoogle([email('c1', 'Thank you for applying to Grafana Labs', '2026-09-25T09:00:00+02:00'),
-                             email('r1', 'Your application for Grafana Labs', '2026-09-26T07:00:00+02:00')])
+        said = 'You applied for Staff SRE | Spain | Remote.'
+        google = FakeGoogle([email('c1', 'Thank you for applying to Grafana Labs', '2026-09-25T09:00:00+02:00', body=said),
+                             email('r1', 'Your application for Grafana Labs', '2026-09-26T07:00:00+02:00', body=said)])
         tracker, stats = FakeTracker(apps), {}
         spain = dict(company='Grafana Labs', role='Staff SRE | Spain | Remote')
         with mock.patch('src.ai.mail_calendar.interview_stats', lambda s: {'topics_answered_weakly': {}}):
@@ -61,7 +62,7 @@ class MailMatchTests(MailCase):
         # (dismissed, then applied to without marking it) is found by the check's scan of every row.
         kit_ready = app('k1', 'Grafana Labs', 'Staff SRE | Spain | Remote', stage='Dismissed', applied='')
         tracker, stats = FakeTracker([app('p1', 'Grafana Labs', 'Staff SRE | Sweden | Remote'), kit_ready]), {}
-        google = FakeGoogle([email('r1', 'Your application for Grafana Labs', '2026-09-26T07:00:00+02:00')])
+        google = FakeGoogle([email('r1', 'Your application for Grafana Labs', '2026-09-26T07:00:00+02:00', body='About your Staff SRE | Spain | Remote application.')])
         with mock.patch('src.ai.mail_calendar.interview_stats', lambda s: {'topics_answered_weakly': {}}), \
                 mock.patch('src.ai.mail.review_rejections', lambda *a, **k: []):
             mail.run(tracker, google, client=FakeClient([[{**result(0, -1, 'Rejected'), 'company': 'Grafana Labs',

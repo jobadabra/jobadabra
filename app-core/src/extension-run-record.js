@@ -77,6 +77,13 @@ export function runRecord(run, job = {}) {
       data: runData(run)}};
 }
 
+// The two columns a fill's row also carries in Notion: its company, and the table as `Data` (A186: without it the window showed no fields). 1,900 characters a text part, Notion's limit.
+export function notionExtras(f) {
+  const json = JSON.stringify(f.data), parts = [];
+  for (let at = 0; at < json.length && parts.length < 100; at += 1900) parts.push({ type: 'text', text: { content: json.slice(at, at + 1900) } });
+  return { Data: { rich_text: parts }, Company: { rich_text: [{ type: 'text', text: { content: String(f.company || '').slice(0, 200) } }] } };
+}
+
 // The page body's table, "Left for you" and step timings as the record's `fields.data` (spec "Agent run shapes"), so the store on this Mac
 // keeps what Notion's page shows (desktop renderer/pages/form-fills.js). Labels, sources and our own reasons only: never an answer value.
 const cut = (value, n = 200) => String(value ?? '').slice(0, n);

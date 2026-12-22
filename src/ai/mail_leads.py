@@ -25,7 +25,10 @@ def _from_email(stores, apps, result, email, stats, lines, on_new=None):
     same = [r for r in apps if words(company) and words(_field(r, 'company')) == words(company)
             and words(_role(r)) and (words(role) in words(_role(r)) or words(_role(r)) in words(role))]
     if same:
-        return same[0]
+        # One job with exactly this title, else the only one whose title holds it. Several fit: ask, never the first (A189, 22 Dec 2026: the first was a job never sent).
+        exact = [r for r in same if words(_role(r)) == words(role)]
+        fits = exact if len(exact) == 1 else same
+        return fits[0] if len(fits) == 1 else None
     # A recruiter's lead with the employer hidden (Company empty, Via = the agency): an email that names the employer may be
     # the same opportunity (2 Oct 2026: "AG Talent — Senior DevOps Engineer" and a twin "Blinq — DevOps Engineer").
     # Merged only when sure: the same person (the lead's contact email or name is in the email) and the same role.
@@ -49,6 +52,10 @@ def _from_email(stores, apps, result, email, stats, lines, on_new=None):
                    and words(_role(r)) and (words(role) in words(_role(r)) or words(_role(r)) in words(role))]
     except Exception:  # noqa: BLE001 — then a new row, as before
         earlier = []
+    if len(earlier) > 1:
+        earlier = [r for r in earlier if words(_role(r)) == words(role)]
+        if len(earlier) != 1:
+            return None   # several of your list fit: ask, never the first
     if earlier:
         row = earlier[0]
         changes = {'stage': 'Applied', 'date_approximate': True}

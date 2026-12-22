@@ -41,7 +41,7 @@ const SEND_WORDS = {checking: 'sendChecking', pressing: 'sendPressing', waiting:
 function kindOf(background, card, send, submitted, names) {
   if (submitted || background.state === 'receipt_confirmed') return 'sent';
   if (send) return 'sending';
-  if (pressedRefused(background)) return 'refused';
+  if (pressedRefused(background) || card?.refused && card.kind === 'review') return 'refused';   // card.refused: the site named what it still needs (A169)
   if (pressedUnsure(background) && background.state !== 'queued') return pressedForm(background) ? 'yours' : 'unknown';
   if ((background.restored || background.pressed) && (card?.kind === 'waiting' || card?.kind === 'filling')) return 'reopening';
   if (card?.kind === 'waiting') return 'queued';
@@ -58,7 +58,7 @@ const afterSendCheck = background => !!background.submittedAt && background.reas
 // done | now | failed | todo, for Filled → Send pressed → Site's answer.
 function marks(kind, background, send) {
   if (kind === 'sent') return ['done', 'done', background.state === 'receipt_confirmed' ? 'done' : 'todo'];
-  if (kind === 'refused') return pressedRefused(background) ? ['done', 'done', 'failed'] : ['failed', 'todo', 'todo'];
+  if (kind === 'refused') return pressedRefused(background) || background.refusedAt ? ['done', 'done', 'failed'] : ['failed', 'todo', 'todo'];
   if (kind === 'sending') return send.step === 'waiting' ? ['done', 'done', 'now'] : ['done', 'now', 'todo'];
   if (kind === 'unknown' || pressedUnsure(background) || afterSendCheck(background)) return ['done', 'done', 'now'];
   if (kind === 'ready' || background.reason === 'filled_on_server') return ['done', 'todo', 'todo'];   // words-ok: our own hand-off reason id
@@ -103,7 +103,7 @@ function words(kind, {background, card, send, facts, names, count}) {
 export function drawerStatus({background = {}, card = null, submitted = false, pressedAt = 0, facts = null, names = [], count = null} = {}) {
   const send = sendOf(background, pressedAt), kind = kindOf(background, card, send, submitted, names);
   const spam = kind === 'refused' && ['spam', 'check_failed'].includes(afterPressOf(background)), failedCheck = kind === 'refused' && afterPressOf(background) === 'check_failed';
-  const pressed = ['sent', 'unknown', 'refused'].includes(kind) || pressedUnsure(background) || afterSendCheck(background) ? clock(background.humanSubmittedAt || background.submittedAt) : '';   // the person's own confirmed press is the one that counted, not an earlier refused one
+  const pressed = ['sent', 'unknown', 'refused'].includes(kind) || pressedUnsure(background) || afterSendCheck(background) ? clock(background.humanSubmittedAt || background.submittedAt || background.refusedAt) : '';   // the person's own confirmed press is the one that counted, not an earlier refused one
   const labels = [word(kind === 'reopening' ? 'pathReopening' : 'pathFilled'), word('pathPressed'), word(failedCheck ? 'pathCheckFailed' : spam ? 'pathSpam' : 'pathAnswer')];
   return {kind, ...LOOKS[kind], working: WORKING.has(kind), ...words(kind, {background, card, send, facts, names, count}), since: kind === 'sending' ? send.at || 0 : 0,
     path: marks(kind, background, send).map((mark, at) => ({label: labels[at], mark, time: at === 1 ? pressed : ''}))};
