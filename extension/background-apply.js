@@ -31,10 +31,9 @@ globalThis.__jobPilottoBackgroundSessions = {reveal: (session, label) => owned()
     if (await pollBackgroundApply(config) !== true) throw new Error('The owned extension poll was refused');
     return true;
   }};
-const request = async (context, payload) => {
-  if (payload.action !== 'poll') decide('apply', 'probe: post', {session: context.session, action: payload.action, reason: payload.reason || '', t: Date.now() % 1000000, from: String(new Error().stack).split('\n').slice(2, 5).map(line => line.trim().replace(/chrome-extension:\/\/[a-z]+\//, '')).join(' < ')});
-  return api(await settings(), '/extension/background-apply', {method: 'POST', body: JSON.stringify({owner: context.owner, session: context.session, ...payload})});
-};
+// Temporary probe: in the real worker only (unit tests have no ServiceWorkerGlobalScope), each post names who sent it.
+const probe = () => (typeof globalThis.ServiceWorkerGlobalScope === 'function' ? {from: String(new Error().stack).split('\n').slice(2, 6).map(line => line.trim().replace(/chrome-extension:\/\/[a-z]+\//, '')).join(' < ')} : {});
+const request = async (context, payload) => api(await settings(), '/extension/background-apply', {method: 'POST', body: JSON.stringify({owner: context.owner, session: context.session, ...payload, ...probe()})});
 const script = (tabId, frameId, func, args = []) => chrome.scripting.executeScript({target: {tabId, frameIds: [frameId ?? 0]}, world: 'MAIN', func, args}).then(rows => rows?.[0]?.result);
 // The extension's own world, where page/submit-press.js (the press floor and the mark of its own presses) lives: the press itself runs here (background-submit.js automaticPress).
 const own = (tabId, frameId, func, args = []) => chrome.scripting.executeScript({target: {tabId, frameIds: [frameId ?? 0]}, func, args}).then(rows => rows?.[0]?.result);
