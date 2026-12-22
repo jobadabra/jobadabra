@@ -51,6 +51,7 @@ from .mail_record import (  # noqa: F401 — re-exported: callers and tests use 
     MOVED, MOVED_FIELDS, _events_index, _moment, _near, _plain, _stage_for, _value, advance,
     changes_of, changes_readable, gmail_link, record,
 )
+from .mail_since import Since
 from .mail_lines import (  # noqa: F401 — re-exported: callers and tests use `mail.<name>`
     EMOJI, EVENT_KIND, SHORT_KIND, _label, _short, _who, ask, blocks, item, question,
 )
@@ -85,16 +86,16 @@ def _allowed(google, part):
     return granted is None or part in granted
 
 
-def reader(read_budget=None):
+def reader(read_budget=None, after=None):
     """Where the check reads mail: the Gmail route src/sources/gmail_route.py picks (Truto, then the app password while it is
     switched on), with Calendar through the Google sign-in if there is one; otherwise the Google sign-in alone (Calendar only while
-    google_scopes.GMAIL_THROUGH_GOOGLE is off). None: nothing connected. The desktop supplies a budget for relay reads."""
+    google_scopes.GMAIL_THROUGH_GOOGLE is off). None: nothing connected. The desktop supplies a budget for relay reads. `after` (epoch seconds): searches ask only for mail since then."""
     deadline = time.monotonic() + read_budget if read_budget is not None else None
     google = Google.from_env()
     found = mail_reader(google) or google
     if deadline is not None and isinstance(found, gmail_route.GmailTruto):
         found.read_deadline = deadline
-    return found
+    return Since(found, after) if after and found else found
 
 
 def reads_calendar(found):
@@ -202,6 +203,7 @@ def skipped_line(error):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--days', type=int, default=2, help='how far back to search Gmail')
+    parser.add_argument('--after', type=int, help='search only for mail since this moment (epoch seconds)')
     parser.add_argument('--send', action='store_true', help='send the summary and reminders to Telegram')
     parser.add_argument('--dry-run', action='store_true', help='classify and print; write nothing')
     parser.add_argument('--no-calendar', action='store_true')
@@ -211,7 +213,7 @@ def main(argv=None):
     parser.add_argument('--log-run', action='store_true',
                         help='log this check to Notion ⏰ Search runs even without --send (the desktop app always does)')
     args = parser.parse_args(argv)
-    google = reader(args.read_budget)
+    google = reader(args.read_budget, args.after)
     if not google:
         print('Gmail + Calendar is off: Google is not connected or JOBADABRA_DISABLE includes mail. '
               'See README → Gmail and Calendar.')

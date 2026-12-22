@@ -112,7 +112,7 @@ export function stopTask() {
 }
 // One tracked task (a search or a Gmail check): `running()` shows it while it runs, and it's kept in
 // runs.json afterwards (kind, trigger, times, ok, log and what summarize() adds) for the activity bar.
-export function tracked(storage, kind, trigger, onLine, work, resume, summarize, {first = false, note = '', key = kind} = {}) {
+export function tracked(storage, kind, trigger, onLine, work, resume, summarize, {first = false, note = '', key = kind, quiet = false} = {}) {
   // The same task already waiting, or already running: a second click joins it instead of queueing it again (a second search seconds after the first, with nothing
   // new to find, was run in full; 2 Oct 2026). Another task still waits its turn.
   // key: what makes two tasks "the same"; a task's kind unless it says another (the scoring queue: a row of kind 'today' that is not the same task as a visits read).
@@ -122,7 +122,7 @@ export function tracked(storage, kind, trigger, onLine, work, resume, summarize,
     if (note && !twin.note) { twin.note = note; if (runningTicket === twin && current) current = {...current, note}; saveQueue(storage); }
     return twin.done;
   }
-  const ticket = {id: `q${++nextTicket}`, kind, ...(key !== kind ? {key} : {}), trigger, queuedAt: new Date().toISOString(), resume, ...(note ? {note} : {})};
+  const ticket = {id: `q${++nextTicket}`, kind, ...(key !== kind ? {key} : {}), trigger, queuedAt: new Date().toISOString(), resume, ...(note ? {note} : {}), ...(quiet ? {quiet} : {})};
   if (first) waiting.unshift(ticket); else waiting.push(ticket);
   saveQueue(storage);
   ticket.done = serial(async () => {
@@ -131,7 +131,7 @@ export function tracked(storage, kind, trigger, onLine, work, resume, summarize,
     runningTicket = ticket;
     const log = [];
     const startedAt = new Date().toISOString();   // the id is this very moment, so a record of the quit (takeQueue: Date.parse(startedAt)) is the same run
-    const record = {id: Date.parse(startedAt), ticket: ticket.id, kind, trigger, startedAt, ...(ticket.note ? {note: ticket.note} : {})};   // ticket: a run picked while queued stays picked (renderer/run-pick.js)
+    const record = {id: Date.parse(startedAt), ticket: ticket.id, kind, trigger, startedAt, ...(ticket.note ? {note: ticket.note} : {}), ...(ticket.quiet ? {quiet: true} : {})};   // ticket: a run picked while queued stays picked (renderer/run-pick.js)
     current = {...record, step: 'Starting', resume, stoppable: true};   // every task the Mac runs can be stopped (Actions banner, Recent activity)
     ticket.children = new Set();
     ticket.abort = new AbortController();
