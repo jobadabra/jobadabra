@@ -70,12 +70,10 @@ test('a toast is built from the shared parts (its words, its ×) and has no butt
 // A192 (owner, 22 Dec 2026: "all the toast notification related to a specific applying session or to a specific job... by clicking on it, open that job drawer or apply session drawer"): a place that
 // is a whole list is for news about several jobs or a run. Each such call is counted here by file; a new one must name its job or session, or be added with why it is about several.
 const LISTS = {
-  'lib/background-continue-notice.js': 1,   // the unfinished applications a start goes on with (a count)
   'lib/server-env.js': 2,           // a form whose job the app does not know
   'lib/server-routes.js': 1,        // tools/notify.sh sends a job's words, not its address
   'renderer/pages/actions.js': 1,   // a task's own message, about no job
   'renderer/pages/activity-visits.js': 1,   // a browser search's result: several jobs
-  'renderer/pages/batch-dock.js': 1,   // a batch just begun (a count)
   'renderer/pages/data.js': 1,      // the list was cleared
   'renderer/pages/jobs-apply.js': 1,   // a batch did not start
   'renderer/pages/jobs-export.js': 1,  // the whole list was not saved

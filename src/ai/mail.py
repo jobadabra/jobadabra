@@ -53,7 +53,7 @@ from .mail_record import (  # noqa: F401 — re-exported: callers and tests use 
 )
 from .mail_since import Since
 from .mail_lines import (  # noqa: F401 — re-exported: callers and tests use `mail.<name>`
-    EMOJI, EVENT_KIND, SHORT_KIND, _label, _short, _who, ask, blocks, item, question,
+    EMOJI, EVENT_KIND, SHORT_KIND, _label, _short, _who, ask, blocks, item, print_updates, question,
 )
 from .mail_match import (  # noqa: F401 — re-exported: callers and tests use `mail.<name>`
     ENDED, PLATFORMS, STOP, _about_tracked, _ambiguous, _by_mention, _contact_names, _event_text, _matches, _nameless, _names_it,
@@ -176,10 +176,8 @@ def run(tracker, google, *, client=None, model=DEFAULT_MODEL, days=2, send=None,
     for note in notes:
         if send:
             (send_reminder if send_reminder and getattr(notes, 'is_prep', lambda _: False)(note) else send)(note)   # only the prep message is the reminder; the after-call nudge stays an ordinary message
-    if (stats or {}).get('updates') and not dry_run:  # one short line each, for the desktop app's activity panel
-        print('Updates:')
-        for line in stats['updates']:
-            print(line)
+    if not dry_run:
+        print_updates(stats)
     usd = (stats or {}).get('usd', 0.0)
     return f'Mail: {count} new email(s) classified, {len(lines)} update(s), {len(notes)} reminder(s) (${usd:.3f})'
 
