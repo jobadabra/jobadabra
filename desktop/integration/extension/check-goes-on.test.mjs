@@ -98,7 +98,7 @@ async function settled(job, accepts, what) {
     await poll();
     await new Promise(resolve => setTimeout(resolve, 200));
   }
-  throw new Error(`${what}: last state ${JSON.stringify(state && {state: state.state, reason: state.reason, check: state.check})}; told: ${JSON.stringify(told.slice(-6))}; session ${String(state?.session).slice(-4)}; extension log: ${JSON.stringify(await sessionLog('')}`);
+  throw new Error(`${what}: last state ${JSON.stringify(state && {state: state.state, reason: state.reason, check: state.check})}; told: ${JSON.stringify(told.slice(-6))}; session ${String(state?.session).slice(-4)}; extension log: ${JSON.stringify(await sessionLog(''))}`);
 }
 // Why (22 Dec 2026, main red, run 50911593582, via coordinator 27): the red said what the app was told, never which way the extension went; its own lines for this session (extension/log.js) name it.
 /** The extension's last log lines for `session`, text only (the fixture's own words). */
