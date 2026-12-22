@@ -87,7 +87,7 @@ export function notionExtras(f) {
 }
 
 // The page body's table, "Left for you" and step timings as the record's `fields.data` (spec "Agent run shapes"), so the store on this Mac
-// keeps what Notion's page shows (desktop renderer/pages/form-fills.js). Each filled row's value too (fill-values.js): this record stays in the person's own store.
+// keeps what Notion's page shows (desktop renderer/pages/form-fills.js). Each filled row's value too (fill-values.js): the record stays in the person's own store, this Mac or their own Notion (the row's Data column, notionExtras).
 const cut = (value, n = 200) => String(value ?? '').slice(0, n);
 export function runData(run) {
   const values = valuesOf(run);

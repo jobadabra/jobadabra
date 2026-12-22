@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
 import {runData, runRecord} from '../../../shared/app-core/extension.js';
+import {notionExtras} from '../../../shared/app-core/extension-run-record.js';
 
 const filled = (label, type = 'text') => ({label, type, outcome: 'filled', required: true, source: 'kit'});
 const run = {url: 'https://jobs.example/a', started: '2026-12-22T10:00:00Z', ended: '2026-12-22T10:00:52Z',
@@ -14,7 +15,7 @@ const run = {url: 'https://jobs.example/a', started: '2026-12-22T10:00:00Z', end
 
 test('a secret is never recorded; what the page held wins over the answer given; an empty row has no value', () => {
   assert.deepEqual(runData(run).fields.map(row => row.value ?? null), ['alex@example.com', null, null, null, null, 'Geneva', null, null]);
-  const kept = JSON.stringify(runRecord(run, {}));
+  const record = runRecord(run, {}), kept = JSON.stringify([record, notionExtras(record.fields)]);   // the record, and what goes into the person's Notion row
   for (const secret of ['hunter2', '481516', 'sk1234567890']) assert.ok(!kept.includes(secret), secret);
 });
 
