@@ -1,5 +1,6 @@
 // One fill run on a tab: read the form, get answers (AI and/or the drafted kit), fill, report.
 // Shared by the popup (the tab you're on) and the background worker (tabs the app opens to fill).
+import {keepPrivate} from './run-row.js';
 import {authoredError} from './display-errors.js';
 import {cacheDesktopLocale} from './i18n.js';
 import {createBackgroundSession} from './background-session.mjs';
@@ -275,6 +276,7 @@ const askAnswers = async (tab, config, open) => {
   const body = JSON.stringify({url: tab.url, fields: open, page_text: await inPage(tab.id, () => window.__jobadabraPageText()), test: !!config.testMode, ...(filled.length ? {filled_fields: filled} : {}), ...(waiting.length ? {unanswered_fields: waiting} : {})});
   const ask = () => apiFor(tab.id, config, '/extension/answer', {method: 'POST', body}).then(readReply).then(async answered => {
     const reply = readingOnly(answered, readingsAsked.get(open));
+    await keepPrivate(tab, reply?.private_fields, [...open, ...filled, ...waiting]);
     await permitHooks.note(tab, reply?.answers, open, Object.fromEntries([...filled, ...waiting].map(row => [row.field, row.label])));   // a permit question held for the form's place (permit-wait.js)
     return reply;
   });

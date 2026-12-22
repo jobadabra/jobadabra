@@ -185,7 +185,7 @@
   window.__jobadabraFieldValues = () => {
     const menus = window.__jobadabraReadBack.customSelects(visible).filter(el => window.__jobadabraReadBack.answered(el)).map(el => [labelOf(el), clean(el.innerText || '')]);
     return [...Array.from(D.all('input, textarea, select')).filter(el => !unread(el)).map(heldBy).filter(Boolean), ...menus]
-      .map(([label, value]) => ({label, value: String(value ?? '').trim().slice(0, 300)})).filter(each => each.label && each.value);
+      .map(([label, value]) => ({label, value: String(value ?? '').trim().slice(0, 2000)})).filter(each => each.label && each.value);
   };
 
   // The same reading at the last press of a button, taken before the site answers it: a form may empty itself or leave at once (A211, extension/held-at-send.js). One listener a page.
