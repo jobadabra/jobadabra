@@ -86,3 +86,14 @@ test('an agreement drawn as options is a choice to pick here; a checkbox agreeme
   assert.equal(kind({chooseable: false}).kind, 'tick', 'the page cannot say each option can be pressed: in the page');
   assert.equal(kind({options: ['Yes']}).kind, 'tick');
 });
+
+// A201, 22 Dec 2026, seen live on 0.9.97: the page waited for a consent its site never marked required; the drawer showed its words on a small label over a button, with no box to tick.
+test('a consent the page waits for is asked with its own box, also when the site did not mark it required', () => {
+  const label = 'I agree to the terms and conditions of the board and the employer and confirm that I have read the privacy notice';
+  const consent = {key: 'k1', label, type: 'checkbox', agreement: true, required: false, text: `${label}.`, links: []};
+  const news = {key: 'k2', label: 'Send me news about other jobs', type: 'checkbox', agreement: true, required: false, text: 'Send me news about other jobs', links: []};
+  const [item, ...others] = askedItems({needs: label.slice(0, 60), asks: [consent, news]});
+  assert.deepEqual([item.label, item.kind, item.agreement.key, others.length], [label, 'tick', 'k1', 0], 'the optional one nobody waits for is not asked');
+  assert.deepEqual(askedItems({needs: '', asks: [consent, news]}), [], 'nothing waited for, nothing asked');
+  assert.equal(askedItems({needs: label, manual: [label], asks: [consent]}).length, 1, 'named twice, asked once');
+});

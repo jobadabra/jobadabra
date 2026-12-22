@@ -67,7 +67,8 @@ test('an unconfirmed attempt opens for verification before the person records an
   assert.deepEqual(listActions, ['Check submission']);
   assert.equal(title, 'Was this sent?');
   assert.equal(day, sessionDay(OPENED), 'the sent day keeps its default, as on main');
-  assert.match(attempt, /No confirmation came.*Send pressed/s);   // the band says it, with the press time in its path
+  assert.match(attempt, /No confirmation came.*Details/s);   // the steps, with the press time, are behind Details (owner, 22 Dec 2026: "Yes, Details only after Send")
+  assert.doesNotMatch(attempt, /Send pressed/);
   assert.deepEqual(answers, ['Yes, it was sent', 'No, it wasn’t', 'Check later']);
   assert.deepEqual(primaries, []);
 });

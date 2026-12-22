@@ -90,11 +90,11 @@ const KIT_NOTICES = {all: {}, failures: {quiet: true}, none: {quiet: true, silen
 /** A failed Connect Google's trace for the app log: takes the engine's output lines, returns the last 3 with the home folder written as ~ (never fails; [] for none). */
 export const googleFailLines = (lines, home = os.homedir()) => lines.slice(-3).map(line => line.split(home).join('~'));
 
-// Why (18 Dec 2026, QA N04): a held field belongs to this session's owned browser even when ordinary Chrome has the same posting open.
-async function showHeldForm(item, label, background, demo) {
+// Why (18 Dec 2026, QA N04): a held field, or the site's check (A208), belongs to this session's owned browser even when ordinary Chrome has the same posting open.
+async function showHeldForm(item, label, background, demo, what) {
   if (item.stage === 'window') return {taken: false, went: 'window'};
   if (demo || item.outcome || item.background.state === 'submitting' || pressedUnsure(item.background)) return {taken: false, went: 'live'};
-  const result = await background.reveal(item.id, label).catch(() => null);
+  const result = await background.reveal(item.id, label, what).catch(() => null);
   return {...result, taken: result?.ok === true, went: 'live'};
 }
 
@@ -296,12 +296,12 @@ export function registerApplyHandlers(ctx) {
     const found = taken && name ? await review.focusFound(key, 3000) : null;
     return {taken, went, found};
   };
-  const showForSession = (id, label, url, company) => {
+  const showForSession = (id, label, url, company, what) => {
     const item = terminals.record(String(id));
-    return item?.background ? showHeldForm(item, String(label || ''), background, DEMO) : showForm(id, label, url, company);
+    return item?.background ? showHeldForm(item, String(label || ''), background, DEMO, what === 'check' ? what : '') : showForm(id, label, url, company);
   };
-  ipcMain.handle('reviewFocus', async (_, id, label, url, company) => {
-    const result = await showForSession(id, label, url, company);
+  ipcMain.handle('reviewFocus', async (_, id, label, url, company, what) => {
+    const result = await showForSession(id, label, url, company, what);
     const seen = server.extensionSeen(), latest = server.latestExtension();
     return {...result, extension: seen?.version || '', latest, outdated: !!(seen?.version && latest && seen.version !== latest)};
   });

@@ -105,7 +105,7 @@ function viewFor(item) {
   if (view?.id === item.id) return view;
   closeLive();
   const expand = el('button', 'secondary live-zoom with-icon');
-  const hide = Object.assign(el('button', 'secondary live-zoom', t('pagesCommon.hide')), {ariaLabel: t('pagesSession.hideLive')});
+  const hide = Object.assign(el('button', 'secondary live-zoom live-hide', t('pagesCommon.hide')), {ariaLabel: t('pagesSession.hideLive')});
   const own = actionButton(t('pagesReadyReview.ownWindow'), 'secondary', () => toWindow(mine), 'external');
   own.classList.add('live-zoom');
   const stage = buildStage({id: item.id, buttons: [expand, own, hide], takes: () => !!mine.card?.input, streams: () => view === mine && streaming(mine.state),
@@ -118,7 +118,7 @@ function viewFor(item) {
   expand.onclick = () => setExpanded(mine, !mine.root.classList.contains('is-expanded'));
   hide.onclick = () => dispatch(mine, {type: 'hide'});
   view = mine;
-  drawStage(view, label => button(label, 'secondary', () => dispatch(mine, {type: 'watch'}), 'eye'));
+  drawStage(view);
   return view;
 }
 // The live page in its own window: the same page, so the drawer only gives up the picture; it comes back when that window closes.
@@ -156,7 +156,7 @@ function dispatch(v, event) {
   if (effect === 'close') { window.pilot.liveClose(v.id); v.pictures.clear(); }
   if (!streaming(state) && v.root.classList.contains('is-expanded')) { setExpanded(v, false); }   // Expand's Collapse lives in the Live strip, hidden now
   v.root.classList.toggle('is-watching', streaming(state));
-  drawStage(v, label => button(label, 'secondary', () => dispatch(v, {type: 'watch'}), 'eye'));
+  drawStage(v);
   if (view === v && v.on && event.type !== 'done' && (wasClosed !== (state.kind === 'closed') || wasShown !== streaming(state))) (v.on.redraw || (() => renderLive(v.item, v.on)))();   // the page found gone (or back): the card, its buttons and the list under it follow
 }
 // Whether the hidden page exists, asked once per card kind (review, ready, a check…), never per redraw (lib/live-view-handlers.js livePage). A filling job is not asked:
@@ -237,6 +237,11 @@ export function closeLive() {
 }
 onLeaveView('sessions', closeLive);   // Why (2026-10-28, B follow-up 1): going to another page closes the stream too, not only drawing another session
 const button = actionButton;
+function busyButton(text) {
+  const node = Object.assign(actionButton(text, 'primary', () => {}), {disabled: true});
+  node.prepend(el('span', 'spinner'));
+  return node;
+}
 const KEEPS_USED = new Set(['filling', 'review', 'ready']);   // the card kinds a written field's "Filled in the page" stays on
 const asksIfSent = card => card.kind === 'unsure' && !card.refused;   // a refused application is never asked "was it sent?" (A88)
 /**
@@ -307,17 +312,18 @@ function answersOf(v) {
   return reviewOf(v, {knockouts: () => form().knockouts, unread: () => readyDrafts(v.item.background, form()), showLive: () => revealPreview(v.id), toast: (title, text, tone) => v.on?.toast?.(title, text, sessionPlace(v.item), tone),
     changed: () => { if (view === v) renderLive(v.item, v.on); }, needsYou: () => v.on?.redraw?.()});
 }
-/** The live page's place in the card: the picture, or one line when it is in its own window or not asked for while the answers are read. */
-function livePart(v, card, review) {
+/** The live page's place in the card: the picture, or one line when it is in its own window. */
+function livePart(v, card) {
   if (card.kind === 'receipt') dispatch(v, {type: 'done'});   // confirmed: the site's own thank-you page stays as a picture, nothing streams
   if (!card.live && v.state.kind !== 'still') return [];
-  return isAway(v.id) || (review && !streaming(v.state) && !v.state.note) ? [liveLine(v.id, () => revealPreview(v.id))] : [v.root];
+  return isAway(v.id) ? [liveLine(v.id)] : [v.root];
 }
-// A page that is only not being watched is one quiet button in the band's corner (owner, 21 Dec 2026).
+// Why (A208, owner, 22 Dec 2026: "Let's have always the same button with the same name, that does the same thing"): while the form's page is open, one button in the band's corner, in every state:
+// Watch live, and Hide while the picture shows. Nothing for a page that is gone, in its own window, or confirmed sent.
 function watchButton(v, card) {
-  if (!v.quiet || !card.live || isAway(v.id)) return null;
-  const go = button(t('helperFlow.watchLive'), 'secondary', () => { go.remove(); dispatch(v, {type: 'watch'}); }, 'eye');
-  go.classList.add('small-button');
+  if (!card.live || isAway(v.id) || v.state.kind === 'closed' || v.state.kind === 'still') return null;
+  const on = streaming(v.state), go = button(on ? t('pagesCommon.hide') : t('helperFlow.watchLive'), 'secondary', () => dispatch(v, {type: on ? 'hide' : 'watch'}), on ? '' : 'eye');
+  go.classList.add('small-button', 'ss-watch');
   return go;
 }
 // The band's status, with the questions still open by name: the form's own list, or else the fields the page shows empty.
@@ -369,7 +375,7 @@ function drawCard(item, on = view?.on) {
   $('ss-next-title').textContent = status.title;   // the hidden heading says what the band says
   const day = asksIfSent(card) ? (v.day ||= sentDay(item)) : null;   // kept with the view: an edited day survives a redraw
   const review = !status.working && showsReview(item, card) ? answersOf(v) : null;
-  drawInPlace($('ss-question'), [statusBand(status, {id: item.id, watch: review ? null : watchButton(v, card)}), ...livePart(v, card, review), ...(review ? [review.root] : []), ...(day ? [day] : []), ...(asks ? [asks] : [])]);
+  drawInPlace($('ss-question'), [statusBand(status, {id: item.id, watch: watchButton(v, card)}), ...livePart(v, card), ...(review ? [review.root] : []), ...(day ? [day] : []), ...(asks ? [asks] : [])]);
   focusAsked(item, asks);
   clearInterval(clock);
   if (card.kind === 'countdown') clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') { const head = $('ss-question').querySelector('.status-title'); if (head) head.textContent = liveCard(item.background, v.facts).title; } }, 1000);
@@ -420,6 +426,13 @@ export function renderLive(shown, on) {
   const again = () => button(goOnWords, 'primary', async event => { event.currentTarget.disabled = true; noteContinue(item.id); await on.again?.(); });
   // Show it: the same held page, large, the fields left numbered and named (owner, 16 Dec 2026, approved as rendered); the person clicks and types on it as in the small view.
   const onPage = step => () => button(buttonOf([step]), 'primary', () => revealPreview(item.id, true));
+  // Why (A208, owner, 22 Dec 2026: "we implemented 'Solve the check' inside the drawer"): the check is shown where the person is, the small view, scrolled to it with our panel folded. Large stays one press away. Only they solve it.
+  const solveCheck = () => button(buttonOf(['SolveCheck']), 'primary', () => (on.showCheck ? on.showCheck() : revealPreview(item.id)));
+  // Why (A202, 22 Dec 2026): "Finish the form" opened at the top, our panel over the one box left. It goes to that box by name, which folds the panel off it (extension/panel-yield.js).
+  const finishForm = () => button(buttonOf(['FinishForm']), 'primary', () => {
+    const [left] = askedItems(on.formState?.(item.id) || item.background), name = view?.facts?.left?.[0]?.label || left?.label;
+    if (name && on.showInPage) on.showInPage(name); else revealPreview(item.id, true);
+  });
   // In the row, Open in my browser is the one way on of a form our servers filled or whose form was never found; a closed one goes on here.
   const open = () => button(t('pagesSession.openBrowser'), ['served', 'noform'].includes(card.kind) ? 'primary' : 'secondary', on.open, 'external');
   // Fill it again on a closed form that still asks something: a page found open after all takes the answers in place (pages/held-answer-press.js, A01); a page that is gone keeps each answer by the app's own judgment (lib/answer-keeping.js: saved for next time, or with this form), then the form
@@ -441,7 +454,7 @@ export function renderLive(shown, on) {
   const answerNext = () => {
     const next = asks?.next();
     if (!next) return [];
-    if (next.kind === 'page') return onPage('FinishForm')();
+    if (next.kind === 'page') return finishForm();
     if (next.onPage) return button(t('pagesSession.openInForm'), 'primary', () => on.showInPage?.(next.question));
     const named = name => t('pagesPipeline.answerOne', {name}), name = buttonName(next.question), tick = next.kind === 'tick';
     const go = button(tick ? t('pagesPipeline.readTick') : name ? named(name) : buttonOf(['AnswerNamed']), 'primary', () => { const now = asks.next() || next; now.input?.scrollIntoView?.({block: 'center'}); now.input?.focus?.(); });
@@ -454,11 +467,14 @@ export function renderLive(shown, on) {
     input?.scrollIntoView?.({block: 'center'});
     input?.focus?.();
   });
-  const draw = {stop, submit, send, fillAgain: again, solveCheck: onPage('SolveCheck'), signIn: onPage('SignIn'), finishForm: onPage('FinishForm'), removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), cancelRun: () => button(buttonOf(['CancelRun']), 'primary', () => on.cancel?.()), openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext, answerHere,
+  const draw = {stop, submit, send, fillAgain: again, solveCheck, signIn: onPage('SignIn'), finishForm, removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), cancelRun: () => button(buttonOf(['CancelRun']), 'primary', () => on.cancel?.()), openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext, answerHere,
     renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.()),
     lookAtForm: () => button(buttonOf(['Refused']), 'primary', () => revealPreview(item.id, true)), wasNotSent: () => button(t('pagesApplying.itWasNotSent'), 'secondary', () => on.notSent?.())};
   // While the app opens or sends, the band says so: no button that looks like the next step (owner, 21 Dec 2026: "\"continue\" loads forever").
-  const actions = reopening(item.id) || sending(item.id) || settled(drawerStatus({background: item.background, card})) ? [] : row.filter(name => name !== 'hint').flatMap(name => [].concat(draw[name]()));
+  // Why (A209, 22 Dec 2026): the button went away on the press and the small icons slid under the pointer. While an answer is awaited a button that cannot be pressed holds its place, with a spinner.
+  const now = drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id)});
+  const actions = now.busy ? [busyButton(t(card.kind === 'receipt' ? 'pagesApplying.receiptSaving' : 'pagesApplying.sendingButton'))]
+    : reopening(item.id) || sending(item.id) || settled(now) ? [] : row.filter(name => name !== 'hint').flatMap(name => [].concat(draw[name]()));
   drawActions($('ss-actions'), actions);
   paintIconActions(item);
   paintEnding(item);

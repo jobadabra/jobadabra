@@ -29,7 +29,7 @@ test('Send is off until the answers are read and while a required one is empty; 
   assert.equal(!!button('Send').disabled, true, 'nothing read yet');
   await tick();
   assert.deepEqual([!!button('Send').disabled, doc.getElementById('ss-next-title').textContent], [false, 'Ready to send']);
-  assert.match(body(), /The live page.*Show live.*Email.*a@example\.test/);
+  assert.match(body(), /Watch live.*Email.*a@example\.test/);
   submit = {ok: false, changed: ['Email']};
   press('Send'); await tick();
   assert.deepEqual(calls.filter(([name]) => name !== 'liveOpen'), [['liveSubmit', 'a', [ROW]], ['problem', 'Not sent: the form changed', 'Read what changed, then press Send again: Email']]);
@@ -56,7 +56,7 @@ test('the live page goes to its own window and comes back here when that closes'
   read = {ok: true, rows: [ROW], saved: [], open: []};
   renderLive(itemOf('d'), {}); await tick();
   calls.length = 0;
-  press('Show live'); await tick();
+  press('Watch live'); await tick();
   press('Own window'); await tick();
   assert.deepEqual(calls, [['liveOpen', 'd'], ['liveWindowOpen', 'd', 'Northwind · Engineer']]);
   assert.match(body(), /The live page is in its own window.*Back to the panel/);
@@ -70,13 +70,13 @@ test('a receipt turns the drawer green at once, while its page picture is still 
   t.after(closeLive);
   read = {ok: true, rows: [ROW], saved: [], open: []};
   renderLive(itemOf('r'), {}); await tick();
-  assert.match(body(), /Show live/);
+  assert.match(body(), /Watch live/);
   const item = itemOf('r');
   renderLive({...item, background: {...item.background, state: 'receipt_confirmed', submittedAt: 2}}, {}); await tick();
   const band = doc.getElementById('ss-question').querySelector('.status-band');
   assert.deepEqual([band.dataset.kind, doc.getElementById('ss-next-title').textContent, !!button('Send')], ['sent', 'Submission confirmed', false]);
   assert.match(body(), /Saving to Sent/);
-  assert.doesNotMatch(body(), /Show live|The live page/, 'the old form is not shown under it');
+  assert.doesNotMatch(body(), /Watch live|The live page/, 'the old form is not shown under it');
 });
 
 test('A142: a question the form shows empty is no longer open once it is filled there, and an answer that came by itself is marked as not read yet', async t => {

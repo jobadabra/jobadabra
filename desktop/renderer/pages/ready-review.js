@@ -119,7 +119,7 @@ export function readyReview({session, knockouts = () => [], unread = () => [], o
   function act(row) {
     if (row.saved) return null;   // an earlier step's: the page does not ask it now
     if (row.kind === 'file' && row.readable) return actionButton(w('change'), 'secondary', () => pickFile(row));
-    if (row.kind === 'page' || row.kind === 'file' || !row.readable) return actionButton(w('showLive'), 'secondary', () => on.showLive(), 'eye');
+    if (row.kind === 'page' || row.kind === 'file' || !row.readable) return actionButton(t('helperFlow.watchLive'), 'secondary', () => on.showLive(), 'eye');
     const edit = el('button', 'secondary', icon('edit'));
     edit.ariaLabel = w('edit', {question: row.label});
     edit.addEventListener('click', () => startEdit(row));

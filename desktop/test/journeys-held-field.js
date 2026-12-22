@@ -183,3 +183,30 @@ test('scenario: a permit question waiting for Location says so in the drawer and
   await wait.again({id: 1});
   assert.deepEqual(filled, [[label, 'No']]);
 });
+
+// A208, 22 Dec 2026 (met live on 0.9.97; owner: "we implemented 'Solve the check' inside the drawer"): the press opened the page at its top. What to show now goes the whole way to the held page.
+test('scenario: "Solve the check" asks the held page itself to show its check, a field press names its field, and no other word gets through', async t => {
+  terminals._reset();
+  t.after(() => terminals._reset());
+  const handlers = new Map(), shown = [], url = 'https://jobs.example.test/check';
+  terminals.startForm({id: 'check', url, company: 'Northwind'});
+  terminals.record('check').background = {mode: 'fill', state: 'needs_user_handoff', reason: 'captcha', manualOverride: true};
+  const background = createBackgroundApplyController({}, {terminals, store: {}, port: 4242, token: () => 'fictional', log: () => {},
+    browser: {start: async () => ({owner: 'fixture'}), reveal: async (...asked) => { shown.push(asked); return true; }}});
+  registerApplyHandlers({DEMO: false, ipcMain: {handle: (name, fn) => handlers.set(name, fn)}, storage: {settings: () => ({})}, background});
+  const press = (...rest) => handlers.get('reviewFocus')({}, 'check', ...rest);
+  assert.deepEqual([(await press('', url, 'Northwind', 'check')).taken, shown.at(-1)], [true, ['check', '', 'check']]);
+  await press('Notice period', url, 'Northwind');
+  assert.deepEqual(shown.at(-1), ['check', 'Notice period', '']);
+  await press('', url, 'Northwind', 'submit');
+  assert.deepEqual(shown.at(-1), ['check', '', ''], 'only the check can be asked for');
+});
+
+// A201, 22 Dec 2026 (met live on 0.9.97): the page waited for a consent its site had not marked required, and the drawer had no box for it.
+test('scenario: a form that waits only for a consent asks that one question in the drawer, unticked', async () => {
+  const {askedItems} = await import('../renderer/asked-items.js');
+  const label = 'I agree to the terms and conditions of the board and confirm that I have read the privacy notice';
+  const state = {left: 0, pending: [], missing: [], manual: [], needs: label, asks: [{key: 'k1', label, type: 'checkbox', agreement: true, required: false, text: label, links: []}]};
+  const [one, ...others] = askedItems(state);
+  assert.deepEqual([one.label, one.kind, one.suggested || '', others.length], [label, 'tick', '', 0]);
+});

@@ -20,6 +20,8 @@
 /* The footer is one line in every state (owner, 21 Dec 2026: "the buttons placements and the action menu is very chaotic"): the next step, at most one plain button, then ⋯. */
 /* The main button never leaves the drawer and ⋯ stays beside it, whatever the label and the language (owner, 21 Dec 2026: "button to wide. Overflows"): the actions take the width that is left, a longer label ends in "…". */
 .ss-drawer-foot > #ss-actions { flex: 1 1 0; min-width: 0; }
+.ss-drawer-foot > #ss-actions:empty { display: block; }   /* its place stays, so the small icons never slide under the pointer (A209) */
+#ss-actions .spinner { display: inline-block; width: 12px; height: 12px; border-width: 2px; margin-right: var(--sp-2); vertical-align: -1px; }
 .ss-drawer-foot > #ss-more { flex: none; display: flex; align-items: center; gap: var(--sp-1); }
 /* A149 (owner, 22 Dec 2026: "we can make the buttons a bit bigger. We have space enough"): the footer's icon buttons 34 px with an 18 px icon; the main buttons stay in one row. */
 #ss-more > .icon-btn { width: 34px; height: 34px; }

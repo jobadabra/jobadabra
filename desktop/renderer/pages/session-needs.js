@@ -257,15 +257,15 @@ export async function openForm(item, button) {
   return result?.went === 'none' ? reopenClosedTab(item, button) : result;
 }
 
-// Why (18 Dec 2026, QA N04 and #4894 review): reveal the owned preview, or bring the recovery controls into view when the held tab is gone.
-async function showHeldResult(item, result, label = '') {
+// Why (18 Dec 2026, QA N04 and #4894 review): reveal the owned preview (large for a field, in its place for a check, A208), or bring the recovery controls into view when the held tab is gone.
+async function showHeldResult(item, result, label = '', keepPlace = false) {
   if (result?.went === 'window') {
     toastMessage(t('helperFlow.inWindowTitle'), '', sessionPlace(item), 'info');
     return true;
   }
   if (result?.went !== 'live') return false;
   if (result.taken) {
-    shared.revealHeldPreview?.(item.id, false, !!label && result.found === true);
+    shared.revealHeldPreview?.(item.id, false, keepPlace || (!!label && result.found === true));
     if (label && result.found !== true) toastMessage(t('pagesSession.notField'), t('pagesDynamicSessionReports.m353', {label}), sessionPlace(item), 'warn');
   } else {
     const closed = await shared.showHeldRecovery?.(item.id);
@@ -295,6 +295,12 @@ export async function reopenClosedTab(item, button) {
   renderSessionPage();
   return result;
 }
+/** "Solve the check" on a form open in the drawer: its page scrolls to the site's check, and the small view shows it from there (A208). Only the person solves it. */
+export async function showCheck(item) {
+  const result = await window.pilot.reviewFocus(item.id, '', item.url, sessionCompany(item), 'check');
+  if (!await showHeldResult(item, result, '', true) && result?.went === 'none') await reopenClosedTab(item);
+}
+
 // Chrome comes forward on the form tab and the page scrolls to the field. When no page picked the request up, say why.
 export async function showInForm(item, label, button) {
   const result = await opening(button, () => window.pilot.reviewFocus(item.id, label, item.url, sessionCompany(item)), {held: !!item.background});

@@ -76,7 +76,8 @@ function reopenStep(background, facts, count) {
 }
 
 // The receipt's own words (#5118) say whether the Applied record is still being saved, or could not be. An application the person said was sent never claims the site received it.
-const sentWords = (background, card) => (card?.kind === 'receipt' ? {title: card.title, text: card.note} : {title: word('sentTitle'), text: background.state === 'receipt_confirmed' ? word('sentNote') : ''});
+const receivedWords = background => (background.receiptAt ? word('sentNoteAt', {time: clock(background.receiptAt)}) : word('sentNote'));
+const sentWords = (background, card) => (card?.kind === 'receipt' ? {title: card.title, text: card.note} : {title: word('sentTitle'), text: background.state === 'receipt_confirmed' ? receivedWords(background) : ''});
 
 // The headline and sentence of each kind; any other kind (a bot check, a sign-in, a closed form) keeps its card's own (live-card.js).
 function words(kind, {background, card, send, facts, names, count}) {
@@ -105,7 +106,9 @@ export function drawerStatus({background = {}, card = null, submitted = false, p
   const spam = kind === 'refused' && ['spam', 'check_failed'].includes(afterPressOf(background)), failedCheck = kind === 'refused' && afterPressOf(background) === 'check_failed';
   const pressed = ['sent', 'unknown', 'refused'].includes(kind) || pressedUnsure(background) || afterSendCheck(background) ? clock(background.humanSubmittedAt || background.submittedAt || background.refusedAt) : '';   // the person's own confirmed press is the one that counted, not an earlier refused one
   const labels = [word(kind === 'reopening' ? 'pathReopening' : 'pathFilled'), word('pathPressed'), word(failedCheck ? 'pathCheckFailed' : spam ? 'pathSpam' : 'pathAnswer')];
-  return {kind, ...LOOKS[kind], working: WORKING.has(kind), ...words(kind, {background, card, send, facts, names, count}), since: kind === 'sending' ? send.at || 0 : 0,
+  // busy: an answer is still awaited, the site's on a Send or the store's on saving it: a spinner until it is known (owner, 22 Dec 2026: "can we show a loading state/spinner in the drawer?").
+  const busy = kind === 'sending' || (!submitted && card?.kind === 'receipt' && !background.receiptWriteFailed);
+  return {kind, ...LOOKS[kind], busy, working: WORKING.has(kind), ...words(kind, {background, card, send, facts, names, count}), since: kind === 'sending' ? send.at || 0 : 0,
     path: marks(kind, background, send).map((mark, at) => ({label: labels[at], mark, time: at === 1 ? pressed : ''}))};
 }
 

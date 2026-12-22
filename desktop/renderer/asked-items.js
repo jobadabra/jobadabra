@@ -51,6 +51,13 @@ function agreementOf(state, key) {
   return same.length === 1 && one.type === 'checkbox' && one.key && one.text ? {key: one.key, label: one.label, text: one.text, links: one.links || []} : null;
 }
 
+// The consent the page still waits for by the AI's word (`needs`), when the site never marked it required, so no list above holds it. One text may be a cut copy of the other.
+// Why (A201, 22 Dec 2026, seen live on 0.9.97): it showed only as a small label drawn over a button, with no box to tick, and the row and the card named the state differently.
+const waitedConsents = state => {
+  const wanted = keyOf(clean(state.needs));
+  return wanted.length < 8 ? [] : (state.asks || []).filter(ask => ask.agreement).map(ask => clean(ask.label)).filter(label => keyOf(label).startsWith(wanted) || keyOf(label).length >= 8 && wanted.startsWith(keyOf(label)));
+};
+
 /**
  * Pure: `state`: the form's report (lib/review.js) -> [{label, kind: 'text'|'choice'|'several'|'tick'|'page', key: the page's name of a several-choice field, options, suggested, guess, agreement, knockout, personal, unnamed}], each question once, in the form's order.
  * `agreement`: {key, label, text, links: [{text, url}]}, the box and its whole text as the page has it (null: not known whole, so it is read and ticked on the page).
@@ -62,7 +69,7 @@ export function askedItems(state) {
   const open = (state.pending || state.missing || []).map(clean).filter(Boolean), times = new Map();
   for (const label of open) times.set(keyOf(label), (times.get(keyOf(label)) || 0) + 1);
   // One label in two lists is one question; one label twice in the same list is two fields (27, 19 Dec 2026). Their label cannot say which is meant, so both are answered in the form.
-  const agreements = (state.manual || []).map(clean).filter((label, i, all) => label && !times.has(keyOf(label)) && all.findIndex(one => keyOf(one) === keyOf(label)) === i);
+  const agreements = [...(state.manual || []).map(clean), ...waitedConsents(state)].filter((label, i, all) => label && !times.has(keyOf(label)) && all.findIndex(one => keyOf(one) === keyOf(label)) === i);
   return [...open, ...agreements].map(label => {
     const key = keyOf(label), twin = times.get(key) > 1, mine = personal.has(key), proposal = mine ? null : named(state.proposals, key);
     const asked = named(state.asks, key), drafted = mine ? '' : named(state.drafts, key)?.text || '', options = asked?.options?.length ? asked.options : named(state.choices, key)?.options || proposal?.options || [];   // `asks` holds the list whole, `choices` its first 60
