@@ -11,6 +11,7 @@ import * as hosted from './hosted-search.js';
 import {trutoSecrets} from './gmail-truto.js';
 import {writePrivate} from './private-file.js';
 import {log as appLog} from './log.js';
+import {sentEnv} from './sent-jobs.js';
 
 const IN_FILE = 'hosted-gmail-in.json';
 export const EVERY_MS = 10 * 60 * 1000;   // the inbox pull's own rhythm (lib/hosted-search.js keepFresh)
@@ -24,7 +25,7 @@ export const setOn = (storage, on) => { storage.saveSettings({alwaysOnGmail: {..
 const lastLine = stdout => { try { return JSON.parse(String(stdout || '').trim().split('\n').pop()); } catch { return null; } };
 
 /**
- * Hand the site the sealed connection, or take it back. `readItem(service)` reads one secret-store item; `runEngine(args)` -> {code, stdout}; `call` is hosted.call.
+ * Hand the site the sealed connection, or take it back. `readItem(service)` reads one secret-store item; `runEngine(args, env)` -> {code, stdout}; `call` is hosted.call.
  * -> {ok, kept: true} | {ok, removed: true} | {ok: true, skipped: true} (Always on is not on: nothing is held there; turning it off deletes everything already).
  */
 export async function sync(storage, {readItem, runEngine, call = hosted.call} = {}) {
@@ -52,7 +53,7 @@ export async function pull(storage, {runEngine, call = hosted.call} = {}) {
   let applied = [];
   try {
     writePrivate(file, JSON.stringify(decisions));
-    const {code, stdout} = await runEngine(['src.ai.mail_cloud', 'apply', '--file', file]);
+    const {code, stdout} = await runEngine(['src.ai.mail_cloud', 'apply', '--file', file], sentEnv(storage));   // a receipt is matched with what was just sent (A189)
     applied = code === 0 ? (lastLine(stdout)?.applied || []) : [];
   } catch { applied = []; } finally {
     fs.rmSync(file, {force: true});
