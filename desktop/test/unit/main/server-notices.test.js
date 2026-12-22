@@ -32,7 +32,7 @@ test('the Form filled toasts say the employer and the state in every language, t
     }
   }
   setLocale('en');
-  assert.equal(fillNotice({state:{total:12,left:5,pending:['Visa','Notice period']},name:'Nebius'}).title,'Nebius: answers needed');   // the drawer's list, not the raw count (A172)
+  assert.equal(fillNotice({state:{total:12,left:5,pending:['Visa','Notice period']},name:'Nebius'}).title,'Nebius: answers needed');   // no number in this notice (A181)
 });
 test('the notice names the job, else the session, never "this job" when either is known',()=>{
   setLocale('en');
