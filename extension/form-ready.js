@@ -19,7 +19,7 @@ export const blockedWords = kind => BLOCKED_WORDS[kind] || BLOCKED_WORDS.overlay
 
 // A blocked page is judged once more a little later (11 Oct 2026, Louis Vuitton: a "wait, importing" dialog covered the form for a few seconds and then went): a page that recovers is not a failure, one that does not stays blocked.
 // fileMs: the longest a form waits for a file we attached to show on the page before it is judged (measured: 6 s on the recorded upload group); the page ends the wait, not the clock.
-export const timing = {recheckMs: 8000, fileMs: 8000};
+export const timing = {recheckMs: 8000, fileMs: 8000, stepMaxMs: 180000};
 // A page the judge never answers (no AI, an answer that is not one of the fixed words) is asked a few times, then left to the panel's own count until the page changes: every look
 // before this asked again (beta 17 Oct 2026, a sign-in form ending at the person: 595 account-judge calls in 5 minutes, one a second, to the end of the run). Guard: app-core/test/form-ready.test.js.
 export const MAX_NO_ANSWER = 3;
@@ -114,15 +114,17 @@ async function settledSketch(tab, frameId, mode) {
 
 // Tabs between our own "next step" press and that step's fill: tab id -> the press's mark. Why (22 Dec 2026, A167, run 50981394878): a second check judged step 2 about 50 ms after our own
 // "Save and continue", before anything was filled there, and its hand-back stopped every later fill. A look that begins in this window says nothing about the new step, so none is taken.
-// A site's check, a sign-in and the person's Stop do not come through here. Guard: desktop/test/journeys-step-handback.js.
+// A site's check, a sign-in and the person's Stop do not come through here. Guard: desktop/test/unit/extension/step-handback.test.js.
 const stepping = new Map();
+// The window always ends: the fill's end, the step's read settling (also a throw, a moved or closed tab), and at the latest timing.stepMaxMs, for a read that never settles, so no job sits unjudged.
+const midStep = tabId => (stepping.get(tabId)?.until || 0) > Date.now();
 /** The new step's fill has ended (fill-flow-steps.js): its verdict may be asked again. */
 export const stepFilled = tabId => { stepping.delete(tabId); };
 
 // One look at a time per tab (`looking` holds the one running). -> true when the judge answered for this page state, false when it was not asked or said nothing.
 async function askForm(tab, frameId, again = false, before = null, by = 'retry') {
   if (looking.has(tab.id)) return false;
-  if (!before && stepping.has(tab.id)) { decide('panel', 'form check skipped: the new step is not filled yet', {by}); return false; }   // `before`: the person's own answer, judged as they asked
+  if (!before && midStep(tab.id)) { decide('panel', 'form check skipped: the new step is not filled yet', {by}); return false; }   // `before`: the person's own answer, judged as they asked
   const look = lookOnce(tab, frameId, again, before, by);
   looking.set(tab.id, look);
   let seen;
@@ -182,7 +184,7 @@ async function lookOnce(tab, frameId, again, before, by) {
   if (answer.answer === 'blocked' && answer.blockedKind === 'error' && await retryRefusedFormats(tab, frameId, config)) { setTimeout(() => { judged.delete(tab.id); askForm(tab, frameId, again).catch(() => {}); }, 2500); return seen; }
   if (answer.answer === 'blocked' && !again) setTimeout(() => { judged.delete(tab.id); askForm(tab, frameId, true).catch(() => {}); }, timing.recheckMs);
   seen.pressed = await pressNext(tab, frameId, answer, sig);   // a multi-step form's next step, when the person turned it on (next-step.js)
-  if (seen.pressed) stepping.set(tab.id, {});   // set while `looking` is still held: no other look can slip between the press and the mark
+  if (seen.pressed) stepping.set(tab.id, {until: Date.now() + timing.stepMaxMs});   // set while `looking` is still held: no other look can slip between the press and the mark
   return seen;
 }
 

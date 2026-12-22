@@ -38,6 +38,7 @@ async function install(t, mode) {
   const reads = [];   // the new step's read, held until the test ends it: its fill has not happened
   ready.useNextStepRead(() => new Promise(end => reads.push(end)));
   ready.forgetJudged(9);
+  ready.stepFilled(9);   // the window is module state keyed by the tab: an earlier test's open one must not carry over
   return {ready, background, reads, row: () => local.backgroundApplySessions[SESSION]};
 }
 const PANEL = {total: 4, left: 0};   // the panel's report of the step just left
@@ -64,6 +65,37 @@ for (const mode of ['fill', 'auto']) {
     reads[0](); await turns();
     await ready.formReady(tab, 0, PANEL); await turns();
     assert.equal(page.judged, 2);
+  });
+
+  test(`${mode}: the window ends when the step's read throws (as when the tab moved or closed, it settles)`, async t => {
+    const {ready} = await install(t, mode);
+    ready.useNextStepRead(() => Promise.reject(new Error('the fill threw')));
+    await ready.formNext(tab, 0); page.step = 2; await turns();
+    assert.equal(page.presses, 1);
+    await ready.formReady(tab, 0, PANEL);
+    assert.equal(page.judged, 2);
+  });
+
+  test(`${mode}: the window ends by its cap when the step's read never settles`, async t => {
+    const {ready} = await install(t, mode), usual = ready.timing.stepMaxMs;
+    t.after(() => { ready.timing.stepMaxMs = usual; });
+    ready.timing.stepMaxMs = 0;   // already over at the press: no clock of ours is waited on
+    ready.useNextStepRead(() => new Promise(() => {}));
+    await ready.formNext(tab, 0); page.step = 2;
+    assert.equal(page.presses, 1);
+    await ready.formReady(tab, 0, PANEL);
+    assert.equal(page.judged, 2, 'a read that never settles frees the check after the cap');
+  });
+
+  test(`${mode}: while the window is open nothing can be sent`, async t => {
+    const {ready, reads} = await install(t, mode);
+    await ready.formNext(tab, 0);
+    assert.equal(page.presses, 1);
+    page.step = 2; page.second = {answer: 'ready', step: 'final', submitControl: 'Submit', confidence: 1, botCheck: false, background: {proof: 'p3', signature: 'c'}};
+    const before = page.told.length;
+    await ready.formReady(tab, 0, PANEL); await ready.formNext(tab, 0, 'panel'); await globalThis.__jobPilottoBackgroundSessions?.goOn(SESSION); await turns();
+    assert.deepEqual([page.judged, page.told.slice(before).filter(each => each.action === 'ready'), page.presses], [1, [], 1], 'no verdict, so no Submit permit is asked and nothing is pressed');
+    reads[0]();
   });
 
   test(`${mode}: a site's check or a sign-in between two steps still hands the job over`, async t => {
