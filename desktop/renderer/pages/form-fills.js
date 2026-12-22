@@ -142,7 +142,7 @@ function detailView(group, run) {
   if (fieldsOf(run).length) box.append(section(t('pagesFieldsStatus.fieldByField'), fieldsTable(run, before && fieldsOf(before).length ? before : null)));
   if (leftForYou(run).length) box.append(section(t('pagesFieldsStatus.leftYou'), list(leftForYou(run))));
   if (attachments(run).length) box.append(section(t('pagesFieldsStatus.attached'), list(attachments(run))));
-  if (learnings(run).length) box.append(section(t('pagesFieldsStatus.learnings'), list(learnings(run))));
+  if (!fieldsOf(run).length && learnings(run).length) box.append(section(t('pagesFieldsStatus.learnings'), list(learnings(run))));
   if (steps(run).length) box.append(section(t('pagesFieldsStatus.steps'), table([t('pagesFieldsStatus.step'), t('pagesFieldsStatus.took')], steps(run).map(step => tr(el('span', '', step.step), el('span', 'muted', t('pagesFormFills.seconds', {s: step.seconds})))))));
   if (timeline(run).length) box.append(section(t('pagesFieldsStatus.sessionTimeline'), el('p', 'insight-source', timeline(run).join(' → '))));
   const numbersOf = sessionNumbers(run);
