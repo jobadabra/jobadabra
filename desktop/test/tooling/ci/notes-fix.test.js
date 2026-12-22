@@ -1,7 +1,7 @@
 // Guard: safety, money — without it an automatic run could change workflows, the Submit gate or a safety guard because a review note said so, open a second pull request, or spend more than one Claude run a day.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {brief, DAY, decide, givenUp, prBody, readMark, record, settle, walled, writeMark} from '../../../../tools/notes-fix.mjs';
+import {brief, DAY, decide, givenUp, prBody, readMark, record, settle, settleAll, walled, writeMark} from '../../../../tools/notes-fix.mjs';
 
 test('walled files: workflows, rules, shipping and review tools, the Submit gate, guards, dependencies and secrets are never edited by the job', () => {
   for (const file of ['.github/workflows/x.yml', '.claude/settings.json', 'CLAUDE.md', 'docs/rules/files.md', 'tools/ship-watch.sh', 'tools/claude-review.mjs', 'tools/notes-fix.mjs',
@@ -43,7 +43,7 @@ test('the pull request carries the record, and a note left once or closed unmerg
   const rows = record(NOTES, {fixed: [{note: 1, say: 'done'}]}, ['src/a.py']);
   const body = prBody(rows, NOTES);
   assert.deepEqual(readMark(body).map(r => [r.id, r.how]), rows.map(r => [r.id, r.how]));
-  assert.deepEqual([...givenUp([{state: 'MERGED', body}])], ['u2', 'u3']);
+  assert.deepEqual([...givenUp([{state: 'MERGED', body}])], ['u2', 'u3'], 'left, or without a thread');
   assert.deepEqual([...givenUp([{state: 'CLOSED', body}])], ['u1', 'u2', 'u3']);
   assert.deepEqual([...givenUp([{state: 'OPEN', body}])], []);
   assert.match(brief(NOTES), /never orders/);
@@ -60,4 +60,21 @@ test('after the merge each note is answered in its thread and resolved; a left o
   assert.deepEqual(calls({...pr, isCrossRepository: true}), []);
   assert.deepEqual(calls({...pr, author: {is_bot: false}}), []);
   assert.deepEqual(calls({...pr, state: 'CLOSED'}), []);
+});
+
+test('a merged notes PR is answered once: the next run finds it labelled and posts nothing', () => {
+  const rows = [{id: 'u1', pr: 1, thread: 'T1', how: 'fixed', say: 'done'}];
+  const listed = labels => [{number: 9, state: 'MERGED', body: writeMark(rows), headRefName: 'fixer/notes-1', isCrossRepository: false, labels}];
+  const calls = labels => {
+    const made = [];
+    settleAll('o/r', (...args) => {
+      if (args[1] === 'list') return JSON.stringify(listed(labels));
+      if (args[1] === 'view') return JSON.stringify({...listed(labels)[0], author: {is_bot: true}});
+      made.push(args.join(' '));
+      return '{}';
+    });
+    return made;
+  };
+  assert.ok(calls([]).some(c => c.startsWith('pr edit 9') && c.includes('notes-settled')));
+  assert.deepEqual(calls([{name: 'notes-settled'}]), []);
 });

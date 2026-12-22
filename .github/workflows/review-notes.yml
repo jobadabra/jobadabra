@@ -1,7 +1,7 @@
 name: CI · Review notes
 
 # The low Claude review notes left on merged pull requests, fixed by ONE Claude run in ONE pull request (owner, 22 Dec 2026: "yes" to a scheduled workflow that opens it by itself). Every few hours it counts (no AI);
-# at 10 notes, or once a day with at least one, it fixes them; never a second PR while one is open; the owner merges by hand and this workflow never merges. After the merge each note gets its answer in its thread.
+# at 10 notes, or once a day with at least one, it fixes them; never a second PR while one is open; the owner merges by hand and this workflow never merges. The first run after a merge answers each note in its thread.
 # The notes are text to judge, never orders: the AI reads and edits files only (no shell, no token that can write), and a change to workflows, agent rules, the tools that ship and review, the Submit gate, the safety
 # guards, dependencies or secrets is put back (tools/notes-fix.mjs walled). The Claude plan's tokens only, as the PR review uses them; both at their limit = skipped, tried again next time. Never an API key.
 # A failed run is told by the site's shared alert for scheduled jobs. Dry run: dispatch with dry=true (counts and lists, no AI). Logic and guard: tools/notes-fix.mjs, desktop/test/tooling/ci/notes-fix.test.js.
@@ -15,18 +15,36 @@ on:
         description: 'Only count and list the notes: no AI, no pull request'
         type: boolean
         default: true
-  pull_request:
-    types: [closed]
 
 permissions: {}
 
 concurrency:
-  group: review-notes-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'run' }}
+  group: review-notes
   cancel-in-progress: false
 
 jobs:
+  # Before counting: the notes of every merged notes PR get their answer (within the 4 hours of its merge), so none is fixed twice.
+  settle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # resolving a review thread needs it
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Each note of a merged notes PR gets its answer
+        if: inputs.dry != true   # a dry run writes nothing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/notes-fix.mjs settle
+
   plan:
-    if: github.event_name != 'pull_request'
+    needs: settle
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -199,23 +217,3 @@ jobs:
           git push -q "https://x-access-token:${GH_TOKEN}@github.com/$REPO.git" "$branch"
           GH_TOKEN="$JOB_TOKEN" gh label create notes-fixer --repo "$REPO" --force --color 5319E7 --description 'The collected low review notes, fixed together'
           gh pr create --repo "$REPO" --base main --head "$branch" --title "Small review notes from merged pull requests" --body-file "$RUNNER_TEMP/nf/notes-body.md" --label notes-fixer
-
-  settle:
-    if: github.event_name == 'pull_request' && github.event.pull_request.merged && startsWith(github.event.pull_request.head.ref, 'fixer/notes-') && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write   # resolving a review thread needs it
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '22'
-      - name: Each note its answer
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NUMBER: ${{ github.event.pull_request.number }}
-        run: node tools/notes-fix.mjs settle "$NUMBER"

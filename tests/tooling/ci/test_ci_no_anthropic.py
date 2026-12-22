@@ -25,6 +25,8 @@ E2E_LANE = {}
 # anthropics/claude-code-action on the owner's Claude PLAN token (CLAUDE_CODE_OAUTH_TOKEN, never an API key), read-only tools, Sonnet, a daily cap. It overrides the 28 Oct / 3 Nov "CI AI goes through the broker" rule for this one file;
 # a second file naming the action still fails here. The action is pinned to its release commit.
 CLAUDE_REVIEW = {'.github/workflows/claude-review-shared.yml': {'anthropics/claude-code-action@f3b070c88125d33dbae5653df5f143101d4ea9dc'}}
+# The collected low review notes (owner, 22 Dec 2026, "yes" to a scheduled workflow that fixes them: the plan tokens as the PR review uses them, never a paid key): the same pinned action, one run a day.
+CLAUDE_REVIEW['.github/workflows/review-notes.yml'] = CLAUDE_REVIEW['.github/workflows/claude-review-shared.yml']
 ALLOWED = {**USER_PIPELINES, **E2E_LANE, **CLAUDE_REVIEW}
 
 # Allowed by name anywhere, not on the shrinking list (coordinator, 31 Oct 2026): the Admin key only READS what Anthropic billed (daily.yml here; ai-cost-billed.yml moved to jobadabra-web, rs 6a/6); it makes no model call and spends nothing.

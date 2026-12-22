@@ -12,6 +12,7 @@ export const BRANCH = 'fixer/notes-';   // the fixer/ prefix: checks that hold s
 export const RAN = 'notes-fix-ran';     // the artifact a finished Claude run leaves: at most one a day
 export const DAY = 22 * 3600e3;         // under 24 h, so a schedule that starts late does not slip a day each time
 export const FULL = 10;           // this many notes do not wait for the next day
+const SETTLED = 'notes-settled';
 const MARK = /<!-- notes-fixer (\S+) -->/;
 
 /** Paths a note can never make this job change: workflows and agent rules, what ships and gates a PR, the Submit gate and its limits, safety guards, dependencies, anything about secrets. */
@@ -34,7 +35,8 @@ export function decide({count, open, ranAt = 0, reviews = 0, now = Date.now()}) 
 export function givenUp(prs) {
   return new Set(prs.filter(pr => pr.state !== 'OPEN').flatMap(pr => {
     const record = readMark(pr.body);
-    return pr.state === 'MERGED' ? record.filter(n => n.how === 'left').map(n => n.id) : record.map(n => n.id);
+    // A thread-less note has no thread to resolve and its PR's done comment waits for every sibling: once answered in a merged PR, it is not fed to the AI again.
+    return pr.state === 'MERGED' ? record.filter(n => n.how === 'left' || !n.thread).map(n => n.id) : record.map(n => n.id);
   }));
 }
 
@@ -112,7 +114,7 @@ const say = text => { if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(pro
 
 /** The notes PRs of this repository that the CI bot opened itself (never a fork's branch of the same name). */
 export function ourPrs(repo, run = gh) {
-  return JSON.parse(run('pr', 'list', '-R', repo, '--state', 'all', '--label', 'notes-fixer', '--limit', '100', '--json', 'number,state,body,headRefName,isCrossRepository'))
+  return JSON.parse(run('pr', 'list', '-R', repo, '--state', 'all', '--label', 'notes-fixer', '--limit', '100', '--json', 'number,state,body,headRefName,isCrossRepository,labels'))
     .filter(pr => !pr.isCrossRepository && pr.headRefName.startsWith(BRANCH));
 }
 
@@ -147,6 +149,16 @@ export function settle(repo, number, run = gh) {
   say(`answered ${rows.filter(r => r.how !== 'left').length} note(s)`);
 }
 
+/** Settles every merged notes PR not yet labelled as settled, then labels it: a second run posts nothing again. */
+export function settleAll(repo, run = gh) {
+  const due = ourPrs(repo, run).filter(pr => pr.state === 'MERGED' && !(pr.labels || []).some(label => label.name === SETTLED));
+  for (const pr of due) {
+    settle(repo, pr.number, run);
+    run('label', 'create', SETTLED, '-R', repo, '--force', '--color', 'C2E0C6', '--description', 'Its review notes have their answers');
+    run('pr', 'edit', String(pr.number), '-R', repo, '--add-label', SETTLED);
+  }
+}
+
 /** After the AI: put back anything walled, then the record, the patch and the PR text. Refuses a result that carries a plan token. */
 function result(answerText, secrets) {
   const git = (...args) => execFileSync('git', args, {encoding: 'utf8', maxBuffer: 32 * 1024 * 1024});
@@ -172,12 +184,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   else if (command === 'brief') fs.writeFileSync('notes-brief.md', brief(JSON.parse(fs.readFileSync('notes.json', 'utf8'))));
   else if (command === 'result') result(process.env.ANSWER, [process.env.TOKEN_1, process.env.TOKEN_2]);
   else if (command === 'walls') { const bad = fs.readFileSync(0, 'utf8').split('\n').filter(Boolean).filter(walled); if (bad.length) { console.error(`refused: ${bad.join(', ')}`); process.exit(1); } }
-  else if (command === 'settle') settle(repo, arg);
+  else if (command === 'settle') settleAll(repo);
   else if (command === 'limit') {   // both Claude runs failed: green only when the plan is out
     let messages = [];
     try { messages = JSON.parse(fs.readFileSync(arg, 'utf8')); } catch { /* no execution file: nothing says it was a plan limit */ }
     if (!planLimitOf(messages)) { console.error('the Claude run failed'); process.exit(1); }
     say('The Claude plans are at their limit: skipped, tried again at the next run.'); output('ok', 'false');
   }
-  else { console.error('usage: notes-fix.mjs plan|brief|result|walls|limit <file>|settle <pr>'); process.exit(2); }
+  else { console.error('usage: notes-fix.mjs plan|brief|result|walls|limit <file>|settle'); process.exit(2); }
 }
