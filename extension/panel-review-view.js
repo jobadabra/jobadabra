@@ -35,12 +35,22 @@
       return night() && !pageMark && !moved ? t('panel.night', 'Last night’s fill is back') + ((job?.company || session?.company) ? ` · ${job?.company || session?.company}` : '') : (job?.company || session?.company) ? (job?.company || session?.company) : ready && !afterSend(session) ? reviewWords(account) : t("panel.required", 'required fields');
     }
 
+    // What the pill's ring shows: moved on, at work (…), ready (✓), stopped on something (!), or how many are left.
+    function ringText({moved, pageMark, ready, needsYou, total, left, session}) {
+      if (moved) return '↗';
+      if (pageMark) return '…';
+      if (ready && !needsYou && !afterSend(session)) return '✓';
+      if (session?.sending) return '…';   // A179
+      if ((needsYou || afterSend(session)) && !left) return '!';
+      return total ? window.__jobadabraPanelI18n.number(left) : '–';
+    }
+
     // Draw the collapsed progress state and return the ready wording used in the open card.
     function drawPill(state) {
-      const {moved, pageMark, ready, needsYou, total, left, done, account} = state;
+      const {ready, needsYou, done, account} = state;
       jp.classList.toggle('ready', ready && !needsYou && !afterSend(state.session));
       $('.ring').style.setProperty('--done', done);
-      $('.ring span').textContent = moved ? '↗' : pageMark ? '…' : ready && !needsYou && !afterSend(state.session) ? '✓' : state.session?.sending ? '…' : (needsYou || afterSend(state.session)) && !left ? '!' : total ? window.__jobadabraPanelI18n.number(left) : '–';
+      $('.ring span').textContent = ringText(state);
       const readyWords = readyLabel(needsYou, account);
       // A tab the application has moved on from (the app bound another tab of it) never says Ready or counts: only the tab with the form does.
       $('.pill b').textContent = pillTitle({...state, readyWords});
