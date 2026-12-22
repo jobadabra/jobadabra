@@ -55,6 +55,7 @@ export function openThreads(threads) {
 /** 'high' | 'medium' | 'low' as the thread's first line says it (reviewPayload() writes it), or '' when it cannot be read. */
 export const severityOf = thread => /^(?:🔴|🟠|⚪) \*\*(high|medium|low)\*\*/u.exec(thread?.comments?.nodes?.[0]?.body || '')?.[1] || '';
 
+/** How many of our review threads are open, low ones included: `threads` as openThreads() takes it. The label counts these. */
 export const openNotes = threads => openThreads(threads).length;
 
 /** The open notes that hold a PR: all but the low ones, so also one whose severity cannot be read.
