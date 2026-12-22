@@ -1,13 +1,14 @@
 /* The live page of a hidden-browser session, inside the Applying card (#ss-decision; renderer/pages/session-live.js). Owner's live view design,
    28 Oct 2026: a Live strip, a fixed window of about 430 px that scrolls inside (Expand fills the app window), the required fields left framed. */
 /* The card's text area keeps a question to 12em (style.css .ss-question); the live page brings its own fixed window. */
-.ss-question:has(> .live-view) { max-height: none; overflow: visible; display: flex; flex-direction: column; gap: var(--sp-2); }
+.ss-question:has(> .live-view), .ss-question:has(> .status-band) { max-height: none; overflow: visible; display: flex; flex-direction: column; gap: var(--sp-2); }
 .live-view { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); overflow: hidden; }
 .live-view[data-frame='warn'] { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
 .live-view[data-frame='good'] { border-color: var(--good); box-shadow: 0 0 0 1px var(--good); }
 .live-strip { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); min-width: 0; }
 .live-url { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .live-gap { flex: 1; }
+.live-view:not(.is-expanded) .live-hide { display: none; }   /* small: Hide is the band's corner button (A208); large covers the band */
 .live-zoom { min-width: 0; padding: 0 var(--sp-2); height: auto; line-height: 1.6; }
 .live-zoom-text { color: var(--muted); min-width: 4ch; text-align: center; font-variant-numeric: tabular-nums; }
 .live-stage { position: relative; }
@@ -85,11 +86,7 @@ body.live-window .live-view.is-expanded { inset: 0; border: 0; border-radius: 0;
 .live-strip > button, .live-strip > b { flex: none; white-space: nowrap; }
 
 /* The one status of an application (renderer/drawer-status.js): colour always with its icon and words. */
-.status-band { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-2) var(--sp-3); padding: var(--sp-3) var(--sp-3) var(--sp-5); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface-2); }
-.status-band.tone-info { background: var(--info-soft); border-color: var(--info-line); }
-.status-band.tone-warn { background: var(--warn-soft); border-color: var(--warn-line); }
-.status-band.tone-good { background: var(--good-soft); border-color: var(--good); }
-.status-band.tone-bad { background: var(--bad-soft); border-color: var(--bad-line); }
+.status-band { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-3); padding: var(--sp-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface-2); }
 .status-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface); flex: none; }
 .status-icon svg { width: 22px; height: 22px; }
 .status-icon.is-small { width: 22px; height: 22px; }
@@ -104,41 +101,42 @@ body.live-window .live-view.is-expanded { inset: 0; border: 0; border-radius: 0;
 .status-icon.is-small.tone-bad { background: var(--bad-soft); }
 .status-icon.is-moving svg { animation: status-move 1.6s linear infinite; }
 .status-icon.is-moving:has(svg) { overflow: hidden; }
+.status-icon.is-small .spinner { width: 12px; height: 12px; border-width: 2px; }
 @keyframes status-move { 50% { transform: translateX(3px) translateY(-3px); opacity: .6; } }
-.status-band[data-kind='working'] .status-icon svg { animation-name: status-turn; }
-@keyframes status-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .status-icon.is-moving svg { animation: none; } }
-.status-words { min-width: 0; align-self: center; }
-.status-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+.status-words { min-width: 0; align-self: center; display: flex; flex-direction: column; justify-content: center; min-height: calc(1lh + var(--sp-1) + 1.5em); }
+.status-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2); }
 .status-title { font-size: var(--fs-md); color: var(--ink); }
 .status-time { font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 .status-text { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--muted); }   /* A138: one quiet line under the bold title, never a second headline */
-/* A138 (owner, 22 Dec 2026, via coordinator 27): the path Filled · Send pressed · Site's answer on its own row, smaller, under a thin line. */
-.status-path { grid-column: 2; display: flex; align-items: flex-start; gap: var(--sp-2); margin: 0; padding: var(--sp-2) 0 0; border-top: 1px solid var(--line); list-style: none; font-size: var(--fs-xs); }   /* one left edge: under the title, not under the icon (A171) */
-.status-path li { display: flex; align-items: center; gap: var(--sp-1); color: var(--muted); min-width: 0; white-space: nowrap; }
-.status-path li + li { flex: 1 1 auto; }
-/* The line before each step takes the free width, so the three spread edge to edge. */
-.status-path li + li::before { content: ''; flex: 1 1 var(--sp-4); height: 2px; margin-right: var(--sp-1); background: var(--line); }
-.status-step { position: relative; }
-.status-when { position: absolute; top: 100%; left: 0; white-space: nowrap; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
-/* Title and two lines of text are one height in every state; a shorter text sits centred beside the icon, so the spare line is no hole (A171). */
-.status-band .status-words { min-height: calc(1lh + var(--sp-1) + 2 * 1.5em); display: flex; flex-direction: column; justify-content: center; }
-/* A narrow card: the steps take the whole width, under the icon too. */
-.status-band { container-type: inline-size; }
-@container (max-width: 440px) { .status-path { grid-column: 1 / -1; } }
-.status-dot { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); flex: none; }
-.status-dot svg { width: 9px; height: 9px; }
-.status-path li.is-done { color: var(--ink); }
-.status-path li.is-done .status-dot { border-color: var(--good); color: var(--good); }
-.status-path li.is-now { color: var(--ink); font-weight: 600; }
-.status-path li.is-now .status-dot { border-color: var(--info); color: var(--info); }
-.status-band.tone-warn .status-path li.is-now .status-dot { border-color: var(--warn); color: var(--warn); }
-.status-path li.is-failed { color: var(--bad); font-weight: 600; }
-.status-path li.is-failed .status-dot { border-color: var(--bad); color: var(--bad); }
+.status-sign { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; align-self: center; color: var(--on-bright); font-size: var(--fs-md); }
+.status-sign svg { width: 18px; height: 18px; }
+.status-sign .spinner { width: 32px; height: 32px; border-width: 3px; border-top-color: var(--info); }
+.status-sign.is-good { background: var(--good); }
+.status-sign.is-warn { background: var(--warn); }
+.status-sign.is-bad { background: var(--bad); }
+.status-sign.is-quiet { border: 2px solid var(--line); color: var(--ink); }
+/* Details sits under the words, so the corner stays Watch live's one place (A208). */
+.status-more { grid-column: 2 / -1; justify-self: start; display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.status-more:hover { color: var(--ink); }
+.status-more svg { width: 13px; height: 13px; transform: rotate(90deg); }
+.status-more[aria-expanded='true'] svg { transform: rotate(-90deg); }
+.status-path { grid-column: 1 / -1; margin: 0; padding: var(--sp-2) 0 0; border-top: 1px solid var(--line); list-style: none; display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-sm); }
+.status-path[hidden] { display: none; }
+.status-path li { display: grid; grid-template-columns: 32px 1fr auto; column-gap: var(--sp-3); align-items: center; color: var(--muted); }
+.status-when { color: var(--muted); font-variant-numeric: tabular-nums; }
+.status-dot { justify-self: center; display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); }
+.status-dot svg { width: 14px; height: 14px; }
+.status-path li.is-done, .status-path li.is-now { color: var(--ink); }
+.status-path li.is-done .status-dot { border: 0; color: var(--good); }
+.status-path li.is-now .status-dot { border-color: var(--warn); background: var(--warn); width: 8px; height: 8px; }
+.status-path li.is-failed { color: var(--bad); }
+.status-path li.is-failed .status-dot { border: 0; color: var(--bad); }
+.status-path li.is-now .status-dot.spinner { width: 14px; height: 14px; background: transparent; border-color: var(--line); border-top-color: var(--info); }
 .ss-status-line[data-band='1'] { display: none; }
 .ss-main.has-band > .ss-next { border: 0; padding: 0; background: transparent; box-shadow: none; }
 .ss-main.is-app-working > #ss-needs-card, .ss-main.is-app-working > #ss-details-card { display: none; }
 .ss-row-next .status-icon.is-small { margin-right: var(--sp-1); vertical-align: middle; }
-.status-head > button { margin-left: auto; flex: none; align-self: center; }
+.status-corner { align-self: center; }
 /* The knockout mark: an amber circled icon after the answer, its words in the tooltip (owner, 22 Dec 2026: after the options, circled, "a warning/yellow"). */
 button.ss-knock-mark { display: inline-flex; flex: none; align-self: center; padding: var(--sp-1); border: 0; background: none; color: var(--warn); border-radius: 50%; cursor: help; }

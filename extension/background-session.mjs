@@ -18,6 +18,21 @@ function namedField(label, focus) {
   return matches.length;
 }
 
+// The site's check, brought into view with our panel off it (A208). By structure only: another site's frame standing in the page's fullest form; a form's own drawn-as-text check is one of its
+// fields. It only scrolls: nothing is pressed, typed or read inside the frame. -> true when one was found.
+function showCheck() {
+  const panel = globalThis.__jobadabraPanelForm;
+  const elsewhere = frame => { try { return !!frame.src && new URL(frame.src, location.href).origin !== location.origin; } catch { return false; } };
+  const shown = frame => { const box = frame.getBoundingClientRect(); return box.width >= 200 && box.height >= 40 && frame.checkVisibility({visibilityProperty: true, opacityProperty: true}); };
+  const fields = frame => frame.closest('form')?.querySelectorAll('input:not([type=hidden]), select, textarea').length || 0;
+  const [frame] = [...document.querySelectorAll('iframe')].filter(each => elsewhere(each) && shown(each)).sort((one, two) => fields(two) - fields(one));
+  const check = frame || panel?.fields().find(field => panel.isSyntheticCaptcha(field))?.el;
+  if (!check) return false;
+  check.scrollIntoView({block: 'center', behavior: 'instant'});
+  globalThis.__jobadabraPanelYield?.(check);
+  return true;
+}
+
 // Codex on #4935: the writer (page/propose.js find) matches the field's whole label, and namedField compares the first 120 characters; the one field found gives back its own whole label.
 function namedFieldWhole(label) {
   const panel = globalThis.__jobadabraPanelForm;
@@ -182,13 +197,14 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
   }
 
   /** Reveal the verified owned tab. A named field also returns whether it was located and shown. */
-  async function reveal(session, label = '') {
+  async function reveal(session, label = '', what = '') {
     const row = (await all())[String(session || '')];
     const tab = row ? await chrome.tabs.get(row.tab).catch(() => null) : null;
     const missing = label ? {ok: false, found: null} : false;
     if (!tab || typeof parseMark !== 'function' || !(await owns(tab, session))) return missing;
     const shown = await chrome.windows.update(tab.windowId, {state: 'normal', focused: true}).catch(() => null);
     if (shown) await patch(session, {revealedAt: Date.now()});
+    if (what === 'check') await chrome.scripting?.executeScript({target: {tabId: tab.id}, func: showCheck}).catch(() => []);
     return label ? {ok: true, found: await focusField(tab.id, session, label)} : !!shown;
   }
 

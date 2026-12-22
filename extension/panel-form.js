@@ -200,7 +200,11 @@
     document.head.append(style);
   };
   function flash(el, {nearest = false} = {}) {
-    el.scrollIntoView(nearest ? {behavior: 'instant', block: 'nearest', inline: 'nearest'} : {behavior: 'instant', block: 'center'});   // at once, so where the field landed is known
+    // At once, so where the field landed is known. `nearest`: a field already in view stays where it is; one that had to move goes to the middle.
+    // Why (A202, 22 Dec 2026, seen live on 0.9.97): "nearest" alone left it on the window's bottom edge, right under our panel, which then did not fold.
+    const topOf = () => el.getBoundingClientRect?.().top, before = topOf();
+    if (nearest) el.scrollIntoView({behavior: 'instant', block: 'nearest', inline: 'nearest'});
+    if (!nearest || topOf() !== before) el.scrollIntoView({behavior: 'instant', block: 'center'});
     window.__jobadabraPanelYield?.(el.closest('fieldset') || el);   // the panel never sits on the field it points at (panel-yield.js)
     const target = el.closest('fieldset') || el;
     glowStyle();

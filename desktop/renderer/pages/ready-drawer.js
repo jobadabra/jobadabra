@@ -30,10 +30,10 @@ export async function openAway(item) {
   return result || {ok: false};
 }
 /** The one line where the live page would be: Show live, or where it is now with the way back. */
-export function liveLine(id, onShow) {
-  const line = el('div', 'rv-live'), words = el('div', ''), out = isAway(id);
-  words.append(el('b', '', w(out ? 'away' : 'live')), el('span', 'muted small', w(out ? 'awayLead' : 'liveLead')));
-  line.append(icon(out ? 'external' : 'eye'), words, out ? actionButton(w('back'), 'secondary', () => window.pilot.liveWindowClose(id), 'collapse') : actionButton(w('showLive'), 'secondary', onShow, 'eye'));
+export function liveLine(id) {
+  const line = el('div', 'rv-live'), words = el('div', '');
+  words.append(el('b', '', w('away')), el('span', 'muted small', w('awayLead')));
+  line.append(icon('external'), words, actionButton(w('back'), 'secondary', () => window.pilot.liveWindowClose(id), 'collapse'));
   return line;
 }
 

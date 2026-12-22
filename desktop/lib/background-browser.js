@@ -309,7 +309,7 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
   const wake = async () => (await sessionAction('poll', [null], {timeout: 30000})) === true;
   /** Whether a browser of this profile still runs: true when it answers or is there but silent (hung), false only when none runs (lib/browser-unanswered.js restarts a dead one without a kill). */
   const running = () => connect().then(() => true, error => !notRunning(error));
-  return {folder, ready: () => !!find(storage.path('background-browser-runtime')), start, quit, kill, running, pageSocket, sessionsWithPage, send, targetSocket, reveal: (session, label = '') => sessionAction('reveal', [session, label]),
+  return {folder, ready: () => !!find(storage.path('background-browser-runtime')), start, quit, kill, running, pageSocket, sessionsWithPage, send, targetSocket, reveal: (session, label = '', what = '') => sessionAction('reveal', [session, label, what]),
     // Continue filling on a held form (owner, 18 Dec 2026, via coordinator 27): the person's answers into its own page, then the run goes on (extension/background-apply.js answerHeld, goOnAfterAnswer).
     answer: (session, answers, {more = false} = {}) => sessionAction('answer', [session, answers, {more}], {timeout: 120000}), goOn: async session => (await sessionAction('goOn', [session], {timeout: 120000})) === true, checkLook: session => sessionAction('checkLook', [session], {timeout: 120000}), closeSession: async session => (await sessionAction('closeSession', [session])) === true, wake, close,
     /** The run of these sessions ended (a Stop): their pages stop at once, whatever the app's queue still holds (extension/background-apply.js holdSessions). */
