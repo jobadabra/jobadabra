@@ -4,7 +4,8 @@ import {createEndedRuns} from './background-ended.js';
 import {createStartChecks} from './start-checks.js';
 import {createOutcome} from './background-outcome.js';
 import {activityText, activityHandoff} from '../i18n/activity-notices.js';
-import {namedNotice} from './fill-notice.js';   // Why (A115, owner's QA): a check notice naming no job could not be told from the job then starting
+import {employerOf, namedNotice} from './fill-notice.js';   // Why (A115, owner's QA; A172): every check notice names whose it is: the job could not be told apart, and the site's check now says the employer only (owner, 0.9.93)
+import {t as serverText} from '../i18n/server-notices.js';
 import {randomUUID} from 'node:crypto';
 import {backgroundWaitNow, onBackgroundWaitMove} from './background-apply-clock.js';
 import {createBackgroundApplyStore} from './background-apply-store.js';
@@ -125,7 +126,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   // Cancel come here too. Only the moment a form becomes theirs is news. Guard: test/unit/main/background-apply-told-once.test.js.
   const isTheirs = item => (latest.get(item.id) || item.background)?.manualOverride === true;
   // The filled form waits for the person's Submit: said when it becomes so, not at each judgment of the same page (`before`: its state until now).
-  const tellFilled = (item, before) => { if (before !== 'ready_for_review') notify(activityText('readyTitle'), activityText('readyBody'), {view: 'sessions', session: item.id}, 'warn'); };
+  const tellFilled = (item, before) => { if (before !== 'ready_for_review') notify(serverText('serverNotice.readyTitle', {employer: employerOf(item)}), '', {view: 'sessions', session: item.id}, 'warn', {step: serverText('serverNotice.stepReview')}); };
   const keepStopped = item => { void keeper.snap?.(item, {handed: true})?.then(() => cache(item, latest.get(item.id))); };   // The Stop lands first, then its page is read; the state by then is kept, so a Continue stands and a Cancel still deletes the copy.
   async function markManual(item, reason, prepare, by = item.stuck === 'stopped' ? item.stopSource : '', afterPress = '', readAt = 0) {
     const known = isTheirs(item);
@@ -141,7 +142,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     log('apply', 'background application handed to the person', {session: item.id, mode: state.mode, reason, ...(state.afterPress ? {afterPress: state.afterPress} : {})});   // afterPress (form | moved): how often a Send ends on each, in the app log beside the judge's own line (A63/A65)
     if (OWN_STEPS.has(reason)) return state;
     const note = NOTICES[reason] || 'Review and submit this application yourself.';
-    notify(activityText('needsYou'), namedNotice(item, activityHandoff(reason, undefined, {goesOn: goesOnByItself(state), afterSend: !!state.attempt})), {view: 'sessions', session: item.id}, 'warn');
+    if (/^captcha_/.test(reason)) notify(serverText('serverNotice.siteCheckTitle', {employer: employerOf(item)}), '', {view: 'sessions', session: item.id}, 'warn', {step: serverText('serverNotice.stepSolve')});   // words-ok: our own hand-off reason id
+    else notify(activityText('needsYou'), namedNotice(item, activityHandoff(reason, undefined, {goesOn: goesOnByItself(state), afterSend: !!state.attempt})), {view: 'sessions', session: item.id}, 'warn');
     tellAway(item, note, reason, state);
     return state;
   }

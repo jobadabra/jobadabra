@@ -29,6 +29,7 @@ import {placeToasts, watchPanels} from '../toast-place.js';
 import {watchPanelCircles} from './panel-watch.js';
 import {leadsTo} from '../own-popup-words.js';
 import {keepNotice} from '../notice-words.js';
+import {seenInDrawer} from '../toast-seen.js';
 import {TONES, toneOf} from '../toast-tone.js';
 import {icon} from '../icons.js';
 import {goStep} from './wizard.js';
@@ -57,6 +58,8 @@ export function toastMessage(title, body, target = null, tone = 'info') {
   // Why (14 Dec 2026, replacing 27 Oct's "just clicking them, should produce an action"): the owner pressed "Switched to Claude Code" to close it and it ran Undo: "this is a bad ux".
   if (typeof title === 'object') ({title, body, hint, target = null, action = null, tone = 'info', notice = false, kept = false, kind: about = '', slot = ''} = title);
   keepNotice({title, body, target, tone: toneOf(tone), notice, kept, kind: about});   // the bell's history, before a newer toast can replace this one
+  // Why (owner, 0.9.93): no toast for the application whose drawer is open: the person is already looking at it.
+  if (notice && seenInDrawer(clean(target), {open: shared.openSessionId, shown: !!document.getElementById('ss-drawer-layer') && !document.getElementById('ss-drawer-layer').hidden})) return null;
   // The same message twice (a double click, two checks finding the same thing) replaces the first instead of stacking.
   // slot: a kind of news with one place (a finished run of one kind, renderer/toast-tone.js slotOf): the newest takes the older one's place.
   for (const old of [...$('toasts').children]) if (old.dataset.key === `${title}\n${body}` || (slot && old.dataset.slot === slot)) old.remove();

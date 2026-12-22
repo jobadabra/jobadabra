@@ -1,6 +1,5 @@
 // Characterize the local HTTP route order, access checks, replies and callback effects without live services.
 import {setLocale} from '../../../i18n/index.js';
-import {t as noticeText} from '../../../i18n/server-notices.js';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import http from 'node:http';
@@ -242,12 +241,11 @@ test('every local route preserves its access, malformed-body, method and preflig
     await request('/extension/event',{body:JSON.stringify({type:'fill-started',url:'https://jobs.test/1'})});
     assert.ok(!calls.some(call => call[0] === 'notify'),'a started fill says nothing');
     // The notice waits for the panel's count (lib/fill-notice.js); with none reported, the tally words it.
-    for (const [left,title,body,tone] of [[0,'Form filled ✓',noticeText('serverNotice.fillAllBody',{job:'Engineer · Fixture',done:3,total:3}),'good'],
-      [2,'Form filled: a few things left for you',noticeText('serverNotice.fillLeftUnnamed',{job:'Engineer · Fixture',count:2,done:3,total:5}),'warn']]) {
+    for (const [left,title,step,tone] of [[0,'Fixture: ready to send','Review','good'],[2,'Fixture: 2 questions left','Answer','warn']]) {
       calls.length = 0;
       await request('/extension/event',{body:JSON.stringify({type:'fill-done',url:'https://jobs.test/1',filled:3,left})});
       for (let tries = 0; tries < 50 && !calls.some(call => call[0] === 'notify'); tries++) await new Promise(resolve => setTimeout(resolve, 10));
-      assert.deepEqual(calls.find(call => call[0] === 'notify'),['notify',title,body,{view:'sessions',session:'session-1'},tone]);
+      assert.deepEqual(calls.find(call => call[0] === 'notify'),['notify',title,'',{view:'sessions',session:'session-1'},tone,{step}]);
     }
     state.cached = false;
     calls.length = 0;
