@@ -91,7 +91,6 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
     savedServed: session => { const item = itemFor(session); return !!item?.background?.server?.saved && !!keeper?.has(session, item.url); },
     /** A filled form whose copy on our server is gone leaves the list, unless the person took it: then its reason is no longer one of `reasons`. */
     letGo: (session, reasons) => serial(async () => { const item = itemFor(session); if (item && !item.outcome && reasons.includes(item.background.reason)) terminals.remove(session); return true; }),
-    /** One outcome of the cloud written as the item's end: a receipt (the "applied" mail and notice, as the Mac's own send), or a hand-off to the person with the reason in plain words. -> the saved state, `{ok: false, retry: true}` (the store write failed: the caller keeps the outcome and tries again), or null (not a cloud item any more: the caller drops it). */
     /** 'held_press' | 'held_back' (lib/background-press-events.js heldPress) for a form our server keeps open. -> the saved state, or null: not written, so nothing may be sent. */
     heldPress: (session, step) => serial(async () => {
       const item = itemFor(session), state = item ? await store.fromCloud(item.url, session, {state: step}).catch(() => null) : null;
@@ -99,6 +98,7 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
       cache(item, state);
       return state;
     }),
+    /** One outcome of the cloud written as the item's end: a receipt (the "applied" mail and notice, as the Mac's own send), or a hand-off to the person with the reason in plain words. -> the saved state, `{ok: false, retry: true}` (the store write failed: the caller keeps the outcome and tries again), or null (not a cloud item any more: the caller drops it). */
     take: (session, outcome, server = null) => serial(async () => {
       const item = itemFor(session);
       if (!item) return null;
