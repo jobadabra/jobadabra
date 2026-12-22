@@ -190,10 +190,12 @@ export async function backgroundPage(tabId, role, botCheck, readBegan = 0) {   /
   return handed;
 }
 const AFTER_WORDS = new Set(['form', 'unsent', 'moved', 'refused', 'spam', 'check_failed']);   // unsent: the form is still there and nothing left the page (submit-watch.js settleUnsent)
-// Why (22 Dec 2026, CI and a forced order): a read of the check's page was still handing over when the person had passed it; the app counted "asked again" and refused every later pass.
-// Such a late or repeated hand-over is dropped here, before it can stop the fill that goes on. -> true when dropped; else the row is held.
-async function lateHandover(session, reason, began) {
+// Why (22 Dec 2026, CI and a forced order; still seen once after it, A200): a read of the check's page was still handing over when the person had passed it; the app counted "asked again" and refused every later pass.
+// Such a late or repeated hand-over is dropped here, before it can stop the fill that goes on (`judged`, `readBegan`: only for the line that names the read, A200). -> true when dropped; else the row is held.
+async function lateHandover(session, reason, began, judged, readBegan) {
   const row = await owned().inspect(session);
+  // Why (22 Dec 2026, A200): which read holds a passed check again (the judge, the fill's first read, or a later step), and how long after the pass it began.
+  if (isCheckReason(reason) && row?.resumedAt) decide('apply', 'check: a hand-over after a pass', {session, reason, by: judged ? 'judge' : readBegan ? 'first read' : 'other', readMsAfterPass: began - row.resumedAt});
   const dropped = saidAlready(row, reason) || (!await owned().requireManual(session, reason, isCheckReason(reason) ? began : 0) && isCheckReason(reason) && !!row);
   if (dropped) decide('apply', 'a late hand-over at a check was dropped', {session, reason});
   return dropped;
@@ -204,7 +206,7 @@ export async function backgroundChallenge(tabId, reason = 'captcha_runtime', aft
   const began = readBegan > 0 ? Math.min(readBegan, Date.now()) : Date.now();   // `readBegan`: when the read that saw this began; else now, before any wait: a pass during one of them overtakes this hand-over
   const context = await backgroundContext(tabId);
   if (!context || context.mode === 'read') return false;   // a triage read reports what it sees, whoever asks for the hand-over: the panel's password-box message came first on a sign-in page and silenced the read (13 Dec 2026)
-  if (await lateHandover(context.session, reason, began)) return true;
+  if (await lateHandover(context.session, reason, began, judged, readBegan)) return true;
   await chrome.scripting.executeScript({target: {tabId, allFrames: true}, world: 'MAIN', func: () => { window.__jobadabraStopped = true; }}).catch(() => {});
   // Why (21 Dec 2026, check-goes-on.test.mjs): a check or sign-in page never got a verdict, so the fill's dim stayed and dropped the person's own clicks there: they could not do the check in the app.
   setApply(tabId, 'your-turn');
