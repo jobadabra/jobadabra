@@ -71,7 +71,7 @@ def main():
 if __name__ == '__main__':
     from . import run_exit
     try:
-        code = main()
+        code = run_exit.crash_ends(main)   # an uncaught crash ends the run at once, never held by an open thread
     except SystemExit as error:
         # Why (20 Dec 2026): a mode's own argument or store refusal otherwise looks like an unexplained exit to the app.
         if isinstance(error.code, str) and error.code.startswith('--mode '):

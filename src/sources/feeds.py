@@ -86,9 +86,9 @@ def _triaged_shared():
     if TRIAGED is None:
         try:
             from ..ai import title_triage
-            TRIAGED = dict(title_triage.known(_SEARCH))
+            TRIAGED = batch_scope.Shared(title_triage.known(_SEARCH))
         except Exception:  # noqa: BLE001 — nothing decided yet: the exact words only
-            TRIAGED = {}
+            TRIAGED = batch_scope.Shared()
     return TRIAGED
 
 
@@ -203,9 +203,9 @@ def _placed_shared():
     if PLACED is None:
         try:
             from ..ai import place_triage
-            PLACED = dict(place_triage.known(_SEARCH))
+            PLACED = batch_scope.Shared(place_triage.known(_SEARCH))
         except Exception:  # noqa: BLE001 — the place words then decide
-            PLACED = {}
+            PLACED = batch_scope.Shared()
     return PLACED
 
 
@@ -225,9 +225,9 @@ def _read_shared():
     if READ is None:
         try:
             from ..ai import place_triage
-            READ = dict(place_triage.read_known(_SEARCH))
+            READ = batch_scope.Shared(place_triage.read_known(_SEARCH))
         except Exception:  # noqa: BLE001
-            READ = {}
+            READ = batch_scope.Shared()
     return READ
 
 
