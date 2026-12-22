@@ -31,8 +31,11 @@ const PAGE_TYPES = new Set(['file', 'password', 'checkbox', '']);
 // Since 21 Dec 2026 (owner, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)") several answers are picked here when the page says each option can be set and read back (`pickable`).
 const several = asked => asked?.pickable === true && !!asked.key && asked.options?.length > 1;
 const pageOnly = (asked, options) => !!asked && ((asked.multiple === true && !several(asked)) || (PAGE_TYPES.has(asked.type) && !options.length) || options.length === 1 || (options.length > 1 && !asked.options?.length));
+// An agreement the form asks as one of several options (radios, Yes/No buttons), whole and findable by key: picked here, the person's own press.
+const consentChoice = (asked, options) => asked?.agreement === true && asked.type === 'radio' && asked.chooseable === true && !!asked.key && options.length > 1 && options.length <= 8;
 // tick: an agreement, the person's own; page: only the page itself can take it (a file, a secret, an unnamed field, pageOnly); choice: one of the form's own options; several: any of them; text: anything else.
 function kindOf(label, {agreed, options, asked}) {
+  if (agreed && consentChoice(asked, options)) return 'choice';   // an agreement drawn as Yes/No radios or buttons: the person picks one of the form's own options here (A163)
   if (agreed) return 'tick';
   if (UNNAMED.test(label) || isFileQuestion(label) || isSecretQuestion(label) || pageOnly(asked, options)) return 'page';
   if (several(asked)) return 'several';
@@ -60,7 +63,9 @@ export function askedItems(state) {
   return [...open, ...agreements].map(label => {
     const key = keyOf(label), twin = times.get(key) > 1, mine = personal.has(key), proposal = mine ? null : named(state.proposals, key);
     const asked = named(state.asks, key), options = asked?.options?.length ? asked.options : named(state.choices, key)?.options || proposal?.options || [];   // `asks` holds the list whole, `choices` its first 60
-    return {label, shown: shownQuestion(state.full, label), kind: twin ? 'page' : kindOf(label, {agreed: manual.has(key), options, asked}), options, ...(several(asked) ? {key: asked.key} : {}), type: asked?.type || '', suggested: proposal?.value || '', guess: proposal?.guess === true,
+    const kind = twin ? 'page' : kindOf(label, {agreed: manual.has(key), options, asked});
+    return {label, shown: shownQuestion(state.full, label), kind, options, ...(several(asked) ? {key: asked.key} : {}), type: asked?.type || '', suggested: proposal?.value || '', guess: proposal?.guess === true,
+      ...(kind === 'choice' && manual.has(key) ? {consent: true, key: asked.key} : {}),
       agreement: agreementOf(state, key), knockout: knockouts.has(key), personal: mine, unnamed: Number(label.match(UNNAMED)?.[1]) || 0};
   });
 }

@@ -75,3 +75,14 @@ test('the answers to read first are the finished ones of a form in Ready to send
   assert.deepEqual(readyDrafts({state: 'ready_for_review'}, form), ['Why us?']);
   for (const [held, state] of [[{state: 'needs_user_handoff'}, form], [undefined, form], [{state: 'ready_for_review'}, null], [{state: 'ready_for_review'}, {}]]) assert.deepEqual(readyDrafts(held, state), []);
 });
+
+// A163, 22 Dec 2026, owner: "can't we just tick a checkbox, that will tick it on the headless browser?": an agreement the form asks as Yes/No radios or buttons is picked in the drawer, as the person's own press.
+test('an agreement drawn as options is a choice to pick here; a checkbox agreement stays a tick; one with no key stays in the page', () => {
+  const ask = {label: 'Data Consent', type: 'radio', options: ['Yes, I consent.', 'No, I do not consent.'], multiple: false, agreement: true, chooseable: true, key: 'k1'};
+  const kind = more => askedItems({pending: ['Data Consent'], manual: ['Data Consent'], asks: [{...ask, ...more}]})[0];
+  assert.deepEqual([kind({}).kind, kind({}).consent, kind({}).key], ['choice', true, 'k1']);
+  assert.equal(kind({type: 'checkbox', options: []}).kind, 'tick');
+  assert.equal(kind({key: ''}).kind, 'tick', 'no name to find it by: not picked here');
+  assert.equal(kind({chooseable: false}).kind, 'tick', 'the page cannot say each option can be pressed: in the page');
+  assert.equal(kind({options: ['Yes']}).kind, 'tick');
+});

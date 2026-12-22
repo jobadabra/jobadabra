@@ -68,6 +68,6 @@
       const options = window.__jobadabraPanelForm.choicesOf(el, field.group, LIMIT) || field.choices || [];
       const agreement = field.category === 'legal' || field.category === 'consent' || agrees(field.label);
       return {key: keyOf(el), label: String(field.label).slice(0, 500), section: sectionOf(el), required: !!field.required, type, options: [...options],
-        multiple: type === 'checkbox-group' || (el.matches('select') ? el.multiple : !!window.__jobadabraReadBack.takesSeveral(el)), pickable: !agreement && type === 'checkbox-group' && !!window.__jobadabraPickBoxes(field), agreement, ...(agreement ? wordingOf(field, el) : {})};
+        multiple: type === 'checkbox-group' || (el.matches('select') ? el.multiple : !!window.__jobadabraReadBack.takesSeveral(el)), pickable: !agreement && type === 'checkbox-group' && !!window.__jobadabraPickBoxes(field), agreement, ...(agreement && type === 'radio' && field.group?.options?.length === options.length && options.length > 1 ? {chooseable: true} : {}), ...(agreement ? wordingOf(field, el) : {})};
     });
 })();
