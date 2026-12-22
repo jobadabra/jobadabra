@@ -66,7 +66,7 @@ async function answerHeld(session, answers, {more = false} = {}) {
       if (!at) { done.push({label, found: false, ok: false, armed: false}); continue; }
       tabId = at.tabId;
       if (!opened.has(at.documentId)) { opened.add(at.documentId); await pageGo({tabId: at.tabId, documentIds: [at.documentId]}); }
-      const result = await fillOne({tabId: at.tabId, target: {tabId: at.tabId, documentIds: [at.documentId]}, top: at.frameId === 0, label: at.label || label, value, expires: Date.now() + 60000});
+      const result = await fillOne({tabId: at.tabId, target: {tabId: at.tabId, documentIds: [at.documentId]}, top: at.frameId === 0, label: at.label || label, value, person: true, expires: Date.now() + 60000});
       done.push({label, found: true, ok: !!result.ok, armed: !!result.armed});
     }
     whole = done.length > 0 && done.every(each => each.ok);
