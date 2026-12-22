@@ -146,10 +146,11 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     row.ms.acknowledged = Date.now() - began;
     const {value: after} = await until('the form never held the amount', () => hiddenForm(ctx.profile, first.url), values => values[SALARY.field] === AMOUNT);
     // #5147 (owner: no pop-up): the app no longer asks whether to keep the answer; it keeps it by its own verdict (desktop/lib/answer-keeping.js), so nothing is asked and the row settles at once.
-    if (await ctx.page.getByRole('button', {name: 'Only this application'}).count()) throw new Error('the app asked whether to keep the answer, which it no longer does');
     // Settled: the line says it is filled, or the drawer no longer asks it (a quick check already moved the form to Ready, whose card says nothing is left to answer).
     await until('the row never settled after the form held the amount', async () => (await line.count()) === 0 || /filled/i.test(await line.first().textContent() || ''));
     row.ms.validated = Date.now() - began;
+    // Read after the row settled, so a question drawn late would be on screen by now (Claude review on #5190).
+    if (await ctx.page.getByRole('button', {name: 'Only this application'}).count()) throw new Error('the app asked whether to keep the answer, which it no longer does');
     const changed = changedBesides(state.values, after, SALARY.field);
     if (changed.length) throw new Error(`"Use" refilled other fields: ${changed.join(', ')}`);
     if (JSON.stringify(await ctx.page.evaluate(() => window.pilot.standardAnswers())) !== JSON.stringify(state.answers)) throw new Error('"Use" changed the saved answers');
