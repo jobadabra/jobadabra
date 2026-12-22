@@ -1,0 +1,42 @@
+name: A200 probe
+# Temporary, never merged: repeats the "Check again" test until it fails, to read its "looked again" lines.
+on:
+  push:
+    branches: [ae-a200-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: ${{ matrix.how }} ${{ matrix.n }}
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [part, file]
+        n: [1, 2, 3, 4, 5, 6]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      INTEGRATION_LAYER: extension
+      INTEGRATION_PLATFORM: linux
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm ci || npm install
+        working-directory: desktop/e2e
+      - run: npm ci --omit=dev --ignore-scripts || npm install --omit=dev --ignore-scripts
+        working-directory: desktop
+      - run: npm ci --omit=dev --ignore-scripts || npm install --omit=dev --ignore-scripts
+        working-directory: app-core
+      - run: node scripts/stage.mjs --files-only
+        working-directory: desktop
+      - uses: ./.github/actions/playwright-browser
+        with: {working-directory: desktop/e2e, mode: both}
+      - if: matrix.how == 'part'
+        working-directory: desktop/e2e
+        run: node ../integration/part.mjs 1/2
+      - if: matrix.how == 'file'
+        working-directory: desktop/e2e
+        run: |
+          for i in 1 2 3 4 5 6; do node --test --test-timeout=180000 ../integration/extension/check-goes-on.test.mjs || exit 1; done
