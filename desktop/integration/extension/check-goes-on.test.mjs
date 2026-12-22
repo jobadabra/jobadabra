@@ -69,7 +69,7 @@ before(async () => {
   const pageKind = async body => (CHECKS.has(pathOf(body.url)) || await walled(body.url) ? {role: 'no-form', kind: pathOf(body.url) === '/stalled' ? 'posting' : 'other', botCheck: true, by: 'ai'} : {role: 'form', kind: 'form', botCheck: false, by: 'ai'});
   const background = async body => {
     const reply = await app.controller.handle(body);
-    if (body?.action !== 'poll') told.push({action: body?.action, reason: body?.reason, solved: body?.solved, reply: reply?.ok});
+    if (body?.action !== 'poll') told.push({action: body?.action, reason: body?.reason, solved: body?.solved, reply: reply?.ok, t: Date.now() % 1000000, s: String(body?.session).slice(-4)});
     return reply;
   };
   const jobs = Object.keys(PAGES).map(path => ({id: path.slice(1), url: `${HOST}${path}`, title: 'Analyst', company: 'Lakeside Payments', kit: {answers: []}, cv: PDF, letterPdf: ''}));
@@ -98,7 +98,7 @@ async function settled(job, accepts, what) {
     await poll();
     await new Promise(resolve => setTimeout(resolve, 200));
   }
-  throw new Error(`${what}: last state ${JSON.stringify(state && {state: state.state, reason: state.reason, check: state.check})}; told: ${JSON.stringify(told.slice(-6))}; extension log: ${JSON.stringify(await sessionLog(state?.session))}`);
+  throw new Error(`${what}: last state ${JSON.stringify(state && {state: state.state, reason: state.reason, check: state.check})}; told: ${JSON.stringify(told.slice(-6))}; session ${String(state?.session).slice(-4)}; extension log: ${JSON.stringify(await sessionLog('')}`);
 }
 // Why (22 Dec 2026, main red, run 50911593582, via coordinator 27): the red said what the app was told, never which way the extension went; its own lines for this session (extension/log.js) name it.
 /** The extension's last log lines for `session`, text only (the fixture's own words). */
