@@ -57,7 +57,7 @@ test('our Built-in AI daily limit says its own words and the way on, never "wait
   assert.match(notice({id: 1, kind: 'insight', ok: true, warned: true, result: 'Insight paused', log: capped}).body, /Built-in AI limit/);
 });
 
-// Why (14 Dec 2026, Claude review of #4713): the decision read ok and stopped from the record before the queue had set them, so a run that worked after one busy answer, or one the person stopped, was started again. The clock is pinned to midday: from 23:45 to 00:00 UTC the next try is on the next day and rightly not made, which failed this test (22 Dec 2026, #5250).
+// Why (14 Dec 2026, Claude review of #4713): the decision read ok and stopped from the record before the queue had set them, so a run that worked after one busy answer, or one the person stopped, ran a second time. The clock is pinned to midday: from 23:45 to 00:00 UTC the next try is on the next day and rightly not made, which failed this test (22 Dec 2026, #5250).
 test('the real queue hands over the outcome: a failed busy insight is asked again, one that worked or was stopped is not', async t => {
   t.mock.method(Date, 'now', () => Date.parse('2026-12-22T12:00:00Z'));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-retry-')), files = {};
