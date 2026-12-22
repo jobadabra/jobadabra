@@ -10,7 +10,7 @@ import {resumeOffered} from './claude-help.js';
 import {actionButton as button} from './pages/action-row.js';
 import {shared} from './pages/shared.js';
 import {toastMessage} from './pages/startup.js';
-import {jobPlace} from './targets.js';
+import {jobPlace, sessionPlace} from './targets.js';
 
 const dismissed = new Set(), asking = new Set();   // sessions whose offer the person waved away / whose consent line is open
 
@@ -20,7 +20,7 @@ export function offerParts(item, {rerender, after = async () => {}}) {
   if (view === 'hidden') return {buttons: [], notes: []};
   const start = async consent => {
     const result = await window.pilot.takeOverClaude(item.url, {title: item.title, company: item.company, location: item.location, workMode: item.workMode}, consent).catch(() => null);
-    if (result?.ok === false) { toastMessage(result.refused ? t('helperFlow.claudeAlready') : t('helperFlow.claudeStartFailed'), result.refused ? t('helperFlow.claudeOpenSession') : (result.error || t('helpers.tryAgainPeriod')), result.refused ? {view: 'sessions'} : jobPlace(item), result.refused ? 'warn' : 'bad'); return; }
+    if (result?.ok === false) { toastMessage(result.refused ? t('helperFlow.claudeAlready') : t('helperFlow.claudeStartFailed'), result.refused ? t('helperFlow.claudeOpenSession') : (result.error || t('helpers.tryAgainPeriod')), result.refused ? sessionPlace(item) : jobPlace(item), result.refused ? 'warn' : 'bad'); return; }
     if (consent) shared.state.settings = {...shared.state.settings, claudeConsent: new Date().toISOString()};
     asking.delete(item.id);
     await after(result);

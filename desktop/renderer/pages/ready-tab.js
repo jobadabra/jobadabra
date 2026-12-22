@@ -22,7 +22,7 @@ const word = (key, values) => t(`pagesReadyTab.${key}`, values);
 let tab = 'filling', picked = false, deps = {sessions: () => [], open: {}};
 
 /** A row's press that failed, said in a toast. */
-const stepFailed = reason => toastMessage(word('actionFailed'), reason, null, 'bad');
+const stepFailed = (reason, place) => toastMessage(word('actionFailed'), reason, place, 'bad');
 /** One saved form's row (pages/needs-list.js), with the one step it waits on and the press that does it. */
 function readyRow({session}) {
   const step = stepAt(session, 'ready'), job = shared.allJobs.find(each => each.url === session.url);

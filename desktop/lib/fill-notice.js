@@ -79,3 +79,25 @@ export function fillNotice({event = null, state = null, session = null, name}) {
   if (outcome.kind === 'done') return said('fillDoneTitle', 'stepReview', 'good');
   return said('fillLeftTitle', 'stepAnswer');   // no number: the drawer's counts what the live page shows empty, which this process cannot see (A181)
 }
+
+/**
+ * The application session a finished fill is about. A191 (the owner's live 0.9.95): a form reopened after a restart stood on another address than its job, so the address alone found nothing and
+ * the toast named "Application" and opened the list. The tab's own session comes first, then the tab the panel reports from, then the job's address.
+ * @param {{session?: string, tab?: number}} event
+ * @param {Array<{id: string}>} sessions
+ * @param {() => string} byAddress the session of the job's address (server-pages.js sessionOfJob)
+ */
+export function noticeSession(event, sessions, byAddress) {
+  const known = id => (id ? sessions.find(item => item.id === id) || null : null);
+  const own = known(String(event?.session || '')) || known(review.sessionOfTab?.(event?.tab));
+  if (own) return own;
+  const id = byAddress();
+  return id ? known(id) || {id} : null;
+}
+
+/** Our own reopening after a restart is not news (A191): this session was already told these words. `items`: the bell's history. */
+export function saidBefore(session, title, items) {
+  const reopened = session?.background?.restoredAt > 0 || session?.background?.resumedAt > 0;
+  return reopened && items.some(item => item.title === title && item.target?.session === session.id);
+}
+

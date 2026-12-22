@@ -112,7 +112,7 @@ test('AI off: inject, fill, verify and report in order, preserving arguments and
   assert.equal(got.run.url, 'https://posting.example.test/job'); assert.equal(got.run.pageUrl, TAB.url);
   assert.deepEqual(got.run.debug.steps.map(item => item.step), ['filled the page']);
   assert.deepEqual(got.requests.filter(item => item.path === '/extension/event').map(item => item.body), [
-    {type: 'fill-started', url: 'https://posting.example.test/job'}, {type: 'fill-done', url: 'https://posting.example.test/job', filled: 1, left: 1}]);
+    {type: 'fill-started', url: 'https://posting.example.test/job', session: '', tab: TAB.id}, {type: 'fill-done', url: 'https://posting.example.test/job', session: '', tab: TAB.id, filled: 1, left: 1}]);
   assert.equal(got.requests.find(item => item.path === '/extension/run').headers.Authorization, 'Bearer fake');
 });
 

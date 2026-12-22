@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as review from '../lib/review.js';
-import {employerOf, fillNotice, stateSoon, watchReview} from '../lib/fill-notice.js';
+import {employerOf, fillNotice, noticeSession, saidBefore, stateSoon, watchReview} from '../lib/fill-notice.js';
 import '../i18n/server-notices.js';
 import {setLocale} from '../i18n/index.js';
 
@@ -79,3 +79,17 @@ test('scenario: A181, a finished fill with questions open names no number, whate
     assert.doesNotMatch(notice.title + notice.body, /\d/);
   }
 });
+
+test('A191: a reopened form whose address is not the job\'s still names its employer and session; its reopening is not news', () => {
+  review._reset();
+  const list = [session], nothing = () => '';
+  assert.equal(noticeSession({session: session.id, url: 'https://ats.example.test/other'}, list, nothing)?.id, session.id, 'the tab\'s own session');
+  review.report([session], {url: session.url, session: session.id, tab: 7, total: 2, left: 1});
+  assert.equal(noticeSession({tab: 7, url: 'https://ats.example.test/other'}, list, nothing)?.id, session.id, 'the tab the panel reports from');
+  assert.equal(noticeSession({session: 'gone', url: 'https://ats.example.test/other'}, list, nothing), null);
+  const reopened = {...session, background: {restoredAt: 5}}, told = [{title: 'Fabrikam: answers needed', target: {view: 'sessions', session: session.id}}];
+  assert.equal(saidBefore(reopened, 'Fabrikam: answers needed', told), true);
+  assert.equal(saidBefore(reopened, 'Fabrikam: ready to send', told), false, 'a new state is news');
+  assert.equal(saidBefore(session, 'Fabrikam: answers needed', told), false, 'not reopened: said again');
+});
+

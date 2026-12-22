@@ -330,8 +330,10 @@ export async function fillTab(tab, connection, {useAI = true, force = false, kit
   const askedAnyway = force;   // the person's "Fill anyway", kept before a kit turns force on (the log line names who passed a "not eligible": eligibility-verdict.js)
   const job = (jobUrl || tab.url).split('#')[0];
   chrome.storage.session.set({[KEY.job(tab.id)]: job, [KEY.from(tab.id)]: job});
+  // A191: the tab's own session goes with the event: a form reopened after a restart stands on another address than its job.
+  const owner = await sessionOf(tab.id);
   const event = (type, extra = {}) => apiFor(tab.id, config, '/extension/event', {method: 'POST',
-    body: JSON.stringify({type, url: job, ...extra})}).catch(() => {});
+    body: JSON.stringify({type, url: job, session: owner, tab: tab.id, ...extra})}).catch(() => {});
   event('fill-started');
   // A kit exists for this job (drafted when it was prepared, its eligibility already judged) even when none of its answers
   // matches this form's fields: the form's own questions are only visible now, so Claude answers those after the fill, but the

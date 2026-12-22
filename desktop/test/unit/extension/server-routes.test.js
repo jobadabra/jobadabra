@@ -247,6 +247,11 @@ test('every local route preserves its access, malformed-body, method and preflig
       for (let tries = 0; tries < 50 && !calls.some(call => call[0] === 'notify'); tries++) await new Promise(resolve => setTimeout(resolve, 10));
       assert.deepEqual(calls.find(call => call[0] === 'notify'),['notify',title,'',{view:'sessions',session:'session-1'},tone,{step}]);
     }
+    // A191: the reopened form's address is not the job's; the event's own session still opens its drawer.
+    calls.length = 0;
+    await request('/extension/event',{body:JSON.stringify({type:'fill-done',url:'https://ats.example.test/elsewhere',session:'session-1',filled:3,left:2})});
+    for (let tries = 0; tries < 50 && !calls.some(call => call[0] === 'notify'); tries++) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(calls.find(call => call[0] === 'notify')?.[3].session,'session-1');
     state.cached = false;
     calls.length = 0;
     await request('/extension/event',{body:'{"type":"take-over","url":"https://jobs.test/1/apply"}'});

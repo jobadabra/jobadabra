@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as review from '../lib/review.js';
-import {readyGroups} from '../renderer/ready-groups.js';
+import {readyGroups, reportStage} from '../renderer/ready-groups.js';
 import {pipelineStage} from '../renderer/pipeline-stage.js';
 
 const URL_ = 'https://jobs.example.test/apply/1';
@@ -32,3 +32,13 @@ test('J-unknown-send: after Send the drawer and the page panel carry one headlin
     assert.equal(panel, sessionCard(sent).title, `after ${afterPress || 'nothing read'}`);
   }
 });
+
+// A194 (the owner's live 0.9.95): "4 applications may have been sent: check them" opened an empty Ready to send tab; all four were in Needs you.
+test('J-unknown-send: A194, the report\'s click goes where the jobs are at that moment', () => {
+  const ready = session({mode: 'fill', state: 'ready_for_review', readyAt: 1});
+  const lost = session({mode: 'fill', state: 'needs_user_handoff', reason: 'submission_outcome_unknown', manualOverride: true, readyAt: 1, submittedAt: 2});
+  assert.equal(reportStage([lost]), 'needs');
+  assert.equal(reportStage([lost, {...ready, id: 'u2', url: 'https://jobs.example.test/apply/2'}]), 'ready', 'a form still waits there');
+  assert.equal(reportStage([]), 'ready');
+});
+

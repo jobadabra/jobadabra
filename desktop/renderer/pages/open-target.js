@@ -1,10 +1,16 @@
 // A clicked notification or pop-up opens what it is about (lib/targets.js): the result of a finished task, a page, a section, a job's row.
-import {plan} from '../targets.js';
+import {clean, NO_PLACE, plan} from '../targets.js';
+import {sameJob} from '../same-job.js';
+import {activityText} from '../../i18n/activity-notices.js';
 import {shared} from './shared.js';
 import {$} from './core.js';
 import {lastActivity, openActivity, renderActivity} from './activity.js';
 import {openView} from './nav.js';
 import {openSession} from './session-log.js';
+import {sessionList} from './sessions.js';
+import {reportStage} from '../ready-groups.js';
+import {openJobPanel} from './job-panel.js';
+import {toastMessage} from './startup.js';
 import {openSetting, settingsPage} from './settings.js';
 
 const FLASH_MS = 2200;
@@ -23,17 +29,49 @@ export function focusJob(key, tries = 12) {
   return false;
 }
 
+// The job's drawer, its row flashed behind it when it is on screen (A192: a notice about one job opens that job, also when the list filters it out). Jobs may still be loading, and the window holds
+// only the first page of them: looked for a few times, then read in full; only a full list without it says it is gone.
+const named = (jobs, key) => (jobs || []).find(each => each.code === key || (each.url && sameJob(each.url, key)));
+function showJob(job) { focusJob(job.code || job.url); void openJobPanel(job); }
+export async function openJob(key, tries = 12) {
+  const job = named(shared.allJobs, key);
+  if (job) { showJob(job); return; }
+  if (tries > 0 && !shared.allJobs?.length) { setTimeout(() => void openJob(key, tries - 1), 250); return; }
+  const full = await window.pilot.jobs({limit: EVERY_JOB}).catch(() => null);
+  const found = named(full?.jobs, key);
+  if (found) showJob(found);
+  else if (full?.jobs) toastMessage(activityText('jobMissing'), '', NO_PLACE.done, 'info');
+}
+const EVERY_JOB = 100000;
+
+// The session's drawer; one that is over (sent, dismissed, gone) opens its job, never another application's drawer (A192, A193). `job`: the address the notice kept.
+export async function openSessionTarget(id, job = '') {
+  if (sessionList.some(each => each.id === id)) return openSession(id);
+  const all = await window.pilot.sessions().catch(() => null);
+  const found = all?.find(each => each.id === id);
+  if (!all || (found && !found.outcome)) return openSession(id);   // one just made, not in this list yet
+  const url = found?.url || job;
+  if (!url) { toastMessage(activityText('jobMissing'), '', NO_PLACE.done, 'info'); return; }
+  openView('jobs');
+  return openJob(url);
+}
+
+// The Ready to send tab a report points at; its jobs may have moved since: a press that may not have gone through waits in Needs you (A194).
+function openReadyTab() {
+  document.dispatchEvent(reportStage(sessionList) === 'needs' ? new CustomEvent('open-applying-stage', {detail: 'needs'}) : new Event('open-ready-tab'));
+}
+
 export function openTarget(target) {
   for (const step of plan(target)) {
     const [kind, ...rest] = step.split(':'), value = rest.join(':');
     if (kind === 'run') { shared.selectedRun = Number(value); openActivity(true); if (lastActivity) renderActivity(lastActivity); $('activity-card')?.scrollIntoView({block: 'nearest'}); }
     else if (kind === 'activity') openActivity(true);
     else if (kind === 'view') openView(value);
-    else if (kind === 'tab') document.dispatchEvent(new Event('open-ready-tab'));   // Applying's Ready to send tab, as the command palette opens it (app.js)
+    else if (kind === 'tab') openReadyTab();
     else if (kind === 'section') settingsPage(value);
-    else if (kind === 'job') focusJob(value);
+    else if (kind === 'job') void openJob(value);
     else if (kind === 'item') document.dispatchEvent(new CustomEvent('open-item', {detail: value}));   // one item of the daily message (pages/open-item.js)
-    else if (kind === 'session') openSession(value);
+    else if (kind === 'session') void openSessionTarget(value, clean(target).job);
     else if (kind === 'card') openSetting(value);   // its page, scrolled to, the card glows (.is-arrived)
     else if (kind === 'ai') document.dispatchEvent(new CustomEvent('use-ai-engine', {detail: value === 'builtin' ? 'free' : value}));   // the AI card switches, with its toast and Undo (pages/ai-engine.js)
   }
