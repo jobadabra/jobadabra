@@ -23,6 +23,7 @@
       if (item.category === 'preference') row.demographic = true;   // the same hold: a preference nothing given states is the person's own choice   // fill.js declines it, as for the English words of DEMOGRAPHIC
       const el = D.byId(item.field) || D.one(`[name="${CSS.escape(String(item.field).replace(/^(radio|group):/, ''))}"]`);
       if (el) el.dataset.jobadabraCategory = item.category;
+      if (el && item.waits_label) el.dataset.jobadabraWaits = String(item.waits_label).slice(0, 120);   // a permit question held until that field is chosen (permit-wait.js)
       if (el && typeof item.consent === 'boolean') el.dataset.jobadabraConsentReading = item.consent ? 'agreement' : 'review';
       if (el && item.consent === true && (item.agrees || item.value)) el.dataset.jobadabraAgrees = String(item.agrees || item.value);   // which of the form's options says yes, as the answer call read it: the drawer's one checkbox ticks that one
       if (el && Array.isArray(item.remind) && item.remind.length) el.dataset.jobadabraRemind = JSON.stringify(item.remind.slice(0, 6).map(text => String(text).slice(0, 200)));   // what to add in the person's own words: shown beside the box (panel-written.js), never typed

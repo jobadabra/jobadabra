@@ -27,6 +27,6 @@
         asks: window.__jobadabraOpenAsks?.(state.list, label => agree.test(label)) || [],   // each open question as the form draws it (page/open-asks.js)
         watch: watch.map(({id, label}) => { const field = find(label, state.list); return {id, filled: field ? field.filled : null}; }),
       // Why each left control is left, as fixed words: the fill's cause (page/ marks it, ladder/control-marks.js), the attempt log's give-up, an unread question; the app turns them into the reason class (lib/review.js).
-      why: asked.filter(f => (f.required || f.ai) && !f.filled && !f.draft).slice(0, 30).map(f => ({label: String(f.label || 'A required field').slice(0, 500), cause: f.cause || '', tries: !!f.gaveUp, unread: !!f.unread}))};
+      why: asked.filter(f => (f.required || f.ai) && !f.filled && !f.draft).slice(0, 30).map(f => ({label: String(f.label || 'A required field').slice(0, 500), cause: f.cause || '', tries: !!f.gaveUp, unread: !!f.unread, ...(f.waits && !state.list.some(x => x.filled && x.label === f.waits) ? {waits: f.waits} : {})}))};
   };
 })();

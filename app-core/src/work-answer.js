@@ -7,10 +7,10 @@ import { held } from './declared-facts.js';
 /** The answer call's permit_asks (extension.js ANSWER_SCHEMA): one per work-right or sponsorship question of the form. */
 export const PERMIT_ASKS_SCHEMA = {
   type: 'array',
-  items: { type: 'object', additionalProperties: false, required: ['field', 'asks', 'countries', 'searched', 'yes', 'no'],
-    properties: { field: { type: 'string' }, asks: { type: 'string', enum: ['work_right', 'sponsorship', 'other'] }, countries: { type: 'array', items: { type: 'string' } }, searched: { type: 'boolean' }, yes: { type: 'string' }, no: { type: 'string' } } },
+  items: { type: 'object', additionalProperties: false, required: ['field', 'asks', 'countries', 'searched', 'waits_on', 'yes', 'no'],
+    properties: { field: { type: 'string' }, asks: { type: 'string', enum: ['work_right', 'sponsorship', 'other'] }, countries: { type: 'array', items: { type: 'string' } }, searched: { type: 'boolean' }, waits_on: { type: 'string' }, yes: { type: 'string' }, no: { type: 'string' } } },
 };
-export const PERMIT_RULE = `permit_asks: list every field that asks about the right to work or a visa, in any language; only read the question, the code answers it. asks: "work_right" when yes means the applicant may work there (authorised, eligible, holds a work permit), "sponsorship" when yes means they need an employer's sponsorship or visa, "other" for anything else about it (which permit, citizenship, a question mixing both). countries: the ISO 3166 alpha-2 codes of the countries the question is about (a city or region counts for its country); when it names none, the country of the place the applicant chose on this form for this application (a location or office question in <filled_fields>), else those of the job's own place; [] when neither says. A region such as the EU is every member country. searched: true only when every one of those countries is a country of the places in <search_preferences>. yes and no: the listed option that means yes and the one that means no, copied exactly; "Yes" and "No" in the form's language for a text box.`;
+export const PERMIT_RULE = `permit_asks: list every field that asks about the right to work or a visa, in any language; only read the question, the code answers it. asks: "work_right" when yes means the applicant may work there (authorised, eligible, holds a work permit), "sponsorship" when yes means they need an employer's sponsorship or visa, "other" for anything else about it (which permit, citizenship, a question mixing both). countries: the ISO 3166 alpha-2 codes of the countries the question is about (a city or region counts for its country); when it names none, the country of the place the applicant chose on this form for this application (a location or office question in <filled_fields>), else those of the job's own place; [] when neither says. waits_on: when the question names no country and this form asks where the applicant wants to be (a location or office question) that nothing answers yet, that question's field id; else "". A region such as the EU is every member country. searched: true only when every one of those countries is a country of the places in <search_preferences>. yes and no: the listed option that means yes and the one that means no, copied exactly; "Yes" and "No" in the form's language for a text box.`;
 
 const FREELY = 'yes, freely', PERMIT = 'yes, with a permit', NEEDS = 'no, needs sponsorship';
 
@@ -52,9 +52,9 @@ const attests = (a, type) => ['legal', 'consent'].includes(a.category) && !['sel
  * An answer the person gave for this very job (`mine`: their lines) stays.
  * -> {answers, counts: {answered, asked} or null when the form has none, unknown: the country codes of the questions the table had no word on}.
  */
-export function applyPermits(answers, reads, fields, table, { mine = [] } = {}) {
+export function applyPermits(answers, reads, fields, table, { mine = [], waitable = [] } = {}) {
   const byField = new Map((Array.isArray(reads) ? reads : []).map((read) => [read?.field, read])), fieldOf = new Map(fields.map((f) => [f.field, f]));
-  const own = new Set(mine.map(plain)), counts = { answered: 0, asked: 0 }, unknown = new Set();
+  const own = new Set(mine.map(plain)), counts = { answered: 0, asked: 0 }, unknown = new Set(), places = new Set(waitable);
   const out = answers.map((a) => {
     const read = byField.get(a.field), field = fieldOf.get(a.field);
     if ((!read && !FACTS.includes(a.fact)) || own.has(plain(field?.label)) || attests(a, field?.type)) return a;
@@ -65,7 +65,10 @@ export function applyPermits(answers, reads, fields, table, { mine = [] } = {}) 
       const code = String(read.countries[0]).trim().toUpperCase();
       if (!rightIn(code, table, true)) unknown.add(code);
     }
-    if (!value) return held(a, field?.type);
+    if (!value) {
+      for (const code of read?.countries || []) counts.countries = [...new Set([...(counts.countries || []), String(code).trim().toUpperCase().slice(0, 2)])].slice(0, 30);
+      return { ...held(a, field?.type), ...(places.has(read?.waits_on) ? { waits_on: read.waits_on } : {}) };
+    }
     return { ...a, value, category: 'knockout', use: 'fill', fact: read.asks === 'sponsorship' ? 'sponsorship' : 'work_permit', confidence: 'high', computed: 'work_table', declares: 'settled', guess: undefined };
   });
   return { answers: out, counts: counts.answered + counts.asked ? counts : null, unknown: [...unknown] };

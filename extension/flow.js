@@ -16,7 +16,7 @@ import {kitForForm, kitStance} from './tab-pages.js';
 import {driving} from './input-gap.js';
 import {PAGE_FILES} from './page-files.js';
 import {hasEarly, keepEarly} from './early-answers.js';
-import {PERSONAL, contextRows, withShown} from './filled-context.js';   // what the form already answers goes with the questions (A157)
+import {PERSONAL, contextRows, openRows, withShown} from './filled-context.js';   // what the form already answers goes with the questions (A157)
 import {decide, span} from './log.js';
 import {guarded} from './read-gen.js';   // the one guard for every AI answer applied to a page (a newer judgment of the same page, a page left)
 import './popup-guard.js';   // the worker's answer to the page's gate (page/guard-gate.js)
@@ -206,7 +206,10 @@ async function apiCall(config, path, init, retry, trace) {
   return data;
 }
 
-const inPage = (tabId, func, args = []) => chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', func, args})
+/** What permit-wait-page.js sets when it loads (it uses this module, so this one cannot import it): note(tab, answers, rows, labels) keeps a held permit question; again(tab) asks it once its place is chosen. Nothing by default. */
+export const permitHooks = {note: async () => {}, again: async () => {}};
+/** Runs `func(...args)` in the tab's own page (MAIN world) -> its result; rejects when the tab is gone. */
+export const inPage = (tabId, func, args = []) => chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', func, args})
   .then(([result]) => result?.result, error => {
     // Only classify a closure from Chrome's scripting API, never from an AI or page response.
     if (String(error?.message || '').replace(/\.$/, '') === `No tab with id: ${tabId}`) {
@@ -255,8 +258,8 @@ async function openQuestions(tab, form, kitAnswers, me, config) {
   const ask = [...new Map(eligible.map(field => [field.field, field])).values()];
   // Why (#2200; 30 Oct 2026, owner): contact boxes go to the AI only beside other questions that need it, and only such a list gets the form's filled context (A157, 22 Dec 2026); triage's saved-facts check reads the same profile-covered ids without changing that call rule.
   const open = ask.some(f => !contact.has(f.field)) ? ask : [];
-  const given = open.length ? contextRows(form, contact) : [];   // what the form already answers, short and plain, goes with these questions (filled-context.js)
-  if (given.length) givenWith.set(open, withShown(given, await inPage(tab.id, ids => Object.fromEntries(ids.map(id => [id, window.__jobadabraReadBack.shownFor(id)])), [given.map(f => f.field)]).catch(() => ({}))));
+  const given = open.length ? contextRows(form, contact) : [], waiting = open.length ? openRows(form, open, contact) : [];   // what the form already answers, short and plain, and what it has not, goes with these questions (filled-context.js)
+  if (given.length || waiting.length) givenWith.set(open, {filled: withShown(given, given.length ? await inPage(tab.id, ids => Object.fromEntries(ids.map(id => [id, window.__jobadabraReadBack.shownFor(id)])), [given.map(f => f.field)]).catch(() => ({})) : {}), waiting});
   if (!consentsOn) readingsAsked.set(open, new Set((form || []).filter(f => f.legal && twoWay(f)).map(f => f.field)));
   return {fromKit, contact, open};
 }
@@ -268,9 +271,13 @@ export function answersOrDropped(ai) {
 }
 // An unreadable reply (ai-reply.js) is asked again once, then fails: never kept as sure; the fill goes on without it.
 const askAnswers = async (tab, config, open) => {
-  const given = givenWith.get(open) || [];
-  const body = JSON.stringify({url: tab.url, fields: open, page_text: await inPage(tab.id, () => window.__jobadabraPageText()), test: !!config.testMode, ...(given.length ? {filled_fields: given} : {})});
-  const ask = () => apiFor(tab.id, config, '/extension/answer', {method: 'POST', body}).then(readReply).then(reply => readingOnly(reply, readingsAsked.get(open)));
+  const {filled = [], waiting = []} = givenWith.get(open) || {};
+  const body = JSON.stringify({url: tab.url, fields: open, page_text: await inPage(tab.id, () => window.__jobadabraPageText()), test: !!config.testMode, ...(filled.length ? {filled_fields: filled} : {}), ...(waiting.length ? {unanswered_fields: waiting} : {})});
+  const ask = () => apiFor(tab.id, config, '/extension/answer', {method: 'POST', body}).then(readReply).then(async answered => {
+    const reply = readingOnly(answered, readingsAsked.get(open));
+    await permitHooks.note(tab, reply?.answers, open, Object.fromEntries([...filled, ...waiting].map(row => [row.field, row.label])));   // a permit question held for the form's place (permit-wait.js)
+    return reply;
+  });
   return ask().catch(error => { if (!error.unreadable) throw error; decide('fill', 'Claude reply unreadable: asking again once', {fields: open.length}); return ask(); });
 };
 // Shared read-only preparation: the scripts define readers and operators but invoke no fill or click.
@@ -368,6 +375,7 @@ export async function fillTab(tab, connection, {useAI = true, force = false, kit
   await retryFill(run);
   await settleFill(run);
   await reportFill(run);
+  await permitHooks.again(tab).catch(() => {});   // a place this fill chose itself answers the permit question it held
   const {summary, ai, aiError, kitSkips} = run;
   if (run.aiErrorDisplay) summary.aiErrorDisplay = run.aiErrorDisplay;
   return {...summary, usd: ai?.usd, aiError, coverLetter: ai?.cover_letter, ...verdictFields({ai, askedAnyway, kit: withKit || kitSkips, checkOff: config.checkEligibility === false})};

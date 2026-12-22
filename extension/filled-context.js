@@ -12,6 +12,13 @@ const PRIVATE = /@|https?:|www\.|\d[\d\s().+-]{5,}\d/;   // an e-mail address, a
 /** The filled questions whose shown value may go along. `form`: the rows __jobadabraDescribeForm read; `contact`: the ids your contact details fill. -> rows */
 export const contextRows = (form, contact) => (form || []).filter(f => f.filled && !f.legal && QUESTION_KINDS.has(f.type) && !PERSONAL.test(f.field) && !contact.has(f.field));
 
+/** The questions nothing answers yet that this call does not ask (held for the person to confirm): their id and label only, no value. -> [{field, label}] */
+export const openRows = (form, asked, contact) => {
+  const sent = new Set((asked || []).map(f => f.field));
+  return (form || []).filter(f => !f.filled && !f.legal && QUESTION_KINDS.has(f.type) && !PERSONAL.test(f.field) && !contact.has(f.field) && !sent.has(f.field))
+    .map(({field, label}) => ({field, label}));
+};
+
 /** Each row with the value it shows (`shown`: {field: text}), only a short, plain one. -> [{field, label, value}] */
 export const withShown = (rows, shown) => rows.map(({field, label}) => ({field, label, value: String(shown?.[field] || '').replace(/\s+/g, ' ').trim()}))
   .filter(({value}) => value && value.length <= LONGEST && !PRIVATE.test(value));

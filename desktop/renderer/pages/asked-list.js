@@ -200,6 +200,7 @@ function draftHooks(row, line, parts) {
 /** The one line of help a row needs: an agreement that is ticked later, or a question that takes several answers. */
 function rowNote(row, line, write) {
   if (row.item.kind === 'tick' && !write) row.body.append(el('span', 'muted small', t('pagesPipeline.tickLater')));
+  if (row.item.waitsFor) line.before(el('span', 'muted small', t('pagesReadyTab.chooseFirst', {field: row.item.waitsFor})));
   if (row.item.kind === 'several' && write) line.before(el('span', 'muted small', t('pagesReadyTab.pickAll')));
 }
 

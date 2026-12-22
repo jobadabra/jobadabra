@@ -19,6 +19,7 @@ import {decide} from './log.js';
 import {ownSpan} from './fill-span.js';
 import {retireFill} from './one-fill.js';
 import {fillOne} from './fill-one.js';
+import {permits} from './permit-wait-page.js';
 import {handoffKey} from './ready-handoff.js';
 import {sweepConsent} from './consent-sweep.js';
 import {closerLook} from './ladder/rung4-picture.js';
@@ -60,7 +61,7 @@ function onFillOne(message, sender, reply) {
   if (message?.type !== 'panelFillOne' || !sender.tab) return false;
   const tabId = sender.tab.id, label = String(message.label || '').slice(0, 500), value = String(message.value || '').slice(0, 200);   // 500: the question's whole wording (A114), matched exactly
   fillOne({tabId, target: {tabId, frameIds: [sender.frameId ?? 0]}, top: !sender.frameId, label, value, expires: Number(message.expiresAt) || Infinity, busy: () => fillsNow.has(tabId)})
-    .then(async result => { if (result.ok) await clearAnsweredNeed(tabId, [label]); reply({ok: !!result.ok, armed: !!result.armed}); }).catch(error => reply({ok: false, error: String(error?.message || error)}));
+    .then(async result => { if (result.ok) { await clearAnsweredNeed(tabId, [label]); permits.again(sender.tab).catch(() => {}); } reply({ok: !!result.ok, armed: !!result.armed}); }).catch(error => reply({ok: false, error: String(error?.message || error)}));
   return true;
 }
 
