@@ -1,6 +1,7 @@
 // One app.log line for every Submit press and its result, codes only: how often a send ends confirmed, at a check, refused or unknown (A90).
 import {siteOf} from './application-report.js';
 import {log as appLog} from './log.js';
+import {waitsAfterRefusal} from './named-refusal.js';
 
 // Never text from a page, a name or an answer: the site's host, fixed codes and seconds. A later result of the same press is one more line with the same `press`.
 // With the usage data (owner, 21 Dec 2026) only the known form system or "other", browser, who pressed, result and seconds go: see usageOf.
@@ -24,17 +25,17 @@ export function resultOf(state) {
   if (state.state === 'receipt_confirmed') return 'confirmed';
   if (state.state === 'submitting') return 'pending';
   if (/^(captcha_|bot_check)/.test(state.reason || '')) return 'check';   // words-ok: our own hand-off reason ids, not page knowledge
-  return state.reason === UNKNOWN ? 'unknown' : '';
+  return state.reason === UNKNOWN || waitsAfterRefusal(state) ? 'unknown' : '';
 }
 
 // A send from our servers holds no attempt of this computer; with no confirmation it holds only when it was handed to them (cloudAt).
 const fromOurServers = state => state.via === 'cloud' || state.cloudAt > 0 && !state.attempt && !state.humanSubmittedAt;
 const pressOf = (state, result) => state.attempt || state.cloudAttempt
-  || (fromOurServers(state) && (result === 'unknown' || result === 'confirmed') ? `cloud-${state.cloudAt}` : String(state.humanSubmittedAt || ''));
+  || (fromOurServers(state) && (result === 'unknown' || result === 'confirmed') ? `cloud-${state.cloudAt}` : String(state.humanSubmittedAt || '') || (waitsAfterRefusal(state) ? state.refusedPress : ''));
 
 const lineOf = (url, state, result) => ({
   host: hostOf(url), mode: state.mode || '', browser: fromOurServers(state) ? 'cloud' : state.pressShown ? 'hidden-window' : 'hidden', by: state.humanPressAt || state.humanSubmittedAt ? 'person' : 'app', result,
-  ...(state.afterPress ? {after: state.afterPress} : {}),
+  ...(state.afterPress || waitsAfterRefusal(state) ? {after: state.afterPress || 'form'} : {}),
 });
 
 /** The store's own lines: `saved(app, state)` hears every state it writes, `chrome(url, press, refused)` the person's Submit in their own Chrome. */

@@ -191,7 +191,7 @@ async function lateHandover(session, reason, began) {
   return dropped;
 }
 /** Persist a job's manual override before yielding; runtime challenges reveal its existing live form, while preflight goes to manual review. `afterPress` ('form' | 'moved' | 'refused' | 'spam'): only with an unknown outcome, what the page was after the press (A63/A65); anything else is sent as unknown. `readAt` is when the page was read, so a later read replaces an earlier one. `judged`: the filled form's judge named the check, not the page's first look. */
-export async function backgroundChallenge(tabId, reason = 'captcha_runtime', afterPress = '', readAt = 0, judged = false, readBegan = 0) {   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+export async function backgroundChallenge(tabId, reason = 'captcha_runtime', afterPress = '', readAt = 0, judged = false, readBegan = 0, missing = []) {   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
   // Why (22 Dec 2026, main red, run 50911593582, via coordinator 27): a page read begun while the check stood answered after the person's pass; timed from here, it held the passed page again.
   const began = readBegan > 0 ? Math.min(readBegan, Date.now()) : Date.now();   // `readBegan`: when the read that saw this began; else now, before any wait: a pass during one of them overtakes this hand-over
   const context = await backgroundContext(tabId);
@@ -203,8 +203,9 @@ export async function backgroundChallenge(tabId, reason = 'captcha_runtime', aft
   await checks.held(context.session, tabId, judged);
   // The page that showed the sign-in, so the app can tell LinkedIn's own (the person's session ran out) from a wall on the job's site (lib/easy-apply-batch.js wallReason).
   const page = reason === 'sign_in_required' ? await chrome.tabs.get(tabId).then(tab => tab?.url || '', () => '') : '';   // words-ok: our own hand-off reason id, not page knowledge
-  const told = await request(context, {action: 'manual', reason, ...(page ? {page} : {}), ...(reason === 'submission_outcome_unknown' ? {...(AFTER_WORDS.has(afterPress) ? {afterPress} : {}), ...(readAt ? {readAt} : {})} : {})}).catch(() => null);
+  const told = await request(context, {action: 'manual', reason, ...(page ? {page} : {}), ...(reason === 'submission_outcome_unknown' ? {...(AFTER_WORDS.has(afterPress) ? {afterPress} : {}), ...(missing.length ? {missing} : {}), ...(readAt ? {readAt} : {})} : {})}).catch(() => null);
   if (told?.ok) await owned().patch(context.session, {told: true});
+  if (told?.ok && missing.length) await owned().refusedByPage(context.session);   // the app holds it as a question again: the person's answer may lift it
   const row = await owned().inspect(context.session);
   if (reason !== 'captcha_preflight' && !row.revealedAt) await owned().reveal(context.session);   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
   return true;
