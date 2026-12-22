@@ -4,7 +4,7 @@ import {checkStep} from './check-resume.js';
 
 /**
  * @param {{store: object, checks: object, log: Function, stopAsked: Function, cache: Function, latest: Map, markManualFor: Function}} parts the controller's own
- * @returns {{card: (id: string) => object, note: (item: object, typingNow: unknown) => boolean, other: (payload: object, item: object, owner: string) => Promise<object>}}
+ * @returns {{card: (id: string, state: string) => object, note: (item: object, typingNow: unknown) => boolean, other: (payload: object, item: object, owner: string) => Promise<object>}}
  */
 export function createExtensionNews({store, checks, log, stopAsked, cache, latest, markManualFor}) {
   const typing = new Set();   // sessions held because the person's cursor is in a field they typed in
@@ -19,5 +19,6 @@ export function createExtensionNews({store, checks, log, stopAsked, cache, lates
     if (payload.action !== 'typing') return {ok: false};
     note(item, true); cache(item, latest.get(item.id)); return {ok: true};
   }
-  return {card: id => (typing.has(id) ? {typing: true} : {}), note, other};
+  // Only a job still waiting to send is held: one handed over or ended since keeps no flag.
+  return {card: (id, state) => (state === 'waiting_to_submit' && typing.has(id) ? {typing: true} : {}), note, other};
 }

@@ -59,3 +59,11 @@ test('journey: while it waits for them the card says so, not that it is sending'
   assert.deepEqual([card(true).title, card(true).note, card(true).stop], ['Finish typing, then click outside the box', 'Your application is sent after that.', true]);
   assert.notEqual(card(false).title, card(true).title);
 });
+
+test('journey: a job that moved on keeps no typing flag', async () => {
+  const {createExtensionNews} = await import('../lib/background-news.js');
+  const news = createExtensionNews({});
+  news.note({id: 'one'}, true);
+  assert.deepEqual(news.card('one', 'waiting_to_submit'), {typing: true});
+  for (const state of ['needs_user_handoff', 'receipt_confirmed', 'submitting', 'filling']) assert.deepEqual(news.card('one', state), {}, state);
+});
