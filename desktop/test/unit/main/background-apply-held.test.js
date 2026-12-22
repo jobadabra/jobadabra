@@ -9,6 +9,7 @@ import {createBackgroundApplyController} from '../../../lib/background-apply-con
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
 import {FILE_NOT_IN, HOLDS, heldWords} from '../../../lib/background-apply-words.js';
 import * as review from '../../../lib/review.js';
+import {siteCheckOpen} from '../../../lib/site-check.js';
 import {nextStep, readyStep} from '../../../renderer/next-step.js';
 
 const URL_ = 'https://jobs.example.test/held', CONFIG = {mode: 'auto', chosenAt: 'chosen', autoConfirmedAt: 'confirmed', auto: {waitMin: 0}};
@@ -41,7 +42,7 @@ test('A195: a site check the form reports keeps a Full automation run from Ready
   assert.deepEqual([shown().state, shown().reason], ['manual_submit_required', 'captcha_runtime'], 'the existing bot-check hand-over: nothing is sent');
   fs.writeFileSync(file, JSON.stringify([{id: 's1', check: false}]));
   review.persist(file, ['s1']);
-  assert.equal(review.siteCheckOpen('s1'), false);
+  assert.equal(siteCheckOpen('s1'), false);
 });
 
 test('a form held for its files says so to the window, with the state and reason it always had', async () => {

@@ -1,6 +1,6 @@
 // Bridge canonical background state, the actual extension and its owned browser; every submit command is a persisted one-shot reservation.
 import {afterWord} from './after-send.js';
-import {siteCheckOpen} from './review.js';
+import {siteCheckOpen} from './site-check.js';
 import {createEndedRuns} from './background-ended.js';
 import {createStartChecks} from './start-checks.js';
 import {createOutcome} from './background-outcome.js';
