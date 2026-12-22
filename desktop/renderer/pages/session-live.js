@@ -20,7 +20,7 @@ import {onLeaveView} from './view-leave.js';
 import {START, step, streaming} from '../live-view-state.js';
 import {plainError} from '../run-warnings.js';
 import {askedList} from './asked-list.js';
-import {askedItems, buttonName, openNames, readyDrafts, shortQuestion} from '../asked-items.js';
+import {askedItems, buttonName, openNames, readyDrafts, shortQuestion, typedIn} from '../asked-items.js';
 import {keyOf} from '../question-filter.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 import {endSending, markSending, sending, sendingSince} from '../ready-sending.js';
@@ -248,7 +248,7 @@ const asksIfSent = card => card.kind === 'unsure' && !card.refused;   // a refus
  * What the person typed in the drawer's boxes belongs to the open view (one per session), not to a block: a redraw while they type or while one field is written, or a card between that asks nothing
  * (the run going on, a bot check), never empties a box (A01: ae's journey; Codex review on #4971).
  */
-const keepTyped = v => { v.typed = {...v.typed, ...Object.fromEntries((v.asks?.answers() || []).map(one => [one.question, one.value]))}; };
+const keepTyped = v => { v.typed = {...v.typed, ...typedIn(v.asks?.answers())}; };
 /** How many questions this closed form's drawer still has an empty box for. */
 const openIn = (v, item) => openHere(v.on?.formState?.(item.id) || item.background, v.typed).length;
 async function keepDraft(v, item, question, value, why, was) {
