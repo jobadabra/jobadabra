@@ -19,7 +19,7 @@ await import('../../quiet-menu.js');
 const {shared} = await import('../../../renderer/pages/shared.js');
 const layer = doc.getElementById('ss-drawer-layer');
 
-test('a new session id for the same job keeps the drawer on it; a job that is gone closes it', async () => {
+test('A93: a new session id for the same job keeps the drawer on it; a job that is gone closes it', async () => {
   list = [item('other', 'other'), item('old', 'mine')];
   await refreshSessions();
   shared.openSessionId = 'old';
