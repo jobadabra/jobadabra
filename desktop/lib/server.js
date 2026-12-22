@@ -23,7 +23,8 @@ import {extensionBuild, warmExtensionHistory} from './build-state.js';
 import {packagedBuild} from './build-handlers.js';
 import {extensionConnected} from './everyday-flows.js';
 import {pageKey, sessionOfJob, markReportedConfirmations} from './server-pages.js';
-import {employerOf, fillNotice, stateSoon} from './fill-notice.js';
+import {employerOf, fillNotice, stateSoon, noticeSession, saidBefore} from './fill-notice.js';
+import {list as noticeHistory} from './notice-history.js';
 import * as terminals from './terminals.js';
 import {formIssue, notify, tabsHandler, accountPressedHandler, pageHandler, stuckHandler, takeOverHandler,
   claudeAutoHandler, accountFactHandler, personPressHandler, askStop, stopAsked, stopHeard, stoppedHandler, startedHandler} from './server-hooks.js';
@@ -139,7 +140,7 @@ async function reportEvent(storage, event) {
   // The Jobs screen's last list first: a fresh read takes 10-15 s, and Take over waited on it (9 Oct 2026). A job not in it: the fresh read.
   const job = find(viewCache.recall(storage, 'jobs')?.result?.jobs || []) || find((await pipeline.jobs(storage).catch(() => ({jobs: []}))).jobs || []);
   dispatchEvent(event, job);
-  void notifyFill(event, job).catch(error => appLog('extension', `fill notice failed: ${error.message}`));
+  void notifyFill(storage, event, job).catch(error => appLog('extension', `fill notice failed: ${error.message}`));
 }
 
 // Forward a nonterminal event to its current app handler.
@@ -153,15 +154,19 @@ function dispatchEvent(event, job) {
 }
 
 // Show the fill notification with its application session target, worded from the panel's count (lib/fill-notice.js).
-async function notifyFill(event, job) {
+async function notifyFill(storage, event, job) {
   if (event.type === 'fill-started') return;   // nothing to act on yet (owner, 13 Dec 2026); the finished fill is said
-  if (event.type === 'fill-done') await notifyFillDone(event, job);
+  if (event.type === 'fill-done') await notifyFillDone(storage, event, job);
 }
 // The finished fill's notice, worded from the panel's count (lib/fill-notice.js).
-async function notifyFillDone(event, job) {
-  // A click opens this application's session (the newest one open on this job), not just the list.
-  const id = sessionOfJob(ownJob(event)), session = id ? terminals.list().find(item => item.id === id) || null : null;
-  const notice = fillNotice({event, state: await stateSoon(id), session, name: employerOf(job, session)});
+async function notifyFillDone(storage, event, job) {
+  // A click opens this application's session, not just the list.
+  const session = noticeSession(event, terminals.list(), () => sessionOfJob(ownJob(event))), id = session?.id || '';
+  const name = employerOf(job, session), host = String(URL.parse(String(event.url || ''))?.hostname || '').slice(0, 80);
+  if (!id) appLog('extension', 'fill notice: no application session for this tab', {host, tab: event.tab ?? null, reason: event.session ? 'unknown session' : 'no session sent, no job address match'});
+  if (!id && name === employerOf(null)) return;   // A191: never a toast that names nobody and opens nothing; the line above says why
+  const notice = fillNotice({event, state: await stateSoon(id), session, name});
+  if (saidBefore(session, notice.title, noticeHistory(storage).items)) return;
   notify(notice.title, notice.body, {view: 'sessions', ...(id ? {session: id} : {})}, notice.tone, {step: notice.step});
 }
 

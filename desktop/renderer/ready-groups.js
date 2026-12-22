@@ -85,3 +85,7 @@ export const readyCount = groups => groups.submit.length + readyHeld(groups).len
 /** The forms that reached Ready to send and are in any other state since (reopening, a question, a check): drawn on Ready to send's own list, their
  * row saying what each waits on (next-step.js readyStep); the reports read the other groups, never this one (Codex review on #4917). -> [{session}] */
 export const readyHeld = groups => groups.held || [];
+
+/** Where a report's "Ready to send" click lands now (A194): 'needs' when nothing is left there and a press that may not have gone through waits in Needs you. */
+export const reportStage = sessions => (!readyCount(readyGroups([], sessions)) && sessions.some(item => !item.outcome && pressedUnsure(item.background)) ? 'needs' : 'ready');
+

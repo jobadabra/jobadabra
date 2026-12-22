@@ -168,6 +168,8 @@ on:
       - 'desktop/renderer/session-summary.js'
       - 'desktop/renderer/state-checks.js'
       - 'desktop/renderer/store-name.js'
+      - 'desktop/renderer/targets.js'
+      - 'desktop/renderer/toast-tone.js'
       - 'desktop/renderer/warning-reason.js'
       - 'desktop/renderer/work-eligibility.js'
       - 'desktop/renderer/writing-preferences-model.js'

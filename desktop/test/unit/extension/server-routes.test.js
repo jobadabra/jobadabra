@@ -37,7 +37,7 @@ const stubs = {
   `,
   'server-pages.js': `
     export const pageKey = url => String(url || '').split('#')[0];
-    export const sessionOfJob = url => url ? 'session-1' : '';
+    export const sessionOfJob = url => (url && !url.includes('elsewhere') ? 'session-1' : '');
     export const markReportedConfirmations = async (_s, urls) => { globalThis.__serverRouteTest.calls.push(['confirmations',urls]); };
     ${['judgeConfirmation', 'decidePageKind', 'decideAccountJudge', 'decideEscalation', 'pickUploadSlot', 'pickChoice', 'pickPopup'].map(name => `export const ${name} = async (_s, payload) => ({by:'${name}',payload});`).join('\n')}
   `,
@@ -247,6 +247,14 @@ test('every local route preserves its access, malformed-body, method and preflig
       for (let tries = 0; tries < 50 && !calls.some(call => call[0] === 'notify'); tries++) await new Promise(resolve => setTimeout(resolve, 10));
       assert.deepEqual(calls.find(call => call[0] === 'notify'),['notify',title,'',{view:'sessions',session:'session-1'},tone,{step}]);
     }
+    // A191: the reopened form's address is not the job's; the event's own session still opens its drawer.
+    calls.length = 0;
+    const terminals = await import('../../../lib/terminals.js');
+    terminals.startForm({id:'session-reopened',url:'https://jobs.test/1',company:'Fixture'});
+    await request('/extension/event',{body:JSON.stringify({type:'fill-done',url:'https://ats.example.test/elsewhere',session:'session-reopened',filled:3,left:2})});
+    for (let tries = 0; tries < 50 && !calls.some(call => call[0] === 'notify'); tries++) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(calls.find(call => call[0] === 'notify')?.[3].session,'session-reopened');
+    terminals._reset();
     state.cached = false;
     calls.length = 0;
     await request('/extension/event',{body:'{"type":"take-over","url":"https://jobs.test/1/apply"}'});

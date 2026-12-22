@@ -132,12 +132,20 @@ function rowNext(entry, stage, label, status) {
   if (status) line.prepend(statusMark(status, true));
   return line;
 }
+// The session the page draws: the open one, else the first. Why (A193, 22 Dec 2026, owner's live app: a notice for a sent job opened another company's application): one that was asked for and is
+// not in the list never gives way to another; its drawer waits the 15 s a new session may take, then closes.
+function drawnSession() {
+  const asked = !!shared.openSessionId && (drawerOpen() || wanted() === shared.openSessionId);
+  const item = openItem() || (asked ? undefined : sessionList[0]);
+  if (!item && drawerOpen() && asked && !wanted()) closeDrawer();
+  return item;
+}
 export function renderSessionPage() {
   // The session shown is the open one; after a reload (⌘R) the one open before it, else the first. It becomes the
   // open session, so the log, replies and buttons act on the session you see (with none set, the log stayed empty).
   shared.openSessionId = shared.openSessionId || remembered('session') || null;
-  // Why (A93, 21 Dec 2026, seen live): Continue gave the job a new session id and the open drawer showed another application. The drawer follows its job; one whose job is gone closes, and never shows another's.
-  const item = openItem() || sessionList[0];
+  // Why (A93, 21 Dec 2026, seen live): Continue gave the job a new session id and the open drawer showed another application. The drawer follows its job; one whose job or session is gone closes, and never shows another's (A193: drawnSession above).
+  const item = drawnSession();
   // A session opened a moment ago (Take over, a notification) may not be in this list yet: keep it asked for; the next list has it.
   // (9 Oct 2026: after Take over the app showed the oldest session, Manor, instead of the new one.)
   if (item && item.id !== shared.openSessionId && shared.openSessionId !== wanted()) { shared.openSessionId = item.id; shared.termShownFor = null; }
@@ -182,7 +190,7 @@ export function renderSessionPage() {
   const redraw = () => document.dispatchEvent(new Event('applying-stage'));
   void askHeldPages(sessionList, redraw);
   void askDrafts(sessionList, pageClosed, redraw);
-  paintNeeds($('ap-needs-sections'), [...unsureOf(sessionList), ...rowsOf(sessionList, 'needs')].map(needRow).concat(shared.needRows || []), reason => toastMessage(t('pagesReadyTab.actionFailed'), reason, null, 'bad'));
+  paintNeeds($('ap-needs-sections'), [...unsureOf(sessionList), ...rowsOf(sessionList, 'needs')].map(needRow).concat(shared.needRows || []), (reason, place) => toastMessage(t('pagesReadyTab.actionFailed'), reason, place, 'bad'));
   if (!item) { clearHeader(); return; }
   const [label, tone] = stateOf(item);
   // "Acme Robotics · Cloud Engineering Manager", then one status line (renderNextStep writes it): the list row beside it already shows the state's pill and mode.

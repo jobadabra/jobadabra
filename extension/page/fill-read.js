@@ -120,7 +120,7 @@
   // clean-code-ok: Why (1 Nov 2026, rename to Jobadabra): only the old name in this function was renamed; its complexity is unchanged
   window.__jobadabraDescribeForm = async (settled = false) => {
     const fields = [];
-    const controls = Array.from(D.all('input, textarea, select')).filter(el => visible(el) &&
+    const controls = Array.from(D.all('input, textarea, select')).filter(el => visible(el) && !window.__jobadabraReadBack.siteChrome(el) &&
       !el.disabled && !window.__jobadabraReadBack.hiddenAway(el) &&
       !['hidden', 'submit', 'button', 'reset', 'search', 'file', 'image'].includes(el.type));
     const radiosByGroup = radioOps.nativeGroups(), keyOf = radioOps.nativeKeys(radiosByGroup);
