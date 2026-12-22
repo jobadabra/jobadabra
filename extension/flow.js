@@ -21,7 +21,7 @@ import {decide, span} from './log.js';
 import {guarded} from './read-gen.js';   // the one guard for every AI answer applied to a page (a newer judgment of the same page, a page left)
 import './popup-guard.js';   // the worker's answer to the page's gate (page/guard-gate.js)
 import {readReply} from './ai-reply.js';   // the AI's reply checked in one place; error texts a person sees
-import {mayAcceptConsents, readFillSettings, withValues} from './fill-settings.js';   // the fill switches, asked from the app (Settings → Apply → Filling)
+import {mayAcceptConsents, readFillSettings, withValues, readingsAsked, readingOnly, twoWay} from './fill-settings.js';   // the fill switches, asked from the app (Settings → Apply → Filling)
 import {verdictFields} from './eligibility-verdict.js';   // a cycle (log.js reads settings from here) that ES modules allow: both use the other only at run time
 export const JOB_SITES = [
   'https://*.greenhouse.io/*', 'https://jobs.lever.co/*', 'https://jobs.ashbyhq.com/*',
@@ -246,12 +246,6 @@ export const answerFieldType = ({type, custom}) => custom ? 'combobox' : type;
 // chose to skip), not your contact details and CV (the app's, filled by the fill itself), not a file. A form the kit was drafted from needs no call.
 // The filled questions read with a list of open ones, kept beside that very list, so every caller's askAnswers sends them along without being handed them.
 const givenWith = new WeakMap();
-// With "Accept consents" off a consent is not asked about, but a two-option one still needs the reading of which option agrees, for the drawer's one checkbox (A163; owner, 22 Dec 2026: "I should see
-// a checkbox to tick"). Such a field is asked for its reading only: the reply's value is taken out at once (readingOnly), so nothing on the page can ever press it.
-const readingsAsked = new WeakMap();
-const twoWay = field => field.type === 'radio' && field.options?.length === 2;
-const readingOnly = (reply, fields) => (!fields || !reply?.answers ? reply : {...reply, answers: reply.answers.map(answer => (fields.has(answer.field)
-  ? {...answer, value: '', ...(answer.consent === true && answer.value ? {agrees: answer.value} : {})} : answer))});
 async function openQuestions(tab, form, kitAnswers, me, config) {
   const consentsOn = mayAcceptConsents(config, me);
   const fromKit = new Set(kitAnswers.filter(a => !consentsOn || a.category !== 'legal').map(a => a.field).filter(Boolean));

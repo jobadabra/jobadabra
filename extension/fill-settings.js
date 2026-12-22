@@ -29,3 +29,10 @@ export const withValues = (config, values) => ({...FILL_DEFAULTS, ...config, ...
 
 /** Preserve an opt-out from either response. A form resumed or reopened keeps the standing setting (owner, 22 Dec 2026: "Yes, reopened too"); a box the person changed by hand stays theirs (page/fill-theirs.js). */
 export const mayAcceptConsents = (config, me) => config.acceptConsents !== false && me?.acceptConsents !== false;
+
+// With "Accept consents" off a consent is not asked about, but a two-option one still needs the reading of which option agrees, for the drawer's one checkbox (A163; owner, 22 Dec 2026: "I should see
+// a checkbox to tick"). Such a field is asked for its reading only: the reply's value is taken out at once (readingOnly), so nothing on the page can ever press it.
+export const readingsAsked = new WeakMap();
+export const twoWay = field => field.type === 'radio' && field.options?.length === 2;
+export const readingOnly = (reply, fields) => (!fields || !reply?.answers ? reply : {...reply, answers: reply.answers.map(answer => (fields.has(answer.field)
+  ? {...answer, value: '', ...(answer.consent === true && answer.value ? {agrees: answer.value} : {})} : answer))});
