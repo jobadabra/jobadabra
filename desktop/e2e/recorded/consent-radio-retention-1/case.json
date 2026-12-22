@@ -1,0 +1,48 @@
+{
+ "origin": "hand-cut",
+ "shape": "a data-retention consent drawn as a required radio pair, the question's words and a description above the two options (Ashby)",
+ "why": "A163 again (22 Dec 2026, live on 0.9.93): Accept consents was on, the required Data Consent radio was left (legal/consent: always your choice). The app's consent rule excluded radios, so no consent reading ever reached the fill.",
+ "control": {
+  "guard": "app-core/test/consent-scope.test.js and desktop/integration/extension/held-agreement-tick.test.mjs (the whole chain); the fault was in the app, not the extension"
+ },
+ "sample": "the question's markup and words as the public posting draws them; no applicant data",
+ "pages": [
+  {
+   "url": "https://consent-retention.example.test/apply",
+   "file": "form.html"
+  }
+ ],
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.95,
+   "rung": 2
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "eligibility_note": "",
+   "answers": [
+    {
+     "field": "radio:eed3bfee-fd32-4f9b-bc5d-5f187b0ced9d__systemfield_data_consent_ack",
+     "category": "legal",
+     "use": "kind",
+     "consent": true,
+     "value": "I agree"
+    }
+   ]
+  }
+ },
+ "expect": {
+  "chosen": [
+   "#eed3bfee-fd32-4f9b-bc5d-5f187b0ced9d__systemfield_data_consent_ack-labeled-radio-0"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 45
+ }
+}
