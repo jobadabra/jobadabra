@@ -147,7 +147,8 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     const {value: after} = await until('the form never held the amount', () => hiddenForm(ctx.profile, first.url), values => values[SALARY.field] === AMOUNT);
     // #5147 (owner: no pop-up): the app no longer asks whether to keep the answer; it keeps it by its own verdict (desktop/lib/answer-keeping.js), so nothing is asked and the row settles at once.
     // Settled: the line says it is filled, or the drawer no longer asks it (a quick check already moved the form to Ready, whose card says nothing is left to answer).
-    await until('the row never settled after the form held the amount', async () => (await line.count()) === 0 || /filled/i.test(await line.first().textContent() || ''));
+    // One read of the row: it may leave between a count and a text read, and textContent then waits 30 s for a row that is rightly gone (main run 51018088820).
+    await until('the row never settled after the form held the amount', async () => { const [text] = await line.allTextContents(); return text === undefined || /filled/i.test(text); });
     row.ms.validated = Date.now() - began;
     // Read after the row settled, so a question drawn late would be on screen by now (Claude review on #5190).
     if (await ctx.page.getByRole('button', {name: 'Only this application'}).count()) throw new Error('the app asked whether to keep the answer, which it no longer does');

@@ -48,7 +48,8 @@ export function createCheckPassed({owned, tell, go, hold, done, reader, judge, j
     if (!kind) return '';
     return kind.botCheck === true ? 'wall' : 'on';
   }
-  async function goOn(row, tab, solved) {
+  // Why (22 Dec 2026, A200): a passed check was held again (two CI reds) and no line said who looked or what they saw; `by`: the person's press, or the app's poll.
+  async function goOn(row, tab, solved, by) {
     const {session} = row, told = await tell(session, {action: 'check-passed', solved}).catch(() => null);
     if (told?.ok !== true) { decide('apply', 'after the check: the app did not take the form back', {session}); return ''; }
     if (isStopped() || !(await owned().resumeAfterCheck(session, solved))) {
@@ -57,7 +58,7 @@ export function createCheckPassed({owned, tell, go, hold, done, reader, judge, j
       await tell(session, {action: 'manual', reason: isStopped() ? 'stopped' : row.manualReason}).catch(() => null);
       return '';
     }
-    decide('apply', solved ? 'the check was solved: the fill goes on' : 'the check is behind us: the fill goes on', {session});
+    decide('apply', solved ? 'the check was solved: the fill goes on' : 'the check is behind us: the fill goes on', {session, by});
     await go(tab.id);
     if (!(solved && row.check?.judged)) { await reader().readAgain(tab, await jobOf(tab)); return 'on'; }
     if (await judge(tab, row.frameId || 0, async () => !isStopped()).catch(() => false)) {
@@ -70,15 +71,17 @@ export function createCheckPassed({owned, tell, go, hold, done, reader, judge, j
     return '';
   }
   async function lookOnce(session, pressed) {
+    const by = pressed ? 'press' : 'poll';
     const row = await owned().inspect(session), tab = atWall(row) && !isStopped() ? await chrome.tabs.get(row.tab).catch(() => null) : null;
     if (!tab || tab.pendingUrl || tab.status === 'loading') return '';
     const now = await pageNow(tab.id), check = row.check || {};
     if (!now) return '';
-    if (now.widget && now.doc === check.doc) return goOn(row, tab, true);
+    if (now.widget && now.doc === check.doc) return goOn(row, tab, true, by);
     const moved = !!check.doc && now.doc !== check.doc && now.doc !== check.looked, looks = pressed ? 0 : check.looks || 0;
     if (!pressed && (!moved || looks >= LOOKS)) return '';
     const seen = await lookAt(tab);
-    if (seen === 'on') return goOn(row, tab, false);
+    decide('apply', 'check: looked again', {session, by, saw: seen || 'no answer'});
+    if (seen === 'on') return goOn(row, tab, false, by);
     // An AI that did not answer leaves the page unexamined: the next poll looks again, within LOOKS (review on #5112).
     if (!seen) { await owned().patch(session, {check: {...check, looks: looks + 1}}); return ''; }
     await pageNow(tab.id, true);   // a check on the new page is remembered too, so solving it is seen
@@ -88,7 +91,7 @@ export function createCheckPassed({owned, tell, go, hold, done, reader, judge, j
   }
   /** One look at a held page. `pressed`: the person's Continue asks, whatever changed. -> 'on' (the fill goes on), 'still' (the page still asks) or '' (nothing to say). One at a time per session. */
   async function look(session, {pressed = false} = {}) {
-    if (busy.has(session)) return '';
+    if (busy.has(session)) { if (pressed) decide('apply', 'check: a press while a look runs', {session}); return ''; }
     busy.add(session);
     try { return await lookOnce(session, pressed); } finally { busy.delete(session); }
   }

@@ -41,6 +41,8 @@ for (const name of ['settings.json', 'secrets.json']) {
     await new Promise(done => reader.on('spawn', done));
     for (let n = 1, end = Date.now() + 1200; Date.now() < end; n++) writePrivate(file, value(n));
     await new Promise(done => reader.on('exit', done));
+    // On Windows the last save may still be waiting for the reader: it lands now, so it cannot finish inside a later test.
+    assert.deepEqual(flushPending(), [], 'every save landed once the reader let go');
     const {bad, reads} = JSON.parse(out);
     assert.ok(reads > 50, `the reader read ${reads} times`);
     assert.equal(bad, 0, `${bad} of ${reads} reads found ${name} empty or cut`);
@@ -108,7 +110,7 @@ async function held(run) {
 test('a file held past the brief retry is saved shortly after, old file whole meanwhile, no temp left', () => held(async hold => {
   const file = path.join(dirOf(), 'settings.json');
   hold.on = false; writePrivate(file, '{"v":0}'); hold.on = true;
-  const states = [], off = onChange(event => states.push(event.state));
+  const states = [], off = onChange(event => { if (event.file === file) states.push(event.state); });
   assert.equal(writePrivate(file, '{"v":1}'), 'waiting');
   assert.equal(fs.readFileSync(file, 'utf8'), '{"v":0}', 'the old file stays whole while waiting');
   assert.deepEqual(fs.readdirSync(path.dirname(file)), ['settings.json'], 'no temp file while waiting');
@@ -132,7 +134,7 @@ test('while waiting the newest value wins, an older one is never written after i
 test('held too long: the person is told (could not save), Retry saves the newest value once the file is free', () => held(async hold => {
   const file = path.join(dirOf(), 'settings.json');
   hold.on = false; writePrivate(file, '{"v":0}'); hold.on = true;
-  const states = [], off = onChange(event => states.push(event.state));
+  const states = [], off = onChange(event => { if (event.file === file) states.push(event.state); });
   writePrivate(file, '{"v":1}');
   await sleep(600);
   assert.deepEqual(states, ['waiting', 'failed']);
