@@ -117,7 +117,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
   }
   return {snap, snapAll, outlives, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url) || !!kept.unread?.(id),   // one that cannot be read goes on in its own session too: a new one would fill as if nothing had been changed
     /** Why the one Submit gate sends nothing (lib/kept-forms.js notTheirs), '' when the page holds what the person left. */
-    notTheirs: id => kept.notTheirs?.(id) || '', editable, sweep: () => kept.sweep(),
+    notTheirs: id => kept.notTheirs?.(id) || '', unproven: id => kept.unproven?.(id) || [], editable, sweep: () => kept.sweep(),
     /** The names of the files the person chose that the form is not known to hold (lib/kept-files.js): nothing is sent by itself while there is one. */
     filesLeft: id => kept.files?.left(id) || [],
     /** Whether the person chose a file by hand for the job at `url` (or for session `id`, also when its list cannot be read): only this computer has it. */
