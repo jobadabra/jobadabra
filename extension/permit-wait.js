@@ -9,6 +9,20 @@ const KEY = tabId => `permitWait:${tabId}`;
  */
 export function permitWait({read, ask, fill, clear, typing, store}) {
   const running = new Set();
+  // One held question: asked again when its place is new and the field holds nothing, or only our own answer.
+  async function renew(tab, one, shown) {
+    const place = shown[one.on] || '', now = shown[one.row.field] || '';
+    if (!place || place === one.seen || (now && now !== one.ours)) return;
+    const reply = await ask(tab, {fields: [one.row], filled_fields: [{field: one.on, label: one.onLabel, value: place}]});
+    const answer = (reply?.answers || []).find(a => a.field === one.row.field);
+    if (await typing(tab)) return;
+    one.seen = place;
+    const value = answer?.use === 'fill' && answer.computed === 'work_table' ? answer.value || '' : '';
+    if (value && value === now) return;
+    // Our answer for the place before is wrong for this one, and the fill never writes over a value: emptied first. No answer for this place leaves it the person's.
+    if (now) { if (!await clear(tab, one.row.field)) return; one.ours = ''; }
+    if (value && (await fill(tab, one.row.label, value))?.ok) one.ours = value;
+  }
   return {
     /** The held questions of an answer call: `rows`: the questions asked; `labels`: {field: label} of the form's questions. Each such answer gets `waits_label`, which the page shows on the row (page/categories.js). */
     async note(tab, answers, rows, labels) {
@@ -26,19 +40,7 @@ export function permitWait({read, ask, fill, clear, typing, store}) {
         const list = await store.get(KEY(tab.id)) || [];
         if (!list.length || await typing(tab)) return;
         const shown = await read(tab, list.flatMap(one => [one.on, one.row.field]));
-        for (const one of list) {
-          const place = shown[one.on] || '', now = shown[one.row.field] || '';
-          if (!place || place === one.seen || (now && now !== one.ours)) continue;
-          const reply = await ask(tab, {fields: [one.row], filled_fields: [{field: one.on, label: one.onLabel, value: place}]});
-          const answer = (reply?.answers || []).find(a => a.field === one.row.field);
-          if (await typing(tab)) continue;
-          one.seen = place;
-          const value = answer?.use === 'fill' && answer.computed === 'work_table' ? answer.value || '' : '';
-          if (value && value === now) continue;
-          // Our answer for the place before is wrong for this one, and the fill never writes over a value: emptied first. No answer for this place leaves it the person's.
-          if (now) { if (!await clear(tab, one.row.field)) continue; one.ours = ''; }
-          if (value && (await fill(tab, one.row.label, value))?.ok) one.ours = value;
-        }
+        for (const one of list) await renew(tab, one, shown);
         await store.set(KEY(tab.id), list);
       } finally { running.delete(tab.id); }
     },

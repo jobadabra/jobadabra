@@ -207,6 +207,7 @@ async function apiCall(config, path, init, retry, trace) {
   return data;
 }
 
+/** Runs `func(...args)` in the tab's own page (MAIN world) -> its result; rejects when the tab is gone. */
 export const inPage = (tabId, func, args = []) => chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', func, args})
   .then(([result]) => result?.result, error => {
     // Only classify a closure from Chrome's scripting API, never from an AI or page response.
