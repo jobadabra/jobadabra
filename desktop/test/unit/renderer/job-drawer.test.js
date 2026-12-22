@@ -14,7 +14,7 @@ test('every tab has a body module, wired by its key, and each says "nothing yet"
   for (const [key] of TABS) {
     assert.match(bodies, new RegExp(`\\b${key}: ${key}Tab\\b`), `${key} is wired`);
     const source = read(`job-drawer/tab-${key}.js`) + (key === 'application' ? read('job-drawer/application-preparation.js') + read('job-drawer/application-submitted.js') : '');
-    assert.match(source, /stateCard\(/, `${key} has its empty state (Application: in its two parts)`);
+    assert.match(source, key === 'application' ? /signCard\(\{icon/ : /stateCard\(/, `${key} has its empty state (Application: in its two parts, on their neutral card)`);
     assert.doesNotMatch(source, /createElement|innerHTML/, `${key} is built from the shared parts`);
   }
   assert.equal((bodies.match(/Tab\b/g) || []).length >= TABS.length * 2, true);

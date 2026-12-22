@@ -61,3 +61,12 @@ button.card-edit:hover { border-color: var(--ink-2); }
 /* An editor's Done in the card's own footer: a quiet rule above it, at the right (the surveys' Done is a direct child of .exp-part-body). */
 .card-done-slot:not(:empty) { margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--line); }
 .exp-part-body > .card-done { justify-self: stretch; text-align: right; margin-top: var(--sp-2); padding-top: var(--sp-3); border-top: 1px solid var(--line); border-radius: 0; }
+
+/* The round sign of a neutral status card (card-shell.js statusSign): the applying drawer's top card and the job drawer's Preparation and Submitted. */
+.status-sign { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; align-self: center; color: var(--on-bright); font-size: var(--fs-md); }
+.status-sign svg { width: 18px; height: 18px; }
+.status-sign .spinner { width: 32px; height: 32px; border-width: 3px; border-top-color: var(--info); }
+.status-sign.is-good { background: var(--good); }
+.status-sign.is-warn { background: var(--warn); }
+.status-sign.is-bad { background: var(--bad); }
+.status-sign.is-quiet { border: 2px solid var(--line); color: var(--ink); }

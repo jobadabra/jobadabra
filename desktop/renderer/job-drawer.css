@@ -145,3 +145,38 @@
 .gain-button:hover:not(:disabled), .gain-button:focus-visible { background: var(--violet); color: var(--surface); }
 .gain-button:disabled { cursor: default; opacity: .7; }
 .jd-foot > button { border-radius: var(--r-md); }   /* its three kinds of button are one row: one corner */
+
+/* Application → Preparation and Submitted (owner's design, 22 Dec 2026): calm tabs, one neutral status card, a main and a side column. */
+.jd-choice.is-calm { flex-wrap: wrap; gap: var(--sp-1); padding: var(--sp-1); border: 0; border-radius: var(--r-md); background: var(--surface-2); }
+.jd-choice.is-calm button { background: transparent; color: var(--muted); border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-4); }
+.jd-choice.is-calm button:hover { color: var(--ink); }
+.jd-choice.is-calm button.is-active { background: var(--line); color: var(--signal-ink); box-shadow: none; }
+.jd-sign-card, .jd-box { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.jd-sign-card { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); }
+.jd-sign-card b { font-size: var(--fs-lg); }
+.jd-sign-card p { margin: 0; color: var(--muted); font-size: var(--fs-md); }
+.jd-columns { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-5) var(--sp-6); }
+.jd-main { flex: 999 1 460px; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-6); }
+.jd-side { flex: 1 1 230px; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-5); }
+.jd-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
+.jd-section-head .link { flex: none; padding: 0; }
+.jd-section h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-lg); }
+.jd-side h3 { font-size: var(--fs-base); }
+.jd-box { padding: var(--sp-3) var(--sp-4); }
+.jd-box.is-letter { padding: var(--sp-4); }
+.jd-box p { margin: 0; }
+.jd-box p + p { margin-top: var(--sp-3); }
+.jd-answer { padding: var(--sp-3) 0; }
+.jd-answer + .jd-answer { border-top: 1px solid var(--line); }
+.jd-answer p { margin: var(--sp-1) 0 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.jd-bullets { margin: 0; padding-left: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); color: var(--ink-2); }
+.jd-details { margin: 0; display: grid; grid-template-columns: minmax(80px, auto) minmax(0, 1fr); gap: var(--sp-2) var(--sp-4); }
+.jd-details dt { color: var(--muted); }
+.jd-details dd { margin: 0; overflow-wrap: anywhere; }
+.jd-side .attachment { flex-wrap: wrap; margin-top: 0; }
+.jd-side .attachment + .attachment { margin-top: var(--sp-2); }
+.jd-side .attachment-name { white-space: normal; overflow-wrap: anywhere; flex-basis: 100%; }
+.jd-side .iv-moments-group h3 { margin-top: 0; font-size: var(--fs-base); }
+.jd-main .jd-answer p, .jd-box.is-letter p { max-width: 680px; }
+.jd-main > .callout { margin: 0; }
+.jd-main .iv-moments-group h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-lg); }

@@ -1,5 +1,6 @@
 // The drawer's status card (renderer/drawer-status.js words it): a round sign, the headline, one sentence, the time the app has been at it, and behind Details the path Filled → Send pressed → Site's answer.
 import {el} from '../components.js';
+import {statusSign} from '../card-shell.js';
 import {icon} from '../icons.js';
 import {$} from './core.js';
 import {elapsedLabel} from '../drawer-status.js';
@@ -16,9 +17,7 @@ const opened = new Set();   // session ids whose Details the person opened: a re
 function sign(status) {
   const spins = status.busy || status.kind === 'working' || status.kind === 'reopening';
   const kind = spins ? 'spin' : {sent: 'good', refused: 'bad', yours: 'warn', unknown: 'warn'}[status.kind] || 'quiet';
-  const mark = el('span', `status-sign is-${kind}`);
-  mark.append(kind === 'spin' ? el('span', 'spinner') : kind === 'warn' ? el('b', '', '!') : icon({good: 'tick', bad: 'close'}[kind] || status.icon));
-  return mark;
+  return statusSign(kind, kind === 'quiet' ? status.icon : '');
 }
 
 // Filled, Send pressed, Site's answer as a list, ticked only as far as the app really knows (drawer-status.js marks).

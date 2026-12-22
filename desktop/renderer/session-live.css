@@ -109,13 +109,6 @@ body.live-window .live-view.is-expanded { inset: 0; border: 0; border-radius: 0;
 .status-title { font-size: var(--fs-md); color: var(--ink); }
 .status-time { font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 .status-text { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--muted); }   /* A138: one quiet line under the bold title, never a second headline */
-.status-sign { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; align-self: center; color: var(--on-bright); font-size: var(--fs-md); }
-.status-sign svg { width: 18px; height: 18px; }
-.status-sign .spinner { width: 32px; height: 32px; border-width: 3px; border-top-color: var(--info); }
-.status-sign.is-good { background: var(--good); }
-.status-sign.is-warn { background: var(--warn); }
-.status-sign.is-bad { background: var(--bad); }
-.status-sign.is-quiet { border: 2px solid var(--line); color: var(--ink); }
 /* Details sits under the words, so the corner stays Watch live's one place (A208). */
 .status-more { grid-column: 2 / -1; justify-self: start; display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .status-more:hover { color: var(--ink); }

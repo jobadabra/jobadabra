@@ -5,38 +5,40 @@ import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
 import {checkPill} from '../no-mark.js';
 import {allAnswers} from '../job-page-view.js';
-import {copyButton, group, interviewPrepView, stateCard} from './parts.js';
+import {answerRow, bullets, columns, copyButton, detailList, group, interviewPrepView, section, signCard} from './parts.js';
 import {jobQuestionsView} from './application-questions.js';
 import {ownKeyHint} from '../own-key-hint.js';
 import {shared} from '../pages/shared.js';
 
-function kitView(kit) {
-  if (kit.groups) return kit.groups.map(part => group(part.title, part.lines));
+const bare = title => String(title || '').replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '');   // an older kit's own heading, without its emoji
+
+// What the draft was written from, by the kit's own first line (src/ai/kit.py), never the model's name: it says nothing a person acts on.
+const madeFrom = intro => (/No form read/.test(intro) ? t('helpers.draftNoForm') : /Form questions read/.test(intro) ? t('helpers.draftFromForm') : t('helpers.draftReview'));
+
+function kitMain(kit) {
+  if (kit.groups) return kit.groups.map(part => group(bare(part.title), part.lines));
   const parts = [];
-  if (kit.intro) parts.push(el('p', 'muted small', kit.intro));
   if (kit.ineligible) parts.push(el('div', 'callout tone-bad', t('helpers.notEligible', {reason: kit.ineligible})));
-  if (kit.check.length) parts.push(group(t('helpers.checkSending'), kit.check));
-  if (kit.lead.length) parts.push(group(t('helpers.leadWith'), kit.lead));
-  if (kit.answers.length) {
-    parts.push(group(t('helpers.formAnswers'), kit.answers.map(item => {
-      // Copy on the question's line, as the cover letter's is on its heading: one place for every Copy in the kit.
-      const row = el('div', 'iv-moment');
-      const line = el('div', 'job-panel-line');
-      const title = el('span');   // the question and its pill stay together on the left; Copy sits on the right
-      title.append(el('b', '', item.question), ...(item.review ? [' ', checkPill()] : []));
-      line.append(title, copyButton(item.answer));
-      row.append(line, el('div', '', item.answer || '—'));
-      return row;
-    }), copyButton(allAnswers(kit.answers), t('helpers.copyAll'))));
-  }
+  if (kit.check.length) { const box = el('div', 'jd-box'); box.append(bullets(kit.check)); parts.push(section(t('helpers.checkSending'), [box])); }
+  if (kit.answers.length) parts.push(section(t('helpers.formAnswers'), kit.answers.map(item => answerRow({...item, marks: item.review ? [checkPill()] : []})), copyButton(allAnswers(kit.answers), t('helpers.copyAll'), 'secondary')));
   return parts;
 }
 
-export function preparationView({job, parts}) {
-  const nodes = [...(parts.kit ? kitView(parts.kit) : []), ...interviewPrepView(parts), ...jobQuestionsView(job)];
-  const filled = nodes.length > 0 && (parts.has.application || parts.groups.prep.length > 0);
-  if (!filled) return [stateCard({icon: 'file', title: t('helpers.notPrepared'), text: t('helpers.notPreparedText')})];
+// The kit's status card. Sent: the draft is history, and only a record of the form itself (captured "Form") can say what went out.
+function kitStatus(kit, submitted, applied) {
+  if (!submitted && !applied) return signCard({sign: 'warn', icon: 'edit', title: t('helpers.draftTitle'), text: madeFrom(kit.intro || '')});
+  return signCard({icon: 'edit', title: t('helpers.draftKept'), text: t(submitted?.captured === 'Form' ? 'helpers.draftKeptText' : 'helpers.draftsOnly')});
+}
+
+/** The Preparation part's nodes, from the drawer's context: `parts` (job-page-view.js pageParts: the kit, the interview preparation, the sent record) and `page` (its application row). Nothing prepared: one "Not prepared" card. */
+export function preparationView({job, parts, page}) {
+  const kit = parts.kit, main = [...(kit ? kitMain(kit) : []), ...interviewPrepView({groups: {prep: parts.groups.prep.map(part => ({...part, title: bare(part.title)}))}}), ...jobQuestionsView(job)];
+  const lead = kit?.lead?.length ? [section(t('helpers.leadWith'), [bullets(kit.lead)])] : [];
+  const filled = main.length + lead.length > 0 && (parts.has.application || parts.groups.prep.length > 0);
+  if (!filled) return [signCard({icon: 'file', title: t('helpers.notPrepared'), text: t('helpers.notPreparedText')})];
+  const about = [[t('helpers.role'), job?.title], [t('helpers.company'), job?.company]].filter(([, value]) => value);
+  const status = kit ? [kitStatus(kit, parts.submitted, page?.app?.applied_on)] : [];
   // The kit was written by the engine now in charge: on Free AI, a one-time hint that an own key writes stronger (own-key-hint.js).
-  const hint = parts.kit && ownKeyHint(shared.state, {openSettings: () => import('../pages/settings.js').then(({openSetting}) => openSetting('ai'))});
-  return hint ? [...nodes, hint] : nodes;
+  const hint = kit && ownKeyHint(shared.state, {openSettings: () => import('../pages/settings.js').then(({openSetting}) => openSetting('ai'))});
+  return [...status, columns(main, [...lead, ...(about.length ? [section(t('helpers.details'), [detailList(about)])] : [])]), ...(hint ? [hint] : [])];
 }
