@@ -61,7 +61,7 @@ export function announceRuns({running}) {
   if (!running || running.id === announced) return;
   announced = running.id;
   const kind = KIND[kindOf(running)] || KIND.search;
-  if (running.trigger === 'schedule') toastMessage({title: t('pagesShortActivity.m27', {"icon": kind.icon, "name": kind.name}), body: t('pagesShortActivity.m28', {"where": whereOf(running)}), target: {activity: true}, tone: 'info'});
+  if (running.trigger === 'schedule' && !running.quiet) toastMessage({title: t('pagesShortActivity.m27', {"icon": kind.icon, "name": kind.name}), body: t('pagesShortActivity.m28', {"where": whereOf(running)}), target: {activity: true}, tone: 'info'});
 }
 const raised = run => ({notice: true, kind: kindOf(run), slot: slotOf(run)});
 /** The stop toast's Try again, as the run card's Run again (pages/activity-problem-box.js rerunKind, which closes an import cycle from here): the task's own Run button,

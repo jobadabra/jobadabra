@@ -37,6 +37,7 @@ import {nightAnswers} from './ready-handoff.js';
 import {jobOfTab} from './session-job.js';
 import {answersOffered, storeRoute} from './continue-report.js';
 import {keptFormsFor} from './kept-forms.js';
+import {applicationSent} from './mail-after-send.js';
 import * as gmailOffer from './gmail-offer.js';
 import {t} from '../i18n/server-notices.js';
 import {answerReporter, appliedHook, errorWatcher, formIssue, notify, proposalReporter, sharedLogger, tellWindow} from './server-hooks.js';
@@ -191,6 +192,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       // The fill's row says it was submitted (what the recap reads): the same row in every Apply mode. A row that cannot be stamped never undoes Applied.
       if (runs) await runs.receiptRun(job.url, new Date().toISOString()).then(stamped => { if (!stamped.ok) appLog('extension', `no fill row to stamp as submitted: ${job.url}`); }, error => appLog('extension', `run row not stamped as submitted: ${error.message}`));
       appliedHook({how: 'extension'});
+      applicationSent();   // a Gmail check in a few minutes, for the employer's confirmation (lib/mail-after-send.js)
       try { gmailOffer.afterApply({storage, tell: tellWindow, employer: job.company}); } catch (error) { appLog('extension', `Gmail offer not made: ${error.message}`); }   // Why (2 Nov 2026, owner): the first Submit is the moment to offer Gmail; an offer that fails never undoes Applied
       const where = notionGate.notionInUse(storage) ? t('serverNotice.whereNotion') : t('serverNotice.whereApp');   // about Notion
       notify(t('serverNotice.appliedTitle', {employer: employerOf(job)}), '', {view: 'jobs', job: job.code || job.url}, 'good', {step: t('serverNotice.stepOpen')});

@@ -62,7 +62,7 @@ function paintSent(jobs, moved, pending, words) {
   const receipts = pending.map(item => ({key: item.url, open: () => deps.open(item), title: item.title || '', why: item.company || '',
     status: {text: word(item.background.receiptWriteFailed ? 'receiptSaveFailed' : 'receiptSaving'), tone: 'neutral'}, actions: []}));
   const rows = receipts.concat(unconfirmed, jobs.map(job => {
-    const waiting = ['Applied', 'Confirmation received'].includes(job.stage || 'Applied');
+    const waiting = (job.stage || 'Applied') === 'Applied';   // a recorded confirmation is named like any stage, as in the job's drawer (A183)
     // A160: a sent job's Submitted page never opens beside a session's drawer, so the drawer closes first (a press on the backdrop reaches this row too).
     return {key: job.url, open: () => { closeDrawer(); deps.sentJob(job); }, title: job.title || '', why: word('sentLine', {company: job.company || '', date: day(Date.parse(String(job.applied_on).slice(0, 10)))}).replace(/^\s*·\s*/, ''),   // no company known: the date alone
       status: waiting ? {text: word('waitingReply'), tone: 'neutral'} : {text: stageName(job.stage), tone: stageTone(job.stage)}, actions: []};
