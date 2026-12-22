@@ -5,6 +5,7 @@
 // What is theirs counts as in the form only when the page itself was read holding it since the form was last opened (`proven`, as kept-files.js `seen`); until then the one Submit gate sends nothing
 // (background-apply-store.js reserve). Why (Codex on #5008, coordinator 27): each sign of a changed answer we did not know (a mark, a reload, a long text) let a send through. Guard: desktop/test/guards/safety/person-wins.test.js.
 import {MAX_VALUE} from './ready-handoff.js';
+import {keyOf as asKey} from '../renderer/question-filter.js';
 
 const MAX_BLANKS = 200, STAMPED = 160;   // the fill's own stamp holds this much of a value (extension/page/fill-report.js markFilled)
 const keyOf = each => `${each.field}\n${each.label}`;
@@ -26,6 +27,9 @@ function held(each, page) {
 const provenBy = (before, theirs, page) => theirs.filter(each => held(each, page) ?? before.has(keyOf(each))).map(keyOf);
 /** The one question the Submit gate asks of a kept form: is every answer the person gave, and every field they cleared, proven to be in the page as they left it? */
 export const allProven = kept => { const proven = new Set(kept?.proven || []); return owed(kept || {}).every(each => proven.has(keyOf(each))); };
+
+/** The fields whose answer is not proven, by the page's own ids: for the log of a held send, never a word or a value of theirs. */
+export const unprovenFields = kept => { const proven = new Set(kept?.proven || []); return owed(kept || {}).filter(each => !proven.has(keyOf(each))).map(each => String(each.field).slice(0, 60)).slice(0, 5); };
 
 // One read answer put into the kept ones.
 function take(kept, each, byPerson, here) {
@@ -61,6 +65,21 @@ function dropOlder(answers, each, key, here) {
   for (const [other, one] of [...answers]) if (other !== key && one.label === each.label && !here.fields.has(one.field) && one.answer.mine !== true) answers.delete(other);
 }
 
+// An answer given in the drawer is kept under the question's words; the page may label the same box differently ("Salary *"). It moves to the page's own words for that very field id, never to
+// another box, so the proof looks at the box it was written into. Why (22 Dec 2026, A168, run 50981394878): never proven, every Full automation form with such an answer was held back, and a
+// twin box holding the same words could prove it instead. The value stays theirs: a page holding another one still sends nothing.
+function rehome(answers, page) {
+  const here = new Set(page.map(keyOf));
+  for (const [key, one] of [...answers]) {
+    if (one.answer.mine !== true || here.has(key) || !asKey(one.label)) continue;
+    const homes = new Set(page.filter(each => each.field === one.field && asKey(each.label) === asKey(one.label)).map(each => each.label));
+    if (homes.size !== 1) continue;
+    const [label] = homes, at = keyOf({field: one.field, label});
+    answers.delete(key);
+    if (answers.get(at)?.answer.mine !== true) answers.set(at, {...one, label});
+  }
+}
+
 /**
  * The kept answers after one read of the page. `old`: the kept form or null; `read`: the read's answers, blanks included (ready-handoff.js answersFromSnapshot); `others`: the
  * places it leaves out (otherPlaces). -> {answers, cleared: [{field, label}], proven: [the keys of what is theirs and in the page], blanks: [the fields read empty, so a value in one later is new], emptied: [{field, label}]}. A field first seen with a value is theirs only
@@ -77,7 +96,9 @@ export function keptTheirs(old, read, {byPerson = false, others = []} = {}) {
   const labels = new Map(), here = {fields: new Set([...read, ...others].map(one => one.field)), labels};
   for (const one of [...read, ...others]) labels.set(one.label, (labels.get(one.label) || 0) + 1);
   for (const each of read) if (!unsaid(each)) take(kept, each, byPerson, here);
-  const answers = [...kept.answers.values()], cleared = [...kept.cleared.values()], page = [...read.map(({field, label, answer}) => ({field, label, value: answer.value})), ...others];
+  const page = [...read.map(({field, label, answer}) => ({field, label, value: answer.value})), ...others];
+  rehome(kept.answers, page);
+  const answers = [...kept.answers.values()], cleared = [...kept.cleared.values()];
   return {answers, cleared, proven: provenBy(new Set(old?.proven || []), owed({answers, cleared}), page), blanks: [...kept.blanks].slice(-MAX_BLANKS), emptied: [...emptied.values()].slice(-MAX_BLANKS)};
 }
 

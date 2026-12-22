@@ -13,7 +13,7 @@ import {markedSession} from './session-tab.js';
 import {linkedinAddress} from './submit-proof.js';
 import {writePrivate} from './private-file.js';
 import {boxesProven, keptBoxes, provenBoxes} from './kept-boxes.js';
-import {allProven, keptTheirs, theirsOf} from './kept-theirs.js';
+import {allProven, keptTheirs, theirsOf, unprovenFields} from './kept-theirs.js';
 import {createKeptDrafts} from './kept-drafts.js';
 import {createKeptFiles} from './kept-files.js';
 import {createKeptQuestions, onlyOffered, withQuestions} from './kept-questions.js';
@@ -187,9 +187,10 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   function theirsFor(jobUrl) { const kept = reread(byJob(addressKey(jobUrl))), values = theirsOf(kept); return values.length ? {session: kept.session, values} : null; }
   /** Why a form is not sent by itself: the person's own answers could not be read ('lost'), or not each of them is proven to be in the page ('unproven', kept-theirs.js); '' when all are. */
   const notTheirs = session => { const kept = load(session); return unread(session) || kept?.lost ? 'lost' : allProven(kept) && boxesProven(kept) ? '' : 'unproven'; };
+  const unproven = session => unprovenFields(load(session));
   /** The form opens again, or its page cannot be read: nothing of theirs is known to be in it. */
   const unprove = session => { const kept = load(session); if (kept?.version === 1 && kept.proven?.length) write(session, {...kept, proven: []}); };
-  return {drafts, files, boxesFor, theirsFor, unread, notTheirs, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, offeredAgain, noteAsked, markChecked, answerMine, keptAnswers};
+  return {drafts, files, boxesFor, theirsFor, unread, notTheirs, unproven, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, offeredAgain, noteAsked, markChecked, answerMine, keptAnswers};
 }
 
 const instances = new WeakMap();

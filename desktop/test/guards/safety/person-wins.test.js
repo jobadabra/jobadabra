@@ -324,3 +324,63 @@ test('the kept form of a cleared box whose words changed is not proven theirs, a
     assert.deepEqual([r.kept.boxesFor(JOB).map(each => [each.words, each.checked]), r.kept.notTheirs('s1')], [[['News', false]], verdict], `${words}, ${checked}`);
   }
 });
+
+// Why (22 Dec 2026, A168, run 50981394878): an answer given in the drawer was kept under the question's words ("Salary") while the page reads that box "Salary *", so it was never proven and Full
+// automation held every such form back although the page held the answer.
+const textBox = (field, label, value) => ({id: field, type: 'text', label, value, ...(value ? {ours: true} : {})});
+function drawer(t, boxes) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'person-wins-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const kept = createKeptForms(dir, {now: () => 1000});
+  const reads = values => kept.save('s1', JOB, {url: PAGE, snapshot: {fields: boxes.map(([field, label]) => textBox(field, label, values[field] || '')), files: []}});
+  const asked = (field, label) => kept.noteAsked(PAGE, {asked: [{field, label, answer: {value: ''}}], facts: []}, JOB);
+  return {kept, reads, asked, why: () => kept.notTheirs('s1')};
+}
+
+test('a drawer answer is proven by the box it went into, although the page stars its label', t => {
+  for (const before of [true, false]) {
+    const r = drawer(t, [['salary', 'Salary *']]);
+    r.reads({});
+    r.asked('salary', 'Salary');
+    if (before) r.reads({salary: '85000'});   // the check read the page before the answer was kept, or only after it
+    assert.equal(r.kept.answerMine('s1', 'Salary', '85000'), true);
+    r.reads({salary: '85000'});
+    assert.equal(r.why(), '', `read before the keep: ${before}`);
+    r.reads({salary: '90000'});   // and a page that holds something else is still not sent
+    assert.equal(r.why(), 'unproven');
+  }
+});
+
+test('an answer already kept under the starless words recovers at the next read, and only when the page holds it', t => {
+  const r = drawer(t, [['salary', 'Salary *']]);
+  r.asked('salary', 'Salary');
+  assert.equal(r.kept.answerMine('s1', 'Salary', '85000'), false, 'no kept form yet');
+  r.reads({});
+  r.kept.answerMine('s1', 'Salary', '85000');
+  assert.equal(r.why(), 'unproven', 'nothing has read the page since');
+  r.reads({salary: '12'});
+  assert.equal(r.why(), 'unproven', 'the page holds another value');
+  r.reads({salary: '85000'});
+  assert.equal(r.why(), '');
+});
+
+test('of two boxes with nearly the same words the answer proves only the one it went into, never its twin', t => {
+  const r = drawer(t, [['now', 'Salary'], ['wanted', 'Salary *']]);
+  r.reads({});
+  r.asked('wanted', 'Salary');
+  r.kept.answerMine('s1', 'Salary', '85000');
+  r.reads({now: '85000'});   // the twin holds the value, the box it was written into does not
+  assert.equal(r.why(), 'unproven');
+  r.reads({now: '85000', wanted: '85000'});
+  assert.equal(r.why(), '');
+});
+
+test('a send held for an unproven answer can name its field, never its words or value', t => {
+  const r = drawer(t, [['salary', 'Salary *']]);
+  r.reads({});
+  r.asked('salary', 'Salary');
+  r.kept.answerMine('s1', 'Salary', '85000');
+  assert.deepEqual(r.kept.unproven('s1'), ['salary']);
+  r.reads({salary: '85000'});
+  assert.deepEqual(r.kept.unproven('s1'), []);
+});
