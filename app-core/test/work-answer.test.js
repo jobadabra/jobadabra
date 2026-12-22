@@ -188,8 +188,9 @@ test('the rule takes a chosen place only when the form asks where the role is, n
 
 // A207, 22 Dec 2026: the card said "no answer in the kit, Profile or your details" though the person's rows were all saved: they just differ between the job's countries.
 test('a question held because the countries disagree says so; a missing row or one country does not', () => {
-  const swiss = table('yes, freely'), ask3 = countries => applyPermits([guess], [{ ...read, countries }], [radio], swiss).answers[0];
+  const swiss = table('yes, freely'), ask3 = (countries, named = false) => applyPermits([guess], [{ ...read, countries, named }], [radio], swiss).answers[0];
   assert.equal(ask3(['DE', 'GB']).differs, true);
+  assert.equal(ask3(['DE', 'GB'], true).differs, undefined, 'the question names the countries itself: the job does not list them');
   assert.equal(ask3(['DE', 'BR']).differs, undefined, 'a country with no row is missing, not different');
   assert.equal(ask3(['BR']).differs, undefined);
   assert.equal(heldKinds([ask3(['DE', 'GB'])], new Set(['q']))[0].differs, true, 'the flag reaches the page');
