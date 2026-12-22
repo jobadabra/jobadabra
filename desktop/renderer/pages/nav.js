@@ -72,8 +72,7 @@ import {FILTER_OPTIONS} from '../jobs-filters.js';
 import {setFilters} from './jobs-filter-menu.js';
 
 // ---------- app ----------
-// The page (and Settings section) open now, kept for a reload (⌘R): the app comes back where it was.
-// sessionStorage: survives a reload of this window, not a restart of the app (that opens Focus as before).
+// The page (and Settings section) open now is kept (view-memory.js `kept`): the app comes back where it was after a reload, an update or a quit (A210).
 import {kept} from '../view-memory.js';
 drawerActions.openCredentials = () => openSetting('credentials');   // the drawer's Account / Credentials → Settings → Credentials (job-drawer/drawer-actions.js: the drawer imports no page)
 export {remembered} from '../view-memory.js';

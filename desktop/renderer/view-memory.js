@@ -1,4 +1,4 @@
-// Window navigation memory: fixed view identifiers only, surviving reloads without keeping form values.
+// Window navigation memory, never form values: page and tab names outlive a quit (`kept`); what names a session or an open panel goes with the window (`remembered`).
 /** Read or keep a navigation identifier for this window; unavailable storage leaves navigation usable. */
 export const remembered = (key, value) => {
   try { if (value === undefined) return sessionStorage.getItem(key); sessionStorage.setItem(key, value); } catch { /* Memory is optional. */ }

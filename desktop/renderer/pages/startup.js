@@ -128,8 +128,8 @@ export async function init() {
   if (shared.state.settings.setupDone) {
     show($('app'));
     loadJobs();
-    // After a reload (⌘R), the page and Settings section it was on, once all the code below has loaded (every page's
-    // state is declared by then); else Focus.
+    // After a reload, an update or a quit: the page and Settings section it was on, once all the code below has loaded
+    // (every page's state is declared by then); else Focus. A clicked notification wins (`linked`).
     setTimeout(() => restoreView({document, openView, settingsPage, fallback: shared.state.notion ? 'focus' : 'jobs', taken: () => linked}), 0);
     // The Recent activity panel open over it, on the same run (pages/activity.js PANEL_KEY); its content paints when the runs arrive.
     const panel = remembered(PANEL_KEY);
