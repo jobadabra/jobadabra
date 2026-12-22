@@ -11,6 +11,10 @@
   // The site checks on its server: the refusal comes 2 s after the press, and sends nothing.
   document.getElementById('application').addEventListener('submit', event => {
     event.preventDefault();
+    // As many sites do: the button rests while the request leaves, then takes a press again before the answer is back.
+    const button = event.target.querySelector('button');
+    button.disabled = true;
+    setTimeout(() => { button.disabled = false; }, 1500);
     setTimeout(() => document.getElementById('email').setAttribute('aria-invalid', 'true'), 2000);
   });
 </script>

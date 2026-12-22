@@ -154,7 +154,7 @@
     const refused = refusal(press);
     setTimeout(() => {
       if (!alive()) return;
-      if (refused()) send({type: 'submitRefused', url: location.href, press, account: accountNow()}).catch(() => {});
+      if (refused()) send({type: 'submitRefused', url: location.href, press, quick: !learn, account: accountNow()}).catch(() => {});
       const invalid = learn ? flagged() : [];
       if (invalid.length) send({type: 'formLearning', url: location.href, invalid, fillId: document.documentElement.dataset.jobadabraFillId || '', account: accountNow()}).catch(() => {});
     }, 2500);

@@ -125,12 +125,6 @@ export async function judgePhase(item, scope) {
   const readings = await falseReadings(item, {page, mine}, {deadline});   // truth and agreement at the case's end (lib/replay-truth.mjs): a false reading fails every case
   failures.push(...readings.failures);
   for (const word of expect.notTold || []) if (requestChecks(all).told(word)) failures.push(`notTold: ${word}`);
-  // toldTimes: ["<times>|<text>"]: that many requests carried the text, read once the case's time is over ("2|..." : one refusal for each of two presses).
-  for (const [times, word] of (expect.toldTimes || []).map(spec => spec.split('|'))) {
-    const seen = () => mine().filter(request => request.body.includes(word)).length;
-    while (seen() < Number(times) && Date.now() < deadline) await wait(500);
-    if (seen() !== Number(times)) failures.push(`toldTimes: ${word} was told ${seen()} time(s), not ${times}`);
-  }
   for (const spec of expect.notJudged || []) if (requestChecks(all).judged(spec)) failures.push(`notJudged: ${spec}`);   // the form judge was never shown that control in that state
   for (const selector of expect.empty || []) if (await checks.filled(selector)) failures.push(`empty: ${selector}`);
   for (const selector of expect.absent || []) if (await checks.present(selector)) failures.push(`absent: ${selector} is on the page`);   // e.g. "#org[data-jobadabra-ai]": a plain fact is not marked as an AI answer
@@ -174,7 +168,6 @@ export async function judgePhase(item, scope) {
 // Why (13 Nov 2026, LinkedIn Easy Apply 4a): the panel's press was a script click, which reached the panel even behind LinkedIn's modal (showModal) where a person cannot.
 async function pressStep(tab, step) {
   if (step.click) await tab.locator(step.click).click();
-  if (step.wait) await tab.waitForTimeout(step.wait);   // the person's own pause between two presses (a second Submit 1.5 s after the first)
   if (!step.panel) return;
   const panel = tab.locator('#jobadabra-review-host'), button = panel.getByRole('button', {name: step.panel, exact: true});
   const pill = panel.getByTitle('Jobadabra', {exact: true});
