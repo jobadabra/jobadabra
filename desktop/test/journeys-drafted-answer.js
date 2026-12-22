@@ -36,6 +36,7 @@ test('A205: an outline is the person’s to complete and may hold their words: i
 });
 
 test('A205: a draft shown in the drawer is still unread: left on the page’s count and in the drafts to read, and showing it writes nothing', () => {
+  install();   // the journeys share one process: another one may have put its own page in place
   const state = report(box('draft'));
   assert.deepEqual([state.pending, readyDrafts({state: 'ready_for_review'}, state)], [[QUESTION], [QUESTION]]);
   const writes = [], list = askedList(state, {write: async (...args) => { writes.push(args); return 'done'; }});
@@ -43,6 +44,7 @@ test('A205: a draft shown in the drawer is still unread: left on the page’s co
 });
 
 test('A205: what the person typed stays over our draft at the next drawing, and a draft that arrives after an empty box still shows', () => {
+  install();   // the journeys share one process: another one may have put its own page in place
   const state = report(box('draft'));
   const edited = askedList(state, {typed: typedIn([{question: QUESTION, value: 'My own words.'}])});
   assert.equal(edited.answers()[0].value, 'My own words.');
