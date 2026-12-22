@@ -64,7 +64,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      changed: ${{ steps.result.outputs.changed }}
+      answered: ${{ steps.result.outputs.answered }}
     env:
       # One text for both plans. No Bash: it reads and edits, nothing more.
       FIX_ARGS: |
@@ -125,14 +125,6 @@ jobs:
         run: |
           if [ "$FIRST" = success ] || [ "$SECOND" = success ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           node "$RUNNER_TEMP/nf/notes-fix.mjs" limit "$LAST_FILE"
-      - name: Walls, the patch and the pull request's text
-        id: result
-        if: steps.ran.outputs.ok == 'true'
-        env:
-          ANSWER: ${{ steps.claude2.outcome == 'success' && steps.claude2.outputs.structured_output || steps.claude.outputs.structured_output }}
-          TOKEN_1: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          TOKEN_2: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_2 }}
-        run: node "$RUNNER_TEMP/nf/notes-fix.mjs" result
       - name: Mark today's run
         if: steps.ran.outputs.ok == 'true'
         run: date -u > ran.txt
@@ -142,8 +134,16 @@ jobs:
           name: notes-fix-ran
           path: ran.txt
           retention-days: 3
+      - name: Walls, the patch and the pull request's text
+        id: result
+        if: steps.ran.outputs.ok == 'true'
+        env:
+          ANSWER: ${{ steps.claude2.outcome == 'success' && steps.claude2.outputs.structured_output || steps.claude.outputs.structured_output }}
+          TOKEN_1: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          TOKEN_2: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_2 }}
+        run: node "$RUNNER_TEMP/nf/notes-fix.mjs" result
       - uses: actions/upload-artifact@v6
-        if: steps.result.outputs.changed == 'true'
+        if: steps.result.outputs.answered == 'true'
         with:
           name: notes-patch
           path: |
@@ -153,7 +153,7 @@ jobs:
 
   publish:
     needs: fix
-    if: needs.fix.outputs.changed == 'true'
+    if: needs.fix.outputs.answered == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -187,13 +187,15 @@ jobs:
         run: |
           set -euo pipefail
           patch="$RUNNER_TEMP/nf/notes.patch"
-          git apply --numstat "$patch" | awk '{print $3}' | node tools/notes-fix.mjs walls   # the walls again, on a fresh checkout
-          git apply --index "$patch"
+          if [ -s "$patch" ]; then
+            git apply --numstat "$patch" | awk '{print $3}' | node tools/notes-fix.mjs walls   # the walls again, on a fresh checkout
+            git apply --index "$patch"
+          fi
           branch="fixer/notes-$(date -u +%Y%m%d-%H%M)"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git checkout -q -b "$branch"
-          git commit -q -m "Fix small review notes from merged pull requests"
+          git commit -q --allow-empty -m "Fix small review notes from merged pull requests"
           git push -q "https://x-access-token:${GH_TOKEN}@github.com/$REPO.git" "$branch"
           GH_TOKEN="$JOB_TOKEN" gh label create notes-fixer --repo "$REPO" --force --color 5319E7 --description 'The collected low review notes, fixed together'
           gh pr create --repo "$REPO" --base main --head "$branch" --title "Small review notes from merged pull requests" --body-file "$RUNNER_TEMP/nf/notes-body.md" --label notes-fixer

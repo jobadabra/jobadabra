@@ -15,7 +15,9 @@ test('one run: not without a note, not beside an open notes PR, not twice a day,
   const now = Date.parse('2026-12-23T12:00:00Z');
   assert.equal(decide({count: 0, open: false, now}).go, false);
   assert.equal(decide({count: 12, open: true, now}).go, false);
-  assert.equal(decide({count: 12, open: false, ranAt: now - DAY + 1000, now}).go, false);
+  assert.equal(decide({count: 9, open: false, ranAt: now - DAY + 1000, now}).go, false);
+  assert.equal(decide({count: 10, open: false, ranAt: now - 1000, now}).go, true, 'ten notes do not wait for the next day');
+  assert.equal(decide({count: 10, open: true, ranAt: now - 1000, now}).go, false);
   assert.equal(decide({count: 3, open: false, reviews: 1, now}).go, false);
   assert.equal(decide({count: 3, open: false, ranAt: now - DAY - 1000, now}).go, true);
 });
@@ -28,6 +30,13 @@ test('every note gets one record: unanswered or walled is left for a session, an
   assert.deepEqual(record(NOTES, answer, ['src/a.py']).map(r => r.how), ['fixed', 'wrong', 'left']);
   assert.deepEqual(record(NOTES, answer, []).map(r => r.how), ['left', 'wrong', 'left']);
   assert.deepEqual(record(NOTES, {}, ['src/a.py']).map(r => r.how), ['left', 'left', 'left']);
+});
+
+test('the brief numbers a note as its record does: a walled note first, then two answered fixed and wrong', () => {
+  const notes = [NOTES[2], NOTES[0], NOTES[1]];
+  assert.deepEqual([...brief(notes).matchAll(/## Note (\d+)\nFile: ([^:]+)/g)].map(m => [Number(m[1]), m[2]]), [[2, 'src/a.py'], [3, 'src/b.py']]);
+  const rows = record(notes, {fixed: [{note: 2, say: 'done'}], wrong: [{note: 3, say: 'proof'}]}, ['src/a.py']);
+  assert.deepEqual(rows.map(r => [r.id, r.how]), [['u3', 'left'], ['u1', 'fixed'], ['u2', 'wrong']]);
 });
 
 test('the pull request carries the record, and a note left once or closed unmerged is not tried again', () => {
