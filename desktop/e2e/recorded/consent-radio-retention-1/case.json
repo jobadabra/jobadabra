@@ -1,7 +1,7 @@
 {
  "origin": "hand-cut",
  "shape": "a data-retention consent drawn as a required radio pair, the question's words and a description above the two options (Ashby)",
- "why": "A163 again (22 Dec 2026, live on 0.9.93): Accept consents was on, the required Data Consent radio was left (legal/consent: always your choice). The app's consent rule excluded radios, so no consent reading ever reached the fill.",
+ "why": "A163 again (22 Dec 2026, live on 0.9.93): Accept consents was on, the required Data Consent radio was left (legal/consent: always your choice). The app's consent rule excluded radios, so no consent reading ever reached the fill. This page pins that the fill presses it once the app reads it so.",
  "control": {
   "guard": "app-core/test/consent-scope.test.js and desktop/integration/extension/held-agreement-tick.test.mjs (the whole chain); the fault was in the app, not the extension"
  },
