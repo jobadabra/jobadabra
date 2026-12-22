@@ -209,4 +209,4 @@ export {lastActivity, prepareActions, unqueue, renderActivity} from './activity-
 export {showJob, refreshActivity} from './activity-run-card.js';
 export {renderMailCard} from './activity-mail.js';
 export {renderInsightCard, renderInterviewCard, renderKitsCard, renderWeeklyCard} from './activity-cards.js';
-export {PANEL_KEY, panelMemory, openActivity, refreshCv, currentAnswers, buildDraft} from './activity-panel.js';
+export {PANEL_KEY, panelMemory, openActivity, followStart, refreshCv, currentAnswers, buildDraft} from './activity-panel.js';
