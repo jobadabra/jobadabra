@@ -18,7 +18,7 @@ test('an only-checked job\'s button is the Jobs row\'s own Apply; the row itself
   row.open();
   assert.deepEqual([opened, applied], [[job.url], []], 'opening the row starts nothing');
   row.press();
-  assert.deepEqual([opened, applied, starts, row.tell], [[job.url], [job.url], [], 'pagesApplying.onlyChecked']);
+  assert.deepEqual([opened, applied, starts, row.tell], [[job.url], [job.url], [], 'pagesApplying.readinessOnly'], 'the same state reads the same wording as the other only-checked rows (A133)');
 });
 test('unavailable consent remains pending; mixed queues open their local questions without a browser fallback', async () => {
   const unsafe = [], opened = [], toasts = [];
