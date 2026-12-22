@@ -295,13 +295,13 @@ export async function reopenClosedTab(item, button) {
   renderSessionPage();
   return result;
 }
-// Chrome comes forward on the form tab and the page scrolls to the field. When no page picked the request up, say why.
 /** "Solve the check" on a form open in the drawer: its page scrolls to the site's check, and the small view shows it from there (A208). Only the person solves it. */
 export async function showCheck(item) {
   const result = await window.pilot.reviewFocus(item.id, '', item.url, sessionCompany(item), 'check');
-  await showHeldResult(item, result, '', true);
+  if (!await showHeldResult(item, result, '', true) && result?.went === 'none') await reopenClosedTab(item);
 }
 
+// Chrome comes forward on the form tab and the page scrolls to the field. When no page picked the request up, say why.
 export async function showInForm(item, label, button) {
   const result = await opening(button, () => window.pilot.reviewFocus(item.id, label, item.url, sessionCompany(item)), {held: !!item.background});
   if (await showHeldResult(item, result, label)) return;
