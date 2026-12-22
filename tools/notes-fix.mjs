@@ -143,8 +143,10 @@ export function settle(repo, number, run = gh) {
   const loose = rows.filter(r => !r.thread);
   for (const source of new Set(loose.map(r => r.pr))) {
     const mine = loose.filter(r => r.pr === source);
-    if (mine.some(r => r.how === 'left')) continue;   // the comment would drop the left one too
-    run('pr', 'comment', String(source), '-R', repo, '--body', `Its small review notes without a thread are answered in #${number}:\n${mine.map(r => `- ${r.say}`).join('\n')}\n\n<!-- notes-later-done -->`);
+    const answered = mine.filter(r => r.how !== 'left');
+    if (!answered.length) continue;
+    const marker = answered.length === mine.length ? '\n\n<!-- notes-later-done -->' : '';   // the marker drops the whole PR from the list, so not while one is left
+    run('pr', 'comment', String(source), '-R', repo, '--body', `Its small review notes without a thread are answered in #${number}:\n${answered.map(r => `- ${r.say}`).join('\n')}${marker}`);
   }
   say(`answered ${rows.filter(r => r.how !== 'left').length} note(s)`);
 }

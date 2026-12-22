@@ -4,6 +4,7 @@ import sys
 from datetime import timezone
 from . import digest, doctor, features, ledger_store, notify, store, telegram, notification_language, notification_cards as cards
 from . import notion_outage
+from .press import stage_times
 from .ai import budget, insights, interviews
 from .notion import funnel
 from .daily_helpers import digest_note
@@ -11,6 +12,7 @@ from .daily_helpers import digest_note
 
 # Maintain scheduled applications and the Notion-only funnel.
 def scheduled_updates(args, stores, run, open_urls, datetime):
+    stage_times.mark('matches saved', with_load=True)
     if args.mode == 'scheduled':
         # Application ledger (src/ledger_store.py, any store): log Stage edits, and mark silent applications No response.
         try:

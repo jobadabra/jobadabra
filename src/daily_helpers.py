@@ -9,6 +9,7 @@ import threading
 from collections import Counter
 from datetime import datetime, timezone
 from html import escape
+from .press import stage_times
 from . import digest, employer_index, features, role_kinds, run_log, scout, store, telegram, tgcard, notification_cards as cards
 from .ai import cost, enrich, kit, provenance, score
 from .notion import client as notion, cron_runs, matches
@@ -374,6 +375,7 @@ def log_crawl(stores, run):
 def starter_sources():
     """This install's own starter feeds (scout.starter_list): the ones the app used to ship come from the central index now, with their
     places and role mix, so a search outside IT no longer crawls Stripe or Palantir (6 Oct 2026)."""
+    stage_times.mark('setup read, listing employers')
     return scout.starter_list()
 
 

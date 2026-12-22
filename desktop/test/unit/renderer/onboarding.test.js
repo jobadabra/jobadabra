@@ -49,7 +49,9 @@ test('a search suggests Find jobs again when none ever ran or too few employer s
   const {employersAdvice, ENOUGH_FEEDS} = await import('../../../renderer/onboarding.js');
   const search = (extra = {}) => ({kind: 'search', id: 5, endedAt: 6, ok: true, ...extra});
   assert.match(employersAdvice(search({feeds: 192})).text, /hasn’t gone wider yet/);                                  // never: whatever the count
-  assert.match(employersAdvice(search({feeds: 1}), {runs: [run('scout', 1)]}).text, /^Only 1 employer site searched/);
+  assert.match(employersAdvice(search({feeds: 6, log: ['Reading employer job sites: 1 of 40']}), {runs: [run('scout', 1)]}).text, /^Only 1 employer site searched/);   // employer sites, never every source (A196)
+  const none = search({feeds: 6, endedByTime: true, log: ['Employers: read 0 of 2527 sites in the time; the next search continues with the other 2527.']});
+  assert.equal(employersAdvice(none, {runs: [run('scout', 1)]}).text, 'It ran out of time before it could read any of the 2,527 employer sites. Press Find jobs to try now.', "the notification's words and count");
   assert.equal(employersAdvice(search({feeds: ENOUGH_FEEDS}), {settings: {lastScoutAt: '2026-10-06T20:00:00Z'}}), null);
   assert.equal(employersAdvice(search(), {runs: [run('scout', 1)]}), null);                                        // count unknown: no claim
   assert.equal(employersAdvice(search({newEmployers: 0})), null, 'the finder ran inside this search: its record says so, before the window reads the settings again');

@@ -13,6 +13,7 @@ import sys
 from . import trial
 from . import contribute, digest, employer_index, features, import_url, role_kinds, run_log, scout, store, telegram, tgcard
 from . import doctor
+from .press import stage_times
 from . import coverage
 from .ai import providers
 from .ai import added, budget, cost, enrich, inbox, insights, interview_insights, interviews, kit, provenance, score
@@ -40,6 +41,7 @@ def main():
     if args.budget:   # the app's searches stop their AI steps at this many seconds; what is left waits for the next search
         from . import time_budget
         time_budget.start(args.budget)
+        stage_times.start()   # the run's log says when each stage was reached
         print(f'Time budget: this search stops its AI steps at {args.budget // 60} min {args.budget % 60:02d} s; what is left waits for the next one', flush=True)
     if args.only_visits and args.mode != 'today':   # a full search's closers would close every job it did not read
         parser.error('--only-visits needs --mode today')
