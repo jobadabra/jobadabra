@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
-import {accountOf, fixAllOf, readinessOf, askedHere} from '../../../renderer/apply-readiness-view.js';
+import {accountOf, fixAllOf, readinessOf, askedHere, sentOf} from '../../../renderer/apply-readiness-view.js';
 
 const consent = {kind: 'answer', label: 'Data policy', asked: 'Do you accept the data policy?', formOnly: true};
 const local = {kind: 'answer', label: 'Describe a project you led', asked: 'Describe a project you led'};
@@ -45,9 +45,9 @@ function actionsFor(job, missing) {
   const node = (tag, cls = '') => ({tag, cls, kids: [], append(...kids) { this.kids.push(...kids); }, classList: {add() {}}});
   const el = (tag, cls, text) => Object.assign(node(tag, cls), {text});
   const labels = [];
-  const run = Function('t', 'el', 'pill', 'button', 'card', 'factStrip', 'foldCard', 'iconRow', 'skeleton', 'stateCard', 'accountOf', 'fixAllOf', 'readinessOf', 'checkJob', 'readOf', 'stepsOf', 'drawerActions', 'window',
+  const run = Function('t', 'el', 'pill', 'button', 'card', 'factStrip', 'foldCard', 'iconRow', 'skeleton', 'stateCard', 'accountOf', 'fixAllOf', 'readinessOf', 'sentOf', 'checkJob', 'readOf', 'stepsOf', 'drawerActions', 'window',
     `${body}\nreturn readinessView;`)(key => key, el, () => node('pill'), (label, press, kind) => { labels.push(label); return node('button'); }, () => node('card'), () => node('strip'), () => node('fold'), () => node('row'),
-    () => node('skeleton'), () => node('state'), accountOf, fixAllOf, readinessOf, () => {}, () => read(missing), () => [], {openQueue() {}, apply() {}}, {});
+    () => node('skeleton'), () => node('state'), accountOf, fixAllOf, readinessOf, sentOf, () => {}, () => read(missing), () => [], {openQueue() {}, apply() {}}, {});
   run({job}, () => {});
   return labels;
 }
