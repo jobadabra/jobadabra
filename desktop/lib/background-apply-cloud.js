@@ -92,6 +92,13 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
     /** A filled form whose copy on our server is gone leaves the list, unless the person took it: then its reason is no longer one of `reasons`. */
     letGo: (session, reasons) => serial(async () => { const item = itemFor(session); if (item && !item.outcome && reasons.includes(item.background.reason)) terminals.remove(session); return true; }),
     /** One outcome of the cloud written as the item's end: a receipt (the "applied" mail and notice, as the Mac's own send), or a hand-off to the person with the reason in plain words. -> the saved state, `{ok: false, retry: true}` (the store write failed: the caller keeps the outcome and tries again), or null (not a cloud item any more: the caller drops it). */
+    /** 'held_press' | 'held_back' (lib/background-press-events.js heldPress) for a form our server keeps open. -> the saved state, or null: not written, so nothing may be sent. */
+    heldPress: (session, step) => serial(async () => {
+      const item = itemFor(session), state = item ? await store.fromCloud(item.url, session, {state: step}).catch(() => null) : null;
+      if (!state || state.ok === false) return null;
+      cache(item, state);
+      return state;
+    }),
     take: (session, outcome, server = null) => serial(async () => {
       const item = itemFor(session);
       if (!item) return null;
@@ -103,8 +110,8 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
       cache(item, state);
       tell(session, server);
       if (state.state === 'receipt_confirmed') {
-        // Why (8 Nov 2026, owner: "an e-mail for every automation"): the cloud's send is Full automation sending too; its attempt is the site's own reservation (store.fromCloud keeps it).
-        try { applied().add({id: item.id, title: item.title, company: item.company, at: now()}); } catch (error) { log('apply', `applied message not queued: ${error.message}`); }
+        // Why (8 Nov 2026, owner: "an e-mail for every automation"): the cloud's send of a Full automation item is one too, and only that: the person's own Send on a form our server keeps open (mode fill, 23 Dec 2026) is not automatic. Its attempt is the site's own reservation (store.fromCloud keeps it).
+        if (state.mode === 'auto') try { applied().add({id: item.id, title: item.title, company: item.company, at: now()}); } catch (error) { log('apply', `applied message not queued: ${error.message}`); }
       } else {
         notify(activityText('needsYou'), namedNotice(item, activityHandoff(state.reason, state.reason === 'submission_outcome_unknown' ? 'outcomeUnknown' : 'reviewSelf')), {view: 'sessions', session: item.id}, 'warn');
         tellAway(item, activityHandoff(state.reason, state.reason === 'submission_outcome_unknown' ? 'outcomeUnknown' : 'reviewSelf'), state.reason);
