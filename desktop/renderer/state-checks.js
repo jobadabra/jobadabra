@@ -19,7 +19,7 @@ export const CHECKS = {
   'send-refused': ['form-open', 'refused', 'spam'],
   'kept-missing': ['unread', 'not-saved'],
   'answer-not-asked': ['refused-press'],
-  'sent-unknown-long': ['day'],   // lib/unknown-settle.js (main process): "Was it sent?" has stood for a day (A159)
+  'sent-unknown-long': ['gmail-off', 'gmail-old', 'gmail-never', 'earlier-end', 'not-settled'],   // lib/unknown-settle.js (main process): "Was it sent?" has stood for a day and the app cannot settle it, and why (A159)
 };
 const START_MS = 60_000, HOLD_MS = 5000, LONG_MS = 60_000, GAP_MS = 30_000, IDLE_HOLD_MS = 180_000;   // IDLE_HOLD_MS: a row in Filling that nothing works on (the computer asleep does not count: a gap restarts the wait)
 /** How soon the rows are read again: with a suspicion, and with none (a form's own report or the jobs may change with no event of the list). Both under GAP_MS. */
