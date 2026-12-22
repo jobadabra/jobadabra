@@ -13,7 +13,7 @@ const BEFORE_PRESS = new Set(['queued', 'preflight', 'filling', 'ready_for_revie
  * deps: {store, terminals, serial, cache(item, state), closeSession(id), itemFor(session), notify, tellAway(item, note, reason), applied() -> the applied-mail sender, log, now, ownFile(url, session) -> whether the person chose a file for this job by hand}.
  * -> {candidates(), send(session), unsend(session), take(session, outcome)}, and for a scheduled run {adopt(job, config), adoptFilled(job, config), release(job), letGo(session, reasons)}; each never throws.
  */
-export function createCloudSide({store, terminals, serial, cache, closeSession, itemFor, notify, tellAway, applied, log, now, ownFile = () => false}) {
+export function createCloudSide({store, terminals, serial, cache, closeSession, itemFor, notify, tellAway, applied, log, now, ownFile = () => false, keeper = null}) {
   const going = state => !!state && state.mode === 'auto' && !state.manualOverride && (BEFORE_PRESS.has(state.state) || state.state === 'cloud');
   // What the server told about it (renderer/server-form.js), beside the state on the record; kept with the list.
   const tell = (id, server) => { const record = server && itemFor(id); if (!record) return; record.background.server = server; terminals.report(id, {event: 'note', message: record.note}); };
@@ -56,12 +56,17 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
       const state = queued?.session === job.session ? await store.sendToCloud(job.url, job.session).catch(() => null) : null;
       return state ? enlist(job, state) : null;
     }),
-    /** A form our server filled for Ready to send: an application handed to the person, with `config.reason`; `server`: what it told. -> the saved state, or null. */
-    adoptFilled: (job, config, server) => serial(async () => {
+    /**
+     * A form our server filled for Ready to send: an application handed to the person, with `config.reason`; `server`: what it told; `handoff`: the filled page, kept on this computer before the item is
+     * listed so its card offers Continue (`server.saved`). Only a run that fills and never presses comes here (lib/cloud-runs.js collectFilled). -> the saved state, or null.
+     */
+    adoptFilled: (job, config, server, handoff = null) => serial(async () => {
       if (terminals.byUrl(job.url)) return null;
       const queued = await store.queue(job.url, job.session, 'fill', {...config, mode: 'fill'}).catch(() => null);
       const state = queued?.session === job.session ? await store.handoff(job.url, job.session, '', config.reason).catch(() => null) : null;
-      return state && state.ok !== false ? enlist(job, state, server) : null;
+      if (!state || state.ok === false) return null;
+      const saved = !!handoff && !!keeper?.keepServed(job.session, job.url, handoff);
+      return enlist(job, state, saved ? {...server, saved} : server);
     }),
     /**
      * The server gave a job back unsent: its record ends as cancelled (applying again starts afresh) and it leaves the list. One the person ended meanwhile stays theirs. -> false only when the store could not be read or written.
@@ -82,6 +87,8 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
       const state = itemFor(job.session) || terminals.byUrl(job.url) ? null : await store.read(job.url).catch(() => null);
       return state?.session === job.session ? enlist(job, state) : null;
     }),
+    /** Whether a listed form still has its copy on this computer (30 days, lib/kept-forms.js): such a card outlives our server's copy. */
+    savedServed: session => { const item = itemFor(session); return !!item?.background?.server?.saved && !!keeper?.has(session, item.url); },
     /** A filled form whose copy on our server is gone leaves the list, unless the person took it: then its reason is no longer one of `reasons`. */
     letGo: (session, reasons) => serial(async () => { const item = itemFor(session); if (item && !item.outcome && reasons.includes(item.background.reason)) terminals.remove(session); return true; }),
     /** One outcome of the cloud written as the item's end: a receipt (the "applied" mail and notice, as the Mac's own send), or a hand-off to the person with the reason in plain words. -> the saved state, `{ok: false, retry: true}` (the store write failed: the caller keeps the outcome and tries again), or null (not a cloud item any more: the caller drops it). */
