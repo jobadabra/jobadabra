@@ -1,0 +1,59 @@
+{
+ "shape": "a place box that searches as you type and shows the chosen option as its own text (no chip, no hidden key)",
+ "origin": "hand-cut",
+ "why": "A203 (22 Dec 2026, live on 0.9.97): a correctly picked Location read as empty, was tried until given up and told as not kept; \"Use\" was then refused",
+ "control": {
+  "guard": "on the build before this change the case never reaches its checks (the judge times out); desktop/integration/extension/own-text-combobox.test.mjs fails there, 3 of 3"
+ },
+ "sample": "a hosted application form with a location search box (names and values made up)",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/acme/own-text-search/application",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": [
+    {
+     "field": "city",
+     "question": "Location *",
+     "value": "Zurich, Zurich, Switzerland",
+     "confidence": "high",
+     "note": "",
+     "category": "other",
+     "use": "fill"
+    }
+   ]
+  },
+  "/extension/pick-choice": {
+   "ok": true,
+   "choice": "Zurich, Zurich, Switzerland"
+  }
+ },
+ "expect": {
+  "filled": [
+   "#city"
+  ],
+  "present": [
+   "#application[data-city=\"Zurich, Zurich, Switzerland\"]",
+   "#city[data-jobadabra-r0=\"committed\"]"
+  ],
+  "notTold": [
+   "pressed the submit",
+   "did not keep it"
+  ],
+  "seconds": 60
+ },
+ "start": "panel"
+}

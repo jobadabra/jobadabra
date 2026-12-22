@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Application: Support Engineer</title>
+<style>body{font:15px system-ui;margin:24px;max-width:640px} .field{margin:14px 0} label{display:block;font-weight:600} [role=listbox]{border:1px solid #888;width:320px;padding:4px;list-style:none;margin:0} [role=option]{padding:4px;cursor:pointer}</style></head><body>
+<h1>Your application</h1>
+<!-- A place box that searches as you type: clicking it opens nothing, only typing does; a chosen option is shown as the box's own text (no chip, no hidden key), and text that was not chosen is cleared when the box loses focus. Hand-made from the live shape. -->
+<form id="application" onsubmit="return false">
+<div class="field"><label for="first">First name *</label><input id="first" name="first_name" required></div>
+<div class="field"><label for="mail">Email *</label><input id="mail" name="email" type="email" required></div>
+<div class="field" id="place"><label for="city">Location *</label><input id="city" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-required="true" placeholder="Start typing..."></div>
+<button type="submit">Submit application</button>
+</form>
+<script>(() => {
+  const cities = ['Zurich, Zurich, Switzerland', 'Zurich, Kansas, United States', 'Belgrade, Serbia', 'Belgrade, Montana, United States'];
+  const form = document.getElementById('application'), box = document.getElementById('city');
+  const close = () => { document.querySelector('[role=listbox]')?.remove(); box.setAttribute('aria-expanded', 'false'); };
+  box.addEventListener('input', () => {
+    close(); delete form.dataset.city;
+    const typed = box.value.trim().toLowerCase();
+    const found = typed ? cities.filter(city => city.toLowerCase().startsWith(typed)) : [];
+    if (!found.length) return;
+    const list = document.createElement('ul'); list.setAttribute('role', 'listbox');
+    for (const name of found) {
+      const item = document.createElement('li'); item.setAttribute('role', 'option'); item.textContent = name;
+      item.addEventListener('mousedown', event => event.preventDefault());
+      item.addEventListener('click', () => { box.value = name; form.dataset.city = name; close(); });
+      list.append(item);
+    }
+    document.getElementById('place').append(list); box.setAttribute('aria-expanded', 'true');
+  });
+  box.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); document.querySelector('[role=option]')?.click(); } });
+  box.addEventListener('blur', () => { close(); if (box.value !== form.dataset.city) box.value = ''; });
+})();</script>
+</body></html>
