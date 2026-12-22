@@ -21,9 +21,9 @@ export function permitWait({read, ask, fill, clear, replace, hold, typing, store
     if (!place) { one.seen = ''; return; }
     if (await typing(tab)) return;
     const reply = await ask(tab, {fields: [one.row], filled_fields: [{field: one.on, label: one.onLabel, value: place}]});
-    if (!reply || await typing(tab)) return;   // no answer yet (the AI failed or was busy): asked again next time, ours still marked
+    if (!Array.isArray(reply?.answers) || await typing(tab)) return;   // no answer yet (the call or the AI failed): asked again next time, ours still marked
     one.seen = place;
-    const answer = (reply.answers || []).find(a => a.field === one.row.field);
+    const answer = reply.answers.find(a => a.field === one.row.field);
     const value = answer?.use === 'fill' && answer.computed === 'work_table' ? answer.value || '' : '';
     if (now && value === now) { await mark(false); return; }
     // The fill never writes over a value: a native field is emptied first; a menu of the page's own cannot be, so the other choice is picked in it. Neither done: it stays marked, the person's.

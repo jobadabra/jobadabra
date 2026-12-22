@@ -174,7 +174,7 @@ test('scenario: a permit question waiting for Location says so in the drawer and
   const open = askedItems({pending: [label], asks: [{label, type: 'select', options: ['Yes', 'No']}], reasons: [{label, reason: 'no_answer', waitsFor: 'Location'}]});
   assert.deepEqual([open[0].waitsFor, open[0].options], ['Location', ['Yes', 'No']], 'the line, with Yes and No still there to press');
   const shown = {location: ''}, kept = {}, filled = [];
-  const wait = permitWait({read: async () => shown, typing: async () => false, store: {get: async key => kept[key], set: async (key, value) => { kept[key] = value; }},
+  const wait = permitWait({read: async () => shown, typing: async () => false, hold: async () => {}, store: {get: async key => kept[key], set: async (key, value) => { kept[key] = value; }},
     ask: async () => ({answers: [{field: 's', use: 'fill', computed: 'work_table', value: 'No'}]}), fill: async (_tab, name, value) => { filled.push([name, value]); return {ok: true}; }});
   await wait.note({id: 1}, [{field: 's', waits_on: 'location'}], [row], {location: 'Location'});
   await wait.again({id: 1});
