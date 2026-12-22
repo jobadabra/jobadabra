@@ -97,7 +97,7 @@ export function noticeSession(event, sessions, byAddress) {
 
 /** Our own reopening after a restart is not news (A191): this session was already told these words. `items`: the bell's history. */
 export function saidBefore(session, title, items) {
-  const reopened = session?.background?.restoredAt > 0 || session?.background?.resumedAt > 0;
+  const reopened = !!session?.background?.restored;   // the card the controller writes (background-apply-controller.js cache)
   return reopened && items.some(item => item.title === title && item.target?.session === session.id);
 }
 
