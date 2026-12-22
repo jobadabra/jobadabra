@@ -50,6 +50,7 @@ on:
       - 'tools/about-you-readers.mjs'   # desktop/test/guards/rules/about-you-readers.test.js
       - 'tools/codex-label.mjs'   # desktop/test/guards/money/codex-review-ask.test.js
       - 'tools/claude-review.mjs'   # desktop/test/guards/money/review-carry.test.js
+      - 'tools/notes-fix.mjs'   # desktop/test/tooling/ci/notes-fix.test.js
       - 'tools/review-carry.mjs'   # desktop/test/guards/money/review-carry.test.js
       - 'docs/about-you-readers.json'   # the same test checks the file is not stale
       - 'tools/rename-inventory.mjs'   # desktop/test/unit/main/rename-guard.test.js runs it with --check
