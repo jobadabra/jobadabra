@@ -192,7 +192,7 @@
   const personPick = event => {
     if (!event.isTrusted || !(event.type === 'keydown' ? event.key === 'Enter' : event.composedPath()[0]?.closest?.('[role=option]'))) return;
     const box = D.all('input[role=combobox][aria-expanded=true]')[0];
-    if (box) setTimeout(() => { if (box.value && box.getAttribute('aria-expanded') !== 'true') box.setAttribute('data-jobadabra-picked', alnum(box.value).slice(0, 160)); }, 300);
+    if (box && (event.type !== 'keydown' || box.getAttribute('aria-activedescendant'))) setTimeout(() => { if (box.value && box.getAttribute('aria-expanded') !== 'true') box.setAttribute('data-jobadabra-picked', alnum(box.value).slice(0, 160)); }, 300);
   };
   for (const type of ['mousedown', 'keydown']) document.addEventListener?.(type, personPick, true);
 

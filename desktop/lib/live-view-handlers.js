@@ -75,7 +75,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   const sayTo = sender => (liveWindow?.owns(sender) ? (channel, payload) => { if (!sender.isDestroyed()) sender.send(channel, payload); } : toWindow);
   const stale = (id, mine) => tokens.get(id) !== mine;
   const retire = id => { const view = views.get(id); views.delete(id); view?.close(); };
-  const close = id => { tokens.set(id, Symbol('live')); retire(id); };
+  const close = id => { tokens.set(id, Symbol('live')); pressed.delete(id); retire(id); };
   const resolveFile = async choice => {
     if (choice === 'cv') { const file = storage.path('cv.pdf'); return fs.existsSync(file) ? file : null; }
     if (choice !== 'pick') return null;

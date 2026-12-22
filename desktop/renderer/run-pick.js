@@ -1,6 +1,7 @@
 // Which run the one run panel shows (drawer and Actions → Runs; owner, 25 Oct 2026): the run picked stays picked while it goes queued → running → done,
 // and a generic "Details" opens the running task, else the next queued one, else the latest finished run. Pure; guarded by test/unit/renderer/run-view.test.js.
 import '../i18n/screens-helpers.js';
+import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 export const idOf = run => (run?.id == null ? '' : String(run.id));
 
@@ -35,7 +36,7 @@ function pickStarting(data, token, now) {
     : runs.find(run => run.kind === kind && Date.parse(run.startedAt) >= Number(at) - SKEW_MS);
   if (real) return {run: real, keep: idOf(real)};
   if (now - Number(at) >= WAIT_MS) return {run: defaultRun(data), keep: null};
-  return {run: {id: token, kind, trigger: 'you', live: true, starting: true, step: 'Starting', startedAt: new Date(Number(at)).toISOString(), log: []}, keep: token};
+  return {run: {id: token, kind, trigger: 'you', live: true, starting: true, step: t('pagesJobs.starting'), startedAt: new Date(Number(at)).toISOString(), log: []}, keep: token};
 }
 
 // The run the panel shows: the picked one, else the default. The id to keep is the run's own once its ticket started.
