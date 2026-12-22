@@ -357,6 +357,18 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   /** The extension's hand-over (`manual`): the reason it gives, the wall page it met and, for an unknown outcome, what the page was after the press (A63/A65). */
   const markManualFor = (item, payload) => markManual(item, wallReason(String(payload.reason || 'needs_user').slice(0, 80), {url: item.url, page: String(payload.page || '')}), undefined, undefined, afterWord(payload.afterPress), Number(payload.readAt) || 0);
+  /** Whether their cursor is in a field they typed in, kept for the drawer's card. -> the same. */
+  const noteTyping = (item, typingNow) => { if (typingNow === true) typing.add(item.id); else typing.delete(item.id); return typingNow === true; };
+  /** The extension's news about one job other than `ready`. -> the answer. */
+  async function otherNews(payload, item) {
+    if (payload.action === 'check-passed' || payload.action === 'check-still') return checkStep(payload, {item, store, owner, checks, stopped: stopAsked(item), cache});
+    if (payload.action === 'manual') {   loggedHandBack(log, item.id, payload);   // the launch's own words, when a tab could not open
+      const state = await markManualFor(item, payload);
+      return {ok: state.ok !== false, manual: true, reason: state.reason, reveal: state.reason !== 'captcha_preflight'};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+    }
+    if (payload.action !== 'typing') return {ok: false};
+    noteTyping(item, true); cache(item, latest.get(item.id)); return {ok: true};
+  }
   async function handle(payload = {}) {
     if (owner && payload.owner === owner && READ_NEWS.has(payload.action)) return readNews(payload);   // Why (13 Dec 2026): behind a poll of 18-27 s a read's news came too late for its 30 s
     return serial(async () => {
@@ -367,14 +379,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       const item = itemFor(payload.session);
       if (!item) return {ok: false};
       progress.sign(item.id);
-      if (payload.action === 'check-passed' || payload.action === 'check-still') return checkStep(payload, {item, store, owner, checks, stopped: stopAsked(item), cache});
-      if (payload.action === 'manual') {   loggedHandBack(log, item.id, payload);   // the launch's own words, when a tab could not open
-        const state = await markManualFor(item, payload);
-        return {ok: state.ok !== false, manual: true, reason: state.reason, reveal: state.reason !== 'captcha_preflight'};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
-      }
-      if (payload.action === 'typing') { typing.add(item.id); cache(item, latest.get(item.id)); return {ok: true}; }
-      if (payload.action !== 'ready') return {ok: false};
-      if (payload.typing === true) typing.add(item.id); else typing.delete(item.id);
+      if (payload.action !== 'ready') return otherNews(payload, item);
+      const held = noteTyping(item, payload.typing);
       const judgment = judgments.get(payload.proof);
       if (!judgment || judgment.session !== item.id || now() - judgment.at > 120000) return {ok: false, recheck: true};
       judgments.delete(payload.proof);
@@ -394,7 +400,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       }
       if (HANDOFF.has(state.state)) return {ok: true, manual: true, reason: state.reason};
       // Why (A176): the person's cursor is still in a field they typed in, so the gate is not asked yet: the job stays as it is and is judged again once they leave it.
-      if (payload.typing === true) return {ok: true};
+      if (held) return {ok: true};
       const theirs = {filesLeft: keeper.filesLeft?.(item.id), notTheirs: keeper.notTheirs?.(item.id)};
       const permit = await store.reserve(item.url, item.id, owner, {...proof, ...theirs}, config());
       keeper.heldSend?.(item.id, permit, theirs);

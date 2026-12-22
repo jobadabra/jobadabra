@@ -61,6 +61,8 @@ export const formNext = (tab, frameId = 0, by = 'fill') => askForm(tab, frameId,
  * @returns {void} never throws (a tab never judged is a no-op)
  */
 export const forgetJudged = tabId => { judged.delete(tabId); unanswered.delete(tabId); };
+/** -> true when the last look at this tab, since forgetJudged, got no answer from the app's judge. */
+export const gotNoAnswer = tabId => unanswered.has(tabId);
 
 // The fill ladder's fill_verify in SHADOW (spec docs/superpowers/specs/2026-10-12-fill-ladder.md, PR 3; owner, 12 Oct 2026: one zoo pass + one pool pass, then repair goes live): asked
 // on the same settled sketch when a control did not keep what the fill gave it (match "no"), or the judge names as missing a control the fill's match says it kept. Its verdicts are only

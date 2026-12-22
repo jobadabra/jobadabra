@@ -119,7 +119,8 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   ipcMain.handle('liveTrace', (_, session, fact) => { const line = traceOf(fact || {}); if (line) log('apply', 'live view state', {session: String(session || '').slice(0, 16), ...line}); return true; });
   // Why (21 Dec 2026; A96, 22 Dec 2026): the page's own window does not follow the card, so main itself keeps the person's hands off a form the app is filling or sending, and answers {held: true} so the window can say why nothing happened.
   ipcMain.handle('liveInput', (_, session, message) => { const id = String(session || ''); if (filling(id)) return {held: true}; views.get(id)?.input(message); return true; });   // held: the window says why nothing happened (A96)
-  // Why (21 Dec 2026): the drawer closes its view when the person leaves the page; the same form shown in its own window must go on.
+  // Why (21 Dec 2026; A176, 22 Dec 2026): the drawer closes its view when the person leaves the page, only its own, so the same form shown in its own window goes on. Before it closes, the field they typed
+  // in is left (lib/leave-field.js): nobody sees that cursor any more, and nothing may keep waiting for it.
   ipcMain.handle('liveClose', async (event, session) => {
     const id = String(session || ''), view = views.get(id);
     if (viewers.get(id) !== event?.sender) return true;

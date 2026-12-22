@@ -416,7 +416,8 @@
   }
   const soon = () => { clearTimeout(timer); timer = setTimeout(sync, 400); };
   // A165: what the person picks or types on a page that waits for them is judged again (nothing is filled, A176), so the app's list and Send follow it.
-  const afterEdit = window.__jobadabraRecheckAfterEdit?.({run: () => send({type: 'panelCheck'}).catch(() => {}), waiting: () => waitsForPerson, busy: () => filling || stopped});
+  // Silent, but never a failure nobody sees: the old count would stay with no word why.
+  const afterEdit = window.__jobadabraRecheckAfterEdit?.({run: () => send({type: 'panelCheck'}).catch(() => null).then(answer => { if (!answer?.ok) note(APP_DOWN()); }), waiting: () => waitsForPerson, busy: () => filling || stopped});
   for (const kind of afterEdit?.events || []) document.addEventListener(kind, afterEdit, {capture: true, passive: true});
   document.addEventListener('input', soon, true);
   document.addEventListener('change', soon, true);

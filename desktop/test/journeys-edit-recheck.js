@@ -69,7 +69,7 @@ test("scenario (A176): an option picked from a page's own menu counts, another c
 test('scenario: review.js feeds the re-check what the person did: waiting state, the busy rule and both capture listeners', () => {
   const review = fs.readFileSync(new URL('../../extension/review.js', import.meta.url), 'utf8');
   assert.match(review, /waitsForPerson = handed;/, 'the panel records that the page waits for the person');
-  assert.match(review, /__jobadabraRecheckAfterEdit\?\.\(\{run: \(\) => send\(\{type: 'panelCheck'\}\)\.catch\(\(\) => \{\}\), waiting: \(\) => waitsForPerson, busy: \(\) => filling \|\| stopped\}\)/, 'it runs Check again (fill), never during a fill or after Stop');
+  assert.match(review, /__jobadabraRecheckAfterEdit\?\.\(\{run: \(\) => send\(\{type: 'panelCheck'\}\)\.catch\(\(\) => null\)\.then\(answer => \{ if \(!answer\?\.ok\) note\(APP_DOWN\(\)\); \}\),\s+waiting: \(\) => waitsForPerson, busy: \(\) => filling \|\| stopped\}\)/, 'it runs Check again (fill), never during a fill or after Stop');
   assert.match(review, /for \(const kind of afterEdit\?\.events \|\| \[\]\) document\.addEventListener\(kind, afterEdit, \{capture: true, passive: true\}\);/);
   const worker = fs.readFileSync(new URL('../../extension/messages-panel.js', import.meta.url), 'utf8');
   const check = worker.slice(worker.indexOf('function recheckAfterEdit'), worker.indexOf('export function createPanelMessages'));
@@ -91,4 +91,11 @@ test("scenario: the default timers are called the way a window needs (never as m
     assert.equal(runs, 1);
     assert.deepEqual(calls.slice(0, 4), ['clearTimeout', 'setTimeout', 'clearTimeout', 'setTimeout']);
   } finally { globalThis.setTimeout = real.set; globalThis.clearTimeout = real.clear; }
+});
+
+test('scenario (A176): a silent re-check that nothing judged is said on the panel, so the old count is not left unexplained', async () => {
+  const {readFile} = await import('node:fs/promises');
+  const source = name => readFile(new URL(`../../extension/${name}`, import.meta.url), 'utf8');
+  assert.match(await source('messages-panel.js'), /formNext\(tab, 0, 'panel'\)\.then\(\(\) => !gotNoAnswer\(tab\.id\), \(\) => false\)/);
+  assert.match(await source('review.js'), /type: 'panelCheck'\}\)\.catch\(\(\) => null\)\.then\(answer => \{ if \(!answer\?\.ok\) note\(APP_DOWN\(\)\); \}\)/);
 });
