@@ -124,3 +124,12 @@ export function automaticPress(token) {
   globalThis.__jobadabraAfterPress?.start();   // the page as it is now, so the read after this press can tell what is new (panel-after.js)
   return automatic(button) ? {pressed: true} : {pressed: false, why: 'refused'};
 }
+
+/**
+ * In the form's frame, in the EXTENSION's world (panel-form.js lives there, never in the page's): the site's own check (A166's field) still unsolved, read now.
+ * -> boolean; false when this frame has no reader. Why (A195, Claude review on #5222): read in the page's world it was always false, so the Send refusal never held.
+ */
+export function siteCheckIn() {
+  const panel = globalThis.__jobadabraPanelForm;
+  return !!panel?.fields().some(field => panel.isSyntheticCaptcha(field) && !field.filled);   // words-ok: the panel reader's own field identity, not page knowledge
+}

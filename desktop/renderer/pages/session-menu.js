@@ -30,7 +30,7 @@ const over = item => !!item.cancelling || isSubmitted(item) || item.background?.
 /** The entries of an application in the hidden browser, by its card (live-card.js liveButtons). */
 function heldEntries(item) {
   const form = on.form(item.id) || item.background, drafts = readyDrafts(item.background, form), page = on.page(item.id);
-  const card = sessionCard(item, {facts: page?.facts, asks: askedItems(form).filter(one => !drafts.includes(one.label)).length, closed: page ? page.closed : pageClosed(item), linkOff: shared.formsOpen?.linkOff});
+  const card = sessionCard(item, {facts: page?.facts, asks: askedItems(form).filter(one => !drafts.includes(one.label)).length, closed: page ? page.closed : pageClosed(item), linkOff: shared.formsOpen?.linkOff, check: form?.check === true});
   const {menu} = liveButtons(card, {window: true});
   const entry = {showIt: () => ({icon: 'maximize', label: t('helperFlow.showIt'), run: () => on.showIt(item)}),
     // The same page in its own window (owner, 21 Dec 2026: "opening in a new/separate window. But preserving the state").

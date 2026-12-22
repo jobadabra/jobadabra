@@ -278,7 +278,7 @@
     window.__jobPilottoStep('audit');
     const rows = Array.from(D.all('input, textarea, select'))
       // aria-hidden inputs are react-select's hidden "required" helpers, not fields.
-      .filter(el => visible(el) && !el.disabled && !window.__jobadabraReadBack.hiddenAway(el)
+      .filter(el => visible(el) && !el.disabled && !window.__jobadabraReadBack.hiddenAway(el) && !window.__jobadabraReadBack.siteChrome?.(el)
         && !['hidden', 'submit', 'button', 'reset', 'search'].includes(el.type))
       .map(el => ({field: radioKeys?.get(el) || el.id || el.name || label(el), label: label(el),
         type: isCombo(el) ? 'combobox' : el.type || el.tagName.toLowerCase(),
