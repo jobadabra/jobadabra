@@ -66,7 +66,8 @@ export function wireInput(v) {
   // Why (A170, safety, owner live on 0.9.93, 22 Dec 2026): the card above grew and pushed the picture down while the person was clicking, so the click landed elsewhere on the employer's page.
   // Where the picture stands (its place here, the page's scroll inside it) is looked at all the time; a press within half a second of a change is not sent, nor its release.
   const gate = createSteadyGate();
-  const place = () => { const box = v.img.getBoundingClientRect(); gate.see([box.left, box.top, box.width].map(Math.round).join() + `|${v.sx || 0},${v.sy || 0}`); };
+  const place = () => { const box = v.img.getBoundingClientRect(); if (!box.width) return;   // not laid out yet: no place, so appearing is no move (CI, 22 Dec 2026: the window's first click was dropped)
+    gate.see([box.left, box.top, box.width].map(Math.round).join() + `|${v.sx || 0},${v.sy || 0}`); };
   v.place = place;
   let shown = false;
   const watch = setInterval(() => { if (v.img.isConnected) { shown = true; place(); } else if (shown) clearInterval(watch); }, 100);

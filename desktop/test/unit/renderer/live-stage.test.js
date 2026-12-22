@@ -67,12 +67,14 @@ test('wired to the picture: a press just after it moved sends neither the press 
   globalThis.window.addEventListener = () => {};
   globalThis.Node = class {};   // components.js draws at import time, so the module is loaded here
   const {wireInput} = await import('../../../renderer/pages/live-stage.js');
-  let top = 100;
-  const img = {isConnected: false, addEventListener: (type, fn) => { handlers[type] = fn; }, getBoundingClientRect: () => ({left: 0, top, width: 800, height: 450})};
+  let top = 100, width = 0;
+  const img = {isConnected: false, addEventListener: (type, fn) => { handlers[type] = fn; }, getBoundingClientRect: () => ({left: 0, top: width ? top : 0, width, height: 450})};
   const v = {id: 'a', img, screen: {addEventListener() {}, focus() {}, parentNode: node()}, w: 800, h: 450, sx: 0, sy: 40, takes: () => true};
   const timer = globalThis.setInterval;
   globalThis.setInterval = () => 0;   // the watch of the picture's place is asked at the press itself here
   try { wireInput(v); } finally { globalThis.setInterval = timer; }
+  v.place();   // the first picture, before it is laid out
+  width = 800;
   const press = () => { handlers.mousedown({clientX: 10, clientY: 110, buttons: 1}); handlers.mouseup({clientX: 10, clientY: 110, buttons: 0}); };
   press();
   assert.deepEqual(sent.map(m => m.type), ['mousePressed', 'mouseReleased'], 'a still picture takes the click');
