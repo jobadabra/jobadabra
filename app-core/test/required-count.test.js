@@ -46,14 +46,15 @@ const trace = CANONICAL.map(([label, type, required, filled, reason]) => ({ labe
 const entries = trace.map((row) => ({ required: row.required, filled: row.outcome === 'filled', ai: row.reason.startsWith('Claude'), el: { type: row.type } }));
 const panelCount = () => window.__jobadabraRequiredCount(entries.map((entry) => ({ required: entry.required, filled: entry.filled, type: entry.el.type, blocks: entry.ai })));
 
-test('the panel counts every required question the page marks, consents and own-words included, the upload slot aside', () => {
-  assert.deepEqual(panelCount(), { required: 18, filled: 9, pending: 0, slots: 0, total: 18, left: 9 });
+// Why-changed: the CV upload stood aside once it held a file (18 of 19 required counted) — A98, owner via coordinator 27: an upload is a required question like any other.
+test('the panel counts every required question the page marks, consents, own-words and the CV upload included', () => {
+  assert.deepEqual(panelCount(), { required: 19, filled: 10, pending: 0, slots: 0, total: 19, left: 9 });
 });
 
 test('optional fields Claude filled are never counted as required', () => {
   const optionalAi = entries.filter((entry) => !entry.required && entry.ai);
   assert.ok(optionalAi.length > 0, 'the form has optional fields Claude filled: the old panel count added them');
-  const required = entries.filter((entry) => entry.required && entry.el.type !== 'file');
+  const required = entries.filter((entry) => entry.required);   // A98: the upload too
   assert.equal(panelCount().required, required.length);
 });
 
@@ -82,4 +83,13 @@ test('left is 0 exactly when nothing blocks Ready, and total is never 0 while so
     assert.equal(tally.left === 0, waits === 0, JSON.stringify(rows));
     if (waits) assert.ok(tally.total >= tally.left && tally.total > 0, JSON.stringify(rows));
   }
+});
+
+// A98 (owner's live test of 0.9.85): one form read "8 of 8" in the drawer, "7 of 8" in the steps and "6 of 7" in the panel. A required upload
+// left the panel's count once it held a file, while the app's report and the page still counted it: a required upload is a required question, filled or not.
+test('A98: a required upload counts as a required question, filled or empty, so the panel and the app say the same N of M', () => {
+  const rows = [{ required: true, type: 'file', filled: true }, { required: true, type: 'text', filled: true }, { required: true, type: 'text', filled: false }];
+  assert.deepEqual(window.__jobadabraRequiredCount(rows), { required: 3, filled: 2, pending: 0, slots: 0, total: 3, left: 1 });
+  const empty = [{ required: true, type: 'file', filled: false }, { required: true, type: 'text', filled: true }];
+  assert.deepEqual(window.__jobadabraRequiredCount(empty), { required: 2, filled: 1, pending: 0, slots: 1, total: 2, left: 1 }, 'an empty upload is still named in "Attachments left"');
 });

@@ -23,6 +23,7 @@ import { applyPay, payPathOf } from './pay-convert.js';
 import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
 import { answerRoute } from './answer-route.js';
 import { PERMIT_ASKS_SCHEMA, PERMIT_RULE, applyPermits } from './work-answer.js';
+import { filledBlock } from './filled-fields.js';   // what the form already answers: context (A157)
 import { DECLARES_RULE, DECLARES_SCHEMA, heldKinds, savedLines, settleDeclared, holdUnjudged } from './declared-facts.js';
 import { settled as settledAnswer, settleKnockouts } from './knockout-check.js';
 import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js';
@@ -237,7 +238,7 @@ export async function answerContext(env, url) {
 }
 
 /** `context`: what the answers rest on (answerContext), when the caller read it already. The result never holds it, because a caller may send the whole result on (desktop/ready-fill/night-ai.mjs). Guard: app-core/test/answer-context-stays.test.js. */
-export async function answerForm(env, { url, fields, page_text, test = false, context = null }, client = null) {
+export async function answerForm(env, { url, fields, page_text, test = false, context = null, filled = [] }, client = null) {
   const startedAt = Date.now();
   const { found, kit, profile, standard, search, cvFacts, mine, via = '' } = context || await answerContext(env, url);
   const job = found || { title: '', company: '', url };
@@ -255,7 +256,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
     messages: [{
       role: 'user',
       content: [
-        `<job>\n${job.title} at ${job.company}\n${job.location ? `Place: ${job.location}\n` : ''}${via ? `Found via: ${via}\n` : ''}${url}\n${String(page_text || '').slice(0, 12000)}\n</job>`,
+        `<job>\n${job.title} at ${job.company}\n${job.location ? `Place: ${job.location}\n` : ''}${via ? `Found via: ${via}\n` : ''}${url}\n${String(page_text || '').slice(0, 12000)}\n</job>`, filledBlock(filled),
         kit ? `<drafted_kit>\n${JSON.stringify({ answers: kit.answers, cover_letter: kit.cover_letter })}\n</drafted_kit>` : '',
         mine.length ? `<applicants_own_answers_for_this_job>\n${JSON.stringify(mine)}\n</applicants_own_answers_for_this_job>` : '', `<form_fields>\n${JSON.stringify(list)}\n</form_fields>`,
         note,

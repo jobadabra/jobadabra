@@ -263,3 +263,11 @@ test('a pressed Submit without a confirmation: the person\'s own clicks and keys
   const away = liveCard({...pressed, cloudAt: 1}, null, {at});
   assert.deepEqual([away.live, away.input], [false, false], 'sent from our servers: no page here to click');
 });
+
+// A98 (owner's live test of 0.9.85; owner, 22 Dec 2026, AskUserQuestion: "Required + CV upload (Recommended)"): one form read 8 of 8 in the drawer, 7 of 8 in its steps and
+// 6 of 7 in the page's panel. The panel's report carries the one count (required questions, uploads included, plus Claude's answers Ready waits on): the drawer says that.
+test('A98: with the panel\'s count reported, the drawer says that count, not every field the page holds', () => {
+  const card = liveCard({state: 'ready_for_review', readyAt: 1}, facts(2), {at, count: {total: 8, left: 1}});
+  assert.equal(card.meta, 'Filled 7 of 8');
+  assert.equal(liveCard({state: 'ready_for_review', readyAt: 1}, facts(2), {at}).meta, '10 of 12 total fields filled', 'no panel count yet: the page\'s own count, as before');
+});

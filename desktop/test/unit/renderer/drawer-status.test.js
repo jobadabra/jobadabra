@@ -116,3 +116,11 @@ test('a site check on the form before any Send is the first step, and the questi
   assert.match(liveCard({...background, mode: 'fill'}, facts, {asks: 1, check: true}).note, /send your application\.$/);
   assert.equal(drawerStatus({background, card, names: ['Notice period']}).title, 'Solve the site’s check');
 });
+
+// A98 (owner's live test of 0.9.85; owner, 22 Dec 2026, AskUserQuestion: "Required + CV upload (Recommended)"): the drawer said 8 of 8 (every field the page holds) where the panel said
+// 6 of 7. With the panel's one count reported, the drawer's step says that count; before the panel has said it, the page's own count stays.
+test('A98: a reopening form says the panel\'s one count when it is known', () => {
+  assert.equal(of({state: 'filling', restored: true}, {facts: {filled: 8, fields: 8}, count: {total: 8, left: 1}}).text, 'Putting back your answers, 7 of 8');
+  assert.equal(of({state: 'filling', restored: true}, {facts: {filled: 8, fields: 9}, count: {total: 8, left: 0}}).text, 'Checking', 'nothing left in the one count');
+  assert.equal(of({state: 'filling', restored: true}, {facts: {filled: 5, fields: 7}}).text, 'Putting back your answers, 5 of 7', 'no count yet: the page\'s own');
+});

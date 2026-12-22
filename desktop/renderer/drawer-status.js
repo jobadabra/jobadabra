@@ -66,7 +66,9 @@ function marks(kind, background, send) {
 }
 
 // The step of a form being opened again, from what the app really knows: the run's state and the page's own count of fields.
-function reopenStep(background, facts) {
+// A98 (owner, 22 Dec 2026, "Required + CV upload (Recommended)"): the panel's one count (`count`, {total, left}) once it is known, so the drawer and the panel say one N of M.
+function reopenStep(background, facts, count) {
+  if (count) return count.left ? word('stepAnswersCount', {done: count.total - count.left, total: count.total}) : word('stepChecking');
   // Why (A127, 0.9.87 live): a page that already counts its fields is past opening, whatever the run's state says.
   if (background.state !== 'filling' && !facts?.fields) return word('stepOpening');
   if (!facts?.fields) return word('stepAnswers');
@@ -77,11 +79,11 @@ function reopenStep(background, facts) {
 const sentWords = (background, card) => (card?.kind === 'receipt' ? {title: card.title, text: card.note} : {title: word('sentTitle'), text: background.state === 'receipt_confirmed' ? word('sentNote') : ''});
 
 // The headline and sentence of each kind; any other kind (a bot check, a sign-in, a closed form) keeps its card's own (live-card.js).
-function words(kind, {background, card, send, facts, names}) {
+function words(kind, {background, card, send, facts, names, count}) {
   // The receipt's own words (#5118) say whether the Applied record is still being saved, or could not be.
   if (kind === 'sent') return sentWords(background, card);
   if (kind === 'sending') return {title: word('sendingTitle'), text: word(SEND_WORDS[send.step])};
-  if (kind === 'reopening') return {title: card?.kind === 'filling' ? t('helperFlow.reopeningTitle') : card?.title || '', text: reopenStep(background, facts)};
+  if (kind === 'reopening') return {title: card?.kind === 'filling' ? t('helperFlow.reopeningTitle') : card?.title || '', text: reopenStep(background, facts, count)};
   if (kind === 'ready') return {title: t('pagesPipeline.ready'), text: word('readyNote')};
   if (kind === 'unknown') return {title: card?.title || '', text: word('unsureNote')};
   // Why (owner, 21 Dec 2026: everything happens in the app, and Send is a later step): a form with answers left never says to submit it yourself.
@@ -95,15 +97,15 @@ function words(kind, {background, card, send, facts, names}) {
 }
 
 /**
- * `card`: live-card.js liveCard's answer; `facts`: what the open page said ({fields, filled}); `names`: the questions still to answer; `pressedAt`: when this window pressed Send and main has not said so yet.
+ * `card`: live-card.js liveCard's answer; `facts`: what the open page said ({fields, filled}); `count`: the panel's one count from its report ({total, left}, A98) or null; `names`: the questions still to answer; `pressedAt`: when this window pressed Send and main has not said so yet.
  * -> {kind, tone, icon, moving, working, title, text, since, path: [{label, mark, time}]}. `working`: the app is at work, so nothing on the page may look like the person's turn.
  */
-export function drawerStatus({background = {}, card = null, submitted = false, pressedAt = 0, facts = null, names = []} = {}) {
+export function drawerStatus({background = {}, card = null, submitted = false, pressedAt = 0, facts = null, names = [], count = null} = {}) {
   const send = sendOf(background, pressedAt), kind = kindOf(background, card, send, submitted, names);
   const spam = kind === 'refused' && ['spam', 'check_failed'].includes(afterPressOf(background)), failedCheck = kind === 'refused' && afterPressOf(background) === 'check_failed';
   const pressed = ['sent', 'unknown', 'refused'].includes(kind) || pressedUnsure(background) || afterSendCheck(background) ? clock(background.submittedAt) : '';
   const labels = [word(kind === 'reopening' ? 'pathReopening' : 'pathFilled'), word('pathPressed'), word(failedCheck ? 'pathCheckFailed' : spam ? 'pathSpam' : 'pathAnswer')];
-  return {kind, ...LOOKS[kind], working: WORKING.has(kind), ...words(kind, {background, card, send, facts, names}), since: kind === 'sending' ? send.at || 0 : 0,
+  return {kind, ...LOOKS[kind], working: WORKING.has(kind), ...words(kind, {background, card, send, facts, names, count}), since: kind === 'sending' ? send.at || 0 : 0,
     path: marks(kind, background, send).map((mark, at) => ({label: labels[at], mark, time: at === 1 ? pressed : ''}))};
 }
 

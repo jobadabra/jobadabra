@@ -102,6 +102,10 @@ export const reportConnection = (service, tried, why) => openReport({about: 'con
   include: {screenshot: false, logs: true, page: true, profile: false},
   data: {connection: service.id, step: tried.step, reason: tried.reason, seconds: tried.seconds, at: new Date(tried.at).toISOString()}});
 
+/** The report of an update that did not finish, from its pop-up: its own facts and no picture. `state`: the install as the app last said it (lib/app-updates.js). */
+export const reportUpdate = state => openReport({about: 'update', only: 'app', title: t('pagesReport.updateTitle', {version: state.version}), include: {screenshot: false, logs: true, page: true, profile: false},
+  data: {update: {version: String(state.version || ''), from: String(state.from || ''), beta: !!state.beta, why: String(state.why || ''), error: String(state.error || '').slice(0, 200), bytes: Number(state.bytes) || 0, total: Number(state.total) || 0}}});
+
 /** Report whatever page is open: ⌘K. */
 export const reportPage = () => openReport({about: screenKey().split(':')[0]});
 

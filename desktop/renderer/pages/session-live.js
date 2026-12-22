@@ -3,6 +3,7 @@
 // fields still empty framed, a note line, then the actions. Four states: Filling, A bot check needs you, Review, Ready to submit. Pictures, the page's
 // facts and the dropdown/file asks come from main's 'liveEvent' (lib/live-view-handlers.js); the person's mouse and keys go back as liveInput.
 // Guard: test/unit/renderer/session-live.test.js.
+import {oneCount} from '../session-steps-list.js';
 import {noteContinue, stopHeldFor} from '../stop-guard.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
@@ -160,8 +161,16 @@ function drawStage(v) {
 }
 // Every change of the view's state goes through here (renderer/live-view-state.js step); its effect is main's open (liveOpen, tagged with the ask's number) or close.
 // The view of another session was already closed when this one was built (viewFor), so one streams at a time.
+// One log line when the view's state or the Send's status moves (A108), with how many pictures were painted and dropped since the last line: codes and counts only (live-trace.js).
+function trace(v, from, to, why, status = v.traced || '') {
+  if (from === to && why !== 'status') return;
+  window.pilot.liveTrace?.(v.id, {from, to, why, status, painted: v.painted || 0, dropped: v.dropped || 0})?.catch?.(error => console.warn('live view log line not written', String(error?.message || error)));   // a lost log line never touches the view
+  v.painted = 0; v.dropped = 0;
+}
+const traceStatus = (v, kind) => { if (kind !== v.traced) { v.traced = kind; trace(v, v.state.kind, v.state.kind, 'status', kind); } };   // a line only when the Send's status moved
 function dispatch(v, event) {
   const {state, effect} = step(v.state, event), wasClosed = v.state.kind === 'closed', wasShown = streaming(v.state);
+  trace(v, v.state.kind, state.kind, event.type);
   v.state = state;
   if (effect === 'open') {
     const ask = state.ask, keepPlace = keepPlaceFor === v.id;   // read now: the open itself runs a moment later
@@ -215,9 +224,16 @@ function updateSaved(v, at) {
 }
 const savedMeta = v => [v.card?.meta, recoveryLabel(v.savedAt)].filter(Boolean).join(' · ');
 // One event from main for the open view: a picture, the page's facts, or an ask.
+// A picture is counted for the log line (A108): painted while the view streams, dropped otherwise. -> false for a picture that must not be painted.
+function counted(v, message) {
+  if (message.kind !== 'first' && message.kind !== 'frame') return true;
+  const shown = streaming(v.state);
+  if (shown) v.painted = (v.painted || 0) + 1; else v.dropped = (v.dropped || 0) + 1;
+  return shown;
+}
 export function liveEvent({session, message} = {}) {
   if (!view || session !== view.id || !message) return;
-  if ((message.kind === 'first' || message.kind === 'frame') && !streaming(view.state)) return;
+  if (!counted(view, message)) return;
   if (message.kind === 'first') view.pictures.first(message);
   else if (message.kind === 'frame') view.pictures.frame(message);
   else if (message.kind === 'paste-rejected' && streaming(view.state)) {
@@ -329,13 +345,13 @@ function watchButton(v, card) {
 // The band's status, with the questions still open by name: the form's own list, or else the fields the page shows empty.
 function statusOf(v, item, card, form, drafts) {
   const open = askedItems(form).map(one => one.label).filter(label => !drafts.includes(label));
-  return drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id), facts: v.facts, names: [...new Set([...open, ...(v.facts?.left || []).map(box => box.label)])]});
+  return drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id), facts: v.facts, count: oneCount(form), names: [...new Set([...open, ...(v.facts?.left || []).map(box => box.label)])]});
 }
 function drawCard(item, on = view?.on) {
   const form = on?.formState?.(item.id) || item.background, drafts = readyDrafts(item.background, form);
   const named = askedItems(form).filter(one => !drafts.includes(one.label)).length;   // what the drawer's one list asks: the number said is the number of its rows
   const v = viewFor(item), openCount = openHere(form, v.typed).length, leftCount = leftClosed(form, v.typed).length;
-  const card = sessionCard(item, {facts: v.facts, asks: named, open: openCount, left: leftCount, closed: v.state.kind === 'closed', linkOff: shared.formsOpen?.linkOff, pageOpen: !!v.pageOpen, check: form?.check === true});
+  const card = sessionCard(item, {facts: v.facts, asks: named, open: openCount, left: leftCount, closed: v.state.kind === 'closed', linkOff: shared.formsOpen?.linkOff, pageOpen: !!v.pageOpen, check: form?.check === true, count: oneCount(form)});
   v.card = card; v.item = item;
   holdTold(item.id, card.live === true);
   $('ss-decision').className = `ss-next tone-${card.tone}`;
@@ -371,6 +387,7 @@ function drawCard(item, on = view?.on) {
   // One band says the state (owner, 21 Dec 2026): the card's own sentence is in it, so it is not repeated under the picture.
   // Why-changed: "Use the page's own Submit" / "Reading the page…" stood under the picture (Claude review on #4832) — owner, 21 Dec 2026: the band says the state, everything happens in the app and Send is a later step.
   const status = statusOf(v, item, card, form, drafts);
+  traceStatus(v, status.kind);
   bandShown(status);
   $('ss-next-title').textContent = status.title;   // the hidden heading says what the band says
   const day = asksIfSent(card) ? (v.day ||= sentDay(item)) : null;   // kept with the view: an edited day survives a redraw
@@ -436,7 +453,7 @@ export function renderLive(shown, on) {
     const inPage = given.length && answersInPage(item) ? await answerInPage(item, given, on) : 'gone';
     const taken = one => keepDraft(open, item, one.question, null, 'placed', one.value);   // saved or in the page: no draft any more (A112)
     if (inPage !== 'gone') { if (inPage === 'done') given.forEach(taken); pressed.disabled = inPage === 'done'; return; }
-    const typed = given.filter(each => !each.picks);   // this form's own options are never kept as an answer (Claude review on #5041): they are asked again
+    const typed = given.filter(each => !each.picks && !each.choose);   // this form's own options, and a consent the person pressed, are never kept as an answer (Claude review on #5041): they are asked again
     if (!await keepAnswers(typed, on, item)) { pressed.disabled = false; return; }   // kept by the app's own judgment, no question (owner, 22 Dec 2026)
     typed.forEach(taken);
     await on.again?.();

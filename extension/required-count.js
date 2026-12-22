@@ -8,10 +8,12 @@
    */
   window.__jobadabraRequiredCount = rows => {
     const list = (Array.isArray(rows) ? rows : []).filter(Boolean);
-    const need = list.filter(row => row.required === true && row.type !== 'file');
+    // Why-changed: a required upload counted only while empty (a "slot" beside the questions) — A98, owner's live test of 0.9.85 via coordinator 27: the panel said 6 of 7
+    // where the app said 7 of 8. A required upload is a required question, filled or not; `slots` still names the empty ones for "Attachments left".
+    const need = list.filter(row => row.required === true);
     const filled = need.filter(row => row.filled === true).length;
     const pending = list.filter(row => row.required !== true && row.blocks === true && row.filled !== true).length;
-    const slots = list.filter(row => row.required === true && row.type === 'file' && row.filled !== true).length;
-    return {required: need.length, filled, pending, slots, total: need.length + pending + slots, left: need.length - filled + pending + slots};
+    const slots = need.filter(row => row.type === 'file' && row.filled !== true).length;
+    return {required: need.length, filled, pending, slots, total: need.length + pending, left: need.length - filled + pending};
   };
 })();

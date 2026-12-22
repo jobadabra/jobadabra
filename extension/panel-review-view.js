@@ -126,11 +126,12 @@
         pending && t('panel.answersToReview', 'Other answers left: {count}', {count: pending})].filter(Boolean).join(' · ');
     }
 
-    // Draw the open card's count and bar for required fields. The compact ring still counts every blocker.
+    // Draw the open card's count and bar: the one N of M the ring, the app's steps and its drawer say (required questions, uploads included, and the answers Ready waits on).
     function renderProgress({pageMark, ready, needsYou, readyWords, moved, markStepWords, tally, shown, session}, heading) {
-      const {required: total, filled} = tally;
-      const done = total ? Math.round(100 * filled / total) : 0;
-      $('.progress-line b').textContent = progressTitle({pageMark, ready, needsYou, readyWords, total, left: total - filled, moved, markStepWords, session}, heading);
+      // Why-changed: the open card counted the required non-upload fields while the ring counted every blocker — A98, owner (22 Dec 2026, "Required + CV upload (Recommended)"): one N of M.
+      const {total, left} = tally;
+      const done = total ? Math.round(100 * (total - left) / total) : 0;
+      $('.progress-line b').textContent = progressTitle({pageMark, ready, needsYou, readyWords, total, left, moved, markStepWords, session}, heading);
       $('.progress-line span').textContent = moved || pageMark || needsYou || afterSend(session) ? '' : ready ? t('panel.allFilled', 'every required field is filled') : total ? t('panel.requiredFilled', 'required fields filled') : '';
       $('.bar i').style.width = `${moved || pageMark ? 0 : ready ? 100 : done}%`;
       const breakdown = $('.progress-breakdown');

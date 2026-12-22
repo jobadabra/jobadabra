@@ -10,6 +10,7 @@ const PLACES = {
   'search-failed': {title: 'searchTitle', ask: '', chips: [], words: 'expected', sent: 'sentFailed'},
   application: {title: 'applicationTitle', ask: 'happened', chips: APPLICATION, words: 'anythingElse', sent: 'sentApplication'},
   connect: {title: 'connectTitle', ask: '', chips: [], words: 'anythingElse', sent: 'sentConnect'},
+  update: {title: 'updateTitle', ask: '', chips: [], words: 'anythingElse', sent: 'sentUpdate'},   // an update that did not finish (pages/update-dialog.js); owner, 22 Dec 2026: "Yes, as shown (Recommended)"
   'application-end': {title: 'applicationTitle', ask: 'happened', chips: APPLICATION, words: 'anythingElse', sent: 'sentApplication'},
 };
 /** The window of a place: {title, ask, chips: [[code, word]], words, sent}, each a key of pagesReport. A place without its own window is an app page. */

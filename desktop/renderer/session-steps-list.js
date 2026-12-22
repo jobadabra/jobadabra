@@ -47,6 +47,8 @@ function yourTurnWords(item, left, go) {
 }
 /** The name of the drawer's own next button for a session in Jobadabra's browser (A78), from what its card said (`held`: {id, live}): Send while its page is held, else Continue, a closed application's one button. */
 export const goName = (item, held) => (!item.background ? '' : buttonOf([held?.id === item.id && held.live ? 'ReviewSend' : 'Continue']));
+/** -> the panel's one count from its report ({total, left}: required questions, uploads included, plus the AI's answers Ready waits on), or null from an older panel. */
+export const oneCount = state => (Number(state?.count?.total) > 0 ? {total: Number(state.count.total), left: Math.max(0, Number(state.count.left) || 0)} : null);
 // The steps the window derives from the session and its form report: a Chrome session, or a hidden one whose log is gone (the app restarted).
 // `go`: the name of the drawer's own next button for a session in Jobadabra's browser (Send when its page is held, Continue or Fill it again when it is closed), from the card (pages/session-steps.js).
 function derivedSteps(item, state, submitted, time, go) {
@@ -58,7 +60,9 @@ function derivedSteps(item, state, submitted, time, go) {
   const total = Number(state?.total) || 0, left = Math.max(0, Number(state?.left) || 0);
   if (total && !state.account) {
     steps.push({tone: 'done', text: t('helperState.readFormFields', {count: total})});
-    steps.push({tone: 'done', text: t('helperState.filledOf', {done: total - left, total})});
+    // A98 (owner, 22 Dec 2026, "Required + CV upload (Recommended)"): the panel's one count when its report carries it, so the steps, the drawer and the panel say one N of M.
+    const one = oneCount(state) || {total, left};
+    steps.push({tone: 'done', text: t('helperState.filledOf', {done: one.total - one.left, total: one.total})});
     const suggested = (state.proposals || []).filter(proposal => proposal?.value).length;
     if (suggested) steps.push({tone: 'done', text: t('helperState.answersSuggested', {count: suggested})});
   }

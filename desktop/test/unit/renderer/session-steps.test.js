@@ -96,3 +96,11 @@ test('the step names the button the drawer has: Send for a held page, else Conti
   for (const background of [{kept: true}, {kept: false}, {}]) assert.equal(goName({id: 'a', background}, {id: 'a', live: false}), 'Continue');
   assert.equal(goName({id: 'a'}, null), '');
 });
+
+// A98 (owner's live test of 0.9.85; owner, 22 Dec 2026, AskUserQuestion: "Required + CV upload (Recommended)"): the steps said 7 of 8 where the page's panel said 6 of 7.
+// The panel's report carries its one count (`count`); the steps say that, and "Read N form fields" stays the page's own number.
+test('A98: the steps say the panel\'s one count when the report carries it', () => {
+  const lines = texts(sessionSteps({status: 'done'}, {total: 9, left: 2, count: {total: 8, left: 1}}));
+  assert.ok(lines.includes('done: Filled 7 of 8'), lines.join(' | '));
+  assert.ok(texts(sessionSteps({status: 'done'}, {total: 8, left: 1})).includes('done: Filled 7 of 8'), 'an older panel without the count: its total and left, as before');
+});

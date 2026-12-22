@@ -9,6 +9,7 @@ import {ROOT} from './root.js';
 import {openCdpSession} from './cdp-session.js';
 import {openFrameTargets} from './frame-targets.js';
 import {CV_FILES} from '../renderer/cv-files.js';
+import {traceOf} from '../renderer/live-trace.js';
 
 const liveModule = () => import(pathToFileURL(path.join(ROOT, 'desktop', 'ready-fill', 'live.mjs')).href);
 
@@ -111,6 +112,9 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     opened.add(id);
     return {ok: true};
   });
+  // Why (22 Dec 2026, A108: a view froze on the form after a confirmed Send, and nothing said whether its pictures stopped or were dropped): the screen reports each change of its view's
+  // state and of the Send's status; main writes it as codes and counts only, checked again here (traceOf), never what the page says.
+  ipcMain.handle('liveTrace', (_, session, fact) => { const line = traceOf(fact || {}); if (line) log('apply', 'live view state', {session: String(session || '').slice(0, 16), ...line}); return true; });
   // Why (21 Dec 2026; A96, 22 Dec 2026): the page's own window does not follow the card, so main itself keeps the person's hands off a form the app is filling or sending, and answers {held: true} so the window can say why nothing happened.
   ipcMain.handle('liveInput', (_, session, message) => { const id = String(session || ''); if (filling(id)) return {held: true}; views.get(id)?.input(message); return true; });   // held: the window says why nothing happened (A96)
   // Why (21 Dec 2026): the drawer closes its view when the person leaves the page; the same form shown in its own window must go on.
