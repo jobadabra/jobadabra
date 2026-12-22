@@ -71,3 +71,9 @@ test('the window hands the ⋯ its actions before its first wait', () => {
   const wired = app.indexOf('\nsessionMenu();'), first = app.search(/\n(const [^\n]*= )?await /);
   assert.ok(wired > 0 && wired < first, `sessionMenu() at ${wired}, the first await at ${first}`);
 });
+
+test('A179: a confirmed application offers neither Cancel application nor Dismiss job', () => {
+  const said = labels(held('receipt_confirmed', {submittedAt: 1}));
+  assert.doesNotMatch(said.join('|'), /Cancel application|Dismiss job/);
+  assert.ok(said.includes('View job'));
+});
