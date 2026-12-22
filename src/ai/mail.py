@@ -51,6 +51,7 @@ from .mail_record import (  # noqa: F401 — re-exported: callers and tests use 
     MOVED, MOVED_FIELDS, _events_index, _moment, _near, _plain, _stage_for, _value, advance,
     changes_of, changes_readable, gmail_link, record,
 )
+from .mail_since import Since
 from .mail_lines import (  # noqa: F401 — re-exported: callers and tests use `mail.<name>`
     EMOJI, EVENT_KIND, SHORT_KIND, _label, _short, _who, ask, blocks, item, question,
 )
@@ -202,6 +203,7 @@ def skipped_line(error):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--days', type=int, default=2, help='how far back to search Gmail')
+    parser.add_argument('--after', type=int, help='search only for mail since this moment (epoch seconds)')
     parser.add_argument('--send', action='store_true', help='send the summary and reminders to Telegram')
     parser.add_argument('--dry-run', action='store_true', help='classify and print; write nothing')
     parser.add_argument('--no-calendar', action='store_true')
@@ -216,6 +218,8 @@ def main(argv=None):
         print('Gmail + Calendar is off: Google is not connected or JOBADABRA_DISABLE includes mail. '
               'See README → Gmail and Calendar.')
         return 0
+    if args.after:
+        google = Since(google, args.after)
     stores = open_stores()  # the active store: this Mac's (sqlite) or Notion; JOBADABRA_STORE picks it
     sender = reminder_sender = items_sender = None
     from ..features import disabled
