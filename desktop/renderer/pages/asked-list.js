@@ -6,6 +6,7 @@ import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
 import {actionButton} from './action-row.js';
 import {icon} from '../icons.js';
+import {knockoutIcon} from './knockout-mark.js';
 import {answerControl, exactPicks} from '../question-control.js';
 import {askedItems} from '../asked-items.js';
 
@@ -95,9 +96,10 @@ function controls(row, {write, showInPage, typed, isLast, keep}) {
 }
 /** Whether an agreement's shown text begins with its own name: the row then says it once. */
 const namesItself = (item, write) => item.kind === 'tick' && !!write && !!item.agreement?.text && flat(item.agreement.text).startsWith(flat(item.label));
-/** A row's name, and its knockout mark. */
-const rowHead = (item, write) => [...(namesItself(item, write) ? [] : [el('b', 'ss-need-title', item.unnamed ? t('pagesDynamicSessionReports.m350', {unnamed: item.unnamed, count: item.unnamed}) : item.shown)]),
-  ...(item.knockout ? [el('b', 'ss-need-knock', t('pagesDetails.knockout'))] : [])];
+/** A row's name; none where its control says it. */
+const rowHead = (item, write) => (namesItself(item, write) ? [] : [el('b', 'ss-need-title', item.unnamed ? t('pagesDynamicSessionReports.m350', {unnamed: item.unnamed, count: item.unnamed}) : item.shown)]);
+/** A knockout question's mark, after its answer control (owner, 22 Dec 2026). */
+const knockMark = item => (item.knockout ? [knockoutIcon()] : []);
 
 /** What a given answer is shown as in its kept row: the value, the options picked, or nothing for an agreement (its text is the row's own). */
 const shownOf = row => (row.item.kind === 'tick' ? '' : row.item.kind === 'several' ? answerOf(row).picks.join(', ') : String(row.value || '').trim());
@@ -133,7 +135,7 @@ function answered(row, shown) {
   const done = el('div', 'ss-ask-done');
   done.append(...(shown ? [el('b', '', shown)] : []), el('span', 'muted small ss-ask-used', t('pagesReadyTab.usedOne')));
   // An agreement's name is said here too: no box is left to carry its text (Codex review on #5091).
-  row.body.replaceChildren(...rowHead({...row.item, knockout: false}, false), done);
+  row.body.replaceChildren(...rowHead(row.item, false), done);
 }
 
 /** A row that was answered here and is no longer asked by the page: its name, the answer given, "Filled in the page"; nothing to press. */
@@ -158,7 +160,7 @@ function draftHooks(row, line, parts) {
   if (row.item.kind !== 'choice' && row.item.kind !== 'several') return;
   row.notPlaced = (result, was) => {
     if (result === 'refused') parts.keep?.(row.item, null, 'refused', was);
-    line.replaceChildren(...controls(row, {...parts, typed: {[row.item.label]: result === 'refused' ? '' : was}}));
+    line.replaceChildren(...controls(row, {...parts, typed: {[row.item.label]: result === 'refused' ? '' : was}}), ...knockMark(row.item));
   };
 }
 
@@ -184,6 +186,7 @@ export function askedList(state, {write = null, namesOnly = false, showInPage = 
     if (shown !== undefined) { renderKept(row, rows.length + 1, shown); rows.push(row); list.append(row.node); continue; }
     const line = el('div', 'ss-ask-line');
     if (!namesOnly) line.append(...controls(row, {write: inTurn, showInPage, typed, isLast, keep}));
+    line.append(...knockMark(item));
     draftHooks(row, line, {write: inTurn, showInPage, isLast, keep});
     row.body.append(...rowHead(item, write && !namesOnly), line);
     if (!namesOnly) rowNote(row, line, write);
