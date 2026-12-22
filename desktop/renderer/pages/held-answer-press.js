@@ -25,6 +25,19 @@ export async function keepAnswers(given, on, item, {inPage = false} = {}) {
 // Why (21 Dec 2026): a drawer row also carries its control (`input`), which Electron's bridge cannot send, so a closed form's Fill it again failed before main could say the page was gone. Only an answer's own fields cross: a value, a tick with its text, the picks with the field's key, or the one option of an agreement (A163).
 const sent = ({question, value, key, picks, tick, text, choose, options}) => ({label: question, ...(typeof tick === 'boolean' ? {key, tick, text} : picks ? {key, picks} : choose ? {key, choose, options} : {value})});
 
+// The question by name and the one step that works for it. Why (A178, 0.9.94): the old words said "press Continue" under a "Continue filling" title, on a drawer with no such button.
+function notTaken(result, missed, given) {
+  const long = result?.tooLong, names = long ? given.filter(one => (one.value || '').length > 4000).map(one => one.question) : missed.length ? missed : given.map(one => one.question);
+  return afterName(long ? 'pagesReadyTab.answerTooLong' : 'pagesReadyTab.answerNotInPage', names.join(' · '));
+}
+// A question that ends its own sentence ("…here?", a required "*" after it too) takes no colon: the words after it start a sentence.
+function afterName(key, question) {
+  const words = t(key, {question});
+  if (!/[?.!:…？]\s*\*?\s*$/.test(question)) return words;
+  const rest = words.slice(question.length).replace(/^\s*:\s*/, '');
+  return `${question} ${rest.charAt(0).toLocaleUpperCase()}${rest.slice(1)}`;
+}
+
 /**
  * `item`: the held session; `given`: [{question, value}] typed in the drawer, {question, key, picks} for the options picked of a several-choice question, or {question, tick, key, text} for an agreement ticked there; `on`: the drawer's callbacks (toast): the keep question (a test answers it);
  * `more`: something else is still asked; `earlier`: what was written before this one, for the one keeping. -> 'done' (written, the run goes on), 'gone' (the page is not held:
@@ -36,8 +49,7 @@ export async function answerInPage(item, given, on, {more = false, earlier = []}
   if (result?.gone) return 'gone';
   if (!result?.ok) {
     const missed = (result?.written || []).filter(each => !each?.ok).map(each => each.label).filter(Boolean);   // the fields that did not take their answer: named, their typed values kept in the drawer
-    const said = result?.error || t(result?.tooLong ? 'pagesReadyTab.answerTooLong' : 'pagesReadyTab.answerNotInPage');
-    on.toast?.(t('pagesReadyTab.continueFilling'), missed.length ? `${said} ${missed.join(' · ')}` : said, sessionPlace(item), 'warn');
+    on.toast?.(t('pagesReadyTab.answerNotTaken'), result?.error || notTaken(result, missed, given), sessionPlace(item), 'warn');
     return missed.some(label => given.some(one => one.question === label)) ? 'refused' : 'failed';   // the page's own no to this field, or anything else (A112)
   }
   for (const one of given) if (result.formOnly?.includes(one.question)) one.formOnly = true;   // remembered on the answer: the keep question may come only after a later one
