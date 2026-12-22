@@ -377,9 +377,11 @@ jobs:
         timeout-minutes: 5
         uses: ./.github/actions/electron-cache
       - name: Install
+        # Why (23 Dec 2026, ae; beta 51057725518, job 157649950809): one request hung and the install stood silent past the 5-minute limit; npm's own request
+        # timeout is also 5 minutes, so it never tried again. Usual run: 12-24 s. A request now ends at 60 s and the install is run once more.
         timeout-minutes: 5
         working-directory: desktop
-        run: npm ci
+        run: npm ci --fetch-timeout=60000 || npm ci --fetch-timeout=60000
       # A run that is NOT tested (no gate) runs the unit tests here; a tested run has them as a leg of the Test matrix, "Unit tests · Mac" (see the comment above `build:`).
       - name: Unit tests · desktop app (Python pipeline and app, side by side)
         id: unit
@@ -532,9 +534,11 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install
+        # Why (23 Dec 2026, ae; beta 51057725518, job 157649950809): one request hung and the install stood silent past the 5-minute limit; npm's own request
+        # timeout is also 5 minutes, so it never tried again. Usual run: 12-24 s. A request now ends at 60 s and the install is run once more.
         timeout-minutes: 5
         working-directory: desktop
-        run: npm ci
+        run: npm ci --fetch-timeout=60000 || npm ci --fetch-timeout=60000
       # A run that is NOT tested (no gate) runs the unit tests here; a tested run has them as a leg of the Test matrix, "Unit tests · Windows" (see the comment above `build:`).
       - name: Unit tests · desktop app (Python pipeline and app, side by side)
         id: unit
@@ -774,9 +778,11 @@ jobs:
         timeout-minutes: 5
         uses: ./.github/actions/electron-cache
       - name: Install the app
+        # Why (23 Dec 2026, ae; beta 51057725518, job 157649950809): one request hung and the install stood silent past the 5-minute limit; npm's own request
+        # timeout is also 5 minutes, so it never tried again. Usual run: 12-24 s. A request now ends at 60 s and the install is run once more.
         timeout-minutes: 5
         working-directory: desktop
-        run: npm ci
+        run: npm ci --fetch-timeout=60000 || npm ci --fetch-timeout=60000
       - name: Unit tests · desktop app (Python pipeline and app, side by side)
         if: matrix.suite == 'unit'
         timeout-minutes: 17
@@ -1109,9 +1115,11 @@ jobs:
         timeout-minutes: 5
         uses: ./.github/actions/electron-cache
       - name: Install the app
+        # Why (23 Dec 2026, ae; beta 51057725518, job 157649950809): one request hung and the install stood silent past the 5-minute limit; npm's own request
+        # timeout is also 5 minutes, so it never tried again. Usual run: 12-24 s. A request now ends at 60 s and the install is run once more.
         timeout-minutes: 5
         working-directory: desktop
-        run: npm ci
+        run: npm ci --fetch-timeout=60000 || npm ci --fetch-timeout=60000
       - name: Unit tests · desktop app (Python pipeline and app, side by side)
         if: matrix.suite == 'unit'
         timeout-minutes: 17
