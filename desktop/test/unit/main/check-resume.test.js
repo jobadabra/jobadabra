@@ -9,7 +9,7 @@ import {checkEnd, createCheckFlow, goesOnByItself, lookAgain, wentOn} from '../.
 
 const URL_ = 'https://jobs.example.test/held', CONFIG = {mode: 'auto', chosenAt: 'chosen', autoConfirmedAt: 'confirmed', auto: {waitMin: 0}};
 async function rig() {
-  const app = {id: 'app', url: URL_, stage: 'Kit ready'}, sections = new Map([['📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [], records = new Map(), logged = [], notices = [];
+  const app = {id: 'app', url: URL_, stage: 'Kit ready'}, sections = new Map([['📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [], records = new Map(), logged = [], fields = [], notices = [];
   const call = async (_storage, entity, method, args) => ({
     'applications.get': () => app, 'applications.section': () => sections.get(args.name) || '', 'applications.set_section': () => { sections.set(args.name, args.markdown); },
     'events.list': () => events, 'events.add': () => { events.push(args); },
@@ -17,11 +17,11 @@ async function rig() {
   const now = () => 1e12, store = createBackgroundApplyStore({}, {call, now, realNow: now, uuid: () => 'attempt'});
   const terminals = {list: () => [...records.values()], byUrl: () => null, record: id => records.get(id), report: () => {}, startForm: item => { const record = {...item, startedAt: new Date(now()).toISOString()}; records.set(item.id, record); return record; }, sessionFor: () => null};
   const controller = createBackgroundApplyController({}, {store, now, started: 0, config: () => CONFIG, uuid: () => 's1', terminals, browser: {ready: () => true, start: async () => ({owner: 'o1'})},
-    stop: () => false, reader: {busy: () => false, take: () => null, takeEnded: () => []}, port: 1, token: () => 'fictional', notify: (...args) => notices.push(args), log: (_, words) => logged.push(words)});
+    stop: () => false, reader: {busy: () => false, take: () => null, takeEnded: () => []}, port: 1, token: () => 'fictional', notify: (...args) => notices.push(args), log: (_, words, more) => { logged.push(words); fields.push([words, more]); }});
   await controller.enqueue([app], 'auto');
   await controller.handle({action: 'poll', owner: 'o1'});
   const tell = payload => controller.handle({owner: 'o1', session: 's1', ...payload});
-  return {store, tell, logged, notices, shown: () => records.get('s1').background, saved: () => store.read(URL_)};
+  return {store, tell, logged, fields, notices, shown: () => records.get('s1').background, saved: () => store.read(URL_)};
 }
 
 test('a solved check: the same run goes on, for the person\'s own Submit; asked again is counted and said', async () => {
@@ -41,7 +41,23 @@ test('a solved check: the same run goes on, for the person\'s own Submit; asked 
   await later.tell({action: 'check-passed', solved: false});
   await later.tell({action: 'manual', reason: 'incomplete_or_uncertain'});
   assert.equal(later.shown().check, undefined, 'past the check, its story ends');
-  assert.deepEqual(r.logged.filter(line => line.startsWith('check:')), ['check: solved by the person, the fill goes on', 'check: the filling did not go on', 'check: a new page still asks for it, solving was not seen', 'check: no longer on the page, the fill goes on']);
+  assert.deepEqual(r.logged.filter(line => line.startsWith('check:')), ['check: solved by the person, the fill goes on', 'check: a hand-over arrived after the pass', 'check: the filling did not go on', 'check: a new page still asks for it, solving was not seen', 'check: no longer on the page, the fill goes on']);
+});
+
+// Why (22 Dec 2026, A200): CI showed a passed check held again by a hand-over nobody could name. This line names it when it happens; the hold is as before.
+test('a check hand-over after the accepted pass is written down with who posted it, and still holds as before', async () => {
+  const r = await rig(), late = 'check: a hand-over arrived after the pass';
+  await r.tell({action: 'manual', reason: 'captcha_preflight', post: 'first read', run: 'w1'});
+  assert.equal(r.logged.includes(late), false, 'the first hand-over is not late');
+  await r.tell({action: 'check-passed', solved: false});
+  await r.tell({action: 'manual', reason: 'captcha_preflight', post: 'judge', run: 'w1'});
+  assert.deepEqual(r.fields.filter(([words]) => words === late).map(([, more]) => more), [{session: 's1', reason: 'captcha_preflight', post: 'judge', run: 'w1', msSincePass: 0, reopened: false}]);
+  assert.deepEqual([r.shown().reason, r.shown().manualOverride, r.shown().check], ['captcha_preflight', true, {again: 1, solved: false}], 'held, as before');
+  const old = await rig();
+  await old.tell({action: 'manual', reason: 'captcha_runtime'});
+  await old.tell({action: 'check-passed', solved: true});
+  await old.tell({action: 'manual', reason: 'captcha_runtime'});
+  assert.equal(old.fields.find(([words]) => words === late)[1].post, 'untagged', 'a post that does not say is named so');
 });
 
 test('a pressed, stopped, cancelled or asked application never goes on, nor a sign-in wall (its own change)', () => {

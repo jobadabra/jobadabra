@@ -50,6 +50,12 @@ export async function lookAgain(item, kept, {askAgain, browser} = {}) {
   browser().checkLook(item.id).catch(() => {});   // not awaited: the look asks the AI; what it finds arrives as the session's next state
   return {ok: true, how: 'running', sessions: [item.id], mode: 'fill', capped: ''};
 }
+/** A check's hand-over after that job's accepted pass: written down with who posted it, and nothing else changes. Why (22 Dec 2026, A200, via coordinator 27): CI showed a passed page held again by a post
+ * no line named; a real case is needed before the hold may change. `was`: the run as last known. Codes and ids only. */
+export function lateCheck(log, session, payload, was, now) {
+  if (!was?.resumedAt || !isCheck(payload.reason)) return;
+  log('apply', 'check: a hand-over arrived after the pass', {session, reason: String(payload.reason).slice(0, 40), post: String(payload.post || 'untagged').slice(0, 20), run: String(payload.run || '').slice(0, 20), msSincePass: now - was.resumedAt, reopened: was.restoredAt > 0});
+}
 /** The extension's 'check-passed' | 'check-still' about a held page (extension/check-passed.js): stored, then shown and reported. {ok: false} when the run may not take it (stopped, a press, asked too often). */
 export async function checkStep({action, solved, pressed, looks}, {item, store, owner, checks, stopped, cache}) {
   const still = action === 'check-still', state = stopped ? null : await store.afterCheck(item.url, item.id, owner, {still, solved: solved === true});

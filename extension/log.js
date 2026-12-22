@@ -30,7 +30,7 @@ export async function decisions() {
 // same line stopped matching. The wire keeps its old key order at every depth; arrays keep theirs.
 const sortedKeys = value => (Array.isArray(value) ? value.map(sortedKeys)
   : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sortedKeys(value[key])])) : value);
-const logBoot = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;   // this worker's log, named on its first line
+export const logBoot = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;   // this worker's log, named on its first line
 let ring = [];
 let loading = null, lastBefore, bootStamped = false, firstNew = null, writing = null, writeAgain = false, appended = 0, written = 0;
 const releasers = [];
