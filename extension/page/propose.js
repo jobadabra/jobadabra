@@ -140,7 +140,7 @@
       const wanted = valueFor(fieldElement(row), value);
       if (!wanted) return {ok: false, why: 'value-refused'};
       // The person's own press is a new try: what the fill's own tries used up on this control (page/attempts.js) does not refuse it.
-      for (const mark of ['data-jobadabra-tried', 'data-jobadabra-gaveup']) fieldElement(row)?.removeAttribute(mark);
+      for (const mark of ['data-jobadabra-tried', 'data-jobadabra-gaveup']) fieldElement(row)?.removeAttribute?.(mark);   // (a group or a stand-in may be no element)
       const result = await window.__jobadabraExtensionFill([{field: row.field, value: wanted, source: 'you, from Jobadabra'}], {}, null, '', false);
       const el = fieldElement(row);
       const current = await find(label);
