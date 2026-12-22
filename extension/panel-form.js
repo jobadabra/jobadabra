@@ -3,8 +3,9 @@
 // window.__jobadabraPanelForm (a content script has no imports). Guarded by app-core/test/panel-widgets, option-groups, control-marks, aria-hidden-select,
 // select-chosen and desktop/test/typed-match, extension-files (the knockout words agree with the app's).
 (() => {
-  // Why (7 Nov 2026): an employer can use the same question text; only our synthetic object identity may receive CAPTCHA display copy.
-  const syntheticCaptchas = new WeakSet();   // words-ok: private display identity, never page classification
+  // Why (7 Nov and 22 Dec 2026): an employer can use the same question text, so only our own object identity marks the check; a tab's next page injects these files again into the same document
+  // while the panel keeps the reader it first took, so the set is one per document, or the owner's robot check read as a question.
+  const syntheticCaptchas = window.__jobadabraCaptchaFields ||= new WeakSet();   // words-ok: private display identity, never page classification
   /** Read private synthetic identity without changing canonical labels, matcher inputs or serialized field keys. */
   const isSyntheticCaptcha = field => syntheticCaptchas.has(field);   // words-ok: private display identity, never page classification
   const SKIP = ['hidden', 'submit', 'button', 'reset', 'search', 'image'];

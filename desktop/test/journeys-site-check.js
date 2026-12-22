@@ -8,6 +8,8 @@ import {createBackgroundApplyStore} from '../lib/background-apply-store.js';
 import {sessionCard} from '../renderer/live-card.js';
 import * as review from '../lib/review.js';
 import {askedItems} from '../renderer/asked-items.js';
+import fs from 'node:fs';
+import vm from 'node:vm';
 
 // The controller and store over a fictional engine store, one job queued and taken by the browser. -> {tell, run}.
 async function held(mode) {
@@ -113,4 +115,21 @@ test('scenario: the person\'s own confirmed press is the time the drawer is give
   const {run, confirmed} = await held('fill'), pressedAt = 1e12;
   await confirmed(pressedAt);
   assert.deepEqual([run().background.state, run().background.humanSubmittedAt], ['receipt_confirmed', pressedAt]);
+});
+
+// Why (owner live, 22 Dec 2026, 0.9.93: the drawer listed "Confirm you are not a robot" as question 4, with no check step): a tab's next page injects the panel's files again into the same document,
+// the panel keeps the reader it first took, and its report asks the second one which row is the check. A stand-in document holding only a robot check; no jsdom (this job installs desktop only).
+test('scenario: a panel reader injected twice still knows its check, so the report says `check` and not a question', () => {
+  const frame = {getClientRects: () => [{}]}, holder = {querySelector: selector => (selector === 'iframe' ? frame : null)};
+  const answer = {value: '', parentElement: holder, closest: () => holder};
+  const document = {querySelectorAll: selector => (selector.includes('captcha-response') ? [answer] : []), querySelector: () => null, getElementById: () => null};
+  const none = () => [], window = {document, __jobadabraReadBack: {customSelects: none}, __jobadabraCoverage: {unread: none, answered: () => false}};
+  const page = vm.createContext({window, document, getComputedStyle: () => ({visibility: 'visible'})});
+  const read = file => vm.runInContext(fs.readFileSync(new URL(`../../extension/${file}`, import.meta.url), 'utf8'), page);
+  read('panel-form.js');
+  const {fields} = window.__jobadabraPanelForm;   // as review.js takes it, once
+  read('panel-form.js');
+  const [check] = fields();
+  assert.equal(check.label, 'Confirm you are not a robot');
+  assert.equal(window.__jobadabraPanelForm.isSyntheticCaptcha(check), true);
 });

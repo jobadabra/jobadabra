@@ -106,3 +106,17 @@ test('a site check whose frame is hidden in a closed shadow root is still a fiel
     assert.equal(form.fields().find(form.isSyntheticCaptcha), undefined, 'a response box loose in the form, with no check drawn, is no field');
   } finally { window.close(); }
 });
+
+// Owner live, 22 Dec 2026 (0.9.93): the drawer listed the check as question 4, "Confirm you are not a robot", with no check step. The next page of a tab injects the panel's files again into the same
+// document: the panel (review.js) keeps the reader it first took, while its payload asks window.__jobadabraPanelForm, the new one, whether a row is the check.
+test('a second injection of the reader still knows the check the first reader listed', () => {
+  assert.ok(JSDOM);
+  const {window} = openPage(JSDOM, html);
+  try {
+    window.eval(read('panel-form.js'));
+    const {fields} = window.__jobadabraPanelForm;
+    window.eval(read('panel-form.js'));
+    const check = fields().find(f => f.el.tagName === 'IFRAME');
+    assert.equal(window.__jobadabraPanelForm.isSyntheticCaptcha(check), true);
+  } finally { window.close(); }
+});
