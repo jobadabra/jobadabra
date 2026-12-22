@@ -13,6 +13,8 @@ import {shared} from './shared.js';
 import {OUTDATED_LINE, isOutdated, relaunch, restartButton} from '../errors.js';
 import {$, savedAgo, show} from './core.js';
 import {jobsChanged, openLogFor, showJobsIn} from './jobs.js';
+import {isSent} from '../jobs-view.js';
+import {dismissedToast} from './session-actions.js';
 import {openView} from './nav.js';
 import {openJobPanel} from './job-panel.js';
 import {loadReports} from './reports.js';
@@ -189,6 +191,24 @@ const doneButton = item => focusButton(t('pagesCommon.done'), 'secondary', () =>
 // Not wanted any more: the application ends as Withdrawn. Never setStatus 'dismissed': the stores keep a real stage (Screening) over it, so the row came back at the next read.
 const letGo = item => finishItem(item, () => window.pilot.markOutcome({url: item.job_url, outcome: 'withdrawn'}).then(result => { if (result?.ok) jobsChanged(); return result; }));
 
+// Outreach the person never applied to (a recruiter wrote): the job is dismissed, or closed where a later stage is kept (src/desktop_status.py); nothing goes to the sender. Undo brings the row back.
+const notInterested = item => {
+  const job = {url: item.job_url, title: item.job, company: item.company};
+  return finishItem(item, () => window.pilot.setStatus(item.job_url, 'dismissed').then(result => {
+    if (result?.ok) { jobsChanged(); dismissedToast(job, job, true, {note: t('pagesFocusReports.nothingSent'), onUndone: () => releaseItem(item)}); }
+    return result;
+  }));
+};
+// The rows about one job's conversation or interview: each needs a way out (owner, 22 Dec 2026: "Yes, on all rows").
+const THEIRS = ['reply', 'book', 'follow_up', 'nudge', 'waiting', 'details', 'happened', 'review'];
+const wayOut = item => (item.applied_to === false ? {icon: 'close', label: t('pagesCommon.dismiss'), title: t('pagesFocusReports.nothingSent'), run: () => notInterested(item)}
+  : {icon: 'close', label: t('pagesFocusReports.withdraw'), title: t('pagesDynamicFocusInterviews.m178', {"storeName": storeName()}), run: () => letGo(item)});
+
+// The words follow the pill the person sees: a row that says Applied is withdrawn from, with or without an applied date.
+const SAYS_APPLIED = ['Applied', 'Confirmation received'];
+/** The ⋯ entry of a conversation's row in Waiting on them or "they wrote last" (pages/focus-waiting.js): the same two ways out, by whether the person applied. */
+const conversationWayOut = job => wayOut({kind: 'waiting', job_url: job.url, job: job.title, company: job.company, page_id: job.page_id || job.url, applied_to: isSent(job) || SAYS_APPLIED.includes(job.stage)});
+
 function focusPrepActions(actions, item, prep) {
   // The prep kit: built on the job's page (a button press: it costs about $0.04), then opened there. A kit from an
   // earlier call offers the new one first; the earlier kit stays on the page, in the ⋯ menu.
@@ -216,16 +236,15 @@ function focusPrepActions(actions, item, prep) {
 
 function focusMoreActions(item) {
   const more = [];
-  if (item.kind.startsWith('feedback') && item.kind !== 'feedback_wait') more.push({label: t('pagesJobs.addActivity'), run: () => openLogFor(item.job_url, `${item.company || item.via || '—'} · ${item.job}`)});
-  if (item.kind === 'feedback') more.push({label: t('pagesFocusReports.skipRequest'), run: async () => {
+  if (item.kind.startsWith('feedback') && item.kind !== 'feedback_wait') more.push({icon: 'plus', label: t('pagesJobs.addActivity'), run: () => openLogFor(item.job_url, `${item.company || item.via || '—'} · ${item.job}`)});
+  // After a rejection there is nothing to withdraw: Dismiss puts the request away and the job stays Rejected (owner, 22 Dec 2026).
+  if (item.kind === 'feedback' || item.kind === 'feedback_wait') more.push({icon: 'close', label: t('pagesCommon.dismiss'), run: async () => {
     dismiss(item);   // it leaves at once, like Done and Skip; undone if Notion refuses it
     const result = await saveFeedbackAction(item, 'skip');
     if (!result.ok) { releaseItem(item); toastMessage(t('pagesCommon.notSaved'), result.error, {view: 'focus'}, 'bad'); }
   }});
   if (item.job_url && item.job_url !== item.link && !/jobadabra|mail\.google/.test(item.job_url)) more.push({icon: 'external', label: t('pagesCommon.openPosting'), run: () => window.pilot.openExternal(item.job_url)});
-  if (['follow_up', 'nudge', 'waiting'].includes(item.kind) && item.job_url && item.page_id) more.push({icon: 'close', label: t('pagesFocusReports.withdraw'),
-    title: t('pagesDynamicFocusInterviews.m178', {"storeName": storeName()}),
-    run: () => letGo(item)});
+  if (THEIRS.includes(item.kind) && item.job_url && item.page_id) more.push(wayOut(item));
   if (item.kind === 'still' && item.job_url && item.page_id) more.push({icon: 'tick', label: t('pagesCommon.done'), run: () => markDone(item)});   // already answered elsewhere
   if (item.kind === 'offer' && item.job_url) more.push({icon: 'close', label: t('pagesCommon.dismiss'), run: () => letGo(item)});   // an offer stays your move until Done or this
   if (item.kind === 'which_job') more.push({icon: 'close', label: t('pagesCommon.dismiss'), run: () => moveEmail(item.event_id, 'hide', item)});
@@ -394,7 +413,7 @@ export async function saveDailyTarget(input) {
 export async function init() {
   paintChartFirst();   // as last drawn: nothing below it moves when Focus is read
   initSuggestions();
-  initWaiting(() => historyShown);
+  initWaiting(() => historyShown, conversationWayOut);
   $('focus-history-toggle').addEventListener('click', () => showHistory(!historyShown));
   window.addEventListener('activity-updated', () => renderOnboarding());
   $('onboarding-hide').addEventListener('click', () => {

@@ -3,7 +3,7 @@
 // jobs-view.js waitingOnThem (in conversation, no Up next item of yours, your message last or none: src/focus_state.py turns); theirTurn's join Your move. Was Jobs' "In conversation" fold. Guarded by test/unit/renderer/focus-waiting.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
-import {el, pill} from '../components.js';
+import {el, moreButton, pill} from '../components.js';
 import {icon} from '../icons.js';
 import {isInbound} from '../origin.js';
 import {theirTurn, turnOf, waitingOnThem} from '../jobs-view.js';
@@ -15,7 +15,7 @@ import {$, show} from './core.js';
 import {openJobPanel} from './job-panel.js';
 import {drawMove} from './schedule-needs-browser.js';
 
-let tab = 'move', moveCount = 0, upNextItems = null, asked = [], turns = {}, historyOn = () => false;   // null: Focus not read yet (or its read failed)
+let tab = 'move', moveCount = 0, upNextItems = null, asked = [], turns = {}, historyOn = () => false, wayOut = null;   // null: Focus not read yet (or its read failed)
 
 /** One conversation's row: its role, stage, who and next step; a click opens the job's page here (owner, 3 Dec 2026: never Notion). */
 function waitingRow(job, mixed, turn) {
@@ -36,6 +36,13 @@ function waitingRow(job, mixed, turn) {
   const body = el('div', 'focus-body');
   body.append(top, meta);
   li.append(round, body);
+  const more = wayOut && job.url ? moreButton([wayOut(job)], t('pagesCommon.more')) : null;
+  if (more) {   // its own press, never the row's: the row opens the job's page
+    for (const type of ['click', 'keydown']) more.addEventListener(type, event => event.stopPropagation());
+    const actions = el('div', 'focus-actions');
+    actions.append(more);
+    li.append(actions);
+  }
   const open = () => openJobPanel(job);
   li.addEventListener('click', open);
   li.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } });
@@ -67,8 +74,9 @@ export function renderWaiting(items, whoWroteLast, stillAsked = []) {
 }
 
 /** The tabs' clicks, and a redraw when the jobs list is read again (a stage changed). `isHistory`: whether Focus shows History instead (pages/focus.js). */
-export function initWaiting(isHistory = historyOn) {
+export function initWaiting(isHistory = historyOn, rowWayOut = wayOut) {
   historyOn = isHistory;
+  wayOut = rowWayOut;
   $('focus-tab-move').addEventListener('click', () => { tab = 'move'; renderWaiting(); });
   $('focus-tab-waiting').addEventListener('click', () => { tab = 'waiting'; renderWaiting(); });
   document.addEventListener('browser-progress', () => renderWaiting());   // the download's share, and the row goes when the browser is there

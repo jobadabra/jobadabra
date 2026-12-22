@@ -1,6 +1,7 @@
 """Matching an email or calendar event to a tracked application: company, agency, contact names, ambiguity.
 Guarded by tests/unit/ai/test_mail_match.py."""
 import re
+from datetime import datetime
 
 from ..notion.funnel import PREPARED_STAGES
 from .mail_read import _field, _is_calendar_address, _people, _role
@@ -167,3 +168,20 @@ def only_job(apps, company, role):
         return None
     named, title = set(_words(role)) - STOP, set(_words(_role(waiting[0]))) - STOP
     return waiting[0] if named <= title or title <= named else None
+
+
+def dismissed_recruiter(rows, email):
+    """The recruiter's job the person dismissed without applying, when `email` is a newer message from its contact's address; else None.
+    `rows`: the store's applications. The dismissal's time is the row's last change, so nothing written before it brings the job back."""
+    sender = email.get('from', '')
+    for row in rows:
+        if _field(row, 'stage') not in ('Dismissed', 'Closed') or _field(row, 'applied_on') or not _same_person(row, sender):
+            continue
+        when = lambda value: datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+        try:
+            newer = when(email.get('date', '')) > when(_field(row, 'updated_at'))
+        except (ValueError, TypeError):   # a time that cannot be read proves nothing: the job stays dismissed
+            newer = False
+        if newer:
+            return row
+    return None

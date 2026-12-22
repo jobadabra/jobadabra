@@ -75,14 +75,15 @@ export async function skipSession(item) {
   if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs();
 }
 /** "Job dismissed" with its Undo, for the application or checked job `about` ({url, title, company, copies}); `closed` false: its form's tab was not found, so the person closes it. */
-export function dismissedToast(job, about, closed = true) {
-  toastMessage({title: t('pagesSessionStates.jobDismissed'), body: closed ? [about.title, about.company].filter(Boolean).join(' · ') : t('pagesSessionStates.skipMissingTab'), target: jobPlace(job), tone: closed ? 'info' : 'warn',
-    action: {label: t('pagesCommon.undo'), run: () => undoDismiss(job, about)}});
+export function dismissedToast(job, about, closed = true, {note = '', onUndone = () => {}} = {}) {
+  toastMessage({title: t('pagesSessionStates.jobDismissed'), body: closed ? [about.title, about.company, note].filter(Boolean).join(' · ') : t('pagesSessionStates.skipMissingTab'), target: jobPlace(job), tone: closed ? 'info' : 'warn',
+    action: {label: t('pagesCommon.undo'), run: () => undoDismiss(job, about, onUndone)}});
 }
 /** Undo of a dismissal: the job's earlier stage, only on the links that action dismissed. It starts nothing: the job is back in the list, and applying is the person's press. */
-async function undoDismiss(job, about) {
+async function undoDismiss(job, about, onUndone = () => {}) {
   const result = await onEveryCopy({url: about.url, copies: about.copies}, url => window.pilot.undoDismiss(url));
   if (!result?.ok) { toastMessage(t('pagesJobs.notChanged'), result?.error || t('pagesCommon.tryAgain'), jobPlace(job), 'bad'); return; }
+  onUndone();
   jobsChanged(job, {stage: result.stage, status: result.status, cancelled: false});
   toastMessage(t('pagesSessionStates.jobBack'), t('pagesSessionStates.jobBackNote'), jobPlace(job), 'good');
   if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs();

@@ -111,6 +111,15 @@ def prep_state(prep_at, reviewed, history=()):
     return current
 
 
+# Kinds of event that prove an application went out, whoever wrote it down.
+SENT = ('Applied', 'Confirmation received')
+
+
+def _applied_ids(rows, by_app):
+    """The keys of the applications the person did apply to (an Applied on date, a stage or an event that says it went out: the words follow what the row shows); the others are outreach they never applied to. Reads only what it is given."""
+    return {_key(r['id']) for r in rows if _field(r, 'applied_on') or _field(r, 'stage') in SENT or any(e['kind'] in SENT for e in by_app.get(_key(r['id']), []))}
+
+
 def _applied_today(rows, by_app, today):
     return _applied_by_day(rows, by_app, today, days=1)[0]['applied']
 

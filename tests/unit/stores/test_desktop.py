@@ -55,6 +55,15 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual((row['title'], row['company'], row['stage']), ('Site Reliability Engineer', 'Acme', 'Saved'))
         self.assertEqual(desktop.jobs(self.db)['jobs'][0]['status'], 'saved')
 
+    def test_dismissing_a_recruiter_lead_dismisses_it_and_undo_brings_it_back(self):
+        """Owner, 22 Dec 2026 (A190): outreach never applied to had no way out; Dismiss answered ok and changed nothing."""
+        stores = memory.open_store()
+        stores.applications.set_stage({'title': 'Site Reliability Engineer', 'company': 'Acme', 'url': 'https://x.test/1'}, 'Recruiter lead', '2026-12-09')
+        result = desktop.set_status(self.db, 'https://x.test/1', 'dismissed', stores)
+        self.assertEqual((result['stage'], result['was'], stores.applications.get('https://x.test/1')['stage']), ('Dismissed', 'Recruiter lead', 'Dismissed'))
+        self.assertEqual(desktop.undo_dismiss(self.db, 'https://x.test/1', result['was'], stores)['ok'], True)
+        self.assertEqual(stores.applications.get('https://x.test/1')['stage'], 'Recruiter lead')
+
     def test_notion_stage_is_the_truth_and_refreshes_the_local_cache(self):
         desktop.set_status(self.db, 'https://x.test/1', 'saved')  # stale local value
         listed = desktop.jobs(self.db, stages={'https://x.test/1': ('Rejected', '', '')}, notion=True)
