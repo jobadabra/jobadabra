@@ -283,6 +283,8 @@ test('the recorded consent radio, whole chain: with Accept consents off it is le
   try {
     const {job, page, report} = await heldForm('asks');
     assert.deepEqual(await radios(page), [false, false]);
+    // The first reports can precede the app's reading of the consent (which option agrees), which the drawer gets with the next one: that report is what this test is about, not the first after the hand-over.
+    for (const stop = Date.now() + capOf(CAP_MS); Date.now() < stop && !report()?.asks?.some(ask => ask.agrees);) await new Promise(resolve => setTimeout(resolve, 100));
     const [item] = drawerOf(job, report());
     assert.deepEqual([item.label, item.kind, item.consent, item.options, item.agrees], ['Data Consent', 'choice', true, ['I agree', 'No, I do not agree'], 'I agree']);   // the drawer's one checkbox
     const given = await answerHeld(await job.item(), [{label: item.label, key: item.key, choose: item.agrees, options: item.options}], job.controller.heldParts);
