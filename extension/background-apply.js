@@ -235,7 +235,7 @@ export async function backgroundRead(tab, step) {
   if (context?.mode !== 'read') return false;
   if (step.kind?.botCheck === true) await reportRead(context, {botCheck: true});
   else if (step.role !== 'form' && step.role !== 'account') await reportRead(context, {unreadable: true});
-  else { forgetJudged(tab.id); readStep(context, 'judging'); await formNext(tab, 0); }
+  else { forgetJudged(tab.id); readStep(context, 'judging'); await formNext(tab, 0, 'read'); }
   return true;
 }
 /** Opens one job the app handed over; a session that could not open goes back to the person, and a read that could not open is reported unreadable. */
@@ -270,7 +270,7 @@ export function pollBackgroundApply(config) {
       if (!row || row.manualRequired || row.attempt || isStopped()) continue;
       const tab = await chrome.tabs.get(row.tab).catch(() => null);
       if (!tab) continue;
-      forgetJudged(tab.id); await formNext(tab, row.frameId || 0);
+      forgetJudged(tab.id); await formNext(tab, row.frameId || 0, 'resume');
     }
     return true;
   })().finally(() => { polling = null; });

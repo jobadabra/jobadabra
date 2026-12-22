@@ -42,7 +42,7 @@ import {stopsOf} from '../../../e2e/lib/pool-shadow.mjs';
 import {doorLines, runEvents} from '../../../e2e/lib/pool-gaps.mjs';
 import * as questionFormats from '../../../lib/question-formats.js';
 import {formatFor} from '../../../renderer/question-kind.js';
-import {strictSetSecret} from '../../strict-set-secret.js';
+import {strictSetSecret} from '../../strict-set-secret.js'; import '../../journeys-step-handback.js';   // last: it loads the extension's form modules, which keep the first Chrome they see
 
 const POSTING = 'https://www.jobs.ch/en/vacancies/detail/12181ac1/', SIGNIN = 'https://auth.jobs.ch/u/login/identifier', FORM = 'https://apply.example/form';
 function journeyOf(id = 'f1') {

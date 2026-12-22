@@ -12,6 +12,7 @@ import {advancePastDue, startJob} from '../lib/apply-hold.mjs';
 import {askedBy} from '../lib/ai-proxy.mjs';
 import {HIDDEN_NEED, backgroundOf, closeHiddenBrowser, linkRuntime, sessionOf, withFormJudge} from '../lib/background-proof.mjs';
 import {CLEARED, CONTINUE_JOBS, EDITED, OWN_CV, SENDS, continueJobs, withSteps} from '../lib/continue-forms.mjs';
+import {logCursor} from '../lib/app-log.mjs';
 import {done, formState, personWorks, wentWrong} from '../lib/continue-steps.mjs';
 import {journeyReport, until} from '../lib/journey-steps.mjs';
 import {addKitJob, removeJobsByUrl, stageOf} from '../lib/seed-data.mjs';
@@ -121,10 +122,12 @@ async function stoppedAtStepTwo(ctx, form, mode, ownFile, row, work = {}) {
 /** Presses the way back in and compares what comes back with what was left. */
 async function goesOn(ctx, form, {before, session, mode, row, press}) {
   const asksFrom = ctx.proxy.stats.asks.length, fieldsFrom = (ctx.answerAsks || []).length, posted = ctx.forms.journeyPosts.length, began = Date.now();
+  const fills = logCursor(ctx.profile, /\[extension\] fill: filled the form/);   // one per step the refill fills
   const pressed = await press();
   if (pressed?.ok === false) throw new Error(`the press was refused: ${pressed.error}`);
   await until('the form never opened again', () => formState(ctx.profile, form), Boolean);
-  await until('the application never stopped for the person again', async () => ({held: await backgroundOf(ctx.page, form.url), form: await formState(ctx.profile, form)}), seen => HANDED(seen.held) && !!seen.form);
+  // Why (22 Dec 2026, A167, run 50981394878): "handed over and a form open" was true with step 2 still empty; the refill says it is done itself, once per step up to the one it was left on.
+  await until('the refill never filled its way back and stopped for the person again', async () => ({fills: fills(), held: await backgroundOf(ctx.page, form.url), form: await formState(ctx.profile, form)}), seen => seen.fills >= before.step && HANDED(seen.held) && !!seen.form);
   row.ms.back = Date.now() - began;
   const after = await formState(ctx.profile, form), asks = ctx.proxy.stats.asks.slice(asksFrom), fields = (ctx.answerAsks || []).slice(fieldsFrom);
   console.log(`  the AI was asked after the press: ${askedBy(ctx.proxy.stats, asksFrom) || 'nothing'} · fields: ${fields.join(', ') || 'none'} · done ${done(before)} → ${done(after)}`);
