@@ -177,7 +177,7 @@ function cardOf(background, facts, options) {
     return asks && card.kind !== 'check' && !wasReady(background) ? askingClosed(closed, background, options) : closed;
   }
   // Why (A166, owner live on 0.9.89, 22 Dec 2026: "the 'Click you are a human' not showed/detected in the drawer"): a site's check on the form before any Send is the drawer's first step, in
-  // the owner's approved words ("Solve the site’s check"), on the live page; the questions left stay listed under it, and the form is never ready while it stands.
+  // the owner's approved words ("Solve the site’s check"), on the live page; the questions left stay under it, with their controls where the held page takes answers (A195, 22 Dec 2026: names alone left nothing to answer with), and the form is never ready while it stands.
   if (options.check && !background.submittedAt && ['review', 'ready'].includes(card.kind)) return checkOnForm(card, background.mode === 'auto', asks, options.takes);
   // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): a held page with fields left and named questions asks them in the drawer, one main button to the next one (owner, 19 Dec 2026, "Build it (Recommended)"); Show it waits in the ⋯.
   // Codex review on #4903: the page's facts come only once the live preview opens, so a held form asks its named questions before them (card.show waits on the facts).
