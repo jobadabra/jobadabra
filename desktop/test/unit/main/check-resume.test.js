@@ -77,14 +77,16 @@ test('Try again on a held check: the same open page is looked at, also after it 
 });
 
 
-// A115: the notice at a check promises "goes on" only where this run does: a site asking again is left to the person with today's words.
-test('the notice at a check says the run goes on, then (asked twice) that the Submit is theirs', async () => {
+// A115, then A172 (owner, 22 Dec 2026, approving the toast picture: "Yes, ship it"): the notice at a check is the employer and the check, in both states, with no sentence;
+// whether the run goes on after a solve is `goesOnByItself` above, said by the drawer.
+test('the notice at a check is the employer and the check, also when the site asks twice', async () => {
   const r = await rig();
   await r.tell({action: 'manual', reason: 'captcha_runtime'});
-  assert.match(r.notices.at(-1)[1], /Solve the check, then Jobadabra goes on\. You press Send\.$/);
+  assert.match(r.notices.at(-1)[0], /: the site has a check$/);
+  assert.equal(r.notices.at(-1)[1], '');
   for (let asked = 0; asked < 2; asked++) {
     await r.tell({action: 'check-passed', solved: true});
     await r.tell({action: 'manual', reason: 'captcha_runtime'});
   }
-  assert.match(r.notices.at(-1)[1], /press Submit yourself\.$/);
+  assert.match(r.notices.at(-1)[0], /: the site has a check$/);
 });
