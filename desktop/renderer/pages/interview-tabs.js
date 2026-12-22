@@ -2,6 +2,7 @@
 // Recordings (on this Mac, not saved yet), Calendar (the month grid and agenda, pages/calendar.js) and Insights (patterns and Practice next).
 // The open tab is kept for a reload (sessionStorage), like the open page (view-memory.js). openView('calendar') opens this page on Calendar.
 import {$, show} from './core.js';
+import {registerPart, visitPart} from './nav-history.js';
 import {featureOpened} from '../feature-signals.js';
 
 export const IV_TABS = ['overview', 'recordings', 'calendar', 'insights'];
@@ -41,8 +42,9 @@ export function countUnsaved(count) {
 
 // Wires the tab buttons and shows the tab kept from before a reload (Overview the first time). Called once by interviews.js init.
 export function initTabs() {
-  for (const tab of document.querySelectorAll('.iv-tabs [data-iv-tab]')) tab.addEventListener('click', () => showIvTab(tab.dataset.ivTab));
+  for (const tab of document.querySelectorAll('.iv-tabs [data-iv-tab]')) tab.addEventListener('click', () => { visitPart('interviews', tab.dataset.ivTab, current); showIvTab(tab.dataset.ivTab); });
   showIvTab(current);
+  registerPart('interviews', showIvTab);
 }
 
 /** The event that opens a job's interview prep dialog (pages/prep.js listens): detail is viewPrep's item {page_id, company, job, url}. */

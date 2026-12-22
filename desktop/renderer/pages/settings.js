@@ -1,4 +1,5 @@
 // Settings page: the overview of every service (AI, Notion, Gmail, Telegram, Always on, extras) and each one's sub-page.
+import {registerPart, visitPart} from './nav-history.js';
 import {date as displayDate} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
@@ -82,6 +83,13 @@ export function settingsPage(name) {
   document.querySelectorAll('.nav[data-view="settings"]').forEach(nav => nav.classList.toggle('active', (nav.dataset.settings === 'profile') === (name === 'profile')));
   document.querySelectorAll('.settings-nav [data-settings-go]').forEach(button => button.classList.toggle('is-active', button.dataset.settingsGo === name));
 }
+// A Settings section the person picked while on Settings: a step Back returns from. Drawing one for a move (openView) records nothing.
+export function pickSettings(name) {
+  const was = pageNow;
+  settingsPage(name);
+  if (pageNow === name) visitPart('settings', name, was);   // held by unsaved edits: no step
+}
+registerPart('settings', settingsPage);
 // One Settings card (setting-<id>): its sub-page, then scrolled to. Used by every link into Settings.
 export function openSetting(id) {
   beforeOpen[id]?.();
@@ -382,7 +390,7 @@ export async function init() {
   });
   document.addEventListener('click', event => {
     const go = event.target.closest('[data-settings-go]');
-    if (go) { settingsPage(go.dataset.settingsGo); document.querySelector('main')?.scrollTo(0, 0); }
+    if (go) { pickSettings(go.dataset.settingsGo); document.querySelector('main')?.scrollTo(0, 0); }
   });
   $('ov-backups').addEventListener('click', () => window.pilot.showBackups());
   $('ov-profile').addEventListener('click', () => settingsPage('profile'));
