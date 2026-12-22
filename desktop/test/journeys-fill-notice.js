@@ -110,7 +110,7 @@ test('A191: the controller\'s own record of a restored job is read as reopened',
 
 
 test('scenario: one application filled, then ready: the bell keeps one line for it, the newest (A197, 210 kept lines)', async () => {
-  const files = {}, storage = {readText: name => files[name] || '', writeText: (name, text) => { files[name] = text; }, settings: () => ({})}, now = Date.now();
+  const files = {}, storage = {readText: name => files[name] || '', writeText: (name, text) => { files[name] = text; }, settings: () => ({})}, now = Date.parse('2026-12-22T10:00:00Z');
   const target = {view: 'sessions', session: session.id, job: session.url};
   for (const [at, payload] of [[now - 60000, {total: 12, left: 5, missing: ['Salary']}], [now, {total: 12, left: 0, missing: []}]]) {
     const {title, body, tone} = await endOfFill(payload, {filled: 12 - payload.left, left: payload.left});
