@@ -70,8 +70,9 @@ test('the drawer of a refused application says it was not sent, spam only when t
   assert.deepEqual(liveButtons(spam).row, ['lookAtForm', 'wasNotSent'], 'never "was it sent?" under "It was not sent"');
 });
 
-test('a sent job with a recorded confirmation says so; "Waiting for a reply" is only for one with nothing yet (A183)', () => {
-  const today = new Date().toISOString().slice(0, 10);
+test('a sent job with a recorded confirmation says so; "Waiting for a reply" is only for one with nothing yet (A183)', t => {
+  t.mock.timers.enable({apis: ['Date'], now: Date.UTC(2026, 11, 22, 12)});
+  const today = '2026-12-22';
   const job = (title, stage) => ({url: `https://jobs.example/${title}`, title, company: 'Acme', stage, status: 'applied', applied_on: today});
   shared.allJobs = [job('Confirmed', 'Confirmation received'), job('Quiet', 'Applied')];
   shared.applyingStage = 'sent';
