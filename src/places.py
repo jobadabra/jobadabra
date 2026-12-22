@@ -413,8 +413,8 @@ def refresh(search, client=None, file=None, store=_store):
     late = load(_late(file))
     if late:
         cache = {**late, **cache}
-        store(file, cache)
-        _late(file).unlink(missing_ok=True)
+        if store(file, cache) is not False:   # False: the run stopped waiting, so this write went back to the late file, which stays
+            _late(file).unlink(missing_ok=True)
     left = unread(search)
     if left:   # said, never silent (13 Nov 2026, run 43328194035 p10): a place read as no name gives no country, no board web search and no place for the place AI
         print(f"Places: not read as a place: {', '.join(left[:3])} (written as a pattern, not a place name); write {'it' if len(left) == 1 else 'each'} as a town or country name in Strategy", flush=True)
@@ -459,6 +459,7 @@ def refresh_quietly(wait=WAIT):
     def store(file, cache):
         with gate:
             _store(_late(file) if gone.is_set() else file, cache)
+            return not gone.is_set()
 
     def work():
         try:

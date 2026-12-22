@@ -62,6 +62,25 @@ class ThePlaceWords(unittest.TestCase):
             places.refresh({}, file=cache)   # the next run keeps what arrived late, so a slow AI is not asked for the same words for ever
         self.assertEqual(sorted(places.load(cache)), ['kept', 'lisbon'])
 
+    def test_a_merge_the_run_stopped_waiting_for_keeps_the_late_answer(self):
+        from src import places
+        release, cache = threading.Event(), Path(self.folder.name) / 'places.json'
+        cache.write_text('{}')
+        (Path(self.folder.name) / 'places.late.json').write_text('{"lisbon": {"kind": "city"}}')
+        real = places.load
+
+        def slow(file=None):
+            release.wait(30)   # a slow disk: the run stops waiting before the merge
+            return real(file)
+        with mock.patch.object(places, 'path', lambda: cache), mock.patch.object(places, 'load', slow), \
+                mock.patch.object(places, 'stale_words', lambda *a: []), mock.patch.object(places, 'unread', lambda search: []), mock.patch('builtins.print'):
+            places.refresh_quietly(wait=0.2)
+            release.set()
+            for thread in threading.enumerate():
+                if thread.name == 'place-words':
+                    thread.join(10)
+        self.assertEqual(sorted({**real(cache), **real(Path(self.folder.name) / 'places.late.json')}), ['lisbon'])
+
     def test_the_wait_is_the_runs_own_when_less_is_left(self):
         from src import places, time_budget
         release = threading.Event()
