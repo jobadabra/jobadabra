@@ -203,7 +203,7 @@
           for (let waited = 0; waited < 4000 && !option && (typed || menuAsOpened.length); waited += 250) { loadMoreOptions(); await sleep(250); option = matchOption(answer); }
           // Nothing matched the answer's text, scrolled to ("Yes" asked, "I have the right to work here" offered): the AI picks the choice that means the same from the menu as it opened; the filter text goes first so they are all shown again.
           if (!option && menuAsOpened.length) {
-            const searchable = el.tagName === 'INPUT';   // a box the menu searches as you type: what it showed may be only the start of its list (searchFor)
+            const searchable = !!searchBoxOf(el);   // a box the menu searches as you type, its own or its popup's (A186, a phone's 250 countries behind a button): what it showed may be only the start of its list (searchFor)
             const reply = await need({kind: 'choose', label: labelOf(el) || '', asked: String(answer).split(' || ')[0], choices: menuAsOpened, ...(searchable ? {searchable, tried: []} : {})});
             const choice = typeof reply === 'string' ? reply : reply?.choice || '';
             if (!choice && reply?.searches?.length) { const found = await searchFor(el, answer, reply.searches); option = found.option; if (found.shown.length) shown = found.shown; }
