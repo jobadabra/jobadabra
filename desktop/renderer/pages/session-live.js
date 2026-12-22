@@ -14,11 +14,10 @@ import {$} from './core.js';
 import {actionButton, drawActions} from './action-row.js';
 import {shared} from './shared.js';
 import {liveButtons, liveCard, recoveryLabel, sessionCard} from '../live-card.js';
-import {buildStage, noteProgress, noteMoved, showAsk} from './live-stage.js';
+import {buildStage, noteProgress, noteMoved, drawStage, showAsk} from './live-stage.js';
 import {canSend, followWindow, isAway, liveLine, openAway, reviewOf, sendRead, showsReview} from './ready-drawer.js';
 import {onLeaveView} from './view-leave.js';
 import {START, step, streaming} from '../live-view-state.js';
-import {stageState} from '../live-frames.js';
 import {plainError} from '../run-warnings.js';
 import {askedList} from './asked-list.js';
 import {askedItems, buttonName, openNames, readyDrafts, shortQuestion} from '../asked-items.js';
@@ -119,7 +118,7 @@ function viewFor(item) {
   expand.onclick = () => setExpanded(mine, !mine.root.classList.contains('is-expanded'));
   hide.onclick = () => dispatch(mine, {type: 'hide'});
   view = mine;
-  drawStage(view);
+  drawStage(view, label => button(label, 'secondary', () => dispatch(mine, {type: 'watch'}), 'eye'));
   return view;
 }
 // The live page in its own window: the same page, so the drawer only gives up the picture; it comes back when that window closes.
@@ -136,30 +135,6 @@ function fromWindow(session) {
   renderLive(view.item, view.on);
 }
 // The stage for the view's state (stageState): the picture, or a note saying what is going on; never a broken image. Drawn again only when it changes, so a press is not lost to a redraw.
-function drawStage(v) {
-  const state = stageState({kind: v.state.kind, note: v.state.note, input: !!v.card?.input});
-  // One way to the page (via coordinator 27, 20 Dec 2026): where the card's main button opens it, Watch live did the same, only smaller. A failed open keeps it: its note names it.
-  const step = v.card?.asks ? '' : v.card?.kind === 'check' ? 'SolveCheck' : {signIn: 'SignIn', finishForm: 'FinishForm'}[v.card?.step] || '';   // a card with questions: its main button is an answer, so Watch live stays
-  if (state.kind === 'off' && !v.state.note && step) Object.assign(state, {action: '', text: t('pagesReadyTab.liveByButton', {button: buttonOf([step])})});
-  v.address.textContent = plainError(v.facts?.address || '');
-  const key = JSON.stringify(state);
-  if (state.kind !== 'off') v.root.hidden = false;
-  if (key === v.drawn) return;
-  v.drawn = key;
-  v.root.classList.toggle('is-empty', state.kind !== 'picture');
-  v.root.dataset.stage = state.kind;
-  if (state.kind === 'picture') { v.empty.replaceChildren(); return; }
-  const lead = state.kind === 'waiting' ? el('span', 'spinner') : icon(state.kind === 'off' ? 'eye' : 'alert');
-  const words = el('div', 'live-empty-words');
-  words.append(el('b', 'live-empty-title', state.title), el('p', 'muted small', state.text));
-  // A page that is only not being watched is no status (owner, 21 Dec 2026): the band says the state, so here is only the quiet button.
-  const quiet = state.kind === 'off' && !v.state.note;
-  v.quiet = quiet && !!state.action;
-  if (quiet) { v.root.hidden = true; v.empty.replaceChildren(); return; }
-  const parts = [lead, words];
-  if (state.action) parts.push(button(state.action, 'secondary', () => dispatch(v, {type: 'watch'}), 'eye'));
-  v.empty.replaceChildren(...parts);
-}
 // Every change of the view's state goes through here (renderer/live-view-state.js step); its effect is main's open (liveOpen, tagged with the ask's number) or close.
 // The view of another session was already closed when this one was built (viewFor), so one streams at a time.
 // One log line when the view's state or the Send's status moves (A108), with how many pictures were painted and dropped since the last line: codes and counts only (live-trace.js).
@@ -181,7 +156,7 @@ function dispatch(v, event) {
   if (effect === 'close') { window.pilot.liveClose(v.id); v.pictures.clear(); }
   if (!streaming(state) && v.root.classList.contains('is-expanded')) { setExpanded(v, false); }   // Expand's Collapse lives in the Live strip, hidden now
   v.root.classList.toggle('is-watching', streaming(state));
-  drawStage(v);
+  drawStage(v, label => button(label, 'secondary', () => dispatch(v, {type: 'watch'}), 'eye'));
   if (view === v && v.on && (wasClosed !== (state.kind === 'closed') || wasShown !== streaming(state))) (v.on.redraw || (() => renderLive(v.item, v.on)))();   // the page found gone (or back): the card, its buttons and the list under it follow
 }
 // Whether the hidden page exists, asked once per card kind (review, ready, a check…), never per redraw (lib/live-view-handlers.js livePage). A filling job is not asked:

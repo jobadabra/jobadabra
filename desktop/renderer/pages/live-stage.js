@@ -5,8 +5,11 @@
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, liveDot} from '../components.js';
+import {icon} from '../icons.js';
+import {buttonOf} from '../next-step.js';
+import {plainError} from '../run-warnings.js';
 import {keyMessage, toPage} from '../live-card.js';
-import {createLagMeter, createPictureSink, createSteadyGate, wheelGoesToPage} from '../live-frames.js';
+import {createLagMeter, createPictureSink, createSteadyGate, stageState, wheelGoesToPage} from '../live-frames.js';
 
 const ZOOMS = [50, 75, 100, 125, 150];
 
@@ -54,7 +57,8 @@ function setZoom(view, step) {
 // The person's mouse, wheel and keys on the picture go to the page as theirs; while the fill runs they wait (the card says so).
 const nativePasteKey = event => !event.altKey && (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v')
   || (event.shiftKey && event.key === 'Insert'));
-function wireInput(v) {
+/** Sends the person's mouse, wheel and keys on `v.img` / `v.screen` to the page (window.pilot.liveInput), while `v.takes()`. Exported for its test. Returns nothing. */
+export function wireInput(v) {
   const send = message => {
     if (!v.takes()) return;
     Promise.resolve(window.pilot.liveInput(v.id, message)).then(answer => { if (answer?.held && !(message.t === 'mouse' && message.type === 'mouseMoved')) noteHeld(v); }, () => {});
@@ -110,6 +114,31 @@ function sayOnPicture(v, ...parts) {
 export const noteHeld = v => sayOnPicture(v, el('span', 'spinner'), el('span', '', heldWords(v.progress)));
 /** A click on a picture that had just moved: nothing was sent to the page (A170). */
 export const noteMoved = v => sayOnPicture(v, el('span', '', t('helperFlow.pageMoved')));
+/** Draws what stands in the picture's place for the view's state `v.state` (live-frames.js stageState): a waiting, closed or not-watched note; `watchButton(label)` builds its Watch live button. Returns nothing. */
+export function drawStage(v, watchButton) {
+  const state = stageState({kind: v.state.kind, note: v.state.note, input: !!v.card?.input});
+  // One way to the page (via coordinator 27, 20 Dec 2026): where the card's main button opens it, Watch live did the same, only smaller. A failed open keeps it: its note names it.
+  const step = v.card?.asks ? '' : v.card?.kind === 'check' ? 'SolveCheck' : {signIn: 'SignIn', finishForm: 'FinishForm'}[v.card?.step] || '';   // a card with questions: its main button is an answer, so Watch live stays
+  if (state.kind === 'off' && !v.state.note && step) Object.assign(state, {action: '', text: t('pagesReadyTab.liveByButton', {button: buttonOf([step])})});
+  v.address.textContent = plainError(v.facts?.address || '');
+  const key = JSON.stringify(state);
+  if (state.kind !== 'off') v.root.hidden = false;
+  if (key === v.drawn) return;
+  v.drawn = key;
+  v.root.classList.toggle('is-empty', state.kind !== 'picture');
+  v.root.dataset.stage = state.kind;
+  if (state.kind === 'picture') { v.empty.replaceChildren(); return; }
+  const lead = state.kind === 'waiting' ? el('span', 'spinner') : icon(state.kind === 'off' ? 'eye' : 'alert');
+  const words = el('div', 'live-empty-words');
+  words.append(el('b', 'live-empty-title', state.title), el('p', 'muted small', state.text));
+  // A page that is only not being watched is no status (owner, 21 Dec 2026): the band says the state, so here is only the quiet button.
+  const quiet = state.kind === 'off' && !v.state.note;
+  v.quiet = quiet && !!state.action;
+  if (quiet) { v.root.hidden = true; v.empty.replaceChildren(); return; }
+  const parts = [lead, words];
+  if (state.action) parts.push(watchButton(state.action));
+  v.empty.replaceChildren(...parts);
+}
 // The page asked for a choice the hidden browser cannot draw: a dropdown's list, or a file. The person answers here; nothing is picked for them.
 export function showAsk(v, message) {
   const done = () => { v.ask.hidden = true; v.ask.replaceChildren(); };

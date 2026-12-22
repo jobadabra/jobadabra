@@ -57,3 +57,30 @@ test('a wheel moves one thing: the page only when the window\'s own scroll can b
   assert.equal(wheelGoesToPage({cancelable: false}, true), false, 'the drawer is already scrolling: it keeps the gesture');
   assert.equal(wheelGoesToPage({cancelable: true}, false), false, 'the page is being filled');
 });
+
+// The window's side of A170: the press and its release are both held back when the picture has just moved under the pointer, and the picture says so.
+test('wired to the picture: a press just after it moved sends neither the press nor its release', async () => {
+  const sent = [], handlers = {}, said = [];
+  const node = () => new Proxy({appendChild(child) { said.push(child); return child; }}, {get: (own, key) => own[key] ?? (key === 'then' ? undefined : () => {}), set: (own, key, value) => { own[key] = value; return true; }});   // any other call does nothing
+  globalThis.window = {pilot: {liveInput: async (_, message) => { sent.push(message); return {}; }}};
+  globalThis.document = {createElement: node, body: node(), addEventListener() {}};
+  globalThis.window.addEventListener = () => {};
+  globalThis.Node = class {};   // components.js draws at import time, so the module is loaded here
+  const {wireInput} = await import('../../../renderer/pages/live-stage.js');
+  let top = 100;
+  const img = {isConnected: false, addEventListener: (type, fn) => { handlers[type] = fn; }, getBoundingClientRect: () => ({left: 0, top, width: 800, height: 450})};
+  const v = {id: 'a', img, screen: {addEventListener() {}, focus() {}, parentNode: node()}, w: 800, h: 450, sx: 0, sy: 40, takes: () => true};
+  const timer = globalThis.setInterval;
+  globalThis.setInterval = () => 0;   // the watch of the picture's place is asked at the press itself here
+  try { wireInput(v); } finally { globalThis.setInterval = timer; }
+  const press = () => { handlers.mousedown({clientX: 10, clientY: 110, buttons: 1}); handlers.mouseup({clientX: 10, clientY: 110, buttons: 0}); };
+  press();
+  assert.deepEqual(sent.map(m => m.type), ['mousePressed', 'mouseReleased'], 'a still picture takes the click');
+  assert.deepEqual([sent[0].sx, sent[0].sy], [0, 40], 'the press says where its picture was');
+  top = 178;   // pushed down under the pointer
+  press();
+  assert.equal(sent.length, 2, 'nothing more was sent');
+  assert.equal(said.length, 1, 'the picture says why');
+  clearTimeout(v.holdTimer);
+  delete globalThis.window; delete globalThis.document; delete globalThis.Node;
+});
