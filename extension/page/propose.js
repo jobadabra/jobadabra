@@ -124,7 +124,9 @@
     const row = await find(label);
     if (!row) return false;
     const el = fieldElement(row), wanted = valueFor(el, value);
-    return !!wanted && accepts(row, el, wanted);
+    // A menu the extension clicked (fill-one.js asks only after the click reported a match) may show a longer option than was typed, "Zurich, Switzerland" for "Zurich": the page's own shown pick counts.
+    const clicked = () => el.getAttribute('aria-invalid') !== 'true' && window.__jobadabraReadBack?.ownPick?.(el) === true;
+    return !!wanted && (accepts(row, el, wanted) || clicked());
   };
   // The stage a Use missed at, one fixed code for the log (never the answer).
   const missWhy = (result, current, row, armed) => (result?.error ? 'fill-error' : result?.held ? 'page-held' : current?.field !== row.field ? 'field-moved' : armed ? 'menu-armed' : 'not-held');

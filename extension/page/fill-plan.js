@@ -139,6 +139,17 @@
     return filled;
   };
 
+  // A menu the page draws itself, typed 'select' (a button with a listbox), that the menu operator (page/controls.js) left empty: its list may only show on a real click, or only what is typed into its
+  // search box, so it is armed like any other menu (A164, 22 Dec 2026). After the operator, never before: a menu it filled has nothing left to click (Claude review on #5203).
+  const armUnpicked = (answers, rowOf, armed) => {
+    for (const item of answers) {
+      const row = rowOf[item.field];
+      if (!row?.custom || row.type === 'combobox' || row.filled || row.legal) continue;
+      const el = D.byId(item.field) || D.one(`[name="${CSS.escape(item.field)}"]`);
+      if (el && !window.__jobadabraReadBack.answered(el) && armCombo(item.field, item.value)) armed.push(row.label);
+    }
+  };
+
   // Arm unanswered voluntary demographic menus with their decline choices.
   const armDemographics = (form, answers, answered, armed) => {
     // Voluntary demographic questions with no answer: pick the menu's decline option, whatever it's called.
@@ -180,5 +191,5 @@
     }
   };
 
-  Object.assign(window.__jobadabraFillKit, {prepareAnswers, describePlan, planContact, planPlain, markContact, rearmLostText, fillAnswerChoices, armDemographics, armPhoneCountry, armProfileMenus});
+  Object.assign(window.__jobadabraFillKit, {prepareAnswers, describePlan, planContact, planPlain, markContact, rearmLostText, fillAnswerChoices, armUnpicked, armDemographics, armPhoneCountry, armProfileMenus});
 })();

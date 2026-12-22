@@ -83,6 +83,12 @@
     return {option: null, shown};
   };
 
+  // The box the menu is searched in: itself when it is an input, else the text box the open popup gave the focus to (a button menu that lists nothing until you type: A164, 22 Dec 2026).
+  const searchBoxOf = el => {
+    const held = document.activeElement;
+    return el.tagName === 'INPUT' ? el : el.getAttribute('aria-expanded') === 'true' && window.__jobadabraSuggest?.textBox(held) ? held : null;
+  };
+
   // A search box whose menu showed choices, none of them the answer (a long list's first page: Greenhouse's School opens on its first 100 schools; owner, 27 Oct 2026: "search,
   // then Other"): each search the AI named is typed for real, in order (the answer's own name, then the list's catch-all), a search that found nothing is passed over, and the
   // AI picks by meaning among what one found, told what was already typed. -> {option, shown}
@@ -183,19 +189,21 @@
           // The menu as it opened (before typing filters it): for the fill-failure report's snapshot (snapshot.js).
           try { (window.__jobadabraMenuSnapshots ||= {})[control.dataset.jobadabraArmed] = window.__jobadabraSnapshot?.({field: el.id || el.name}); } catch {} var shown = []; for (let w = 0; w < 1500 && !shown.length; w += 150) { await sleep(150); shown = optionNodes().map(o => clean(o.textContent)).filter(Boolean).slice(0, 60); } option = matchOption(answer); var menuAsOpened = shown.slice();   // the menu's own choices once drawn (a slow menu: Coop, 8 Oct 2026)
           // Long menus (countries, cities) show only their first entries: type the answer to filter, which the menu accepts once your click has opened it; search-as-you-type fields (Location) load suggestions from the server: type the first part, wait for them.
-          if (!option) Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, String(answer).split(' || ')[0].split(',')[0].trim());
-          if (!option) el.dispatchEvent(new Event('input', {bubbles: true}));
-          for (let waited = 0; waited < 4000 && !option; waited += 250) { loadMoreOptions(); await sleep(250); option = matchOption(answer); }
+          const typed = el.tagName === 'INPUT';   // the value setter below is an input's own: on a button it throws, and the pick was lost
+          if (!option && typed) Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, String(answer).split(' || ')[0].split(',')[0].trim());
+          if (!option && typed) el.dispatchEvent(new Event('input', {bubbles: true}));
+          for (let waited = 0; waited < 4000 && !option && (typed || menuAsOpened.length); waited += 250) { loadMoreOptions(); await sleep(250); option = matchOption(answer); }
           // Nothing matched the answer's text, scrolled to ("Yes" asked, "I have the right to work here" offered): the AI picks the choice that means the same from the menu as it opened; the filter text goes first so they are all shown again.
           if (!option && menuAsOpened.length) {
             const searchable = el.tagName === 'INPUT';   // a box the menu searches as you type: what it showed may be only the start of its list (searchFor)
             const reply = await need({kind: 'choose', label: labelOf(el) || '', asked: String(answer).split(' || ')[0], choices: menuAsOpened, ...(searchable ? {searchable, tried: []} : {})});
             const choice = typeof reply === 'string' ? reply : reply?.choice || '';
             if (!choice && reply?.searches?.length) { const found = await searchFor(el, answer, reply.searches); option = found.option; if (found.shown.length) shown = found.shown; }
-            if (choice) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ''); el.dispatchEvent(new Event('input', {bubbles: true})); for (let waited = 0; waited < 2000 && !option; waited += 250) { await sleep(250); option = optionNodes().find(o => clean(o.textContent) === choice) || null; } }
+            if (choice) { if (typed) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ''); el.dispatchEvent(new Event('input', {bubbles: true})); } for (let waited = 0; waited < 2000 && !option; waited += 250) { await sleep(250); option = optionNodes().find(o => clean(o.textContent) === choice) || null; } }
           }
           // A type-to-search box ignores that scripted typing (its options come from a server after real keystrokes, so it showed none when it opened): the extension types for real. A menu that did show its choices is asked about by meaning above, not typed at again and again.
-          if (!option && !menuAsOpened.length && el.tagName === 'INPUT') { const found = await typeToSearch(el, answer); option = found.option; if (found.shown.length) shown = found.shown; }
+          const box = !option && !menuAsOpened.length && searchBoxOf(el);
+          if (box) { const found = await typeToSearch(el, answer); option = found.option; if (found.shown.length) shown = found.shown; }
         }
         // Picked only when the page shows it (page/menu-pick.js); what was seen goes to flow.js clickCombos and the fill card's reason (observed, not assumed: 9 Oct 2026).
         const opened = el.getAttribute('aria-expanded') === 'true' || optionNodes().length > 0;   // before the pick closes it

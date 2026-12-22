@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Application: Support Engineer</title>
+<style>body{font:15px system-ui;margin:24px;max-width:640px} .field{margin:14px 0} label{display:block;font-weight:600} [role=combobox]{min-width:220px;min-height:30px;text-align:left} .popup{border:1px solid #888;position:absolute;background:#fff;padding:6px} [role=option]{padding:6px}</style></head><body>
+<h1>Your application</h1>
+<!-- A city menu drawn as a button by a design library: the popup lists nothing until something is typed in its own search box, which gets the focus on opening; aria-controls names a list that is not there. Hand-made from the live shape. -->
+<form id="application" onsubmit="return false">
+<div class="field"><label for="first">First name *</label><input id="first" name="first_name" required></div>
+<div class="field"><label for="mail">Email *</label><input id="mail" name="email" type="email" required></div>
+<div class="field" id="place"><label id="city-label" for="city">Location *</label><button type="button" id="city" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-required="true" aria-labelledby="city-label"><span>Select your city</span></button></div>
+<button type="submit">Submit application</button>
+</form>
+<script>(() => {
+  const cities = ['Amsterdam, Netherlands', 'Zurich, Switzerland', 'Belgrade, Serbia'];
+  const button = document.getElementById('city');
+  const close = () => { document.querySelector('.popup')?.remove(); button.setAttribute('aria-expanded', 'false'); };
+  button.addEventListener('click', () => {
+    if (document.querySelector('.popup')) return close();
+    const popup = document.createElement('div'); popup.className = 'popup';
+    const search = document.createElement('input'); search.type = 'text'; search.placeholder = 'Start typing your city';
+    const list = document.createElement('ul'); list.setAttribute('role', 'listbox');
+    search.addEventListener('input', () => {
+      list.replaceChildren();
+      const typed = search.value.trim().toLowerCase();
+      for (const name of typed ? cities.filter(city => city.toLowerCase().includes(typed)) : []) {
+        const item = document.createElement('li'); item.setAttribute('role', 'option'); item.textContent = name;
+        item.addEventListener('click', () => { button.firstElementChild.textContent = name; button.dataset.value = name; close(); });
+        list.append(item);
+      }
+    });
+    popup.append(search, list); document.getElementById('place').append(popup);
+    button.setAttribute('aria-expanded', 'true'); button.setAttribute('aria-controls', 'city-list-not-there'); search.focus();
+  });
+})();</script>
+</body></html>

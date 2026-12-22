@@ -31,3 +31,21 @@ test('a Use for a question the page does not ask, and one the box would not keep
   assert.match(kept.why, /^(not-held|menu-armed)$/, 'the box that empties itself says it did not hold the answer');
   assert.equal((await use('Full name', 'Ada Example')).ok, true);
 });
+
+// A menu drawn as a button whose options are listed as soon as it opens: the menu operator (page/controls.js) fills it itself, so nothing is left to click (Claude review on #5203).
+const MENU = `<!doctype html><title>Apply</title><form onsubmit="return false"><label for="city">Location</label><button type="button" id="city" role="combobox" aria-haspopup="listbox" aria-expanded="false"><span>Select your city</span></button></form>
+<script>const button = document.getElementById('city'); button.addEventListener('click', () => { const open = document.querySelector('ul'); if (open) { open.remove(); button.setAttribute('aria-expanded', 'false'); return; }
+const list = document.createElement('ul'); list.setAttribute('role', 'listbox'); button.setAttribute('aria-expanded', 'true');
+for (const name of ['Zurich', 'Belgrade']) { const item = document.createElement('li'); item.setAttribute('role', 'option'); item.textContent = name; item.addEventListener('click', () => { button.firstElementChild.textContent = name; list.remove(); button.setAttribute('aria-expanded', 'false'); }); list.append(item); }
+document.body.append(list); });</script>`;
+
+test('a menu the menu operator fills itself is left with nothing to click: no badge, not armed', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.route('**/*', route => route.fulfill({contentType: 'text/html; charset=utf-8', body: MENU}));
+    await page.goto('https://jobs.example.com/apply');
+    for (const file of PAGE_FILES) await page.addScriptTag({content: fs.readFileSync(new URL(`../../../extension/${file}`, import.meta.url), 'utf8')});
+    const used = await page.evaluate(() => window.__jobadabraFillOne('Location', 'Zurich'));
+    assert.deepEqual([used.ok, await page.locator('#city').innerText(), await page.locator('[data-jobadabra-armed], .jobadabra-badge').count()], [true, 'Zurich', 0], JSON.stringify(used));
+  } finally { await page.close(); }
+});
