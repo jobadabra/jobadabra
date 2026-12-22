@@ -31,6 +31,11 @@ export const pressedRefused = held => ['refused', 'spam', 'check_failed'].includ
 export const pressedMoved = held => afterPressOf(held) === 'moved';
 /** The form is still open after Send: the person is shown what it still asks. */
 export const pressedForm = held => ['form', 'unsent'].includes(afterPressOf(held));
+/**
+ * The headline of a Send with no confirmation, one source for the drawer (live-card.js) and the page's own panel (lib/review.js, A154): refused, the form still asks, the page moved on, or "Was this sent?".
+ * Why (owner, 22 Dec 2026, via coordinator 27, "Yes, ship it (Recommended)": "Send pressed + page moved on → Sent, 'Not confirmed yet'"): a moved page reads as its Sent row does, never "Was this sent?".
+ */
+export const sendTitleKey = held => (pressedRefused(held) ? 'pagesApplying.refusedTitle' : pressedForm(held) ? 'pagesApplying.formStillTitle' : afterPressOf(held) === 'moved' ? 'pagesApplying.notConfirmedYet' : 'pagesApplying.wasItSent');
 
 /** The hand-overs that end a Ready form's run for good (a subset of lib/background-apply-store.js FINISHED_REASONS): the person's Stop or Cancel, a mode change, or a posting
  * or form that went away. A closed app or an update restart keeps it in Ready to send: its kept copy reopens (review on #4917). */

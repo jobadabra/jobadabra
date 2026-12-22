@@ -6,7 +6,7 @@ import '../i18n/activity-notices.js';
 import {t} from '../i18n/index.js';
 import {date} from '../i18n/format.js';
 import {backgroundStatus} from './background-status.js';
-import {pressedForm, pressedRefused, afterPressOf, pressedUnsure} from './ready-groups.js';
+import {pressedForm, pressedRefused, afterPressOf, pressedUnsure, sendTitleKey} from './ready-groups.js';
 import {endingTitle} from './ending-words.js';
 import {formGone} from './handed-words.js';
 import {servedForm, serverReason} from './server-form.js';
@@ -61,7 +61,7 @@ function unsureCard(background, cancelling) {
   // Why (21 Dec 2026, owner via coordinator 27, A63/A65, A88; the pictures approved): a form still open after Send says what it still asks, a refused one says the site did not accept it, each with when Send was pressed (the person's own Send comes after reading that);
   // every other case asks plainly "Was this sent?" with the press time. Neither draws a Submit: the person's own Send is on the page.
   const refused = pressedRefused(background), form = refused || pressedForm(background), at = background.submittedAt, when = at ? t('pagesApplying.pressedAt', {date: date(at, {day: 'numeric', month: 'short'}), time: new Date(at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}) : '';
-  return {kind: 'unsure', live: !background.cloudAt, title: t(refused ? 'pagesApplying.refusedTitle' : form ? 'pagesApplying.formStillTitle' : 'pagesApplying.wasItSent'), meta: when, pill: cancelling ? pillOf(background, cancelling) : null, tone: 'warn', frame: '',
+  return {kind: 'unsure', live: !background.cloudAt, title: t(sendTitleKey(background)), meta: when, pill: cancelling ? pillOf(background, cancelling) : null, tone: 'warn', frame: '',
     note: t(pressNoteKey(background, refused, form)), input: !background.cloudAt, filling: '', marks: false,
     submit: form ? {on: false, hint: t('helperFlow.usePageSubmit')} : null, ...(refused ? {refused} : {})};
 }

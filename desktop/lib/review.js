@@ -8,6 +8,9 @@
 //  2. The last form states come back after a restart only for sessions that still exist (desktop/test/unit/main/review.test.js).
 //  3. A job address alone never moves a session to a tab of another browser run that still reports; the tab's own session mark still does (desktop/test/unit/main/session-tab.test.js). The same holds for every other job-address match (focus report, account handlers, stuck report): they ask this file's heldElsewhere (desktop/test/guards/rules/tab-match-class.test.js).
 import {UNKNOWN} from './after-send.js';
+import '../i18n/screens-pages.js';
+import {t} from '../i18n/index.js';
+import {pressedUnsure, sendTitleKey} from '../renderer/ready-groups.js';
 import {FULL_MAX, fullField, isShared, wholeOf} from '../renderer/full-question.js';
 import fs from 'node:fs';
 import {randomUUID} from 'node:crypto';
@@ -374,7 +377,14 @@ export function report(sessions, payload, now = Date.now()) {
 // A form the site kept open or refused has a known result (lib/after-send.js).
 function unknownMark({outcome, background}) {
   const pressed = !!background?.unsurePress || background?.reason === UNKNOWN;
-  return outcome !== 'submitted' && pressed && background.state !== 'receipt_confirmed' && !['form', 'unsent', 'refused', 'spam', 'check_failed'].includes(background.afterPress) ? {resultUnknown: true} : {};
+  const unknown = outcome !== 'submitted' && pressed && background.state !== 'receipt_confirmed' && !['form', 'unsent', 'refused', 'spam', 'check_failed'].includes(background.afterPress);
+  return {...(unknown ? {resultUnknown: true} : {}), ...sendTitle({outcome, background})};
+}
+// Why (A154, 22 Dec 2026, coordinator 27: the panel says what the drawer says): a filled form after a Send with no confirmation read "Ready to submit" on the page. The panel gets the drawer's own headline,
+// in the app's language (renderer/ready-groups.js sendTitleKey).
+function sendTitle({outcome, background}) {
+  if (outcome === 'submitted' || !pressedUnsure(background)) return {};
+  return {sendTitle: t(sendTitleKey(background))};
 }
 // The form's tab is gone and the page can't report (the extension can't reach the app): its cached "18 of 18, ready"
 // describes a form that no longer exists. Forget it, here and on disk.
