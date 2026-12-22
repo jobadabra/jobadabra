@@ -46,5 +46,8 @@
    ],
    "seconds": 20
   }
+ },
+ "control": {
+  "guard": "with main's extension the case fails: the log never says a second press was refused"
  }
 }
