@@ -14,8 +14,9 @@ import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {openJobPanel} from './job-panel.js';
 import {drawMove} from './schedule-needs-browser.js';
+import {kept, keptOne} from '../view-memory.js';
 
-let tab = 'move', moveCount = 0, upNextItems = null, asked = [], turns = {}, historyOn = () => false, wayOut = null;   // null: Focus not read yet (or its read failed)
+let tab = keptOne('focus-tab', ['move', 'waiting']) || 'move', restored = tab === 'waiting', moveCount = 0, upNextItems = null, asked = [], turns = {}, historyOn = () => false, wayOut = null;   // null: Focus not read yet (or its read failed)
 
 /** One conversation's row: its role, stage, who and next step; a click opens the job's page here (owner, 3 Dec 2026: never Notion). */
 function waitingRow(job, mixed, turn) {
@@ -64,6 +65,7 @@ export function renderWaiting(items, whoWroteLast, stillAsked = []) {
   const blocked = drawMove($('focus-browser'), known && tab === 'move' && !historyOn());   // a schedule that cannot run without Jobadabra's browser
   $('focus-tab-move').textContent = t('pagesDynamicFocusInterviews.yourMove', {count: moveCount + yours.length + blocked});
   $('focus-tab-waiting').textContent = t('pagesDynamicFocusInterviews.waitingOnThem', {count: waiting.length});
+  if (known && restored) { restored = false; if (!waiting.length) tab = 'move'; }   // the kept tab is empty now: today's default
   const onWaiting = known && tab === 'waiting' && !historyOn();   // History hides the tabs and their lists (Gitar on #4524: a redraw must not bring Waiting back over it)
   for (const [id, on] of [['focus-tab-move', !onWaiting], ['focus-tab-waiting', onWaiting]]) { $(id).classList.toggle('is-active', on); $(id).setAttribute('aria-selected', String(on)); }
   document.body.dataset.focusTab = onWaiting ? 'waiting' : 'move';   // style.css hides the Your move list, its empty line and count while Waiting shows
@@ -77,8 +79,8 @@ export function renderWaiting(items, whoWroteLast, stillAsked = []) {
 export function initWaiting(isHistory = historyOn, rowWayOut = wayOut) {
   historyOn = isHistory;
   wayOut = rowWayOut;
-  $('focus-tab-move').addEventListener('click', () => { tab = 'move'; renderWaiting(); });
-  $('focus-tab-waiting').addEventListener('click', () => { tab = 'waiting'; renderWaiting(); });
+  $('focus-tab-move').addEventListener('click', () => { tab = 'move'; kept('focus-tab', tab); renderWaiting(); });
+  $('focus-tab-waiting').addEventListener('click', () => { tab = 'waiting'; kept('focus-tab', tab); renderWaiting(); });
   document.addEventListener('browser-progress', () => renderWaiting());   // the download's share, and the row goes when the browser is there
   document.addEventListener('menu:refresh', () => renderWaiting());   // pages/jobs.js: fired once the jobs are read
 }
