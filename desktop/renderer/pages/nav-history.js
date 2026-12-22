@@ -9,8 +9,11 @@ const split = name => { const [view, ...part] = String(name || '').split('~'); r
 const scroller = () => document.querySelector('main');
 const keepScroll = () => { if (scroller()) scrolled.set(history.at, scroller().scrollTop); };
 
+/** Hands in what a move needs from the window: {openView, openPanel, panelOpen, run, setRun}. */
 export const initHistory = given => { deps = given; };
+/** `show(part)` draws `view`'s remembered part again when a move lands on it. */
 export const registerPart = (view, show) => { parts[view] = show; };
+/** The step showing now ('' before the first page). */
 export const current = () => history.list[history.at] || '';
 
 /** A page opened by the person: the same page on one of its parts is no new step. */
@@ -28,12 +31,16 @@ export function visitPart(view, part, was) {
   history = viewHistory.visit(history, `${view}~${part}`);
 }
 
+/** Recent activity opened over the page, showing `run`: a step of its own. */
 export const panelOpened = run => { keepScroll(); history = viewHistory.openPanel(history, run); };
+/** Recent activity closed: the page under it is the next step. */
 export const panelClosed = run => { history = viewHistory.closePanel(history, run); };
+/** True when there is a step before this one. */
 export const canGoBack = () => history.at > 0;
 /** True when the step before this one is `part` of `view`: a "back to the list" link is then the same as Back. */
 export const previousIs = (view, part) => history.list[history.at - 1] === `${view}~${part}`;
 
+/** Moves 'back' or 'forward' one step: the page, its part, Recent activity and the scroll it was left at; nothing at an end. */
 export function go(way) {
   if (deps.panelOpen()) history = viewHistory.withRun(history, deps.run());   // forward to it again shows the same run
   keepScroll();

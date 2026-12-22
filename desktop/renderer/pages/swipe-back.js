@@ -15,6 +15,7 @@ export function stepBack() {
 }
 const hasBack = () => { const overlay = shownOverlay(); return overlay && overlay.name !== 'activity' ? !holdsTyping(overlay.root()) : canGoBack(); };
 
+/** Starts listening for the two-finger swipe, only where the system allows it (lib/swipe-handlers.js); draws the arrow. */
 export async function initSwipeBack() {
   if (!await window.pilot.swipeAllowed?.()) return;   // macOS "Swipe between pages" off, or not a Mac
   const arrow = el('div', 'swipe-arrow', '←');

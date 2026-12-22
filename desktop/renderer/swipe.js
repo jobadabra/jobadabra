@@ -2,6 +2,7 @@
 export const FULL = 160;      // pixels of sideways scroll that arm the step
 export const QUIET_MS = 120;  // no event for this long: the gesture is over
 
+/** A gesture that has not started: what wheel() takes first. */
 export const start = () => ({kind: '', pulled: 0, peak: 0, fading: 0, last: -Infinity});
 
 /**
