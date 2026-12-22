@@ -48,12 +48,12 @@ const fillRunning = tab => run(tab, 0, () => { try { return JSON.parse(document.
 export async function formReady(tab, frameId, payload) {
   if (!claimsReady(payload)) return;
   if (await fillRunning(tab)) return;
-  return askForm(tab, frameId);
+  return askForm(tab, frameId, false, null, 'report');
 }
 
 // After a fill, whatever the panel's count says (owner, 9 Oct 2026: the CV was in, the step was done, nothing asked what comes next because the count of HTML-required boxes was not "ready"):
 // the AI looks at the page's real state once per page state, and a middle step's own next button is pressed (next-step.js).
-export const formNext = (tab, frameId = 0) => askForm(tab, frameId);
+export const formNext = (tab, frameId = 0, by = 'fill') => askForm(tab, frameId, false, null, by);
 /**
  * Forget this tab's last page judgment, so the next formNext asks the AI again even when the page looks as it did.
  * Why (#2221, owner 27 Oct 2026: "clicking check again does nothing"): the panel's Check again and Fill again want a fresh look; a "needs you" the person has dealt with is cleared.
@@ -97,7 +97,12 @@ async function noAnswer(tab, frameId, sig, silent) {
   await run(tab, frameId, markFormStep, [null]);
 }
 
-const nextStepPressed = (pressed, tab, before, frameId) => { if (pressed) readNextStep(tab, before, frameId).catch(() => {}); };
+// The mark goes once the new step's read is over, however it ended (nothing changed, the tab moved, a page with nothing to fill): only its own press's mark, never a later step's.
+const nextStepPressed = (pressed, tab, before, frameId) => {
+  if (!pressed) return;
+  const mark = stepping.get(tab.id);
+  readNextStep(tab, before, frameId).catch(() => {}).finally(() => { if (stepping.get(tab.id) === mark) stepping.delete(tab.id); });
+};
 
 // The page as the judge reads it, once the files we attached show on it (timing.fileMs at most).
 async function settledSketch(tab, frameId, mode) {
@@ -107,10 +112,18 @@ async function settledSketch(tab, frameId, mode) {
   return {sketch: await sketchOf(tab.id, frameId, 'MAIN'), seal: inspected?.seal};
 }
 
+// Tabs between our own "next step" press and that step's fill: tab id -> the press's mark. Why (22 Dec 2026, A167, run 50981394878): a second check judged step 2 about 50 ms after our own
+// "Save and continue", before anything was filled there, and its hand-back stopped every later fill. A look that begins in this window says nothing about the new step, so none is taken.
+// A site's check, a sign-in and the person's Stop do not come through here. Guard: desktop/test/journeys-step-handback.js.
+const stepping = new Map();
+/** The new step's fill has ended (fill-flow-steps.js): its verdict may be asked again. */
+export const stepFilled = tabId => { stepping.delete(tabId); };
+
 // One look at a time per tab (`looking` holds the one running). -> true when the judge answered for this page state, false when it was not asked or said nothing.
-async function askForm(tab, frameId, again = false, before = null) {
+async function askForm(tab, frameId, again = false, before = null, by = 'retry') {
   if (looking.has(tab.id)) return false;
-  const look = lookOnce(tab, frameId, again, before);
+  if (!before && stepping.has(tab.id)) { decide('panel', 'form check skipped: the new step is not filled yet', {by}); return false; }   // `before`: the person's own answer, judged as they asked
+  const look = lookOnce(tab, frameId, again, before, by);
   looking.set(tab.id, look);
   let seen;
   try { seen = await look; } finally { looking.delete(tab.id); }
@@ -126,13 +139,13 @@ async function askForm(tab, frameId, again = false, before = null) {
  */
 export async function formAfterAnswer(tab, frameId, before) {
   while (looking.has(tab.id)) await looking.get(tab.id).catch(() => {});
-  return askForm(tab, frameId, false, before);
+  return askForm(tab, frameId, false, before, 'answer');
 }
 
 // The judge's answer, logged and shown on the page: the panel's flag and the step it words.
-async function showVerdict(tab, frameId, config, sketch, answer) {
+async function showVerdict(tab, frameId, config, sketch, answer, by) {
   let host = ''; try { host = new URL(tab.url).hostname; } catch { /* no address */ }
-  decide('panel', `application form ready?: ${answer.answer}`, {host, step: answer.step || '', ...(answer.fileState ? {file: answer.fileState} : {}), ...(answer.answer === 'blocked' ? {blocked: answer.blockedKind || 'overlay'} : {}), ...(answer.needs ? {needs: answer.needs.slice(0, 60), seen: sketch.controls.filter(item => item.required).map(item => `${item.type}:${item.state}`).join(',').slice(0, 120)} : {})});   // seen: what the AI was shown of the required controls (types and states, never labels or values)
+  decide('panel', `application form ready?: ${answer.answer}`, {host, by, step: answer.step || '', ...(answer.fileState ? {file: answer.fileState} : {}), ...(answer.answer === 'blocked' ? {blocked: answer.blockedKind || 'overlay'} : {}), ...(answer.needs ? {needs: answer.needs.slice(0, 60), seen: sketch.controls.filter(item => item.required).map(item => `${item.type}:${item.state}`).join(',').slice(0, 120)} : {})});   // seen: what the AI was shown of the required controls (types and states, never labels or values)
   shadowCheck(tab, config, sketch, answer, host);   // the fill ladder's fill_verify, logged only (below)
   if (handedToPerson(answer)) endSilence(tab.id);   // handed to the person: Submit or their choice is next (ladder/silence.js)
   await run(tab, frameId, flagAccount, [answer.answer === 'blocked' ? blockedWords(answer.blockedKind) : answer.answer === 'needs_person' ? answer.needs || '' : null]);
@@ -141,7 +154,7 @@ async function showVerdict(tab, frameId, config, sketch, answer) {
 }
 
 // The look itself. -> {answered, pressed (the next step's button was pressed), sig (the page state it read)}.
-async function lookOnce(tab, frameId, again, before) {
+async function lookOnce(tab, frameId, again, before, by) {
   const seen = {answered: false, pressed: false, sig: ''};
   if (before) {
     if (!(await before())) return seen;
@@ -163,12 +176,13 @@ async function lookOnce(tab, frameId, again, before) {
   unanswered.delete(tab.id);
   judged.set(tab.id, sig);
   seen.answered = true;
-  await showVerdict(tab, frameId, config, sketch, answer);
+  await showVerdict(tab, frameId, config, sketch, answer, by);
   if (await backgroundFormReady(tab, frameId, answer, seal)) return seen;
   // The site's own error about what was entered, on a phone number: it is typed again in another writing the AI names from the error text (format-retry.js, at most twice), then the page is judged anew.
   if (answer.answer === 'blocked' && answer.blockedKind === 'error' && await retryRefusedFormats(tab, frameId, config)) { setTimeout(() => { judged.delete(tab.id); askForm(tab, frameId, again).catch(() => {}); }, 2500); return seen; }
   if (answer.answer === 'blocked' && !again) setTimeout(() => { judged.delete(tab.id); askForm(tab, frameId, true).catch(() => {}); }, timing.recheckMs);
   seen.pressed = await pressNext(tab, frameId, answer, sig);   // a multi-step form's next step, when the person turned it on (next-step.js)
+  if (seen.pressed) stepping.set(tab.id, {});   // set while `looking` is still held: no other look can slip between the press and the mark
   return seen;
 }
 

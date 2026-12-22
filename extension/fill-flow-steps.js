@@ -5,7 +5,7 @@ import {decide} from './log.js';
 import {laterLookIsForm} from './later-look.js';
 import {noteRole} from './account.js';
 import {closerLook, lastLook} from './ladder/rung4-picture.js';
-import {formNext, handGivenUpToPerson} from './form-ready.js';
+import {formNext, handGivenUpToPerson, stepFilled} from './form-ready.js';
 import {accountStep} from './account-step.js';
 import {applyPressed, moveTab} from './tabs.js';
 import {noJobPage} from './page-kind-final.js';
@@ -357,6 +357,7 @@ export async function afterFill(step) {
     deadEndHere(tab, jobUrl, host, 'incomplete', [...new Set(open)].slice(0, 3).join(', ') + (named ? ` · try "${named}"` : ''), {left: open.length, aiNamed: !!named});
   }
   if (!result?.error && !accountPage) handGivenUpToPerson(live, 0, result?.trace).catch(() => {});   // a required menu the fill gave up on is the person's (form-ready.js)
+  stepFilled(live.id);   // this step's fill is over: the form may be judged again (form-ready.js)
   if (!result?.error && !accountPage) formNext(live, 0).catch(() => {});   // the AI says what this page needs next, and a middle step's Continue is pressed (next-step.js)
   if (accountAfterFill) accountStep(tab, 0).catch(() => {});   // the account page, now with your details in (above)
 }
