@@ -1,7 +1,9 @@
 // The form as it stood at Send wins over what the fill read, and never brings a secret in (A211).
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {withHeld} from '../src/fill-values.js';
+import {KEPT_CHARS, keptValue, withHeld, withoutPrivate} from '../src/fill-values.js';
+import {notionExtras, runData} from '../src/extension-run-record.js';
+import {answerProblems} from '../../tools/free-ai-eval-metrics.mjs';
 
 const kept = {}, posted = [];
 let page = [];
@@ -50,4 +52,33 @@ test('a page that never answers, or fails, ends the reading by itself and sends 
     (await heldAtSend({id: 7, url: 'https://jobs.example/acme/apply'}))();
   }
   assert.equal(posted.length, before);
+});
+
+test('a long answer of their own is kept whole, up to the limit', () => {
+  const long = 'I led the move. '.repeat(100).trim(), rows = withHeld([{label: 'Why us?', outcome: 'left'}], [{label: 'Why us?', value: long}]);
+  assert.equal(rows[0].value, long);
+  assert.equal(keptValue('Notes', 'a '.repeat(3000)).length, KEPT_CHARS);
+});
+
+test('an ID field the word list misses is kept out when the answer call named it: the row, the Send and the debug data', () => {
+  const label = 'Numéro d’immatriculation fiscale', number = '1 84 12 76 451';   // the list knows no such words
+  assert.equal(keptValue(label, number), number, 'the floor alone lets it through');
+  const run = {private: [label], trace: [{label, outcome: 'filled'}], values: [{label, value: number}], debug: {form: [{field: 'f1', label}], answers: [{field: 'f1', value: number}]}};
+  const data = runData(run);
+  assert.equal(JSON.stringify(data).includes(number), false);
+  assert.equal(JSON.stringify(withoutPrivate(run).debug).includes(number), false);
+  assert.equal(JSON.stringify(withHeld(data.fields, [{label, value: number}], data.private)).includes(number), false);
+});
+
+test('a record too long for Notion’s column has its longest values shortened, and still parses', () => {
+  const fields = Array.from({length: 90}, (_, n) => ({label: `Q${n}`, value: '"'.repeat(2000)})).concat({label: 'Name', value: 'Ada'});
+  const json = notionExtras({data: {fields}}).Data.rich_text.map(part => part.text.content).join('');
+  assert.ok(json.length <= 190000);
+  assert.equal(JSON.parse(json).fields.at(-1).value, 'Ada');
+});
+
+test('the form eval catches an ID field the answer call did not name', () => {
+  const want = {pesel: {empty: true, private: true}};
+  assert.deepEqual(answerProblems({answers: [], private_fields: ['pesel']}, want), []);
+  assert.deepEqual(answerProblems({answers: [], private_fields: []}, want), ['pesel: not named in private_fields']);
 });

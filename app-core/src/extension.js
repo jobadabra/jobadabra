@@ -18,7 +18,7 @@ import { withholdOwner } from './owner-guard.js';
 import { BILLED, billedTo, heldInNotion, learnings, notionExtras, runBlocks, runData, runRecord } from './extension-run-record.js';
 export { BILLED, billedTo, learnings, runData, runRecord };
 import { cvFactsBlock, CV_FACTS_RULE } from './cv-facts.js';
-import { FACT_KEYS, FACT_RULE, LINK_RULE, floorBoxGuess, floorInventedFigure, floorJobSource, floorLinkKind, floorOfficeCommitment, floorUngrounded, typeGuess } from './answer-facts.js';
+import { FACT_KEYS, FACT_RULE, LINK_RULE, PRIVATE_RULE, PRIVATE_SCHEMA, floorBoxGuess, floorInventedFigure, floorJobSource, floorLinkKind, floorOfficeCommitment, floorUngrounded, typeGuess } from './answer-facts.js';
 import { applyPay, payPathOf } from './pay-convert.js';
 import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
 import { answerRoute } from './answer-route.js';
@@ -144,7 +144,7 @@ export function anthropicKey(env) {
 const ANSWER_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['eligible', 'eligibility_note', 'answers', 'pay_asks', 'start_asks', 'permit_asks'],
+  required: ['eligible', 'eligibility_note', 'answers', 'pay_asks', 'start_asks', 'permit_asks', 'private_fields'],
   properties: {
     eligible: { type: 'boolean' },
     eligibility_note: { type: 'string' },
@@ -162,6 +162,7 @@ const ANSWER_SCHEMA = {
       },
     },
     permit_asks: PERMIT_ASKS_SCHEMA,   // right-to-work and sponsorship questions, only read: the code answers them from the person's table (work-answer.js)
+    private_fields: PRIVATE_SCHEMA,   // ID, card and bank fields, only named: the record never keeps their values (fill-values.js)
     start_asks: START_ASKS_SCHEMA,   // an earliest-start question answered from the saved notice period; the code counts the date (start-date.js). Empty when none.
     answers: {
       type: 'array',
@@ -197,7 +198,7 @@ For each form field you are given its id, label, type, whether it is required, a
 - combobox: its options are often not listed (the menu is closed); give the option wording the form most likely uses ("Yes", "No", a country or city name). When options are listed, copy one exactly.
 - checkbox: "checked" or "unchecked".
 ${FACT_RULE}
-${LINK_RULE}
+${LINK_RULE}\n${PRIVATE_RULE}
 ${PERMIT_RULE}
 ${DECLARATION_RULE} ${DECLARES_RULE}
 ${LEGAL_CHOICE_RULE}
@@ -353,7 +354,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
       ...new Map(all.filter((a) => ['preference', 'office_commitment'].includes(a.category) && a.value === '' && known.has(a.field))
         .map(({field, category}) => [field, { field, value: '', category, use: 'kind' }])).values(),
       ...heldKinds(all, known), ...stillMissing.map(unanswered)],
-    cover_letter: kit?.cover_letter || '',
+    cover_letter: kit?.cover_letter || '', private_fields: (result.private_fields || []).filter((id) => fields.some((f) => f.field === id)),
     usd: Math.round((costOf(usage) + costOf(declared.usage || {}) + costOf(knockouts.usage || {})) * 10000) / 10000,
     billed_to: billedTo(usage),   // who paid for the answer: the fill row's "Billed to" (the extension passes it back with the run)
   };

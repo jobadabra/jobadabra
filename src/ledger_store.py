@@ -115,9 +115,12 @@ def sent_form(stores, url, kit=None):
     return {'fields': fields, 'cover_letter': (kit or {}).get('cover_letter', '') if letter else '', 'cv': cv}
 
 
+CUT_AT = (300, 2000)   # where a kept value is cut now, and in records written before 22 Dec 2026
+
+
 def _whole(value, drafts):
     """A kept value is cut at its limit (app-core/src/fill-values.js): the draft it is the start of gives the rest."""
-    return next((draft for draft in drafts if len(value) >= 300 and draft.startswith(value)), value)
+    return next((draft for draft in drafts if len(value) in CUT_AT and draft.startswith(value)), value)
 
 
 def record(stores, url, *, now=None, force=False, posting=ats.posting, cv_path=ledger.DEFAULT_CV,

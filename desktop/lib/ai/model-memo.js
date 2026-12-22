@@ -84,7 +84,8 @@ function walkParts(params, add) {
 // parts' output hash only (the exact key keeps them), so a row case's kept answer still matches loosely. Dated; add one only with that handling in place.
 export const ADDED_SCHEMA_KEYS = {fact: '2026-10-12: the saved fact a form answer rests on (app-core/src/answer-facts.js; no fact = as before)',
   pay_asks: '2026-10-15: a salary asked in another currency or period, converted by the code (app-core/src/pay-convert.js; none = as before)',
-  permit_asks: '2026-12-21: right-to-work questions, answered by the code from the work table (app-core/src/work-answer.js; none = the person is asked)'};
+  permit_asks: '2026-12-21: right-to-work questions, answered by the code from the work table (app-core/src/work-answer.js; none = the person is asked)',
+  private_fields: '2026-12-22: ID, card and bank fields, so the run record keeps no value of them (app-core/src/fill-values.js; none = the word list alone)'};
 function withoutAdded(value) {
   if (Array.isArray(value)) return value.map(withoutAdded).filter(item => !(typeof item === 'string' && item in ADDED_SCHEMA_KEYS));
   if (!value || typeof value !== 'object') return value;

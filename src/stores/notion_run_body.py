@@ -20,7 +20,7 @@ KEY_LIKE = re.compile(r'[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?|
 def kept_value(label, value):
     """A value fit to show beside `label` (at most 300 characters), from a page's own data; None for a secret or nothing."""
     text = str(value if value is not None else '').strip()
-    return None if not text or SECRET_LABEL.search(label or '') or KEY_LIKE.fullmatch(text) else text[:300]
+    return None if not text or SECRET_LABEL.search(label or '') or KEY_LIKE.fullmatch(text) else text[:2000]
 
 
 def _answers(code):

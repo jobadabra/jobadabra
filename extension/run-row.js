@@ -11,3 +11,17 @@ export async function runRowOf(tab) {
   const kept = await chrome.storage.session.get(keyOf(tab.id)).catch(() => ({})), run = kept[keyOf(tab.id)];
   return run?.page === pageKey(tab.url) ? run.id : '';
 }
+
+const privateOf = tabId => `privateFields:${tabId}`;
+/** Keeps the labels of the fields the answer call named as ID, card or bank ones (app-core PRIVATE_RULE), for every run record of this tab's page. */
+export async function keepPrivate(tab, ids, fields) {
+  const labels = (fields || []).filter(field => (ids || []).includes(field.field)).map(field => String(field.label || '')).filter(Boolean);
+  if (!labels.length) return;
+  const all = [...new Set([...(await privateLabels(tab)), ...labels])];
+  await chrome.storage.session.set({[privateOf(tab.id)]: {labels: all, page: pageKey(tab.url)}});
+}
+/** The labels keepPrivate kept for the page `tab` ({id, url}) shows now, from session storage; [] for another page or when none can be read. */
+export async function privateLabels(tab) {
+  const kept = (await chrome.storage.session.get(privateOf(tab.id)).catch(() => ({})))?.[privateOf(tab.id)];
+  return kept?.page === pageKey(tab.url) ? kept.labels : [];
+}

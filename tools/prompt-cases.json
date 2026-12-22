@@ -86,7 +86,7 @@
       "cases": ["tools/free-ai-form-asks.mjs", "tools/free-ai-form-list.mjs"],
       "prompts": {
         "app-core/src/extension.js": ["INSTRUCTIONS"],
-        "app-core/src/answer-facts.js": ["FACT_RULE", "LINK_RULE"],
+        "app-core/src/answer-facts.js": ["FACT_RULE", "LINK_RULE", "PRIVATE_RULE"],
         "app-core/src/answer-declarations.js": ["DECLARATION_RULE", "LEGAL_CHOICE_RULE", "CONSENT_RULE"],
         "app-core/src/answer-examples.js": ["ANSWER_EXAMPLES"],
         "app-core/src/cv-facts.js": ["CV_FACTS_RULE"],

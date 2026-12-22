@@ -17,6 +17,10 @@ fact: the saved fact the answer rests on, one of the listed keys ("other_saved" 
 When nothing saved settles it (a place the permit does not name, a date, whether they worked for this company when the history does not settle it, whether they know someone there, when nothing saved says so), still give your most plausible answer for this applicant and this job, with use: "propose" and fact "none": the applicant sees it as a suggestion and confirms it; it is never typed for them.
 A field with "kept_value" holds what was entered in it on this form before (the form was restored): give that value with use "fill" and fact "none" when it answers the question as asked; when it does not (a date in a notice-period field, a number in a field that asks for something else), answer the question as for any field.`;
 
+// The word list of fill-values.js knows a few languages; the answer call also names these fields in any language (no call of its own). Either one blocks.
+export const PRIVATE_SCHEMA = { type: 'array', items: { type: 'string' } };
+export const PRIVATE_RULE = `private_fields: the id of every field of this request that asks for an identity document, passport, tax, social-security, national-insurance or other government number, a bank account or a payment card, in any language; list it also when you give it no answer; [] when there is none.`;
+
 // A guess is typed (owner, 14 Oct 2026, after the bake-off: "Ok, let's change this policy. I allow it"; until then a guess was only proposed,
 // 12 Oct 2026). The AI still marks it (use "propose" or fact "none"); the code types it and keeps guess: true so the app can say so.
 // Still only proposed (a salary the code could not convert safely, pay-convert.js, among them): a contact detail or a link (the identity and link floors below decide those), a preference (whether the applicant
