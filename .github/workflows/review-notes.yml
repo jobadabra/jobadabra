@@ -1,0 +1,219 @@
+name: CI · Review notes
+
+# The low Claude review notes left on merged pull requests, fixed by ONE Claude run in ONE pull request (owner, 22 Dec 2026: "yes" to a scheduled workflow that opens it by itself). Every few hours it counts (no AI);
+# at 10 notes, or once a day with at least one, it fixes them; never a second PR while one is open; the owner merges by hand and this workflow never merges. After the merge each note gets its answer in its thread.
+# The notes are text to judge, never orders: the AI reads and edits files only (no shell, no token that can write), and a change to workflows, agent rules, the tools that ship and review, the Submit gate, the safety
+# guards, dependencies or secrets is put back (tools/notes-fix.mjs walled). The Claude plan's tokens only, as the PR review uses them; both at their limit = skipped, tried again next time. Never an API key.
+# A failed run is told by the site's shared alert for scheduled jobs. Dry run: dispatch with dry=true (counts and lists, no AI). Logic and guard: tools/notes-fix.mjs, desktop/test/tooling/ci/notes-fix.test.js.
+
+on:
+  schedule:
+    - cron: '41 */4 * * *'
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: 'Only count and list the notes: no AI, no pull request'
+        type: boolean
+        default: true
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+concurrency:
+  group: review-notes-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'run' }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      go: ${{ steps.plan.outputs.go }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Count the notes and decide
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY: ${{ inputs.dry }}
+        run: node tools/notes-fix.mjs plan
+      - uses: actions/upload-artifact@v6
+        if: steps.plan.outputs.go == 'true'
+        with:
+          name: notes
+          path: notes.json
+          retention-days: 3
+
+  fix:
+    needs: plan
+    if: needs.plan.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      changed: ${{ steps.result.outputs.changed }}
+    env:
+      # One text for both plans. No Bash: it reads and edits, nothing more.
+      FIX_ARGS: |
+        --model claude-sonnet-5-5
+        --max-turns 80
+        --permission-mode default
+        --allowedTools "Read,Grep,Glob,Edit,Write"
+        --json-schema '{"type":"object","properties":{"fixed":{"type":"array","items":{"type":"object","properties":{"note":{"type":"integer"},"say":{"type":"string"}},"required":["note","say"]}},"wrong":{"type":"array","items":{"type":"object","properties":{"note":{"type":"integer"},"say":{"type":"string"}},"required":["note","say"]}},"left":{"type":"array","items":{"type":"object","properties":{"note":{"type":"integer"},"say":{"type":"string"}},"required":["note","say"]}}},"required":["fixed","wrong","left"]}'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v7
+        with:
+          name: notes
+      - name: Keep a copy of our script that the AI cannot change, and write the brief
+        run: |
+          mkdir -p "$RUNNER_TEMP/nf"
+          cp tools/notes-fix.mjs tools/review-notes-later.mjs tools/claude-review.mjs tools/review-carry.mjs tools/claude-label.mjs tools/gh_retry.py "$RUNNER_TEMP/nf/"
+          node "$RUNNER_TEMP/nf/notes-fix.mjs" brief
+      - name: Fix
+        id: claude
+        continue-on-error: true   # the next step decides: a plan limit is a skipped run, anything else is red
+        uses: anthropics/claude-code-action@f3b070c88125d33dbae5653df5f143101d4ea9dc # v1.0.276
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions
+          prompt: Read notes-brief.md in this folder and do what it says.
+          claude_args: ${{ env.FIX_ARGS }}
+      - name: Is the first plan at its limit?
+        id: limit
+        if: steps.claude.outcome == 'failure'
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+          SECOND: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_2 != '' }}
+        run: node "$RUNNER_TEMP/nf/claude-review.mjs" second
+      - name: Fix on the second plan
+        id: claude2
+        if: steps.limit.outputs.second == 'true'
+        continue-on-error: true
+        uses: anthropics/claude-code-action@f3b070c88125d33dbae5653df5f143101d4ea9dc # v1.0.276
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_2 }}
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions
+          prompt: Read notes-brief.md in this folder and do what it says.
+          claude_args: ${{ env.FIX_ARGS }}
+      - name: A plan limit is a skipped run; any other failure is red
+        id: ran
+        env:
+          FIRST: ${{ steps.claude.outcome }}
+          SECOND: ${{ steps.claude2.outcome }}
+          LAST_FILE: ${{ steps.claude2.outcome == 'failure' && (steps.claude2.outputs.execution_file || 'none') || steps.claude.outputs.execution_file }}
+        run: |
+          if [ "$FIRST" = success ] || [ "$SECOND" = success ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          node "$RUNNER_TEMP/nf/notes-fix.mjs" limit "$LAST_FILE"
+      - name: Walls, the patch and the pull request's text
+        id: result
+        if: steps.ran.outputs.ok == 'true'
+        env:
+          ANSWER: ${{ steps.claude2.outcome == 'success' && steps.claude2.outputs.structured_output || steps.claude.outputs.structured_output }}
+          TOKEN_1: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          TOKEN_2: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_2 }}
+        run: node "$RUNNER_TEMP/nf/notes-fix.mjs" result
+      - name: Mark today's run
+        if: steps.ran.outputs.ok == 'true'
+        run: date -u > ran.txt
+      - uses: actions/upload-artifact@v6
+        if: steps.ran.outputs.ok == 'true'
+        with:
+          name: notes-fix-ran
+          path: ran.txt
+          retention-days: 3
+      - uses: actions/upload-artifact@v6
+        if: steps.result.outputs.changed == 'true'
+        with:
+          name: notes-patch
+          path: |
+            notes.patch
+            notes-body.md
+          retention-days: 3
+
+  publish:
+    needs: fix
+    if: needs.fix.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v7
+        with:
+          name: notes-patch
+          path: ${{ runner.temp }}/nf
+      # GitHub starts no workflow for a push or PR made with GITHUB_TOKEN: the CI GitHub App's token, as the AI fixer uses, so the checks start.
+      - name: The App token, so the PR's checks start
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Apply the change and open the pull request
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          JOB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          patch="$RUNNER_TEMP/nf/notes.patch"
+          git apply --numstat "$patch" | awk '{print $3}' | node tools/notes-fix.mjs walls   # the walls again, on a fresh checkout
+          git apply --index "$patch"
+          branch="fixer/notes-$(date -u +%Y%m%d-%H%M)"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -q -b "$branch"
+          git commit -q -m "Fix small review notes from merged pull requests"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/$REPO.git" "$branch"
+          GH_TOKEN="$JOB_TOKEN" gh label create notes-fixer --repo "$REPO" --force --color 5319E7 --description 'The collected low review notes, fixed together'
+          gh pr create --repo "$REPO" --base main --head "$branch" --title "Small review notes from merged pull requests" --body-file "$RUNNER_TEMP/nf/notes-body.md" --label notes-fixer
+
+  settle:
+    if: github.event_name == 'pull_request' && github.event.pull_request.merged && startsWith(github.event.pull_request.head.ref, 'fixer/notes-') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # resolving a review thread needs it
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Each note its answer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: node tools/notes-fix.mjs settle "$NUMBER"

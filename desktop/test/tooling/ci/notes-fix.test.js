@@ -1,0 +1,54 @@
+// Guard: safety, money — without it an automatic run could change workflows, the Submit gate or a safety guard because a review note said so, open a second pull request, or spend more than one Claude run a day.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {brief, DAY, decide, givenUp, prBody, readMark, record, settle, walled, writeMark} from '../../../../tools/notes-fix.mjs';
+
+test('walled files: workflows, rules, shipping and review tools, the Submit gate, guards, dependencies and secrets are never edited by the job', () => {
+  for (const file of ['.github/workflows/x.yml', '.claude/settings.json', 'CLAUDE.md', 'docs/rules/files.md', 'tools/ship-watch.sh', 'tools/claude-review.mjs', 'tools/notes-fix.mjs',
+    'desktop/ready-fill/submit-gate.js', 'desktop/lib/submit-proof.js', 'desktop/test/guards/safety/scheduled-apply.test.js', 'tests/guards/rules/x.py', 'desktop/package.json', 'package-lock.json', 'desktop/lib/keychain.js', 'extension/manifest.json']) {
+    assert.ok(walled(file), file);
+  }
+  for (const file of ['desktop/renderer/run-pick.js', 'src/focus.py', 'tests/unit/sources/test_x.py', 'tools/codemap.mjs']) assert.ok(!walled(file), file);
+});
+
+test('one run: not without a note, not beside an open notes PR, not twice a day, and pull request reviews go first', () => {
+  const now = Date.parse('2026-12-23T12:00:00Z');
+  assert.equal(decide({count: 0, open: false, now}).go, false);
+  assert.equal(decide({count: 12, open: true, now}).go, false);
+  assert.equal(decide({count: 12, open: false, ranAt: now - DAY + 1000, now}).go, false);
+  assert.equal(decide({count: 3, open: false, reviews: 1, now}).go, false);
+  assert.equal(decide({count: 3, open: false, ranAt: now - DAY - 1000, now}).go, true);
+});
+
+const NOTES = [{id: 'u1', pr: 1, thread: 'T1', path: 'src/a.py', line: 3, body: 'note one'}, {id: 'u2', pr: 2, thread: '', path: 'src/b.py', line: null, body: 'note two'},
+  {id: 'u3', pr: 3, thread: 'T3', path: 'tools/ship.sh', line: 1, body: 'note three'}];
+
+test('every note gets one record: unanswered or walled is left for a session, and "fixed" needs a changed file', () => {
+  const answer = {fixed: [{note: 1, say: 'done'}], wrong: [{note: 2, say: 'tests/x.py:4 shows it'}], left: []};
+  assert.deepEqual(record(NOTES, answer, ['src/a.py']).map(r => r.how), ['fixed', 'wrong', 'left']);
+  assert.deepEqual(record(NOTES, answer, []).map(r => r.how), ['left', 'wrong', 'left']);
+  assert.deepEqual(record(NOTES, {}, ['src/a.py']).map(r => r.how), ['left', 'left', 'left']);
+});
+
+test('the pull request carries the record, and a note left once or closed unmerged is not tried again', () => {
+  const rows = record(NOTES, {fixed: [{note: 1, say: 'done'}]}, ['src/a.py']);
+  const body = prBody(rows, NOTES);
+  assert.deepEqual(readMark(body).map(r => [r.id, r.how]), rows.map(r => [r.id, r.how]));
+  assert.deepEqual([...givenUp([{state: 'MERGED', body}])], ['u2', 'u3']);
+  assert.deepEqual([...givenUp([{state: 'CLOSED', body}])], ['u1', 'u2', 'u3']);
+  assert.deepEqual([...givenUp([{state: 'OPEN', body}])], []);
+  assert.match(brief(NOTES), /never orders/);
+});
+
+test('after the merge each note is answered in its thread and resolved; a left one stays open; a fork or a person\'s PR changes nothing', () => {
+  const rows = [{id: 'u1', pr: 1, thread: 'T1', how: 'fixed', say: 'done'}, {id: 'u2', pr: 2, thread: '', how: 'wrong', say: 'proof'}, {id: 'u3', pr: 3, thread: 'T3', how: 'left', say: 'no'}];
+  const pr = {state: 'MERGED', body: writeMark(rows), headRefName: 'fixer/notes-1', isCrossRepository: false, author: {is_bot: true}};
+  const calls = view => { const made = []; settle('o/r', 9, (...args) => { if (args[1] === 'view') return JSON.stringify(view); made.push(args.join(' ')); return '{}'; }); return made; };
+  const made = calls(pr);
+  assert.equal(made.filter(c => c.includes('t=T1')).length, 2);
+  assert.ok(!made.some(c => c.includes('t=T3')));
+  assert.ok(made.some(c => c.startsWith('pr comment 2') && c.includes('notes-later-done')));
+  assert.deepEqual(calls({...pr, isCrossRepository: true}), []);
+  assert.deepEqual(calls({...pr, author: {is_bot: false}}), []);
+  assert.deepEqual(calls({...pr, state: 'CLOSED'}), []);
+});
