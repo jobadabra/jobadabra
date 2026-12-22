@@ -43,7 +43,7 @@ export const routes = {
   '/extension/pick-upload': {auth: 'token', handles: [L('server-routes.js'), L('server-pages.js')], request: {titles: 'array'}, response: {title: 'string?'}},
   '/extension/confirmation': {auth: 'token', handles: [L('server-routes.js'), L('server-pages.js')],
     request: {job: 'string?', session: 'string?', page: 'string', title: 'string?', headings: 'any?', text: 'string?', inputs: 'any?', background: 'any?'},
-    response: {confirmation: 'boolean', manual: 'boolean?', reason: 'string?', error: 'string?', ok: 'boolean?'}},
+    response: {confirmation: 'boolean', manual: 'boolean?', reason: 'string?', error: 'string?', ok: 'boolean?', missing: 'any?'}},
   '/extension/site-password': {auth: 'origin', handles: [L('server-routes.js'), L('ext-server-handlers.js')], request: {host: 'string', peek: 'boolean?', session: 'string?', job: 'string?', url: 'string?', boot: 'string?'},
     response: {ok: 'boolean', password: 'string?', mode: 'string?', email: 'string?', automation: 'string?', session: 'string?'}},
   '/extension/account-code': {auth: 'origin', open: true, handles: [L('server-routes.js'), L('ext-server-handlers.js'), L('account-confirm.js')], request: {host: 'string', needs: 'string?'},
