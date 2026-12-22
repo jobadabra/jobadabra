@@ -425,7 +425,7 @@ export async function openDetailsTab() {
   profileTab('details');
 }
 
-registerOverlay('review', {close: () => closeQuestionReview({away: true}), open: () => openQuestionReview({queue: state.kind, ...(parked || {})})});   // back to the drawer it was
+registerOverlay('review', {root: () => $('review-drawer-layer'), close: () => closeQuestionReview({away: true}), open: () => openQuestionReview({queue: state.kind, ...(parked || {})})});   // back to the drawer it was
 $('review-drawer-backdrop')?.addEventListener('click', closeQuestionReview);
 $('questions-review')?.addEventListener('click', () => openQuestionReview({queue: 'details'}));
 $('learned-review')?.addEventListener('click', () => openQuestionReview({queue: 'learned'}));

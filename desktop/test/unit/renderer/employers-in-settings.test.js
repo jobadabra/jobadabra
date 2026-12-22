@@ -26,7 +26,7 @@ test('every old way in (a run card, ⌘K, a reload, back) opens the Settings sec
   assert.match(nav, /const moved = settingsSectionOf\(name\);\n\s+return moved \? openPage\('settings', \{\.\.\.options, section: moved\}\) : openPage\(name, options\);/);
   // #4502 review: a held move (Strategy's unsaved draft) retries with its section, and the section opens only once Settings shows.
   assert.match(nav, /const proceed = \(\) => \{ currentView = ''; openView\(name, \{fromHistory, section\}\); \};/);   // several guards per page since 8 Dec 2026 (the AI guard beside Profile's)
-  assert.match(nav, /history = viewHistory\.visit\(history, movedPageOf\(section\) \|\| name\)/, 'back/forward keeps "employers"');
+  assert.match(nav, /visitView\(movedPageOf\(section\) \|\| name\)/, 'back/forward keeps "employers"');
   assert.match(nav, /if \(section\) settingsPage\(section\);\n\s+else if \(leaving !== 'settings'\) settingsPage\('overview'\);/);
 });
 

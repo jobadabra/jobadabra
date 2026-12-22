@@ -5,6 +5,7 @@ import {reportHeading} from '../final-pages-copy.js';
 // Searches: every search run with the details it saved (pages/reports-searches.js, 25 Oct 2026). Run history: every run (pages/runs-tab.js, 4 Dec 2026). Form fills: lane F's view (pages/form-fills.js renderFormFills(container), mac-cd), mounted here. Data: IPC reportsInsights /
 // insightFeedback (lib/reports-handlers.js) and Focus's funnel. Parts: .tabs, .data-table, the interview review's groups, .segmented.
 // Pure parts: renderer/reports-view.js. Guards: test/unit/renderer/reports-view.test.js, test/unit/main/reports-handlers.test.js.
+import {registerPart, visitPart} from './nav-history.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {plainError} from '../run-warnings.js';
@@ -183,12 +184,23 @@ export async function openFormFill(id) {
   return loadReports('fills');
 }
 
+function pickReports(name) {
+  shared.reportsTab = state.tab = name;
+  if (applyViewGate('reports', {then: () => loadReports(name)})) return;
+  draw();
+}
+
 export function init() {
   document.addEventListener('reports-pick-tab', event => { shared.reportsTab = state.tab = event.detail; });   // Run history's ways in (pages/runs-tab.js showRunsTab), before Reports opens
   // A tab picked: from Run history (open without Notion) to a gated tab, the gate comes back, and the tab opens once Notion is connected.
   document.querySelectorAll('[data-reports-tab]').forEach(tab => tab.addEventListener('click', () => {
-    shared.reportsTab = state.tab = tab.dataset.reportsTab;
-    if (applyViewGate('reports', {then: () => loadReports(tab.dataset.reportsTab)})) return;
-    draw();
+    visitPart('reports', tab.dataset.reportsTab, state.tab);
+    pickReports(tab.dataset.reportsTab);
   }));
+  // Back to a tab, or to one fill ("fills/<id>").
+  registerPart('reports', part => {
+    const [name, id] = part.split('/');
+    if (name === 'fills') void import('./form-fills.js').then(view => view.showFill(id || null));
+    if (name !== state.tab) pickReports(name);
+  });
 }
