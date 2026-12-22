@@ -5,9 +5,9 @@
 //   Design (owner, 14 Nov 2026: "Why it's so complicated?"; coordinator: drop "reviewing"): FOUR states, all computed from the newest review of ours and the head, so every writer (the review job's last step, pr-labels on a push) gets
 //   the same answer from the same inputs: never reviewed -> "not reviewed"; reviewed head -> approved | changes requested; a head moved on since the last review -> the same verdict "· not re-reviewed". There is no "reviewing" state:
 //   it was the only one with a second writer, and 4 Gitar rounds on #4124-#4134 came from it and from review windows.
-//   An approval of the current head with any of the reviewer's own threads unresolved, low ones included, reads "Claude: 2 notes to fix" and never "approved" until they are resolved (owner, 15 Dec 2026,
-//   via coordinator 27: "Approve only at 0 open notes"; before that "Label shows open notes": on #4758 the plain
-//   label hid an open low finding; a low one still never needs a new review). Resolving a thread starts no workflow on GitHub, so `notes` recounts: pr-labels on the tick and a push to main, tools/ship-watch.sh while it waits for READY.
+//   An approval of the current head with an open high, medium or unreadable thread of the reviewer's reads "Claude: N notes to fix" and never "approved" until resolved. With only low ones open it reads
+//   "Claude: approved · N small notes later" and counts as approved (owner, 22 Dec 2026: "Yes, collect them"; replaces the 15 Dec "Approve only at 0 open notes"). Resolving a thread starts no workflow on GitHub,
+//   so `notes` recounts: pr-labels on the tick and a push to main, tools/ship-watch.sh while it waits for READY on "notes to fix".
 //   No comma in the name: `gh pr edit --add-label` splits at commas and would add the plain "Claude: approved".
 //   READY never trusts the label alone: it also reads the newest review's sha against the head (tools/ship-watch.sh).
 import {execFileSync} from 'node:child_process';
@@ -33,19 +33,22 @@ export const LABELS = {
   failed: {name: 'Claude: review failed', color: 'b60205', description: 'The Claude review of the current head failed (not a plan limit); see its run, then comment "@claude review"'},
 };
 export const ALL = Object.values(LABELS);
-const NOTES = /^Claude: (\d+ notes? to fix|approved · \d+ notes? open)$/;   // the old name too, so a label already on an open PR is recounted and replaced
+const NOTES = /^Claude: (\d+ notes? to fix|approved · \d+ notes? open|approved · \d+ small notes? later)$/;   // the old name too, so a label already on an open PR is recounted and replaced
 /** The label of an approved head with `count` of our threads unresolved: one name per count, made the first time a repository needs it. */
 export const notesLabel = count => ({name: `Claude: ${count} ${count === 1 ? 'note' : 'notes'} to fix`, color: 'e36209', description: 'Claude found no high or medium problem; fix or answer its open notes, then resolve them'});
 
-/** The one label name the PR should hold: `reviews` = ourReviews() oldest first ({sha, verdict}), `head` = the PR's head sha, `notes` = our unresolved threads (claude-review.mjs openNotes()),
+/** The label of an approved head whose open threads are all low: they are fixed later, together (owner, 22 Dec 2026: "Yes, collect them"). READY counts it as approved. */
+export const laterLabel = count => ({name: `Claude: approved · ${count} small ${count === 1 ? 'note' : 'notes'} later`, color: '0e8a16', description: 'Approved; its small notes do not hold the merge and are fixed later, together'});
+
+/** The one label name the PR should hold: `reviews` = ourReviews() oldest first ({sha, verdict}), `head` = the PR's head sha, `notes` = our unresolved threads (claude-review.mjs openNotes()), `held` = those of them that are not low (heldNotes()),
  * `stopped` = 'limit' | 'failed' when the review of this head ended without a review (claude-review.mjs failed() left its note). Why (15 Dec 2026, coordinator 27): "not reviewed" hid that the plan
  * was out, or that the review broke. */
-export function wantedLabel(reviews, head, notes = 0, stopped = '') {
+export function wantedLabel(reviews, head, notes = 0, stopped = '', held = notes) {
   const last = [...(reviews || [])].pop();
   if (stopped && last?.sha !== head) return (stopped === 'limit' ? LABELS.limit : LABELS.failed).name;
   if (!last) return LABELS.none.name;
   const approved = last.verdict === 'APPROVE';
-  if (last.sha === head && approved && notes) return notesLabel(notes).name;
+  if (last.sha === head && approved && notes) return (held ? notesLabel(notes) : laterLabel(notes)).name;
   if (last.sha === head) return (approved ? LABELS.approved : LABELS.changes).name;
   return (approved ? LABELS.approvedOld : LABELS.changesOld).name;
 }
@@ -53,7 +56,7 @@ export function wantedLabel(reviews, head, notes = 0, stopped = '') {
 /** Adds `wanted` (creating the label once when the repo lacks it) and removes every other "Claude: …" label; -> how many it changed. `run` is the gh call. */
 export function setLabel(repo, pr, wanted, have, run = gh) {
   let changed = 0;
-  const known = NOTES.test(wanted) ? [...ALL, notesLabel(Number(/\d+/.exec(wanted)[0]))] : ALL;
+  const known = NOTES.test(wanted) ? [...ALL, (wanted.endsWith(' later') ? laterLabel : notesLabel)(Number(/\d+/.exec(wanted)[0]))] : ALL;
   for (const name of have.filter(n => n.startsWith('Claude: ') && n !== wanted && !ALL.some(l => l.name === n))) { run('pr', 'edit', String(pr), '--remove-label', name, '-R', repo); changed++; }   // another count of open notes, or a "Claude: …" label this tool no longer writes
   for (const l of known) {
     if (l.name === wanted && !have.includes(l.name)) {
@@ -81,9 +84,9 @@ export function stoppedOf(comments, head) {
 export function sync(repo, pr, run = gh, on = enabled()) {
   let wanted = '';
   for (let round = 1; round <= 4; round++) {
-    const {pr: p, reviews, notes, comments = []} = readPr(repo, pr, run);
+    const {pr: p, reviews, notes, held, comments = []} = readPr(repo, pr, run);
     if (p.state !== 'OPEN') return wanted;
-    wanted = on ? wantedLabel(reviews, p.head, notes, stoppedOf(comments, p.head)) : '';   // off: no label at all, so setLabel removes every "Claude: …" one
+    wanted = on ? wantedLabel(reviews, p.head, notes, stoppedOf(comments, p.head), held) : '';   // off: no label at all, so setLabel removes every "Claude: …" one
     const changed = setLabel(repo, pr, wanted, p.labels, run);
     console.log(`claude-label: #${pr} → ${wanted || '(reviewer off: no label)'}${changed ? '' : ' (unchanged)'}`);
     if (!changed) break;

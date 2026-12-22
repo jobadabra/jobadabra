@@ -20,14 +20,14 @@ The repository's approval rule (its `.gitar/config/approve.md` on the base branc
 
 {{approval}}
 
-How it applies here: list small findings too (within the 5), so that none is left open unseen; a low one does not block the approval, it is fixed or answered before the merge. Any other condition of the approval rule that this change does not meet is a medium finding.
+How it applies here: list small findings too (within the 5), so that none is left open unseen; a low one does not block the approval or the merge, it is fixed later with other small notes. Any other condition of the approval rule that this change does not meet is a medium finding.
 
 What counts as a finding: a defect you can point to at `file:line` in the diff, stated in one sentence, with the concrete failure (input or state, then the wrong result). If you cannot name the failing scenario, it is not a finding. Outside the repository's own rules above, NEVER report style, naming, formatting, "consider", "might want to", missing tests for unchanged code, or anything you did not verify by reading the code. At most 5 findings, worst first.
 
 Severity (the owner's rule: high or medium is fixed now, low is parked):
 - high: breaks users, loses or corrupts data, weakens a safety rule, breaks main or CI, or a security hole.
 - medium: wrong behaviour in a realistic case, a regression, a test that cannot fail, a stale `Why` or doc that now says the opposite of the code.
-- low: real but rare or cosmetic-with-effect; it is listed and never blocks the approval; a first review's low note is fixed or answered before the merge, a later one about unchanged code is only listed for later.
+- low: real but rare or cosmetic-with-effect; it is listed and never blocks the approval; a low note is fixed later, together with other small ones, and one about unchanged code in a later review is only listed.
 Approve means: no high and no medium finding. Say plainly in `summary` (at most 3 sentences) what the change does and why you approve or ask for changes.
 
 Earlier findings of this PR (to re-check):

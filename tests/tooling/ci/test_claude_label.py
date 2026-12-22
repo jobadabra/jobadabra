@@ -109,6 +109,23 @@ class ClaudeLabelTest(unittest.TestCase):
         self.assertEqual(node(f'm.openNotes({json.dumps(threads)})', REVIEW), 1)
         self.assertEqual(node(f'm.openNotes({json.dumps([dict(thread(False), isOutdated=True)])})', REVIEW), 1, 'a note whose line moved stays open until someone resolves it')
 
+    def test_only_low_notes_open_reads_approved_with_the_notes_later(self):
+        """Owner, 22 Dec 2026 ("Yes, collect them"): low notes are fixed later, together. A high, medium or unreadable note still reads "to fix"."""
+        ok = f'**Claude review: ✅ Approve** on x\n<!-- claude-review sha={A} -->'
+
+        def thread(first_line, resolved=False):
+            return {'isResolved': resolved, 'comments': {'nodes': [{'author': {'login': 'github-actions'}, 'body': first_line + '\n\nwhy', 'pullRequestReview': {'body': ok}}]}}
+        low, medium, high = thread('⚪ **low**: a'), thread('🟠 **medium**: b'), thread('🔴 **high**: c')
+        for threads, held in (([low, low], 0), ([low, medium], 1), ([high], 1), ([thread('a note with no severity')], 1), ([thread('🟠 **medium**: b', True), low], 0), ([thread('the word **low** further in')], 1)):
+            self.assertEqual(node(f'm.heldNotes({json.dumps(threads)})', REVIEW), held, threads)
+        reviews = json.dumps([{'sha': A, 'verdict': 'APPROVE'}])
+        self.assertEqual(node(f"m.wantedLabel({reviews}, '{A}', 1, '', 0)"), 'Claude: approved · 1 small note later')
+        self.assertEqual(node(f"m.wantedLabel({reviews}, '{A}', 2, '', 0)"), 'Claude: approved · 2 small notes later')
+        self.assertEqual(node(f"m.wantedLabel({reviews}, '{A}', 2, '', 1)"), 'Claude: 2 notes to fix')
+        self.assertEqual(node(f"m.wantedLabel({reviews}, '{B}', 2, '', 0)"), 'Claude: approved · not re-reviewed')
+        seen = node("(() => { const seen = []; m.setLabel('o/r', 7, 'Claude: approved · 2 small notes later', ['Claude: 2 notes to fix'], (...a) => { seen.push(a.join(' ')); return ''; }); return seen; })()")
+        self.assertEqual(sorted(seen), ['pr edit 7 --add-label Claude: approved · 2 small notes later -R o/r', 'pr edit 7 --remove-label Claude: 2 notes to fix -R o/r'])
+
     def read(self, threads, labels, number=7):
         mark = f'**Claude review: ✅ Approve** on x\n<!-- claude-review sha={A} -->'
         nodes = [{'isResolved': r, 'comments': {'nodes': [{'author': {'login': 'github-actions'}, 'pullRequestReview': {'body': mark}}]}} for r in threads]

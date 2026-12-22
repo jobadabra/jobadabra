@@ -60,7 +60,7 @@ class ClaudeReviewTest(unittest.TestCase):
         self.assertIn(f'<!-- claude-review sha={HEAD} ', body)
         self.assertIn('✅ Approve', body)
         self.assertNotIn('Before the merge', body)
-        self.assertIn('fix or answer the small finding above', node(f"m.reviewPayload({{summary: 's', findings: [{json.dumps(low)}]}}, '{HEAD}').body"), 'a low finding is approved, never forgotten')
+        self.assertIn('The small finding above does not hold the merge', node(f"m.reviewPayload({{summary: 's', findings: [{json.dumps(low)}]}}, '{HEAD}').body"), 'a low finding is approved, never forgotten')
         many = [dict(low, line=n) for n in range(1, 9)]
         self.assertEqual(node(f"m.reviewPayload({{summary: 's', findings: {json.dumps(many)}}}, '{HEAD}').comments.length"), 5)
 
