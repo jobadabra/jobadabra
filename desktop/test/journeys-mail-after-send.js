@@ -42,3 +42,19 @@ test('journey: that check is quiet (no "started" notice); a scheduled check is n
   }
   assert.match(fs.readFileSync(new URL('../renderer/pages/activity-panel.js', import.meta.url), 'utf8'), /trigger === 'schedule' && !running\.quiet\) toastMessage/);
 });
+
+test('journey: a job marked Applied goes to the next Gmail check as job and time, for the employer\'s receipt (A189)', async t => {
+  const {checkMail} = await import('../lib/pipeline-tasks.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mail-sent-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const kept = {};
+  const storage = {settings: () => kept, saveSettings: patch => Object.assign(kept, patch), secret: () => '', setSecret: () => {}, userData: dir, dataDir: dir, readText: () => '', writeText: () => {}, readJson: (_, other) => other, writeJson: () => {}};
+  const env = localEnv(storage, () => {}, {find: async url => ({url, title: 'SRE', company: 'Acme', status: 'unreviewed'}), setStatus: async () => ({ok: true}), runs: null, wait: async () => {}});
+  const before = Date.now();   // clock: relative the send time is taken now, and only compared with now
+  await env.markApplied('https://jobs.example.test/obs');
+  let given;
+  await checkMail(storage, () => {}, 'schedule', {execute: async (_, args, tee, extra) => { given = extra; return {code: 0, stdout: '', result: null}; }});
+  const [sent] = JSON.parse(given.JOBADABRA_SENT);
+  assert.equal(sent.url, 'https://jobs.example.test/obs');
+  assert.ok(Date.parse(sent.at) >= before && Date.parse(sent.at) <= Date.now());   // clock: relative as above
+});
