@@ -58,3 +58,16 @@ test('journey: a job marked Applied goes to the next Gmail check as job and time
   assert.equal(sent.url, 'https://jobs.example.test/obs');
   assert.ok(Date.parse(sent.at) >= before && Date.parse(sent.at) <= Date.now());   // clock: relative as above
 });
+
+test('journey: marked Applied here, then a receipt our servers read is applied with that job and time (A189)', async t => {
+  const {pull} = await import('../lib/hosted-gmail.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mail-cloud-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const kept = {hostedSearch: {on: true}};
+  const storage = {settings: () => kept, saveSettings: patch => Object.assign(kept, patch), path: name => path.join(dir, name), secret: () => ''};
+  await localEnv(storage, () => {}, {find: async url => ({url, title: 'SRE', company: 'Acme', status: 'unreviewed'}), setStatus: async () => ({ok: true}), runs: null, wait: async () => {}}).markApplied('https://jobs.example.test/obs');
+  let given;
+  const call = async (_, route, options = {}) => (route.endsWith('/decisions') && !options.method ? {ok: true, decisions: [{id: '1111222233334444', kind: 'Confirmation received'}]} : {ok: true});
+  await pull(storage, {call, runEngine: async (args, env) => { given = env; return {code: 0, stdout: '{"applied": []}'}; }});
+  assert.deepEqual(JSON.parse(given.JOBADABRA_SENT).map(each => each.url), ['https://jobs.example.test/obs']);
+});
