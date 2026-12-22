@@ -6,8 +6,13 @@ import {recall} from './view-cache.js';
 const SENT_STATUS = new Set(['applied', 'dismissed']);
 const UNANSWERED = 'submission_outcome_unknown';
 
+// The job list only adds to what a line says: one that cannot be read never costs the bell its line.
+function lastJobs(storage) {
+  try { return recall(storage, 'jobs')?.result?.jobs || []; } catch { return []; }
+}
+
 /** What the app knows about its applications now: the sessions and the last job list (both already on this computer). */
-export const worldOf = (storage, sessions = terminals.list()) => ({sessions, jobs: recall(storage, 'jobs')?.result?.jobs || []});
+export const worldOf = (storage, sessions = terminals.list()) => ({sessions, jobs: lastJobs(storage)});
 
 // The application a line is about: {key, session, job} or null for a search, Gmail, Insight…
 function applicationOf(target, {sessions, jobs}) {
