@@ -25,8 +25,9 @@ export function statusBand(status, {id = '', watch = null} = {}) {
   path.append(...status.path.map(step => {
     const li = el('li', `is-${step.mark}`), dot = el('span', 'status-dot'), label = el('span', 'status-step', step.label);
     if (MARKS[step.mark]) dot.append(icon(MARKS[step.mark]));
-    if (step.time) label.append(el('small', '', step.time));
     li.append(dot, label);
+    // Under its own words and out of the flow (owner, 22 Dec 2026: "put the time below"): the card's bottom padding holds it, so no state is taller for it (A171).
+    if (step.time) label.append(el('small', 'status-when', step.time));
     return li;
   }));
   band.append(statusMark(status), words, path);

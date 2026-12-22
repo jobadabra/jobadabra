@@ -124,3 +124,9 @@ test('A98: a reopening form says the panel\'s one count when it is known', () =>
   assert.equal(of({state: 'filling', restored: true}, {facts: {filled: 8, fields: 9}, count: {total: 8, left: 0}}).text, 'Checking', 'nothing left in the one count');
   assert.equal(of({state: 'filling', restored: true}, {facts: {filled: 5, fields: 7}}).text, 'Putting back your answers, 5 of 7', 'no count yet: the page\'s own');
 });
+
+test('"Send pressed" shows the time of the press that counted, not an earlier refused one', () => {
+  const first = AT - 120_000, pressed = of({state: 'receipt_confirmed', submittedAt: first, humanSubmittedAt: AT}).path[1].time;
+  assert.equal(pressed, of({state: 'receipt_confirmed', submittedAt: AT}).path[1].time);
+  assert.notEqual(pressed, of({state: 'receipt_confirmed', submittedAt: first}).path[1].time);
+});

@@ -22,7 +22,7 @@ async function held(mode) {
     browser: {ready: () => true, start: async () => ({owner: 'o1'})}, stop: () => false, reader: {busy: () => false, take: () => null, takeEnded: () => []}, port: 1, token: () => 'fictional', notify: () => {}, log: () => {}});
   await controller.enqueue([app], mode);
   await controller.handle({action: 'poll', owner: 'o1'});
-  return {tell: payload => controller.handle({owner: 'o1', session: 's1', ...payload}), run: () => records.get('s1')};
+  return {tell: payload => controller.handle({owner: 'o1', session: 's1', ...payload}), run: () => records.get('s1'), confirmed: humanAt => controller.outcome({session: 's1', owner: 'o1', humanAt}, true)};
 }
 
 test('scenario: a site\'s check is solved in the app and the same application goes on, never to a Submit of ours', async () => {
@@ -106,4 +106,11 @@ test('scenario: a site check on the form before Send is the drawer\'s first step
   const card = sessionCard({...run(), background: {...run().background, state: 'ready_for_review'}}, {facts: {left: [{label: 'Notice period'}], fields: 5, filled: 3}, asks: 1, check: form.check});
   assert.deepEqual([card.kind, card.title, card.names], ['check', 'Solve the site’s check', 1]);
   review._reset();
+});
+
+// Why (A171, 22 Dec 2026, owner live: "Send pressed 03:10 PM" though that press was refused and the 03:12 one went through): the window gets the time of the press that counted.
+test('scenario: the person\'s own confirmed press is the time the drawer is given', async () => {
+  const {run, confirmed} = await held('fill'), pressedAt = 1e12;
+  await confirmed(pressedAt);
+  assert.deepEqual([run().background.state, run().background.humanSubmittedAt], ['receipt_confirmed', pressedAt]);
 });
