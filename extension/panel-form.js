@@ -148,6 +148,11 @@
         groups.set(item.area, {el: item.area, label: item.question, required: true, filled: !item.shared && cover.answered(item.area), ai: false, unread: !aria, suggested: aria?.dataset.jobadabraSuggested || '', guess: !!aria?.dataset.jobadabraGuess, options: aria?.dataset.jobadabraOptions || ''});
       }
     }
+    // An answer of ours made for another place (permit-wait.js): the question is open until this place has its own.
+    for (const entry of groups.values()) {
+      const at = entry.control || entry.el, held = at.matches?.('[data-jobadabra-stale]') ? at : at.querySelector?.('[data-jobadabra-stale]');
+      if (held && window.__jobadabraReadBack?.writtenByUs(held) !== false) entry.filled = false;
+    }
     return [...groups.values()];
   }
   function find(label, list = fields()) {

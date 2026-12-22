@@ -16,7 +16,6 @@ import {kitForForm, kitStance} from './tab-pages.js';
 import {driving} from './input-gap.js';
 import {PAGE_FILES} from './page-files.js';
 import {hasEarly, keepEarly} from './early-answers.js';
-import {permits} from './permit-wait-page.js';
 import {PERSONAL, contextRows, openRows, withShown} from './filled-context.js';   // what the form already answers goes with the questions (A157)
 import {decide, span} from './log.js';
 import {guarded} from './read-gen.js';   // the one guard for every AI answer applied to a page (a newer judgment of the same page, a page left)
@@ -207,6 +206,8 @@ async function apiCall(config, path, init, retry, trace) {
   return data;
 }
 
+/** What permit-wait-page.js sets when it loads (it uses this module, so this one cannot import it): note(tab, answers, rows, labels) keeps a held permit question; again(tab) asks it once its place is chosen. Nothing by default. */
+export const permitHooks = {note: async () => {}, again: async () => {}};
 /** Runs `func(...args)` in the tab's own page (MAIN world) -> its result; rejects when the tab is gone. */
 export const inPage = (tabId, func, args = []) => chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', func, args})
   .then(([result]) => result?.result, error => {
@@ -272,7 +273,7 @@ const askAnswers = async (tab, config, open) => {
   const {filled = [], waiting = []} = givenWith.get(open) || {};
   const body = JSON.stringify({url: tab.url, fields: open, page_text: await inPage(tab.id, () => window.__jobadabraPageText()), test: !!config.testMode, ...(filled.length ? {filled_fields: filled} : {}), ...(waiting.length ? {unanswered_fields: waiting} : {})});
   const ask = () => apiFor(tab.id, config, '/extension/answer', {method: 'POST', body}).then(readReply).then(async reply => {
-    await permits.note(tab, reply?.answers, open, Object.fromEntries([...filled, ...waiting].map(row => [row.field, row.label])));   // a permit question held for the form's place (permit-wait.js)
+    await permitHooks.note(tab, reply?.answers, open, Object.fromEntries([...filled, ...waiting].map(row => [row.field, row.label])));   // a permit question held for the form's place (permit-wait.js)
     return reply;
   });
   return ask().catch(error => { if (!error.unreadable) throw error; decide('fill', 'Claude reply unreadable: asking again once', {fields: open.length}); return ask(); });
@@ -372,7 +373,7 @@ export async function fillTab(tab, connection, {useAI = true, force = false, kit
   await retryFill(run);
   await settleFill(run);
   await reportFill(run);
-  await permits.again(tab).catch(() => {});   // a place this fill chose itself answers the permit question it held
+  await permitHooks.again(tab).catch(() => {});   // a place this fill chose itself answers the permit question it held
   const {summary, ai, aiError, kitSkips} = run;
   if (run.aiErrorDisplay) summary.aiErrorDisplay = run.aiErrorDisplay;
   return {...summary, usd: ai?.usd, aiError, coverLetter: ai?.cover_letter, ...verdictFields({ai, askedAnyway, kit: withKit || kitSkips, checkOff: config.checkEligibility === false})};

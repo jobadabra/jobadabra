@@ -10,16 +10,18 @@ const HELD = [{field: 'sponsor', value: '', use: 'kind', waits_on: 'location'}];
 const ANSWER = {Zurich: 'No', London: 'Yes'};
 
 function page({location = '', sponsor = '', typing = false} = {}) {
-  const shown = {location, sponsor}, asked = [], filled = [], kept = {};
+  const shown = {location, sponsor}, asked = [], filled = [], kept = {}, held = {};
   const wait = permitWait({
     read: async (_tab, ids) => Object.fromEntries(ids.map(id => [id, shown[id] || ''])),
     ask: async (_tab, body) => { asked.push(body); const value = ANSWER[body.filled_fields[0].value]; return {answers: [{field: 'sponsor', value: value || '', use: value ? 'fill' : 'kind', computed: value ? 'work_table' : undefined}]}; },
     fill: async (_tab, label, value) => { filled.push([label, value]); shown.sponsor = value; return {ok: true}; },
     clear: async (_tab, id) => { shown[id] = ''; return true; },
+    replace: async () => false,
+    hold: async (_tab, id, on) => { held[id] = on; },
     typing: async () => typing,
     store: {get: async key => kept[key], set: async (key, value) => { kept[key] = value; }},
   });
-  return {shown, asked, filled, wait, note: () => wait.note({id: 1}, HELD, [ROW], {location: 'Location'})};
+  return {shown, asked, filled, held, wait, note: () => wait.note({id: 1}, HELD, [ROW], {location: 'Location'})};
 }
 
 test('Location open: held. Zurich picked: No. London picked after: Yes, over our own answer only', async () => {
@@ -87,4 +89,15 @@ test('a new place the table cannot answer empties our old country\'s answer, nev
   at.shown.location = 'Toronto';
   await at.wait.again({id: 1});
   assert.equal(at.shown.sponsor, '');
+});
+
+test('our old answer is marked stale before the new place is asked about, and stays marked while no answer comes', async () => {
+  const at = page({location: 'Zurich'});
+  await at.note();
+  await at.wait.again({id: 1});
+  const busy = permitWait({read: async () => ({location: 'London', sponsor: 'No'}), ask: async () => null, fill: async () => ({ok: true}), clear: async () => true, replace: async () => true,
+    hold: async (_tab, id, on) => { at.held[id] = on; }, typing: async () => false,
+    store: {get: async () => [{row: ROW, on: 'location', onLabel: 'Location', seen: 'Zurich', ours: 'No', url: ''}], set: async () => {}}});
+  await busy.again({id: 1});
+  assert.equal(at.held.sponsor, true);
 });
