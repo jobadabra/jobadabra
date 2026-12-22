@@ -217,7 +217,7 @@ export async function backgroundChallenge(tabId, reason = 'captcha_runtime', aft
   // The page that showed the sign-in, so the app can tell LinkedIn's own (the person's session ran out) from a wall on the job's site (lib/easy-apply-batch.js wallReason).
   const page = reason === 'sign_in_required' ? await chrome.tabs.get(tabId).then(tab => tab?.url || '', () => '') : '';   // words-ok: our own hand-off reason id, not page knowledge
   const atSend = await owned().inspect(context.session);
-  decide('apply', 'probe: hand-over sends', {session: context.session, reason, began, resumedSinceEntry: (atSend?.resumedAt || 0) >= began, tookMs: Date.now() - began});
+  decide('apply', 'probe: hand-over sends', {session: context.session, reason, began, resumedSinceEntry: (atSend?.resumedAt || 0) >= began, tookMs: Date.now() - began});   // clock: relative probe timing only
   const told = await request(context, {action: 'manual', reason, ...(page ? {page} : {}), ...(reason === 'submission_outcome_unknown' ? {...(AFTER_WORDS.has(afterPress) ? {afterPress} : {}), ...(missing.length ? {missing} : {}), ...(readAt ? {readAt} : {})} : {})}).catch(() => null);
   if (told?.ok) await owned().patch(context.session, {told: true});
   if (told?.ok && missing.length) await owned().refusedByPage(context.session);   // the app holds it as a question again: the person's answer may lift it

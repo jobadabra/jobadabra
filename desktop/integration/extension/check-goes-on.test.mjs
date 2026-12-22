@@ -69,7 +69,7 @@ before(async () => {
   const pageKind = async body => (CHECKS.has(pathOf(body.url)) || await walled(body.url) ? {role: 'no-form', kind: pathOf(body.url) === '/stalled' ? 'posting' : 'other', botCheck: true, by: 'ai'} : {role: 'form', kind: 'form', botCheck: false, by: 'ai'});
   const background = async body => {
     const reply = await app.controller.handle(body);
-    if (body?.action !== 'poll') told.push({action: body?.action, reason: body?.reason, solved: body?.solved, reply: reply?.ok, t: Date.now() % 1000000, s: String(body?.session).slice(-4), from: body?.action === 'manual' ? body?.from || 'not from request()' : undefined});
+    if (body?.action !== 'poll') told.push({action: body?.action, reason: body?.reason, solved: body?.solved, reply: reply?.ok, t: Date.now() % 1000000, s: String(body?.session).slice(-4), from: body?.action === 'manual' ? body?.from || 'not from request()' : undefined});   // clock: relative probe timing only
     return reply;
   };
   const jobs = Object.keys(PAGES).map(path => ({id: path.slice(1), url: `${HOST}${path}`, title: 'Analyst', company: 'Lakeside Payments', kit: {answers: []}, cv: PDF, letterPdf: ''}));
