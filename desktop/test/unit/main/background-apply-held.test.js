@@ -2,10 +2,13 @@
 // "Check that your files are attached" could not be told from any unfinished form, and one that stays after the files are in would ask about nothing.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {test} from 'node:test';
 import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
 import {FILE_NOT_IN, HOLDS, heldWords} from '../../../lib/background-apply-words.js';
+import * as review from '../../../lib/review.js';
 import {nextStep, readyStep} from '../../../renderer/next-step.js';
 
 const URL_ = 'https://jobs.example.test/held', CONFIG = {mode: 'auto', chosenAt: 'chosen', autoConfirmedAt: 'confirmed', auto: {waitMin: 0}};
@@ -26,6 +29,20 @@ async function rig(mode = 'auto') {
     requiredComplete: true, factsOnly: true, pageCurrent: true, safe: true, ...page});
   return {store, look, shown: () => records.get('s1').background};
 }
+
+test('A195: a site check the form reports keeps a Full automation run from Ready, even when the judge sees no robot check', async t => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-check-')), 'review.json');
+  t.after(() => fs.rmSync(path.dirname(file), {recursive: true, force: true}));
+  fs.writeFileSync(file, JSON.stringify([{id: 's1', check: true}]));
+  review.persist(file, ['s1']);
+  const {look, shown} = await rig('auto');
+  const out = await look({});
+  assert.deepEqual([out.manual, out.reason], [true, 'captcha_runtime']);
+  assert.deepEqual([shown().state, shown().reason], ['manual_submit_required', 'captcha_runtime'], 'the existing bot-check hand-over: nothing is sent');
+  fs.writeFileSync(file, JSON.stringify([{id: 's1', check: false}]));
+  review.persist(file, ['s1']);
+  assert.equal(review.siteCheckOpen('s1'), false);
+});
 
 test('a form held for its files says so to the window, with the state and reason it always had', async () => {
   const r = await rig();

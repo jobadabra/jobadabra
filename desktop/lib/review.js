@@ -88,6 +88,8 @@ export function cancelFocus(id) {
   if (rest.length) commands.set(id, rest); else commands.delete(id);
 }
 /** The whole wording the form reported for this question (renderer/full-question.js), else the label given: what goes back to the page. '' when two questions have shared it: write nothing. */
+/** id: a session. -> whether the form's last report says the site's own check is still open on it (A166); false when no report is held. */
+export const siteCheckOpen = id => last.get(id)?.check === true;
 export const fullLabel = (id, label) => (isShared(last.get(id)?.full, String(label)) ? '' : String(wholeOf(last.get(id)?.full, String(label))).slice(0, FULL_MAX));
 // "Use" on the session page: the form's own panel fills that field through the extension's fill (extension/page/propose.js).
 export function queueFill(id, label, value, now = Date.now()) {
