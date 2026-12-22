@@ -44,6 +44,10 @@ export function stuckWhy({pressedAt, stage, mailOkAt, gmailOn, awakeFor, now}) {
   return mailOkAt ? 'gmail-old' : 'gmail-never';
 }
 
+const hoursBetween = (from, to) => Math.round((to - from) / 3_600_000);
+/** What a verdict stood on, for the app's log. Pure. */
+const stoodOn = ({item, pressedAt, stage, mail, now}) => ({session: item.id, hours: hoursBetween(pressedAt, now), stage, after: item.background.afterPress || '', mailReadAfterPress: mail > pressedAt, mailReadHoursAfter: mail > pressedAt ? hoursBetween(pressedAt, mail) : 0});
+
 /**
  * One pass over the open sessions. `deps`: {list() the sessions, stages() -> Map(url -> stage) read only when one is due, mailOkAt() ms of the last Gmail check that read the mail, sent(item), notSent(item),
  * gmailOn() whether Gmail is connected and checked, awakeFor() ms the app has run with the computer awake, report({key, code, seconds, n}) (key: the session; n: hours since Gmail was read), log(text, fields), now,
@@ -58,16 +62,15 @@ export async function settleOldUnknowns({list, stages, mailOkAt, gmailOn, awakeF
   try { known = await stages(); } catch (error) { log('"Was it sent?" a day old: the jobs could not be read', {error: error.message}); due.forEach(fail); return []; }
   const out = [];
   for (const one of due) {
-    const {item, pressedAt} = one;
-    const stage = known.get(item.url) || '', mail = mailOkAt(), verdict = verdictOf({pressedAt, stage, mailOkAt: mail}), hours = Math.round((now - pressedAt) / 3_600_000);
+    const {item, pressedAt} = one, stage = known.get(item.url) || '', mail = mailOkAt(), verdict = verdictOf({pressedAt, stage, mailOkAt: mail});
     try {
       if (verdict === 'sent') await sent(item);
       if (verdict === 'not-sent') await notSent(item);
-      if (verdict !== 'wait' || !waited.has(item.id)) log(`"Was it sent?" a day old: ${verdict}`, {session: item.id, hours, stage, after: item.background.afterPress || '', mailReadAfterPress: mail > pressedAt, mailReadHoursAfter: mail > pressedAt ? Math.round((mail - pressedAt) / 3_600_000) : 0});
+      if (verdict !== 'wait' || !waited.has(item.id)) log(`"Was it sent?" a day old: ${verdict}`, stoodOn({item, pressedAt, stage, mail, now}));
       if (verdict === 'wait') {
         waited.add(item.id);   // a wait is logged once a start, not at every pass
         const why = stuckWhy({pressedAt, stage, mailOkAt: mail, gmailOn: gmailOn(), awakeFor: awakeFor(), now});
-        if (why) tell(one, why, why === 'gmail-old' ? {n: Math.round((now - mail) / 3_600_000)} : {});
+        if (why) tell(one, why, why === 'gmail-old' ? {n: hoursBetween(mail, now)} : {});
       }
       failed.delete(item.id);
       out.push({id: item.id, verdict});
