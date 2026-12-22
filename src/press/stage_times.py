@@ -1,10 +1,10 @@
 """Says in the run's log how many seconds into a search each stage was reached, and the computer's load at its start and end.
 
-Why (owner's run of 22 Dec 2026, A196): employer sites read 0 of 2,527 and 28 s before them had no name; the load tells a slow computer from a slow stage."""
+Why (owner's run of 22 Dec 2026, A196): employer sites read 0 of 2,527 and 28 s before them had no name; the load tells a slow computer from a slow stage.
+Seconds count from the search's own start on the one clock (the Find jobs press), so a slow process start shows too."""
 import os
-import time
 
-_began = [None]
+from .. import time_budget
 
 
 def load():
@@ -15,15 +15,9 @@ def load():
         return 'not measured'
 
 
-def start():
-    """A search begins: its clock starts here."""
-    _began[0] = time.monotonic()
-    mark('search started', with_load=True)
-
-
 def mark(stage, with_load=False):
-    """One log line for `stage`; nothing outside a search (the stop handler is shared with other jobs)."""
-    if _began[0] is None:
+    """One log line for `stage`; nothing where no search's clock runs (the stop handler is shared with other jobs)."""
+    if time_budget.BEGAN is None:
         return
     said = f' (load {load()})' if with_load else ''
-    print(f'Timing: +{time.monotonic() - _began[0]:.0f} s {stage}{said}', flush=True)
+    print(f'Timing: +{time_budget.now() - time_budget.BEGAN:.0f} s {stage}{said}', flush=True)
