@@ -28,3 +28,17 @@ test('journey: Applied, then one check 3 minutes later', async t => {
   assert.deepEqual(asked, [{sinceLast: true}]);
   assert.equal(kept.mailAfterSend, null);
 });
+
+test('journey: that check is quiet (no "started" notice); a scheduled check is not', async t => {
+  const {checkMail} = await import('../lib/pipeline-tasks.js');
+  const {running} = await import('../lib/pipeline-queue.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mail-quiet-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const storage = {settings: () => ({}), saveSettings: () => {}, secret: () => '', setSecret: () => {}, userData: dir, dataDir: dir, readText: () => '', writeText: () => {}, readJson: (_, other) => other, writeJson: () => {}};
+  for (const [sinceLast, quiet] of [[true, true], [false, undefined]]) {
+    let seen;
+    await checkMail(storage, () => {}, 'schedule', {sinceLast, execute: async () => { seen = running(); return {code: 0, stdout: '', result: null}; }});
+    assert.equal(seen.quiet, quiet);
+  }
+  assert.match(fs.readFileSync(new URL('../renderer/pages/activity-panel.js', import.meta.url), 'utf8'), /trigger === 'schedule' && !running\.quiet\) toastMessage/);
+});

@@ -144,7 +144,7 @@ export function checkMail(storage, onLine, trigger = 'you', {execute = run, sinc
   }, {}, (record, log) => {
     const endedAt = Date.now(), slept = sleptMs(endedAt) - sleepAtStart;
     return {...mailResult(log), off, problem, ...(slept > 0 ? {sleptMs: slept, awakeAfterSleepMs: awakeSinceWake(endedAt)} : {})};
-  });
+  }, {quiet: sinceLast});   // the check after a sent application says nothing when it starts, only what it finds (A182)
   void done.then(answer => health.end(answer?.run), () => {});
   return done;
 }
