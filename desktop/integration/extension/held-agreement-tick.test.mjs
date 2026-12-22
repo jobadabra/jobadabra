@@ -284,7 +284,9 @@ test('the recorded consent radio, whole chain: with Accept consents off it is le
     const {job, page, report} = await heldForm('asks');
     assert.deepEqual(await radios(page), [false, false]);
     const [item] = drawerOf(job, report());
-    assert.deepEqual([item.label, item.kind, item.consent, item.options], ['Data Consent', 'choice', true, ['I agree', 'No, I do not agree']]);
+    assert.deepEqual([item.label, item.kind, item.consent, item.options, item.agrees], ['Data Consent', 'choice', true, ['I agree', 'No, I do not agree'], 'I agree']);   // the drawer's one checkbox
+    const given = await answerHeld(await job.item(), [{label: item.label, key: item.key, choose: item.agrees, options: item.options}], job.controller.heldParts);
+    assert.deepEqual([given.ok, await radios(page), posts], [true, [true, false], []], JSON.stringify(given));   // the person's own tick, and only then
   } finally { acceptConsents = true; }
 }));
 

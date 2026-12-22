@@ -18,14 +18,16 @@ const answerOf = ({item, value}) => (item.kind === 'several' ? {key: item.key, p
   : item.consent ? {key: item.key, choose: String(value || '').trim(), options: item.options} : {value: String(value || '').trim()});   // an agreement drawn as options: the person's press of one of them (A163)
 
 // One row's way of writing (`write(item, answer, last)`: askedList's inTurn): off while the page answers, then "Filled in the page", or on again when the page refused it. `last`: nothing else is left, so the run may go on.
-function writer(row, write, isLast) {
+function writer(row, write, isLast, showInPage) {
   return async (answer, parts) => {
     if (row.busy || row.done) return;
     row.busy = true;
     parts.forEach(part => { part.disabled = true; });
+    saysOnRow(row, el('span', 'muted small', t('pagesReadyTab.puttingIn')));
     const was = row.value, result = await write(row.item, answer, () => isLast(row));
     row.busy = false;
     if (result === 'refused' || result === 'failed') row.notPlaced?.(result, was);   // a pick the page did not take must not look in it (A112)
+    saysOnRow(row, ...(result === 'refused' || result === 'failed' ? [el('span', 'small ss-ask-missed', t('pagesReadyReview.notTaken')), openInForm(row.item, showInPage)] : []));
     if (result !== 'done') { parts.forEach(part => { part.disabled = false; }); return; }
     row.placed?.(was);
     row.done = true;
@@ -33,6 +35,37 @@ function writer(row, write, isLast) {
     row.node.querySelector('.ss-need-num').textContent = '✓';
     answered(row, shownOf(row));
   };
+}
+
+/** What the row itself says about the answer on its way in: waiting, or not taken with the way into the form (a toast is not said for the job whose drawer is open). Nothing: cleared. */
+function saysOnRow(row, ...parts) {
+  row.said?.remove();
+  if (!parts.length) return;
+  row.said = el('div', 'ss-ask-said');
+  row.said.append(...parts);
+  row.body.append(row.said);
+}
+
+// Amber outline and an icon, so it reads as a button on its card; the footer keeps the one filled button (owner, 22 Dec 2026).
+function openInForm(item, showInPage) {
+  const button = actionButton(t('pagesSession.openInForm'), 'secondary', () => showInPage(item.label));
+  button.classList.add('is-signal', 'ss-need-open');
+  button.prepend(icon('external'));
+  return button;
+}
+
+/** A consent the form asks as two options: one checkbox with its own words. Ticked, the form's agreeing option is picked; unticked, the question stays open. It never picks the other one. */
+function agreesPart(row, send) {
+  const {agrees, words, options} = row.item, box = Object.assign(el('input', ''), {type: 'checkbox', ariaLabel: words}), line = el('label', 'ss-agree');
+  box.addEventListener('change', async () => {
+    if (!box.checked) return;
+    row.value = agrees;
+    await send({key: row.item.key, choose: agrees, options}, [box]);
+    if (!row.done) { box.checked = false; row.value = ''; }   // not taken: an unticked box must not go in with the drawer's other answers (list.answers)
+  });
+  row.input = box;
+  line.append(box, el('span', '', words));
+  return [line];
 }
 
 // An agreement: the person reads the page's whole text, then ticks. The tick carries that text, so a page that says something else by then refuses it; unticking here unticks the page.
@@ -86,17 +119,16 @@ function answerPart(row, send, typed, keep) {
 /** What a row is answered with: its control, or "Open in form" for what only the page can take; an agreement whose whole text is not known here is read and ticked on the page. */
 function controls(row, {write, showInPage, typed, isLast, keep}) {
   const {item} = row, here = item.kind === 'tick' ? write && item.agreement?.text : item.kind === 'several' ? !!write : item.kind !== 'page';
-  if (here) return item.kind === 'tick' ? tickPart(row, write, isLast) : answerPart(row, write && writer(row, write, isLast), typed, keep);
+  if (here && item.kind === 'tick') return tickPart(row, write, isLast);
+  if (here) return item.agrees && write ? agreesPart(row, writer(row, write, isLast, showInPage)) : answerPart(row, write && writer(row, write, isLast, showInPage), typed, keep);
   if (!write) return [];
-  // Amber outline and an icon, so it reads as a button on its card; the footer keeps the one filled button (owner, 22 Dec 2026).
-  row.input = actionButton(t('pagesSession.openInForm'), 'secondary', () => showInPage(item.label));
-  row.input.classList.add('is-signal', 'ss-need-open');
-  row.input.prepend(icon('external'));
+  row.input = openInForm(item, showInPage);
   row.onPage = true;
   return [row.input];
 }
 /** Whether an agreement's shown text begins with its own name: the row then says it once. */
-const namesItself = (item, write) => item.kind === 'tick' && !!write && !!item.agreement?.text && flat(item.agreement.text).startsWith(flat(item.label));
+const agreementWords = item => (item.kind === 'tick' ? item.agreement?.text : item.words) || '';
+const namesItself = (item, write) => !!write && !!agreementWords(item) && flat(agreementWords(item)).startsWith(flat(item.label));
 /** A row's name; none where its control says it. */
 const rowHead = (item, write) => (namesItself(item, write) ? [] : [el('b', 'ss-need-title', item.unnamed ? t('pagesDynamicSessionReports.m350', {unnamed: item.unnamed, count: item.unnamed}) : item.shown)]);
 /** A knockout question's mark, after its answer control (owner, 22 Dec 2026). */

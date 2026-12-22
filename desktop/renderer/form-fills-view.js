@@ -25,19 +25,14 @@ export function summary(run) {
   const f = run?.fields || {}, rows = data(run).fields || [];
   const outcome = run?.outcome || f.status || 'Open';
   const count = num(f.field_count) ?? (rows.length || null);
-  return {title: f.job || hostOf(run?.url) || t('helperTail.form'), company: f.company || '', agent: agentOf(run), outcome, tone: outcomeTone(outcome),
+  const job = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(f.job || '') ? '' : f.job;   // Why (A185): Notion keeps the job as a relation, which reads as a page id
+  return {title: job || hostOf(run?.url) || t('helperTail.form'), company: f.company || '', agent: agentOf(run), outcome, tone: outcomeTone(outcome),
     at: f.started || run?.created_at || '', minutes: num(f.minutes), fields: count,
     left: num(f.unfilled_required) ?? rows.filter(row => row.outcome !== 'filled' && row.required).length};
 }
 
 export function hostOf(url) {
   try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; }
-}
-
-// The field-by-field table: [{label, required, source, result, note, low}].
-export function fieldRows(run) {
-  return (data(run).fields || []).map(row => ({label: row.label || '', required: row.required === true ? 'yes' : row.required === false ? '' : '?',
-    source: row.source || '—', result: row.outcome === 'filled' ? 'filled' : 'left', note: row.reason || '', low: row.confidence === 'low'}));
 }
 
 export const leftForYou = run => (data(run).left_for_you || []).filter(Boolean);
@@ -75,15 +70,6 @@ export function listLine(runs = [], shown = runs) {
   const latest = all.map(run => summary(run).at).filter(Boolean).sort().at(-1);
   const count = shown.length === all.length ? t('helperTail.formFills', {count: all.length}) : t('helperRest.shownOf', {shown: shown.length, text: t('helperTail.formFills', {count: all.length})});
   return [count, waiting && t('helperTail.needsInput', {count: waiting}), latest && t('helperTail.latest', {day: shortDay(latest)})].filter(Boolean).join(' · ');
-}
-
-// The list's filter: free text over job, company, host, agent and outcome; outcome '' = all.
-export function filterRuns(runs, {text = '', outcome = ''} = {}) {
-  const needle = text.trim().toLowerCase();
-  return (runs || []).filter(run => {
-    const s = summary(run);
-    return (!outcome || s.outcome === outcome) && (!needle || `${s.title} ${s.company} ${hostOf(run.url)} ${s.agent} ${s.outcome}`.toLowerCase().includes(needle));
-  });
 }
 
 // A read that has not answered after `ms` becomes {error}, so a screen shows an error with Retry instead of loading forever.

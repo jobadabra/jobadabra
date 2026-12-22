@@ -97,6 +97,12 @@ function reviewStep({left, judged, signIn}) {
   if (left === null) return judged ? {step: '', title: t('helperFlow.reviewFilled')} : {step: 'finishForm', title: t('pagesNextStep.lineFinishForm')};
   return {step: 'finishForm', title: t('helperFlow.reviewFilled')};
 }
+/** The site's own refusal, naming what it still needs (A169, lib/named-refusal.js). */
+function refusedByThePage(card, {refusedAt, afterMissing: names}) {
+  if (!(refusedAt > 0) || !names?.length) return card;
+  return {...card, step: 'finishForm', refused: true, tone: 'bad', title: names.length === 1 ? t('helperFlow.refusedNeeds', {field: names[0]}) : t('helperFlow.refusedNeedsMany', {count: names.length}), note: t('helperFlow.refusedNeedsNote')};
+}
+
 /** The card of a filled form the person reviews or finishes (the last state of liveCard): with required fields left it says they are the person's. Pure. */
 function reviewCard(background, facts, {left, filled, note, cancelling, count}) {
   const judged = background.state === 'ready_for_review';
@@ -104,10 +110,11 @@ function reviewCard(background, facts, {left, filled, note, cancelling, count}) 
   // are yours and offers Show it: the same live page, large, with the fields left numbered and named (pages/session-live.js).
   const yours = left > 0;
   const signIn = background.reason === 'sign_in_required';   // words-ok: our own hand-off reason id
-  return {kind: 'review', live: true, ...reviewStep({left, judged, signIn}),
+  const card = {kind: 'review', live: true, ...reviewStep({left, judged, signIn}),
     meta: yours && count ? t('helperState.filledOf', {done: count.total - count.left, total: count.total}) : yours && facts.fields ? t('helperFlow.filledOf', {done: facts.filled ?? facts.fields - left, of: facts.fields}) : filled ? t('helperFlow.filledBrowser', {time: filled}) : t('helperFlow.inBrowser'),
     pill: pillOf(background, cancelling), tone: 'warn', frame: '', note: signIn ? t('pagesReadyTab.signInNote') : judged ? t('helperFlow.livePageEdit') : note || t('helperFlow.applicationNeedsYou'), show: yours,
     input: true, filling: '', marks: true, submit: {on: false, hint: !judged ? t('helperFlow.usePageSubmit') : left === null ? t('helperFlow.readingPage') : t('helperFlow.requiredLeft', {count: left})}};
+  return !judged && !signIn ? refusedByThePage(card, background) : card;
 }
 
 // Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost … there is no way to restore in the exact state"; 27's report: the drawer said "The page is closed … Open in my browser"

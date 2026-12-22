@@ -29,7 +29,7 @@ import {workOf} from './session-step.js';
 import {buttonOf} from '../next-step.js';
 import {sayRefused, toastMessage} from './startup.js';
 import {rowApply, rowMain, savePlacement} from '../apply-settings-model.js';
-import {postingGone} from '../open-to-apply.js';
+import {postingGone, wasSent} from '../open-to-apply.js';
 import {jobPlace} from '../targets.js';
 import {outcomeChoices, reopenable} from '../outcome-tap.js';
 import {scoreBucket} from '../intel.js';
@@ -330,7 +330,7 @@ export function renderJobs() {
     };
     menu.push({icon: 'file', label: t('pagesJobs.openJobPage'), run: () => openJobPanel(job),
       title: t('pagesJobsHelp.jobPageHelp')});
-    if (!isInbound(job)) menu.push(readinessItem(job, openJobPanel));
+    if (!isInbound(job) && !wasSent(job)) menu.push(readinessItem(job, openJobPanel));
     menu.push({icon: 'external', label: isInbound(job) ? t('pagesJobs.openMessage') : t('pagesCommon.openPosting'), run: () => window.pilot.openExternal(job.url), title: isInbound(job) ? t('pagesJobsHelp.messageOrigin') : t('pagesJobs.jobPosting')});
     menu.push(...modes);
     // Why (13 Nov 2026, owner): one way in for everything that happens on a job (a message, an update, employer feedback): the Add dialog's

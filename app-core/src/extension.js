@@ -15,7 +15,7 @@ import { oneNamedRow, queryIdsOf } from './job-id.js';
 import { githubFetch } from './github-fetch.js';
 import { askAgainForGaps, unanswered } from './answer-missing.js';
 import { withholdOwner } from './owner-guard.js';
-import { BILLED, billedTo, learnings, runBlocks, runData, runRecord } from './extension-run-record.js';
+import { BILLED, billedTo, learnings, notionExtras, runBlocks, runData, runRecord } from './extension-run-record.js';
 export { BILLED, billedTo, learnings, runData, runRecord };
 import { cvFactsBlock, CV_FACTS_RULE } from './cv-facts.js';
 import { FACT_KEYS, FACT_RULE, LINK_RULE, floorBoxGuess, floorInventedFigure, floorJobSource, floorLinkKind, floorOfficeCommitment, floorUngrounded, typeGuess } from './answer-facts.js';
@@ -380,8 +380,8 @@ export async function logRun(env, run) {
     Learnings: text(record.learnings),
     ...(row ? { Job: { relation: [{ id: row.id }] } } : {}),
   };
-  const page = await notion(env, 'pages', 'POST', { parent: { database_id: env.NOTION_AGENT_RUNS_DB }, properties,
-    children: runBlocks(run, f.minutes) });
+  const post = (props) => notion(env, 'pages', 'POST', { parent: { database_id: env.NOTION_AGENT_RUNS_DB }, properties: props, children: runBlocks(run, f.minutes) });
+  const page = await post({ ...properties, ...notionExtras(f) }).catch((error) => { if (!/400|not a property/i.test(error.message)) throw error; return post(properties); });   // a workspace without the two columns still gets the row
   return { ok: true, url: page.url };
 }
 

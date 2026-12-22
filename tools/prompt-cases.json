@@ -70,7 +70,7 @@
     },
     "consent-choice": {
       "live": false,
-      "about": "Exact affirmative consent choices: offline schema and refusal guards, never a factual attestation",
+      "about": "Exact affirmative consent choices: offline schema and refusal guards, never a factual attestation; accepts the same consent kinds as app-core CONSENT_RULE (A163: keeping data for future roles)",
       "cases": ["desktop/test/unit/main/option-pick.test.js"],
       "prompts": {"desktop/lib/option-pick.js": ["CONSENT_INSTRUCTIONS"]}
     },

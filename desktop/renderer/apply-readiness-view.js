@@ -8,6 +8,8 @@ import {t} from '../i18n/index.js';
 import {chipOf} from './apply-triage-pick.js';
 import {accountNeed, modeOfRead} from './apply-triage-mode.js';
 import {keyOf} from './question-filter.js';
+import {wasSent} from './open-to-apply.js';
+import {shortDay} from './date.js';
 
 const hostOf = url => { try { return new URL(String(url)).hostname.toLowerCase(); } catch { return ''; } };
 const lower = text => String(text || '').trim().toLowerCase();
@@ -84,6 +86,18 @@ export function readinessOf(read) {
   const ready = !todo.length && tone === 'good' && counts.answered !== null;
   return {checked: true, chip: {label, tone}, found: detail, todo, here, onlyForm: todo.length > 0 && here === 0, missing: todo.map(item => item.words), counts, ready, blocked: todo.some(item => item.action.type === 'site'),
     button: t('pagesReadinessTab.checkAgain')};
+}
+
+/**
+ * What the Apply readiness part says of a sent job, or null for one not sent: {title, text}. "Filled and sent" only where the form's answers were captured at sending (`submitted.captured`
+ * 'Form', job-page-view.js submittedOf); a job marked Applied by hand or sent elsewhere was never seen, so it is only "Sent". No date is invented.
+ */
+export function sentOf(job, app = null, submitted = null) {
+  if (!wasSent(job, app)) return null;
+  const on = app?.applied_on || job?.applied_on;
+  const date = submitted?.when || (on ? shortDay(on) : '');
+  const key = !date ? 'sentNoDate' : submitted?.captured === 'Form' ? 'sentFilled' : 'sentOn';
+  return {title: t(`pagesReadinessTab.${key}`, {date}), text: t('pagesReadinessTab.sentText')};
 }
 
 /**

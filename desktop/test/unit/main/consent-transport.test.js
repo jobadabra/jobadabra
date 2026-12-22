@@ -4,12 +4,12 @@ import fs from 'node:fs';
 import {test} from 'node:test';
 import {pickChoice} from '../../../lib/server-pages.js';
 import {answerFieldType} from '../../../../extension/flow.js';
-import {mayAcceptConsents} from '../../../../extension/fill-settings.js';
+import {mayAcceptConsents, readingsAsked, readingOnly, twoWay} from '../../../../extension/fill-settings.js';
 import {PERSONAL, contextRows, openRows, withShown} from '../../../../extension/filled-context.js';
 
 const flow = fs.readFileSync(new URL('../../../../extension/flow.js', import.meta.url), 'utf8');
 const body = flow.slice(flow.indexOf('async function openQuestions('), flow.indexOf('// Claude\'s answers for a fill'));
-const openQuestions = new Function('inPage', 'answerFieldType', 'mayAcceptConsents', 'PERSONAL', 'contextRows', 'openRows', 'withShown', 'givenWith', `${body}; return openQuestions;`)(async () => [], answerFieldType, mayAcceptConsents, PERSONAL, contextRows, openRows, withShown, new WeakMap());
+const openQuestions = new Function('inPage', 'answerFieldType', 'mayAcceptConsents', 'PERSONAL', 'contextRows', 'openRows', 'withShown', 'givenWith', 'readingsAsked', 'twoWay', `${body}; return openQuestions;`)(async () => [], answerFieldType, mayAcceptConsents, PERSONAL, contextRows, openRows, withShown, new WeakMap(), readingsAsked, twoWay);
 
 test('AI reads native and custom legal controls with a kit; completed and file controls stay out', async () => {
   const rows = [
@@ -33,6 +33,17 @@ test('saved consent on/default reaches the explicit agreement decision; off neve
     assert.match(sent.system,/attestation/);
   }
   assert.equal(calls,2);
+});
+
+// Why-changed: the two-option consent — the owner said yes (22 Dec 2026, asked via AskUserQuestion) to asking about it with the setting off, for which option agrees; its value never reaches the page.
+test('consent off asks a two-option consent for its reading only: which option agrees is kept, the value to press is taken out', async () => {
+  const rows=[{field:'radio:terms',label:'Data Consent',type:'radio',legal:true,options:['I agree','I do not agree']}];
+  const {open}=await openQuestions({},rows,[],{acceptConsents:false},{acceptConsents:true});
+  assert.deepEqual(open.map(row=>row.field),['radio:terms']);
+  const reply={answers:[{field:'radio:terms',category:'legal',use:'kind',consent:true,value:'I agree'},{field:'city',value:'Zurich'}]};
+  assert.deepEqual(readingOnly(reply,readingsAsked.get(open)).answers,[{field:'radio:terms',category:'legal',use:'kind',consent:true,value:'',agrees:'I agree'},{field:'city',value:'Zurich'}]);
+  const on=await openQuestions({},rows,[],{acceptConsents:true},{acceptConsents:true});
+  assert.equal(readingOnly(reply,readingsAsked.get(on.open)),reply,'the setting on: the reply as it came');
 });
 
 test('consent off does not add legal-only AI work, including a kit-covered form and app-off overriding extension-on', async () => {

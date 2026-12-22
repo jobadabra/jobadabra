@@ -74,7 +74,7 @@ export function createSubmitWatch(ctx) {
       if (!verdict.confirmation) {
         if (!verdict.error) notConfirmation.set(tabId, pressAt);
         decide('submitted?', verdict.error ? `page not read (${verdict.error}): not marked` : 'page is not a confirmation: not marked', {host: gate.host, path: gate.path});
-        return {done: false, read: !verdict.error, after: AFTER.has(verdict.after) ? verdict.after : ''};   // what the app's read says the page is (A63/A65); '' when unread or unclear
+        return {done: false, read: !verdict.error, after: AFTER.has(verdict.after) ? verdict.after : '', missing: verdict.after === 'form' && verdict.missing || []};   // missing: the site refused it and named these (A169)   // what the app's read says the page is (A63/A65); '' when unread or unclear
       }
       if (!verdict.ok) {
         decide('submitted', `the app refused it: ${verdict.error || 'not marked'}`, {host: gate.host, path: gate.path});
@@ -99,19 +99,19 @@ export function createSubmitWatch(ctx) {
   async function settleUnchanged(tabId, tab, reading, gate, {key, submit, pressAt, calls, word}) {
     await chrome.storage.session.set({[key]: {...submit, closed: true}});
     const looked = calls ? {done: false, after: word} : await askAboutOutcome(tabId, tab, reading, gate, pressAt);
-    if (!looked.done) await handOver(tabId, looked.after, reading, gate, pressAt, true);
+    if (!looked.done) await handOver(tabId, looked.after, reading, gate, pressAt, true, looked.missing);
     logOnce(tabId, 'submit, page unchanged: not marked', {host: gate.host, path: gate.path});
   }
   // The person is asked, or told what the page was. A page that is not clearly refused or moved on is looked at once more when it changes.
   // `mayLook`: the press has had one AI read at most; the later read is its second and last.
-  async function handOver(tabId, word, reading, gate, pressAt, mayLook) {
-    await backgroundChallenge(tabId, 'submission_outcome_unknown', word, Date.now());
-    if (mayLook && (word === '' || word === 'form')) lookLater(tabId, reading, gate, pressAt, word).catch(error => decide('submitted', `the later look failed: ${error.message}`, {host: gate.host}));
+  async function handOver(tabId, word, reading, gate, pressAt, mayLook, missing = []) {
+    await backgroundChallenge(tabId, 'submission_outcome_unknown', word, Date.now(), false, 0, missing);
+    if (mayLook && (word === '' || word === 'form')) lookLater(tabId, reading, gate, pressAt, word, missing.length > 0).catch(error => decide('submitted', `the later look failed: ${error.message}`, {host: gate.host}));
     const {left, statuses} = await trafficSince(tabId, pressAt);
     decide('submitted?', 'what left the page after the press', {host: gate.host, path: gate.path, after: word, left, statuses: statuses.join(' ')});
   }
-  // Why (21 Dec 2026, live, A88): the site's refusal ("flagged as possible spam") appeared about 30 s after the verdict "unknown", so it was never read. So the page is watched up to LATE_CONFIRMATION_MS after the press: one more AI look once it changed and settled; still the same form at the end, its own requests say whether anything was sent at all (A128, 22 Dec 2026).
-  async function lookLater(tabId, reading, gate, pressAt, word) {
+  // Why (21 Dec 2026, live, A88; A169, 22 Dec 2026: after a refusal that named the missing fields, `named`, this look only marks a confirmation): the site's refusal ("flagged as possible spam") appeared about 30 s after the verdict "unknown", so it was never read. So the page is watched up to LATE_CONFIRMATION_MS after the press: one more AI look once it changed and settled; still the same form at the end, its own requests say whether anything was sent at all (A128, 22 Dec 2026).
+  async function lookLater(tabId, reading, gate, pressAt, word, named) {   // named: a refusal already told; only a confirmation may still change it
     const seen = JSON.stringify(reading), from = (await chrome.tabs.get(tabId).catch(() => null))?.url || '';
     let last = seen, still = 0;
     while (Date.now() < pressAt + LATE_CONFIRMATION_MS) {
@@ -125,10 +125,10 @@ export function createSubmitWatch(ctx) {
       last = text;
       if (!now || text === seen || still < 1) continue;   // unchanged, or still changing
       const looked = await askAboutOutcome(tabId, tab, now, gate, pressAt, {late: true});
-      if (looked.read) await backgroundChallenge(tabId, 'submission_outcome_unknown', looked.after, Date.now());
+      if (looked.read && !named) await backgroundChallenge(tabId, 'submission_outcome_unknown', looked.after, Date.now(), false, 0, looked.missing);
       return;
     }
-    if (word === 'form') await settleUnsent(tabId, gate, pressAt);
+    if (word === 'form' && !named) await settleUnsent(tabId, gate, pressAt);
   }
   // A128: the AI said the form is still there, the page never changed, and nothing left it: it was not sent. Asked only at the end of the long look: a request still under way is not in the page's list yet.
   async function settleUnsent(tabId, gate, pressAt) {
@@ -147,6 +147,13 @@ export function createSubmitWatch(ctx) {
   function watchEnded(tabId, pressAt) {
     if (watching.get(tabId) === pressAt) watching.delete(tabId);
     if (checkSaid.get(tabId) === pressAt) checkSaid.delete(tabId);
+  }
+  // Whether this read ends the watch: confirmed, or the site said what is missing (told now, not when the watch ends). A last read that says neither is handed over and the watch runs out.
+  async function settledBy(tabId, {done, after, missing}, {reading, gate, pressAt, calls}) {
+    if (done) return true;
+    const named = missing?.length > 0;
+    if (named || calls >= ASK_LIMIT) await handOver(tabId, after, reading, gate, pressAt, named, missing);
+    return named;
   }
   // One watch per tab. Samples the page until it changes and settles, or the wait runs out. A second sample
   // is allowed when the first read was a loading state rather than the outcome.
@@ -191,8 +198,7 @@ export function createSubmitWatch(ctx) {
         await chrome.storage.session.set({[key]: submit});
         const result = await askAboutOutcome(tabId, tab, reading, gate, pressAt);
         word = result.after;
-        if (!result.done && calls >= ASK_LIMIT) await handOver(tabId, result.after, reading, gate, pressAt, false);
-        if (result.done) {
+        if (await settledBy(tabId, result, {reading, gate, pressAt, calls})) {
           const latest = await sessionGet(key);
           if (latest[key]?.at === pressAt) await chrome.storage.session.set({[key]: {...latest[key], closed: true}});
           return;
