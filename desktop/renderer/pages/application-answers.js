@@ -270,7 +270,7 @@ export async function loadApplicationAnswers() {
       bar: profileBar(), tab: 'answers', label: t('pagesCommon.learned')}), node};
   }
   const named = wanted;
-  // Why (2026-10-27, owner; views All / New / Confirmed since 28 Oct 2026): refreshing data keeps the selected view; an explicit jump can change it.
+  // Why (2026-10-27, owner; views All / New / Confirmed since 28 Oct 2026; 22 Dec 2026, A210: after a quit too): refreshing data keeps the selected view; an explicit jump can change it.
   if (VIEWS.includes(named)) { filters.view = named; kept('answers-view', named); }
   readConnection().catch(() => {});   // the banner and the Changes strip show the AI's state (pages/desktop-ai-connect.js)
   readEvidence().catch(() => {});   // the chips come when the fills are read (a Notion store takes a few seconds)
