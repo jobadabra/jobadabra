@@ -6,7 +6,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, liveDot} from '../components.js';
 import {keyMessage, toPage} from '../live-card.js';
-import {createLagMeter, createPictureSink} from '../live-frames.js';
+import {createLagMeter, createPictureSink, createSteadyGate, wheelGoesToPage} from '../live-frames.js';
 
 const ZOOMS = [50, 75, 100, 125, 150];
 
@@ -38,6 +38,7 @@ export function buildStage({id, buttons = [], takes, streams, onPicture = () => 
   view.pictures = createPictureSink(img, requestAnimationFrame, message => {
     if (!streams()) return;   // a picture still in flight after Hide is not shown
     if (message.w && message.h) { view.w = message.w; view.h = message.h; }
+    view.sx = message.sx || 0; view.sy = message.sy || 0; view.place?.();
     onPicture();
     lag.record(message.at);
     if (Date.now() - reported > 10000) { reported = Date.now(); window.pilot.uiLog('live view: picture age at paint (ms) and pictures a second', lag.take()).catch(() => {}); }   // the app log has the numbers when it feels slow
@@ -58,17 +59,27 @@ function wireInput(v) {
     if (!v.takes()) return;
     Promise.resolve(window.pilot.liveInput(v.id, message)).then(answer => { if (answer?.held && !(message.t === 'mouse' && message.type === 'mouseMoved')) noteHeld(v); }, () => {});
   };
+  // Why (A170, safety, owner live on 0.9.93, 22 Dec 2026): the card above grew and pushed the picture down while the person was clicking, so the click landed elsewhere on the employer's page.
+  // Where the picture stands (its place here, the page's scroll inside it) is looked at all the time; a press within half a second of a change is not sent, nor its release.
+  const gate = createSteadyGate();
+  const place = () => { const box = v.img.getBoundingClientRect(); gate.see([box.left, box.top, box.width].map(Math.round).join() + `|${v.sx || 0},${v.sy || 0}`); };
+  v.place = place;
+  let shown = false;
+  const watch = setInterval(() => { if (v.img.isConnected) { shown = true; place(); } else if (shown) clearInterval(watch); }, 100);
+  let dropped = false;
   const mouse = type => event => {
     if (!v.w || !v.h) return;
+    if (type === 'mousePressed') { place(); dropped = !gate.steady(); if (dropped) { if (v.takes()) noteMoved(v); return; } }
+    if (type === 'mouseReleased' && dropped) { dropped = false; return; }
     const at = toPage(event.clientX, event.clientY, v.img.getBoundingClientRect(), v.w, v.h);
-    send({t: 'mouse', type, ...at, button: type === 'mouseMoved' ? 'none' : 'left', buttons: event.buttons, clickCount: type === 'mouseMoved' ? 0 : 1});
+    send({t: 'mouse', type, ...at, ...(type === 'mousePressed' ? {sx: v.sx || 0, sy: v.sy || 0} : {}), button: type === 'mouseMoved' ? 'none' : 'left', buttons: event.buttons, clickCount: type === 'mouseMoved' ? 0 : 1});
   };
   let moved = 0;
   v.img.addEventListener('mousedown', event => { v.screen.focus(); mouse('mousePressed')(event); });
   v.img.addEventListener('mouseup', mouse('mouseReleased'));
   v.img.addEventListener('mousemove', event => { if (Date.now() - moved > 50) { moved = Date.now(); mouse('mouseMoved')(event); } });
   v.img.addEventListener('wheel', event => {
-    if (!v.takes() || !v.w) return;
+    if (!v.w || !wheelGoesToPage(event, v.takes())) return;
     event.preventDefault();
     const at = toPage(event.clientX, event.clientY, v.img.getBoundingClientRect(), v.w, v.h);
     send({t: 'mouse', type: 'mouseWheel', ...at, deltaX: event.deltaX, deltaY: event.deltaY});
@@ -87,14 +98,18 @@ function wireInput(v) {
 export const heldWords = progress => (progress?.fields ? t('helperFlow.fillingHeldCount', {filled: progress.filled || 0, fields: progress.fields}) : t('helperFlow.fillingHeld'));
 /** The page's latest field count, for the words above (the drawer's and the window's "needs" events). */
 export const noteProgress = (v, message) => { v.progress = {filled: message.filled, fields: message.fields}; };
-// A click, key or scroll the app held back says why on the picture for a few seconds, never silently (A96, owner via coordinator 27, 22 Dec 2026).
-export function noteHeld(v) {
+// A click, key or scroll that did not reach the page says why on the picture for a few seconds, never silently (A96, owner via coordinator 27, 22 Dec 2026).
+function sayOnPicture(v, ...parts) {
   v.hold ||= v.screen.parentNode.appendChild(el('div', 'live-hold'));
-  v.hold.replaceChildren(el('span', 'spinner'), el('span', '', heldWords(v.progress)));
+  v.hold.replaceChildren(...parts);
   v.hold.hidden = false;
   clearTimeout(v.holdTimer);
   v.holdTimer = setTimeout(() => { v.hold.hidden = true; }, 4000);
 }
+/** `v`: a stage view. Shows the words for input held back while the app fills (A96); returns nothing. */
+export const noteHeld = v => sayOnPicture(v, el('span', 'spinner'), el('span', '', heldWords(v.progress)));
+/** A click on a picture that had just moved: nothing was sent to the page (A170). */
+export const noteMoved = v => sayOnPicture(v, el('span', '', t('helperFlow.pageMoved')));
 // The page asked for a choice the hidden browser cannot draw: a dropdown's list, or a file. The person answers here; nothing is picked for them.
 export function showAsk(v, message) {
   const done = () => { v.ask.hidden = true; v.ask.replaceChildren(); };

@@ -7,7 +7,7 @@ import '../i18n/screens-pages.js';
 import {el} from './components.js';
 import {icon} from './icons.js';
 import {actionButton} from './pages/action-row.js';
-import {buildStage, noteProgress, showAsk} from './pages/live-stage.js';
+import {buildStage, noteProgress, noteMoved, showAsk} from './pages/live-stage.js';
 
 const id = new URLSearchParams(location.search).get('session') || '';
 const state = await Promise.resolve(window.pilot.locale?.()).catch(() => null);
@@ -35,6 +35,7 @@ window.pilot.onLiveEvent(({session, message} = {}) => {
   if (session !== id || !message || !showing) return;
   if (message.kind === 'first') stage.pictures.first(message);
   else if (message.kind === 'frame') stage.pictures.frame(message);
+  else if (message.kind === 'moved') noteMoved(stage);
   else if (message.kind === 'select' || message.kind === 'file') showAsk(stage, message);
   else if (message.kind === 'needs') { stage.address.textContent = message.address || ''; noteProgress(stage, message); }
   else if (message.kind === 'closed') ended('');

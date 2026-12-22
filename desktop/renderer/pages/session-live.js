@@ -14,7 +14,7 @@ import {$} from './core.js';
 import {actionButton, drawActions} from './action-row.js';
 import {shared} from './shared.js';
 import {liveButtons, liveCard, recoveryLabel, sessionCard} from '../live-card.js';
-import {buildStage, noteProgress, showAsk} from './live-stage.js';
+import {buildStage, noteProgress, noteMoved, showAsk} from './live-stage.js';
 import {canSend, followWindow, isAway, liveLine, openAway, reviewOf, sendRead, showsReview} from './ready-drawer.js';
 import {onLeaveView} from './view-leave.js';
 import {START, step, streaming} from '../live-view-state.js';
@@ -248,7 +248,8 @@ export function liveEvent({session, message} = {}) {
     view.checked = '';   // the next draw asks main whether the page is still there
     dispatch(view, {type: 'dropped'});
     renderLive(view.item, view.on);
-  } else if (message.kind === 'select' || message.kind === 'file') showAsk(view, message);
+  } else if (message.kind === 'moved') noteMoved(view);
+  else if (message.kind === 'select' || message.kind === 'file') showAsk(view, message);
 }
 /** Close the open live view (another session shown, or none): the stream stops in main. */
 export function closeLive() {

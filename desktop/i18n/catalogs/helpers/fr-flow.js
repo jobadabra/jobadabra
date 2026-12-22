@@ -343,6 +343,7 @@ export const messages = {
   "submitTimerNote": "Rien n’est envoyé avant la fin du compte à rebours. Arrêter garde le formulaire rempli ici pour votre vérification et envoi.",
   "fillingApplication": "Remplissage de la candidature",
   "watchWhileFilling": "Vous pouvez regarder. Clics et saisie attendent la fin du remplissage.",
+  pageMoved: "La page vient de bouger : ce clic n’a pas été envoyé. Cliquez à nouveau.",
   "fillingHeld": "Jobadabra remplit le formulaire. Vous pourrez reprendre la main quand ce sera fini.",
   "fillingHeldCount": "Jobadabra remplit le formulaire ({filled} champs sur {fields}). Vous pourrez reprendre la main quand ce sera fini.",
   "botNeedsYou": "Une vérification anti-robot vous attend",

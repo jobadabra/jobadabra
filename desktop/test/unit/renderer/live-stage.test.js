@@ -3,7 +3,7 @@
 // "Try again" for ever on a page that was gone). renderer/live-frames.js stageState decides what the stage draws.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {stageState} from '../../../renderer/live-frames.js';
+import {createSteadyGate, stageState, wheelGoesToPage} from '../../../renderer/live-frames.js';
 
 const CLOSED = 'This application\'s form is no longer open in Jobadabra\'s browser: it was stopped, cancelled or the app restarted. Open in my browser opens the job in your own browser.';
 
@@ -33,4 +33,27 @@ test('a failed open of a page that exists says so and offers Watch live again; n
     assert.ok(!/try again/i.test(JSON.stringify(out)), JSON.stringify(state));
     if (out.kind !== 'picture') assert.ok(out.title.length > 5 && out.text.length > 5, out.kind);
   }
+});
+
+// Why (A170, owner live on 0.9.93, 22 Dec 2026): the card above grew and pushed the picture down while the person was clicking, so the click landed elsewhere on the employer's page.
+test('a press counts only on a picture that has stood still for half a second', () => {
+  let now = 1000;
+  const gate = createSteadyGate(() => now);
+  gate.see('0,100,800');   // first sight: not a move
+  assert.equal(gate.steady(), true);
+  now += 100; gate.see('0,150,800');   // pushed down
+  assert.equal(gate.steady(), false);
+  now += 499; gate.see('0,150,800');
+  assert.equal(gate.steady(), false);
+  now += 1;
+  assert.equal(gate.steady(), true, 'still for 500 ms');
+  gate.see('0,150,800|0,300');   // the page inside the picture scrolled
+  assert.equal(gate.steady(), false);
+});
+
+// Why (A170, owner live on 0.9.93, 22 Dec 2026): scrolling over the live view scrolled the employer's page and the drawer together, moving the picture 78 px under the pointer.
+test('a wheel moves one thing: the page only when the window\'s own scroll can be stopped', () => {
+  assert.equal(wheelGoesToPage({cancelable: true}, true), true);
+  assert.equal(wheelGoesToPage({cancelable: false}, true), false, 'the drawer is already scrolling: it keeps the gesture');
+  assert.equal(wheelGoesToPage({cancelable: true}, false), false, 'the page is being filled');
 });

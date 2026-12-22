@@ -347,6 +347,7 @@ export const messages = {
   "submitTimerNote": "Nimic nu se trimite până expiră temporizatorul. Oprește păstrează formularul completat aici pentru verificare și trimitere personală.",
   "fillingApplication": "Se completează candidatura",
   "watchWhileFilling": "Poți privi. Apăsările și scrierea așteaptă până se oprește completarea.",
+  pageMoved: "Pagina tocmai s-a mișcat, așa că acel clic nu a fost trimis. Dă clic din nou.",
   "fillingHeld": "Jobadabra completează. Poți prelua controlul când termină.",
   "fillingHeldCount": "Jobadabra completează ({filled} din {fields} câmpuri). Poți prelua controlul când termină.",
   "botNeedsYou": "O verificare anti-bot are nevoie de tine",

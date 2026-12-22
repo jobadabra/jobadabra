@@ -63,3 +63,21 @@ export function stageState({kind = 'hidden', note = '', input = false} = {}) {
   const lead = input ? t('helperFlow.liveOpenLead') : t('helperFlow.liveHiddenLead');
   return {kind: 'off', title: t('helperFlow.liveHidden'), text: note || t('helperFlow.livePictureOnRequest', {lead}), action: t('helperFlow.watchLive')};
 }
+
+/**
+ * A press on the live picture counts only when the picture has stood still: see(key) is told where it is (place in the window, scroll of the page inside it); steady() is false for `ms` after a change.
+ * Why (A170, safety, owner live on 0.9.93, 22 Dec 2026): the card above grew and pushed the picture down under the pointer, so a click landed elsewhere on the employer's page, where a button can send.
+ */
+export function createSteadyGate(now = () => performance.now(), ms = 500) {
+  let key = null, movedAt = -Infinity;
+  return {
+    see(next) { if (key !== null && next !== key) movedAt = now(); key = next; },
+    steady: () => now() - movedAt >= ms,
+  };
+}
+
+/**
+ * Whether a wheel over the live picture is the employer's page's: the page takes input and this window's own scroll can still be stopped. A scroll that began outside the picture keeps its owner
+ * (Chrome hands the rest of it over as not cancelable): sent to the page too, both moved (A170, owner live on 0.9.93, 22 Dec 2026: the drawer and the page scrolled together).
+ */
+export const wheelGoesToPage = (event, takes) => !!takes && event.cancelable !== false;
