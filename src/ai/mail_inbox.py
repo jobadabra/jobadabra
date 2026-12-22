@@ -6,11 +6,11 @@ import sys
 from .. import slow_read, tz
 from ..notion import ledger
 from ..notion.ledger import REPLY
-from . import cost, linkedin_ledger, mail_triage, not_a_job
+from . import cost, linkedin_ledger, mail_triage, not_a_job, opportunity
 from .mail_config import OUTREACH, TZ
 from .mail_leads import TRACKABLE, _from_email, interview_lead, new_lead
 from .mail_lines import _job_name, _label, _short, _who, ask, item, question
-from .mail_match import ENDED, _about_tracked, _ambiguous, _by_mention, _nameless, _names_it, _names_person, _sender_org, may_be_about, of_company, only_job, said_role
+from .mail_match import ENDED, dismissed_recruiter, _about_tracked, _ambiguous, _by_mention, _nameless, _names_it, _names_person, _sender_org, may_be_about, of_company, only_job, said_role
 from .mail_read import _field, _people, _unread_invitation, _when, classify, extra_query, query, verified_feedback
 from .mail_record import changes_readable, gmail_link, record
 from .mail_which import receipt
@@ -131,6 +131,11 @@ def handle(stores, client, model, apps, index, state, emails, stats, dry_run=Fal
             lines.append(item(row, 'Transcript', email['subject']))
             if stats is not None:
                 stats.setdefault('loose', []).append(lines[-1])   # no event keeps it (src/ai/mail.py run)
+        # Why (owner, 22 Dec 2026, A190): a dismissed recruiter is not in `apps`, so their next message was dropped. A new one puts the lead back; an older one does not.
+        if not row and result.get('kind') == REPLY and (row := dismissed_recruiter(stores.applications.list(), email)):
+            stores.applications.update(row['id'], {'stage': opportunity.LEAD_STAGE})
+            row['stage'] = opportunity.LEAD_STAGE
+            apps.append(row)
         if result.get('kind') == 'Other':
             note(email, 'reviewed', _job_name(row) if row else (result.get('company') or ''), 'nothing to record')
             continue
