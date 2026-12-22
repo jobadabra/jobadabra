@@ -49,3 +49,24 @@ test('the window fallback retains the same title, body, target and tone without 
   assert.deepEqual(native, []);
   assert.deepEqual(window, [['toast', {title, body, hint: false, notice: true, kept: true, target, tone: 'warn'}]]);
 }));
+
+test('a notification macOS shows after the wait takes the window’s copy back, so it is not said twice', t => windows(() => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const window = [];
+  let late = null;
+  class Notification {
+    static isSupported() {return true;}
+    on(name, callback) {if (name === 'show') late = callback;}
+    show() {}
+  }
+  const {notify} = createAppNotify({DEMO: true, Notification, app: {isPackaged: true},
+    getStorage: () => ({settings: () => ({notificationsHintAt: 'said'}), saveSettings: () => {}}), targets: {clean: target => target},
+    toWindow: (...args) => window.push(args), getWindow: () => ({isFocused: () => false})});
+  notify('Fictional title', 'Fictional body');
+  t.mock.timers.tick(9999);
+  assert.equal(window.length, 0);
+  t.mock.timers.tick(1);
+  assert.equal(window.length, 1);
+  late();
+  assert.deepEqual(window[1], ['toast', {gone: true, title: 'Fictional title', body: 'Fictional body'}]);
+}));

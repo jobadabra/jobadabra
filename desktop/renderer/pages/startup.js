@@ -51,6 +51,10 @@ function overDialog(toasts) {
 // notice: the app raised it by itself (lib/app-notify.js, a finished run), so it goes to the bell's history. target: where its words lead (renderer/targets.js),
 // or a NO_PLACE reason when there is none; tone: bad | warn | good | info, its colour and icon (renderer/toast-tone.js). test/unit/renderer/toast-targets.test.js
 // checks every call names both.
+/** Takes the toast with these words off the screen, if it is still there; the bell keeps it. */
+function dropToast(title, body) {
+  for (const old of [...$('toasts').children]) if (old.dataset.key === `${title}\n${body}`) old.remove();
+}
 export function toastMessage(title, body, target = null, tone = 'info') {
   let hint = false, action = null, notice = false, kept = false, about = '', slot = '';
   // action without `run`: its words open the pop-up's own target ("Switch AI" -> Settings' AI card).
@@ -142,6 +146,7 @@ export async function init() {
 
   // In-window notifications (when macOS blocks system ones).
 window.pilot.onToast(toast => {
+  if (toast.gone) return dropToast(toast.title, toast.body);   // macOS showed it after all (lib/app-notify.js)
   const shown = !toast.retrySave ? (typeof toast === 'string' ? toast : {...toast}) : {...toast, action: {label: settingsText('retry'), run: () => window.pilot.retrySave(toast.retrySave)}};   // a save Windows held too long: its words retry (lib/save-notice.js)
   if (toast.stopAll) shown.action = {label: t('quitPopup.stopThem'), run: () => window.pilot.sessionsStopExtension()};   // "Continuing N applications" (lib/background-continue-notice.js)
   toastMessage(shown);

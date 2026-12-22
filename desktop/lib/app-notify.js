@@ -83,9 +83,14 @@ export function createAppNotify(ctx) {
       onShown: () => appLog('notify', 'shown by macOS', {title}),
       onFailed: () => { const first = !notificationsBlocked; notificationsBlocked = true; appLog('notify', 'macOS refused it: window toast instead', {title}); toast(first); },
       onMissing: () => {
-        appLog('notify', 'macOS never showed it (notifications not allowed for this app?): window toast and Dock bounce instead', {title, dev: !app.isPackaged});
+        appLog('notify', 'macOS never showed it within 10 s (notifications not allowed for this app?): window toast and Dock bounce instead', {title, dev: !app.isPackaged});
         toast(true);
         if (!getWindow()?.isFocused()) app.dock?.bounce('informational');
+      },
+      // It was shown after all: the window's copy is taken back, unless the person is already looking at the window.
+      onLate: ms => {
+        appLog('notify', 'shown by macOS after the wait', {title, ms});
+        if (!asked && !getWindow()?.isFocused()) toWindow('toast', {gone: true, title, body});
       }});
     note.show();
     return {close};
