@@ -33,6 +33,7 @@ export function focusJob(key, tries = 12) {
 // only the first page of them: looked for a few times, then read in full; only a full list without it says it is gone.
 const named = (jobs, key) => (jobs || []).find(each => each.code === key || (each.url && sameJob(each.url, key)));
 function showJob(job) { focusJob(job.code || job.url); void openJobPanel(job); }
+/** Opens the drawer of the job with this code or address (from the window's list, else one full read of the store); says it is gone only when that full list lacks it; a failed read says nothing. */
 export async function openJob(key, tries = 12) {
   const job = named(shared.allJobs, key);
   if (job) { showJob(job); return; }
@@ -45,6 +46,7 @@ export async function openJob(key, tries = 12) {
 const EVERY_JOB = 100000;
 
 // The session's drawer; one that is over (sent, dismissed, gone) opens its job, never another application's drawer (A192, A193). `job`: the address the notice kept.
+/** Opens session `id` when it is open (or just made); once over, the drawer of its job (`job`: the address the notice kept); with neither known, says so. */
 export async function openSessionTarget(id, job = '') {
   if (sessionList.some(each => each.id === id)) return openSession(id);
   const all = await window.pilot.sessions().catch(() => null);

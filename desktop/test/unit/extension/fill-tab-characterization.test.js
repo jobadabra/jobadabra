@@ -101,7 +101,7 @@ async function run(options = {}, scenario = {}) {
 
 // Dropping an injection, changing a fill argument, or moving verification ahead of typing breaks this sequence.
 test('AI off: inject, fill, verify and report in order, preserving arguments and result', async () => {
-  const got = await run({useAI: false, jobUrl: 'https://posting.example.test/job#anchor'});
+  const got = await run({useAI: false, jobUrl: 'https://posting.example.test/job#anchor'}, {cache: {[`session:${TAB.id}`]: 'a191'}});   // A191: a tab the app opened knows its session
   assert.ifError(got.error);
   assert.deepEqual(got.calls, ['/extension/fill-settings', '/extension/event', 'sections', 'inject', 'bridge', 'fingerprints', '/extension/aliases', 'upload titles', '/extension/me', 'form', 'fill', 'armed', 'snapshots', 'retype 15000', 'settled form', 'gave up', 'read back', 'drain', 'tries', 'retype 0', 'card id', '/extension/event', '/extension/run']);
   assert.deepEqual(got.fills, [[[], PROFILE, NOTHING_KEPT, '', true]]);
@@ -112,7 +112,7 @@ test('AI off: inject, fill, verify and report in order, preserving arguments and
   assert.equal(got.run.url, 'https://posting.example.test/job'); assert.equal(got.run.pageUrl, TAB.url);
   assert.deepEqual(got.run.debug.steps.map(item => item.step), ['filled the page']);
   assert.deepEqual(got.requests.filter(item => item.path === '/extension/event').map(item => item.body), [
-    {type: 'fill-started', url: 'https://posting.example.test/job', session: '', tab: TAB.id}, {type: 'fill-done', url: 'https://posting.example.test/job', session: '', tab: TAB.id, filled: 1, left: 1}]);
+    {type: 'fill-started', url: 'https://posting.example.test/job', session: 'a191', tab: TAB.id}, {type: 'fill-done', url: 'https://posting.example.test/job', session: 'a191', tab: TAB.id, filled: 1, left: 1}]);
   assert.equal(got.requests.find(item => item.path === '/extension/run').headers.Authorization, 'Bearer fake');
 });
 
