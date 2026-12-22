@@ -63,7 +63,7 @@ export async function requiredLeft(page, id, openCdp = openCdpSession) {
  * a Send says where it is through sendStep(session, {step: 'checking' | 'pressing', at, since}, or null once it is over), and a second press of it joins the first (`beingSent`: clicked, the site has not answered);
  * Submit presses only the judge's button, only after a fresh read of the page finds no required field empty (the person's press: never retried).
  */
-export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWindow, page, submitControl = async () => '', stop = () => false, getWindow = () => null, dialog, log = () => {},
+export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWindow, page, submitControl = async () => '', stop = () => false, getWindow = () => null, dialog, log = () => {}, onPerson = () => {},
   openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null, keepFile = () => null, liveWindow = null, review = null, filling = () => false, sendStep = () => {}, beingSent = () => false, clock = Date.now}) {
   // Why (2026-10-28, Gitar on #2339, twice): a close or a newer open can land at ANY await of an open (the page's address, the CDP session, the attach). Each open takes
   // its token BEFORE the first await and re-checks it after each; a stale open detaches what it opened and attaches nothing. Guard: the class test in test/unit/ready-fill/live-view-handlers.test.js.
@@ -128,8 +128,15 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     }
     if (stale(id, mine)) { quiet.stop(); ended(); frames.close(); await cdp.detach().catch(() => {}); return dropped; }
     opened.add(id);
+    onPerson(id, false);
     return {ok: true};
   });
+  // A click or a key of the person's in the view, told once in a few seconds: a held check is looked at again, and a page after it counts as asked again (extension/check-passed.js tried).
+  const actedAt = new Map();
+  const actedOn = (id, message) => {
+    if (!(isClick(message) || (message?.t === 'key' && !message.up)) || Date.now() - (actedAt.get(id) || 0) < 3000) return;
+    actedAt.set(id, Date.now()); onPerson(id, true);
+  };
   const kept = (id, why) => log('apply', 'live view press', {session: id.slice(0, 16), sent: false, why});   // a click that never reached the page (A207)
   // Why (22 Dec 2026, A207 and A108: a click the window kept back is logged here too, as one line of the press log with its reason; a view froze on the form after a confirmed Send, and nothing said whether its pictures stopped or were dropped): the screen reports each change of its view's
   // state and of the Send's status; main writes it as codes and counts only, checked again here (traceOf), never what the page says.
@@ -152,6 +159,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
       return {held: true, ...(sends.has(id) ? {sending: true} : {})};
     }
     if (isClick(message) && !views.has(id)) kept(id, 'no-view');
+    if (views.has(id)) actedOn(id, message);
     views.get(id)?.input(message); return true;
   });
   // Why (21 Dec 2026; A176, 22 Dec 2026): the drawer closes its view when the person leaves the page, only its own, so the same form shown in its own window goes on. Before it closes, the field they typed

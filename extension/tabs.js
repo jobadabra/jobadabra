@@ -13,6 +13,7 @@ import {applyState, restored, setApply, WORKING} from './apply-state.js';
 import {decide} from './log.js';
 import {sessionGet} from './tab-memory.js';
 import {isStopped, restart} from './stop-state.js';
+import {noteMove} from './own-moves.js';
 
 export const navSources = new Map();   // new tab id → the tab whose page created it (webNavigation.onCreatedNavigationTarget)
 export const noteSource = details => { navSources.set(details.tabId, details.sourceTabId); setTimeout(() => navSources.delete(details.tabId), 60000); };
@@ -26,11 +27,11 @@ export async function openerOf(tab, waitMs = 250) {
 // which the mark must not follow (tab-pages.js navigationKind). Noted by tab id for a few seconds, then forgotten.
 const ownMoves = new Map();
 export const movedByUs = tabId => ownMoves.has(tabId);
-export async function moveTab(tabId, url, api = chrome) { ownMoves.set(tabId, Date.now()); setTimeout(() => ownMoves.delete(tabId), 15000).unref?.(); return api.tabs.update(tabId, {url}); }   // api: a test's fake Chrome (refused-tab.js)
+export async function moveTab(tabId, url, api = chrome) { noteMove(tabId); ownMoves.set(tabId, Date.now()); setTimeout(() => ownMoves.delete(tabId), 15000).unref?.(); return api.tabs.update(tabId, {url}); }   // api: a test's fake Chrome (refused-tab.js)
 export const applyPressed = new Map();   // tab id → {at, url}: when and on which page the extension pressed its Apply button
 const pressedAt = new Map();   // tab id → {at}: any other press of the extension (a route, a next step, an account button, a closer look)
 // Said right before the extension clicks something in a tab: a tab that page opens a moment later is the same application's (followOpener below).
-export function notePress(tabId, url = '') { pressedAt.set(tabId, {at: Date.now(), url}); setTimeout(() => pressedAt.delete(tabId), FOLD_MS + 1000).unref?.(); }
+export function notePress(tabId, url = '') { noteMove(tabId); pressedAt.set(tabId, {at: Date.now(), url}); setTimeout(() => pressedAt.delete(tabId), FOLD_MS + 1000).unref?.(); }
 const presses = {get: tabId => pressedAt.get(tabId) || applyPressed.get(tabId)};
 
 // A tab opened by an armed tab (Apply in a new tab) is the same session. A tab the user opened is not.

@@ -34,8 +34,15 @@ async function pageNow(tabId, remember = false) {
  * `owned()`: the session owner (background-session.mjs). `tell(session, payload)`: a report to the app -> its answer. `go(tabId)` / `hold(tabId)`: the page's own stop flag off / on.
  * `reader()`: {askKind(tab, {fresh}), readAgain(tab, job)} of fill-flow.js; `judge(tab, frameId, before)`: form-ready.js formAfterAnswer. `jobOf(tab)`: the job's address.
  */
-export function createCheckPassed({owned, tell, go, hold, done, reader, judge, jobOf, isStopped}) {
-  const busy = new Set();
+export function createCheckPassed({owned, tell, go, hold, done, reader, judge, jobOf, isStopped, sinceOurs = () => null, note = decide}) {
+  const busy = new Map();   // session -> its look or its `tried` at work: one at a time, each reads what the other wrote
+  // Why (22 Dec 2026, live on 0.9.98, A: ec749aec): a site loaded its check page again every ~2 min and nothing said who had: this names our own last navigation or press before each new page, or that there was none.
+  async function newPage(session, tab, check, doc) {
+    if (!check.doc || doc === check.doc || doc === check.seen) return check;
+    note('apply', 'check: a new page', {session, ourMoveMsAgo: sinceOurs(tab.id)});
+    await owned().patch(session, {check: {...check, seen: doc}});
+    return {...check, seen: doc};
+  }
   /** At the hand-over: which page the person got, and whether the filled form's judge (`judged`) or the page's first look named the check. */
   async function held(session, tabId, judged) {
     if (!atWall(await owned().inspect(session))) return;
@@ -74,8 +81,9 @@ export function createCheckPassed({owned, tell, go, hold, done, reader, judge, j
     const by = pressed ? 'press' : 'poll';
     const row = await owned().inspect(session), tab = atWall(row) && !isStopped() ? await chrome.tabs.get(row.tab).catch(() => null) : null;
     if (!tab || tab.pendingUrl || tab.status === 'loading') return '';
-    const now = await pageNow(tab.id), check = row.check || {};
+    const now = await pageNow(tab.id);
     if (!now) return '';
+    const check = await newPage(session, tab, row.check || {}, now.doc);
     if (now.widget && now.doc === check.doc) return goOn(row, tab, true, by);
     const moved = !!check.doc && now.doc !== check.doc && now.doc !== check.looked, looks = pressed ? 0 : check.looks || 0;
     if (!pressed && (!moved || looks >= LOOKS)) return '';
@@ -85,15 +93,34 @@ export function createCheckPassed({owned, tell, go, hold, done, reader, judge, j
     // An AI that did not answer leaves the page unexamined: the next poll looks again, within LOOKS (review on #5112).
     if (!seen) { await owned().patch(session, {check: {...check, looks: looks + 1}}); return ''; }
     await pageNow(tab.id, true);   // a check on the new page is remembered too, so solving it is seen
-    await owned().patch(session, {check: {...check, doc: now.doc, looked: now.doc, looks: looks + 1}});
-    await tell(session, {action: 'check-still', pressed, looks: looks + 1}).catch(() => null);
+    // Asked again only after the person's own step: Continue, or a click or key on an EARLIER page (`actedOn`). The site's own reload is not their try.
+    const acted = pressed || (!!check.actedOn && check.actedOn !== now.doc);
+    await owned().patch(session, {check: {...check, doc: now.doc, looked: now.doc, looks: looks + 1, actedOn: acted ? '' : check.actedOn || ''}});
+    await tell(session, {action: 'check-still', pressed, looks: looks + 1, acted}).catch(() => null);
     return 'still';
+  }
+  async function oneAtATime(session, work) {
+    const run = work();
+    busy.set(session, run);
+    try { return await run; } finally { busy.delete(session); }
+  }
+  /** The person is at this held page: opened its live view, or `acted` (a click or a key in it). The looks start again, and an open check on it is remembered so solving it is seen without a look. */
+  async function tried(session, {acted = false} = {}) {
+    while (busy.has(session)) await busy.get(session).catch(() => {});
+    return oneAtATime(session, async () => {
+      const row = await owned().inspect(session), tab = atWall(row) && !isStopped() ? await chrome.tabs.get(row.tab).catch(() => null) : null;
+      if (!tab) return false;
+      const check = row.check || {}, known = await pageNow(tab.id), now = known && known.doc !== check.doc ? await pageNow(tab.id, true) : known;   // reading a page anew would forget a check already solved on it
+      if (!now) return false;
+      const open = now.doc !== check.doc && now.widget;
+      await owned().patch(session, {check: {...check, looks: 0, ...(open ? {doc: now.doc, looked: now.doc} : {}), ...(acted ? {actedOn: now.doc} : {})}});
+      return true;
+    });
   }
   /** One look at a held page. `pressed`: the person's Continue asks, whatever changed. -> 'on' (the fill goes on), 'still' (the page still asks) or '' (nothing to say). One at a time per session. */
   async function look(session, {pressed = false} = {}) {
     if (busy.has(session)) { if (pressed) decide('apply', 'check: a press while a look runs', {session}); return ''; }
-    busy.add(session);
-    try { return await lookOnce(session, pressed); } finally { busy.delete(session); }
+    return oneAtATime(session, () => lookOnce(session, pressed));
   }
   /** Before a bot check is judged: the pass a solved check gave ends on another document, or once a check is open on this one (review on #5112: it would have stayed for the whole session). */
   async function expire(session, tabId) {
@@ -102,5 +129,5 @@ export function createCheckPassed({owned, tell, go, hold, done, reader, judge, j
     const now = await pageNow(tabId, true);
     if (now && (now.doc !== row.check?.doc || now.widget)) await owned().patch(session, {checkDone: false});
   }
-  return {held, look, expire};
+  return {held, look, tried, expire};
 }

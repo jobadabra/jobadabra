@@ -153,6 +153,8 @@ test('a check inside a filled form: once it shows as done, the form is ready, an
 
 test('a site that asks again: counted, never called solved, still the person\'s; the next pass goes on', CLOCK, clocked(CAP_MS + 15000, async () => {
   const {job, held, tab} = await heldAt('/again', 'captcha_preflight');   // words-ok: our own hand-off reason id
+  // Their click reaches the page through the app's live view, which says so to the extension first (lib/live-view-handlers.js onPerson): a page nobody acted before is not "asked again".
+  await worker.evaluate(session => globalThis.__jobPilottoBackgroundSessions.checkTried(session, {acted: true}), held.session);
   await tab.getByRole('button', {name: 'I am a person'}).click();
   const again = await settled(job, state => state.check?.again === 1, 'asked again');
   assert.deepEqual([again.manualOverride, again.check.solved, again.reason], [true, false, 'captcha_preflight']);   // words-ok: our own hand-off reason id

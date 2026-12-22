@@ -32,6 +32,8 @@ test('a solved check: the same run goes on, for the person\'s own Submit; asked 
   assert.deepEqual([state, mode, autoConfirmedAt, manualOverride, session], ['preflight', 'fill', '', false, 's1'], 'never Full automation after a check');
   await r.tell({action: 'manual', reason: 'captcha_preflight'});
   assert.deepEqual([r.shown().reason, r.shown().check], ['captcha_preflight', {again: 1, solved: true}]);
+  assert.equal((await r.tell({action: 'check-still', acted: false})).ok, true);
+  assert.deepEqual(r.shown().check, {again: 1, solved: true}, 'the site loaded its page again by itself: not counted');
   await r.tell({action: 'check-still'});
   assert.deepEqual(r.shown().check, {again: 2, solved: false}, 'a new page that still asks is never called solved');
   assert.equal((await r.tell({action: 'check-passed', solved: false})).ok, true, 'asked twice, then the person passes it: the count never refuses a pass');
