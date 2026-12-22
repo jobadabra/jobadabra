@@ -31,7 +31,15 @@ test('no form check starts for a sent job: no browser read, no kit, nothing stor
     const readiness = createReadiness({storage: {settings: () => ({})}, prepareKit: async () => { calls.kit += 1; return {ok: true}; },
       readForm: async () => { calls.read += 1; return null; },
       call: async (_, entity, method) => { if (method === 'get') return record; calls.update += 1; return record; }});
-    await readiness.checkOne({url: 'https://jobs.example/a', code: 'ab12', title: 'SRE', kit: false, posted_at: ''});
+    await readiness.checkOne({url: 'https://jobs.example/a', code: 'ab12', title: 'SRE', kit: false, posted_at: ''}, {form: true});
     assert.deepEqual(calls, sent ? {kit: 0, read: 0, update: 0} : {kit: 1, read: 1, update: 0}, record.stage);
   }
+});
+
+test('a sent job\'s kit can still be drafted again, and the caller gets it: only the form is left alone', async () => {
+  let read = 0;
+  const readiness = createReadiness({storage: {settings: () => ({})}, prepareKit: async () => ({ok: true}), readForm: async () => { read += 1; return null; },
+    call: async () => ({id: 'r1', stage: 'Applied'})});
+  const done = await readiness.applyReadiness({url: 'https://jobs.example/a', code: 'ab12', title: 'SRE', kit: false, posted_at: ''}, {notices: 'all'});
+  assert.deepEqual([done.kit, done.check, done.sent, read], [{ok: true}, null, true, 0]);
 });

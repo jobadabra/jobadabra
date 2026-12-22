@@ -8,11 +8,10 @@ import * as engine from './store/engine.js';
 import {KEEP_MS as WAIT_MS, createPendingMatch} from './pending-match.js';
 import {compareReads, matchReads} from './triage-match.js';
 import {askedOf, consentMatch, consentRead, needsMatch, readsQuestions} from '../renderer/apply-triage-mode.js';
-import {postingGone} from '../renderer/open-to-apply.js';
+import {postingGone, wasSent} from '../renderer/open-to-apply.js';
 import {BACKGROUND, FULL, maxOfRead, storedMax, withMax} from '../renderer/max-automation.js';
 
 import {VERSION, isFresh, rowCheck, unpack} from '../renderer/row-check.js';
-import {wasSent} from '../renderer/open-to-apply.js';
 export {VERSION, isFresh, rowCheck, unpack};   // the stored check's reading is pure and shared with the one Apply rule (renderer/row-check.js)
 const CLOSED = 'Closed';   // the store's word for a posting that is gone, as an application's stage and as a match's status (src/desktop_jobs.py GONE)
 const NOT_SENT = ['Saved', 'Kit ready'], AT_ONCE = 50;   // compared again after a saved answer: jobs still to be sent, the newest checks, as many as one check's match takes
@@ -185,8 +184,9 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
 
   async function oneJob(job, {notices = 'none', form = false, held: joined = null} = {}) {
     const asked = cancels, why = form ? cannotRead() : '';
-    // Why (A184, 22 Dec 2026): a sent job has nothing left to check, whoever asks (a press, a run, a schedule): no kit is drafted and the form is not opened.
-    if (wasSent(await recordOf(String(job.url || '')))) return {kit: null, check: null, stored: false, sent: true};
+    // Why (A184, 22 Dec 2026): a sent job has nothing left to check, whoever asks: its form is not opened. A redraft of its kit (or Ready's, sent meanwhile) still gets one.
+    const sent = wasSent(await recordOf(String(job.url || '')));
+    if (sent && form) return {kit: null, check: null, stored: false, sent: true};
     // Why (13 Dec 2026, seen in the owner's app and the twin): without the browser a check drafted every kit (about 40 s each, AI credit) and then read nothing, with no reason on any row.
     if (why) { const held = await keptCheck(job); return {kit: job.kit ? {ok: true} : null, check: held || {unreadable: true, why}, stored: !!held}; }
     // Why (14 Nov 2026, #4325, owner: "40s just to get ready?"): the kit draft is its own step with its own seconds, never hidden inside "Getting started".
@@ -195,6 +195,7 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     // Why (8 Nov 2026, red main after #3573): a kit draft that ran and failed no longer blocks the form read; the read is still worth showing (kept only once a row exists), and the kit's reason travels with the result.
     if (kit.ok === false) log('apply', 'readiness: the kit was not drafted', {error: String(kit.error || kit.reason || '').slice(0, 200), refused: kit.refused === true});
     if (kit.refused === true) return {kit, check: null, stored: false};   // Why (8 Nov 2026, Gitar on #3578): a gate (Notion, move, allowance, no AI) starts nothing, neither the browser nor the match
+    if (sent) return {kit, check: null, stored: false, sent: true};
     if (cancels !== asked) return {kit, check: null, stored: false, cancelled: true};
     const stored = await keptCheck(job, {refreshCompact: form}) || joined;
     if (stored) return {kit, check: stored, stored: true};
