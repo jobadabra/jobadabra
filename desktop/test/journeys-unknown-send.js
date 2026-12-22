@@ -32,3 +32,14 @@ test('J-unknown-send: after Send the drawer and the page panel carry one headlin
     assert.equal(panel, sessionCard(sent).title, `after ${afterPress || 'nothing read'}`);
   }
 });
+
+// A179 (the owner's live 0.9.94): a ready form, then the person's Send at work: the page's panel said "Ready to submit" and offered Fill until the result came.
+test('J-unknown-send: A179, while a Send runs the page panel is told "Sending", and once confirmed nothing of a Send', () => {
+  review._reset();
+  const running = review.report([session({mode: 'fill', state: 'ready_for_review', readyAt: 1, send: {step: 'pressing', at: 2, since: 2}})], page()).session;
+  assert.ok(running.sending && /^Sending/.test(running.sendTitle), JSON.stringify(running));
+  review._reset();
+  const confirmed = review.report([session({mode: 'fill', state: 'receipt_confirmed', readyAt: 1, submittedAt: 2})], page()).session;
+  assert.equal(confirmed.sending, undefined);
+});
+

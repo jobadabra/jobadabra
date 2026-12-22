@@ -41,3 +41,17 @@ export async function clearCheckNeed(tabId) {
     if (document.documentElement.getAttribute('data-jobadabra-needs') === words) document.documentElement.removeAttribute('data-jobadabra-needs');
   }}).catch(() => {});
 }
+
+/**
+ * The person's answer went into the page from the app: "Needs you: …" words that name that question are stale, and go. Other words stay; nothing is judged or pressed here.
+ * Why (A180, 22 Dec 2026, live on 0.9.94): with other questions still open nothing judges the page again, so the bubble went on naming the answered one.
+ */
+export async function clearAnsweredNeed(tabId, labels) {
+  if (!labels.length) return;
+  await chrome.scripting.executeScript({target: {tabId, allFrames: true}, args: [labels], func: answered => {
+    const plain = text => String(text || '').replace(/\s+/g, ' ').replace(/[…*.:\s]+$/u, '').trim().toLowerCase();
+    const said = plain(document.documentElement.getAttribute('data-jobadabra-needs'));
+    const names = label => !!label && (said === label || label.length >= 12 && said.includes(label) || said.length >= 12 && label.startsWith(said));
+    if (said && answered.map(plain).some(names)) document.documentElement.removeAttribute('data-jobadabra-needs');
+  }}).catch(() => {});
+}

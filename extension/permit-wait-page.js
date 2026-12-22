@@ -23,5 +23,5 @@ export const permits = permitWait({
   typing: tab => handInField(tab.id),
   store: {get: async key => (await chrome.storage.session.get(key))[key], set: (key, value) => chrome.storage.session.set({[key]: value})},
 });
-chrome.tabs?.onRemoved?.addListener(tabId => chrome.storage.session.remove(`permitWait:${tabId}`));
+globalThis.chrome?.tabs?.onRemoved?.addListener(tabId => chrome.storage.session.remove(`permitWait:${tabId}`));
 Object.assign(permitHooks, {note: permits.note, again: permits.again});

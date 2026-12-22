@@ -24,7 +24,8 @@ export function init(given) { on = given; }
 const dismissEntry = run => ({icon: 'close', label: t('pagesSessionStates.dismissJob'), title: t('pagesJobsHelp.notInterested'), tip: t('pagesSessionStates.dismissTip'), danger: true, run});
 const viewEntry = run => ({icon: 'external', label: t('pagesSessionStates.viewJob').replace(/\s*↗$/, ''), run});
 const postingGone = item => ['posting_gone', 'run_unreadable'].includes(item.background?.reason);   // words-ok: our own hand-off reason ids. The one way on is the row's own button: Remove, Cancel it
-const over = item => !!item.cancelling || isSubmitted(item) || pressedUnsure(item.background) || postingGone(item);
+// A179: a confirmed one is over before its outcome is written.
+const over = item => !!item.cancelling || isSubmitted(item) || item.background?.state === 'receipt_confirmed' || pressedUnsure(item.background) || postingGone(item);
 
 /** The entries of an application in the hidden browser, by its card (live-card.js liveButtons). */
 function heldEntries(item) {

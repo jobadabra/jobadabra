@@ -17,7 +17,7 @@ import {createCheckPassed} from './check-passed.js';
 import {isCheckReason, saidAlready} from './check-wall.js';
 import {setApply, WORKING} from './apply-state.js';
 import {atWall} from './check-wall.js';
-import {clearCheckNeed, markCheck} from './page-mark.js';
+import {clearAnsweredNeed, clearCheckNeed, markCheck} from './page-mark.js';
 
 let runner = null, watcher = () => {}, polling = null, reader = null;
 const owned = () => (runner ||= createBackgroundSession({chrome, parseMark}));
@@ -63,6 +63,7 @@ async function answerHeld(session, answers, {more = false} = {}) {
       done.push({label, found: true, ok: !!result.ok, armed: !!result.armed});
     }
     whole = done.length > 0 && done.every(each => each.ok);
+    if (tabId) await clearAnsweredNeed(tabId, done.filter(each => each.ok).map(each => each.label));
     if (tabId && done.some(each => each.ok)) await permits.again({id: tabId, url: (await chrome.tabs.get(tabId).catch(() => null))?.url || ''}).catch(() => {});   // a place picked in the drawer answers the permit question that waited for it (A157)
   } finally { if (tabId && (more || !whole)) await pageHold(tabId); }   // also when a write threw: an opened page is never left running for the person's next answer
   return done;

@@ -384,7 +384,10 @@ function unknownMark({outcome, background}) {
 // Why (A154, 22 Dec 2026, coordinator 27: the panel says what the drawer says): a filled form after a Send with no confirmation read "Ready to submit" on the page. The panel gets the drawer's own headline,
 // in the app's language (renderer/ready-groups.js sendTitleKey).
 function sendTitle({outcome, background}) {
-  if (outcome === 'submitted' || !pressedUnsure(background)) return {};
+  if (outcome === 'submitted' || background?.state === 'receipt_confirmed') return {};
+  // A179: while a Send runs the page read "Ready to submit" and offered Fill; a second Send or a refill has no place there.
+  if (background?.send || background?.state === 'submitting') return {sendTitle: t('pagesApplying.sendingTitle'), sending: true};
+  if (!pressedUnsure(background)) return {};
   return {sendTitle: t(sendTitleKey(background))};
 }
 // The form's tab is gone and the page can't report (the extension can't reach the app): its cached "18 of 18, ready"
