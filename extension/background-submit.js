@@ -72,7 +72,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
     file_not_in: lostUpload,
     password_field: fields.some(el => el.type === 'password'),
     unread_draft: all(unread).some(visible),
-    declared_without_fact: auto && all('[data-jobadabra-declares=held]').some(el => readBack?.writtenByUs(el) !== false),   // a declaration about the person that nothing they saved states (page/categories.js), holding a value our fill wrote: theirs to answer
+    declared_without_fact: auto && all('[data-jobadabra-declares=held], [data-jobadabra-stale]').some(el => readBack?.writtenByUs(el) !== false),   // a declaration about the person that nothing they saved states (page/categories.js), holding a value our fill wrote: theirs to answer
   };
   const fileWhy = !lostUpload ? '' : fields.filter(el => el.type === 'file').map(el => readBack?.fileWhy(el)).find(Boolean) || 'no_file_in_field';
   const held = Object.keys(stops).filter(name => stops[name]), blocked = held.length > 0;
@@ -123,4 +123,13 @@ export function automaticPress(token) {
   if (typeof automatic !== 'function') return {pressed: false, why: 'no_floor'};
   globalThis.__jobadabraAfterPress?.start();   // the page as it is now, so the read after this press can tell what is new (panel-after.js)
   return automatic(button) ? {pressed: true} : {pressed: false, why: 'refused'};
+}
+
+/**
+ * In the form's frame, in the EXTENSION's world (panel-form.js lives there, never in the page's): the site's own check (A166's field) still unsolved, read now.
+ * -> boolean; false when this frame has no reader. Why (A195, Claude review on #5222): read in the page's world it was always false, so the Send refusal never held.
+ */
+export function siteCheckIn() {
+  const panel = globalThis.__jobadabraPanelForm;
+  return !!panel?.fields().some(field => panel.isSyntheticCaptcha(field) && !field.filled);   // words-ok: the panel reader's own field identity, not page knowledge
 }

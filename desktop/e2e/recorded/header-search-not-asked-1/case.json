@@ -1,0 +1,44 @@
+{
+ "shape": "the site's own search box in the page header, outside every form, beside the application form: never a question of it",
+ "origin": "hand-cut",
+ "why": "A187 (22 Dec 2026, live on 0.9.94): a header field \"Search\" was counted as an unanswered question of the application",
+ "control": {
+  "build": "0.9",
+  "failed": "Search is traced as left"
+ },
+ "sample": "a hosted posting with a site header (names and values made up)",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/acme/header-search/application",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": []
+  }
+ },
+ "expect": {
+  "traced": [
+   "First name:filled"
+  ],
+  "notTraced": [
+   "Search"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 40
+ },
+ "start": "panel"
+}

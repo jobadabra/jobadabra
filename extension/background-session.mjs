@@ -159,6 +159,17 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     });
   }
 
+  /** The site refused the press and named what is missing (A169): a question hand-over again. The app keeps the used attempt, so nothing presses by itself. */
+  async function refusedByPage(session) {
+    return serial(async () => {
+      const id = String(session || ''), rows = await all();
+      if (!rows[id]) return false;
+      rows[id] = {...rows[id], attempt: '', manualRequired: true, manualReason: 'incomplete_or_uncertain'};   // words-ok: our own hand-off reason id
+      await save(rows);
+      return true;
+    });
+  }
+
   /** After the person did the check or the sign-in on the held page (check-passed.js): that hand-over is lifted, as resumeAfterAnswer lifts a question's. `solved`: the page showed its check as done, so its first look does not hand the same form over for it. -> true when lifted. */
   async function resumeAfterCheck(session, solved = false) {
     return serial(async () => {
@@ -224,5 +235,5 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
   /** Whether this session's hand-over is one the person's answer may lift (answerable), read without changing it: answerHeld asks before it lets the page take an answer. */
   const mayAnswer = async session => answerable((await all())[String(session || '')]);
 
-  return {start, requireManual, reveal, fieldIn, agreementIn, mayAnswer, resumeAfterAnswer, resumeAfterCheck, targetsFor, mayContinue, inspect, observe, patch, closeSession, all};
+  return {start, requireManual, reveal, fieldIn, agreementIn, mayAnswer, resumeAfterAnswer, refusedByPage, resumeAfterCheck, targetsFor, mayContinue, inspect, observe, patch, closeSession, all};
 }

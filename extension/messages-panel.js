@@ -1,6 +1,7 @@
 // The extension worker's messages from the page's panel (moved out of background.js, 8 Oct 2026): the job it shows, Fill, bringing the tab forward or closing it, taking over with
 // Claude, the tip and opening the app. Each returns a function that answers the messages it owns and returns undefined for any other. A FLOW FILE
 // (docs/flows/applying.md). Guards: the panel and review tests in desktop/test and the matrix (npm run flows).
+import {permits} from './permit-wait-page.js';
 import {backgroundCheckAgain} from './background-apply.js';
 import {panelJobFailure} from './display-errors.js';
 import {withDisplayLocale} from './panel-locale-message.js';
@@ -31,7 +32,7 @@ async function judgePage(tab, trace, {quiet = false} = {}) {
 // The person's own edit (panel-recheck.js): the page is judged as it stands, never filled (A176: a refill came over the page while they typed).
 function recheckAfterEdit(tab, reply) {
   decide('panel', "re-check after the person's edit", {tab: tab.id});
-  backgroundCheckAgain(tab.id).then(atCheck => (atCheck ? true : judgePage(tab, undefined, {quiet: true}))).then(ok => reply({ok, down: !ok && appUnreached(tab.id)}), () => reply({ok: false}));
+  permits.again(tab).catch(() => {}).then(() => backgroundCheckAgain(tab.id)).then(atCheck => (atCheck ? true : judgePage(tab, undefined, {quiet: true}))).then(ok => reply({ok, down: !ok && appUnreached(tab.id)}), () => reply({ok: false}));
   return true;
 }
 

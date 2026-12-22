@@ -5,7 +5,7 @@ import {t} from '../../i18n/index.js';
 import {chip} from '../components.js';
 import {$} from './core.js';
 import {KEEP_TIMINGS, chipOf, estimateOf, pickForTriage, pickWhenFresh, rowChipOf} from '../apply-triage-pick.js';
-import {postingGone} from '../open-to-apply.js';
+import {postingGone, wasSent} from '../open-to-apply.js';
 import {listReady} from './jobs-state.js';
 import {currentReadiness, heldAfterList} from '../apply-readiness-read.js';
 import {askedOf, awaitsMatch, needsMatch} from '../apply-triage-mode.js';
@@ -250,7 +250,7 @@ function say(toast, done, failed, jobs) {
  * Why (13 Nov 2026, owner): "checks only this job, like the top button does for all". Takes the job; resolves with {read, failed}, or {read: 0, failed: 0} while another check runs.
  */
 export async function checkJob(job) {
-  if (!job?.url) return {read: 0, failed: 0};
+  if (!job?.url || wasSent(job)) return {read: 0, failed: 0};
   const dialog = $('triage-dialog');
   if (dialog && !dialog.open) { if (!busy()) state.ended = ''; paint(); dialog.showModal(); }   // also while another check runs: the press shows that check's progress, never nothing
   if (busy() || !await browserFirst(1)) return {read: 0, failed: 0};

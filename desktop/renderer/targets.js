@@ -4,7 +4,8 @@
 //   {view: 'settings', section: 'profile'}   a page's section
 //   {run: 123}                          a finished task's result: Recent activity with that run selected
 //   {activity: true}                    Recent activity, as it is
-//   {view: 'jobs', job: 'abc123'}       a job's row on a page (its code, else its address), scrolled to and flashed
+//   {view: 'jobs', job: 'abc123'}       a job (its code, else its address): its drawer opens, its row flashed behind it
+//   {session: 'a094bc8f', job: '…'}     the session's drawer; once that session is over, the job's
 //   {view: 'jobs', item: '<16 or 32 hex>'}   one item of the daily message (lib/daily-parts.js): a job's page, or the box that asks about an e-mail
 //   {view: 'sessions', session: 'a094bc8f'}   an application session's card, selected (owner, 8 Oct 2026: "Filling the application…" opened the list only)
 //   {view: 'sessions', tab: 'ready'}    the Applying page's Ready to send tab (a scheduled run's report)
@@ -24,7 +25,7 @@ export const NO_PLACE = Object.freeze({
 // A job's row on Jobs (its code, else its address): the place of every pop-up about one job.
 export const jobPlace = job => ({view: 'jobs', job: job?.code || job?.url || ''});
 // An application session's card on Applying: the place of every pop-up about one session.
-export const sessionPlace = item => ({view: 'sessions', session: item?.id || ''});
+export const sessionPlace = item => ({view: 'sessions', session: item?.id || '', ...(item?.url ? {job: item.url} : {})});
 
 // -> a safe copy of the target, or null when it says nothing the window can open.
 export function clean(target) {
@@ -48,6 +49,6 @@ export function plan(target) {
   const t = clean(target);
   if (!t) return [];
   return [...(t.run !== undefined ? [`run:${t.run}`] : t.activity ? ['activity'] : []), ...(t.view ? [`view:${t.view}`] : []),
-    ...(t.tab ? [`tab:${t.tab}`] : []), ...(t.section ? [`section:${t.section}`] : []), ...(t.job ? [`job:${t.job}`] : []), ...(t.item ? [`item:${t.item}`] : []), ...(t.session ? [`session:${t.session}`] : []),
+    ...(t.tab ? [`tab:${t.tab}`] : []), ...(t.section ? [`section:${t.section}`] : []), ...(t.job && !t.session ? [`job:${t.job}`] : []), ...(t.item ? [`item:${t.item}`] : []), ...(t.session ? [`session:${t.session}`] : []),
     ...(t.card ? [`card:${t.card}`] : []), ...(t.ai ? [`ai:${t.ai}`] : [])];
 }

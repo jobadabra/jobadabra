@@ -42,6 +42,15 @@ function reportEdits(id, keepEdit, channel, stale, log) {
   };
 }
 
+/** How many required fields the held page of `id` still shows empty, read as at a Send; null when it cannot be read. */
+export async function requiredLeft(page, id, openCdp = openCdpSession) {
+  const address = await page(id).catch(() => null);
+  if (!address) return null;
+  const {pageFacts} = await liveModule();
+  const cdp = await openCdp(address), frames = openFrameTargets(address, openCdp);
+  try { return (await pageFacts(cdp, {targets: frames.list}))?.left.length ?? null; } finally { await frames.close(); await cdp.detach().catch(() => {}); }
+}
+
 /**
  * Register livePage(session) -> {open, error?}, liveOpen(session) -> {ok, closed?, error?}, liveInput(session, message), liveClose(session), liveSubmit(session) and liveStop(session). page(session) -> the held tab's loopback CDP address
  * or null; submitControl(session) -> the page's own sending button the form judge named while its ready stands, else ''; stop(session) marks that one stopped.

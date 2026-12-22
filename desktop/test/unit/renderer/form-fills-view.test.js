@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {shortDay} from '../../../renderer/date.js';
 import * as stats from '../../../lib/session-stats.js';
+import {changedFields, countsOf, durationOf, fieldsOf, filterJobs, jobsOfRuns} from '../../../renderer/form-fills-jobs.js';
 import {runRecord} from '../../../shared/app-core/extension.js';
-import {agentOf, fieldRows, filterRuns, learnings, leftForYou, listLine, outcomeTone, sessionNumbers, steps, summary, timeline} from '../../../renderer/form-fills-view.js';
+import {agentOf, learnings, leftForYou, listLine, outcomeTone, sessionNumbers, steps, summary, timeline} from '../../../renderer/form-fills-view.js';
 
 const fill = {url: 'https://boards.greenhouse.io/acme/jobs/1', started: '2026-10-09T10:00:00Z', ended: '2026-10-09T10:03:00Z', fields: 2, unfilled: 1, kit: true,
   todo: ['Portfolio'], trace: [{label: 'Email', required: true, source: 'your details', outcome: 'filled', reason: 'typed'},
@@ -21,8 +22,8 @@ const fromSession = {id: 'r2', url: session.url, ats: 'Claude', outcome, learnin
 test('an extension fill: outcome, field table with source and low confidence, Left for you, steps, learnings', () => {
   const s = summary(fromExtension);
   assert.deepEqual([s.title, s.company, s.agent, s.outcome, s.tone, s.fields, s.left], ['Engineer', 'Acme', 'Extension', 'Needs input', 'warn', 2, 1]);
-  assert.deepEqual(fieldRows(fromExtension).map(row => [row.label, row.required, row.source, row.result, row.low]),
-    [['Email', 'yes', 'your details', 'filled', false], ['Portfolio', 'yes', '—', 'left', true]]);
+  assert.deepEqual(fieldsOf(fromExtension).map(row => [row.label, row.required, row.source, row.filled, row.low]),
+    [['Email', true, 'your details', true, false], ['Portfolio', true, '', false, true]]);
   assert.deepEqual(leftForYou(fromExtension), ['Portfolio']);
   assert.deepEqual(steps(fromExtension), [{step: 'read form', seconds: 1.5}]);
   assert.ok(learnings(fromExtension)[0].startsWith('1 left'));
@@ -37,12 +38,13 @@ test('an Apply with Claude session: outcome, its numbers and its status timeline
   assert.deepEqual(timeline(fromSession), ['10:00:00 working', '10:15:00 ready']);
   const labels = sessionNumbers(fromSession).map(([label]) => label);
   assert.ok(labels.includes('Working') && labels.includes('Times asked'), labels.join());
-  assert.deepEqual(fieldRows(fromSession), []);
+  assert.deepEqual(fieldsOf(fromSession), []);
 });
 
-test('the list filter and the tones', () => {
-  assert.deepEqual(filterRuns([fromExtension, fromSession], {text: 'session'}).map(run => run.id), ['r2']);
-  assert.deepEqual(filterRuns([fromExtension, fromSession], {outcome: 'Needs input'}).map(run => run.id), ['r1']);
+test('the job filter and the tones', () => {
+  const groups = jobsOfRuns([fromExtension, {...fromSession, url: 'https://acme.example/other'}]);
+  assert.deepEqual(filterJobs(groups, {outcome: 'Needs input'}).map(group => group.last.id), ['r1']);
+  assert.deepEqual(filterJobs(groups, {text: 'lead'}).map(group => group.last.id), ['r2']);
   assert.equal(outcomeTone('Ready'), 'good');
   assert.equal(outcomeTone('Cancelled'), 'neutral');
   assert.equal(agentOf({ats: 'Claude', fields: {}}), 'Claude session');
@@ -61,4 +63,25 @@ test('withTimeout: a quick answer passes, a read that never answers becomes an e
   const {withTimeout} = await import('../../../renderer/form-fills-view.js');
   assert.deepEqual(await withTimeout(Promise.resolve({runs: []}), 50), {runs: []});
   assert.deepEqual(await withTimeout(new Promise(() => {}), 20), {error: 'no answer after 0.02 s'});
+});
+
+const run = (id, at, rows, extra = {}) => ({id, url: 'https://jobs.example/acme/7?src=x', outcome: 'Ready', fields: {job: 'a1b2c3d4-0000-4000-8000-abcdefabcdef', started: at, ended: at.replace(':00Z', ':52Z'), data: {fields: rows}}, ...extra});
+const row = (label, outcome, value, required = true) => ({label, outcome, value, required});
+
+test('one row per job, newest try first, named from the job the window has and never by an id', () => {
+  const runs = [run('old', '2026-10-09T10:00:00Z', []), run('new', '2026-10-09T11:00:00Z', [])];
+  const [group, ...rest] = jobsOfRuns(runs, [{url: 'https://jobs.example/acme/7', title: 'SRE', company: 'Acme'}]);
+  assert.deepEqual([rest.length, group.count, group.last.id, group.title, group.company], [0, 2, 'new', 'SRE', 'Acme']);
+  assert.equal(jobsOfRuns(runs)[0].title, 'jobs.example');
+  assert.equal(summary(runs[0]).title, 'jobs.example', 'the relation id is never a name (A185)');
+});
+
+test('what changed since the try before; an empty optional box is said apart from a required one', () => {
+  const before = run('a', '2026-10-09T10:00:00Z', [row('Permit', 'left'), row('Salary', 'filled', '1'), row('Portfolio', 'left', null, false), row('Email', 'filled', 'a@b.example')]);
+  const after = run('b', '2026-10-09T11:00:00Z', [row('Permit', 'filled', 'B'), row('Salary', 'filled', '2'), row('Portfolio', 'left', null, false), row('Email', 'filled', 'a@b.example')]);
+  assert.deepEqual(changedFields(after, before).map(one => one.mark), ['new', 'changed', 'still', '']);
+  assert.deepEqual(changedFields(before).map(one => one.mark), ['', '', '', '']);
+  assert.deepEqual(countsOf(after), {filled: 3, all: 4, optionalLeft: 1});
+  assert.equal(countsOf(before).optionalLeft, 0, 'a required box is empty: not an optional story');
+  assert.equal(durationOf(after), '52 s');
 });

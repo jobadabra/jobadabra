@@ -368,7 +368,7 @@ export function submittedOf(sections = {}, app = null) {
     [t('helpers.via'), app?.via], [t('helpers.cvVersion'), record.cv], [t('helpers.applicationVersion'), record.variant], [t('helpers.agent'), record.run?.agent]].filter(([, value]) => value);
   const answers = (Array.isArray(record.answers) ? record.answers : []).filter(item => item?.question)
     .map(item => ({question: String(item.question), answer: String(item.answer ?? ''), edited: item.draft != null && item.draft !== item.answer}));
-  return {facts, note: HOW[record.answers_captured] || '', answers, letter: String(record.cover_letter || '').trim(),
+  return {facts, note: HOW[record.answers_captured] || '', captured: String(record.answers_captured || ''), answers, letter: String(record.cover_letter || '').trim(),
     when: day(record.job?.applied_on || record.recorded_at)};
 }
 

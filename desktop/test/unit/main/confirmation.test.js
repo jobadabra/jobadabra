@@ -156,6 +156,8 @@ test('what a non-confirmation page is: moved or form only when said, anything el
   }
   const verdict = await judgeConfirmation({}, {job: JOB, page: JOB, title: 'Hello', text: 'x'}, {client: null, judge: async () => ({confirmation: false, after: 'moved', host: 'h', path: '/p', inputs: 0}), mark: async () => ({ok: true})});
   assert.equal(verdict.after, 'moved', 'the extension is told, to hand the form over with it');
+  const needing = await judgeConfirmation({}, {job: JOB, page: JOB, title: 'Hello', text: 'x'}, {client: null, judge: async () => ({confirmation: false, after: 'form', missing: ['Data Consent'], host: 'h', path: '/p', inputs: 1}), mark: async () => ({ok: true})});
+  assert.deepEqual(needing.missing, ['Data Consent'], 'and what the page says it still needs (A169)');
 });
 
 // A88 (live, 21 Dec 2026): the site's plain refusal, in its own words. The model's "refused" is kept, and "spam" only when it says the page said spam.
@@ -185,4 +187,20 @@ test('a site that could not verify the check of the submission is check_failed, 
   assert.equal((await ask('{"confirmation":false,"bot_check":false,"after":"form","spam":false,"check_failed":true}')).after, 'check_failed');
   assert.equal((await ask('{"confirmation":false,"bot_check":false,"after":"form","spam":false,"check_failed":false}')).after, 'form');
   assert.equal((await ask('{"confirmation":true,"bot_check":false,"after":"form","spam":false,"check_failed":true}')).confirmation, true, 'a confirmation is never overruled');
+});
+
+// A169 (owner, live on 0.9.93, 22 Dec 2026): the page said "Missing entry for required field: Data Consent" and the app asked "Was it sent?" 24 s later. The model names what the page says is missing.
+test('the fields a page says it still needs come from the model, only while the form is still there (A169)', async () => {
+  const page = {url: 'https://jobs.example/a/application', title: 'Application', inputs: 6, text: 'Your form needs corrections. Missing entry for required field: Data Consent'};
+  let schema;
+  const ask = answer => judgePage({messages: {create: async request => { schema = request.output_config.format.schema; return {content: [{type: 'text', text: JSON.stringify(answer)}], usage: {}}; }}}, page);
+  assert.deepEqual((await ask({confirmation: false, after: 'form', missing: [' Data   Consent ', '']})).missing, ['Data Consent']);
+  assert.ok(schema.properties.missing && schema.required.includes('missing'));
+  for (const answer of [{confirmation: false, after: 'moved', missing: ['Data Consent']}, {confirmation: true, after: 'form', missing: ['Data Consent']}, {confirmation: false, after: 'form', missing: 'Data Consent'}]) {
+    assert.equal((await ask(answer)).missing, undefined, JSON.stringify(answer));
+  }
+  // The floor: a name the page does not write, or a page with no form left, is not the site naming a field.
+  assert.equal((await ask({confirmation: false, after: 'form', missing: ['Passport number']})).missing, undefined);
+  const bare = await judgePage({messages: {create: async () => ({content: [{type: 'text', text: '{"confirmation":false,"after":"form","missing":["Data Consent"]}'}], usage: {}})}}, {...page, inputs: 0});
+  assert.equal(bare.missing, undefined);
 });

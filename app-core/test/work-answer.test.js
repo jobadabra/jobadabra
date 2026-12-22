@@ -152,3 +152,28 @@ test('filled_fields from the page are kept only as plain short rows', async () =
     [{ field: 'location', label: 'Location', value: 'Zürich' }]);
   assert.deepEqual(filledOf('nope'), []);
 });
+
+// A157 part 3, 22 Dec 2026 (met live on 0.9.93): the Nebius Location was still unanswered, so the reading took all three countries of the job and the question was held.
+test('a held permit question names the form field it waits for, and the log keeps the country codes', () => {
+  const swiss = table('yes, with a permit'), three = { ...read, countries: ['nl', 'GB', 'CH'], searched: false, waits_on: 'location' };
+  const done = applyPermits([guess], [three], [radio], swiss, { waitable: ['location'] });
+  assert.equal(done.answers[0].value, '');
+  assert.equal(done.answers[0].waits_on, 'location');
+  assert.deepEqual(done.counts.countries, ['NL', 'GB', 'CH']);
+  assert.equal(applyPermits([guess], [{ ...three, waits_on: 'made-up' }], [radio], swiss, { waitable: ['location'] }).answers[0].waits_on, undefined, 'a field the form does not have is not waited for');
+});
+
+test('Location still unanswered: the reading sees it, and the held question comes back naming it', async () => {
+  const prompts = [], aiClient = { messages: { create: async (request) => {
+    prompts.push(request.messages[0].content);
+    return { stop_reason: 'end_turn', usage: { billing: 'subscription' }, content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', pay_asks: [], start_asks: [],
+      permit_asks: [{ field: 's', asks: 'sponsorship', countries: ['NL', 'GB', 'CH'], searched: false, waits_on: 'location', yes: 'Yes', no: 'No' }], answers: [{ ...said, field: 's', value: '', use: 'propose', confidence: 'low' }] }) }] };
+  } } };
+  const body = { url: 'https://jobs.example.test/apply/1', fields: [SPONSOR], page_text: '', unanswered_fields: [{ field: 'location', label: 'Location' }, 'junk'] };
+  const response = await handleExtension(new Request('http://127.0.0.1/extension/answer', { method: 'POST', headers: { Authorization: 'Bearer fictional', 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    { ...env(SWISS), EXTENSION_TOKEN: 'fictional', aiClient });
+  const out = await response.json();
+  assert.match(prompts[0], /<unanswered_fields>\n.*\n\[\{"field":"location","label":"Location"\}\]\n<\/unanswered_fields>/);
+  const held = out.answers.find((a) => a.field === 's');
+  assert.deepEqual([held?.value, held?.use, held?.waits_on], ['', 'kind', 'location']);
+});

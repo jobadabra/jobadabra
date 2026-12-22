@@ -5,7 +5,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, pill} from '../components.js';
 import {button, card, factStrip, foldCard, iconRow, skeleton, stateCard} from './parts.js';
-import {accountOf, fixAllOf, readinessOf} from '../apply-readiness-view.js';
+import {accountOf, fixAllOf, readinessOf, sentOf} from '../apply-readiness-view.js';
 import {checkJob, readOf} from '../pages/jobs-triage.js';
 import {stepsOf} from '../readiness-steps.js';
 import {drawerActions} from './drawer-actions.js';
@@ -62,18 +62,13 @@ function checkLog(url) {
  */
 export function readinessView(ctx, redraw) {
   const view = readinessOf(readOf(ctx.job.url));
+  const sent = sentOf(ctx.job, ctx.page?.app, ctx.parts?.submitted);
+  if (sent) return sentView(ctx, view, sent);
   if (!view.checked) return [stateCard({icon: 'search', title: t('pagesReadinessTab.notCheckedTitle'), text: t('pagesReadinessTab.notCheckedText'), actions: [checkButton(ctx, redraw, view.button)]})];
   const log = checkLog(ctx.job.url);
   const head = el('div', 'jd-readiness-head');
   head.append(pill(view.chip.label, TONE[view.chip.tone] || 'info', {dot: true}), el('b', '', view.here ? t('pagesReadinessTab.toDoLine', {count: view.here}) : view.onlyForm ? t('pagesReadinessTab.askedInApp') : view.ready ? t('pagesReadinessTab.readyLine') : view.found || view.chip.label));
-  const {questions, answered} = view.counts;
-  const unread = t('pagesReadinessTab.notRead');
-  const cells = [
-    {icon: 'file-text', label: t('pagesReadinessTab.questions'), value: questions === null ? unread : String(questions)},
-    {icon: 'check-circle', label: t('pagesReadinessTab.answered'), value: answered === null ? unread : String(answered)},
-    {icon: 'alert', label: t('pagesReadinessTab.toDo'), value: String(view.here)},
-    ...(log ? [{icon: 'clock', label: t('pagesReadinessTab.took'), value: t('helperTail.triageStepSeconds', {count: log.total})}] : []),
-  ];
+  const cells = [...readCells(view), {icon: 'alert', label: t('pagesReadinessTab.toDo'), value: String(view.here)}, ...tookCell(log)];
   const actions = el('div', 'jd-actions');
   const fixAll = fixAllOf(view.todo);
   // One item left is named by its kind, as its row is: a saved detail is "Add it", a question "Answer it".
@@ -87,6 +82,22 @@ export function readinessView(ctx, redraw) {
   summary.append(head, factStrip(cells), ...(log ? [] : [el('p', 'muted small', t('pagesReadinessTab.noLog'))]), actions);   // a check from the store, or one before a restart, has no step times: say so (Gitar on #4379)
   const todo = view.todo.length ? card(t('pagesReadinessTab.missing'), ...view.todo.map(item => todoRow(ctx, item))) : null;
   return [summary, todo, log?.node].filter(Boolean);
+}
+
+/** What the check counted on the form, and how long it took when this window timed it. */
+function readCells({counts: {questions, answered}}) {
+  const unread = t('pagesReadinessTab.notRead');
+  return [{icon: 'file-text', label: t('pagesReadinessTab.questions'), value: questions === null ? unread : String(questions)},
+    {icon: 'check-circle', label: t('pagesReadinessTab.answered'), value: answered === null ? unread : String(answered)}];
+}
+const tookCell = log => (log ? [{icon: 'clock', label: t('pagesReadinessTab.took'), value: t('helperTail.triageStepSeconds', {count: log.total})}] : []);
+
+/** A sent job: the green card and no button; a reading made before the send is kept under it, with nothing to press (A184, owner, 22 Dec 2026). */
+function sentView(ctx, view, sent) {
+  const top = stateCard({icon: 'check-circle', tone: 'good', title: sent.title, text: sent.text});
+  if (!view.checked) return [top];
+  const log = checkLog(ctx.job.url);
+  return [top, card(t('pagesReadinessTab.sentEarlier'), factStrip([...readCells(view), ...tookCell(log)])), log?.node].filter(Boolean);
 }
 
 const NEED = {'sign-in': ['shield', 'pagesReadinessTab.needSignIn'], create: ['user', 'pagesReadinessTab.needCreate'], none: ['check-circle', 'pagesReadinessTab.needNone'], unknown: ['info', 'pagesReadinessTab.needUnknown']};

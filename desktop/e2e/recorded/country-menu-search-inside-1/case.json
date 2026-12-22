@@ -1,0 +1,58 @@
+{
+ "shape": "a long menu drawn as a button, its popup showing only the first choices and a search box of its own",
+ "origin": "hand-cut",
+ "why": "A186 (22 Dec 2026, live on 0.9.94): a phone's country answer was never put in: the fill chose only among the first choices shown and never typed in the popup's search box",
+ "control": {
+  "build": "0.9",
+  "failed": "the country menu keeps its placeholder"
+ },
+ "sample": "a hosted application form built with a design library's select (names and values made up)",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/acme/country-search/application",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": [
+    {
+     "field": "country",
+     "question": "Phone country code *",
+     "value": "Switzerland +41",
+     "confidence": "high",
+     "note": "",
+     "category": "other",
+     "use": "fill"
+    }
+   ]
+  },
+  "/extension/pick-choice": {
+   "ok": true,
+   "choice": "",
+   "searches": [
+    "Switzerland"
+   ]
+  }
+ },
+ "expect": {
+  "present": [
+   "#country[data-value=\"Switzerland +41\"]"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 45
+ },
+ "start": "panel"
+}

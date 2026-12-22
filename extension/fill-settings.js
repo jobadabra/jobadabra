@@ -29,3 +29,13 @@ export const withValues = (config, values) => ({...FILL_DEFAULTS, ...config, ...
 
 /** Preserve an opt-out from either response. A form resumed or reopened keeps the standing setting (owner, 22 Dec 2026: "Yes, reopened too"); a box the person changed by hand stays theirs (page/fill-theirs.js). */
 export const mayAcceptConsents = (config, me) => config.acceptConsents !== false && me?.acceptConsents !== false;
+
+// With "Accept consents" off a consent is not asked about, but a two-option one still needs the reading of which option agrees, for the drawer's one checkbox (A163; owner, 22 Dec 2026: "I should see
+// a checkbox to tick"). Such a field is asked for its reading only: the reply's value is taken out at once (readingOnly), so nothing on the page can ever press it.
+/** An open-questions list -> the Set of its field ids asked for their reading only (flow.js openQuestions fills it, askAnswers reads it). */
+export const readingsAsked = new WeakMap();
+/** field: one row of the form read ({type, options}). -> whether it is a radio question of exactly two options, the only consent asked about with the setting off. */
+export const twoWay = field => field.type === 'radio' && field.options?.length === 2;
+/** reply: the app's answer reply; fields: the Set of field ids asked for their reading only (readingsAsked), or nothing. -> the reply with those values removed, the agreeing option kept as `agrees`; a reply without answers, or no set, comes back as it is. */
+export const readingOnly = (reply, fields) => (!fields || !reply?.answers ? reply : {...reply, answers: reply.answers.map(answer => (fields.has(answer.field)
+  ? {...answer, value: '', ...(answer.consent === true && answer.value ? {agrees: answer.value} : {})} : answer))});

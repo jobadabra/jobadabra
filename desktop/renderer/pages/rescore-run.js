@@ -3,6 +3,7 @@
 // Jobs' call to action and card, and the "Score first" gate on every Find jobs press. Changed only by runRescore (start and end of the re-score) and by noteOutdated
 // (a fresh read from the engine: the Jobs list or Strategy). <body data-rescoring> is the one attribute style.css turns into "the re-scoring card shows, the Find jobs
 // card does not", so no draw order matters. Guarded by test/unit/renderer/rescore-call.test.js.
+import {jobPlace} from '../targets.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {refusal} from '../refusal.js';
@@ -71,7 +72,7 @@ export const rescoringJob = job => ones.has(job.url);
 export async function rescoreJob(job, {reload, toast, refuse, fitOf}) {
   if (ones.has(job.url)) return;
   if (searching() || running) { toast(...WAIT); return; }
-  const place = {view: 'jobs'}, was = job.fit;
+  const place = jobPlace(job), was = job.fit;
   ones.add(job.url);
   changed(job.url);
   try {

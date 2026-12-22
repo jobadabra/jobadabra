@@ -1,6 +1,7 @@
 // What the extension's requests are answered with: its token, the Applied-session bookkeeping, the Apply-with-Claude tickets, the version
 // check, and localEnv (the environment the shared worker code runs in) with the learning after a fill. Re-exported by server.js.
 // Guarded by desktop/test/unit/extension/local-server.test.js, automation.test.js, app.test.js and cover-letter.test.js.
+import {noteSent} from './sent-jobs.js';
 import {employerOf} from './fill-notice.js';
 import {savedAgain} from './saved-again.js';
 import crypto from 'node:crypto';
@@ -169,6 +170,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     // extension.js reads the Profile and standard answers pages from Notion.
     JOBADABRA_KIT_MODEL: pipeline.MODELS.kit,
     markApplied: async (url, decision = '') => {
+      const sentAt = Date.now();   // before the store's write, which can take minutes: the employer's receipt comes meanwhile
       const job = (!injected && viewCache.recall(storage, 'jobs')?.result?.jobs?.find(each => each.url === url)) || await find(url);   // Why (21 Dec 2026, A102): this read the whole job list first, 30 s in which a confirmed Send was not marked. Only the very address: a look-alike from an old list must not become Applied
       // Irreversible, so what decided it and on what evidence goes to the app's log (grep 'extension' logs/app.log):
       // for a month the app could not answer "why is this Applied?" after the fact (1 Oct 2026).
@@ -193,6 +195,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       if (runs) await runs.receiptRun(job.url, new Date().toISOString()).then(stamped => { if (!stamped.ok) appLog('extension', `no fill row to stamp as submitted: ${job.url}`); }, error => appLog('extension', `run row not stamped as submitted: ${error.message}`));
       appliedHook({how: 'extension'});
       applicationSent();   // a Gmail check in a few minutes, for the employer's confirmation (lib/mail-after-send.js)
+      noteSent(storage, url, sentAt);   // the Gmail check tells by it which job a receipt is about (lib/sent-jobs.js)
       try { gmailOffer.afterApply({storage, tell: tellWindow, employer: job.company}); } catch (error) { appLog('extension', `Gmail offer not made: ${error.message}`); }   // Why (2 Nov 2026, owner): the first Submit is the moment to offer Gmail; an offer that fails never undoes Applied
       const where = notionGate.notionInUse(storage) ? t('serverNotice.whereNotion') : t('serverNotice.whereApp');   // about Notion
       notify(t('serverNotice.appliedTitle', {employer: employerOf(job)}), '', {view: 'jobs', job: job.code || job.url}, 'good', {step: t('serverNotice.stepOpen')});
@@ -235,7 +238,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       const added = await questions.collect(storage, run, job?.company || '', undefined, async labels => verdicts.judge(storage, labels, {facts: await factsOf(storage), answered: await verdicts.answeredOf(storage, await questions.standardAnswers(storage)),
         company: job?.company || '', url: run.url, host: hostOf(run.url), ai: claudeAi(storage)}),
         labels => verdicts.record(storage, labels, {url: run.url, company: job?.company || ''}),
-        labels => notify(t('serverNotice.rememberedTitle'), t('serverNotice.rememberedBody',{count:labels.length,company:job?.company || t('serverNotice.secondEmployer')}), {view: 'jobs'}, 'good')).catch(error => {
+        labels => notify(t('serverNotice.rememberedTitle'), t('serverNotice.rememberedBody',{count:labels.length,company:job?.company || t('serverNotice.secondEmployer')}), job?.url ? {view: 'jobs', job: job.url} : {view: 'jobs'}, 'good')).catch(error => {
         console.error('Open questions:', error.message);
         return 0;
       });
@@ -248,7 +251,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       if (added || taught || seeded) tellWindow('moved', ['open questions']);   // the Jobs page reads the answers page again (it is not re-read on every reload, 6 Oct 2026)
       if (taught) notify(t('serverNotice.learnedTitle'), t('serverNotice.learnedBody',{count:taught,company:job?.company || t('serverNotice.aForm')}), {view: 'settings', section: 'profile'}, 'good');
       if (seeded) notify(t('serverNotice.salaryTitle'), t('serverNotice.salaryBody'), {view: 'settings', section: 'profile'}, 'good');
-      if (added) notify(t('serverNotice.questionTitle'), t('serverNotice.questionBody',{count:added,company:job?.company || t('serverNotice.aForm')}), {view: 'jobs'}, 'warn');
+      if (added) notify(t('serverNotice.questionTitle'), t('serverNotice.questionBody',{count:added,company:job?.company || t('serverNotice.aForm')}), job?.url ? {view: 'jobs', job: job.url} : {view: 'jobs'}, 'warn');
       reports.send(storage, run, undefined, sharedLogger, {latest: latestExtension()}).then(report => {  // each field also shows in the app reports (/telemetry)
         // A fill that failed while Chrome ran an older copy than this app ships is explained first, as its own
         // report: otherwise the fields read as "the extension can't fill these", and the cause stays invisible

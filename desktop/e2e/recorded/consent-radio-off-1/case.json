@@ -1,0 +1,59 @@
+{
+ "origin": "hand-cut",
+ "shape": "the same required consent radio pair with Accept consents off: asked about for which option agrees, never pressed",
+ "why": "22 Dec 2026, the owner: \"I should see a checkbox to tick\". With the setting off the consent was never asked about, so the drawer could not know which option says yes.",
+ "control": {
+  "build": "0.9",
+  "failed": "the consent was not asked about"
+ },
+ "sample": "the question's markup and words as the public posting draws them; no applicant data",
+ "pages": [
+  {
+   "url": "https://consent-off.example.test/apply",
+   "file": "form.html"
+  }
+ ],
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.95,
+   "rung": 2
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "eligibility_note": "",
+   "answers": [
+    {
+     "field": "radio:eed3bfee-fd32-4f9b-bc5d-5f187b0ced9d__systemfield_data_consent_ack",
+     "category": "legal",
+     "use": "kind",
+     "consent": true,
+     "value": "I agree"
+    }
+   ]
+  },
+  "/extension/fill-settings": {
+   "ok": true,
+   "checkEligibility": true,
+   "clickDropdowns": true,
+   "acceptConsents": false,
+   "testMode": false
+  }
+ },
+ "expect": {
+  "asked": [
+   "Data Consent"
+  ],
+  "present": [
+   "fieldset:not(:has(input:checked))"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 45
+ }
+}

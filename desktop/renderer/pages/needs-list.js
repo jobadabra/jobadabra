@@ -75,7 +75,7 @@ export function rowOf({key, step, fit, title, company, identity = company, tell 
   const label = ending ? t('pagesSessionStates.cancelling') : buttonOf(step);
   let button = null;
   if (label) {
-    const action = readyPress(`step:${key}:${step[0]}`, async () => { await press(step, button); }, failed, t('pagesCommon.tryAgain'));
+    const action = readyPress(`step:${key}:${step[0]}`, async () => { await press(step, button); }, reason => failed(reason, open ? {view: 'sessions', session: key} : {view: 'jobs', job: key}), t('pagesCommon.tryAgain'));
     button = actionButton(label, ending ? 'secondary' : 'primary', event => { event.stopPropagation(); return action.run(); });
     button.classList.add('small-btn', 'ss-row-do');
     button.setAttribute('aria-label', [`${label}: ${title}`, step[1]?.question].filter(Boolean).join(', '));

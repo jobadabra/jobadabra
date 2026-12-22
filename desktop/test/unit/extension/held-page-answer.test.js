@@ -12,6 +12,8 @@ const pick = (store, keys) => { const names = typeof keys === 'string' ? [keys] 
 function page({takes = () => true, labels = ['Notice period', 'Salary']} = {}) {
   const ctx = {written: []};
   ctx.window = ctx;
+  ctx.need = '';   // the page's "Needs you" words (data-jobadabra-needs)
+  ctx.document = {documentElement: {getAttribute: () => ctx.need || null, removeAttribute: () => { ctx.need = ''; }}};
   ctx.__jobadabraStopped = true;   // as backgroundChallenge left it
   ctx.__jobadabraPanelForm = {clean: text => String(text).replace(/\s+/g, ' ').trim(), fields: () => labels.map(label => ({label})), flash() {}};
   ctx.__jobadabraFillOne = (label, value) => {   // page/propose.js over page/fill.js: refused while the page is stopped
@@ -75,4 +77,14 @@ test('two long questions: the whole wording fills its own field, the cut key fil
   assert.deepEqual(held.written, [[TWINS[1], 'second']]);
   const cut = await (await sessions()).answer(SESSION, [{label: TWINS[1].slice(0, 120), value: 'lost'}]);
   assert.deepEqual([cut[0].found, cut[0].ok, held.written.length], [false, false, 1]);
+});
+
+// A180 (live on 0.9.94, Nebius): the page's bubble kept naming the question the person had answered from the drawer, with other questions still open.
+test('A180: an answer placed from the drawer takes down the "Needs you" words that name its question, and no other', async t => {
+  for (const [need, left] of [['Notice period', ''], ['If hired, will you require sponsorship?', 'If hired, will you require sponsorship?']]) {
+    const {page: held} = install(t);
+    held.need = need;
+    await (await sessions()).answer(SESSION, [{label: 'Notice period', value: 'One month'}], {more: true});
+    assert.equal(held.need, left, need);
+  }
 });

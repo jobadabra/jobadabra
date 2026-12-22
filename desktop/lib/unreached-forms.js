@@ -38,7 +38,7 @@ export function watchedSince(since, {now, heard, lastLook}) {
 
 // One toast for the sessions a look ended because their tab was gone: the job by name when one, the count when more.
 const goneToast = items => items.length === 1
-  ? {title: t('serverNotice.goneTitleOne'), body: t('serverNotice.goneBodyOne', {job: jobName(items[0])}), target: {view: 'jobs'}, tone: 'warn'}
+  ? {title: t('serverNotice.goneTitleOne'), body: t('serverNotice.goneBodyOne', {job: jobName(items[0])}), target: {view: 'jobs', job: items[0].url}, tone: 'warn'}
   : {title: t('serverNotice.goneTitleMany', {count: items.length}), body: t('serverNotice.goneBodyMany'), target: {view: 'jobs'}, tone: 'warn'};
 
 // Ends one session: its job back to Kit ready first; a failed write leaves the session as it was, for the next look. -> ended?
@@ -60,7 +60,7 @@ export async function endUnreached({list = terminals.list, unapply, end, toast =
   let ended = 0;
   for (const item of unreached(list(), now())) {
     if (!await endOne(item, steps, 'form not reached in 2 h')) continue;
-    toast({title: t('serverNotice.unreachedTitle'), body: t('serverNotice.unreachedBody', {job: jobName(item)}), target: {view: 'jobs'}, tone: 'warn'});
+    toast({title: t('serverNotice.unreachedTitle'), body: t('serverNotice.unreachedBody', {job: jobName(item)}), target: {view: 'jobs', job: item.url}, tone: 'warn'});
     ended += 1;
   }
   const closed = [];
@@ -75,7 +75,7 @@ export async function endClosedPosting(item, {close, end, toast = () => {}, log 
   const closed = await close(item.url).catch(error => ({ok: false, error: error.message}));
   if (!closed?.ok) log('posting closed: the job could not be marked Closed; the session ends anyway', {id: item.id, error: closed?.error});
   end(item.id);
-  toast({title: t('serverNotice.closedTitle'), body: t('serverNotice.closedBody', {job: jobName(item)}), target: {view: 'jobs'}, tone: 'warn'});
+  toast({title: t('serverNotice.closedTitle'), body: t('serverNotice.closedBody', {job: jobName(item)}), target: {view: 'jobs', job: item.url}, tone: 'warn'});
   log('posting closed: session ended', {id: item.id, stage: closed?.stage || ''});
   return true;
 }

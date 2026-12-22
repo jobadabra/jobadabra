@@ -56,7 +56,9 @@ const OWN_MENU = `<div id="place"><label id="place-label" for="location">Locatio
   search.addEventListener('input', () => { list.replaceChildren(); if (!search.value.trim()) return;
     for (const name of ${JSON.stringify(CITIES)}.filter(city => city.toLowerCase().includes(search.value.trim().toLowerCase()))) { const item = document.createElement('li'); item.setAttribute('role', 'option'); item.textContent = name; item.addEventListener('click', () => { button.firstElementChild.textContent = name; popup.remove(); button.setAttribute('aria-expanded', 'false'); }); list.append(item); } });
   document.getElementById('place').append(popup); search.focus(); }); })();</script>`;
-Object.assign(BOXES, {menu: OWN_MENU, accepts: RECORDED, asks: RECORDED, several: SEVERAL, most: AT_MOST_TWO, consent: CONSENT, colour: CONSENT.replace('Do you consent to the privacy notice?', 'Which colour do you prefer?')});
+// A site's check the judge does not see (A195): the widget's hidden response box, empty, in a box of its own.
+const CHECK_BOX = '<div id="robot" style="width:300px;height:70px;border:1px solid"><textarea name="g-recaptcha-response" style="display:none"></textarea></div>';
+Object.assign(BOXES, {'check-auto': CHECK_BOX, menu: OWN_MENU, accepts: RECORDED, asks: RECORDED, several: SEVERAL, most: AT_MOST_TWO, consent: CONSENT, colour: CONSENT.replace('Do you consent to the privacy notice?', 'Which colour do you prefer?')});
 
 let standIn, context, worker, profile, app, acceptConsents = true;
 // Only the AI model's own reply is made up: it reads the consent as one. Everything after it is the app's and the extension's own code.
@@ -283,8 +285,12 @@ test('the recorded consent radio, whole chain: with Accept consents off it is le
   try {
     const {job, page, report} = await heldForm('asks');
     assert.deepEqual(await radios(page), [false, false]);
+    // The first reports can precede the app's reading of the consent (which option agrees), which the drawer gets with the next one: that report is what this test is about, not the first after the hand-over.
+    for (const stop = Date.now() + capOf(CAP_MS); Date.now() < stop && !report()?.asks?.some(ask => ask.agrees);) await new Promise(resolve => setTimeout(resolve, 100));
     const [item] = drawerOf(job, report());
-    assert.deepEqual([item.label, item.kind, item.consent, item.options], ['Data Consent', 'choice', true, ['I agree', 'No, I do not agree']]);
+    assert.deepEqual([item.label, item.kind, item.consent, item.options, item.agrees], ['Data Consent', 'choice', true, ['I agree', 'No, I do not agree'], 'I agree']);   // the drawer's one checkbox
+    const given = await answerHeld(await job.item(), [{label: item.label, key: item.key, choose: item.agrees, options: item.options}], job.controller.heldParts);
+    assert.deepEqual([given.ok, await radios(page), posts], [true, [true, false], []], JSON.stringify(given));   // the person's own tick, and only then
   } finally { acceptConsents = true; }
 }));
 
@@ -292,4 +298,13 @@ test('a Use on a menu the page draws itself opens it and picks the option that w
   const {job, page} = await heldForm('menu');
   const given = await answerHeld(await job.item(), [{label: 'Location', value: 'Zurich'}], job.controller.heldParts);
   assert.deepEqual([given.ok, (await page.locator('#location').innerText()).trim(), posts], [true, 'Zurich, Switzerland', []], JSON.stringify(given));
+}));
+
+test('Full automation does not send past a site check the judge never saw: the job is the person\'s, nothing leaves', {timeout: CAP_MS + 30000}, clocked(CAP_MS, async () => {
+  onHang(() => context?.close()); onHang(() => standIn?.close());
+  const job = app = worlds['check-auto'];
+  assert.equal((await job.controller.enqueue([{url: job.url, title: 'Analyst', company: 'Lakeside Payments'}], job.mode)).ok, true);
+  await worker.evaluate(() => globalThis.__jobPilottoBackgroundSessions.poll());
+  const state = await settled(job, each => ['manual_submit_required', 'waiting_to_submit'].includes(each.state), 'the run past the check or handed to the person');
+  assert.deepEqual([state.state, state.reason, posts], ['manual_submit_required', 'captcha_runtime', []]);
 }));

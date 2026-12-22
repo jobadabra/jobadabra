@@ -16,7 +16,7 @@
     },
     "work-table": {
       "live": false,
-      "about": "A right-to-work or sponsorship question is only read by the AI and answered by the code from the person's table (owner, 21 Dec 2026; a job in Berlin answered No from a London line): offline checks with a stub reading that both question directions give one answer per status, that a country the table does not hold, several that disagree or no reading leaves the person asked; and that a place the applicant chose on the form (filled_fields, A157, 22 Dec 2026: Nebius, Zurich of Amsterdam, London and Zurich) reaches the reading, which then answers from that country.",
+      "about": "A right-to-work or sponsorship question is only read by the AI and answered by the code from the person's table (owner, 21 Dec 2026; a job in Berlin answered No from a London line): offline checks with a stub reading that both question directions give one answer per status, that a country the table does not hold, several that disagree or no reading leaves the person asked; and that a place the applicant chose on the form (filled_fields, A157, 22 Dec 2026: Nebius, Zurich of Amsterdam, London and Zurich) reaches the reading, which then answers from that country; and that with that question still unanswered (unanswered_fields) the held question names it in waits_on (22 Dec 2026).",
       "cases": ["app-core/test/work-answer.test.js", "tests/unit/ai/test_work_answer.py"],
       "prompts": {"app-core/src/work-answer.js": ["PERMIT_RULE"], "src/work_answer.py": ["PERMIT_RULE"]}
     },
@@ -70,7 +70,7 @@
     },
     "consent-choice": {
       "live": false,
-      "about": "Exact affirmative consent choices: offline schema and refusal guards, never a factual attestation",
+      "about": "Exact affirmative consent choices: offline schema and refusal guards, never a factual attestation; accepts the same consent kinds as app-core CONSENT_RULE (A163: keeping data for future roles)",
       "cases": ["desktop/test/unit/main/option-pick.test.js"],
       "prompts": {"desktop/lib/option-pick.js": ["CONSENT_INSTRUCTIONS"]}
     },

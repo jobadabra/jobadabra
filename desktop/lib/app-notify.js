@@ -3,6 +3,7 @@
 // Guards: the notify-watch, run-history, few-jobs and activity tests in desktop/test.
 import {notificationLanguage} from './notification-language.js';
 import * as critical from './critical.js';
+import {record as sessionRecord} from './terminals.js';
 import {joins, noteFew} from './daily-message.js';
 import * as fewJobs from './few-jobs.js';
 import * as github from './github.js';
@@ -61,7 +62,10 @@ export function createAppNotify(ctx) {
    * popup ({yes, no, text, glyph, run, then, atOnce}): it needs the person, so the window shows a pop-up with the action, in front or waiting for their return. `run` is what "yes" does here, `then` what it
    * does in the window (renderer/own-popup.js); atOnce: a click on the notification is that "yes". -> {close()}: the need is over, the pop-up goes.
    */
-  function notify(title, body, target = null, tone = 'info', {system = false, popup = null, kind = '', place = null, slot = '', step = ''} = {}) {
+  // A192: a notice about a session keeps its job's address too, so a click still has somewhere to go once the session is over.
+  const withJob = target => { const url = target?.session && !target.job && sessionRecord(target.session)?.url; return url ? {...target, job: url} : target; };
+  function notify(title, body, aim = null, tone = 'info', {system = false, popup = null, kind = '', place = null, slot = '', step = ''} = {}) {
+    const target = withJob(aim);
     if (process.env.JOBADABRA_SMOKE) return {close() {}};
     if (!DEMO) remember({title, body, target: typeof target === 'function' ? place : target, tone, kind});   // before it is shown in any form
     const asked = popup && showPopup({message: title, detail: popup.text || body, buttons: [popup.yes, popup.no], defaultId: 0, cancelId: 1, glyph: popup.glyph, then: popup.then, popup: popup.name});

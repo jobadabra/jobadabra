@@ -97,6 +97,12 @@ function reviewStep({left, judged, signIn}) {
   if (left === null) return judged ? {step: '', title: t('helperFlow.reviewFilled')} : {step: 'finishForm', title: t('pagesNextStep.lineFinishForm')};
   return {step: 'finishForm', title: t('helperFlow.reviewFilled')};
 }
+/** The site's own refusal, naming what it still needs (A169, lib/named-refusal.js). */
+function refusedByThePage(card, {refusedAt, afterMissing: names}) {
+  if (!(refusedAt > 0) || !names?.length) return card;
+  return {...card, step: 'finishForm', refused: true, tone: 'bad', title: names.length === 1 ? t('helperFlow.refusedNeeds', {field: names[0]}) : t('helperFlow.refusedNeedsMany', {count: names.length}), note: t('helperFlow.refusedNeedsNote')};
+}
+
 /** The card of a filled form the person reviews or finishes (the last state of liveCard): with required fields left it says they are the person's. Pure. */
 function reviewCard(background, facts, {left, filled, note, cancelling, count}) {
   const judged = background.state === 'ready_for_review';
@@ -104,10 +110,11 @@ function reviewCard(background, facts, {left, filled, note, cancelling, count}) 
   // are yours and offers Show it: the same live page, large, with the fields left numbered and named (pages/session-live.js).
   const yours = left > 0;
   const signIn = background.reason === 'sign_in_required';   // words-ok: our own hand-off reason id
-  return {kind: 'review', live: true, ...reviewStep({left, judged, signIn}),
+  const card = {kind: 'review', live: true, ...reviewStep({left, judged, signIn}),
     meta: yours && count ? t('helperState.filledOf', {done: count.total - count.left, total: count.total}) : yours && facts.fields ? t('helperFlow.filledOf', {done: facts.filled ?? facts.fields - left, of: facts.fields}) : filled ? t('helperFlow.filledBrowser', {time: filled}) : t('helperFlow.inBrowser'),
     pill: pillOf(background, cancelling), tone: 'warn', frame: '', note: signIn ? t('pagesReadyTab.signInNote') : judged ? t('helperFlow.livePageEdit') : note || t('helperFlow.applicationNeedsYou'), show: yours,
     input: true, filling: '', marks: true, submit: {on: false, hint: !judged ? t('helperFlow.usePageSubmit') : left === null ? t('helperFlow.readingPage') : t('helperFlow.requiredLeft', {count: left})}};
+  return !judged && !signIn ? refusedByThePage(card, background) : card;
 }
 
 // Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost … there is no way to restore in the exact state"; 27's report: the drawer said "The page is closed … Open in my browser"
@@ -158,8 +165,8 @@ const askingClosed = (closed, background, {asks, open = 0, left = asks}) => ({..
   note: closedWords(background, open ? 'pagesPipeline.asksNoteClosedOpen' : 'pagesPipeline.asksNoteClosed')});
 /** The card for a session's state, before liveCard words its pill: a gone page, questions to ask, or the page as it stands. */
 /** The card of a form whose site check is still open before any Send (A166): the check first, the questions left listed under it (`names`). */
-const checkOnForm = (card, auto, asks) => ({...card, kind: 'check', live: true, title: t('helperFlow.checkAfterSendTitle'), tone: 'warn', frame: 'warn',
-  note: t(auto ? 'helperFlow.checkOnFormNoteAuto' : 'helperFlow.checkOnFormNote'), input: true, submit: null, marks: false, ...(asks ? {names: asks} : {})});
+const checkOnForm = (card, auto, asks, takes) => ({...card, kind: 'check', live: true, title: t('helperFlow.checkAfterSendTitle'), tone: 'warn', frame: 'warn',
+  note: t(auto ? 'helperFlow.checkOnFormNoteAuto' : 'helperFlow.checkOnFormNote'), input: true, submit: null, marks: false, ...(asks ? {names: asks, ...(takes ? {answers: true} : {})} : {})});
 function cardOf(background, facts, options) {
   const card = openCard(background, facts, options), asks = options.asks || 0;
   if (card.kind === 'unsure' && pressedForm(background) && asks) return {...card, names: asks};   // Codex on #5087: the drawer names what the form still asks (names only: the page takes the answer, the person's own Send comes after)
@@ -170,8 +177,8 @@ function cardOf(background, facts, options) {
     return asks && card.kind !== 'check' && !wasReady(background) ? askingClosed(closed, background, options) : closed;
   }
   // Why (A166, owner live on 0.9.89, 22 Dec 2026: "the 'Click you are a human' not showed/detected in the drawer"): a site's check on the form before any Send is the drawer's first step, in
-  // the owner's approved words ("Solve the site’s check"), on the live page; the questions left stay listed under it, and the form is never ready while it stands.
-  if (options.check && !background.submittedAt && ['review', 'ready'].includes(card.kind)) return checkOnForm(card, background.mode === 'auto', asks);
+  // the owner's approved words ("Solve the site’s check"), on the live page; the questions left stay under it, with their controls where the held page takes answers (A195, 22 Dec 2026: names alone left nothing to answer with), and the form is never ready while it stands.
+  if (options.check && !background.submittedAt && ['review', 'ready'].includes(card.kind)) return checkOnForm(card, background.mode === 'auto', asks, options.takes);
   // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): a held page with fields left and named questions asks them in the drawer, one main button to the next one (owner, 19 Dec 2026, "Build it (Recommended)"); Show it waits in the ⋯.
   // Codex review on #4903: the page's facts come only once the live preview opens, so a held form asks its named questions before them (card.show waits on the facts).
   // Why (27, 19 Dec 2026): Full automation sends by itself once nothing is left, so the panel says it before the last answer.

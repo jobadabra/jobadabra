@@ -9,6 +9,7 @@ import {engineOf, familyOfEngine} from './ai/names.js';
 import {deliveryProblem, mailProblem as mailProblemFrom} from './run-result.js';
 
 import {nextTry, taken} from './ai-retry.js';
+import {sentEnv} from './sent-jobs.js';
 import {aiReadyOf, dailyArgs, insightArgs, mailArgs, SCOUT_BUDGET_S, SEARCH_BUDGET_S, scoreQueueArgs, syncMatchesArgs, deliveryReady, triggerEnv, visitsArgs} from './pipeline-args.js';
 import {appMessage, failedLine, taskSummary} from './pipeline-lines.js';
 import {running, stopTask, tracked} from './pipeline-queue.js';
@@ -132,7 +133,7 @@ export function checkMail(storage, onLine, trigger = 'you', {execute = run, sinc
     health.begin();
     // Reserve a few seconds for the check to report the read it had to leave for later.
     const readBudget = Math.max(0, (LIMITS.totalMs - LIMITS.checkMs) / 1000);
-    const {code, stdout, result} = await execute(storage, [...mailArgs(storage, Date.now(), {sinceLast}), '--read-budget', String(readBudget)], tee, triggerEnv(trigger));
+    const {code, stdout, result} = await execute(storage, [...mailArgs(storage, Date.now(), {sinceLast}), '--read-budget', String(readBudget)], tee, {...triggerEnv(trigger), ...sentEnv(storage)});
     off = /Gmail \+ Calendar is off/.test(stdout);
     problem = code === 0 ? mailProblem(stdout, result, familyOfEngine(engineOf(storage))) : null;
     // lastMailAt paces the schedule (a failed or "not connected" check waits for the next time too);

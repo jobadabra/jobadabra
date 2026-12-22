@@ -104,7 +104,7 @@ async function settled(job, accepts, what) {
 /** The extension's last log lines for `session`, text only (the fixture's own words). */
 async function sessionLog(session) {
   const lines = await worker.evaluate(async () => (await globalThis.chrome.storage.local.get('jp-decisions'))['jp-decisions'] || []).catch(() => []);
-  return lines.filter(line => !session || line.fields?.session === session).slice(-12).map(line => line.text);
+  return lines.filter(line => !session || line.fields?.session === session).slice(-30).map(line => `${line.text} ${JSON.stringify(line.fields || {}).replace(/"session":"[^"]*",?/, "")}`);
 }
 /** Starts the job and waits until it is held for `reason`. -> {job, held, tab}. */
 async function heldAt(path, reason) {
@@ -188,6 +188,10 @@ test('"Check again": while the check stands it answers and still says so; once s
   await tab.getByRole('button', {name: 'I am a person'}).click();
   await again.click();
   await filledAndWaiting(job, held, tab);
+  // Why (22 Dec 2026, A200): a solved check was held again and no line said which look or read did it; these do, in the app's log too.
+  const lines = (await sessionLog(held.session)).join('\n');
+  assert.match(lines, /check: looked again \{[^\n]*"by":"press"[^\n]*"saw":"wall"/, 'the press on the standing check');
+  assert.match(lines, /the check is behind us: the fill goes on \{[^\n]*"by":"press"/, 'who asked for the pass');
   await again.waitFor({state: 'hidden', timeout: 1500});   // the check's block goes with the check
   assert.equal(await waits(), false);
 }));

@@ -19,6 +19,7 @@ import {refillMode} from './refill-mode.js';
 import {handoffReason, settleUnsure, unsureRestart} from './unsure-restore.js';
 import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, olderRun, reopenedNow} from './background-continue.js';
 import {handedWord, keptAfter, replacesWord, UNKNOWN} from './after-send.js';
+import {namedRefusal, refusedState} from './named-refusal.js';
 import {heldIn} from './background-apply-words.js';
 import {checkAfter, stillAsked, wentOn, retried} from './check-resume.js';
 import {isUnreadable, unreadableRun} from './run-unreadable.js';
@@ -195,8 +196,9 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     if (replacesWord(state, reason, afterPress, readAt)) return manual(app, {...state, afterPress, afterAt: readAt || state.afterAt}, UNKNOWN);
     return state.manualOverride && !ends ? state : manual(app, {...state, stopSource, afterPress: handedWord(state, reason, afterPress, readAt), afterAt: readAt || state.afterAt}, String(reason).slice(0, 80));   // stopSource: who or what stopped it (user, browser, refill, unknown), for the row's words
   };
+  const takeRefusal = async (app, state, session, missing) => { const attempt = state.attempt || state.refusedPress || uuid(); if (!await hasReservation(app)) await reserveFor(app, session, attempt, 'Your Submit on the page'); return save(app, refusedState(state, {missing, attempt, at: now(), realAt: realNow()})); };
   // A prepared window move holds this application's turn until its destination confirms the handoff.
-  async function handoff(url, session, owner, reason = 'needs_user', prepare, stopSource = '', afterPress = '', readAt = 0) {
+  async function handoff(url, session, owner, reason = 'needs_user', prepare, stopSource = '', afterPress = '', readAt = 0, missing = []) {
     const ownStep = !prepare && FILL_ENDS.has(reason);
     return (ownStep ? step : serial)(url, async (app, known) => {
       const state = await load(app, known).catch(error => { if (isUnreadable(error)) return UNREADABLE_RUN; throw error; });
@@ -211,6 +213,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       // Cancel, and at their "Open in my browser" (21 Dec 2026, A34): the browser that held it before a restart is gone, and handOver went on over this refusal until its answer was heeded.
       if (state.owner && state.owner !== owner && !ends && !(OPENED.has(reason) && !prepare)) return {ok: false};
       if (prepare && (!noPress(state) || state.state === 'submitting' || state.state === 'cloud' || state.reason === 'submission_outcome_unknown' || !await prepare())) return {ok: false};
+      if (namedRefusal(state, {reason, afterPress, missing})) return takeRefusal(app, state, session, missing);
       // Why (19 Dec 2026, ae's journey run 14, via 27): on a form the check handed back, the person's press of the page's own Submit in the live view with no receipt came as
       // submission_outcome_unknown and was dropped here, so it read "incomplete" and could be filled again. Only that reason upgrades a held form, never a stopped or cancelled one or one already pressed.
       if (reason === UNKNOWN && state.manualOverride && !state.attempt && !LET_GO_REASONS.has(state.reason) && state.reason !== UNKNOWN) {
@@ -290,7 +293,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   async function receipt(url, session, attempt, confirmed) {
     return step(url, async (app, known) => {
       const state = await load(app, known);
-      if (!state || state.session !== session || !attempt || state.attempt !== attempt || !state.submittedAt) return {ok: false};
+      if (!state || state.session !== session || !attempt || !(state.attempt === attempt && state.submittedAt || confirmed === true && state.refusedPress === attempt)) return {ok: false};   // refusedPress: the site's error stood, and it sent after all
       if (confirmed !== true) return manual(app, state, 'submission_outcome_unknown');
       return save(app, {...state, state: 'receipt_confirmed', receiptAt: now()});
     });
@@ -347,7 +350,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     restoredAt: resumed ? 0 : realNow(), resumedAt: resumed ? realNow() : state.resumedAt, reopenedBy: '',
     manualOverride: false, reason: '', handoffAt: 0});
   // A run that continues by itself (lib/background-continue.js) keeps its mode and its own confirmation, unless its job may run in Background only; a reserved press is asked about instead.
-  const goOn = async (app, state) => (await hasReservation(app) ? manual(app, state, UNKNOWN) : requeue(app, {...state, reopens: reopenedNow(state, realNow())}, state.mode === 'fill' || !(limited(app, state) || backgroundOnly(state)), !(state.manualOverride || state.state === 'queued' && state.restoredAt)));   // a held form reopens afresh, also after a second restart while it still waits in the queue: found mid-question it was refused (journey, 21 Dec 2026)
+  const goOn = async (app, state) => (await hasReservation(app) && !state.refusedPress ? manual(app, state, UNKNOWN) : requeue(app, {...state, reopens: reopenedNow(state, realNow())}, state.mode === 'fill' || !(limited(app, state) || backgroundOnly(state)), !(state.manualOverride || state.state === 'queued' && state.restoredAt)));   // a held form reopens afresh, also after a second restart while it still waits in the queue: found mid-question it was refused (journey, 21 Dec 2026)
   /** The hidden browser restarted under a filled form (lib/browser-unanswered.js): it is queued again, refilled from its kept form when there is one (`kept`; an older version's run needs it). -> the saved state, or null (not restorable, stopped, applied meanwhile, another session's). */
   async function restore(url, session, {kept = true} = {}) {
     return serial(url, async app => {

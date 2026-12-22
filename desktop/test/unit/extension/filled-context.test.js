@@ -2,7 +2,7 @@
 // and a contact detail, a file, a free-text answer, a long value or one that looks like an address, a link or a number never does.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {contextRows, withShown} from '../../../../extension/filled-context.js';
+import {contextRows, openRows, withShown} from '../../../../extension/filled-context.js';
 
 const row = (field, label, type = 'text', more = {}) => ({field, label, type, filled: true, ...more});
 const FORM = [
@@ -23,4 +23,10 @@ test('a short value is sent with its question; a long one, an address, a link or
   assert.deepEqual(withShown(rows, shown), [{field: 'location', label: 'Location', value: 'Zürich, Zurich, Switzerland'}, {field: 'radio:remote', label: 'Remote?', value: 'Hybrid'}]);
   const odd = [row('a', 'A'), row('b', 'B'), row('c', 'C'), row('d', 'D')];
   assert.deepEqual(withShown(odd, {a: 'see https://example.test/x', b: '+41 79 123 45 67', c: 'me@example.test', d: '  '}), []);
+});
+
+test('a choice question nothing answers yet, and that this call does not ask, goes by its label only (the permit reading names the one it waits for)', () => {
+  const form = [row('location', 'Location', 'select', {filled: false}), row('sponsor', 'Sponsorship?', 'select', {filled: false}), row('email', 'Email', 'email', {filled: false}),
+    row('cv', 'CV', 'file', {filled: false}), row('agree', 'I agree', 'checkbox', {filled: false}), row('office', 'Office', 'select')];
+  assert.deepEqual(openRows(form, [{field: 'sponsor'}], new Set()), [{field: 'location', label: 'Location'}]);
 });

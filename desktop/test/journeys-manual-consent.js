@@ -22,3 +22,14 @@ test('scenario: the last answer is filled while the employer still needs a manua
   assert.equal(review.allStates()[0].ready, true, 'only the reported state of the form can complete the handoff');
   review._reset();
 });
+
+// A163, 22 Dec 2026 (met live): a required "may we keep your data for future openings" menu ended with no pick, though the person's setting accepts consents.
+test('scenario: a data-retention consent menu is answered with its yes; unclear stays open and the switch off leaves it alone', async () => {
+  const {pickChoice} = await import('../lib/server-pages.js');
+  const options = ['Yes, I consent.', 'No, I do not consent.'], body = {label: 'Do you consent to us keeping your data for future openings?', value: 'Accept this privacy notice or application terms', options, consent: true};
+  const storage = (acceptConsents = true) => ({settings: () => ({acceptConsents}), appPath: () => '/nonexistent', userData: () => '/nonexistent'});
+  const client = (choice, agreement) => ({messages: {create: async () => ({stop_reason: 'end_turn', content: [{type: 'text', text: JSON.stringify({choice, agreement})}]})}});
+  assert.equal((await pickChoice(storage(), body, {client: client(options[0], true)})).choice, 'Yes, I consent.');
+  assert.equal((await pickChoice(storage(), body, {client: client(options[1], false)})).choice, '', 'never a No by itself');
+  assert.equal((await pickChoice(storage(false), body, {client: client(options[0], true)})).choice, '');
+});

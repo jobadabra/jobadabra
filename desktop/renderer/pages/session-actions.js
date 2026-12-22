@@ -13,7 +13,7 @@ import {toastMessage} from './startup.js';
 import {logChoice, refreshSessions, sessionJob} from './sessions.js';  // cycle by design: used inside functions only
 import {onEveryCopy} from './jobs-copies.js';
 import {storeName} from '../store-words.js';
-import {jobPlace, NO_PLACE, sessionPlace} from '../targets.js';
+import {jobPlace, sessionPlace} from '../targets.js';
 import {pressed} from './press-watch.js';
 
 // An ended application is no longer the open one, and its drawer closes. Why (20 Dec 2026, Remove tried in the demo app): the drawer stayed open on the next job of the list, with that job's main button
@@ -56,8 +56,8 @@ export async function cancelSession(item) {
   if (!result?.ok) { toastMessage(t('pagesSessionStates.notCancelled'), result?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); await refreshSessions(); return; }
   const job = sessionJob(item);
   jobsChanged(job, {cancelled: true, ...(job.stage === 'Applying' ? {stage: 'Kit ready', status: 'saved'} : {})});   // cancelled: lib/job-flags.js sets it on every later read
-  // Why (2026-11-05, owner): Localized display keys preserve this rule: cancellation confirms only the result, without internal stages or missing-tab instructions.
-  toastMessage(t('pagesSessionStates.cancelled'), '', NO_PLACE.done, 'info');
+  // Why (2026-11-05, owner; 22 Dec 2026, A192): cancellation says only its result, with no internal stages or missing-tab instructions; a press opens the job, which still exists.
+  toastMessage(t('pagesSessionStates.cancelled'), '', jobPlace(job.url ? job : item), 'info');
   letGo(item);
   await refreshSessions();
   if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs();

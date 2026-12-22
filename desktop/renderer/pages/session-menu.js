@@ -24,12 +24,13 @@ export function init(given) { on = given; }
 const dismissEntry = run => ({icon: 'close', label: t('pagesSessionStates.dismissJob'), title: t('pagesJobsHelp.notInterested'), tip: t('pagesSessionStates.dismissTip'), danger: true, run});
 const viewEntry = run => ({icon: 'external', label: t('pagesSessionStates.viewJob').replace(/\s*↗$/, ''), run});
 const postingGone = item => ['posting_gone', 'run_unreadable'].includes(item.background?.reason);   // words-ok: our own hand-off reason ids. The one way on is the row's own button: Remove, Cancel it
-const over = item => !!item.cancelling || isSubmitted(item) || pressedUnsure(item.background) || postingGone(item);
+// A179: a confirmed one is over before its outcome is written.
+const over = item => !!item.cancelling || isSubmitted(item) || item.background?.state === 'receipt_confirmed' || pressedUnsure(item.background) || postingGone(item);
 
 /** The entries of an application in the hidden browser, by its card (live-card.js liveButtons). */
 function heldEntries(item) {
   const form = on.form(item.id) || item.background, drafts = readyDrafts(item.background, form), page = on.page(item.id);
-  const card = sessionCard(item, {facts: page?.facts, asks: askedItems(form).filter(one => !drafts.includes(one.label)).length, closed: page ? page.closed : pageClosed(item), linkOff: shared.formsOpen?.linkOff});
+  const card = sessionCard(item, {facts: page?.facts, asks: askedItems(form).filter(one => !drafts.includes(one.label)).length, closed: page ? page.closed : pageClosed(item), linkOff: shared.formsOpen?.linkOff, check: form?.check === true});
   const {menu} = liveButtons(card, {window: true});
   const entry = {showIt: () => ({icon: 'maximize', label: t('helperFlow.showIt'), run: () => on.showIt(item)}),
     // The same page in its own window (owner, 21 Dec 2026: "opening in a new/separate window. But preserving the state").

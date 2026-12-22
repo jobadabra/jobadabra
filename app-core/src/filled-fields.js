@@ -12,5 +12,14 @@ export function filledOf(list) {
     .filter((row) => row.field && row.value && row.value.length <= MOST_VALUE);
 }
 
-/** The prompt block, '' when there is none: answers already on this form, context only, never answered again. */
-export const filledBlock = (filled) => (filled.length ? `<filled_fields>\nQuestions this form already answers (context only; never answer them):\n${JSON.stringify(filled)}\n</filled_fields>` : '');
+/** The request's unanswered_fields (the form's questions nothing answers yet), kept only as plain short rows. -> [{field, label}] */
+export function openOf(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, MOST_ROWS).map((row) => ({ field: text(row?.field, MOST_LABEL), label: text(row?.label, MOST_LABEL) })).filter((row) => row.field && row.label);
+}
+
+/** The prompt blocks, '' when there are none: the form's answered and unanswered questions, context only, never answered. */
+export const filledBlock = (filled, open = []) => [
+  filled.length ? `<filled_fields>\nQuestions this form already answers (context only; never answer them):\n${JSON.stringify(filled)}\n</filled_fields>` : '',
+  open.length ? `<unanswered_fields>\nQuestions this form has not answered yet (context only; never answer them):\n${JSON.stringify(open)}\n</unanswered_fields>` : '',
+].filter(Boolean).join('\n\n');

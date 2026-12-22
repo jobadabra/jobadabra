@@ -37,12 +37,13 @@ import {registerOfficeHandlers} from './office-handlers.js';
 import {backgroundBrowserAddon} from './background-browser-download.js';
 import {fillingHidden} from './lifecycle.js';
 import {registerBackgroundBrowserHandlers} from './background-browser-handlers.js';   // Jobadabra's browser, downloaded on use
-import {registerLiveViewHandlers} from './live-view-handlers.js';
+import {registerLiveViewHandlers, requiredLeft} from './live-view-handlers.js';
 import {beingSent} from '../renderer/session-state.js';
 import {setSend} from './send-step.js';
 import {createLiveWindow, sweepOldWindows} from './live-window.js';
 import {createReviewAnswers} from './review-answers.js';
-import {handBack} from './held-answer.js';
+import {handBack, goOnHeld} from './held-answer.js';
+import {createAfterEdit} from './named-refusal.js';
 import {keptFormsFor} from './kept-forms.js';
 import {fileLeftOf} from './kept-forms-keeper.js';
 import * as terminals from './terminals.js';
@@ -67,7 +68,11 @@ export function registerSetupHandlers(ctx) {
   const browser = backgroundBrowserAddon(storage, {toWindow, toast: body => toWindow('toast', body)});
   if (!DEMO) for (const part of [office, browser]) part.resume();   // a download that a quit cut off starts again; the window says so when it opens
   registerBackgroundBrowserHandlers({ipcMain, addon: browser, dir: storage.path('background-browser-runtime'), busy: () => terminals.list().some(fillingHidden), DEMO, demoStep: () => storage.settings().demoBrowser || 'ready'});
-  const heldPage = id => backgroundApplyFor(storage).page(id), keepEdit = id => backgroundApplyFor(storage).keepEdit(id), savedAt = id => keptFormsFor(storage).savedAt(id);
+  const heldPage = id => backgroundApplyFor(storage).page(id);
+  // A199: a refused form the person completes on its page goes on by itself to Ready, for their own Send.
+  const parts = () => backgroundApplyFor(storage).heldParts;
+  const completed = createAfterEdit({item: id => terminals.record(id), left: id => requiredLeft(heldPage, id), goOn: row => goOnHeld(row, parts()), back: row => handBack(row, parts()), log: appLog});
+  const keepEdit = id => { completed(id); return backgroundApplyFor(storage).keepEdit(id); }, savedAt = id => keptFormsFor(storage).savedAt(id);
   const keepFile = (id, slot, file) => {
     const {files} = keptFormsFor(storage), row = terminals.record(id);
     files.add(id, row?.url, slot, file);

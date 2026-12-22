@@ -307,7 +307,7 @@ const cleanAsks = asks => (Array.isArray(asks) ? asks : []).slice(0, 40).map(ite
   const options = (Array.isArray(item?.options) ? item.options : []).map(option => String(option).trim()).filter(Boolean), text = String(item?.text || '');
   const links = (Array.isArray(item?.links) ? item.links : []).slice(0, 20).map(link => ({text: str(link?.text, 300), url: str(link?.url, 2000)})).filter(link => /^https?:\/\//.test(link.url));
   return {key: str(item?.key, 40), label: str(item?.label, 120), section: str(item?.section, 200), required: item?.required === true, type: str(item?.type, 20),
-    options: options.length <= 300 && options.every(option => option.length <= 500) ? options : [], multiple: item?.multiple === true, ...(item?.pickable === true ? {pickable: true} : {}), ...(item?.chooseable === true ? {chooseable: true} : {}), agreement: item?.agreement === true,
+    options: options.length <= 300 && options.every(option => option.length <= 500) ? options : [], multiple: item?.multiple === true, ...(item?.pickable === true ? {pickable: true} : {}), ...(item?.chooseable === true ? {chooseable: true} : {}), ...(options.includes(item?.agrees) ? {agrees: item.agrees} : {}), agreement: item?.agreement === true,
     ...(item?.agreement === true ? {text: text.length <= 8000 ? text : '', links} : {})};
 }).filter(item => item.label);
 export function report(sessions, payload, now = Date.now()) {
@@ -345,7 +345,7 @@ export function report(sessions, payload, now = Date.now()) {
   // Text we drafted that the person has not read yet (extension/panel-written.js): counted as left, said as drafted, never as a failure (owner, 16 Oct 2026).
   if (Array.isArray(payload.drafts)) state.drafts = payload.drafts.slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120), outline: item?.outline === true})).filter(item => item.label);
   // Why each left control is left, as a reason class and an ending (shared/ladder/control-ending.js): fixed words only, whatever the panel sent.
-  if (Array.isArray(payload.why)) state.reasons = payload.why.slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120), ...controlReason({cause: String(item?.cause || '').slice(0, 30), gaveUp: item?.tries ? 'tries' : '', unread: item?.unread === true})})).filter(item => item.label);
+  if (Array.isArray(payload.why)) state.reasons = payload.why.slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120), ...controlReason({cause: String(item?.cause || '').slice(0, 30), gaveUp: item?.tries ? 'tries' : '', unread: item?.unread === true}), ...(item?.waits ? {waitsFor: String(item.waits).slice(0, 120)} : {})})).filter(item => item.label);
   // What the fill proposed for a field it left (a value), or the contact detail it asks for (a key): the session page's rows offer it.
   if (Array.isArray(payload.proposals)) state.proposals = payload.proposals.slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120),
     value: String(item?.value || '').slice(0, 200), key: CONTACT_KEYS.includes(item?.key) ? item.key : '', guess: item?.guess === true,   // the AI's likely answer, not a stated fact
@@ -384,7 +384,10 @@ function unknownMark({outcome, background}) {
 // Why (A154, 22 Dec 2026, coordinator 27: the panel says what the drawer says): a filled form after a Send with no confirmation read "Ready to submit" on the page. The panel gets the drawer's own headline,
 // in the app's language (renderer/ready-groups.js sendTitleKey).
 function sendTitle({outcome, background}) {
-  if (outcome === 'submitted' || !pressedUnsure(background)) return {};
+  if (outcome === 'submitted' || background?.state === 'receipt_confirmed') return {};
+  // A179: while a Send runs the page read "Ready to submit" and offered Fill; a second Send or a refill has no place there.
+  if (background?.send || background?.state === 'submitting') return {sendTitle: t('pagesApplying.sendingTitle'), sending: true};
+  if (!pressedUnsure(background)) return {};
   return {sendTitle: t(sendTitleKey(background))};
 }
 // The form's tab is gone and the page can't report (the extension can't reach the app): its cached "18 of 18, ready"

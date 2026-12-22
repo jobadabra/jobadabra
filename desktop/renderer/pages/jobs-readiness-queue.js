@@ -2,6 +2,7 @@
 // lib/queue-job-missing.js), then the queue's own drawer (pages/question-review.js) opens at the one asked for; when it closes the job's stored check is read again and the job's drawer comes back on Apply readiness.
 // Why (14 Nov 2026, #4325, owner: "make it easy for him to fix all the issues so that all jobs/forms can be fully automated" · "Either using the answers queue"). The drawer imports no page (arch-check
 // no-circular), so renderer/app.js (which nothing imports) hands this to job-drawer/drawer-actions.js. Guard: integration/app/screen-apply-readiness-actions.test.js.
+import {jobPlace} from '../targets.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {keyFor, queueRoute, queueScope} from '../apply-readiness-view.js';
@@ -38,13 +39,13 @@ async function back(job, {away, stay = false, token = latest}) {
  */
 async function answerOrOpen(job, left, formOnly = [], stay = false, token = latest) {
   // A question kept for its form (a one-job or consent verdict, lib/queue-job-missing.js `unavailable`) is never saved as an answer for every job and remains pending (21 Dec 2026 audit).
-  if (formOnly.includes(left)) { toastMessage(t('pagesReadinessTab.notQueued', {question: left}), t('pagesApplying.formOnlyPending'), null, 'warn'); return; }
+  if (formOnly.includes(left)) { toastMessage(t('pagesReadinessTab.notQueued', {question: left}), t('pagesApplying.formOnlyPending'), jobPlace(job), 'warn'); return; }
   const choice = await askAnswerHere(left, job);
   if (latest !== token) return;
   if (!choice?.answer) return;
   const saved = await Promise.resolve().then(() => window.pilot.rememberAnswer(left, choice.answer)).catch(error => ({ok: false, error: String(error?.message || error)}));
-  if (!saved?.ok) { toastMessage(t('pagesReadyTab.answerNotSaved'), plainError(saved?.error || ''), null, 'bad'); return; }
-  toastMessage(t('pagesReadyTab.answerSaved'), '', null, 'good');
+  if (!saved?.ok) { toastMessage(t('pagesReadyTab.answerNotSaved'), plainError(saved?.error || ''), jobPlace(job), 'bad'); return; }
+  toastMessage(t('pagesReadyTab.answerSaved'), '', jobPlace(job), 'good');
   await back(job, {away: false, stay, token});
 }
 
@@ -59,7 +60,7 @@ async function elsewhere(job, queue, labels, asked, formOnly = [], stay = false,
   if (!left) return;
   if (formOnly.includes(left) || queue !== 'details') { await answerOrOpen(job, left, formOnly, stay, token); return; }
   await openDetailsTab();
-  toastMessage(t('pagesReadinessTab.notQueued', {question: left}), t('pagesReadinessTab.typeInDetails'), null, 'warn');
+  toastMessage(t('pagesReadinessTab.notQueued', {question: left}), t('pagesReadinessTab.typeInDetails'), jobPlace(job), 'warn');
 }
 
 /**
@@ -86,20 +87,20 @@ export async function openReadinessQueue(job, {queue, labels, asked = labels, ot
   await loadQuestions({force: true});
   step('read');
   if (latest !== token) return;
-  if (!queued?.ok) toastMessage(t('pagesApplying.queueWriteFailed'), plainError(queued?.reason || queued?.error || t('pagesCommon.tryAgain')), null, 'warn');
+  if (!queued?.ok) toastMessage(t('pagesApplying.queueWriteFailed'), plainError(queued?.reason || queued?.error || t('pagesCommon.tryAgain')), jobPlace(job), 'warn');
   window.pilot?.uiLog?.('readiness: answer press', JSON.stringify({...steps, early: early.keys.length > 0}));   // ms from the press to each step; no question words
   const wanted = [...labels, ...asked, ...others, ...otherAsked];
   const hidden = (queued?.unavailable || []).find(question => wanted.includes(question));   // held on the form only (a consent or one-job verdict)
   const {drawer, keys} = queueScope(questionsNow(), want);   // Fix all: the other drawer's items of this job follow in the same scope
   // Already open on this job from the list read before: the fresh list sets its scope, never a second drawer over it; when it holds none of the job's items (and nothing was saved),
   // the drawer has closed and the routes below say what is still missing.
-  if (early.keys.length && rescopeQuestions(keys) === 'kept') { if (hidden) { toastMessage(t('pagesReadinessTab.notQueued', {question: hidden}), t('pagesReadinessTab.answerOnForm'), null, 'warn'); globalThis.document?.dispatchEvent(new Event('answer-refused')); } return; }   // answer-refused: pages/state-watch.js tells that the row offered a question this press cannot take (A61)
+  if (early.keys.length && rescopeQuestions(keys) === 'kept') { if (hidden) { toastMessage(t('pagesReadinessTab.notQueued', {question: hidden}), t('pagesReadinessTab.answerOnForm'), jobPlace(job), 'warn'); globalThis.document?.dispatchEvent(new Event('answer-refused')); } return; }   // answer-refused: pages/state-watch.js tells that the row offered a question this press cannot take (A61)
   // Why (14 Nov 2026, #4401 Gitar; 17 Dec 2026): when nothing asked for is in the queue (set aside, "Don't keep"), never open the whole queue. Read the check again and name what is still missing (elsewhere(), 13 Dec 2026: a silent return looked broken); unavailable questions stay pending without opening a form (21 Dec 2026 audit).
   const route = queueRoute({hidden, keys});
   if (route === 'elsewhere') window.pilot?.uiLog?.('readiness: none of the job\'s items is in the queue', String(labels.length));
   if (route === 'elsewhere' && !queued?.ok) return;   // Without a verdict, never offer to save an answer outside its queue.
   if (route === 'elsewhere') { await elsewhere(job, queue, labels, asked, queued?.unavailable || [], stay, token); return; }
-  if (route === 'queue-and-name') { toastMessage(t('pagesReadinessTab.notQueued', {question: hidden}), t('pagesReadinessTab.answerOnForm'), null, 'warn'); globalThis.document?.dispatchEvent(new Event('answer-refused')); }   // pages/state-watch.js tells that the row offered a question this press cannot take (A61)
+  if (route === 'queue-and-name') { toastMessage(t('pagesReadinessTab.notQueued', {question: hidden}), t('pagesReadinessTab.answerOnForm'), jobPlace(job), 'warn'); globalThis.document?.dispatchEvent(new Event('answer-refused')); }   // pages/state-watch.js tells that the row offered a question this press cannot take (A61)
   await openQuestionReview({queue: drawer, start: keys[0] || '', jobKeys: keys, job, stay, onClose: closed => back(job, {...closed, stay, token})});
 }
 

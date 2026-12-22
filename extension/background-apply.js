@@ -6,17 +6,18 @@ import {parseMark, pageFingerprint, pageKey} from './tab-pages.js';
 import {jobOf, sessionOf} from './tab-identity.js';
 import {api, settings, planAnswers} from './flow.js';
 import {isStopped, stopGeneration} from './stop-state.js';
-import {automaticPress, submissionPage} from './background-submit.js';
+import {automaticPress, siteCheckIn, submissionPage} from './background-submit.js';
 import {checkOpen} from './check-over.js';
 import {decide} from './log.js';
 import {formAfterAnswer, formNext, forgetJudged} from './form-ready.js';
 import {allFactsSavedOf} from './triage-facts.js';
 import {fillOne} from './fill-one.js';
+import {permits} from './permit-wait-page.js';
 import {createCheckPassed} from './check-passed.js';
 import {isCheckReason, saidAlready} from './check-wall.js';
 import {setApply, WORKING} from './apply-state.js';
 import {atWall} from './check-wall.js';
-import {clearCheckNeed, markCheck} from './page-mark.js';
+import {clearAnsweredNeed, clearCheckNeed, markCheck} from './page-mark.js';
 
 let runner = null, watcher = () => {}, polling = null, reader = null;
 const owned = () => (runner ||= createBackgroundSession({chrome, parseMark}));
@@ -34,6 +35,13 @@ const request = async (context, payload) => api(await settings(), '/extension/ba
 const script = (tabId, frameId, func, args = []) => chrome.scripting.executeScript({target: {tabId, frameIds: [frameId ?? 0]}, world: 'MAIN', func, args}).then(rows => rows?.[0]?.result);
 // The extension's own world, where page/submit-press.js (the press floor and the mark of its own presses) lives: the press itself runs here (background-submit.js automaticPress).
 const own = (tabId, frameId, func, args = []) => chrome.scripting.executeScript({target: {tabId, frameIds: [frameId ?? 0]}, func, args}).then(rows => rows?.[0]?.result);
+
+// The drawer's answers that went in clear what the form waited for; a place picked there also answers the permit question held for it (A157, permit-wait.js).
+async function afterAnswers(tabId, done) {
+  const labels = done.filter(each => each.ok).map(each => each.label);
+  await clearAnsweredNeed(tabId, labels);
+  if (labels.length) await permits.again({id: tabId, url: (await chrome.tabs.get(tabId).catch(() => null))?.url || ''}).catch(() => {});
+}
 
 /**
  * Continue filling on a held form (owner, 18 Dec 2026, via coordinator 27: "fill only the newly answered fields into that same page"): each answer the person gave in the app goes into
@@ -62,6 +70,7 @@ async function answerHeld(session, answers, {more = false} = {}) {
       done.push({label, found: true, ok: !!result.ok, armed: !!result.armed});
     }
     whole = done.length > 0 && done.every(each => each.ok);
+    if (tabId) await afterAnswers(tabId, done);
   } finally { if (tabId && (more || !whole)) await pageHold(tabId); }   // also when a write threw: an opened page is never left running for the person's next answer
   return done;
 }
@@ -181,29 +190,32 @@ export async function backgroundPage(tabId, role, botCheck, readBegan = 0) {   /
   return handed;
 }
 const AFTER_WORDS = new Set(['form', 'unsent', 'moved', 'refused', 'spam', 'check_failed']);   // unsent: the form is still there and nothing left the page (submit-watch.js settleUnsent)
-// Why (22 Dec 2026, CI and a forced order): a read of the check's page was still handing over when the person had passed it; the app counted "asked again" and refused every later pass.
-// Such a late or repeated hand-over is dropped here, before it can stop the fill that goes on. -> true when dropped; else the row is held.
-async function lateHandover(session, reason, began) {
+// Why (22 Dec 2026, CI and a forced order; still seen once after it, A200): a read of the check's page was still handing over when the person had passed it; the app counted "asked again" and refused every later pass.
+// Such a late or repeated hand-over is dropped here, before it can stop the fill that goes on (`judged`, `readBegan`: only for the line that names the read, A200). -> true when dropped; else the row is held.
+async function lateHandover(session, reason, began, judged, readBegan) {
   const row = await owned().inspect(session);
+  // Why (22 Dec 2026, A200): which read holds a passed check again (the judge, the fill's first read, or a later step), and how long after the pass it began.
+  if (isCheckReason(reason) && row?.resumedAt) decide('apply', 'check: a hand-over after a pass', {session, reason, by: judged ? 'judge' : readBegan ? 'first read' : 'other', readMsAfterPass: began - row.resumedAt});
   const dropped = saidAlready(row, reason) || (!await owned().requireManual(session, reason, isCheckReason(reason) ? began : 0) && isCheckReason(reason) && !!row);
   if (dropped) decide('apply', 'a late hand-over at a check was dropped', {session, reason});
   return dropped;
 }
 /** Persist a job's manual override before yielding; runtime challenges reveal its existing live form, while preflight goes to manual review. `afterPress` ('form' | 'moved' | 'refused' | 'spam'): only with an unknown outcome, what the page was after the press (A63/A65); anything else is sent as unknown. `readAt` is when the page was read, so a later read replaces an earlier one. `judged`: the filled form's judge named the check, not the page's first look. */
-export async function backgroundChallenge(tabId, reason = 'captcha_runtime', afterPress = '', readAt = 0, judged = false, readBegan = 0) {   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+export async function backgroundChallenge(tabId, reason = 'captcha_runtime', afterPress = '', readAt = 0, judged = false, readBegan = 0, missing = []) {   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
   // Why (22 Dec 2026, main red, run 50911593582, via coordinator 27): a page read begun while the check stood answered after the person's pass; timed from here, it held the passed page again.
   const began = readBegan > 0 ? Math.min(readBegan, Date.now()) : Date.now();   // `readBegan`: when the read that saw this began; else now, before any wait: a pass during one of them overtakes this hand-over
   const context = await backgroundContext(tabId);
   if (!context || context.mode === 'read') return false;   // a triage read reports what it sees, whoever asks for the hand-over: the panel's password-box message came first on a sign-in page and silenced the read (13 Dec 2026)
-  if (await lateHandover(context.session, reason, began)) return true;
+  if (await lateHandover(context.session, reason, began, judged, readBegan)) return true;
   await chrome.scripting.executeScript({target: {tabId, allFrames: true}, world: 'MAIN', func: () => { window.__jobadabraStopped = true; }}).catch(() => {});
   // Why (21 Dec 2026, check-goes-on.test.mjs): a check or sign-in page never got a verdict, so the fill's dim stayed and dropped the person's own clicks there: they could not do the check in the app.
   setApply(tabId, 'your-turn');
   await checks.held(context.session, tabId, judged);
   // The page that showed the sign-in, so the app can tell LinkedIn's own (the person's session ran out) from a wall on the job's site (lib/easy-apply-batch.js wallReason).
   const page = reason === 'sign_in_required' ? await chrome.tabs.get(tabId).then(tab => tab?.url || '', () => '') : '';   // words-ok: our own hand-off reason id, not page knowledge
-  const told = await request(context, {action: 'manual', reason, ...(page ? {page} : {}), ...(reason === 'submission_outcome_unknown' ? {...(AFTER_WORDS.has(afterPress) ? {afterPress} : {}), ...(readAt ? {readAt} : {})} : {})}).catch(() => null);
+  const told = await request(context, {action: 'manual', reason, ...(page ? {page} : {}), ...(reason === 'submission_outcome_unknown' ? {...(AFTER_WORDS.has(afterPress) ? {afterPress} : {}), ...(missing.length ? {missing} : {}), ...(readAt ? {readAt} : {})} : {})}).catch(() => null);
   if (told?.ok) await owned().patch(context.session, {told: true});
+  if (told?.ok && missing.length) await owned().refusedByPage(context.session);   // the app holds it as a question again: the person's answer may lift it
   const row = await owned().inspect(context.session);
   if (reason !== 'captcha_preflight' && !row.revealedAt) await owned().reveal(context.session);   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
   return true;
@@ -314,8 +326,10 @@ export async function backgroundFormReady(tab, frameId, answer, seal) {
   const inspected = await script(tab.id, frameId, submissionPage, ['inspect', {control: (answer.step === 'middle' ? answer.nextControl : answer.submitControl) || '', mode: context.mode, step: answer.step || ''}]).catch(() => null);
   if (!inspected) { await backgroundChallenge(tab.id, 'page_unavailable'); return true; }
   const pageCurrent = !!seal && seal === inspected.seal;
+  const siteCheck = await own(tab.id, frameId, siteCheckIn).catch(() => null);   // the app never sends past an unsolved check, whatever the judge saw (A195)
+  if (siteCheck === null) { await backgroundChallenge(tab.id, 'page_unavailable'); return true; }
   const typing = await handInField(tab.id, frameId);
-  const permit = await request(context, {action: 'ready', typing, proof: answer.background.proof, requiredComplete: inspected.requiredComplete, factsOnly: inspected.factsOnly, safe: inspected.safe, pageCurrent, held: inspected.held});
+  const permit = await request(context, {action: 'ready', typing, proof: answer.background.proof, requiredComplete: inspected.requiredComplete, factsOnly: inspected.factsOnly, safe: inspected.safe, pageCurrent, held: inspected.held, siteCheck});
   if (permit.manual) {
     // The evidence of a hand-back: which check held, and the judge's own number against the app's 0.9. No page word, answer or address.
     decide('fill', 'form handed back after the check', {reason: permit.reason || 'needs_user', answer: answer.answer, step: answer.step || '', confidence: answer.confidence ?? null, requiredComplete: inspected.requiredComplete, safe: inspected.safe, pageCurrent, ...heldWhy(inspected)});

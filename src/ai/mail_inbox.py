@@ -10,9 +10,10 @@ from . import cost, linkedin_ledger, mail_triage, not_a_job, opportunity
 from .mail_config import OUTREACH, TZ
 from .mail_leads import TRACKABLE, _from_email, interview_lead, new_lead
 from .mail_lines import _job_name, _label, _short, _who, ask, item, question
-from .mail_match import ENDED, dismissed_recruiter, _about_tracked, _ambiguous, _by_mention, _nameless, _names_it, _names_person, _sender_org, may_be_about, of_company, only_job
+from .mail_match import ENDED, dismissed_recruiter, _about_tracked, _ambiguous, _by_mention, _nameless, _names_it, _names_person, _sender_org, may_be_about, of_company, only_job, said_role
 from .mail_read import _field, _people, _unread_invitation, _when, classify, extra_query, query, verified_feedback
 from .mail_record import changes_readable, gmail_link, record
+from .mail_which import receipt
 
 
 def mail_pass(stores, google, client, model, apps, index, state, days, stats, dry_run=False, now=None, rejected=None,
@@ -100,9 +101,14 @@ def handle(stores, client, model, apps, index, state, emails, stats, dry_run=Fal
             # The same agency or employer has another of your roles, and the email doesn't say which: ask.
             print(f"Not sure it's {_label(row)}: {_field(row, 'via') or _field(row, 'company')} has another open role", file=sys.stderr)
             guess, row = row, None
-        named = result.get('relevant') and not row and result.get('role') and result.get('company') \
+        # "We received your application" is about what was just sent (src/ai/mail_which.py): that decides over the AI's pick, and no later step overrides it.
+        role = said_role(result.get('role'), email)   # only a role the email itself names can pick a job; one it does not still stops a mismatched one (only_job)
+        said = receipt(apps, {**result, 'role': role}, email, company) if result.get('relevant') else None
+        if said:
+            row, guess = said
+        named = not said and result.get('relevant') and not row and role and result.get('company') \
             and result.get('kind') in TRACKABLE
-        if result.get('relevant') and not row and not named:  # e.g. a scheduler email naming only the recruiter
+        if result.get('relevant') and not said and not row and not named:  # e.g. a scheduler email naming only the recruiter
             row = _by_mention(ours, f"{email['from']} {email['subject']} {email['body'][:1500]}")
         if dry_run:
             print(f"{email['date'][:16]} {email['subject'][:60]!r}: {result}")
@@ -155,7 +161,7 @@ def handle(stores, client, model, apps, index, state, emails, stats, dry_run=Fal
         if not row and named:
             # The email names a role: the job it is on (tracked, or on your list and applied to without marking it). None found: asked below.
             row = _from_email(stores, apps, result, email, stats, lines, on_new)
-        row = row or (None if guess else only_job(apps, company, result.get('role')))
+        row = row or (None if guess or said else only_job(apps, company, result.get('role')))
         if not row:
             # Not sure which job (or whether it's one you track): never guess, ask. Focus shows "Is this about …?"
             # with the likeliest job; the answer is applied by src/ai/reassign.py.

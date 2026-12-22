@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as review from '../lib/review.js';
-import {employerOf, fillNotice, stateSoon, watchReview} from '../lib/fill-notice.js';
+import {createBackgroundApplyController} from '../lib/background-apply-controller.js';
+import {employerOf, fillNotice, noticeSession, saidBefore, stateSoon, watchReview} from '../lib/fill-notice.js';
 import '../i18n/server-notices.js';
 import {setLocale} from '../i18n/index.js';
 
@@ -79,3 +80,30 @@ test('scenario: A181, a finished fill with questions open names no number, whate
     assert.doesNotMatch(notice.title + notice.body, /\d/);
   }
 });
+
+test('A191: a reopened form whose address is not the job\'s still names its employer and session; its reopening is not news', () => {
+  review._reset();
+  const list = [session], nothing = () => '';
+  assert.equal(noticeSession({session: session.id, url: 'https://ats.example.test/other'}, list, nothing)?.id, session.id, 'the tab\'s own session');
+  review.report([session], {url: session.url, session: session.id, tab: 7, total: 2, left: 1});
+  assert.equal(noticeSession({tab: 7, url: 'https://ats.example.test/other'}, list, nothing)?.id, session.id, 'the tab the panel reports from');
+  assert.equal(noticeSession({session: 'gone', url: 'https://ats.example.test/other'}, list, nothing), null);
+  const reopened = {...session, background: {restored: true}}, told = [{title: 'Fabrikam: answers needed', target: {view: 'sessions', session: session.id}}];
+  assert.equal(saidBefore(reopened, 'Fabrikam: answers needed', told), true);
+  assert.equal(saidBefore(reopened, 'Fabrikam: ready to send', told), false, 'a new state is news');
+  assert.equal(saidBefore(session, 'Fabrikam: answers needed', told), false, 'not reopened: said again');
+});
+
+// The record the app keeps for a restored job is written by the controller itself: saidBefore must read THAT shape (the first fix read fields it does not carry, so it never fired).
+test('A191: the controller\'s own record of a restored job is read as reopened', async () => {
+  const records = {s1: {id: 's1'}};
+  const restored = {state: 'needs_user_handoff', reason: 'submission_outcome_unknown', mode: 'fill', manualOverride: true, restoredAt: Date.parse('2026-12-22T08:35:00Z')};
+  const controller = createBackgroundApplyController({}, {
+    store: {interrupted: async () => restored}, browser: {start: () => {}},
+    terminals: {list: () => [{id: 's1', url: session.url, background: {}, outcome: '', startedAt: '2020-01-01T00:00:00Z'}], record: id => records[id] || null, report: () => {}},
+    notify: () => {}});
+  await controller.sweepInterrupted();
+  const card = {id: 's1', background: records.s1.background}, told = [{title: 'Fabrikam: answers needed', target: {view: 'sessions', session: 's1'}}];
+  assert.equal(saidBefore(card, 'Fabrikam: answers needed', told), true);
+});
+

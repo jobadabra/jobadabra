@@ -76,6 +76,8 @@ function wallStep(held, reason, now) {
   if (reason === 'linkedin_signed_out') return linkedinStep(held, now);   // words-ok: our own hand-off reason id, not page knowledge
   return reason === 'sign_in_required' ? ['SignIn', {}] : null;   // words-ok: our own hand-off reason id, not page knowledge
 }
+/** The site's own check is open on the filled form (A166): the row's one step, as in its drawer (A195, 22 Dec 2026: the row said Answer where the drawer said Solve the check). */
+const checkStands = (held, facts) => facts.form?.check === true && !facts.gone && !facts.closed && !held.submittedAt;
 function stepOf(item, facts, now) {
   const held = item?.background || {}, reason = String(held.reason || '');
   if (pressedUnsure(held)) return turnAction(item, facts);   // a pressed Send: "was it sent?", or what the open form still asks (pipeline-stage.js)
@@ -84,6 +86,7 @@ function stepOf(item, facts, now) {
   if (ENDED.has(reason)) return goOn(held, reason === 'stopped' && (held.stopSource || item.stopSource) === 'user');   // "You stopped it" only when the person pressed Stop (application-journey.js stopSource)
   const wall = wallStep(held, reason, now);
   if (wall) return wall;
+  if (checkStands(held, facts)) return ['SolveCheck', {}];
   if (reason === 'no_form') return ['OpenBrowser', {ending: item.stuck || 'no-form'}];   // words-ok: our own hand-off reason id, not page knowledge
   if (!item?.background && !facts.gone && NOTHING_FILLED.has(item?.stuck)) return ['OpenPage', {ending: item.stuck}];   // a closed tab is reopened first, as the drawer says
   const [step, values] = turnAction(item, facts);
@@ -132,6 +135,7 @@ export function readyStep(item, facts = {}) {
   const held = item?.background || {};
   if (pressedUnsure(held)) return turnAction(item, facts);
   if (held.state !== 'ready_for_review' && !facts.sending && leftForPerson(held.reason)) return nextStep(item, facts);   // something is left for the person: a Needs you row (ready-groups.js wasReady), never "only Send is left"
+  if (held.state === 'ready_for_review' && !facts.sending && checkStands(held, facts)) return ['SolveCheck', {}];
   if (wasReady(held) && held.state === 'ready_for_review' && !facts.sending && held.fileLeft) return fileStep(held);   // their own file first: it may not be in the form
   if (held.state === 'ready_for_review' && !facts.sending && fileOpen(held)) return ['CheckFiles', {}];   // a file of ours the form did not take: it would go without it
   const drafts = facts.sending ? [] : readyDrafts(held, facts.form);
