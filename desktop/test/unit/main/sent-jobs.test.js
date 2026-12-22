@@ -14,3 +14,7 @@ test('the last sends go to the check as {url, at}; old ones are dropped, a job s
   assert.deepEqual(JSON.parse(sentEnv(storage, NOW).JOBADABRA_SENT), [{url: 'https://jobs.example/a', at: '2026-12-22T07:12:00.000Z'}]);
   assert.equal(kept.sentJobs.length, 1);
 });
+
+test('a record that cannot be saved never undoes Applied: noteSent does not throw', () => {
+  noteSent({settings: () => ({}), saveSettings: () => { throw new Error('store busy'); }}, 'https://jobs.example/a', NOW);
+});
