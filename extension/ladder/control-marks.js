@@ -8,9 +8,9 @@ export async function markCauses(inPage, tabId, card) {
   if (!marks.length) return 0;
   return (await inPage(tabId, list => {
     let marked = 0;
-    for (const {field, cause} of list) {
+    for (const {field, cause, differs} of list) {
       const named = document.getElementById(field) ? [document.getElementById(field)] : Array.from(document.getElementsByName(field));   // a group of options shares its name: every one carries the cause
-      for (const el of named) { el.setAttribute('data-jobadabra-cause', cause); marked += 1; }
+      for (const el of named) { el.setAttribute('data-jobadabra-cause', cause); el.toggleAttribute('data-jobadabra-differs', !!differs); marked += 1; }
     }
     return marked;
   }, [marks]).catch(() => 0)) || 0;

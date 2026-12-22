@@ -66,6 +66,7 @@ export const messages = {
   "rejectionUnclear": "Motivul respingerii neclar",
   "whyRejected": "Motivul respingerii: {verdict}",
   "noAnswerReason": "Încă nu avem un răspuns: dă-l o dată și va fi reținut.",
+  "countriesDifferReason": "Postul menționează mai multe țări, iar răspunsul tău diferă între ele.",
   "unreadReason": "Întrebarea din pagină nu a putut fi citită.",
   "triesReason": "Site-ul nu a păstrat răspunsul după 3 încercări.",
   "notKeptReason": "Câmpul nu a acceptat răspunsul.",

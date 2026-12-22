@@ -66,6 +66,7 @@ export const messages = {
   "rejectionUnclear": "Motivo del rechazo incierto",
   "whyRejected": "Motivo del rechazo: {verdict}",
   "noAnswerReason": "Aún no tenemos esa respuesta: dala una vez y se recordará.",
+  "countriesDifferReason": "El puesto menciona varios países y tu respuesta cambia de uno a otro.",
   "unreadReason": "No se pudo leer esta pregunta en la página.",
   "triesReason": "El sitio no conservó la respuesta tras 3 intentos.",
   "notKeptReason": "El campo no aceptó la respuesta.",

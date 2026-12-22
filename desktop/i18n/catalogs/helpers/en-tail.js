@@ -66,6 +66,7 @@ export const messages = {
   "rejectionUnclear": "Rejection reason unclear",
   "whyRejected": "Why rejected: {verdict}",
   "noAnswerReason": "We have no answer for this yet: give it once and it is remembered.",
+  "countriesDifferReason": "The job lists several countries, and your answer differs between them.",
   "unreadReason": "This question on the page could not be read.",
   "triesReason": "The site did not keep the answer after 3 tries.",
   "notKeptReason": "The field did not take the answer.",

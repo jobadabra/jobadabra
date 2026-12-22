@@ -62,8 +62,10 @@ const nativePasteKey = event => !event.altKey && (((event.ctrlKey || event.metaK
   || (event.shiftKey && event.key === 'Insert'));
 /** Sends the person's mouse, wheel and keys on `v.img` / `v.screen` to the page (window.pilot.liveInput), while `v.takes()`. Exported for its test. Returns nothing. */
 export function wireInput(v) {
+  // A click that stops here is the app's to log too (A207), with its reason and nothing else.
+  const unsent = press => window.pilot.liveTrace?.(v.id, {press})?.catch?.(error => console.warn('live view press not logged', String(error?.message || error)));
   const send = message => {
-    if (!v.takes()) return;
+    if (!v.takes()) { if (message.type === 'mousePressed') unsent('not-taking-input'); return; }
     Promise.resolve(window.pilot.liveInput(v.id, message)).then(answer => { if (answer?.held && !(message.t === 'mouse' && message.type === 'mouseMoved')) noteHeld(v, answer.sending); }, () => {});
   };
   // Why (A170, safety, owner live on 0.9.93, 22 Dec 2026): the card above grew and pushed the picture down while the person was clicking, so the click landed elsewhere on the employer's page.
@@ -78,10 +80,10 @@ export function wireInput(v) {
   let dropped = false;
   const mouse = type => event => {
     if (!v.w || !v.h) return;
-    if (type === 'mousePressed') { v.place(); dropped = !gate.steady(); if (dropped) { if (v.takes()) noteMoved(v); return; } }
+    if (type === 'mousePressed') { v.place(); dropped = !gate.steady(); if (dropped) { if (v.takes()) { noteMoved(v); unsent('picture-moved'); } return; } }
     if (type === 'mouseReleased' && dropped) { dropped = false; return; }
     const at = toPage(event.clientX, event.clientY, v.img.getBoundingClientRect(), v.w, v.h);
-    send({t: 'mouse', type, ...at, ...(type === 'mousePressed' ? {sx: v.sx || 0, sy: v.sy || 0} : {}), button: type === 'mouseMoved' ? 'none' : 'left', buttons: event.buttons, clickCount: type === 'mouseMoved' ? 0 : 1});
+    send({t: 'mouse', type, ...at, ...(type === 'mousePressed' ? {sx: v.sx || 0, sy: v.sy || 0, ...(v.zoom ? {zoom: v.zoom} : {})} : {}), button: type === 'mouseMoved' ? 'none' : 'left', buttons: event.buttons, clickCount: type === 'mouseMoved' ? 0 : 1});
   };
   let moved = 0;
   v.img.addEventListener('mousedown', event => { v.screen.focus(); mouse('mousePressed')(event); });

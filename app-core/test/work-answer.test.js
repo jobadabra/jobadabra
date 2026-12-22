@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { heldKinds } from '../src/declared-facts.js';
 import { test } from 'node:test';
 import { answerForm, handleExtension } from '../src/extension.js';
 import { keptOnly, recheckKept, settleKept } from '../src/kept-recheck.js';
@@ -176,4 +177,21 @@ test('Location still unanswered: the reading sees it, and the held question come
   assert.match(prompts[0], /<unanswered_fields>\n.*\n\[\{"field":"location","label":"Location"\}\]\n<\/unanswered_fields>/);
   const held = out.answers.find((a) => a.field === 's');
   assert.deepEqual([held?.value, held?.use, held?.waits_on], ['', 'kind', 'location']);
+});
+
+// A207, 22 Dec 2026 (met live on 0.9.97): Nebius's Location asks "Select your city", the person's own. A home city says nothing about where the role is, so it never decides a permit answer.
+test('the rule takes a chosen place only when the form asks where the role is, never where the person lives', async () => {
+  const { PERMIT_RULE } = await import('../src/work-answer.js');
+  assert.match(PERMIT_RULE, /a question about where the applicant lives now[^.]*never counts/);
+  assert.match(PERMIT_RULE, /waits_on:[^.]*for this role/);
+});
+
+// A207, 22 Dec 2026: the card said "no answer in the kit, Profile or your details" though the person's rows were all saved: they just differ between the job's countries.
+test('a question held because the countries disagree says so; a missing row or one country does not', () => {
+  const swiss = table('yes, freely'), ask3 = (countries, named = false) => applyPermits([guess], [{ ...read, countries, named }], [radio], swiss).answers[0];
+  assert.equal(ask3(['DE', 'GB']).differs, true);
+  assert.equal(ask3(['DE', 'GB'], true).differs, undefined, 'the question names the countries itself: the job does not list them');
+  assert.equal(ask3(['DE', 'BR']).differs, undefined, 'a country with no row is missing, not different');
+  assert.equal(ask3(['BR']).differs, undefined);
+  assert.equal(heldKinds([ask3(['DE', 'GB'])], new Set(['q']))[0].differs, true, 'the flag reaches the page');
 });

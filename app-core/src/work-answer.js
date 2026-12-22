@@ -7,10 +7,10 @@ import { held } from './declared-facts.js';
 /** The answer call's permit_asks (extension.js ANSWER_SCHEMA): one per work-right or sponsorship question of the form. */
 export const PERMIT_ASKS_SCHEMA = {
   type: 'array',
-  items: { type: 'object', additionalProperties: false, required: ['field', 'asks', 'countries', 'searched', 'waits_on', 'yes', 'no'],
-    properties: { field: { type: 'string' }, asks: { type: 'string', enum: ['work_right', 'sponsorship', 'other'] }, countries: { type: 'array', items: { type: 'string' } }, searched: { type: 'boolean' }, waits_on: { type: 'string' }, yes: { type: 'string' }, no: { type: 'string' } } },
+  items: { type: 'object', additionalProperties: false, required: ['field', 'asks', 'countries', 'named', 'searched', 'waits_on', 'yes', 'no'],
+    properties: { field: { type: 'string' }, asks: { type: 'string', enum: ['work_right', 'sponsorship', 'other'] }, countries: { type: 'array', items: { type: 'string' } }, named: { type: 'boolean' }, searched: { type: 'boolean' }, waits_on: { type: 'string' }, yes: { type: 'string' }, no: { type: 'string' } } },
 };
-export const PERMIT_RULE = `permit_asks: list every field that asks about the right to work or a visa, in any language; only read the question, the code answers it. asks: "work_right" when yes means the applicant may work there (authorised, eligible, holds a work permit), "sponsorship" when yes means they need an employer's sponsorship or visa, "other" for anything else about it (which permit, citizenship, a question mixing both). countries: the ISO 3166 alpha-2 codes of the countries the question is about (a city or region counts for its country); when it names none, the country of the place the applicant chose on this form for this application (a location or office question in <filled_fields>), else those of the job's own place; [] when neither says. waits_on: when the question names no country and this form asks where the applicant wants to be (a location or office question) that nothing answers yet, that question's field id; else "". A region such as the EU is every member country. searched: true only when every one of those countries is a country of the places in <search_preferences>. yes and no: the listed option that means yes and the one that means no, copied exactly; "Yes" and "No" in the form's language for a text box.`;
+export const PERMIT_RULE = `permit_asks: list every field that asks about the right to work or a visa, in any language; only read the question, the code answers it. asks: "work_right" when yes means the applicant may work there (authorised, eligible, holds a work permit), "sponsorship" when yes means they need an employer's sponsorship or visa, "other" for anything else about it (which permit, citizenship, a question mixing both). countries: the ISO 3166 alpha-2 codes of the countries the question is about (a city or region counts for its country); when it names none, the country of the office or job location the applicant chose on this form for this role (in <filled_fields>; a question about where the applicant lives now, such as their city or country of residence, never counts: it says nothing about where the job is), else those of the job's own place; [] when neither says. named: true when the question itself names those countries or that region, false when they come from the chosen place or the job. waits_on: when the question names no country and this form asks which office or location the applicant wants for this role, never where they live, and nothing answers that question yet, that question's field id; else "". A region such as the EU is every member country. searched: true only when every one of those countries is a country of the places in <search_preferences>. yes and no: the listed option that means yes and the one that means no, copied exactly; "Yes" and "No" in the form's language for a text box.`;
 
 const FREELY = 'yes, freely', PERMIT = 'yes, with a permit', NEEDS = 'no, needs sponsorship';
 
@@ -20,6 +20,13 @@ function rightIn(code, table, searched) {
   const status = row?.status || ((table?.nationality || []).includes(code) ? FREELY : '');
   if (status === FREELY || (status === PERMIT && searched)) return 'may';
   return status === NEEDS ? 'needs' : '';
+}
+
+/** The job's countries (never ones the question names itself) each have a word in the table and not the same one: the answer depends on which of them the role is in. */
+function differ({ countries, named, searched } = {}, table) {
+  if (named !== false) return false;   // the reason's words say the job lists them: unknown keeps the plain reason
+  const rights = new Set((countries || []).map((code) => rightIn(String(code).trim().toUpperCase(), table, searched === true)));
+  return rights.size > 1 && !rights.has('');
 }
 
 /** Yes (true), No (false) or null when the table cannot say, the question is not one of the two, or its countries do not all agree. */
@@ -60,14 +67,15 @@ export function applyPermits(answers, reads, fields, table, { mine = [], waitabl
     if ((!read && !FACTS.includes(a.fact)) || own.has(plain(field?.label)) || attests(a, field?.type)) return a;
     const yes = read ? fromTable(read, table) : null, value = yes === null ? '' : wordsFor(yes, read, field);
     counts[value ? 'answered' : 'asked'] += 1;
-    if (!value) { const why = whyAsked(read, yes, field?.type); counts.why = { ...counts.why, [why]: (counts.why?.[why] || 0) + 1 }; }
+    const why = value ? '' : whyAsked(read, yes, field?.type);
+    if (why) { counts.why = { ...counts.why, [why]: (counts.why?.[why] || 0) + 1 }; }
     if (!value && ['work_right', 'sponsorship'].includes(read?.asks) && read.countries?.length === 1) {
       const code = String(read.countries[0]).trim().toUpperCase();
       if (!rightIn(code, table, true)) unknown.add(code);
     }
     if (!value) {
       for (const code of read?.countries || []) counts.countries = [...new Set([...(counts.countries || []), String(code).trim().toUpperCase().slice(0, 2)])].slice(0, 30);
-      return { ...held(a, field?.type), ...(places.has(read?.waits_on) ? { waits_on: read.waits_on } : {}) };
+      return { ...held(a, field?.type), ...(why === 'table' && differ(read, table) ? { differs: true } : {}), ...(places.has(read?.waits_on) ? { waits_on: read.waits_on } : {}) };
     }
     return { ...a, value, category: 'knockout', use: 'fill', fact: read.asks === 'sponsorship' ? 'sponsorship' : 'work_permit', confidence: 'high', computed: 'work_table', declares: 'settled', guess: undefined };
   });
