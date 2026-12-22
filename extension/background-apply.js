@@ -15,6 +15,7 @@ import {allFactsSavedOf} from './triage-facts.js';
 import {fillOne} from './fill-one.js';
 import {permits} from './permit-wait-page.js';
 import {createCheckPassed} from './check-passed.js';
+import {msSinceOurMove} from './tabs.js';
 import {isCheckReason, saidAlready} from './check-wall.js';
 import {setApply, WORKING} from './apply-state.js';
 import {atWall} from './check-wall.js';
@@ -25,7 +26,7 @@ const owned = () => (runner ||= createBackgroundSession({chrome, parseMark}));
 globalThis.__jobPilottoBackgroundSessions = {reveal: (session, label, what) => owned().reveal(session, label, what), targetsFor: sessions => owned().targetsFor(sessions), closeSession: session => owned().closeSession(session),
   // The app asks for the alarm's ordinary poll now: a Jobs-check read it queued (lib/background-browser.js wake, 10 Nov 2026: reads waited 24-27 s for the 30 s report), and after its e2e clock moved.
   // The poll still checks ownership and every submit guard. Never gate it to e2e: every read would wait for the report again.
-  answer: (session, answers, options) => answerHeld(session, answers, options), goOn: session => goOnAfterAnswer(session), checkLook: session => checks.look(session, {pressed: true}), hold: sessions => holdSessions(sessions),
+  answer: (session, answers, options) => answerHeld(session, answers, options), goOn: session => goOnAfterAnswer(session), checkLook: session => checks.look(session, {pressed: true}), checkTried: (session, options) => checks.tried(session, options), hold: sessions => holdSessions(sessions),
   poll: async () => {
     const config = await settings();
     if (polling) await polling;   // the alarm may already be running; its reply cannot acknowledge a new poll after the clock move
@@ -111,7 +112,7 @@ const pageGo = target => chrome.scripting.executeScript({target, world: 'MAIN', 
 const pageHold = tabId => chrome.scripting.executeScript({target: {tabId, allFrames: true}, world: 'MAIN', func: () => { window.__jobadabraStopped = true; }}).catch(() => {});
 // The hand-overs that end the run: its page stops too, so a fill already running there ends at its next stage. Any other one keeps the page, so a question can be answered in place.
 // The person's own step on a held page, a check or a sign-in (check-passed.js). `reader`: fill-flow.js's page readers, which imports this file, so it hands them over (initFillFlow).
-const checks = createCheckPassed({owned, done: tabId => setApply(tabId, 'done'), go: async tabId => { setApply(tabId, WORKING); await clearCheckNeed(tabId); await pageGo({tabId, allFrames: true}); }, hold: async tabId => { setApply(tabId, 'your-turn'); await pageHold(tabId); }, reader: () => reader, judge: formAfterAnswer, jobOf, isStopped,
+const checks = createCheckPassed({sinceOurs: msSinceOurMove, owned, done: tabId => setApply(tabId, 'done'), go: async tabId => { setApply(tabId, WORKING); await clearCheckNeed(tabId); await pageGo({tabId, allFrames: true}); }, hold: async tabId => { setApply(tabId, 'your-turn'); await pageHold(tabId); }, reader: () => reader, judge: formAfterAnswer, jobOf, isStopped,
   tell: async (session, payload) => request({owner: (await chrome.storage.local.get('backgroundOwner')).backgroundOwner, session}, payload)});
 /** fill-flow.js hands its page readers over ({askKind, readAgain}): it imports this file, so this file cannot import it. */
 export function setBackgroundReader(parts) { reader = parts; }

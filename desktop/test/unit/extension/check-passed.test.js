@@ -7,7 +7,8 @@ import {createCheckPassed, LOOKS, widgetIn} from '../../../../extension/check-pa
 
 const parseMark = url => new URL(url).hash.match(/jobpilotto-fill=([^&]+)/)?.[1] || '', URL_ = 'https://jobs.example.test/a#jobpilotto-fill=s1';
 /** A held tab: `page` {doc, widget (its check shows as done), kind (the AI's fresh look)}; `refuse`: the app does not take the form back. */
-async function rig({reason = 'captcha_preflight', judged = false, kind = {role: 'form'}, refuse = false, judge = true} = {}) {
+async function rig({reason = 'captcha_preflight', judged = false, kind = {role: 'form'}, refuse = false, judge = true, sinceOurs = () => null} = {}) {
+  const logged = [];
   const stored = {}, page = {doc: 'd1', widget: false, kind}, tab = {id: 7, windowId: 3, url: URL_, status: 'complete'}, told = [], did = [];
   let stopped = false;
   globalThis.chrome = {storage: {local: {get: async key => ({[key]: stored[key]}), set: async value => { Object.assign(stored, structuredClone(value)); }}},
@@ -15,12 +16,12 @@ async function rig({reason = 'captcha_preflight', judged = false, kind = {role: 
     scripting: {executeScript: async ({args: [remember]}) => [{frameId: 0, documentId: page.doc, result: remember ? !page.widget : page.widget}]}};
   const run = createBackgroundSession({chrome: globalThis.chrome, parseMark});
   await run.start({session: 's1', url: URL_, mode: 'auto'});
-  const checks = createCheckPassed({owned: () => run, go: async () => did.push('go'), hold: async () => did.push('hold'), done: () => did.push('done'), isStopped: () => stopped, jobOf: async () => 'job',
+  const checks = createCheckPassed({sinceOurs, note: (area, message, fields) => logged.push([message, fields]), owned: () => run, go: async () => did.push('go'), hold: async () => did.push('hold'), done: () => did.push('done'), isStopped: () => stopped, jobOf: async () => 'job',
     tell: async (_, payload) => { told.push(payload); return {ok: !refuse}; }, judge: async () => { did.push('judge'); return judge; },
     reader: () => ({askKind: async () => { did.push('look'); return page.kind; }, readAgain: async () => { did.push('read'); }})});
   await run.requireManual('s1', reason);
   await checks.held('s1', 7, judged);
-  return {run, checks, page, tab, told, did, stop: () => { stopped = true; }, row: () => run.inspect('s1')};
+  return {run, checks, page, tab, told, did, logged, stop: () => { stopped = true; }, row: () => run.inspect('s1')};
 }
 
 test('nothing changed on the page: no look, no report, still the person\'s', async () => {
@@ -51,7 +52,7 @@ test('a new page after the check goes on without a word of "solved"; a new page 
     const again = await rig({reason, kind: {role: 'no-form', botCheck: true}});
     again.page.doc = 'd2';
     assert.equal(await again.checks.look('s1'), 'still');
-    assert.deepEqual([again.told, again.did, (await again.row()).manualRequired], [[{action: 'check-still', pressed: false, looks: 1}], ['look'], true]);
+    assert.deepEqual([again.told, again.did, (await again.row()).manualRequired], [[{action: 'check-still', pressed: false, looks: 1, acted: false}], ['look'], true]);
     assert.equal(await again.checks.look('s1'), '', 'the same page is not asked about twice');
   }
 });
@@ -119,3 +120,34 @@ test('an AI that did not answer is asked again on the next poll, a few times at 
   assert.equal(await r.checks.look('s1', {pressed: true}), 'on');
 });
 
+
+// Met live on 0.9.98 (22 Dec 2026, session ec749aec): the site loaded its check page again every ~2 min 20 s. Each load counted as "asked again" and used up the looks, though nobody had touched it.
+const wall = {role: 'no-form', botCheck: true};
+const reload = async (r, names) => { for (const doc of names) { r.page.doc = doc; await r.checks.look('s1'); } };
+
+test('the site\'s own reloads never count as asking again, and the person who then opens the view and solves it is noticed', async () => {
+  const r = await rig({kind: wall});
+  await reload(r, ['r1', 'r2', 'r3', 'r4', 'r5', 'r6']);
+  assert.deepEqual(r.told.map(t => [t.action, t.acted]), Array(LOOKS).fill(['check-still', false]), 'four looks, none counted');
+  await r.checks.tried('s1', {acted: false});   // the live view opens
+  r.page.widget = true;   // the person solves it on the page now shown
+  assert.equal(await r.checks.look('s1'), 'on');
+  assert.deepEqual(r.told.at(-1), {action: 'check-passed', solved: true});
+});
+
+test('a new page after the person acted on an earlier one counts; a click on the page being looked at does not count that page', async () => {
+  const r = await rig({kind: wall});
+  await reload(r, ['r1', 'r2', 'r3', 'r4', 'r5']);
+  await r.checks.tried('s1', {acted: true});   // a click on r5, which the spent budget never looked at
+  await reload(r, ['r5']);
+  assert.equal(r.told.length, LOOKS, 'its open check is remembered without a look: the page being acted on is never counted');
+  await reload(r, ['r6', 'r7']);
+  assert.deepEqual(r.told.slice(LOOKS).map(t => t.acted), [true, false], 'r6 counted once, r7 nobody');
+});
+
+test('each new page at a check says how long before it a navigation of ours was, or that there was none', async () => {
+  let ago = null;
+  const r = await rig({kind: wall, sinceOurs: () => ago});
+  await reload(r, ['r1']); ago = 1200; await reload(r, ['r2', 'r2']);
+  assert.deepEqual(r.logged.filter(([message]) => message === 'check: a new page').map(([, fields]) => fields.ourMoveMsAgo), [null, 1200]);
+});

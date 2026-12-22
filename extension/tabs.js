@@ -24,13 +24,17 @@ export async function openerOf(tab, waitMs = 250) {
 }
 // The extension moving an armed tab itself (visit.js, fill-flow.js): Chrome reports that navigation as from_api, the same as an address handed in from outside Chrome,
 // which the mark must not follow (tab-pages.js navigationKind). Noted by tab id for a few seconds, then forgotten.
-const ownMoves = new Map();
+const ownMoves = new Map(), lastMoves = new Map();   // lastMoves: tab -> when we last moved it or pressed in it, kept for the log
+/** Records that the extension just moved, reloaded or pressed in this tab (msSinceOurMove reads it). */
+export const noteMove = tabId => { lastMoves.set(tabId, Date.now()); };
+/** How long ago the extension itself moved, reloaded or pressed in this tab, ms; null when it never did. */
+export const msSinceOurMove = tabId => (lastMoves.has(tabId) ? Date.now() - lastMoves.get(tabId) : null);
 export const movedByUs = tabId => ownMoves.has(tabId);
-export async function moveTab(tabId, url, api = chrome) { ownMoves.set(tabId, Date.now()); setTimeout(() => ownMoves.delete(tabId), 15000).unref?.(); return api.tabs.update(tabId, {url}); }   // api: a test's fake Chrome (refused-tab.js)
+export async function moveTab(tabId, url, api = chrome) { noteMove(tabId); ownMoves.set(tabId, Date.now()); setTimeout(() => ownMoves.delete(tabId), 15000).unref?.(); return api.tabs.update(tabId, {url}); }   // api: a test's fake Chrome (refused-tab.js)
 export const applyPressed = new Map();   // tab id → {at, url}: when and on which page the extension pressed its Apply button
 const pressedAt = new Map();   // tab id → {at}: any other press of the extension (a route, a next step, an account button, a closer look)
 // Said right before the extension clicks something in a tab: a tab that page opens a moment later is the same application's (followOpener below).
-export function notePress(tabId, url = '') { pressedAt.set(tabId, {at: Date.now(), url}); setTimeout(() => pressedAt.delete(tabId), FOLD_MS + 1000).unref?.(); }
+export function notePress(tabId, url = '') { noteMove(tabId); pressedAt.set(tabId, {at: Date.now(), url}); setTimeout(() => pressedAt.delete(tabId), FOLD_MS + 1000).unref?.(); }
 const presses = {get: tabId => pressedAt.get(tabId) || applyPressed.get(tabId)};
 
 // A tab opened by an armed tab (Apply in a new tab) is the same session. A tab the user opened is not.
