@@ -14,8 +14,8 @@
   // aria-hidden marks a helper input (react-select's "required" input) that is no field; a select that still holds choices is the field a menu library hides beside its own box (Select2).
   const hiddenAway = el => el.getAttribute('aria-hidden') === 'true' && !(el.tagName === 'SELECT' && el.options.length > 1);
   // The site's own box (its header search): in the page's header, navigation or footer, outside every form, on a page whose questions are in a form. Never a question (A187, 22 Dec 2026).
-  const siteChrome = el => !el.form && !!el.closest('header, nav, footer, [role=banner], [role=navigation], [role=search], [role=contentinfo]') && !el.closest('dialog, [role=dialog]')
-    && [...document.forms].some(form => form.elements.length > 2);
+  const siteChrome = el => !el.form && !!el.closest?.('header, nav, footer, [role=banner], [role=navigation], [role=search], [role=contentinfo]') && !el.closest?.('dialog, [role=dialog]')
+    && [...(document.forms || [])].some(form => form.elements.length > 2);
   const own = el => !!el.closest?.('[id^=jobadabra], [id^=jobadabra]');   // the extension's own panel
   // A file name: a stem that starts with a letter or digit, then its extension ("cv.pdf"); a format hint ("(.pdf, .docx, max 5 MB)") holds no name.
   const FILE_NAMES = /[\p{L}\p{N}][^\s\\/]*\.(?:pdf|docx?|rtf|txt|odt)\b/giu;
