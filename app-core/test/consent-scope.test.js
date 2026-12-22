@@ -52,3 +52,17 @@ test('the answer trace names each held proposal: its category, fact, confidence 
   assert.deepEqual(trace.proposedKinds, ['loc:knockout:home_location:low:ai-propose']);
   assert.ok(!JSON.stringify(trace.proposedKinds).includes('Remote'), 'no value in the log');
 });
+
+// 22 Dec 2026, seen live on 0.9.93 with "Accept consents" on: a required "Data Consent" drawn as a radio pair came back legal with no consent reading, so nothing pressed it
+// (owner: "it should be ticked automatically"). A consent asked as radios or Yes/No buttons is a consent like any other; the form's own agreeing option is the value.
+const RADIO = { field: 'a', label: 'Data Consent', type: 'radio', required: true, options: ['I agree', 'No, I do not agree'] };
+
+test('a consent asked as a radio pair becomes the gated kind, with the agreeing option as its value', async () => {
+  assert.match(CONSENT_RULE, /radio/);
+  assert.doesNotMatch(CONSENT_RULE, /radio group remains/);
+  const got = await ask([RADIO], [consent({ value: 'I agree' })]);
+  assert.deepEqual(got.map((a) => [a.category, a.use, a.consent, a.value]), [['legal', 'kind', true, 'I agree']]);
+  for (const over of [{ value: 'Maybe' }, { value: '', use: 'propose' }, { value: 'I agree', confidence: 'low' }]) {
+    assert.deepEqual((await ask([RADIO], [consent(over)])).map((a) => [a.consent, a.value]), [[false, '']], JSON.stringify(over));
+  }
+});
