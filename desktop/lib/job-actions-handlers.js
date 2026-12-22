@@ -41,8 +41,8 @@ export function registerJobActionsHandlers(ctx) {
     appLog('dispatch', 'prepare top matches', {where: alwaysOn ? 'cloud' : 'mac'});
     const readiness = readinessOf(storage);
     if (!readiness) return {text: '⚠️ Apply readiness is not ready yet. Try again in a moment.'};
-    // Why (8 Nov 2026, code review of R2): one run at a time, as the engine task's lock did: a second press while it runs would draft the same kits again and spend the AI twice. `started: false` tells the window this press started nothing, so no run is left standing as its answer (A188, 22 Dec 2026).
-    // Taken before the jobs list's read (Gitar on #3630): a second press during that read must find it too.
+    // Why (8 Nov 2026, code review of R2; 22 Dec 2026, owner A188): one run at a time, as the engine task's lock did: a second press would draft the same kits and spend the AI twice. It answers `started: false`,
+    // so the window leaves no run standing as that press's answer. Taken before the jobs list's read (Gitar on #3630): a second press during that read must find it too.
     if (topRunning) return {started: false, text: 'Apply readiness on your top matches is already running.'};
     topRunning = true;
     let top = [];
