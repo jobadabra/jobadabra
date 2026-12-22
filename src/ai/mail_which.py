@@ -5,7 +5,7 @@ said it was not sure. A receipt answers something that was sent, so what was jus
 Guarded by tests/unit/ai/test_mail_which_job.py."""
 import json
 import os
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 from ..notion.funnel import PREPARED_STAGES
 from ..stores import base
@@ -25,6 +25,7 @@ def sent_times():
 
 
 def title(text):
+    """A job title's or role's words, for an exact comparison: levels kept, the "(x/f/m)" letters left out."""
     return set(_words(text)) - GENDER
 
 
