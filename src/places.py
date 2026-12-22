@@ -402,10 +402,19 @@ def _store(file, cache):
     os.replace(part, file)
 
 
+def _late(file):
+    return file.with_name(file.stem + '.late.json')   # an answer that came after its run stopped waiting: read by the next refresh only
+
+
 def refresh(search, client=None, file=None, store=_store):
     """Work out the place words of this search that are not in the cache yet; returns how many it asked about. Nothing is asked when all are known."""
     file = file or path()
     cache = load(file)
+    late = load(_late(file))
+    if late:
+        cache = {**late, **cache}
+        store(file, cache)
+        _late(file).unlink(missing_ok=True)
     left = unread(search)
     if left:   # said, never silent (13 Nov 2026, run 43328194035 p10): a place read as no name gives no country, no board web search and no place for the place AI
         print(f"Places: not read as a place: {', '.join(left[:3])} (written as a pattern, not a place name); write {'it' if len(left) == 1 else 'each'} as a town or country name in Strategy", flush=True)
@@ -440,7 +449,7 @@ WAIT = 30
 
 def refresh_quietly(wait=WAIT):
     """Before a crawl: a failure (offline, no AI set up, a refusal) or no answer within `wait` s leaves the crawl exactly as it was.
-    A late answer is dropped, never written: the run reads the cache while that thread is still alive, and the next run asks again."""
+    A late answer never touches the cache the run is reading: it is set aside for the next run's refresh, when it arrives before the process ends."""
     import threading
     import time
     from . import time_budget
@@ -449,8 +458,7 @@ def refresh_quietly(wait=WAIT):
 
     def store(file, cache):
         with gate:
-            if not gone.is_set():
-                _store(file, cache)
+            _store(_late(file) if gone.is_set() else file, cache)
 
     def work():
         try:

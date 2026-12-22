@@ -58,6 +58,9 @@ class ThePlaceWords(unittest.TestCase):
                 if thread.name == 'place-words':
                     thread.join(10)
         self.assertEqual(cache.read_text(), '{"kept": {}}')
+        with mock.patch.object(places, 'stale_words', lambda *a: []), mock.patch.object(places, 'unread', lambda search: []):
+            places.refresh({}, file=cache)   # the next run keeps what arrived late, so a slow AI is not asked for the same words for ever
+        self.assertEqual(sorted(places.load(cache)), ['kept', 'lisbon'])
 
     def test_the_wait_is_the_runs_own_when_less_is_left(self):
         from src import places, time_budget
