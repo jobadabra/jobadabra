@@ -209,3 +209,12 @@ test('a text field reads back leading zeros as written, with or without a digits
     assert.equal((await window.__jobadabraFillOne('Postal code', '01234')).ok, false, `${attrs}: a form that dropped the zero did not keep the answer`);
   }
 });
+
+test("the person's Use is a new try on a control the fill's own tries had given up", {skip}, async () => {
+  const window = payForm();
+  const amount = window.document.getElementById('amount');
+  amount.setAttribute('data-jobadabra-tried', JSON.stringify([{k: 'pick@empty::1', ok: false}, {k: 'pick@empty::1', ok: false}, {k: 'pick@empty::1', ok: false}]));
+  amount.setAttribute('data-jobadabra-gaveup', 'tries');
+  assert.equal((await window.__jobadabraFillOne('Expected pay', '95000')).ok, true);
+  assert.equal(amount.hasAttribute('data-jobadabra-gaveup'), false);
+});

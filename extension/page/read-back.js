@@ -54,8 +54,11 @@
       if (found) return found;
     }
     const container = el.closest('[class*=container]');
-    return container && container.querySelectorAll(FIELDS).length <= 1 ? container.querySelector(CHIP) : null;
+    return (container && container.querySelectorAll(FIELDS).length <= 1 ? container.querySelector(CHIP) : null) || ownText(el);
   };
+  // A search box with no chip and no key shows its choice as its own text. That counts only while it shows the very option the fill picked, its list closed: any other
+  // text in it is search text (A203, 22 Dec 2026: a picked Location read as empty, was tried until given up, and "Use" was then refused).
+  const ownText = el => (el.tagName === 'INPUT' && el.getAttribute('aria-expanded') !== 'true' && !!el.value && el.getAttribute('data-jobadabra-picked') === alnum(el.value).slice(0, 160) ? el : null);
   // An upload slot whose input the page hides (display:none: react-dropzone draws its own zone, 12 Oct 2026 widget zoo): its visible area, the nearest shown box around the
   // input that holds no other field (at most 4 up), or null. The panel and the judges count such a slot by it, so the CV the fill attached there is never invisible to them.
   const shownSlot = input => {
@@ -183,6 +186,15 @@
     const chip = chipOf(el);
     return !chip ? state : pickedOther(el, chip.textContent || chip.getAttribute('aria-label')) ? 'mismatch' : 'committed';
   };
+
+  // The person's own pick in such a box (A204: the same reading, for a city they choose in the page) is marked as the fill's picks are: a real press on an option, or Enter,
+  // while its list is open, and then what the box shows once the list has closed.
+  const personPick = event => {
+    if (!event.isTrusted || !(event.type === 'keydown' ? event.key === 'Enter' : event.composedPath()[0]?.closest?.('[role=option]'))) return;
+    const box = D.all('input[role=combobox][aria-expanded=true]')[0];
+    if (box) setTimeout(() => { if (box.value && box.getAttribute('aria-expanded') !== 'true') box.setAttribute('data-jobadabra-picked', alnum(box.value).slice(0, 160)); }, 300);
+  };
+  for (const type of ['mousedown', 'keydown']) document.addEventListener?.(type, personPick, true);
 
   // A menu drawn as a button or a box, no input in it (<button role=combobox>, <div aria-haspopup=listbox>): its words are its choice or its placeholder, and nothing in the page's structure says which.
   const MENU = ':is([role=combobox], [aria-haspopup=listbox]):not(input, select, textarea):not(:has(input:not([type=hidden]), select, textarea))';
