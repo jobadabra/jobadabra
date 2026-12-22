@@ -11,9 +11,10 @@ const ANSWER = {Zurich: 'No', London: 'Yes'};
 
 function page({location = '', sponsor = '', typing = false} = {}) {
   const shown = {location, sponsor}, asked = [], filled = [], kept = {}, held = {};
+  const self = {shown, asked, filled, held, failing: 0};
   const wait = permitWait({
     read: async (_tab, ids) => Object.fromEntries(ids.map(id => [id, shown[id] || ''])),
-    ask: async (_tab, body) => { asked.push(body); const value = ANSWER[body.filled_fields[0].value]; return {answers: [{field: 'sponsor', value: value || '', use: value ? 'fill' : 'kind', computed: value ? 'work_table' : undefined}]}; },
+    ask: async (_tab, body) => { asked.push(body); if (self.failing > 0) { self.failing -= 1; return null; } const value = ANSWER[body.filled_fields[0].value]; return {answers: [{field: 'sponsor', value: value || '', use: value ? 'fill' : 'kind', computed: value ? 'work_table' : undefined}]}; },
     fill: async (_tab, label, value) => { filled.push([label, value]); shown.sponsor = value; return {ok: true}; },
     clear: async (_tab, id) => { shown[id] = ''; return true; },
     replace: async () => false,
@@ -21,7 +22,7 @@ function page({location = '', sponsor = '', typing = false} = {}) {
     typing: async () => typing,
     store: {get: async key => kept[key], set: async (key, value) => { kept[key] = value; }},
   });
-  return {shown, asked, filled, held, wait, note: () => wait.note({id: 1}, HELD, [ROW], {location: 'Location'})};
+  return Object.assign(self, {wait, note: () => wait.note({id: 1}, HELD, [ROW], {location: 'Location'})});
 }
 
 test('Location open: held. Zurich picked: No. London picked after: Yes, over our own answer only', async () => {
@@ -91,15 +92,17 @@ test('a new place the table cannot answer empties our old country\'s answer, nev
   assert.equal(at.shown.sponsor, '');
 });
 
-test('our old answer is marked stale before the new place is asked about, and stays marked while no answer comes', async () => {
+test('a failed re-ask is no answer: ours is kept in the field but held, and the same place is asked again', async () => {
   const at = page({location: 'Zurich'});
   await at.note();
   await at.wait.again({id: 1});
-  const busy = permitWait({read: async () => ({location: 'London', sponsor: 'No'}), ask: async () => null, fill: async () => ({ok: true}), clear: async () => true, replace: async () => true,
-    hold: async (_tab, id, on) => { at.held[id] = on; }, typing: async () => false,
-    store: {get: async () => [{row: ROW, on: 'location', onLabel: 'Location', seen: 'Zurich', ours: 'No', url: ''}], set: async () => {}}});
-  await busy.again({id: 1});
-  assert.equal(at.held.sponsor, true);
+  at.shown.location = 'London';
+  at.failing = 2;
+  await at.wait.again({id: 1});
+  assert.deepEqual([at.shown.sponsor, at.held.sponsor], ['No', true], 'not cleared, and not to be sent');
+  await at.wait.again({id: 1});
+  await at.wait.again({id: 1});
+  assert.deepEqual([at.shown.sponsor, at.held.sponsor, at.asked.length], ['Yes', false, 4]);
 });
 
 test('another page in the tab drops the held questions: coming back does not wake them', async () => {
