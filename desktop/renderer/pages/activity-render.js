@@ -135,8 +135,14 @@ const applySchedules = ({nextReadyAt, nextApplyAt}) => [...(nextReadyAt ? [[t('s
 function sayNeverAppeared(selected, keep) {
   if (keep === null && String(selected ?? '').startsWith('starting:')) window.pilot.uiLog('a pressed task never appeared', {kind: selected.split(':')[1]}).catch(() => {});
 }
-/** Whether the running row is the one the panel shows: a task still "Starting" is not the one already running. */
-const isPickedLive = picked => !!picked?.live && !picked.starting;
+/** Whether `run`'s row in the list is the one the panel shows; a task still "Starting" is not the one already running. */
+const isCurrentRow = (run, picked, shown) => {
+  if (run.live) return !!picked?.live && !picked.starting;
+  if (run.waiting) return !!picked?.waiting && idOf(run) === idOf(picked);
+  return run === shown;
+};
+/** A queued or starting run has no lines in the window yet: the lines there are another task's. */
+const hasOnlyOwnLog = run => !!(run?.waiting || run?.starting);
 
 const noteOf = run => (run.rescoreJob ? '' : run.note);   // the title of one job's re-score says "1 job" already
 // Whether the card's box names what happened in full (a limit, a stop, a wait, a failure with its reason), so the header does not say it again.
@@ -223,7 +229,7 @@ export function renderActivity(fresh) {
   // own column (not part of the sentence), and the rows are grouped Today / Earlier (renderer/run-list.js).
   const recentRow = run => {
     const button = Object.assign(document.createElement('button'), {type: 'button', className: 'recent-row'});
-    button.classList.toggle('current', run.live ? isPickedLive(picked) : run.waiting ? !!picked?.waiting && idOf(run) === idOf(picked) : run === shown);   // by identity: two records can share an id
+    button.classList.toggle('current', isCurrentRow(run, picked, shown));   // by identity: two records can share an id
     button.dataset.state = run.live ? 'busy' : run.waiting ? 'queued' : run.ok && !run.off ? 'ok' : 'error';
     const kind = KIND[kindOf(run)];
     // Its warnings: from the log (a run on this Mac), else the row's Status in Notion (a GitHub run: no log until opened).
@@ -326,7 +332,7 @@ export function renderActivity(fresh) {
   // A GitHub run has no local lines: the sidebar link opens the job. A local run streams shared.logLines.
   const githubLive = !!run?.live && run?.where === 'github';
   // The window's own buffer is empty after a reload (⌘R): then the app's copy of the running job's log (run.log) is what to show.
-  const lines = shown || run?.waiting || run?.starting ? run?.log || [] : logOf(run, liveLines);
+  const lines = shown || hasOnlyOwnLog(run) ? run?.log || [] : logOf(run, liveLines);
   const kind = run ? KIND[kindOf(run)] : null;
   const detailWarnings = runWarningLines(run);
   // A result with only a few sources that did not answer keeps its card first: one small line under it, no box (pages/activity-partial.js); the step list does not say it again.
