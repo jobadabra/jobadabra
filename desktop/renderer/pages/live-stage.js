@@ -9,7 +9,7 @@ import {icon} from '../icons.js';
 import {buttonOf} from '../next-step.js';
 import {plainError} from '../run-warnings.js';
 import {keyMessage, toPage} from '../live-card.js';
-import {createLagMeter, createPictureSink, createSteadyGate, stageState, wheelGoesToPage} from '../live-frames.js';
+import {createLagMeter, createPictureSink, createQuietWatch, createSteadyGate, quietWhileShown, stageState, wheelGoesToPage} from '../live-frames.js';
 
 const ZOOMS = [50, 75, 100, 125, 150];
 
@@ -37,12 +37,15 @@ export function buildStage({id, buttons = [], takes, streams, onPicture = () => 
   const view = {id, root, img, marks, ask, filling, address, zoomText, screen, page, empty, left, w: 0, h: 0, zoom: 100, takes, streams};
   const lag = createLagMeter();
   let reported = Date.now();
+  // A108: a picture that stops coming while the page moved on writes one line (lib/live-quiet.js tells a freeze from a still page).
+  const pictured = quietWhileShown(img, createQuietWatch({watching: () => streams() && !document.hidden, check: ms => window.pilot.liveQuiet?.(id, ms)}));
   // Pictures reach the image only through the sink: the newest, once per display refresh (renderer/live-frames.js).
   view.pictures = createPictureSink(img, requestAnimationFrame, message => {
     if (!streams()) return;   // a picture still in flight after Hide is not shown
     if (message.w && message.h) { view.w = message.w; view.h = message.h; }
     view.sx = message.sx || 0; view.sy = message.sy || 0; view.place?.();
     onPicture();
+    pictured();
     lag.record(message.at);
     if (Date.now() - reported > 10000) { reported = Date.now(); window.pilot.uiLog('live view: picture age at paint (ms) and pictures a second', lag.take()).catch(() => {}); }   // the app log has the numbers when it feels slow
   });

@@ -81,3 +81,31 @@ export function createSteadyGate(now = () => performance.now(), ms = 500) {
  * (Chrome hands the rest of it over as not cancelable): sent to the page too, both moved (A170, owner live on 0.9.93, 22 Dec 2026: the drawer and the page scrolled together).
  */
 export const wheelGoesToPage = (event, takes) => !!takes && event.cancelable !== false;
+
+/**
+ * The screen's side of A108. painted() on every picture; look() on a timer: once none was painted for `quietMs` while `watching()`, check(quietFor) -> a promise of
+ * true when the freeze was written down, and then no more until the next picture; false (a page that is only still) is asked again after `everyMs`.
+ */
+export function createQuietWatch({watching, check, now = Date.now, quietMs = 15000, everyMs = 10000}) {
+  let since = 0, asked = 0, told = false;
+  return {
+    painted() { since = now(); told = false; },
+    look() {
+      const at = now();
+      if (!watching()) { since = 0; return; }   // hidden, or no picture is wanted: the quiet starts again
+      if (!since) { since = at; return; }
+      if (told || at - since < quietMs || at - asked < everyMs) return;
+      asked = at;
+      check(at - since)?.then(wrote => { told = !!wrote; }, error => console.warn('frozen live view not checked', String(error?.message || error)));
+    },
+  };
+}
+
+/** Looks every 5 s while `node` is on the page; returns the function each painted picture calls. */
+export function quietWhileShown(node, watch) {
+  let timer = 0;
+  return () => {
+    watch.painted();
+    timer ||= setInterval(() => { if (node.isConnected) watch.look(); else { clearInterval(timer); timer = 0; } }, 5000);
+  };
+}

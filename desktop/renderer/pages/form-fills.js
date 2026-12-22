@@ -3,6 +3,7 @@
 // detail in place: the job's tries, the chosen try's field table (result, value, source, what changed), Left for you, learnings, step timings or the
 // session's timeline and numbers. Drawn inside the Reports card, so tables are .data-table (no box in a box); shared components only.
 // Logic without a window: renderer/form-fills-view.js. Guarded by test/unit/renderer/form-fills-view.test.js, test/unit/main/form-fills-handlers.test.js.
+import {go, previousIs, visitPart} from './nav-history.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {plainError} from '../run-warnings.js';
@@ -127,7 +128,7 @@ function detailView(group, run) {
   const box = el('div', 'insight-card is-flat');
   box.dataset.id = run.id;
   const back = Object.assign(el('button', 'link', t('pagesFocusReports.allFills')), {type: 'button'});
-  back.addEventListener('click', () => closeFill());
+  back.addEventListener('click', () => (previousIs('reports', 'fills') ? go('back') : closeFill()));
   const head = cardHead(group.company || hostOf(group.url), group.title, {badges: columnOf(group.job) ? [jobStage(group)] : []});
   if (run.url) {
     const open = Object.assign(el('button', 'link small', t('pagesSession.openForm')), {type: 'button', title: run.url});
@@ -183,7 +184,12 @@ function draw() {
 }
 
 /** The one way into a fill's detail and back to the list (a row, a try, What we learned's chips, the window's history): drawn at once when the tab is up, else on its next draw. */
-export function openFill(id) { state.open = id || null; if (state.runs) draw(); }
+export function openFill(id) {
+  visitPart('reports', id ? `fills/${id}` : 'fills', state.open ? `fills/${state.open}` : 'fills');
+  showFill(id);
+}
+/** Draws one fill (or the list) without a new step: what Back shows. */
+export function showFill(id) { state.open = id || null; if (state.runs) draw(); }
 /** Back from a fill to the list, drawn at once; safe to call when none is open. */
 export function closeFill() { openFill(null); }
 

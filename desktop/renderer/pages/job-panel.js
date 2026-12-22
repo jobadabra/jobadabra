@@ -186,7 +186,7 @@ function goBack() {
   if (name) reopenOverlay(name);
 }
 
-registerOverlay('job', {close: closeJobPanel, open: () => state.job && openJobPanel(state.job)});
+registerOverlay('job', {close: closeJobPanel, open: () => state.job && openJobPanel(state.job), back: goBack, root: () => $('job-drawer-layer')});
 // The open job's own Re-score started or ended: its ring turns, then shows the number the list now holds. Only that job's, so nothing typed in the drawer is redrawn for another one's.
 document.addEventListener('rescore-state', event => {
   if (!state.url || event.detail?.job !== state.url) return;
