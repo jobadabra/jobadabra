@@ -325,3 +325,17 @@ test('a second hand-over of a check the app was told about is not sent again; on
   await backgroundChallenge(7, 'sign_in_required');
   assert.equal(manuals(posted), 3, 'another kind of hand-over still reaches the app');
 });
+
+// Why (22 Dec 2026, main red, run 50911593582, "Check again", via coordinator 27): a page read that began while the check stood answered after the person's pass, and its hand-over
+// was timed from when it reached the hand-over, so it held the passed page again. A read's hand-over is timed from when the read began.
+test('a page read that began before the person\'s pass and answers after it holds nothing', async t => {
+  const {posted, local} = install(t, {mode: 'fill'});
+  const row = () => local.backgroundApplySessions[SESSION];
+  const {backgroundPage} = await import('../../../../extension/background-apply.js');
+  const readBegan = Date.now() - 5000;
+  Object.assign(row(), {manualRequired: false, manualReason: '', resumedAt: Date.now() - 1000});   // the pass came after the read began
+  assert.equal(await backgroundPage(7, 'no-form', true, readBegan), true, 'the stale read stops there');
+  assert.deepEqual([row().manualRequired === true, manuals(posted)], [false, 0]);
+  assert.equal(await backgroundPage(7, 'no-form', true, Date.now()), true, 'a read begun after the pass still hands the page over');
+  assert.deepEqual([row().manualRequired === true, manuals(posted)], [true, 1]);
+});

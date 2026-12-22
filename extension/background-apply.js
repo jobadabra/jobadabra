@@ -170,12 +170,12 @@ export async function backgroundCheckAgain(tabId) {
   return true;
 }
 /** Classify a challenge from this application's actual journey, and hand off account pages before credential or form automation. */
-export async function backgroundPage(tabId, role, botCheck) {
+export async function backgroundPage(tabId, role, botCheck, readBegan = 0) {   // readBegan: when the page read that judged it began (fill-flow-read.js)
   const context = await backgroundContext(tabId);
   if (!context || context.mode === 'read') return false;   // a triage read reports what it sees (backgroundRead); it never hands a page to the person
   if (botCheck) await checks.expire(context.session, tabId);
   const reason = await owned().observe(context.session, role, botCheck);
-  const handed = reason ? await backgroundChallenge(tabId, reason) : false;
+  const handed = reason ? await backgroundChallenge(tabId, reason, '', 0, false, readBegan) : false;
   if (handed && atWall(await owned().inspect(context.session))) await markCheck(tabId);   // only while still held at it: a late hand-over the person's pass overtook is dropped, and says nothing
   return handed;
 }
@@ -189,8 +189,9 @@ async function lateHandover(session, reason, began) {
   return dropped;
 }
 /** Persist a job's manual override before yielding; runtime challenges reveal its existing live form, while preflight goes to manual review. `afterPress` ('form' | 'moved' | 'refused' | 'spam'): only with an unknown outcome, what the page was after the press (A63/A65); anything else is sent as unknown. `readAt` is when the page was read, so a later read replaces an earlier one. `judged`: the filled form's judge named the check, not the page's first look. */
-export async function backgroundChallenge(tabId, reason = 'captcha_runtime', afterPress = '', readAt = 0, judged = false) {   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
-  const began = Date.now();   // before any wait: a pass during one of them overtakes this hand-over
+export async function backgroundChallenge(tabId, reason = 'captcha_runtime', afterPress = '', readAt = 0, judged = false, readBegan = 0) {   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+  // Why (22 Dec 2026, main red, run 50911593582, via coordinator 27): a page read begun while the check stood answered after the person's pass; timed from here, it held the passed page again.
+  const began = readBegan > 0 ? Math.min(readBegan, Date.now()) : Date.now();   // `readBegan`: when the read that saw this began; else now, before any wait: a pass during one of them overtakes this hand-over
   const context = await backgroundContext(tabId);
   if (!context || context.mode === 'read') return false;   // a triage read reports what it sees, whoever asks for the hand-over: the panel's password-box message came first on a sign-in page and silenced the read (13 Dec 2026)
   if (await lateHandover(context.session, reason, began)) return true;

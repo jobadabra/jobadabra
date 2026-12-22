@@ -52,6 +52,8 @@ export function createCheckPassed({owned, tell, go, hold, done, reader, judge, j
     const {session} = row, told = await tell(session, {action: 'check-passed', solved}).catch(() => null);
     if (told?.ok !== true) { decide('apply', 'after the check: the app did not take the form back', {session}); return ''; }
     if (isStopped() || !(await owned().resumeAfterCheck(session, solved))) {
+      // Why (22 Dec 2026, main red, run 50911593582): a held page again after a pass said nothing of which way it came; this names it (a stop, or the row no longer at the check).
+      decide('apply', 'after the check: the resume was refused, the page stays the person\'s', {session, stopped: isStopped(), reason: row.manualReason || ''});
       await tell(session, {action: 'manual', reason: isStopped() ? 'stopped' : row.manualReason}).catch(() => null);
       return '';
     }
