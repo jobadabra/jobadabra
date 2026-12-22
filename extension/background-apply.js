@@ -36,6 +36,13 @@ const script = (tabId, frameId, func, args = []) => chrome.scripting.executeScri
 // The extension's own world, where page/submit-press.js (the press floor and the mark of its own presses) lives: the press itself runs here (background-submit.js automaticPress).
 const own = (tabId, frameId, func, args = []) => chrome.scripting.executeScript({target: {tabId, frameIds: [frameId ?? 0]}, func, args}).then(rows => rows?.[0]?.result);
 
+// The drawer's answers that went in clear what the form waited for; a place picked there also answers the permit question held for it (A157, permit-wait.js).
+async function afterAnswers(tabId, done) {
+  const labels = done.filter(each => each.ok).map(each => each.label);
+  await clearAnsweredNeed(tabId, labels);
+  if (labels.length) await permits.again({id: tabId, url: (await chrome.tabs.get(tabId).catch(() => null))?.url || ''}).catch(() => {});
+}
+
 /**
  * Continue filling on a held form (owner, 18 Dec 2026, via coordinator 27: "fill only the newly answered fields into that same page"): each answer the person gave in the app goes into
  * its one named field of this session's owned tab, by the extension's own fill (fill-one.js). `answers`: [{label, value}], at most 30. Never presses anything.
@@ -63,8 +70,7 @@ async function answerHeld(session, answers, {more = false} = {}) {
       done.push({label, found: true, ok: !!result.ok, armed: !!result.armed});
     }
     whole = done.length > 0 && done.every(each => each.ok);
-    if (tabId) await clearAnsweredNeed(tabId, done.filter(each => each.ok).map(each => each.label));
-    if (tabId && done.some(each => each.ok)) await permits.again({id: tabId, url: (await chrome.tabs.get(tabId).catch(() => null))?.url || ''}).catch(() => {});   // a place picked in the drawer answers the permit question that waited for it (A157)
+    if (tabId) await afterAnswers(tabId, done);
   } finally { if (tabId && (more || !whole)) await pageHold(tabId); }   // also when a write threw: an opened page is never left running for the person's next answer
   return done;
 }
