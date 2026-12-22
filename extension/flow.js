@@ -21,7 +21,7 @@ import {decide, span} from './log.js';
 import {guarded} from './read-gen.js';   // the one guard for every AI answer applied to a page (a newer judgment of the same page, a page left)
 import './popup-guard.js';   // the worker's answer to the page's gate (page/guard-gate.js)
 import {readReply} from './ai-reply.js';   // the AI's reply checked in one place; error texts a person sees
-import {mayAcceptConsents, readFillSettings, withValues} from './fill-settings.js';   // the fill switches, asked from the app (Settings → Apply → Filling)
+import {mayAcceptConsents, readFillSettings, withValues, readingsAsked, readingOnly, twoWay} from './fill-settings.js';   // the fill switches, asked from the app (Settings → Apply → Filling)
 import {verdictFields} from './eligibility-verdict.js';   // a cycle (log.js reads settings from here) that ES modules allow: both use the other only at run time
 export const JOB_SITES = [
   'https://*.greenhouse.io/*', 'https://jobs.lever.co/*', 'https://jobs.ashbyhq.com/*',
@@ -251,12 +251,13 @@ async function openQuestions(tab, form, kitAnswers, me, config) {
   const fromKit = new Set(kitAnswers.filter(a => !consentsOn || a.category !== 'legal').map(a => a.field).filter(Boolean));
   const contact = new Set((await inPage(tab.id, (rows, profile) => window.__jobadabraProfileEntries(rows, profile).map(e => e.field),
     [form || [], me?.contact || config.profile || {}]).catch(() => [])) || []);
-  const eligible = (form || []).filter(f => !f.filled && f.type !== 'file' && (f.legal ? consentsOn : !fromKit.has(f.field)) && !PERSONAL.test(f.field)).map(row => ({field: row.field, label: row.label, type: answerFieldType(row), required: row.required, options: row.options, ...(row.multiple ? {multiple: true} : {})}));
+  const eligible = (form || []).filter(f => !f.filled && f.type !== 'file' && (f.legal ? consentsOn || twoWay(f) : !fromKit.has(f.field)) && !PERSONAL.test(f.field)).map(row => ({field: row.field, label: row.label, type: answerFieldType(row), required: row.required, options: row.options, ...(row.multiple ? {multiple: true} : {})}));
   const ask = [...new Map(eligible.map(field => [field.field, field])).values()];
   // Why (#2200; 30 Oct 2026, owner): contact boxes go to the AI only beside other questions that need it, and only such a list gets the form's filled context (A157, 22 Dec 2026); triage's saved-facts check reads the same profile-covered ids without changing that call rule.
   const open = ask.some(f => !contact.has(f.field)) ? ask : [];
   const given = open.length ? contextRows(form, contact) : [];   // what the form already answers, short and plain, goes with these questions (filled-context.js)
   if (given.length) givenWith.set(open, withShown(given, await inPage(tab.id, ids => Object.fromEntries(ids.map(id => [id, window.__jobadabraReadBack.shownFor(id)])), [given.map(f => f.field)]).catch(() => ({}))));
+  if (!consentsOn) readingsAsked.set(open, new Set((form || []).filter(f => f.legal && twoWay(f)).map(f => f.field)));
   return {fromKit, contact, open};
 }
 // Claude's answers for a fill, or the news that they were dropped: the app call gives null when the tab had left the page the answer was asked for (read-gen.js), and the fill went on to read
@@ -269,7 +270,7 @@ export function answersOrDropped(ai) {
 const askAnswers = async (tab, config, open) => {
   const given = givenWith.get(open) || [];
   const body = JSON.stringify({url: tab.url, fields: open, page_text: await inPage(tab.id, () => window.__jobadabraPageText()), test: !!config.testMode, ...(given.length ? {filled_fields: given} : {})});
-  const ask = () => apiFor(tab.id, config, '/extension/answer', {method: 'POST', body}).then(readReply);
+  const ask = () => apiFor(tab.id, config, '/extension/answer', {method: 'POST', body}).then(readReply).then(reply => readingOnly(reply, readingsAsked.get(open)));
   return ask().catch(error => { if (!error.unreadable) throw error; decide('fill', 'Claude reply unreadable: asking again once', {fields: open.length}); return ask(); });
 };
 // Shared read-only preparation: the scripts define readers and operators but invoke no fill or click.
