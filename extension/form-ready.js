@@ -63,6 +63,8 @@ export const formNext = (tab, frameId = 0, by = 'fill') => askForm(tab, frameId,
 export const forgetJudged = tabId => { judged.delete(tabId); unanswered.delete(tabId); };
 /** -> true when the last look at this tab, since forgetJudged, got no answer from the app's judge. */
 export const gotNoAnswer = tabId => unanswered.has(tabId);
+/** -> true when that look could not reach the app at all (no reply of any kind), not a busy or unsure AI. */
+export const appUnreached = tabId => unanswered.get(tabId)?.down === true;
 
 // The fill ladder's fill_verify in SHADOW (spec docs/superpowers/specs/2026-10-12-fill-ladder.md, PR 3; owner, 12 Oct 2026: one zoo pass + one pool pass, then repair goes live): asked
 // on the same settled sketch when a control did not keep what the fill gave it (match "no"), or the judge names as missing a control the fill's match says it kept. Its verdicts are only
@@ -94,8 +96,8 @@ export async function pageSignature(tab, frameId = 0) {
 }
 
 // No answer for this page state: counted (MAX_NO_ANSWER), and an earlier step's mark is cleared, so a later step the judge did not answer never reads "Ready to continue" (Gitar on #4054).
-async function noAnswer(tab, frameId, sig, silent) {
-  unanswered.set(tab.id, {sig, n: silent?.sig === sig ? silent.n + 1 : 1});
+async function noAnswer(tab, frameId, sig, silent, down = false) {
+  unanswered.set(tab.id, {sig, n: silent?.sig === sig ? silent.n + 1 : 1, down});
   await run(tab, frameId, markFormStep, [null]);
 }
 
@@ -175,8 +177,9 @@ async function lookOnce(tab, frameId, again, before, by) {
   if (judged.get(tab.id) === sig) return seen;   // the page is as it was when it was judged: the flag stays as it is
   const silent = unanswered.get(tab.id);
   if (silent?.sig === sig && silent.n >= MAX_NO_ANSWER) return seen;   // asked enough times without an answer: the same page is not asked again
-  const answer = await apiFor(tab.id, config, '/extension/account-judge', {method: 'POST', body: JSON.stringify({phase: 'form', sketch, background})}).catch(() => null);
-  if (!answer?.answer) { await noAnswer(tab, frameId, sig, silent); return seen; }   // no AI or no answer: the panel keeps its own count
+  let down = false;   // no reply at all: an HTTP error carries its status, so the app is there
+  const answer = await apiFor(tab.id, config, '/extension/account-judge', {method: 'POST', body: JSON.stringify({phase: 'form', sketch, background})}).catch(error => { down = !error?.status; return null; });
+  if (!answer?.answer) { await noAnswer(tab, frameId, sig, silent, down); return seen; }   // no AI or no answer: the panel keeps its own count
   unanswered.delete(tab.id);
   judged.set(tab.id, sig);
   seen.answered = true;

@@ -38,8 +38,8 @@ test('scenario (A176): while the person is still in the page nothing is judged: 
   edit({isTrusted: true});
   for (const type of ['keydown', 'pointerdown', 'wheel', 'scroll']) edit({isTrusted: true, type});
   assert.equal(state.cleared, 5, 'each moved the wait');
-  state.menu = true; state.now += 60000; fire();
-  assert.equal(state.runs, 0, 'an open menu holds however long they are idle');
+  state.menu = true; state.now += 30000; fire();
+  assert.equal(state.runs, 0, 'an open menu holds (for a minute of nothing at most)');
   state.menu = false; fire();
   assert.equal(state.runs, 1);
 });
@@ -69,7 +69,7 @@ test("scenario (A176): an option picked from a page's own menu counts, another c
 test('scenario: review.js feeds the re-check what the person did: waiting state, the busy rule and both capture listeners', () => {
   const review = fs.readFileSync(new URL('../../extension/review.js', import.meta.url), 'utf8');
   assert.match(review, /waitsForPerson = handed;/, 'the panel records that the page waits for the person');
-  assert.match(review, /__jobadabraRecheckAfterEdit\?\.\(\{run: \(\) => send\(\{type: 'panelCheck'\}\)\.catch\(\(\) => null\)\.then\(answer => \{ if \(!answer\?\.ok\) note\(APP_DOWN\(\)\); \}\),\s+waiting: \(\) => waitsForPerson, busy: \(\) => filling \|\| stopped\}\)/, 'it runs Check again (fill), never during a fill or after Stop');
+  assert.match(review, /__jobadabraRecheckAfterEdit\?\.\(\{run: \(\) => recheck\(\), waiting: \(\) => waitsForPerson, busy: \(\) => filling \|\| stopped\}\)/, 'it runs Check again (fill), never during a fill or after Stop');
   assert.match(review, /for \(const kind of afterEdit\?\.events \|\| \[\]\) document\.addEventListener\(kind, afterEdit, \{capture: true, passive: true\}\);/);
   const worker = fs.readFileSync(new URL('../../extension/messages-panel.js', import.meta.url), 'utf8');
   const check = worker.slice(worker.indexOf('function recheckAfterEdit'), worker.indexOf('export function createPanelMessages'));
@@ -93,9 +93,33 @@ test("scenario: the default timers are called the way a window needs (never as m
   } finally { globalThis.setTimeout = real.set; globalThis.clearTimeout = real.clear; }
 });
 
-test('scenario (A176): a silent re-check that nothing judged is said on the panel, so the old count is not left unexplained', async () => {
+test('scenario (A176): a part of the page that stays expanded holds the judgment for a minute of nothing, not for good', () => {
+  const {state, edit, fire} = setup();
+  state.menu = true; edit({isTrusted: true, type: 'input'});
+  state.now += 59000; fire();
+  assert.equal(state.runs, 0);
+  state.now += 1000; fire();
+  assert.equal(state.runs, 1);
+});
+
+test('scenario (A176): only an app that cannot be reached is said on the panel; a busy AI is asked once more, silently', async () => {
   const {readFile} = await import('node:fs/promises');
   const source = name => readFile(new URL(`../../extension/${name}`, import.meta.url), 'utf8');
-  assert.match(await source('messages-panel.js'), /formNext\(tab, 0, 'panel'\)\.then\(\(\) => !gotNoAnswer\(tab\.id\), \(\) => false\)/);
-  assert.match(await source('review.js'), /type: 'panelCheck'\}\)\.catch\(\(\) => null\)\.then\(answer => \{ if \(!answer\?\.ok\) note\(APP_DOWN\(\)\); \}\)/);
+  assert.match(await source('form-ready.js'), /catch\(error => \{ down = !error\?\.status; return null; \}\)/);
+  assert.match(await source('messages-panel.js'), /down: !ok && appUnreached\(tab\.id\)/);
+  const review = await source('review.js');
+  const body = review.slice(review.indexOf('let saidDown'), review.indexOf('const afterEdit'));
+  const run = async replies => {
+    const said = [], note = {hidden: true}, asked = [], timers = [];
+    const recheck = new Function('send', 'note', 'APP_DOWN', '$', 'NOTE', 'setTimeout', 'waitsForPerson', 'filling', 'stopped', `${body}; return recheck;`)(
+      async () => { asked.push(1); return replies.shift(); }, text => { said.push(text); note.hidden = false; }, () => 'down', () => note, '.note', fn => timers.push(fn), true, false, false);
+    await recheck();
+    while (timers.length) { timers.shift()(); await new Promise(resolve => setImmediate(resolve)); }
+    return {said, asked: asked.length, note, recheck};
+  };
+  assert.deepEqual((({said, asked}) => ({said, asked}))(await run([{ok: false}, {ok: false}])), {said: [], asked: 2}, 'busy: one more try, no words');
+  const down = await run([{ok: false, down: true}, {ok: true}]);
+  assert.deepEqual([down.said, down.asked], [['down'], 1]);
+  await down.recheck();
+  assert.equal(down.note.hidden, true, 'unsaid once it answers');
 });
