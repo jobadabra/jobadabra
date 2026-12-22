@@ -273,7 +273,7 @@ function asksBlock(v, item, card, on) {
     if (result !== 'done') v.given = earlier;
     return result;
   } : null;
-  return askedList(state, {write, namesOnly: !!card.names, showInPage: label => on.showInPage?.(label), typed: v.typed, memory: v.askedMemory ||= {}, keep: (asked, value, why, was) => keepDraft(v, item, asked.label, value, why, was)});   // an answered row keeps its place until the drawer closes (A77)
+  return askedList(state, {write, namesOnly: !!card.names && !card.answers, showInPage: label => on.showInPage?.(label), typed: v.typed, memory: v.askedMemory ||= {}, keep: (asked, value, why, was) => keepDraft(v, item, asked.label, value, why, was)});   // an answered row keeps its place until the drawer closes (A77)
 }
 /** The row's "Answer <question>" (session-log.js) opens the drawer on that field: scrolled to it and focused, once. The drawer's first draw uses it up, questions or not: kept, it would take the focus on a later open. */
 function focusAsked(item, asks) {
