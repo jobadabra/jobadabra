@@ -53,7 +53,7 @@ from .focus_items import (  # noqa: F401
     answered_questions, _gmail, _booking_link, _item, _short, present, summary, _days_ago)
 from .focus_state import (  # noqa: F401
     BOOKKEEPING, _bookkeeping, _events_by_app, _interviewed, reviewed_interviews, _day, prep_state,
-    _applied_today, _applied_by_day, PLACEHOLDER_URL, thin, questions, details_token, _same_interview,
+    _applied_today, _applied_ids, _applied_by_day, PLACEHOLDER_URL, thin, questions, details_token, _same_interview,
     _skipped_details, follow_up, funnel, origin_of, _key, turns)
 
 STRATEGY_ROWS = (*suggestions_search.ROWS, 'ideas')   # the rows Strategy hides by an answer kept in the store
@@ -210,7 +210,9 @@ def build(rows, events, interviews=(), *, target=DEFAULT_TARGET, now=None, insig
              'follow_up': 4.5, 'feedback_review': 5,
              'feedback': 6, 'nudge': 7, 'apply': 8, 'learn': 9, 'still': 9.5, 'feedback_wait': 10, 'waiting': 11}
     items.sort(key=lambda i: (i['priority'], order[i['kind']]))
-    items = [_shown(item, by_app, now, gmail) for item in items]
+    # Why (owner, 22 Dec 2026, live: a recruiter's row "Reply today" had no way out): the row's menu offers "Dismiss" for outreach never applied to, "I'm out: withdraw" for an application.
+    sent = _applied_ids(rows, by_app)
+    items = [_shown({**item, 'applied_to': _key(item['page_id']) in sent} if item['page_id'] else item, by_app, now, gmail) for item in items]
     # The weekly report's door counts only when the app can carry it out now (src/suggestions.py DOORS).
     doors = {'find_jobs', 'tailor'} | ({'tune'} if suggestions.tune_entry(tune) else set()) | ({'prep'} if any(i['kind'] == 'prepare' for i in items) else set())
     return wire({'items': items, 'today': {'applied': done_today, 'target': target,

@@ -150,13 +150,15 @@ export function checkMail(storage, onLine, trigger = 'you', {execute = run, sinc
   return done;
 }
 // What a Gmail check recorded and its "Mail: …" summary line (also read from GitHub runs' logs, cloud-runs.js).
+const UPDATED_JOB = 'Updated job: ';
 export function mailResult(log) {
   const start = log.indexOf('Updates:');
   // The update lines sit between "Updates:" and the "Mail: …" summary; what follows (the run-log link) isn't one.
   const after = start < 0 ? [] : log.slice(start + 1);
   const end = after.findIndex(line => /^Mail: /.test(line));
   const updates = (end < 0 ? after : after.slice(0, end)).filter(line => /^\S/.test(line) && !/^Cronjob run logged/.test(line));
-  return {updates, summary: log.filter(line => /^Mail: /.test(line)).pop() || null};
+  const job = log.find(line => line.startsWith(UPDATED_JOB))?.slice(UPDATED_JOB.length).trim();   // src/ai/mail.py: said only for a check with one update (A197)
+  return {updates, summary: log.filter(line => /^Mail: /.test(line)).pop() || null, ...(job && updates.length === 1 ? {updateJob: job} : {})};
 }
 /**
  * Checks the companies of a page the person pasted (Employers → Add from a page; src/scout_paste.py). The only employer check with a run of its own: every other one is the last

@@ -30,6 +30,10 @@ def _mark(stores, job, status, on=None):
     one is refused: telling the person it worked while the stage stayed is what made a dismissed interview come back."""
     row, outcome, was = rules.mark_from(stores, job, NOTION_STAGES[status], on)
     current = (row or {}).get('stage') or None
+    # Why (owner, 22 Dec 2026, A190): a recruiter's lead counts as saved (desktop_jobs.stage_status), so Dismiss answered ok and left it: nothing was applied to, it goes to Dismissed.
+    if status == 'dismissed' and outcome == 'unchanged' and current == 'Recruiter lead':
+        stores.applications.set_stage(job, 'Dismissed', base.local_today())
+        return rules.UPDATED, 'Dismissed', was
     if outcome != 'unchanged' or not current or current == NOTION_STAGES[status] or stage_status(current) != 'applied':
         return outcome, NOTION_STAGES[status] if outcome != 'unchanged' else current, was
     if status == 'dismissed':

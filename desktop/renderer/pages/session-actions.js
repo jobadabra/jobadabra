@@ -15,6 +15,7 @@ import {onEveryCopy} from './jobs-copies.js';
 import {storeName} from '../store-words.js';
 import {jobPlace, sessionPlace} from '../targets.js';
 import {pressed} from './press-watch.js';
+import {provideDismissToast} from '../dismiss-toast.js';
 
 // An ended application is no longer the open one, and its drawer closes. Why (20 Dec 2026, Remove tried in the demo app): the drawer stayed open on the next job of the list, with that job's main button
 // where the pressed one had been. Guard: test/unit/renderer/ended-session-drawer.test.js.
@@ -75,14 +76,16 @@ export async function skipSession(item) {
   if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs();
 }
 /** "Job dismissed" with its Undo, for the application or checked job `about` ({url, title, company, copies}); `closed` false: its form's tab was not found, so the person closes it. */
-export function dismissedToast(job, about, closed = true) {
-  toastMessage({title: t('pagesSessionStates.jobDismissed'), body: closed ? [about.title, about.company].filter(Boolean).join(' · ') : t('pagesSessionStates.skipMissingTab'), target: jobPlace(job), tone: closed ? 'info' : 'warn',
-    action: {label: t('pagesCommon.undo'), run: () => undoDismiss(job, about)}});
+export function dismissedToast(job, about, closed = true, {note = '', onUndone = () => {}} = {}) {
+  toastMessage({title: t('pagesSessionStates.jobDismissed'), body: closed ? [about.title, about.company, note].filter(Boolean).join(' · ') : t('pagesSessionStates.skipMissingTab'), target: jobPlace(job), tone: closed ? 'info' : 'warn',
+    action: {label: t('pagesCommon.undo'), run: () => undoDismiss(job, about, onUndone)}});
 }
+provideDismissToast(dismissedToast);
 /** Undo of a dismissal: the job's earlier stage, only on the links that action dismissed. It starts nothing: the job is back in the list, and applying is the person's press. */
-async function undoDismiss(job, about) {
+async function undoDismiss(job, about, onUndone = () => {}) {
   const result = await onEveryCopy({url: about.url, copies: about.copies}, url => window.pilot.undoDismiss(url));
   if (!result?.ok) { toastMessage(t('pagesJobs.notChanged'), result?.error || t('pagesCommon.tryAgain'), jobPlace(job), 'bad'); return; }
+  onUndone();
   jobsChanged(job, {stage: result.stage, status: result.status, cancelled: false});
   toastMessage(t('pagesSessionStates.jobBack'), t('pagesSessionStates.jobBackNote'), jobPlace(job), 'good');
   if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs();

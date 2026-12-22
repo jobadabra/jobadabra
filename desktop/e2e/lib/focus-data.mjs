@@ -83,7 +83,7 @@ export function actionScenario(now = new Date(), tag = '') {
   const actions = [
     {who: `Osprey Agency${tag}`, kind: 'details', how: {button: 'Skip'}},
     {who: `Plover Partners${tag}`, kind: 'reply', how: {button: 'Done'}},
-    {who: `Wren Labs${tag}`, kind: 'feedback', how: {menu: 'Skip this request'}},
+    {who: `Wren Labs${tag}`, kind: 'feedback', how: {menu: 'Dismiss'}},
     {who: `Heron Data${tag}`, kind: 'prepare', card: `Prepare.*Heron Data${tag}`, how: {menu: 'Dismiss interview', confirm: true}},   // the job then shows a Move it forward card: another card, not this one coming back
     {who: `Lark Systems${tag}`, kind: 'nudge', how: {menu: "I'm out: withdraw"}},
   ];

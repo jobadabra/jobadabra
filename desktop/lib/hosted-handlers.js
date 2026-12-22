@@ -24,7 +24,7 @@ import {cloudYes} from './cloud-consent.js';
  * starts the inbox pull; a handler that fails answers {ok: false, error}. Data: settings.hostedSearch and the site's /api/hosted routes (lib/hosted-search.js).
  */
 export function registerHostedHandlers({DEMO, dialog, getWindow, ipcMain, powerMonitor, storage, toWindow}) {
-  const engine = args => pipeline.run(storage, args);
+  const engine = (args, env) => pipeline.run(storage, args, undefined, env);
   // The dialog moments (lib/always-on-moments.js): noted when the app starts and when the Mac wakes, before the catch-up search (30 s / 60 s later) makes the missed time look fine.
   const moments = createMoments(storage, {available: () => hosted.canRun(storage) || hosted.canGetKey(storage), busy: () => !!pipeline.running() || pipeline.queued().length > 0});
   if (!DEMO && !isTwin()) {   // a twin runs no schedule (lib/twin.js), so its due time is always in the past

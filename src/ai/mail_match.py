@@ -1,6 +1,7 @@
 """Matching an email or calendar event to a tracked application: company, agency, contact names, ambiguity.
 Guarded by tests/unit/ai/test_mail_match.py."""
 import re
+from datetime import datetime
 
 from ..notion.funnel import PREPARED_STAGES
 from .mail_read import _field, _is_calendar_address, _people, _role
@@ -187,3 +188,20 @@ def said_role(role, email):
     """The role when the e-mail's own subject or text has its words, else '': a role the AI guessed names no job (A189, 22 Dec 2026)."""
     wanted = set(_words(re.sub(r'\([^)]*\)', ' ', role or '')))
     return role if wanted and wanted <= set(_words(f"{email.get('subject', '')} {email.get('body', '')[:6000]}")) else ""
+
+
+def dismissed_recruiter(rows, email):
+    """The recruiter's job the person dismissed without applying, when `email` is a newer message from its contact's address; else None.
+    Only a Dismissed row: a Closed one had a later stage, which a return to Recruiter lead would overwrite. `rows`: the store's applications. The dismissal's time is the row's last change, so nothing written before it brings the job back."""
+    sender = email.get('from', '')
+    for row in rows:
+        if _field(row, 'stage') != 'Dismissed' or _field(row, 'applied_on') or not _same_person(row, sender):
+            continue
+        when = lambda value: datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+        try:
+            newer = when(email.get('date', '')) > when(_field(row, 'updated_at'))
+        except (ValueError, TypeError):   # a time that cannot be read proves nothing: the job stays dismissed
+            newer = False
+        if newer:
+            return row
+    return None

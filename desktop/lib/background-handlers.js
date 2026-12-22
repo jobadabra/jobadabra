@@ -49,7 +49,7 @@ export function registerBackgroundHandlers(ctx) {
     // Crash rule (2026-10-29, owner): a press the last run's quit cut off is handed to the person once the store is settled; never retried (guard test/unit/main/crash-rule-wired.test.js).
     const interruptedByUpdate = takeUpdateRecovery(storage, updatedAtStart);
     if (updatedAtStart) backgroundApplyFor(storage).markUpdatedStart(interruptedByUpdate);   // before any poll can hand a held job over as "closed"
-    moves.catch(() => {}).then(() => backgroundApplyFor(storage).sweepInterrupted()).then(() => tellContinuing(backgroundApplyFor(storage).continuing(), toWindow)).catch(error => appLog('apply', `interrupted presses not checked: ${error.message}`));
+    moves.catch(() => {}).then(() => backgroundApplyFor(storage).sweepInterrupted()).then(() => tellContinuing(backgroundApplyFor(storage).continuing(), toWindow, backgroundApplyFor(storage).continuingOne())).catch(error => appLog('apply', `interrupted presses not checked: ${error.message}`));
     // Stalled press (2026-10-29, owner): a press with no reply 3 minutes on is handed to the person by the app's own timer, extension open or not (guard test/unit/main/stalled-press-wired.test.js).
     watchStalled(() => backgroundApplyFor(storage).sweepStalled(), {onError: error => appLog('apply', `stalled presses not checked: ${error.message}`)});
     syncCv();

@@ -16,7 +16,7 @@ const NOW = new Date();
 const WAYS = [
   {who: 'Osprey Agency', kind: 'details', how: ['button', 'Skip'], run: (id) => ['src.focus', 'done', id, 'details_skipped'], card: /Osprey Agency/},
   {who: 'Plover Partners', kind: 'reply', how: ['button', 'Done'], run: (id) => ['src.focus', 'done', id, 'replied'], card: /Plover Partners/},
-  {who: 'Wren Labs', kind: 'feedback', how: ['menu', 'Skip this request'], run: (id) => ['src.feedback', id, 'skip'], card: /Wren Labs/},
+  {who: 'Wren Labs', kind: 'feedback', how: ['menu', 'Dismiss'], run: (id) => ['src.feedback', id, 'skip'], card: /Wren Labs/},
   {who: 'Heron Data', kind: 'prepare', how: ['menu', 'Dismiss interview'], run: (id) => ['src.ai.interviews', 'cancelled', id], card: /Prepare.*Heron Data/},
   {who: 'Lark Systems', kind: 'nudge', how: ['menu', "I'm out: withdraw"], run: (id, item) => ['src.notion.ledger', 'event', item.job_url, STAGES.withdrawn, '--note', 'Marked in Jobadabra', '--source', 'CLI'], card: /Lark Systems/},
 ];
@@ -28,7 +28,7 @@ before(() => {
   payload = store.engine('src.focus');
   if (needsElectron.skip) return;
   ran = probeWindow({use: [focusKit], settings: {store: 'sqlite'}, files: {'focus.json': payload}, script: async kit => {
-    const ways = [['Osprey Agency', ['button', 'Skip']], ['Plover Partners', ['button', 'Done']], ['Wren Labs', ['menu', 'Skip this request']], ['Heron Data', ['menu', 'Dismiss interview']], ['Lark Systems', ['menu', "I'm out: withdraw"]]];   // WAYS, as the window needs it (the script is serialised)
+    const ways = [['Osprey Agency', ['button', 'Skip']], ['Plover Partners', ['button', 'Done']], ['Wren Labs', ['menu', 'Dismiss']], ['Heron Data', ['menu', 'Dismiss interview']], ['Lark Systems', ['menu', "I'm out: withdraw"]]];   // WAYS, as the window needs it (the script is serialised)
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
     await kit.open(); kit.showAll();
     const out = {};
@@ -106,4 +106,62 @@ test('a job dismissed in process is Closed in the store, and the Jobs list built
     assert.equal(jobsStore.call('applications', 'get', {url: EMBER}).stage, 'Closed');
     assert.deepEqual(inProcess(), [], 'the dismissed job is back in the In process list');
   } finally { jobsStore.remove(); }
+});
+
+// Owner, 22 Dec 2026, live: a recruiter's "Reply today" row had only "Details" in its menu. Outreach never applied to is dismissed; an application is withdrawn; never both.
+// The demo window refuses a status write (lib/demo.js BLOCKED), so the window side proves which action the press reaches; the store side runs that action's engine command.
+test('Up next reply: outreach offers Dismiss and not withdraw, an application the reverse, and Dismiss sets the job aside in the store', live, () => {
+  const own = newStore();
+  try {
+    seed(own, actionScenario(NOW));
+    const run = probeWindow({use: [focusKit], settings: {store: 'sqlite'}, files: {'focus.json': own.engine('src.focus')}, script: async kit => {
+      await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
+      await kit.open(); kit.showAll();
+      const menu = async who => {
+        kit.row(who).querySelector('.ui-more').click();
+        const items = await kit.until(() => { const all = [...document.querySelectorAll('[role="menuitem"]')]; return all.some(one => one.textContent.trim() === 'Details') && all; }, `the menu of ${who}`);
+        const found = {labels: items.map(one => one.textContent.trim()), items};
+        return found;
+      };
+      const lark = await menu('Lark Systems');
+      document.dispatchEvent(new document.defaultView.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+      await kit.until(() => !document.querySelector('[role="menuitem"]')?.offsetParent, 'the first menu to close');
+      const plover = await menu('Plover Partners');
+      plover.items.find(one => one.textContent.trim() === 'Dismiss')?.click();
+      await kit.until(() => !document.querySelector('[role="menuitem"]')?.offsetParent, 'the menu to close');
+      return {lark: lark.labels, plover: plover.labels, osprey: (await menu('Osprey Agency')).labels};
+    }});
+    assert.ok(run.result.plover.includes('Dismiss') && !run.result.plover.includes("I'm out: withdraw"), `outreach menu: ${run.result.plover}`);
+    assert.ok(run.result.lark.includes("I'm out: withdraw") && !run.result.lark.includes('Dismiss'), `application menu: ${run.result.lark}`);
+    assert.ok(run.result.osprey.includes('Dismiss'), `the "Add details" row of an agency never applied to: ${run.result.osprey}`);
+    assert.ok(run.log.some(line => line.includes('a blocked action was called') && line.includes('setStatus')), 'Dismiss did not reach setStatus');
+    const item = own.engine('src.focus').items.find(one => one.kind === 'reply' && /Plover/.test(one.headline || ''));
+    own.engine('src.desktop', 'status', item.job_url, 'dismissed');
+    assert.ok(!own.engine('src.focus').items.some(one => /Plover/.test(one.headline || '')), 'the dismissed outreach is still in Up next');
+  } finally { own.remove(); }
+});
+
+// "Yes, on all rows" (owner, 22 Dec 2026): a "they wrote last" lead row has the same way out, and pressing ⋯ opens the menu, not the job.
+test('a Recruiter lead row in Up next has a ⋯ menu with Dismiss, and a row asking for details offers it too', live, () => {
+  const run = probeWindow({use: [focusKit], script: async kit => {
+    await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
+    await kit.open(); kit.showAll();
+    const row = await kit.until(() => document.querySelector('#focus-their-turn .focus-item'), 'a "they wrote last" row');
+    row.querySelector('.ui-more').click();
+    const items = await kit.until(() => { const all = [...document.querySelectorAll('[role="menuitem"]')].map(one => one.textContent.trim()); return all.length && all; }, 'its menu');
+    return {items, jobPageOpened: !!document.querySelector('.job-panel:not([hidden])')};
+  }});
+  assert.ok(run.result.items.includes('Dismiss'), `the lead row's menu: ${run.result.items}`);
+  assert.equal(run.result.jobPageOpened, false, 'pressing ⋯ opened the job page');
+});
+
+test('a waiting row whose pill says Applied offers withdraw, applied date or not (owner, 22 Dec 2026: the row must not contradict itself)', live, () => {
+  const run = probeWindow({use: [focusKit], script: async kit => {
+    await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
+    await kit.open(); kit.showAll();
+    const row = await kit.until(() => [...document.querySelectorAll('#focus-waiting .focus-item')].find(li => li.textContent.includes('Reply from Fincruit')), 'the Applied row');
+    row.querySelector('.ui-more').click();
+    return kit.until(() => { const all = [...document.querySelectorAll('[role="menuitem"]')].map(one => one.textContent.trim()); return all.length && all; }, 'its menu');
+  }});
+  assert.ok(run.result.includes("I'm out: withdraw") && !run.result.includes('Dismiss'), `menu: ${run.result}`);
 });
