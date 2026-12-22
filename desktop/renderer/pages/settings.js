@@ -19,7 +19,8 @@ import {SERVICE_CACHE, aiService, aiSource, extensionFrom, justStarted, lastChec
 import {aiProblem, keyName} from '../ai-switch-guard.js';
 import {isPlanEngine} from '../ai-engines.js';
 import {outOfCredit, chosen as chosenAi, ownKeys} from '../ai-engine-view.js';
-import {openView, remembered} from './nav.js';
+import {openView} from './nav.js';
+import {kept} from '../view-memory.js';
 import {aiLeaveGuard} from './ai-engine.js';
 import {profileBar} from './profile-save-bar.js';
 import {detailsChanged} from './details-drafts.js';
@@ -69,7 +70,7 @@ export function settingsPage(name) {
   if (pageNow === 'connections' && name !== 'connections' && !aiLeaveGuard(() => { pageNow = ''; settingsPage(name); })) return;   // an AI that cannot run: ask first (owner, 8 Dec 2026)
   if (pageNow === 'credentials' && name !== 'credentials') hideCredentialSecrets();   // a revealed password does not wait behind the page you left (#3530)
   pageNow = name;
-  remembered('settingsPage', name);
+  kept('settings-page', name);
   if (name === 'connections' && lastStatus) setTimeout(() => autoConnect(lastStatus), 0);  // after the page is shown
   if (name === 'profile') openProfile();
   if (name === 'credentials') openCredentials();
@@ -125,7 +126,7 @@ async function openProfile() {
   showClaudeAuto();
   showMode(shared.state.settings);
   showContact();
-  if (stillDefault()) profileTab(remembered('profileTab') || 'cv', {byDefault: true});
+  if (stillDefault()) profileTab(kept('profile-tab') || 'cv', {byDefault: true});
 }
 
 // Each service's state. Keys are known at once (this Mac); Google (a Python check) and the extension answer later, so

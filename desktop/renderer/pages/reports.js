@@ -16,13 +16,15 @@ import {$} from './core.js';
 import {funnelCards} from './funnel-cards.js';
 import {applyViewGate} from './notion-connect.js';
 import {shared} from './shared.js';
+import {kept, keptOne} from '../view-memory.js';
 
 export const REPORT_TABS = [['weekly', t('pagesExtraLabels.weeklyReport'), 'weekly report search analysis priorities numbers week'],
   ['insights', t('pagesExtraLabels.insights'), 'insights history daily feedback useful'], ['funnel', t('pagesExtraLabels.funnel'), 'funnel pipeline conversion from previous where to improve'],
   ['fills', t('pagesExtraLabels.formFills'), 'form fills history runs fields timings extension'],
   ['searches', t('pagesFocusReports.searches'), 'searches find jobs runs details numbers employers boards how the search ran full report'],
   ['runs', t('pagesFocusReports.runHistory'), 'run history runs recent activity tasks log results queued failed schedule upcoming']];
-const state = {tab: 'weekly', insights: null, week: 0, error: '', openSearch: null};
+const TABS = ['weekly', 'insights', 'funnel', 'fills', 'searches', 'runs'];
+const state = {tab: keptOne('reports-tab', TABS) || 'weekly', insights: null, week: 0, error: '', openSearch: null};
 
 function group(title, lines) {
   const box = el('div', 'iv-moments-group');
@@ -143,6 +145,7 @@ async function searchesTab(box) {
 }
 
 async function draw() {
+  kept('reports-tab', state.tab);
   document.querySelectorAll('[data-reports-tab]').forEach(tab => tab.classList.toggle('is-active', tab.dataset.reportsTab === state.tab));
   const box = $('reports-body');
   // Run history (owner, 4 Dec 2026): the run list and panel, moved here by pages/runs-tab.js; #reports-body waits hidden.

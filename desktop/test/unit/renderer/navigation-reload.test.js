@@ -5,7 +5,9 @@ import {install} from '../../tiny-dom.js';
 const body = install();
 const {window, document} = globalThis;
 const memory = new Map();
-globalThis.sessionStorage = {getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, String(value))};
+const store = map => ({getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value))});
+globalThis.sessionStorage = store(new Map());
+globalThis.localStorage = store(memory);
 window.pilot = new Proxy({state: async () => ({settings: {}}), contact: async () => { throw new Error('Fictional offline contact unavailable'); }, textOutline: async () => ({ok: true, items: [], store: 'sqlite'})}, {get: (all, key) => all[key] || (() => null)});
 const backdrop = document.createElement('div'); backdrop.id = 'job-drawer-backdrop'; body.append(backdrop);
 const interval = globalThis.setInterval;
@@ -28,25 +30,25 @@ test('Profile → What we learned → New stays selected on a data refresh and r
   settingsPage('profile');
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(tabs.find(tab => tab.classList.contains('is-active'))?.dataset.profileTab, 'answers', 'async Profile initialization preserves the tab');
-  assert.equal(memory.get('profileTab'), 'answers');
-  assert.equal(memory.get('answersView'), 'new');
+  assert.equal(memory.get('jobadabra.profile-tab'), 'answers');
+  assert.equal(memory.get('jobadabra.answers-view'), 'new');
 });
 
 test('a new renderer restores Profile and another page; absent, stale and malformed destinations fall back safely', async () => {
-  const {restoreView, remembered} = await import('../../../renderer/view-memory.js');
+  const {restoreView, kept: remembered} = await import('../../../renderer/view-memory.js');
   for (const name of ['settings', 'jobs', 'focus']) node('div', {view: name}).className = 'view';
   node('div', {settingsPage: 'profile'});
   const visits = [];
-  const restore = () => restoreView({document, fallback: 'jobs', openView: name => { visits.push(name); remembered('view', name); remembered('settingsPage', 'overview'); }, settingsPage: name => visits.push(name)});
-  remembered('view', 'settings'); remembered('settingsPage', 'profile'); restore();
+  const restore = () => restoreView({document, fallback: 'jobs', openView: name => { visits.push(name); remembered('view', name); remembered('settings-page', 'overview'); }, settingsPage: name => visits.push(name)});
+  remembered('view', 'settings'); remembered('settings-page', 'profile'); restore();
   assert.deepEqual(visits.splice(0), ['settings', 'profile'], 'snapshot section before openView resets it');
   for (const name of ['jobs', 'focus']) { remembered('view', name); restore(); assert.deepEqual(visits.splice(0), [name]); }
   for (const value of [null, 'removed-page', '"]invalid[']) {
     memory.clear(); if (value !== null) remembered('view', value); restore();
     assert.deepEqual(visits.splice(0), ['jobs']);
   }
-  const storage = globalThis.sessionStorage;
-  globalThis.sessionStorage = {getItem() { throw new Error('Unavailable'); }, setItem() { throw new Error('Unavailable'); }};
-  try { restore(); assert.deepEqual(visits.splice(0), ['jobs']); remembered('profileTab', 'answers'); }
-  finally { globalThis.sessionStorage = storage; }
+  const storage = globalThis.localStorage;
+  globalThis.localStorage = {getItem() { throw new Error('Unavailable'); }, setItem() { throw new Error('Unavailable'); }};
+  try { restore(); assert.deepEqual(visits.splice(0), ['jobs']); remembered('profile-tab', 'answers'); }
+  finally { globalThis.localStorage = storage; }
 });

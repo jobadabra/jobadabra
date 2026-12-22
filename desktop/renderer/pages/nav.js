@@ -74,7 +74,7 @@ import {setFilters} from './jobs-filter-menu.js';
 // ---------- app ----------
 // The page (and Settings section) open now, kept for a reload (⌘R): the app comes back where it was.
 // sessionStorage: survives a reload of this window, not a restart of the app (that opens Focus as before).
-import {remembered} from '../view-memory.js';
+import {kept} from '../view-memory.js';
 drawerActions.openCredentials = () => openSetting('credentials');   // the drawer's Account / Credentials → Settings → Credentials (job-drawer/drawer-actions.js: the drawer imports no page)
 export {remembered} from '../view-memory.js';
 // Back / forward (⌘← ⌘→, ⌘[ ⌘], the mouse's side buttons): every screen opened through here, in order, and the
@@ -101,7 +101,7 @@ function openPage(name, {fromHistory = false, section = ''} = {}) {
   if (leaving !== name) closeJobPanel();   // the job's drawer covers the page it was opened from: going to another page closes it (a callback that opens a job does openView first)
   currentView = name;
   if (!fromHistory) visitView(movedPageOf(section) || name);   // back to Employers reopens its section, not Overview (#4502 review)
-  remembered('view', name);
+  kept('view', name);
   if (name === 'reports') featureOpened('reports');
   usage.viewChanged(name);   // seconds on the screen just left (active vs idle) go out; renderer/usage-signals.js
   window.pilot.pageView?.(name).catch?.(() => {});   // the page's name only (a fixed list on the other side), for the usage funnel

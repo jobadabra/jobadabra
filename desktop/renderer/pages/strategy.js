@@ -15,6 +15,7 @@ import {ADVANCED, CARD_TONE, TARGET_CARDS, entriesOf, inColumns, renderCards, re
 import {strategyBar} from './strategy-cards.js';
 import {loadCoverage} from './strategy-suggestions.js';
 import {loadPreferences} from './job-preferences.js';
+import {keptOne} from '../view-memory.js';
 export {TARGET_CARDS, TARGET_LISTS, editedList} from './strategy-targets.js';
 export {reviewSuggestion, loadCoverage} from './strategy-suggestions.js';
 
@@ -92,6 +93,8 @@ export async function init() {
   window.pilot.onVisitRead?.(answer => toastMessage(answer.fits === undefined ? t('pagesDynamicStrategy.m426', {"jobs": answer.jobs, "name": answer.name}) : t('pagesDynamicStrategy.m427', {"jobs": answer.jobs, "name": answer.name, "fits": answer.fits}),
     answer.fits ? t('pagesMisc.nextScore') : t('pagesMisc.readingNoMatch'), {view: 'jobs'}, 'good'));
   for (const tab of document.querySelectorAll('.strategy-tabs [data-tab]')) tab.addEventListener('click', () => showTab(tab.dataset.tab));
+  const was = keptOne('strategy-tab', [...document.querySelectorAll('.strategy-tabs [data-tab]')].map(tab => tab.dataset.tab));
+  if (was) showTab(was);
   // One bar for every Strategy draft, "Save strategy changes" (owner, 18 Oct 2026, decision 4); leaving with a draft asks (Keep editing / Discard all / Save).
   const bar = strategyBar({redraw: renderCards, reload: loadStrategy, entriesOf: name => entriesOf(strategyState.lastStrategy, name)});
   guardLeave('strategy', bar.leave);

@@ -108,6 +108,7 @@ export function sayRefused(title, result, {place = null, retry = null} = {}) {
   return why;
 }
 
+let linked = false;   // a clicked notification opened its own place: it wins over the page kept from before
 // Run at start-up, in the order the window has always done it (app.js calls each page's init in turn).
 export async function init() {
   listenForAiNeed({openAi: () => openSetting('ai')});   // Apply or an AI task with an AI that cannot run asks the AI switch's question (owner, 8 Dec 2026)
@@ -129,7 +130,7 @@ export async function init() {
     loadJobs();
     // After a reload (⌘R), the page and Settings section it was on, once all the code below has loaded (every page's
     // state is declared by then); else Focus.
-    setTimeout(() => restoreView({document, openView, settingsPage, fallback: shared.state.notion ? 'focus' : 'jobs'}), 0);
+    setTimeout(() => restoreView({document, openView, settingsPage, fallback: shared.state.notion ? 'focus' : 'jobs', taken: () => linked}), 0);
     // The Recent activity panel open over it, on the same run (pages/activity.js PANEL_KEY); its content paints when the runs arrive.
     const panel = remembered(PANEL_KEY);
     if (panel) setTimeout(() => { shared.selectedRun = panel === 'live' ? null : Number(panel) || panel; openActivity(true); }, 0);
@@ -145,7 +146,7 @@ window.pilot.onToast(toast => {
   if (toast.stopAll) shown.action = {label: t('quitPopup.stopThem'), run: () => window.pilot.sessionsStopExtension()};   // "Continuing N applications" (lib/background-continue-notice.js)
   toastMessage(shown);
 });
-  window.pilot.onOpenTarget(openTarget);   // a clicked system notification
+  window.pilot.onOpenTarget(place => { linked = true; openTarget(place); });   // a clicked system notification
 
   // Help improve Jobadabra (opt-in anonymous form reports).
   // How much Jobadabra does (renderer/assistant-mode.js): "Do it for me" (the default) or "Let me check each step".

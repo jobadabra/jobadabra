@@ -1,5 +1,6 @@
 // Strategy page, shared state: one strategyState object (a value reassigned later stays ONE binding for every piece) and the tab switch. Guarded by: the Strategy tests (advice-events, save-progress).
 import {$, show} from './core.js';
+import {kept} from '../view-memory.js';
 
 export const strategyState = {
   strategyShown: false,
@@ -14,6 +15,7 @@ export const strategyState = {
 
 // Tabs (owner, 7 Oct 2026): each replaces the content under the bar; the draft and its save bar stay whatever the tab.
 export function showTab(id) {
+  kept('strategy-tab', id);
   document.querySelector('.view.strategy-page')?.setAttribute('data-tab', id);   // the suggestions line hides on Suggestions itself (style.css)
   for (const tab of document.querySelectorAll('.strategy-tabs [data-tab]')) {
     const on = tab.dataset.tab === id;

@@ -8,7 +8,7 @@
 // pages/outline-tab.js. Guarded by test/unit/renderer/answers-layout.test.js and test/unit/renderer/profile-tabs-render.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
-import {remembered} from '../view-memory.js';
+import {kept} from '../view-memory.js';
 import {chip as tag, el, pill, toggleOnBar} from '../components.js';
 import {icon} from '../icons.js';
 import {changeFor, kindChange, lineFor, matches, sections, shown} from '../answers-model.js';
@@ -29,7 +29,7 @@ import {answersData} from '../feedback-data.js';
 
 const TEXT = 'answers';
 const VIEWS = ['all', 'new', 'confirmed'];
-const savedView = {review: 'new', saved: 'confirmed'}[remembered('answersView')] || remembered('answersView');   // the names of before 28 Oct 2026
+const savedView = {review: 'new', saved: 'confirmed'}[kept('answers-view')] || kept('answers-view');   // the names of before 28 Oct 2026
 const filters = {query: '', view: VIEWS.includes(savedView) ? savedView : 'all'};
 const opened = new Set();   // rows shown open (answer ids, review keys)
 const drafts = new Map();   // answer id → the value typed; new questions under `new-<n>`: {section, question, value}
@@ -178,7 +178,7 @@ function toolbar(view, into, counts) {
     const button = Object.assign(el('button', key === filters.view ? 'is-active' : '', name), {type: 'button'});
     button.dataset.view = key;
     if (counts[key]) button.append(' ', pill(String(counts[key]), key === 'new' ? 'info' : 'neutral'));
-    button.addEventListener('click', () => { filters.view = key; remembered('answersView', key); wanted = null; view.redraw(); });
+    button.addEventListener('click', () => { filters.view = key; kept('answers-view', key); wanted = null; view.redraw(); });
     views.append(button);
   }
   bar.append(box, views);
@@ -271,7 +271,7 @@ export async function loadApplicationAnswers() {
   }
   const named = wanted;
   // Why (2026-10-27, owner; views All / New / Confirmed since 28 Oct 2026): refreshing data keeps the selected view; an explicit jump can change it.
-  if (VIEWS.includes(named)) { filters.view = named; remembered('answersView', named); }
+  if (VIEWS.includes(named)) { filters.view = named; kept('answers-view', named); }
   readConnection().catch(() => {});   // the banner and the Changes strip show the AI's state (pages/desktop-ai-connect.js)
   readEvidence().catch(() => {});   // the chips come when the fills are read (a Notion store takes a few seconds)
   await tab.load();
