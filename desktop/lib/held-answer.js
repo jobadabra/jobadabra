@@ -48,18 +48,25 @@ async function writeHeld(item, answers, {store, owner, browser, cache, serial}, 
   // they typed and names the fields that did not take it (the ones that did are already in the page).
   if (!written.length || written.some(each => !each.ok)) return {ok: false, written};
   if (more) return {ok: true, written, judged: false, more: true};   // questions are left: the form stays the person's, its hand-over and reason untouched
+  const judged = await goOnHeld(item, {store, owner, browser, cache, serial});
+  if (judged === null) return {ok: false, written};
+  return {ok: true, written, judged};
+}
+
+/** The held form goes on and is judged afresh where it stands. -> whether the judge answered (else it is held again as the question it was); null when the store did not let it go on. */
+export async function goOnHeld(item, {store, owner, browser, cache, serial}) {
   const state = await serial(async () => {
     const resumed = await store.resume(item.url, item.id, owner());
     if (resumed) cache(item, resumed);
     return resumed;
   });
-  if (!state) return {ok: false, written};
+  if (!state) return null;
   const judged = await browser().goOn(item.id).catch(() => false);
   if (!judged) {   // the extension did not take it back (a Stop, the tab went): the form is the person's again, as it was
     const back = await serial(() => store.handoff(item.url, item.id, owner(), GOES_ON));
     if (back?.ok !== false) cache(item, back);
   }
-  return {ok: true, written, judged};
+  return judged;
 }
 
 /** A form in Ready to send whose page now leaves a required answer open (the person emptied it, or the page asks something new) is theirs to finish again: handed over on that question, as the
