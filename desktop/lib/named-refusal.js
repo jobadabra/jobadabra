@@ -17,3 +17,41 @@ export const refusedState = (state, {missing, attempt, at, realAt}) => ({...stat
 
 /** A run still waiting on that refusal's answers. */
 export const waitsAfterRefusal = state => !!state.refusedPress && !state.attempt && !!state.manualOverride && state.reason === QUESTION;
+
+/** Whether this list item's form is Ready again after such a refusal: emptying a required field takes it back. */
+export const readyAfterRefusal = item => !item?.outcome && item?.background?.state === 'ready_for_review' && item.background.refusedAt > 0;
+
+/** Whether this list item's form still waits on the answers a refused Send named. */
+export const waitsOnRefusal = item => !item?.outcome && item?.background?.state === 'needs_user_handoff' && item.background.reason === QUESTION && item.background.refusedAt > 0;
+
+const EDIT_REST_MS = 4000;   // as the panel's own re-check after an edit (extension/panel-recheck.js): judged once they have let go
+
+/**
+ * A refused form the person completes on the live page goes back to Ready by itself (A199), with their own Send, and back to "Not sent" when they empty it again: nothing here presses.
+ * `item(id)`: the list's session; `left(id)`: the required fields the page shows empty, null when unread; `goOn(item)`: the run goes on and is judged; `back(item)`: theirs to finish again.
+ * -> edited(id), called after each of their edits.
+ */
+export function createAfterEdit({item, left, goOn, back, log, wait = EDIT_REST_MS}) {
+  const timers = new Map(), judging = new Set();   // one judgment at a time for a form: an edit during one waits for its end
+  const ours = id => waitsOnRefusal(item(id)) || readyAfterRefusal(item(id));
+  const look = async id => {
+    timers.delete(id);
+    if (!ours(id)) return;
+    if (judging.has(id)) { later(id); return; }
+    judging.add(id);
+    try { await judge(id); } finally { judging.delete(id); }
+  };
+  const judge = async id => {
+    const empty = await left(id);
+    if (empty === 0 && waitsOnRefusal(item(id))) {
+      log('apply', 'a refused form was completed on the live page: judged again', {session: id});
+      await goOn(item(id));
+    } else if (empty > 0 && readyAfterRefusal(item(id))) await back(item(id));
+  };
+  function later(id) {
+    clearTimeout(timers.get(id));
+    if (!ours(id)) return;
+    timers.set(id, setTimeout(() => look(id).catch(error => log('apply', 'the completed form could not be judged', {session: id, error: String(error?.message || error).slice(0, 120)})), wait));
+  }
+  return later;
+}
