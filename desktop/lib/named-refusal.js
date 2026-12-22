@@ -32,20 +32,26 @@ const EDIT_REST_MS = 4000;   // as the panel's own re-check after an edit (exten
  * -> edited(id), called after each of their edits.
  */
 export function createAfterEdit({item, left, goOn, back, log, wait = EDIT_REST_MS}) {
-  const timers = new Map();
+  const timers = new Map(), judging = new Set();   // one judgment at a time for a form: an edit during one waits for its end
   const ours = id => waitsOnRefusal(item(id)) || readyAfterRefusal(item(id));
   const look = async id => {
     timers.delete(id);
     if (!ours(id)) return;
+    if (judging.has(id)) { later(id); return; }
+    judging.add(id);
+    try { await judge(id); } finally { judging.delete(id); }
+  };
+  const judge = async id => {
     const empty = await left(id);
     if (empty === 0 && waitsOnRefusal(item(id))) {
       log('apply', 'a refused form was completed on the live page: judged again', {session: id});
       await goOn(item(id));
     } else if (empty > 0 && readyAfterRefusal(item(id))) await back(item(id));
   };
-  return id => {
+  function later(id) {
     clearTimeout(timers.get(id));
     if (!ours(id)) return;
     timers.set(id, setTimeout(() => look(id).catch(error => log('apply', 'the completed form could not be judged', {session: id, error: String(error?.message || error).slice(0, 120)})), wait));
-  };
+  }
+  return later;
 }

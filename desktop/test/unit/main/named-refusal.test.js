@@ -122,3 +122,16 @@ test('in Full automation too it only turns Ready: the gate gives no permit, and 
   assert.deepEqual([ready.state, ready.mode, ready.autoConfirmedAt], ['ready_for_review', 'fill', '']);
   assert.equal((await r.store.reserve(URL, SESSION, OWNER, judged, config)).submit, false);
 });
+
+test('an edit while a form is being judged never starts a second judgment beside it', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const row = {background: {mode: 'fill', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', refusedAt: NOW}};
+  let runs = 0, finish = () => {};
+  const edited = createAfterEdit({item: () => row, left: async () => 0, goOn: () => { runs++; return new Promise(resolve => { finish = resolve; }); }, back: async () => {}, log: () => {}, wait: 4000});
+  const rest = async ms => { t.mock.timers.tick(ms); for (let i = 0; i < 5; i++) await Promise.resolve(); };
+  edited('a'); await rest(4000);
+  edited('a'); await rest(4000);
+  assert.equal(runs, 1);
+  finish(); await rest(0); await rest(4000);
+  assert.equal(runs, 2, 'the later edit is judged once the first is over');
+});
