@@ -48,8 +48,18 @@ test('a city the person chooses with Enter reads as filled', clocked(60000, asyn
 test('Enter on a bare search text that picks nothing does not read as filled', clocked(60000, async () => {
   const page = await open();
   await page.locator('#city').pressSequentially('Zur');
+  await page.evaluate(() => document.addEventListener('keydown', event => {   // a site that takes no bare search: Enter closes its list and leaves the text
+    if (event.key !== 'Enter') return;
+    event.stopPropagation();
+    document.querySelector('[role=listbox]').remove();
+    document.getElementById('city').setAttribute('aria-expanded', 'false');
+  }, true));
+  await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<ul role="listbox"><li role="option">Zur</li></ul>'));   // another open list on the page: not this box's
+  await page.clock.install();
   await page.keyboard.press('Enter');
-  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 500)));   // past the 300 ms after which a pick is marked
+  assert.equal(await page.locator('#city').inputValue(), 'Zur');
+  await page.clock.runFor(1000);   // past the 300 ms after which a pick is marked
+  assert.equal(await page.locator('#city').getAttribute('data-jobadabra-picked'), null);
   assert.equal(await state(page), 'empty');
   await page.close();
 }));

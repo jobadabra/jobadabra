@@ -59,6 +59,7 @@ test('readyTop lists the best jobs and their cost; readyRun({top}) prepares what
 test('the morning "Ready to send" notice opens Applying on Ready to send', async () => {
   const {registerReadyHandlers} = await import('../../../lib/ready-handlers.js');
   const {useKeychainReader} = await import('../../../lib/ready-site.js');
+  const {keychainRead} = await import('../../../lib/keychain.js');
   useKeychainReader(() => null);
   const realFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({ok: true, batch: {night: '2026-12-22', state: 'finished'}, jobs: [{job: 'a', state: 'prepared'}]}), {status: 200});
@@ -69,5 +70,5 @@ test('the morning "Ready to send" notice opens Applying on Ready to send', async
     await handlers.readyCodes();
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(said, [{view: 'sessions', tab: 'ready'}]);
-  } finally { globalThis.fetch = realFetch; }
+  } finally { globalThis.fetch = realFetch; useKeychainReader(service => keychainRead(service, {account: 'jobadabra'})); }
 });

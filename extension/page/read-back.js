@@ -187,12 +187,23 @@
     return !chip ? state : pickedOther(el, chip.textContent || chip.getAttribute('aria-label')) ? 'mismatch' : 'committed';
   };
 
+  // The options of the list tied to `box`: the one it names, else the one inside the closest wrapper that holds this box and no other; [] when neither. Stricter than listOf below on purpose: a pick must not come from a neighbour's list.
+  const tiedOptions = box => {
+    const named = box?.getRootNode?.().getElementById?.(box.getAttribute('aria-controls') || box.getAttribute('aria-owns') || '');
+    for (let up = box?.parentElement, list = named; up || list; up = up?.parentElement, list = null) {
+      const found = list || (up.querySelectorAll('input[role=combobox]').length === 1 && up.querySelector('[role=listbox]'));
+      if (found) return [...found.querySelectorAll('[role=option]')];
+    }
+    return [];
+  };
+
   // The person's own pick in such a box (A204: the same reading, for a city they choose in the page) is marked as the fill's picks are: a real press on an option, or Enter,
   // while its list is open, and then what the box shows once the list has closed. Enter counts only for a highlighted option or a text that is one of the options: a bare search text left in the box is not a pick.
   const personPick = event => {
     if (!event.isTrusted || !(event.type === 'keydown' ? event.key === 'Enter' : event.composedPath()[0]?.closest?.('[role=option]'))) return;
     const box = D.all('input[role=combobox][aria-expanded=true]')[0];
-    const offered = event.type === 'keydown' && !box?.getAttribute('aria-activedescendant') ? D.all('[role=option]').map(option => alnum(option.textContent)) : null;
+    // Only the box's own list counts (Gitar on #5250: another open list holding the same words is no pick); a box no list can be tied to counts nothing.
+    const offered = event.type === 'keydown' && !box?.getAttribute('aria-activedescendant') ? tiedOptions(box).map(option => alnum(option.textContent)) : null;
     if (box) setTimeout(() => { if (box.value && box.getAttribute('aria-expanded') !== 'true' && (!offered || offered.includes(alnum(box.value)))) box.setAttribute('data-jobadabra-picked', alnum(box.value).slice(0, 160)); }, 300);
   };
   for (const type of ['mousedown', 'keydown']) document.addEventListener?.(type, personPick, true);
