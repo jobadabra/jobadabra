@@ -190,10 +190,10 @@ function liveCheckWords(background) {
   return goesOnAfterCheck(background) ? {title, note: t('helperFlow.checkThenGoesOn'), submit: null} : {title, note: t('helperFlow.solveBotYourself'), submit: {on: false, hint: t('helperFlow.afterBotSubmit')}};
 }
 
-// Why (2026-10-28, owner: "Finish the 'Full automation' flow"; project safety rule): Full automation waits before it presses Submit; the person sees the clock and can Stop. Stop keeps the filled form for them (a hand-off), it never discards it.
+// Why (2026-10-28, owner: "Finish the 'Full automation' flow"; A176, owner's words, 22 Dec 2026): Full automation waits before it presses Submit; the person sees the clock and can Stop, and Stop keeps the filled
+// form for them (a hand-off), never discards it. While their cursor is still in a field they typed in there is no clock to show: the card says what it waits for.
 function countdownCard(background, now, cancelling) {
   const left = countdownLabel(background.dueAt, now() + (background.waitClockOffset || 0));
-  // Why (A176, owner's words): held while their cursor is in a field they typed in, so the card says what it waits for instead of a clock that goes nowhere.
   const title = background.typing ? t('helperFlow.typingTitle') : left ? t('helperFlow.submittingIn', {left}) : t('helperFlow.submittingNow');
   return {kind: 'countdown', live: true, title, meta: t('helperFlow.everyCheckPassed'), pill: pillOf(background, cancelling), tone: 'info', frame: '', stop: true,
     note: t(background.typing ? 'helperFlow.typingNote' : 'helperFlow.submitTimerNote'), input: false, filling: '', submit: null, marks: false};
