@@ -77,7 +77,7 @@ export const routes = {
   '/extension/kit': {auth: 'token', by: 'worker', method: 'GET', handles: ['app-core/src/extension.js', L('session-job.js')], request: {url: 'string', session: 'string?'}, response: {kit: 'any?', job: 'any?'}},
   '/extension/answer': {auth: 'token', by: 'worker', open: true, readIn: ['extension/fill-tab-finish.js', 'extension/fill-tab-inputs.js'], handles: ['app-core/src/extension.js'], request: {url: 'string', fields: 'array', page_text: 'string?', test: 'boolean?'}, response: {answers: 'array?', eligible: 'boolean?', error: 'string?'}},
   '/extension/review-answer': {auth: 'token', by: 'worker', handles: ['app-core/src/extension.js'], request: {url: 'string', question: 'string', text: 'string'}, response: {ok: 'boolean?', error: 'string?'}},
-  '/extension/run': {auth: 'token', by: 'worker', open: 'a run record (fill-tab-finish.js runBody)', handles: ['app-core/src/extension.js'], request: {url: 'string?', update: 'string?', held: 'array?', private: 'array?'}, response: {url: 'string?', id: 'string?'}},
+  '/extension/run': {auth: 'token', by: 'worker', open: 'a run record (fill-tab-finish.js runBody)', handles: ['app-core/src/extension.js', 'app-core/src/extension-run-record.js'], request: {url: 'string?', update: 'string?', held: 'array?', private: 'array?'}, response: {url: 'string?', id: 'string?'}},
   '/extension/applied': {auth: 'token', by: 'worker', calledBy: 'the daily workflow (apply mode), by URL: no sender in extension/', handles: ['app-core/src/extension.js'], request: {url: 'string', why: 'string?', evidence: 'object?'}, response: {}},
   '/extension/log': {auth: 'token', by: 'worker', handles: ['app-core/src/extension.js'], request: {entries: 'array'}, response: {ok: 'boolean', kept: 'number'}},
 };
