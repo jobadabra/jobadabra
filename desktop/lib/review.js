@@ -345,7 +345,7 @@ export function report(sessions, payload, now = Date.now()) {
   // Text we drafted that the person has not read yet (extension/panel-written.js): counted as left, said as drafted, never as a failure (owner, 16 Oct 2026).
   if (Array.isArray(payload.drafts)) state.drafts = payload.drafts.slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120), outline: item?.outline === true})).filter(item => item.label);
   // Why each left control is left, as a reason class and an ending (shared/ladder/control-ending.js): fixed words only, whatever the panel sent.
-  if (Array.isArray(payload.why)) state.reasons = payload.why.slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120), ...controlReason({cause: String(item?.cause || '').slice(0, 30), gaveUp: item?.tries ? 'tries' : '', unread: item?.unread === true})})).filter(item => item.label);
+  if (Array.isArray(payload.why)) state.reasons = payload.why.slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120), ...controlReason({cause: String(item?.cause || '').slice(0, 30), gaveUp: item?.tries ? 'tries' : '', unread: item?.unread === true}), ...(item?.waits ? {waitsFor: String(item.waits).slice(0, 120)} : {})})).filter(item => item.label);
   // What the fill proposed for a field it left (a value), or the contact detail it asks for (a key): the session page's rows offer it.
   if (Array.isArray(payload.proposals)) state.proposals = payload.proposals.slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120),
     value: String(item?.value || '').slice(0, 200), key: CONTACT_KEYS.includes(item?.key) ? item.key : '', guess: item?.guess === true,   // the AI's likely answer, not a stated fact
