@@ -29,7 +29,7 @@ import * as terminals from './terminals.js';
 import {formIssue, notify, tabsHandler, accountPressedHandler, pageHandler, stuckHandler, takeOverHandler,
   claudeAutoHandler, accountFactHandler, personPressHandler, askStop, stopAsked, stopHeard, stoppedHandler, startedHandler} from './server-hooks.js';
 
-export {extensionToken, sessionSubmitted, APPLIED, appliedSessions, reconcileAppliedSessions, localEnv, latestExtension, staleExtension, issueTicket, checkTicket} from './server-env.js';
+export {extensionToken, dropServed, sessionSubmitted, APPLIED, appliedSessions, reconcileAppliedSessions, localEnv, latestExtension, staleExtension, issueTicket, checkTicket} from './server-env.js';
 export {kept, contactSaved, me} from './server-contact.js';
 export {sessionOfJob, pageKey, markReportedConfirmations, judgeConfirmation, decidePageKind, decideAccountJudge, decideEscalation} from './server-pages.js';
 export {setNotifier, setWindowSignal, setAppliedHook, setRenderer, setTabsHandler, setSharedLogger, setProposalReporter, setAnswerReporter, setSessionReporter,

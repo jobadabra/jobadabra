@@ -12,6 +12,7 @@ import {leftClosed, openHere, pageGone} from './application-state.js';
 import {askedItems, readyDrafts} from './asked-items.js';
 import {endingTitle} from './ending-words.js';
 import {formGone} from './handed-words.js';
+import {servedForm} from './server-form.js';
 import {leftForPerson} from './left-for-person.js';
 import {pressedUnsure, wasReady} from './ready-groups.js';
 
@@ -41,6 +42,8 @@ const ON_FORM = new Set(['Answer', 'AnswerIt', 'FinishForm', 'ReviewSubmit']);  
 // and the form is filled again after the pause. An unknown time of the hand-over counts as inside the pause.
 const LINKEDIN_PAUSE_MS = 24 * 3600 * 1000;
 const linkedinStep = (held, now) => (!held.handoffAt || now < held.handoffAt + LINKEDIN_PAUSE_MS ? ['RenewLinkedin', {}] : goOn(held));
+// A form our servers filled whose answers are kept here (A118): one Continue, in the row and the drawer, never a Send with no page behind it. A page since opened here has a new reason.
+const keptHere = held => servedForm(held) && held.kept === true && !!held.server?.saved;
 const ENDED = new Set(['stopped', 'cancelled']);   // words-ok: our own hand-off reason ids, not page knowledge
 /**
  * Going on with a form that is gone, always the same application and one word for it (owner, 21 Dec 2026, on the picture: "Yes, as shown (Recommended)"): from what the app kept, else (`fresh`) from the saved answers and the kit.
@@ -80,6 +83,7 @@ function stepOf(item, facts, now) {
   const held = item?.background || {}, reason = String(held.reason || '');
   if (pressedUnsure(held)) return turnAction(item, facts);   // a pressed Send: "was it sent?", or what the open form still asks (pipeline-stage.js)
   if (Object.hasOwn(ONLY_STEP, reason)) return [ONLY_STEP[reason], {}];
+  if (keptHere(held)) return goOn(held);
   if (reason === 'not_started') return goOn(held);   // words-ok: our own hand-off reason id. It never left the queue: no page is open, whatever it asked before
   if (ENDED.has(reason)) return goOn(held, reason === 'stopped' && (held.stopSource || item.stopSource) === 'user');   // "You stopped it" only when the person pressed Stop (application-journey.js stopSource)
   const wall = wallStep(held, reason, now);
@@ -131,6 +135,7 @@ const REOPENING = new Set(['queued', 'preflight', 'filling']);   // words-ok: ou
 export function readyStep(item, facts = {}) {
   const held = item?.background || {};
   if (pressedUnsure(held)) return turnAction(item, facts);
+  if (keptHere(held)) return goOn(held);
   if (held.state !== 'ready_for_review' && !facts.sending && leftForPerson(held.reason)) return nextStep(item, facts);   // something is left for the person: a Needs you row (ready-groups.js wasReady), never "only Send is left"
   if (wasReady(held) && held.state === 'ready_for_review' && !facts.sending && held.fileLeft) return fileStep(held);   // their own file first: it may not be in the form
   if (held.state === 'ready_for_review' && !facts.sending && fileOpen(held)) return ['CheckFiles', {}];   // a file of ours the form did not take: it would go without it

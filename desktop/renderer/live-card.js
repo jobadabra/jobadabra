@@ -50,6 +50,13 @@ function serverCard(background, cancelling) {
   const base = {live: false, meta: '', pill: pillOf(background, cancelling), frame: '', input: false, filling: '', submit: null, marks: false};
   if (background.state === 'cloud') return {...base, kind: 'waiting', title: t('pagesCloudConsent.cloudTitle'), tone: 'info', note: t('pagesCloudConsent.cloudNote')};
   if (!servedForm(background) || !HANDOFF.has(background.state)) return null;
+  // Why (A118, owner, 22 Dec 2026, on the picture: "Yes, with both changes"): answers kept here go on in the app (Continue), so no Open in my browser. `kept` is read at each draw; `server.saved` only a fill that never presses sets.
+  const saved = background.kept === true && background.server?.saved === true;
+  if (saved) {
+    const filled = background.reason === 'filled_on_server';
+    return {...base, kind: 'served', saved, title: t(filled ? 'pagesCloudConsent.savedFilledTitle' : 'pagesCloudConsent.needsTitle'), tone: filled ? 'good' : 'warn',
+      note: filled ? t('pagesCloudConsent.savedFilledNote') : [serverReason(background), t('pagesCloudConsent.savedNeedsNote')].filter(Boolean).join(' ')};
+  }
   const until = background.server?.until, kept = words => (until ? t(words, {until: dayTime(until)}) : t('activityNotice.reviewSelf'));   // an application of Apply for me has no form kept there: it is done afresh
   if (background.reason === 'filled_on_server') return {...base, kind: 'served', title: t('pagesCloudConsent.filledTitle'), tone: 'good', note: kept('pagesCloudConsent.filledNote')};
   return {...base, kind: 'served', title: t('pagesCloudConsent.needsTitle'), tone: 'warn', note: [serverReason(background), kept('pagesCloudConsent.needsNote')].filter(Boolean).join(' ')};
@@ -254,6 +261,7 @@ const KIND_BUTTONS = {
  * Why (27, 18 Dec 2026: "every drawer state the text names a button for actually renders that button"): one pure list, so a test reads each card's words against its buttons.
  */
 export function liveButtons(card, {window = false} = {}) {
+  if (card.saved) return {row: ['fillAgain'], menu: ['skip']};
   if (card.asks) return askButtons(card, window);
   if (KIND_BUTTONS[card.kind]) return KIND_BUTTONS[card.kind](card);
   const row = card.kind === 'filling' || card.stop ? ['stop'] : card.submit?.on ? ['submit'] : card.submit?.hint && !card.show ? ['hint'] : [];

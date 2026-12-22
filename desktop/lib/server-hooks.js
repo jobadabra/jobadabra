@@ -13,6 +13,8 @@ export const jobName = job => job ? `${job.title} · ${job.company}` : 'this job
 export let tabsHandler = () => {};
 export let appliedHook = () => {};   // the app counts an application the extension saw submitted (lib/analytics.js)
 export function setAppliedHook(fn) { appliedHook = fn; }
+export let servedCopyGone = () => {};   // (session): the copy kept of a form our servers filled is deleted (bound by lib/background-apply-controller.js)
+export function setServedCopyGone(fn) { servedCopyGone = fn; }
 export let renderer = null;
 export function setRenderer(fn) { renderer = fn; }   // (url) -> {status, html} | {error}: lib/page-render.js, bound in main.js
 export function setTabsHandler(fn) { tabsHandler = fn; }  // ({ids, boot, reading}) -> read tabs to hand back: which Chrome tabs exist (lib/review.js binds sessions to them)
