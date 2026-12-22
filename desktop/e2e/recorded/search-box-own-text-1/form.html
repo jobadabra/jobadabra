@@ -26,6 +26,7 @@
     }
     document.getElementById('place').append(list); box.setAttribute('aria-expanded', 'true');
   });
+  // Enter takes the first option of this box's own list; a site that takes no bare search is tested in desktop/integration/extension/own-text-combobox.test.mjs.
   box.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); document.querySelector('[role=option]')?.click(); } });
   box.addEventListener('blur', () => { close(); if (box.value !== form.dataset.city) box.value = ''; });
 })();</script>
