@@ -139,3 +139,5 @@ body.live-window .live-view.is-expanded { inset: 0; border: 0; border-radius: 0;
 .ss-main.is-app-working > #ss-needs-card, .ss-main.is-app-working > #ss-details-card { display: none; }
 .ss-row-next .status-icon.is-small { margin-right: var(--sp-1); vertical-align: middle; }
 .status-head > button { margin-left: auto; flex: none; align-self: center; }
+/* The knockout mark: an amber circled icon after the answer, its words in the tooltip (owner, 22 Dec 2026: after the options, circled, "a warning/yellow"). */
+button.ss-knock-mark { display: inline-flex; flex: none; align-self: center; padding: var(--sp-1); border: 0; background: none; color: var(--warn); border-radius: 50%; cursor: help; }

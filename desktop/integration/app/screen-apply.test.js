@@ -94,7 +94,7 @@ before(() => {
     // The knockout is marked on its own row of the one list, the CV in Details (owner, 9 Dec 2026: "the visa question appears twice"; Tailor and Check match in ⋯).
     const knocked = await kit.until(() => document.querySelector('#ss-needs .ss-need.is-knockout'), 'the knockout row of the list');
     const cv = await kit.until(() => [...document.querySelectorAll('#ss-job .ss-job-words span')].find(line => /CV/.test(line.textContent)), 'the CV line in Details');
-    return {knock: knocked.innerText.replace(/\s+/g, ' '), cv: cv.textContent.replace(/\s+/g, ' '), knocks: document.querySelectorAll('#ss-needs .ss-need.is-knockout').length};
+    return {mark: knocked.querySelector('.ss-knock-mark')?.getAttribute('aria-label') || '', knock: knocked.innerText.replace(/\s+/g, ' '), cv: cv.textContent.replace(/\s+/g, ' '), knocks: document.querySelectorAll('#ss-needs .ss-need.is-knockout').length};
   }});
   silent = probeWindow({settings: {demoLinkOff: true, apply: {mode: 'fill', chosenAt: NOW}}, files: {'sessions.json': [QUEUED]}, timeout: 180000, script: async kit => {
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
@@ -135,7 +135,7 @@ test('the Jobs popup keeps its number row and footer contained at a narrow windo
 });
 
 test('the session page says it too: the knockout question still the person\'s is marked once, on its row, and Details says which CV goes in', live, () => {
-  assert.match(strip.result.knock, /Can reject you automatically/i);
+  assert.match(strip.result.mark, /Can reject you automatically/i);   // the words are the mark's tooltip (owner, 22 Dec 2026)
   assert.match(strip.result.knock, /sponsorship/i);
   assert.equal(strip.result.knocks, 1, 'the visa question is listed once');
   assert.match(strip.result.cv, /general CV|tailored to this job is ready/i, `Details says which CV goes in: ${strip.result.cv}`);
