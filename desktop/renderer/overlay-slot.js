@@ -2,7 +2,13 @@
 // how to close and reopen itself; opening one closes the other and says which it displaced, so "Back to Recent activity" can reopen it.
 const surfaces = new Map();
 
-export function registerOverlay(name, {close, open}) { surfaces.set(name, {close, open, shown: false}); }
+// back: what Back does while it shows (default: close). root: its element, so a swipe never throws away words typed in it.
+export function registerOverlay(name, {close, open, back = close, root = () => null}) { surfaces.set(name, {close, open, back, root, shown: false}); }
+/** The overlay showing now, or null. -> {name, back, root} */
+export function shownOverlay() {
+  for (const [name, surface] of surfaces) if (surface.shown) return {name, back: surface.back, root: surface.root};
+  return null;
+}
 
 // `name` is about to show: whatever else is showing closes. Returns the name it displaced, or ''.
 export function claimOverlay(name) {

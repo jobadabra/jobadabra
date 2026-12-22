@@ -47,7 +47,7 @@ import {fillFromCv} from './profile-menu.js';
 import {loadSettings, profileTab} from './profile.js';
 import {openSession, renderSessionPage} from './session-log.js';
 import {bestSession, renderDock, sessionList} from './sessions.js';
-import {openSetting, serviceListed, settingsPage, showServicesNow} from './settings.js';
+import {openSetting, serviceListed, settingsPage, pickSettings, showServicesNow} from './settings.js';
 import {drawerActions} from '../job-drawer/drawer-actions.js';
 import {exportState, openExportMenu} from './jobs-export.js';
 import {ENGINE_CHOICES, chosen as chosenEngine} from '../ai-engine-view.js';
@@ -62,7 +62,9 @@ import {openProGate} from './pro-upgrade-dialog.js';
 import {loadStrategy} from './strategy.js';
 import {openCard} from './strategy-cards.js';
 import {reviewPreferences} from './job-preferences.js';
-import * as viewHistory from '../view-history.js';
+import * as viewHistory from '../view-history.js';   // the key rule; the history itself: nav-history.js
+import {go, initHistory, visitView} from './nav-history.js';
+import {initSwipeBack, stepBack} from './swipe-back.js';
 import {buildCommands} from './build.js';
 import {extensionUpdateCommands} from './extension-update.js';
 import {initMenu, refreshMenu} from './menu.js';
@@ -77,9 +79,7 @@ drawerActions.openCredentials = () => openSetting('credentials');   // the drawe
 export {remembered} from '../view-memory.js';
 // Back / forward (⌘← ⌘→, ⌘[ ⌘], the mouse's side buttons): every screen opened through here, in order, and the
 // Recent activity panel opened over one (pages/activity.js tells us through panelOpened / panelClosed).
-let history = viewHistory.start(null);
-export const panelOpened = run => { history = viewHistory.openPanel(history, run); };
-export const panelClosed = run => { history = viewHistory.closePanel(history, run); };
+export {panelOpened, panelClosed} from './nav-history.js';
 // A page with unsaved work can hold a move away (Strategy's draft): guard(proceed) returns true to let it go, or false and calls proceed() later.
 const leaveGuards = {};
 let currentView = '';
@@ -100,7 +100,7 @@ function openPage(name, {fromHistory = false, section = ''} = {}) {
   leaveView(leaving, name);   // a page stops what runs behind it (the live view's stream on Applying: pages/view-leave.js)
   if (leaving !== name) closeJobPanel();   // the job's drawer covers the page it was opened from: going to another page closes it (a callback that opens a job does openView first)
   currentView = name;
-  if (!fromHistory) history = viewHistory.visit(history, movedPageOf(section) || name);   // back to Employers reopens its section, not Overview (#4502 review)
+  if (!fromHistory) visitView(movedPageOf(section) || name);   // back to Employers reopens its section, not Overview (#4502 review)
   remembered('view', name);
   if (name === 'reports') featureOpened('reports');
   usage.viewChanged(name);   // seconds on the screen just left (active vs idle) go out; renderer/usage-signals.js
@@ -440,16 +440,6 @@ export function paletteCommands() {
 }
 
 // Run at start-up, in the order the window has always done it (app.js calls each page's init in turn).
-function go(way) {
-  if (!$('activity-panel').hidden) history = viewHistory.withRun(history, shared.selectedRun);   // forward to it again shows the same run
-  const step = way === 'back' ? viewHistory.back(history) : viewHistory.forward(history);
-  if (!step.name) return;
-  const [from, to] = [viewHistory.step(history.list[history.at]), viewHistory.step(step.name)];
-  history = step.history;
-  if (to.view !== from.view || !to.panel) openView(to.view, {fromHistory: true});   // the panel's own step: the screen under it is already there
-  if (to.panel) shared.selectedRun = to.run;
-  openActivity(to.panel, {fromHistory: true});
-}
 const editable = target => !!target?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"], .xterm');
 
 export async function init() {
@@ -468,10 +458,10 @@ export async function init() {
   const mac = /Mac/.test(navigator.platform);
   document.addEventListener('keydown', event => {
     const way = viewHistory.navKey(event, {mac, editable: editable(event.target)});
-    if (way) { event.preventDefault(); go(way); }
+    if (way) { event.preventDefault(); if (way === 'back') stepBack(); else go(way); }
   });
   document.addEventListener('mouseup', event => {  // the mouse's side buttons: 3 back, 4 forward
-    if (event.button === 3 || event.button === 4) { event.preventDefault(); go(event.button === 3 ? 'back' : 'forward'); }
+    if (event.button === 3 || event.button === 4) { event.preventDefault(); if (event.button === 3) stepBack(); else go('forward'); }
   });
   document.querySelectorAll('.nav').forEach(nav => {
     nav.title ||= nav.textContent.trim();  // the label, when the narrow window shows the sidebar as icons only
@@ -481,10 +471,13 @@ export async function init() {
       if (!nav.dataset.view) return;
       // Applying opens the session that needs you most (else the latest), not just the page.
       if (nav.dataset.view === 'sessions' && bestSession()) return openSession(bestSession().id);
+      const within = nav.dataset.view === 'settings' && currentView === 'settings';
       openView(nav.dataset.view);
-      if (nav.dataset.view === 'settings') settingsPage(nav.dataset.settings || 'overview');   // the sidebar's Settings is its Overview, also from Profile
+      if (nav.dataset.view === 'settings') (within ? pickSettings : settingsPage)(nav.dataset.settings || 'overview');   // the sidebar's Settings is its Overview, also from Profile
     });
   });
+  initHistory({openView: name => openView(name, {fromHistory: true}), openPanel: open => openActivity(open, {fromHistory: true}), panelOpen: () => !$('activity-panel').hidden, run: () => shared.selectedRun, setRun: run => { shared.selectedRun = run; }});
+  void initSwipeBack();
   initMenu();   // pages/menu.js: the pages that appear when used, the More row, the first-launch tour
   // The sessions line at the foot does the same as Applying.
   $('nav-sessions').addEventListener('click', () => document.querySelector('.nav[data-view="sessions"]').click());

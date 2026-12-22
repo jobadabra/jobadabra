@@ -23,8 +23,9 @@ test('settingsPage puts Settings in profile mode for Profile only, and the CSS d
 });
 
 test('class: every way into Profile goes through settingsPage, and only settingsPage shows a Settings page', () => {
-  assert.match(read('pages/nav.js'), /if \(nav\.dataset\.view === 'settings'\) settingsPage\(nav\.dataset\.settings \|\| 'overview'\);/, 'the menu\'s Profile (and its Settings = Overview)');
-  assert.match(read('pages/settings.js'), /if \(go\) \{ settingsPage\(go\.dataset\.settingsGo\);/, 'Settings → Profile');
+  assert.match(read('pages/nav.js'), /if \(nav\.dataset\.view === 'settings'\) \(within \? pickSettings : settingsPage\)\(nav\.dataset\.settings \|\| 'overview'\);/, 'the menu\'s Profile (and its Settings = Overview)');
+  assert.match(read('pages/settings.js'), /if \(go\) \{ pickSettings\(go\.dataset\.settingsGo\);/, 'Settings → Profile');
+  assert.match(read('pages/settings.js'), /export function pickSettings\(name\) \{\n\s+const was = pageNow;\n\s+settingsPage\(name\);/, 'a pick goes through settingsPage');
   assert.match(read('pages/settings.js'), /\$\('ov-profile'\)\.addEventListener\('click', \(\) => settingsPage\('profile'\)\)/, 'Overview\'s Edit profile');
   assert.match(read('pages/nav.js'), /`Open Profile: \$\{labelOf\(tab\)\}`[^\n]*\n\s*\(\) => \{ openView\('settings'\); settingsPage\('profile'\);/, '⌘K Open Profile: <tab>');
   const showers = files('').filter(file => /show\([^)]*settingsPage ===/.test(read(file)));

@@ -1,0 +1,7 @@
+/* The swipe-back arrow (pages/swipe-back.js): slides in from the left edge with the fingers, amber like the main button once far enough to go. */
+.swipe-arrow { position: fixed; left: 0; top: 50%; z-index: 1000; width: 40px; height: 40px; border-radius: var(--r-pill); display: grid; place-items: center; pointer-events: none;
+  font-size: var(--fs-lg); background: var(--surface); color: var(--muted); border: 1px solid var(--line); box-shadow: var(--shadow-md);
+  opacity: 0; transform: translate(calc(-44px + 56px * var(--pull, 0)), -50%); transition: transform .12s ease-out, opacity .12s; }
+.swipe-arrow.is-pulled { opacity: 1; }
+.swipe-arrow.is-armed { background: var(--signal-solid); border-color: var(--signal-solid); color: var(--on-signal); }
+@media (prefers-reduced-motion: reduce) { .swipe-arrow { transition: opacity .12s; } }

@@ -1,5 +1,6 @@
 // Applying → Ready to send (owner, 13 Dec 2026: "put it as a new tab in the Applying screen"): the one place a check or a scheduled run ends, as four groups (renderer/ready-groups.js).
 // Invariant: nothing here submits. Send opens the filled form in its drawer, where its own Submit is, so nobody sends answers they have not seen.
+import {registerPart, visitPart} from './nav-history.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, pill} from '../components.js';
@@ -69,6 +70,8 @@ export function paintReady() {
 let painting = false;   // a list read tells of every stored check in one go: one paint for all of them
 const paintSoon = () => { if (painting) return; painting = true; setTimeout(() => { painting = false; paintReady(); }, 0); };
 const STAGE_TABS = ['filling', 'needs', 'ready', 'sent'];
+/** A stage the person picked on its tab: a step Back returns from. */
+function pickTab(name) { visitPart('sessions', name, tab); showApplyingTab(name); }
 /** Shows one stage of Applying: 'filling', 'needs', 'ready' or 'sent' (another name: the stage shown last, else Filling). A tab press, ⌘K or a link that opens a stage is kept over the first stage chosen for the person (pipeline-first). */
 export function showApplyingTab(name) {
   picked = true;
@@ -92,13 +95,14 @@ function tabKey(event) {
   if (next === undefined) return;
   event.preventDefault();
   tabs[next].focus();
-  showApplyingTab(tabs[next].dataset.applyingTab);
+  pickTab(tabs[next].dataset.applyingTab);
 }
 
 /** `sessions()` gives the Applying list and `open` supplies its row and toolbar actions. */
 export function init(given) {
   deps = given;
-  document.querySelectorAll('[data-applying-tab]').forEach(node => { node.addEventListener('click', () => showApplyingTab(node.dataset.applyingTab)); node.addEventListener('keydown', tabKey); });
+  document.querySelectorAll('[data-applying-tab]').forEach(node => { node.addEventListener('click', () => pickTab(node.dataset.applyingTab)); node.addEventListener('keydown', tabKey); });
+  registerPart('sessions', showStage);
   document.querySelectorAll('[data-applying-tab]').forEach(node => { node.tabIndex = node.dataset.applyingTab === tab ? 0 : -1; });   // one tab is in the tab order from the start
   $('ready-check').addEventListener('click', () => deps.open.check());
   $('ready-schedule').addEventListener('click', () => deps.open.schedule());
