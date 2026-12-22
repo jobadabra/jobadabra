@@ -157,7 +157,7 @@ function dispatch(v, event) {
   if (!streaming(state) && v.root.classList.contains('is-expanded')) { setExpanded(v, false); }   // Expand's Collapse lives in the Live strip, hidden now
   v.root.classList.toggle('is-watching', streaming(state));
   drawStage(v, label => button(label, 'secondary', () => dispatch(v, {type: 'watch'}), 'eye'));
-  if (view === v && v.on && (wasClosed !== (state.kind === 'closed') || wasShown !== streaming(state))) (v.on.redraw || (() => renderLive(v.item, v.on)))();   // the page found gone (or back): the card, its buttons and the list under it follow
+  if (view === v && v.on && event.type !== 'done' && (wasClosed !== (state.kind === 'closed') || wasShown !== streaming(state))) (v.on.redraw || (() => renderLive(v.item, v.on)))();   // the page found gone (or back): the card, its buttons and the list under it follow
 }
 // Whether the hidden page exists, asked once per card kind (review, ready, a check…), never per redraw (lib/live-view-handlers.js livePage). A filling job is not asked:
 // its page may open a moment after the card is drawn, and a new fill may bring back a page that was closed.
@@ -309,7 +309,8 @@ function answersOf(v) {
 }
 /** The live page's place in the card: the picture, or one line when it is in its own window or not asked for while the answers are read. */
 function livePart(v, card, review) {
-  if (!card.live) return [];
+  if (card.kind === 'receipt') dispatch(v, {type: 'done'});   // confirmed: the site's own thank-you page stays as a picture, nothing streams
+  if (!card.live && v.state.kind !== 'still') return [];
   return isAway(v.id) || (review && !streaming(v.state) && !v.state.note) ? [liveLine(v.id, () => revealPreview(v.id))] : [v.root];
 }
 // A page that is only not being watched is one quiet button in the band's corner (owner, 21 Dec 2026).
@@ -398,6 +399,7 @@ export function renderLive(shown, on) {
   const press = async (act) => {
     markSending(item.id);
     renderLive(item, view.on);
+    revealPreview(item.id, false, true);   // the person sees what goes on (owner, 22 Dec 2026); the page is not scrolled, so nothing moves under the press
     document.dispatchEvent(new Event('ready-sending'));
     const ok = await act().catch(error => { on.problem(t('pagesJobs.notSubmitted'), error.message || t('pagesCommon.tryAgain')); return false; });
     if (ok) return;

@@ -57,7 +57,7 @@ export function createLagMeter(now = Date.now) {
  * Watch live; a closed page says why with nothing to press (asking never brings it back); a failed open of a page that exists offers Watch live again.
  */
 export function stageState({kind = 'hidden', note = '', input = false} = {}) {
-  if (kind === 'showing') return {kind: 'picture'};
+  if (kind === 'showing' || kind === 'still') return {kind: 'picture'};   // still: the last picture of a confirmed Send, nothing streaming
   if (kind === 'closed') return {kind: 'closed', title: t('helperFlow.liveClosed'), text: note, action: ''};
   if (kind === 'opening') return {kind: 'waiting', title: t('helperFlow.liveOpening'), text: t('helperFlow.livePictureSoon'), action: ''};
   const lead = input ? t('helperFlow.liveOpenLead') : t('helperFlow.liveHiddenLead');
