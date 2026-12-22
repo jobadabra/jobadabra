@@ -270,7 +270,7 @@ test('while an answer is on its way the row says so, and nothing is said once th
 });
 
 test('a consent with no clear agreeing option stays a menu of the form\'s options', () => {
-  const {agrees, ...unread} = CONSENT.asks[0];
+  const unread = {...CONSENT.asks[0], agrees: undefined};
   const list = askedList({...CONSENT, asks: [unread]}, recorder());
   assert.equal(list.querySelector('input[type=checkbox]'), null);
 });
