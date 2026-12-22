@@ -18,15 +18,17 @@
 //   other         anything else (its first words go nowhere: only this word is counted)
 import {menuCause} from './menu-reason.js';
 import {meaningOf, designOf, gapKey, validGapKey} from './fill-meaning.js';
-export const CAUSES = ['proposed', 'no_data', 'ai_declined', 'ai_unsure', 'ai_off', 'ai_error', 'countries_differ', 'not_taken', 'menu_not_clicked', 'menu_not_opened', 'menu_not_selected', 'menu_not_read', 'menu_other_choice', 'not_kept_after_tries', 'real_click', 'no_option', 'unread', 'other'];
+export const CAUSES = ['proposed', 'no_data', 'ai_declined', 'ai_unsure', 'ai_off', 'ai_error', 'not_taken', 'menu_not_clicked', 'menu_not_opened', 'menu_not_selected', 'menu_not_read', 'menu_other_choice', 'not_kept_after_tries', 'real_click', 'no_option', 'unread', 'other'];
 const NO_ANSWER = 'no answer in the kit, Profile or your details';
 // A required two-state control the answer said "no" to and the page already holds unchecked: an answer kept, never a loss (extension/page/fill.js, 0ae22fd).
 export const answeredNoOf = row => /^answered no/.test(String(row?.reason || ''));   // words-ok: our own trace reason
 
+const DIFFERS = 'your answer differs between the job\'s countries';   // extension/page/fill-report.js COUNTRIES_DIFFER
+
 export function causeOf(row, {sent = new Set(), ai = null, aiError = '', useAI = true} = {}) {
   const reason = String(row?.reason || '');
   if (reason.startsWith('the AI gave no answer')) return 'ai_declined';   // extension/page/fill.js: asked twice, still not in the AI's answer
-  if (reason === 'your answer differs between the job\'s countries') return 'countries_differ';   // extension/page/fill-report.js COUNTRIES_DIFFER
+  if (reason === DIFFERS) return 'no_data';   // the person's to give; the card's words come from the mark below
   if (reason.startsWith('proposed')) return 'proposed';   // extension/page/fill.js: "proposed for you to confirm"
   if (/^question (on the page not read|text not found)/.test(reason)) return 'unread';
   if (reason.startsWith('answer given')) return 'not_taken';
@@ -66,7 +68,7 @@ export function fillCard({id, trace = [], form = [], sent = [], ai = null, aiErr
     causes, gaps, kinds: count(left, row => String(row.type || 'other').replace(/[^a-z-]/g, '').slice(0, 20) || 'other'),
     ai: aiError ? 'error' : ai ? 'used' : useAI ? 'none' : 'off', kit: !!kit,
     seconds: startedAt ? Math.max(0, Math.round((endedAt - new Date(startedAt)) / 1000)) : 0,
-    marks: left.filter(row => row.field).map(row => ({field: row.field, cause: causeOf(row, context)})),   // the worker writes each onto its control and drops this (ladder/control-marks.js): the panel's reason per left control
+    marks: left.filter(row => row.field).map(row => ({field: row.field, cause: causeOf(row, context), ...(row.reason === DIFFERS ? {differs: true} : {})})),   // the worker writes each onto its control and drops this (ladder/control-marks.js): the panel's reason per left control
   };
 }
 

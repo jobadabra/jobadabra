@@ -63,10 +63,15 @@ test('a required box answered no and left unchecked counts as filled, not as a l
   assert.deepEqual(card.causes, {});
 });
 
-// A207: the page writes this reason, the card names it as its own cause and class, so the person reads why (never "we have no answer for this").
-test('countries that disagree are their own cause, with the page\'s own reason', async () => {
+// A207: the page writes this reason; the card's cause stays a word the site knows (a new cause needs the private site's table first), and a separate mark tells the person card.
+test('countries that disagree keep a known cause and carry their own mark to the control and the card', async () => {
   const fs = await import('node:fs'), report = fs.readFileSync(new URL('../../extension/page/fill-report.js', import.meta.url), 'utf8');
-  const reason = report.match(/const COUNTRIES_DIFFER = '((?:\\'|[^'])+)'/)?.[1];
+  const reason = report.match(/const COUNTRIES_DIFFER = '((?:\\'|[^'])+)'/)?.[1]?.replace(/\\'/g, '\'');
   assert.ok(reason, 'fill-report.js names the reason');
-  assert.equal(causeOf({ field: 'q', reason: reason.replace(/\\'/g, '\'') }), 'countries_differ');
+  const row = { field: 'q', reason, required: true, outcome: 'left', type: 'select', label: 'Sponsorship?' };
+  assert.equal(causeOf(row, { sent: new Set(['q']) }), 'no_data');
+  assert.deepEqual(fillCard({ trace: [row], sent: new Set(['q']) }).marks, [{ field: 'q', cause: 'no_data', differs: true }]);
+  const { controlReason } = await import('../../extension/ladder/control-ending.js');
+  assert.deepEqual(controlReason({ cause: 'no_data', differs: true }), { reason: 'countries_differ', ending: 'data_missing' });
+  assert.equal(controlReason({ cause: 'no_data' }).reason, 'no_answer');
 });
