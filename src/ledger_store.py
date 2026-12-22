@@ -98,6 +98,28 @@ def run_of(stores, url, app, run_dir=None):
     return {'agent': str(latest['agent']).lower(), 'minutes': latest.get('minutes'), 'status': latest.get('status')}
 
 
+def sent_form(stores, url, kit=None):
+    """What the application's form held, from its newest fill's own rows ({fields, cover_letter, cv}), or None when no fill kept values.
+    Why (A211, 22 Dec 2026, owner's app): only a terminal script ever wrote the form snapshot, so every application sent from the app
+    froze the kit's drafts as its answers. The letter counts only when the form took one; the CV is the file that went in."""
+    runs = [r for r in stores.agent_runs.list(transcript=False) if base.url_key(r['url']) == base.url_key(url)]
+    runs = [f for f in (r.get('fields') or {} for r in runs) if any(row.get('value') for row in (f.get('data') or {}).get('fields') or [])]
+    if not runs:
+        return None
+    data = max(runs, key=lambda f: f.get('started') or '')['data']
+    held = [row for row in data['fields'] if row.get('outcome') == 'filled']
+    cv = next((row['value'] for row in held if row.get('value') and row.get('source') == 'your CV'), '')
+    drafts = [a['answer'] for a in (kit or {}).get('answers') or [] if a.get('answer')]
+    fields = [{'label': row.get('label', ''), 'required': row.get('required'), 'value': _whole(row.get('value') or '', drafts)} for row in held]
+    letter = any(re.search(r'cover|letter', row.get('label') or '', re.I) for row in held)
+    return {'fields': fields, 'cover_letter': (kit or {}).get('cover_letter', '') if letter else '', 'cv': cv}
+
+
+def _whole(value, drafts):
+    """A kept value is cut at its limit (app-core/src/fill-values.js): the draft it is the start of gives the rest."""
+    return next((draft for draft in drafts if len(value) >= 300 and draft.startswith(value)), value)
+
+
 def record(stores, url, *, now=None, force=False, posting=ats.posting, cv_path=ledger.DEFAULT_CV,
            snapshot_dir=None, run_dir=None):
     """Freeze the application record: its columns on the application, its text as the "🗂 Application record"
@@ -105,12 +127,13 @@ def record(stores, url, *, now=None, force=False, posting=ats.posting, cv_path=l
     known and the submitted form now is."""
     now = now or datetime.now(timezone.utc)
     app = find(stores, url)
-    form = ledger.form_snapshot(url, snapshot_dir)
+    kit = _kit(stores, app['id'])
+    form = ledger.form_snapshot(url, snapshot_dir) or sent_form(stores, url, kit)
     upgrade = form and app.get('answers_captured') != 'Form'
     if app.get('recorded') and not (force or upgrade):
         return app, 'exists'
-    fields, data = build_fields(url, app, _kit(stores, app['id']), match_of(stores, url, app), posting(url), form,
-                                run_of(stores, url, app, run_dir), cv_version(cv_path), now)
+    fields, data = build_fields(url, app, kit, match_of(stores, url, app), posting(url), form,
+                                run_of(stores, url, app, run_dir), (form or {}).get('cv') or cv_version(cv_path), now)
     app = stores.applications.update(app['id'], fields)
     stores.applications.set_section(app['id'], RECORD_HEADING, record_markdown(data))
     return app, 'recorded'

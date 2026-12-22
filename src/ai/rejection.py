@@ -122,10 +122,12 @@ def material(stores, app, email_text=''):
                                                                  ensure_ascii=False)[:4000]]
     parts += ['## Job posting', (job.get('description') or '(not kept)')[:MAX_DESCRIPTION]]
     answers = record.get('answers') or []
+    sent = record.get('answers_captured') == 'Form'   # else the kit's drafts: older records kept those (A211)
+    unknown = 'drafted; what was sent is unknown'
     if answers:
-        parts += ['## Answers sent', '\n\n'.join(f"Q: {a.get('question')}\nA: {a.get('answer') or '—'}" for a in answers[:40])]
+        parts += ['## Answers sent' if sent else f'## Answers ({unknown})', '\n\n'.join(f"Q: {a.get('question')}\nA: {a.get('answer') or '—'}" for a in answers[:40])]
     if record.get('cover_letter'):
-        parts += ['## Cover letter sent', record['cover_letter'][:4000]]
+        parts += ['## Cover letter sent' if sent else f'## Cover letter ({unknown})', record['cover_letter'][:4000]]
     if not record:
         parts += ['## Note', 'No application record was kept (applied outside Jobadabra): the answers and cover letter are unknown.']
     parts += ['## Timeline', '\n'.join(f"- {e.get('At')}: {e.get('Kind')} — {e.get('Note') or ''}"[:300] for e in events) or '(none)']

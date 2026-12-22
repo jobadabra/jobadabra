@@ -15,7 +15,7 @@ import { oneNamedRow, queryIdsOf } from './job-id.js';
 import { githubFetch } from './github-fetch.js';
 import { askAgainForGaps, unanswered } from './answer-missing.js';
 import { withholdOwner } from './owner-guard.js';
-import { BILLED, billedTo, learnings, notionExtras, runBlocks, runData, runRecord } from './extension-run-record.js';
+import { BILLED, billedTo, heldInNotion, learnings, notionExtras, runBlocks, runData, runRecord } from './extension-run-record.js';
 export { BILLED, billedTo, learnings, runData, runRecord };
 import { cvFactsBlock, CV_FACTS_RULE } from './cv-facts.js';
 import { FACT_KEYS, FACT_RULE, LINK_RULE, floorBoxGuess, floorInventedFigure, floorJobSource, floorLinkKind, floorOfficeCommitment, floorUngrounded, typeGuess } from './answer-facts.js';
@@ -382,7 +382,7 @@ export async function logRun(env, run) {
   };
   const post = (props) => notion(env, 'pages', 'POST', { parent: { database_id: env.NOTION_AGENT_RUNS_DB }, properties: props, children: runBlocks(run, f.minutes) });
   const page = await post({ ...properties, ...notionExtras(f) }).catch((error) => { if (!/400|not a property/i.test(error.message)) throw error; return post(properties); });   // a workspace without the two columns still gets the row
-  return { ok: true, url: page.url };
+  return { ok: true, id: page.id, url: page.url };
 }
 
 export function summary(row) {
@@ -457,7 +457,7 @@ export async function handleExtension(request, env) {
       // An update of a run already logged (extension/ladder/record-update.js: a box emptied after the record was sent and typed again): that run's row is corrected through the store;
       // never a second row, so with no store to place it (the Cloudflare worker's Notion pages) it is skipped. Not collected again: its questions were counted with the first record.
       if (run.update !== undefined) return json(env.store?.updateRun && /^[\w-]{1,64}$/.test(String(run.update)) && typeof run.update === 'string'
-        ? await env.store.updateRun(run).catch((error) => ({ ok: false, error: error.message })) : { ok: false, skipped: true });
+        ? await env.store.updateRun(run).catch((error) => ({ ok: false, error: error.message })) : await heldInNotion((path, method, body) => notion(env, path, method, body), run).catch((error) => ({ ok: false, error: error.message })));
       await env.onRun?.(run);  // desktop app: collects the questions nothing could answer
       if (run.url && env.store) return json(await env.store.logRun(run).catch((error) => ({ ok: false, error: error.message })));
       if (!run.url || !env.NOTION_TOKEN || !env.NOTION_AGENT_RUNS_DB) return json({ ok: false, skipped: true });

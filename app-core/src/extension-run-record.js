@@ -1,8 +1,8 @@
 // What a form fill's run record is made of (moved out of extension.js, 11 Oct 2026, a pure move): who paid for the answer (billedTo), the lessons from a fill's field log,
-// the run's Notion page body (runBlocks) and the store-neutral run record and its data (runRecord, runData). No Notion calls and no AI: logRun in extension.js writes them.
+// the run's Notion page body (runBlocks) and the store-neutral run record and its data (runRecord, runData). No AI; logRun in extension.js writes them, and only heldInNotion calls Notion, through the client it is given.
 // Guarded by app-core/test/extension.test.js and desktop/test/unit/extension/local-server.test.js.
 
-import { valuesOf } from './fill-values.js';
+import { valuesOf, withHeld } from './fill-values.js';
 
 // "Billed to" in 🎏 Agent Runs, from the answer's own usage (the desktop app's client may be any engine; the Worker's own is Anthropic's).
 // The same words as src/ai/providers/__init__.py PLAN_BILLED and API_BILLED; a provider without a row here is Anthropic's.
@@ -84,6 +84,21 @@ export function notionExtras(f) {
   const json = JSON.stringify(f.data), parts = [];
   for (let at = 0; at < json.length && parts.length < 100; at += 1900) parts.push({ type: 'text', text: { content: json.slice(at, at + 1900) } });
   return { Data: { rich_text: parts }, Company: { rich_text: [{ type: 'text', text: { content: String(f.company || '').slice(0, 200) } }] } };
+}
+
+/**
+ * The form as it stood at Send (`run.held`, extension/held-at-send.js) put into the fill's Notion row `run.update`: its own Data with the new values. `call(path, method, body)`: the Notion client.
+ * -> {ok, id}, or {ok: false, skipped: true} for any other update and for a row without Data (a workspace that has no such column).
+ */
+export async function heldInNotion(call, run) {
+  const skipped = { ok: false, skipped: true };
+  if (!Array.isArray(run.held) || !/^[\w-]{1,64}$/.test(String(run.update))) return skipped;
+  const page = await call(`pages/${run.update}`, 'GET');
+  const json = (page?.properties?.Data?.rich_text || []).map((part) => part.plain_text ?? part.text?.content ?? '').join('');
+  if (!json) return skipped;
+  const data = JSON.parse(json);
+  await call(`pages/${run.update}`, 'PATCH', { properties: { Data: notionExtras({ data: { ...data, fields: withHeld(data.fields, run.held) } }).Data } });
+  return { ok: true, id: String(run.update) };
 }
 
 // The page body's table, "Left for you" and step timings as the record's `fields.data` (spec "Agent run shapes"), so the store on this Mac
