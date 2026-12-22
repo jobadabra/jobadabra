@@ -89,7 +89,8 @@ def run_of(stores, url, app, run_dir=None):
     run = ledger.run_state(url, run_dir)
     if run is not None:
         return run
-    runs = [r for r in stores.agent_runs.list() if base.url_key(r['url']) == base.url_key(url)]
+    # Why (A173, 22 Dec 2026): only the row's fields are used; with conversations, every past run cost a request or more and "Marked Applied" came 3 minutes late.
+    runs = [r for r in stores.agent_runs.list(transcript=False) if base.url_key(r['url']) == base.url_key(url)]
     fields = [r.get('fields') or {} for r in runs]
     latest = max(fields, key=lambda f: f.get('started') or '', default=None)
     if not latest or not latest.get('agent'):
