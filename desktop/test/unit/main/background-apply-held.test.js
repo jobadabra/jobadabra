@@ -27,6 +27,15 @@ async function rig(mode = 'auto') {
   return {store, look, shown: () => records.get('s1').background};
 }
 
+test('A195: the site check the page reads at Send keeps a Full automation run from Ready, even when the judge sees no robot check', async () => {
+  const {look, shown} = await rig('auto');
+  const out = await look({siteCheck: true});
+  assert.deepEqual([out.manual, out.reason], [true, 'captcha_runtime']);
+  assert.deepEqual([shown().state, shown().reason], ['manual_submit_required', 'captcha_runtime'], 'the existing bot-check hand-over: nothing is sent');
+  const clear = await rig('auto');
+  assert.notEqual((await clear.look({siteCheck: false})).reason, 'captcha_runtime', 'a check that cleared is not held against the job');
+});
+
 test('a form held for its files says so to the window, with the state and reason it always had', async () => {
   const r = await rig();
   assert.equal((await r.look({safe: false, held: [FILE_NOT_IN]})).manual, true);
