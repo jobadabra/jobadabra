@@ -57,8 +57,9 @@ test('scenario: review.js feeds the re-check what the person did: waiting state,
   assert.match(review, /__jobadabraRecheckAfterEdit\?\.\(\{run: \(\) => send\(\{type: 'panelCheck'\}\)\.catch\(\(\) => \{\}\), waiting: \(\) => waitsForPerson, busy: \(\) => filling \|\| stopped\}\)/, 'it runs Check again (fill), never during a fill or after Stop');
   assert.match(review, /for \(const kind of afterEdit\?\.events \|\| \[\]\) document\.addEventListener\(kind, afterEdit, \{capture: true, passive: true\}\);/);
   const worker = fs.readFileSync(new URL('../../extension/messages-panel.js', import.meta.url), 'utf8');
-  const check = worker.slice(worker.indexOf("message?.type === 'panelCheck'"), worker.indexOf("message?.type === 'panelFill' && sender.tab"));
-  assert.match(check, /judgePage\(sender\.tab\)/);
+  const check = worker.slice(worker.indexOf('function recheckAfterEdit'), worker.indexOf('export function createPanelMessages'));
+  assert.match(worker, /message\?\.type === 'panelCheck' && sender\.tab \? recheckAfterEdit\(sender\.tab, reply\)/);
+  assert.match(check, /judgePage\(tab\)/);
   assert.doesNotMatch(check, /fillOpenedTab|startTab|forgetAI/, "the re-check never fills, and is not the person's press");
   assert.ok(fs.readFileSync(new URL('../../extension/panel-files.js', import.meta.url), 'utf8').includes("'panel-recheck.js'"), 'the helper is injected before review.js');
 });

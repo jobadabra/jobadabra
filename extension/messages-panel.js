@@ -26,8 +26,16 @@ async function judgePage(tab, trace) {
   sayStep(tab.id, '');
 }
 
+// The person's own edit (panel-recheck.js): the page is judged as it stands, never filled (A176: a refill came over the page while they typed).
+function recheckAfterEdit(tab, reply) {
+  decide('panel', "re-check after the person's edit", {tab: tab.id});
+  backgroundCheckAgain(tab.id).then(atCheck => (atCheck ? null : judgePage(tab))).then(() => reply({ok: true}), () => reply({ok: false}));
+  return true;
+}
+
 export function createPanelMessages(ctx) {
-  return withDisplayLocale(applicationPanelMessages(ctx));
+  const panel = applicationPanelMessages(ctx);
+  return withDisplayLocale((message, sender, reply) => (message?.type === 'panelCheck' && sender.tab ? recheckAfterEdit(sender.tab, reply) : panel(message, sender, reply)));
 }
 
 function applicationPanelMessages(ctx) {
@@ -48,12 +56,6 @@ function applicationPanelMessages(ctx) {
             ...panelJobFailure(error,app)};
         }
       })().then(reply, () => reply({connected: false}));
-      return true;
-    }
-    // The person's own edit (panel-recheck.js): the page is judged as it stands, never filled (A176: a refill came over the page while they typed).
-    if (message?.type === 'panelCheck' && sender.tab) {
-      decide('panel', "re-check after the person's edit", {tab: sender.tab.id});
-      backgroundCheckAgain(sender.tab.id).then(atCheck => (atCheck ? null : judgePage(sender.tab))).then(() => reply({ok: true}), () => reply({ok: false}));
       return true;
     }
     if (message?.type === 'panelFill' && sender.tab) {
