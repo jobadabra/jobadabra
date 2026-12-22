@@ -49,14 +49,14 @@ async function hiddenRun() {
 }
 
 test('a Submit in Chrome and the hidden run of the same application: the employer gets it once', CAP, clocked(TEST_MS, async () => {
-  let store, heard = [], sent = 0, html = '';
-  const event = body => { const it = JSON.parse(body); if (/^submit-/.test(it.type)) { heard.push(it.type); void (it.type === 'submit-pressed' ? store.pressedInChrome : store.pressRefused)(JOB, {session: it.session, press: it.press}); } return {ok: true}; };
+  let store, named = [], heard = [], sent = 0, html = '';
+  const event = body => { const it = JSON.parse(body); if (/^submit-/.test(it.type)) { heard.push(it.type); named.push(`${it.type}:${it.press}`); void (it.type === 'submit-pressed' ? store.pressedInChrome : store.pressRefused)(JOB, {session: it.session, press: it.press}); } return {ok: true}; };
   const app = await startRealExtension({allowAllSites: true, onCleanup: onHang, answer: {'/extension/event': event, '/extension/confirmation': () => ({ok: true, confirmation: false, error: ''})}});
   try {
     await app.context.route('https://jobs.example.test/**', route => (route.request().url().endsWith('/sent') ? (sent++, route.fulfill({status: 200, body: 'ok'}))
       : route.fulfill({status: 200, contentType: 'text/html', body: `<!doctype html><title>ML Engineer</title><body><h1>Apply: ML Engineer</h1>${html}`})));
     for (const [name, want] of Object.entries(PAGES)) {
-      store = await hiddenRun(); heard = []; sent = 0; html = want.form;
+      store = await hiddenRun(); heard = []; named = []; sent = 0; html = want.form;
       const page = await app.context.newPage();
       await page.goto(`${JOB}#jobpilotto-fill=chrome-${name}`);
       const over = await pollUntil(() => page.evaluate(() => ({fill: document.documentElement.dataset.jobpilottoFill || '', panel: !!document.getElementById('jobadabra-review-host')})), seen => /"state":"(done|error|stopped)"/.test(seen.fill) && seen.panel, {capMs: capOf(30000), log: () => {}});
@@ -69,6 +69,8 @@ test('a Submit in Chrome and the hidden run of the same application: the employe
       if (!want.hidden || want.again) await page.waitForTimeout(4000);   // past the page's own look back, where a wrong refusal (or a second one) would come
       assert.equal(heard.includes('submit-pressed'), true, `${name}: the app heard the press`);
       assert.equal(heard.includes('submit-refused'), !!want.hidden, `${name}: ${heard}`);
+      // Pressed twice: two presses reach the app, and each is refused on its own (one refusal would leave the other holding the job).
+      if (want.again) assert.deepEqual(['submit-pressed', 'submit-refused'].map(type => new Set(named.filter(one => one.startsWith(`${type}:`))).size), [2, 2], `${name}: ${named}`);   // named by their moment: a click and its submit are one press
       const permit = await store.reserve(JOB, 'hidden01', 'o1', PROOF, AUTO);
       assert.deepEqual([sent, permit.submit ? 1 : 0], [want.sent, want.hidden], `${name}: sent by the person, sent by the hidden run (${permit.reason || 'permitted'})`);
       if (!want.hidden) assert.equal((await store.read(JOB)).reason, 'submission_outcome_unknown', `${name}: the app asks the person whether it was sent`);
