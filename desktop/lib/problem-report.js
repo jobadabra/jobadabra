@@ -12,7 +12,7 @@ import {log} from './log.js';
 
 export const SIGNALS = ['state', 'silent', 'struggle'];
 export const STRUGGLES = ['repeat', 'circle'];   // the same button pressed 3 times in 30 s; the same panel opened and closed 3 times in a minute
-export const BUTTONS = ['apply', 'continue', 'answer', 'use', 'send', 'cancel', 'stop', 'update'];
+export const BUTTONS = ['apply', 'continue', 'answer', 'use', 'send', 'cancel', 'stop', 'update', 'panel-job', 'panel-session', 'panel-review', 'panel-notices'];   // the four side panels stand here for a circle (renderer/pages/panel-watch.js)
 export const DAY_CAP = 20;
 const FILE = 'problems-told.json', KEPT = 500, STEPS = new Set(Object.values(FLOWS).flatMap(flow => flow.steps));
 const whole = value => Number.isInteger(value) && value >= 0 && value < 1e6;
