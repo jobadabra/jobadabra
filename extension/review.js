@@ -189,7 +189,7 @@
     // A135 (owner, 22 Dec 2026, via coordinator 27, AskUserQuestion: "Ship, and count it (Recommended)"): a cover letter the form asks for and the app has not got ready is one more left in the one count.
     const tally = letterMissing ? {...fields, total: fields.total + 1, left: fields.left + 1} : fields;
     const total = needed.length, left = shown.length, pageMark = needsNow ? '' : (m => (['form', 'account', 'sign-up'].includes(m) ? '' : m || 'reading'))(document.documentElement.getAttribute('data-jobadabra-page') || ''), ready = !moved && !pageMark && total > 0 && left === 0 && !session?.resultUnknown && !letterMissing, needsYou = needsNow || manual[0]?.label || '';
-    counts = {total: tally.total, left: tally.left, ...(letterMissing ? {letter: true} : {})};   // Why: the stopped note reads total − left as the answers held, which the filled required ones still are
+    counts = {total: tally.total, left: tally.left, ...(letterMissing ? {letter: true} : {})};   // Why (A172): the stopped note reads total − left as the answers held, which the filled required ones still are; `letter` lets the app count a letter the form waits on
     const done = tally.total ? Math.round(100 * (tally.total - tally.left) / tally.total) : 0;
     const readyWords = view.drawPill({moved, pageMark, ready, needsYou, total: session?.resultUnknown && !tally.left ? 0 : tally.total, left: tally.left, done, account, job, session, letterMissing});
     // A fill running (this panel's, Claude's, the popup's) or over: a field filled after it is yours.

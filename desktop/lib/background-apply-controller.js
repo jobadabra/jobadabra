@@ -4,8 +4,8 @@ import {createEndedRuns} from './background-ended.js';
 import {createStartChecks} from './start-checks.js';
 import {createOutcome} from './background-outcome.js';
 import {activityText, activityHandoff} from '../i18n/activity-notices.js';
-import {employerOf, namedNotice} from './fill-notice.js';
-import {t as serverText} from '../i18n/server-notices.js';   // Why (A115, owner's QA): a check notice naming no job could not be told from the job then starting
+import {employerOf, namedNotice} from './fill-notice.js';   // Why (A115, owner's QA; A172): every check notice names whose it is: the job could not be told apart, and the site's check now says the employer only (owner, 0.9.93)
+import {t as serverText} from '../i18n/server-notices.js';
 import {randomUUID} from 'node:crypto';
 import {backgroundWaitNow, onBackgroundWaitMove} from './background-apply-clock.js';
 import {createBackgroundApplyStore} from './background-apply-store.js';
