@@ -3,6 +3,7 @@
 // necessary, else the one that accepts (desktop/lib/server-pages.js pickChoice, by meaning, kept), and that one is pressed. The page-side half is
 // closeConsent in visit-page.js. Guards: app-core/test (extension consent tests), desktop/e2e/test/consent.test.mjs.
 import {apiFor, settings} from './flow.js';
+import {noteMove} from './own-moves.js';
 import {closeConsent} from './visit-page.js';
 import {findPopup} from './popup-page.js';
 import {onTop} from './on-top.js';
@@ -19,7 +20,7 @@ export const pressStays = async (tabId, press, {wait = ms => new Promise(resolve
   if (!pressed || !before) return pressed;
   await wait(MOVED_MS);
   const after = here((await chrome.tabs.get(tabId).catch(() => null))?.url);
-  if (after && after !== before) { decide('fill', 'popup: the press left the page, went back', {label: String(pressed).slice(0, 40), tab: tabId}); await chrome.tabs.goBack(tabId).catch(() => {}); onMoved(); return ''; }   // onMoved: the app forgets the pick, or the same press is made again on the next look
+  if (after && after !== before) { decide('fill', 'popup: the press left the page, went back', {label: String(pressed).slice(0, 40), tab: tabId}); noteMove(tabId); await chrome.tabs.goBack(tabId).catch(() => {}); onMoved(); return ''; }   // onMoved: the app forgets the pick, or the same press is made again on the next look
   return pressed;
 };
 // cookiesOnly (the application flow): the free word rule only a box that speaks of cookies or tracking, never a privacy or terms box of the form itself.

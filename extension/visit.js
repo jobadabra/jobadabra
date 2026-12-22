@@ -12,6 +12,7 @@ import {closeConsentEverywhere} from './consent.js';
 import {anotherWorks} from './one-copy.js';
 import {mayAct} from './stop-state.js';
 import {moveTab} from './tabs.js';
+import {noteMove} from './own-moves.js';
 
 // Canonical diagnostic stays in its existing owner; display builders receive it without changing the protocol words.
 const NO_CARDS_AI = ", none of them jobs by Claude's reading";
@@ -178,7 +179,7 @@ async function readSiteAwake(tabId, {pages, filter, ticket = ''}) {
       first = await readPage(tabId).catch(() => null);
       if (first?.blank) {
         await tellStep(tabId, config, ticket, readWords('still blank: loading it again…','read.reload'));
-        await chrome.tabs.reload(tabId);
+        noteMove(tabId); await chrome.tabs.reload(tabId);
         await waitForPage(tabId).catch(() => {});
         await wait(3000);
         first = await readPage(tabId).catch(() => null);

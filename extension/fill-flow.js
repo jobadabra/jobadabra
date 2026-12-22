@@ -24,6 +24,7 @@ import {handoffKey} from './ready-handoff.js';
 import {sweepConsent} from './consent-sweep.js';
 import {closerLook} from './ladder/rung4-picture.js';
 import {applyPressed} from './tabs.js';
+import {noteMove} from './own-moves.js';
 import {isStopped} from './stop-state.js';
 import {pageStill} from './page-still.js';
 import {jobOf, runId, sessionOf} from './tab-identity.js';
@@ -231,7 +232,7 @@ async function watchForFields(tab, jobUrl, wait = ms => new Promise(resolve => s
 function brokenPage(tab, jobUrl, key, counts) {
   let host = ''; try { host = new URL(tab.url).hostname; } catch { /* no address */ }
   return onBrokenPage(brokenOf(counts), {key, tabId: tab.id, status: counts?.status, host, decide, wait: ms => new Promise(resolve => setTimeout(resolve, ms)), say: text => sayStep(tab.id, text),
-    reload: async () => { started.delete(key); await chrome.tabs.reload(tab.id).catch(() => {}); }, report: async need => (await restartFromPosting(tab, jobUrl, {decide})) || deadEndHere(tab, jobUrl, host, 'site_broken', need, {kind: brokenOf(counts) || '', status: counts?.status || 0}),
+    reload: async () => { started.delete(key); noteMove(tab.id); await chrome.tabs.reload(tab.id).catch(() => {}); }, report: async need => (await restartFromPosting(tab, jobUrl, {decide})) || deadEndHere(tab, jobUrl, host, 'site_broken', need, {kind: brokenOf(counts) || '', status: counts?.status || 0}),
     end: async state => { await progress(tab.id, '', '', ''); await writeState(tab.id, state); }});
 }
 // One page of an armed tab. A form is filled. A password page and a page with no form are left for Claude,

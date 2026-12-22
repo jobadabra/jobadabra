@@ -5,6 +5,7 @@
 // log, and start when Allow is pressed. Guard: desktop/test/unit/extension/extension-site-allow.test.js.
 export const ALL_SITES = {origins: ['https://*/*']};   // as declared in manifest.json (optional_host_permissions)
 import {anotherWorks} from './one-copy.js';
+import {noteMove} from './own-moves.js';
 import {displayText} from './display-cache.js';
 const WAIT = 'fillwait:';
 
@@ -52,7 +53,7 @@ export async function resumeFillWaiting({chrome = globalThis.chrome, decide} = {
   const waiting = Object.keys(all).filter(key => key.startsWith(WAIT));
   for (const key of waiting) {
     await chrome.storage.session.remove(key);
-    await chrome.tabs.reload(Number(key.slice(WAIT.length))).catch(() => {});   // closed meanwhile: nothing to start
+    noteMove(Number(key.slice(WAIT.length))); await chrome.tabs.reload(Number(key.slice(WAIT.length))).catch(() => {});   // closed meanwhile: nothing to start
   }
   if (waiting.length) await decide?.('panel', 'Allow pressed: apply tabs that waited start', {tabs: waiting.length});
   return waiting.length;
