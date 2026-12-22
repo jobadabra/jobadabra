@@ -1,7 +1,7 @@
 // The drawer's top card (renderer/pages/drawer-band.js) as the person sees it, through the real renderer over fictional sessions (owner's design A, 22 Dec 2026): one Watch live / Hide button in one place,
 // Details only once Send was pressed, and a spinner that turns while the app works and stops in every end.
 import assert from 'node:assert/strict';
-import {test} from 'node:test';
+import {mock, test} from 'node:test';
 import {install} from '../../tiny-dom.js';
 
 install();
@@ -14,7 +14,9 @@ globalThis.window.pilot = new Proxy(known, {get: (all, key) => all[key] || (asyn
 const {renderLive, closeLive} = await import('../../../renderer/pages/session-live.js');
 await import('../../quiet-menu.js');
 
-const NOW = Date.now(), UNSURE = {state: 'needs_user_handoff', reason: 'submission_outcome_unknown', submittedAt: NOW};
+const NOW = Date.UTC(2026, 11, 22, 12);
+mock.timers.enable({apis: ['Date'], now: NOW});
+const UNSURE = {state: 'needs_user_handoff', reason: 'submission_outcome_unknown', submittedAt: NOW};
 const STATES = {
   filling: {background: {state: 'filling'}, live: true, details: false, spins: true},
   questions: {background: {state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1, pending: ['Notice period']}, live: true, details: false, spins: false},
