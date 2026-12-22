@@ -246,6 +246,7 @@ test('an extension fill is logged as an Agent Runs row comparable with the agent
       ['Extension', 'Greenhouse', 'Needs input', 0.2, 14, 1]);
     assert.match(p.Learnings.rich_text[0].text.content, /1 left: no answer in the kit.*Location/);
     assert.ok(sent[0].children.some((b) => b.type === 'table' && b.table.children.length === 3));
+    assert.equal(JSON.parse(p.Data.rich_text.map((part) => part.text.content).join('')).fields.length, 2, 'the window reads the table from the row (A186)');
   } finally { globalThis.fetch = base; }
 });
 
