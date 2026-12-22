@@ -332,10 +332,11 @@ test('a page read that began before the person\'s pass and answers after it hold
   const {posted, local} = install(t, {mode: 'fill'});
   const row = () => local.backgroundApplySessions[SESSION];
   const {backgroundPage} = await import('../../../../extension/background-apply.js');
-  const readBegan = Date.now() - 5000;
-  Object.assign(row(), {manualRequired: false, manualReason: '', resumedAt: Date.now() - 1000});   // the pass came after the read began
+  const readBegan = Date.now() - 5000;   // clock: relative the extension's real clock is compared with this start
+  Object.assign(row(), {manualRequired: false, manualReason: '', resumedAt: Date.now() - 1000});   // clock: relative the pass came after the read began
   assert.equal(await backgroundPage(7, 'no-form', true, readBegan), true, 'the stale read stops there');
   assert.deepEqual([row().manualRequired === true, manuals(posted)], [false, 0]);
-  assert.equal(await backgroundPage(7, 'no-form', true, Date.now()), true, 'a read begun after the pass still hands the page over');
+  assert.equal(await backgroundPage(7, 'no-form', true, Date.now()), true,   // clock: relative a read begun now, after the pass
+    'a read begun after the pass still hands the page over');
   assert.deepEqual([row().manualRequired === true, manuals(posted)], [true, 1]);
 });
