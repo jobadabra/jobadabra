@@ -12,6 +12,7 @@ import {columnOf, stageText} from '../jobs-board-rules.js';
 
 import {changedFields, countsOf, durationOf, fieldsOf, filterJobs, jobsOfRuns, reopened} from '../form-fills-jobs.js';
 import {icon} from '../icons.js';
+import {valueCell} from '../form-fill-value.js';
 import {byStore, storeName} from '../store-words.js';
 import {runWhen} from './core.js';
 import {shared} from './shared.js';
@@ -92,11 +93,6 @@ function listView() {
 }
 
 const MARKS = {new: ['isNew', 'good'], changed: ['changed', 'info'], still: ['stillEmpty', 'warn']};
-function valueCell(row) {
-  if (!row.filled) return el('span', 'muted', t('pagesFormFills.leftEmpty'));
-  if (row.value === null || row.value === '') return el('span', 'muted', t('pagesFormFills.notRecorded'));
-  return el('span', 'ff-value', String(row.value));
-}
 function fieldsTable(run, before) {
   const rows = changedFields(run, before), values = rows.some(row => row.value !== null);
   const heads = [t('pagesFieldsStatus.field'), t(values ? 'pagesFormFills.value' : 'pagesFieldsStatus.result'), t('pagesFormFills.from'), ...(before ? [t('pagesFormFills.since')] : [])];

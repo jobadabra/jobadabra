@@ -12,9 +12,12 @@ import {formCounts, listWords} from '../session-summary.js';
 import {jobAddress, sameJob} from '../same-job.js';
 import {shared} from './shared.js';
 import {$, show} from './core.js';
+import {storeName} from '../store-words.js';
 import {openMatchCheck} from './match-check.js';
 import {reasonFor} from '../reason-words.js';
 import {readyDrafts} from '../asked-items.js';
+import {valueCell} from '../form-fill-value.js';
+import {recordOf, valueFinder} from './session-form-values.js';
 import {formGone} from './session-needs.js';  // cycle by design: used inside functions only
 
 // The letter row and the ⋯ menu's CV actions read which CV and letter go in (lib cvOf): the general CV or one tailored to this job, with a way to tailor it.
@@ -120,8 +123,8 @@ const fieldRow = (kind, time, mark, label, by = '') => {
   if (by) li.append(el('span', 'ss-form-by', by));
   return li;
 };
-// The "Filled answers" fold: who filled each answer (you, after the fill was over, or the fill), the time only when the app saw it, sorted as filled.
-// The account step has no list above (its empty fields are the account's): what is left for you there is listed here, first, and the fold opens.
+// The "Filled answers" fold: who filled each answer (you, after the fill was over, or the fill), what went in (from the fill's record, the same as Reports → Form fills),
+// the time only when the app saw it, sorted as filled. The account step has no list above (its empty fields are the account's): what is left for you there is listed here, first, and the fold opens.
 function fillFold(card, item, state, {counts, account}) {
   const filled = [...(account ? state.filled || [] : counts.filled)].sort((a, b) => a.at - b.at);
   const left = account ? account.left : [];
@@ -136,14 +139,27 @@ function fillFold(card, item, state, {counts, account}) {
     li.title = reasonFor(state, label) || '';   // why the fill left it (reason-words.js)
     return li;
   };
-  const filledRow = field => fieldRow(field.by === 'you' ? 'is-filled is-yours' : 'is-filled', field.at ? clock(Math.max(0, field.at - start)) : '', '✓', shownQuestion(state.full, field.label), field.by === 'you' ? 'you' : '');
+  // The record is read only for an open list; the account step's fields are not the application's.
+  const record = !account && item.url && card.classList.contains('is-open') ? recordOf(item, `${filled.length}:${isSubmitted(item)}`, () => showOpenCard(item)) : [];
+  const valueFor = valueFinder(record || []);
+  const filledRow = field => {
+    const li = fieldRow(field.by === 'you' ? 'is-filled is-yours' : 'is-filled', field.at ? clock(Math.max(0, field.at - start)) : '', '✓', shownQuestion(state.full, field.label), field.by === 'you' ? 'you' : '');
+    if (!account) withValue(li, record ? valueCell(valueFor(field.label)) : el('span', 'muted', t('pagesFormFills.reading', {storeName: storeName()})));
+    return li;
+  };
   $('ss-form-fields').replaceChildren(...left.map(leftRow), ...filled.map(filledRow));
 }
+const withValue = (li, value) => { li.classList.add('has-value'); value.title = value.textContent; li.insertBefore(value, li.children[3] || null); };
+// A read that ends, or a fold just opened, draws the card again, only while this application is still the one on screen.
+let shownCard = null;   // {item, state}
+function showOpenCard(item) { if (shownCard?.item.id === item.id) showFormCard(shownCard.item, shownCard.state); }
+document?.getElementById('ss-form-head')?.addEventListener('click', () => queueMicrotask(() => shownCard && showOpenCard(shownCard.item)));
 // A drafted answer is in the form: on a form that is ready it counts as filled, so "3 of 4" never stands beside "every required field is filled".
 const countsOf = (item, state) => { const counts = formCounts(state), left = Math.max(0, counts.left - readyDrafts(item.background, state).length); return {...counts, left, done: counts.total - left}; };
 /** The form's progress on the page: the list's thin bar and its pill, and the "Filled answers" fold (formCounts: the one source of 7/9 and of the fold's count). */
 export function showFormCard(item, state) {
   const card = $('ss-form-card'), gone = formGone(item);
+  shownCard = {item, state};
   const parts = {gone, counts: countsOf(item, state), account: accountCardOf(item, state)};
   showBar(item, state, parts);
   $('ss-form-pill').replaceChildren(...formPill(item, state, parts));

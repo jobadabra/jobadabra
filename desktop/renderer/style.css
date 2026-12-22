@@ -1468,6 +1468,8 @@ main { min-width: 0; }
   display: grid; gap: 5px; max-height: 280px; overflow: auto; font-size: var(--fs-md); }
 .ss-form-fields li { display: grid; grid-template-columns: 40px 14px minmax(0, 1fr) auto; gap: var(--sp-2); align-items: baseline; }
 .ss-form-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-form-fields li.has-value { grid-template-columns: 40px 14px minmax(0, 1fr) minmax(0, 1fr) auto; }
+.ss-form-fields li.has-value > .ff-value, .ss-form-fields li.has-value > span.muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ss-form-by { font-size: var(--fs-xs); font-weight: 600; color: var(--info); border: 1px solid currentColor; border-radius: var(--r-pill); padding: 0 var(--sp-2); }
 .ss-form-time { color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; text-align: right; }
 .ss-form-fields .is-filled .ss-form-mark { color: var(--good); }
