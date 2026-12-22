@@ -194,6 +194,7 @@ const AFTER_WORDS = new Set(['form', 'unsent', 'moved', 'refused', 'spam', 'chec
 // Such a late or repeated hand-over is dropped here, before it can stop the fill that goes on (`judged`, `readBegan`: only for the line that names the read, A200). -> true when dropped; else the row is held.
 async function lateHandover(session, reason, began, judged, readBegan) {
   const row = await owned().inspect(session);
+  decide('apply', 'probe: hand-over enters', {session, reason, began, resumed: !!row?.resumedAt, held: row?.manualRequired === true, told: row?.told === true, by: judged ? 'judge' : readBegan ? 'first read' : 'other'});
   // Why (22 Dec 2026, A200): which read holds a passed check again (the judge, the fill's first read, or a later step), and how long after the pass it began.
   if (isCheckReason(reason) && row?.resumedAt) decide('apply', 'check: a hand-over after a pass', {session, reason, by: judged ? 'judge' : readBegan ? 'first read' : 'other', readMsAfterPass: began - row.resumedAt});
   const dropped = saidAlready(row, reason) || (!await owned().requireManual(session, reason, isCheckReason(reason) ? began : 0) && isCheckReason(reason) && !!row);
@@ -213,6 +214,8 @@ export async function backgroundChallenge(tabId, reason = 'captcha_runtime', aft
   await checks.held(context.session, tabId, judged);
   // The page that showed the sign-in, so the app can tell LinkedIn's own (the person's session ran out) from a wall on the job's site (lib/easy-apply-batch.js wallReason).
   const page = reason === 'sign_in_required' ? await chrome.tabs.get(tabId).then(tab => tab?.url || '', () => '') : '';   // words-ok: our own hand-off reason id, not page knowledge
+  const atSend = await owned().inspect(context.session);
+  decide('apply', 'probe: hand-over sends', {session: context.session, reason, began, resumedSinceEntry: (atSend?.resumedAt || 0) >= began, tookMs: Date.now() - began});
   const told = await request(context, {action: 'manual', reason, ...(page ? {page} : {}), ...(reason === 'submission_outcome_unknown' ? {...(AFTER_WORDS.has(afterPress) ? {afterPress} : {}), ...(missing.length ? {missing} : {}), ...(readAt ? {readAt} : {})} : {})}).catch(() => null);
   if (told?.ok) await owned().patch(context.session, {told: true});
   if (told?.ok && missing.length) await owned().refusedByPage(context.session);   // the app holds it as a question again: the person's answer may lift it
