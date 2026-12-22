@@ -22,6 +22,7 @@
   // A question's wording is kept whole (owner, 17 Oct 2026: labels cut at 120 characters were saved as "…We t: Yes" and never matched the form again); the cap only guards a runaway page.
   const TRACE_LABEL_MAX = 500;
   const NOT_TAKEN = 'answer given, but the field did not take it';
+  const COUNTRIES_DIFFER = 'your answer differs between the job\'s countries';   // extension/fill-card.js causeOf reads it back
 
   // Watch the first trusted edit, keeping only the question label.
   const watchCorrection = (field, label) => {
@@ -84,10 +85,11 @@
   };
 
   // Explain missing questions or saved facts before reporting a rejected answer.
-  const traceMissingReason = (row, answer, label, rowOf, contactFields) => {
+  const traceMissingReason = (row, answer, label, rowOf, contactFields, differs) => {
     let reason;
     // The question read as one of its own choices (or nothing): the page's title wasn't found, so no answer could be right.
     if (!row.filled && !answer && (!label || (rowOf[row.field]?.options || []).some(o => norm(o) === norm(label)))) reason = 'question text not found on the page';
+    else if (!row.filled && !answer && differs.has(row.field)) reason = COUNTRIES_DIFFER;   // the rows are saved; they disagree (work-answer.js)
     // A detail the built-in words or a pack meaning recognise, with nothing saved for it: your data to give once (cause no_data), never a
     // wording to learn (only NO_ANSWER rows are reported as such). 9 Oct 2026: "Lieu d'origine" went to the learner although its meaning was known.
     else if (!row.filled && !answer && !contactFields.has(row.field) && knownKey(row)) reason = `a detail of yours not saved yet (${knownKey(row)})`;
@@ -103,7 +105,7 @@
     if (reason !== undefined) return reason;
     reason = traceChoiceReason(row, answer, source, proposedOf, armedFields);
     if (reason !== undefined) return reason;
-    return traceMissingReason(row, answer, label, rowOf, contactFields) ?? '';
+    return traceMissingReason(row, answer, label, rowOf, contactFields, context.differs) ?? '';
   };
 
   // Determine grounding from saved details or the answer evidence.
@@ -163,7 +165,7 @@
     window.__jobadabraCorrections = window.__jobadabraCorrections || [];
     // Field-by-field log for the run record: where each answer came from and what happened.
     const answerOf = Object.fromEntries([...answers, ...(all || []).filter(a => a.consent === true)].map(a => [a.field, a]));
-    const traceContext = {...context, answerOf};
+    const traceContext = {...context, answerOf, differs: new Set((all || []).filter(a => a.differs).map(a => a.field))};
     // Upload widgets' own buttons (Attach, Dropbox, Enter manually…) aren't questions: not in the log.
     const trace = after.filter(row => row.field !== 'resume' && !/^(attach|dropbox|google drive|enter manually)$/i.test(clean(row.label))).map(row => traceRow(row, traceContext));
     trace.push({label: 'CV', required: true, type: 'file', source: 'your CV', outcome: resumeAttached ? 'filled' : 'left',

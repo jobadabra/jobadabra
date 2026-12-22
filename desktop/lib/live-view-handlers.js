@@ -1,6 +1,7 @@
 // The app screen's thin connection to a hidden-browser session's live view (spec 2026-10-27-background-apply-execution, step B): the core is
 // desktop/ready-fill/live.mjs attachLive (any channel, any CDP session); here the channel is the window's IPC, so a phone viewer later reuses the
 // core with its own channel. Guards: test/guards/rules/ipc.test.js (every call handled), test/unit/ready-fill/live-view-handlers.test.js.
+import {watchPress} from './press-log.js';
 import {t} from '../i18n/native.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +15,8 @@ import {traceOf} from '../renderer/live-trace.js';
 import {watchPictures} from './live-quiet.js';
 
 const liveModule = () => import(pathToFileURL(path.join(ROOT, 'desktop', 'ready-fill', 'live.mjs')).href);
+
+const isClick = message => message?.t === 'mouse' && message.type === 'mousePressed';
 
 /** "Open in my browser": the hand-off of the hidden tab at `address` (live.mjs handoffOf), read over its own short CDP session. */
 export async function readHandoff(address, openCdp = openCdpSession, options) {
@@ -113,7 +116,8 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     try {
       const onEdited = reportEdits(id, keepEdit, channel, () => stale(id, mine), log);
       const firstOpen = !opened.has(id) && options?.keepPlace !== true;   // Open in form scrolled the held page to the asked field: that place is kept (A134); a plain first opening still starts at the first field (A80)
-      await (attach || (await liveModule()).attachLive)(channel, cdp, {resolveFile, frameTargets: frames.list, onEdited, firstOpen,
+      const clickLog = (on, message) => watchPress(on, message, line => log('apply', 'live view press', {session: id, ...line}));
+      await (attach || (await liveModule()).attachLive)(channel, cdp, {resolveFile, frameTargets: frames.list, onEdited, firstOpen, watchPress: clickLog,
         onFile: (slot, file) => { try { keepFile(id, slot, file); } catch (error) { log('apply', 'the chosen file could not be kept', {session: id, error: String(error?.code || 'failed')}); } }});
     } catch (error) {
       if (!stale(id, mine)) views.delete(id);
@@ -126,9 +130,10 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     opened.add(id);
     return {ok: true};
   });
-  // Why (22 Dec 2026, A108: a view froze on the form after a confirmed Send, and nothing said whether its pictures stopped or were dropped): the screen reports each change of its view's
+  const kept = (id, why) => log('apply', 'live view press', {session: id.slice(0, 16), sent: false, why});   // a click that never reached the page (A207)
+  // Why (22 Dec 2026, A207 and A108: a click the window kept back is logged here too, as one line of the press log with its reason; a view froze on the form after a confirmed Send, and nothing said whether its pictures stopped or were dropped): the screen reports each change of its view's
   // state and of the Send's status; main writes it as codes and counts only, checked again here (traceOf), never what the page says.
-  ipcMain.handle('liveTrace', (_, session, fact) => { const line = traceOf(fact || {}); if (line) log('apply', 'live view state', {session: String(session || '').slice(0, 16), ...line}); return true; });
+  ipcMain.handle('liveTrace', (_, session, fact) => { if (['picture-moved', 'not-taking-input'].includes(fact?.press)) { kept(String(session || ''), fact.press); return true; } const line = traceOf(fact || {}); if (line) log('apply', 'live view state', {session: String(session || '').slice(0, 16), ...line}); return true; });
   const sends = new Map();   // session -> its Send at work
   // A108: the screen painted nothing for a while. One line only when pictures were still sent, or the page moved on: codes and counts, never what the page shows.
   ipcMain.handle('liveQuiet', async (_, session, quietMs) => {
@@ -138,8 +143,17 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     log('apply', 'live view froze', {session: id.slice(0, 16), quietS: Math.round(ms / 1000), stage: pressed.has(id) || sends.has(id) || beingSent(id) ? 'after' : 'before', ...found});
     return true;
   });
-  // Why (21 Dec 2026; A96, 22 Dec 2026): the page's own window does not follow the card, so main itself keeps the person's hands off a form the app is filling, or checking and pressing Send on (owner, 22 Dec 2026: the view is open then), and answers {held: true} (with sending: true for a Send) so the window can say why nothing happened.
-  ipcMain.handle('liveInput', (_, session, message) => { const id = String(session || ''); if (filling(id) || sends.has(id)) return {held: true, ...(sends.has(id) ? {sending: true} : {})}; views.get(id)?.input(message); return true; });   // held: the window says why nothing happened (A96)
+  // Why (21 Dec 2026; A96 and A207, 22 Dec 2026; a kept click is logged, or it looks like a list that will not open): the page's own window does not follow the card, so main itself keeps the person's hands off a form the app is filling, or checking and pressing Send on (owner, 22 Dec 2026: the view is open then), and answers {held: true} (with sending: true for a Send) so the window can say why nothing happened.
+  // held: the window says why nothing happened (A96)
+  ipcMain.handle('liveInput', (_, session, message) => {
+    const id = String(session || '');
+    if (filling(id) || sends.has(id)) {
+      if (isClick(message)) kept(id, sends.has(id) ? 'sending' : 'filling');
+      return {held: true, ...(sends.has(id) ? {sending: true} : {})};
+    }
+    if (isClick(message) && !views.has(id)) kept(id, 'no-view');
+    views.get(id)?.input(message); return true;
+  });
   // Why (21 Dec 2026; A176, 22 Dec 2026): the drawer closes its view when the person leaves the page, only its own, so the same form shown in its own window goes on. Before it closes, the field they typed
   // in is left (lib/leave-field.js): nobody sees that cursor any more, and nothing may keep waiting for it.
   ipcMain.handle('liveClose', async (event, session) => {

@@ -66,6 +66,7 @@ export const messages = {
   "rejectionUnclear": "Причина отказа неясна",
   "whyRejected": "Причина отказа: {verdict}",
   "noAnswerReason": "Ответа пока нет: укажите один раз, и он сохранится.",
+  "countriesDifferReason": "В вакансии указано несколько стран, и ваш ответ для них разный.",
   "unreadReason": "Не удалось прочитать вопрос на странице.",
   "triesReason": "Сайт не сохранил ответ после 3 попыток.",
   "notKeptReason": "Поле не приняло ответ.",

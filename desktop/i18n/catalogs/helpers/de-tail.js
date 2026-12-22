@@ -66,6 +66,7 @@ export const messages = {
   "rejectionUnclear": "Absagegrund unklar",
   "whyRejected": "Absagegrund: {verdict}",
   "noAnswerReason": "Dafür fehlt noch eine Antwort: einmal angeben, dann wird sie gemerkt.",
+  "countriesDifferReason": "Die Stelle nennt mehrere Länder, und deine Antwort ist je nach Land anders.",
   "unreadReason": "Diese Frage auf der Seite konnte nicht gelesen werden.",
   "triesReason": "Die Website hat die Antwort nach 3 Versuchen nicht behalten.",
   "notKeptReason": "Das Feld hat die Antwort nicht übernommen.",

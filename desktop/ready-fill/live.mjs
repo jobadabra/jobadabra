@@ -279,11 +279,12 @@ export const SLOT_OF = `function() {
  * frameTargets() -> [{id, cdp}] the page's iframes that run in their own process, with their own sessions (lib/frame-targets.js), read for the facts.
  * onEdited() signals input that might change fields after CDP accepted the command. The caller reads the result; no answer is taken from the message.
  * resolveFile(choice) -> a path the APP allows (the person's CVs, a file they picked in the app's own dialog) or null; a path from the channel is never used.
+ * watchPress(cdp, message) -> done(why): told what became of each click ('' = it went to the page).
  * onFile({slot, label, alone}, path) tells which upload slot got the person's file (its id or name, and its title as page/upload.js reads it).
  * beforePress(message): asked before the page gets a press (the left button, Enter, Space), at most LOOK_MS; onOpen(say) -> the end: `say({state, reason})` reaches the viewer as {kind: 'press'}. Both: ready-fill/held-press.mjs.
  * Invariant: every page change here follows one message from the person; nothing presses, picks or uploads on its own.
  */
-export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => [], onEdited = () => {}, onFile = () => {}, beforePress = null, onOpen = () => {}, firstOpen = false} = {}) {
+export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => [], onEdited = () => {}, onFile = () => {}, beforePress = null, onOpen = () => {}, firstOpen = false, watchPress = null} = {}) {
   const frames = {worlds: new Map(), targets: frameTargets};   // the iframes' worlds, kept for the whole view
   let seq = 0, nextId = 0, swallowRelease = false, lastFacts = '', factsTimer = null, closed = false;
   const selects = new Map(), choosers = new Map();
@@ -377,9 +378,11 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     return true;
   };
   const lookFirst = async message => {   // -> whether the press goes no further: dropped, or the viewer drew a list instead
-    if (await movedSince(message)) return true;
-    if (message.t === 'mouse' && await listUnder(message)) return true;
+    const said = message.t === 'mouse' ? watchPress?.(cdp, message) : null;   // the Mac app's one log line per click (lib/press-log.js)
+    if (await movedSince(message)) { said?.('page-scrolled'); return true; }
+    if (message.t === 'mouse' && await listUnder(message)) { said?.('list-drawn-here'); return true; }
     await pressSaid(message);
+    said?.();
     return false;
   };
   let looking = null;   // the last press's question while it is open

@@ -62,3 +62,11 @@ test('a required box answered no and left unchecked counts as filled, not as a l
   assert.deepEqual([card.required, card.filled, card.left], [2, 2, 0]);
   assert.deepEqual(card.causes, {});
 });
+
+// A207: the page writes this reason, the card names it as its own cause and class, so the person reads why (never "we have no answer for this").
+test('countries that disagree are their own cause, with the page\'s own reason', async () => {
+  const fs = await import('node:fs'), report = fs.readFileSync(new URL('../../extension/page/fill-report.js', import.meta.url), 'utf8');
+  const reason = report.match(/const COUNTRIES_DIFFER = '((?:\\'|[^'])+)'/)?.[1];
+  assert.ok(reason, 'fill-report.js names the reason');
+  assert.equal(causeOf({ field: 'q', reason: reason.replace(/\\'/g, '\'') }), 'countries_differ');
+});
