@@ -220,6 +220,12 @@ async function logFillAttempts(tab, inPage) {
   if (tries && Object.keys(tries.byTries).length) decide('fill', 'tries per control', tries).catch(() => {});   // measures the attempt log's cap (spec amendment 1): counts only
 }
 
+/** `read` (the page's field values) if it answers within `wait` ms, else []: a slow or hung page never holds the run back; its values then read "Not recorded". */
+export const heldValues = (read, wait = 1000) => new Promise(done => {
+  const timer = setTimeout(done, wait, []);
+  read.then(values => { clearTimeout(timer); done(values || []); }, () => { clearTimeout(timer); done([]); });
+});
+
 // Marks and records the settled fill, then arms the same late-retype record update.
 export async function reportFill({tab, config, summary, debug, ai, aiError, useAI, withKit, startedAt, me, inPage, event, job, snapshots}) {
   // One anonymous record of this fill for the learning digest (fill-card.js: counts and fixed words), and its id on the page so
@@ -230,7 +236,7 @@ export async function reportFill({tab, config, summary, debug, ai, aiError, useA
   // Only into the page this fill filled: a tab that moved on (the sign-up's form) shows another page, whose own fill writes its own mark (extension/one-fill.js).
   if (stillOnPage(tab.url, await addressNow(tab.id))) await inPage(tab.id, markCardId, [summary.card.id]).catch(() => {});
   // What the page holds now, for the person's own record only: in the run's body and nowhere else (never the fill's result, which other code reads and logs).
-  const values = stillOnPage(tab.url, await addressNow(tab.id)) ? await inPage(tab.id, () => window.__jobadabraFieldValues?.() || []).catch(() => []) || [] : [];
+  const values = stillOnPage(tab.url, await addressNow(tab.id)) ? await heldValues(inPage(tab.id, () => window.__jobadabraFieldValues?.() || [])) : [];
   event('fill-done', {filled: summary.filled || 0, left: (summary.todo || []).length});
   // One row in 🎏 Job Apply — Agent Runs (Agent = Extension), comparable with the agent runs there.
   const runBody = {url: job, pageUrl: tab.url, started: startedAt.toISOString(),
