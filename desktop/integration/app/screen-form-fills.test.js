@@ -29,7 +29,7 @@ before(() => {
 });
 
 test('one row per job; the whole row opens it, with its tries and its fields', live, () => {
-  assert.equal(screen.list.length, 3);
+  assert.equal(screen.list.length, 4);
   assert.match(screen.list[0][4], /6 of 7 · 1 optional left/);
   assert.match(screen.list[2][1], /Applied/, 'a fill that saw the form sent says so under Now');
   assert.equal(screen.tries, 2);
