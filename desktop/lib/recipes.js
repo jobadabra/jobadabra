@@ -103,6 +103,18 @@ export async function lookup(storage, fingerprints, {fetcher = globalThis.fetch,
 }
 
 // ---- what goes back: operator outcomes (counts per fingerprint and recipe) and new control structures ----
+/**
+ * The counts of one learning post for the app's log, every part named (never content), and `counted`: what the site adds to this install's line of 500 a day (jobadabra-web api/recipes.js controls()).
+ * Why (22 Dec 2026): the owner's install met that line at about 400 on a day the log showed "samples 4, outcomes 10"; the log named four parts and the site counted ten. Guard: test/unit/main/recipes-sent-counts.test.js.
+ */
+export function sentCounts(body = {}) {
+  const n = (list, most) => Math.min(most, Array.isArray(list) ? list.length : 0);
+  const intel = body.intel && typeof body.intel === 'object' ? 1 + n(body.intel.terms, 5) + n(body.intel.dismissals, 20) + n(body.intel.snapshot, 60) : 0;
+  const parts = {samples: n(body.samples, 10), outcomes: n(body.outcomes, 40), cards: n(body.cards, 20), submits: n(body.submits, 20), questions: n(body.questions, 40), flows: n(body.flows, 20),
+    aliasUse: n(body.aliasUse, 20), applications: n(body.applications, 20), proposals: n(body.proposals, 10), unfilled: n(body.unfilled, 20), ladder: n(body.ladder, 40), intel};
+  return {...parts, proposalUses: n(body.proposalUses, 40), counted: Object.values(parts).reduce((sum, each) => sum + each, 0)};
+}
+
 export function createReporter(storage, {fetcher = globalThis.fetch, base = SITE, setTimer = setTimeout, onSent = null} = {}) {
   let outcomes = new Map(), samples = [], fills = new Map(), questions = new Map(), flows = new Map(), aliasUse = new Map(), applications = new Map(), proposals = new Map(), proposalUses = new Map(), unfilled = new Map(), answers = new Map(), intel = emptyIntel(), timer = null, requiredBy = new Map(), starredBy = new Map(), cards = [], submits = new Map();
   // The waiting batch is kept on disk too (data/learning-queue.json), so a restart (an update, the twin's refresh) before the 5-minute send loses

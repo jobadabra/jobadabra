@@ -26,6 +26,7 @@ export {openTarget};   // the Apply result and a notification open the same appl
 import {clean} from '../targets.js';
 import {closeToast, goesByItself, toastStep} from '../own-popup.js';
 import {placeToasts, watchPanels} from '../toast-place.js';
+import {watchPanelCircles} from './panel-watch.js';
 import {leadsTo} from '../own-popup-words.js';
 import {keepNotice} from '../notice-words.js';
 import {TONES, toneOf} from '../toast-tone.js';
@@ -82,6 +83,7 @@ export function toastMessage(title, body, target = null, tone = 'info') {
   return toast;
 }
 watchPanels();
+watchPanelCircles();   // the same panel opened and closed 3 times in a minute (pages/panel-watch.js)
 bindSettingToast(toastMessage);   // every Settings save (setting-save.js)
 bindConsentToast(toastMessage);   // a scheduled run our servers refused (pages/cloud-consent.js)
 bindToast(toastMessage);   // LinkedIn jobs' messages (pages/linkedin-consent.js)

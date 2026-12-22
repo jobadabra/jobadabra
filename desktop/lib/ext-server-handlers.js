@@ -156,7 +156,7 @@ export function registerExtServerHandlers(ctx) {
   // Each send is logged with its counts (never its content): "is the twin's fill reaching the site?" was unanswerable on 9 Oct 2026.
   const recipeReporter = recipeLibrary.createReporter(storage, {onSent: (what, sent) => {
     sharedLog.add(storage, what, sent);
-    appLog('recipes', `sent to the site: ${what}`, {cards: sent?.cards?.length || 0, proposalUses: sent?.proposalUses?.length || 0, samples: sent?.samples?.length || 0, outcomes: sent?.outcomes?.length || 0});
+    appLog('recipes', `sent to the site: ${what}`, recipeLibrary.sentCounts(sent));   // every part, and `counted`: what the site adds to this install's daily line
   }});
   setRecipeReporter(recipeReporter);   // main.js keeps it: the other handler groups reach it through a getter
   // The ask gate (lib/asks.js): a failed application is a moment to invite the person to tell us, never from a test run.
