@@ -12,6 +12,7 @@ import {postingGone} from '../renderer/open-to-apply.js';
 import {BACKGROUND, FULL, maxOfRead, storedMax, withMax} from '../renderer/max-automation.js';
 
 import {VERSION, isFresh, rowCheck, unpack} from '../renderer/row-check.js';
+import {wasSent} from '../renderer/open-to-apply.js';
 export {VERSION, isFresh, rowCheck, unpack};   // the stored check's reading is pure and shared with the one Apply rule (renderer/row-check.js)
 const CLOSED = 'Closed';   // the store's word for a posting that is gone, as an application's stage and as a match's status (src/desktop_jobs.py GONE)
 const NOT_SENT = ['Saved', 'Kit ready'], AT_ONCE = 50;   // compared again after a saved answer: jobs still to be sent, the newest checks, as many as one check's match takes
@@ -184,6 +185,8 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
 
   async function oneJob(job, {notices = 'none', form = false, held: joined = null} = {}) {
     const asked = cancels, why = form ? cannotRead() : '';
+    // Why (A184, 22 Dec 2026): a sent job has nothing left to check, whoever asks (a press, a run, a schedule): no kit is drafted and the form is not opened.
+    if (wasSent(await recordOf(String(job.url || '')))) return {kit: null, check: null, stored: false, sent: true};
     // Why (13 Dec 2026, seen in the owner's app and the twin): without the browser a check drafted every kit (about 40 s each, AI credit) and then read nothing, with no reason on any row.
     if (why) { const held = await keptCheck(job); return {kit: job.kit ? {ok: true} : null, check: held || {unreadable: true, why}, stored: !!held}; }
     // Why (14 Nov 2026, #4325, owner: "40s just to get ready?"): the kit draft is its own step with its own seconds, never hidden inside "Getting started".

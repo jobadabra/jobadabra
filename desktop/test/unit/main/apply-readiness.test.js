@@ -198,7 +198,7 @@ test('a Stop while the kit drafts ends the check before the browser opens; a kit
   const slow = createReadiness({storage: {}, prepareKit: () => new Promise(done => { release = () => done({ok: true}); }), readForm: async () => { calls.read += 1; return SIMPLE; },
     call: async () => ({id: 'r1', apply_readiness: ''})});
   const pending = slow.applyReadiness(JOB);
-  slow.cancel();
+  await new Promise(setImmediate); slow.cancel();   // the record is read first (a sent job drafts nothing), then the kit
   release();
   assert.deepEqual([(await pending).check, (await pending).cancelled], [null, true]);
   assert.equal(calls.read, 0);
@@ -318,7 +318,7 @@ test('a page only the AI calls closed keeps the job\'s stage; its check is kept,
 });
 
 test('an application under way or sent is never closed, even on a 404: not by its stage, nor while its form is open or filled', async () => {
-  for (const stage of ['Applying', 'Applied', 'Interviewing']) assert.deepEqual(Object.keys((await goneWith({id: 'r1', stage, apply_readiness: ''}, NOT_THERE)).written[0][2].fields), ['apply_readiness'], stage);
+  for (const stage of ['Applying', 'Applied', 'Interviewing']) assert.equal((await goneWith({id: 'r1', stage, apply_readiness: ''}, NOT_THERE)).written.length, stage === 'Applying' ? 1 : 0, `${stage}: a sent job is not even read (A184)`);
   for (const underWay of [async () => true, async () => { throw new Error('not known'); }]) {
     assert.deepEqual(Object.keys((await goneWith({id: 'r1', stage: 'Kit ready', apply_readiness: ''}, NOT_THERE, {underWay})).written[0][2].fields), ['apply_readiness']);
     assert.deepEqual((await goneWith(null, NOT_THERE, {underWay})).written, []);

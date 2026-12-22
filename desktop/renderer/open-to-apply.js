@@ -9,6 +9,18 @@ export const STARTABLE_STAGES = ['Saved', 'Kit ready', 'Applying'];
 /** True when a job at `stage` may start an application; a job with no stage yet (nothing recorded) may. */
 export function canStart(stage) { return !stage || STARTABLE_STAGES.includes(stage); }
 
+const NOT_YET = ['Saved', 'Kit ready', 'Recruiter lead'], SET_ASIDE = ['Dismissed', 'Closed'];
+/**
+ * Whether the job's application was sent: Applied or any stage past it, or marked applied, whatever happened since (closed, dismissed). An application under way ("Applying", with "Was it sent?") is not.
+ * `app` is the job page's record, which may know before the list is read again. Why (A184, owner, 22 Dec 2026): a sent job asked for a form check.
+ */
+export function wasSent(job, app = null) {
+  const stage = app?.stage || job?.stage || '', on = app?.applied_on || job?.applied_on;
+  if (stage === 'Applying' || NOT_YET.includes(stage)) return false;
+  if (stage && !SET_ASIDE.includes(stage)) return true;
+  return !!on || (!stage && job?.status === 'applied');
+}
+
 /** True for a job nobody applied to or dismissed yet (new or saved, with a link) whose stage may still start one. Says nothing about eligibility. */
 export const openToApply = job => ['unreviewed', 'saved'].includes(job?.status) && !!job.url && canStart(job.stage);
 
