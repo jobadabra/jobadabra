@@ -131,6 +131,13 @@ function openRow(run) {
 const applySchedules = ({nextReadyAt, nextApplyAt}) => [...(nextReadyAt ? [[t('screenStaticAutomation.text334'), 'ready', nextReadyAt]] : []),
   ...(nextApplyAt && autoConfirmed(shared.state?.settings || {}) ? [[t('screenStaticAutomation.text337'), 'apply', nextApplyAt]] : [])];
 
+/** A pressed task that never got a run (run-pick.js gave up on `selected`): kept in the app log, so a stranger's computer says so. */
+function sayNeverAppeared(selected, keep) {
+  if (keep === null && String(selected ?? '').startsWith('starting:')) window.pilot.uiLog('a pressed task never appeared', {kind: selected.split(':')[1]}).catch(() => {});
+}
+/** Whether the running row is the one the panel shows: a task still "Starting" is not the one already running. */
+const isPickedLive = picked => !!picked?.live && !picked.starting;
+
 const noteOf = run => (run.rescoreJob ? '' : run.note);   // the title of one job's re-score says "1 job" already
 // Whether the card's box names what happened in full (a limit, a stop, a wait, a failure with its reason), so the header does not say it again.
 const boxTells = run => !!(aiLimitHead(run) || stoppedHead(run) || waitedHead(run) || failureHead(run)?.problem);
@@ -196,8 +203,7 @@ export function renderActivity(fresh) {
 
   // The one run the panel shows: the picked one wherever it is now (queued, running, done), else the default (renderer/run-pick.js).
   const {run: picked, keep} = pickRun(data, shared.selectedRun);
-  // A pressed task that never got a run (run-pick.js gave up): kept in the app log, so a stranger's computer says so.
-  if (keep === null && String(shared.selectedRun ?? '').startsWith('starting:')) window.pilot.uiLog('a pressed task never appeared', {kind: shared.selectedRun.split(':')[1]}).catch(() => {});
+  sayNeverAppeared(shared.selectedRun, keep);
   if (shared.selectedRun != null && keep !== shared.selectedRun) shared.selectedRun = keep;   // a queued ticket that started: its run's own id
   const shown = picked && !picked.live && !picked.waiting ? picked : null;
   // Newest on top: the queued ones (the latest queued first), then the running one, then the finished ones.
@@ -217,7 +223,7 @@ export function renderActivity(fresh) {
   // own column (not part of the sentence), and the rows are grouped Today / Earlier (renderer/run-list.js).
   const recentRow = run => {
     const button = Object.assign(document.createElement('button'), {type: 'button', className: 'recent-row'});
-    button.classList.toggle('current', run.live ? !!picked?.live && !picked.starting : run.waiting ? !!picked?.waiting && idOf(run) === idOf(picked) : run === shown);   // by identity: two records can share an id
+    button.classList.toggle('current', run.live ? isPickedLive(picked) : run.waiting ? !!picked?.waiting && idOf(run) === idOf(picked) : run === shown);   // by identity: two records can share an id
     button.dataset.state = run.live ? 'busy' : run.waiting ? 'queued' : run.ok && !run.off ? 'ok' : 'error';
     const kind = KIND[kindOf(run)];
     // Its warnings: from the log (a run on this Mac), else the row's Status in Notion (a GitHub run: no log until opened).
