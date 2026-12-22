@@ -188,11 +188,12 @@
   };
 
   // The person's own pick in such a box (A204: the same reading, for a city they choose in the page) is marked as the fill's picks are: a real press on an option, or Enter,
-  // while its list is open, and then what the box shows once the list has closed.
+  // while its list is open, and then what the box shows once the list has closed. Enter counts only for a highlighted option or a text that is one of the options: a bare search text left in the box is not a pick.
   const personPick = event => {
     if (!event.isTrusted || !(event.type === 'keydown' ? event.key === 'Enter' : event.composedPath()[0]?.closest?.('[role=option]'))) return;
     const box = D.all('input[role=combobox][aria-expanded=true]')[0];
-    if (box && (event.type !== 'keydown' || box.getAttribute('aria-activedescendant'))) setTimeout(() => { if (box.value && box.getAttribute('aria-expanded') !== 'true') box.setAttribute('data-jobadabra-picked', alnum(box.value).slice(0, 160)); }, 300);
+    const offered = event.type === 'keydown' && !box?.getAttribute('aria-activedescendant') ? D.all('[role=option]').map(option => alnum(option.textContent)) : null;
+    if (box) setTimeout(() => { if (box.value && box.getAttribute('aria-expanded') !== 'true' && (!offered || offered.includes(alnum(box.value)))) box.setAttribute('data-jobadabra-picked', alnum(box.value).slice(0, 160)); }, 300);
   };
   for (const type of ['mousedown', 'keydown']) document.addEventListener?.(type, personPick, true);
 

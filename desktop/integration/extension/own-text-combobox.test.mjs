@@ -45,6 +45,15 @@ test('a city the person chooses with Enter reads as filled', clocked(60000, asyn
   await page.close();
 }));
 
+test('Enter on a bare search text that picks nothing does not read as filled', clocked(60000, async () => {
+  const page = await open();
+  await page.locator('#city').pressSequentially('Zur');
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 500)));   // past the 300 ms after which a pick is marked
+  assert.equal(await state(page), 'empty');
+  await page.close();
+}));
+
 test('"Use" picks the city again after the fill\'s own tries were used up', clocked(60000, async () => {
   const page = await open();
   await page.evaluate(() => {

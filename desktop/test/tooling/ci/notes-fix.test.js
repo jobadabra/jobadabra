@@ -42,6 +42,7 @@ test('the brief numbers a note as its record does: a walled note first, then two
 test('the pull request carries the record, and a note left once or closed unmerged is not tried again', () => {
   const rows = record(NOTES, {fixed: [{note: 1, say: 'done'}]}, ['src/a.py']);
   const body = prBody(rows, NOTES);
+  for (const laid of [/^## /, /\n---\n/, /\n### /]) assert.match(body, laid, 'laid out as the PR description check asks');
   assert.deepEqual(readMark(body).map(r => [r.id, r.how]), rows.map(r => [r.id, r.how]));
   assert.deepEqual([...givenUp([{state: 'MERGED', body}])], ['u2', 'u3'], 'left, or without a thread');
   assert.deepEqual([...givenUp([{state: 'CLOSED', body}])], ['u1', 'u2', 'u3']);

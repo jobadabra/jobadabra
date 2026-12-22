@@ -26,7 +26,7 @@
     }
     document.getElementById('place').append(list); box.setAttribute('aria-expanded', 'true');
   });
-  box.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); document.querySelector('[role=option]')?.click(); } });
+  box.addEventListener('keydown', event => { if (event.key !== 'Enter') return; event.preventDefault(); if (box.value.length > 3) document.querySelector('[role=option]')?.click(); else close(); });
   box.addEventListener('blur', () => { close(); if (box.value !== form.dataset.city) box.value = ''; });
 })();</script>
 </body></html>

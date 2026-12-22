@@ -55,3 +55,19 @@ test('readyTop lists the best jobs and their cost; readyRun({top}) prepares what
     assert.equal(none.ok, false); assert.match(none.error, /Nothing could be prepared/); assert.deepEqual(sent, []);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test('the morning "Ready to send" notice opens Applying on Ready to send', async () => {
+  const {registerReadyHandlers} = await import('../../../lib/ready-handlers.js');
+  const {useKeychainReader} = await import('../../../lib/ready-site.js');
+  useKeychainReader(() => null);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ok: true, batch: {night: '2026-12-22', state: 'finished'}, jobs: [{job: 'a', state: 'prepared'}]}), {status: 200});
+  const handlers = {}, said = [], kept = {};
+  const storage = {secret: name => (/TRIAL/.test(name) ? 'JPF1.install.token' : 'fictional-owner'), settings: () => kept, saveSettings: patch => Object.assign(kept, patch), path: name => `/nowhere/${name}`};
+  try {
+    registerReadyHandlers({ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, storage, notify: (...args) => said.push(args[2]), deps: {jobs: async () => []}});
+    await handlers.readyCodes();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(said, [{view: 'sessions', tab: 'ready'}]);
+  } finally { globalThis.fetch = realFetch; }
+});

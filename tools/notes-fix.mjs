@@ -74,11 +74,15 @@ export function prBody(rows, notes) {
   const by = new Map(notes.map(n => [n.id, n]));
   const list = how => rows.filter(r => r.how === how).map(r => `- ${by.get(r.id)?.path || '?'} (#${r.pr}): ${r.say}`).join('\n') || '- none';
   const n = how => rows.filter(r => r.how === how).length;
-  return `🟢 Fixes ${n('fixed')} small review note(s) left on merged pull requests.
+  return `## 🟢 Fixes ${n('fixed')} small review note(s) left on merged pull requests.
 
 **Why:** low notes no longer hold a pull request; they are collected here.
 
 **Unblocks:** nothing waits on it.
+
+---
+
+### 📊 Impact
 
 | Area | Impact | How |
 |---|---|---|
@@ -90,6 +94,10 @@ export function prBody(rows, notes) {
 | ⚡ Development speed | 🟡 Medium | no session spends time on these notes |
 | 💰 Cost | ⚪ Low | one run on the Claude plan, no API key |
 
+---
+
+### ✅ What changed
+
 **Fixed**
 ${list('fixed')}
 
@@ -98,6 +106,10 @@ ${list('wrong')}
 
 **Left for a session**
 ${list('left')}
+
+---
+
+### 🖼 Before → After
 
 No screenshots: written by the notes job, which opens no window. It ran no test: the checks on this pull request do.
 
@@ -164,7 +176,7 @@ export function settleAll(repo, run = gh) {
 /** After the AI: put back anything walled, then the record, the patch and the PR text. Refuses a result that carries a plan token. */
 function result(answerText, secrets) {
   const git = (...args) => execFileSync('git', args, {encoding: 'utf8', maxBuffer: 32 * 1024 * 1024});
-  git('add', '-A', '--', '.', ':!notes.json', ':!notes-brief.md');
+  git('add', '-A', '--', '.', ':!notes.json', ':!notes-brief.md', ':!ran.txt');
   const files = () => git('diff', '--cached', '--name-only', '--no-renames').split('\n').filter(Boolean);
   for (const file of files().filter(walled)) { git('reset', '-q', 'HEAD', '--', file); say(`put back (never edited by this job): ${file}`); }
   const changed = files(), notes = JSON.parse(fs.readFileSync('notes.json', 'utf8'));
