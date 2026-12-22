@@ -38,7 +38,7 @@
 .ss-drawer:has(#ss-needs-card.is-ready) .ss-needs-bar span { background: var(--good); }   /* ready to submit: green, as it was inside the list card */
 #ss-needs-card[data-status="list"]:has(> .ss-fact-head #ss-form-pill:empty) { border: 0; padding: 0; background: none; }   /* only the rows: no box around boxes */
 .ss-details > .ss-fact-card:not(.is-open) > .ss-fact-head .icon { transform: none; }   /* a fold inside an open Details keeps its own arrow */
-.ss-drawer:has(#ss-needs-card[hidden]) :is(.ss-needs-bar, .ss-needs-count) { display: none; }   /* both belong to the list: hidden with it (checking Chrome, waiting, sent) */
+.ss-drawer:has(#ss-needs-card[hidden], .ss-main.is-app-working) :is(.ss-needs-bar, .ss-needs-count) { display: none; }   /* both belong to the list: hidden with it (checking Chrome, waiting, sent) */
 /* 3/6: the drawer's answer row has the day it was sent (mockup state 5) */
 .ss-sent-on { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-2); margin-inline-end: var(--sp-2); }
 .ss-sent-on input { min-height: 34px; }

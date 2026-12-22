@@ -11,7 +11,7 @@ afterEach(()=>setLocale('en'));
 test('a started fill says nothing; a finished one keeps its session target',()=>{
   const source=read('server.js').match(/async function notifyFill\([\s\S]*?\n}\n(?:\/\/[^\n]*\n)*async function notifyFillDone\([\s\S]*?\n}\n/)[0];
   assert.match(source,/if \(event\.type === 'fill-started'\) return;/,'owner, 13 Dec 2026: nothing to act on when a fill starts');
-  assert.match(source,/notify\(notice\.title, notice\.body, \{view: 'sessions', \.\.\.\(id \? \{session: id\} : \{\}\)\}, notice\.tone\)/);
+  assert.match(source,/notify\(notice\.title, notice\.body, \{view: 'sessions', \.\.\.\(id \? \{session: id\} : \{\}\)\}, notice\.tone, \{step: notice\.step\}\)/);
 });
 test('catalogs have identical keys/parameters and valid Russian/Romanian plural forms',async()=>{
   const {catalogs}=await import('../../../i18n/server-notices.js');
@@ -22,23 +22,17 @@ test('catalogs have identical keys/parameters and valid Russian/Romanian plural 
     if(['ru','ro'].includes(locale))for(const [key,value] of Object.entries(catalogs[locale]))if(typeof value==='object')for(const category of new Intl.PluralRules(locale).resolvedOptions().pluralCategories)assert.ok(value[category],locale+'.'+key+'.'+category);
   }
 });
-test('the four Form filled notices the owner saw read the panel\'s count, in every language, and keep raw job text',()=>{
-  const job='Employer {count} <keep> $&';
+test('the Form filled toasts say the employer and the state in every language, two lines at most, and keep raw text',()=>{
+  const name='Employer {count} <keep> $&';
   for(const locale of SUPPORTED_LOCALES) {
     setLocale(locale);
-    const signin=fillNotice({event:{filled:1,left:1},state:{account:true,total:2,left:1},name:job});
-    assert.deepEqual([signin.title,signin.tone],[t('serverNotice.fillSigninTitle'),'warn'],locale);assert.ok(signin.body.includes(job));
-    const none=fillNotice({event:{filled:0,left:0},name:job});
-    assert.deepEqual([none.title,none.tone],[t('serverNotice.fillNoneTitle'),'warn'],locale);assert.ok(!none.title.includes('✓'));
-    const robot=fillNotice({event:{filled:25,left:0},state:{total:17,left:1,missing:['Confirm you are not a robot']},name:job});
-    assert.equal(robot.body,t('serverNotice.fillLeftNamed',{job,count:1,done:16,total:17,names:'Confirm you are not a robot'}),locale);
-    const counts=fillNotice({event:{filled:5,left:6},state:{total:12,left:5,pending:['A','B','C','D','E']},name:job});
-    assert.equal(counts.body,t('serverNotice.fillLeftNamed',{job,count:5,done:7,total:12,names:'A, B'+t('serverNotice.fillMore',{count:3})}),locale);
-    const done=fillNotice({state:{total:9,left:0,ready:true},name:job});
-    assert.deepEqual([done.title,done.tone],[t('serverNotice.fillDoneTitle'),'good']);assert.ok(done.body.includes(job));
+    for(const input of [{event:{filled:1,left:1},state:{account:true,total:2,left:1}},{event:{filled:0,left:0}},{state:{total:12,left:5,pending:['A','B','C','D','E']}},{state:{total:9,left:0,ready:true}}]) {
+      const notice=fillNotice({...input,name});
+      assert.ok(notice.title.includes(name),locale+': '+notice.title);assert.equal(notice.body,'',locale);assert.ok(notice.step,locale);
+    }
   }
   setLocale('en');
-  assert.equal(fillNotice({event:{filled:5,left:6},state:{total:12,left:5,pending:['Visa','Notice period']},name:'Engineer · Nebius'}).body,'Engineer · Nebius: 5 left: Visa, Notice period. Required filled: 7 of 12.');
+  assert.equal(fillNotice({state:{total:12,left:5,pending:['Visa','Notice period']},name:'Nebius'}).title,'Nebius: 2 questions left');   // the drawer's list, not the raw count (A172)
 });
 test('the notice names the job, else the session, never "this job" when either is known',()=>{
   setLocale('en');
@@ -82,13 +76,13 @@ test('learned notice plurals and fallback labels never reinterpret interpolated 
 test('Applied display location changes only notice copy and keeps job target and successful response shape',()=>{
   const source=read('server-env.js').match(/const where = notionGate\.notionInUse\(storage\)[\s\S]*?return \{ok: true, message:[^\n]+/)[0];
   const job={title:'Role {where}',company:'Company <keep>',url:'https://fictional.test',code:'same-code'},notices=[];
-  const display=new Function('notionGate','storage','notify','jobName','job','t',source);
+  const display=new Function('notionGate','storage','notify','employerOf','job','t',source);
   for(const locale of SUPPORTED_LOCALES)for(const notion of [false,true]) {
-    setLocale(locale);const result=display({notionInUse:()=>notion},{},(...args)=>notices.push(args),()=>job.title+' · '+job.company,job,t);
+    setLocale(locale);const result=display({notionInUse:()=>notion},{},(...args)=>notices.push(args),each=>each.company,job,t);
     const where=t('serverNotice.'+(notion?'whereNotion':'whereApp'));
     assert.deepEqual(result,{ok:true,message:t('serverNotice.appliedMessage',{where})});
-    const notice=notices.at(-1);assert.ok(notice[1].includes(job.title+' · '+job.company));assert.ok(notice[1].includes(where));
-    assert.deepEqual(notice.slice(2),[{view:'jobs',job:'same-code'},'good']);
+    const notice=notices.at(-1);assert.ok(notice[0].includes(job.company));assert.equal(notice[1],'');
+    assert.deepEqual(notice.slice(2),[{view:'jobs',job:'same-code'},'good',{step:t('serverNotice.stepOpen')}]);
   }
 });
 test('learned/salary/question producer branches keep counts, targets and fallback inputs',()=>{

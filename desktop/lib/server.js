@@ -23,7 +23,7 @@ import {extensionBuild, warmExtensionHistory} from './build-state.js';
 import {packagedBuild} from './build-handlers.js';
 import {extensionConnected} from './everyday-flows.js';
 import {pageKey, sessionOfJob, markReportedConfirmations} from './server-pages.js';
-import {fillNotice, noticeName, stateSoon} from './fill-notice.js';
+import {employerOf, fillNotice, stateSoon} from './fill-notice.js';
 import * as terminals from './terminals.js';
 import {formIssue, notify, tabsHandler, accountPressedHandler, pageHandler, stuckHandler, takeOverHandler,
   claudeAutoHandler, accountFactHandler, personPressHandler, askStop, stopAsked, stopHeard, stoppedHandler, startedHandler} from './server-hooks.js';
@@ -161,8 +161,8 @@ async function notifyFill(event, job) {
 async function notifyFillDone(event, job) {
   // A click opens this application's session (the newest one open on this job), not just the list.
   const id = sessionOfJob(ownJob(event)), session = id ? terminals.list().find(item => item.id === id) || null : null;
-  const notice = fillNotice({event, state: await stateSoon(id), session, name: noticeName(job, session)});
-  notify(notice.title, notice.body, {view: 'sessions', ...(id ? {session: id} : {})}, notice.tone);
+  const notice = fillNotice({event, state: await stateSoon(id), session, name: employerOf(job, session)});
+  notify(notice.title, notice.body, {view: 'sessions', ...(id ? {session: id} : {})}, notice.tone, {step: notice.step});
 }
 
 // Acknowledge the browser report after updating its tab and extension state.

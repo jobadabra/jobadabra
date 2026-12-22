@@ -4,7 +4,8 @@ import {createEndedRuns} from './background-ended.js';
 import {createStartChecks} from './start-checks.js';
 import {createOutcome} from './background-outcome.js';
 import {activityText, activityHandoff} from '../i18n/activity-notices.js';
-import {namedNotice} from './fill-notice.js';   // Why (A115, owner's QA): a check notice naming no job could not be told from the job then starting
+import {employerOf, namedNotice} from './fill-notice.js';   // Why (A115, owner's QA; A172): every check notice names whose it is: the job could not be told apart, and the site's check now says the employer only (owner, 0.9.93)
+import {t as serverText} from '../i18n/server-notices.js';
 import {randomUUID} from 'node:crypto';
 import {backgroundWaitNow, onBackgroundWaitMove} from './background-apply-clock.js';
 import {createBackgroundApplyStore} from './background-apply-store.js';
@@ -15,7 +16,7 @@ import {pressedUnsure} from '../renderer/ready-groups.js';
 import * as terminalsDefault from './terminals.js';
 import {sessionTabUrl} from './session-tab.js';
 import {answeringNow} from './ext-http-timing.js';
-import {FILL_HANDOVER, createBrowserHealth, createFillWatch, createHeldWatch, loggedHandBack} from './browser-unanswered.js';
+import {FILL_HANDOVER, createBrowserHealth, createFillWatch, createHeldWatch} from './browser-unanswered.js';
 import {createFillProgress} from './fill-progress.js';
 import {keptFormsFor} from './kept-forms.js';
 import {createFormKeeper} from './kept-forms-keeper.js';
@@ -32,7 +33,8 @@ import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as journal from './session-journal.js';
 import {easyApplyBatch, wallReason} from './easy-apply-batch.js';
-import {checkStep, createCheckFlow, goesOnByItself} from './check-resume.js';
+import {createCheckFlow, goesOnByItself} from './check-resume.js';
+import {createExtensionNews} from './background-news.js';
 import {storeRoute} from './continue-report.js';
 import {isUnreadable, NOT_STARTED, reportStanding, UNREAD} from './run-unreadable.js';
 import {createEnqueue} from './background-enqueue.js';
@@ -83,7 +85,6 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   const AT_WORK = new Set(['preflight', 'filling']);
   const placeFreed = (before, state) => { if (AT_WORK.has(before) && !AT_WORK.has(state) && terminals.list().some(each => each.background?.waitsForSlot && !each.outcome)) wakeBrowser('a free place'); };   // the next form in line opens now
   const takesBack = (item, state) => !!latest.get(item.id)?.unsaved && state.state !== 'receipt_confirmed';   // the site confirmed the Send (outcome): nothing older takes that back
-  const typing = new Set();   // sessions held because the person's cursor is in a field they typed in
   const cache = (item, state, decision = null, waitsForSlot = false) => {
     const record = terminals.record(item.id);
     if (!record || !state || state.ok === false || takesBack(item, state)) return;   // a store refusal is not a state: the next poll reads the store again (review of [ap] 6/7)
@@ -93,8 +94,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const previous = record.background?.waitDecision, before = record.background?.state;
     const verdict = previous?.reason === 'authorized' ? previous : decision || previous;
     const testClock = process.env.JOBADABRA_E2E === '1' ? {waitClockOffset: now() - Date.now(), ...(verdict ? {waitDecision: verdict} : {})} : {};
-    record.background = {...testClock, mode: state.mode, state: state.state, receiptWriteFailed: receiptWriteFailed(record.background, state.state), submittedAt: state.submittedAt || 0, reason: state.reason || '', handoffAt: state.handoffAt || 0, stopSource: state.reason === 'stopped' ? state.stopSource || 'unknown' : '', readyAt: state.readyAt || 0,
-      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, ...(typing.has(item.id) ? {typing: true} : {}), unsurePress: !!state.unsurePress, restored: !!state.restoredAt || (!!state.resumedAt && !!keeper.has?.(item.id, item.url)), pressed: state.reopenedBy === 'person', kept: !!keeper.has?.(item.id, item.url), fileLeft: state.manualOverride || state.state === 'ready_for_review' ? keeper.fileLeft?.(item.id) || '' : '', readyToSendAt: state.readyToSendAt || 0, runAt: Math.max(state.resumedAt || 0, state.restoredAt || 0), ...(refillMode(state).mode === 'auto' ? {refillSends: true} : {}), ...(state.check ? {check: state.check} : {}), ...(state.held ? {held: state.held} : {}), ...(state.reason === 'submission_outcome_unknown' ? {afterPress: state.afterPress || ''} : {}), waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
+    record.background = {...testClock, mode: state.mode, state: state.state, receiptWriteFailed: receiptWriteFailed(record.background, state.state), submittedAt: state.submittedAt || 0, humanSubmittedAt: state.humanSubmittedAt || 0, reason: state.reason || '', handoffAt: state.handoffAt || 0, stopSource: state.reason === 'stopped' ? state.stopSource || 'unknown' : '', readyAt: state.readyAt || 0,
+      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, ...news.card(item.id), unsurePress: !!state.unsurePress, restored: !!state.restoredAt || (!!state.resumedAt && !!keeper.has?.(item.id, item.url)), pressed: state.reopenedBy === 'person', kept: !!keeper.has?.(item.id, item.url), fileLeft: state.manualOverride || state.state === 'ready_for_review' ? keeper.fileLeft?.(item.id) || '' : '', readyToSendAt: state.readyToSendAt || 0, runAt: Math.max(state.resumedAt || 0, state.restoredAt || 0), ...(refillMode(state).mode === 'auto' ? {refillSends: true} : {}), ...(state.check ? {check: state.check} : {}), ...(state.held ? {held: state.held} : {}), ...(state.reason === 'submission_outcome_unknown' ? {afterPress: state.afterPress || ''} : {}), waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
     const words = stateWords(state);
     if (state.state !== before) { progress.sign(item.id); held.sign(item.id); }
     placeFreed(before, state.state);
@@ -126,7 +127,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   // Cancel come here too. Only the moment a form becomes theirs is news. Guard: test/unit/main/background-apply-told-once.test.js.
   const isTheirs = item => (latest.get(item.id) || item.background)?.manualOverride === true;
   // The filled form waits for the person's Submit: said when it becomes so, not at each judgment of the same page (`before`: its state until now).
-  const tellFilled = (item, before) => { if (before !== 'ready_for_review') notify(activityText('readyTitle'), activityText('readyBody'), {view: 'sessions', session: item.id}, 'warn'); };
+  const tellFilled = (item, before) => { if (before !== 'ready_for_review') notify(serverText('serverNotice.readyTitle', {employer: employerOf(item)}), '', {view: 'sessions', session: item.id}, 'warn', {step: serverText('serverNotice.stepReview')}); };
   const keepStopped = item => { void keeper.snap?.(item, {handed: true})?.then(() => cache(item, latest.get(item.id))); };   // The Stop lands first, then its page is read; the state by then is kept, so a Continue stands and a Cancel still deletes the copy.
   async function markManual(item, reason, prepare, by = item.stuck === 'stopped' ? item.stopSource : '', afterPress = '', readAt = 0) {
     const known = isTheirs(item);
@@ -142,7 +143,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     log('apply', 'background application handed to the person', {session: item.id, mode: state.mode, reason, ...(state.afterPress ? {afterPress: state.afterPress} : {})});   // afterPress (form | moved): how often a Send ends on each, in the app log beside the judge's own line (A63/A65)
     if (OWN_STEPS.has(reason)) return state;
     const note = NOTICES[reason] || 'Review and submit this application yourself.';
-    notify(activityText('needsYou'), namedNotice(item, activityHandoff(reason, undefined, {goesOn: goesOnByItself(state), afterSend: !!state.attempt})), {view: 'sessions', session: item.id}, 'warn');
+    if (/^captcha_/.test(reason)) notify(serverText('serverNotice.siteCheckTitle', {employer: employerOf(item)}), '', {view: 'sessions', session: item.id}, 'warn', {step: serverText('serverNotice.stepSolve')});   // words-ok: our own hand-off reason id
+    else notify(activityText('needsYou'), namedNotice(item, activityHandoff(reason, undefined, {goesOn: goesOnByItself(state), afterSend: !!state.attempt})), {view: 'sessions', session: item.id}, 'warn');
     tellAway(item, note, reason, state);
     return state;
   }
@@ -357,18 +359,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   /** The extension's hand-over (`manual`): the reason it gives, the wall page it met and, for an unknown outcome, what the page was after the press (A63/A65). */
   const markManualFor = (item, payload) => markManual(item, wallReason(String(payload.reason || 'needs_user').slice(0, 80), {url: item.url, page: String(payload.page || '')}), undefined, undefined, afterWord(payload.afterPress), Number(payload.readAt) || 0);
-  /** Whether their cursor is in a field they typed in, kept for the drawer's card. -> the same. */
-  const noteTyping = (item, typingNow) => { if (typingNow === true) typing.add(item.id); else typing.delete(item.id); return typingNow === true; };
-  /** The extension's news about one job other than `ready`. -> the answer. */
-  async function otherNews(payload, item) {
-    if (payload.action === 'check-passed' || payload.action === 'check-still') return checkStep(payload, {item, store, owner, checks, stopped: stopAsked(item), cache});
-    if (payload.action === 'manual') {   loggedHandBack(log, item.id, payload);   // the launch's own words, when a tab could not open
-      const state = await markManualFor(item, payload);
-      return {ok: state.ok !== false, manual: true, reason: state.reason, reveal: state.reason !== 'captcha_preflight'};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
-    }
-    if (payload.action !== 'typing') return {ok: false};
-    noteTyping(item, true); cache(item, latest.get(item.id)); return {ok: true};
-  }
+  const news = createExtensionNews({store, checks, log, stopAsked, cache, latest, markManualFor});
   async function handle(payload = {}) {
     if (owner && payload.owner === owner && READ_NEWS.has(payload.action)) return readNews(payload);   // Why (13 Dec 2026): behind a poll of 18-27 s a read's news came too late for its 30 s
     return serial(async () => {
@@ -379,8 +370,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       const item = itemFor(payload.session);
       if (!item) return {ok: false};
       progress.sign(item.id);
-      if (payload.action !== 'ready') return otherNews(payload, item);
-      const held = noteTyping(item, payload.typing);
+      if (payload.action !== 'ready') return news.other(payload, item, owner);
+      const held = news.note(item, payload.typing);
       const judgment = judgments.get(payload.proof);
       if (!judgment || judgment.session !== item.id || now() - judgment.at > 120000) return {ok: false, recheck: true};
       judgments.delete(payload.proof);

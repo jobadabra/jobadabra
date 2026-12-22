@@ -1,4 +1,6 @@
 // The stored run after the person did a site's check on the held page (lib/check-resume.js): it goes on for their own Submit, and what the site answered is counted and reported.
+import {liveCard} from '../../../renderer/live-card.js';
+import {drawerStatus} from '../../../renderer/drawer-status.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
@@ -77,14 +79,19 @@ test('Try again on a held check: the same open page is looked at, also after it 
 });
 
 
-// A115: the notice at a check promises "goes on" only where this run does: a site asking again is left to the person with today's words.
-test('the notice at a check says the run goes on, then (asked twice) that the Submit is theirs', async () => {
+// A115, then A172 (owner, 22 Dec 2026, approving the toast picture: "Yes, ship it"): the notice at a check is the employer and the check, with no sentence. What it used to say,
+// who presses Send, is what the drawer says at that moment (coordinator 27: "move the assertion there"): the run goes on, then (asked twice) the Submit is theirs.
+test('the notice at a check is the employer and the check; the drawer says the run goes on, then (asked twice) that the Submit is theirs', async () => {
   const r = await rig();
+  const drawer = () => { const background = r.shown(), said = drawerStatus({background, card: liveCard(background)}); return said.text; };
   await r.tell({action: 'manual', reason: 'captcha_runtime'});
-  assert.match(r.notices.at(-1)[1], /Solve the check, then Jobadabra goes on\. You press Send\.$/);
+  assert.match(r.notices.at(-1)[0], /: the site has a check$/);
+  assert.equal(r.notices.at(-1)[1], '');
+  assert.match(drawer(), /Solve the check, then Jobadabra goes on\. You press Send\.$/);
   for (let asked = 0; asked < 2; asked++) {
     await r.tell({action: 'check-passed', solved: true});
     await r.tell({action: 'manual', reason: 'captcha_runtime'});
   }
-  assert.match(r.notices.at(-1)[1], /press Submit yourself\.$/);
+  assert.match(r.notices.at(-1)[0], /: the site has a check$/);
+  assert.match(drawer(), /After the check, use the page's own Submit\.$/);
 });

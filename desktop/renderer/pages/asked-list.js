@@ -5,6 +5,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
 import {actionButton} from './action-row.js';
+import {icon} from '../icons.js';
 import {answerControl, exactPicks} from '../question-control.js';
 import {askedItems} from '../asked-items.js';
 
@@ -29,7 +30,7 @@ function writer(row, write, isLast) {
     row.done = true;
     row.node.classList.add('is-used');
     row.node.querySelector('.ss-need-num').textContent = '✓';
-    row.body.append(el('span', 'muted small ss-ask-used', t('pagesReadyTab.usedOne')));
+    answered(row, shownOf(row));
   };
 }
 
@@ -85,7 +86,10 @@ function controls(row, {write, showInPage, typed, isLast, keep}) {
   const {item} = row, here = item.kind === 'tick' ? write && item.agreement?.text : item.kind === 'several' ? !!write : item.kind !== 'page';
   if (here) return item.kind === 'tick' ? tickPart(row, write, isLast) : answerPart(row, write && writer(row, write, isLast), typed, keep);
   if (!write) return [];
+  // Amber outline and an icon, so it reads as a button on its card; the footer keeps the one filled button (owner, 22 Dec 2026).
   row.input = actionButton(t('pagesSession.openInForm'), 'secondary', () => showInPage(item.label));
+  row.input.classList.add('is-signal', 'ss-need-open');
+  row.input.prepend(icon('external'));
   row.onPage = true;
   return [row.input];
 }
@@ -123,13 +127,22 @@ function withMemory(items, memory) {
   return merged;
 }
 
+/** An answered row: its name, then the answer and that the page has it, on one line. The knockout mark is for an open question only: the review before Send lists it again. */
+function answered(row, shown) {
+  row.node.classList.remove('is-knockout');
+  const done = el('div', 'ss-ask-done');
+  done.append(...(shown ? [el('b', '', shown)] : []), el('span', 'muted small ss-ask-used', t('pagesReadyTab.usedOne')));
+  // An agreement's name is said here too: no box is left to carry its text (Codex review on #5091).
+  row.body.replaceChildren(...rowHead({...row.item, knockout: false}, false), done);
+}
+
 /** A row that was answered here and is no longer asked by the page: its name, the answer given, "Filled in the page"; nothing to press. */
 function renderKept(row, number, shown) {
   row.done = true;
   row.shown = shown;
   row.node.classList.add('is-used', 'is-kept');
   // No box here to carry an agreement's text, so its name is always said (Codex review on #5091).
-  row.body.append(...rowHead(row.item, false), ...(shown ? [el('span', 'small', shown)] : []), el('span', 'muted small ss-ask-used', t('pagesReadyTab.usedOne')));
+  answered(row, shown);
   row.node.append(el('span', 'ss-need-num', '✓'), row.body);
 }
 

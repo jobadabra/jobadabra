@@ -35,7 +35,16 @@ export function createAppNotify(ctx) {
   // opens it. The target may also be a function (the older callers). The same message as a window toast carries the target too.
   // If macOS blocks notifications (common for an app run with npm start: "Electron" is off in System
   // Settings), the same message shows as a toast inside the window, with a one-time hint how to allow them.
-  let notificationsBlocked = false, hintedMissing = false;
+  let notificationsBlocked = false;
+  // Why (owner, 0.9.93: "too much text in this toast"): how to allow notifications is said once ever, not on every notice or every launch.
+  function firstHint() {
+    try {
+      const storage = getStorage();
+      if (storage.settings().notificationsHintAt) return false;
+      storage.saveSettings({notificationsHintAt: new Date().toISOString()});
+      return true;
+    } catch (error) { appLog('notify', 'hint not remembered', {error: error.code || error.name}); return true; }
+  }
   function openTarget(target) {
     const clean = targets.clean(target);
     if (clean) toWindow('openTarget', clean);
@@ -52,14 +61,14 @@ export function createAppNotify(ctx) {
    * popup ({yes, no, text, glyph, run, then, atOnce}): it needs the person, so the window shows a pop-up with the action, in front or waiting for their return. `run` is what "yes" does here, `then` what it
    * does in the window (renderer/own-popup.js); atOnce: a click on the notification is that "yes". -> {close()}: the need is over, the pop-up goes.
    */
-  function notify(title, body, target = null, tone = 'info', {system = false, popup = null, kind = '', place = null, slot = ''} = {}) {
+  function notify(title, body, target = null, tone = 'info', {system = false, popup = null, kind = '', place = null, slot = '', step = ''} = {}) {
     if (process.env.JOBADABRA_SMOKE) return {close() {}};
     if (!DEMO) remember({title, body, target: typeof target === 'function' ? place : target, tone, kind});   // before it is shown in any form
     const asked = popup && showPopup({message: title, detail: popup.text || body, buttons: [popup.yes, popup.no], defaultId: 0, cancelId: 1, glyph: popup.glyph, then: popup.then, popup: popup.name});
     asked?.answer.then(said => { if (said === 0) popup.run?.(); });
     const close = () => asked?.close();
     const onClick = asked ? () => { if (popup.atOnce) { close(); popup.run?.(); } } : typeof target === 'function' ? target : () => openTarget(target);
-    const toast = hint => { if (!asked) toWindow('toast', {title, body, hint, notice: true, kept: true, ...(slot ? {slot} : {}), target: typeof target === 'function' ? null : targets.clean(target), tone: toneOf(tone)}); };
+    const toast = missed => { if (!asked) toWindow('toast', {title, body, hint: missed && firstHint(), notice: true, kept: true, ...(step ? {action: {label: step}} : {}), ...(slot ? {slot} : {}), target: typeof target === 'function' ? null : targets.clean(target), tone: toneOf(tone)}); };
     if (!system && getWindow()?.isFocused()) { appLog('notify', asked ? 'pop-up in the window' : 'toast in the window', {title}); toast(false); return {close}; }
     if (!Notification.isSupported() || notificationsBlocked) { appLog('notify', 'window toast only', {title, blocked: notificationsBlocked}); toast(false); return {close}; }
     // Why (7 Nov 2026, desktop localization): callers format trusted platform templates before inserting personal values; sinks preserve the finished message.
@@ -71,7 +80,7 @@ export function createAppNotify(ctx) {
       onFailed: () => { const first = !notificationsBlocked; notificationsBlocked = true; appLog('notify', 'macOS refused it: window toast instead', {title}); toast(first); },
       onMissing: () => {
         appLog('notify', 'macOS never showed it (notifications not allowed for this app?): window toast and Dock bounce instead', {title, dev: !app.isPackaged});
-        toast(!hintedMissing); hintedMissing = true;
+        toast(true);
         if (!getWindow()?.isFocused()) app.dock?.bounce('informational');
       }});
     note.show();

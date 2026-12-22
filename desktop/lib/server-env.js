@@ -1,6 +1,7 @@
 // What the extension's requests are answered with: its token, the Applied-session bookkeeping, the Apply-with-Claude tickets, the version
 // check, and localEnv (the environment the shared worker code runs in) with the learning after a fill. Re-exported by server.js.
 // Guarded by desktop/test/unit/extension/local-server.test.js, automation.test.js, app.test.js and cover-letter.test.js.
+import {employerOf} from './fill-notice.js';
 import {savedAgain} from './saved-again.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -37,7 +38,7 @@ import {answersOffered, storeRoute} from './continue-report.js';
 import {keptFormsFor} from './kept-forms.js';
 import * as gmailOffer from './gmail-offer.js';
 import {t} from '../i18n/server-notices.js';
-import {answerReporter, appliedHook, errorWatcher, formIssue, jobName, notify, proposalReporter, sharedLogger, tellWindow} from './server-hooks.js';
+import {answerReporter, appliedHook, errorWatcher, formIssue, notify, proposalReporter, sharedLogger, tellWindow} from './server-hooks.js';
 import {NAMES} from './ai/names.js';
 import {cvFactsText} from '../shared/app-core/cv-facts.js';
 import {configForPrompt} from './config-text.js';
@@ -191,7 +192,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       appliedHook({how: 'extension'});
       try { gmailOffer.afterApply({storage, tell: tellWindow, employer: job.company}); } catch (error) { appLog('extension', `Gmail offer not made: ${error.message}`); }   // Why (2 Nov 2026, owner): the first Submit is the moment to offer Gmail; an offer that fails never undoes Applied
       const where = notionGate.notionInUse(storage) ? t('serverNotice.whereNotion') : t('serverNotice.whereApp');   // about Notion
-      notify(t('serverNotice.appliedTitle'), t('serverNotice.savedBody',{job:jobName(job),where}), {view: 'jobs', job: job.code || job.url}, 'good');
+      notify(t('serverNotice.appliedTitle', {employer: employerOf(job)}), '', {view: 'jobs', job: job.code || job.url}, 'good', {step: t('serverNotice.stepOpen')});
       return {ok: true, message: t('serverNotice.appliedMessage',{where})};
     },
     localJob: async url => { const job = await findKept(url); return job ? summary(job) : null; },

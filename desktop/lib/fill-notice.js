@@ -2,7 +2,6 @@
 import {fillOutcome} from '../renderer/fill-outcome.js';
 import {t} from '../i18n/server-notices.js';
 
-const NAMES_SHOWN = 2;
 export const STATE_WAIT_MS = 4000;   // the panel reports a moment after the fill ends: its count is the one the Applying card shows
 let waitMs = STATE_WAIT_MS;
 export const _waitMs = ms => { waitMs = ms; };   // tests
@@ -58,19 +57,25 @@ export function namedNotice(item, sentence) {
 }
 
 /**
- * The notice for a finished fill.
- * @param {{event?: object, state?: object|null, session?: object|null, name: string}} input
- * @returns {{title: string, body: string, tone: 'good'|'warn'}}
+ * The name a toast leads with: the employer, else the job's title, else "Application"; never "this job" (owner, 0.9.93).
+ * @param {{title?: string, company?: string}|null} job
+ * @param {{title?: string, company?: string}|null} [session]
+ * @returns {string}
+ */
+export function employerOf(job, session = null) {
+  return [job?.company, session?.company, job?.title, session?.title].map(text => String(text || '').trim()).find(Boolean) || t('serverNotice.application');
+}
+
+/**
+ * The notice for a finished fill: two short lines at most, the employer with its state and one link (owner, 0.9.93: "too much text in this toast notification").
+ * @param {{event?: object, state?: object|null, session?: object|null, name: string}} input `name`: the employer (employerOf)
+ * @returns {{title: string, body: '', step: string, tone: 'good'|'warn'}} `step`: the link's words
  */
 export function fillNotice({event = null, state = null, session = null, name}) {
   const outcome = fillOutcome({event, state, session});
-  const job = name, {done, total, count} = outcome;
-  if (outcome.kind === 'signin') return {title: t('serverNotice.fillSigninTitle'), body: t('serverNotice.fillSigninBody', {job}), tone: 'warn'};
-  if (outcome.kind === 'none') return {title: t('serverNotice.fillNoneTitle'), body: t('serverNotice.fillNoneBody', {job}), tone: 'warn'};
-  if (outcome.kind === 'done') return {title: t('serverNotice.fillDoneTitle'), body: t('serverNotice.fillAllBody', {job, done, total}), tone: 'good'};
-  const more = outcome.names.length > NAMES_SHOWN ? t('serverNotice.fillMore', {count: outcome.names.length - NAMES_SHOWN}) : '';
-  const body = outcome.names.length
-    ? t('serverNotice.fillLeftNamed', {job, count, done, total, names: outcome.names.slice(0, NAMES_SHOWN).join(', ') + more})
-    : t('serverNotice.fillLeftUnnamed', {job, count, done, total});
-  return {title: t('serverNotice.fillLeftTitle'), body, tone: 'warn'};
+  const employer = name, said = (title, step, tone = 'warn', count) => ({title: t(`serverNotice.${title}`, {employer, count}), body: '', step: t(`serverNotice.${step}`), tone});
+  if (outcome.kind === 'signin') return said('fillSigninTitle', 'stepSignIn');
+  if (outcome.kind === 'none') return said('fillNoneTitle', 'stepOpen');
+  if (outcome.kind === 'done') return said('fillDoneTitle', 'stepReview', 'good');
+  return said('fillLeftTitle', 'stepAnswer', 'warn', outcome.count);
 }

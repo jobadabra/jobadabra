@@ -21,7 +21,7 @@ import {START, step, streaming} from '../live-view-state.js';
 import {stageState} from '../live-frames.js';
 import {plainError} from '../run-warnings.js';
 import {askedList} from './asked-list.js';
-import {askedItems, buttonName, readyDrafts, shortQuestion} from '../asked-items.js';
+import {askedItems, buttonName, openNames, readyDrafts, shortQuestion} from '../asked-items.js';
 import {keyOf} from '../question-filter.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 import {endSending, markSending, sending, sendingSince} from '../ready-sending.js';
@@ -345,8 +345,7 @@ function watchButton(v, card) {
 }
 // The band's status, with the questions still open by name: the form's own list, or else the fields the page shows empty.
 function statusOf(v, item, card, form, drafts) {
-  const open = askedItems(form).map(one => one.label).filter(label => !drafts.includes(label));
-  return drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id), facts: v.facts, count: oneCount(form), names: [...new Set([...open, ...(v.facts?.left || []).map(box => box.label)]), ...(letterLeft(item.id) ? ['setup:cover-letter'] : [])]});   // A135: the letter counts too
+  return drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id), facts: v.facts, count: oneCount(form), names: openNames(form, {drafts, boxes: (v.facts?.left || []).map(box => box.label), letter: !!letterLeft(item.id)})});   // A135: the letter counts too
 }
 function drawCard(item, on = view?.on) {
   const form = on?.formState?.(item.id) || item.background, drafts = readyDrafts(item.background, form);

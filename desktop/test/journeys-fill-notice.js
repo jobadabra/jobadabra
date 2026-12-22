@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as review from '../lib/review.js';
-import {fillNotice, noticeName, stateSoon, watchReview} from '../lib/fill-notice.js';
+import {employerOf, fillNotice, stateSoon, watchReview} from '../lib/fill-notice.js';
+import {openNames} from '../renderer/asked-items.js';
 import '../i18n/server-notices.js';
-import {setLocale, t} from '../i18n/index.js';
+import {setLocale} from '../i18n/index.js';
 
 watchReview(review);
 
@@ -15,38 +16,36 @@ async function endOfFill(payload, event) {
   setLocale('en');
   const soon = stateSoon(session.id, 1000);
   review.report([session], {url: session.url, session: session.id, tab: 7, ...payload});
-  return fillNotice({event, state: await soon, session, name: noticeName(null, session)});
+  return fillNotice({event, state: await soon, session, name: employerOf(null, session)});
 }
 
 test('scenario: a sign-in page before the form: "Sign in to continue", never "Form filled" (16 Dec 2026)', async () => {
   const notice = await endOfFill({role: 'account', total: 2, left: 1, missing: ['Password']}, {filled: 1, left: 1});
-  assert.deepEqual([notice.title, notice.tone], [t('serverNotice.fillSigninTitle'), 'warn']);
-  assert.match(notice.body, /^Backend Engineer · Fabrikam: /, 'the session names the job, never "this job"');
+  assert.deepEqual([notice.title, notice.body, notice.step, notice.tone], ['Fabrikam: sign in to continue', '', 'Sign in', 'warn'], 'the employer, never "this job"');
 });
 
 test('scenario: the robot check left on a 17-field form: named, with the panel\'s 16 of 17, not the tally\'s 25 (16 Dec 2026)', async () => {
   const notice = await endOfFill({total: 17, left: 1, missing: ['Confirm you are not a robot']}, {filled: 25, left: 0});
-  assert.equal(notice.title, t('serverNotice.fillLeftTitle'));
-  assert.equal(notice.body, 'Backend Engineer · Fabrikam: 1 left: Confirm you are not a robot. Required filled: 16 of 17.');
+  assert.equal(notice.title, 'Fabrikam: 1 question left');
 });
 
 test('scenario: the Applying count and the notice agree: 7 of 12, 5 left (16 Dec 2026)', async () => {
   const notice = await endOfFill({total: 12, left: 5, missing: ['Work permit', 'Notice period', 'Salary', 'Start date', 'Why us']}, {filled: 5, left: 6});
-  assert.match(notice.body, /5 left: Work permit, Notice period \+3 more\. Required filled: 7 of 12\./);
+  assert.equal(notice.title, 'Fabrikam: 5 questions left');
 });
 
 test('scenario: nothing filled and no report: "Could not fill", never a success (16 Dec 2026)', async () => {
   review._reset();
-  const notice = fillNotice({event: {filled: 0, left: 0}, state: await stateSoon(session.id, 10), session, name: noticeName(null, session)});
-  assert.deepEqual([notice.title, notice.tone], [t('serverNotice.fillNoneTitle'), 'warn']);
+  const notice = fillNotice({event: {filled: 0, left: 0}, state: await stateSoon(session.id, 10), session, name: employerOf(null, session)});
+  assert.deepEqual([notice.title, notice.tone], ['Fabrikam: could not fill the form', 'warn']);
 });
 
 test('scenario: no report since the fill ended: the old counts are not used, the tally words it (Claude review, #4834)', async () => {
   review._reset(); setLocale('en');
   review.report([session], {url: session.url, session: session.id, tab: 7, total: 12, left: 9, missing: ['A']});   // a report from mid-fill
   await new Promise(resolve => setTimeout(resolve, 5));
-  const notice = fillNotice({event: {filled: 12, left: 0}, state: await stateSoon(session.id, 20), session, name: noticeName(null, session)});
-  assert.equal(notice.title, t('serverNotice.fillDoneTitle'), 'a mid-fill "9 left" must not word a finished fill');
+  const notice = fillNotice({event: {filled: 12, left: 0}, state: await stateSoon(session.id, 20), session, name: employerOf(null, session)});
+  assert.equal(notice.title, 'Fabrikam: ready to send', 'a mid-fill "9 left" must not word a finished fill');
 });
 
 test('scenario: an unchanged report after the fill ended is current: its counts word the notice', async () => {
@@ -55,14 +54,29 @@ test('scenario: an unchanged report after the fill ended is current: its counts 
   review.report([session], payload);
   const soon = stateSoon(session.id, 50);
   review.report([session], payload);   // the same state again: no listener call, but a report
-  const notice = fillNotice({event: {filled: 25, left: 0}, state: await soon, session, name: noticeName(null, session)});
-  assert.match(notice.body, /1 left: Confirm you are not a robot/);
+  const notice = fillNotice({event: {filled: 25, left: 0}, state: await soon, session, name: employerOf(null, session)});
+  assert.equal(notice.title, 'Fabrikam: 1 question left');
 });
 
 test('scenario: an account page reported mid-fill, then the form filled with no new report: not "sign in" (Claude review, #4834)', async () => {
   review._reset(); setLocale('en');
   review.report([session], {url: session.url, session: session.id, tab: 7, role: 'account', total: 2, left: 1, missing: ['Password']});
   await new Promise(resolve => setTimeout(resolve, 5));
-  const notice = fillNotice({event: {filled: 9, left: 0}, state: await stateSoon(session.id, 20), session, name: noticeName(null, session)});
-  assert.equal(notice.title, t('serverNotice.fillDoneTitle'));
+  const notice = fillNotice({event: {filled: 9, left: 0}, state: await stateSoon(session.id, 20), session, name: employerOf(null, session)});
+  assert.equal(notice.title, 'Fabrikam: ready to send');
+});
+
+// Owner, 0.9.93 live, relayed by coordinator 27: "too much text in this toast notification". Two short lines: the employer and the count, then one link. The count is the drawer's one count (A98).
+test('scenario: the "form filled" toast is the employer and the one count, no question texts, no tally (0.9.93)', async () => {
+  const notice = await endOfFill({total: 14, left: 6, count: {total: 9, left: 2}, missing: ['Data Consent', 'Please tell us if you have been a Public Official in the last 5 years?']}, {filled: 8, left: 6});
+  assert.deepEqual([notice.title, notice.body, notice.step], ['Fabrikam: 2 questions left', '', 'Answer']);
+});
+
+// Owner, A172 (relayed by coordinator 27): the toast says the number the drawer's "N questions left" says. A CV upload slot the panel counts and the drawer does not list made them differ.
+test('scenario: the toast\'s count is the drawer\'s own list: a CV upload slot in the panel\'s count only, and a cover letter still to make', async () => {
+  const slot = await endOfFill({total: 9, left: 3, count: {total: 8, left: 3}, missing: ['Visa', 'Notice period']}, {filled: 5, left: 3});
+  assert.equal(slot.title, `Fabrikam: ${openNames(review.allStates()[0]).length} questions left`);
+  assert.equal(slot.title, 'Fabrikam: 2 questions left');
+  const letter = await endOfFill({total: 9, left: 2, count: {total: 9, left: 3}, missing: ['Visa', 'Notice period'], letterAsked: true, letterMissing: true}, {filled: 5, left: 2});
+  assert.equal(letter.title, 'Fabrikam: 3 questions left');
 });
