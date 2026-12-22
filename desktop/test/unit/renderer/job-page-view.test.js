@@ -140,7 +140,7 @@ test('Submitted: what was sent, from the frozen record; an edit from the draft i
   assert.equal(sent.letter, 'Dear team');
   assert.equal(sent.note, 'Answers read from the form just before Submit.');
   assert.equal(sent.when, shortDay('2026-10-01'));
-  assert.deepEqual(sent.facts.map(([label]) => label), ['Recorded', 'Site', 'Channel', 'CV version', 'Application version', 'Agent']);
+  assert.deepEqual(sent.facts.map(([label]) => label), ['Recorded', 'Site', 'Channel', 'CV', 'Application', 'Filled by']);
   assert.equal(sent.facts.find(([label]) => label === 'Site')[1], 'Greenhouse');
   assert.equal(submittedOf({}), null, 'no record: nothing was captured');
   assert.equal(submittedOf({[SECTIONS.record]: 'only words'}), null);

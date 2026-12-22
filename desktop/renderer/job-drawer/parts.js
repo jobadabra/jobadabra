@@ -4,6 +4,7 @@
 import '../../i18n/screens-helpers.js';
 import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
+import {statusSign} from '../card-shell.js';
 import {icon} from '../icons.js';
 
 export function button(label, run, className = 'soft-button') {
@@ -13,8 +14,8 @@ export function button(label, run, className = 'soft-button') {
 }
 
 /** Build a clipboard button for unchanged text; restore its localized label after a successful copy acknowledgement. */
-export function copyButton(text, label = t('helpers.copy')) {
-  const node = Object.assign(el('button', 'link', label), {type: 'button', title: t('helpers.copyClipboard')});
+export function copyButton(text, label = t('helpers.copy'), look = 'link') {
+  const node = Object.assign(el('button', look, label), {type: 'button', title: t('helpers.copyClipboard')});
   node.addEventListener('click', () => navigator.clipboard.writeText(text).then(() => {
     node.textContent = t('helpers.copied');
     setTimeout(() => { node.textContent = label; }, 1500);
@@ -56,6 +57,53 @@ export function stateCard({icon: name = 'info', tone = 'info', title, text = '',
   if (actions.length) { const row = el('div', 'jd-actions'); row.append(...actions); words.append(row); }
   card.append(icon(name), words);
   return card;
+}
+
+/** The one neutral status card of an Application part: a round sign (card-shell.js statusSign), a title and one line. */
+export function signCard({sign = 'quiet', icon: name = '', title, text = ''}) {
+  const card = el('div', 'jd-sign-card'), words = el('div', '');
+  words.append(el('b', '', title), ...(text ? [el('p', '', text)] : []));
+  card.append(statusSign(sign, name), words);
+  return card;
+}
+
+/** A part in two columns: `main`, and `side` beside it, or under it when the drawer is narrow. */
+export function columns(main, side) {
+  const box = el('div', 'jd-columns'), left = el('div', 'jd-main'), right = el('aside', 'jd-side');
+  left.append(...main); right.append(...side);
+  box.append(left, ...(side.length ? [right] : []));
+  return box;
+}
+
+/** One titled section of a part: its heading, an optional button on its right, its content. */
+export function section(title, content, action = null) {
+  const box = el('section', 'jd-section'), head = el('div', 'jd-section-head');
+  head.append(el('h3', '', title), ...(action ? [action] : []));
+  box.append(head, ...content);
+  return box;
+}
+
+/** A question with its answer and Copy; `marks`: a pill beside the question, `note`: a quiet line under the answer. */
+export function answerRow({question, answer, marks = [], note = ''}) {
+  const row = el('article', 'jd-answer'), head = el('div', 'jd-section-head'), title = el('span');
+  title.append(el('b', '', question), ...marks.flatMap(mark => [' ', mark]));
+  head.append(title, copyButton(answer));
+  row.append(head, el('p', '', answer || '—'), ...(note ? [el('span', 'muted small', note)] : []));
+  return row;
+}
+
+/** Label and value lines of a side column. */
+export function detailList(pairs) {
+  const list = el('dl', 'jd-details');
+  for (const [label, value] of pairs) list.append(el('dt', '', label), el('dd', '', String(value)));
+  return list;
+}
+
+/** A plain bullet list. */
+export function bullets(lines) {
+  const list = el('ul', 'jd-bullets');
+  list.append(...lines.map(line => el('li', '', line)));
+  return list;
 }
 
 // Label over value, in a grid: posted, deadline, contract, work mode, salary...
@@ -102,7 +150,7 @@ export function iconRow(name, text) {
 
 // A choice of a few options, one active (components.css .segmented): Application's Preparation / Submitted. options: [[key, label]].
 export function choice(options, active, pick, label) {
-  const box = el('div', 'segmented jd-choice');
+  const box = el('div', 'segmented jd-choice is-calm');
   box.setAttribute('role', 'group');
   box.setAttribute('aria-label', label);
   for (const [key, text] of options) {

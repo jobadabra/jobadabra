@@ -5,29 +5,27 @@
 import '../../i18n/screens-helpers.js';
 import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
-import {copyButton, factGrid, group, stateCard} from './parts.js';
+import {answerRow, columns, copyButton, detailList, section, signCard} from './parts.js';
 import {documentsView} from './documents-files.js';
 
 export function submittedView({parts, page}) {
   const sent = parts.submitted;
   if (!sent) {
     return [page?.app?.applied_on
-      ? stateCard({icon: 'info', title: t('helpers.noSnapshot'), text: t('helpers.noSnapshotText')})
-      : stateCard({icon: 'file', title: t('helpers.notSubmitted'), text: t('helpers.notSubmittedText')})];
+      ? signCard({icon: 'info', title: t('helpers.noSnapshot'), text: t('helpers.noSnapshotText')})
+      : signCard({icon: 'file', title: t('helpers.notSubmitted'), text: t('helpers.notSubmittedText')})];
   }
-  const nodes = [stateCard({icon: 'check-circle', tone: 'good', title: sent.when ? t('helpers.submittedWhen', {when: sent.when}) : t('helpers.submitted'), text: sent.note || t('helpers.recordedSubmission')})];
-  if (sent.facts.length) nodes.push(factGrid(sent.facts));
-  if (sent.answers.length) {
-    nodes.push(group(t('helpers.answersSent'), sent.answers.map(item => {
-      const row = el('div', 'iv-moment');
-      const line = el('div', 'job-panel-line');
-      line.append(el('b', '', item.question), copyButton(item.answer));
-      row.append(line, el('div', '', item.answer || '—'), ...(item.edited ? [el('span', 'muted small', t('helpers.editedDraft'))] : []));
-      return row;
-    })));
+  const drafts = sent.captured === 'Kit draft';   // a record from before the form itself was kept (A211): its answers and letter were drafted, and nobody knows what was sent
+  const title = sent.when ? t('helpers.submittedWhen', {when: sent.when}) : t('helpers.submitted');
+  const status = signCard({sign: drafts ? 'warn' : 'good', title, text: drafts ? t('helpers.draftsOnly') : t('helpers.snapshotImmutable')});
+  const main = [];
+  if (sent.answers.length) main.push(section(t(drafts ? 'helpers.draftedAnswers' : 'helpers.answersSent'), sent.answers.map(item => answerRow({...item, note: item.edited ? t('helpers.editedDraft') : ''}))));
+  else main.push(section(t('helpers.answersSent'), [el('p', 'muted', sent.note || t('helpers.noCapturedAnswers'))]));
+  if (sent.letter) {
+    const box = el('div', 'jd-box is-letter');
+    box.append(...sent.letter.split(/\n\s*\n/).map(text => el('p', '', text)));
+    main.push(section(t(drafts ? 'helpers.draftedLetter' : 'helpers.letterSent'), [box], copyButton(sent.letter)));
   }
-  if (sent.letter) nodes.push(group(t('helpers.letterSent'), sent.letter.split(/\n\s*\n/).map(text => el('div', 'iv-moment', text)), copyButton(sent.letter)));
-  nodes.push(...documentsView(parts.documents || [], t('helpers.documents')));
-  nodes.push(el('p', 'muted small', t('helpers.snapshotImmutable')));
-  return nodes;
+  const facts = sent.facts.map(([label, value]) => [label, String(value).replace(/ · [0-9a-f]{10}$/, '')]);   // a CV's name, without the engine's own version mark
+  return [status, columns(main, [...documentsView(parts.documents || [], t('helpers.documents')), ...(facts.length ? [section(t('helpers.details'), [detailList(facts)])] : [])])];
 }

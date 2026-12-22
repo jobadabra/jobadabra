@@ -95,3 +95,10 @@ export function doneButton(card, count) {
   sync();
   return Object.assign(done, {sync});
 }
+
+/** The round sign of a neutral status card: good (tick), bad (cross), warn ("!"), spin (at work), quiet (an outline). `mark`: an icon's name in place of the usual one. One look for the applying drawer and the job drawer. */
+export function statusSign(kind = 'quiet', mark = '') {
+  const node = el('span', `status-sign is-${kind}`), name = mark || {good: 'tick', bad: 'close'}[kind];
+  node.append(kind === 'spin' ? el('span', 'spinner') : name ? glyph(name) : el('b', '', '!'));
+  return node;
+}
