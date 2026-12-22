@@ -50,7 +50,7 @@ function serverCard(background, cancelling) {
   const base = {live: false, meta: '', pill: pillOf(background, cancelling), frame: '', input: false, filling: '', submit: null, marks: false};
   if (background.state === 'cloud') return {...base, kind: 'waiting', title: t('pagesCloudConsent.cloudTitle'), tone: 'info', note: t('pagesCloudConsent.cloudNote')};
   if (!servedForm(background) || !HANDOFF.has(background.state)) return null;
-  // Why (A118, owner, 22 Dec 2026, on the picture: "Yes, with both changes"): answers kept here go on in the app (Continue), so no Open in my browser. `kept` is read at each draw; `server.saved` only a fill that never presses sets.
+  // Why (A118, owner, 22 Dec 2026, on the picture: "Yes, with both changes"): answers kept here go on in the app (Continue), so no Open in my browser. Whether a copy is kept is read at each draw, and only a fill that never presses marks it saved.
   const saved = background.kept === true && background.server?.saved === true;
   if (saved) {
     const filled = background.reason === 'filled_on_server';

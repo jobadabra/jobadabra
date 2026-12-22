@@ -14,6 +14,7 @@ export let tabsHandler = () => {};
 export let appliedHook = () => {};   // the app counts an application the extension saw submitted (lib/analytics.js)
 export function setAppliedHook(fn) { appliedHook = fn; }
 export let servedCopyGone = () => {};   // (session): the copy kept of a form our servers filled is deleted (bound by lib/background-apply-controller.js)
+/** Takes (session id) -> nothing, the deletion of that session's kept copy; until one is set, nothing is deleted. */
 export function setServedCopyGone(fn) { servedCopyGone = fn; }
 export let renderer = null;
 export function setRenderer(fn) { renderer = fn; }   // (url) -> {status, html} | {error}: lib/page-render.js, bound in main.js
