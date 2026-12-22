@@ -90,7 +90,7 @@ export function createAppNotify(ctx) {
       // It was shown after all: the window's copy is taken back, unless the person is already looking at the window.
       onLate: ms => {
         appLog('notify', 'shown by macOS after the wait', {title, ms});
-        if (!asked && !getWindow()?.isFocused()) toWindow('toast', {gone: true, title, body});
+        if (!asked && !getWindow()?.isFocused()) toWindow('toastGone', {title, body});
       }});
     note.show();
     return {close};

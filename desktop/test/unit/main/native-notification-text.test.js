@@ -68,5 +68,5 @@ test('a notification macOS shows after the wait takes the window’s copy back, 
   t.mock.timers.tick(1);
   assert.equal(window.length, 1);
   late();
-  assert.deepEqual(window[1], ['toast', {gone: true, title: 'Fictional title', body: 'Fictional body'}]);
+  assert.deepEqual(window[1], ['toastGone', {title: 'Fictional title', body: 'Fictional body'}]);
 }));

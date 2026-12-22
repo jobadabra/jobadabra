@@ -123,6 +123,7 @@ contextBridge.exposeInMainWorld('pilot', {
   noticesList: call('noticesList'), noticeKeep: call('noticeKeep'), noticesRead: call('noticesRead'),
   onNotices: callback => ipcRenderer.on('notices', () => callback()),   // the history has a new line (lib/notice-history.js)
   onToast: callback => ipcRenderer.on('toast', (_, toast) => callback(toast)),
+  onToastGone: callback => ipcRenderer.on('toastGone', (_, words) => callback(words)),   // macOS showed the notification after all (lib/app-notify.js)
   onOpenTarget: callback => { ipcRenderer.on('openTarget', (_, target) => callback(target)); ipcRenderer.send('appLinksReady'); },   // a clicked notification (lib/targets.js)
   onReview: callback => ipcRenderer.on('review', (_, state) => callback(state)),
   reviewWatch: call('reviewWatch'), reviewStates: call('reviewStates'), reviewFocus: call('reviewFocus'), reviewReload: call('reviewReload'),

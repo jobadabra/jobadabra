@@ -145,8 +145,8 @@ export async function init() {
   }
 
   // In-window notifications (when macOS blocks system ones).
+window.pilot.onToastGone(({title, body}) => dropToast(title, body));
 window.pilot.onToast(toast => {
-  if (toast.gone) return dropToast(toast.title, toast.body);   // macOS showed it after all (lib/app-notify.js)
   const shown = !toast.retrySave ? (typeof toast === 'string' ? toast : {...toast}) : {...toast, action: {label: settingsText('retry'), run: () => window.pilot.retrySave(toast.retrySave)}};   // a save Windows held too long: its words retry (lib/save-notice.js)
   if (toast.stopAll) shown.action = {label: t('quitPopup.stopThem'), run: () => window.pilot.sessionsStopExtension()};   // "Continuing N applications" (lib/background-continue-notice.js)
   toastMessage(shown);
