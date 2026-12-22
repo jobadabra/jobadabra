@@ -78,3 +78,15 @@ test('a merged notes PR is answered once: the next run finds it labelled and pos
   assert.ok(calls([]).some(c => c.startsWith('pr edit 9') && c.includes('notes-settled')));
   assert.deepEqual(calls([{name: 'notes-settled'}]), []);
 });
+
+test('a note answered beside one left gets its answer on its pull request, without the mark that would drop the left one', () => {
+  const rows = [{id: 'a', pr: 3, thread: '', how: 'fixed', say: 'done'}, {id: 'b', pr: 3, thread: '', how: 'left', say: 'later'}];
+  const made = [];
+  settle('o/r', 9, (...args) => {
+    if (args[1] === 'view') return JSON.stringify({state: 'MERGED', body: writeMark(rows), headRefName: 'fixer/notes-1', isCrossRepository: false, author: {is_bot: true}});
+    made.push(args);
+    return '{}';
+  });
+  assert.equal(made.length, 1);
+  assert.match(made[0].at(-1), /- done$/);
+});

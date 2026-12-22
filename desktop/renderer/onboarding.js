@@ -4,6 +4,11 @@
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {aiStop} from './ai-stop.js';
+import {employersRead, partialSites, readNone} from './find-card-model.js';
+import {partialSearch} from './run-status.js';
+import {completionText} from '../i18n/completion-notices.js';
+import {getLocale} from '../i18n/index.js';
+import {number} from '../i18n/format.js';
 export const STEPS = [
   {key: 'search', label: t('helperFlow.findJobs'), hint: t('helperFlow.onboardingSearch'), button: t('helperFlow.run')},
   {key: 'notion', label: t('helperMore.connectNotion'), hint: t('helperFlow.onboardingTracking'), button: t('helperFlow.connect')},
@@ -48,10 +53,14 @@ export const focusMode = ({notionConnected = false, gettingStarted = false} = {}
 export const ENOUGH_FEEDS = 10;
 export function employersAdvice(run, {runs = [], settings = {}} = {}) {
   if (!run || run.kind !== 'search' || run.live || run.ok === false || aiStop(run)) return null;   // the AI stopped: another search cannot go wider; the stop's own card is the only next step (14 Dec 2026)
+  // The notification's own count and words (lib/run-history.js), so the two never disagree. Why (22 Dec 2026, A196): a run that read 0 employer sites said "Only 6 employer sites searched": 6 counted every source read.
+  const sites = partialSites(run.log);
+  if (partialSearch(run) && readNone(sites)) return {text: completionText(getLocale(), 'noSiteBody', {total: number(Number(sites.total))})};
   const scouted = !!settings.lastScoutAt || [run, ...runs].some(one => one.newEmployers != null) || finished(runs, 'scout').length > 0;   // newEmployers: the finder ran inside that search; a 'scout' row: from before 12 Dec 2026
   if (!scouted) return {text: t('helperFlow.searchWider')};
-  if (run.feeds != null && run.feeds < ENOUGH_FEEDS) {
-    return {text: t('helperFlow.searchFewSites', {count: run.feeds})};
+  const read = employersRead(run.log || []);   // no employer count in the run: no claim
+  if (read && read.done < ENOUGH_FEEDS) {
+    return {text: t('helperFlow.searchFewSites', {count: read.done})};
   }
   return null;
 }

@@ -2,7 +2,7 @@
 import threading
 
 from .ai import enrich, score, slots
-from .press import budget, scorer, step_yield
+from .press import budget, scorer, stage_times, step_yield
 from .daily_helpers import for_job_matches, left_out, no_profile, none_scored, time_budget_on, to_score
 
 
@@ -186,6 +186,7 @@ def _beside(path, stores, work, stop, wait=lambda: None, counts=lambda: None, n=
 
 # Read and score jobs in their existing batch order on the run clock.
 def score_jobs(args, stores, db, run, read_profile, hidden, dismissed, time_budget):
+    stage_times.mark('reading done, scoring what is left')
     # A refresh with a time budget takes one batch end to end (owner, 7 Oct 2026: "a batch should handle it from start to finish"): the new
     # jobs it can read and score in its time, best places first; the rest waits for the next refresh and is not listed until scored.
     batch, batch_started = None, None

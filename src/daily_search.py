@@ -24,7 +24,7 @@ from .daily_helpers import (STALE_DAYS, crawl_counts, downloaded_index, for_job_
                             new_job_lines, save_run, scoring_plan, starter_sources, top_new, run_stages)
 
 from . import time_budget
-from .press import plan, resume, scorer, stage, step_yield
+from .press import plan, resume, scorer, stage, stage_times, step_yield
 from .daily_search_scoring import score_jobs, score_beside
 from .daily_search_reporting import finish_search, scheduled_updates
 
@@ -193,6 +193,7 @@ def plan_sources(args, stores, db, sources, run):
     if args.only_visits:
         feed_list = [source for source in feed_list if source.get('ats') == 'visit']
         print(f'Reading only the {len(feed_list)} page(s) read in Chrome on this Mac')
+    stage_times.mark('employer list ready')
     if employer_index.problem:  # said on the run, not only in its log: the check then crawled a small list
         run['warnings'].append(f'Employer index not downloaded ({employer_index.problem}): this check crawled {len(feed_list)} feeds, not the full list')
     return feed_list
