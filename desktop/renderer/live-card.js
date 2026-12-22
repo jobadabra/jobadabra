@@ -98,14 +98,14 @@ function reviewStep({left, judged, signIn}) {
   return {step: 'finishForm', title: t('helperFlow.reviewFilled')};
 }
 /** The card of a filled form the person reviews or finishes (the last state of liveCard): with required fields left it says they are the person's. Pure. */
-function reviewCard(background, facts, {left, filled, note, cancelling}) {
+function reviewCard(background, facts, {left, filled, note, cancelling, count}) {
   const judged = background.state === 'ready_for_review';
   // Why (16 Dec 2026, owner: "there are 2 fields left … can I just switch … and have the exact session?"; the render approved as shown): with fields left, the card says how many
   // are yours and offers Show it: the same live page, large, with the fields left numbered and named (pages/session-live.js).
   const yours = left > 0;
   const signIn = background.reason === 'sign_in_required';   // words-ok: our own hand-off reason id
   return {kind: 'review', live: true, ...reviewStep({left, judged, signIn}),
-    meta: yours && facts.fields ? t('helperFlow.filledOf', {done: facts.filled ?? facts.fields - left, of: facts.fields}) : filled ? t('helperFlow.filledBrowser', {time: filled}) : t('helperFlow.inBrowser'),
+    meta: yours && count ? t('helperState.filledOf', {done: count.total - count.left, total: count.total}) : yours && facts.fields ? t('helperFlow.filledOf', {done: facts.filled ?? facts.fields - left, of: facts.fields}) : filled ? t('helperFlow.filledBrowser', {time: filled}) : t('helperFlow.inBrowser'),
     pill: pillOf(background, cancelling), tone: 'warn', frame: '', note: signIn ? t('pagesReadyTab.signInNote') : judged ? t('helperFlow.livePageEdit') : note || t('helperFlow.applicationNeedsYou'), show: yours,
     input: true, filling: '', marks: true, submit: {on: false, hint: !judged ? t('helperFlow.usePageSubmit') : left === null ? t('helperFlow.readingPage') : t('helperFlow.requiredLeft', {count: left})}};
 }
@@ -151,7 +151,7 @@ export function liveCard(background = {}, facts = null, options = {}) {
   return wasReady(background) && card.pill ? {...card, pill: [t('pagesPipeline.ready'), 'neutral']} : card;
 }
 /** Pure: the card of the application `item` (`pageOpen`: the drawer found the hidden page of a reopening form open, so it offers Watch live); the drawer passes what its open page said (`facts`, `closed`), a row of the list what it knows, so both read one state. */
-export const sessionCard = (item, {facts = null, asks = 0, open = 0, left, closed = false, linkOff = null, pageOpen = false, check = false} = {}) => liveCard(item.background || {}, facts, {asks, open, left, check, note: item.note || '', stuck: item.stuck, linkOff, cancelling: !!item.cancelling,
+export const sessionCard = (item, {facts = null, asks = 0, open = 0, left, closed = false, linkOff = null, pageOpen = false, check = false, count = null} = {}) => liveCard(item.background || {}, facts, {asks, open, left, check, count, note: item.note || '', stuck: item.stuck, linkOff, cancelling: !!item.cancelling,
   inWindow: item.stage === 'window', closed, pageOpen, takes: answersInPage(item)});
 /** A closed card that still asks: the questions left in its title, and words that name the button it shows (A140). */
 const askingClosed = (closed, background, {asks, open = 0, left = asks}) => ({...closed, asks, open, title: left ? t('pagesPipeline.asksClosedTitle', {count: left}) : closed.title,
@@ -190,7 +190,7 @@ function liveCheckWords(background) {
   return goesOnAfterCheck(background) ? {title, note: t('helperFlow.checkThenGoesOn'), submit: null} : {title, note: t('helperFlow.solveBotYourself'), submit: {on: false, hint: t('helperFlow.afterBotSubmit')}};
 }
 
-function openCard(background, facts, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false, inWindow = false, stuck = '', pageOpen = false} = {}) {
+function openCard(background, facts, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false, inWindow = false, stuck = '', pageOpen = false, count = null} = {}) {
   const left = facts ? facts.left.length : null, filled = at(background.readyAt);
   // A form filled again after a Submit with no result keeps asking; it has no page yet, so no picture (lib/unsure-restore.js).
   if (background.state === 'queued' && background.unsurePress) return {...unsureCard(background, cancelling), live: false};
@@ -218,7 +218,7 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
     return {kind: 'ready', live: true, title: t('helperState.readySubmit'), meta: t('helperFlow.requiredFilled'), pill: pillOf(background, cancelling, {ready: true}), tone: 'good', frame: 'good',
       note: t('helperFlow.submitIsYou'), input: true, filling: '', submit: {on: true, hint: ''}, marks: false};
   }
-  return reviewCard(background, facts, {left, filled, note, cancelling});
+  return reviewCard(background, facts, {left, filled, note, cancelling, count});   // A98: the panel's one count, when its report carries it, is the drawer's N of M
 }
 
 /** A card that asks something (liveCard `asks`): one main button, to the next thing asked, or Continue on a closed form with nothing left to answer here; the rest waits in the ⋯ (owner, 19 Dec 2026, "Build it (Recommended)" on the render). */

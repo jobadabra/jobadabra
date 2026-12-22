@@ -253,6 +253,7 @@ let bindLog = () => {};
 export function onBind(fn) { bindLog = fn; }
 const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };
 // A report that shows the application form (fields, not a sign-in page) while the tab the session follows shows none: the reporting tab is further along.
+const countOf = count => (Number.isInteger(count?.total) && Number.isInteger(count?.left) && count.total > 0 && count.left >= 0 && count.left <= count.total ? {total: count.total, left: count.left} : null);
 const showsForm = payload => Number(payload?.total) > 0 && !(payload.role ? payload.role === 'account' : payload.account);
 const furtherThanBound = (id, payload) => {
   const own = last.get(id);
@@ -330,6 +331,8 @@ export function report(sessions, payload, now = Date.now()) {
   const state = {letterFailed: payload.letterFailed === true, letterAsked: payload.letterAsked === true, letterGiven: payload.letterGiven === true, id: session.id, url: page.url.split(/[?#]/)[0].slice(0, 300), tab: tabId, boot: Number.isInteger(tab) ? boot : before?.boot || '', tabAt, left: Math.max(0, Number(payload.left) || 0), total: Math.max(0, Number(payload.total) || 0), needs: String(payload.needs || '').replace(/\s+/g, ' ').trim().slice(0, 80), states,
     missing: (Array.isArray(payload.missing) ? payload.missing : []).slice(0, 30).map(label => String(label).slice(0, 120)).filter(Boolean),
     check: payload.check === true};   // the site's own check is open on the form (A166): counted in `left`, never a question
+  // A98 (owner, 22 Dec 2026, "Required + CV upload (Recommended)"): the panel's one count (extension/required-count.js), which the steps and the drawer say; two whole numbers or none.
+  state.count = countOf(payload.count);
   // Pending tracks the ring, including fields filled and then emptied. Optional items stay outside that count.
   // The AI's knockouts and personal choices drive the session card's emphasis and manual action.
   for (const key of ['pending', 'optional', 'knockouts', 'personalChoices', 'manual']) {
