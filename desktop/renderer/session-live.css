@@ -63,6 +63,7 @@
 .ss-asked > .ss-need.is-kept, .ss-asked > .ss-need.is-used:not(.is-tick) { padding-block: var(--sp-1); }
 .ss-asked > .ss-need.is-used:not(.is-tick) .ss-need-body { gap: 0; }
 .ss-asked > .ss-need.is-used:not(.is-tick) .ss-need-title { font-weight: 500; font-size: var(--fs-sm); color: var(--muted); }
+.ss-ask-said { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); color: var(--ink-2); }
 .ss-ask-done { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
 .ss-asked > .ss-need.is-used .ss-need-num { background: var(--good-soft); color: var(--good); }
 .ss-ask-done b { white-space: pre-wrap; overflow-wrap: anywhere; }

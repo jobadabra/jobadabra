@@ -238,3 +238,39 @@ test('a write that failed for another reason keeps the pick, with Use to try aga
   assert.ok(button(list, /^Use$/));
   assert.deepEqual(kept, ['kept']);
 });
+
+// A163 (22 Dec 2026, owner: "I should see a checkbox to tick"): a consent the form asks as two options, the agreeing one named by the answer call's reading.
+const CONSENT = {manual: ['Data Consent'], asks: [{key: 'k-1', type: 'radio', agreement: true, chooseable: true, agrees: 'I agree', label: 'Data Consent', options: ['I agree', 'No, I do not agree'], text: 'Data Consent: keep my data for future roles.'}]};
+
+test('a two-option consent is one unticked checkbox: ticking it picks the agreeing option, never the other', async () => {
+  const {calls, write} = recorder(), list = askedList(CONSENT, {write}), box = list.querySelector('input');
+  assert.deepEqual([box.type, !!box.checked, calls], ['checkbox', false, []]);
+  change(box, {checked: false}, 'change'); await settle();
+  assert.deepEqual(calls, [], 'an untick answers nothing');
+  change(box, {checked: true}, 'change'); await settle();
+  assert.deepEqual([calls.map(call => call[1]), list.left()], [[{key: 'k-1', choose: 'I agree', options: ['I agree', 'No, I do not agree']}], 0]);
+});
+
+for (const result of ['refused', 'failed']) {
+  test(`a consent the page ${result === 'refused' ? 'refused' : 'did not take'} is unticked, open, said on the row with the way into the form`, async () => {
+    const list = askedList(CONSENT, {write: async () => result});
+    change(list.querySelector('input'), {checked: true}, 'change'); await settle(); await settle();
+    assert.deepEqual([!!list.querySelector('input').checked, list.left(), list.answers().filter(answer => answer.choose).length], [false, 1, 0]);
+    assert.match(list.querySelector('.ss-ask-said').textContent, /did not take this answer.*Open in form/s);
+  });
+}
+
+test('while an answer is on its way the row says so, and nothing is said once the page holds it', async () => {
+  let done; const list = askedList({pending: ['City']}, {write: () => new Promise(resolve => { done = resolve; })}), row = list.querySelector('li');
+  change(row.querySelector('input'), {value: 'Zurich'}, 'input');
+  button(row, /^Use$/).click(); await settle();
+  assert.match(row.querySelector('.ss-ask-said').textContent, /Putting it in the form/);
+  done('done'); await settle();
+  assert.deepEqual([row.querySelector('.ss-ask-said'), /Filled in the page/.test(row.textContent)], [null, true]);
+});
+
+test('a consent with no clear agreeing option stays a menu of the form\'s options', () => {
+  const {agrees, ...unread} = CONSENT.asks[0];
+  const list = askedList({...CONSENT, asks: [unread]}, recorder());
+  assert.equal(list.querySelector('input[type=checkbox]'), null);
+});
