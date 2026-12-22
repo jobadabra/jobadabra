@@ -1,6 +1,6 @@
 // Integration test (extension layer): a held permit question is answered in a real page once its Location is picked, and again when the place changes (A157, via coordinator 27, 22 Dec 2026).
 // Real: a headless Chromium, the page scripts' own single-field fill and read-back, the re-ask logic (extension/permit-wait.js). Stood in: the answer call (the table's answer per place).
-/* global window */
+/* global window, document */
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import path from 'node:path';

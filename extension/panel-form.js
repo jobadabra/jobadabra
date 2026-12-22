@@ -65,6 +65,14 @@
   }
   const noQuestion = (el, menus) => (el.tagName === 'BUTTON' ? !menus.has(el) : SKIP.includes(el.type)) || el.disabled;   // a button counts only when it is a menu
   const answered = el => (el.tagName === 'BUTTON' ? window.__jobadabraReadBack.answered(el) : window.__jobadabraReadBack.holds(el));
+  // An answer of ours made for another place (permit-wait.js): the question is open until this place has its own. Returns `entries`, those ones marked unfilled.
+  function openStale(entries) {
+    for (const entry of entries) {
+      const at = entry.control || entry.el, held = at.matches?.('[data-jobadabra-stale]') ? at : at.querySelector?.('[data-jobadabra-stale]');
+      if (held && window.__jobadabraReadBack?.writtenByUs(held) !== false) entry.filled = false;
+    }
+    return entries;
+  }
   function fields() {
     const groups = new Map(), menus = new Set(window.__jobadabraReadBack.customSelects(visible));   // a menu drawn as a <button> is a question, as the fill reads it, never a button to skip
     for (const el of document.querySelectorAll('input, textarea, select, button[aria-haspopup=listbox], [role=combobox]:not(input):not(textarea):not(select)')) {   // a select-only combobox is a <div role=combobox> holding its shown choice (page/read-back.js selectOnly)
@@ -148,12 +156,7 @@
         groups.set(item.area, {el: item.area, label: item.question, required: true, filled: !item.shared && cover.answered(item.area), ai: false, unread: !aria, suggested: aria?.dataset.jobadabraSuggested || '', guess: !!aria?.dataset.jobadabraGuess, options: aria?.dataset.jobadabraOptions || ''});
       }
     }
-    // An answer of ours made for another place (permit-wait.js): the question is open until this place has its own.
-    for (const entry of groups.values()) {
-      const at = entry.control || entry.el, held = at.matches?.('[data-jobadabra-stale]') ? at : at.querySelector?.('[data-jobadabra-stale]');
-      if (held && window.__jobadabraReadBack?.writtenByUs(held) !== false) entry.filled = false;
-    }
-    return [...groups.values()];
+    return openStale([...groups.values()]);
   }
   function find(label, list = fields()) {
     const wanted = norm(label);
