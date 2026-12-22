@@ -72,8 +72,8 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   closeTab = closeFormTab, focusTab = openFormTab, verifyOpenedTab = !DEMO && process.platform === 'darwin',
   pause = ms => new Promise(resolve => setTimeout(resolve, ms)), background = () => backgroundApplyFor(storage), keepHandoff = keepForJob, backgroundRun = url => createBackgroundApplyStore(storage).read(url),
   learnUse = {remember: (labels, about) => learnedAnswers.rememberDefaults(storage, labels, about), save: payload => learnedAnswers.save(storage, payload)}}) {
-  // A159: a "Was it sent?" a day old is settled by the Gmail check's own evidence and reported (lib/unknown-settle.js); nothing there fills or sends.
-  if (!DEMO) startUnknownSettle({pipeline, storage, terminals, background, leaveOut, log: appLog, report: ({key, seconds}) => reportProblem({key, signal: 'state', check: 'sent-unknown-long', code: 'day', seconds})});
+  // A159: a "Was it sent?" a day old is settled by the Gmail check's own evidence, and reported only when it cannot be (lib/unknown-settle.js); nothing there fills or sends.
+  if (!DEMO) startUnknownSettle({pipeline, storage, terminals, background, leaveOut, log: appLog, report: said => reportProblem({...said, signal: 'state', check: 'sent-unknown-long'})});
   const reopenedAt = new Map();   // session id -> when Reopen last opened its form: a second press inside REOPEN_MS opens nothing
   const reopening = new Map();   // session id -> the pending extension acknowledgement shared with a second press
   const checkedSessions = sessionIpc(ipcMain, appLog);
