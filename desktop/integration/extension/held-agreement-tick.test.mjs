@@ -46,7 +46,17 @@ const CONSENT_OPTIONS = ['Yes, I consent to this.', 'No, I do not consent.'];
 const CONSENT = `<fieldset id="privacy"><legend>Do you consent to the privacy notice? *</legend>${CONSENT_OPTIONS.map((name, n) => `<label><input type="radio" name="privacy" value="c${n}" required> ${name}</label>`).join('')}</fieldset>`;
 // The "Data Consent" question of a real posting as its page draws it (read 22 Dec 2026, headless, nothing typed or sent): a required radio pair. `required` added: the page marks it by style.
 const RECORDED = `<fieldset class="_container_8c4kb_28 _fieldEntry_1jxsh_28 ashby-application-form-input-radio-group"><label class="_heading_f7cvd_52 _required_f7cvd_91 _label_1jxsh_42 ashby-application-form-question-title" for="_systemfield_data_consent_ack">Data Consent</label><div class="_description_1jxsh_48 ashby-application-form-question-description"><p>Je donne à Doctolib l'autorisation de conserver mes données pour un usage en rapport aux futurs postes à pourvoir, ceci pour un maximum de 730 jours après la fin du traitement de ma présente candidature.</p><p><em>Note: The consent period lasts for 730 days </em></p></div><div class="_option_8c4kb_34 false ashby-application-form-input-radio-group-option"><span class="_container_132c8_28" data-disabled="false"><span class="_circle_132c8_77"></span><input type="radio" required id="eed3bfee-fd32-4f9b-bc5d-5f187b0ced9d__systemfield_data_consent_ack-labeled-radio-0" name="eed3bfee-fd32-4f9b-bc5d-5f187b0ced9d__systemfield_data_consent_ack" class="ashby-application-form-input-radio-group-option-radio"></span><label for="eed3bfee-fd32-4f9b-bc5d-5f187b0ced9d__systemfield_data_consent_ack-labeled-radio-0" class="_label_8c4kb_42  ashby-application-form-input-radio-group-option-label">I agree</label></div><div class="_option_8c4kb_34 false ashby-application-form-input-radio-group-option"><span class="_container_132c8_28" data-disabled="false"><span class="_circle_132c8_77"></span><input type="radio" required id="eed3bfee-fd32-4f9b-bc5d-5f187b0ced9d__systemfield_data_consent_ack-labeled-radio-1" name="eed3bfee-fd32-4f9b-bc5d-5f187b0ced9d__systemfield_data_consent_ack" class="ashby-application-form-input-radio-group-option-radio"></span><label for="eed3bfee-fd32-4f9b-bc5d-5f187b0ced9d__systemfield_data_consent_ack-labeled-radio-1" class="_label_8c4kb_42  ashby-application-form-input-radio-group-option-label">No, I do not agree</label></div></fieldset>`;
-Object.assign(BOXES, {accepts: RECORDED, asks: RECORDED, several: SEVERAL, most: AT_MOST_TWO, consent: CONSENT, colour: CONSENT.replace('Do you consent to the privacy notice?', 'Which colour do you prefer?')});
+// A menu the page draws itself, typed neither as a select nor a text box (a button with a listbox that exists only while open): A164, 22 Dec 2026, a "Location" menu a Use never opened.
+const CITIES = ['Amsterdam, Netherlands', 'Zurich, Switzerland', 'Belgrade, Serbia'];
+const OWN_MENU = `<div id="place"><label id="place-label" for="location">Location *</label> <button type="button" role="combobox" id="location" aria-haspopup="listbox" aria-expanded="false" aria-required="true" aria-labelledby="place-label"><span>Select your city</span></button></div>
+<script>(() => { const button = document.getElementById('location'); button.addEventListener('click', () => { const open = document.getElementById('cities'); if (open) { open.remove(); button.setAttribute('aria-expanded', 'false'); return; }
+  const list = document.createElement('ul'); list.setAttribute('role', 'listbox'); button.setAttribute('aria-expanded', 'true');
+  const popup = document.createElement('div'); popup.id = 'cities'; const search = document.createElement('input'); search.type = 'text'; search.placeholder = 'Start typing your city'; popup.append(search, list); button.setAttribute('aria-controls', 'cities-list-not-there');
+  // As the live menu: nothing is listed until something is typed in the popup's own search box.
+  search.addEventListener('input', () => { list.replaceChildren(); if (!search.value.trim()) return;
+    for (const name of ${JSON.stringify(CITIES)}.filter(city => city.toLowerCase().includes(search.value.trim().toLowerCase()))) { const item = document.createElement('li'); item.setAttribute('role', 'option'); item.textContent = name; item.addEventListener('click', () => { button.firstElementChild.textContent = name; popup.remove(); button.setAttribute('aria-expanded', 'false'); }); list.append(item); } });
+  document.getElementById('place').append(popup); search.focus(); }); })();</script>`;
+Object.assign(BOXES, {menu: OWN_MENU, accepts: RECORDED, asks: RECORDED, several: SEVERAL, most: AT_MOST_TWO, consent: CONSENT, colour: CONSENT.replace('Do you consent to the privacy notice?', 'Which colour do you prefer?')});
 
 let standIn, context, worker, profile, app, acceptConsents = true;
 // Only the AI model's own reply is made up: it reads the consent as one. Everything after it is the app's and the extension's own code.
@@ -98,7 +108,7 @@ before(async () => {
     if (!(body?.fields || []).some(each => each.label === 'Data Consent')) return {answers: [], usd: 0};
     return {...await answerForm({...engine}, {url: body.url, fields: body.fields, page_text: 'x'}, model(body.fields)), usd: 0};
   };   // the AI knows nothing here; it only says what it was asked
-  standIn = await createStandIn({contact: CONTACT, jobs}, {answer, background: handled, pageKind: () => ({role: 'form', kind: 'form', botCheck: false, by: 'ai'}), routes: {'/extension/fill-settings': () => ({ok: true, checkEligibility: true, clickDropdowns: true, acceptConsents, testMode: false}), '/extension/account-judge': judge, '/extension/review': body => { reviews.push(body); return {}; }}});
+  standIn = await createStandIn({contact: CONTACT, jobs}, {answer, background: handled, pageKind: () => ({role: 'form', kind: 'form', botCheck: false, by: 'ai'}), routes: {'/extension/pick-choice': body => ({choice: (body?.options || []).find(each => each.startsWith(body.value)) || ''}), '/extension/fill-settings': () => ({ok: true, checkEligibility: true, clickDropdowns: true, acceptConsents, testMode: false}), '/extension/account-judge': judge, '/extension/review': body => { reviews.push(body); return {}; }}});
   ({context, worker, profile} = await openNightBrowser({chromium, standIn, extensionDir: EXTENSION_DIR, owned: true, storage: {backgroundOwner: OWNER}}));
   await context.route('https://jobs.example.test/**', route => {   // the fictional employer: nothing reaches a network
     if (route.request().method() === 'POST') posts.push(route.request().url());
@@ -276,4 +286,10 @@ test('the recorded consent radio, whole chain: with Accept consents off it is le
     const [item] = drawerOf(job, report());
     assert.deepEqual([item.label, item.kind, item.consent, item.options], ['Data Consent', 'choice', true, ['I agree', 'No, I do not agree']]);
   } finally { acceptConsents = true; }
+}));
+
+test('a Use on a menu the page draws itself opens it and picks the option that was typed for', {timeout: CAP_MS + 30000}, clocked(CAP_MS, async () => {
+  const {job, page} = await heldForm('menu');
+  const given = await answerHeld(await job.item(), [{label: 'Location', value: 'Zurich'}], job.controller.heldParts);
+  assert.deepEqual([given.ok, (await page.locator('#location').innerText()).trim(), posts], [true, 'Zurich, Switzerland', []], JSON.stringify(given));
 }));

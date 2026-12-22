@@ -131,7 +131,7 @@
       const row = rowOf[item.field];
       if (!row || row.filled || row.legal) continue;
       let ok = null;
-      if (row.type === 'combobox') { if (armCombo(item.field, item.value)) armed.push(row.label); continue; }
+      if (row.type === 'combobox' || row.custom) { if (armCombo(item.field, item.value)) armed.push(row.label); continue; }   // a menu the page draws itself may be typed 'select' (a button with a listbox)
       else ok = pickAnswerChoice(row, item);
       if (ok === true) filled += 1;
       recordChoiceResult(ok, row, item, todo, review);

@@ -1,0 +1,55 @@
+{
+ "shape": "a city menu drawn as a button, its popup listing nothing until something is typed in its own search box",
+ "origin": "hand-cut",
+ "why": "A164 (22 Dec 2026, live on 0.9.93): a Location answer was never put in: the fill did not type in the popup's search box",
+ "control": {
+  "build": "0.9",
+  "failed": "the Location menu keeps its placeholder"
+ },
+ "sample": "a hosted application form built with a design library's select (names and values made up)",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/acme/city-search/application",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": [
+    {
+     "field": "city",
+     "question": "Location *",
+     "value": "Zurich",
+     "confidence": "high",
+     "note": "",
+     "category": "other",
+     "use": "fill"
+    }
+   ]
+  },
+  "/extension/pick-choice": {
+   "ok": true,
+   "choice": "Zurich, Switzerland"
+  }
+ },
+ "expect": {
+  "present": [
+   "#city[data-value=\"Zurich, Switzerland\"]"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 45
+ },
+ "start": "panel"
+}
