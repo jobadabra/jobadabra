@@ -25,11 +25,13 @@ export async function answerRoute(env, body, { answerForm, answerContext, json, 
   const all = askedOf(body.fields), aiClient = clientFor();
   // A form the night filled (the desktop app's Ready to send, Open in Chrome) or a restored one: its answers come back as they were, no AI; only a question it did not see is asked.
   const known = env.nightAnswers?.(body.url, all) || null;
-  const still = known?.open ? await openAgain(env, known, { context: () => answerContext(env, body.url), client: aiClient }) : known;
+  const still = known?.open ? await openAgain(env, known, { context: () => answerContext(env, body.url), client: aiClient, url: body.url }) : known;
   const night = recheckKept(still, all, !!aiClient);   // a restored date or number is asked once (kept-recheck.js)
   const fields = night ? night.rest : all, back = still?.back || [];
   for (const said of still?.restamp || []) await env.onAsked?.(body.url, said);
-  if (night) await env.onNightAnswers?.({ fields: all.length, fromNight: night.answers.length, asked: fields.length, open: still.stays?.length || 0, ...(still.again ? { again: still.again } : {}) });
+  // The open and re-asked questions by the page's own ids, never their words, so the log says which question stayed (A161).
+  const ids = (some) => (some || []).slice(0, 5).map((id) => String(id).slice(0, 60));
+  if (night) await env.onNightAnswers?.({ fields: all.length, fromNight: night.answers.length, asked: fields.length, open: still.stays?.length || 0, ...(still.stays?.length ? { openIds: ids(still.stays) } : {}), ...(still.covered ? { coveredIds: ids(still.covered) } : {}), ...(still.again ? { again: still.again } : {}) });
   if (night && !fields.length) return json({ answers: [...night.answers, ...back], eligible: true, usd: 0, night: true });
   // The desktop app can answer with the user's own Claude Code (env.aiClient); the Worker needs its key.
   if (!aiClient) return json({ error: 'AI is not set up on this Worker (ANTHROPIC_API_KEY)' }, 503);

@@ -8,6 +8,8 @@ import {test} from 'node:test';
 import {createKeptForms} from '../../../lib/kept-forms.js';
 import {handleExtension} from '../../../shared/app-core/extension.js';
 
+import {createAskCovered} from '../../../lib/ask-covered.js';
+import {keyOf} from '../../../renderer/question-filter.js';
 const JOB = 'https://jobs.example.test/role-1', PAGE = 'https://jobs.example.test/apply/1', TAB = `${PAGE}#jobpilotto-fill=s1`;
 const FIELDS = [['first', 'First name'], ['years', 'Years of Python'], ['notice', 'Notice period'], ['visa', 'Do you need a visa?'], ['languages', 'Which languages do you speak?']]
   .map(([field, label]) => ({field, label, type: 'text'}));
@@ -15,7 +17,7 @@ const said = (field, value, use = 'fill') => ({field, value, use, confidence: us
 const FIRST = [said('first', 'Ada'), said('years', '6'), said('notice', '1 month'), said('visa', 'No', 'propose')];   // languages: left out, nothing known
 
 /** One fill through the real route. `ai`: what the AI answers. -> {open: the questions left to the person, asked: the fields the AI was asked, typed: what the page now holds}. */
-async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = '', touched = [], failPart = 0, fields: FORM = FIELDS, permit = null} = {}) {
+async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = '', touched = [], failPart = 0, fields: FORM = FIELDS, permit = null, covered = null, counts = []} = {}) {
   const asked = [], judged = [];
   let running = 0, together = 0;
   const reply = said => ({stop_reason: 'end_turn', usage: {input_tokens: 1, output_tokens: 1, billing: 'subscription'}, content: [{type: 'text', text: JSON.stringify(said)}]});
@@ -36,7 +38,7 @@ async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = 
     return reply({eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], answers: ai.filter(each => fields.includes(each.field))});
   }}};
   const env = {EXTENSION_TOKEN: 'fictional', aiClient, PROFILE_TEXT: `Name: Ada\nPython: 6 years\nNotice: ${notice}${more}`, ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', store: {findJob: async () => null},
-    nightAnswers: (page, fields) => kept.answersFor(page, fields, job), onKeptChecked: (page, checked) => { kept.markChecked(page, checked, job); }, onAsked: (page, what) => { kept.noteAsked(page, what, job); }, ...(permit ? {isPermit: permit} : {})};
+    ...(covered ? {askCovered: covered} : {}), onNightAnswers: said => { counts.push(said); }, nightAnswers: (page, fields) => kept.answersFor(page, fields, job), onKeptChecked: (page, checked) => { kept.markChecked(page, checked, job); }, onAsked: (page, what) => { kept.noteAsked(page, what, job); }, ...(permit ? {isPermit: permit} : {})};
   const response = await handleExtension(new Request('http://127.0.0.1/extension/answer', {method: 'POST', headers: {Authorization: 'Bearer fictional', 'content-type': 'application/json'}, body: JSON.stringify({url, fields: FORM})}), env);
   const body = await response.json();
   assert.equal(response.status, 200, JSON.stringify(body));
@@ -207,4 +209,35 @@ test('a permit or sponsorship question left open is asked again after a restart,
   const again = await fill(kept, [...FIRST.filter(each => each.field !== 'visa'), said('visa', 'No', 'propose')], {permit});
   assert.deepEqual(again.judged, [], 'no AI call about which lines changed');
   assert.deepEqual(again.asked, ['visa'], 'the permit question goes back to the answer call; the other open question stays as it was');
+});
+
+// A161 (22 Dec 2026, met live): a question a saved answer covers stayed open after every restart, because only a changed saved line asked it again.
+const settingsWith = labels => ({settings: () => ({questionVerdicts: Object.fromEntries(labels.map(label => [keyOf(label), {reuse: 'reusable', covered_by: label}]))})});
+
+test('a question a saved answer covers is asked again after a restart, once, and the others stay as they were', async () => {
+  const {kept} = await filledThenRestarted(), covered = createAskCovered(settingsWith(['Which languages do you speak?'])), counts = [];
+  const still = [...FIRST];   // the AI leaves it empty again
+  const again = await fill(kept, still, {covered, counts});
+  assert.deepEqual(again.judged, [], 'no AI call about which lines changed');
+  assert.deepEqual([...new Set(again.asked)], ['languages']);   // the answer call itself reads a left-out field a second time
+  assert.deepEqual(counts.at(-1).coveredIds, ['languages'], 'the log says which question was asked again');
+  assert.deepEqual(counts.at(-1).openIds, ['visa'], 'and which stayed open');
+  assert.deepEqual((await fill(kept, still, {covered})).asked, [], 'once per run: the next check asks nothing');
+});
+
+test('the covered answer the AI then gives is typed', async () => {
+  const {kept} = await filledThenRestarted(), covered = createAskCovered(settingsWith(['Which languages do you speak?']));
+  const again = await fill(kept, [...FIRST, said('languages', 'English')], {covered});
+  assert.equal(again.typed.languages, 'English');
+});
+
+test('a covered question the person emptied stays theirs', async () => {
+  const {kept, first} = await filledThenRestarted(), covered = createAskCovered(settingsWith(['Years of Python']));
+  kept.save('s1', JOB, snapshot({...first.typed, years: ''}), {byPerson: true});
+  assert.equal((await fill(kept, FIRST, {covered})).asked.includes('years'), false);
+});
+
+test('with no saved answer covering it, a question stays open as before', async () => {
+  const {kept} = await filledThenRestarted();
+  assert.deepEqual((await fill(kept, FIRST, {covered: createAskCovered(settingsWith([]))})).asked, []);
 });

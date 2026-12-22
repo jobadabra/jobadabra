@@ -59,12 +59,16 @@ const asOpen = (each) => (each.answer && each.answer.use === 'fill' ? { ...each.
  * `known`: a restored form's {answers, rest, open: [{field, label, answer (null: the AI gave none), facts: [fingerprints saved when it was asked]}]}. `context()`: what an answer rests on now.
  * -> known with `rest` less the questions that stay open, our own answers to fill again added to `answers`, `stays` (the open fields), `back` (their answers) and `restamp` ([{asked, facts}] for env.onAsked): the new lines that were read and do not concern them.
  */
-export async function openAgain(env, known, { context, client }) {
+export async function openAgain(env, known, { context, client, url = '' }) {
   // Why (A157, 22 Dec 2026, met live on 0.9.89): a sponsorship question left open stayed open after every restart: only a changed saved line asks again, and the work table
   // (env.WORK_TABLE) is not a line, so saving a permit never reached it. A permit or sponsorship question (env.isPermit, the test kept-forms uses) is never kept open: it stays
   // among the questions asked, and the code answers it from the table (work-answer.js applyPermits), or leaves it to the person again.
   const permits = known.open.filter((each) => env.isPermit?.(each.label));
   if (permits.length) known = { ...known, open: known.open.filter((each) => !permits.includes(each)) };
+  // Why (A161, 22 Dec 2026, met live): a question the AI once left empty stayed open after every restart although a saved answer covered it: only a new line asked again. Such a question
+  // (env.askCovered, once a run) goes back to the answer call like a permit one. Never one the person emptied.
+  const covered = client ? known.open.filter((each) => !each.answer?.value && !each.emptied && env.askCovered?.(each.label, url)) : [];
+  if (covered.length) known = { ...known, open: known.open.filter((each) => !covered.includes(each)), covered: covered.map((each) => each.field) };
   if (!known.open.length) return known;
   const lines = factLines(await context()), stays = [], restamp = [];
   const groups = new Map();   // questions asked on the same saved lines are judged together
