@@ -184,8 +184,10 @@
     const needed = list.filter(f => f.required || f.ai || f.changed || f.draft);
     shown = needed.filter(f => !f.filled);
     const letterMissing = renderLetter(list, account);
-    // Why (14 Nov 2026; QA N11): the ring and bar share required-count.js. A known agreement or page veto can still require the person even when every counted answer is full.
-    const tally = window.__jobadabraRequiredCount(list.map(f => ({required: f.required, filled: f.filled, type: f.el?.type, blocks: !!(f.ai || f.changed || f.draft)})));
+    // Why (14 Nov 2026; QA N11; A135, 22 Dec 2026): the ring and bar share required-count.js, plus a cover letter the form waits on. A known agreement or page veto can still require the person even when every counted answer is full.
+    const fields = window.__jobadabraRequiredCount(list.map(f => ({required: f.required, filled: f.filled, type: f.el?.type, blocks: !!(f.ai || f.changed || f.draft)})));
+    // A135 (owner, 22 Dec 2026, via coordinator 27, AskUserQuestion: "Ship, and count it (Recommended)"): a cover letter the form asks for and the app has not got ready is one more left in the one count.
+    const tally = letterMissing ? {...fields, total: fields.total + 1, left: fields.left + 1} : fields;
     const total = needed.length, left = shown.length, pageMark = needsNow ? '' : (m => (['form', 'account', 'sign-up'].includes(m) ? '' : m || 'reading'))(document.documentElement.getAttribute('data-jobadabra-page') || ''), ready = !moved && !pageMark && total > 0 && left === 0 && !session?.resultUnknown && !letterMissing, needsYou = needsNow || manual[0]?.label || '';
     counts = {total: tally.total, left: tally.left};   // Why: the stopped note reads total − left as the answers held, which the filled required ones still are
     const done = tally.total ? Math.round(100 * (tally.total - tally.left) / tally.total) : 0;

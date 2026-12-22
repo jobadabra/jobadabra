@@ -1832,15 +1832,16 @@
         <div class="ss-next" id="ss-decision">
           <div class="ss-question" id="ss-question"></div>
         </div>
+        <!-- A135 (owner's live test of 0.9.87): the cover letter the form asks for and the app has not got ready, said above the one list, so a drawer that asks its questions itself (and hides the list) says it too. -->
+        <div class="ss-before" id="ss-before" hidden>
+          <div class="ss-before-row" id="ss-before-letter" hidden><span class="ss-before-mark">!</span><div><b id="ss-before-letter-title" data-i18n="screenStaticMain.text91">HIGH PRIORITY · Cover letter</b><small id="ss-before-letter-sub"></small></div><button class="secondary" id="ss-before-letter-btn" data-i18n="screenStaticMain.text92">Set cover letter</button></div>
+        </div>
         <!-- The one list: what is left for you, numbered, with the form's progress as a thin bar; the handled ones folded into the footer. -->
         <section class="ss-fact-card ss-needs" id="ss-needs-card" hidden>
           <div class="ss-fact-head">
             <i data-icon="alert"></i>
             <div class="ss-needs-words"><b id="ss-needs-title"></b><span class="muted small" id="ss-needs-sub"></span></div>
             <span class="ss-needs-right"><span id="ss-form-pill"></span></span>
-          </div>
-          <div class="ss-before" id="ss-before" hidden>
-            <div class="ss-before-row" id="ss-before-letter" hidden><span class="ss-before-mark">!</span><div><b id="ss-before-letter-title" data-i18n="screenStaticMain.text91">HIGH PRIORITY · Cover letter</b><small id="ss-before-letter-sub"></small></div><button class="secondary" id="ss-before-letter-btn" data-i18n="screenStaticMain.text92">Set cover letter</button></div>
           </div>
           <ul class="ss-checks ss-needs-list" id="ss-needs"></ul>
           <div class="panel-foot" id="ss-needs-send" hidden><p class="message" id="ss-needs-send-text"></p><button class="primary" id="ss-needs-send-btn" data-wand data-i18n="screenStaticMain.text96">Send answers</button></div>

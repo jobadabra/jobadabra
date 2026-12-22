@@ -1,6 +1,7 @@
 // Session page: the form's progress (the list's thin bar and its pill), the "Filled answers" fold, the missing-letter row, and the CV actions the ⋯ menu offers
 // (owner, 9 Dec 2026: one list, the rest folded; Tailor my CV, Check match and Add job to my list moved from a row into ⋯). Moved out of session-needs.js, which calls
 // showFormCard from showFormState. Guarded by test/unit/main/form-tab-closed.test.js, test/unit/renderer/letter-applying.test.js and need-proposal.test.js.
+import {noteLetter} from '../letter-open.js';
 import {shownQuestion} from '../full-question.js';
 import '../../i18n/screens-pages.js';
 import {addWords} from './add-result.js';
@@ -69,11 +70,12 @@ function showBefore(item, account = false, letterGiven = false, letterAsked = fa
   show($('ss-before-letter'), false);
   show($('ss-before'), false);
   // A sign-in or sign-up page is not the application: no CV goes there (owner, 8 Oct 2026).
-  if (isSubmitted(item) || !item.url || account) return;
+  if (isSubmitted(item) || !item.url || account) { noteLetter(item, false); return; }
   cvInfo(item.url, letterGiven, letterFailed).then(info => {
     if (!info || read !== beforeRead) return;
     const letter = info.coverLetterStatus;
     const letterMissing = letterAsked && letter && !letter.ready;
+    noteLetter(item, letterMissing);   // A135: the drawer counts it as one more left
     show($('ss-before-letter'), !!letterMissing);
     show($('ss-before'), !!letterMissing);
     if (!letterMissing) return;

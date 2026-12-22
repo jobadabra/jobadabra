@@ -63,7 +63,16 @@ before(() => {
       const box_ = id => document.getElementById(id).getBoundingClientRect(), name = document.getElementById('ss-title'), role = document.getElementById('ss-role');
       const head = {tops: ['ss-title', 'ss-view-job', 'ss-tell', 'ss-drawer-close'].map(id => Math.round(box_(id).top + box_(id).height / 2)), companyCut: name.scrollWidth > name.clientWidth, roleCut: role.scrollWidth > role.clientWidth,
         hover: document.getElementById('ss-title-row')?.title || '', close: document.getElementById('ss-drawer-close').className};
-      return {head, stopped, filling, pressed, asks, cursor, read: cards.map(text => /Filling the application|This form was closed/.test(text)), tryAgain: [...cards, pressed.text].some(text => /try again/i.test(text))};
+      // A135: the form asks for a cover letter and the app's letter is not ready; the drawer asks the questions itself, so the one list (and the letter row in it) is hidden.
+      const {reviewStates} = await import('./pages/session-needs.js'), {renderNextStep, sessionList} = await import('./pages/sessions.js');
+      const asksItem = sessionList.find(one => one.id === 'live-asks');
+      const titleBefore = document.getElementById('ss-next-title')?.innerText.trim() || '';
+      reviewStates.set('live-asks', {...asksItem.background, total: 3, left: 2, letterAsked: true, states: {}});   // the session's own questions stay; its form asks for a letter
+      renderNextStep(asksItem);
+      await new Promise(done => setTimeout(done, 1500));   // the letter's state is asked of main (cvInfo)
+      const row = document.getElementById('ss-before-letter');
+      const letter = {shown: !!row?.offsetParent, inDrawer: !!row?.closest('#ss-drawer'), text: (row?.innerText || '').replace(/\s+/g, ' ').trim(), listShown: !!document.getElementById('ss-needs-card')?.offsetParent, titleBefore, title: document.getElementById('ss-next-title')?.innerText.trim() || ''};
+      return {head, stopped, filling, pressed, asks, cursor, letter, read: cards.map(text => /Filling the application|This form was closed/.test(text)), tryAgain: [...cards, pressed.text].some(text => /try again/i.test(text))};
     }});
 });
 
@@ -110,4 +119,16 @@ test('A162: a long job title keeps one header row: the company whole, the role c
   assert.deepEqual([head.companyCut, head.roleCut], [false, true], 'only the role is cut');
   assert.equal(head.hover, `E2E Asks Co · ${LONG_TITLE}`);
   assert.match(head.close, /\bsecondary\b/, 'Close is outlined like the flag beside it');
+});
+
+// A135 (owner's live test of 0.9.87, Doctolib): the page's panel said "The cover letter still has placeholders to complete"; the drawer never said it, because its letter row sat inside the
+// one list, which a drawer that asks its questions itself hides.
+test('A135: a form that asks for a cover letter the app has not got ready says so in the drawer, with its button', live, () => {
+  const {letter} = probe.result;
+  assert.equal(letter.listShown, false, 'positive control: the drawer asks the questions itself, the one list is hidden');
+  assert.deepEqual([letter.shown, letter.inDrawer], [true, true], JSON.stringify(letter));
+  assert.match(letter.text, /Cover letter/);
+  // Owner, 22 Dec 2026, via coordinator 27, AskUserQuestion: "Ship, and count it (Recommended)": while the letter is not ready it is one more left.
+  assert.match(letter.titleBefore, /· 1 left/, 'positive control: one question left before the form asks for a letter');
+  assert.match(letter.title, /· 2 left/, JSON.stringify(letter));
 });
