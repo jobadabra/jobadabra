@@ -6,6 +6,7 @@ import {test} from 'node:test';
 import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
 import {checkEnd, createCheckFlow, goesOnByItself, lookAgain, wentOn} from '../../../lib/check-resume.js';
+import {continueApplication} from '../../../lib/continue-application.js';
 
 const URL_ = 'https://jobs.example.test/held', CONFIG = {mode: 'auto', chosenAt: 'chosen', autoConfirmedAt: 'confirmed', auto: {waitMin: 0}};
 async function rig() {
@@ -112,4 +113,21 @@ test('the notice at a check is the employer and the check; the drawer says the r
   }
   assert.match(r.notices.at(-1)[0], /: the site has a check$/);
   assert.match(drawer(), /After the check, use the page's own Submit\.$/);
+});
+
+// A form the A200 race left held (the check passed, then handed over again), after the restart an update brings: its page is gone, and Continue fills it.
+test('a solved check left held by a late hand-over: once its page is gone, Continue goes on with it', async () => {
+  const r = await rig();
+  await r.tell({action: 'manual', reason: 'captcha_preflight'});
+  await r.tell({action: 'check-still'});
+  await r.tell({action: 'check-passed', solved: false});
+  await r.tell({action: 'manual', reason: 'captcha_preflight'});
+  const item = {id: 's1', url: URL_}, kept = await r.saved(), went = [];
+  assert.deepEqual([kept.manualOverride, kept.check], [true, {again: 2, solved: false}], 'held, as seen');
+  const browser = () => ({sessionsWithPage: async () => new Set()});
+  const controller = {canQueue: async () => ({ok: true}), heldParts: {store: r.store, browser, reopen: async (_, state) => went.push(['reopen', state.state]),
+    askAgain: other => r.store.afterCheck(other.url, other.id, 'o1', {retry: true})}};
+  const answer = await continueApplication(item, {kept, refill: {mode: 'fill', capped: ''}, controller, fresh: async () => { went.push(['fresh']); return {ok: true}; }});
+  assert.equal(answer.ok, true);
+  assert.deepEqual(went, [['reopen', 'queued']], 'the same run is queued again and its page opened');
 });
