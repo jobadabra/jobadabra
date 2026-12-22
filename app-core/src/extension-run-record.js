@@ -2,6 +2,8 @@
 // the run's Notion page body (runBlocks) and the store-neutral run record and its data (runRecord, runData). No Notion calls and no AI: logRun in extension.js writes them.
 // Guarded by app-core/test/extension.test.js and desktop/test/unit/extension/local-server.test.js.
 
+import { valuesOf } from './fill-values.js';
+
 // "Billed to" in 🎏 Agent Runs, from the answer's own usage (the desktop app's client may be any engine; the Worker's own is Anthropic's).
 // The same words as src/ai/providers/__init__.py PLAN_BILLED and API_BILLED; a provider without a row here is Anthropic's.
 const API_BILLED = { anthropic: 'Anthropic API credits', openai: 'OpenAI API credits', google: 'Gemini API credits', openrouter: 'OpenRouter credits' };
@@ -85,11 +87,12 @@ export function notionExtras(f) {
 }
 
 // The page body's table, "Left for you" and step timings as the record's `fields.data` (spec "Agent run shapes"), so the store on this Mac
-// keeps what Notion's page shows (desktop renderer/pages/form-fills.js). Labels, sources and our own reasons only: never an answer value.
+// keeps what Notion's page shows (desktop renderer/pages/form-fills.js). Each filled row's value too (fill-values.js): the record stays in the person's own store, this Mac or their own Notion (the row's Data column, notionExtras).
 const cut = (value, n = 200) => String(value ?? '').slice(0, n);
 export function runData(run) {
+  const values = valuesOf(run);
   return {
-    fields: (run.trace || []).slice(0, 90).map((f) => ({label: cut(f.label), required: !!f.required, source: cut(f.source, 60),
+    fields: (run.trace || []).slice(0, 90).map((f, at) => ({...(values[at] === null ? {} : {value: values[at]}), label: cut(f.label), required: !!f.required, source: cut(f.source, 60),
       outcome: f.outcome === 'filled' ? 'filled' : 'left', confidence: f.low ? 'low' : '', reason: cut([f.reason, f.low && `check: ${f.low}`].filter(Boolean).join(' · '))})),
     left_for_you: (run.todo || []).slice(0, 30).map((item) => cut(item)),
     attachments: attachedOf(run),

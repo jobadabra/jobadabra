@@ -21,9 +21,10 @@ before(() => {
     await kit.until(() => document.querySelector('.ff-tries'), 'the job\'s tries');
     const tries = [...document.querySelectorAll('.ff-try')].length;
     const fields = [...document.querySelectorAll('.insight-section .data-table tbody tr')].map(row => row.cells[0].innerText.split('\n')[0]);
+    const shown = [...document.querySelectorAll('.insight-section .data-table tbody tr')].map(row => row.cells[1].innerText.trim());
     [...document.querySelectorAll('button')].find(one => one.textContent.includes('All form fills')).click();
     await kit.until(() => document.querySelector('.ff-list tbody tr'), 'the list again');
-    return {list, tries, fields, severe: kit.severe('reports')};
+    return {list, tries, fields, shown, severe: kit.severe('reports')};
   }}).result;
 });
 
@@ -33,5 +34,6 @@ test('one row per job; the whole row opens it, with its tries and its fields', l
   assert.match(screen.list[2][1], /Applied/, 'a fill that saw the form sent says so under Now');
   assert.equal(screen.tries, 2);
   assert.ok(screen.fields.includes('Work authorization in Switzerland'), screen.fields.join());
+  assert.ok(screen.shown.some(text => text.startsWith('alex.martin@example.com')), `each field says its value: ${screen.shown.join()}`);
   assert.deepEqual(screen.severe, []);
 });
