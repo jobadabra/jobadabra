@@ -2,6 +2,7 @@
 // ready and names the control that goes on to the next step (desktop/lib/form-judge.js: a middle step, one of the page's own buttons), the extension presses it: once per page state per tab, kept in
 // session storage so a reload or a restarted worker never presses twice. Hard floor, by structure: never a control that submits a form, never one that reads
 // like Submit, never the last step. Logged with the control's own wording, never a value. Guarded by app-core/test/next-step.test.js.
+import {handInField} from './hand-in-field.js';
 import {plainWhy} from './ai-reply.js';
 import {decide} from './log.js';
 import {notePress} from './tabs.js';
@@ -22,6 +23,7 @@ export function pressInPage(text) {
 
 export async function pressNext(tab, frameId, answer, sig) {
   if (answer?.answer !== 'ready' || answer.step !== 'middle' || !answer.nextControl) return false;
+  if (await handInField(tab.id, frameId)) return false;   // not marked as pressed: it goes once their cursor has left
   const key = `next:${tab.id}`;
   const done = (await chrome.storage.session.get(key).catch(() => ({})))[key] || [];
   if (done.includes(sig)) return false;   // this page state was pressed on already

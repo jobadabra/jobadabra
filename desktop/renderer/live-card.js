@@ -190,6 +190,15 @@ function liveCheckWords(background) {
   return goesOnAfterCheck(background) ? {title, note: t('helperFlow.checkThenGoesOn'), submit: null} : {title, note: t('helperFlow.solveBotYourself'), submit: {on: false, hint: t('helperFlow.afterBotSubmit')}};
 }
 
+// Why (2026-10-28, owner: "Finish the 'Full automation' flow"; A176, owner's words, 22 Dec 2026): Full automation waits before it presses Submit; the person sees the clock and can Stop, and Stop keeps the filled
+// form for them (a hand-off), never discards it. While their cursor is still in a field they typed in there is no clock to show: the card says what it waits for.
+function countdownCard(background, now, cancelling) {
+  const left = countdownLabel(background.dueAt, now() + (background.waitClockOffset || 0));
+  const title = background.typing ? t('helperFlow.typingTitle') : left ? t('helperFlow.submittingIn', {left}) : t('helperFlow.submittingNow');
+  return {kind: 'countdown', live: true, title, meta: t('helperFlow.everyCheckPassed'), pill: pillOf(background, cancelling), tone: 'info', frame: '', stop: true,
+    note: t(background.typing ? 'helperFlow.typingNote' : 'helperFlow.submitTimerNote'), input: false, filling: '', submit: null, marks: false};
+}
+
 function openCard(background, facts, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false, inWindow = false, stuck = '', pageOpen = false, count = null} = {}) {
   const left = facts ? facts.left.length : null, filled = at(background.readyAt);
   // A form filled again after a Submit with no result keeps asking; it has no page yet, so no picture (lib/unsure-restore.js).
@@ -201,12 +210,7 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
   if (there) return there;
   // A form an earlier version moved into a visible browser of its own (gone 21 Dec 2026, lib/live-window.js): no page here any more, the person sends it there.
   if (inWindow) return {kind: 'window', live: false, title: t('helperFlow.inWindowTitle'), meta: '', pill: null, tone: 'info', frame: '', note: t('helperFlow.inWindowNote'), input: false, filling: '', submit: null, marks: false};
-  // Why (2026-10-28, owner: "Finish the 'Full automation' flow"; project safety rule): Full automation waits before it presses Submit; the person sees the clock and can Stop. Stop keeps the filled form for them (a hand-off), it never discards it.
-  if (background.state === 'waiting_to_submit') {
-    const left = countdownLabel(background.dueAt, now() + (background.waitClockOffset || 0));
-    return {kind: 'countdown', live: true, title: left ? t('helperFlow.submittingIn', {left}) : t('helperFlow.submittingNow'), meta: t('helperFlow.everyCheckPassed'), pill: pillOf(background, cancelling), tone: 'info', frame: '', stop: true,
-      note: t('helperFlow.submitTimerNote'), input: false, filling: '', submit: null, marks: false};
-  }
+  if (background.state === 'waiting_to_submit') return countdownCard(background, now, cancelling);
   if (FILLING.has(background.state)) {
     return {kind: 'filling', live: true, title: t('helperFlow.fillingApplication'), meta: t('helperFlow.liveBrowserHidden'), pill: pillOf(background, cancelling, {fields: facts?.fields ? {done: facts.filled, of: facts.fields} : null}),
       tone: 'info', frame: '', note: t('helperFlow.watchWhileFilling'), input: false, filling: facts?.active || '', submit: null, marks: false};

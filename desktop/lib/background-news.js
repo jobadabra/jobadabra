@@ -1,0 +1,24 @@
+// The extension's news about one Background job other than `ready`, and whether the person's cursor still sits in a field they typed in (A176).
+import {loggedHandBack} from './browser-unanswered.js';
+import {checkStep} from './check-resume.js';
+
+/**
+ * @param {{store: object, checks: object, log: Function, stopAsked: Function, cache: Function, latest: Map, markManualFor: Function}} parts the controller's own
+ * @returns {{card: (id: string, state: string) => object, note: (item: object, typingNow: unknown) => boolean, other: (payload: object, item: object, owner: string) => Promise<object>}}
+ */
+export function createExtensionNews({store, checks, log, stopAsked, cache, latest, markManualFor}) {
+  const typing = new Set();   // sessions held because the person's cursor is in a field they typed in
+  /** Whether it is, kept for the drawer's card. -> the same. */
+  const note = (item, typingNow) => { if (typingNow === true) typing.add(item.id); else typing.delete(item.id); return typingNow === true; };
+  async function other(payload, item, owner) {
+    if (payload.action === 'check-passed' || payload.action === 'check-still') return checkStep(payload, {item, store, owner, checks, stopped: stopAsked(item), cache});
+    if (payload.action === 'manual') {   loggedHandBack(log, item.id, payload);   // the launch's own words, when a tab could not open
+      const state = await markManualFor(item, payload);
+      return {ok: state.ok !== false, manual: true, reason: state.reason, reveal: state.reason !== 'captcha_preflight'};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+    }
+    if (payload.action !== 'typing') return {ok: false};
+    note(item, true); cache(item, latest.get(item.id)); return {ok: true};
+  }
+  // Only a job still waiting to send is held: one handed over or ended since keeps no flag.
+  return {card: (id, state) => (state === 'waiting_to_submit' && typing.has(id) ? {typing: true} : {}), note, other};
+}

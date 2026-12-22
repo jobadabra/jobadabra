@@ -120,7 +120,7 @@
     const canTailor = view.renderFill({...progress, session, connection, cv, moved, filling});
     const knockouts = view.renderRemaining({...progress, moved, shown});
     renderTip(knockouts, canTailor);
-    view.renderActions({session, connection, claudeAsk, needsYou: progress.needsYou, handed, stopped, needs: () => shown[0] && flash(shown[0].el), again: () => fill()});
+    view.renderActions({session, connection, claudeAsk, needsYou: progress.needsYou, handed, stopped, needs: () => shown[0] && flash(shown[0].el), again: () => fill(false, 'check again')});
     view.renderFooter({connection, session, build});
     return progress.state;
   }
@@ -234,13 +234,13 @@
     $('.fill .label').textContent = filledOnce ? t("panel.fillAgain", 'Fill again') : t("panel.fill", 'Fill this form');
     if (redraw) render();
   }
-  async function fill(force = false) {
+  async function fill(force = false, by = 'fill') {   // by: which press, for the log
     filling = true; stopped = false; startedAt = Date.now();   // the person's own start: this page works again (the worker clears its Stop and the page's: stop.js startTab)
     $(NOTE).hidden = true;
     stoppedCard(false);
     showStep('Reading the form…');
     render();
-    const result = await send({type: 'panelFill', url: session?.url || job?.url || location.href, force}).catch(error => ({ok: false, error: error.message}));
+    const result = await send({type: 'panelFill', url: session?.url || job?.url || location.href, force, by}).catch(error => ({ok: false, error: error.message}));
     filling = false;
     filledOnce = true;
     endStep();
@@ -256,12 +256,12 @@
     $('.recheck').hidden = !on;
     if (on) $('.stopped .s-text').textContent = t('panel.stoppedCount','{count} required fields currently contain values.',{count:Math.max(0,counts.total-counts.left)});
   }
-  $('.recheck').onclick = () => { stoppedCard(false); fill(); };
+  $('.recheck').onclick = () => { stoppedCard(false); fill(false, 'check after stop'); };
   // 04 Your action needed: the page waits for the person (the AI's word in data-jobadabra-needs): a warm card, Show on form (scrolls to the first thing left), Check again (reads the form now).
   $('.verify .v-show').onclick = () => { const field = shown.find(each => each.label === $('.verify .v-title').textContent) || shown[0]; if (field) flash(field.el); };
   // Check again reads the form again like Check form again: the fill runs (what the person did is kept, what is left is filled) and, at its end, the AI judges the page anew (messages-panel.js
   // panelFill). It only redrew the panel before, and the AI's "needs you" stayed until the page claimed every field filled (owner, 27 Oct 2026: "clicking "check again" does nothing").
-  $('.verify .v-again').onclick = () => fill();
+  $('.verify .v-again').onclick = () => fill(false, 'check again');
   // The note line, never the debugging-bar note above it (both are .note): since 516e3fb every note went into that box, under its "Got it", and Fill anyway sat in a box that stayed hidden (27 Oct 2026).
   function note(text, anyway = false) {
     $(NOTE).hidden = false;
@@ -415,9 +415,16 @@
     } catch { /* the app is closed: the panel still shows the form's progress */ } finally { busy = false; }
   }
   const soon = () => { clearTimeout(timer); timer = setTimeout(sync, 400); };
-  // A165: what the person picks or types on a page that waits for them is looked at again like Check again does (the AI judges the page anew), so the app's list and Send follow it.
-  const afterEdit = window.__jobadabraRecheckAfterEdit?.({run: () => fill(), waiting: () => waitsForPerson, busy: () => filling || stopped});
-  if (afterEdit) { document.addEventListener('input', afterEdit, true); document.addEventListener('change', afterEdit, true); }
+  // A165: what the person picks or types on a page that waits for them is judged again (nothing is filled, A176), so the app's list and Send follow it.
+  // Silent: a busy or unsure AI is asked once more and nothing is said. Only an app that cannot be reached is said on the panel (and unsaid once it answers), so an old count is never left without a word.
+  let saidDown = false;
+  const recheck = (again = false) => send({type: 'panelCheck'}).catch(() => null).then(answer => {
+    if (!answer || answer.down) { saidDown = true; note(APP_DOWN()); return; }
+    if (answer.ok && saidDown) { saidDown = false; $(NOTE).hidden = true; }
+    if (!answer.ok && !again) setTimeout(() => { if (waitsForPerson && !filling && !stopped) recheck(true); }, 15000);
+  });
+  const afterEdit = window.__jobadabraRecheckAfterEdit?.({run: () => recheck(), waiting: () => waitsForPerson, busy: () => filling || stopped});
+  for (const kind of afterEdit?.events || []) document.addEventListener(kind, afterEdit, {capture: true, passive: true});
   document.addEventListener('input', soon, true);
   document.addEventListener('change', soon, true);
   if (document.documentElement) new MutationObserver(soon).observe(document.documentElement, {childList: true, subtree: true, attributes: true, attributeFilter: ['data-jobadabra-needs']});   // a need taken back (a check passed) leaves the card at once

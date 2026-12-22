@@ -1,5 +1,6 @@
 // Background modes use the real extension fill/judge/submit watcher in an owned browser; a manual handoff ends only by the person: they answered a form's question in the app
 // (a Full automation item then submits only on the Mac's permit, pressOnce) (answerHeld below, background-session.mjs resumeAfterAnswer), or did the page's check or sign-in themselves (check-passed.js).
+import {handInField} from './hand-in-field.js';
 import {createBackgroundSession} from './background-session.mjs';
 import {parseMark, pageFingerprint, pageKey} from './tab-pages.js';
 import {jobOf, sessionOf} from './tab-identity.js';
@@ -270,6 +271,7 @@ export function pollBackgroundApply(config) {
       if (!row || row.manualRequired || row.attempt || isStopped()) continue;
       const tab = await chrome.tabs.get(row.tab).catch(() => null);
       if (!tab) continue;
+      if (await handInField(tab.id, row.frameId)) { await api(config, '/extension/background-apply', {method: 'POST', body: JSON.stringify({action: 'typing', owner, session: check.session})}); continue; }
       forgetJudged(tab.id); await formNext(tab, row.frameId || 0, 'resume');
     }
     return true;
@@ -312,7 +314,8 @@ export async function backgroundFormReady(tab, frameId, answer, seal) {
   const inspected = await script(tab.id, frameId, submissionPage, ['inspect', {control: (answer.step === 'middle' ? answer.nextControl : answer.submitControl) || '', mode: context.mode, step: answer.step || ''}]).catch(() => null);
   if (!inspected) { await backgroundChallenge(tab.id, 'page_unavailable'); return true; }
   const pageCurrent = !!seal && seal === inspected.seal;
-  const permit = await request(context, {action: 'ready', proof: answer.background.proof, requiredComplete: inspected.requiredComplete, factsOnly: inspected.factsOnly, safe: inspected.safe, pageCurrent, held: inspected.held});
+  const typing = await handInField(tab.id, frameId);
+  const permit = await request(context, {action: 'ready', typing, proof: answer.background.proof, requiredComplete: inspected.requiredComplete, factsOnly: inspected.factsOnly, safe: inspected.safe, pageCurrent, held: inspected.held});
   if (permit.manual) {
     // The evidence of a hand-back: which check held, and the judge's own number against the app's 0.9. No page word, answer or address.
     decide('fill', 'form handed back after the check', {reason: permit.reason || 'needs_user', answer: answer.answer, step: answer.step || '', confidence: answer.confidence ?? null, requiredComplete: inspected.requiredComplete, safe: inspected.safe, pageCurrent, ...heldWhy(inspected)});

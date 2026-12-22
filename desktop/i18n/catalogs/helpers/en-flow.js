@@ -347,6 +347,8 @@ export const messages = {
   "submittingNow": "Submitting now…",
   "everyCheckPassed": "· every check passed",
   "submitTimerNote": "Nothing is sent until the timer ends. Stop keeps the filled form here for you to review and submit yourself.",
+  "typingTitle": "Finish typing, then click outside the box",
+  "typingNote": "Your application is sent after that.",
   "fillingApplication": "Filling the application",
   "watchWhileFilling": "You can watch. Clicks and typing wait until the fill stops.",
   "fillingHeld": "Jobadabra is filling. You can take over when it is done.",

@@ -16,7 +16,17 @@
   // The person's own hand on the page: a trusted key or pointer that is not the fill's debugger (input-gap.js marks those).
   let hand = -Infinity;
   for (const kind of ['keydown', 'pointerdown', 'input']) {
-    window.addEventListener(kind, event => { if (event.isTrusted && !document.documentElement.hasAttribute('data-jobadabra-driving')) hand = performance.now(); }, true);
+    window.addEventListener(kind, event => {
+      if (!event.isTrusted || document.documentElement.hasAttribute('data-jobadabra-driving')) return;
+      hand = performance.now();
+      const box = kind === 'input' ? event.composedPath?.()[0] : null;
+      if (box?.dataset) box.dataset.jobadabraHand = '';   // typed by the person: nothing goes on while their cursor is in it (hand-in-field.js)
+    }, true);
+  // Gone to another place: the mark goes, so a later fill's own focus on that box holds nothing. A window that only lost focus keeps the box active, and keeps the mark.
+  window.addEventListener('focusout', event => {
+    const box = event.composedPath?.()[0];
+    if (box?.dataset?.jobadabraHand !== undefined) setTimeout(() => { if (box.getRootNode().activeElement !== box) delete box.dataset.jobadabraHand; }, 0);
+  }, true);
   }
   const EDITABLE = 'input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=file]), textarea, [contenteditable=true]';
   // Typing: a key or press a moment ago, or the cursor in a box that already holds words the fill did not put there.

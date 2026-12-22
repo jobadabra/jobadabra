@@ -341,6 +341,8 @@ export const messages = {
   "submittingNow": "Envoi en cours…",
   "everyCheckPassed": "· toutes les vérifications réussies",
   "submitTimerNote": "Rien n’est envoyé avant la fin du compte à rebours. Arrêter garde le formulaire rempli ici pour votre vérification et envoi.",
+  "typingTitle": "Finissez de taper, puis cliquez hors du champ",
+  "typingNote": "Votre candidature est envoyée ensuite.",
   "fillingApplication": "Remplissage de la candidature",
   "watchWhileFilling": "Vous pouvez regarder. Clics et saisie attendent la fin du remplissage.",
   "fillingHeld": "Jobadabra remplit le formulaire. Vous pourrez reprendre la main quand ce sera fini.",
