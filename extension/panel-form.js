@@ -78,6 +78,7 @@
       entry.ai ||= el.hasAttribute('data-jobadabra-ai'); entry.suggested ||= el.dataset.jobadabraSuggested || ''; entry.guess ||= !!el.dataset.jobadabraGuess; entry.wants ||= el.dataset.jobadabraWants || ''; entry.options ||= el.dataset.jobadabraOptions || '';   // page/propose.js: proposals, reported with what is left (the app's rows)
       entry.cause ||= el.dataset.jobadabraCause || ''; entry.gaveUp ||= el.getAttribute('data-jobadabra-gaveup') || ''; entry.byUs ||= el.hasAttribute('data-jobadabra-filled') || el.hasAttribute('data-jobadabra-ai'); entry.category ||= el.dataset.jobadabraCategory || '';   // the AI's reading, any language (page/categories.js)
       entry.choices ||= choicesOf(el, group); entry.control ||= el; entry.group ||= group;
+      entry.waits ||= el.dataset.jobadabraWaits || '';
       entry.draft ||= el.dataset.jobadabraDraft || '';   // page/fill-marks.js: text we drafted that the person has not yet read
       entry.changed ||= !!window.__jobadabraTypedChanged?.(el); entry.filled ||= filled && !entry.changed && !entry.draft;   // a box the page changed after we typed it is not filled (page/typed-check.js)
       groups.set(key, entry);

@@ -238,7 +238,7 @@ export async function answerContext(env, url) {
 }
 
 /** `context`: what the answers rest on (answerContext), when the caller read it already. The result never holds it, because a caller may send the whole result on (desktop/ready-fill/night-ai.mjs). Guard: app-core/test/answer-context-stays.test.js. */
-export async function answerForm(env, { url, fields, page_text, test = false, context = null, filled = [] }, client = null) {
+export async function answerForm(env, { url, fields, page_text, test = false, context = null, filled = [], open = [] }, client = null) {
   const startedAt = Date.now();
   const { found, kit, profile, standard, search, cvFacts, mine, via = '' } = context || await answerContext(env, url);
   const job = found || { title: '', company: '', url };
@@ -256,7 +256,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
     messages: [{
       role: 'user',
       content: [
-        `<job>\n${job.title} at ${job.company}\n${job.location ? `Place: ${job.location}\n` : ''}${via ? `Found via: ${via}\n` : ''}${url}\n${String(page_text || '').slice(0, 12000)}\n</job>`, filledBlock(filled),
+        `<job>\n${job.title} at ${job.company}\n${job.location ? `Place: ${job.location}\n` : ''}${via ? `Found via: ${via}\n` : ''}${url}\n${String(page_text || '').slice(0, 12000)}\n</job>`, filledBlock(filled, open),
         kit ? `<drafted_kit>\n${JSON.stringify({ answers: kit.answers, cover_letter: kit.cover_letter })}\n</drafted_kit>` : '',
         mine.length ? `<applicants_own_answers_for_this_job>\n${JSON.stringify(mine)}\n</applicants_own_answers_for_this_job>` : '', `<form_fields>\n${JSON.stringify(list)}\n</form_fields>`,
         note,
@@ -286,7 +286,8 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   // A declaration about the person rests on a line they saved, found by the code and confirmed by one short question, or it is left (declared-facts.js); test mode invents by design and is never sent.
   const lines = savedLines({ profile, standard, cvFacts, mine });
   // A right-to-work question is answered from the person's one table, never by the AI (work-answer.js).
-  const permits = test ? { answers: counted } : applyPermits(counted, result.permit_asks, fields, await env.WORK_TABLE, { mine: mine.map((m) => m.question) });
+  const permits = test ? { answers: counted } : applyPermits(counted, result.permit_asks, fields, await env.WORK_TABLE, { mine: mine.map((m) => m.question), waitable: [...fields, ...open].map((f) => f.field) });
+  const waiting = permits.answers.filter((a) => a.waits_on);   // held until the form's own question is answered: the page asks them again then
   if (permits.unknown?.length) await env.onUnknownCountries?.(permits.unknown);   // the desktop app adds the country's row to Your details, to be answered once
   const declared = test ? { answers: counted } : await settleDeclared(permits.answers, { fields, place: job.location, lines, client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
   // An answer an employer can reject on by itself is read a second time against what they saved (knockout-check.js).
@@ -339,7 +340,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
     eligible: result.eligible, eligibility_note: result.eligibility_note,
     // A legal question comes back as a kind only (use "kind", no value): the extension marks it the person's choice in any wording, never "no answer"
     // (11 Oct 2026, Datadog: "I certify ..." was left out by the AI and missed by the English floor). A floored legal proposal says the same.
-    answers: [...raw.filter((a) => known.has(a.field) && a.value !== '').map(settledAnswer),
+    answers: [...raw.filter((a) => known.has(a.field) && a.value !== '').map(settledAnswer), ...waiting.map((a) => ({ field: a.field, value: '', category: 'knockout', use: 'kind', waits_on: a.waits_on })),
       ...[...new Set(all.filter((a) => a.category === 'legal' && known.has(a.field) && !(a.value !== '' && !floored(a))).map((a) => a.field))]
         .map((field) => { const decision = all.find(a => a.field === field && typeof a.consent === 'boolean'); return {field, value: decision?.value || '', category: 'legal', use: 'kind', ...(all.some(a => a.field === field && a.declares === 'held') ? {declares: 'held'} : {}), ...(decision ? {consent: decision.consent} : typeOf[field] === 'checkbox' ? {consent: false} : {})}; }),
       // An open question in the applicant's own words that nothing given answers (12 Oct 2026, Ashby "why join us?"): the same, as "written" (with its reminders, if any).

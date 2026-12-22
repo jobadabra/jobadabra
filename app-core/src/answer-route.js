@@ -1,6 +1,6 @@
 // POST /extension/answer: a form's questions answered. A restored form's kept answers come back first (env.nightAnswers), its open questions as the AI left them (kept-open.js), and only what
 // is left is asked. Moved out of extension.js (20 Dec 2026), which keeps the AI call itself. Guards: app-core/test/kept-recheck.test.js, desktop/test/unit/main/kept-forms-questions.test.js.
-import { filledOf } from './filled-fields.js';
+import { filledOf, openOf } from './filled-fields.js';
 import { keptOnly, recheckKept, settleKept } from './kept-recheck.js';
 import { factLines, openAgain } from './kept-open.js';
 
@@ -37,7 +37,7 @@ export async function answerRoute(env, body, { answerForm, answerContext, json, 
   if (!aiClient) return json({ error: 'AI is not set up on this Worker (ANTHROPIC_API_KEY)' }, 503);
   try {
     const context = await answerContext(env, body.url);   // read once: the answers and the record of what they rest on (facts) come from the same lines
-    const done = await answerForm(env, { url: body.url, fields, page_text: body.page_text, test: !!body.test, context, filled: filledOf(body.filled_fields) }, aiClient);
+    const done = await answerForm(env, { url: body.url, fields, page_text: body.page_text, test: !!body.test, context, filled: filledOf(body.filled_fields), open: openOf(body.unanswered_fields) }, aiClient);
     const settled = settleKept(night, done.answers); if (settled.checked.length) await env.onKeptChecked?.(body.url, settled.checked);   // the restored value judged, never replaced
     await env.onAsked?.(body.url, { asked: fields.map(({ field, label }) => ({ field, label, answer: settled.answers.find((a) => a.field === field) || null })), facts: factLines(context).map((line) => line.key) });
     return json(night ? { ...done, answers: [...night.answers, ...back, ...settled.answers], night: true } : done);

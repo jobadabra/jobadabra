@@ -5,11 +5,11 @@ import {test} from 'node:test';
 import {pickChoice} from '../../../lib/server-pages.js';
 import {answerFieldType} from '../../../../extension/flow.js';
 import {mayAcceptConsents} from '../../../../extension/fill-settings.js';
-import {PERSONAL, contextRows, withShown} from '../../../../extension/filled-context.js';
+import {PERSONAL, contextRows, openRows, withShown} from '../../../../extension/filled-context.js';
 
 const flow = fs.readFileSync(new URL('../../../../extension/flow.js', import.meta.url), 'utf8');
 const body = flow.slice(flow.indexOf('async function openQuestions('), flow.indexOf('// Claude\'s answers for a fill'));
-const openQuestions = new Function('inPage', 'answerFieldType', 'mayAcceptConsents', 'PERSONAL', 'contextRows', 'withShown', 'givenWith', `${body}; return openQuestions;`)(async () => [], answerFieldType, mayAcceptConsents, PERSONAL, contextRows, withShown, new WeakMap());
+const openQuestions = new Function('inPage', 'answerFieldType', 'mayAcceptConsents', 'PERSONAL', 'contextRows', 'openRows', 'withShown', 'givenWith', `${body}; return openQuestions;`)(async () => [], answerFieldType, mayAcceptConsents, PERSONAL, contextRows, openRows, withShown, new WeakMap());
 
 test('AI reads native and custom legal controls with a kit; completed and file controls stay out', async () => {
   const rows = [

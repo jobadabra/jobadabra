@@ -64,7 +64,8 @@ export function askedItems(state) {
     const key = keyOf(label), twin = times.get(key) > 1, mine = personal.has(key), proposal = mine ? null : named(state.proposals, key);
     const asked = named(state.asks, key), options = asked?.options?.length ? asked.options : named(state.choices, key)?.options || proposal?.options || [];   // `asks` holds the list whole, `choices` its first 60
     const kind = twin ? 'page' : kindOf(label, {agreed: manual.has(key), options, asked});
-    return {label, shown: shownQuestion(state.full, label), kind, options, ...(several(asked) ? {key: asked.key} : {}), type: asked?.type || '', suggested: proposal?.value || '', guess: proposal?.guess === true,
+    const waitsFor = named(state.reasons, key)?.waitsFor || '';   // a permit question held until the form's own place is chosen (A157)
+    return {label, shown: shownQuestion(state.full, label), kind, options, ...(waitsFor ? {waitsFor} : {}), ...(several(asked) ? {key: asked.key} : {}), type: asked?.type || '', suggested: proposal?.value || '', guess: proposal?.guess === true,
       ...(kind === 'choice' && manual.has(key) ? {consent: true, key: asked.key} : {}),
       agreement: agreementOf(state, key), knockout: knockouts.has(key), personal: mine, unnamed: Number(label.match(UNNAMED)?.[1]) || 0};
   });
