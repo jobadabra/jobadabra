@@ -69,3 +69,9 @@ export function askedItems(state) {
       agreement: agreementOf(state, key), knockout: knockouts.has(key), personal: mine, unnamed: Number(label.match(UNNAMED)?.[1]) || 0};
   });
 }
+
+/**
+ * What is still open on a form, by name: the drawer's "N questions left" (pages/session-live.js) and the "form filled" toast (fill-outcome.js) both count this list (owner, A172: the two must say one number).
+ * `drafts`: answers to read, not asked again; `boxes`: fields the open page shows empty; `letter`: a cover letter the form waits on.
+ */
+export const openNames = (form, {drafts = [], boxes = [], letter = false} = {}) => [...new Set([...askedItems(form).map(one => one.label).filter(label => !drafts.includes(label)), ...boxes, ...(letter ? ['setup:cover-letter'] : [])])];
