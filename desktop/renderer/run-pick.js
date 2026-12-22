@@ -22,8 +22,25 @@ export function findRun({running = null, queued = [], runs = []} = {}, selected)
   return runs.find(run => idOf(run) === id) || runs.find(run => String(run.ticket ?? '') === id) || null;
 }
 
+// A press that starts a task picks that task before the app has a run for it (owner, 22 Dec 2026, live 0.9.94: "clicking check gmail, open the bottom drawer, but with the preivous activity. instead of focusing the new one,
+// just started"): 'starting:<kind>:<pressed at>' is shown as "Starting", then becomes the running or queued run of that kind, or one that started since.
+// WAIT_MS: a run that never appears gives the panel back to the default. SKEW_MS: a run recorded by GitHub's clock.
+const STARTING = 'starting:', WAIT_MS = 60000, SKEW_MS = 5000;
+export const startingRun = (kind, at = Date.now()) => `${STARTING}${kind}:${at}`;
+
+function pickStarting(data, token, now) {
+  const [, kind, at] = token.split(':'), {running = null, queued = [], runs = []} = data;
+  const place = queued.findIndex(ticket => ticket.kind === kind);
+  const real = running?.kind === kind ? {...running, live: true} : place >= 0 ? {...queued[place], waiting: true, place: place + 1}
+    : runs.find(run => run.kind === kind && Date.parse(run.startedAt) >= Number(at) - SKEW_MS);
+  if (real) return {run: real, keep: idOf(real)};
+  if (now - Number(at) >= WAIT_MS) return {run: defaultRun(data), keep: null};
+  return {run: {id: token, kind, trigger: 'you', live: true, starting: true, step: 'Starting', startedAt: new Date(Number(at)).toISOString(), log: []}, keep: token};
+}
+
 // The run the panel shows: the picked one, else the default. The id to keep is the run's own once its ticket started.
-export function pickRun(data, selected) {
+export function pickRun(data, selected, now = Date.now()) {
+  if (String(selected ?? '').startsWith(STARTING)) return pickStarting(data, String(selected), now);
   const found = findRun(data, selected);
   const run = found || defaultRun(data);
   return {run, keep: found ? idOf(found) : selected ?? null};

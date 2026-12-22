@@ -11,7 +11,7 @@ import {tailoredNow} from '../score-gain.js';
 import {keepRunLine} from '../run-lines.js';
 import {refreshBusy, showSearchChanged, wireSearchChanged} from '../search-changed.js';
 import {showProfileEmpty, wireProfileEmpty} from '../profile-empty.js';
-import {refreshActivity, showSearchStatus} from './activity.js';
+import {followStart, refreshActivity, showSearchStatus} from './activity.js';
 import {newWords} from '../new-words.js';
 import {paintFindCardFirst, renderFindCard, showFindRefused, wireFindCard} from './jobs-find.js';
 import {$, message, savedAgo} from './core.js';
@@ -252,13 +252,14 @@ async function runSearch(why) {
   $('refresh').disabled = true;
   showFindRefused(null);
   renderJobs();   // the empty list stops offering "Refresh jobs" while one runs
-  shared.selectedRun = null;
+  const undo = followStart('search');
   askLinkedinOnPress(why).catch(() => {});   // the 1st and 2nd press while LinkedIn jobs is off: one dialog, the search does not wait for it (owner, 31 Oct 2026)
   setTimeout(() => { showSearchStatus(); refreshActivity(); window.pilot.runs().then(renderFindCard).catch(() => {}); }, 300);
   let result = null;
   try {
     result = await window.pilot.refresh(why).catch(error => ({ok: false, error: error.message}));
     const refused = refusal(result);
+    if (refused) undo();
     // On the card when it is in view; elsewhere a pop-up. No AI credit or a Free AI line also opens the top-up dialog, which can press it again.
     if (refused && (!showFindRefused(refused) || refused.credit)) sayRefused(why?.reason === 'rescore' ? t('pagesFinalLabels.rescoreNotStarted') : why?.employers ? t('pagesFinalLabels.widerNotStarted') : t('pagesControlStatus.findNotStarted'), result, {place: {view: 'jobs'}, retry: () => startSearch(why)});
     return result;
@@ -274,10 +275,10 @@ async function runSearch(why) {
 export async function startScoreQueue({builtIn = false} = {}) {   // builtIn: on Built-in AI, this once
   // The panel follows the run it starts, as a search's press does (runSearch): the run card's "Use Built-in AI" and "Try again" showed the finished run's banner
   // with no change while the score ran (owner, 15 Dec 2026: "by clicking ... it should happen something. It should disappear this banner").
-  shared.selectedRun = null;
+  const undo = followStart('today');   // the scoring queue's kind (lib/pipeline-tasks.js)
   setTimeout(refreshActivity, 300);
   const result = await window.pilot.refresh({reason: 'score', ...(builtIn ? {builtIn} : {})}).catch(error => ({ok: false, error: error.message}));
-  if (refusal(result)) sayRefused(t('pagesJobsHelp.queueNotStarted'), result, {place: {view: 'jobs'}});
+  if (refusal(result)) { undo(); sayRefused(t('pagesJobsHelp.queueNotStarted'), result, {place: {view: 'jobs'}}); }
   return result;
 }
 
