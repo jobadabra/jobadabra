@@ -5,7 +5,7 @@ import {t} from '../../i18n/index.js';
 import {setFilters} from './jobs-filter-menu.js';
 import {ai} from '../ai-name.js';
 import {shared} from './shared.js';
-import {COMMAND_KIND, openActivity, refreshActivity, toastMessage} from './activity.js';
+import {COMMAND_KIND, followStart, refreshActivity, toastMessage} from './activity.js';
 import {$, message, show} from './core.js';
 import {el, openMenu} from '../components.js';
 import {openCvChange, showCvChanged} from './cv-change.js';
@@ -50,9 +50,10 @@ export async function runCommand(command, button = null, {quiet = false} = {}) {
   // Only a task that runs in the background opens Recent activity (its row and log); an instant answer
   // (Status, Help) shows right here, not behind the panel.
   const task = !!COMMAND_KIND[command];
+  let undo = () => {};
   if (task) {
-    // On the Actions page its banner and Recent runs follow it; from elsewhere (⌘K, Focus), Recent activity opens.
-    if (document.querySelector('.view[data-view="actions"]').hidden) openActivity(true);
+    // On the Actions page its banner and Recent runs follow it; from elsewhere (⌘K, Focus), Recent activity opens, on the task this press starts.
+    undo = followStart(COMMAND_KIND[command], {open: document.querySelector('.view[data-view="actions"]').hidden});
     show($('actions-result'), false);  // the last result makes way for the one coming
     refreshActivity();
   }
@@ -60,7 +61,8 @@ export async function runCommand(command, button = null, {quiet = false} = {}) {
   hold(button);
   const result = await window.pilot.command(command).catch(error => ({ok: false, error: error.message}));
   const refused = refusal(result);   // no AI credit, trial over, Notion (renderer/refusal.js): said here, never taken for a started task
-  if (task && !refused && !/^⚠️/.test(result?.text || '')) { refreshActivity(); show($('command-answer'), false); return {started: true}; }   // a started task keeps its button off until it ends (syncRunButtons)
+  if (task && !refused && result?.started !== false && !/^⚠️/.test(result?.text || '')) { refreshActivity(); show($('command-answer'), false); return {started: true}; }   // a started task keeps its button off until it ends (syncRunButtons)
+  undo();   // nothing started: the older run is not left standing as the answer, which is said below
   release(button);  // its row, then its result, show in Recent activity
   const text = refused ? `⚠️ ${refused.text}` : (result.text || result.error || '') + (result.telegram ? t('pagesAuditPunct.a0') : '');
   if (!quiet) answer(text);   // quiet: the caller says it (a Focus suggestion's own toast), so it is said once
@@ -74,8 +76,10 @@ export async function startTailor({quiet = false} = {}) {
   const button = $('tailor-top'), count = Math.max(1, Math.min(10, Number($('tailor-top-n').value) || 5));
   show($('actions-result'), false);
   hold(button);
+  const undo = followStart('tailor');
   const result = await window.pilot.tailorTop(count).catch(error => ({text: `⚠️ ${error.message}`}));
   if (result?.started) { refreshActivity(); show($('command-answer'), false); return {started: true}; }   // the Actions page keeps Run off while the task runs, and on again when it ends
+  undo();
   release(button);
   const text = result?.text || result?.error || t('pagesAuditFirst.a3');
   if (!quiet) answer(text);

@@ -9,7 +9,7 @@ test('the live log handler never clears the selected run; the buttons that start
   assert.ok(onLog.length > 50, 'the onLog handler was found');
   assert.doesNotMatch(onLog, /selectedRun\s*=\s*null/, 'a background run must not move the panel away from the run being read');
   const start = jobs.slice(jobs.indexOf('async function runSearch('), jobs.indexOf('async function runSearch(') + 400);
-  assert.match(start, /selectedRun = null/, 'a search started from a button follows the run it starts');
+  assert.match(start, /followStart\('search'\)/, 'a search started from a button follows the run it starts');
   assert.match(jobs, /\$\('refresh'\)\.addEventListener\('click', \(\) => startSearch\(\)\)/, 'Refresh starts it through startSearch');
   const strategy = fs.readFileSync(new URL('../../../renderer/pages/rescore-run.js', import.meta.url), 'utf8');
   assert.match(strategy, /startSearch\(\{reason: 'rescore'/, 'Re-score starts the search the same way, saying why');
@@ -25,7 +25,7 @@ test("the run card's own buttons move the panel to the run they start (owner, 15
     const at = jobs.indexOf(`export async function ${name}(`);
     assert.ok(at >= 0, `${name} is in pages/jobs.js`);
     const before = jobs.slice(at, jobs.indexOf('window.pilot.refresh(', at));
-    assert.match(before, /shared\.selectedRun = null;/, `${name}: the panel stays on the finished run, its banner still there`);
+    assert.match(before, /followStart\('today'\)/, `${name}: the panel stays on the finished run, its banner still there`);
     assert.match(before, /refreshActivity/, `${name}: the panel is not read again until the run ends`);
   }
 });

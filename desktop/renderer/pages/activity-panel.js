@@ -13,6 +13,7 @@ import {applyBarView} from '../activity-batch.js';
 import {shared} from './shared.js';
 import {aiStop} from '../ai-stop.js';
 import {$, aiReady, show} from './core.js';
+import {startingRun} from '../run-pick.js';
 import {panelClosed, panelOpened, remembered} from './nav.js';
 import {toastMessage} from './startup.js';
 import {renderDraft, showDraftIntro} from './strategy-review.js';
@@ -48,6 +49,23 @@ export function openActivity(open, {fromHistory = false} = {}) {
   if (open) $('log').scrollTop = $('log').scrollHeight;
   barLabel();
   if (lastActivity) renderActivity(lastActivity);  // the bar drops "Next jobs check" while the panel shows it
+}
+
+/**
+ * A press that starts a task of `kind`: the panel shows that task from this moment (renderer/run-pick.js), whatever it showed before; `open` also opens the drawer.
+ * -> undo(), for a start that was refused: the panel goes back to what it showed, and a drawer this press opened closes. It does nothing once another run was picked.
+ */
+export function followStart(kind, {open = false} = {}) {
+  const before = shared.selectedRun, opened = open && $('activity-panel').hidden && !runsTabShown();
+  const token = shared.selectedRun = startingRun(kind);
+  if (open) openActivity(true);
+  if (lastActivity) renderActivity(lastActivity);
+  return () => {
+    if (shared.selectedRun !== token) return;
+    shared.selectedRun = before;
+    if (opened) openActivity(false);
+    else if (lastActivity) renderActivity(lastActivity);
+  };
 }
 
 registerOverlay('activity', {close: () => openActivity(false), open: () => openActivity(true)});
