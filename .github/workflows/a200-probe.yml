@@ -39,4 +39,4 @@ jobs:
       - if: matrix.how == 'file'
         working-directory: desktop/e2e
         run: |
-          for i in 1 2 3 4 5 6; do node --test --test-timeout=180000 ../integration/extension/check-goes-on.test.mjs || exit 1; done
+          for i in 1 2 3 4 5 6; do echo "run $i"; node --test --test-timeout=180000 ../integration/extension/check-goes-on.test.mjs || exit 1; done
