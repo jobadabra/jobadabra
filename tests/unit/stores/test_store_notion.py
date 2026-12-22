@@ -63,6 +63,23 @@ class NotionStoreTests(StoreContract, unittest.TestCase):
         self.env = env
         return notion.open_store(env, tracker=self.tracker)
 
+    def test_an_opened_fill_reads_its_table_from_the_page_and_the_list_never_does(self):
+        store = self.make()
+        run = store.agent_runs.add({'url': 'https://jobs.example/a', 'ats': 'Other', 'outcome': 'Ready', 'fields': {'agent': 'Extension'}})
+        text = lambda s: [{'type': 'text', 'text': {'content': s}}]
+        row = lambda *cells: {'type': 'table_row', 'table_row': {'cells': [text(c) for c in cells]}}
+        self.tracker._request('PATCH', f"blocks/{run['id']}/children", {'children': [
+            {'type': 'heading_3', 'heading_3': {'rich_text': text('Field by field')}},
+            {'type': 'table', 'table': {'table_width': 5, 'has_column_header': True, 'children': [
+                row('Field', 'Required', 'Answer from', 'Result', 'Why / note'),
+                row('Email', 'yes', 'your details', '✅ filled', ''), row('Portfolio', '', '—', '⬜ left', 'no answer')]}},
+            {'type': 'heading_3', 'heading_3': {'rich_text': text('Left for you')}},
+            {'type': 'bulleted_list_item', 'bulleted_list_item': {'rich_text': text('Portfolio')}}]})
+        data = store.agent_runs.get(run['id'])['fields']['data']
+        self.assertEqual([(f['label'], f['required'], f['outcome']) for f in data['fields']], [('Email', True, 'filled'), ('Portfolio', False, 'left')])
+        self.assertEqual(data['left_for_you'], ['Portfolio'])
+        self.assertNotIn('data', store.agent_runs.list(transcript=False)[0]['fields'])
+
     def test_every_method_takes_the_interfaces_parameter_names(self):
         """The contract's check, on the entities that have landed (the others are placeholders)."""
         if not notion.PENDING:

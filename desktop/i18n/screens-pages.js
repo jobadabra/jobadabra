@@ -52,6 +52,7 @@ import {messages as gmailImap} from './catalogs/pages/gmail-imap.js';
 import {messages as gmailTruto} from './catalogs/pages/gmail-truto.js';
 import {messages as grow} from './catalogs/pages/grow.js';
 import {messages as readinessTab} from './catalogs/pages/readiness-tab.js';
+import {messages as formFills} from './catalogs/pages/form-fills.js';
 import {messages as misc} from './catalogs/pages/misc.js';
 import {messages as updateProgress} from './catalogs/pages/update-progress.js';
 import {messages as extraCommon} from './catalogs/pages/extra-common.js';
@@ -132,6 +133,7 @@ for (const [locale, messages] of Object.entries(extensionUpdate)) registerMessag
 for (const [locale, messages] of Object.entries(gmailImap)) registerMessages(locale, 'pagesGmailImap', messages);
 for (const [locale, messages] of Object.entries(gmailTruto)) registerMessages(locale, 'pagesGmailTruto', messages);
 for (const [locale, messages] of Object.entries(readinessTab)) registerMessages(locale, 'pagesReadinessTab', messages);
+for (const [locale, messages] of Object.entries(formFills)) registerMessages(locale, 'pagesFormFills', messages);
 for (const [locale, messages] of Object.entries(misc)) registerMessages(locale, 'pagesMisc', messages);
 for (const [locale, messages] of Object.entries(updateProgress)) registerMessages(locale, 'pagesUpdateProgress', messages);
 for (const [locale, messages] of Object.entries(extraCommon)) registerMessages(locale, 'pagesExtraCommon', messages);

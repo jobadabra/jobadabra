@@ -1,18 +1,18 @@
 [
  {
   "id": "r1",
-  "url": "https://boards.greenhouse.io/northwind/jobs/1",
+  "url": "https://example.com/jobs/2",
   "ats": "Greenhouse",
   "outcome": "Ready",
   "learnings": "1 left: no answer in the kit (Portfolio link)",
-  "created_at": "2026-10-09T09:12:00Z",
+  "created_at": "2026-10-09T15:47:00Z",
   "fields": {
-   "job": "Senior Backend Engineer",
+   "job": "Platform Engineer, Developer Experience",
    "company": "Northwind Robotics",
    "agent": "Extension",
    "status": "Ready",
-   "started": "2026-10-09T09:12:00Z",
-   "ended": "2026-10-09T09:14:30Z",
+   "started": "2026-10-09T15:47:00Z",
+   "ended": "2026-10-09T15:47:52Z",
    "minutes": 2.5,
    "field_count": 14,
    "unfilled_required": 0,
@@ -66,12 +66,118 @@
       "source": "kit",
       "outcome": "filled",
       "confidence": "low",
-      "reason": "typed · check: low confidence"
+      "reason": "typed \u00b7 check: low confidence"
      },
      {
       "label": "Portfolio link",
       "required": false,
-      "source": "—",
+      "source": "\u2014",
+      "outcome": "left",
+      "confidence": "",
+      "reason": "no answer in the kit, Profile or your details"
+     }
+    ],
+    "left_for_you": [
+     "Portfolio link (optional)"
+    ],
+    "attachments": [
+     "Resume/CV: your CV",
+     "Cover letter: this job's letter"
+    ],
+    "steps": [
+     {
+      "step": "open tab",
+      "ms": 640
+     },
+     {
+      "step": "read form",
+      "ms": 910
+     },
+     {
+      "step": "fill",
+      "ms": 6200
+     },
+     {
+      "step": "check",
+      "ms": 1300
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": "r1b",
+  "url": "https://example.com/jobs/2",
+  "ats": "Greenhouse",
+  "outcome": "Needs input",
+  "learnings": "1 left: no answer in the kit (Portfolio link)",
+  "created_at": "2026-10-09T15:41:00Z",
+  "fields": {
+   "job": "Platform Engineer, Developer Experience",
+   "company": "Northwind Robotics",
+   "agent": "Extension",
+   "status": "Needs input",
+   "started": "2026-10-09T15:41:00Z",
+   "ended": "2026-10-09T15:42:27Z",
+   "minutes": 2.5,
+   "field_count": 14,
+   "unfilled_required": 0,
+   "billed_to": "Claude subscription",
+   "reason": "Filled from the kit",
+   "data": {
+    "fields": [
+     {
+      "label": "First name",
+      "required": true,
+      "source": "your details",
+      "outcome": "filled",
+      "confidence": "",
+      "reason": "typed (0.1 s)"
+     },
+     {
+      "label": "Email",
+      "required": true,
+      "source": "your details",
+      "outcome": "filled",
+      "confidence": "",
+      "reason": "typed (0.1 s)"
+     },
+     {
+      "label": "Resume/CV",
+      "required": true,
+      "source": "your CV",
+      "outcome": "filled",
+      "confidence": "",
+      "reason": "file attached"
+     },
+     {
+      "label": "Cover letter",
+      "required": true,
+      "source": "this job's letter",
+      "outcome": "filled",
+      "confidence": "",
+      "reason": "file attached"
+     },
+     {
+      "label": "Work authorization in Switzerland",
+      "required": true,
+      "source": "kit",
+      "outcome": "left",
+      "confidence": "",
+      "reason": "your own choice"
+     },
+     {
+      "label": "Expected salary",
+      "required": false,
+      "source": "kit",
+      "outcome": "filled",
+      "confidence": "low",
+      "reason": "typed \u00b7 check: low confidence"
+     },
+     {
+      "label": "Portfolio link",
+      "required": false,
+      "source": "\u2014",
       "outcome": "left",
       "confidence": "",
       "reason": "no answer in the kit, Profile or your details"
@@ -148,7 +254,7 @@
       "source": "Claude",
       "outcome": "left",
       "confidence": "low",
-      "reason": "dropdown not clicked · check: low confidence"
+      "reason": "dropdown not clicked \u00b7 check: low confidence"
      }
     ],
     "left_for_you": [
@@ -194,7 +300,7 @@
    "model": "claude-sonnet-5-5",
    "tokens_in": 412000,
    "tokens_out": 9100,
-   "timeline": "11:02:00 working → 11:15:10 asking → 11:17:40 working → 11:29:00 ready → 11:31:00 decided"
+   "timeline": "11:02:00 working \u2192 11:15:10 asking \u2192 11:17:40 working \u2192 11:29:00 ready \u2192 11:31:00 decided"
   }
  }
 ]

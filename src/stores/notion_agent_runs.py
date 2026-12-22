@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from . import base
 from . import notion_rows as rows
 from . import notion_conversation as conversation
+from .notion_run_body import read_data
 
 COLUMNS = (('url', 'Job URL', 'url'), ('ats', 'ATS', 'select'), ('outcome', 'Outcome', 'select'),
            ('learnings', 'Learnings', 'rich_text'), ('created_at', 'Created', 'created'))
@@ -139,7 +140,7 @@ class NotionAgentRuns:
     def update(self, run_id, fields):
         fields = {k: v for k, v in fields.items() if k not in ('id', 'created_at')}
         props = self._properties(fields)
-        if self.get(run_id) is None:
+        if self._page(run_id) is None:
             raise KeyError(run_id)
         page = self.tracker.update_page(run_id, props) if props else self.tracker._request('GET', f'pages/{run_id}')
         if 'transcript' in fields:
@@ -147,6 +148,21 @@ class NotionAgentRuns:
         return self._record(page)
 
     def get(self, run_id):
+        """One run, whole: a fill whose table is only on its page gets it into `fields.data` (the list never reads pages)."""
+        page = self._page(run_id)
+        if page is None:
+            return None
+        record = self._record(page)
+        if not (record['fields'] or {}).get('data'):
+            found = read_data(self._children(run_id), self._children)
+            if found:
+                record['fields'] = {**(record['fields'] or {}), 'data': found}
+        return record
+
+    def _children(self, block_id):
+        return [block for block in self.tracker._children(block_id) if not block.get('archived')]
+
+    def _page(self, run_id):
         try:
             page = self.tracker._request('GET', f'pages/{run_id}')
         except Exception:  # noqa: BLE001 (a missing or foreign id: Notion answers 400/404)
@@ -154,7 +170,7 @@ class NotionAgentRuns:
         if page.get('archived') or (page.get('parent') or {}).get('database_id', '').replace('-', '') != \
                 self.database_id.replace('-', ''):
             return None
-        return self._record(page)
+        return page
 
     def list(self, ats=None, limit=None, transcript=True):
         """Newest first. transcript=False reads properties only: the conversation is a page-body toggle, one request (or more)
