@@ -228,10 +228,9 @@ export async function reportFill({tab, config, summary, debug, ai, aiError, useA
     sent: debug.sentToClaude || [], ai, aiError, useAI, kit: withKit, version: debug.version, startedAt});
   await markCauses(inPage, tab.id, summary.card);   // each left control carries its cause for the panel (ladder/control-marks.js)
   // Only into the page this fill filled: a tab that moved on (the sign-up's form) shows another page, whose own fill writes its own mark (extension/one-fill.js).
-  const here = stillOnPage(tab.url, await addressNow(tab.id));
-  if (here) await inPage(tab.id, markCardId, [summary.card.id]).catch(() => {});
+  if (stillOnPage(tab.url, await addressNow(tab.id))) await inPage(tab.id, markCardId, [summary.card.id]).catch(() => {});
   // What the page holds now, for the person's own record only: in the run's body and nowhere else (never the fill's result, which other code reads and logs).
-  const values = here ? await inPage(tab.id, () => window.__jobadabraFieldValues?.() || []).catch(() => []) || [] : [];
+  const values = stillOnPage(tab.url, await addressNow(tab.id)) ? await inPage(tab.id, () => window.__jobadabraFieldValues?.() || []).catch(() => []) || [] : [];
   event('fill-done', {filled: summary.filled || 0, left: (summary.todo || []).length});
   // One row in 🎏 Job Apply — Agent Runs (Agent = Extension), comparable with the agent runs there.
   const runBody = {url: job, pageUrl: tab.url, started: startedAt.toISOString(),
