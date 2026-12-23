@@ -61,6 +61,21 @@ test('a question with a step to take: Enter takes it, here in the window; Later 
   }
 });
 
+test('A239: the words of an open question change; its buttons, the focus and the answer stay the person\'s', async () => {
+  const {page, show, said} = await open();
+  await show({id: 'ask-3', title: '2 applications', text: '•  Acme\n•  Beta\n\nThey go on.', buttons: ['Keep working', 'Stop and quit', 'Hand over and quit'], defaultId: 0, cancelId: 0, stay: true, type: 'question'});
+  await page.getByRole('button', {name: 'Stop and quit'}).focus();
+  await show({id: 'ask-3', update: {title: 'One application', text: '•  Beta\n\nIt goes on.'}});
+  assert.equal(await page.getByRole('dialog', {name: 'One application'}).count(), 1);
+  assert.deepEqual(await page.locator('.own-popup .dialog-lead').allTextContents(), ['•  Beta', 'It goes on.']);
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Stop and quit');
+  assert.deepEqual(await said(), [['ask-3', 'drawn']], 'nothing was answered');
+  await show({id: 'ask-99', update: {title: 'No such question', text: ''}});
+  await page.keyboard.press('Escape');
+  assert.deepEqual((await said()).at(-1), ['ask-3', 0]);
+  await page.close();
+});
+
 test('a page\'s question: a yes is true, Enter on one that deletes is false', async () => {
   const {page} = await open();
   const answer = async (danger, key) => {

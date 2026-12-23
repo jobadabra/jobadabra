@@ -7,13 +7,13 @@ import {createOwnPopup} from '../../../lib/own-popup-handlers.js';
 import {jsFiles} from '../../toast-scan.js';
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 5));
-function world({visible = true, window: has = true, loading = false} = {}) {
+function world({visible = true, window: has = true, loading = false, freshMs} = {}) {
   const contents = Object.assign(new EventEmitter(), {isDestroyed: () => false, isCrashed: () => false, isLoading: () => loading});
   const window = {webContents: contents, isDestroyed: () => false, isVisible: () => visible, isMinimized: () => false};
   const app = new EventEmitter(), sent = [], boxes = [], handlers = {};
   const state = {window: has ? window : null};
   const system = {showMessageBox: async (...args) => { boxes.push(args); return {response: 7}; }, showOpenDialog: () => 'picker'};
-  const own = createOwnPopup({ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, system, app, getWindow: () => state.window, toWindow: (...args) => sent.push(args), drawnMs: 30});
+  const own = createOwnPopup({ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, system, app, getWindow: () => state.window, toWindow: (...args) => sent.push(args), drawnMs: 30, freshMs});
   const say = (said, {id = sent.at(-1)[1].id, sender = contents} = {}) => handlers.ownPopup({sender}, {id, said});
   return {...own, app, contents, window, state, system, sent, boxes, say};
 }
@@ -52,6 +52,27 @@ test('a reload, a crash or a closed window is Cancel, never the action', async (
     await settle(); w.say('drawn'); w.contents.emit(name);
     assert.equal((await answer).response, 1, name);
   }
+});
+
+// A239 (23 Dec 2026): a question whose words change while it is open (a quit) is kept current; one whose reason is gone is closed, as Cancel.
+test('`fresh` keeps the words of an open question current, never its buttons; `signal` closes it as Cancel', async () => {
+  const w = world({freshMs: 5}), stop = new AbortController(); let detail = 'Acme, Beta';
+  const answer = w.dialog.showMessageBox(w.window, {...ASK, detail, signal: stop.signal, fresh: () => ({...ASK, detail, buttons: ['Other', 'Words']})});
+  await settle();
+  detail = 'Beta'; w.say('drawn'); await new Promise(resolve => setTimeout(resolve, 20));
+  const updates = w.sent.filter(([, view]) => view.update).map(([, view]) => view);
+  assert.deepEqual(updates, [{id: 'ask-1', update: {title: 'Delete it?', text: 'Beta'}}], 'once per change');
+  stop.abort();
+  assert.equal((await answer).response, 0);
+  assert.deepEqual(w.sent.at(-1)[1], {id: 'ask-1', close: true});
+});
+test('not drawn in time: the system box gets the words as they are then, or none when its reason is gone', async () => {
+  const w = world({freshMs: 1000}), stop = new AbortController();
+  await w.dialog.showMessageBox(w.window, {...ASK, signal: stop.signal, fresh: () => ({...ASK, detail: 'Beta'})});
+  assert.equal(w.boxes[0].at(-1).detail, 'Beta');
+  const gone = world({freshMs: 1000}), over = new AbortController();
+  assert.equal((await gone.dialog.showMessageBox(gone.window, {...ASK, signal: over.signal, fresh: () => { over.abort(); return null; }})).response, 0);
+  assert.equal(gone.boxes.length, 0);
 });
 
 test('two at once keep their own answers (⌘Q over an open question)', async () => {

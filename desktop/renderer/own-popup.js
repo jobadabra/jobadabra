@@ -35,7 +35,7 @@ export function closeToast(toast) {
   return node;
 }
 
-/** One pop-up: {title, text, buttons, defaultId, cancelId, closeId, type, danger, glyph}; closeId: what × and Escape answer when that is none of the buttons (else the cancel button). -> {answer: a promise of the pressed button's number, close()}. */
+/** One pop-up: {title, text, buttons, defaultId, cancelId, closeId, type, danger, glyph}; closeId: what × and Escape answer when that is none of the buttons (else the cancel button). -> {answer: a promise of the pressed button's number, close(), update({title, text}): new words, same buttons}. */
 /** `popup`: its stable name in the pop-up counts (renderer/popup-events.js), required by test/guards/rules/popup-ids.test.js; its buttons are named yes, cancel or choice-<n>. */
 export function openPopup({title, text = '', buttons, defaultId = 0, cancelId = buttons.length - 1, closeId = cancelId, type = '', danger = false, glyph = '', stay = false, popup = ''}) {
   const dialog = el('dialog', 'save-dialog panel-dialog own-popup'), name = el('h2', '', title), shut = el('button', 'icon-button');
@@ -54,12 +54,15 @@ export function openPopup({title, text = '', buttons, defaultId = 0, cancelId = 
     return [i, node];
   }));
   foot.append(...nodes.values());
-  dialog.append(head, ...text.split(/\n+/).filter(Boolean).map(line => el('p', 'dialog-lead', line)), foot);
+  const linesOf = said => said.split(/\n+/).filter(Boolean).map(line => el('p', 'dialog-lead', line));
+  let lines = linesOf(text);
+  dialog.append(head, ...lines, foot);
   dialog.addEventListener('cancel', event => { event.preventDefault(); end(closeId); });
   document.body.append(dialog);
   dialog.showModal();
   nodes.get(defaultId)?.focus();
-  return {answer, close: () => end(closeId)};
+  const update = next => { name.textContent = next.title; for (const line of lines) line.remove(); lines = linesOf(next.text); head.after(...lines); };   // the buttons and the focus stay as they are
+  return {answer, close: () => end(closeId), update};
 }
 
 /** A page's yes/no question, what confirm() was. `yes` names the action; danger (it deletes): red, and Enter is Cancel. -> true when the person pressed it. */
@@ -71,8 +74,9 @@ export async function confirmPopup(question, yes, {danger = false, popup = ''} =
 /** Listens for the app's questions (lib/own-popup-handlers.js): says when one is drawn, and what was pressed. `actions`: what the first button does in this window, by the name the app gives as `then`. */
 export function init(actions = {}, pilot = window.pilot) {
   const open = new Map();
-  pilot.onOwnPopup?.(({id, close, then, ...view}) => {
+  pilot.onOwnPopup?.(({id, close, update, then, ...view}) => {
     if (close) { open.get(id)?.close(); return; }
+    if (update) { open.get(id)?.update(update); return; }
     const shown = openPopup(view);
     open.set(id, shown);
     pilot.ownPopup({id, said: 'drawn'});

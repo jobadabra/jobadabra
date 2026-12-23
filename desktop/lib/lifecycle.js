@@ -176,7 +176,7 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
       log('window', 'quit deferred for setup feedback');
       return;
     }
-    const {busy, queue, sessions, important} = atWork();
+    const work = atWork(), {busy, queue, sessions, important} = work;
     if (!busy && !queue.length && !important.length) {
       // An update can close these fills without stopping them. Any other active work still goes through the quit question.
       if (who === 'update' && storage) updateRecovery = prepareUpdateRecovery(storage, sessions);
@@ -186,41 +186,62 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
     }
     updateRecovery = null;
     event.preventDefault();
-    askQuit({storage, window, busy, queue, sessions, important});
+    askQuit({storage, window, work});
   };
-  // Why (14 Dec 2026, owner, on the system box he met: "let's transform this to in app/custom own popup"): the one place that asks about a quit while something works. The window comes forward (opened again when it was closed) and the app's
+  // Why (14 Dec 2026, owner, on the system box he met: "let's transform this to in app/custom own popup"; 23 Dec 2026, A239): the one place that asks about a quit while something works, always with what is at work now. The window comes forward (opened again when it was closed) and the app's
   // own pop-up asks there, a second quit included. The system box is left only when no window can draw it: none can be opened, its page crashed, or it did not draw in time.
-  function askQuit({storage, window: was, busy, queue, sessions, important}) {
-    const window = bringForward(() => state().window, createWindow) || was;
-    const label = session => session.company || terminals.label(session);
+  function askQuit({storage, window: was, work}) {
+    const {busy, queue, sessions, important} = work, window = bringForward(() => state().window, createWindow) || was;
+    const native = () => systemBox({storage, window});
+    // A second quit while a pop-up is open asks afresh: a pop-up that hangs is not drawn in time then, and the system box lets the person leave.
+    if (popup.open()) { popup.close(); waiting = null; }
+    if (offerOf(storage, work) === 'on') { if (!askBox || asking || !window) native(); else askHandOver({storage, window, sessions}); return; }
+    const fresh = () => rowsOf({...atWork(), label: labelOf, taskName: pipeline.taskName});
+    if (!popup.ask({rows: rowsOf({busy, queue, sessions, important, label: labelOf, taskName: pipeline.taskName}), fresh, helps: alwaysOnHelps({busy, queue, sessions, important})}, fromPopup({storage, window, sessions, onlySessions: onlySessions(work), native}))) native();
+  }
+  const labelOf = session => session.company || terminals.label(session);
+  const onlySessions = ({busy, queue, sessions, important}) => sessions.length > 0 && !busy && !queue.length && !important.length;
+  // What Always on does for the applications at work (lib/cloud-quit.js, cs 4/4).
+  const offerOf = (storage, work) => (onlySessions(work) && storage ? cloudQuit.offerFor(storage, work.sessions) : null);
+  // The hand-over to the cloud has two different quits (hand over, or stop and quit), so it has its own three buttons, in the app's pop-up for questions.
+  // Why (A239, 23 Dec 2026): it named applications that had ended. Its words follow the work; when there is nothing to hand over any more, or other work started, the usual question takes its place and nothing is answered for the person.
+  function askHandOver({storage, window, sessions}) {
+    const over = new AbortController();
+    let current = sessions;
+    const box = () => quitDialog.sessionsOnly(current, labelOf, 'on');
+    const fresh = () => {
+      const work = atWork();
+      if (offerOf(storage, work) !== 'on') { over.abort(); return null; }
+      current = work.sessions;
+      return box();
+    };
+    asking = true;
+    onScreen(window).then(() => askBox({popup: 'quit-sessions', type: 'question', glyph: 'clock', stay: true, ...box(), defaultId: 0, cancelId: 0, fresh, signal: over.signal})).then(({response}) => response, () => 0).then(choice => {
+      asking = false;
+      if (over.signal.aborted) askQuit({storage, window, work: atWork()});
+      else sessionsAnswer({storage, window, sessions: current, cloud: 'on'})(choice);
+    });
+  }
+  // The system box holds the whole app while it is open, so its words cannot change: it says what is at work as it opens (A239), and a quit with nothing left at work needs no question.
+  function systemBox({storage, window}) {
+    const work = atWork(), {busy, queue, sessions, important} = work;
     const show = (dialog, cancelId) => showDialog(getWindows()[0], {
       type: 'none', icon: icon(), ...dialog, defaultId: 0, cancelId,
     });
-    const onlySessions = !busy && !queue.length && !important.length;
-    const cloud = onlySessions && storage ? cloudQuit.offerFor(storage, sessions) : null;   // what Always on does for them (lib/cloud-quit.js, cs 4/4)
-    const sessionsSaid = sessionsAnswer({storage, window, sessions, cloud}), sessionsBox = () => quitDialog.sessionsOnly(sessions, label, cloud);
-    const native = () => {
-      if (onlySessions) { sessionsSaid(show(sessionsBox(), 0)); return; }
-      const dialog = quitDialog.working({busy, queue, sessions, important, label, taskName: pipeline.taskName});
-      const choice = show(dialog, 2);
-      log('window', 'quit decision', {choice: ['when idle', 'now', 'cancel'][choice], queued: queue.length, sessions: sessions.length, important: important.join(', ')});
-      if (choice === 2) { onCancel(); return; }
-      if (choice === 1) { if (sessions.length) stopThen(storage, () => quitNow(storage)); else quitNow(storage); return; }   // its words say that it stops them
-      quitting = true;
-      notify(activityText('quitTitle'), dialog.detail, NO_PLACE.app, 'info');
-      Promise.all([pipeline.whenIdle(), critical.whenDone()]).then(() => app.quit());
-    };
-    // A second quit while a pop-up is open asks afresh: a pop-up that hangs is not drawn in time then, and the system box lets the person leave.
-    if (popup.open()) { popup.close(); waiting = null; }
-    // The hand-over to the cloud has two different quits (hand over, or stop and quit), so it has its own three buttons, in the app's pop-up for questions.
-    if (cloud === 'on') {
-      if (!askBox || asking || !window) { native(); return; }
-      asking = true;
-      onScreen(window).then(() => askBox({popup: 'quit-sessions', type: 'question', glyph: 'clock', stay: true, ...sessionsBox(), defaultId: 0, cancelId: 0})).then(({response}) => response, () => 0).then(choice => { asking = false; sessionsSaid(choice); });
+    if (onlySessions(work)) {
+      const cloud = offerOf(storage, work);
+      sessionsAnswer({storage, window, sessions, cloud})(show(quitDialog.sessionsOnly(sessions, labelOf, cloud), 0));
       return;
     }
-    const fresh = () => rowsOf({...atWork(), label, taskName: pipeline.taskName});
-    if (!popup.ask({rows: rowsOf({busy, queue, sessions, important, label, taskName: pipeline.taskName}), fresh, helps: alwaysOnHelps({busy, queue, sessions, important})}, fromPopup({storage, window, sessions, onlySessions, native}))) native();
+    if (!busy && !queue.length && !important.length) { quitting = true; app.quit(); return; }
+    const dialog = quitDialog.working({busy, queue, sessions, important, label: labelOf, taskName: pipeline.taskName});
+    const choice = show(dialog, 2);
+    log('window', 'quit decision', {choice: ['when idle', 'now', 'cancel'][choice], queued: queue.length, sessions: sessions.length, important: important.join(', ')});
+    if (choice === 2) { onCancel(); return; }
+    if (choice === 1) { if (sessions.length) stopThen(storage, () => quitNow(storage)); else quitNow(storage); return; }   // its words say that it stops them
+    quitting = true;
+    notify(activityText('quitTitle'), dialog.detail, NO_PLACE.app, 'info');
+    Promise.all([pipeline.whenIdle(), critical.whenDone()]).then(() => app.quit());
   }
   // Why (cs 4/4, 10 Nov 2026): the Ready send and the cloud hand-over (lib/ready-auto.js startAutoSend) also listen to before-quit and skip a quit that is already held; this one goes FIRST, so
   // "Keep working" never finds its applications already handed to the cloud, and "Stop and quit" can say so before anything is sent.

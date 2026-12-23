@@ -291,6 +291,54 @@ test('code review (cs 4/4): "Quit now" in the searches-and-sessions dialog says 
   assert.equal(hand.declined, 1);
 });
 
+// A239 (23 Dec 2026), the two questions #5293 left with the old text: the system box cannot change while it is open, so it reads the work as it opens; "Hand over and quit" is kept current, and gives way once there is nothing to hand over.
+function changingWork({choice = 0} = {}) {
+  const work = {busy: null, sessions: [{id: 's1', company: 'Acme', background: {mode: 'auto', state: 'filling'}}, {id: 's2', company: 'Beta', background: {mode: 'auto', state: 'filling'}}]};
+  const calls = [], boxes = [], asked = [], popups = [], window = {show: () => calls.push('show'), isDestroyed: () => false, isVisible: () => true};
+  const before = installQuitHandling({app: {on() {}, quit: () => calls.push('quit')}, platform: 'darwin', state: () => ({storage: {settings: () => ({}), saveSettings() {}}, window}),
+    pipeline: {running: () => work.busy, queued: () => [], taskName: () => 'Search', freezeQueue() {}, stopRunning: () => Promise.resolve(), hasChildren: () => false, whenIdle: () => new Promise(() => {})},
+    terminals: {running: () => [], list: () => work.sessions, label: session => session.company, shutdown() {}}, shouldAskOnQuit: () => false, stopApplications: async () => { calls.push('stopped'); },
+    showDialog: (_parent, options) => { boxes.push(options); return choice; }, icon: () => ({}), getWindows: () => [window], toWindow: (...args) => calls.push(args), onCancel: () => calls.push('cancelled'),
+    popup: {open: () => false, close() {}, tell: () => false, ask: (view, answer) => { popups.push({...view, answer}); return true; }},
+    askBox: options => new Promise(resolve => { asked.push({...options, press: response => resolve({response})}); options.signal?.addEventListener('abort', () => resolve({response: options.cancelId})); }),
+    cloudQuit: {offerFor: (_storage, sessions) => (work.cloud && sessions.length ? 'on' : null), chooseCloud: async () => 'quit'}});
+  return {work, calls, boxes, asked, popups, quit: () => before({preventDefault() {}})};
+}
+test('A239: the system box says what is at work when it opens, not when the quit was asked', () => {
+  const w = changingWork(); w.quit();
+  w.work.sessions = w.work.sessions.slice(1);
+  w.popups[0].answer('native');   // the window did not draw the pop-up in time
+  assert.equal(w.boxes[0].message, 'The hidden browser is still filling an application');
+  assert.ok(!w.boxes[0].detail.includes('Acme') && w.boxes[0].detail.includes('Beta'), w.boxes[0].detail);
+});
+test('A239: everything ended before the system box opened: the app quits, with nothing left to ask about', () => {
+  const w = changingWork(); w.quit();
+  w.work.sessions = [];
+  w.popups[0].answer('native');
+  assert.deepEqual([w.boxes.length, w.calls.filter(call => call === 'quit').length], [0, 1]);
+});
+test('A239: "Hand over and quit" follows the work; with nothing left to hand over the usual question takes its place, and nothing is answered for the person', async () => {
+  const w = changingWork(); w.work.cloud = true; w.quit(); await settle();
+  assert.match(w.asked[0].message, /2/);
+  w.work.sessions = w.work.sessions.slice(1);
+  const now = w.asked[0].fresh();
+  assert.equal(now.message, 'The hidden browser is still filling an application');
+  assert.ok(!now.detail.includes('Acme') && now.detail.includes('Beta'), now.detail);
+  assert.deepEqual(now.buttons, w.asked[0].buttons, 'the same three buttons');
+  w.work.sessions = [];
+  assert.equal(w.asked[0].fresh(), null); await settle();
+  assert.deepEqual([w.popups.length, w.popups[0].rows], [1, []], 'the usual pop-up: "Nothing is running any more"');
+  assert.ok(!w.calls.includes('cancelled') && !w.calls.includes('quit') && !w.calls.includes('stopped'));
+  w.popups[0].answer('keep');
+  assert.ok(w.calls.includes('cancelled') && !w.calls.some(call => call[0] === 'session'), 'staying opens no application that has ended');
+});
+test('A239: a search that starts while "Hand over and quit" is open is named too', async () => {
+  const w = changingWork(); w.work.cloud = true; w.quit(); await settle();
+  w.work.busy = {kind: 'search'};
+  w.asked[0].fresh(); await settle();
+  assert.equal(w.popups[0].rows.length, 2);
+});
+
 // The owner's app quit mid-batch on 16 Dec 2026 without asking (coordinator 27, 17 Dec): a person's Apply batch is work a quit asks about, and every quit says who asked.
 test('a preparing Apply batch asks before quitting, like an export', () => {
   const f = fixture({busy: null, important: ['Preparing your Apply batch'], choice: 2});
