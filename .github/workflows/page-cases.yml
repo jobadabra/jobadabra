@@ -19,6 +19,7 @@ on:
       - 'app-core/src/answer-declarations.js'
       - 'app-core/src/answer-examples.js'
       - 'app-core/src/answer-facts.js'
+      - 'app-core/src/answer-from.js'
       - 'app-core/src/answer-missing.js'
       - 'app-core/src/answer-route.js'
       - 'app-core/src/country-names.js'

@@ -1,5 +1,6 @@
 // Register the real session IPC flows with injected app services, so scenarios exercise the same handlers as Electron.
 import fs from 'node:fs';
+import {answerChainsFor} from './answer-chain.js';
 import {chromeMove} from './one-live-form-wiring.js';
 import path from 'node:path';
 import {backgroundApplyFor} from './background-apply-controller.js';
@@ -109,7 +110,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     say.store();
     const reset = DEMO ? {ok: true} : await storeTurn(() => pipeline.unapply(storage, old.url)).catch(error => ({ok: false, error: error.message}));
     if (!reset.ok) return {ok: false, error: `Notion: ${reset.error || 'not updated'}. The session stays; try again.`, closed};
-    if (!DEMO) skipCancelled(storage, old.url);
+    if (!DEMO) { skipCancelled(storage, old.url); answerChainsFor(storage).forget(old.url); }
     appLog('sessions', 'cancelled by the user: job back to Kit ready, session removed', {id: old.id, closed: !!closed, ms: Date.now() - started});
     terminals.setOutcome(old.id, 'cancelled');
     terminals.remove(old.id);

@@ -1,5 +1,6 @@
 // Prepares one tab's page and answers for the fill, keeping each run's state in its supplied context.
 // Invariants: see extension/fill-flow.js.
+import {withQuote} from './answer-chain.js';
 import {displayText} from './display-cache.js';
 import {apiFor, cachedAI, NO_APP, NOT_CONNECTED} from './flow.js';
 import {jobQuery} from './tab-identity.js';
@@ -104,7 +105,7 @@ export async function resolveFillAnswers(run) {
       ai = cached;
       if (!ai.eligible && !force && config.checkEligibility !== false) return {ineligible: true, note: ai.eligibility_note || '', usd: 0, ...verdictFields({ai})};
       const byAI = new Set(ai.answers.map(a => a.field));
-      answers = [...ai.answers.map(a => ({...a, source: 'Claude (on the page)'})), ...answers.filter(a => !byAI.has(a.field))];
+      answers = [...ai.answers.map(a => withQuote(a)), ...answers.filter(a => !byAI.has(a.field))];
     } else if (open.length) {
       run.contactFields = contact;
       debug.sentToClaude = open.map(f => f.field);
