@@ -114,7 +114,7 @@ export function floorJobSource(answer, options = [], via = '') {
   const source = plain(via).trim(), value = plain(answer.value).trim();
   const same = (text) => !!source && !!text && (text.includes(source) || source.includes(text));
   const offered = !options.length || options.includes(answer.value);
-  const saved = answer.agreed === true && !options.some((option) => same(plain(option).trim()));
+  const saved = answer.agreed === true && (options.length ? !options.some((option) => same(plain(option).trim())) : !source);   // a box of free words takes the recorded source when there is one
   const asked = ['demographic', 'preference'].includes(answer.category) ? { ...answer, category: 'normal' } : answer;
   return value && offered && (same(value) || saved) ? asked : { ...asked, value: '', use: 'propose', guess: undefined };
 }

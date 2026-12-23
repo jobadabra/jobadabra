@@ -31,6 +31,9 @@ test('A242: with no recorded source a saved line answers, once the second readin
   assert.equal(floorJobSource(saved, options, '').value, '', 'not agreed: left to the person');
   assert.equal(floorJobSource(saved, options, '').category, 'normal');
   assert.equal(floorJobSource({ ...saved, agreed: true }, options, 'Example Board').value, '', 'the recorded source is offered: it wins over the saved line');
+  const words = { ...saved, value: 'the company careers page', agreed: true };
+  assert.equal(floorJobSource(words, [], 'Example Board').value, '', 'a free-text box with a recorded source: the saved line never replaces it');
+  assert.equal(floorJobSource(words, [], '').value, 'the company careers page');
 });
 
 test('A242: the whole ask types the saved line\'s option for a how-did-you-hear question', async () => {
