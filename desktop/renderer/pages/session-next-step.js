@@ -22,9 +22,11 @@ import {richText} from './rich-text.js';
 import {openSession, renderSessionPage, say} from './session-log.js';
 import {applyFormStates, askRow, reviewStates, opening, openForm, showInForm, showCheck, reopenClosedTab, checkingTab, redirecting, silentChrome, waitingChrome, tabLost, formGone, formReady, emptyFields, emptyRow, explainExtension, needRow, showFormState, updateNeedsCount, watchAgreements} from './session-needs.js'; import {showSendBar} from './need-send.js';
 import {toastMessage} from './startup.js';
-import {sentQuestion} from './session-sent-question.js';
+import {sentDay, sentQuestion} from './session-sent-question.js';
 import {cancelSession, fillAgainSession, markSubmitted, removeSession, restartSession, skipSession} from './session-actions.js';
 import {drawerStatus} from '../drawer-status.js';
+import {sessionCard} from '../live-card.js';
+import {chromeAskIn, chromeSend} from '../ready-groups.js';
 import {bandShown, statusBand} from './drawer-band.js';
 import {closeLive, renderLive} from './session-live.js';
 import {showsReview} from './ready-drawer.js';
@@ -185,6 +187,20 @@ function sentBand(item) {
   $('ss-question').replaceChildren(statusBand(status, {id: item.id}));   // nothing of the form that was sent stays under it
   $('ss-actions').replaceChildren();
 }
+let sentOn = null;   // {key, node}: the day field of the open question, on the day of the press, kept over redraws with what was typed
+let askTimer = null;   // draws the open drawer again when a Send in Chrome has waited long enough to be asked about
+// A Send in the person's own Chrome that nothing confirmed: the question a hidden form's drawer asks (live-card.js unsureCard), and nothing that would open or fill the form again.
+function renderChromeSent(item, run) {
+  renderChecking();
+  const status = drawerStatus({background: run, card: sessionCard({...item, background: run})});
+  bandShown(status);
+  $('ss-next-title').textContent = status.title;   // the hidden heading says what the band says
+  const key = `${item.id}:${item.sentAt}`;
+  if (sentOn?.key !== key) sentOn = {key, node: sentDay({...item, startedAt: new Date(item.sentAt).toISOString()})};
+  $('ss-question').replaceChildren(statusBand(status, {id: item.id}), sentOn.node);
+  drawActions($('ss-actions'), sentQuestion(item.id, sentAnswers(item)));
+}
+const sentAnswers = item => ({sent: day => markSubmitted(item, day), notSent: () => removeSession(item, 'notSent')});
 /** The drawer's next step for `item`; one that is being ended says so instead, with nothing to press (session-ending.js). */
 // A135: when the letter row's check finds the letter ready or not, the drawer draws again so its count follows.
 onLetterChange(item => renderNextStep(item));
@@ -196,7 +212,7 @@ export function renderNextStep(item) {
 function drawStep(item) {
   // A hidden-browser session (spec 2026-10-27-background-apply-execution, step B) has no Chrome tab of the person's: its card is the live page.
   if (item.background && !isSubmitted(item)) {
-    const card = renderLive(item, {toast: toastMessage, showInPage: (label, place) => showInForm(item, label, undefined, place), showCheck: () => showCheck(item), findCheck: () => findCheck(item, sessionCompany(item)), formState: id => reviewStates.get(id), redraw: () => renderNextStep(item), open: () => restartSession(item), again: () => fillAgainSession(item), renewLinkedin, skip: () => skipSession(item), cancel: () => cancelSession(item), sent: () => submittedButton(item, t('pagesSession.iSubmitted'), 'primary'), unsure: () => sentQuestion(item.id, {sent: day => markSubmitted(item, day), notSent: () => removeSession(item, 'notSent')}), notSent: () => removeSession(item, 'notSent'), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
+    const card = renderLive(item, {toast: toastMessage, showInPage: (label, place) => showInForm(item, label, undefined, place), showCheck: () => showCheck(item), findCheck: () => findCheck(item, sessionCompany(item)), formState: id => reviewStates.get(id), redraw: () => renderNextStep(item), open: () => restartSession(item), again: () => fillAgainSession(item), renewLinkedin, skip: () => skipSession(item), cancel: () => cancelSession(item), sent: () => submittedButton(item, t('pagesSession.iSubmitted'), 'primary'), unsure: () => sentQuestion(item.id, sentAnswers(item)), notSent: () => removeSession(item, 'notSent'), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
     if (card.saved) window.pilot.cloudOneLooked?.(item.id)?.catch(() => {});   // a filled form of a named server run was looked at: only then is "Fill and send" offered
     show($('ss-full-toggle'), false); $('ss-full').hidden = true;
     const {checks, needs: forYou, audit, done} = readSessionMessage(item.question);
@@ -208,6 +224,10 @@ function drawStep(item) {
     return;
   }
   closeLive();
+  clearTimeout(askTimer);
+  const run = chromeSend(item), wait = chromeAskIn(item);
+  if (run) { renderChromeSent(item, run); return; }
+  if (wait) askTimer = setTimeout(refreshSessions, wait + 100);
   if (checkingTab(item)) { renderChecking(); return; }
   if (waitingChrome(item)) { renderWaiting(); return; }
   if (redirecting(item)) { renderRedirecting(item); return; }

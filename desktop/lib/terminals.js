@@ -116,7 +116,7 @@ let asksOff = false;   // set by main.js from the ONE flag of Claude's takeover 
 export const hideAsks = on => { asksOff = !!on; };
 const asksHidden = s => asksOff && (s.kind || 'claude') !== 'form' && !isLive(s);
 const publicView = s => assertSession({id: s.id, kind: asksHidden(s) ? 'form' : s.kind || 'claude', url: s.url, title: s.title || '', company: s.company || '', status: asksHidden(s) && ['input', 'ended', 'failed'].includes(s.status) ? 'done' : s.status, note: asksHidden(s) && s.status === 'input' ? '' : s.note || '',   // Claude Code's own "waiting for your input" note
-  outcome: s.outcome || '', background: withSend(s.id, s.background), cancelling: !!s.cancelling,
+  outcome: s.outcome || '', sentAt: s.sentAt || 0, background: withSend(s.id, s.background), cancelling: !!s.cancelling,
   live: isLive(s), resumable: !!s.claudeId && !isLive(s) && s.outcome !== 'submitted',
   // Came back from the last run (the app closed, or was killed) and you weren't asked yet what to do with it.
   askAtStart: !!s.restored && !s.asked && !isLive(s),
@@ -221,10 +221,10 @@ export function startForm({id, url, title = '', company = '', location = '', wor
 export function noteStuck(id, why, host = '', needs = '', accountStep = '') {
   return applyJourney(id, {type: 'stuck', why, host, needs, accountStep});
 }
-// The person pressed Stop: the form session says so, whatever step it was at (lib/stop-all.js).
+/** The person pressed Send in their own Chrome at `at` (ms); 0: that press is settled. Its card asks "Was it sent?" while it is not (renderer/ready-groups.js chromeSend). */
+export const noteSent = (id, at) => applyJourney(id, {type: 'sent', at});
 export const noteStopped = (id, source = 'user') => applyJourney(id, {type: 'stop', source});
-// Where the application is, from what the extension sees in its tab: 'account' (a sign-in or sign-up page, on `host`) or 'form'
-// (the application form, its fields reported). The account's site is kept, so the form step can say it is step 2 of 2.
+// Where the application is, as the extension sees its tab: 'account' (a sign-in or sign-up page, on `host`, kept for "step 2 of 2") or 'form' (its fields reported).
 export function setStage(id, stage, host = '') {
   return applyJourney(id, {type: 'stage', stage, host});
 }
@@ -278,7 +278,7 @@ export async function resume(id, launch) {
 // anything the user owns: the run's result is in Notion and the filled form is in Chrome) ----
 export function persist(file) { saveFile = file; }
 const saved = s => ({
-  background: s.background || null,
+  background: s.background || null, sentAt: s.sentAt || 0,
   id: s.id, kind: s.kind || 'claude', stuck: s.stuck || '', stuckAt: s.stuckAt || '', stopSource: s.stopSource || '', earlier: s.earlier || [], inChrome: !!s.inChrome, url: s.url, title: s.title, company: s.company, location: s.location, workMode: s.workMode,
   stage: s.stage || '', accountHost: s.accountHost || '', accountState: s.accountState || '', accountStep: s.accountStep || '',
   accountNeeds: s.accountNeeds || '', accountTerms: s.accountTerms || [], accountCode: !!s.accountCode,

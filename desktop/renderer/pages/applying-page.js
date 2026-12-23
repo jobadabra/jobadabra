@@ -6,7 +6,7 @@ import {t} from '../../i18n/index.js';
 import {date as displayDate} from '../../i18n/format.js';
 import {el, pill} from '../components.js';
 import {emptyState, reviewList} from '../page-parts.js';
-import {pressedMoved, pressedUnsure} from '../ready-groups.js';
+import {pressedMoved, pressedUnsure, runOf} from '../ready-groups.js';
 import {isSent} from '../jobs-view.js';
 import {jobKeyOf} from '../same-job.js';
 import {stageTone} from '../jobs-board-rules.js';
@@ -21,11 +21,11 @@ export const WEEK_MS = 7 * 24 * 3600 * 1000;
 let deps = {open: () => {}, applied: () => {}, sentJob: () => {}};
 
 /** Submit was pressed and no confirmation came back (ready-groups.js pressedUnsure): the person says whether it went. -> those sessions of the Applying list (none for a missing list). */
-export const unsureOf = list => (list || []).filter(item => pressedUnsure(item.background) && !pressedMoved(item.background) && item.outcome !== 'submitted');
+export const unsureOf = list => (list || []).filter(item => pressedUnsure(runOf(item)) && !pressedMoved(item.background) && item.outcome !== 'submitted');
 /** Submit was pressed, the page went on with no error and no form, and no confirmation was read: drawn in Sent as "Not confirmed yet" (A63/A65). */
 export const movedOf = list => (list || []).filter(item => pressedMoved(item.background) && !item.outcome);
 /** The Applying list's other sessions, drawn under Applying now (none for a missing list). */
-export const nowOf = list => (list || []).filter(item => !pressedUnsure(item.background));
+export const nowOf = list => (list || []).filter(item => !pressedUnsure(runOf(item)));
 /**
  * The rows of one stage drawn as session rows ('filling' or 'needs'); a Submit pressed unconfirmed is under Did you submit these? instead. `stageOf` comes from
  * session-log.js, which knows each Chrome tab (session-needs.js), so this page does not import it (no import cycle).

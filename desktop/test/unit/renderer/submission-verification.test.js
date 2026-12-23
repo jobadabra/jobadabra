@@ -34,7 +34,7 @@ test('the drawer keeps verification when a page is gone and records only an indi
   const card = liveCard(item.background, null, {closed: true});
   assert.equal(card.kind, 'unsure');
   assert.match(card.note, /confirmation email or check their application portal/);
-  assert.equal(card.title, 'Was this sent?');
+  assert.equal(card.title, 'Was it sent?');
   assert.deepEqual(liveButtons(card), {row: ['unsure'], menu: []});
   const actions = mount('ss-actions'), recorded = [];
   actions.append(sentDay(item), ...sentQuestion(item.id, {

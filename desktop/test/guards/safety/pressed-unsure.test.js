@@ -169,6 +169,13 @@ test('the button "It was not sent" is the answer: no question follows, and it an
   terminals.record('a').background = undefined;
   assert.equal((await own.act('sessionFinish', 'a', 'notSent')).cancelled, true, 'a form in the person\'s own browser is still asked');
   assert.equal(own.dialogs.length, 1);
+  // A Send in their own Chrome that nothing confirmed (one owner per application, 4/4): "No" ends the question only. The form may still be open there, so its session and its job stay as they are.
+  const sent = windowRig(2);
+  terminals.record('a').background = undefined;
+  terminals.noteSent('a', 5000);
+  assert.equal(terminals.get('a').sentAt, 5000);
+  assert.deepEqual(await sent.act('sessionFinish', 'a', 'notSent'), {ok: true, submitted: false, kept: true});
+  assert.deepEqual([sent.dialogs.length, sent.calls, terminals.get('a').sentAt], [0, [], 0]);
   for (const answer of ['sent', 'applied', 1, {}]) await assert.rejects(async () => windowRig(0).act('sessionFinish', 'a', answer), /contract/i);
   terminals._reset();
 });

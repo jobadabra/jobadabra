@@ -18,6 +18,13 @@ const filledAway = held => HANDED.has(held.state) && held.reason === 'filled_on_
  * Why (13 Dec 2026, the end-to-end run): three of them stood under "Needs you first" as "its filled form waits for you", which asks for the same application twice.
  */
 export const pressedUnsure = held => held?.state !== 'receipt_confirmed' && (!!held?.unsurePress || HANDED.has(held?.state) && held.reason === 'submission_outcome_unknown');   // unsurePress: the form is being filled again after it (lib/unsure-restore.js)
+const CHROME_ASK_MS = 60_000;   // the site's confirmation page is seen within seconds; a minute without one is asked about
+/** The person's Send in their own Chrome that nothing confirmed, as the stored run a hidden form has for it, so one card, one row step and one wording serve both; null while there is nothing to ask. Pure. */
+export const chromeSend = (item, now = Date.now()) => (!item?.background && item?.sentAt && !item.outcome && now - item.sentAt >= CHROME_ASK_MS ? {mode: 'fill', state: 'needs_user_handoff', reason: 'submission_outcome_unknown', submittedAt: item.sentAt} : null);
+/** The run a screen reads for `item`: its hidden form's, or the Send in the person's own Chrome that is still asked about. */
+export const runOf = item => item?.background || chromeSend(item);
+/** How long until `chromeSend` asks, ms; 0 when it asks already or nothing was sent. */
+export const chromeAskIn = (item, now = Date.now()) => (!item?.background && item?.sentAt && !item.outcome ? Math.max(0, item.sentAt + CHROME_ASK_MS - now) : 0);
 
 const AFTER_WORDS = new Set(['form', 'unsent', 'moved', 'refused', 'spam', 'check_failed']);
 /**
@@ -32,8 +39,8 @@ export const pressedMoved = held => afterPressOf(held) === 'moved';
 /** The form is still open after Send: the person is shown what it still asks. */
 export const pressedForm = held => ['form', 'unsent'].includes(afterPressOf(held));
 /**
- * The headline of a Send with no confirmation, one source for the drawer (live-card.js) and the page's own panel (lib/review.js, A154): refused, the form still asks, the page moved on, or "Was this sent?".
- * Why (owner, 22 Dec 2026, via coordinator 27, "Yes, ship it (Recommended)": "Send pressed + page moved on → Sent, 'Not confirmed yet'"): a moved page reads as its Sent row does, never "Was this sent?".
+ * The headline of a Send with no confirmation, one source for the drawer (live-card.js) and the page's own panel (lib/review.js, A154): refused, the form still asks, the page moved on, or "Was it sent?".
+ * Why (owner, 22 Dec 2026, via coordinator 27, "Yes, ship it (Recommended)": "Send pressed + page moved on → Sent, 'Not confirmed yet'"): a moved page reads as its Sent row does, never "Was it sent?".
  */
 export const sendTitleKey = held => (pressedRefused(held) ? 'pagesApplying.refusedTitle' : pressedForm(held) ? 'pagesApplying.formStillTitle' : afterPressOf(held) === 'moved' ? 'pagesApplying.notConfirmedYet' : 'pagesApplying.wasItSent');
 

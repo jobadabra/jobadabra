@@ -112,3 +112,11 @@ test('an AI that cannot answer is said on the form page and before it', () => {
     assert.deepEqual([said.step, /The AI cannot answer/.test(said.needs)], [step, true], String(stage));   // the step the session was at, with the AI sentence
   }
 });
+
+test('a Send in the person\'s own Chrome stays on its session until it is settled; a hidden session never has one', () => {
+  const session = {kind: 'form', url: 'https://jobs.example/1'};
+  assert.deepEqual(journey(session, {type: 'sent', at: 1000}), {set: {sentAt: 1000}, result: true});
+  assert.deepEqual(journey({...session, sentAt: 1000}, {type: 'sent', at: 0}).set, {sentAt: 0});
+  assert.deepEqual(journey(session, {type: 'sent', at: 0}).set, {}, 'nothing was open: nothing to save');
+  assert.deepEqual(journey({...session, kind: 'claude'}, {type: 'sent', at: 1000}).set, {});
+});
