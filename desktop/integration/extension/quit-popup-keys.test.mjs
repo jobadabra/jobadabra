@@ -1,4 +1,4 @@
-/* global document, window */
+/* global document, getComputedStyle, window */
 // The quit pop-up with a real keyboard, layer 2 (owner, 13 Dec 2026): ⌘Q and then Enter never turns anything on and never quits; Escape is Keep working; turning on never quits. The pop-up's own module and styles in
 // real Chrome: the hidden demo window has no keyboard focus. It sits in this folder because only this layer's CI job has a browser. The app side (shutdown, a window that hangs) is test/guards/safety/quit-popup.test.js. No network, no account: every answer of the app is given here.
 import assert from 'node:assert/strict';
@@ -18,7 +18,7 @@ before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
 /** The pop-up as the app opens it. `on`: what the app answers to "turn on" ('never' = no answer). -> {page, said(): the words the window sent the app, tell(state), text(), focus()}. */
-async function open({kind = 'off', rows = [SEARCH, FORMS], on = {ok: true}, width = 900, locale = 'en'} = {}) {
+async function open({kind = 'off', rows = [SEARCH, FORMS], on = {ok: true}, width = 900, locale = 'en', under = false} = {}) {
   const page = await browser.newPage({viewport: {width, height: 800}});
   await page.route('**/*', route => {
     const name = decodeURIComponent(new URL(route.request().url()).pathname), file = path.join(DESKTOP, name);
@@ -26,14 +26,15 @@ async function open({kind = 'off', rows = [SEARCH, FORMS], on = {ok: true}, widt
     return fs.existsSync(file) && fs.statSync(file).isFile() ? route.fulfill({contentType: TYPES[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file)}) : route.fulfill({status: 404, body: ''});
   });
   await page.goto('http://app.example/renderer/quit.html');
-  await page.evaluate(async ({view, on: answer, locale: language}) => {
+  await page.evaluate(async ({view, on: answer, locale: language, under: already}) => {
+    if (already) { const first = Object.assign(document.createElement('dialog'), {id: 'under', className: 'save-dialog panel-dialog', textContent: 'An earlier question'}); document.body.append(first); first.showModal(); }
     (await import('/i18n/index.js')).setLocale(language);
     const said = window.said = [];
     window.pilot = {quitPopup: async given => { said.push(given.said); return given.said === 'check' ? {ok: true, known: false, on: false} : {ok: true}; },
       hostedOn: async () => (answer === 'never' ? new Promise(() => {}) : answer), hostedState: async () => ({copiedAt: 'now'}), onQuitPopup: callback => { window.fromApp = callback; }};
     (await import('/renderer/pages/quit-popup.js')).init();
     window.fromApp(view);
-  }, {view: {id: 'quit-1', rows, offer: {kind, hours: 24, days: 3}}, on, locale});
+  }, {view: {id: 'quit-1', rows, offer: {kind, hours: 24, days: 14}}, on, locale, under});
   return {page, said: () => page.evaluate(() => window.said), tell: state => page.evaluate(given => window.fromApp({id: 'quit-1', state: given}), state),
     text: () => page.evaluate(() => document.getElementById('quit-dialog')?.innerText || ''), focus: () => page.evaluate(() => document.activeElement?.textContent || ''), press: name => page.getByRole('button', {name, exact: true}).click()};
 }
@@ -51,7 +52,7 @@ test('Enter right after the pop-up opens is Keep working, in every state it can 
 
 test('Turn on Always on: on is said after the answer, the app stays open, and Enter is still Keep working', async () => {
   const {page, said, text, focus, press} = await open();
-  assert.match(await text(), /every day, even when this computer is off[\s\S]*at least every 3 days/);
+  assert.match(await text(), /every day, even when this computer is off[\s\S]*at least every 14 days/);
   await press('Turn on Always on');
   await page.getByRole('heading', {name: 'Always on is on'}).waitFor();
   assert.deepEqual(await said(), ['drawn', 'turning', 'settled']);
@@ -131,4 +132,42 @@ test('every button stays inside the pop-up on one row, at the smallest window, i
     await page.close();
   }
   assert.deepEqual(wrong, []);
+});
+
+test('A238: a question already open hides under the quit question, unanswered, and is there again after Keep working', async () => {
+  const {page, press} = await open({kind: 'on', under: true});
+  const seen = () => page.evaluate(() => { const under = document.getElementById('under'); return {open: under.open, shown: getComputedStyle(under).visibility, answer: under.returnValue}; });
+  assert.deepEqual(await seen(), {open: true, shown: 'hidden', answer: ''});
+  await press('Keep working');
+  assert.deepEqual(await seen(), {open: true, shown: 'visible', answer: ''});
+  await page.close();
+});
+
+test('A265: what a quit loses decides the title and the main button; the first focus always stays, so Enter never quits', async () => {
+  const there = {title: '1 application being filled', note: 'Beta.', waits: false, server: true}, here = {title: '1 application being filled', note: 'Acme.', waits: false, goesOn: true};
+  for (const [name, kind, rows, title, main] of [['all on our servers', 'on', [there], 'You can quit safely', 'Quit'], ['some there, some here', 'on', [there, here], 'Jobadabra is still working', 'Keep working'], ['all wait here, Always on is on', 'on', [here], 'Your applications will pause', 'Quit'],
+    ['all wait here, nothing to offer', '', [here], 'Your applications will pause', 'Quit'], ['a search would be lost too', 'on', [SEARCH, here], 'Jobadabra is still working', 'Keep working'], ['Always on is offered', 'off', [here], 'Keep searching with your computer off', 'Turn on Always on']]) {
+    const {page, focus, said} = await open({kind, rows});
+    assert.equal(await page.getByRole('heading').innerText(), title, name);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#quit-dialog .dialog-foot button.primary')].map(node => node.textContent)), [main], name);
+    assert.equal(await focus(), 'Keep working', name);
+    assert.equal(await page.getByRole('button', {name: 'Stop all and quit'}).count(), 1, `${name}: once`);
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await said(), ['drawn', 'keep'], name);
+    await page.close();
+  }
+});
+
+test('A239: work that ends while the question is open leaves it; with nothing left it says so', async () => {
+  const {page, said, tell, text, focus} = await open({kind: 'off'});
+  await tell({name: 'rows', rows: [SEARCH]});
+  assert.match(await text(), /Find jobs/);
+  assert.doesNotMatch(await text(), /being filled/, 'the fill that ended is gone');
+  await tell({name: 'rows', rows: []});
+  assert.match(await text(), /^Nothing is running any more\s+Stay open\s+Quit$/, 'no offer of Always on for work that is over');
+  const main = () => page.evaluate(() => [...document.querySelectorAll('#quit-dialog .dialog-foot button.primary')].map(node => node.textContent));
+  assert.deepEqual(await main(), ['Quit'], 'owner, 23 Dec 2026: Quit is the main button then');
+  assert.equal(await focus(), 'Stay open', 'Enter still never quits by itself');
+  assert.deepEqual(await said(), ['drawn'], 'it never quits by itself');
+  await page.close();
 });

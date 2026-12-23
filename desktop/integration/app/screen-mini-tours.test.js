@@ -16,7 +16,7 @@ before(() => {
   const jobs = JSON.parse(fs.readFileSync(new URL('../../demo/jobs.json', import.meta.url), 'utf8'));
   const run = (kept, script) => probeWindow({env: {JOBADABRA_DEMO_HINTS: '1'}, timeout: 180000, files: {'sessions.json': [], 'feature-hints.json': {days: ['2026-01-01'], ...kept},
     'view-cache/jobs.json': {at: '2026-01-01T00:00:00Z', workspace: 'demo', result: jobs}}, script});
-  tour = run({news: ['applyForMe', 'readyTab']}, async kit => {
+  tour = run({news: ['legalStatements', 'applyForMe', 'readyTab']}, async kit => {
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])') && window.__jp?.shared?.allJobs?.length, 'the menu and the jobs');
     await kit.go('jobs');
     const card = () => document.querySelector('.menu-tour'), panelOpen = () => !document.getElementById('job-drawer-layer').hidden, stops = [];
@@ -34,7 +34,7 @@ before(() => {
     const escaped = {gone: !card(), panel: panelOpen()};
     return {stops, over, hint, free, again, escaped, severe: kit.severe('jobs')};
   });
-  news = run({news: []}, async kit => {
+  news = run({news: ['legalStatements']}, async kit => {
     await kit.until(() => window.__jp?.shared?.allJobs?.length, 'the app');
     await kit.go('focus');
     const card = () => document.querySelector('.news-card');

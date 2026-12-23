@@ -5,6 +5,7 @@ import {createStartChecks} from './start-checks.js';
 import {createOutcome} from './background-outcome.js';
 import {activityText, activityHandoff} from '../i18n/activity-notices.js';
 import {employerOf, namedNotice} from './fill-notice.js';   // Why (A115, owner's QA; A172): every check notice names whose it is: the job could not be told apart, and the site's check now says the employer only (owner, 0.9.93)
+import {createAnnounce} from './background-announce.js';
 import {t as serverText} from '../i18n/server-notices.js';
 import {randomUUID} from 'node:crypto';
 import {backgroundWaitNow, onBackgroundWaitMove} from './background-apply-clock.js';
@@ -28,12 +29,13 @@ import {extensionToken} from './server-env.js';
 import {notify as notifyDefault, hiddenStopAsked, setServedCopyGone, tellWindow} from './server-hooks.js';
 import {log as appLog} from './log.js';
 import {appliedMessageFor} from './applied-message.js';
+import {judgedWhileHeld} from './named-refusal.js';
 import {createCloudSide} from './background-apply-cloud.js';
 import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as journal from './session-journal.js';
 import {easyApplyBatch, wallReason} from './easy-apply-batch.js';
-import {createCheckFlow, goesOnByItself} from './check-resume.js';
+import {createCheckFlow} from './check-resume.js';
 import {createExtensionNews} from './background-news.js';
 import {storeRoute} from './continue-report.js';
 import {isUnreadable, NOT_STARTED, reportStanding, UNREAD} from './run-unreadable.js';
@@ -42,7 +44,7 @@ import {stopBackground} from './background-stop.js';
 import {refillMode} from './refill-mode.js';
 import {mayContinue} from './background-continue.js';
 import {batchSettings, decisionForPoll, dueAtOf, formSignature} from './background-apply-batch.js';
-import {BROWSER_MISSING, HANDOFF, NOTICES, OWN_STEPS, refusedFor, stateWords, heldWords} from './background-apply-words.js';
+import {BROWSER_MISSING, HANDOFF, NOTICES, refusedFor, stateWords, heldWords} from './background-apply-words.js';
 export {watchStalled} from './background-apply-batch.js';   // its old home: background-handlers.js and the wiring test import it from here
 const instances = new WeakMap(), READ_NEWS = new Set(['triage-step', 'triage-read']);
 /** Return this app profile's single serialized controller; settings and store are rechecked for each proposed submit. */
@@ -54,6 +56,12 @@ const STALL_MS = 3 * 60000;   // a press with no receipt this long after it was 
 export function backgroundApplyFor(storage) {
   if (!instances.has(storage)) instances.set(storage, createBackgroundApplyController(storage));
   return instances.get(storage);
+}
+/** Whether a site check stands at Ready, by the judge's read or the page's own; written with who saw it (A221: no line said which of the two had). */
+function checkAtReady(log, session, judge, page) {
+  if (!judge && !page) return false;
+  log('apply', 'a site check was reported at Ready', {session, by: judge && page ? 'both' : judge ? 'judge' : 'page'});
+  return true;
 }
 /** Create the controller with injectable store/browser boundaries for deterministic fictional browser proofs; no alternative filler exists here. */
 export function createBackgroundApplyController(storage, {store = null, browser = null, terminals = terminalsDefault,
@@ -96,7 +104,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const verdict = previous?.reason === 'authorized' ? previous : decision || previous;
     const testClock = process.env.JOBADABRA_E2E === '1' ? {waitClockOffset: now() - Date.now(), ...(verdict ? {waitDecision: verdict} : {})} : {};
     record.background = {...testClock, mode: state.mode, state: state.state, receiptWriteFailed: receiptWriteFailed(record.background, state.state), submittedAt: state.submittedAt || 0, humanSubmittedAt: state.humanSubmittedAt || 0, reason: state.reason || '', handoffAt: state.handoffAt || 0, stopSource: state.reason === 'stopped' ? state.stopSource || 'unknown' : '', readyAt: state.readyAt || 0,
-      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, ...news.card(item.id, state.state), unsurePress: !!state.unsurePress, refusedAt: state.refusedAt || 0, afterMissing: state.afterMissing || [], restored: !!state.restoredAt || (!!state.resumedAt && !!keeper.has?.(item.id, item.url)), pressed: state.reopenedBy === 'person', kept: !!keeper.has?.(item.id, item.url), fileLeft: state.manualOverride || state.state === 'ready_for_review' ? keeper.fileLeft?.(item.id) || '' : '', readyToSendAt: state.readyToSendAt || 0, runAt: Math.max(state.resumedAt || 0, state.restoredAt || 0), ...(refillMode(state).mode === 'auto' ? {refillSends: true} : {}), ...(state.check ? {check: state.check} : {}), ...(state.held ? {held: state.held} : {}), ...(state.reason === 'submission_outcome_unknown' ? {afterPress: state.afterPress || ''} : {}), waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
+      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, reopeningNeeds: !!state.reopeningNeeds, ...news.card(item.id, state.state), unsurePress: !!state.unsurePress, refusedAt: state.refusedAt || 0, afterMissing: state.afterMissing || [], restored: !!state.restoredAt || (!!state.resumedAt && !!keeper.has?.(item.id, item.url)), pressed: state.reopenedBy === 'person', kept: !!keeper.has?.(item.id, item.url), fileLeft: state.manualOverride || state.state === 'ready_for_review' ? keeper.fileLeft?.(item.id) || '' : '', readyToSendAt: state.readyToSendAt || 0, runAt: Math.max(state.resumedAt || 0, state.restoredAt || 0), ...(refillMode(state).mode === 'auto' ? {refillSends: true} : {}), ...(state.check ? {check: state.check} : {}), ...(state.held ? {held: state.held} : {}), ...(state.reason === 'submission_outcome_unknown' ? {afterPress: state.afterPress || ''} : {}), waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
     const words = stateWords(state);
     if (state.state !== before) { progress.sign(item.id); held.sign(item.id); }
     placeFreed(before, state.state);
@@ -116,8 +124,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (!journal.journalOf(item.id).length) journal.start(item.id, state.mode);
     cache(item, state);
   };
-  // The person who is away: the app's own notification is not enough, so the chosen e-mail and Telegram hear it too (lib/waiting-message.js: one an hour, a burst is one message).
-  // It never breaks the hand-over: a failure to queue it is logged.
+  // The person who is away: the app's own notification is not enough, so the chosen e-mail and Telegram hear it too (lib/waiting-message.js: one an hour, a burst is one message). It never breaks the hand-over: a failure to queue it is logged.
   const tellAway = (item, note, reason = '', background = null) => {
     try {
       (waiting ||= waitingMessageFor(storage)).add({id: item.id, title: item.title, company: item.company, reason, ...(background ? {background} : {}), note, open: () => { const record = terminals.record(item.id); return !!record && !record.outcome; }});
@@ -129,6 +136,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   const isTheirs = item => (latest.get(item.id) || item.background)?.manualOverride === true;
   // The filled form waits for the person's Submit: said when it becomes so, not at each judgment of the same page (`before`: its state until now).
   const tellFilled = (item, before) => { if (before !== 'ready_for_review') notify(serverText('serverNotice.readyTitle', {employer: employerOf(item)}), '', {view: 'sessions', session: item.id}, 'warn', {step: serverText('serverNotice.stepReview')}); };
+  const {announce, announceNew} = createAnnounce(notify);
   const keepStopped = item => { void keeper.snap?.(item, {handed: true})?.then(() => cache(item, latest.get(item.id))); };   // The Stop lands first, then its page is read; the state by then is kept, so a Continue stands and a Cancel still deletes the copy.
   async function markManual(item, reason, prepare, by = item.stuck === 'stopped' ? item.stopSource : '', afterPress = '', readAt = 0, missing = []) {
     const known = isTheirs(item);
@@ -142,10 +150,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (refused) reportProblem({key: item.id, signal: 'state', check: 'send-refused', code: refused});
     if (known) return state;
     log('apply', 'background application handed to the person', {session: item.id, mode: state.mode, reason, ...(state.afterPress ? {afterPress: state.afterPress} : {})});   // afterPress (form | moved): how often a Send ends on each, in the app log beside the judge's own line (A63/A65)
-    if (OWN_STEPS.has(reason)) return state;
+    if (!announce(item, reason, state)) return state;
     const note = NOTICES[reason] || 'Review and submit this application yourself.';
-    if (/^captcha_/.test(reason)) notify(serverText('serverNotice.siteCheckTitle', {employer: employerOf(item)}), '', {view: 'sessions', session: item.id}, 'warn', {step: serverText('serverNotice.stepSolve')});   // words-ok: our own hand-off reason id
-    else notify(activityText('needsYou'), namedNotice(item, activityHandoff(reason, undefined, {goesOn: goesOnByItself(state), afterSend: !!state.attempt})), {view: 'sessions', session: item.id}, 'warn');
     tellAway(item, note, reason, state);
     return state;
   }
@@ -352,7 +358,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (item && context?.owner && !owner) ({owner} = await browserOf().start({port, token: token()}));
     if (!item || !owner || context.owner !== owner) return null;
     const state = await store.read(item.url, {known: true});
-    if (!state || state.owner !== owner || state.session !== item.id || state.manualOverride) return null;
+    if (!state || state.owner !== owner || state.session !== item.id || state.manualOverride) return judgedWhileHeld(state, owner, item.id, answer, formSignature(body.sketch || {}));   // null; A256: a held form judged ready is not dropped
     const proof = uuid(), signature = formSignature(body.sketch || {});
     judgments.set(proof, {session: item.id, answer, signature, page: String(body.sketch?.url || ''), at: now()});   // page: the address the judge saw, for the send gate (lib/submit-proof.js sendAllowedAt)
     for (const [key, value] of judgments) if (now() - value.at > 120000) judgments.delete(key);
@@ -360,7 +366,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   /** The extension's hand-over (`manual`): the reason it gives, the wall page it met and, for an unknown outcome, what the page was after the press (A63/A65). */
   const markManualFor = (item, payload) => markManual(item, wallReason(String(payload.reason || 'needs_user').slice(0, 80), {url: item.url, page: String(payload.page || '')}), undefined, undefined, afterWord(payload.afterPress), Number(payload.readAt) || 0, payload.missing);
-  const news = createExtensionNews({store, checks, log, stopAsked, cache, latest, markManualFor, now});
+  const news = createExtensionNews({store, checks, log, stopAsked, cache, latest, markManualFor, now, keeper});
   async function handle(payload = {}) {
     if (owner && payload.owner === owner && READ_NEWS.has(payload.action)) return readNews(payload);   // Why (13 Dec 2026): behind a poll of 18-27 s a read's news came too late for its 30 s
     return serial(async () => {
@@ -379,13 +385,14 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       if (stop() || item.stuck === 'stopped') return {ok: true, manual: true, state: await markManual(item, 'stopped')};
       const proof = {...judgment.answer, signature: judgment.signature, page: judgment.page, requiredComplete: payload.requiredComplete === true, held: heldWords(payload.held, judgment.answer),
         factsOnly: payload.factsOnly === true, pageCurrent: payload.pageCurrent === true, safe: payload.safe === true && judgment.answer.confidence >= 0.9};
-      if (proof.botCheck || payload.siteCheck === true) return {ok: true, manual: true, reason: 'captcha_runtime', state: await markManual(item, 'captcha_runtime')};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+      if (checkAtReady(log, item.id, proof.botCheck, payload.siteCheck === true)) return {ok: true, manual: true, reason: 'captcha_runtime', state: await markManual(item, 'captcha_runtime')};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
       await keeper.snap(item);   // each judged step (a middle one before the next, the last at Ready) is kept on disk: a restart reopens it filled (lib/kept-forms.js)   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+      const known = isTheirs(item);
       if (proof.step === 'middle') {
-        const state = await store.checkpoint(item.url, item.id, owner, proof); cache(item, state);
+        const state = await store.checkpoint(item.url, item.id, owner, proof); cache(item, state); announceNew(item, state, known);
         return {ok: state.ok !== false, continue: state.state === 'filling', manual: HANDOFF.has(state.state), reason: state.reason};
       }
-      const before = latest.get(item.id)?.state, state = await store.ready(item.url, item.id, owner, proof); cache(item, state);
+      const before = latest.get(item.id)?.state, state = await store.ready(item.url, item.id, owner, proof); cache(item, state); announceNew(item, state, known);
       if (state.mode === 'fill' && state.state === 'ready_for_review') {
         tellFilled(item, before);
         return {ok: true, review: true};
@@ -397,17 +404,18 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       const permit = await store.reserve(item.url, item.id, owner, {...proof, ...theirs}, config());
       keeper.heldSend?.(item.id, permit, theirs);
       const reserved = await store.read(item.url, {known: true});
+      announceNew(item, permit, known);
       cache(item, reserved, reserved && {via: 'extension', at: now(), dueAt: reserved.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000, state: reserved.state, reason: permit.submit ? 'authorized' : permit.reason});
       if (permit.submit) log('apply', 'one-shot automatic submit authorized', {session: item.id, attempt: permit.attempt, signature: judgment.signature});
       return {ok: true, ...permit, manual: HANDOFF.has(permit.state)};
     });
   }
-  async function reveal(id, label = '', what = '') {
+  async function reveal(id, label = '', what = '', place = null) {
     return serial(async () => {
       const item = itemFor(id); if (!item) return {ok: false};
       if (!owner) owner = (await browserOf().start({port, token: token(), reuseOnly: true}))?.owner || '';
       if (!owner || (!isTheirs(item) && (await markManual(item, 'review_requested')).ok === false)) return {ok: false, unavailable: !owner};
-      const shown = await browserOf().reveal(id, label, what);
+      const shown = await browserOf().reveal(id, label, what, place);
       return {ok: shown === true || shown?.ok === true, found: shown?.found ?? null};
     });
   }

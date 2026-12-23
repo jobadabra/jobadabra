@@ -36,4 +36,4 @@ const PLANNED = /\basked us to slow down: left alone for now\b/i;
  * Whether a report is counted in our own telemetry only, never sent to Sentry (so never a "New error" to the owner): the person's own (personsOwn), a planned pause (PLANNED), or a failure that crossed the computer's
  * sleep (`aroundSleep`, lib/awake.js crossedSleep, aroundWake). Why (D21, 20 Dec 2026, Sentry 6Y, 6Z): a Notion read and the AI call broke while the Mac slept.
  */
-export const notForSentry = (kind, fields = {}) => personsOwn(kind, fields) || fields.aroundSleep === true || (kind === 'run_warning' && PLANNED.test(String(fields.warning || '')));
+export const notForSentry = (kind, fields = {}) => ['application', 'learning'].includes(kind) || personsOwn(kind, fields) || fields.aroundSleep === true || (kind === 'run_warning' && PLANNED.test(String(fields.warning || '')));

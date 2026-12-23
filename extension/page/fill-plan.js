@@ -48,6 +48,7 @@
   // `kept`: what the app kept of this form; page/fill-theirs.js decides from it which answers stand, and `open` are the rows any other source may still fill.
   const describePlan = async (given, kept, profile, keptBoxes) => {
     const {givenBox, untickedBox, boxOf} = window.__jobadabraFillKit;
+    window.__jobadabraFillKit.clearOurMarks?.(document);
     const read = prepareAnswers(given);
     let proposedOf = {};   // built below, once the answers' fields are matched to the rows
     const form = await window.__jobadabraDescribeForm();
@@ -56,7 +57,8 @@
     const rowOf = Object.fromEntries(form.map(row => [row.field, row]));
     window.__jobadabraMarkCategories?.([...read, ...(given || []).filter(a => a.use === 'kind')], rowOf);   // the AI's reading, any language: legal never filled (page/categories.js)
     matchCheckboxGroups(read, form, rowOf);
-    const reach = matchQuestions(given, form, rowOf), {all, held} = window.__jobadabraFillKit.personFirst(given, form, kept, new Set(window.__jobadabraProfileEntries(form, profile || {}).map(entry => entry.field)));
+    const reach = matchQuestions(given, form, rowOf), {all, held, heldValues} = window.__jobadabraFillKit.personFirst(given, form, kept, new Set(window.__jobadabraProfileEntries(form, profile || {}).map(entry => entry.field)));
+    window.__jobadabraFillKit.chain?.offered({given, all, held, stopped: heldValues, first: !!kept});   // why each answer was taken or not (page/answer-chain.js)
     proposedOf = Object.fromEntries(all.filter(a => a.use === 'propose' && offered(rowOf[a.field], a.value)).map(a => [a.field, a]));
     return {form, open: form.filter(row => !held.has(row.field)), held, rowOf, reach, proposedOf, all, answers: prepareAnswers(all)};
   };
@@ -76,6 +78,7 @@
       if (typed && el.hasAttribute('data-jobadabra-contact') && disagrees(row.field, typed)) row.filled = false;
     }
     const contactFields = new Set(contact.map(entry => entry.field)), fromCvFields = new Set(contact.filter(entry => entry.fromCv).map(entry => entry.field));
+    window.__jobadabraFillKit.chain?.details(contact);
     return {contact, contactFields, fromCvFields};
   };
 
@@ -173,10 +176,11 @@
     window.__jobadabraPhone = null;
     if (dial && phoneRow && !held.has(phoneRow.field)) {
       const country = form.find(row => row.type === 'combobox' && /^\s*country\b/i.test(row.label || '') && !answered.has(row.field));
-      if (country && armCombo(country.field, DIAL[dial])) {
+      const armedCountry = country && armCombo(country.field, DIAL[dial]);
+      if (armedCountry) {
         armed.push(country.label); answers.push({field: country.field, value: DIAL[dial], source: 'your details (phone prefix)'});
         answered.add(country.field);
-        window.__jobadabraPhone = {field: phoneRow.field, national: String(profile.phone).replace(/\s/g, '').slice(dial.length)};
+        if (armedCountry === true) window.__jobadabraPhone = {field: phoneRow.field, national: String(profile.phone).replace(/\s/g, '').slice(dial.length)};
       }
     }
   };

@@ -3,6 +3,7 @@
 // Invariants: a run with a Submit press never goes on here; one that does waits for the person's own Submit (mode fill), since a check lowers the job to Background for good (renderer/max-automation.js).
 // "Solved" is said only when the page itself showed its check as done (extension/check-passed.js). Guard: test/unit/main/check-resume.test.js.
 import {startAttempt} from './flow-health.js';
+import {reliability} from './reliability-records.js';
 
 const isCheck = reason => /^captcha_/.test(reason || '');   // words-ok: our own hand-off reason ids, not page knowledge
 /** A site that asked again this often after the person's step is said to keep asking, with Try again as the main step. Why (22 Dec 2026, via coordinator 27): the count never refuses a pass the
@@ -57,25 +58,28 @@ export function lateCheck(log, session, payload, was, now) {
   log('apply', 'check: a hand-over arrived after the pass', {session, reason: String(payload.reason).slice(0, 40), post: String(payload.post || 'untagged').slice(0, 20), run: String(payload.run || '').slice(0, 20), msSincePass: now - was.resumedAt, reopened: was.restoredAt > 0});
 }
 /** The extension's 'check-passed' | 'check-still' about a held page (extension/check-passed.js): stored, then shown and reported. {ok: false} when the run may not take it (stopped, a press, asked too often). */
-export async function checkStep({action, solved, pressed, looks, acted}, {item, store, owner, checks, stopped, cache}) {
+export async function checkStep({action, solved, pressed, looks, acted}, {item, store, owner, checks, stopped, cache, waitingAnswers = () => []}) {
   const still = action === 'check-still';
   // Why (22 Dec 2026, live on 0.9.98): a site that loads its check page again by itself was counted as asking again, and the card stopped saying the fill goes on. Only the person's own try counts (`acted` false: nobody's).
   if (still && acted === false && !stopped) return {ok: true};
   const state = stopped ? null : await store.afterCheck(item.url, item.id, owner, {still, solved: solved === true});
   if (!state) return {ok: false};
-  if (still) checks.still(item.id, state.check.again, {pressed: pressed === true, looks: Number.isInteger(looks) ? looks : 0}); else if (state.check) checks.passed(item.id, state.check.solved);   // which look counted, codes only (27, A148)
+  if (still) checks.still(item.id, state.check.again, {pressed: pressed === true, looks: Number.isInteger(looks) ? looks : 0}); else if (state.check) checks.passed(item.id, state.check.solved, acted);   // which look counted, codes only (27, A148)
   cache(item, state);
-  return {ok: true};
+  const answers = still ? [] : waitingAnswers(item.id);   // what the person answered while the check stood (after-check-answers.js)
+  return {ok: true, ...(answers.length ? {answers} : {})};
 }
 /** The reports of one app run (flow "check", jobadabra-web shared/flow-report.js): {passed(id, solved), still(id), seen(id, state)}. Reporting never breaks applying. */
-export function createCheckFlow({start = startAttempt, route = () => 'notion', log = () => {}} = {}) {
+export function createCheckFlow({start = startAttempt, route = () => 'notion', log = () => {}, mark = reliability.mark} = {}) {
   const going = new Map(), quietly = work => { try { return work(); } catch { return undefined; } };
   return {
-    passed(id, solved) {
+    passed(id, solved, acted) {
+      mark(id, solved ? 'realCheck' : acted === false ? 'clearedCheck' : 'unknownCheck');
       log('apply', solved ? 'check: solved by the person, the fill goes on' : 'check: no longer on the page, the fill goes on', {session: id});
       quietly(() => { const attempt = start('check', route()); attempt.step('solved'); going.set(id, attempt); });
     },
     still(id, again, {pressed = false, looks = 0} = {}) {
+      mark(id, 'checkBack');
       log('apply', 'check: a new page still asks for it, solving was not seen', {session: id, again, pressed, looks});
       quietly(() => { const attempt = start('check', route()); attempt.step('solved'); attempt.end('handoff', 'still-asked'); });
     },
@@ -84,6 +88,7 @@ export function createCheckFlow({start = startAttempt, route = () => 'notion', l
       if (!end) return;
       going.delete(id);
       const [outcome, reason, step] = end;
+      if (reason === 'check-again') mark(id, 'checkBack');
       log('apply', outcome === 'ok' ? 'check: accepted, the filling went on' : 'check: the filling did not go on', {session: id, why: reason, again: state.check?.again || 0});
       quietly(() => { if (step === 'fill') attempt.step('fill'); attempt.end(outcome, reason || undefined); });
     },

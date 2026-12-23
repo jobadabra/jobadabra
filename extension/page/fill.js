@@ -21,11 +21,12 @@
   };
 
   // Optional cover letter: a textarea labelled Cover letter, or behind an "Enter manually" button.
-  const fillCoverLetter = async letter => {
+  // fileIn: the letter's file is on the form, so no box is opened for a second copy (a box the page already shows is still its own field and is filled).
+  const fillCoverLetter = async (letter, fileIn) => {
     const find = () => letterBoxes()[0];
     let box = find();
     if (!box) {
-      const manual = manualLetterButton();
+      const manual = !fileIn && manualLetterButton();
       if (!manual) return false;
       (globalThis.__jobadabraPress?.(manual) || manual.click());
       for (let i = 0; i < 10 && !box; i++) { await sleep(150); box = find(); }
@@ -68,7 +69,7 @@
       .map(({fp, recipe, ok, why}) => ({kind: 'upload', fp, recipe: recipe || 0, ok, why: why || ''}))];
     // Wordings nobody knew (no text of yours: the slot's own title), for the service to give a meaning once.
     window.__jobadabraUnknownUploads = uploads.filter(item => item.why === 'wording unknown' && item.label).map(item => item.label);
-    return {given, resumeAttached, letterFileAttached};
+    return {given, resumeAttached, letterFileAttached, letterIn: letterFileAttached || !!given.cover_letter};   // letterIn: the file went in on this pass or an earlier one
   };
 
   // Collapse native radio options into their described question row.
@@ -183,6 +184,16 @@
     document.documentElement.toggleAttribute('data-jobadabra-letter-pending', Boolean(needsSetup || letterUploadFailed || textMissing));
   };
 
+  // What happened with the letter, for the log (fill-tab-inputs.js), none when the page asks for no letter: fixed words, no text of it.
+  const letterLine = (resume, coverLetter, uploads, fileIn) => {
+    const boxes = letterBoxes(), manual = manualLetterButton();
+    if (!manual && !boxes.length && !uploads.some(item => item.meaning === 'cover_letter')) return null;
+    const file = fileIn ? 'attached' : resume?.coverLetterFile ? 'not attached' : 'none';
+    if (!coverLetter) return {file, text: 'none'};
+    if (boxes.some(el => String(el.value || '').trim())) return {file, text: 'in the box'};
+    return {file, text: boxes.length ? 'box empty' : manual ? 'box not opened' : 'no box'};
+  };
+
   // Mark letter surfaces and report optional letter readiness after consents.
   const checkCoverLetter = (resume, coverLetter, uploads, letterFileAttached, todo) => {
     // Why (2026-10-27, owner): an optional letter is still important setup; employer requiredness must never hide the missing letter.
@@ -227,10 +238,10 @@
     if (armed.length) todo.unshift(`Click the ${armed.length} highlighted dropdown(s); each picks its answer when opened`);
     // The files (page/upload.js): each upload slot is operated by what it asks for; a miss is reported by fingerprint like any control's.
     const uploads = !(await gate()) ? [] : await window.__jobadabraUpload.fill({resume: resume?.data ? resume : null, coverLetter: resume?.coverLetterFile || null, own: resume?.ownFiles || []}).catch(() => []);
-    const {given, resumeAttached, letterFileAttached} = recordUploads(uploads, resume);
+    const {given, resumeAttached, letterFileAttached, letterIn} = recordUploads(uploads, resume);
     if (letterFileAttached) filled += 1;
     await gate();   // after the upload's own waits: a layer the page opened meanwhile
-    if (coverLetter && !held && !theirs.has(letterBoxes()[0]?.id || letterBoxes()[0]?.name) && await fillCoverLetter(coverLetter)) filled += 1;
+    if (coverLetter && !held && !theirs.has(letterBoxes()[0]?.id || letterBoxes()[0]?.name) && await fillCoverLetter(coverLetter, letterIn)) filled += 1;
     if (resume?.keptBoxes && await gate()) filled += putBackBoxes(resume.keptBoxes);
     await sleep(300);
     const after = auditFields(form, rowOf);
@@ -246,13 +257,15 @@
     const unfilledRequired = after.filter(row => row.required && !row.filled && !(row.field === 'resume' && resumeAttached)).length;
     const trace = buildTrace(after, all, answers, {rowOf, fromCvFields, contactFields, proposedOf, armedFields}, resumeAttached, resume);
     window.__jobadabraValueClass?.mark([...contact, ...answers]);   // each answered control's kind of value, never the value: the fill check and the repair see it (page/value-class.js)
-    const summary = {coverLetterStatus, reach, filled, unfilledRequired, starred: window.__jobadabraRequired.starred(document), contact: contact.length, resumeAttached, trace, operated: window.__jobadabraOperated || [], unknownUploads: window.__jobadabraUnknownUploads || [], todo: [...new Set([...todo, ...review, ...legal])].slice(0, 25)};
+    const summary = {letter: letterLine(resume, coverLetter, uploads, letterIn), coverLetterStatus, reach, filled, unfilledRequired, starred: window.__jobadabraRequired.starred(document), contact: contact.length, resumeAttached, trace, operated: window.__jobadabraOperated || [], unknownUploads: window.__jobadabraUnknownUploads || [], todo: [...new Set([...todo, ...review, ...legal])].slice(0, 25)};
     markReviewAnswers(answers, rowOf, contactFields, summary);
     const letterBox = letterBoxes()[0];
     if (coverLetter && letterBox?.value) markAttention(letterBox.id || letterBox.name, 'Cover letter');
     summary.held = held;   // a layer the extension could not close: nothing more was typed (flow.js turns it into the held result)
     return summary;
   };
+  // The built-in error types: the only words of a thrown error a log may carry (its message can quote the page or the answer).
+  const ERROR_KINDS = new Set(['TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'InvalidStateError', 'NotFoundError', 'SecurityError', 'Error']);
   // The page fill never throws into the extension: a control it did not expect is a page error, said with where it happened (flow.js shows it, never "moved to another tab").
   window.__jobadabraExtensionFill = async (...args) => {
     try {
@@ -265,7 +278,7 @@
       }
     } catch (error) {
       const where = String(error?.stack || '').split('\n').slice(0, 4).map(line => line.trim()).join(' | ');
-      return {error: `the fill failed on this page: ${error?.message || error}`, pageError: where, filled: 0, trace: [], todo: []};
+      return {error: `the fill failed on this page: ${error?.message || error}`, pageError: where, errorKind: ERROR_KINDS.has(error?.name) ? error.name : 'other', filled: 0, trace: [], todo: []};
     }
   };
 })();

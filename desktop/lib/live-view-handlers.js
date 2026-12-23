@@ -1,7 +1,9 @@
 // The app screen's thin connection to a hidden-browser session's live view (spec 2026-10-27-background-apply-execution, step B): the core is
 // desktop/ready-fill/live.mjs attachLive (any channel, any CDP session); here the channel is the window's IPC, so a phone viewer later reuses the
 // core with its own channel. Guards: test/guards/rules/ipc.test.js (every call handled), test/unit/ready-fill/live-view-handlers.test.js.
-import {watchPress} from './press-log.js';
+import {createLeftWatch} from './page-left.js';
+import {createPressCount, watchPress} from './press-log.js';
+import {reportProblem} from './problem-report.js';
 import {t} from '../i18n/native.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,11 +12,14 @@ import {ROOT} from './root.js';
 import {openCdpSession} from './cdp-session.js';
 import {openFrameTargets} from './frame-targets.js';
 import {leaveField} from './leave-field.js';
+import {keepPanelAway} from './panel-away.js';
 import {CV_FILES} from '../renderer/cv-files.js';
 import {traceOf} from '../renderer/live-trace.js';
 import {watchPictures} from './live-quiet.js';
+import {reliability} from './reliability-records.js';
 
 const liveModule = () => import(pathToFileURL(path.join(ROOT, 'desktop', 'ready-fill', 'live.mjs')).href);
+const showModule = () => import(pathToFileURL(path.join(ROOT, 'desktop', 'ready-fill', 'live-show.mjs')).href);
 
 const isClick = message => message?.t === 'mouse' && message.type === 'mousePressed';
 
@@ -61,11 +66,12 @@ export async function requiredLeft(page, id, openCdp = openCdpSession) {
  * Invariants: one view per session; input reaches only the session it names; a file is answered only from the person's CV or the app's own Open dialog;
  * a view belongs to the window that opened it (the app's, or the page's own window: lib/live-window.js), hears only that one's close, and the newest open takes the picture;
  * a Send says where it is through sendStep(session, {step: 'checking' | 'pressing', at, since}, or null once it is over), and a second press of it joins the first (`beingSent`: clicked, the site has not answered);
+ * formDone(session): the form's own report says nothing is left (lib/page-left.js compares the open page with it);
  * a form our server keeps open (`served(tell)`, lib/held-form-wiring.js) has its view, the person's hands and Send there, never here;
  * Submit presses only the judge's button, only after a fresh read of the page finds no required field empty (the person's press: never retried).
  */
 export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWindow, page, submitControl = async () => '', stop = () => false, getWindow = () => null, dialog, log = () => {}, onPerson = () => {},
-  openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null, keepFile = () => null, liveWindow = null, review = null, filling = () => false, sendStep = () => {}, beingSent = () => false, clock = Date.now, served = null}) {
+  openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null, keepFile = () => null, liveWindow = null, review = null, filling = () => false, sendStep = () => {}, beingSent = () => false, formDone = () => false, clock = Date.now, served = null}) {
   // Why (2026-10-28, Gitar on #2339, twice): a close or a newer open can land at ANY await of an open (the page's address, the CDP session, the attach). Each open takes
   // its token BEFORE the first await and re-checks it after each; a stale open detaches what it opened and attaches nothing. Guard: the class test in test/unit/ready-fill/live-view-handlers.test.js.
   const tokens = new Map();  // session -> the token of the open (or close) that is current
@@ -82,7 +88,15 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   });
   const stale = (id, mine) => tokens.get(id) !== mine;
   const retire = id => { const view = views.get(id); views.delete(id); view?.close(); };
-  const close = id => { tokens.set(id, Symbol('live')); pressed.delete(id); there?.close(id); retire(id); };
+  // Why (A226: 25 clicks in a row refused on the owner's Mac and no alert): each view's presses are counted, three dropped in a row are reported, and the count is logged when the view ends.
+  const presses = new Map();
+  const pressLine = (id, line) => {
+    if (!presses.has(id)) presses.set(id, createPressCount(why => { reliability.mark(id, 'clicksDropped'); reportProblem({key: id, signal: 'state', check: 'live-clicks-dropped', code: why}); }));
+    presses.get(id).add(line);
+    log('apply', 'live view press', {session: id.slice(0, 16), ...line});
+  };
+  const countEnd = id => { const count = presses.get(id); presses.delete(id); if (count) log('apply', 'live view presses', {session: id, ...count.summary()}); };
+  const close = id => { countEnd(id); tokens.set(id, Symbol('live')); pressed.delete(id); there?.close(id); retire(id); };
   const resolveFile = async choice => {
     if (choice === 'cv') { const file = storage.path('cv.pdf'); return fs.existsSync(file) ? file : null; }
     if (choice !== 'pick') return null;
@@ -115,9 +129,12 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     if (stale(id, mine)) { await cdp.detach().catch(() => {}); return dropped; }
     const frames = openFrameTargets(address, openCdp);   // iframes in their own process, read for the page's facts
     let input = () => {}, ended = () => {};
-    const channel = {send: message => say('liveEvent', {session: id, message}), onMessage: fn => { input = fn; }, onClose: fn => { ended = fn; }};
+    const left = createLeftWatch({log: line => log('apply', 'live view: what the page still needs', {session: id.slice(0, 16), ...line}), formDone: () => formDone(id), alert: () => reportProblem({key: id, signal: 'state', check: 'ready-open-question', code: 'page-disagrees'})});
+    const channel = {send: message => { if (message.kind === 'needs') left.seen(message); say('liveEvent', {session: id, message}); }, onMessage: fn => { input = fn; }, onClose: fn => { ended = fn; }};
     const quiet = watchPictures(cdp);
-    const view = {quiet, input: message => input(message), close: () => { quiet.stop(); ended(); frames.close(); },
+    const panelBack = say === toWindow ? keepPanelAway(cdp) : () => {};   // the drawer's view only, before its first picture: the own window, away from the drawer, keeps our panel
+    const over = () => { panelBack(); quiet.stop(); left.stop(); ended(); frames.close(); };
+    const view = {quiet, input: message => input(message), close: over,
       leave: async () => leaveField([cdp, ...(await frames.list().catch(() => [])).map(frame => frame.cdp)])};
     views.set(id, view);
     // Why (2026-10-28, review of the live-view fix): the window that shows the view (the app's or the page's own) marks it open once main says ok; when the page goes away on its own (a restart of the hidden form) it must hear it and ask again.
@@ -125,17 +142,17 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     try {
       const onEdited = reportEdits(id, keepEdit, channel, () => stale(id, mine), log);
       const firstOpen = !opened.has(id) && options?.keepPlace !== true;   // Open in form scrolled the held page to the asked field: that place is kept (A134); a plain first opening still starts at the first field (A80)
-      const clickLog = (on, message) => watchPress(on, message, line => log('apply', 'live view press', {session: id, ...line}));
+      const clickLog = (on, message) => watchPress(on, message, line => pressLine(id, line));
       await (attach || (await liveModule()).attachLive)(channel, cdp, {resolveFile, frameTargets: frames.list, onEdited, firstOpen, watchPress: clickLog,
         onFile: (slot, file) => { try { keepFile(id, slot, file); } catch (error) { log('apply', 'the chosen file could not be kept', {session: id, error: String(error?.code || 'failed')}); } }});
     } catch (error) {
       if (!stale(id, mine)) views.delete(id);
-      quiet.stop(); ended(); frames.close();
+      over();
       await cdp.detach().catch(() => {});
       log('apply', 'the live page could not be opened', {session: id});
       return {ok: false, error: 'The live page could not be opened. Press Watch live to ask again.'};
     }
-    if (stale(id, mine)) { quiet.stop(); ended(); frames.close(); await cdp.detach().catch(() => {}); return dropped; }
+    if (stale(id, mine)) { over(); await cdp.detach().catch(() => {}); return dropped; }
     opened.add(id);
     onPerson(id, false);
     return {ok: true};
@@ -146,7 +163,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     if (!(isClick(message) || (message?.t === 'key' && !message.up)) || Date.now() - (actedAt.get(id) || 0) < 3000) return;
     actedAt.set(id, Date.now()); onPerson(id, true);
   };
-  const kept = (id, why) => log('apply', 'live view press', {session: id.slice(0, 16), sent: false, why});   // a click that never reached the page (A207)
+  const kept = (id, why) => pressLine(id, {sent: false, why});   // a click that never reached the page (A207)
   // Why (22 Dec 2026, A207 and A108: a click the window kept back is logged here too, as one line of the press log with its reason; a view froze on the form after a confirmed Send, and nothing said whether its pictures stopped or were dropped): the screen reports each change of its view's
   // state and of the Send's status; main writes it as codes and counts only, checked again here (traceOf), never what the page says.
   ipcMain.handle('liveTrace', (_, session, fact) => { if (['picture-moved', 'not-taking-input'].includes(fact?.press)) { kept(String(session || ''), fact.press); return true; } const line = traceOf(fact || {}); if (line) log('apply', 'live view state', {session: String(session || '').slice(0, 16), ...line}); return true; });
@@ -177,7 +194,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   ipcMain.handle('liveClose', async (event, session) => {
     const id = String(session || ''), view = views.get(id);
     if (viewers.get(id) !== event?.sender) return true;
-    there?.close(id);
+    countEnd(id); there?.close(id);
     tokens.set(id, Symbol('live')); views.delete(id);   // closed from this moment, also for an open under way
     await view?.leave?.();
     view?.close();
@@ -203,6 +220,15 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   // `shown`: the answers the person read in the review; when the page no longer holds exactly those, nothing is pressed.
   // Why (21 Dec 2026, Codex on #5083): a Send waits for the corrections of the same form already on their way to the page (`turn`), then compares with what the person read: if the correction changed it, nothing is sent.
   // Why (seen live by the owner, 21 Dec 2026, 0.9.84): the checks before the click took many seconds with nothing said; a second press meanwhile answered "Not submitted", while the first was on its way.
+  // "Review and submit" on a full form that is not offered for Send: the open page scrolls to its own sending button; the person presses it there.
+  ipcMain.handle('liveShowSend', async (_, session) => {
+    const address = DEMO ? null : await page(String(session || '')).catch(() => null);
+    if (!address) return {ok: false};
+    const {showSend} = await showModule(), cdp = await openCdp(address).catch(() => null);
+    if (!cdp) return {ok: false};   // the page closed between the two
+    const frames = openFrameTargets(address, openCdp);
+    try { return {ok: await showSend(cdp, {targets: frames.list})}; } finally { await frames.close(); await cdp.detach().catch(() => {}); }
+  });
   ipcMain.handle('liveSubmit', (_, session, shown) => {
     const id = String(session || '');
     if (there?.has(id)) return there.send(id);

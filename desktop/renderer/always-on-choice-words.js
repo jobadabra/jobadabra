@@ -36,7 +36,7 @@ export const choices = ({open, canRun = true, canGetKey = false, now = null}) =>
 };
 
 /** -> [text, tone] for the card's status pill. */
-export const pill = now => (now === 'both' ? [t('helperMore.onTwice'), 'warn'] : now === 'ours' ? [t('helperMore.onOurs'), 'good'] : now === 'own' ? [t('helperMore.onOwn'), 'good'] : [t('helperMore.off'), 'neutral']);
+export const pill = (now, paused = false) => (paused && now === 'ours' ? [t('helperMore.hostedPausedPill'), 'warn'] : now === 'both' ? [t('helperMore.onTwice'), 'warn'] : now === 'ours' ? [t('helperMore.onOurs'), 'good'] : now === 'own' ? [t('helperMore.onOwn'), 'good'] : [t('helperMore.off'), 'neutral']);
 
 const NAMES = {ours: t('helperMore.ourServers'), own: t('helperMore.yourAccounts')};
 /** -> one line when the picked way is not the running one (nothing turns off by itself), or when both run, else ''. */

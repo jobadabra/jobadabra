@@ -1,32 +1,37 @@
 // Guard: safety — the app's own quit pop-up (lib/quit-popup-handlers.js, lib/lifecycle.js) must never hold a quit, a shutdown or an update, and "Quit when done" must never quit over failed work (owner, 13 Dec 2026).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {keepCloudAuto} from '../../../lib/cloud-auto.js';
+import {askedBy} from '../../../lib/quit-asker.js';
 import {installQuitHandling} from '../../../lib/lifecycle.js';
 import {createQuitPopup, rowsOf} from '../../../lib/quit-popup-handlers.js';
 
 const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
+const AWAY = 'If you are away for a few days, a form may have to be filled again.';
 const FORM = {id: 's1', company: 'Acme', background: {mode: 'fill', state: 'filling'}};
 
 // The real lifecycle and the real channel on fake Electron parts. `native`: the button the system box answers with; `win`: what the window is like.
-function world({native = 2, win = {}, busy = {kind: 'search'}, sessions = [], important = [], drawnMs = 25, runs = [], offer = null, slowMs, box = 0, opens = true} = {}) {
+function world({native = 2, win = {}, busy = {kind: 'search'}, sessions = [], important = [], drawnMs = 25, runs = [], servers = null, queue = [], slowMs, opens = true, freshMs} = {}) {
   const calls = [], sent = [], on = {}, power = {}, contents = {isDestroyed: () => false, isCrashed: () => !!win.crashed};
-  const boxes = [], window = {show: () => { win.hidden = false; }, restore: () => { win.minimized = false; }, isDestroyed: () => !!win.destroyed, isVisible: () => !win.hidden, isMinimized: () => !!win.minimized, webContents: contents};
+  const window = {show: () => { win.hidden = false; }, restore: () => { win.minimized = false; }, isDestroyed: () => !!win.destroyed, isVisible: () => !win.hidden, isMinimized: () => !!win.minimized, webContents: contents};
   let handler, idle, working = busy;
   const whenIdle = new Promise(resolve => { idle = () => { working = null; resolve(); }; });
   const app = {on: (name, fn) => { on[name] = fn; }, quit: () => calls.push('quit'), whenReady: () => Promise.resolve()};
   const storage = {settings: () => ({}), saveSettings: () => {}};
   const getWindow = () => (win.none ? null : window);
-  const popup = createQuitPopup({ipcMain: {handle: (_, fn) => { handler = fn; }}, getWindow, toWindow: (...args) => sent.push(args), storage: () => storage, drawnMs,
+  const popup = createQuitPopup({ipcMain: {handle: (_, fn) => { handler = fn; }}, getWindow, toWindow: (...args) => sent.push(args), storage: () => storage, drawnMs, freshMs,
     always: {offerNow: async () => ({kind: 'off', hours: 24, days: 3}), asked: () => calls.push('asked'), answered: () => calls.push('answered'), check: async () => ({known: false, on: false})}});
   const before = installQuitHandling({app, platform: 'darwin', state: () => ({storage, window: getWindow()}), popup, createWindow: () => { if (opens) win.none = win.destroyed = false; },
-    askBox: async options => { boxes.push(options.buttons); assert.equal(options.stay, true, 'Keep working stands out'); return {response: box}; }, powerMonitor: {on: (name, fn) => { power[name] = fn; }}, slowMs,
-    pipeline: {running: () => working, queued: () => [], taskName: kind => kind, freezeQueue: () => calls.push('freeze'), stopRunning: () => { calls.push('stop'); return Promise.resolve(); }, hasChildren: () => false, whenIdle: () => whenIdle, runs: () => runs},
+    powerMonitor: {on: (name, fn) => { power[name] = fn; }}, slowMs,
+    pipeline: {running: () => working, queued: () => queue, taskName: kind => kind, freezeQueue: () => calls.push('freeze'), stopRunning: () => { calls.push('stop'); return Promise.resolve(); }, hasChildren: () => false, whenIdle: () => whenIdle, runs: () => runs},
     terminals: {running: () => [], list: () => sessions, label: () => 'Company', shutdown() {}}, critical: {labels: () => important, whenDone: () => Promise.resolve(), failedSince: () => []}, shouldAskOnQuit: () => false,
     showDialog: () => { calls.push('system box'); return native; }, icon: () => ({}), getWindows: () => [window], toWindow: (...args) => sent.push(args), notify: (...args) => calls.push(`notify ${args[0]}`), onCancel: () => calls.push('stays'),
-    ...(offer ? {cloudQuit: {offerFor: () => offer, chooseCloud: async () => 'stay'}} : {})});
+    stopApplications: async () => { calls.push('stop applications'); },
+    cloudQuit: {goingOn: (_storage, list) => (servers ? list.filter(session => session.background?.mode === 'auto') : []), serversTake: async () => servers()}});
+  if (servers) keepCloudAuto(storage, {declineQuit: () => calls.push('nothing to our servers')});
   const view = () => sent.filter(([name, given]) => name === 'quitPopup' && given?.rows).at(-1)?.[1];
   const said = (word, {sender = contents, id = view()?.id, ...more} = {}) => handler({sender}, {id, said: word, ...more});
-  return {calls, sent, boxes, power, app, idle, said, view, opened: fn => on['browser-window-created'](null, {on: fn}), quit: () => { let held = false; before({preventDefault: () => { held = true; }}); return held; }};
+  return {calls, sent, power, app, idle, said, view, opened: fn => on['browser-window-created'](null, {on: fn}), quit: () => { let held = false; before({preventDefault: () => { held = true; }}); return held; }};
 }
 const drawn = async given => { const w = world(given); assert.equal(w.quit(), true); await tick(); await w.said('drawn'); return w; };
 
@@ -132,13 +137,51 @@ test('Quit when done and the work never ends: the pop-up says it takes long, and
   assert.deepEqual(w.calls, ['freeze', 'stop', 'quit']);
 });
 
-test('a quit that hands applications to the cloud asks in the app\'s own pop-up, with its own three buttons (there "this stops" would be untrue)', async () => {
-  for (const [response, end] of [[0, ['stays']], [1, ['quit']], [2, ['quit']]]) {
-    const w = world({busy: null, sessions: [FORM], offer: 'on', box: response});
-    assert.equal(w.quit(), true); await tick(5);
-    assert.deepEqual(w.boxes, [['Keep working', 'Stop and quit', 'Hand over and quit']]);
-    if (response !== 2) assert.deepEqual(w.calls, end);   // 2: chooseCloud decides (cloud-quit.test.js)
-    assert.ok(!w.calls.includes('system box'));
+// Owner, 23 Dec 2026 (A265): our servers are named only when they said yes at this quit, and only then does the quit hand over.
+const AUTO = {id: 's2', company: 'Beta', background: {mode: 'auto', state: 'filling'}};
+test('our servers said yes: the row says so and Quit hands over; Stop all and quit hands over nothing', async () => {
+  const w = await drawn({busy: null, sessions: [AUTO], servers: () => true});
+  assert.deepEqual(w.view().rows.map(row => [row.server, row.goesOn, row.note]), [[true, undefined, 'Beta. Full automation finishes and sends.']]);
+  await w.said('quit');
+  assert.deepEqual(w.calls, ['freeze', 'stop', 'quit']);
+  const stop = await drawn({busy: null, sessions: [AUTO], servers: () => true}); await stop.said('stop'); await tick();
+  assert.deepEqual(stop.calls, ['stop applications', 'nothing to our servers', 'freeze', 'stop', 'quit']);
+});
+test('our servers said no, or did not answer: nothing is promised, and Quit hands nothing over', async () => {
+  for (const servers of [() => false, () => { throw new Error('offline'); }]) {
+    const w = await drawn({busy: null, sessions: [AUTO], servers}); await tick();
+    assert.deepEqual(w.view().rows.map(row => [!!row.server, row.goesOn]), [[false, true]]);
+    await w.said('quit');
+    assert.deepEqual(w.calls, ['nothing to our servers', 'freeze', 'stop', 'quit']);
+  }
+});
+test('one goes on there, one waits here: each is named in its own row', async () => {
+  const w = await drawn({busy: null, sessions: [FORM, AUTO], servers: () => true});
+  assert.deepEqual(w.view().rows.map(row => [!!row.server, row.note]), [[true, 'Beta. Full automation finishes and sends.'], [false, `Acme. Nothing is sent without you. ${AWAY}`]]);
+  await w.said('keep');
+});
+test('Quit when done keeps to what was said: with no yes from our servers, nothing goes to them at the end', async () => {
+  const w = await drawn({sessions: [AUTO], servers: () => false}); await w.said('done'); w.idle(); await tick();
+  assert.deepEqual(w.calls, ['nothing to our servers', 'quit']);
+});
+
+// Owner, 23 Dec 2026: "Yes, ask only then".
+test('an update or a restart asks nothing when only applications are being filled, also at its own second quit, and hands nothing over; a person\'s quit asks', async () => {
+  for (const by of ['update', 'restart']) {
+    const w = world({busy: null, sessions: [FORM, AUTO], servers: () => true});
+    askedBy(by); assert.equal(w.quit(), false, by);
+    askedBy('the quit under way'); assert.equal(w.quit(), false, `${by}: the quit that goes on`);
+    await tick();
+    assert.deepEqual([w.calls, w.sent], [['nothing to our servers', 'nothing to our servers'], []]);
+    askedBy('menu'); assert.equal(w.quit(), true, `${by}: a later quit of the person`);
+    await tick(); await w.said('drawn'); await w.said('keep');
+  }
+});
+test('an update or a restart still asks about a search, a waiting task, an export, a CV or a form in Chrome', async () => {
+  for (const given of [{}, {busy: null, queue: [{kind: 'search'}]}, {busy: null, important: ['Exporting your data']}, {busy: null, important: ['Tailoring your CV']}]) for (const by of ['update', 'restart']) {
+    const w = world({sessions: [FORM], ...given});
+    askedBy(by); assert.equal(w.quit(), true, `${by} ${JSON.stringify(given)}`);
+    await tick(); await w.said('drawn'); await w.said('keep');
   }
 });
 
@@ -161,12 +204,33 @@ test('the rows: only work the app can wait for says so; a hidden form continues 
   assert.deepEqual(rows.map(row => [row.title, row.waits]), [['Exporting your data', true], ['Find jobs', true], ['1 task waiting', true], ['1 application being filled', false], ['1 application being filled', false]]);
   assert.match(rows[0].note, /half done/);
   assert.deepEqual(rows.map(row => !!row.goesOn), [false, false, false, true, false]);
-  assert.equal(rows[3].note, 'Acme. Nothing is sent without you.');
-  assert.equal(rowsOf({sessions: [FORM, {company: 'Initech', background: {mode: 'auto', state: 'queued'}}], label: session => session.company})[0].note, 'Acme, Initech. Full automation may send them then.');
+  assert.equal(rows[3].note, `Acme. Nothing is sent without you. ${AWAY}`);
+  assert.equal(rowsOf({sessions: [FORM, {company: 'Initech', background: {mode: 'auto', state: 'queued'}}], label: session => session.company})[0].note, `Acme, Initech. Full automation may send them then. ${AWAY}`);
 });
 
 test('a tailoring the person pressed can be waited for, and its line says the CV is lost, not "half done"', () => {
   const [row] = rowsOf({important: ['Tailoring your CV'], taskName: kind => kind, label: session => session.company});
   assert.deepEqual([row.title, row.waits], ['Tailoring your CV', true]);
   assert.match(row.note, /not saved yet.*tailor it again/);
+});
+
+test('A239: a fill that ends while the pop-up is open leaves its rows', async () => {
+  const sessions = [{...FORM}], w = world({busy: null, sessions, freshMs: 5});
+  w.quit(); await tick(); await w.said('drawn');
+  assert.equal(w.view().rows.length, 1);
+  const rows = () => w.sent.filter(([name, given]) => name === 'quitPopup' && given?.state?.name === 'rows').map(([, given]) => given.state.rows);
+  await tick(30);
+  assert.deepEqual(rows(), [], 'nothing changed: nothing is sent');
+  sessions.length = 0;
+  await tick(30);
+  assert.deepEqual(rows(), [[]]);
+  await w.said('keep');
+});
+
+test('A239: work that ends before the pop-up is drawn is not in what it opens with', async () => {
+  const sessions = [{...FORM}], w = world({busy: null, sessions, freshMs: 5});
+  w.quit(); sessions.length = 0;
+  await tick(30);
+  assert.deepEqual(w.view().rows, []);
+  await w.said('drawn'); await w.said('keep');
 });

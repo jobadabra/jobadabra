@@ -10,6 +10,7 @@ import {accountNeed} from './apply-triage-mode.js';
 import {closedQuestions} from './live-card.js';
 import {leftClosed, openHere, pageGone} from './application-state.js';
 import {askedItems, readyDrafts} from './asked-items.js';
+import {shownQuestion} from './full-question.js';
 import {endingTitle} from './ending-words.js';
 import {formGone} from './handed-words.js';
 import {servedForm} from './server-form.js';
@@ -17,7 +18,7 @@ import {leftForPerson} from './left-for-person.js';
 import {pressedUnsure, wasReady} from './ready-groups.js';
 
 /** The sections of Needs you, in the order shown: a known single step, questions to answer, what to check or start again, then the jobs only checked. */
-export const SECTIONS = ['one', 'answer', 'restart', 'start'];
+export const SECTIONS = ['one', 'answer', 'restart', 'start', 'reopening'];
 // Every step and its section. Why a map and no fallback: a new step without a section fails its test instead of landing in a wrong place.
 // Why (21 Dec 2026, via coordinator 27): a refused application is something to check, with no question to answer in the app, so it sits under Check or restart.
 // Why-changed: Apply sat under Check or restart (owner, 21 Dec 2026) — owner, 22 Dec 2026, asked with choices: "Own section", a last one, "Not started yet" (A117: beside interrupted applications it read as one of them).
@@ -25,8 +26,9 @@ const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', Make
   Answer: 'answer', AnswerNamed: 'answer', AnswerIt: 'answer', FinishForm: 'answer', StillAsks: 'answer', FormStillOpen: 'answer',
   ConfirmSent: 'restart', Refused: 'restart', Continue: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart', OpenPage: 'restart', OpenBrowser: 'restart', Apply: 'start', CancelRun: 'restart'};
 export const STEPS = Object.keys(SECTION_OF);
-/** The section of a step (a name of STEPS): 'one' | 'answer' | 'restart' | 'start'. Throws for a step it does not know. */
+/** The section of a step (a name of STEPS): 'one' | 'answer' | 'restart' | 'start' | 'reopening'. Throws for a step it does not know. */
 export function sectionOf(step) {
+  if (step === 'Reopening') return 'reopening';   // the app's own work (A265): no button, so it is not one of STEPS
   if (!Object.hasOwn(SECTION_OF, step)) throw new Error(`next-step: no section for the step ${step}`);
   return SECTION_OF[step];
 }
@@ -55,9 +57,11 @@ const goOn = (held, stopped = false) => ['Continue', {...(held.kept === true ? {
  * A pressed Submit with no confirmation wins over everything: any other step could send the application twice.
  */
 export function nextStep(item, facts = {}, now = Date.now()) {
-  const step = stepOf(item, facts, now);
-  return pageGone(item, facts.closed) ? closedStep(item.background, step, facts) : step;
+  const step = filledIfFull(stepOf(item, facts, now), item, facts);
+  return namedWhole(pageGone(item, facts.closed) ? closedStep(item.background, step, facts) : step, item, facts);
 }
+// The step's question as a line says it: the whole wording when the report has it, else cut at a word with "…" (A231: the key's 120 letters were printed as if they were the question).
+const namedWhole = ([name, values], item, facts) => [name, values.question ? {...values, question: shownQuestion((facts.form || item.background)?.full, values.question)} : values];
 /**
  * The step of a form whose page is gone, as its drawer says it (live-card.js closedCard): Answer while a question the drawer has a box for is open, then Continue (A140, owner, 22 Dec 2026: "Answer, then Continue").
  * What only the page can take is asked once it is open again; a site's check is named as the reason, and only the person's press opens it (A136, owner, the same day: "Say why, wait for you").
@@ -73,25 +77,29 @@ function closedStep(held, step, {form = null, drafts = {}}) {
 const NOTHING_FILLED = new Set(['other', 'no-form', 'site_broken', 'incomplete']);   // words-ok: our own ending ids (application-journey.js STUCK), not page knowledge
 // A run nothing can go on from: its posting is closed, or its saved record cannot be read (lib/run-unreadable.js), which only the person ends.
 const ONLY_STEP = {posting_gone: 'PostingClosed', run_unreadable: 'CancelRun'};   // words-ok: our own hand-off reason ids, not page knowledge
-/** The step of a page that stands behind a check or a sign-in, or null. */
-function wallStep(held, reason, now) {
-  if (isCheck(reason)) return ['SolveCheck', {}];
-  if (reason === 'linkedin_signed_out') return linkedinStep(held, now);   // words-ok: our own hand-off reason id, not page knowledge
-  return reason === 'sign_in_required' ? ['SignIn', {}] : null;   // words-ok: our own hand-off reason id, not page knowledge
-}
 /** The site's own check is open on the filled form (A166): the row's one step, as in its drawer (A195, 22 Dec 2026: the row said Answer where the drawer said Solve the check). */
 const checkStands = (held, facts) => facts.form?.check === true && !facts.gone && !facts.closed && !held.submittedAt;
+/** The step of a page that stands behind a check or a sign-in, or null. */
+function wallStep(held, reason, now, facts) {
+  if (isCheck(reason)) return ['SolveCheck', {}];
+  if (reason === 'linkedin_signed_out') return linkedinStep(held, now);   // words-ok: our own hand-off reason id, not page knowledge
+  if (reason === 'sign_in_required') return ['SignIn', {}];   // words-ok: our own hand-off reason id, not page knowledge
+  return checkStands(held, facts) ? ['SolveCheck', {}] : null;
+}
+// "Filled" only on the page's own count of 0 left (owner, 23 Dec 2026: "Yes, ship it (Recommended)"): an unknown count, or one above 0, stays FinishForm.
+const full = (form, facts) => !facts.left && Number(form?.count?.total) > 0 && !form.count.left;
+const filledIfFull = (step, item, facts) => (step[0] === 'FinishForm' && full(facts.form || item.background, facts) ? ['ReviewSubmit', {}] : step);
 /** No page is open for it, whatever it asked before: a copy kept here goes on from it (A118), and one that never left the queue starts. */
 const noPageYet = (held, reason) => keptHere(held) || reason === 'not_started';   // words-ok: our own hand-off reason id, not page knowledge
 function stepOf(item, facts, now) {
   const held = item?.background || {}, reason = String(held.reason || '');
+  if (held.reopeningNeeds) return ['Reopening', {}];   // A265: nothing is asked until its page is back
   if (pressedUnsure(held)) return turnAction(item, facts);   // a pressed Send: "was it sent?", or what the open form still asks (pipeline-stage.js)
   if (Object.hasOwn(ONLY_STEP, reason)) return [ONLY_STEP[reason], {}];
   if (noPageYet(held, reason)) return goOn(held);
   if (ENDED.has(reason)) return goOn(held, reason === 'stopped' && (held.stopSource || item.stopSource) === 'user');   // "You stopped it" only when the person pressed Stop (application-journey.js stopSource)
-  const wall = wallStep(held, reason, now);
+  const wall = wallStep(held, reason, now, facts);
   if (wall) return wall;
-  if (checkStands(held, facts)) return ['SolveCheck', {}];
   if (reason === 'no_form') return ['OpenBrowser', {ending: item.stuck || 'no-form'}];   // words-ok: our own hand-off reason id, not page knowledge
   if (!item?.background && !facts.gone && NOTHING_FILLED.has(item?.stuck)) return ['OpenPage', {ending: item.stuck}];   // a closed tab is reopened first, as the drawer says
   const [step, values] = turnAction(item, facts);
@@ -145,7 +153,7 @@ export function readyStep(item, facts = {}) {
   if (wasReady(held) && held.state === 'ready_for_review' && !facts.sending && held.fileLeft) return fileStep(held);   // their own file first: it may not be in the form
   if (held.state === 'ready_for_review' && !facts.sending && fileOpen(held)) return ['CheckFiles', {}];   // a file of ours the form did not take: it would go without it
   const drafts = facts.sending ? [] : readyDrafts(held, facts.form);
-  if (drafts.length) return ['ReadDraft', {question: drafts[0], count: drafts.length - 1}];
+  if (drafts.length) return namedWhole(['ReadDraft', {question: drafts[0], count: drafts.length - 1}], item, facts);
   if (!wasReady(held) || held.state === 'ready_for_review') return [facts.sending ? 'Sending' : 'ReviewSend', {}];
   if (formGone(held)) return goOn(held);
   if (REOPENING.has(held.state)) return ['Reopening', {}];

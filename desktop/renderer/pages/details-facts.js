@@ -16,7 +16,7 @@ import {countText, loadQuestions, questionsNow} from './jobs-questions.js';
 import {NATIONALITY, STATUSES, SUGGESTED, ZONES, freer, inZones, isAnswered, isAsked, isOldAsked, nationalityOf, zoneOfLabel, zonesOpenedBy} from '../work-eligibility.js';
 import {plainError} from '../run-warnings.js';
 
-export const KEYS = ['eligibility', 'availability', 'languages'];
+export const KEYS = ['eligibility', 'availability', 'languages', 'declarations'];
 const box = key => document.querySelector(`[data-facts="${key}"]`);
 const readBox = key => document.querySelector(`[data-facts-read="${key}"]`);   // the card's read view (pages/details-read.js)
 // The skeleton stands in the editor and in the read view until the lines are read; a read view marked loading is not redrawn as "Nothing yet".
@@ -38,7 +38,7 @@ function draw(sections, formats = {}) {
     const add = el('button', 'link span-all', t('pagesProfile.addLine'));
     add.type = 'button';
     add.addEventListener('click', () => { into.insertBefore(row({}), add); detailsChanged(); });
-    into.replaceChildren(...(sections[key] || []).map(row), add);
+    into.replaceChildren(...(sections[key] || []).map(line => { const node = row(line); if (line.used) node.dataset.used = line.used; return node; }), add);
   }
 }
 

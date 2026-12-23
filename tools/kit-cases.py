@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -18,7 +19,8 @@ sys.path.insert(0, str(ROOT))
 os.environ['JOBADABRA_AI_ENGINE'] = 'cli'   # the person's own Claude Code: the eval never reaches an API account
 os.environ['ANTHROPIC_API_KEY'] = ''
 
-from src.ai import engine, kit  # noqa: E402
+from src import work_answer  # noqa: E402
+from src.ai import engine, kit, kit_origins  # noqa: E402
 from src.ai.writing_rules import RULES as WRITING_RULES  # noqa: E402
 
 
@@ -28,7 +30,15 @@ def main_system():
     literal = re.search(r'^SYSTEM = ("""[\s\S]*?""")', source, re.M).group(1)
     names = {}
     exec(f'SYSTEM = {literal}', names)   # our own repo's text at origin/main, a string literal only
-    return names['SYSTEM'].replace('{WRITING_RULES}', WRITING_RULES)
+    return names['SYSTEM'].replace('{WRITING_RULES}', WRITING_RULES).replace('{PERMIT_RULE}', work_answer.PERMIT_RULE).replace('{ORIGINS_RULE}', kit_origins.RULE)
+
+
+def origin_failures(case, url, path):
+    """What the kit said its answers rest on (the app's private file, here a temporary one) against the case's `origins`: {field: {fact, line}}."""
+    kits = [json.loads(line) for line in Path(path).read_text(encoding='utf-8').splitlines()]
+    said = {item['field']: item for kit_said in kits if kit_said['url'] == url for item in kit_said['answers']}
+    return [f'{field}: rests on {said.get(field, {}).get("fact")!r}, line {said.get(field, {}).get("quote")!r}' for field, want in (case.get('origins') or {}).items()
+            if said.get(field, {}).get('fact') != want['fact'] or want['line'].lower() not in said.get(field, {}).get('quote', '').lower()]
 
 
 def failures(case, drafted):
@@ -61,20 +71,24 @@ def main():
         kit.SYSTEM = main_system()
     cv = '' if args.before else json.dumps(fixture['cv'], ensure_ascii=False)
     client = engine.client(action='kit')
+    handle, origins = tempfile.mkstemp(suffix='.jsonl')
+    os.close(handle)
+    os.environ['JOBADABRA_KIT_ORIGINS_FILE'] = origins
 
     def one(task):
         case, run = task
-        job = dict(case['job'], url=f'https://example.com/{case["id"]}')
+        job = dict(case['job'], url=f'https://example.com/{case["id"]}/{run}')
         try:
             drafted, usage = kit.draft(client, args.model, job, profile, answers, case['questions'], cv)
         except Exception as error:   # one failed call is a failed case, the others still run
             return case['id'], run, [f'error: {type(error).__name__}: {error}'], 0
         tokens = (getattr(usage, 'input_tokens', 0) or 0) + (getattr(usage, 'cache_read_input_tokens', 0) or 0) + (getattr(usage, 'cache_creation_input_tokens', 0) or 0)
-        return case['id'], run, failures(case, drafted), tokens
+        return case['id'], run, failures(case, drafted) + ([] if args.before else origin_failures(case, job['url'], origins)), tokens
 
     tasks = [(case, run) for run in range(1, args.runs + 1) for case in fixture['cases']]
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(pool.map(one, tasks))
+    os.unlink(origins)
     for case_id, run, failed, tokens in results:
         print(f"{'pass' if not failed else 'FAIL'} {case_id} run {run} ({tokens} input tokens){'' if not failed else ': ' + '; '.join(failed)}", flush=True)
     passed = sum(1 for _, _, failed, _ in results if not failed)

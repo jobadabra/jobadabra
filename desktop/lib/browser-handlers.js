@@ -17,6 +17,7 @@ import {extensionPressed} from './everyday-flows.js';
 import {extensionFrom} from '../renderer/service-status.js';
 import {registerLinkedinHandlers} from './linkedin-handlers.js';
 import {createExtensionUpdate} from './extension-update.js';
+import {registerAnswerChain} from './answer-chain.js';
 import {registerFillSettings} from './fill-settings.js';
 import {registerEasyApplyHandlers} from './easy-apply-handlers.js';
 import {createSignIn} from './linkedin-signin-window.js';
@@ -125,5 +126,6 @@ export function registerBrowserHandlers(ctx) {
   // A press that opened nothing says why (lib/extension-target.js): never "extension needed" while the extension has checked in.
   registerLinkedinHandlers({DEMO, ipcMain, server, storage, signIn: createSignIn({BrowserWindow, shell, hidden: HIDDEN}), openPage: linkedinPageOpener({server, installed: () => extensionInstall.installed({folder: extensionFolder()}), open: extensionInstall.openInChrome})});
   registerEasyApplyHandlers({DEMO, ipcMain, storage, packaged: app?.isPackaged ?? true});   // LinkedIn Easy Apply's switch (plan 1/5), beside LinkedIn jobs; no app known = packaged: not offered
+  registerAnswerChain({DEMO, server, storage});   // how each answer of a fill came about, kept on this computer (lib/answer-chain.js)
   registerFillSettings({DEMO, server, storage, packaged: app?.isPackaged ?? true});   // the extension's fill switches, kept in Settings → Apply (lib/fill-settings.js)
 }

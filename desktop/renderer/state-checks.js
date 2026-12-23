@@ -8,7 +8,7 @@
 
 /** Each check and the codes it may say: what the row asks (a step of next-step.js, in kebab case), or fields-left. lib/problem-report.js lets no other word out. */
 export const CHECKS = {
-  'ready-open-question': ['fields-left', 'answer', 'answer-named', 'answer-it', 'finish-form', 'still-asks', 'form-still-open', 'refused'],
+  'ready-open-question': ['fields-left', 'answer', 'answer-named', 'answer-it', 'finish-form', 'still-asks', 'form-still-open', 'refused', 'page-disagrees'],   // page-disagrees: the open page shows a field left while the form's own report says none (lib/page-left.js, A259)
   'sent-asked-no-press': ['confirm-sent', 'was-it-sent'],
   'step-without-page': ['front-tab', 'solve-check', 'sign-in', 'make-account', 'tick', 'finish-form', 'check-file', 'check-file-any', 'check-files', 'review-submit'],
   'two-states': ['step-differs', 'applied-not-sent'],
@@ -17,6 +17,8 @@ export const CHECKS = {
   'filling-nobody': ['no-work'],
   // The ones that are judged elsewhere: lib/state-checks.js (main process: a Send the page refused, a form with answers that nothing kept) and the press that refused a question (pages/state-watch.js answerRefused).
   'send-refused': ['form-open', 'refused', 'spam'],
+  // Three presses in a row in one live view never reached the page (lib/press-log.js; A226: 25 of 25 refused and nobody was told).
+  'live-clicks-dropped': ['page-scrolled', 'page-unread', 'picture-unsettled', 'picture-moved', 'no-view'],
   'kept-missing': ['unread', 'not-saved'],
   'answer-not-asked': ['refused-press'],
   'sent-unknown-long': ['gmail-off', 'gmail-old', 'gmail-never', 'earlier-end', 'not-settled'],   // lib/unknown-settle.js (main process): "Was it sent?" has stood for a day and the app cannot settle it, and why (A159)

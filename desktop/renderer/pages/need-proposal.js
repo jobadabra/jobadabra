@@ -4,6 +4,7 @@
 // else, for a contact detail you have not given, from your CV (lib/contact-from-cv.js). "Use" fills it in the form through the
 // extension, then can keep a reusable answer after the form verifies it. Guarded by
 // test/unit/renderer/need-proposal.test.js.
+import {lineBox} from '../question-control.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
@@ -11,6 +12,7 @@ import {renderSessionPage} from './session-log.js';
 import {badge, reviewStates, showInForm, smallButton, submitOnEnter, titleLine} from './session-needs.js';
 import {keyAsker, onChoices, pickProposal, rowPicks} from '../proposal-pick.js';
 import {plainError} from '../run-warnings.js';
+import {atCheck} from '../at-check.js';
 import {armCheck, isCurrent, settleAttempt} from '../use-attempt.js';
 import {pressed} from './press-watch.js';
 
@@ -69,9 +71,9 @@ export function proposedRow(item, label, proposal) {
   const key = `${item.id}|${label}`, tried = lastAttempt(item, label, key);
   if (!counted.has(key)) { counted.add(key); noteUse(item.id, proposal.source, 'shown'); }
   // A menu: the form's own choices, the one that means the same picked (proposal-pick.js onChoices); otherwise a text box.
-  const input = proposal.options?.length ? el('select', 'ss-ask-input') : el('input', 'ss-ask-input');
+  const input = proposal.options?.length ? el('select', 'ss-ask-input') : lineBox('', t('pagesCommon.yourAnswer'));
   if (proposal.options?.length) input.append(el('option', '', proposal.waiting ? t('pagesStrategy.findingChoice') : ''), ...proposal.options.map(option => el('option', '', option)));
-  else { input.type = 'text'; input.placeholder = t('pagesCommon.yourAnswer'); }
+  else input.classList.add('ss-ask-input');
   input.value = picks.start(key, tried?.value || proposal.value);
   input.addEventListener('input', () => picks.note(key, input.value));   // a text box and a menu both fire input
   const note = el('span', 'ss-need-desc small', proposal.from);
@@ -86,6 +88,7 @@ export function proposedRow(item, label, proposal) {
     return li;
   }
   if (tried?.state === 'failed') note.textContent = plainError(tried.error);
+  if (tried?.state === 'kept' && atCheck(item.background)) note.textContent = t('pagesSession.keptForCheck');   // the box stays open: another Use changes the kept answer
   const use = smallButton(t('pagesStrategy.use'), 'secondary is-answer', async () => {
     const value = input.value.trim();
     if (!value) { note.textContent = t('pagesSession.writeFirst'); input.focus(); return; }
@@ -99,6 +102,7 @@ export function proposedRow(item, label, proposal) {
     pressed('use');
     const filled = await window.pilot.sessionFillField(item.id, label, value, !!proposal.key).catch(error => ({ok: false, error: error.message}));
     if (!isCurrent(used.get(key), at)) return;   // a newer Use was pressed after this one timed out: its own answer decides the row
+    if (filled?.afterCheck) { used.set(key, {state: 'kept', value, at}); renderSessionPage(); return; }
     if (!filled?.ok) {   // the fill's own failure wins, even over a row a report already settled (Claude review on #4926)
       const error = filled?.error || t('pagesSession.fillFailed');
       used.set(key, {state: 'failed', value, error, at});

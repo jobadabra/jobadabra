@@ -8,7 +8,7 @@
 //   {session: 'a094bc8f', job: '…'}     the session's drawer; once that session is over, the job's
 //   {view: 'jobs', item: '<16 or 32 hex>'}   one item of the daily message (lib/daily-parts.js): a job's page, or the box that asks about an e-mail
 //   {view: 'sessions', session: 'a094bc8f'}   an application session's card, selected (owner, 8 Oct 2026: "Filling the application…" opened the list only)
-//   {view: 'sessions', tab: 'ready'}    the Applying page's Ready to send tab (a scheduled run's report)
+//   {view: 'sessions', tab: 'ready'}    the Applying page's Ready to send tab (a scheduled run's report); tab: 'needs' is Needs you (forTone)
 //   {card: 'license'}                   a card by its id (setting-<id> or <id>, on any page): its page opens, it scrolls into view and glows (pages/settings.js openSetting)
 // Every pop-up names its target, or one of NO_PLACE below (owner, 27 Oct 2026: "on clicking on any notification, it should forward/redirect us and
 // highlight a specific section/screen/card"). test/unit/renderer/toast-targets.test.js fails on a call with neither.
@@ -27,13 +27,16 @@ export const jobPlace = job => ({view: 'jobs', job: job?.code || job?.url || ''}
 // An application session's card on Applying: the place of every pop-up about one session.
 export const sessionPlace = item => ({view: 'sessions', session: item?.id || '', ...(item?.url ? {job: item.url} : {})});
 
+// Why (A217, seen live 22 Dec 2026): a notice about something to do that names no application opened Applying on whatever tab was last shown, an empty Filling, while 14 jobs waited. It opens Needs you.
+export const forTone = (target, tone) => (target?.view === 'sessions' && !target.session && !target.job && !target.tab && (tone === 'warn' || tone === 'bad') ? {...target, tab: 'needs'} : target);
+
 // -> a safe copy of the target, or null when it says nothing the window can open.
 export function clean(target) {
   if (!target || typeof target !== 'object') return null;
   const out = {};
   if (VIEWS.includes(target.view)) out.view = target.view;
   if (out.view === 'settings' && SECTIONS.includes(target.section)) out.section = target.section;
-  if (out.view === 'sessions' && target.tab === 'ready') out.tab = 'ready';
+  if (out.view === 'sessions' && ['ready', 'needs'].includes(target.tab)) out.tab = target.tab;
   if (Number.isFinite(Number(target.run)) && target.run !== null && target.run !== '') out.run = Number(target.run);
   if (target.activity === true) out.activity = true;
   if (typeof target.job === 'string' && target.job.trim()) out.job = target.job.trim().slice(0, 300);

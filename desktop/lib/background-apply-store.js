@@ -17,7 +17,7 @@ import {leftForPerson} from '../renderer/left-for-person.js';
 import {wasReady} from '../renderer/ready-groups.js';
 import {refillMode} from './refill-mode.js';
 import {handoffReason, settleUnsure, unsureRestart} from './unsure-restore.js';
-import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, olderRun, reopenedNow} from './background-continue.js';
+import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, olderRun, reopenedNow, keepsNeeds, reopeningEnded} from './background-continue.js';
 import {handedWord, keptAfter, replacesWord, UNKNOWN} from './after-send.js';
 import {namedRefusal, refusedState} from './named-refusal.js';
 import {heldIn} from './background-apply-words.js';
@@ -118,7 +118,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   // `held` (why the page check held the form, background-apply-words.js heldWords) is true of the form as it was last judged. Kept or dropped here, in the one write (heldIn): a hand-over keeps it, and a ready
   // Background form keeps its file hold until it is judged again; any state that moves on (a restart, a refill, an answer, Stop, a press) drops it, or a row would ask about files that are attached by now.
   const heldOnly = ({held, afterPress, afterAt, ...state}) => ({...state, ...heldIn({...state, held}), ...keptAfter(state, {afterPress, afterAt})});   // the after-Send fields live as after-send.js says
-  const save = async (app, given) => { const next = heldOnly(given), state = limited(app, next) ? {...next, maxAutomation: BACKGROUND} : next; lane.forget(app.id); await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); lane.noteState(app.id, state); pressLines.saved(app, state); return state; };
+  const save = async (app, given) => { const next = reopeningEnded(heldOnly(given)), state = limited(app, next) ? {...next, maxAutomation: BACKGROUND} : next; lane.forget(app.id); await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); lane.noteState(app.id, state); pressLines.saved(app, state); return state; };
   const own = (state, session, owner) => !!state && state.session === session && state.owner === owner;
   // Why (19 Dec 2026, owner: "Yes, with these changes"; ae: set it when the captcha is seen, not from the final state): a CAPTCHA met during a fill lowers the job to Background for good.
   // The limit goes on the hand-off itself (`manual`; that write rejects when it fails) and on the stored check the rows read. A failed write of the check is logged, and queue() reads the
@@ -346,7 +346,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   // `keepMode`: the run keeps its mode and stamps. `resumed`: its page was cut off mid-run and goes on (the extension refuses that for a form already handed to the person); otherwise it is reopened afresh from its kept form.
   const requeue = (app, state, keepMode = false, resumed = keepMode) => save(app, {...state,
     ...(state.mode === 'auto' && !keepMode ? {mode: 'fill', restoredFrom: 'auto', autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}),
-    state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0,
+    state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0, ...keepsNeeds(state),
     restoredAt: resumed ? 0 : realNow(), resumedAt: resumed ? realNow() : state.resumedAt, reopenedBy: '',
     manualOverride: false, reason: '', handoffAt: 0});
   // A run that continues by itself (lib/background-continue.js) keeps its mode and its own confirmation, unless its job may run in Background only; a reserved press is asked about instead.
@@ -384,7 +384,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       const {state, run} = found;
       return save(app, {...state, continues: CONTINUES, mode: run, ...(run === 'fill' ? {autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}), state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0,
         ...(state.readyToSendAt && !wasReady(state) ? {readyToSendAt: 0} : {}),   // one with a question open is Ready again only once its own check says so (owner, 21 Dec 2026)
-        restoredAt: realNow(), resumedAt: 0, reopenedBy: 'person', manualOverride: false, reason: '', handoffAt: 0});
+        restoredAt: realNow(), resumedAt: 0, reopenedBy: 'person', reopeningNeeds: false, manualOverride: false, reason: '', handoffAt: 0});
     });
   }
   /**
@@ -463,10 +463,10 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * cs 4/4 (model A): hands an item that has not pressed to the cloud. -> the saved `cloud` state, or null when it cannot press any more (handed over, pressed, receipt), is not Full automation, or is another session's.
    * The item keeps its own stamp (mode, chosenAt, autoConfirmedAt); the Mac then never claims, readies or reserves it again, and the next start's quit sweep leaves it (state is not BEFORE_PRESS).
    */
-  async function sendToCloud(url, session) {
+  async function sendToCloud(url, session, {fillOnly = false} = {}) {   // `fillOnly`: only a one-job run marks a Fill item (background-apply-cloud.js adopt)
     return serial(url, async app => {
       const state = await load(app);
-      if (!state || state.session !== session || state.mode !== 'auto' || state.notSentAt || state.manualOverride || !BEFORE_PRESS.has(state.state) || limited(app, state) || await openPress(app)) return null;   // a limited job is never sent from our servers either
+      if (!state || state.session !== session || state.mode !== (fillOnly ? 'fill' : 'auto') || state.notSentAt || state.manualOverride || !BEFORE_PRESS.has(state.state) || limited(app, state) || await openPress(app)) return null;   // a limited job is never sent from our servers either
       return save(app, {...state, state: 'cloud', was: state.state, cloudAt: realNow()});
     });
   }

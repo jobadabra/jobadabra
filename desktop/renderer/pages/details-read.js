@@ -57,14 +57,14 @@ export function linksView(read = value, visible = shown) {
 }
 
 const linesOf = key => [...(document.querySelector(`[data-facts="${key}"]`)?.querySelectorAll('.fact-line') || [])]
-  .map(row => ({...factOf(row), check: Boolean(row.querySelector('.ui-pill.tone-warn')), earlier: Boolean(row.querySelector('.ui-pill.tone-info'))}));
+  .map(row => ({...factOf(row), used: Number(row.dataset.used) || 0, check: Boolean(row.querySelector('.ui-pill.tone-warn')), earlier: Boolean(row.querySelector('.ui-pill.tone-info'))}));
 
 function drawFacts(key) {
   const into = document.querySelector(`[data-facts-read="${key}"]`);
   if (!into || into.dataset.loading) return;
   const lines = linesOf(key).filter(line => line.label);
   const eligibility = key === 'eligibility' ? eligibilityView(lines, chipLine) : null;
-  const summary = key === 'availability' ? {shown: lines.length} : undefined;
+  const summary = key === 'availability' ? {shown: lines.length} : key === 'declarations' ? {notes: true} : undefined;
   into.replaceChildren(eligibility ? eligibility.node : !lines.length ? el('p', 'muted', t('pagesProfile.nothingYet')) : key === 'languages' ? languagesView(lines, chipLine) : summaryView(lines, summary));
   // One count in the card's title, not a mark on every line.
   const heading = into.closest('.panel')?.querySelector('.card-words h3');
@@ -82,6 +82,7 @@ const CARDS = [
   {id: 'setting-eligibility', draw: () => drawFacts('eligibility'), count: () => changed.facts('eligibility')},
   {id: 'setting-availability', draw: () => drawFacts('availability'), count: () => changed.facts('availability')},
   {id: 'setting-languages', draw: () => drawFacts('languages'), count: () => changed.facts('languages')},
+  {id: 'setting-declarations', draw: () => drawFacts('declarations'), count: () => changed.facts('declarations')},
 ];
 const dones = new Map();
 

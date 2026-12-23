@@ -14,12 +14,13 @@ let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
-async function use(label, value) {
+async function use(label, value, before = () => {}) {
   const page = await browser.newPage();
   try {
     await page.route('**/*', route => route.fulfill({contentType: 'text/html; charset=utf-8', body: FORM}));
     await page.goto('https://jobs.example.com/apply');
     for (const file of PAGE_FILES) await page.addScriptTag({content: fs.readFileSync(new URL(`../../../extension/${file}`, import.meta.url), 'utf8')});
+    await page.evaluate(before);
     return await page.evaluate(([l, v]) => window.__jobadabraFillOne(l, v), [label, value]);
   } finally { await page.close(); }
 }
@@ -30,6 +31,15 @@ test('a Use for a question the page does not ask, and one the box would not keep
   assert.equal(kept.ok, false);
   assert.match(kept.why, /^(not-held|menu-armed)$/, 'the box that empties itself says it did not hold the answer');
   assert.equal((await use('Full name', 'Ada Example')).ok, true);
+});
+
+// A216 (22 Dec 2026): a Use on a form handed over at a bot check said only "fill-error". The page was stopped, which refuses every fill; the log now says so, and names a thrown error by its type, never its words.
+test('a Use the page fill refused names the kind of refusal, without the page\'s or the answer\'s words', async () => {
+  const stopped = await use('Full name', 'Ada Example', () => { window.__jobadabraStopped = true; });
+  assert.deepEqual([stopped.ok, stopped.why, stopped.kind], [false, 'fill-error', 'stopped']);
+  const threw = await use('Full name', 'Ada Example', () => { window.__jobPilottoFillKnownFields = () => { throw new TypeError('Ada Example is not a function'); }; });
+  assert.deepEqual([threw.ok, threw.why, threw.kind], [false, 'fill-error', 'TypeError']);
+  assert.doesNotMatch(JSON.stringify([stopped, threw]), /Ada/);
 });
 
 // A menu drawn as a button whose options are listed as soon as it opens: the menu operator (page/controls.js) fills it itself, so nothing is left to click (Claude review on #5203).

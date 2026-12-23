@@ -117,7 +117,8 @@ test('a link that leaves the page is never a dismiss control (listed, pressed or
     assert.equal(closeConsent({ press: 'Cookie notice' }), '');
     assert.equal(closeConsent({ press: 'Terms of Use' }), '');
     assert.deepEqual(clicked, []);
-    assert.equal(closeConsent(), 'OK');
+    assert.equal(closeConsent(), '', 'accepting is never pressed by a word (A253): the app judges it');
+    assert.equal(closeConsent({ press: 'OK' }), 'OK');
     assert.deepEqual(clicked, ['ok']);
   });
 });

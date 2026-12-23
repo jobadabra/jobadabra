@@ -37,8 +37,8 @@ test('paused states say why and what to do: resume after 14 idle days, Get Pro w
   const idle = model(mine, {state: 'paused', pause_reason: 'inactive'}, now), over = model(mine, {state: 'paused', pause_reason: 'trial-over'}, now);
   assert.deepEqual([idle.pill[0], idle.button], ['Paused', 'resume']);
   assert.match(idle.line, /14 days/);
-  assert.deepEqual([over.pill[0], over.button], ['Paused', null]);
-  assert.match(over.line, /Pro is a one-time payment, no subscription. Always on keeps running/);
+  assert.deepEqual([over.pill[0], over.button], ['Paused', 'pro']);   // the words say Get Pro, so there is a button
+  assert.match(over.line, /^Free trial over: Always on paused searches on our servers\. Get Pro to continue\. Pro is a one-time payment, no subscription\.$/);
   assert.match(model(mine, {state: 'paused', pause_reason: 'guard'}, now).line, /this month's limit/);
 });
 
@@ -74,4 +74,12 @@ test('Always on with an unconfirmed address says the matches wait for the link; 
 test('the line after turning Always on on tells the truth about the address', () => {
   assert.equal(turnedOnLine('a@example.com', true), 'New matches every morning to a@example.com.');
   assert.match(turnedOnLine('a@example.com', false), /Press the link in our e-mail to a@example\.com to start the matches/);
+});
+
+test('the card says how long the search goes on without the app, only where a scheduled search runs', () => {
+  const mine = {on: true, email: 'a@example.com', awayDays: 14}, says = /Your search goes on for 14 days without the app\.$/;
+  assert.match(model(mine, {state: 'on', freq_hours: 24}, now).line, says);
+  assert.match(model(mine, {state: 'on', freq_hours: 24}, now, '', {reached: true, confirmed: false}).line, says);
+  for (const schedule of [{state: 'on', freq_hours: 0}, {state: 'paused', pause_reason: 'inactive'}, {state: 'paused', pause_reason: 'guard'}]) assert.doesNotMatch(model(mine, schedule, now).line, /goes on/);
+  assert.doesNotMatch(model({...mine, on: false}, null, now).line, /goes on/);
 });

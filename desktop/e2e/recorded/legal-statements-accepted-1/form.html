@@ -1,0 +1,13 @@
+<!-- Fictional legal statements: a certification, an arbitration agreement in a field set around one box, a statement of fact, a newsletter and a typed signature. -->
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Application form</title></head><body>
+<h1>Apply for Example Platform Engineer</h1><form action="/never-submit">
+<div><label for="first">First name *</label><input id="first" required></div>
+<div><label for="mail">Email *</label><input id="mail" type="email" required></div>
+<div><label for="resume">CV *</label><input id="resume" type="file" required></div>
+<div><label><input id="certify" type="checkbox" required>I hereby certify that I have not knowingly withheld any information that might adversely affect my chances for employment, and that my answers are true and complete.</label></div>
+<fieldset><legend>I have read and agree to the Mutual Agreement to Arbitrate Claims.</legend><label><input id="arbitrate" type="checkbox" required>I acknowledge</label></fieldset>
+<div><label><input id="fact" type="checkbox">I confirm that I hold a current forklift licence.</label></div>
+<div><label><input id="news" type="checkbox">Send me the Example newsletter.</label></div>
+<div><label for="signature">Signature (type your full name)</label><input id="signature"></div>
+<button type="submit">Submit application</button></form>
+<script>document.querySelector('form').addEventListener('submit',event=>{event.preventDefault();document.body.dataset.submitted='true';});</script></body></html>

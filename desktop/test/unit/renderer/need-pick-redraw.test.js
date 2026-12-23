@@ -33,8 +33,8 @@ test('a redraw between the pick and Use keeps the pick: Use fills "2 months", no
 
 test('a typed answer in a text box survives a redraw too', () => {
   const first = proposedRow(item, 'Phone', {value: '', key: 'phone', from: 'x', source: 'empty'});
-  const box = first.querySelector('input'); box.value = '+41 79 1'; box.dispatch('input');
-  assert.equal(proposedRow(item, 'Phone', {value: '', key: 'phone', from: 'x', source: 'empty'}).querySelector('input').value, '+41 79 1');
+  const box = first.querySelector('.ss-ask-input'); box.value = '+41 79 1'; box.dispatch('input');
+  assert.equal(proposedRow(item, 'Phone', {value: '', key: 'phone', from: 'x', source: 'empty'}).querySelector('.ss-ask-input').value, '+41 79 1');
 });
 
 test('rowPicks: start from the fallback until the person picks; forget returns to it', () => {
@@ -69,4 +69,20 @@ test('a clearing report that arrives while Use is being saved still reopens the 
     await new Promise(done => setImmediate(done));
     assert.equal(useOf(proposedRow(job, label, proposal))?.disabled, false);
   } finally { nextFill = null; }
+});
+
+test('A216: Use at a site\'s check says the answer is kept, never that it failed, and the box stays open to change it', async () => {
+  const held = {id: 's2', background: {manualOverride: true, reason: 'captcha_runtime'}}, asked = {value: '', from: 'x', source: 'empty'};
+  nextFill = {ok: true, afterCheck: true};
+  const row = proposedRow(held, 'Location', asked), box = row.querySelector('.ss-ask-input');
+  box.value = 'Geneva'; box.dispatch('input');
+  useOf(row).click();
+  await new Promise(resolve => setImmediate(resolve));
+  nextFill = undefined;
+  const text = node => `${node.textContent || ''} ${(node.childNodes || node.children || []).map(text).join(' ')}`;
+  const kept = proposedRow(held, 'Location', asked);
+  assert.match(text(kept), /Kept\. It goes into the form once you have done the check\./);
+  assert.equal(kept.querySelector('.ss-ask-input').value, 'Geneva');
+  assert.ok(!kept.querySelector('.ss-ask-input').disabled && useOf(kept));
+  assert.doesNotMatch(text(proposedRow({...held, background: {manualOverride: false, reason: ''}}, 'Location', asked)), /Kept\./, 'the check is done: an ordinary question again if the form still asks it');
 });

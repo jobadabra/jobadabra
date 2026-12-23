@@ -16,7 +16,7 @@ function setup({page = async id => (id === 's1' ? 'ws://127.0.0.1:9/devtools/pag
   const storage = {path: name => path.join(root, name)};
   registerLiveViewHandlers({DEMO, storage, ipcMain: {handle: (name, fn) => handles.set(name, fn)}, toWindow: (channel, payload) => sent.push([channel, payload]),
     page, filling, getWindow: () => null, dialog: {showOpenDialog: async () => (picked ? {canceled: false, filePaths: [picked]} : {canceled: true, filePaths: []})},
-    openCdp: async url => { opened.push(url); await openGate?.(); let detached = false; const ons = {}; return {url, ons, on: (event, fn) => { ons[event] = fn; }, detach: async () => { if (!detached) closed.push(url); detached = true; }}; },   // idempotent like a real CDP session
+    openCdp: async url => { opened.push(url); await openGate?.(); let detached = false; const ons = {}; return {url, ons, send: async () => ({}), on: (event, fn) => { ons[event] = fn; }, detach: async () => { if (!detached) closed.push(url); detached = true; }}; },   // idempotent like a real CDP session
     // desktop/ready-fill/live.mjs:160: a closed channel detaches its CDP session
     attach: async (channel, cdp, options) => { if (failAttach) throw new Error('attach failed'); const row = {channel, cdp, options, inputs: []}; channel.onMessage(message => row.inputs.push(message)); channel.onClose(() => { closed.push('channel'); cdp.detach(); }); attached.push(row); await attachGate?.(); }});
   return {root, handles, sent, attached, closed, opened, call: (name, ...args) => handles.get(name)(null, ...args)};
@@ -366,4 +366,45 @@ test('input while a Send checks and presses is held, and passes again once the c
   s.gates.clicking();
   await first;
   assert.equal(await s.handles.get('liveInput')(null, 's1', {t: 'key', key: 'a'}), true, 'a check the site shows now is the person\'s');
+});
+
+// Claude review of #5283: the viewer's own drops were counted under a shortened id, apart from the sent presses, and their count was never logged.
+test('A226: the viewer’s dropped presses are counted with the session’s others, and logged when its view closes', async () => {
+  const handles = new Map(), logs = [], id = 'a-session-id-longer-than-sixteen';
+  registerLiveViewHandlers({storage: {path: name => name}, ipcMain: {handle: (name, fn) => handles.set(name, fn)}, toWindow: () => {}, dialog: {}, log: (...args) => logs.push(args), page: async () => null});
+  handles.get('liveTrace')(null, id, {press: 'picture-moved'});
+  handles.get('liveClose')({}, id);
+  assert.deepEqual(logs.filter(([, what]) => what === 'live view presses').map(([, , fields]) => fields), [{session: id, sent: 0, dropped: 1}]);
+});
+
+// 27, 23 Dec 2026: "Our page panel is hidden only while our live view shows the form; it comes back in the own window, in Chrome and when the view is hidden or fails".
+test('the page hears that the drawer shows it, until the view is hidden, fails or moves to the own window', async () => {
+  const own = {isDestroyed: () => false, send() {}}, drawer = {}, handles = new Map(), told = [];
+  let fail = false;
+  registerLiveViewHandlers({ipcMain: {handle: (name, fn) => handles.set(name, fn)}, toWindow() {}, page: async () => 'ws://127.0.0.1:9/devtools/page/A', liveWindow: {owns: sender => sender === own},
+    openCdp: async () => ({on() {}, detach: async () => {}, send: async (method, params) => { const said = /jobadabra-live-(\w+)/.exec(params?.expression || ''); if (said) told.push(said[1]); return {}; }}),
+    attach: async channel => { if (fail) throw new Error('attach failed'); channel.onClose(() => {}); }});
+  const call = (name, sender) => handles.get(name)({sender}, 's1'), said = async act => { told.length = 0; await act(); return [...told]; };
+  assert.deepEqual(await said(() => call('liveOpen', drawer)), ['shown']);
+  assert.deepEqual(await said(() => call('liveClose', drawer)), ['over'], 'Hide');
+  await call('liveOpen', drawer);
+  assert.deepEqual(await said(() => call('liveOpen', own)), ['over'], 'the own window takes the picture: the panel is back there');
+  await call('liveClose', own);
+  fail = true;
+  assert.deepEqual(await said(() => call('liveOpen', drawer)), ['shown', 'over'], 'a view that did not open');
+});
+
+// A259 (23 Dec 2026): the log must say what the bar shows, or the next wrong count is found only by a person.
+test('the page\'s own count goes to the log with its reasons, never a field\'s name', async () => {
+  const handles = new Map(), logs = [], seen = [];
+  let channel;
+  registerLiveViewHandlers({storage: {path: name => name}, ipcMain: {handle: (name, fn) => handles.set(name, fn)}, toWindow: (_, event) => seen.push(event.message), dialog: {}, log: (...args) => logs.push(args), page: async () => 'ws://127.0.0.1:9/devtools/page/A',
+    openCdp: async () => ({on() {}, send: async () => ({}), detach: async () => {}}), attach: async on => { channel = on; }});
+  await handles.get('liveOpen')(null, 's1');
+  channel.send({kind: 'needs', fields: 8, filled: 6, left: [{label: 'Country', why: 'empty'}, {label: 'Terms', why: 'unticked'}]});
+  assert.equal(seen.length, 1, 'the window hears it as before');
+  const line = logs.filter(([, text]) => /what the page still needs/.test(text));
+  assert.deepEqual(line.map(([, , fields]) => fields), [{session: 's1', left: 2, empty: 1, unticked: 1}]);
+  assert.doesNotMatch(JSON.stringify(logs), /Country|Terms/);
+  handles.get('liveClose')(null, 's1');
 });

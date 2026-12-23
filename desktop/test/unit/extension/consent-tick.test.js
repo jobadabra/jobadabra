@@ -12,17 +12,28 @@ const rows = [
   {field: 'truth', label: 'I certify that the information provided is true', type: 'checkbox', required: true, filled: false, legal: false}];
 const answers = [{field: 'gdpr', value: 'checked', category: 'legal', use: 'kind', consent: true}, {field: 'visa', value: '', category: 'knockout'}, {field: 'truth', value: '', category: 'legal'}];
 
-test('consent on: the data notice is ticked in any language; a choice and a certification never are', async () => {
+test('consent on: the data notice is ticked in any language; a choice and a statement not read as an agreement never are', async () => {
   const {elements, fill} = fakeFillPage(rows, {checkboxes: true});
   await fill(answers, {consents: true});
   assert.equal(elements.gdpr.checked, true);
   assert.equal(elements.visa.checked, false, 'a knockout question is the person\'s choice');
-  assert.equal(elements.truth.checked, false, 'a statement of fact about the person is never ticked');
+  assert.equal(elements.truth.checked, false, 'read as the person\'s own: never ticked');
 });
 
-test('consent off: nothing is ticked', async () => {
+// Owner, 23 Dec 2026, asked via AskUserQuestion: "All, never ask" (OpenAI's form: "I hereby certify that I have not knowingly withheld…" and an arbitration agreement waited for the person).
+const accept = [...answers.slice(0, 2), {field: 'truth', value: 'checked', category: 'legal', use: 'kind', consent: true}];
+test('consent on: a certification the AI read as an agreement is ticked; a text cut at the limit is not', async () => {
   const {elements, fill} = fakeFillPage(rows, {checkboxes: true});
-  await fill(answers, {consents: false});
+  await fill(accept, {consents: true});
+  assert.equal(elements.truth.checked, true);
+  const cut = fakeFillPage(rows.map(row => (row.field === 'truth' ? {...row, label: `I certify ${'word '.repeat(2000)}`} : row)), {checkboxes: true});
+  await cut.fill(accept, {consents: true});
+  assert.equal(cut.elements.truth.checked, false, 'not read whole: the person reads it');
+});
+
+test('consent off: nothing is ticked, a certification neither', async () => {
+  const {elements, fill} = fakeFillPage(rows, {checkboxes: true});
+  await fill(accept, {consents: false});
   assert.deepEqual(Object.values(elements).map(el => el.checked), [false, false, false]);
 });
 

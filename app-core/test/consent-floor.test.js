@@ -2,11 +2,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { answerForm } from '../src/extension.js';
+import { agreeing } from './helpers/knockout-agrees.js';
 import {loadJsdom, openPage} from './helpers/page.js';
 const JSDOM = await loadJsdom();
 
 const ask = async (fields, answers) => {
-  const client = { messages: { create: async () => ({ stop_reason: 'end_turn', usage: {}, content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', pay_asks: [], answers }) }] }) } };
+  const client = agreeing(async () => ({ stop_reason: 'end_turn', usage: {}, content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', pay_asks: [], answers }) }] }));
   const env = { PROFILE_TEXT: '# Alex', ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', SEARCH_TEXT: '', CV_FACTS_TEXT: '', store: { findJob: async () => null, kit: async () => null } };
   return (await answerForm(env, { url: 'https://example.com/j', fields, page_text: 'x' }, client)).answers;
 };

@@ -37,3 +37,28 @@ export function isFormOf(reported, posting) {
   const [page, job] = [key(reported), key(posting)];
   return !!page && !!job && (page === job || page === key(formUrl(posting)) || page.startsWith(`${job}/`));
 }
+
+// The parts of a posting's address that name the job: every part with a number of 4 digits or more, and the last path part when neither it nor a query value has one.
+function namesOfJob(posting) {
+  const parsed = new URL(String(posting).split('#')[0]), parts = parsed.pathname.split('/').filter(Boolean), values = [...parsed.searchParams.values()];
+  const numbered = text => /\d{4,}/.test(text), last = parts.at(-1);
+  const names = [...parts, ...values].filter(numbered);
+  return names.length && last && !numbered(last) && !values.some(numbered) ? [...names, last] : names;
+}
+
+// A posting named by words only (/o/senior-nurse-bern): its own site may send it to another path that ends with those words. Same host, and the last part must read
+// like a title (two or more words joined by hyphens), never a word like "apply", "new" or "jobs".
+const carriesSlug = (parsed, posting) => {
+  const slug = posting.pathname.split('/').filter(Boolean).at(-1) || '';
+  return parsed.host === posting.host && /[^-]-[^-]/.test(slug) && parsed.pathname.split('/').filter(Boolean).at(-1) === slug;
+};
+
+// Why (23 Dec 2026, two nights "no-record" with 5 fields filled): a careers page sent its posting address to another path, so the night never found its own form's report.
+// May an address the night's own tab landed on be taken for this posting: only while it still carries every part that names the job (another job, or the list a closed one is sent to, does not).
+export function carriesPosting(address, posting) {
+  try {
+    const parsed = new URL(String(address)), held = new Set([...parsed.pathname.split('/'), ...parsed.searchParams.values()]);
+    const names = namesOfJob(posting);
+    return names.length ? names.every(name => held.has(name)) : carriesSlug(parsed, new URL(String(posting)));
+  } catch { return false; }
+}

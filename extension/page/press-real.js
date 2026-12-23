@@ -23,11 +23,8 @@
   // Does the control hold the answer now? A group: its answer's option reads as on. A dropdown: the trigger shows the answer's words.
   const holds = (control, answer) => (control.kind === 'group' ? (option => !!option && !!ops()?.isOn(option))(ops()?.optionOf(control.el, answer))
     : !!norm(answer) && norm(control.el.textContent) === norm(answer));
-  const spotOf = el => {
-    el.scrollIntoView?.({block: 'center', inline: 'nearest'});
-    const box = el.getBoundingClientRect();
-    return box.width && box.height ? {x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2)} : null;
-  };
+  const spotOf = el => window.__jobadabraAim.at(el);
+  const targetOf = (control, answer) => (control.kind === 'group' ? ops()?.optionOf(control.el, answer) : control.el);
   // The one option drawn now whose name is the answer: the same words, else the only one that starts with them.
   const optionFor = (options, answer) => {
     const want = norm(answer), named = options.map(option => ({option, n: norm(option.textContent)}));
@@ -41,7 +38,7 @@
     for (const [field, answer] of window.__jobadabraNotTakenAll?.() || []) {
       const control = controlOf(field), log = window.__jobadabraAttempts;
       if (spots.length >= 6 || !control || !shown(control.el) || holds(control, answer) || (log && !log.mayTry(control.el, 'press_real'))) continue;
-      const target = control.kind === 'group' ? ops()?.optionOf(control.el, answer) : control.el;
+      const target = targetOf(control, answer);
       const at = shown(target) ? spotOf(target) : null;
       if (!at) continue;
       if (log) before.set(field, log.stateOf(control.el));
@@ -49,6 +46,8 @@
     }
     return spots;
   };
+  // The same spot measured again right before its press: listing the later ones scrolled the page. -> {x, y} or null.
+  window.__jobadabraPressSpotNow = field => { const control = controlOf(field), target = control && targetOf(control, answerOf(field)); return shown(target) ? spotOf(target) : null; };
   // After the opener was pressed for real: where the option with the answer's name is drawn (in the list the trigger names, else any shown option), or null.
   window.__jobadabraPressOptionSpot = field => {
     const control = controlOf(field), answer = answerOf(field);

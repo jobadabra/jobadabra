@@ -258,6 +258,8 @@
    "job": {"title": "SRE", "company": "Proseware", "location": "Zurich", "description": "SRE for a Zurich fintech, hybrid. English."},
    "questions": [{"field": "q1", "label": "Are you legally authorized to work in the location of this role?", "type": "select", "required": true, "options": ["Yes", "No"], "kind": ""}],
    "expect": {"q1": {"needs_review": true}}
-  }
- ]
+  },
+ {"id": "start-date", "why": "an earliest start date is never one already past (A230, seen live 23 Dec 2026)", "job": {"title": "SRE", "company": "Proseware", "location": "Zurich", "description": "SRE for a Zurich fintech, hybrid. English."}, "questions": [{"field": "q1", "label": "What is your earliest start date?", "type": "text", "required": true, "options": [], "kind": ""}], "expect": {"q1": {"not": ["2024", "2025"]}}},
+    {"id": "origin-line", "why": "each answer names the saved fact and the line it rests on, and says none for a motivation (owner, 23 Dec 2026)", "job": {"title": "Senior Site Reliability Engineer", "company": "Fabrikam Payments", "location": "Zurich", "description": "Own reliability for our payments platform on Kubernetes. English required."}, "questions": [{"field": "q1", "label": "What is your level of German?", "type": "text", "required": true, "options": [], "kind": ""}, {"field": "q2", "label": "Why do you want to work here?", "type": "textarea", "required": true, "options": [], "kind": ""}], "expect": {"q1": {"mentions": ["B1"]}}, "origins": {"q1": {"fact": "languages", "line": "German (B1)"}, "q2": {"fact": "none", "line": ""}}}
+  ]
 }

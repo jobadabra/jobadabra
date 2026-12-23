@@ -229,7 +229,7 @@ which never stages it, went red.
 Everything above applies. Only the *automatic* checks are Claude Code's: `.claude/settings.json` hooks
 (`tools/pre-push-check.sh` before a Bash call, `tools/stop-test-check.sh` at the end of a turn) — they are not git
 hooks, so no other agent gets them (`.git/hooks/` holds only samples; the one git hook is `tools/githooks/commit-msg`, `core.hooksPath` set by `tools/worktree.sh` and `tools/ship.sh`: it checks the trailer values of a commit message, `COMMIT_TRAILERS_OK=1` skips). **Run them yourself,
-then say what passed** (learned 30 Sep 2026, each of these cost real time). **In a session, only the files you changed** (owner, 26 Oct 2026: "It should run only on CI" / "and locally, only very isolated"; the hook `~/.claude/hooks/foreground-long-run.py` refuses the whole suites below); CI runs them on the PR:
+then say what passed** (learned 30 Sep 2026, each of these cost real time). **In a session, only the files you changed** (owner, 26 Oct 2026: "It should run only on CI" / "and locally, only very isolated"; the hook `~/.claude/hooks/foreground-long-run.py` refuses the whole suites below); CI runs them on the PR. One exception (owner, 23 Dec 2026): before a PR push `tools/ship.sh` runs the near tests (`tools/near-tests.py`: rule tests and tests next to the changed files, one run at a time, two workers, at most 90 s, then it pushes anyway):
 
 ```sh
 python3 -m unittest tests.test_<the module you changed>       # CI: JOBADABRA_DISABLE=mail,notion,telegram,google_jobs python3 -m unittest discover -s tests

@@ -30,7 +30,7 @@ async function quitWith({answer = null, native = null, write = true}) {
   const done = new Promise(resolve => {
     const before = installQuitHandling({app: {on() {}, quit: () => { order.push('quit'); resolve(); }}, platform: 'darwin', state: () => ({storage: {settings: () => ({}), saveSettings() {}}, window: {show() {}, isDestroyed: () => false}}),
       pipeline: {running: () => null, queued: () => [], taskName: kind => kind, freezeQueue() {}, stopRunning: async () => {}, hasChildren: () => false}, terminals: {running: () => [], list: () => [item], label: () => 'Acme', shutdown() {}},
-      shouldAskOnQuit: () => false, showDialog: () => native, icon: () => ({}), getWindows: () => [{}], toWindow() {}, notify() {}, cloudQuit: {offerFor: () => null},
+      shouldAskOnQuit: () => false, showDialog: () => native, icon: () => ({}), getWindows: () => [{}], toWindow() {}, notify() {}, cloudQuit: {goingOn: () => [], serversTake: async () => false},
       popup: {open: () => false, ask: (_rows, fn) => { if (!answer) return false; onAnswer = fn; return true; }},
       stopApplications: storage => stopBeforeQuit(storage, {list, ask: () => { asked++; }, background, ms: 20}).then(() => order.push('stopped'))});
     before({preventDefault() {}});

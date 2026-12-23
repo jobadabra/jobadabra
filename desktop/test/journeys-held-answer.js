@@ -198,3 +198,13 @@ test('scenario: the options picked of a several-choice question reach the held p
   assert.equal((await answerHeld(held, picked, refusing.controller.heldParts)).ok, false);
   assert.equal((await refusing.store.read(url)).state, 'needs_user_handoff', 'a page that did not keep every pick: the form stays with the person');
 });
+
+// A258 (23 Dec 2026, seen live): a choice given in the drawer was gone after a restart. An answer the page took is saved there and then, also while other questions are still open: a crash leaves no quit to save it at.
+test('scenario: A258 an answer the held page took is saved at once, also while the drawer still asks something else', async () => {
+  for (const more of [true, false]) {
+    const w = world(), item = await askedOne(w), kept = [];
+    const keeper = {snap: async (saved, options) => { kept.push([saved.id, options.byPerson]); }};
+    assert.equal((await answerHeld(item, ANSWER, {...w.controller.heldParts, keeper}, {more})).ok, true);
+    assert.deepEqual(kept[0], [item.id, true], `more: ${more}`);
+  }
+});

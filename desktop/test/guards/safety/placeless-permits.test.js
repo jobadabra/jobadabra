@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import * as learned from '../../../lib/learned.js';
+import * as waiting from '../../../lib/waiting-answers.js';
 import {answeredHere, isPlaceless, withoutPlaceless} from '../../../lib/placeless-permits.js';
 import * as sections from '../../../lib/profile-sections.js';
 import {localEnv} from '../../../lib/server-env.js';
@@ -51,8 +52,8 @@ test('an answer typed on a form to such a question is not kept for other jobs, e
   const storage = person(), client = {messages: {create: async () => { throw new Error('busy'); }}};
   assert.deepEqual(await learned.rememberDefaults(storage, [HERE, 'Notice period'], {client}), {[HERE]: false, 'Notice period': true});
   const saved = await learned.save(storage, {items: [{label: HERE, value: 'No'}, {label: 'Preferred editor', value: 'Vim'}]}, {client});
-  assert.deepEqual(saved, {ok: true, count: 1});
-  const all = `${await localEnv(storage).ANSWERS_TEXT}\n${JSON.stringify((await sections.read(storage)).eligibility || [])}`;
+  assert.deepEqual(saved, {ok: true, count: 0}, 'the AI is busy: the other answer waits');
+  const all = `${JSON.stringify(waiting.list(storage))}\n${await localEnv(storage).ANSWERS_TEXT}\n${JSON.stringify((await sections.read(storage)).eligibility || [])}`;
   assert.ok(all.includes('Vim') && !all.includes('location of the role'), all);
 });
 

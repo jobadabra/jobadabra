@@ -47,6 +47,7 @@ async function pasteIntoField(cdp, text) {
 }
 
 const FACTS_MS = 500;
+const SETTLE_MS = 150;   // after a picture whose place could not be proven, a settled one is taken
 // What the viewer draws over the picture, read from the page's structure only (never judged here): how many fields, how many hold a value, the required
 // ones still empty (each a box as a share of the viewport, so any picture size maps it) and the field being typed in. A radio group is one field.
 // Why (28 Oct 2026, owner's live view design): the app's Submit stays off while a required field is empty; this is that floor, ANDed with the form judge's ready.
@@ -56,18 +57,25 @@ const PAGE_FACTS = `(() => {
   const all = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]),select,textarea')].filter(e => !e.disabled && shown(e));
   const units = [], radios = new Map();
   for (const e of all) { if (e.type === 'radio' && e.name) { if (!radios.has(e.name)) { radios.set(e.name, []); units.push(radios.get(e.name)); } radios.get(e.name).push(e); } else units.push([e]); }
-  const required = u => u.some(e => e.required || e.getAttribute('aria-required') === 'true' || (globalThis.__jobadabraRequired?.untied?.(e) && globalThis.__jobadabraRequired.marked(e)));   // a star drawn over a label tied to no box (A145)
-  const filled = u => u.some(e => (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.type === 'file' ? e.files.length > 0 : String(e.value).trim() !== ''));
-  const labelOf = e => { const l = e.labels?.[0]?.cloneNode(true); l?.querySelectorAll('select,option,input,textarea,button').forEach(x => x.remove()); return (l?.textContent || e.getAttribute('aria-label') || e.placeholder || e.name || '').replace(/\\s+/g, ' ').trim().slice(0, 80); };
+  const required = u => u.some(e => e.required || e.getAttribute('aria-required') === 'true' || globalThis.__jobadabraRequired?.owed?.(e) || (globalThis.__jobadabraRequired?.untied?.(e) && globalThis.__jobadabraRequired.marked(e)));   // a star drawn over a label tied to no box (A145)
+  // Why (A244 and A259, 23 Dec 2026, seen live: "Ready to submit" beside "Finish the form"): a list may show its choice beside its own empty box, so a list is read as the panel reads it (extension/page/read-back.js);
+  // and a box's grey hint was given as its name ("Start typing..." is not a label on the open form): the title before it is, or none.
+  // A259 (23 Dec 2026, seen live: such a choice asked again, and Send refused): a reader that fails says not filled, never a guess; so does a choice the site marks wrong, and text typed in a list still open (A147).
+  const read = globalThis.__jobadabraReadBack, listed = e => e.getAttribute('role') === 'combobox', typed = e => String(e.value).trim() !== '';
+  const says = e => { try { return read.stateOf(e) === 'committed' && (e.type === 'file' || e.getAttribute('aria-invalid') !== 'true'); } catch { return false; } };
+  const holds = e => (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.type === 'file' ? e.files.length > 0 || says(e) : listed(e) ? (read ? says(e) : typed(e) && e.getAttribute('aria-expanded') !== 'true') : typed(e) || (e.tagName === 'INPUT' && says(e)));
+  const filled = u => u.some(holds);
+  const why = u => (['checkbox', 'radio'].includes(u[0].type) ? 'unticked' : u[0].type === 'file' ? 'no-file' : typed(u[0]) ? 'typed' : u[0].getAttribute('aria-invalid') === 'true' ? 'invalid' : 'empty');   // for the app's log: a reason, never what the field holds
+  const labelOf = e => { const l = e.labels?.[0]?.cloneNode(true); l?.querySelectorAll('select,option,input,textarea,button').forEach(x => x.remove()); return (l?.textContent || e.getAttribute('aria-label') || globalThis.__jobadabraLabelBefore?.(e) || e.name || '').replace(/\\s+/g, ' ').trim().slice(0, 120); };   // 120: the cut the page's finder knows (background-session.mjs namedField)
   const W = innerWidth || 1, H = innerHeight || 1, r4 = n => Math.round(n * 1e4) / 1e4;
   const box = u => { const rs = u.map(e => e.getBoundingClientRect()), x = Math.min(...rs.map(r => r.left)), y = Math.min(...rs.map(r => r.top));
     return {x: r4(x / W), y: r4(y / H), w: r4((Math.max(...rs.map(r => r.right)) - x) / W), h: r4((Math.max(...rs.map(r => r.bottom)) - y) / H)}; };
   const a = document.activeElement;
-  const unitLabel = u => (u.length > 1 && u[0].closest('fieldset')?.querySelector('legend')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 80)) || labelOf(u[0]);   // a radio group: its question
-  return {address: (location.host + location.pathname).slice(0, 200), fields: units.length, filled: units.filter(filled).length, left: units.filter(u => required(u) && !filled(u)).map(u => ({label: unitLabel(u), ...box(u)})), active: a && all.includes(a) ? labelOf(a) : ''};
+  const unitLabel = u => (u.length > 1 && u[0].closest('fieldset')?.querySelector('legend')?.textContent.replace(/\\s+/g, ' ').trim().slice(0, 120)) || labelOf(u[0]);   // a radio group: its question
+  return {address: (location.host + location.pathname).slice(0, 200), fields: units.length, filled: units.filter(filled).length, left: units.filter(u => required(u) && !filled(u)).map(u => ({label: unitLabel(u), why: why(u), ...box(u)})), active: a && all.includes(a) ? labelOf(a) : ''};
 })()`;
 /**
- * The page's facts for the viewer ({address, fields, filled, left: [{label, x, y, w, h}], active}; the address never has its query), or null when the page cannot be read.
+ * The page's facts for the viewer ({address, fields, filled, left: [{label, why, x, y, w, h}], active}; the address never has its query), or null when the page cannot be read.
  * frames (optional): {worlds: Map kept across reads, targets: async () => [{id, cdp}]} for iframes that run in their own process (see withFrames).
  */
 export async function pageFacts(cdp, frames = {}) {
@@ -76,8 +84,22 @@ export async function pageFacts(cdp, frames = {}) {
   return main ? withFrames(cdp, main, frames) : null;
 }
 
+const MAINS = new WeakMap();   // CDP session -> the main worlds it was told of: Runtime.enable tells them once per session, however many readers ask
+/** The main world of each frame, by frame id: where the extension's fill kit and form reader live (extension/fill-one.js), so a frame is read with the same labels, buttons and picks as the page. */
+export async function mainWorlds(cdp) {
+  if (MAINS.has(cdp)) return MAINS.get(cdp);
+  const worlds = new Map();
+  MAINS.set(cdp, worlds);
+  cdp.on?.('Runtime.executionContextCreated', event => { const context = event?.context; if (context?.auxData?.isDefault && context.auxData.frameId) worlds.set(context.auxData.frameId, context.id); });
+  await cdp.send('Runtime.enable').catch(() => null);
+  return worlds;
+}
 // One isolated world per frame, kept in `worlds` (a read every 500 ms must not add a world each time); a stale id (the frame navigated) is dropped and made once more.
-async function readInWorld(cdp, worlds, frameId) {
+async function readInWorld(cdp, worlds, frameId, mains) {
+  if (mains.has(frameId)) {
+    const contextId = mains.get(frameId);
+    try { return (await cdp.send('Runtime.evaluate', {expression: PAGE_FACTS, returnByValue: true, contextId})).result?.value; } catch { if (mains.get(frameId) === contextId) mains.delete(frameId); }   // the frame moved on: its isolated world is read
+  }
   for (let attempt = 0; attempt < 2; attempt++) {
     let contextId = worlds.get(frameId);
     if (!contextId) { ({executionContextId: contextId} = await cdp.send('Page.createIsolatedWorld', {frameId, worldName: 'jobadabra-facts'})); worlds.set(frameId, contextId); }
@@ -92,10 +114,10 @@ async function readInWorld(cdp, worlds, frameId) {
 // A frame that cannot be read is skipped.
 async function withFrames(cdp, main, {worlds = new Map(), targets = async () => []} = {}) {
   const tree = await cdp.send('Page.getFrameTree').catch(() => null);
-  const children = tree?.frameTree?.childFrames || [];
+  const children = tree?.frameTree?.childFrames || [], mains = children.length ? await mainWorlds(cdp) : new Map();
   const separate = await targets().catch(() => []);
   for (const id of worlds.keys()) if (!children.some(({frame}) => frame.id === id)) worlds.delete(id);
-  const sources = [...children.map(({frame}) => ({id: frame.id, read: () => readInWorld(cdp, worlds, frame.id)})),
+  const sources = [...children.map(({frame}) => ({id: frame.id, read: () => readInWorld(cdp, worlds, frame.id, mains)})),
     ...separate.map(target => ({id: target.id, read: async () => (await target.cdp.send('Runtime.evaluate', {expression: PAGE_FACTS, returnByValue: true})).result?.value}))];
   if (!sources.length) return main;
   const size = await cdp.send('Runtime.evaluate', {expression: '[innerWidth || 1, innerHeight || 1]', returnByValue: true}).catch(() => null);
@@ -111,7 +133,7 @@ async function withFrames(cdp, main, {worlds = new Map(), targets = async () => 
       const [fw, fh] = [x1 - x0, y1 - y0];
       merged.fields += facts.fields;
       merged.filled += facts.filled;
-      merged.left.push(...facts.left.map(box => ({label: box.label, x: r4((x0 + box.x * fw) / W), y: r4((y0 + box.y * fh) / H), w: r4(box.w * fw / W), h: r4(box.h * fh / H)})));
+      merged.left.push(...facts.left.map(box => ({label: box.label, ...(box.why ? {why: box.why} : {}), x: r4((x0 + box.x * fw) / W), y: r4((y0 + box.y * fh) / H), w: r4(box.w * fw / W), h: r4(box.h * fh / H)})));
       if (!merged.active) merged.active = facts.active;
     } catch { /* this frame cannot be read: the form judge's ready still gates Submit */ }
   }
@@ -136,22 +158,27 @@ const BUTTON_AT = text => `(() => {
     .find(e => e.getClientRects().length > 0 && !e.disabled && plain(e.innerText || e.value || e.getAttribute('aria-label')) === want);
   if (!found) return {ok: false, why: 'not_found'};
   found.scrollIntoView({block: 'center', behavior: 'instant'});
+  // Our own card takes no hit while this press is made (OURS_BACK gives it back): a mouse press would land on it where it sits over the button.
+  const mine = [...document.querySelectorAll('[id^=jobadabra]')].filter(e => !e.inert); mine.forEach(e => { e.inert = true; e.dataset.jpUnder = '1'; });
   const r = found.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, top = document.elementFromPoint(x, y);
   return top && (top === found || found.contains(top)) ? {ok: true, x, y} : {ok: false, why: 'covered'};
 })()`;
+const OURS_BACK = `document.querySelectorAll('[data-jp-under]').forEach(e => { e.inert = false; delete e.dataset.jpUnder; })`;
 /**
  * The person's press on the page's own sending button, from the app's Submit: a real mouse press at its centre, so the page and the extension's
  * submit watch see what a hand on the page would make. Called by the app (never from a channel message), with the text the app holds.
  * -> {ok: true} or {ok: false, why: 'not_found'|'covered'}.
  */
 export async function pressText(cdp, text) {
-  const {result} = await cdp.send('Runtime.evaluate', {expression: BUTTON_AT(text), returnByValue: true});
-  const at = result?.value;
-  if (!at?.ok) return {ok: false, why: at?.why || 'not_found'};
-  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
-    await cdp.send('Input.dispatchMouseEvent', {type, x: at.x, y: at.y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1});
-  }
-  return {ok: true};
+  try {
+    const {result} = await cdp.send('Runtime.evaluate', {expression: BUTTON_AT(text), returnByValue: true});
+    const at = result?.value;
+    if (!at?.ok) return {ok: false, why: at?.why || 'not_found'};
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+      await cdp.send('Input.dispatchMouseEvent', {type, x: at.x, y: at.y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1});
+    }
+    return {ok: true};
+  } finally { await cdp.send('Runtime.evaluate', {expression: OURS_BACK}).catch(() => {}); }   // a page that left after the press has nothing to give back
 }
 
 // The fields and file slots by identity, the same for both hand-offs (Playwright's below and the app's own CDP one). Never a password.
@@ -208,7 +235,8 @@ const snapshotExpression = edits => `(() => {
   const changed = e => all(e).some(o => pick(o) && (o.selectedOptions || o.value) ? plain(o.selectedOptions ? o.selectedOptions[0]?.text : o.value).slice(0, 160) !== pick(o) : o.dataset?.jobadabraGave !== undefined && (o.type === 'radio' ? o.dataset.jobadabraGave !== String(o.checked) : same(o.dataset.jobadabraGave) !== same(String(o.value).slice(0, 160))));
   const ours = e => !changed(e) && (e.defaultChecked || all(e).some(o => pick(o) || o.hasAttribute?.('data-jobadabra-filled') || o.hasAttribute?.('data-jobadabra-typed')));
   const typed = e => e.type !== 'checkbox' && e.type !== 'radio', gone = new Set(controls.filter(typed).filter(${EMPTIED}));   // every control is looked at, also one this read leaves out
-  const fields = (${edits} ? controls.filter(usable) : controls).map(e => ({id: e.id, name: e.name, type: e.type, unseen: shows(e) ? undefined : true, emptied: gone.has(e) || undefined, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value,
+  const out = e => safe(() => globalThis.__jobadabraReadBack.wordsOut(e), false);   // a list on "Other" whose words are in no box (page/read-back.js): no answer yet, so a reopened form asks it again
+  const fields = (${edits} ? controls.filter(usable) : controls).map(e => ({id: e.id, name: e.name, type: e.type, unseen: shows(e) ? undefined : true, emptied: gone.has(e) || out(e) || undefined, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : out(e) ? '' : e.value,
       label: e.type === 'radio' ? (e.closest('fieldset')?.querySelector('legend')?.innerText || safe(() => globalThis.__jobadabraFillKit.questionOf(e) || globalThis.__jobadabraRequired.clean(globalThis.__jobadabraRequired.rowTitle(e)), '') || '').trim().slice(0, 300) : said(e),   // a group with no legend: the fill's own reading of its question, so a page that renames its ids is still matched by it (A152)
       ours: ours(e), declares: changed(e) ? '' : all(e).map(o => o.dataset?.jobadabraDeclares || '').find(Boolean) || '', draft: e.dataset?.jobadabraDraft || undefined,   // an answer the AI wrote that nobody has read yet (page/fill-marks.js): a reopened form still says so
       shown: e.tagName === 'SELECT' ? (e.selectedOptions?.[0]?.text || '').trim() : e.type === 'radio' ? said(e) : '',
@@ -298,7 +326,28 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   };
   const factsSoon = () => { if (!factsTimer && !closed) factsTimer = setTimeout(() => readFacts().catch(() => {}), FACTS_MS); };
   // w/h: the page's viewport in CSS pixels, so a viewer maps a press on its picture back to the page (any picture size).
-  cdp.on('Page.screencastFrame', async frame => { send('frame', {at: Date.now(), data: frame.data, w: frame.metadata?.deviceWidth || 0, h: frame.metadata?.deviceHeight || 0, sx: frame.metadata?.scrollOffsetX || 0, sy: frame.metadata?.scrollOffsetY || 0}); factsSoon(); await cdp.send('Page.screencastFrameAck', {sessionId: frame.sessionId}).catch(() => {}); });
+  // Why (A226, owner live on 0.9.101, 23 Dec 2026: 25 of 25 presses on a scrolled page refused): the screencast's own scrollOffsetY stays 0 in the hidden browser while the page stands at 900.
+  // A picture's place is the page's own reading, the one the press is held against, and only when it was the same before the capture (metadata.timestamp) and after it. A170: a picture whose
+  // place cannot be proven carries null, so a press on it goes nowhere and a settled picture follows. Guard: test/unit/ready-fill/live-view.test.js, integration/extension/live-scrolled-click.test.mjs.
+  let stood = null, lane = Promise.resolve(), settleTimer = null;
+  const where = async () => {
+    const {cssVisualViewport: view} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
+    return view ? {x: view.pageX || 0, y: view.pageY || 0, w: view.clientWidth || 0, h: view.clientHeight || 0, at: Date.now() / 1000} : null;
+  };
+  const samePlace = (a, b) => !!a && !!b && Math.abs(a.x - b.x) <= 2 && Math.abs(a.y - b.y) <= 2;
+  const settleSoon = () => { clearTimeout(settleTimer); if (!closed) settleTimer = setTimeout(() => picture().catch(fail), SETTLE_MS); };
+  cdp.on('Page.screencastFrame', frame => {
+    const at = Date.now(), ack = () => cdp.send('Page.screencastFrameAck', {sessionId: frame.sessionId}).catch(() => {});
+    lane = lane.then(async () => {
+      const now = await where(), still = samePlace(stood, now) && frame.metadata?.timestamp > stood.at;
+      stood = now;
+      send('frame', {at, data: frame.data, w: frame.metadata?.deviceWidth || 0, h: frame.metadata?.deviceHeight || 0, sx: still ? now.x : null, sy: still ? now.y : null});
+      if (!still) settleSoon();
+      factsSoon();
+      await ack();
+    }).catch(fail);
+    return lane;
+  });
   cdp.on('Page.fileChooserOpened', ({backendNodeId, mode}) => { const id = ++nextId; choosers.clear(); choosers.set(id, backendNodeId); send('file', {id, multiple: mode === 'selectMultiple'}); });
   await cdp.send('Page.enable').catch(() => {});
   for (const [method, params] of [['Page.addScriptToEvaluateOnNewDocument', {source: BY_HAND}], ['Runtime.evaluate', {expression: BY_HAND}]]) cdp.send(method, params).catch(() => {});   // before the first key can go in; a page slow to answer holds nothing up
@@ -368,18 +417,29 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     await Promise.race([Promise.resolve(beforePress(message)).catch(fail), new Promise(done => { timer = setTimeout(done, LOOK_MS); })]).finally(() => clearTimeout(timer));
   };
   // Why (A170, safety, owner live on 0.9.93, 22 Dec 2026): the page scrolled after the picture the person pressed on, and the press hit Submit. A press says where its picture was (sx, sy);
-  // a page that stands elsewhere takes nothing, and the viewer is told. -> whether the press was dropped
+  // a page that stands elsewhere takes nothing, and the viewer is told. -> null when the press may go, else the two places (A226: the log held neither, so no cause could be named).
   const movedSince = async message => {
-    if (message.t !== 'mouse' || !Number.isFinite(message.sx) || !Number.isFinite(message.sy)) return false;
-    const {cssVisualViewport: now} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
-    if (now && Math.abs((now.pageX || 0) - message.sx) <= 2 && Math.abs((now.pageY || 0) - message.sy) <= 2) return false;   // a page that cannot say where it is takes nothing
+    if (message.t !== 'mouse' || message.sx === undefined) return null;
+    const proven = Number.isFinite(message.sx) && Number.isFinite(message.sy), now = await where();
+    if (proven && samePlace(now, {x: message.sx, y: message.sy})) return null;   // a page that cannot say where it is takes nothing
     swallowRelease = true;
     send('moved');
-    return true;
+    picture().catch(fail);   // A226: what the person sees is brought up to the page at once, never left for the next repaint
+    return {why: !proven ? 'picture-unsettled' : now ? 'page-scrolled' : 'page-unread', ...(proven ? {pictureX: message.sx, pictureY: message.sy} : {}), ...(now ? {pageX: now.x, pageY: now.y} : {})};
+  };
+  // The page as it stands, with the place in it the guard above reads: the first thing a viewer is shown, and what a dropped press or an unproven frame brings.
+  const picture = async () => {
+    const before = await where();
+    const {data} = await cdp.send('Page.captureScreenshot', {format: 'jpeg', quality: 60});
+    const now = await where(), still = samePlace(before, now);
+    stood = now;
+    send('first', {data, w: now?.w || 0, h: now?.h || 0, sx: still ? now.x : null, sy: still ? now.y : null});
+    if (!still && now) settleSoon();
   };
   const lookFirst = async message => {   // -> whether the press goes no further: dropped, or the viewer drew a list instead
     const said = message.t === 'mouse' ? watchPress?.(cdp, message) : null;   // the Mac app's one log line per click (lib/press-log.js)
-    if (await movedSince(message)) { said?.('page-scrolled'); return true; }
+    const moved = await movedSince(message);
+    if (moved) { const {why, ...places} = moved; said?.(why, places); return true; }
     if (message.t === 'mouse' && await listUnder(message)) { said?.('list-drawn-here'); return true; }
     await pressSaid(message);
     said?.();
@@ -406,10 +466,9 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   };
   channel.onMessage(message => handle(message).catch(fail));
   const left = onOpen(state => { if (!closed) send('check' in state ? 'check' : 'press', state); });
-  channel.onClose(() => { closed = true; left?.(); clearTimeout(factsTimer); cdp.send('Page.stopScreencast').catch(() => {}); cdp.detach().catch(() => {}); });
+  channel.onClose(() => { closed = true; left?.(); clearTimeout(factsTimer); clearTimeout(settleTimer); cdp.send('Page.stopScreencast').catch(() => {}); cdp.detach().catch(() => {}); });
   // Why (21 Dec 2026, the own window's test on a busy Mac): the listening came after the first picture and the read of the page's facts, so a press made as soon as the picture showed was lost.
-  const {cssVisualViewport: view = {}} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
-  send('first', {data: (await cdp.send('Page.captureScreenshot', {format: 'jpeg', quality: 60})).data, w: view.clientWidth || 0, h: view.clientHeight || 0, sx: view.pageX || 0, sy: view.pageY || 0});
+  await picture();
   await readFacts();
   if (closed) return;   // the viewer left meanwhile: its connection is gone
   await cdp.send('Page.startScreencast', {format: 'jpeg', quality: 60, everyNthFrame: 1});

@@ -25,3 +25,12 @@ export function forget(storage, file, key) {
   storage.writeText(file, JSON.stringify(kept));
   return true;
 }
+
+// What both pickers need of a page's choices, kept in this file because the server's form-filling image copies it (23 Dec 2026, a server run: "enum must NOT have duplicate items").
+/** The list with each value once, in its order: for a schema's fixed answers. */
+export const distinct = values => [...new Set(values)];
+const flat = text => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+/** Whether two or more of the values read as `text` (case and spacing aside): then the text alone does not say which one. */
+export const twins = (values, text) => values.filter(value => flat(value) === flat(text)).length > 1;
+/** A failure's reason for a log, cut where it starts quoting, so no form text goes with it. */
+export const reasonOf = error => String(error?.message || error).replace(/"[\s\S]*/, '…').slice(0, 160);

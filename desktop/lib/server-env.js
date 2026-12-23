@@ -1,6 +1,7 @@
 // What the extension's requests are answered with: its token, the Applied-session bookkeeping, the Apply-with-Claude tickets, the version
 // check, and localEnv (the environment the shared worker code runs in) with the learning after a fill. Re-exported by server.js.
 // Guarded by desktop/test/unit/extension/local-server.test.js, automation.test.js, app.test.js and cover-letter.test.js.
+import {noteUse} from './declaration-uses.js';
 import {noteSent} from './sent-jobs.js';
 import {employerOf} from './fill-notice.js';
 import {savedAgain} from './saved-again.js';
@@ -14,6 +15,7 @@ import * as pipeline from './pipeline.js';
 import * as viewCache from './view-cache.js';
 import {markUnconfirmed} from './desktop-ai-changes.js';
 import {isPermit, withoutPlaceless} from './placeless-permits.js';
+import {withoutContested} from './contested-answers.js';
 import {createAskCovered} from './ask-covered.js';
 import * as notion from './notion.js';   // Notion-only: the extension's Notion calls only when Notion is the store (notionTexts); this Mac's go through env.store
 import * as notionGate from './notion-gate.js';
@@ -34,6 +36,8 @@ import {checkoutCommits} from './build-state.js';
 import {captureAnswer} from './live-capture.js';
 import {client as engineClient, keptAnswerClient} from './ai/index.js';
 import * as learnings from './learnings.js';
+import {answeredBySources, savedLinesFor} from './ask-sources.js';
+import {noteForm} from './learning-counts.js';
 import {nightAnswers} from './ready-handoff.js';
 import {jobOfTab} from './session-job.js';
 import {answersOffered, storeRoute} from './continue-report.js';
@@ -164,9 +168,10 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     get PROFILE_TEXT() { return Promise.resolve(kept('profile', ids.NOTION_PROFILE_PAGE_ID)).then(text => withoutPlaceless(storage, markUnconfirmed(storage, text))); },
     get WORK_TABLE() { return workTable(storage); },   // Nationality and the zones, as codes (lib/work-table.js)
     onUnknownCountries: codes => askCountries(storage, codes).then(added => { if (added) { appLog('fill', `added ${added} country row(s) to Work eligibility, to be answered once`); tellWindow('moved', ['open questions']); } }),
-    get ANSWERS_TEXT() { return Promise.resolve(kept('answers', ids.NOTION_ANSWERS_PAGE_ID)).then(text => withoutPlaceless(storage, text)); },
+    get ANSWERS_TEXT() { return Promise.resolve(kept('answers', ids.NOTION_ANSWERS_PAGE_ID)).then(text => withoutContested(withoutPlaceless(storage, text))); },
     // The imported CV's jobs and schools (cv/cv.json) for the form AI. Never imported by a fill: no cv.json, no block, no AI call (cc, 11 Oct 2026).
     get CV_FACTS_TEXT() { return Promise.resolve(cvFactsOf(storage)); },
+    savedLinesFor: (labels, saved) => savedLinesFor(storage, labels, saved),   // the line that answers a question an earlier fill left empty
     get SEARCH_TEXT() { return Promise.resolve(configForPrompt(storage, 'search.json')); },   // the strategy's search settings: what the user is aiming for (no note: lib/config-text.js)
     EXTENSION_TOKEN: extensionToken(storage),
     ANTHROPIC_API_KEY: storage.secret('ANTHROPIC_API_KEY'),
@@ -226,7 +231,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     },
     // Each AI answer for a form's questions (app-core/src/extension.js answerForm): counts and field ids only, in the log; counts only to the site.
     ownerValues: OWNER_VALUES,   // the e2e harness's list of the owner's own values (answers matching it are never typed); null outside the harness
-    onAnswerCall: call => { captureAnswer(call); },
+    onAnswerCall: call => { captureAnswer(call); noteUse(storage, call.url, call.answers); },
     isPermit: label => isPermit(storage, label),   // a permit or sponsorship question is never kept open by a restore (A157, app-core/src/kept-open.js)
     askCovered: createAskCovered(storage),   // nor one a saved answer covers, once a run (A161)
     nightAnswers: (url, fields) => nightAnswers(url, fields, jobOfTab(url)) || keptFormsFor(storage).answersFor(url, fields, jobOfTab(url)),   // Ready to send's answers, or a restarted session's own kept form; only this tab's own job (#4905)
@@ -245,20 +250,28 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       const offered = keptFormsFor(storage).offeredAgain(run, jobOfTab(run.pageUrl));
       if (offered) { appLog('fill', `${offered} answer(s) typed before the restart were only offered after it`); answersOffered(storeRoute(storage.settings()), offered); }
       const job = await find(run.url).catch(() => null);
+      const counted = {asks_again: 0, asks_source_had: 0};   // what this form taught and asked, in numbers (lib/learning-counts.js)
+      const sourceHas = async labels => {
+        const {answered, looked} = await answeredBySources(storage, labels, {url: run.url, ai: claudeAi(storage)});
+        counted.asks_source_had = looked ? answered.size : undefined;
+        return answered;
+      };
       const added = await questions.collect(storage, run, job?.company || '', undefined, async labels => verdicts.judge(storage, labels, {facts: await factsOf(storage), answered: await verdicts.answeredOf(storage, await questions.standardAnswers(storage)),
-        company: job?.company || '', url: run.url, host: hostOf(run.url), ai: claudeAi(storage)}),
-        labels => verdicts.record(storage, labels, {url: run.url, company: job?.company || ''}),
+        company: job?.company || '', url: run.url, host: hostOf(run.url), ai: claudeAi(storage), sourceHas}),
+        (labels, {again}) => { counted.asks_again = again; return verdicts.record(storage, labels, {url: run.url, company: job?.company || ''}); },
         labels => notify(t('serverNotice.rememberedTitle'), t('serverNotice.rememberedBody',{count:labels.length,company:job?.company || t('serverNotice.secondEmployer')}), job?.url ? {view: 'jobs', job: job.url} : {view: 'jobs'}, 'good')).catch(error => {
         console.error('Open questions:', error.message);
-        return 0;
+        return null;   // not known, never counted as none
       });
       // Why (PR B2, owner 28 Oct 2026): what the fill's AI answered becomes one learning per topic, judged by the AI against the ones kept (lib/learnings.js).
       const learnt = await learnings.learn(storage, {answers: learnings.fromFill(run), client: engineClient(storage), owned: (await factsOf(storage).catch(() => [])).map(fact => fact.label),
         job: {company: job?.company || '', place: job?.location || ''}, propose: items => proposalReporter(items)}).catch(error => { console.error('Learnings:', error.message); return null; });
       if (learnt) verdicts.noteLearned(storage, learnt.evidence, {url: run.url, company: job?.company || ''});
+      noteForm(storage, jobOfTab(run.pageUrl) || run.url, {...(added === null ? {} : {...counted, asks_added: added + (learnt?.counts.asked || 0)}),
+        ...(learnt ? {learned_gained: learnt.counts.added, learned_widened: learnt.counts.extended, learned_conflict: learnt.counts.conflicts, learned_matched: learnt.counts.same} : {})});
       const seeded = await seedSalary().catch(error => { console.error('Salary seed:', error.message); return 0; });
       const taught = learnt ? learnt.counts.added + learnt.counts.extended + learnt.counts.conflicts : 0;   // the seed is Strategy's, never this employer's (Gitar on #2335)
-      if (added || taught || seeded) tellWindow('moved', ['open questions']);   // the Jobs page reads the answers page again (it is not re-read on every reload, 6 Oct 2026)
+      if (added || taught || seeded || learnt?.counts.asked) tellWindow('moved', ['open questions']);   // the Jobs page reads the answers page again (it is not re-read on every reload, 6 Oct 2026)
       if (taught) notify(t('serverNotice.learnedTitle'), t('serverNotice.learnedBody',{count:taught,company:job?.company || t('serverNotice.aForm')}), {view: 'settings', section: 'profile'}, 'good');
       if (seeded) notify(t('serverNotice.salaryTitle'), t('serverNotice.salaryBody'), {view: 'settings', section: 'profile'}, 'good');
       if (added) notify(t('serverNotice.questionTitle'), t('serverNotice.questionBody',{count:added,company:job?.company || t('serverNotice.aForm')}), job?.url ? {view: 'jobs', job: job.url} : {view: 'jobs'}, 'warn');

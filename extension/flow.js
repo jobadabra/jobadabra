@@ -13,7 +13,7 @@ import {askEnded, askStarted} from './ladder/silence.js';
 import {ASKING_MAX, PATIENCE, clickCombo} from './combo-click.js';
 import {selectForReplacement} from './text-replace.js';
 import {keysFor} from './fill-verify.js';
-import {kitForForm, kitStance} from './tab-pages.js';
+import {kitForForm, kitStance, oldValues, withoutOurMarks} from './tab-pages.js';
 import {driving} from './input-gap.js';
 import {PAGE_FILES} from './page-files.js';
 import {hasEarly, keepEarly} from './early-answers.js';
@@ -57,6 +57,13 @@ const givenUp = new Map();
 export const forgetGivenUp = tabId => { givenUp.delete(tabId); };
 export const gaveUpOn = tabId => [...(givenUp.get(tabId) || [])];   // the labels of the menus this tab's fill stopped waiting on (fill-flow.js hands a required one to the person)
 const giveUp = (tabId, label) => { if (!givenUp.has(tabId)) givenUp.set(tabId, new Set()); givenUp.get(tabId).add(label); };
+// Did the page pick what it was asked for? (8 Oct 2026: an automatic click selected the item after "Suisse".) A yes/no, never the value; null: nothing was picked.
+// Why (A243, 23 Dec 2026, seen live): an option the app's AI chose as meaning the same was called "another choice", so the drawer said the form took nothing while it held it. A catch-all is still no match here.
+const tookAsked = (picked, last) => { const plain = text => String(text).trim().toLowerCase(); return !picked || !last ? null : last.same === true || last.kind === 'meaning' || plain(last.asked) === plain(last.got); };
+/** Which sort of pick it was and what the list took (A243); nothing when nothing was picked. */
+const pickedAs = (picked, last) => (picked && last ? {kind: last.kind || '', chose: last.got || ''} : {});
+/** The app's answer for a menu's choices: the option, and for a search box also what to type in it next (page/fill-menus.js searchFor). */
+const chosenOf = (reply, searchable) => (searchable ? {choice: reply?.choice || '', ...(reply?.catchAll === true ? {catchAll: true} : {}), searches: Array.isArray(reply?.searches) ? reply.searches.slice(0, 3) : []} : reply?.choice || '');
 async function clickCombosNow(tabId) {
   let gaveUp = false, lastStep = null, steps = 0;   // a step timed out: the work still running behind it stops at its next step (the debugger is detached below)
   const bound = (label, fn) => (...args) => { if (gaveUp) return Promise.reject(new Error('given up')); steps += 1; const at = Date.now(); lastStep = {label, at, done: 0}; const mine = lastStep; return within(STEP_MS[label], label, () => fn(...args)).finally(() => { mine.done = Date.now(); if (Date.now() - at > 1500) decide('fill', 'a dropdown step was slow', {step: label, ms: Date.now() - at}).catch(() => {}); }); };
@@ -68,7 +75,7 @@ async function clickCombosNow(tabId) {
   await within(STEP_MS.attach, 'attach', () => attachDebugger(tabId));
   const mouse = bound('mouse', (type, x, y) => chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent',
     {type, x, y, button: 'left', clickCount: 1}));
-  const click = async (x, y) => { if ((await page((px, py) => globalThis.__jobadabraSubmitPress?.markAt(px, py), [x, y]).catch(() => true)) === false) return; await driving(tabId, async () => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); }); };   // the extension's own press: marked first (page/submit-press.js markAt)
+  const click = async (x, y) => { if ((await page((px, py) => globalThis.__jobadabraAim?.hits(px, py) !== false && globalThis.__jobadabraSubmitPress?.markAt(px, py), [x, y]).catch(() => true)) === false) { decide('fill', 'a press was not made: its control is not at that point', {tab: tabId, step: 'menu'}).catch(() => {}); return; } await driving(tabId, async () => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); }); };   // the extension's own press: marked first (page/submit-press.js markAt)
   // A type-to-search box (page/fill-menus.js typeToSearch): the text typed over the box's content for real, and the AI's pick by meaning among the options it showed.
   const type = bound('type', (text, keys = false) => driving(tabId, async () => {
     await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', {type: 'rawKeyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 4, commands: ['selectAll']});
@@ -79,7 +86,7 @@ async function clickCombosNow(tabId) {
   }));
   const choose = bound('choose', async ({label, asked, choices, searchable = false, tried = [], consent = false}) => {
     const config = await settings().catch(() => null), reply = config ? await apiFor(tabId, config, '/extension/pick-choice', {method: 'POST', body: JSON.stringify({label, value: asked, options: choices, searchable, tried, consent})}).catch(() => null) : null;
-    return searchable ? {choice: reply?.choice || '', searches: Array.isArray(reply?.searches) ? reply.searches.slice(0, 3) : []} : reply?.choice || '';   // a search box: also what to type in it next (page/fill-menus.js searchFor)
+    return chosenOf(reply, searchable);
   });
   const skip = [];   // the ids of the menus passed over in this pass (page/fill-menus.js __jobadabraNextCombo): never a count, a disarmed one shifted the rest
   try {
@@ -101,10 +108,9 @@ async function clickCombosNow(tabId) {
       const {picked, last} = outcome;
       if (outcome.capped && !outcome.picked) giveUp(tabId, spot.label);
       if (outcome.capped) decide('fill', 'a dropdown kept the wait going: stopped waiting', {tab: tabId, field: spot.label.slice(0, 60), ms: Date.now() - started}).catch(() => {});
-      // Did the page pick what it was asked for? (8 Oct 2026: an automatic click selected the item after "Suisse".) A yes/no, never the value.
-      const matched = !picked || !last ? null : last.same === true || String(last.asked).trim().toLowerCase() === String(last.got).trim().toLowerCase();
+      const matched = tookAsked(picked, last);
       // What was observed for this menu (fill card reasons: opened, found, selectedAfter, trusted), never assumed.
-      results.push({label: spot.label, picked, matched, ms: Date.now() - started, opened: last?.opened ?? null, found: last?.found ?? null, selectedAfter: last?.selectedAfter ?? null, trusted: last?.trusted ?? null});
+      results.push({label: spot.label, picked, matched, ...pickedAs(picked, last), ms: Date.now() - started, opened: last?.opened ?? null, found: last?.found ?? null, selectedAfter: last?.selectedAfter ?? null, trusted: last?.trusted ?? null});
       if (!picked && last && last.found === false) decide('fill', 'a menu showed no choice that matched', {tab: tabId, field: spot.label.slice(0, 60), choices: last.choices || [], peek: last.peek || ''}).catch(() => {});   // the form's wording, not the answer
       if (!picked) skip.push(spot.id);
     }
@@ -147,7 +153,8 @@ export async function withFillSettings(config, tabId = null) {
 export const APP = 'http://127.0.0.1:47111';
 export const NOT_CONNECTED = "the Jobadabra app didn't accept this extension, even after reconnecting";
 export const NO_APP = "can't reach the Jobadabra app: is it open?";
-const usesApp = config => !config.workerUrl || config.workerUrl.startsWith(APP);
+/** Whether this connection is the app on this computer, and not a Worker: what may hold the person's answers goes to the app only. */
+export const usesApp = config => !config.workerUrl || config.workerUrl.startsWith(APP);
 // Connect to the app (the Settings button, and by itself whenever the app turns the token down).
 export async function pair() {
   const response = await fetch(`${APP}/extension/pair`);
@@ -349,13 +356,16 @@ export async function fillTab(tab, connection, {useAI = true, force = false, kit
   // matches this form's fields: the form's own questions are only visible now, so Claude answers those after the fill, but the
   // eligibility stop is not asked again (2 Oct 2026: a ready kit still waited 10-30 s and re-checked eligibility).
   const {withKit} = kitStance({kitAnswers, hasKit});
+  const kitRead = kitAnswers, kitStopped = [];   // the kit as it was written, for the record of how each answer came about (answer-chain.js)
+  await chrome.scripting.executeScript({target: {tabId: tab.id, allFrames: true}, world: 'MAIN', func: values => { window.__jobadabraOldValues = values; }, args: [oldValues(kitAnswers)]}).catch(() => {});   // A230: taken off the page, asked again
+  kitAnswers = withoutOurMarks(kitAnswers, (question, why) => kitStopped.push({question, reason: why.replace(' ', '_')}) && decide('fill', 'kit answer held back', {question, why, tab: tab.id}).catch(() => {}));   // A229, A230
   // Everything about this fill, for debugging and improving the extension (saved with the run in Notion).
   const debug = {version: chrome.runtime.getManifest().version, browser: navigator.userAgent, steps: [], errors: []};
   let stepAt = Date.now();
   const step = name => { const now = Date.now(); debug.steps.push({step: name, ms: now - stepAt}); stepAt = now; };
   onStep('Reading the form…');
   const run = {tab, config, useAI, force, kitAnswers, hasKit, onStep, reuse, coverLetter, early, startedAt, askedAnyway, job, event, withKit, debug, step,
-    inPage, readForm, openQuestions, askAnswers, cacheKey, usesApp, withLetterFile, judged};
+    inPage, readForm, openQuestions, askAnswers, cacheKey, usesApp, withLetterFile, judged, kitRead, kitStopped};
   const gate = await prepareFillPage(run);
   if (gate) return gate;
   run.answers = kitAnswers.map(a => ({field: a.field, value: a.answer, question: a.question, source: 'kit',

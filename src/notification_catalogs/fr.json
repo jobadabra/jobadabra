@@ -95,7 +95,12 @@
     "one": "{count} retour à examiner",
     "other": "{count} retours à examiner"
   },
-  "trial.over": "Votre essai gratuit est terminé : Always on a suspendu les nouvelles recherches. Passez à Pro pour continuer.",
+  "trial.place.computer": "cet ordinateur",
+  "trial.place.github": "GitHub",
+  "trial.skip.search": "Essai gratuit terminé : cette recherche n’a pas été lancée sur {place}. Passez à Pro pour continuer.",
+  "trial.skip.kit": "Essai gratuit terminé : la candidature pour {job} n’a pas été préparée. Passez à Pro pour continuer.",
+  "trial.skip.score": "Essai gratuit terminé : aucune offre n’a été notée sur {place}. Passez à Pro pour continuer.",
+  "trial.skip.employers": "Essai gratuit terminé : aucun nouvel employeur n’a été vérifié sur {place}. Passez à Pro pour continuer.",
   "notice.nextStep": "Prochaine étape",
   "insight.title": "Analyse",
   "insight.confidence": "Confiance : {confidence}",

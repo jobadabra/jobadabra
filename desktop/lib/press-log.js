@@ -18,20 +18,39 @@ export const readAt = (x, y) => `(() => {
 
 /**
  * Reads the page under a press at once (the question is sent before the press is, so it sees the page as the press found it).
- * -> done(why): call it when the press's fate is known, '' when it went to the page; `report` then gets the one line, after LIST_MS for a sent press.
+ * -> done(why, places): call it when the press's fate is known, '' when it went to the page; `report` then gets the one line, after LIST_MS for a sent press.
  */
 export function watchPress(cdp, message, report, {wait = ms => new Promise(done => setTimeout(done, ms))} = {}) {
   const read = () => cdp.send('Runtime.evaluate', {expression: readAt(message.x, message.y), returnByValue: true}).then(out => out?.result?.value || null, () => null);
   const before = read();
-  const line = async why => {
+  const line = async (why, places) => {
     const was = await before;
     const said = {sent: !why, why: word(why), tag: word(was?.tag), role: word(was?.role), expanded: word(was?.expanded)};
-    const place = {scrollX: number(was?.scrollX), scrollY: number(was?.scrollY), scale: number(was?.scale), zoom: number(message.zoom)};
-    if (why) return report({...said, ...place});
+    const place = {scrollX: number(was?.scrollX), scrollY: number(was?.scrollY), scale: number(was?.scale), zoom: number(message.zoom), ...(message.picture ? {picture: word(message.picture), ageMs: number(message.ageMs), viewScale: number(message.viewScale)} : {})};
+    // A226: a dropped press also says where its picture stood and where the page stood, as numbers only.
+    if (why) return report({...said, ...place, ...Object.fromEntries(['pictureX', 'pictureY', 'pageX', 'pageY'].filter(key => places && key in places).map(key => [key, number(places[key])]))});
     await wait(LIST_MS);
     const now = await read();
     const opened = was && now ? now.lists > was.lists || (was.expanded !== 'true' && now.expanded === 'true') : null;
     return report({...said, expandedAfter: word(now?.expanded), listOpened: opened, ...place});
   };
-  return (why = '') => line(why).catch(() => {});
+  return (why = '', places) => line(why, places).catch(() => {});
+}
+
+export const DROPPED_IN_A_ROW = 3;
+const HELD = ['filling', 'sending', 'not-taking-input'];
+/** One live view's presses, sent against dropped. -> {add(line), summary()}; `alert(why)` is called once, at the third drop with no sent press between. Counts and codes only. */
+export function createPressCount(alert = () => {}) {
+  let sent = 0, dropped = 0, inARow = 0, told = false;
+  return {
+    add({sent: went, why}) {
+      if (went) { sent += 1; inARow = 0; return; }
+      if (why === 'list-drawn-here') return;   // the viewer drew the list itself: nothing was lost
+      dropped += 1;
+      if (HELD.includes(why)) return;   // the app holds the page on purpose (a fill or a Send runs, the card says so): counted, never an alarm
+      inARow += 1;
+      if (inARow >= DROPPED_IN_A_ROW && !told) { told = true; alert(why); }
+    },
+    summary: () => ({sent, dropped}),
+  };
 }

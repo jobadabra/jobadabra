@@ -4,6 +4,7 @@
 // every call still needs the extension token. This file is the HTTP routes (start); the pieces it re-exports:
 // server-hooks.js (what main.js plugs in), server-env.js (token, tickets, localEnv), server-contact.js (/extension/me),
 // server-pages.js (confirmation and page kind). Guarded by desktop/test/unit/extension/local-server.test.js and extension-cors.test.js.
+import {reliability} from './reliability-records.js';
 import {isFormOf} from './apply.js';
 import {sameJob} from '../renderer/same-job.js';
 import {ownJob, withOwnJob} from './session-job.js';
@@ -23,7 +24,7 @@ import {extensionBuild, warmExtensionHistory} from './build-state.js';
 import {packagedBuild} from './build-handlers.js';
 import {extensionConnected} from './everyday-flows.js';
 import {pageKey, sessionOfJob, markReportedConfirmations} from './server-pages.js';
-import {employerOf, fillNotice, stateSoon, noticeSession, saidBefore} from './fill-notice.js';
+import {employerOf, fillNotice, stateSoon, noticeSession, saidBefore, controllerSpeaks, noticeTarget} from './fill-notice.js';
 import {list as noticeHistory} from './notice-history.js';
 import * as terminals from './terminals.js';
 import {formIssue, notify, tabsHandler, accountPressedHandler, pageHandler, stuckHandler, takeOverHandler,
@@ -133,6 +134,7 @@ async function reportEvent(storage, event) {
   if (event.type === 'stopped') { stoppedHandler(event, stopHeard(event)); return; }
   if (event.type === 'started') { startedHandler(event); return; }   // the person started it again on one tab: its session leaves "Stopped" (lib/stop-all.js startForm)
   if (event.type === 'page') { pageHandler(event); return; }   // the page's step, as it happens (extension/page-mark.js)   // the extension stopped: no job lookup, nothing else to do (the person's Stop)
+  if (event.type === 'submit-refused') reliability.mark(event.session, 'refused');
   if (event.type === 'submit-pressed' || event.type === 'submit-refused') { personPressHandler(event); return; }   // at once, before any job lookup: an automatic send may be a moment away
   // The page the panel reports may be the posting's form (Ashby /application, Lever /apply), not the posting itself.
   const url = ownJob(event);
@@ -165,9 +167,10 @@ async function notifyFillDone(storage, event, job) {
   const name = employerOf(job, session), host = String(URL.parse(String(event.url || ''))?.hostname || '').slice(0, 80);
   if (!id) appLog('extension', 'fill notice: no application session for this tab', {host, tab: event.tab ?? null, reason: event.session ? 'unknown session' : 'no session sent, no job address match'});
   if (!id && name === employerOf(null)) return;   // A191: never a toast that names nobody and opens nothing; the line above says why
+  if (controllerSpeaks(session)) return;   // A220: one notice per hand-over, the run's own
   const notice = fillNotice({event, state: await stateSoon(id), session, name});
   if (saidBefore(session, notice.title, noticeHistory(storage).items)) return;
-  notify(notice.title, notice.body, {view: 'sessions', ...(id ? {session: id} : {})}, notice.tone, {step: notice.step});
+  notify(notice.title, notice.body, noticeTarget(id, job), notice.tone, {step: notice.step});
 }
 
 // Acknowledge the browser report after updating its tab and extension state.

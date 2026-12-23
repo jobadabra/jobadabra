@@ -1,6 +1,7 @@
 // The Notion store's runs (⏱️ Search runs rows), desktop side: the latest rows, closing a row a killed run left Running, and a run's
 // page (result, report, technical log). Moved unchanged out of lib/run-history.js, which reaches it through openStore(storage).runs.
 // Guarded by test/unit/main/run-history.test.js and store-runs.test.js.
+import {rowInAppLanguage} from '../../renderer/run-skipped.js';
 import {call} from '../notion.js';
 import {jobFrom} from '../job-line.js';
 import {fromRow, text} from '../run-rows.js';
@@ -13,7 +14,7 @@ export async function list(storage, {fetcher, size = 25} = {}) {
   if (!token || !db) return null;
   const {results = []} = await call(token, 'POST', `databases/${db}/query`,
     {sorts: [{property: 'Started', direction: 'descending'}], page_size: size}, fetcher);
-  return results.map(page => fromRow(page));
+  return results.map(page => rowInAppLanguage(fromRow(page)));
 }
 
 // A run the watchdog stopped (a silent AI) was killed, and a killed Python cannot close its own row: it would stay "Running" and the app would show the task as running

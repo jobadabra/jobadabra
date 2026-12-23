@@ -119,16 +119,28 @@ class KeptInItsTurn(unittest.TestCase):
         self.assertEqual(handed, [['https://b2.example/1'], ['https://b1.example/1']], 'each board handed over once, as it is kept')
 
     def test_a_board_still_open_at_the_cut_is_left_for_the_next_search_as_before(self):
+        # The search's clock stands still until board 2 is kept, then jumps to the cut: states, never how fast the machine is (a slow runner took 5.1 s of "< 4").
         self.addCleanup(time_budget.start, 0)
         time_budget.start(180)
-        later = []
-        cut = time_budget.now() + 0.3   # the read cut comes while board 1 is still open
-        with mock.patch.object(found_boards, 'read_board', self.read_board(self.first_open)), \
+        later, clock, first_ended = [], [time_budget.now()], threading.Event()
+        cut = clock[0] + 60   # never reached by waiting: only `kept` moves the clock there
+        slow = self.read_board(self.first_open)
+
+        def read_board(b, *args, **kwargs):
+            try:
+                return slow(b, *args, **kwargs)
+            finally:
+                if b['host'] == 'b1.example':
+                    first_ended.set()
+
+        def kept(found):
+            clock[0] = cut   # board 2 is kept: the read cut comes while board 1 is still open
+        with mock.patch.object(found_boards, 'read_board', read_board), \
+                mock.patch.object(time_budget, 'now', lambda: clock[0]), \
                 mock.patch.object(read_budget, 'cut_at', return_value=cut), \
                 mock.patch.object(late_reads, 'when_done', side_effect=lambda future, kind, host, keep: later.append((kind, host))):
-            started = time.monotonic()
-            jobs = found_boards.read(SEARCH, [board(1), board(2)], early=False, workers=2, web=False, is_relevant=list, dead=set())
-            self.assertLess(time.monotonic() - started, 4, 'the read did not wait for the open board past the cut')
+            jobs = found_boards.read(SEARCH, [board(1), board(2)], early=False, workers=2, web=False, is_relevant=list, dead=set(), on_board=kept)
+            self.assertFalse(first_ended.is_set(), 'the read did not wait for the open board past the cut')
         self.assertEqual([j['url'] for j in jobs], ['https://b2.example/1'], 'the board that ended is kept')
         self.assertEqual(later, [('board', 'b1.example')], 'the open board\'s page result goes to the next search (late_reads)')
 

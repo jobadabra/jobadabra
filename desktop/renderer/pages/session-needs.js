@@ -1,4 +1,5 @@
 // Session page: what Claude needs from you, and the form page in step.
+import {rowPicks} from '../proposal-pick.js'; import {lineBox} from '../question-control.js';
 import {shownQuestion} from '../full-question.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
@@ -268,8 +269,9 @@ async function showHeldResult(item, result, label = '', keepPlace = false) {
     shared.revealHeldPreview?.(item.id, false, keepPlace || (!!label && result.found === true));
     if (label && result.found !== true) toastMessage(t('pagesSession.notField'), t('pagesDynamicSessionReports.m353', {label}), sessionPlace(item), 'warn');
   } else {
-    const closed = await shared.showHeldRecovery?.(item.id);
-    toastMessage(t(result.unavailable || closed ? 'pagesSession.formTabMissing' : 'pagesSession.openFormFailed'), '', sessionPlace(item), 'warn');
+    const closed = await shared.showHeldRecovery?.(item.id), gone = result.unavailable || closed;
+    if (!gone) shared.revealHeldPreview?.(item.id);   // the page did not answer: the live view opens all the same, never a dead end
+    toastMessage(t(gone ? 'pagesSession.formTabMissing' : label ? 'pagesSession.notField' : 'pagesSession.openFormFailed'), label && !gone ? t('pagesDynamicSessionReports.m353', {label}) : '', sessionPlace(item), 'warn');
   }
   return true;
 }
@@ -302,19 +304,20 @@ export async function showCheck(item) {
 }
 
 // Chrome comes forward on the form tab and the page scrolls to the field. When no page picked the request up, say why.
-export async function showInForm(item, label, button) {
-  const result = await opening(button, () => window.pilot.reviewFocus(item.id, label, item.url, sessionCompany(item)), {held: !!item.background});
+export async function showInForm(item, label, button, place = null) {
+  const result = await opening(button, () => window.pilot.reviewFocus(item.id, label, item.url, sessionCompany(item), '', place), {held: !!item.background});
   if (await showHeldResult(item, result, label)) return;
   if (result?.taken) {
     if (result.found === false) toastMessage(t('pagesSession.notField'), t('pagesDynamicSessionReports.m353', {"label": label}), sessionPlace(item), 'warn');
     return;
   }
-  if (result?.outdated) toastMessage(t('pagesSession.reloadExtension'), t('pagesDynamicSessionReports.m354', {"extension": result.extension, "latest": result.latest}) +
-    t('pagesSessionHelp.reloadKeepAnswers'), {card: 'extension'}, 'warn');
+  if (result?.outdated) toastMessage(t('pagesSession.reloadExtension'), t('pagesDynamicSessionReports.m354', {extension: result.extension, latest: result.latest}) + t('pagesSessionHelp.reloadKeepAnswers'), {card: 'extension'}, 'warn');
   else if (result?.went === 'none') await reopenClosedTab(item, button);
   else if (result?.went !== 'tab') toastMessage(t('pagesSession.openedJob'), t('pagesDynamicSessionReports.m355', {"label": label}), NO_PLACE.outside, 'info');
   else toastMessage(t('pagesSession.scrollYourself'), t('pagesDynamicSessionReports.m356', {"label": label}), NO_PLACE.outside, 'warn');
 }
+/** An answer that did not go into the form: refused, or kept until the site's check is done (need-send.js sendAnswer). */
+const sayUnsent = (sent, item) => toastMessage(t(sent.kept ? 'pagesSession.keptForCheck' : 'pagesSession.fillFailed'), sent.error || '', sessionPlace(item), sent.kept ? 'info' : 'bad');
 export function needRow(need, item) {
   const key = `${item.id}|${need.text}`, li = el('li', `ss-need is-${need.kind}`);
   li.dataset.key = key;
@@ -343,7 +346,7 @@ export function needRow(need, item) {
     const field = need.label ? unbold(need.label) : agreeLabel(need);
     const answer = async value => {   // your own answer (a saved one, or typed): into the form's field
       const sent = await sendAnswer(item, key, field, value, `${name}: ${value}`);
-      if (sent.ok) doneRow(li, key, sent.outcome); else toastMessage(t('pagesSession.fillFailed'), sent.error, sessionPlace(item), 'bad');
+      if (sent.ok) doneRow(li, key, sent.outcome); else sayUnsent(sent, item);
     };
     const pick = chosen => {
       if (chosen.kind === 'saved') { answer(chosen.value); return; }
@@ -399,17 +402,18 @@ function savedLine(question) {
   line.append(t('pagesAuditThird.a186'), forget);
   return line;
 }
+const typedAsks = rowPicks();
 export function askRow(need, item) {
   const li = el('li', 'ss-need is-ask');
   const body = el('div', 'ss-need-body');
   body.append(titleLine(need.question));
   if (need.why) body.append(el('span', 'ss-need-desc small', need.why));
-  const input = el('input', 'ss-ask-input');
-  input.type = 'text';
-  input.placeholder = t('pagesCommon.yourAnswer');
+  const input = lineBox('', t('pagesCommon.yourAnswer'));
+  input.classList.add('ss-ask-input');
   loadAnswers();
   const saved = savedAnswers.get(need.question) ?? savedFor(need.question);
-  input.value = saved || need.suggested;
+  input.value = typedAsks.start(`${item.id}|${need.text}`, saved || need.suggested);   // a redraw builds a new box: what was typed lives beside it
+  input.addEventListener('input', () => typedAsks.note(`${item.id}|${need.text}`, input.value));
   // The one click that unblocks it: Claude types the answer into the form.
   const key = `${item.id}|${need.text}`;
   li.dataset.key = key;
@@ -426,7 +430,7 @@ export function askRow(need, item) {
     if (!value) { input.placeholder = t('pagesSession.writeFirst'); input.focus(); return; }
     fill.disabled = true;
     const sent = await sendAnswer(item, key, need.question, value, `"${need.question}": ${value}`, value !== saved);
-    if (!sent.ok) { fill.disabled = false; toastMessage(t('pagesSession.fillFailed'), sent.error, sessionPlace(item), 'bad'); return; }
+    if (!sent.ok) { fill.disabled = false; sayUnsent(sent, item); return; }
     handled.set(key, sent.outcome);
     keep();
     done(sent.outcome);

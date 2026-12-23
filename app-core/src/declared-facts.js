@@ -23,7 +23,7 @@ A line that says where the applicant lives states one thing: where they live now
 Answer every id.`;
 
 const CHOICES = ['select', 'radio', 'combobox'];
-const APP_WORDS = /\((?:new|guess|two answers:[^()]*)\)|❓/i;   // our own marks on the answers page (desktop/renderer/answers-model.js withState, open questions), never page wording
+export const APP_WORDS = /\((?:new|guess|two answers:[^()]*)\)|❓/i;   // our own marks on the answers page (desktop/renderer/answers-model.js withState, open questions), never page wording
 // Words and figures only: the AI copies a line with its bullet, table bars, bold or quote marks, or without them (measured 20 Dec 2026: every quote of a saved answer came with its "- ").
 const plain = (text) => String(text || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
@@ -34,7 +34,8 @@ export function savedLines({ profile = '', standard = '', cvFacts = '', mine = [
 }
 // "Do you live in Switzerland?" answered "Yes" from the saved home (20 Dec 2026, two held jobs): one of the form's choices that names no country. The first call's word that the question is about the home is not
 // enough (Claude's review of #5007: a permit question named "home" would be typed): the second question reads the question, the answer and the saved line together.
-const isHome = (a, field) => a.use === 'fill' && a.category === 'knockout' && a.fact === 'home_location' && !!field?.options?.includes(a.value) && !regionsOf(a.value).length;
+// Why (owner, 23 Dec 2026): a home answer only suggested is read the same way, and typed only when the saved line states it.
+const isHome = (a, field) => ['fill', 'propose'].includes(a.use) && a.category === 'knockout' && a.fact === 'home_location' && !!field?.options?.includes(a.value) && !regionsOf(a.value).length;
 /** The whole saved line that holds the quoted words, '' when none does; a quote under 8 characters ("No") shows nothing. */
 export function lineOf(source, lines) {
   const quote = plain(source);
@@ -44,7 +45,8 @@ export function lineOf(source, lines) {
 /** True when an answer with a value can be a declaration by its control's shape: a choice, a tick, or a short answer to a written question. For an answer that does not say (`declares` missing): "not known" is never "ordinary". */
 export const canDeclare = (a, field) => !['contact', 'written', 'demographic'].includes(a.category) && String(a.value ?? '') !== '' && !!field && (['checkbox', 'select', 'radio', 'combobox'].includes(field.type) || !!field.options?.length
   || (/[?？؟;]\s*\*?\s*$/.test(field.label || '') && String(a.value ?? '').length <= 80));
-const isDeclared = (a) => a.declares === 'person' || (a.declares === 'worked_here' && a.fact !== 'employment_history') || (a.fact === 'relatives_at_this_company');
+// A consent that rests on a fact of the person's is a declaration even when the reading forgot to say so: accepted only with the saved line.
+const isDeclared = (a) => a.declares === 'person' || (a.category === 'consent' && String(a.value ?? '') !== '' && !!a.fact && a.fact !== 'none') || (a.declares === 'worked_here' && a.fact !== 'employment_history') || (a.fact === 'relatives_at_this_company');
 /** The answer taken out and left for the person: no value, no suggestion, and the page is marked so the Submit gate waits (extension/page/categories.js). */
 export const held = (a, type) => ({ ...a, value: '', use: 'propose', guess: undefined, fact: 'none', declares: 'held',
   category: ['legal', 'consent'].includes(a.category) && !CHOICES.includes(type) ? 'legal' : 'knockout' });   // a lone tick stays the person's own agreement
@@ -71,9 +73,11 @@ export async function settleDeclared(answers, { fields, lines, client, model, pl
   }
   const out = answers.map((a, id) => {
     if (!rows[id]) return a.declares === 'stated' ? { ...a, declares: undefined } : a;   // only this function says "stated"
-    if (rows[id].home) return stated.has(id) ? { ...a, declares: 'stated' } : { ...a, use: 'propose', guess: undefined };
+    if (rows[id].home) return stated.has(id) ? { ...a, use: 'fill', guess: undefined, declares: 'stated' } : { ...a, use: 'propose', guess: undefined };
     const type = byId.get(a.field)?.type;
-    if (!stated.has(id) || (['legal', 'consent'].includes(a.category) && !CHOICES.includes(type))) return held(a, type);
+    if (!stated.has(id) || (a.category === 'legal' && !CHOICES.includes(type))) return held(a, type);
+    // Why (owner, 23 Dec 2026, "All, never ask"): a statement to accept whose fact a saved line states stays a consent, so the Consent boxes setting decides it, never an ordinary answer.
+    if (a.category === 'consent') return { ...a, declares: 'stated' };
     return { ...a, category: 'knockout', fact: a.fact && a.fact !== 'none' ? a.fact : 'other_saved', declares: 'stated' };
   });
   return { answers: out, usage, asked: items.length, held: out.filter((a) => a.declares === 'held').length };

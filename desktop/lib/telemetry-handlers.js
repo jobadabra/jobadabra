@@ -21,6 +21,11 @@ import * as review from './review.js';
 import * as terminals from './terminals.js';
 import {startTracking} from './tab-expect.js';
 import {applicationReport, startApplicationReport} from './application-report.js';
+import {reliability, startReliabilityRecords} from './reliability-records.js';
+import {applicationFields, startHeldCounts} from './application-counts.js';
+import {formCounts} from './learning-counts.js';
+import {recordsHeld} from './learning-day.js';
+import {chainCounts} from './answer-chain.js';
 import {reportPresses} from './press-line.js';
 import {startKnockoutCounts} from './knockout-counts.js';
 import {startFactCounts} from './check-facts-counts.js';
@@ -96,7 +101,10 @@ export function registerTelemetryHandlers(ctx) {
     server.setAppliedHook(info => track('applied', info));
     startKnockoutCounts(track);
     startFactCounts(track);
-    startApplicationReport({track, bySchedule: id => scheduledKind(storage, id) === 'apply', formOf: id => review.allStates().find(state => state.id === id)});   // one event per application (lib/application-report.js)
+    startReliabilityRecords({storage, version: identity.version});   // one record per job, kept here (lib/reliability-records.js)
+    const counted = ({facts, url, mode}) => { const fields = applicationFields({facts, mode, chain: chainCounts(storage, url), form: formCounts(storage, url)}); if (fields) telemetry.record('application', fields); };
+    startApplicationReport({track, record: reliability.outcome, counted, bySchedule: id => scheduledKind(storage, id) === 'apply', formOf: id => review.allStates().find(state => state.id === id)});   // one event per application (lib/application-report.js)
+    startHeldCounts({storage, enabled: telemetry.enabled, record: (kind, fields) => telemetry.record(kind, fields), recordsHeld});   // what the profile holds, once a day
     // Sent only with Technical reports on (analytics.track says so); "See what's sent" lists it as it leaves, like every usage event.
     reportPresses(props => { analytics?.track('submit_press', props); });
     review.onState(applicationReport.form);

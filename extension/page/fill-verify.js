@@ -66,12 +66,13 @@
       const log = window.__jobadabraAttempts;
       if (!typable(el) || holds(el, text) || spots.length >= 8 || (log && !log.mayTry(el, 'type_real'))) continue;   // within the box's one attempt log (page/attempts.js)
       if (log) before.set(field, log.stateOf(el));
-      el.scrollIntoView({block: 'center', inline: 'nearest'});
-      const box = el.getBoundingClientRect();
-      spots.push({field, x: Math.round(box.left + Math.min(box.width / 2, 40)), y: Math.round(box.top + box.height / 2), text: text.slice(0, 200)});
+      const at = window.__jobadabraAim.at(el, {left: 40});
+      if (at) spots.push({field, ...at, text: text.slice(0, 200)});
     }
     return spots;
   };
+  // One box's spot measured again right before its click: listing the later ones scrolled the page. -> {x, y} or null.
+  window.__jobadabraNotTakenSpotNow = field => { const el = byField(field); return el ? window.__jobadabraAim.at(el, {left: 40}) : null; };
   // After the real typing: leave the box the way a person would (it loses focus), then say whether it holds the answer now; a box that does is marked as the fill's.
   window.__jobadabraTakenNow = field => {
     const el = byField(field), text = notTaken.get(field);

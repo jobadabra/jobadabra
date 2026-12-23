@@ -13,7 +13,7 @@
   const set = (box, want) => { if (box.checked !== want) globalThis.__jobadabraPress(box); };
   const settled = () => new Promise(resolve => setTimeout(resolve, 300));   // a page that draws its box again, or takes the tick off, does so in its own handlers
   const boxOf = ask => {
-    const field = ask.text ? fieldOf(ask) : null, box = field && !field.group ? field.control || field.el : null;
+    const field = ask.text ? fieldOf(ask) : null, box = field && (!field.group || window.__jobadabraLoneBox(field)) ? field.control || field.el : null;
     if (!box?.matches('input[type=checkbox]') || box.disabled) return null;
     const [now] = window.__jobadabraOpenAsks([{...field, filled: false, draft: false}], () => true);   // read again at this moment: the page may say something else than the person read
     return now?.key === ask.key && now.text === ask.text ? box : null;

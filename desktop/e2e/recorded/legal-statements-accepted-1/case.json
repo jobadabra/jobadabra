@@ -1,0 +1,82 @@
+{
+ "origin": "hand-cut",
+ "shape": "a certification checkbox and an arbitration agreement (a field set around one box) beside a statement of fact, a newsletter box and a typed signature",
+ "why": "Owner, 23 Dec 2026 (A232): the Consent boxes setting accepts certifications and agreements such as arbitration too (\"All, never ask\"). The filler's own word floor refused \"I hereby certify\" even when the app had read it as a consent.",
+ "control": {
+  "guard": "app-core/test/accepted-at-send.test.js; on main the page's word floor leaves #certify empty"
+ },
+ "sample": "invented labels and controls only; no applicant facts",
+ "pages": [
+  {
+   "url": "https://legal-statements.example.test/apply",
+   "file": "form.html"
+  }
+ ],
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.95,
+   "rung": 2
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "eligibility_note": "",
+   "answers": [
+    {
+     "field": "certify",
+     "category": "legal",
+     "use": "kind",
+     "consent": true,
+     "value": "checked"
+    },
+    {
+     "field": "arbitrate",
+     "category": "legal",
+     "use": "kind",
+     "consent": true,
+     "value": "checked"
+    },
+    {
+     "field": "fact",
+     "category": "legal",
+     "use": "kind",
+     "consent": false,
+     "value": ""
+    },
+    {
+     "field": "news",
+     "category": "legal",
+     "use": "kind",
+     "consent": false,
+     "value": ""
+    },
+    {
+     "field": "signature",
+     "category": "legal",
+     "use": "kind",
+     "consent": false,
+     "value": ""
+    }
+   ]
+  }
+ },
+ "expect": {
+  "chosen": [
+   "#certify",
+   "#arbitrate"
+  ],
+  "empty": [
+   "#fact:checked",
+   "#news:checked",
+   "#signature"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 45
+ }
+}

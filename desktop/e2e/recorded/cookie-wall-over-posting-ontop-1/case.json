@@ -23,10 +23,7 @@
    "confidence": 0.9,
    "applyButton": "Solicitar"
   },
-  "/extension/pick-choice": {
-   "ok": true,
-   "choice": ""
-  }
+  "/extension/cookie-buttons": {"ok": true, "does": {}, "unanswered": true}
  },
  "expect": {
   "onTop": [

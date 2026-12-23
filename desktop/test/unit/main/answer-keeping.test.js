@@ -31,6 +31,7 @@ test('keepAnswer saves a reusable one through the saved-answer store and keeps t
   assert.equal(lines.length, 2);
   assert.doesNotMatch(JSON.stringify(lines), /One month|I like it|Notice period|Why this company/, 'a log line never carries the answer or the question words');
   assert.deepEqual(lines.map(line => line[2].scope), ['next', 'job']);
+  assert.deepEqual(lines.map(line => line[2].why), [undefined, 'one job']);
 });
 
 test('a save that fails says so and keeps the answer in its own application', async () => {
@@ -44,4 +45,44 @@ test('a one-job answer that its form cannot hold says so (here: false), so nothi
   const storage = {settings: () => ({})}, deps = {remember: async () => ({ok: true}), forms: {answerMine: () => false}, log: () => {}};
   assert.deepEqual(await keepAnswer(storage, 'Why this company?', 'I like it', 's1', deps), {ok: true, saved: false, here: false});
   assert.deepEqual(await keepAnswer(storage, 'Why this company?', 'I like it', '', deps), {ok: true, saved: false, here: false});
+});
+
+test('the log line says why an answer is not saved for next time, in fixed words', async () => {
+  const why = async (entry) => {
+    const lines = [];
+    const storage = {settings: () => ({questionVerdicts: entry ? {[keyOf('Q')]: entry} : {}})};
+    await keepAnswer(storage, 'Q', 'a', 's1', {remember: async () => ({ok: true}), forms: {answerMine: () => true}, log: (...args) => lines.push(args)});
+    return lines[0][2].why;
+  };
+  assert.equal(await why(null), 'not judged');
+  assert.equal(await why({...SURE, reuse: 'one_job'}), 'one job');
+  assert.equal(await why({...SURE, onlyJob: true}), 'one job');
+  assert.equal(await why({...SURE, reuse: 'consent'}), 'consent');
+  assert.equal(await why({...SURE, sensitive: true}), 'sensitive');
+  assert.equal(await why({...SURE, person_only: true}), 'only the person');
+  assert.equal(await why({...SURE, marketPay: true}), 'this role pay');
+});
+
+test('an office-days or declaration answer is kept in Your details: saved for next time and said so; an agreement or a private trait is never brought there', async () => {
+  const run = async (entry, kind = 'declaration') => {
+    const lines = [], brought = [];
+    const storage = {settings: () => ({questionVerdicts: {[keyOf('Q')]: entry}})};
+    const result = await keepAnswer(storage, 'Q', 'a', 's1', {remember: async () => ({ok: true}), forms: {answerMine: () => true}, declare: async () => { brought.push(1); return {kind}; }, log: (...args) => lines.push(args)});
+    return {result, brought: brought.length, fields: lines[0][2]};
+  };
+  assert.deepEqual(await run({...SURE, person_only: true}), {result: {ok: true, saved: true}, brought: 1, fields: {scope: 'details', kind: 'declaration'}});
+  assert.deepEqual((await run({...SURE, reuse: 'one_job'}, 'office_days')).fields, {scope: 'details', kind: 'office_days'});
+  assert.deepEqual(await run({...SURE, reuse: 'one_job'}, 'none'), {result: {ok: true, saved: false, here: true}, brought: 1, fields: {scope: 'job', why: 'one job'}});
+  assert.equal((await run({...SURE, reuse: 'consent'})).brought, 0);
+  assert.equal((await run({...SURE, sensitive: true})).brought, 0);
+});
+
+// Why (#5285 review): "one job" was read before "sensitive", so a private question that was also one job reached the declarations AI.
+test('a private question, or one never judged, is never brought to Your details, whatever the other verdict is', async () => {
+  for (const entry of [{...SURE, reuse: 'one_job', sensitive: true}, {...SURE, person_only: true, sensitive: true}, {...SURE, marketPay: true, sensitive: true}, {...SURE, onlyJob: true, sensitive: true}, {reuse: 'one_job'}, null]) {
+    let brought = 0;
+    const storage = {settings: () => ({questionVerdicts: entry ? {[keyOf('Q')]: entry} : {}})};
+    const result = await keepAnswer(storage, 'Q', 'a', 's1', {remember: async () => ({ok: true}), forms: {answerMine: () => true}, declare: async () => { brought++; return {kind: 'declaration'}; }, log: () => {}});
+    assert.deepEqual([brought, result.saved], [0, false], JSON.stringify(entry));
+  }
 });

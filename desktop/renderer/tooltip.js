@@ -3,9 +3,11 @@
 const SHOW_MS = 300, GAP = 6, EDGE = 8;
 let tip = null, timer = 0, current = null;
 
-/** -> the words a button's tooltip shows, or '' for a button with text of its own. Moves a native title out of the way. */
+/** -> the words a button's tooltip shows, or a cut line's whole text; '' for a button with text of its own (unless it is off for now and says why). Moves a native title out of the way. */
 export function tipOf(button) {
-  if (!button?.matches?.('button, [role="button"]') || button.textContent.trim()) return '';
+  if (button?.dataset?.tipWhole) return button.dataset.tipWhole;   // a line cut to fit: the whole text (A231)
+  if (!button?.matches?.('button, [role="button"]')) return '';
+  if (button.textContent.trim()) return button.getAttribute('aria-disabled') === 'true' ? button.dataset.tip || '' : '';   // a button that is off for now says why (the drawer's Send)
   const title = button.getAttribute('title');
   if (title) { button.dataset.tip = title; button.removeAttribute('title'); }   // a title set again later (Pause → Resume) replaces the words kept before
   return (button.dataset.tip || button.getAttribute('aria-label') || '').replace(/^[^\p{L}\p{N}]+/u, '');   // the icon is already on the button: no glyph at the start of the words
@@ -29,12 +31,13 @@ export function show(button) {
   if (!tip.isConnected) document.body.append(tip);
   current = button;
   tip.textContent = words;
+  tip.classList.toggle('is-long', !!button.dataset.tipWhole);
   tip.hidden = false;
   const at = place(button.getBoundingClientRect(), tip.getBoundingClientRect(), {width: window.innerWidth, height: window.innerHeight});
   tip.style.left = `${at.left}px`;
   tip.style.top = `${at.top}px`;
 }
-const buttonOf = event => event.target?.closest?.('button, [role="button"]');
+const buttonOf = event => event.target?.closest?.('button, [role="button"], [data-tip-whole]');
 /** Starts the tooltips: after ~300 ms on hover, at once on keyboard focus; Escape, a press or a scroll closes it. */
 export function installTooltips(root = document) {
   root.addEventListener('mouseover', event => {

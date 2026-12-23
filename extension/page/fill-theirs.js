@@ -6,6 +6,30 @@
   if (window.__jobadabraTheirsLoaded) return;
   window.__jobadabraTheirsLoaded = true;
   const norm = text => window.__jobadabraFold(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  // Why (A229, seen live 22-23 Dec 2026): the kit's "❓" was typed as the day rate, kept, and typed again: our own mark is no answer, whoever offers it (app-core/test/our-marks.test.js).
+  const OUR_MARK = /\((?:new|guess|two answers:[^()]*)\)|❓/i;
+  const marked = value => typeof value === 'string' && OUR_MARK.test(value);
+  const ours = el => el.dataset.jobadabraGave !== undefined && el.dataset.jobadabraGave === String(el.value).slice(0, 160);
+  /** Empties the text boxes that hold one of our marks (an older build typed it) or a drafted answer gone old (A230); the question is then open again. Only a box that still holds what we put there (fill-report.js markFilled's stamp): what the person typed or changed is never touched. */
+  const clearOurMarks = root => {
+    for (const el of root.querySelectorAll('*')) {
+      if (el.shadowRoot) clearOurMarks(el.shadowRoot);
+      if (!(el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' && ['text', 'search', 'tel', 'url', 'number', ''].includes(el.getAttribute('type') || '')) || !ours(el) || !(marked(el.value) || old(el.value))) continue;
+      const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
+      Object.getOwnPropertyDescriptor(proto.prototype, 'value').set.call(el, '');
+      for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, {bubbles: true}));
+    }
+  };
+  // A drafted answer whose date has passed (flow.js sets the list per fill, A230). Short values ("5", "Yes") are too common to tell apart by value.
+  const old = value => String(value ?? '').length >= 6 && (window.__jobadabraOldValues || []).includes(String(value));
+  /**
+   * THE check every value passes before a page takes it, whatever offers it (kit, saved details, earlier fill, the AI, the drawer): `answers` in, {passed, held}. `held`: [{field, question, source, reason}],
+   * never the value; reason 'our_mark', or 'old_date' for an earlier fill's value the kit now marks old. An answer of kind only ('kind') types nothing and passes. A new reason to hold a value is added here.
+   */
+  const holdValues = answers => {
+    const why = answer => (answer.use === 'kind' ? '' : marked(answer.value) ? 'our_mark' : answer.source === 'the earlier fill' && !answer.mine && old(answer.value) ? 'old_date' : ''), all = answers || [];
+    return {passed: all.filter(answer => !why(answer)), held: all.filter(why).map(answer => ({field: answer.field, question: answer.question || answer.label || '', source: answer.source || '', reason: why(answer)}))};
+  };
   const OWN = 'you, from Jobadabra';   // page/propose.js: the person's press on one question, newer than anything kept
 
   // A kept answer's row: its field with its question, else the one row with that question. A radio group's row is named radio:<name> (page/fill-read.js).
@@ -21,12 +45,13 @@
   /** `all`: the fill's answers; `form`: its rows (`given`: a question of checkboxes the person answered in the drawer, givenBox; `unticked`: one with an option they unticked); `kept`: what the app kept (a later pass gives none and goes by the first one's); `details`: the fields the saved details would fill. -> {all, held: the fields no other source may fill}. */
   const personFirst = (all, form, kept, details = new Set()) => {
     if (kept) window.__jobadabraTheirs = kept;
-    const held = new Set(), mine = [];
-    let rest = all || [];
+    const held = new Set(), mine = [], offeredNow = holdValues(all);
+    let rest = offeredNow.passed;
     // A question of checkboxes in which they unticked an option: offered, never filled (A80b, 21 Dec 2026: a restart now fills our own ticked answers again).
     for (const {field} of form.filter(row => row.unticked && !rest.some(answer => answer.field === row.field && answer.source === OWN))) { held.add(field); rest = rest.map(answer => (answer.field === field && answer.use !== 'kind' ? {...answer, use: 'propose'} : answer)); }
     for (const {field} of form.filter(row => row.given && !rest.some(answer => answer.field === row.field && answer.source === OWN))) { held.add(field); rest = rest.filter(answer => answer.field !== field); }
-    for (const each of window.__jobadabraTheirs || []) {
+    const earlier = holdValues((window.__jobadabraTheirs || []).map(kept => ({...kept, source: 'the earlier fill'})));
+    for (const each of earlier.passed) {
       const row = rowFor(form, each), given = row && rest.filter(answer => answer.field === row.field);
       if (!row || held.has(row.field) || given.some(answer => answer.source === OWN)) continue;
       // A declaration left for the person ('held') holds back the kit and the AI, never the work-rights table's own answer: the person's fact (app-core/src/work-answer.js; met live, 22 Dec 2026).
@@ -39,7 +64,7 @@
       rest = rest.filter(answer => answer.field !== row.field);
       mine.push({field: row.field, value: each.value, question: each.label, source: each.mine ? 'you' : 'the earlier fill', confidence: 'high', use: 'fill', category: 'normal', ...(each.draft && !each.mine ? {draft: each.draft} : {})});
     }
-    return {all: [...mine, ...rest], held};
+    return {all: [...mine, ...rest], held, heldValues: [...offeredNow.held, ...earlier.held]};
   };
-  Object.assign(window.__jobadabraFillKit, {personFirst, givenBox});
+  Object.assign(window.__jobadabraFillKit, {personFirst, holdValues, givenBox, clearOurMarks});
 })();

@@ -39,7 +39,7 @@ const stubs = {
     export const pageKey = url => String(url || '').split('#')[0];
     export const sessionOfJob = url => (url && !url.includes('elsewhere') ? 'session-1' : '');
     export const markReportedConfirmations = async (_s, urls) => { globalThis.__serverRouteTest.calls.push(['confirmations',urls]); };
-    ${['judgeConfirmation', 'decidePageKind', 'decideAccountJudge', 'decideEscalation', 'pickUploadSlot', 'pickChoice', 'pickPopup'].map(name => `export const ${name} = async (_s, payload) => ({by:'${name}',payload});`).join('\n')}
+    ${['judgeConfirmation', 'decidePageKind', 'decideAccountJudge', 'decideEscalation', 'pickUploadSlot', 'pickChoice', 'pickPopup', 'pickCookieButtons'].map(name => `export const ${name} = async (_s, payload) => ({by:'${name}',payload});`).join('\n')}
   `,
 };
 const lib = new URL('../../../lib/', import.meta.url).href;
@@ -129,7 +129,7 @@ test('every local route preserves its access, malformed-body, method and preflig
     ['/extension/site-password', {password:'fake'}, {error:'Wrong token'}],
     ['/extension/account-code', {code:'fake'}, {error:'Wrong token'}],
     ['/extension/review', {review:true, displayLocale:'en'}, {error:'Wrong token'}], ['/extension/event', {ok:true}, {ok:false}],
-    ...Object.entries({'page-kind':'decidePageKind', 'pick-choice':'pickChoice', 'dismiss-popup':'pickPopup',
+    ...Object.entries({'page-kind':'decidePageKind', 'pick-choice':'pickChoice', 'dismiss-popup':'pickPopup', 'cookie-buttons':'pickCookieButtons',
       'pick-upload':'pickUploadSlot', 'account-judge':'decideAccountJudge', escalate:'decideEscalation', confirmation:'judgeConfirmation'})
       .map(([route,by]) => [`/extension/${route}`, {by,payload:{}}, {ok:false,...(route === 'confirmation' ? {confirmation:false} : {kind:''}),error:'Wrong token'}]),
     ['/extension/me', {contact:''}, {error:'Wrong token: open the extension settings and Connect again'}],

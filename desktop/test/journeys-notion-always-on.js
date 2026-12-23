@@ -26,3 +26,14 @@ test('scenario: the profile moves to Notion and its copy here is removed: the ne
   await pushConfig(storage, {fetcher});
   assert.deepEqual(sent, ['A nurse in Geneva', 'A nurse in Geneva']);
 });
+
+// 23 Dec 2026: the site had kept a trial's daily limit instead of the chosen hours, and the app never sent them again.
+test('scenario: hours sent before an update reach our servers once more at the next start, then no more', async () => {
+  const {pushSchedule} = await import('../lib/hosted-search.js');
+  const settings = {schedule: {search: 4}, hostedSearch: {on: true, hoursSent: 4}}, sent = [];
+  const storage = {settings: () => settings, saveSettings: patch => Object.assign(settings, patch), secret: name => (name === 'ANTHROPIC_API_KEY' ? 'JPF1.install-0001.tok' : ''), path: name => name};
+  const fetcher = async (url, init) => { sent.push(JSON.parse(init.body).freqHours); return Response.json({ok: true, state: 'on', freqHours: 4}); };
+  await pushSchedule(storage, {fetcher});
+  await pushSchedule(storage, {fetcher});
+  assert.deepEqual(sent, [4]);
+});

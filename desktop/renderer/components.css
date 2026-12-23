@@ -804,4 +804,13 @@ table.lib-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm
 
 /* The one tooltip (renderer/tooltip.js): on the ink colour, over everything, never taking the pointer. */
 .ui-tooltip { position: fixed; z-index: 3000; max-width: 260px; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); background: var(--ink); color: var(--surface); font-size: var(--fs-xs); line-height: 1.35; box-shadow: var(--shadow-md); pointer-events: none; }
+/* A cut line's whole text: wider, wrapped, and past 14 lines it ends at "…". The space above and below is a border, so no clipped line shows in it. */
+.ui-tooltip.is-long { max-width: 480px; padding-block: 0; border-block: var(--sp-2) solid var(--ink); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 14; overflow: hidden; overflow-wrap: anywhere; }
 .ui-tooltip[hidden] { display: none; }
+
+/* A one-line answer that grows to show a long one whole, about eight lines at most, then scrolls (A218). Looks like the input it replaced. */
+textarea.line-box { field-sizing: content; resize: none; font: var(--fs-base) var(--font-sans); min-height: 0; max-height: calc(8 * 1.25em + 18px); overflow-y: auto; }
+
+/* A238: a question under the quit question waits, hidden and unanswered (pages/quit-popup.js). */
+dialog.is-behind { visibility: hidden; }
+dialog.is-behind::backdrop { background: transparent; backdrop-filter: none; }

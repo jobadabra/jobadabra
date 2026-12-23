@@ -1,5 +1,6 @@
 // Prepares one tab's page and answers for the fill, keeping each run's state in its supplied context.
 // Invariants: see extension/fill-flow.js.
+import {recorded, withQuote} from './answer-chain.js';
 import {displayText} from './display-cache.js';
 import {apiFor, cachedAI, NO_APP, NOT_CONNECTED} from './flow.js';
 import {jobQuery} from './tab-identity.js';
@@ -104,7 +105,7 @@ export async function resolveFillAnswers(run) {
       ai = cached;
       if (!ai.eligible && !force && config.checkEligibility !== false) return {ineligible: true, note: ai.eligibility_note || '', usd: 0, ...verdictFields({ai})};
       const byAI = new Set(ai.answers.map(a => a.field));
-      answers = [...ai.answers.map(a => ({...a, source: 'Claude (on the page)'})), ...answers.filter(a => !byAI.has(a.field))];
+      answers = [...ai.answers.map(a => withQuote(a)), ...answers.filter(a => !byAI.has(a.field))];
     } else if (open.length) {
       run.contactFields = contact;
       debug.sentToClaude = open.map(f => f.field);
@@ -156,7 +157,7 @@ const theirsOf = (config, me) => ({keptAnswers: keptOf(config, me?.keptAnswers),
 // -> the first page summary, or a stop result before any menus or verification.
 export async function fillKnownFields({tab, config, answers, ai, me, coverLetter, useRemembered, debug, inPage, withLetterFile}) {
   useRemembered(answers);
-  debug.answers = answers.map(({field, question, value, source, confidence, note}) => ({field, question, value, source, confidence, note}));
+  debug.answers = answers.map(recorded);
   debug.details = {coverLetterState: me?.coverLetterStatus?.state || 'unknown', coverLetterSource: me?.coverLetterStatus?.source || '', coverLetterFile: !!me?.coverLetterFile, fields: Object.keys(me?.contact || {}), source: me?.contactSource || null, cv: me?.resume?.name || null, tailoredCv: !!me?.resume?.tailored};
   if (me?.contactError) debug.errors.push(`your details: ${me.contactError}`);
   const letter = coverLetter || ai?.cover_letter || me?.coverLetterText || '';
@@ -168,6 +169,7 @@ export async function fillKnownFields({tab, config, answers, ai, me, coverLetter
     if (!summary?.stopped && !isStopped()) decide('fill', 'the page fill failed', {error: String(why).slice(0, 200), at: String(summary?.pageError || '').slice(0, 300)}).catch(() => {});
     return {error: why, pageError: summary?.pageError || '', filled: 0, trace: [], todo: [], usd: 0};
   }
+  if (summary.letter) decide('fill', 'cover letter', {...summary.letter, state: me?.coverLetterStatus?.state || 'unknown'}).catch(() => {});
   if (summary?.held) return {held: true, layer: await layerOnTop(tab.id), note: HELD, usd: 0};   // a layer opened mid-fill and nothing closed it: nothing more is typed (page/guard-gate.js)
   return {summary};
 }

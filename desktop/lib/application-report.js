@@ -77,7 +77,7 @@ export function stepOf(view, form, {ended, reason}, far = 'open') {
  * The reporter of one app run. `track(name, props)` is PostHog's (lib/analytics.js), which sends nothing with Technical reports off; `bySchedule(session)` says whether Apply for me started it.
  * `formOf(session)`: the last form report kept from an earlier run (lib/review.js). -> {restored(views), session(event, view), form(state), outcome({id, outcome}), flush()}; `flush` tells what still waits, before the app closes. None ever throws.
  */
-export function createApplicationReport({track, bySchedule = () => false, formOf = () => null, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, soon = queueMicrotask}) {
+export function createApplicationReport({track, record = () => {}, counted = () => {}, bySchedule = () => false, formOf = () => null, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, soon = queueMicrotask}) {
   const items = new Map();   // session id -> {view, form, step, told, timer, forMe}
 
   const modeOf = item => (!item.view.background ? 'standard' : item.view.background.mode !== 'auto' ? 'background' : item.forMe ? 'apply-for-me' : 'full-automation');
@@ -97,8 +97,14 @@ export function createApplicationReport({track, bySchedule = () => false, formOf
 
   const send = (item, ended, reason) => {
     const seconds = Math.max(0, Math.round((now() - Date.parse(item.view.startedAt)) / 1000));
+    const word = !reason || REASONS.has(reason) ? reason : 'other';
+    const url = item.view.url || item.form?.url;
+    quietly(() => {
+      const facts = record({session: item.view.id, url, mode: modeOf(item), ended, reason: word, form: item.form});   // the job's own record, on this computer (lib/reliability-records.js)
+      if (ended !== 'started') counted({facts, url, mode: modeOf(item)});   // its counts, with the technical reports (lib/application-counts.js)
+    });
     track('application', {attempt: attemptOf(item), mode: modeOf(item), ended, step: item.step,
-      ...(reason ? {reason: REASONS.has(reason) ? reason : 'other'} : {}), site: siteOf(item.form?.url || item.view.url), ...(Number.isFinite(seconds) ? {seconds} : {}),
+      ...(word ? {reason: word} : {}), site: siteOf(item.form?.url || item.view.url), ...(Number.isFinite(seconds) ? {seconds} : {}),
       filled: item.step !== 'open', ready: ['ready', 'send'].includes(item.step)});
   };
   const attemptOf = item => crypto.createHash('sha256').update(String(item.view.id)).digest('hex').slice(0, 12);

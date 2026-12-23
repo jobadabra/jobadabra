@@ -50,5 +50,23 @@ class Floors(unittest.TestCase):
         self.assertIn('first person', RULES)
 
 
+class OurMarks(unittest.TestCase):
+    def test_a229_our_own_mark_is_never_a_drafted_answer(self):
+        """Seen live 22 Dec 2026: the kit copied the standard answers' open-question mark as the expected day rate."""
+        kit = {'eligible': True, 'cover_letter': 'I ran it for years. My rate is ❓.', 'answers': [
+            {'field': 'q1', 'answer': '❓', 'needs_review': False}, {'field': 'q2', 'answer': 'One month (guess)', 'needs_review': False},
+            {'field': 'q3', 'answer': 'Acme', 'needs_review': False}]}
+        floors.kit_floors(kit, 'Acme')
+        self.assertEqual([item['answer'] for item in kit['answers']], ['', '', 'Acme'])
+        self.assertTrue(kit['answers'][0]['needs_review'] and kit['answers'][1]['needs_review'])
+        self.assertNotIn('❓', kit['cover_letter'])
+
+    def test_a230_a_start_date_that_has_passed_is_left_unanswered(self):
+        kit = {'eligible': True, 'cover_letter': '', 'answers': [{'field': 'q1', 'answer': 'From 1 November 2026', 'start_date': '2026-11-01', 'needs_review': False},
+                                                                 {'field': 'q2', 'answer': 'From 1 March 2027', 'start_date': '2027-03-01', 'needs_review': False}]}
+        floors.kit_floors(kit, '2026 2027', '2026-12-23')
+        self.assertEqual([item['answer'] for item in kit['answers']], ['', 'From 1 March 2027'])
+
+
 if __name__ == '__main__':
     unittest.main()

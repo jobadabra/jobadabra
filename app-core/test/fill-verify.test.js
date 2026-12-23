@@ -8,8 +8,8 @@ import {keysFor, typeNotTakenForReal} from '../../extension/fill-verify.js';
 
 function page(boxes) {
   const window = {};
-  const code = fs.readFileSync(new URL('../../extension/page/fill-verify.js', import.meta.url), 'utf8');
-  vm.runInNewContext(code, {window, document: {querySelectorAll: () => boxes}, getComputedStyle: () => ({visibility: 'visible'})});
+  const context = vm.createContext({window, document: {querySelectorAll: () => boxes}, getComputedStyle: () => ({visibility: 'visible'})});
+  for (const file of ['aim.js', 'fill-verify.js']) vm.runInContext(fs.readFileSync(new URL(`../../extension/page/${file}`, import.meta.url), 'utf8'), context);   // aim.js first, as in extension/page-files.js
   return window;
 }
 function box(id, {type = 'text', readOnly = false, disabled = false, role = null, value = ''} = {}) {

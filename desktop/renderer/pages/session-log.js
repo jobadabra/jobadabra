@@ -18,6 +18,7 @@ import {sessionModeChip} from '../background-status.js';
 import {checkingTab, tabLost, formGone, formReady, formShown, reviewStates, silentChrome, waitingChrome} from './session-needs.js';
 import {nudgeMissingDetails} from './contact-proposals.js';
 import {sessionPanels} from '../sessions-cache.js';
+import {plainFold} from './live-parts.js';
 import {isLive, logChoice, openLog, refreshSessions, renderDock, renderNextStep, resumeSession, sessionCompany, sessionDuration, sessionJob, sessionList, sessionLogo, sessionReview, sessionState, sessionTail, sessionTitle, sentSessions, sessionsFromCache, sessionsLoaded, ticking} from './sessions.js';
 import {richText} from './rich-text.js';
 import {formLogText, renderFormLog, renderSteps, terminalShown, toggleTechnicalLog} from './session-steps.js';
@@ -205,7 +206,7 @@ export function renderSessionPage() {
   const words = el('div', 'ss-job-words');
   const place = [...String(item.location || job.location || '').split(/\s*;\s*/), item.workMode || job.work_mode].filter(Boolean).join(' · ');
   // Details' first lines: where the job is, its Chrome tab, which CV goes in.
-  $('ss-details-title').textContent = t('pagesSessionSimple.details');
+  plainFold(item);
   if (place) words.append(el('span', 'muted', place));
   // Its Chrome tab: where it is now, when it opened, for how long (owner, 8 Oct 2026). Closed: the last address it had.
   const tab = reviewStates.get(item.id), address = tabAddress(tab?.url);

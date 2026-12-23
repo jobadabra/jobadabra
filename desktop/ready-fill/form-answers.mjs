@@ -4,7 +4,7 @@
 // control that still asks the same question, as real input, and is read back; nothing here presses a button of the page.
 // Guard: integration/extension/form-answers.test.mjs (a real browser, a local form).
 
-import {HOLDS, SLOT_OF} from './live.mjs';
+import {HOLDS, SLOT_OF, mainWorlds} from './live.mjs';
 
 /* global document, getComputedStyle, HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement, NodeFilter */
 /**
@@ -40,7 +40,7 @@ function inPage(ask) {
   // The question of one control: its <label>s, the words it points to, its own name.
   const own = e => flat([...(e.labels || [])].map(wordsOf).join(' ')) || byIds(e, 'aria-labelledby') || flat(e.getAttribute('aria-label')) || flat(globalThis.__jobadabraRequired?.untied?.(e)?.textContent) || flat(e.placeholder) || fillKitLabel(e) || flat(e.name);
   const question = unit => { const [e] = unit, set = e.closest('fieldset, [role=radiogroup], [role=group]'); return ((unit.length > 1 || e.type === 'radio') && (flat(set?.querySelector('legend')?.innerText) || (set && (byIds(set, 'aria-labelledby') || flat(set.getAttribute('aria-label')))))) || own(e); };
-  const label = unit => (chosen.has(unit[0]) ? flat(chosen.get(unit[0]).label) : question(unit)).slice(0, 500);
+  const label = unit => (chosen.has(unit[0]) ? flat(chosen.get(unit[0]).label) : question(unit)).slice(0, 8000);
   const required = unit => unit.some(e => e.required || e.getAttribute('aria-required') === 'true' || e.closest('[role=radiogroup]')?.getAttribute('aria-required') === 'true');
   // A menu drawn by the page keeps its choice beside its empty search box: read only where the choice our fill picked still stands there (page/fill-marks.js), else it cannot be told.
   const menu = e => e.getAttribute('role') === 'combobox' || e.hasAttribute('aria-haspopup') || e.hasAttribute('data-jobadabra-picked');
@@ -92,14 +92,6 @@ function inPage(ask) {
 
 const call = ask => `(${inPage.toString()})(${JSON.stringify(ask ?? null)})`;
 const run = async (place, ask) => (await place.cdp.send('Runtime.evaluate', {expression: call(ask), returnByValue: true, ...(place.contextId ? {contextId: place.contextId} : {})}))?.result?.value;
-
-/** The main world of each frame, by frame id: where the extension's fill kit lives (extension/fill-one.js), so a frame is read with the same labels and buttons as the page. A session's contexts are told when Runtime.enable starts. */
-async function mainWorlds(cdp) {
-  const worlds = new Map();
-  cdp.on?.('Runtime.executionContextCreated', event => { const context = event?.context; if (context?.auxData?.isDefault && context.auxData.frameId) worlds.set(context.auxData.frameId, context.id); });
-  await cdp.send('Runtime.enable').catch(() => null);
-  return worlds;
-}
 
 /** The documents a tab's form may stand in: the page, its own iframes, then those of another site (`targets`: lib/frame-targets.js list). `id` names one across reads of the same page. */
 async function places(cdp, targets) {

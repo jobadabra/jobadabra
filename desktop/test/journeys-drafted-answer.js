@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import {test} from 'node:test';
 import vm from 'node:vm';
 import * as review from '../lib/review.js';
+import {shownQuestion} from '../renderer/full-question.js';
 import {askedItems, readyDrafts, typedIn} from '../renderer/asked-items.js';
 import {install} from './tiny-dom.js';
 
@@ -70,4 +71,16 @@ async function use(person) {
 test('A205: only the person’s Use counts a draft as read; an automatic refill (Full automation) leaves it a draft', async () => {
   assert.equal(await use(true), undefined);
   assert.equal(await use(false), 'draft');
+});
+
+test('A231: a statement over 500 letters goes from the page to the drawer’s wording whole', () => {
+  const statement = `${'I certify that the facts given here are true and complete. '.repeat(10)}False statements are grounds for rejection.`;
+  const window = {}, document = {documentElement: {getAttribute: () => null}, querySelectorAll: () => [], querySelector: () => null, getElementById: () => null};
+  const context = {window, document, getComputedStyle: () => ({}), location: {pathname: '/apply/1', href: session.url}};
+  for (const file of ['required-mark.js', 'review-payload.js']) vm.runInNewContext(code(file), context);
+  const sent = window.__jobadabraReviewPayload({list: [{el: null, label: statement, required: true, filled: false}], account: false}, [], {agree: /$^/, find: () => null});
+  review._reset();
+  review.report([session], {url: session.url, session: session.id, tab: 7, total: 1, left: 1, ...sent, page: 'form'});
+  const state = review.allStates().find(each => each.id === session.id);
+  assert.equal(shownQuestion(state.full, state.pending[0]), statement);
 });

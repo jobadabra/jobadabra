@@ -44,7 +44,7 @@ const QUEUE = 'telemetry-queue.json';
 const MAX_QUEUE = 500, SHOWN = 20, BATCH = 50;
 const SHOWN_PER_EVENT = 10;   // usage events in "See what's sent": the latest of each kind, so a busy one (clicks) never pushes a rare one (a Submit) off the list
 const LOOKS_CAP = 10_000;   // per check and day: a number, never a list
-export const KINDS = ['crash', 'run_failed', 'run_warning', 'form_issue', 'stuck', 'health', 'setup', 'control', 'advice', 'tab', 'search', 'flow', 'problem'];   // advice: a recommendation shown / taken / dismissed (renderer/coverage-actions.js)
+export const KINDS = ['crash', 'run_failed', 'run_warning', 'form_issue', 'stuck', 'health', 'setup', 'control', 'advice', 'tab', 'search', 'flow', 'problem', 'application', 'learning'];   // advice: a recommendation shown / taken / dismissed (renderer/coverage-actions.js)
 
 // Personal or secret data out of any text: keys and tokens, emails, phone numbers, the user's home folder, link
 // queries and fragments, long digit runs (IDs, card-like numbers). Then cut to `max` characters.
@@ -70,6 +70,8 @@ export function sourceRunReports(env = process.env) {
 }
 
 const looksOnly = counts => Object.fromEntries(Object.entries(counts).filter(([check, n]) => /^[a-z][a-z-]{2,29}$/.test(check) && Number.isInteger(n) && n > 0).slice(0, 30));
+const GROUPS = new Set(['held', 'from', 'about', 'learned']);   // the count reports' groups (lib/application-counts.js)
+const numbersOnly = group => Object.fromEntries(Object.entries(group).filter(([name, n]) => /^[a-z][a-z_]{1,29}$/.test(name) && Number.isInteger(n) && n >= 0).slice(0, 10));
 const MAX_FIELDS = 40;   // above the largest report, a finished search's (lib/search-report.js FIELDS): at 20 its engine, trigger and result were cut off (12 Dec 2026). Guard: test/journeys-search-report.js
 // One event: its kind, its own safe fields (every string scrubbed, shallow), and who/what/when without identity.
 export function event(kind, fields, {install, version, platform = process.platform, osVersion = os.release(), now = Date.now()}) {
@@ -77,6 +79,7 @@ export function event(kind, fields, {install, version, platform = process.platfo
   for (const [key, value] of Object.entries(fields || {}).slice(0, MAX_FIELDS)) {
     if (value == null) continue;
     if (key === 'checks' && typeof value === 'object' && !Array.isArray(value)) { safe.checks = looksOnly(value); continue; }   // the daily line's looks per check: names and whole numbers only
+    if (GROUPS.has(key) && typeof value === 'object') { safe[key] = numbersOnly(value); continue; }
     safe[scrub(key, 40)] = typeof value === 'number' || typeof value === 'boolean' ? value
       : Array.isArray(value) ? value.slice(0, 20).map(item => (key === 'trail' && Array.isArray(item) ? [scrub(item[0], 40), Number(item[1]) || 0] : scrub(item, 120))) : scrub(value, key === 'stack' ? 2000 : 500);
   }

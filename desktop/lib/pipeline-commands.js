@@ -3,6 +3,7 @@
 // Guarded by: test/unit/main/lead-confirm.test.js, test/app.test.js, test/unit/main/app-scenarios.test.js, test/unit/main/notion-trying.test.js.
 // Split out of pipeline.js (a pure move); pipeline.js re-exports everything.
 import {copyMessage, copyFields} from '../i18n/display-copy.js';
+import {answerChainsFor} from './answer-chain.js';
 import {markCancelled, markFinished, markFormOnly, markNotSent} from './job-flags.js';
 import {jobFrom, jobFromResult} from './job-line.js';
 import {log as appLog} from './log.js';
@@ -206,18 +207,20 @@ export const markOutcome = afterWrite(async (storage, url, stage) => {
 export const deleteJob = afterWrite(async (storage, url) => {
   const {stdout} = await run(storage, ['src.desktop', 'delete', url]);
   let result; try { result = JSON.parse(stdout.trim().split('\n').pop() || '{}'); } catch { return {ok: false, error: 'The app could not read the answer.'}; }
+  if (result.ok) answerChainsFor(storage).forget(url);
   if (result.ok) viewCache.jobDeleted(storage, url);   // out of the saved list, and held out of the reads while Notion lists it late
   return result;
 });
 // Settings → Clear my job list (src/clear_jobs.py): `dryRun` only counts; the person's own dismissals are always kept.
 export const clearJobs = afterWrite(async (storage, {dryRun = false} = {}) => {
   const {stdout} = await run(storage, ['src.desktop', 'clear-jobs', ...(dryRun ? ['--dry-run'] : [])]);
-  try { return JSON.parse(stdout.trim().split('\n').pop() || '{}'); } catch { return {ok: false, error: 'The app could not read the answer.'}; }
+  try { const result = JSON.parse(stdout.trim().split('\n').pop() || '{}'); if (result.ok && !dryRun) answerChainsFor(storage).forgetAll(); return result; } catch { return {ok: false, error: 'The app could not read the answer.'}; }
 });
 // `on`: the day an Applied was sent, when the person said it (Applying's "If yes, when?"); else the store stamps today.
 export const setStatus = afterWrite(async (storage, url, status, {on} = {}) => {
   const {stdout} = await run(storage, ['src.desktop', 'status', url, status, ...(on ? ['--on', on] : [])]);
   const result = JSON.parse(stdout.trim().split('\n').pop() || '{}');
+  if (result.ok && status === 'dismissed') answerChainsFor(storage).forget(url);
   if (result.ok) viewCache.statusChanged(storage, url, status, result.stage);   // whoever asked: the row's menu, a session's Skip or Close, the extension's report
   if (result.ok && typeof result.was === 'string') dismissedFrom.set(url, result.was);
   return result;

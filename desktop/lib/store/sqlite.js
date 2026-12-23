@@ -2,6 +2,7 @@
 // the same files the engine's sqlite adapter reads (lib/pipeline-env.js passes their paths). Tracked records (applications, runs…) live
 // in the engine's data/tracker.sqlite and are reached through engine commands, never opened here. Spec:
 // docs/superpowers/specs/2026-10-09-store-adapters.md. Guarded by desktop/test/unit/main/store-contract.test.js.
+import {rowInAppLanguage} from '../../renderer/run-skipped.js';
 import {osText} from '../../i18n/platform.js';
 import * as engine from './engine.js';
 import * as md from './markdown-page.js';
@@ -64,7 +65,7 @@ export function open(storage, {call = engine.call} = {}) {
   const runs = {
     async list({size = 25} = {}) {
       const since = new Date(Date.now() - RUN_DAYS * 86400000).toISOString();
-      return (await call(storage, 'cron_runs', 'list', {since})).slice(0, size).map(row => fromRecord(row));
+      return (await call(storage, 'cron_runs', 'list', {since})).slice(0, size).map(row => rowInAppLanguage(fromRecord(row)));
     },
     async close(link, reason) {
       const id = runId(link);

@@ -89,7 +89,12 @@
     "one": "{count} feedback item to review",
     "other": "{count} feedback items to review"
   },
-  "trial.over": "Your free trial is over: Always on paused new searches. Get Pro to continue.",
+  "trial.place.computer": "this computer",
+  "trial.place.github": "GitHub",
+  "trial.skip.search": "Free trial over: this search did not run on {place}. Get Pro to continue.",
+  "trial.skip.kit": "Free trial over: the application for {job} was not prepared. Get Pro to continue.",
+  "trial.skip.score": "Free trial over: jobs were not scored on {place}. Get Pro to continue.",
+  "trial.skip.employers": "Free trial over: no new employers were checked on {place}. Get Pro to continue.",
   "notice.nextStep": "Next step",
   "insight.title": "Insight",
   "insight.confidence": "Confidence: {confidence}",

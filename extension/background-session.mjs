@@ -6,17 +6,28 @@ const MODES = new Set(['fill', 'auto', 'read']);   // read: a triage read, which
 // The browser may have persisted a gate before its report reached the app. Honor that evidence even after its tab is gone.
 const recoveryRefusal = row => row?.attempt ? 'submission_outcome_unknown' : row?.manualRequired ? row.manualReason || 'needs_user' : '';
 
-// Why (18 Dec 2026, QA N04): the checklist label is the panel's own label. Probe every document before focusing so a repeated question cannot target the wrong control.
-function namedField(label, focus) {
+// Why (18 Dec 2026, QA N04): a question is looked for by its own place on the page, and last by its checklist label, which is the panel's own (23 Dec 2026). Probe every document before focusing so a repeated question cannot target the wrong control.
+// A label cannot tell two fields of one name apart, and a field with no name has none: `way` says what to go by (WAYS), in the app's own `place` of that open question (desktop/renderer/asked-items.js).
+function placedField(label, place, way, focus) {
   const panel = globalThis.__jobadabraPanelForm;
   if (!panel) return 0;
-  const identity = text => panel.clean(text).slice(0, 120).toLowerCase();
-  const wanted = identity(label);
-  const same = wanted ? panel.fields().filter(field => panel.clean(field.label).toLowerCase() === panel.clean(label).toLowerCase()) : [];
-  const matches = same.length && String(label).length !== 120 ? same : wanted ? panel.fields().filter(field => identity(field.label) === wanted) : [];   // the whole wording first, then the cut key; 120 characters may be a cut key (A114)
-  if (focus && matches.length === 1) panel.flash(matches[0].el, {nearest: true});
-  return matches.length;
+  const identity = text => panel.clean(text).slice(0, 120).toLowerCase(), all = panel.fields(), shown = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+  const found = {
+    key: () => all.filter(field => (field.control || field.el).dataset?.jobadabraKey === place.key),
+    // The letter's own box, else the button that opens it (page/fill.js checkCoverLetter marks both).
+    letter: () => { const box = all.find(field => field.el.getAttribute('data-jobadabra-letter') === '1'), button = [...document.querySelectorAll('[data-jobadabra-letter-manual]')].find(shown); return box ? [box] : button ? [{el: button}] : []; },
+    unnamed: () => { const open = all.filter(field => !field.label && field.required && !field.filled); return open.length ? [open[place.unnamed - 1] || open[0]] : []; },
+    label: () => {
+      const wanted = identity(label);
+      const same = wanted ? all.filter(field => panel.clean(field.label).toLowerCase() === panel.clean(label).toLowerCase()) : [];
+      return same.length && String(label).length !== 120 ? same : wanted ? all.filter(field => identity(field.label) === wanted) : [];   // the whole wording first, then the cut key; 120 characters may be a cut key (A114)
+    },
+  }[way]();
+  if (focus && found.length === 1) panel.flash(found[0].el, {nearest: true});
+  return found.length;
 }
+/** The ways to look for a field, the surest first: a page that drew the field anew lost its key, so its label is asked next. */
+const WAYS = (label, place) => [place?.key && 'key', place?.letter && 'letter', place?.unnamed && 'unnamed', label && !place?.unnamed && 'label'].filter(Boolean);
 
 // The site's check, brought into view with our panel off it (A208). By structure only: another site's frame standing in the page's fullest form; a form's own drawn-as-text check is one of its
 // fields. It only scrolls: nothing is pressed, typed or read inside the frame. -> true when one was found.
@@ -33,7 +44,7 @@ function showCheck() {
   return true;
 }
 
-// Codex on #4935: the writer (page/propose.js find) matches the field's whole label, and namedField compares the first 120 characters; the one field found gives back its own whole label.
+// Codex on #4935: the writer (page/propose.js find) matches the field's whole label, and placedField compares the first 120 characters; the one field found gives back its own whole label.
 function namedFieldWhole(label) {
   const panel = globalThis.__jobadabraPanelForm;
   if (!panel) return {count: 0, label: ''};
@@ -127,14 +138,17 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     return true;
   }
 
-  async function focusField(tabId, session, label) {
+  async function focusField(tabId, session, label, place) {
     if (!chrome.scripting?.executeScript) return false;
-    const frames = await chrome.scripting.executeScript({target: {tabId, allFrames: true}, func: namedField, args: [label, false]}).catch(() => []);
-    const matches = frames.filter(frame => frame.result > 0);
-    const documentId = matches.length === 1 && matches[0].result === 1 ? matches[0].documentId : '';
-    if (!documentId || !(await owns(await chrome.tabs.get(tabId).catch(() => null), session))) return false;
-    const focused = await chrome.scripting.executeScript({target: {tabId, documentIds: [documentId]}, func: namedField, args: [label, true]}).catch(() => []);
-    return focused[0]?.result === 1;
+    const look = (target, way, focus) => chrome.scripting.executeScript({target: {tabId, ...target}, func: placedField, args: [label, place || {}, way, focus]}).catch(() => []);
+    for (const way of WAYS(label, place)) {
+      const matches = (await look({allFrames: true}, way, false)).filter(frame => frame.result > 0);
+      const documentId = matches.length === 1 && matches[0].result === 1 ? matches[0].documentId : '';
+      if (!documentId) continue;
+      if (!(await owns(await chrome.tabs.get(tabId).catch(() => null), session))) return false;
+      return (await look({documentIds: [documentId]}, way, true))[0]?.result === 1;
+    }
+    return false;
   }
 
   /** The one document of this session's owned tab with exactly one field named `label` (namedFieldWhole), for an answer the person gave in the app: {tabId, documentId, frameId, label: the field's whole label}, or null when the
@@ -197,7 +211,7 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
   }
 
   /** Reveal the verified owned tab. A named field also returns whether it was located and shown. */
-  async function reveal(session, label = '', what = '') {
+  async function reveal(session, label = '', what = '', place = null) {
     const row = (await all())[String(session || '')];
     const tab = row ? await chrome.tabs.get(row.tab).catch(() => null) : null;
     const missing = label ? {ok: false, found: null} : false;
@@ -205,7 +219,7 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     const shown = await chrome.windows.update(tab.windowId, {state: 'normal', focused: true}).catch(() => null);
     if (shown) await patch(session, {revealedAt: Date.now()});
     if (what === 'check') await chrome.scripting?.executeScript({target: {tabId: tab.id}, func: showCheck}).catch(() => []);
-    return label ? {ok: true, found: await focusField(tab.id, session, label)} : !!shown;
+    return label ? {ok: true, found: await focusField(tab.id, session, label, place)} : !!shown;
   }
 
   /** Bind a redirected tab to its CDP target. Null means ownership could not be checked. */

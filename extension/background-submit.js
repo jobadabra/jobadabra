@@ -15,6 +15,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const asked = globalThis.__jobadabraAsked, nothingOpen = asked?.open().length === 0 && asked.unproven().length === 0;
   // Why (18 Dec 2026, QA N01): an unread required question is unresolved even when the controls the reader recognized are filled.
   const unreadRequired = auto && all('[data-jobadabra-unread]').some(visible);
+  const wordsOut = all('[data-jobadabra-unsaid]').some(el => readBack?.stateOf(el) !== 'committed');   // page/read-back.js unsaid
   const uploads = asked?.uploads?.() || [];
   const fileGiven = el => (auto ? readBack?.fileState(el) === 'committed' : !!el.files?.length || el.hasAttribute?.('data-jobadabra-filled'));
   // Why (18 Dec 2026, Codex review on #4887): a required upload group has no checked state. Its own input or file chip proves the attachment.
@@ -24,9 +25,11 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
     const slots = uploads.filter(slot => slot.box.closest('[role=group]') === group);
     return slots.length === 1 && slots[0].given;
   };
-  const requiredComplete = nothingOpen && !unreadRequired && (!auto || uploads.every(slot => !slot.required || slot.given)) && fields.length > 0 &&
+  // Why (A229, seen live 23 Dec 2026): a day rate of "❓", our own open-question mark, counted as filled. A box holding one is not an answered box.
+  const ourMark = fields.some(el => el.matches?.('input, textarea') && /\((?:new|guess|two answers:[^()]*)\)|❓/i.test(el.value || ''));
+  const requiredComplete = !ourMark && nothingOpen && !unreadRequired && !wordsOut && (!auto || uploads.every(slot => !slot.required || slot.given)) && fields.length > 0 &&
     fields.every(el => auto ? el.validity?.valid !== false : typeof el.checkValidity !== 'function' || el.checkValidity()) &&
-    fields.filter(el => el.required || el.getAttribute?.('aria-required') === 'true').every(el => {
+    fields.filter(el => el.required || el.getAttribute?.('aria-required') === 'true' || el.dataset?.jobadabraOwed && globalThis.__jobadabraRequired?.owed(el) !== false).every(el => {
       if (el.type === 'checkbox' || el.type === 'radio') return el.checked || el.type === 'radio' && !!el.name && fields.some(other => other.type === 'radio' && other.name === el.name && other.form === el.form && other.getRootNode?.() === el.getRootNode?.() && other.checked);
       if (el.type === 'file') return fileGiven(el);
       // A menu that is no input: the one proof of page/asked-fields.js menus, never its words, which may be a placeholder.
@@ -49,7 +52,11 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const places = [document.scrollingElement, ...ancestors].filter(Boolean).map(box => [box, box.scrollLeft, box.scrollTop]);
   button?.scrollIntoView?.({block: 'center', behavior: 'instant'});
   // At the document the point names the shadow host: follow it into each open shadow root to the control on top.
-  const deepPoint = (x, y) => { let el = document.elementFromPoint(x, y); for (let inner = el?.shadowRoot?.elementFromPoint(x, y); inner && inner !== el; inner = el.shadowRoot?.elementFromPoint(x, y)) el = inner; return el; };
+  // Why (23 Dec 2026, seen on a real form): our own card in the corner sat over the button once it was scrolled into view, so a full form was never offered for Send. Ours is read past, the page's layers still count.
+  // Read only, nothing on the page is changed: a person may be typing in our card while this runs.
+  const ours = el => !!el?.closest?.('[id^=jobadabra]');
+  const theirs = (root, x, y) => { const top = root.elementFromPoint(x, y); return ours(top) ? root.elementsFromPoint(x, y).find(el => !ours(el)) : top; };
+  const deepPoint = (x, y) => { let el = theirs(document, x, y); for (let inner = el?.shadowRoot && theirs(el.shadowRoot, x, y); inner && inner !== el && inner.getRootNode() === el.shadowRoot; inner = el.shadowRoot && theirs(el.shadowRoot, x, y)) el = inner; return el; };
   const rect = button?.getBoundingClientRect(), onTop = rect && deepPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
   places.forEach(([box, left, top]) => { box.scrollLeft = left; box.scrollTop = top; });
   // Why (14 Dec 2026, owner: "Send it (Recommended)"): Full automation sends an answer the AI wrote from the person's facts, as it does the letter: the first Apply for me run on our servers filled 3 forms and
@@ -68,6 +75,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
     el.type === 'file' && (el.dataset?.jobadabraInputFile || el.files?.length) && readBack?.fileState(el) !== 'committed'));
   // THE place a reason not to send is added: one line each, named. Any true one stops the press, and the names go to the log of the hand-back, never a page word.
   const stops = {
+    our_mark: ourMark,
     letter_pending: letterPending,
     file_not_in: lostUpload,
     password_field: fields.some(el => el.type === 'password'),
@@ -78,7 +86,10 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const held = Object.keys(stops).filter(name => stops[name]), blocked = held.length > 0;
   // Background never presses Submit, so a file kept out stops nothing there; it is only named, for the row of a form handed to the person (lib/background-apply-words.js FILE_NOT_IN).
   const told = [...new Set([...held, ...keptOut])];
-  const safe = !!button && !button.disabled && button.getAttribute?.('aria-disabled') !== 'true' && (onTop === button || button.contains(onTop)) && !blocked && !globalThis.__jobadabraStopped;
+  // Why (23 Dec 2026, owner's app): a full form with "safe: false" and no name was a dead end the log could not explain. The button's own reason, as a fixed word ('' when it can be pressed); 'covered' means a layer of the page, never ours.
+  const send = !clean(control) ? 'not_named' : named.length === 0 ? 'not_found' : named.length > 1 ? 'two_or_more' : button.disabled || button.getAttribute?.('aria-disabled') === 'true' ? 'disabled'
+    : onTop === button || button.contains(onTop) ? '' : !onTop ? 'off_screen' : 'covered';
+  const safe = !send && !blocked && !globalThis.__jobadabraStopped;
   const factsOnly = all('[data-jobadabra-grounding=unknown], [data-jobadabra-guess]').length === 0 && fields.every(el => {
     if (['submit', 'button', 'reset'].includes(el.type)) return true;
     // Why (2026-10-28, found by the Full automation e2e): upload.js writes the input's own mark as dataset.jobadabraInputFile and only the slot's as data-jobadabra-file (read-back.js reads both); reading the slot's attribute on the input matched no CV, so every attachment handed the application over.
@@ -98,7 +109,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const current = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(evidence)))].map(value => value.toString(16).padStart(2, '0')).join('');
   if (action !== 'press') {
     const headings = all('h1, h2').map(el => clean(el.innerText)).filter(Boolean).slice(0, 6);
-    return {requiredComplete, safe, factsOnly, held: told, fileWhy, seal: current, snapshot: {title: clean(document.title).slice(0, 180), headings, text: clean(document.body?.innerText).slice(0, 800), inputs: fields.length}};
+    return {requiredComplete, safe, send, factsOnly, held: told, fileWhy, seal: current, snapshot: {title: clean(document.title).slice(0, 180), headings, text: clean(document.body?.innerText).slice(0, 800), inputs: fields.length}};
   }
   if (globalThis.__jobadabraStopped || !safe || !requiredComplete || !seal || seal !== current) return {ready: false};
   // Why (10 Nov 2026, owner: "Fix it now (Recommended)"): this check (since 18 Dec 2026 also inside shadow roots, where the tag may sit) runs in the page's own world (it reads Stop there), where page/submit-press.js does not exist, so the floor was skipped and the click was a bare

@@ -92,7 +92,12 @@
     "one": "{count} comentario por revisar",
     "other": "{count} comentarios por revisar"
   },
-  "trial.over": "Tu prueba gratuita ha terminado: Always on ha pausado las nuevas búsquedas. Consigue Pro para continuar.",
+  "trial.place.computer": "este ordenador",
+  "trial.place.github": "GitHub",
+  "trial.skip.search": "Prueba gratuita terminada: esta búsqueda no se ejecutó en {place}. Consigue Pro para continuar.",
+  "trial.skip.kit": "Prueba gratuita terminada: la candidatura para {job} no se preparó. Consigue Pro para continuar.",
+  "trial.skip.score": "Prueba gratuita terminada: no se puntuaron ofertas en {place}. Consigue Pro para continuar.",
+  "trial.skip.employers": "Prueba gratuita terminada: no se revisaron nuevas empresas en {place}. Consigue Pro para continuar.",
   "notice.nextStep": "Siguiente paso",
   "insight.title": "Conclusión",
   "insight.confidence": "Confianza: {confidence}",

@@ -18,7 +18,9 @@ async function rig(t, options = {}) {
   const asyncRecord = (name, value) => async (...args) => { calls.push([name, ...args]); return value; };
   const counts = [...(options.counts || [shape])], tabReads = [...(options.tabs || [tab])], answers = [...(options.answers || [form])];
   const result = options.result || {filled: 2, todo: [], trace: []};
+  const reads = {now: 0};
   const deps = {
+    counted: fn => async (...args) => { reads.now++; try { return await fn(...args); } finally { reads.now--; } },
     displayText:(key,values)=>globalThis.__jobadabraFormatDisplayMessage(catalogs.en,catalogs.en,'en',key,values),
     isStopped: (...args) => { calls.push(['stopped', ...args]); return !!options.stopped || !!options.stopDuringWatch && named(calls, 'stopped').length > 1; }, backgroundMayFill: asyncRecord('mayFill', options.mayFill !== false),
     backgroundPage: asyncRecord('backgroundPage', !!options.backgroundPage), backgroundLook: asyncRecord('look', !!options.looked), restoreLostQuery: asyncRecord('restore', !!options.restored),
@@ -90,7 +92,7 @@ async function rig(t, options = {}) {
   const flow = await import(`../../../../extension/fill-flow.js?${key}`);
   flow.initFillFlow({started, fillOpenedTab: asyncRecord('fill', result), reportFlow: asyncRecord('report'), progress: asyncRecord('say')});
   calls.length = 0;
-  return {calls, started, run: () => flow.consider(tab, job)};
+  return {calls, started, reads, run: () => flow.consider(tab, job)};
 }
 
 // Only collaborator call names are projected here; argument assertions below pin the public effects.
@@ -459,4 +461,13 @@ test('query-only changes retain the late form watch', async t => {
   await r.run();
   assert.equal(named(r.calls, 'fill').length, 1);
   assert.equal(named(r.calls, 'restart').length, 0);
+});
+
+// The server run waits while a read is under way (extension/busy.js): the count is on consider() itself, so no caller can be missed.
+test('every read is counted while it runs, whoever calls consider()', async t => {
+  const r = await rig(t);
+  const running = r.run();
+  assert.equal(r.reads.now, 1);
+  await running;
+  assert.equal(r.reads.now, 0);
 });

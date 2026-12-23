@@ -351,9 +351,14 @@ class ScoringProfileTests(unittest.TestCase):
 
     def test_the_fact_sections_are_the_desktop_ones(self):
         from src import desktop_strategy
-        for _, title in desktop_strategy.DETAILS_SECTIONS:
-            self.assertTrue(score.FACT_SECTION.search(f'🛂 {title}'), title)
+        for key, title in desktop_strategy.DETAILS_SECTIONS:
+            if key != 'declarations':   # kept for forms only, below
+                self.assertTrue(score.FACT_SECTION.search(f'🛂 {title}'), title)
         self.assertFalse(score.FACT_SECTION.search('📇 Contact details'))
+
+    def test_an_answer_saved_for_forms_is_not_read_so_it_rescores_nothing(self):
+        profile = '# Experience\n- SRE\n## 🙋 Office days & declarations\n- Held a public official role: No'
+        self.assertEqual(score.scoring_profile(profile), '# Experience\n- SRE')
 
     def test_a_new_phone_number_rescores_nothing_but_a_new_skill_does(self):
         import sqlite3

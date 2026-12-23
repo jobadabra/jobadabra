@@ -1,4 +1,4 @@
-// A weak knockout answer (the AI said nothing saved settles it, and was not sure) is asked once more to read the saved facts again; a second answer replaces it only when
+// A weak knockout answer (the AI said nothing saved settles it, sure of its guess or not) is asked once more to read the saved facts again; a second answer replaces it only when
 // the saved words it quotes are really saved.
 // Why (owner's 0.9.72 fill, 19 Dec 2026): the Free engine answered "What is your notice period?" with fact "none", confidence medium, while the profile held the notice,
 // so it was only proposed (a knockout guess). Made-up profile and form; the model is a fake that plays both answers.
@@ -46,7 +46,7 @@ test('still "none", or a fact it cannot quote from the saved text: the first ans
 
 test('only a weak knockout is asked again (any other guess is typed already); a restored value is the form\'s own; a quote counts only when saved', () => {
   assert.equal(weakAnswer(guess, notice), true);
-  assert.equal(weakAnswer({ ...guess, confidence: 'high' }, notice), false);
+  assert.equal(weakAnswer({ ...guess, confidence: 'high' }, notice), true, 'a sure guess rests on no saved fact either (23 Dec 2026)');
   for (const category of ['normal', 'contact', 'preference', 'legal', 'demographic', 'consent', 'written']) assert.equal(weakAnswer({ ...guess, category }, notice), false, category);
   assert.equal(weakAnswer(guess, { ...notice, kept_value: '1 month' }), false);
   assert.equal(weakAnswer({ ...guess, value: '' }, notice), false);   // nothing guessed, nothing to settle

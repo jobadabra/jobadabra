@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Apply | Example Careers</title></head>
+<!-- Hand-cut (23 Dec 2026, A253): a cookie banner that offers its settings and "Allow all", and no one-press reject. The settings layer is drawn a moment after its button; saving with an optional
+     switch still on, or "Allow all", leaves #declined unpressed. -->
+<body><h1>Your application</h1><span id="declined" aria-pressed="false"></span>
+<form id="app" action="/send" method="post" onsubmit="return false">
+<div><label for="first">First name *</label><input id="first" name="first" type="text" required></div>
+<div><label for="last">Last name *</label><input id="last" name="last" type="text" required></div>
+<div><label for="mail">Email *</label><input id="mail" name="mail" type="email" required></div>
+<button type="submit">Send application</button></form>
+<div role="dialog" aria-label="Cookies" id="banner" style="position:fixed;left:0;right:0;bottom:0;height:160px;z-index:100;background:#eee;padding:16px">
+<p>We use cookies to improve your visit.</p>
+<button type="button" onclick="setTimeout(function () { document.getElementById('more').hidden = false; document.getElementById('banner').remove(); }, 1200)">Manage preferences</button>
+<button type="button" onclick="done(true)">Allow all</button></div>
+<div role="dialog" aria-label="Your choices" id="more" hidden style="position:fixed;inset:80px;z-index:101;background:#fff;padding:16px">
+<p>Which cookies may we use?</p>
+<label><input type="checkbox" checked disabled>Strictly necessary</label>
+<label><input type="checkbox" id="ads" checked>Advertising</label>
+<button type="button" role="switch" id="stats" aria-checked="true" onclick="this.setAttribute('aria-checked', String(this.getAttribute('aria-checked') !== 'true'))">Statistics</button>
+<button type="button" onclick="done(true)">Allow all</button> <button type="button" onclick="done(false)">Confirm my choices</button></div>
+<script>function done(all) {
+  var optional = all || document.getElementById('ads').checked || document.getElementById('stats').getAttribute('aria-checked') === 'true';
+  document.getElementById('declined').setAttribute('aria-pressed', String(!optional));
+  ['banner', 'more'].forEach(function (id) { var node = document.getElementById(id); if (node) node.remove(); });
+}</script></body></html>

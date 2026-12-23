@@ -6,10 +6,10 @@
 import {AUTO_OWNER, PRESS_WINDOW_MS, createAutoLine} from './auto-commands.mjs';
 import {endNight, openNightBrowser} from './night-browser.mjs';
 import {net} from './no-submit.mjs';
-import {POLL, pageKindAnswer} from './read-night.mjs';
+import {answeringFor} from './night-answering.mjs';
+import {POLL} from './read-night.mjs';
 import {createStandIn} from './stand-in.mjs';
 import {BLOCKED_STATUS} from './submit-gate.js';
-import {isFormOf} from '../../desktop/lib/form-address.js';
 
 export const JOB_SECONDS = 300;   // hang guard per job before its own wait: the fill, the judge and the receipt (a fill that ends at all does so in 1-3 minutes on the Mac)
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -64,7 +64,7 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
   // Why (21 Dec 2026, Amboss QA): an unresolved written answer cannot be sent by the overnight flow while awaiting the person's review.
   const review = createReviewTracker();
   const answerForJob = async body => {
-    const origin = batch.jobs.find(job => isFormOf(body?.url, job.url));
+    const origin = standIn.jobOf(body?.url);
     const result = answer ? await answer(body) : {answers: [], usd: 0};
     review.record(origin?.id, result?.answers);
     return result;
@@ -76,7 +76,7 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
     if (reply?.submit && egress && /^https?:\/\//i.test(page)) egress.allowOnce(page, PRESS_WINDOW_MS);   // no page address: nothing is opened, the floor refuses the press (fail closed)
     return reply;
   };
-  const standIn = await createStandIn(batch, {answer: answerForJob, background, pageKind: pageKindAnswer(client),
+  const standIn = await createStandIn(batch, {...await answeringFor({batch, client, answer: answerForJob}), background, log,
     routes: {'/extension/account-judge': async body => {
       const judged = await auto.formJudge(body);
       if (!review.required(current?.id)) return judged;
@@ -93,7 +93,11 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
     // Why (10 Nov 2026, cs 3/4 review): a page that sends itself before the press (a form posting each step) can never go on here; the person finishes it, instead of AI calls until the hang guard.
     const guard = await net(context, {allow: request => auto.pressing() && pages.has(pageOf(request)),
       refused: request => { if (!auto.attempt() && request.isNavigationRequest() && mainFrame(request) && pages.has(pageOf(request))) auto.end('not_submitted', 'page_sends_early'); }});
-    context.on('page', page => { if (current) pages.add(page); });
+    context.on('page', page => {
+      const job = current; if (!job) return;
+      pages.add(page);
+      page.on?.('framenavigated', frame => { if (current === job && frame === page.mainFrame()) standIn.landed(job.url, frame.url()); });
+    });
     context.on('response', response => { if (pages.has(pageOf(response.request()))) refusedBy(response, auto); });
     for (const job of batch.jobs) {
       const started = now(), onStep = tell.stepper(job.id);

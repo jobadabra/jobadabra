@@ -1,6 +1,7 @@
 // Completes one tab's fill passes, verifies the settled controls and records the original run report.
 // Invariants: see extension/fill-flow.js.
 import {keepRun, privateLabels} from './run-row.js';
+import {chainOf, recorded, withQuote} from './answer-chain.js';
 import {answerFieldType, apiFor, answersOrDropped, clickCombos, debuggerTurn} from './flow.js';
 import {MENU_REASONS, OLD_MENU_REASON, applyCombos} from './menu-reason.js';
 import {HELD, layerOnTop} from './dialog-after-fill.js';
@@ -101,7 +102,7 @@ function applicableAnswers(answers, questions, contactFields) {
   return answers.flatMap(answer => {
     const field = questions.get(answer.field);
     if (!field || (field.filled && !contactFields?.has(answer.field))) return [];
-    return [{...answer, field: field.field, question: answer.question || field.label, source: 'Claude (on the page)'}];
+    return [withQuote({...answer, field: field.field, question: answer.question || field.label})];
   });
 }
 
@@ -168,6 +169,9 @@ async function fillExtraAnswers(run, ai, extra) {
   let clickError = '';
   const combos = config.clickDropdowns !== false ? await clickCombos(tab.id).catch(error => { clickError = plainWhy(error); return []; }) : [];
   debug.laterDropdowns = combos;
+  // The run record holds this pass's answers too, the newer one for a field: the app learns from them (desktop/lib/learnings.js fromFill; A254, 23 Dec 2026: only the first pass's were kept).
+  const fresh = new Set(extra.map(answer => answer.field));
+  debug.answers = [...(debug.answers || []).filter(answer => !fresh.has(answer.field)), ...extra.map(recorded)];
   summary.filled = (summary.filled || 0) + (more?.filled || 0) + combos.filter(c => c.picked).length;
   summary.unfilledRequired = more?.unfilledRequired ?? summary.unfilledRequired;
   // Claude's rows from this pass win: its answers, and the questions it proposed an answer for (no source: shown, never typed; Coop, 9 Oct 2026:
@@ -228,7 +232,7 @@ export const heldValues = (read, wait = 1000) => new Promise(done => {
 });
 
 // Marks and records the settled fill, then arms the same late-retype record update.
-export async function reportFill({tab, config, summary, debug, ai, aiError, useAI, withKit, startedAt, me, inPage, event, job, snapshots}) {
+export async function reportFill({tab, config, summary, debug, ai, aiError, useAI, withKit, startedAt, me, inPage, event, job, snapshots, usesApp, hasKit, kitRead, kitStopped}) {
   // One anonymous record of this fill for the learning digest (fill-card.js: counts and fixed words), and its id on the page so
   // the panel can add, at Submit, what you answered yourself.
   summary.card = fillCard({id: crypto.randomUUID(), trace: summary.trace || [], form: debug.form || [],
@@ -237,7 +241,7 @@ export async function reportFill({tab, config, summary, debug, ai, aiError, useA
   // Only into the page this fill filled: a tab that moved on (the sign-up's form) shows another page, whose own fill writes its own mark (extension/one-fill.js).
   if (stillOnPage(tab.url, await addressNow(tab.id))) await inPage(tab.id, markCardId, [summary.card.id]).catch(() => {});
   // What the page holds now, for the person's own record only: in the run's body and nowhere else (never the fill's result, which other code reads and logs).
-  const values = stillOnPage(tab.url, await addressNow(tab.id)) ? await heldValues(inPage(tab.id, () => window.__jobadabraFieldValues?.() || [])) : [];
+  const [values, chosen] = stillOnPage(tab.url, await addressNow(tab.id)) ? await Promise.all([heldValues(inPage(tab.id, () => window.__jobadabraFieldValues?.() || [])), heldValues(inPage(tab.id, () => window.__jobadabraTakeChain?.() || []))]) : [[], []];
   event('fill-done', {filled: summary.filled || 0, left: (summary.todo || []).length});
   // One row in 🎏 Job Apply — Agent Runs (Agent = Extension), comparable with the agent runs there.
   const runBody = {url: job, pageUrl: tab.url, started: startedAt.toISOString(),
@@ -245,7 +249,10 @@ export async function reportFill({tab, config, summary, debug, ai, aiError, useA
     values: [...values, ...((me?.resume || config.resume)?.name && summary.resumeAttached ? [{label: 'CV', value: (me?.resume || config.resume).name}] : [])],
     private: await privateLabels(tab), kit: withKit, todo: (summary.todo || []).slice(0, 8), trace: summary.trace || [], snapshots: snapshots || {}, debug: {...debug, aiUsd: ai?.usd || 0}};
   const logged = apiFor(tab.id, config, '/extension/run', {method: 'POST', body: JSON.stringify(runBody)})
-    .then(done => { if (done?.url) chrome.storage.session.set({[`run:${tab.id}`]: done.url}); if (done?.id) keepRun(tab, done.id); return done; }).catch(() => null);
+    .then(done => { if (done?.url) chrome.storage.session.set({[`run:${tab.id}`]: done.url}); if (done?.id) keepRun(tab, done.id, job); return done; }).catch(() => null);
+  // How each answer came about, with its values: to the app on this computer only, never the run record (it may be the person's Notion) or a Worker. Not waited for.
+  if (usesApp(config)) apiFor(tab.id, config, '/extension/answer-chain', {method: 'POST', body: JSON.stringify({url: job, pageUrl: tab.url, private: runBody.private,
+    fields: chainOf({page: chosen, trace: runBody.trace, values, kit: kitRead, stopped: kitStopped, hasKit, sent: debug.sentToClaude, ai, aiError, useAI})})}).catch(() => {});
   // The record was sent: a box the page empties after this and the retype types again updates it once (ladder/record-update.js): the log line, and that run's row when the store gave an id.
   let sentTrace = runBody.trace;
   armRecordUpdate(tab.id, {page: tab.url, trace: sentTrace, resumeName: (me?.resume || config.resume)?.name || '', inPage, decide, onUpdate: async next => {

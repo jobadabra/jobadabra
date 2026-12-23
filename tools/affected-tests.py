@@ -475,8 +475,13 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--base', help='compare HEAD with this ref (merge base)')
     ap.add_argument('--files', nargs='*', help='changed files, instead of git')
+    ap.add_argument('--near', action='store_true', help='only the near tests (tools/affected_near.py): what runs before a PR push and first on CI')
     args = ap.parse_args(argv)
     changed = args.files if args.files is not None else git_changed(args.base or 'origin/main')
+    if args.near:
+        import affected_near   # beside this file
+        print(json.dumps(affected_near.near(sorted(set(changed or [])), sys.modules[__name__])))
+        return 0
     if changed is None:       # no way to know what changed: everything
         print(json.dumps(with_ci_only({**{k: 'all' for k in AREAS}, 'reasons': {'all': ['git diff failed']}})))
         return 0

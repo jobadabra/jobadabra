@@ -23,7 +23,7 @@ import {clearAnsweredNeed, clearCheckNeed, markCheck} from './page-mark.js';
 
 let runner = null, watcher = () => {}, polling = null, reader = null;
 const owned = () => (runner ||= createBackgroundSession({chrome, parseMark}));
-globalThis.__jobPilottoBackgroundSessions = {reveal: (session, label, what) => owned().reveal(session, label, what), targetsFor: sessions => owned().targetsFor(sessions), closeSession: session => owned().closeSession(session),
+globalThis.__jobPilottoBackgroundSessions = {reveal: (session, label, what, place) => owned().reveal(session, label, what, place), targetsFor: sessions => owned().targetsFor(sessions), closeSession: session => owned().closeSession(session),
   // The app asks for the alarm's ordinary poll now: a Jobs-check read it queued (lib/background-browser.js wake, 10 Nov 2026: reads waited 24-27 s for the 30 s report), and after its e2e clock moved.
   // The poll still checks ownership and every submit guard. Never gate it to e2e: every read would wait for the report again.
   answer: (session, answers, options) => answerHeld(session, answers, options), goOn: session => goOnAfterAnswer(session), checkLook: session => checks.look(session, {pressed: true}), checkTried: (session, options) => checks.tried(session, options), hold: sessions => holdSessions(sessions),
@@ -69,13 +69,15 @@ async function answerHeld(session, answers, {more = false} = {}) {
       tabId = at.tabId;
       if (!opened.has(at.documentId)) { opened.add(at.documentId); await pageGo({tabId: at.tabId, documentIds: [at.documentId]}); }
       const result = await fillOne({tabId: at.tabId, target: {tabId: at.tabId, documentIds: [at.documentId]}, top: at.frameId === 0, label: at.label || label, value, person: true, expires: Date.now() + 60000});
-      done.push({label, found: true, ok: !!result.ok, armed: !!result.armed});
+      done.push(landedAs(label, result));
     }
     whole = done.length > 0 && done.every(each => each.ok);
     if (tabId) await afterAnswers(tabId, done);
   } finally { if (tabId && (more || !whole)) await pageHold(tabId); }   // also when a write threw: an opened page is never left running for the person's next answer
   return done;
 }
+/** What a typed answer came to on the page, as the app is told: what the list took for it, and the box its words belong in (A243, A244). */
+const landedAs = (label, result) => ({label, found: true, ok: !!result.ok, armed: !!result.armed, ...(result.chose ? {pick: result.pick, chose: String(result.chose).slice(0, 200)} : {}), ...(result.details ? {details: result.details} : {})});
 /** The person's own press in the drawer for one answer: a tick (tickHeld), picks (pickHeld) or one option of an agreement (chooseHeld) -> its promise, or null for a typed value. */
 function personsPress(session, each, label) {
   const key = String(each?.key || '');
@@ -110,9 +112,30 @@ async function pickHeld(session, ask) {
 /** The page's own stop flag (page/fill.js refuses while it is set): cleared in one document for the person's answer, set again in every frame as a hand-over leaves it. */
 const pageGo = target => chrome.scripting.executeScript({target, world: 'MAIN', func: () => { delete window.__jobadabraStopped; }}).catch(() => {});
 const pageHold = tabId => chrome.scripting.executeScript({target: {tabId, allFrames: true}, world: 'MAIN', func: () => { window.__jobadabraStopped = true; }}).catch(() => {});
+/** In the page: whether the field named `label` is an agreement, or any box to tick: only the person's own press ticks one (tickHeld). */
+function isTick(label) {
+  const panel = globalThis.__jobadabraPanelForm;
+  return !!panel?.fields().some(field => panel.clean(field.label) === panel.clean(label) && (field.category === 'legal' || field.el?.type === 'checkbox' || field.el?.getAttribute?.('role') === 'checkbox'));
+}
+/** The answers the person gave in the app while a check stood (desktop/lib/after-check-answers.js), each into its one named field, once the check is passed and the page is let go. Never presses anything. -> the ones written. */
+async function writeAfterCheck(session, answers) {
+  const placed = [];
+  for (const each of answers.slice(0, 30)) {
+    const label = String(each?.label || '').slice(0, 1000), value = String(each?.value || '').slice(0, 4000);
+    const at = label && value && !isStopped() ? await owned().fieldIn(session, label).catch(() => null) : null;
+    if (!at) continue;
+    const target = {tabId: at.tabId, documentIds: [at.documentId]};
+    const [tick] = await chrome.scripting.executeScript({target, func: isTick, args: [at.label || label]}).catch(() => [{result: true}]);   // a page that cannot say is left alone
+    if (tick?.result !== false) continue;
+    const result = await fillOne({tabId: at.tabId, target, top: at.frameId === 0, label: at.label || label, value, person: true, expires: Date.now() + 60000}).catch(() => null);
+    if (result?.ok) placed.push(each);
+  }
+  decide('apply', 'answers given during the check are filled in', {session, given: answers.length, placed: placed.length});
+  return placed;
+}
 // The hand-overs that end the run: its page stops too, so a fill already running there ends at its next stage. Any other one keeps the page, so a question can be answered in place.
 // The person's own step on a held page, a check or a sign-in (check-passed.js). `reader`: fill-flow.js's page readers, which imports this file, so it hands them over (initFillFlow).
-const checks = createCheckPassed({sinceOurs: msSinceOurMove, owned, done: tabId => setApply(tabId, 'done'), go: async tabId => { setApply(tabId, WORKING); await clearCheckNeed(tabId); await pageGo({tabId, allFrames: true}); }, hold: async tabId => { setApply(tabId, 'your-turn'); await pageHold(tabId); }, reader: () => reader, judge: formAfterAnswer, jobOf, isStopped,
+const checks = createCheckPassed({sinceOurs: msSinceOurMove, owned, done: tabId => setApply(tabId, 'done'), go: async tabId => { setApply(tabId, WORKING); await clearCheckNeed(tabId); await pageGo({tabId, allFrames: true}); }, write: writeAfterCheck, hold: async tabId => { setApply(tabId, 'your-turn'); await pageHold(tabId); }, reader: () => reader, judge: formAfterAnswer, jobOf, isStopped,
   tell: async (session, payload) => request({owner: (await chrome.storage.local.get('backgroundOwner')).backgroundOwner, session}, payload)});
 /** fill-flow.js hands its page readers over ({askKind, readAgain}): it imports this file, so this file cannot import it. */
 export function setBackgroundReader(parts) { reader = parts; }
@@ -212,11 +235,11 @@ export async function backgroundChallenge(tabId, reason = 'captcha_runtime', aft
   await chrome.scripting.executeScript({target: {tabId, allFrames: true}, world: 'MAIN', func: () => { window.__jobadabraStopped = true; }}).catch(() => {});
   // Why (21 Dec 2026, check-goes-on.test.mjs): a check or sign-in page never got a verdict, so the fill's dim stayed and dropped the person's own clicks there: they could not do the check in the app.
   setApply(tabId, 'your-turn');
-  await checks.held(context.session, tabId, judged);
+  const seen = await checks.held(context.session, tabId, judged);
   // The page that showed the sign-in, so the app can tell LinkedIn's own (the person's session ran out) from a wall on the job's site (lib/easy-apply-batch.js wallReason).
   const page = reason === 'sign_in_required' ? await chrome.tabs.get(tabId).then(tab => tab?.url || '', () => '') : '';   // words-ok: our own hand-off reason id, not page knowledge
   // Which post this is and the worker's run, for the app's line about one that arrives after a pass (A200); nothing is decided from them.
-  const told = await request(context, {action: 'manual', reason, post: judged ? 'judge' : readBegan ? 'first read' : 'background', run: logBoot, ...(page ? {page} : {}), ...(reason === 'submission_outcome_unknown' ? {...(AFTER_WORDS.has(afterPress) ? {afterPress} : {}), ...(missing.length ? {missing} : {}), ...(readAt ? {readAt} : {})} : {})}).catch(() => null);
+  const told = await request(context, {action: 'manual', reason, post: judged ? 'judge' : readBegan ? 'first read' : 'background', run: logBoot, ...seen, ...(page ? {page} : {}), ...(reason === 'submission_outcome_unknown' ? {...(AFTER_WORDS.has(afterPress) ? {afterPress} : {}), ...(missing.length ? {missing} : {}), ...(readAt ? {readAt} : {})} : {})}).catch(() => null);
   if (told?.ok) await owned().patch(context.session, {told: true});
   if (told?.ok && missing.length) await owned().refusedByPage(context.session);   // the app holds it as a question again: the person's answer may lift it
   const row = await owned().inspect(context.session);
@@ -276,8 +299,8 @@ export function pollBackgroundApply(config) {
     for (const end of result.closes || []) await owned().closeSession(end.session).catch(() => false);   // a read the app ended without a report (Cancel, a timeout, #2624)
     for (const handoff of result.handoffs || []) {
       const row = await owned().inspect(handoff.session);
-      if (!row || row.resumedAt >= asked) continue;   // the person's step took this form back after the app wrote this answer
-      await owned().requireManual(handoff.session, handoff.reason);
+      // A step of the person's that took this form back after `asked` overtook the app's answer. Judged inside the rows' queue: a pass landing after the read above was undone, and its form stayed held (A223).
+      if (!row || !await owned().requireManual(handoff.session, handoff.reason, asked)) continue;
       if (ENDS_RUN.has(handoff.reason) && !row.pageHeld) await holdPage(row);
       if (handoff.reveal && !row.revealedAt) await owned().reveal(handoff.session);
       checks.look(handoff.session).catch(() => decide('apply', 'the page after a check could not be looked at', {session: handoff.session}));   // not awaited: an AI look must not hold the poll
@@ -303,7 +326,7 @@ async function pressRefusal(tab, session, generation) {
   return (await owned().inspect(session))?.manualRequired === true ? 'needs_user' : '';
 }
 /** What held the page back, for the log: the gate's own reason names and why a file is not in, never a page word. */
-const heldWhy = ({held, fileWhy}) => ({...(held?.length ? {held: held.join(' ')} : {}), ...(fileWhy ? {file: fileWhy} : {})});
+const heldWhy = ({held, fileWhy, send}) => ({...(send ? {send} : {}), ...(held?.length ? {held: held.join(' ')} : {}), ...(fileWhy ? {file: fileWhy} : {})});
 /** Accept the current server judgment, inspect the real form, then consume at most one persisted Full automation permit. */
 export async function backgroundFormReady(tab, frameId, answer, seal) {
   const context = await backgroundContext(tab.id);

@@ -53,7 +53,7 @@ test('the count of lines to check is one pill "N to check" in the title, none wh
 test('class: every fact card of Your details draws through the shared summary (a new card without it fails here)', () => {
   const source = read('pages/details-read.js');
   const facts = [...source.matchAll(/draw: \(\) => drawFacts\('(\w+)'\)/g)].map(match => match[1]);
-  assert.deepEqual(facts, ['eligibility', 'availability', 'languages']);
+  assert.deepEqual(facts, ['eligibility', 'availability', 'languages', 'declarations']);
   assert.match(source, /languagesView\(lines, chipLine\) : summaryView\(lines, summary\)/);
   assert.doesNotMatch(source, /factColumns\(factRows/, 'no per-cell grid of saved questions');
   assert.match(source, /checkBadge\(eligibility \? eligibility\.check : checkCount\(lines\)\)/);

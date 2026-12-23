@@ -10,11 +10,13 @@ import {openStore} from './store/index.js';
 import {aliasKey, fileKind} from '../shared/alias-schema.js';
 import * as sharedMeanings from './aliases.js';
 import {asksQuestion} from './label-shape.js';
+import {sections} from '../renderer/answers-model.js';
 import {isFileQuestion, isSecretQuestion, looksLikeFieldId} from '../renderer/question-filter.js';
 import {noteFields} from './question-formats.js';
 import {formatOfField, splitMark, withMark} from '../renderer/question-kind.js';
 import {HOME_NAMES, factHomeOf, homeOf, writeHome} from './answer-home.js';
 import * as verdicts from './question-verdicts.js';
+import * as waiting from './waiting-answers.js';
 
 export const NO_ANSWER = 'no answer in the kit, Profile or your details';
 export const key = question => String(question || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -88,9 +90,9 @@ const unanswerable = text => isFileQuestion(text) || isSecretQuestion(text);
 // remembered: (labels) the questions kept WITH the answer you typed on a form ("seen twice": the caller says "Remembered for future forms").
 export async function collect(storage, run, company = '', fetcher, reusable = null, seen = null, remembered = null) {
   noteFields(storage, run.trace || []);   // every labelled field's kind and options, kept on this Mac (lib/question-formats.js)
-  const found = {labels: [], remembered: []};
+  const found = {labels: [], remembered: [], again: 0};
   const added = await collectNew(storage, run, company, fetcher, reusable, found);
-  if (seen && found.labels.length) await seen(found.labels);
+  if (seen && found.labels.length) await seen(found.labels, {again: found.again});   // again: how many are open questions already (lib/learning-counts.js)
   if (remembered && found.remembered.length) remembered(found.remembered);
   return added;
 }
@@ -115,6 +117,8 @@ async function collectNew(storage, run, company, fetcher, reusable, found) {
   const fresh = [];
   const blocks = await page.blocks();
   const known = new Set(blocks.map(block => key(label(block.text))));
+  const asked = new Set(blocks.filter(block => isQuestionLine(block.text)).map(block => key(parseLine(block).question)));
+  found.again = new Set(wanted.map(field => key(unmarked(field.label))).filter(each => asked.has(each))).size;
   const formatOf = new Map();
   for (const field of wanted) {
     const k = key(field.label);
@@ -260,18 +264,25 @@ export async function standardAnswers(storage, fetcher) {
   return groups.filter(each => each.items.length).map(({category, items}) => ({category, items}));
 }
 
+// The questions whose answer joined a record under other words (lib/learnings.js): that record answers them, unless it waits for the person's pick.
+function joinedKeys(storage, outline, found) {
+  const contested = new Set(sections(outline).flatMap(each => each.items).filter(each => each.state === 'conflict').map(each => key(each.question)));
+  return Object.entries(verdicts.cached(storage)).filter(([, entry]) => entry?.learned && found.has(key(entry.learned)) && !contested.has(key(entry.learned))).map(([asked]) => asked);
+}
+
 /**
  * The questions the answers page holds an answer to, as their normalized words (keyOf): a table row with its answer, or a line "Question: answer". An open ❓ is none. -> Set.
  * Why (13 Dec 2026): an answer typed in the queue becomes such a line, which standardAnswers lists only as a section's guidance, so a form that asked exactly that question still "needed your answer".
  */
 export async function answeredKeys(storage, fetcher) {
-  const page = answersPage(storage, fetcher), savedLine = answeredLines(storage), held = text => text && !text.includes('❓') && text !== SKIPPED, found = new Set();
-  for (const block of await page.outline()) {
+  const page = answersPage(storage, fetcher), savedLine = answeredLines(storage), held = text => text && !text.includes('❓') && text !== SKIPPED, found = new Set(), outline = await page.outline();
+  for (const block of outline) {
     if (block.type === 'table') for (const row of block.rows.slice(block.header ? 1 : 0)) { if (held((row.cells[1] || '').trim())) found.add(key(splitMark(row.cells[0]).text)); }
     const text = /list_item|paragraph/.test(block.type) ? splitMark(String(block.text || '').trim()).text : '', question = label(text);
     if (text && savedLine(text)) found.add(key(savedLine(text).question));   // a question with a ": " of its own, whole
     else if (question.length < text.length && held(text.slice(question.length).replace(/^(:\s+| — )/, '').trim())) found.add(key(question));
   }
+  joinedKeys(storage, outline, found).forEach(each => found.add(each));
   found.delete('');
   return found;
 }
@@ -285,7 +296,9 @@ export async function remember(storage, ...given) {
   if (result?.ok !== false) answerSaved(storage);
   return result;
 }
-async function rememberOne(storage, question, value, fetcher, {ai = {}} = {}) {
+// place: the one check of What we learned (lib/learn-later.js placeOne, handed in by the app), so a question in new words joins the record it is about instead of standing beside it.
+// Any other word than 'joined': it is written under its own words, because the person pressed Save and a form waits for it. 'unchecked' (a busy AI): that line is checked as soon as the AI answers.
+async function rememberOne(storage, question, value, fetcher, {ai = {}, place = null, held = false} = {}) {
   const text = unmarked(question), answerText = String(value || '').trim();
   if (!text || !answerText) return {ok: false, error: 'Write an answer first'};
   if (unanswerable(text)) return {ok: false, error: 'This field cannot be saved as a reusable answer.'};
@@ -298,9 +311,13 @@ async function rememberOne(storage, question, value, fetcher, {ai = {}} = {}) {
     if (line) await page.remove(line);
     return {ok: true, home, homeName: HOME_NAMES[home]};
   }
+  const check = line || !place ? '' : await place(storage, text, answerText, {ai, fetcher, held});
+  if (check === 'joined') return {ok: true};
+  if (check === 'held') return {ok: true, held: true};   // its application keeps the words
   const written = `${text.replace(/[\s:]+$/, '')}: ${answerText}`;   // a question that ends in its own colon gets one, not two
   if (line) await page.setText(line, written);
   else await page.append([written]);
   noteLine(storage, text);
+  if (check === 'unchecked') waiting.keep(storage, [{label: text, value: answerText}], {written: true});
   return {ok: true};
 }

@@ -11,10 +11,12 @@ import {test} from 'node:test';
 import {createStorage} from '../../../lib/storage.js';
 import * as store from '../../../lib/store/index.js';
 import * as learnings from '../../../lib/learnings.js';
+import {recorded} from '../../../../extension/answer-chain.js';
 import * as review from '../../../lib/details-review.js';
 import {save} from '../../../lib/learned.js';
 import * as contactDetails from '../../../lib/contact.js';
 import {cached} from '../../../lib/question-verdicts.js';
+import * as waiting from '../../../lib/waiting-answers.js';
 
 const fresh = () => { const s = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-learn-')), {encrypt: v => v, decrypt: v => v}); s.saveSettings({store: 'sqlite', telemetry: false}); return s; };
 const page = s => store.openStore(s).page('answers');
@@ -36,20 +38,20 @@ test('the merge follows the AI\'s verdict even when the wordings match: no strin
   const s = fresh();
   await page(s).write('## Common questions\n- Willing to travel: Yes\n- Contract type: Permanent\n');
   const ai = fakeAi({'Willing to travel': {verdict: 'conflicts', topic: 'Willing to travel'}, 'Contract type': {verdict: 'same', topic: 'Contract type'}});
-  const result = await learn(s, [{label: 'Willing to travel', value: 'Yes', state: 'new'}, {label: 'Contract type', value: 'Freelance', state: 'new'}], ai);
+  const result = await learn(s, [{label: 'Willing to travel', value: 'Yes', state: ''}, {label: 'Contract type', value: 'Freelance', state: ''}], ai);
   assert.deepEqual(await lines(s), ['## Common questions', 'Willing to travel: Yes (two answers: Yes)', 'Contract type: Permanent'], 'same words, the AI said conflicts; other words, it said same');
-  assert.deepEqual(result.counts, {same: 1, extended: 0, conflicts: 1, added: 0});
+  assert.deepEqual(result.counts, {same: 1, extended: 0, conflicts: 1, added: 0, asked: 0, one_job: 0});
   assert.deepEqual(result.evidence, [{label: 'Willing to travel', topic: 'Willing to travel'}, {label: 'Contract type', topic: 'Contract type'}]);
 });
 
 test('extends writes the AI\'s widened answer as new; new topics go under their own heading, one line per question the AI named', async () => {
   const s = fresh();
-  await page(s).write('## Common questions\n- Willing to travel: Yes, up to 20% [yes/no]\n');
+  await page(s).write('## Common questions\n- Willing to travel: Yes, up to 20% (new) [yes/no]\n');
   const ai = fakeAi({'Travel up to 30%?': {verdict: 'extends', topic: 'Willing to travel', answer: 'Yes, up to 30% within Europe'},
     'Background check': {verdict: 'new', question: 'Do you agree to a background check?', answer: 'Yes'},
     'Consent to background screening': {verdict: 'new', question: 'Do you agree to a background check?', answer: 'Yes, I agree'}});
   await learn(s, [{label: 'Travel up to 30%?', value: 'Yes', state: 'new'}, {label: 'Background check', value: 'Yes', state: 'guess'},
-    {label: 'Consent to background screening', value: 'Yes', state: 'new'}], ai);
+    {label: 'Consent to background screening', value: 'Yes', state: 'guess'}], ai);
   assert.deepEqual(await lines(s), ['## Common questions', 'Willing to travel: Yes, up to 30% within Europe (new) [yes/no]', `## ${learnings.HEADING}`, 'Do you agree to a background check: Yes (guess)'],
     'the kind mark is kept; the second wording of the new topic is evidence only');
   await learn(s, [{label: 'Notice', value: '3 months', state: 'new'}], fakeAi({Notice: {verdict: 'new', question: 'Notice period?', answer: '3 months'}}));
@@ -95,21 +97,28 @@ test('a label the AI reads as a fixed detail is proposed to the shared meanings;
   assert.deepEqual(await lines(s), ['## Common questions', 'Notice period: 3 months']);
 });
 
-test('a fill teaches only what its AI wrote and the form took; an unsure answer is a guess', () => {
+test('an answer the fill typed as its own guess is learned as a guess, never as an answer found (owner, 23 Dec 2026)', () => {
+  const run = {trace: [{label: 'Contact by', outcome: 'filled'}], debug: {answers: [recorded({field: 'f1', question: 'Contact by', value: 'Email', source: 'Claude (on the page)', confidence: 'medium', guess: true})]}};
+  assert.deepEqual(learnings.fromFill(run).map(each => each.state), ['guess']);
+});
+
+test('a fill asks only about what its AI wrote, the form took and no saved line states; the AI\'s own certainty changes nothing (owner, 23 Dec 2026)', () => {
   const run = {trace: [{label: 'Willing to travel', outcome: 'filled'}, {label: 'Notice period', outcome: 'filled'}, {label: 'Salary', outcome: 'left'}, {label: 'Pets', outcome: 'filled'}],
     debug: {form: [{field: 'f4', label: 'Pets'}], answers: [{field: 'f1', question: 'Willing to travel', value: 'Yes', source: 'Claude (on the page)', confidence: 'high'},
       {field: 'f2', question: 'Notice period', value: '3 months', source: 'kit'}, {field: 'f3', question: 'Salary', value: 'CHF 120k', source: 'Claude (on the page)'},
-      {field: 'f4', value: 'None', source: 'Claude (on the page)', confidence: 'low'}]}};
-  assert.deepEqual(learnings.fromFill(run), [{label: 'Willing to travel', value: 'Yes', state: 'new'}, {label: 'Pets', value: 'None', state: 'guess'}]);
+      {field: 'f4', value: 'None', source: 'Claude (on the page)', confidence: 'low'}, {field: 'f5', question: 'Licence', value: 'C', source: 'Claude (on the page)', confidence: 'high', stated: true}]}};
+  run.trace.push({label: 'Licence', outcome: 'filled'});
+  assert.deepEqual(learnings.fromFill(run), [{label: 'Willing to travel', value: 'Yes', state: 'guess'}, {label: 'Pets', value: 'None', state: 'guess'}]);
 });
 
-test('Submit\'s typed answers are judged like a fill\'s, confirmed, and the evidence is kept by label; an unjudged one stays a plain line', async () => {
+test('Submit\'s typed answers are judged like a fill\'s, confirmed, and the evidence is kept by label; an unjudged one waits in its own words, not as a record', async () => {
   const s = fresh();
   await page(s).write('## Common questions\n- Willing to travel: Yes\n');
   const ai = fakeAi({'Travel for work?': {verdict: 'same', topic: 'Willing to travel'}, 'Driving license': {verdict: 'new', question: 'Driving license', answer: 'B'}});
   const result = await save(s, {job: 'https://jobs.example.test/1', items: [{label: 'Travel for work?', value: 'Yes'}, {label: 'Driving license', value: 'B'}, {label: 'Pets', value: 'None'}]}, {client: ai.client});
   assert.equal(result.ok, true);
-  assert.deepEqual(await lines(s), ['## Common questions', 'Willing to travel: Yes', `## ${learnings.HEADING}`, 'Driving license: B', 'Pets: None']);
+  assert.deepEqual(await lines(s), ['## Common questions', 'Willing to travel: Yes', `## ${learnings.HEADING}`, 'Driving license: B']);
+  assert.deepEqual(waiting.list(s).map(each => [each.label, each.value, each.url]), [['Pets', 'None', 'https://jobs.example.test/1']]);
   assert.equal(cached(s)['travel for work'].learned, 'Willing to travel');
   assert.deepEqual(cached(s)['travel for work'].fills.map(fill => fill.url), ['https://jobs.example.test/1']);
 });

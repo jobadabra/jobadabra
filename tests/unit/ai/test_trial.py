@@ -4,14 +4,16 @@ import json
 import os
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..')))
 
 from src import daily, trial  # noqa: E402
+from src.ai import kit  # noqa: E402
 from src.ai.providers import anthropic_api  # noqa: E402
 
-ENV = {'JOBADABRA_TRIAL_KEY': 'JPF1.install-0001.tok', 'JOBADABRA_FIRST_RUN': '2026-08-01T00:00:00Z'}
+ENV = {'JOBADABRA_TRIAL_KEY': 'JPF1.install-0001.tok', 'JOBADABRA_FIRST_RUN': '2026-08-01T00:00:00Z', 'GITHUB_ACTIONS': ''}   # this computer, also when CI runs the test
 
 
 def site(body, asked=None):
@@ -71,10 +73,9 @@ class DailyRunTests(unittest.TestCase):
     def test_after_the_wall_a_scheduled_run_searches_nothing_and_sends_the_line(self):
         search, kits, _apply, send, _ = self.run_main(['--mode', 'scheduled', '--send'], {'ok': True, 'ended': True, 'notify': True})
         search.assert_not_called()
-        send.assert_called_once_with(trial.OVER_LINE, 't', 'c')
+        self.assertEqual(send.call_args.args, ('Free trial over: this search did not run on this computer. Get Pro to continue.', 't', 'c'))
         _s, _k, _a, send, _ = self.run_main(['--mode', 'scheduled', '--send'], {'ok': True, 'ended': True, 'notify': False})
         send.assert_not_called()   # the website already had it today
-        self.assertIn('Get Pro to continue', trial.OVER_LINE)
 
     def test_after_the_wall_kits_pause_but_marking_applied_goes_on(self):
         _s, kits, apply, send, _ = self.run_main(['--mode', 'kits'], {'ok': True, 'ended': True})
@@ -86,6 +87,77 @@ class DailyRunTests(unittest.TestCase):
     def test_a_pro_install_continues(self):
         search, *_ = self.run_main(['--mode', 'scheduled'], {'ok': True, 'ended': False, 'pro': True})
         search.assert_called_once()
+
+
+class _Rows:
+    def __init__(self, rows=()):
+        self.rows = list(rows)
+
+    def list(self, *args, **kwargs):
+        return self.rows
+
+    def put(self, record):
+        self.rows.append(record)
+        return {**record, 'id': 'r1'}
+
+
+class _Stores:
+    def __init__(self):
+        self.cron_runs = _Rows()
+        self.applications = _Rows([{'url': 'https://jobs.test/1', 'title': 'SRE', 'company': 'Acme'}])
+        self.matches = _Rows()
+
+    def link_or_ref(self, table, row_id):
+        return f'store:{table}/{row_id}'
+
+
+class SkippedRunTests(unittest.TestCase):
+    """23 Dec 2026: a skipped run ended with 0 and no row, so the app said "done" and "Application prepared". Words: the owner's, 23 Dec 2026."""
+
+    def skip(self, mode, env=None, **args):
+        stores, shown = _Stores(), []
+        run = SimpleNamespace(mode=mode, send=False, log_run=True, propose=False, job=None, **args)
+        with mock.patch.dict(os.environ, {**ENV, **(env or {})}), mock.patch.object(trial, 'status', return_value={'ended': True}), \
+                mock.patch('src.daily_helpers.url_stages', return_value={}), mock.patch('builtins.print', side_effect=lambda *a, **k: shown.append(a[0])):
+            paused = trial.pause_run(run, stores)
+            code = trial.stopped_code()
+        return paused, code, shown, stores.cron_runs.rows
+
+    def check(self, mode, words, **args):
+        paused, code, shown, rows = self.skip(mode, **args)
+        self.assertTrue(paused)
+        self.assertEqual(code, kit.JOB_STOPPED)   # never 0: the app reads 0 as done
+        self.assertIn(f'⚠️ {words}', shown)
+        self.assertEqual([(row['status'], row['summary'], row['result']) for row in rows], [('Not run', words, words)])
+        self.assertIn('Cronjob run logged: store:cron_runs/r1', shown)
+
+    def test_a_search(self):
+        for mode in ('scheduled', 'run', 'today'):
+            self.check(mode, 'Free trial over: this search did not run on this computer. Get Pro to continue.')
+
+    def test_an_application_kit_names_its_job(self):
+        stores = _Stores()
+        self.assertEqual(trial.job_name('https://jobs.test/1', stores), 'SRE at Acme')
+        self.assertEqual(trial.job_name('nope', stores), 'this job')
+        run = SimpleNamespace(mode='prepare', send=False, log_run=True, propose=False, job='https://jobs.test/1')
+        with mock.patch.dict(os.environ, ENV), mock.patch.object(trial, 'status', return_value={'ended': True}), \
+                mock.patch('src.daily_helpers.url_stages', return_value={}), mock.patch('builtins.print'):
+            self.assertTrue(trial.pause_run(run, stores))
+        self.assertEqual(stores.cron_runs.rows[0]['summary'], 'Free trial over: the application for SRE at Acme was not prepared. Get Pro to continue.')
+
+    def test_scoring_and_re_score(self):
+        for mode in ('rescore', 'score'):
+            self.check(mode, 'Free trial over: jobs were not scored on this computer. Get Pro to continue.')
+
+    def test_more_employers(self):
+        self.check('scout', 'Free trial over: no new employers were checked on this computer. Get Pro to continue.')
+
+    def test_on_the_persons_own_github_the_words_say_so_and_the_job_stays_green(self):
+        paused, code, shown, rows = self.skip('scheduled', env={'GITHUB_ACTIONS': 'true', 'GITHUB_RUN_ID': '7'})
+        self.assertTrue(paused)
+        self.assertEqual(code, 0)   # a red run would tell them it failed
+        self.assertIn('⚠️ Free trial over: this search did not run on GitHub. Get Pro to continue.', shown)
+        self.assertEqual(rows[0]['where'], 'github')
 
 
 import importlib.util  # noqa: E402

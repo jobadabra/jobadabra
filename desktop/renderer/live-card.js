@@ -48,7 +48,7 @@ function waitingCard(background, linkOff, cancelling, pageOpen = false) {
 /** The card of an application our servers have or gave back (lib/cloud-runs.js), or null: no page here to draw or press. Stop while they have it (pages/session-live.js draws it for every 'waiting' card), Open in my browser once they gave it back. Pure. */
 function serverCard(background, cancelling) {
   const base = {live: false, meta: '', pill: pillOf(background, cancelling), frame: '', input: false, filling: '', submit: null, marks: false};
-  if (background.state === 'cloud') return {...base, kind: 'waiting', title: t('pagesCloudConsent.cloudTitle'), tone: 'info', note: t('pagesCloudConsent.cloudNote')};
+  if (background.state === 'cloud') return {...base, kind: 'waiting', title: t(background.mode === 'fill' ? 'pagesCloudConsent.fillingTitle' : 'pagesCloudConsent.cloudTitle'), tone: 'info', note: t(background.mode === 'fill' ? 'pagesCloudConsent.fillingNote' : 'pagesCloudConsent.cloudNote')};
   if (!servedForm(background) || !HANDOFF.has(background.state)) return null;
   // Why (A118, owner, 22 Dec 2026, on the picture: "Yes, with both changes"): answers kept here go on in the app (Continue), so no Open in my browser. Whether a copy is kept is read at each draw, and only a fill that never presses marks it saved.
   const saved = background.kept === true && background.server?.saved === true;
@@ -120,7 +120,7 @@ function reviewCard(background, facts, {left, filled, note, cancelling, count}) 
   const card = {kind: 'review', live: true, ...reviewStep({left, judged, signIn}),
     meta: yours && count ? t('helperState.filledOf', {done: count.total - count.left, total: count.total}) : yours && facts.fields ? t('helperFlow.filledOf', {done: facts.filled ?? facts.fields - left, of: facts.fields}) : filled ? t('helperFlow.filledBrowser', {time: filled}) : t('helperFlow.inBrowser'),
     pill: pillOf(background, cancelling), tone: 'warn', frame: '', note: signIn ? t('pagesReadyTab.signInNote') : judged ? t('helperFlow.livePageEdit') : note || t('helperFlow.applicationNeedsYou'), show: yours,
-    input: true, filling: '', marks: true, submit: {on: false, hint: !judged ? t('helperFlow.usePageSubmit') : left === null ? t('helperFlow.readingPage') : t('helperFlow.requiredLeft', {count: left})}};
+    ...(left === 0 && !judged && !signIn ? {full: true} : {}), input: true, filling: '', marks: true, submit: {on: false, hint: !judged ? t('helperFlow.usePageSubmit') : left === null ? t('helperFlow.readingPage') : t('helperFlow.requiredLeft', {count: left})}};
   return !judged && !signIn ? refusedByThePage(card, background) : card;
 }
 
@@ -162,7 +162,9 @@ export function liveCard(background = {}, facts = null, options = {}) {
     note: t(background.receiptWriteFailed ? 'pagesApplying.receiptSaveFailed' : 'pagesApplying.receiptSaving'), input: false, frame: '', filling: '', submit: null, marks: false};
   const card = cardOf(background, facts, options);
   // A form from Ready to send says that stage in its pill, whatever it waits on (owner, 18 Dec 2026, via coordinator 27, "Only forward"): never "Needs you" beside its Ready to send row.
-  return wasReady(background) && card.pill ? {...card, pill: [t('pagesPipeline.ready'), 'neutral']} : card;
+  // `later`: the person's own Send comes after what is left, so the footer shows it, off; Full automation sends by itself, and after a Send there is none to wait for.
+  const later = background.mode !== 'auto' && !background.submittedAt;
+  return {...card, ...(later ? {later} : {}), ...(wasReady(background) && card.pill ? {pill: [t('pagesPipeline.ready'), 'neutral']} : {})};
 }
 /** Pure: the card of the application `item` (`pageOpen`: the drawer found the hidden page of a reopening form open, so it offers Watch live); the drawer passes what its open page said (`facts`, `closed`), a row of the list what it knows, so both read one state. */
 export const sessionCard = (item, {facts = null, asks = 0, open = 0, left, closed = false, linkOff = null, pageOpen = false, check = false, count = null} = {}) => liveCard(item.background || {}, facts, {asks, open, left, check, count, note: item.note || '', stuck: item.stuck, linkOff, cancelling: !!item.cancelling,
@@ -214,7 +216,7 @@ function countdownCard(background, now, cancelling) {
 }
 
 function openCard(background, facts, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false, inWindow = false, stuck = '', pageOpen = false, count = null} = {}) {
-  const left = facts ? facts.left.length : null, filled = at(background.readyAt);
+  const left = facts ? facts.left.length : count?.total > 0 && !count.left ? 0 : null, filled = at(background.readyAt);
   // A form filled again after a Submit with no result keeps asking; it has no page yet, so no picture (lib/unsure-restore.js).
   if (background.state === 'queued' && background.unsurePress) return {...unsureCard(background, cancelling), live: false};
   // Why (2026-10-28, owner screenshot: Air France, queued behind GLOCK, drew "Filling" and a broken picture): a queued job has no page yet, so no picture is asked for (waitingCard: live false).
@@ -239,10 +241,11 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
   return reviewCard(background, facts, {left, filled, note, cancelling, count});   // A98: the panel's one count, when its report carries it, is the drawer's N of M
 }
 
-/** A card that asks something (liveCard `asks`): one main button, to the next thing asked, or Continue on a closed form with nothing left to answer here; the rest waits in the ⋯ (owner, 19 Dec 2026, "Build it (Recommended)" on the render). */
+/** A card that asks something (liveCard `asks`): Send, off until nothing is left, or Continue on a closed form with nothing left to answer here; the rest waits in the ⋯ (owner, 19 Dec 2026, "Build it (Recommended)" on the render). */
+const laterRow = card => (card.later ? ['sendLater'] : []);
 const askButtons = (card, window) => {
   const held = card.kind === 'review';   // the page is still open: Show it (and Show in a window) can open it
-  return {row: [held ? 'answerNext' : card.open ? 'answerHere' : 'continueFilling'], menu: [...(held ? ['showIt'] : []), ...(held && window ? ['showWindow'] : []), ...(held ? ['openBrowser'] : []), 'skip']};
+  return {row: held ? laterRow(card) : [card.open ? 'answerHere' : 'continueFilling'], menu: [...(held ? ['showIt'] : []), ...(held && window ? ['showWindow'] : []), ...(held ? ['openBrowser'] : []), 'skip']};
 };
 
 // The kinds whose buttons never depend on anything else. One button, never two ways to choose from (owner, 20 Dec 2026, via coordinator 27: the next step is "very clear at any point").
@@ -253,22 +256,32 @@ const KIND_BUTTONS = {
   waiting: () => ({row: ['stop'], menu: []}), unsure: card => ({row: card.refused ? ['lookAtForm', 'wasNotSent'] : ['unsure'], menu: []}), posting: () => ({row: ['removeJob'], menu: []}), unread: () => ({row: ['cancelRun'], menu: []}), noform: () => ({row: ['openBrowser'], menu: ['skip']}), window: () => ({row: ['sent'], menu: ['skip']}),
   linkedin: card => (card.paused ? {row: ['renewLinkedin'], menu: ['openBrowser', 'skip']} : {row: ['fillAgain'], menu: ['renewLinkedin', 'openBrowser', 'skip']}),
   closed: () => ({row: ['fillAgain'], menu: ['skip']}),
+  held: card => ({row: card.row, menu: card.status.working ? [] : ['skip']}),   // a form our server keeps open (held-card.js)
 };
+
+/** The action row of a card with no list of its own: the app's Stop, the page's Submit, the one way on named after its step, or the Send that waits. */
+function stepRow(card) {
+  const row = card.kind === 'filling' || card.stop ? ['stop'] : card.submit?.on ? ['submit'] : card.submit?.hint && !card.show ? ['hint'] : [];
+  // The way on named after its step (next-step.js); each opens the live page large. The hint beside it says how it is sent after that.
+  const step = card.kind === 'check' ? 'solveCheck' : card.kind === 'review' ? card.step : '';
+  // Why-changed: the footer said Answer, Finish the form or Solve the check beside the same thing above it — owner, 23 Dec 2026, on the pictures, via coordinator 27, "Yes, build it (Recommended)": each open item has one place and one
+  // button (its row, or the live view a check opens by itself), and the footer is Send, off until nothing is left. A form with fields left that no row names keeps its one way in here: finishForm.
+  if (step === 'signIn') row.length = 0;   // nothing to submit before the sign-in
+  if (step === 'solveCheck' || (step === 'finishForm' && card.names)) row.splice(0, row.length, ...laterRow(card));
+  else if (step) row.unshift(step);
+  return row;
+}
 
 /**
  * Pure: the drawer's buttons for a card, by name, where each one goes: `row` (the action row, the first one primary) or `menu` (the drawer's ⋯). `window`: Show in a window is offered here.
- * Names: removeJob, cancelRun, solveCheck, signIn, finishForm, renewLinkedin, stop, submit, hint, showIt, sent, unsure, lookAtForm, wasNotSent, fillAgain, answerNext, answerHere, continueFilling, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
+ * Names: removeJob, cancelRun, signIn, finishForm, renewLinkedin, stop, submit, sendLater, hint, showIt, sent, unsure, lookAtForm, wasNotSent, fillAgain, answerHere, continueFilling, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
  * Why (27, 18 Dec 2026: "every drawer state the text names a button for actually renders that button"): one pure list, so a test reads each card's words against its buttons.
  */
 export function liveButtons(card, {window = false} = {}) {
   if (card.saved) return {row: ['fillAgain'], menu: ['skip']};
   if (card.asks) return askButtons(card, window);
   if (KIND_BUTTONS[card.kind]) return KIND_BUTTONS[card.kind](card);
-  const row = card.kind === 'filling' || card.stop ? ['stop'] : card.submit?.on ? ['submit'] : card.submit?.hint && !card.show ? ['hint'] : [];
-  // The way on named after its step (next-step.js); each opens the live page large. The hint beside it says how it is sent after that.
-  const step = card.kind === 'check' ? 'solveCheck' : card.kind === 'review' ? card.step : '';
-  if (step === 'signIn') row.length = 0;   // nothing to submit before the sign-in
-  if (step) row.unshift(step);
+  const row = stepRow(card);
   const menu = [];
   // Open in my browser: the one way on of a form our servers filled; for any other card it waits in the ⋯ (owner, 17 Dec 2026: "only the most relevant shows, the rest is hidden").
   (card.kind === 'served' ? row : menu).push('openBrowser');

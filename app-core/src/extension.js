@@ -20,15 +20,20 @@ export { BILLED, billedTo, learnings, runData, runRecord };
 import { cvFactsBlock, CV_FACTS_RULE } from './cv-facts.js';
 import { FACT_KEYS, FACT_RULE, LINK_RULE, PRIVATE_RULE, PRIVATE_SCHEMA, floorBoxGuess, floorInventedFigure, floorJobSource, floorLinkKind, floorOfficeCommitment, floorUngrounded, typeGuess } from './answer-facts.js';
 import { applyPay, payPathOf } from './pay-convert.js';
+import { kitForForm, settleOld } from './kit-dates.js';
 import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
-import { answerRoute } from './answer-route.js';
+import { answerRoute, promptMark } from './answer-route.js';
 import { PERMIT_ASKS_SCHEMA, PERMIT_RULE, applyPermits } from './work-answer.js';
 import { filledBlock } from './filled-fields.js';   // what the form already answers: context (A157)
 import { DECLARES_RULE, DECLARES_SCHEMA, heldKinds, savedLines, settleDeclared, holdUnjudged } from './declared-facts.js';
+import { pointersBlock } from './saved-pointers.js';
 import { settled as settledAnswer, settleKnockouts } from './knockout-check.js';
 import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js';
 import { ANSWER_EXAMPLES } from './answer-examples.js';
+import { STAKE_RULE, STAKE_SCHEMA } from './open-choice.js';
 import { DECLARATION_RULE, LEGAL_CHOICE_RULE, CONSENT_RULE, consentKind, legalChoice } from './answer-declarations.js';
+import { isStated } from './stated-answer.js';
+import { settleDemographics } from './demographic-check.js';
 import { JOB_ANSWERS_SECTION, asKitAnswers, jobAnswersOf } from './job-answers.js';
 
 const KIT_HEADING = '📝 Application kit';
@@ -169,11 +174,11 @@ const ANSWER_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['field', 'note', 'value', 'confidence', 'category', 'use', 'fact', 'link_box', 'first_heard', 'declares', 'source'],
+        required: ['field', 'note', 'value', 'confidence', 'category', 'use', 'fact', 'link_box', 'first_heard', 'declares', 'source', 'at_stake'],
         properties: {
           // Why (A71, 21 Dec 2026): note before value. A model asked with its thinking off gave "No", then reasoned in the note that "the answer is 'Yes'".
           field: { type: 'string' }, note: { type: 'string' }, value: { type: 'string' },
-          confidence: { type: 'string', enum: ['high', 'medium', 'low'] }, ...DECLARES_SCHEMA,
+          confidence: { type: 'string', enum: ['high', 'medium', 'low'] }, ...DECLARES_SCHEMA, ...STAKE_SCHEMA,
           category: { type: 'string', enum: ['knockout', 'legal', 'consent', 'demographic', 'contact', 'preference', 'office_commitment', 'normal', 'written'] },
           use: { type: 'string', enum: ['fill', 'propose'] },
           fact: { type: 'string', enum: FACT_KEYS },
@@ -198,13 +203,13 @@ For each form field you are given its id, label, type, whether it is required, a
 - combobox: its options are often not listed (the menu is closed); give the option wording the form most likely uses ("Yes", "No", a country or city name). When options are listed, copy one exactly.
 - checkbox: "checked" or "unchecked".
 ${FACT_RULE}
-${LINK_RULE}\n${PRIVATE_RULE}
+${LINK_RULE}\n${STAKE_RULE}\n${PRIVATE_RULE}
 ${PERMIT_RULE}
 ${DECLARATION_RULE} ${DECLARES_RULE}
 ${LEGAL_CHOICE_RULE}
 ${CONSENT_RULE}
-Base a proposal on what is stated (their country, their CV, that they chose to apply to this job) and on what the posting expects (its hours, place, duties). Leave a field out (no answer) when nothing given points to an answer: never invent employers, dates, numbers, links, tools, projects, skills, experience or personal details: an experience or skill claim that <profile>, <standard_answers> and the CV facts do not state is not typed (use: "propose"), it is a suggestion the applicant checks. A legal question (a certification, signature or attestation, or an acknowledgement beyond the consent rule) is never answered: return it with value "" and category "legal", so the applicant sees it is theirs to decide; never propose an answer to a demographic question or to a fact only the applicant can know (a criminal record, a registration with an office, their health). Voluntary demographic questions (gender, ethnicity, veteran, disability) are answered only from the applicant's saved survey answers (the voluntary surveys section of <profile>, or <standard_answers>; the answer saved for that very question beats a general one such as "decline all"); otherwise choose the "decline to answer" option if there is one. A demographic question with no saved answer and no decline option (a salutation Mr/Ms, Herr/Frau, a gender) is returned with value "" and category "demographic": never guess it from the applicant's name.
-category, in whatever language the form is: knockout = a question the employer can reject on by itself (work authorisation, visa or sponsorship, location, a required licence or language); office_commitment = a commitment to relocate, commute or work at an office or on-site (see the saved-fact rule); legal = a certification, signature, attestation or acknowledgement requiring personal review; consent = an unambiguous agreement to application terms, privacy or data processing (the separate consent rule above); demographic = gender, ethnicity, disability, veteran or similar voluntary questions; contact = name, email, phone, address; preference = whether and how the applicant is kept informed (notifications by SMS or email, job alerts, a newsletter, a talent pool): a choice, not a legal consent, so give it your most plausible answer with use: "propose"; ${WRITTEN_RULE}; normal = anything else.
+Base a proposal on what is stated (their country, their CV, that they chose to apply to this job) and on what the posting expects (its hours, place, duties). Leave a field out (no answer) when nothing given points to an answer: never invent employers, dates, numbers, links, tools, projects, skills, experience or personal details: an experience or skill claim that <profile>, <standard_answers> and the CV facts do not state is not typed (use: "propose"), it is a suggestion the applicant checks. A legal question (a signature, a date of signing, or a statement outside the consent rule) is never answered: return it with value "" and category "legal", so the applicant sees it is theirs to decide; never propose an answer to a demographic question or to a fact only the applicant can know (a criminal record, a registration with an office, their health). Voluntary demographic questions (gender, ethnicity, veteran, disability) are answered only from the applicant's saved survey answers (the voluntary surveys section of <profile>, or <standard_answers>; the answer saved for that very question beats a general one such as "decline all"); otherwise choose the "decline to answer" option if there is one. A demographic question with no saved answer and no decline option (a salutation Mr/Ms, Herr/Frau, a gender) is returned with value "" and category "demographic": never guess it from the applicant's name.
+category, in whatever language the form is: knockout = a question the employer can reject on by itself (work authorisation, visa or sponsorship, location, a required licence or language); office_commitment = a commitment to relocate, commute or work at an office or on-site (see the saved-fact rule); legal = a signature, a date of signing or a statement outside the consent rule; consent = an agreement, certification or acknowledgement the form asks to accept (the separate consent rule above); demographic = gender, ethnicity, disability, veteran or similar voluntary questions; contact = name, email, phone, address; preference = whether and how the applicant is kept informed (notifications by SMS or email, job alerts, a newsletter, a talent pool): a choice, not a legal consent, so give it your most plausible answer with use: "propose" (at_stake "agreement" for whether, "nothing" for only how); ${WRITTEN_RULE}; normal = anything else.
 ${ANSWER_EXAMPLES}
 confidence: high for the explicit consent reading under the consent rule above, or when the answer is stated in the profile or standard answers, medium when you inferred it, low when the applicant should check it. note: a few words on why, for medium and low and for every knockout question, written before you decide the value. When two saved facts disagree on the answer (<profile> says one thing, <standard_answers> another), use "propose" with confidence low and name both in the note: the applicant picks, neither is typed.
 
@@ -244,13 +249,14 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   const { found, kit, profile, standard, search, cvFacts, mine, via = '' } = context || await answerContext(env, url);
   const job = found || { title: '', company: '', url };
   const anthropic = client || anthropicClient(anthropicKey(env));
+  const rules = (test ? `${INSTRUCTIONS}\n\n${TEST_MODE}` : INSTRUCTIONS) + (cvFacts ? `\n${CV_FACTS_RULE}` : '');
+  const pointers = await pointersBlock(env, fields, { profile, standard, cvFacts });
   const ask = (list, note = '') => anthropic.messages.create({
     model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL,
     max_tokens: 16000,
-    // The profile and standard answers are the same for every form: cached, so a multi-page form
-    // or the next application within five minutes pays a tenth for them.
+    // The profile and standard answers are the same for every form: cached, so a multi-page form or the next application within five minutes pays a tenth for them.
     system: [
-      { type: 'text', text: (test ? `${INSTRUCTIONS}\n\n${TEST_MODE}` : INSTRUCTIONS) + (cvFacts ? `\n${CV_FACTS_RULE}` : '') },
+      { type: 'text', text: rules },
       { type: 'text', text: `<profile>\n${profile}\n</profile>\n<standard_answers>\n${standard}\n</standard_answers>${search ? `\n<search_preferences>\n${search}\n</search_preferences>` : ''}${cvFacts}`,
         cache_control: { type: 'ephemeral' } },
     ],
@@ -259,7 +265,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
       content: [
         `<job>\n${job.title} at ${job.company}\n${job.location ? `Place: ${job.location}\n` : ''}${via ? `Found via: ${via}\n` : ''}${url}\n${String(page_text || '').slice(0, 12000)}\n</job>`, filledBlock(filled, open),
         kit ? `<drafted_kit>\n${JSON.stringify({ answers: kit.answers, cover_letter: kit.cover_letter })}\n</drafted_kit>` : '',
-        mine.length ? `<applicants_own_answers_for_this_job>\n${JSON.stringify(mine)}\n</applicants_own_answers_for_this_job>` : '', `<form_fields>\n${JSON.stringify(list)}\n</form_fields>`,
+        mine.length ? `<applicants_own_answers_for_this_job>\n${JSON.stringify(mine)}\n</applicants_own_answers_for_this_job>` : '', `<form_fields>\n${JSON.stringify(list)}\n</form_fields>`, pointers,
         note,
       ].filter(Boolean).join('\n\n'),
     }],
@@ -279,11 +285,12 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   const known = new Set(fields.map((f) => f.field));
   // A proposal is never for a legal or demographic question, whatever the AI said (a hard floor beside its own rule). A knockout question
   // (residence, hours, availability) gets its most plausible answer, shown as "check it" and never typed: the owner confirms each (9 Oct 2026). Proposals are shown in the app, never typed (extension/flow.js).
-  // Any other guess is typed and marked guess: true (owner, 14 Oct 2026); a guessed contact detail, link or preference stays a proposal (answer-facts.js typeGuess).
+  // Any other guess is typed and marked guess: true (owner, 14 Oct 2026); a guessed contact detail, link or agreement stays a proposal (answer-facts.js typeGuess).
   // A typed name, e-mail, phone, address or home place must be in what this ask was given, never the signed-in account's (answer-facts.js floorUngrounded).
   const labelOf = Object.fromEntries(fields.map((f) => [f.field, f.label || '']));
   const priced = await applyPay(Array.isArray(result.answers) ? result.answers : [], result.pay_asks, fields, { fetchFn: env.fetchFn || globalThis.fetch });   // a salary in another currency or period, converted by the code
-  const counted = applyStart(priced, result.start_asks, { now: env.now?.() ?? Date.now() });   // an earliest start date counted by the code from the saved notice period
+  const now = env.now?.() ?? Date.now();
+  const counted = settleOld(applyStart(priced, result.start_asks, { now }), kit, { now });   // an earliest start date counted by the code from the saved notice period
   // A declaration about the person rests on a line they saved, found by the code and confirmed by one short question, or it is left (declared-facts.js); test mode invents by design and is never sent.
   const lines = savedLines({ profile, standard, cvFacts, mine });
   // A right-to-work question is answered from the person's one table, never by the AI (work-answer.js).
@@ -297,8 +304,10 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   const optionsOf = Object.fromEntries(fields.map((f) => [f.field, Array.isArray(f.options) ? f.options : []]));
   const choiceChecked = paid.map((a) => consentKind(a, typeOf[a.field], optionsOf[a.field]) || legalChoice(floorOfficeCommitment(floorJobSource(a, optionsOf[a.field], via), optionsOf[a.field]), typeOf[a.field]));   // a legal-looking choice is asked once, not held (answer-declarations.js)
   const floorsApplied = choiceChecked.map((a) => floorInventedFigure(floorBoxGuess(floorLinkKind(floorUngrounded(test ? a : typeGuess(a), given, { test, options: optionsOf[a.field] }), labelOf[a.field] || '', given, { test }), test ? '' : typeOf[a.field]), labelOf[a.field] || '', given, typeOf[a.field], { test }));
+  // Who the person is: only a decline option or a saved answer (demographic-check.js). Test mode invents by design and is never sent.
+  const who = test ? { answers: floorsApplied } : await settleDemographics(floorsApplied, { fields, lines, client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
   // Test harness only (owner-guard.js): an answer that is the owner's own value is never typed, whatever its kind or category; the field stays empty.
-  const { answers: all, withheld } = withholdOwner(test ? floorsApplied : holdUnjudged(floorsApplied, fields), labelOf, env.ownerValues);
+  const { answers: all, withheld } = withholdOwner(test ? floorsApplied : holdUnjudged(who.answers, fields), labelOf, env.ownerValues);
   await env.onAnswerCall?.({ url, fields, answers: all, withheld });   // the desktop app keeps the asked fields and answer kinds for the e2e evidence (no values); a no-op elsewhere
   // A legal question is never answered, whatever use the AI gave (16 Oct 2026: a legal answer with use "fill" passed this floor and only the page's category mark held it); a proposal on a demographic one never is either.
   const floored = (a) => a.category === 'legal' || (a.use === 'propose' && a.category === 'demographic');
@@ -316,7 +325,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
     // empty and the log could not say whether as legal or normal. Ids and category words only, never a value.
     emptyKinds: all.filter((a) => known.has(a.field) && a.value === '').map((a) => `${String(a.field).slice(0, 60)}:${String(a.category || '').slice(0, 12)}`).slice(0, 10),
     profileChars: String(profile || '').length,
-    declared: { checked: declared.asked || 0, held: declared.held || 0 }, ...(knockouts.counts ? { knockouts: knockouts.counts } : {}), ...(permits.counts ? { permits: permits.counts } : {}),   // declarations about the person: asked about a saved line, left for them (counts only)
+    declared: { checked: declared.asked || 0, held: declared.held || 0 }, ...(knockouts.counts ? { knockouts: knockouts.counts } : {}), ...(permits.counts ? { permits: permits.counts } : {}), ...(who.said?.length ? { demographics: who.said.slice(0, 20) } : {}),   // declarations about the person: asked about a saved line, left for them (counts only)
     answersChars: String(standard || '').length, kit: !!kit, stop: response.stop_reason || '', ms: Date.now() - startedAt,
     proposed: raw.filter((a) => known.has(a.field) && a.value !== '' && a.use === 'propose').length,
     // Each held proposal, by field id with its category, fact, confidence and the AI's own use (17 Dec 2026: Nebius's "Location" and "immigration assistance" were held
@@ -341,7 +350,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
     eligible: result.eligible, eligibility_note: result.eligibility_note,
     // A legal question comes back as a kind only (use "kind", no value): the extension marks it the person's choice in any wording, never "no answer"
     // (11 Oct 2026, Datadog: "I certify ..." was left out by the AI and missed by the English floor). A floored legal proposal says the same.
-    answers: [...raw.filter((a) => known.has(a.field) && a.value !== '').map(settledAnswer), ...waiting.map((a) => ({ field: a.field, value: '', category: 'knockout', use: 'kind', waits_on: a.waits_on })),
+    answers: [...raw.filter((a) => known.has(a.field) && a.value !== '').map((a) => (isStated(a, lines) ? { ...settledAnswer(a), stated: true } : settledAnswer(a))), ...waiting.map((a) => ({ field: a.field, value: '', category: 'knockout', use: 'kind', waits_on: a.waits_on })),
       ...[...new Set(all.filter((a) => a.category === 'legal' && known.has(a.field) && !(a.value !== '' && !floored(a))).map((a) => a.field))]
         .map((field) => { const decision = all.find(a => a.field === field && typeof a.consent === 'boolean'); return {field, value: decision?.value || '', category: 'legal', use: 'kind', ...(all.some(a => a.field === field && a.declares === 'held') ? {declares: 'held'} : {}), ...(decision ? {consent: decision.consent} : typeOf[field] === 'checkbox' ? {consent: false} : {})}; }),
       // An open question in the applicant's own words that nothing given answers (12 Oct 2026, Ashby "why join us?"): the same, as "written" (with its reminders, if any).
@@ -355,8 +364,8 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
         .map(({field, category}) => [field, { field, value: '', category, use: 'kind' }])).values(),
       ...heldKinds(all, known), ...stillMissing.map(unanswered)],
     cover_letter: kit?.cover_letter || '', private_fields: (result.private_fields || []).filter((id) => fields.some((f) => f.field === id)),
-    usd: Math.round((costOf(usage) + costOf(declared.usage || {}) + costOf(knockouts.usage || {})) * 10000) / 10000,
-    billed_to: billedTo(usage),   // who paid for the answer: the fill row's "Billed to" (the extension passes it back with the run)
+    usd: Math.round((costOf(usage) + costOf(declared.usage || {}) + costOf(knockouts.usage || {}) + costOf(who.usage || {})) * 10000) / 10000,
+    by: { model: String(response.model || '').slice(0, 40), prompt: promptMark(rules) }, billed_to: billedTo(usage),   // who paid for the answer: the fill row's "Billed to" (the extension passes it back with the run)
   };
 }
 
@@ -394,17 +403,8 @@ export function summary(row) {
   };
 }
 
-// Only what filling a form needs: never the job analysis or the JSON's other internals.
-function kitForForm(kit) {
-  return {
-    answers: (kit.answers || []).filter((a) => a.field).map(({ field, question, answer, needs_review, category, declares }) => ({ field, question, answer, needs_review: !!needs_review, category: category || '', ...(declares ? { declares } : {}) })),
-    cover_letter: kit.cover_letter || '',
-    check_before_sending: kit.check_before_sending || [],
-  };
-}
-
 // The kit route's one reply, from either store: the job without its row id and its place (the place is for the answer call only).
-const kitReply = ({ id, location, ...job }, kit) => json({ job, kit: kit ? kitForForm(kit) : null });
+const kitReply = ({ id, location, ...job }, kit, now) => json({ job, kit: kit ? kitForForm(kit, now) : null });
 
 export async function handleExtension(request, env) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -422,7 +422,7 @@ export async function handleExtension(request, env) {
           if (local) return json({ job: local, kit: null });
         }
         if (!found) return json({ error: 'not tracked', hint: 'Prepare a kit for this job first (📝 Prepare in Telegram).' }, 404);
-        return kitReply(found, await env.store.kit(found.id));
+        return kitReply(found, await env.store.kit(found.id), env.now?.());
       }
       const row = await findRow(env, job);
       if (!row && env.localJob) {
@@ -430,7 +430,7 @@ export async function handleExtension(request, env) {
         if (local) return json({ job: local, kit: null });
       }
       if (!row) return json({ error: 'not tracked', hint: 'Prepare a kit for this job first (📝 Prepare in Telegram).' }, 404);
-      return kitReply(summary(row), await readKit(env, row.id));
+      return kitReply(summary(row), await readKit(env, row.id), env.now?.());
     }
     // "Review my answer" (extension/panel-written.js): one AI read of the person's text, or the draft, for one open question. Never writes into the form.
     if (request.method === 'POST' && url.pathname === '/extension/review-answer') {

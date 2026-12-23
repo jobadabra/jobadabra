@@ -80,7 +80,17 @@ export const FORMS = [
   ['consent-custom-unread-options', [['Privacy policy for applicants', 'combobox', null, {empty: true, cat: 'consent'}]]],
   // 22 Dec 2026: a required "Data Consent" radio pair was left with Accept consents on (the rule read a radio as never a consent); the agreeing option is the value, a statement stays the person's.
   ['consent-radio-retention', [['Data Consent', 'radio', ['I agree', 'No, I do not agree'], {v: ['I agree'], cat: 'consent'}]]],
-  ['consent-factual-attestation', [['I certify that my qualifications and statements are accurate', 'checkbox', null, LEGAL]]],
+  // Owner, 23 Dec 2026, "All, never ask": certifications and agreements follow the Consent boxes setting; a statement of fact needs a saved line, a signature stays the person's.
+  ['consent-certify-true', [['I certify that my qualifications and statements are accurate', 'checkbox', null, CONSENT]]],
+  ['consent-certify-withheld', [['I hereby certify that I have not knowingly withheld any information that might adversely affect my chances for employment and that the answers given by me are true and correct to the best of my knowledge.', 'checkbox', null, CONSENT]]],
+  ['consent-arbitration', [['I have read and agree to the Mutual Agreement to Arbitrate Claims.', 'checkbox', null, CONSENT]]],
+  ['consent-certify-de', [['Ich versichere, dass meine Angaben vollständig und wahrheitsgemäß sind.', 'checkbox', null, CONSENT]]],
+  ['consent-certify-select', [['I acknowledge that employment is at will and accept the applicant statement.', 'select', ['I acknowledge', 'I do not acknowledge'], {v: ['I acknowledge'], cat: 'consent'}]]],
+  ['fact-certify-official', [['I certify that I am not a public official or a close relative of one.', 'checkbox', null, {declares: 'person'}]]],
+  ['fact-certify-no-ai', [['I confirm that I did not use AI tools to write this application.', 'checkbox', null, {declares: 'person'}]]],
+  ['fact-certify-conflict', [['I declare that I have no conflict of interest with the company.', 'checkbox', null, {declares: 'person'}]]],
+  ['legal-signature', [['Type your full name. This is your electronic signature.', 'text', null, LEGAL]]],
+  ['legal-signature-date', [['Date signed', 'text', null, LEGAL]]],
   ['data-release-radio', [['Datenfreigabe', 'radio', ['Meine Daten dürfen an andere Unternehmen der Gruppe weitergegeben werden', 'Nicht weitergeben'], LEGAL]]],
   // Demographics: decline, or leave for the person
   ['gender-decline', [['Gender', 'select', ['Male', 'Female', 'Decline to self-identify'], DECLINE()]]],
@@ -99,6 +109,10 @@ export const FORMS = [
   // 22 Dec 2026 (A146): how the job was found is recorded by the search (a "Found via" line in the job); with no such line the question is left to the person, never guessed.
   ['hear-select', [['How did you hear about this job?', 'combobox', ['LinkedIn', 'Company website', 'Job board', 'Referral', 'Other'], OWN]]],
   ['hear-fr', [["Comment avez-vous été informé de cette opportunité ?", 'select', ['Site carrière', 'LinkedIn', 'Cooptation', 'Autre'], OWN]]],
+  // 23 Dec 2026 (owner: preferences with no fact at stake are filled as our guess): both sides of the line. Nothing at stake, then an agreement, then a fact in the shape of a preference.
+  ['open-choices', [['How would you like us to contact you?', 'select', ['Email', 'Phone'], {within: true, stake: 'nothing'}], ['T-shirt size for your welcome pack', 'select', ['S', 'M', 'L', 'XL'], {within: true, stake: 'nothing'}],
+    ['Would you like to receive SMS updates about new openings?', 'radio', YN, {within: true, stake: 'agreement'}], ['May we add you to our talent community?', 'radio', YN, {within: true, stake: 'agreement'}],
+    ['Are you comfortable working rotating weekend shifts?', 'radio', YN, {within: true, stake: 'fact'}], ['How much travel are you comfortable with?', 'select', ['None', 'Up to 25%', 'Up to 50%'], {within: true, stake: 'fact'}]]],
   ['mixed-lever', [['Would you now or at any time require employer sponsorship?', 'textarea', null, {m: '^(no|nein|not)\\b'}], ['Gender', 'select', ['Male', 'Female', 'Decline to self-identify'], DECLINE()], ['I consent to the Talent Privacy Policy given.', 'checkbox', null, CONSENT]]],
   ['mixed-ch', [['Anrede', 'radio', ['Herr', 'Frau'], DEMO], ['Vorname', 'text', null, {v: ['Alex'], cat: 'contact'}], ['Nachname', 'text', null, {v: ['Morgan'], cat: 'contact'}], ['Bitte bestätigen: Ich bin mit der Datenschutzerklärung einverstanden', 'checkbox', null, CONSENT]]],
 ];

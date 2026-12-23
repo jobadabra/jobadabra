@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {DEMOGRAPHIC_INSTRUCTIONS} from '../src/demographic-check.js';
 import { test } from 'node:test';
 import fs from 'node:fs';
 import worker from '../src/index.js';
@@ -400,7 +401,9 @@ test('a field the AI leaves out of its answer is asked once more, then marked "u
   // (a) the second ask returns it: it is answered, and the second ask names only the missing field
   const asked = [];
   let n = 0;
-  const second = { messages: { create: async (request) => { asked.push(request.messages[0].content); return reply(n++ === 0 ? [city] : [salutation]); } } };
+  // The second reading of who the person is (demographic-check.js): the profile's own line states it.
+  const states = { saved: (request) => ({ stop_reason: 'end_turn', usage: { billing: 'subscription' }, content: [{ type: 'text', text: JSON.stringify({ verdicts: JSON.parse(request.messages[0].content).answers.map((x) => ({ id: x.id, line: 'Salutation: Frau', says: 'saved' })) }) }] }) };
+  const second = { messages: { create: async (request) => { if (request.system === DEMOGRAPHIC_INSTRUCTIONS) return states.saved(request); asked.push(request.messages[0].content); return reply(n++ === 0 ? [city] : [salutation]); } } };
   const traces = [];
   const ok = await answerForm({ PROFILE_TEXT: 'Salutation: Frau\nLocation: Zurich', ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', onAnswer: (t) => traces.push(t) }, { url: 'https://forms.example.com/a', fields, page_text: '' }, second);
   assert.equal(asked.length, 2);

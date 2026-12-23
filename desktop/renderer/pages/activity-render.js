@@ -146,7 +146,7 @@ const hasOnlyOwnLog = run => !!(run?.waiting || run?.starting);
 
 const noteOf = run => (run.rescoreJob ? '' : run.note);   // the title of one job's re-score says "1 job" already
 // Whether the card's box names what happened in full (a limit, a stop, a wait, a failure with its reason), so the header does not say it again.
-const boxTells = run => !!(aiLimitHead(run) || stoppedHead(run) || waitedHead(run) || failureHead(run)?.problem);
+const boxTells = run => !!(run.skipped || aiLimitHead(run) || stoppedHead(run) || waitedHead(run) || failureHead(run)?.problem);
 // Plain text under the top only when it adds something (owner, 14 Dec 2026: "Re-scored 1 job" and "Insight failed" stood twice): the top's own title, or a bare "<name> failed", is said already.
 function hideRepeated(run) {
   const bare = $('activity-result').textContent.trim();

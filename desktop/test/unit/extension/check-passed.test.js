@@ -8,7 +8,7 @@ import {msSinceOurMove, noteMove} from '../../../../extension/own-moves.js';
 
 const parseMark = url => new URL(url).hash.match(/jobpilotto-fill=([^&]+)/)?.[1] || '', URL_ = 'https://jobs.example.test/a#jobpilotto-fill=s1';
 /** A held tab: `page` {doc, widget (its check shows as done), kind (the AI's fresh look)}; `refuse`: the app does not take the form back. */
-async function rig({reason = 'captcha_preflight', judged = false, kind = {role: 'form'}, refuse = false, judge = true, sinceOurs = () => null, onTell = () => {}} = {}) {
+async function rig({reason = 'captcha_preflight', judged = false, kind = {role: 'form'}, refuse = false, judge = true, answers, sinceOurs = () => null, onTell = () => {}} = {}) {
   const logged = [];
   const stored = {}, page = {doc: 'd1', widget: false, kind}, tab = {id: 7, windowId: 3, url: URL_, status: 'complete'}, told = [], did = [];
   let stopped = false;
@@ -18,7 +18,7 @@ async function rig({reason = 'captcha_preflight', judged = false, kind = {role: 
   const run = createBackgroundSession({chrome: globalThis.chrome, parseMark});
   await run.start({session: 's1', url: URL_, mode: 'auto'});
   const checks = createCheckPassed({sinceOurs, note: (area, message, fields) => logged.push([message, fields]), owned: () => run, go: async () => did.push('go'), hold: async () => did.push('hold'), done: () => did.push('done'), isStopped: () => stopped, jobOf: async () => 'job',
-    tell: async (_, payload) => { await onTell(); told.push(payload); return {ok: !refuse}; }, judge: async () => { did.push('judge'); return judge; },
+    tell: async (_, payload) => { await onTell(); told.push(payload); return {ok: !refuse, ...(answers ? {answers} : {})}; }, write: async (session, given) => { did.push(['write', session, given]); return given; }, judge: async () => { did.push('judge'); return judge; },
     reader: () => ({askKind: async () => { did.push('look'); return page.kind; }, readAgain: async () => { did.push('read'); }})});
   await run.requireManual('s1', reason);
   await checks.held('s1', 7, judged);
@@ -35,7 +35,7 @@ test('the check shows as done on the same page: solved, and the same tab is fill
   const before = await rig();
   before.page.widget = true;
   assert.equal(await before.checks.look('s1'), 'on');
-  assert.deepEqual([before.told, before.did, await before.run.mayContinue('s1')], [[{action: 'check-passed', solved: true}], ['go', 'read'], true]);
+  assert.deepEqual([before.told, before.did, await before.run.mayContinue('s1')], [[{action: 'check-passed', solved: true, acted: false}], ['go', 'read'], true]);
   assert.equal(await before.run.observe('s1', 'form', true), '', 'its first look does not hand the same form over for the check just solved');
   assert.equal(await before.run.observe('s1', 'no-form', true), 'captcha_runtime', 'a new check in front of the page does');
   const after = await rig({reason: 'captcha_runtime', judged: true});
@@ -49,7 +49,7 @@ test('a new page after the check goes on without a word of "solved"; a new page 
     const r = await rig({reason});
     r.page.doc = 'd2';
     assert.equal(await r.checks.look('s1'), 'on');
-    assert.deepEqual([r.told, r.did], [[{action: 'check-passed', solved: false}], ['look', 'go', 'read']], 'looked at first, then lifted');
+    assert.deepEqual([r.told, r.did], [[{action: 'check-passed', solved: false, acted: false}], ['look', 'go', 'read']], 'looked at first, then lifted');
     const again = await rig({reason, kind: {role: 'no-form', botCheck: true}});
     again.page.doc = 'd2';
     assert.equal(await again.checks.look('s1'), 'still');
@@ -133,7 +133,7 @@ test('the site\'s own reloads never count as asking again, and the person who th
   await r.checks.tried('s1', {acted: false});   // the live view opens
   r.page.widget = true;   // the person solves it on the page now shown
   assert.equal(await r.checks.look('s1'), 'on');
-  assert.deepEqual(r.told.at(-1), {action: 'check-passed', solved: true});
+  assert.deepEqual(r.told.at(-1), {action: 'check-passed', solved: true, acted: false});
 });
 
 test('a new page after the person acted on an earlier one counts; a click on the page being looked at does not count that page', async () => {
@@ -171,4 +171,21 @@ test('no start is made over a row whose pass is being taken; a refused one says 
   r.page.widget = true;
   assert.equal(await checks.look('s1'), 'on');
   assert.deepEqual([during, (await checks.start(command)).ok], [null, true]);
+});
+
+test('A216: an answer given while the check stood is written once the page is let go, before the form is judged; never on a refused pass or a page that still asks', async () => {
+  const answers = [{label: 'Location', value: 'Geneva'}];
+  const r = await rig({reason: 'captcha_runtime', judged: true, answers});
+  assert.deepEqual(r.did, [], 'nothing while the check stands');
+  r.page.widget = true;
+  assert.equal(await r.checks.look('s1'), 'on');
+  assert.deepEqual(r.did, ['go', ['write', 's1', answers], 'judge', 'done']);
+  assert.deepEqual(r.told.at(-1), {action: 'check-answered', placed: answers}, 'only now the app lets go of them');
+  const refused = await rig({reason: 'captcha_runtime', judged: true, answers, refuse: true});
+  refused.page.widget = true;
+  await refused.checks.look('s1');
+  const still = await rig({answers, kind: {role: 'no-form', botCheck: true}});
+  still.page.doc = 'd2';
+  await still.checks.look('s1');
+  assert.deepEqual([refused.did, still.did], [[], ['look']]);
 });

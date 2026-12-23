@@ -3,7 +3,7 @@
 // and the session's "what Claude needs". Guarded by test/guards/rules/question-lists.test.js and test/unit/main/question-queues.test.js.
 import {wholeOf} from '../renderer/full-question.js';
 import {createHash} from 'node:crypto';
-import {classify} from './question-reuse.js';
+import {classify, CONSENT_RULE_AT} from './question-reuse.js';
 import {keyOf, looksLikeFieldId} from '../renderer/question-filter.js';
 
 const MAX = 600;
@@ -42,8 +42,8 @@ export async function ensure(storage, labels, {answered: answersNow = null, fact
   // judged again: never judged, judged before answers could be deduced (no v: once), the saved answer its proposal came from changed (or is gone),
   // its Your details fact was emptied, or a fact was added since it was judged (a question kept as asked may now be answered from there)
   const missingScope = entry => marketScope && ['reusable', 'details'].includes(entry.reuse) && !isJobOnly(entry) && typeof entry.marketPay !== 'boolean';
-  // Why (21 Dec 2026, Codex review on #5108): a right-to-work verdict kept from before the form check read the table says no country; judged once more, or the check never uses the table for it.
-  const stale = entry => entry && (entry.v !== VERSION || lacksCountry(entry) || (entry.reuse === 'consent' && typeof entry.ordinaryConsent !== 'boolean') || missingScope(entry) || (answersNow && entry.covered_by && now.get(entry.covered_by) !== entry.from)
+  // Why (21 Dec 2026, Codex review on #5108; 23 Dec 2026, owner "All, never ask"): a verdict kept from before its rule changed is judged once more: a right-to-work one that says no country, a consent one judged when certifications and agreements were still the person's (consentRule).
+  const stale = entry => entry && (entry.v !== VERSION || lacksCountry(entry) || (entry.reuse === 'consent' && entry.consentRule !== CONSENT_RULE_AT) || missingScope(entry) || (answersNow && entry.covered_by && now.get(entry.covered_by) !== entry.from)
     || (factsNow && (moved(entry) || (entry.reuse === 'details' ? !have.has(entry.fact) : (entry.sig || '') !== sig))));
   // A question still open when it was judged may be what the person just answered in other words (13 Dec 2026: "Notice period" saved, "When can you start?" stayed open on every other form).
   // No signature (kept by an older version, or judged with the answers unread) counts as changed: asked once more, within the same limit.
@@ -79,12 +79,12 @@ export function askedBefore(verdicts, label, {url = '', company = ''} = {}) {
 // sighting stays with its job (its drawer); the second is kept: the Set of labels, .from: label -> the earlier wordings (their typed answer is reused).
 export async function judge(storage, labels, options = {}) {
   const {verdicts} = await ensure(storage, labels, options);
-  const keep = new Set(), from = new Map(), next = {...verdicts};
-  for (const label of labels) {
-    const v = verdicts[keyOf(label)];
-    if (v?.reuse !== 'reusable' || v.covered_by || isJobOnly(v)) continue;
-    const before = askedBefore(verdicts, label, options);
-    if (!before.length) continue;
+  const again = labels.map(label => ({label, v: verdicts[keyOf(label)]})).filter(({v}) => v?.reuse === 'reusable' && !v.covered_by && !isJobOnly(v))
+    .map(each => ({...each, before: askedBefore(verdicts, each.label, options)})).filter(({before}) => before.length);
+  // Why (owner, 23 Dec 2026: "ask the user only when we need his input"): one a saved source answers (lib/ask-sources.js) is no question, so it is not kept as one.
+  const had = again.length && options.sourceHas ? await options.sourceHas(again.map(({label}) => label)) : new Set();
+  const keep = new Set(), from = new Map(), next = {...cached(storage)};
+  for (const {label, v, before} of again.filter(each => !had.has(each.label))) {
     keep.add(label);
     from.set(label, [...new Set(before.map(job => job.label).filter(Boolean))]);
     next[keyOf(label)] = {...v, promoted: {url: options.url || '', company: options.company || '', at: new Date().toISOString().slice(0, 10)}};
@@ -141,7 +141,9 @@ export function record(storage, labels, {url = '', company = ''} = {}) {
     const entry = next[keyOf(label)];
     if (!entry) continue;
     const jobs = (entry.jobs || []).filter(job => job.url !== url);
-    next[keyOf(label)] = {...entry, question: entry.question || label, asked: (entry.asked || 0) + 1, blocked: true, jobs: url ? [...jobs, {url, company}].slice(-5) : jobs};
+    // Why (23 Dec 2026): a saved line was handed to this fill (lib/ask-sources.js) and the field stayed empty all the same: from now on the person is asked.
+    const missed = entry.sourceHad && entry.sourceHad.url !== url ? {sourceMissed: true} : {};
+    next[keyOf(label)] = {...entry, ...missed, question: entry.question || label, asked: (entry.asked || 0) + 1, blocked: true, jobs: url ? [...jobs, {url, company}].slice(-5) : jobs};
     changed = true;
   }
   if (changed) storage.saveSettings({questionVerdicts: next});

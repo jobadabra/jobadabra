@@ -186,6 +186,12 @@ test('the rule takes a chosen place only when the form asks where the role is, n
   assert.match(PERMIT_RULE, /waits_on:[^.]*for this role/);
 });
 
+// A241 (23 Dec 2026): "Are you authorized to work in the country you currently reside in?" was left asked with the home and the table both saved: the rule gave no country for it.
+test('A241: the rule reads the country lived in from the saved home address; a residence question names it', async () => {
+  const { PERMIT_RULE } = await import('../src/work-answer.js');
+  assert.match(PERMIT_RULE, /country the applicant lives in now[^]*home address <profile> states, named true; \[\] when it states none/);
+});
+
 // A207, 22 Dec 2026: the card said "no answer in the kit, Profile or your details" though the person's rows were all saved: they just differ between the job's countries.
 test('a question held because the countries disagree says so; a missing row or one country does not', () => {
   const swiss = table('yes, freely'), ask3 = (countries, named = false) => applyPermits([guess], [{ ...read, countries, named }], [radio], swiss).answers[0];
@@ -194,4 +200,24 @@ test('a question held because the countries disagree says so; a missing row or o
   assert.equal(ask3(['DE', 'BR']).differs, undefined, 'a country with no row is missing, not different');
   assert.equal(ask3(['BR']).differs, undefined);
   assert.equal(heldKinds([ask3(['DE', 'GB'])], new Set(['q']))[0].differs, true, 'the flag reaches the page');
+});
+
+// Owner, 23 Dec 2026: "Is your citizenship one of these?" is a saved fact read correctly: the code answers it from the person's nationality, never the AI.
+const listed = (countries) => ({ asks: 'citizen_of', countries, named: true, searched: false, yes: 'Yes', no: 'No' });
+
+test('citizenship of a listed country is read from the saved nationality: yes, no, or asked', () => {
+  assert.equal(fromTable(listed(['CU', 'IR']), table('yes, freely', ['FR'])), false);
+  assert.equal(fromTable(listed(['FR', 'IR']), table('yes, freely', ['FR'])), true);
+  assert.equal(fromTable(listed(['FR']), table('yes, freely', ['fr'.toUpperCase(), 'CH'])), null, 'one citizenship in the list and one not: "most recent" is theirs to say');
+  assert.equal(fromTable(listed(['CU']), table('yes, freely', [])), null, 'no saved nationality: asked');
+  assert.equal(fromTable(listed([]), table('yes, freely', ['FR'])), null);
+});
+
+test('the table types the citizenship answer in the form words, and says nothing about a country it has no row for', () => {
+  const q = { field: 'q', label: 'Are you NOT a citizen of any of these countries?', type: 'radio', options: ['I am', 'I am not'] };
+  const ai = { field: 'q', value: 'I am not', category: 'knockout', use: 'propose', fact: 'none' };
+  const done = applyPermits([ai], [{ field: 'q', ...listed(['CU', 'IR']), yes: 'I am', no: 'I am not' }], [q], table('yes, freely', ['FR']));
+  assert.deepEqual([done.answers[0].value, done.answers[0].use, done.answers[0].computed, done.unknown], ['I am not', 'fill', 'work_table', []]);
+  const asked = applyPermits([ai], [{ field: 'q', ...listed(['CU']), yes: 'I am', no: 'I am not' }], [q], table('yes, freely'));
+  assert.deepEqual([asked.answers[0].value, asked.answers[0].declares, asked.unknown], ['', 'held', []]);
 });

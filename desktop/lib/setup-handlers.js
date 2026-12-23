@@ -42,6 +42,7 @@ import {registerLiveViewHandlers, requiredLeft} from './live-view-handlers.js';
 import {beingSent} from '../renderer/session-state.js';
 import {setSend} from './send-step.js';
 import {createLiveWindow, sweepOldWindows} from './live-window.js';
+import * as formReview from './review.js';
 import {createReviewAnswers} from './review-answers.js';
 import {handBack, goOnHeld} from './held-answer.js';
 import {createAfterEdit} from './named-refusal.js';
@@ -87,7 +88,7 @@ export function registerSetupHandlers(ctx) {
     onPerson: (id, acted) => { parts()?.browser().checkTried(id, acted).catch(() => appLog('apply', 'check: the person could not be said to the page', {session: id})); },
     keepEdit, savedAt, liveWindow: ctx.BrowserWindow ? createLiveWindow({BrowserWindow: ctx.BrowserWindow, here: ctx.here, hidden: ctx.HIDDEN, getMain: getWindow, background: ctx.windowBackground, onClosed: (session, owner) => { liveViews?.retireOwnedBy(session, owner); toWindow('liveWindow', {session, open: false}); }}) : null,
     review: createReviewAnswers({page: heldPage, kept: id => keptFormsFor(storage).keptAnswers(id), savedAt, keepEdit, keepFile, handBack: id => handBack(terminals.record(id), backgroundApplyFor(storage).heldParts), log: appLog, ready: id => terminals.record(id)?.background?.state === 'ready_for_review'}),
-    keepFile, filling: id => fillingHidden(terminals.record(id) || {}), beingSent: id => beingSent(terminals.record(id)), sendStep: (id, send) => { setSend(id, send); terminals.report(id, {event: 'note', message: ''}); }});
+    keepFile, formDone: id => formReview.allStates().some(state => state.id === id && state.ready === true), filling: id => fillingHidden(terminals.record(id) || {}), beingSent: id => beingSent(terminals.record(id)), sendStep: (id, send) => { setSend(id, send); terminals.report(id, {event: 'note', message: ''}); }});
   handleImportant('notionConnect', 'Connecting Notion', async (_, pasted) => {   // about Notion
     const cleaned = cleanSecret(pasted), {value: token, error} = cleaned;
     if (error) return {ok: false, error: displayText(cleaned, error)};
@@ -115,7 +116,7 @@ export function registerSetupHandlers(ctx) {
     const before = storage.settings();
     const saved = storage.saveSettings(patch);
     trackSetup(patch, before);
-    if (!DEMO && patch?.schedule && 'search' in patch.schedule) hosted.pushSchedule(storage).then(done => { if (done.ok && !done.skipped) toWindow('hostedArrived', {added: 0}); }).catch(() => {});   // Always on's card then shows the new next search. Why (ap 2/6, 11 Nov 2026): How often reaches the cloud schedule; a failed push is retried at the next start (hoursSent says what the site took)
+    if (!DEMO && patch?.schedule && 'search' in patch.schedule) hosted.pushSchedule(storage).then(done => { if (done.ok && !done.skipped) toWindow('hostedArrived', {added: 0}); }).catch(() => {});   // Always on's card then shows the new next search. Why (ap 2/6, 11 Nov 2026): How often reaches the cloud schedule; a failed push is retried at the next start (hoursHeld says what the site took)
     return forWindow(saved);   // the same shape as the window's state: the account switch must not flip to ON for an unset (assist) setting
   });
   ipcMain.handle('saveSecret', (_, name, pasted) => {

@@ -28,12 +28,12 @@ export const ownerSecret = storage => String(storage.secret('READY_OWNER_SECRET'
 const call = async (storage, route, options = {}) => callWith(storage, route, {...options, key: await keyFor(storage, options), headers: {'x-ready-owner': ownerSecret(storage)}});
 
 // The server no longer holds the form (a deploy or the container's sleep dropped the held tabs, or the night ended): its 410 "gone", or a 404 that says "held".
-export const GONE_LINE = 'The server no longer holds this filled form (it restarted or the night ended). Press Fill now to fill it again.';
+export const GONE_LINE = 'The server no longer holds this filled form (it restarted or the night ended).';
 const reasonOf = result => (result.error === UNAVAILABLE ? '' : String(result.error || ''));   // the site's own words, '' when it gave none
 const isGone = result => result.status === 410 || (result.status === 404 && /\bheld\b/.test(reasonOf(result)));
 // Only a refused owner reads "not on": a 401, or a 404 without a reason of Ready to send's own (the route is off). The site's reasons are said in plain words.
 export const NOT_ON = 'Ready to send is not on for this install.';
-const REASONS = {'no queued night to run': 'Nothing was sent for tonight yet: press Fill now to send and start it.', 'already started': 'Filling has already started on the server.', 'the queue refused the night': 'The server could not hand the night to its filler just now. Press Fill now again in a minute.',
+const REASONS = {'no queued night to run': 'Nothing was sent for tonight yet: it has not been sent to the server yet.', 'already started': 'Filling has already started on the server.', 'the queue refused the night': 'The server could not hand the night to its filler just now. Try again in a minute.',
   'capped: this night reached its spending limit': 'This night reached its spending limit, so it is not filled again.', 'nothing is filling': 'Nothing is filling on the server now.',
   'already filling': 'This form is already being filled, or waits its turn.'};
 const refusedOwner = result => result.status === 401 || (result.status === 404 && !reasonOf(result));
@@ -135,6 +135,8 @@ export async function heldForm(storage, job, options = {}) {
   const got = await callWith(storage, `/api/ready/form?job=${encodeURIComponent(job)}`, {...options, key: await keyFor(storage, options)});
   return got.status === 404 ? none : got;   // the route answers 200 for every form, also one that is over: a 404 is a site that holds no forms (agreed with the site's side, 23 Dec 2026), not a connection to try again
 }
+/** Tells the site its copy of this form can go: `done` 'kept' (it is on this computer) | 'sent' | 'cancelled'. May be told again. -> {ok} or {ok: false, status?, error}; never throws. */
+export const heldDone = async (storage, job, done, options = {}) => (heldFormsOn() ? callWith(storage, '/api/ready/form', {method: 'POST', body: {job, done}, ...options, key: await keyFor(storage, options)}) : {ok: false, error: UNAVAILABLE});
 /** Opens its live view, the key in a header and never in the address -> {send(object), close()}; `closed` is heard once, also for a connection that never opened (then it throws too). */
 export async function heldSocket(storage, job, {message, closed}, {WebSocketClass = globalThis.WebSocket, timeout = 15000, ...options} = {}) {
   const key = heldFormsOn() ? await keyFor(storage, options) : '';

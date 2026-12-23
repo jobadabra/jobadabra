@@ -128,8 +128,27 @@
     const clicked = () => el.getAttribute('aria-invalid') !== 'true' && window.__jobadabraReadBack?.ownPick?.(el) === true;
     return !!wanted && (accepts(row, el, wanted) || clicked());
   };
+  /** The empty text boxes that follow a menu, by name, nearest first, at most 5: where the app's AI looks for the one that takes what the menu's catch-all does not say (fill-one.js). */
+  window.__jobadabraBoxesAfter = async label => {
+    const menu = fieldElement(await find(label) || {}), all = (await window.__jobadabraDescribeForm?.()) || [];
+    return !menu ? [] : all.filter(item => ['text', 'textarea'].includes(item.type) && item.label && !item.legal).map(item => ({label: item.label, el: elOf(item.field)}))
+      .filter(({el}) => el && !String(el.value || '').trim() && menu.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).slice(0, 5).map(item => item.label);
+  };
+  /** The box named `box` did not take the words that the menu named `label` could not hold: it stays an open question while that menu shows `chose` (page/required-mark.js owed). `box` '': one of `maybe` takes them, so the menu itself stays open (page/read-back.js unsaid). */
+  window.__jobadabraOwe = async (label, box, chose, maybe = []) => {
+    const at = async name => fieldElement(await find(name) || {}), menu = await at(label), shows = String(chose).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    if (!menu) return false;
+    menu.dataset.jobadabraOwes ||= String(performance.now());
+    const owed = box && await at(box);
+    if (owed) { owed.dataset.jobadabraOwed = JSON.stringify([menu.dataset.jobadabraOwes, shows]); return true; }
+    for (const name of maybe) { const one = await at(name); if (one) one.dataset.jobadabraMaybe = menu.dataset.jobadabraOwes; }
+    menu.dataset.jobadabraUnsaid = shows;
+    return true;
+  };
   // The stage a Use missed at, one fixed code for the log (never the answer).
   const missWhy = (result, current, row, armed) => (result?.error ? 'fill-error' : result?.held ? 'page-held' : current?.field !== row.field ? 'field-moved' : armed ? 'menu-armed' : 'not-held');
+  // Which refusal a fill-error was (A216): the page is stopped (a hand-over, Stop), its helpers did not load, or the type of what was thrown.
+  const errorKind = result => (result.stopped ? 'stopped' : result.errorKind || 'not-loaded');
   // A write count alone is only an attempt. Verify that the same control still holds the requested value.
   window.__jobadabraFillOne = async (label, value, person = false) => {
     try {
@@ -137,6 +156,7 @@
       // `why`: one fixed code for the log, never the answer (A164: "could not fill one field asked from the app" named no cause).
       if (!row) return {ok: false, why: 'no-field'};
       if (!value || !window.__jobadabraExtensionFill) return {ok: false, why: value ? 'no-fill' : 'no-value'};
+      if (window.__jobadabraFillKit?.holdValues?.([{value}]).held.length) return {ok: false, why: 'value-refused'};   // A229: our own mark is no answer
       const wanted = valueFor(fieldElement(row), value);
       if (!wanted) return {ok: false, why: 'value-refused'};
       // The person's own press is a new try: what the fill's own tries used up on this control (page/attempts.js) does not refuse it.
@@ -150,7 +170,7 @@
       // Chrome's page translation rewrites the form's words, but not the answers.
       const armed = !!el?.closest('[data-jobadabra-armed]');
       const why = ok ? '' : missWhy(result, current, row, armed);
-      return {ok, armed, ...(why ? {why} : {}), ...(armed ? {label: row.label} : {}),   // the armed menu is read back under the field's own words
+      return {ok, armed, ...(why ? {why} : {}), ...(why === 'fill-error' ? {kind: errorKind(result)} : {}), ...(armed ? {label: row.label} : {}),   // the armed menu is read back under the field's own words
         translated: /\btranslated-(ltr|rtl)\b/.test(document.documentElement.className)};
     } catch { return {ok: false, why: 'threw'}; }
   };

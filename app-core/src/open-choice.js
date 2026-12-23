@@ -1,0 +1,10 @@
+// What an answer puts at stake, read by the AI in the form answers call: a preference with nothing at stake is filled as our own guess, everything else keeps its floors.
+// Why (owner, 23 Dec 2026, "Preferences with no fact at stake": "Yes, fill them in (Recommended)"): such a question waited for the person although no answer to it can be wrong. Filled in every mode,
+// Full automation too, marked as a guess and changeable. Not a fact, a permit, a legal or private matter, pay, or anything an employer can reject on; in doubt a fact is at stake and it stays a suggestion.
+// Used by answer-facts.js typeGuess and extension.js. Guarded by app-core/test/open-choice.test.js.
+export const STAKE_SCHEMA = { at_stake: { type: 'string', enum: ['fact', 'agreement', 'nothing'] } };
+export const STAKE_RULE = `at_stake: what the applicant would put at stake if your answer were not the one they would give. "fact": it says something about them that can be true or false, or that an employer can weigh or reject on (experience, skills, languages, availability, dates, hours, shifts, travel, place, office days, pay, permits, health, what they did or hold). "agreement": it signs them up to, or lets the employer do, something (messages, job alerts, a newsletter, a talent pool, keeping or sharing data, terms). "nothing": a plain matter of taste or convenience where every offered answer is equally true and harmless (which of the contact details given to use first, the language of the interview among those they speak, a T-shirt size, a favourite topic). When in doubt: "fact".`;
+
+const OPEN = ['normal', 'preference'], FACTS = ['none', 'other_saved', 'contact', 'languages'];
+/** Whether a guessed answer is a preference with nothing at stake. An answer without the reading (an older kept one) never is. */
+export const nothingAtStake = (answer) => answer.at_stake === 'nothing' && OPEN.includes(answer.category) && (!answer.fact || FACTS.includes(answer.fact)) && !['person', 'worked_here', 'held'].includes(answer.declares);

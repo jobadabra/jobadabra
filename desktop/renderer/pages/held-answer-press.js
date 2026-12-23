@@ -43,13 +43,16 @@ function afterName(key, question) {
 /**
  * `item`: the held session; `given`: [{question, value}] typed in the drawer, {question, key, picks} for the options picked of a several-choice question, or {question, tick, key, text} for an agreement ticked there; `on`: the drawer's callbacks (toast): the keep question (a test answers it);
  * `more`: something else is still asked; `earlier`: what was written before this one, for the one keeping. -> 'done' (written, the run goes on), 'gone' (the page is not held:
- * fill it again), 'refused' (the page took none of the answers: said in a toast, the form stays as it was), or 'failed' (the call itself failed, e.g. a browser that did not answer: same toast; a pick stays chosen to be sent again).
+ * fill it again), 'words' (the list took its catch-all and nobody could say which box takes the words: the live preview), 'refused' (the page took none of the answers: said in a toast, the form stays as it was), or 'failed' (the call itself failed, e.g. a browser that did not answer: same toast; a pick stays chosen to be sent again).
  */
 export async function answerInPage(item, given, on, {more = false, earlier = []} = {}) {
   pressed('answer');
   const result = await Promise.resolve(window.pilot.sessionAnswerHeld(item.id, given.map(sent), more)).catch(error => ({ok: false, error: String(error?.message || error)}));
   if (result?.gone) return 'gone';
-  if (!result?.ok) {
+  for (const one of given) one.landed = result?.written?.find(each => each?.label === one.question && each.chose) || null;   // the list's own option that went in, when it is not the answer's words (A243)
+  const wordsOut = !result?.ok && given.length > 0 && given.every(one => one.landed?.details?.ok === false);   // the list took its catch-all; the person's words are still to go in, and the run waits
+  if (wordsOut && given.some(one => !one.landed.details.label)) return 'words';
+  if (!result?.ok && !wordsOut) {
     const missed = (result?.written || []).filter(each => !each?.ok).map(each => each.label).filter(Boolean);   // the fields that did not take their answer: named, their typed values kept in the drawer
     on.toast?.(t('pagesReadyTab.answerNotTaken'), result?.error || notTaken(result, missed, given), sessionPlace(item), 'warn');
     return missed.some(label => given.some(one => one.question === label)) ? 'refused' : 'failed';   // the page's own no to this field, or anything else (A112)

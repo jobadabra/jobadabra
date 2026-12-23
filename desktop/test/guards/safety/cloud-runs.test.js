@@ -250,6 +250,30 @@ test('A118: a filled form\'s page is kept here; its card outlives our copy, and 
   assert.deepEqual([r.records.has(filled[0].id), r.settings.cloudRuns.entries.filter(entry => entry.state === 'filled')], [false, []]);
 });
 
+test('home after two days: the copy our server still has comes back and may then be deleted; a Cancel deletes the other one', async () => {
+  const kept = new Map(), told = [], open = {ok: true, form: {held: true}, press: {state: 'idle'}};
+  const keeper = {keepServed: (session, at) => !!kept.set(session, at), has: session => kept.has(session), savedAt: session => (kept.has(session) ? 5 : 0)};
+  const r = rig({keeper, jobs: {apply: [], ready: [job(3), job(4)]}});
+  let form = open;
+  Object.assign(r.site.api, {heldFormsOn: () => true, heldForm: async () => form, heldDone: async (_s, code, done) => { told.push(`${code} ${done}`); return {ok: true}; }});
+  await r.runs.leave('lock');
+  r.now = SLOT;
+  const row = r.site.start('fill', ['prepared', 'prepared']);
+  row.state = 'finished';
+  for (const each of row.jobs) each.at = new Date(SLOT).toISOString();
+  r.now = T0 + 48 * HOUR;
+  await r.runs.back({all: true});
+  assert.deepEqual([[...kept.values()], told], [[url(3), url(4)], []], 'saved here, and nothing told while the site still holds it');
+  form = {ok: true, form: {held: false, ended: 'hold_over', copyUntil: T0 + 192 * HOUR}, press: {state: 'idle'}};
+  const [, second] = [...r.records.keys()];
+  await r.store.handoff(url(4), second, '', 'cancelled');   // the controller's Cancel: the store, then the row leaves
+  r.records.delete(second);
+  await r.runs.back({all: true});
+  assert.deepEqual(told.sort(), ['J3 kept', 'J4 cancelled']);
+  await r.runs.back({all: true});
+  assert.equal(told.length, 2);
+});
+
 test('turning it off: results first; what cannot be asked is counted, kept, and written when the site answers again', async () => {
   const r = rig({jobs: {apply: [job(1), job(2)]}});
   await r.runs.leave('lock');
@@ -337,4 +361,55 @@ test('a scheduled run takes the fitting jobs and leaves an oversized job here', 
   assert.deepEqual(r.site.posts[0].jobs.map(each => each.id), ['J2']);
   assert.equal(await r.state(1), '');
   assert.equal(await r.state(2), 'cloud');
+});
+
+// One job the person named (the ⋯ menu's two items; owner, 23 Dec 2026: "only named runs for this install").
+const session = r => [...r.records.keys()][0];
+
+test('a named fill-only run is one job, starts at once, and can never send; this computer leaves it alone meanwhile', async () => {
+  const r = rig();
+  assert.deepEqual(await r.runs.one(url(2), false, r.jobs.apply), {ok: true});
+  const [batch] = r.site.posts;
+  assert.deepEqual([r.site.posts.length, batch.task, batch.named, batch.jobs.map(each => each.id), Date.parse(batch.fillAt)], [1, 'fill', true, ['J2'], T0]);
+  assert.ok(batch.run, 'a run name, so its result can be collected');
+  assert.ok(!JSON.stringify(batch.jobs).includes('autoConfirmedAt'), 'no permit to send travels with a fill-only run');
+  assert.deepEqual([await r.state(2), (await r.store.read(url(2))).mode], ['cloud', 'fill'], 'recorded here as a run that only fills');
+  assert.equal((await r.store.claim(url(2), session(r), 'mac', AUTO)).ok, false, 'the hidden browser cannot fill it too');
+  assert.equal((await r.store.reserve(url(2), session(r), 'mac', {answers: []}, AUTO)).submit, false, 'no press can be reserved for it');
+  assert.deepEqual(await r.runs.one(url(1), false, r.jobs.apply), {ok: false, code: 'busy'}, 'one named run at a time');
+  r.now += 60000;
+  await r.runs.back({all: true});
+  assert.equal(await r.state(2), 'cloud', 'the person being back does not take a run they just asked for');
+  assert.equal(r.used.length, 0, 'no schedule of theirs is spent');
+});
+
+test('a named send carries its own confirmation, and Stop reaches our server', async () => {
+  const r = rig();
+  assert.deepEqual(await r.runs.one(url(1), true, r.jobs.apply), {ok: true});
+  assert.deepEqual([r.site.posts[0].task, r.site.posts[0].named, r.site.posts[0].jobs.length], ['auto', true, 1]);
+  assert.equal(await r.runs.stopFor(session(r)), true);
+  assert.deepEqual(r.site.stopped, ['J1']);
+});
+
+test('only named runs for this install: nothing goes by itself at lock or quit', async () => {
+  const r = rig({settings: {cloudOnly: true}});
+  assert.equal(await r.runs.leave('lock'), 0);
+  assert.equal(r.site.posts.length, 0);
+});
+
+test('a named run without the yes, refused by our server, or for a job with an application open: nothing is kept', async () => {
+  assert.deepEqual(await rig({allowed: false}).runs.one(url(1), false, [job(1)]), {ok: false, code: 'consent'});
+  const r = rig();
+  r.site.refuse = {ok: false, status: 403, code: 'fill-first', error: 'Fill one first.'};
+  assert.deepEqual(await r.runs.one(url(1), true, r.jobs.apply), {ok: false, code: 'fill-first', error: 'Fill one first.'});
+  assert.deepEqual([r.runs.elsewhere('one', T0), r.settings.cloudRunRefused], [false, undefined]);
+  assert.equal(await r.state(1), 'needs_user_handoff', 'it can be applied to again');
+  assert.deepEqual(await r.runs.one(url(2), false, r.jobs.apply), {ok: false, code: 'fill-first', error: 'Fill one first.'});
+  assert.equal(await r.state(2), 'needs_user_handoff', 'a refused fill-only run is this computer\'s again too');
+  r.records.clear();
+  r.site.refuse = null;
+  await r.store.queue(url(3), 'mine', 'fill', {...AUTO, mode: 'fill'});
+  r.records.set('mine', {id: 'mine', url: url(3)});
+  assert.equal((await r.runs.one(url(3), false, [job(3)])).ok, false, 'an open application is never filled a second time beside itself');
+  assert.equal(r.site.posts.length, 2);
 });

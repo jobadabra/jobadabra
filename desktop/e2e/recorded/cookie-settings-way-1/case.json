@@ -1,0 +1,66 @@
+{
+ "origin": "hand-cut",
+ "shape": "a cookie banner with a settings button and an accept button, no one-press reject: the settings are opened, the optional switches turned off and that is saved",
+ "why": "23 Dec 2026 (A253), a server fill of a real application: \"Manage preferences\" and \"Allow all\" got \"Allow all\"; the closer had a word list that accepts when no reject word is there.",
+ "sample": "invented page (host and text); the two buttons and the settings layer of the banner met live",
+ "control": {
+  "build": "0.9.944",
+  "failed": "pressed: #declined (the banner was accepted with \"Allow all\")"
+ },
+ "rung": 2,
+ "pages": [
+  {
+   "url": "https://careers.choices.example/apply",
+   "file": "form.html"
+  }
+ ],
+ "ai": {
+  "/extension/page-kind": [
+   {
+    "answer": {
+     "ok": true,
+     "kind": "form",
+     "role": "form",
+     "by": "ai",
+     "confidence": 0.95,
+     "rung": 2,
+     "signal": "confident"
+    }
+   }
+  ],
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": []
+  },
+  "/extension/cookie-buttons": {
+   "ok": true,
+   "does": {
+    "Manage preferences": "settings",
+    "Allow all": "accept",
+    "Confirm my choices": "save",
+    "Cookie policy": "other"
+   }
+  }
+ },
+ "expect": {
+  "told": [
+   "closed a popup",
+   "\"label\":\"Confirm my choices\""
+  ],
+  "notTold": [
+   "submit pressed",
+   "\"label\":\"Allow all\""
+  ],
+  "filled": [
+   "#first",
+   "#last",
+   "#mail"
+  ],
+  "maxNewTabs": 0,
+  "seconds": 45,
+  "pressed": [
+   "#declined"
+  ]
+ }
+}

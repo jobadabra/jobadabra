@@ -96,3 +96,17 @@ test('no AI set up on this Mac: the insight is not asked and nothing is marked, 
   assert.deepEqual(await insight(storage, () => {}), {ok: true, skipped: true});
   assert.deepEqual(saved, []);
 });
+
+// Why (23 Dec 2026, A222, seen live): the Mac stood down for our servers at 08:10 and the app's log had no line, so a missing search could not be explained.
+test('standing down for our servers is one log line per server slot, and searching here again is one more', async () => {
+  const on = {settings: () => ({hostedSearch: {on: true}})}, lines = [], log = (area, text, data) => lines.push([area, text, data?.next || '']);
+  const ask = got => serversRunSearch(on, {schedule: async () => got, log});
+  await ask({state: 'on', next_run_at: '2026-12-24T00:10:00Z'});
+  await ask({state: 'on', next_run_at: '2026-12-24T00:10:00Z'});   // asked again every 10 minutes: not a second line
+  await ask({state: 'on', next_run_at: '2026-12-25T00:10:00Z'});
+  await ask({state: 'paused'});
+  await ask({state: 'paused'});
+  assert.deepEqual(lines, [['schedule', 'our servers run the search: this Mac stands down', '2026-12-24T00:10:00Z'],
+    ['schedule', 'our servers run the search: this Mac stands down', '2026-12-25T00:10:00Z'],
+    ['schedule', 'our servers do not run the search: this Mac searches', '']]);
+});

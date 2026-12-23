@@ -123,7 +123,7 @@ test('a search box: the AI may name what to type, in order; never a search alrea
   const ask = {label: 'School', value: 'Example University', options: ['Ash Valley College 1', 'Ash Valley College 2'], searchable: true, tried: ['Other']};
   const found = await pickOption(storage, ask, {client: reply({choice: '', searches: ['Example University', ' other ', 'x'.repeat(61), 'Example University']})});
   assert.deepEqual(found, {choice: '', how: 'ai', searches: ['Example University']}, 'deduplicated, at most 60 characters, never one already tried');
-  assert.deepEqual(sent[0].output_config.format.schema.required, ['choice', 'searches']);
+  assert.deepEqual(sent[0].output_config.format.schema.required, ['choice', 'catch_all', 'searches']);
   assert.deepEqual(JSON.parse(sent[0].messages[0].content).tried, ['Other']);
   assert.match(sent[0].system, /search box[\s\S]*catch-all for answers it does not list/);
   assert.equal(storage.readText('option-picks.json'), null, 'a search box\'s pick is never kept: its list changes with each search');
@@ -132,6 +132,15 @@ test('a search box: the AI may name what to type, in order; never a search alrea
   assert.equal(sent[1].output_config.format.schema.properties.searches, undefined);
   assert.deepEqual(await pickOption(memory(), {label: 'School', value: 'Example University', options: [], searchable: true}, {client: reply({choice: '', searches: ['Other']})}),
     {choice: '', how: 'ai', searches: ['Other']}, 'a search that showed nothing still asks what to type next');
+});
+
+// A243, A244 (23 Dec 2026, seen live): a typed answer went in as the list's "Other" and nothing said so, so the person's own words were lost and the box beside it stayed empty.
+test('a pick that is only the list\'s catch-all says so; one that means the same, or no pick, never does', async () => {
+  const reply = said => ({messages: {create: async () => ({stop_reason: 'end_turn', content: [{type: 'text', text: JSON.stringify(said)}]})}});
+  const ask = {label: 'How did you hear about us?', value: 'Company careers page', options: ['Company website', 'Other'], searchable: true, tried: ['Company careers page']};
+  assert.deepEqual(await pickOption(memory(), ask, {client: reply({choice: 'Other', catch_all: true, searches: []})}), {choice: 'Other', how: 'ai', catchAll: true, searches: []});
+  assert.equal((await pickOption(memory(), ask, {client: reply({choice: 'Company website', catch_all: false, searches: []})})).catchAll, undefined);
+  assert.equal((await pickOption(memory(), ask, {client: reply({choice: '', catch_all: true, searches: []})})).catchAll, undefined, 'nothing picked is no catch-all');
 });
 
 test('consent mode requires an explicit AI agreement reading; no exact-text shortcut, old memo, attestation or refusal', async () => {
@@ -149,14 +158,49 @@ test('consent mode requires an explicit AI agreement reading; no exact-text shor
 });
 
 // A163 (22 Dec 2026, live): a consent to keep the applicant's data for future openings was marked a consent by app-core's rule and refused by this menu's narrower prompt. The two name the same kinds.
-test('a consent menu accepts the kinds app-core marks as consent, and still refuses marketing, eligibility and attestations', async () => {
+// Why-changed: a certification was refused here; the owner chose "All, never ask" on 23 Dec 2026. A statement of fact stays refused.
+test('a consent menu accepts the kinds app-core marks as consent, legal statements too, and still refuses marketing, signatures and facts about the person', async () => {
   const {CONSENT_RULE} = await import('../../../../app-core/src/answer-declarations.js');
   const sent = [], client = {messages: {create: async request => { sent.push(request); return {stop_reason: 'end_turn', content: [{type: 'text', text: '{"choice":"","agreement":false}'}]}; }}};
   await pickOption(memory(), {label: 'May we keep your data?', value: 'Accept this privacy notice or application terms', options: ['Yes, I consent.', 'No, I do not consent.'], consent: true}, {client});
   const [allowed, refused] = sent[0].system.split('Never choose');
-  for (const kind of ['application terms', 'privacy policy', 'data-processing notice', 'future roles', 'talent pool', 'recording of interviews', 'being contacted about this or other roles at this employer']) {
+  for (const kind of ['application terms', 'privacy policy', 'data-processing notice', 'future roles', 'talent pool', 'recording of interviews', 'being contacted about this or other roles at this employer', 'certification or attestation that the application is true, complete or withholds nothing', 'arbitration']) {
     assert.ok(CONSENT_RULE.includes(kind), `app-core: ${kind}`);
     assert.ok(allowed.includes(kind), `this prompt: ${kind}`);
   }
-  for (const kind of ['refusal', 'marketing', 'eligibility', 'sponsorship', 'certification', 'signature', 'attestation']) assert.ok(refused.includes(kind), `still refused: ${kind}`);
+  for (const kind of ['refusal', 'marketing', 'eligibility', 'sponsorship', 'signature', 'a fact about the applicant']) assert.ok(refused.includes(kind), `still refused: ${kind}`);
+});
+
+// A "Try one form" run on our server, 23 Dec 2026: "--json-schema is not a valid JSON Schema: data/properties/choice/enum must NOT have duplicate items".
+const strictClaude = (choice, sent = []) => ({messages: {create: async request => {
+  const list = request.output_config.format.schema.properties.choice.enum;
+  if (new Set(list).size !== list.length) throw new Error('--json-schema is not a valid JSON Schema: data/properties/choice/enum must NOT have duplicate items');
+  return claude(choice, sent).messages.create(request);
+}}});
+
+test('a list with one text twice is still asked, and every other choice is still picked', async () => {
+  const sent = [];
+  assert.deepEqual(await pickOption(memory(), {label: 'How did you hear of us?', value: 'e-mail', options: ['Other', 'Email', 'Other']}, {client: strictClaude('Email', sent)}), {choice: 'Email', how: 'ai'});
+  assert.deepEqual(sent[0].output_config.format.schema.properties.choice.enum, ['Other', 'Email', '']);
+});
+
+test('an exact match listed twice is still the answer (a country pinned on top): the page decides which may be pressed', async () => {
+  assert.deepEqual(await pickOption(memory(), {value: 'canada', options: ['Canada', 'Austria', 'Canada']}, {client: strictClaude('x')}), {choice: 'Canada', how: 'same'});
+});
+
+test('a pick by meaning that two choices share cannot be told apart: neither is pressed, now or from the kept answer', async () => {
+  const logged = [], log = (...line) => logged.push(line), storage = memory();
+  const ask = {label: 'Phone country', value: 'Kanada', options: ['+1', 'Canada', 'Canada']};
+  assert.deepEqual(await pickOption(storage, ask, {client: strictClaude('Canada'), log}), {choice: '', how: 'ai'});
+  assert.equal((await pickOption(storage, ask, {client: strictClaude('Canada'), log})).choice, '');
+  assert.ok(logged.some(line => /share the same text/.test(line[1])));
+  assert.ok(!/Canada|Kanada/.test(JSON.stringify(logged)), 'the log: counts and reasons, never the form\'s text');
+});
+
+test('a failed pick is logged with its reason and without the form\'s text', async () => {
+  const logged = [];
+  const client = {messages: {create: async () => { throw new Error('$.choice: "Secret answer" is not one of ["Madam"]'); }}};
+  await pickOption(memory(), {value: 'Monsieur', options: ['Madam', 'Sir']}, {client, log: (...line) => logged.push(line)});
+  assert.match(logged[0][1], /menu choice not picked: \$\.choice: /);
+  assert.ok(!/Secret|Madam/.test(JSON.stringify(logged)));
 });

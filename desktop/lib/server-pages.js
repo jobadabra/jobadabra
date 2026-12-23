@@ -183,6 +183,11 @@ export async function decidePageKind(storage, body, {decide = pageKind, client} 
 }
 
 
+/** No AI, or its call failed: an empty choice then says nothing about the page, unlike the AI's own "none of these" (review of #5296: the page was told a form has no box for the person's words). */
+export const unanswered = found => (found.how === 'none' ? {unanswered: true} : {});
+/** Which sort of pick it was, for the log, never its text (A243): '' for none. */
+const pickKind = found => { if (!found.choice) return ''; if (found.catchAll) return 'catch-all'; return found.how === 'same' ? 'exact' : 'meaning'; };
+
 // Which of a page's own buttons means what the extension needs (a cookie banner's "reject non-essential", the extension/visit.js fallback
 // when its words know none of them), in any language: lib/option-pick.js, kept per meaning and set of buttons. Labels only, never a value.
 export async function pickChoice(storage, body, {client} = {}) {
@@ -198,9 +203,10 @@ export async function pickChoice(storage, body, {client} = {}) {
     appLog('extension', `button by meaning: kept answer ${dropped ? 'forgotten' : 'not kept'}: the page still shows it`, {meaning: value.slice(0, 40), buttons: options.length});
     return {ok: true, forgotten: dropped};
   }
-  const found = await pickOption(storage, {label, value, options, searchable, tried, consent: body?.consent === true}, {client: client === undefined ? aiClient(storage, {lane: 'page'}) : client});
-  appLog('extension', `button by meaning: ${found.choice ? 'picked' : found.searches?.length ? 'search' : 'none'}`, {meaning: value.slice(0, 40), how: found.how, buttons: options.length, ...(searchable ? {searches: found.searches?.length || 0, tried: tried.length} : {})});
-  return {ok: true, choice: options.includes(found.choice) ? found.choice : '', ...(searchable ? {searches: found.searches || []} : {})};
+  const found = await pickOption(storage, {label, value, options, searchable, tried, consent: body?.consent === true}, {client: client === undefined ? aiClient(storage, {lane: 'page'}) : client, log: appLog});
+  const kind = pickKind(found);
+  appLog('extension', `button by meaning: ${found.choice ? 'picked' : found.searches?.length ? 'search' : 'none'}`, {meaning: value.slice(0, 40), how: found.how, ...(kind ? {kind} : {}), buttons: options.length, ...(searchable ? {searches: found.searches?.length || 0, tried: tried.length} : {})});
+  return {ok: true, choice: options.includes(found.choice) ? found.choice : '', ...(found.catchAll ? {catchAll: true} : {}), ...unanswered(found), ...(searchable ? {searches: found.searches || []} : {})};
 }
 
 // Which button of a popup in the way closes it without agreeing to anything (lib/popup-pick.js): the popup's text and its own buttons in, one of them or none out.
@@ -214,6 +220,12 @@ export async function pickPopup(storage, body, {client} = {}) {
   const found = await pickDismiss(storage, {text: String(body?.text || '').slice(0, 600), buttons: Array.isArray(body?.buttons) ? body.buttons.slice(0, 20) : []}, {client: client === undefined ? aiClient(storage, {lane: 'page'}) : client, log: appLog});
   appLog('extension', `popup: ${found.button ? 'closed by its button' : 'left alone'}`, {how: found.how});
   return {ok: true, button: found.button};
+}
+
+// What each button of a cookie banner does (lib/popup-pick.js): the banner's own labels in, one fixed effect each out; `unanswered` when the AI did not judge them all.
+export async function pickCookieButtons(storage, body, {client} = {}) {
+  const {cookieButtonsAnswer} = await import('./popup-pick.js');
+  return cookieButtonsAnswer(storage, body, {client: client === undefined ? aiClient(storage, {lane: 'page'}) : client, log: appLog});
 }
 
 // Which upload slot of a form takes the CV as a document, not an "import my details from my CV" feature (lib/upload-pick.js): the slots' titles in, one of them or none out.

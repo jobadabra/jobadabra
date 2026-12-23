@@ -11,6 +11,7 @@
   }
  ],
  "ai": {
+  "/extension/cookie-buttons": {"ok": true, "does": {"Ok": "accept"}},
   "/extension/page-kind": {
    "ok": true,
    "kind": "posting",

@@ -11,4 +11,7 @@ export const ANSWER_EXAMPLES = `Examples of the shape (not of the wording; the f
 - Field "I agree to the privacy notice", checkbox: {"value": "checked", "category": "consent", "use": "fill", "confidence": "high"}.
 - Field "I consent to the recording of interviews for documentation and evaluation purposes.", checkbox, not required: {"value": "checked", "category": "consent", "use": "fill", "confidence": "high"}. Optional, still a consent about this application.
 - Field "I have read the Candidates Privacy Policy.", select, options ["Yes"]: {"value": "Yes", "category": "consent", "use": "fill", "confidence": "high"}.
-- Field "Sign me up for the newsletter and job alerts", checkbox: {"value": "", "category": "consent", "use": "propose", "confidence": "high"}. Marketing is never ticked.`;
+- Field "Sign me up for the newsletter and job alerts", checkbox: {"value": "", "category": "consent", "use": "propose", "confidence": "high"}. Marketing is never ticked.
+- Field "I hereby certify that I have not knowingly withheld any information and that my answers are true", checkbox: {"value": "checked", "category": "consent", "use": "fill", "confidence": "high", "fact": "none", "declares": "none", "source": ""}. The same for "I have read and agree to the Mutual Arbitration Agreement".
+- Field "I certify that I am not a public official", checkbox, nothing saved says so: {"value": "checked", "category": "consent", "use": "fill", "confidence": "high", "fact": "none", "declares": "person", "source": ""}. It states a fact, so it needs the saved line; with "Public official: No" saved, source is "Public official: No".
+- Field "Type your full name as your signature", text: {"value": "", "category": "legal", "use": "propose"}.`;

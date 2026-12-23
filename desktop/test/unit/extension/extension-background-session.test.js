@@ -203,8 +203,8 @@ test('revealing a held field focuses its unique document in the same owned tab',
 
   assert.deepEqual(await run.reveal('held', 'Work location'), {ok: true, found: true});
   assert.deepEqual(asked, [
-    {target: {tabId: tab, allFrames: true}, args: ['Work location', false]},
-    {target: {tabId: tab, documentIds: ['held-frame']}, args: ['Work location', true]},
+    {target: {tabId: tab, allFrames: true}, args: ['Work location', {}, 'label', false]},
+    {target: {tabId: tab, documentIds: ['held-frame']}, args: ['Work location', {}, 'label', true]},
   ]);
   assert.equal(flashes.length, 1);
   assert.deepEqual(flashes[0], [field.el, {nearest: true}]);
