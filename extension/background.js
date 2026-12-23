@@ -3,7 +3,7 @@
 import {displayText} from './display-cache.js'; import {stepBox} from './step-box.js';
 import {NO_APP, api, apiFor, fillTab, settings} from './flow.js';
 import {displayError} from './display-errors.js';
-import {plainWhy,plainWhyDisplay} from './ai-reply.js';
+import {plainWhy,plainWhyDisplay} from './ai-reply.js'; import {readKit} from './kit-ask.js'; import {backgroundChallenge} from './background-apply.js';
 import {oneFillPerTab, retireFill} from './one-fill.js'; import {alsoBusy} from './busy.js';
 import {decide, pushDecisions} from './log.js';
 import {PANEL_FILES} from './panel-files.js';
@@ -342,6 +342,12 @@ async function fillOpenedTab(tab, ...rest) {
     try { return await fillOpenedTabNow(tab, ...rest); } finally { fillsNow.delete(tab.id); }
   }, {onJoin: () => decide('fill', 'a fill is already running on this tab: this ask joins it', {tab: tab.id})});
 }
+// An automatic fill (the page was not asked for by you, just reached in an armed tab) fails quietly: logged, never a popup. An unread kit is said: nothing was typed, and nobody else tells.
+async function sayFailed(tabId, error, page, quiet) {
+  if (!error.kitUnread) return quiet ? undefined : note(tabId, displayText('notice.fillFailed',{reason:displayError(error,displayText)}), page);
+  await backgroundChallenge(tabId, 'kit_unread').catch(() => {});   // a hidden run has no panel: its row says so
+  return note(tabId, displayText('error.kitUnread'), page);
+}
 async function fillOpenedTabNow(tab, url, force = false, {fast = false, quiet = false, endsRun = true} = {}) {   // endsRun: whether this fill's end is the run's verdict; fillPage says false, it writes the fill's end on its page right after, so the pass only clears its step (#2800)
   await arm(tab.id);
   if (!fast) await new Promise(resolve => setTimeout(resolve, 1500)); // forms render after the load event
@@ -350,14 +356,8 @@ async function fillOpenedTabNow(tab, url, force = false, {fast = false, quiet = 
   try {
     const config = await settings();
     const ask = await jobQuery(tab, url), ready = await prefetch(config, url, tab);
-    // No kit (404: not tracked) fills without one; no app or no connection stops with the reason.
-    const kitOf = error => {
-      if (error.status === 401) throw error;
-      if (!error.status) throw new Error(NO_APP);
-      return {};
-    };
-    // The prefetch asked with no tab: an app away (an update's restart, Sentry JOBADABRA-APP-40) is asked again with this tab, which waits for it to come back (flow.js api).
-    const kit = await ready.kit.catch(error => (error?.status ? kitOf(error) : apiFor(tab.id, config, `/extension/kit?${ask}`).catch(kitOf)));
+    // Only a 404 (not tracked) fills without a kit; a kit that could not be read is asked again, then stops the fill (kit-ask.js).
+    const kit = await readKit(ready.kit, () => apiFor(tab.id, config, `/extension/kit?${ask}`), {noApp: NO_APP, decide, waiting: () => progress(tab.id, displayText('step.readForm'), page)});
     // Your details and CV are read again when the prefetch is more than a few seconds old: a CV tailored (or a detail edited) since the form
     // was first seen must be the one attached, not the copy kept for 10 minutes (found by the e2e apply suite, 3 Oct 2026).
     if (Date.now() - ready.meAt > ME_FRESH_MS) { ready.me = api(config, `/extension/me?${ask}`); ready.meAt = Date.now(); }
@@ -389,8 +389,7 @@ async function fillOpenedTabNow(tab, url, force = false, {fast = false, quiet = 
   } catch (error) {
     await progress(tab.id, '', page, endsRun ? 'done' : '');
     decide('fill', `failed: ${error.message}`, {url: page});
-    // An automatic fill (the page was not asked for by you, just reached in an armed tab) fails quietly: logged, never a popup.
-    if (!quiet) await note(tab.id, displayText('notice.fillFailed',{reason:displayError(error,displayText)}), page);
+    await sayFailed(tab.id, error, page, quiet);
     chrome.action.setBadgeText({tabId: tab.id, text: '!'}).catch(() => {});  // the tab may already be closed
     return {error: plainWhy(error),errorDisplay:plainWhyDisplay(error)};
   }

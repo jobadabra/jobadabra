@@ -18,7 +18,7 @@ const HEARD = ['/extension/event', '/extension/review'];   // read for what they
  * Start the night's stand-in for the desktop app. -> {port, close, outcome(url), asked, …}; `answer`, `pageKind`, `pickChoice`, `dismissPopup`, `cookieButtons`: the night's AI (night-answering.mjs); `log`: the run's log.
  * A route nothing answers gets {} and is logged; `batch` comes from the site and is all the data served.
  */
-export async function createStandIn(batch, {answer = null, background = null, pageKind = null, pickChoice = null, dismissPopup = null, cookieButtons = null, routes = {}, log = () => {}} = {}) {
+export async function createStandIn(batch, {answer = null, background = null, pageKind = null, pickChoice = null, dismissPopup = null, cookieButtons = null, routes = {}, unread = () => false, log = () => {}} = {}) {   // unread(url): that job's kit cannot be read (502), for tests
   // A page the extension reports belongs to the job whose form it is (the posting, its form address, or a page below it, the way the app matches):
   // every lookup and every count is kept under that job's address, so a press on Apply or a next step stays on the same job.
   // `landed`: the addresses the night's own tab reached for a job (a redirect). A job's own form always wins over another job's landed address.
@@ -52,7 +52,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
     ...(pickChoice ? {'/extension/pick-choice': (port, url, body) => open(() => pickChoice(body))} : {}),
     ...(dismissPopup ? {'/extension/dismiss-popup': (port, url, body) => open(() => dismissPopup(body))} : {}),
     ...(cookieButtons ? {'/extension/cookie-buttons': (port, url, body) => open(() => cookieButtons(body))} : {}),
-    '/extension/kit': (port, url) => { const job = jobs.get(key(url)); return job ? {job: {title: job.title, company: job.company, url: job.url}, kit: job.kit || null} : {error: 'not tracked'}; },
+    '/extension/kit': (port, url) => { if (unread(url)) return {httpStatus: 502, error: 'NoAnswer: Notion did not answer'}; const job = jobs.get(key(url)); return job ? {job: {title: job.title, company: job.company, url: job.url}, kit: job.kit || null} : {error: 'not tracked'}; },
     ...Object.fromEntries(Object.entries(routes).map(([route, handle]) => [route, (port, url, body) => handle(body)])),
   };
   // The night's answers for a job, each with its question's id and label (the morning matches a field by them): only answers it typed or proposed, never an empty one.
@@ -88,7 +88,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
       report(route);
       const found = answers[route] ? await answers[route](server.address().port, url, parsed) : {};
       if (route === '/extension/page-kind' && found?.role) ended = found.role;
-      response.writeHead(200, HEADERS); response.end(JSON.stringify(found));
+      response.writeHead(found?.httpStatus || 200, HEADERS); response.end(JSON.stringify(found));
     });
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

@@ -396,6 +396,7 @@ export default {
   "read.stopped": "Oprit: apasă din nou Citește pentru a continua",
   "error.appStatus": "Aplicația a răspuns {status}",
   "error.unreadable": "Răspunsul nu a putut fi citit",
+  "error.kitUnread": "Răspunsurile pregătite pentru acest job nu au putut fi citite, așa că nu s-a completat nimic. Apasă Completează din nou.",
   "error.unexpected": "A apărut o eroare neașteptată (detalii în jurnal)",
 
   "read.filtersNotSet": "Filtre neaplicate",
