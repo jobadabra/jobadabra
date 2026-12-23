@@ -72,6 +72,24 @@ test('an answer the form refused once loses its box and Use: what was sent stays
   assert.deepEqual(shown, ['Salary']);
 });
 
+// Claude review on #5273: a refusal that comes while another application is on screen redraws nothing, so the row could have stayed on "putting in", off, for the way back.
+test('an answer refused while another application is shown leaves no stuck row: coming back, the question can be finished', async t => {
+  t.after(closeLive);
+  const item = held('away', {pending: ['Salary', 'Notice period']});
+  let refuse;
+  written = new Promise(done => { refuse = () => done({ok: false, written: [{label: 'Salary', ok: false}]}); });
+  renderLive(item, {});
+  type(rows()[0].querySelector('.ss-ask-input'), '140000');
+  rows()[0].querySelector('button').click(); await settle();
+  assert.equal(rows()[0].querySelector('button').disabled, true, 'positive control: the answer is on its way in');
+  renderLive(held('elsewhere', {pending: ['Start date']}), {});
+  refuse(); await settle();
+  assert.deepEqual(rows().map(row => row.querySelector('.ss-need-title').textContent), ['Start date'], 'the other application keeps its own drawer');
+  renderLive(item, {}); await settle();
+  const [button, ...more] = rows()[0].querySelectorAll('button');
+  assert.deepEqual([rows().length, more.length, !!button.disabled, /Putting/i.test(rows()[0].textContent)], [2, 0, false, false], rows()[0].textContent);
+});
+
 test('a browser that did not answer refused nothing: the box and Use stay, with no second button', async t => {
   t.after(closeLive);
   written = {ok: false, busy: true};
@@ -174,7 +192,7 @@ const KEPT = [
   ['the form is still open after Send', held('k11', {...PRESSED, afterPress: 'form', pending: ['Salary']}), 'The site still asks something', ['(its own answers)']],
   ['filled on our server', held('k12', {reason: 'filled_on_server', server: {until: 9e12}}), 'Filled on our servers. Only Submit is left', ['Open in my browser']],
   ['our server needs you', held('k13', {reason: 'server_needs_you', server: {until: 9e12}}), 'Our servers stopped. This form needs you', ['Open in my browser']],
-  ['LinkedIn signed out', held('k14', {reason: 'linkedin_signed_out', handoffAt: Date.now()}), 'LinkedIn signed you out', ['Renew LinkedIn sign-in']],
+  ['LinkedIn signed out', held('k14', {reason: 'linkedin_signed_out', handoffAt: Date.now()}), 'LinkedIn signed you out', ['Renew LinkedIn sign-in']],   // clock: relative the card compares it with now (LinkedIn's 24 h pause)
   ['the posting is closed', held('k15', {reason: 'posting_gone'}), 'The posting is closed', ['Remove']],
   ['no form found', held('k16', {reason: 'no_form'}), 'The extension can\'t reach this form', ['Open in my browser']],
   ['closed with nothing left', held('k17', {reason: 'app_closed', kept: true}), 'This form was closed', ['Continue']],
