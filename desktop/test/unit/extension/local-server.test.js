@@ -197,7 +197,8 @@ test('the kit look-up answers from the list the window last read, and asks the s
   const stages = {};
   for (const status of ['Open', 'Applied', 'Dismissed', 'Closed', 'Not seen']) stages[status] = (await server.localEnv(storage, undefined, {matchOf: async url => ({url, title: 'SRE', company: 'Acme', status})}).localJob('https://jobs.example.com/acme/9'))?.stage ?? null;
   assert.deepEqual(stages, {Open: 'unreviewed', Applied: 'applied', Dismissed: 'dismissed', Closed: null, 'Not seen': null});
-  assert.equal(await server.localEnv(storage, undefined, {matchOf: async () => { throw new Error('the store did not answer'); }}).localJob('https://jobs.example.com/acme/9'), null, 'a store that fails is a miss, never an error on the form');
+  // Why-changed (23 Dec 2026, APP-73, coordinator 27): a failed store read answered "no such job", so a fill went on without its kit; it is a failure now (the kit route answers 502, the extension asks again).
+  await assert.rejects(server.localEnv(storage, undefined, {matchOf: async () => { throw new Error('the store did not answer'); }}).localJob('https://jobs.example.com/acme/9'), /did not answer/);
 });
 
 // Why (19 Dec 2026, owner's retest of 0.9.71 via 27: seven reopened forms got their kits in waves, each wave released as a whole job-list read ended, five reads back to back of 49-77 s):
