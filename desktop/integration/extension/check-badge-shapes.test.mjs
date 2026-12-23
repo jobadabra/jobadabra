@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {after, before, test} from 'node:test';
 import {EXTENSION_DIR} from '../../e2e/lib/extension.mjs';
+import {at, clocked, onHang} from '../../e2e/lib/test-clock.mjs';
 import {chromium} from '../../e2e/lib/visit-page.mjs';
 import {siteCheckIn} from '../../../extension/background-submit.js';
 
@@ -39,11 +40,13 @@ let browser;
 before(async () => { browser = await chromium.launch(); });
 after(() => browser?.close());
 
-test('only an invisible check\'s proven corner badge is no check; a box, a puzzle, a full-page check and anything unreadable are', {timeout: 120000}, async () => {
+test('only an invisible check\'s proven corner badge is no check; a box, a puzzle, a full-page check and anything unreadable are', {timeout: 140000}, clocked(120000, async () => {
+  onHang(() => browser.close());
   const page = await browser.newPage({viewport: {width: 1200, height: 900}});
   let body = '';
   await page.route('**/*', route => route.fulfill({contentType: 'text/html', body: route.request().url() === HOST ? `<!doctype html><form><label for="n">Name</label><input id="n" required></form>${body}` : '<!doctype html>'}));
   for (const [what, html, isCheck] of SHAPES) {
+    at(what);
     body = html;
     await page.goto(HOST);
     const read = [...fs.readdirSync(`${EXTENSION_DIR}/page`).filter(file => file.endsWith('.js')).map(file => `page/${file}`), 'i18n-format.js', 'panel-i18n.js', 'panel-form.js'];   // the reader's own helpers first
@@ -51,4 +54,4 @@ test('only an invisible check\'s proven corner badge is no check; a box, a puzzl
     const listed = await page.evaluate(() => window.__jobadabraPanelForm.fields().filter(window.__jobadabraPanelForm.isSyntheticCaptcha).length);
     assert.deepEqual([listed, await page.evaluate(siteCheckIn)], [isCheck ? 1 : 0, isCheck], what);
   }
-});
+}));
