@@ -25,5 +25,7 @@ export default {
   "whereMac": "Desde tu Mac: solo mientras esté activo y la app esté abierta. Si no, no se envía ningún correo.",
   "wherePc": "Desde tu PC: solo mientras esté activo y la app esté abierta. Si no, no se envía ningún correo.",
   "whereAlwaysMac": "Desde Always on: según el horario, incluso con tu Mac apagado.",
-  "whereAlwaysPc": "Desde Always on: según el horario, incluso con tu PC apagado."
+  "whereAlwaysPc": "Desde Always on: según el horario, incluso con tu PC apagado.",
+  "whereDailyMac": "En el correo diario, incluso con tu Mac apagado.",
+  "whereDailyPc": "En el correo diario, incluso con tu PC apagado."
 };

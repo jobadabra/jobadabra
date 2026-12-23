@@ -14,7 +14,7 @@ import {LINE, FAILED} from '../renderer/email-consent-words.js';
 import {readDetailsWith} from './install-names.js';
 import * as contact from './contact.js';
 
-// Demo mode's rows: the real views over the built-in rows, never the website. JOBADABRA_DEMO_MAIL picks the state a preview shows: `off` = switches hidden, `suggested` = e-mail not on yet (all off, with the Suggested tag), else e-mail on.
+// Demo mode's rows: the real views over the built-in rows, never the website. JOBADABRA_DEMO_MAIL picks what a preview shows, words joined by commas: `off` = switches hidden, `suggested` = e-mail not on yet (all off, with the Suggested tag), `mac` = no Always on, `old` = not in the daily message yet, `phone` = a form can be opened on the phone, `confirm` = once the address is confirmed.
 // Fictional rows for demo mode only (the real ones come from the website, never a copy in the app).
 const DEMO_ROWS = [
   {id: 'app-matches', name: 'New matches', when: 'a search finds new jobs', suggested: {mac: 'digest', always: 'digest'}}, {id: 'app-needs-you', name: 'An application needs you', when: 'an application waits', suggested: {mac: 'mail', always: 'mail'}},
@@ -25,9 +25,11 @@ const DEMO_ROWS = [
 // The two news mails, fictional like the rows; both start off (owner, 6 Nov 2026: nobody is signed up before saying yes).
 const DEMO_NEWS = [{id: 'releases', name: "What's new", when: 'a new version and what changed', on: false}, {id: 'tips', name: 'News and tips', when: 'offers, tips, and a reminder if you have been away', on: false}];
 const demoRows = (storage, state = process.env.JOBADABRA_DEMO_MAIL || '') => {
-  if (state === 'off') return {ok: true, hidden: true, rows: []};
-  const mode = state === 'suggested' ? 'mac' : mail.modeOf(storage), going = state !== 'suggested';   // the demo profile has Always on: its rows follow it, so the status beside Find jobs and the switch agree
-  return {ok: true, mode, where: mail.viewOf(DEMO_ROWS[0], mode).where, macWhere: mail.viewOf(DEMO_ROWS[0], 'mac').where, emailing: going, news: DEMO_NEWS.map(item => ({...item})), rows: DEMO_ROWS.map(row => mail.viewOf(row, mode, going)).filter(row => row.shown)};
+  const has = word => state.split(',').includes(word);
+  if (has('off')) return {ok: true, hidden: true, rows: []};
+  const mode = has('suggested') || has('mac') ? 'mac' : mail.modeOf(storage), going = !has('suggested'), joined = going && !has('old');   // the demo profile has Always on: its rows follow it, so the status beside Find jobs and the switch agree
+  const asked = row => (row.id === 'app-needs-you' && (has('phone') || has('confirm')) ? {...row, phone: true, confirm: has('confirm')} : row);
+  return {ok: true, mode, ...mail.leadsOf(mode, joined), emailing: going, news: DEMO_NEWS.map(item => ({...item})), rows: DEMO_ROWS.map(row => mail.viewOf(asked(row), mode, going, joined)).filter(row => row.shown)};
 };
 
 const MOMENTS = ['confirm', 'stopped', 'waited', 'lost', 'match', 'reply', 'recruiter'];

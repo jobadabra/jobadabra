@@ -25,5 +25,7 @@ export default {
   "whereMac": "Von Ihrem Mac: nur, wenn Ihr Mac wach und die App geöffnet ist. Andernfalls wird keine E-Mail gesendet.",
   "wherePc": "Von Ihrem PC: nur, wenn Ihr PC wach und die App geöffnet ist. Andernfalls wird keine E-Mail gesendet.",
   "whereAlwaysMac": "Von Always on: nach Zeitplan, auch wenn Ihr Mac ausgeschaltet ist.",
-  "whereAlwaysPc": "Von Always on: nach Zeitplan, auch wenn Ihr PC ausgeschaltet ist."
+  "whereAlwaysPc": "Von Always on: nach Zeitplan, auch wenn Ihr PC ausgeschaltet ist.",
+  "whereDailyMac": "In der täglichen E-Mail, auch wenn Ihr Mac ausgeschaltet ist.",
+  "whereDailyPc": "In der täglichen E-Mail, auch wenn Ihr PC ausgeschaltet ist."
 };

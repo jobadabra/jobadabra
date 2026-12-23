@@ -7,6 +7,7 @@ import {notificationFailure} from '../i18n/notification-notices.js';
 import {transferDisplay} from '../i18n/display-values.js';
 import {osText} from '../i18n/platform.js';
 import {call, channelsOf, installKey} from './notify-channel.js';
+import {joins} from './daily-message.js';
 import {rowLine} from '../renderer/email-consent-words.js';
 import * as hosted from './hosted-search.js';
 
@@ -22,7 +23,17 @@ export const NEWS = ['releases', 'tips'];
 const WHERE = {
   mac: osText('From your Mac: only while your Mac is awake and the app is open. If it isn\'t, no e-mail is sent.', process.platform),
   always: osText('From Always on: on schedule, even with your Mac off.', process.platform),
+  daily: osText('In the daily e-mail, even with your Mac off.', process.platform),
 };
+// Why (23 Dec 2026, coordinator 27): since the one daily message (13 Dec) our site mails these at 10:00 with this computer off too, and the switches still said "If it isn't, no e-mail is sent".
+const IN_DAILY = ['app-matches', 'app-needs-you', 'app-applied', 'app-ready'], FROM_MAC = ['app-needs-you', 'app-applied', 'app-reminder'];
+/** Where a row's mail comes from: 'daily' once e-mail has joined the daily message (lib/daily-message.js joins), 'mac' for what this computer sends itself in every mode, else the mode. `id` '' = the line over all the rows. Pure. */
+export function fromOf(id, mode, joined) {
+  if (joined && (mode === 'mac' ? !id || IN_DAILY.includes(id) : id === 'app-needs-you' || id === 'app-applied')) return 'daily';
+  return FROM_MAC.includes(id) ? 'mac' : mode;
+}
+/** The lines over the rows: `where` over all of them, `applyWhere` over Apply's two. */
+export const leadsOf = (mode, joined) => { const from = fromOf('', mode, joined), applyFrom = fromOf('app-applied', mode, joined); return {from, where: WHERE[from], applyFrom, applyWhere: WHERE[applyFrom]}; };
 const WORDS = {not_saved: 'Could not save it just now. The switch is back where it was; try again in a minute.', app_only: 'Only this app can change it.', no_address: 'Add your e-mail address first.', unauthorized: 'This install could not be recognised by the website. Try again in a minute.'};
 const WORD_KEYS = {not_saved: 'notSaved', app_only: 'appOnly', no_address: 'noAddress', unauthorized: 'unauthorized'};
 // Follow the existing reason/error priority; only known authored fields acquire private display metadata.
@@ -42,10 +53,11 @@ export const emailing = storage => channelsOf(storage).includes('email');
 
 /** The switch's state for a mode: shown (not 'hidden' there), on (the choice, else the suggested default: anything but 'no'), and the line saying where it comes from.
  *  Before e-mail is on (`emailing` false) every row shows off: the suggestion is a tag the person acts on ("Suggested"), never mail that starts by itself (owner, 6 Nov 2026). */
-export function viewOf(row, mode, emailingNow = true) {
+export function viewOf(row, mode, emailingNow = true, joined = false) {
   const suggested = row.suggested?.[mode] || 'no';
-  const likely = suggested !== 'no' && suggested !== 'hidden';
-  return {id: row.id, name: row.name, when: row.when, choice: row.choice || '', shown: suggested !== 'hidden', on: emailingNow && (row.choice ? row.choice === 'on' : suggested !== 'no'), suggested: !emailingNow && likely, where: WHERE[mode]};
+  const likely = suggested !== 'no' && suggested !== 'hidden', from = fromOf(row.id, mode, joined);
+  return {id: row.id, name: row.name, when: row.when, choice: row.choice || '', shown: suggested !== 'hidden', on: emailingNow && (row.choice ? row.choice === 'on' : suggested !== 'no'), suggested: !emailingNow && likely, from, where: WHERE[from],
+    ...(emailingNow && row.phone === true ? {phone: true, ...(row.confirm === true ? {confirm: true} : {})} : {})};   // phone: the site mails this person a form kept open on our server; confirm: once the address is confirmed (jobadabra-web api/mail-choices.js)
 }
 
 // Why (#3344, review): a row the site no longer holds 'off' is not an off the app wrote; its entry leaves the list on every read (a row absent from the answer keeps its entry). It narrows the window, it cannot close it: a person's later off looks like the app's.
@@ -60,10 +72,10 @@ export async function read(storage, fetcher = globalThis.fetch) {
   const answer = await call(storage, 'GET', '/api/mail/choices', null, fetcher);
   const none = !answer.ok && answer.reason === 'no_address';
   if (!answer.ok && !none) return reasonFailure({ok: false, error: WORDS[answer.reason] || answer.error || 'The website could not be reached.', reason: answer.reason || ''}, answer.reason, answer);
-  const rows = none || !Array.isArray(answer.rows) ? [] : answer.rows, mode = modeOf(storage), going = emailing(storage);
+  const rows = none || !Array.isArray(answer.rows) ? [] : answer.rows, mode = modeOf(storage), going = emailing(storage), joined = going && joins(storage, 'email');
   const news = none || !Array.isArray(answer.news) ? [] : answer.news.filter(item => NEWS.includes(item?.id) && typeof item.name === 'string').map(({id, name, when, on}) => ({id, name, when: String(when || ''), on: on === true}));   // the site's own answer: off when it holds none
   mirror(storage, rows);   // no address = no rows: the engine's off-list must not keep honouring an earlier address's choices
-  return {ok: true, mode, where: WHERE[mode], macWhere: WHERE.mac, emailing: going, note: storage.settings().mailNote || '', news, rows: rows.map(row => viewOf(row, mode, going)).filter(row => row.shown)};
+  return {ok: true, mode, ...leadsOf(mode, joined), emailing: going, note: storage.settings().mailNote || '', news, rows: rows.map(row => viewOf(row, mode, going, joined)).filter(row => row.shown)};
 }
 
 /** One press: stores the person's choice for a row or a news mail, with the app's own key (the website refuses a repo's key). -> {ok} or {ok: false, error: words}. The mirror (app rows only: the engine never sends news) follows only a saved choice. */
