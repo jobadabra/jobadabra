@@ -215,21 +215,22 @@ function inTurn(storage, work) {
   return next;
 }
 
+// Adds one call's result to the whole. A write the page refused taught nothing yet, so it is not counted.
+function addTo(all, done) {
+  if (!done.missing) for (const name of Object.keys(all.counts)) all.counts[name] += done.counts[name];
+  for (const name of ['evidence', 'judged', 'unplaced', 'owned']) all[name].push(...done[name]);
+  all.usage = done.usage;
+}
+
 // The answers of one form worth learning from, one per question: no human challenge, no field id, no heading.
 function wantedOf(answers) {
   // Why (QA N05): a fill trace can include a human challenge, which belongs in the form only.
   const given = (answers || []).filter(each => !isSecretQuestion(each.label))
     .map(each => ({label: clean(each.label).replace(/[\s*:]+$/, ''), value: clean(each.value), state: each.state || ''}));
   // Why (3 Nov 2026, owner: "Saved: Summary"): a value that is its own label or another field's label is a heading, never an answer to learn.
-  return [...new Map(given.filter(each => each.label.length > 1 && each.value && each.value.length <= MAX_ANSWER && !looksLikeFieldId(each.label)
+  const wanted = [...new Map(given.filter(each => each.label.length > 1 && each.value && each.value.length <= MAX_ANSWER && !looksLikeFieldId(each.label)
     && !labelAsValue(each.label, each.value, given.map(other => other.label))).map(each => [each.label, each])).values()];
-}
-
-// Adds one call's result to the whole. A write the page refused taught nothing yet, so it is not counted.
-function addTo(all, done) {
-  if (!done.missing) for (const name of Object.keys(all.counts)) all.counts[name] += done.counts[name];
-  for (const name of ['evidence', 'judged', 'unplaced', 'owned']) all[name].push(...done[name]);
-  all.usage = done.usage;
+  return wanted;
 }
 
 async function learnNow(storage, {answers, client, owned = [], job = {}, fetcher, propose = () => {}, url = '', wait = true, contest = true}) {
