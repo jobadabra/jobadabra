@@ -1,6 +1,6 @@
 // Recent activity: the bar at the bottom of every screen and its panel. This file keeps init() (the start-up wiring) and re-exports the rest of the panel,
 // which lives in activity-*.js (basics, visits, results, render, run-card, mail, cards, panel, few-jobs). Guarded by the tests that read activity-*.js (test/activity-source.js).
-import {openProGate} from './pro-upgrade-dialog.js';
+import {pressGetPro} from './pro-press.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {toggleOnBar} from '../components.js';
@@ -88,7 +88,7 @@ export async function init() {
   $('activity-warnings-fix').addEventListener('click', event => {
     event.preventDefault();
     const {view, rerun, sites, go, score, pro} = event.currentTarget.dataset;
-    if (pro) openProGate();
+    if (pro) pressGetPro();
     else if (score) void startScoreQueue({builtIn: score === 'built-in'});   // the person's pick after their AI's answers could not be used
     else if (go) ($('activity-card').querySelector('.run-card-view') || $('activity-go')).click();   // a clean run's next step: exactly its new jobs in Jobs, else the newest first
     else if (rerun) rerunKind(rerun, sites ? JSON.parse(sites) : null); else if (view) openView(view);   // a browser run's dialog ticks this run's sites (pages/actions.js)
