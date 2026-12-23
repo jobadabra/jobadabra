@@ -32,6 +32,7 @@ export function recordOf(item, stamp, redraw) {
 /** label → the value the record holds for it, the n-th field of one label taking the n-th row; -> (label) => {filled, value}. */
 export function valueFinder(rows) {
   const left = new Map();
-  for (const row of rows) left.set(row.label, [...(left.get(row.label) || []), row]);
-  return label => ({filled: true, value: left.get(String(label).slice(0, 200))?.shift()?.value ?? null});
+  const keyOf = label => String(label).slice(0, 200);   // both sides: a long screening question is found by its first 200 characters
+  for (const row of rows) left.set(keyOf(row.label), [...(left.get(keyOf(row.label)) || []), row]);
+  return label => ({filled: true, value: left.get(keyOf(label))?.shift()?.value ?? null});
 }

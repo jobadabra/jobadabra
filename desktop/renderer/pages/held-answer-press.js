@@ -27,7 +27,9 @@ const sent = ({question, value, key, picks, tick, text, choose, options}) => ({l
 
 // The question by name and the one step that works for it. Why (A178, 0.9.94): the old words said "press Continue" under a "Continue filling" title, on a drawer with no such button.
 function notTaken(result, missed, given) {
-  const long = result?.tooLong, names = long ? given.filter(one => (one.value || '').length > 4000).map(one => one.question) : missed.length ? missed : given.map(one => one.question);
+  const long = result?.tooLong, every = given.map(one => one.question);
+  const tooLong = long ? given.filter(one => (one.value || '').length > 4000).map(one => one.question) : [];
+  const names = long ? (tooLong.length ? tooLong : every) : missed.length ? missed : every;   // never an empty name, whatever the limit is
   return afterName(long ? 'pagesReadyTab.answerTooLong' : 'pagesReadyTab.answerNotInPage', names.join(' · '));
 }
 // A question that ends its own sentence ("…here?", a required "*" after it too) takes no colon: the words after it start a sentence.
