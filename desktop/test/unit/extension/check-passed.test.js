@@ -35,7 +35,7 @@ test('the check shows as done on the same page: solved, and the same tab is fill
   const before = await rig();
   before.page.widget = true;
   assert.equal(await before.checks.look('s1'), 'on');
-  assert.deepEqual([before.told, before.did, await before.run.mayContinue('s1')], [[{action: 'check-passed', solved: true}], ['go', 'read'], true]);
+  assert.deepEqual([before.told, before.did, await before.run.mayContinue('s1')], [[{action: 'check-passed', solved: true, acted: false}], ['go', 'read'], true]);
   assert.equal(await before.run.observe('s1', 'form', true), '', 'its first look does not hand the same form over for the check just solved');
   assert.equal(await before.run.observe('s1', 'no-form', true), 'captcha_runtime', 'a new check in front of the page does');
   const after = await rig({reason: 'captcha_runtime', judged: true});
@@ -49,7 +49,7 @@ test('a new page after the check goes on without a word of "solved"; a new page 
     const r = await rig({reason});
     r.page.doc = 'd2';
     assert.equal(await r.checks.look('s1'), 'on');
-    assert.deepEqual([r.told, r.did], [[{action: 'check-passed', solved: false}], ['look', 'go', 'read']], 'looked at first, then lifted');
+    assert.deepEqual([r.told, r.did], [[{action: 'check-passed', solved: false, acted: false}], ['look', 'go', 'read']], 'looked at first, then lifted');
     const again = await rig({reason, kind: {role: 'no-form', botCheck: true}});
     again.page.doc = 'd2';
     assert.equal(await again.checks.look('s1'), 'still');
@@ -133,7 +133,7 @@ test('the site\'s own reloads never count as asking again, and the person who th
   await r.checks.tried('s1', {acted: false});   // the live view opens
   r.page.widget = true;   // the person solves it on the page now shown
   assert.equal(await r.checks.look('s1'), 'on');
-  assert.deepEqual(r.told.at(-1), {action: 'check-passed', solved: true});
+  assert.deepEqual(r.told.at(-1), {action: 'check-passed', solved: true, acted: false});
 });
 
 test('a new page after the person acted on an earlier one counts; a click on the page being looked at does not count that page', async () => {

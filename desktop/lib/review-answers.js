@@ -10,6 +10,7 @@ import {openCdpSession} from './cdp-session.js';
 import {openFrameTargets} from './frame-targets.js';
 import {startAttempt} from './flow-health.js';
 import {ANSWER_MAX} from './held-answer.js';
+import {reliability} from './reliability-records.js';
 
 const module = name => import(pathToFileURL(path.join(ROOT, 'desktop', 'ready-fill', name)).href);
 const pageModules = async () => ({...await module('form-answers.mjs'), pageFacts: (await module('live.mjs')).pageFacts});
@@ -95,6 +96,7 @@ export function createReviewAnswers({page, kept = () => null, savedAt = () => nu
     const done = await onPage(session, async (cdp, frames, page) => { const result = await work(cdp, frames, page); return result.ok ? {...result, open: await leftOf(cdp, frames, page)} : result; });
     log('apply', 'an answer corrected in the review', {session, ok: !!done.ok, why: done.why || ''});
     if (done.ok) {
+      reliability.mark(session, 'corrected');
       await keepEdit(session);   // the saved copy follows at once: a restart brings the corrected answer back
       const needsYou = done.open.length > 0 && !!(await handBack(session));
       return {ok: true, open: done.open, needsYou};
