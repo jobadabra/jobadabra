@@ -6,7 +6,8 @@
 import {AUTO_OWNER, PRESS_WINDOW_MS, createAutoLine} from './auto-commands.mjs';
 import {endNight, openNightBrowser} from './night-browser.mjs';
 import {net} from './no-submit.mjs';
-import {POLL, pageKindAnswer} from './read-night.mjs';
+import {answeringFor} from './night-answering.mjs';
+import {POLL} from './read-night.mjs';
 import {createStandIn} from './stand-in.mjs';
 import {BLOCKED_STATUS} from './submit-gate.js';
 
@@ -75,7 +76,7 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
     if (reply?.submit && egress && /^https?:\/\//i.test(page)) egress.allowOnce(page, PRESS_WINDOW_MS);   // no page address: nothing is opened, the floor refuses the press (fail closed)
     return reply;
   };
-  const standIn = await createStandIn(batch, {answer: answerForJob, background, pageKind: pageKindAnswer(client),
+  const standIn = await createStandIn(batch, {...await answeringFor({batch, client, answer: answerForJob}), background, log,
     routes: {'/extension/account-judge': async body => {
       const judged = await auto.formJudge(body);
       if (!review.required(current?.id)) return judged;
