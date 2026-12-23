@@ -21,7 +21,6 @@ import {parseWeekly} from '../weekly-card.js';
 import {parseInterviewReview} from '../interview-review.js';
 import {parseKitsReady} from '../kits-ready.js';
 import {openSetting} from './settings.js';
-import {sayRefused} from './startup.js';
 import {$} from './core.js';
 import {aiStop} from '../ai-stop.js';
 import {stopText, stopTitle} from '../../i18n/ai-stop-words.js';
@@ -204,7 +203,7 @@ export function siteRow(site, live = true, since = '') {
       const done = await pressWhile(key, '', async () => action[1]()).catch(error => ({ok: false, error: error.message}));
       if (done?.ok !== false) return;
       setPress(key, {text: plainError(done.error || t('pagesActivity.couldNotNow'))});
-      if (button.classList.contains('row-icon')) sayRefused(action[0], done, {place: {activity: true}});   // an icon has no room for the words
+      if (button.classList.contains('row-icon')) shared.sayRefused?.(action[0], done, {place: {activity: true}});   // an icon has no room for the words
     });
     li.append(button);
   }
