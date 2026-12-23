@@ -42,7 +42,7 @@ test('Continue on a form that closed under the person\'s picks saves the typed a
   const list = doc.querySelector('.ui-multi');
   list.listeners.click[0]({target: [...list.querySelectorAll('button')].find(one => one.dataset.id === 'Python (pandas, NumPy)')});
   assert.match(menu.textContent, /Python \(pandas, NumPy\)/, 'picked, not written yet');
-  const typed = [...doc.querySelectorAll('input')].find(input => /Notice/.test(input.getAttribute('aria-label') || '')) || doc.querySelectorAll('input')[0];
+  const typed = [...doc.querySelectorAll('input, textarea')].find(input => /Notice/.test(input.getAttribute('aria-label') || '')) || doc.querySelectorAll('input, textarea')[0];
   typed.value = 'One month';
   typed.dispatchEvent?.({type: 'input', target: typed});
   for (const heard of typed.listeners?.input || []) heard({target: typed});

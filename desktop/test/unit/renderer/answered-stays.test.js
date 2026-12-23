@@ -32,12 +32,12 @@ test('after the page stops asking an answered question, its row stays first, sho
 test('a question the page asks again is open again, and a new question comes after the ones shown', async () => {
   const write = async () => 'done', memory = {};
   const first = askedList({pending: ['Salary', 'Notice']}, {write, memory});
-  change(first.querySelectorAll('li')[0].querySelector('input'), {value: '70k'}, 'input');
+  change(first.querySelectorAll('li')[0].querySelector('input, textarea'), {value: '70k'}, 'input');
   button(first.querySelectorAll('li')[0], /^Use$/).click(); await settle();
   const second = askedList({pending: ['Notice', 'Visa']}, {write, memory});
   assert.deepEqual(titles(second), ['Salary', 'Notice', 'Visa']);
   const third = askedList({pending: ['Salary', 'Notice', 'Visa']}, {write, memory});
-  assert.equal(third.querySelectorAll('li')[0].querySelectorAll('input').length > 0, true, 'asked again: open again');
+  assert.equal(third.querySelectorAll('li')[0].querySelectorAll('input, textarea').length > 0, true, 'asked again: open again');
 });
 
 test('two fields with one label both keep their rows when the list remembers (Codex review on #5091)', () => {
