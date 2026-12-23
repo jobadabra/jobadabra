@@ -6,6 +6,7 @@
 // address is logged. an outcome the store could not write is kept with its item until it is written (#3815). Guards: test/unit/main/cloud-auto.test.js, test/guards/safety/cloud-auto-consent.test.js.
 
 import {fitBatch, sizeRefusal, withOwnAi} from './ready-batch.js';
+import {cloudRunsOf} from './cloud-runs.js';
 
 const registry = new WeakMap();
 /** The cloud Full automation of a store, or null when none was made (a test, the demo, a CLI session): the stop paths ask it (focus-handlers.js, background-apply-controller.js). */
@@ -129,6 +130,9 @@ export function createCloudAuto({storage, eligible, allowed = () => false, side,
       if (pending.size) save({started: true, sent: startedEntries(mine().sent || {})});
       return {...refusal, details};
     }
+    // A Stop an earlier server run of one of these jobs still owes is told first, or left for the next try: told later it would stop this night (A272, lib/cloud-runs.js).
+    const owed = await cloudRunsOf(storage)?.stillToStop(fitted.batch.jobs.map(job => job.id));
+    if (owed?.size) fitted.batch = {...fitted.batch, jobs: fitted.batch.jobs.filter(job => !owed.has(job.id))};
     const selected = fitted.batch.jobs.map(job => byCode.get(job.id));
     const {held, newly} = await mark(pending.size ? await retryingEntries(selected) : selected);
     const posted = new Set(held.map(entry => entry.session)), ready = fitted.batch.jobs.filter(job => posted.has(byCode.get(job.id).session));
