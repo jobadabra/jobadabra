@@ -170,3 +170,34 @@ test('a consent menu accepts the kinds app-core marks as consent, legal statemen
   }
   for (const kind of ['refusal', 'marketing', 'eligibility', 'sponsorship', 'signature', 'a fact about the applicant']) assert.ok(refused.includes(kind), `still refused: ${kind}`);
 });
+
+// A "Try one form" run on our server, 23 Dec 2026: "--json-schema is not a valid JSON Schema: data/properties/choice/enum must NOT have duplicate items".
+const strictClaude = (choice, sent = []) => ({messages: {create: async request => {
+  const list = request.output_config.format.schema.properties.choice.enum;
+  if (new Set(list).size !== list.length) throw new Error('--json-schema is not a valid JSON Schema: data/properties/choice/enum must NOT have duplicate items');
+  return claude(choice, sent).messages.create(request);
+}}});
+
+test('a list with one text twice is still asked, and every other choice is still picked', async () => {
+  const sent = [];
+  assert.deepEqual(await pickOption(memory(), {label: 'How did you hear of us?', value: 'e-mail', options: ['Other', 'Email', 'Other']}, {client: strictClaude('Email', sent)}), {choice: 'Email', how: 'ai'});
+  assert.deepEqual(sent[0].output_config.format.schema.properties.choice.enum, ['Other', 'Email', '']);
+});
+
+test('two choices with the same text cannot be told apart: neither is pressed, by the AI\'s pick, the same text or a kept answer', async () => {
+  const logged = [], log = (...line) => logged.push(line), storage = memory();
+  const ask = {label: 'Phone country', value: 'Kanada', options: ['+1', 'Canada', 'Canada']};
+  assert.deepEqual(await pickOption(storage, ask, {client: strictClaude('Canada'), log}), {choice: '', how: 'ai'});
+  assert.equal((await pickOption(storage, ask, {client: strictClaude('Canada'), log})).choice, '');
+  assert.deepEqual(await pickOption(memory(), {...ask, value: 'canada'}, {client: strictClaude('Canada'), log}), {choice: '', how: 'same'});
+  assert.ok(logged.some(line => /share the same text/.test(line[1])));
+  assert.ok(!/Canada|Kanada/.test(JSON.stringify(logged)), 'the log: counts and reasons, never the form\'s text');
+});
+
+test('a failed pick is logged with its reason and without the form\'s text', async () => {
+  const logged = [];
+  const client = {messages: {create: async () => { throw new Error('$.choice: "Secret answer" is not one of ["Madam"]'); }}};
+  await pickOption(memory(), {value: 'Monsieur', options: ['Madam', 'Sir']}, {client, log: (...line) => logged.push(line)});
+  assert.match(logged[0][1], /menu choice not picked: \$\.choice: /);
+  assert.ok(!/Secret|Madam/.test(JSON.stringify(logged)));
+});

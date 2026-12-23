@@ -63,3 +63,12 @@ test('a cookie notice is never accepted: the prompt says so, and an older kept a
   old.writeText('popup-picks.json', JSON.stringify({[key]: {e: 'closes_only', v: 'Allow all', at}}));   // as an app before this one kept it
   assert.equal((await pickDismiss(old, notice, {client: claude('', sent, 'other')})).button, '');
 });
+
+// The same refusal as the menu picker's (23 Dec 2026): a popup with two "Close" buttons must still be asked, and neither twin is pressed.
+test('two buttons with one text: asked without a repeated choice, and neither is pressed', async () => {
+  const sent = [], logged = [];
+  const found = await pickDismiss(memory(), {text: 'News', buttons: ['Close', 'Subscribe', 'Close']}, {client: claude('Close', sent), log: (...line) => logged.push(line)});
+  assert.deepEqual(sent[0].output_config.format.schema.properties.button.enum, ['Close', 'Subscribe', '']);
+  assert.equal(found.button, '');
+  assert.ok(logged.some(line => /share the same text/.test(line[1])) && !JSON.stringify(logged).includes('Close'));
+});

@@ -3,6 +3,7 @@
 // none for a popup that is part of the task (a form, a choice that must be made, a sign-in) or when no button just closes it. The answer is kept per
 // popup text and set of buttons. No AI, or none: nothing is pressed. Guarded by test/unit/main/popup-pick.test.js.
 import {forget, keep, keptValue, readKept} from './kept-decisions.js';
+import {distinct, reasonOf, twins} from './ai/schema.js';
 export const MODEL = 'claude-haiku-5-5';
 export const FILE = 'popup-picks.json';
 const EFFECTS = ['closes_only', 'accepts_cookies', 'declines_consent', 'deletes_or_leaves', 'other'];
@@ -24,25 +25,30 @@ export const forgetDismiss = (storage, {text = '', buttons = []}) => forget(stor
 export async function pickDismiss(storage, {text = '', buttons = []}, {client, log = () => {}} = {}) {
   const choices = (buttons || []).map(String).map(item => item.trim()).filter(Boolean).slice(0, 20);
   if (!choices.length) return {button: '', how: 'none'};
-  const kept = readKept(storage, FILE), key = keyOf(text, choices);
+  const kept = readKept(storage, FILE), key = keyOf(text, choices), texts = distinct(choices);
+  const sole = button => {   // the button to press, or '' when another reads the same
+    if (!button || !twins(choices, button)) return button || '';
+    log('extension', 'popup: two buttons share the same text: left alone', {buttons: choices.length});
+    return '';
+  };
   const known = keptValue(kept, key);   // young answers only; a contradicted one was forgotten (lib/kept-decisions.js)
   // A pick kept before the 'closes_only' floor (c8e0113), or while a cookie notice could be accepted here (A253, 23 Dec 2026), is not trusted, asked again (and kept anew with its effect).
-  if (known.found && (!known.value || (kept[key]?.e === 'closes_only' && kept[key].floor === 2))) return {button: choices.includes(known.value) ? known.value : '', how: 'kept'};
+  if (known.found && (!known.value || (kept[key]?.e === 'closes_only' && kept[key].floor === 2))) return {button: sole(choices.includes(known.value) ? known.value : ''), how: 'kept'};
   if (!client) return {button: '', how: 'none'};
   const started = Date.now();
   try {
     const response = await client.messages.create({model: MODEL, max_tokens: 8000, system: INSTRUCTIONS,
-      messages: [{role: 'user', content: JSON.stringify({popup: String(text).slice(0, 600), buttons: choices})}],
+      messages: [{role: 'user', content: JSON.stringify({popup: String(text).slice(0, 600), buttons: texts})}],
       output_config: {format: {type: 'json_schema', schema: {type: 'object', additionalProperties: false, required: ['button', 'effect'],
-        properties: {button: {type: 'string', enum: [...choices, '']}, effect: {type: 'string', enum: EFFECTS}}}}}});
+        properties: {button: {type: 'string', enum: [...texts, '']}, effect: {type: 'string', enum: EFFECTS}}}}}});
     if (response.stop_reason === 'max_tokens') throw new Error('answer cut short');
     const answer = JSON.parse(response.content?.find(block => block.type === 'text')?.text || '{}');
-    const picked = choices.includes(answer.button) && answer.effect === 'closes_only' ? answer.button : '';   // the floor: a pick whose effect is not a plain close is not pressed, and not kept
+    const picked = sole(choices.includes(answer.button) && answer.effect === 'closes_only' ? answer.button : '');   // the floor: a pick whose effect is not a plain close is not pressed, and not kept
     keep(storage, FILE, kept, key, picked, Date.now(), {e: answer.effect, floor: 2});
     log('extension', picked ? 'popup: a button closes it' : 'popup: left alone', {buttons: choices.length, ms: Date.now() - started});
     return {button: picked, how: 'ai'};
   } catch (error) {
-    log('extension', `popup button not picked: ${String(error?.message || error).slice(0, 160)}`, {buttons: choices.length});
+    log('extension', `popup button not picked: ${reasonOf(error)}`, {buttons: choices.length});
     return {button: '', how: 'none'};
   }
 }

@@ -4,6 +4,7 @@
 // English menu. Claude sees the field's label, the answer and the choices. Guarded by test/unit/main/option-pick.test.js.
 export const MODEL = 'claude-haiku-5-5';
 import {forget, keep, keptValue, readKept} from './kept-decisions.js';
+import {distinct, reasonOf, twins} from './ai/schema.js';
 export const FILE = 'option-picks.json';
 const norm = text => String(text || '').replace(/\s+/g, ' ').trim().toLowerCase();
 
@@ -42,28 +43,33 @@ const nextSearches = (said, typed) => [...new Set((Array.isArray(said.searches) 
 export async function pickOption(storage, {label = '', value, options, searchable = false, tried = [], consent = false}, {client, log = () => {}} = {}) {
   const choices = (options || []).map(String).filter(option => option.trim());
   const same = !consent && choices.find(option => norm(option) === norm(value));
-  if (same || (!choices.length && !searchable) || !String(value || '').trim()) return {choice: same || '', how: same ? 'same' : 'none'};
+  const sole = text => {   // the choice to press, or '' when another reads the same
+    if (!text || !twins(choices, text)) return text || '';
+    log('fill', 'two choices share the same text: left to the person', {choices: choices.length});
+    return '';
+  };
+  if (same || (!choices.length && !searchable) || !String(value || '').trim()) return {choice: sole(same), how: same ? 'same' : 'none'};
   const kept = readKept(storage, FILE), key = keyOf(value, choices, label);
   const known = searchable || consent ? {found: false} : keptValue(kept, key);   // young answers only; a contradicted one was forgotten (lib/kept-decisions.js)
-  if (known.found) return {choice: choices.includes(known.value) ? known.value : '', how: 'kept'};
+  if (known.found) return {choice: sole(choices.includes(known.value) ? known.value : ''), how: 'kept'};
   const typed = (tried || []).map(String).filter(Boolean).slice(0, 3);
   if (!client) return {choice: '', how: 'none'};
-  const started = Date.now();
+  const started = Date.now(), texts = distinct(choices);
   try {
-    const {system, schema} = askOf(choices, {consent, searchable});
+    const {system, schema} = askOf(texts, {consent, searchable});
     const response = await client.messages.create({model: MODEL, max_tokens: 8000, system,
-      messages: [{role: 'user', content: JSON.stringify({question: String(label).slice(0, 200), answer: String(value).slice(0, 200), choices, ...(searchable ? {tried: typed} : {})})}],
+      messages: [{role: 'user', content: JSON.stringify({question: String(label).slice(0, 200), answer: String(value).slice(0, 200), choices: texts, ...(searchable ? {tried: typed} : {})})}],
       output_config: {format: {type: 'json_schema', schema}}});
     if (response.stop_reason === 'refusal') throw new Error('AI refused the choice');
     if (response.stop_reason === 'max_tokens') throw new Error('answer cut short');
     const said = JSON.parse(response.content?.find(block => block.type === 'text')?.text || '{}');
-    const picked = (!consent || said.agreement === true) && choices.includes(said.choice) ? said.choice : '';
-    const searches = searchable && !picked ? nextSearches(said, typed) : [];
+    const meant = (!consent || said.agreement === true) && choices.includes(said.choice) ? said.choice : '';
+    const picked = sole(meant), searches = searchable && !meant ? nextSearches(said, typed) : [];   // a twin was found: no search would tell it apart
     if (!searchable && !consent) keep(storage, FILE, kept, key, picked);
     log('fill', picked ? 'a menu choice picked by meaning' : searches.length ? 'a menu choice to search for' : 'no menu choice means the same', {choices: choices.length, ...(searchable ? {searches: searches.length, tried: typed.length} : {}), ms: Date.now() - started});
     return {choice: picked, how: 'ai', ...(searchable && picked && said.catch_all === true ? {catchAll: true} : {}), ...(searchable ? {searches} : {})};   // catchAll: the list does not hold the answer, so its own words belong in the box beside it (A244)
   } catch (error) {
-    log('fill', `menu choice not picked: ${String(error?.message || error).slice(0, 160)}`, {choices: choices.length});
+    log('fill', `menu choice not picked: ${reasonOf(error)}`, {choices: choices.length});
     return {choice: '', how: 'none'};
   }
 }

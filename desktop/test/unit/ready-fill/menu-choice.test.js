@@ -31,3 +31,11 @@ test('a list\'s own "Other" is told apart from a choice that means the answer', 
   assert.deepEqual(await menuChoiceAnswer(said({catch_all: true}))(body), {ok: true, choice: 'Other', catchAll: true, searches: []});
   assert.deepEqual(await menuChoiceAnswer(said({catch_all: false}))(body), {ok: true, choice: 'Other', searches: []});
 });
+
+test('a failed pick on our server is logged with its reason, without the form\'s text', async () => {
+  const logged = [];
+  const answer = menuChoiceAnswer({messages: {create: async () => { throw new Error('the engine refused the schema'); }}}, {}, (...line) => logged.push(line));
+  assert.deepEqual(await answer(ask), {ok: true, choice: '', unanswered: true});
+  assert.match(logged[0][1], /menu choice not picked: the engine refused the schema/);
+  assert.ok(!JSON.stringify(logged).includes('Allow all'));
+});
