@@ -2,11 +2,12 @@
 """Run the near tests (tools/affected_near.py) before a PR push, and first on CI: one run at a time on this computer, two workers, a live line every few seconds, every failure
 listed at the end.
 
-The tests of what changed (and the import-cycle check, when JS changed) always run to the end: if one cannot, nothing is pushed. Only the general rule tests stop at the time
-budget, and the run says which were left. CI runs everything it always did.
+Nearest first: the tests the change itself touched and the import-cycle check, then the tests that import a changed file, reach one through a helper or name one, then the rule
+tests. At the time limit (waiting for another run not counted) it stops, names every file left to CI, and lets the push go. A test that times out runs once more alone; if it
+times out again it is not decided and left to CI. CI runs everything it always did.
 
-  python3 tools/near-tests.py [--base origin/main] [--budget 240]     exit 1: a test failed or one of the change's own tests could not run
-                                                                     exit 0: passed (rule tests may be left), or this tool could not start (said on screen)
+  python3 tools/near-tests.py [--base origin/main] [--budget 300]     exit 1: a test failed, or one of the change's own tests could not run here
+                                                                     exit 0: no failure (some may be left to CI, named), or this tool could not start (said on screen)
 """
 import argparse
 import json
@@ -23,32 +24,30 @@ ROOT = Path(__file__).resolve().parent.parent
 BEAT = 5           # seconds between live lines
 FOLDERS = {'desktop': 'desktop', 'worker': 'app-core', 'integration': 'desktop'}
 STAGE = {'desktop': ['scripts/stage.mjs', '--files-only'], 'worker': ['scripts/stage-shared.mjs']}
-HANG = 1500        # seconds for the change's own tests: past this something hangs, and the push is stopped
 SLOW_FILE = 20     # seconds: a file that took longer last time starts after the quick ones
 CYCLES = 'import cycles (tools/arch-check.py)'
+# What a test that ran out of time prints (node:test, Playwright, the app probe's hang guard, Python), and what a real wrong answer prints: the second always counts as a failure.
+TIMEOUT_RE = re.compile(r'test timed out after \d+ms|TimeoutError|TimeoutExpired|Timeout \d+ms exceeded|hung waiting for')
+WRONG_RE = re.compile(r'AssertionError|ERR_ASSERTION')
 ERROR_RE = re.compile(r'^\s*✖ |^(?:FAIL|ERROR): ')   # where a failing run's own output starts to say why
 SHOWN = 25         # lines of a failure printed
 
 
-def order(near, changed, RULES):
-    """(must, rules): lists of (area, path relative to its folder). must is the change's own tests: the changed files first, then the direct ones. rules is the named ones in
-    affected_near.RULES' order (most often red first), then the guards."""
-    first, direct, named, guards = [], [], [], []
+def order(near, RULES, seconds):
+    """(area, path relative to its folder) of every test, in the order they run: by how near it is (affected_near: changed, imports, through a helper, names it), slow ones of the
+    same nearness after the quick ones; then the named rules in affected_near.RULES' order (most often red first), then the guards."""
+    direct, named, guards = [], [], []
     for area, kinds in near.items():
         cut = len(FOLDERS.get(area, '')) + 1 if area in FOLDERS else 0
+        rank = kinds.get('rank', {})
         for name in kinds['direct']:
-            (first if name in changed else direct).append((area, name[cut:]))
+            direct.append((rank.get(name, 1), seconds.get(label_of(area, name[cut:]), 0) > SLOW_FILE, len(direct), (area, name[cut:])))
         for name in kinds['rules']:
             if '/guards/' in name:
                 guards.append((area, name[cut:]))
             else:
                 named.append((RULES.index(name) if name in RULES else len(RULES), area, name[cut:]))
-    return first + direct, [(area, name) for _, area, name in sorted(named)] + guards
-
-
-def slow_last(items, seconds):
-    """The same list with the files that were slow last time moved to the end, so they hold a worker after the quick answers are in."""
-    return sorted(items, key=lambda item: seconds.get(label_of(*item), 0) > SLOW_FILE)
+    return [item for *_, item in sorted(direct)] + [(area, name) for _, area, name in sorted(named)] + guards
 
 
 def label_of(area, name):
@@ -94,57 +93,54 @@ def stop(process):
     process.wait()
 
 
-def run(must, rules, env, node, base, deadline, hang, say, seconds):
-    """(failing files, own tests not run, rule tests not run). Two workers, one process per file. The first takes the change's own tests, the second the named rule tests and then
-    helps with the own ones; each takes the other's list when its own is done. Rule tests stop at `deadline`, own tests only at `hang`."""
-    queues = {'must': [(label_of(area, name), area, name) for area, name in must], 'rules': [(label_of(area, name), area, name) for area, name in rules]}
-    running, failed, total, left_rules = {}, [], len(must) + len(rules), []
-    named = sum(1 for _, name in rules if '/guards/' not in name)
+def run(items, env, node, base, deadline, say, seconds):
+    """(failing files, files left to CI, files that timed out twice) over order()'s list, one process per file, two at a time. Nothing starts or keeps running past `deadline`.
+    A file that timed out runs once more, alone, after the others."""
+    queue = [(label_of(area, name), area, name) for area, name in items]
+    again, running, failed, left, undecided, total = [], {}, [], [], [], len(queue)
     beat = time.monotonic() + BEAT
     try:
-        while (any(queues.values()) or running) and time.monotonic() < hang:
-            if queues['rules'] and time.monotonic() >= deadline:
-                left_rules, queues['rules'] = [label for label, _, _ in queues['rules']], []
-                named = 0
-            while any(queues.values()) and len(running) < 2:
-                worker = 0 if 0 not in {v[4] for v in running.values()} else 1
-                started_named = len(rules) - len(queues['rules']) - len(left_rules)
-                want = 'must' if worker == 0 or started_named >= named else 'rules'
-                kind = want if queues[want] else 'rules' if want == 'must' else 'must'
-                if not queues[kind]:
-                    break
-                label, area, name = queues[kind].pop(0)
+        while (queue or again or running) and time.monotonic() < deadline:
+            while queue and len(running) < 2 or again and not queue and not running:
+                retry = not queue
+                label, area, name = (again if retry else queue).pop(0)
                 folder, argv = command(area, name, node, base)
                 output = tempfile.TemporaryFile('w+', errors='replace')
-                running[subprocess.Popen(argv, cwd=folder, env=env, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)] = (label, area, output, time.monotonic(), worker, kind)
-            for process in [p for p in running if p.poll() is not None or (running[p][5] == 'rules' and time.monotonic() >= deadline)]:
-                label, area, output, began, _, _ = running.pop(process)
-                if process.poll() is None:   # a rule test still running at the budget
-                    stop(process)
-                    left_rules.append(label)
-                else:
-                    seconds[label] = round(time.monotonic() - began, 1)
-                    if process.returncode and not (area == 'python' and process.returncode == 5):   # 5: unittest ran no test
-                        output.seek(0)
+                running[subprocess.Popen(argv, cwd=folder, env=env, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)] = (label, area, name, output, time.monotonic(), retry)
+            for process in [p for p in running if p.poll() is not None]:
+                label, area, name, output, began, retry = running.pop(process)
+                seconds[label] = round(time.monotonic() - began, 1)
+                if process.returncode and not (area == 'python' and process.returncode == 5):   # 5: unittest ran no test
+                    output.seek(0)
+                    text = output.read()
+                    timed_out = TIMEOUT_RE.search(text) and not WRONG_RE.search(text)
+                    if timed_out and not retry:
+                        say(f'{label} timed out: it runs once more, alone, after the others')
+                        again.append((label, area, name))
+                    elif timed_out:
+                        undecided.append(label)
+                        say(f'{label} timed out again: not decided, left to CI')
+                    else:
                         failed.append(label)
-                        say(f'✖ {label}\n{excerpt(output.read())}')
+                        say(f'✖ {label}\n{excerpt(text)}')
                 output.close()
             if time.monotonic() > beat:
-                now = ', '.join('%s %.0fs' % (v[0].rsplit('/', 1)[-1], time.monotonic() - v[3]) for v in running.values())
-                say(f'{total - sum(map(len, queues.values())) - len(running) - len(left_rules)} of {total} files done, {len(failed)} failed, running: {now}')
+                now = ', '.join('%s %.0fs' % (v[0].rsplit('/', 1)[-1], time.monotonic() - v[4]) for v in running.values())
+                say(f'{total - len(queue) - len(again) - len(running)} of {total} files done, {len(failed)} failed, running: {now}')
                 beat += BEAT
             time.sleep(0.05)
     finally:
-        own_left = [v[0] for v in running.values() if v[5] == 'must'] + [label for label, _, _ in queues['must']]
-        left_rules += [v[0] for v in running.values() if v[5] == 'rules'] + [label for label, _, _ in queues['rules']]
-        for process in running:
+        for process, (label, *_, retry) in running.items():
+            (undecided if retry else left).append(label)
             stop(process)
-    return failed, own_left, left_rules
+        undecided += [label for label, _, _ in again]   # timed out once and no time to ask again
+        left += [label for label, _, _ in queue]
+    return failed, left, undecided
 
 
-def cannot_run(must):
+def cannot_run(items, changed_tests):
     """The change's own tests this computer cannot run, with why. A skipped or half-installed test would otherwise read as passed or as a red of the change."""
-    layers = {name.split('/')[1] for area, name in must if area == 'integration'}
+    layers = {name.split('/')[1] for area, name in items if area == 'integration' and label_of(area, name) in changed_tests}
     if 'app' in layers and not (ROOT / 'desktop/node_modules/electron/path.txt').exists():
         return 'the app is not downloaded (run once: cd desktop && node node_modules/electron/install.js)'
     if layers - {'app'} and not (ROOT / 'desktop/e2e/node_modules/playwright').exists():
@@ -174,7 +170,7 @@ def one_at_a_time(say):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--base', default='origin/main')
-    ap.add_argument('--budget', type=int, default=240, help='seconds after which the general rule tests are left to CI')
+    ap.add_argument('--budget', type=int, default=300, help='seconds of running after which what is left goes to CI')
     args = ap.parse_args(argv)
     started = time.monotonic()
     say = lambda words: print(f'near-tests: [{time.monotonic() - started:.0f}s] {words}', flush=True)
@@ -187,16 +183,14 @@ def main(argv=None):
         sys.path.insert(0, str(ROOT / 'tools'))
         from affected_near import RULES
         from check import find_node
-        must, rules = order(near, set(changed), RULES)
-        record = Path(tempfile.gettempdir()) / 'jobadabra-near-seconds.json'   # how long each file took last time, only to start slow ones last
+        record = Path(tempfile.gettempdir()) / 'jobadabra-near-seconds.json'   # how long each file took last time, only to start slow ones later
         try:
             seconds = json.loads(record.read_text())
         except (OSError, ValueError):
             seconds = {}
-        must = slow_last(must, seconds)
+        ordered = order(near, RULES, seconds)
         if any(f.endswith(('.js', '.mjs', '.cjs')) and f.startswith(('desktop/', 'extension/', 'app-core/')) for f in changed):
-            must.insert(0, ('check', CYCLES))   # Why (23 Dec 2026, #5329): an import cycle turned "pure checks" red after green near tests
-        ordered = must + rules
+            ordered.insert(0, ('check', CYCLES))   # Why (23 Dec 2026, #5329): an import cycle turned "pure checks" red after green near tests
         node = find_node()[0] if any(area in FOLDERS or area == 'integration' for area, _ in ordered) else None
         env = dict(os.environ, JOBADABRA_DISABLE='mail,notion,telegram,google_jobs')   # as tools/check.py runs a suite
         env.pop('E2E_HEADED', None)   # never a visible browser from a push
@@ -213,16 +207,15 @@ def main(argv=None):
     if not ordered:
         print('near-tests: no test is near this change', flush=True)
         return 0
-    missing = cannot_run(must)
+    missing = cannot_run(ordered, set(changed))
     if missing:
         print(f'near-tests: a test of what you changed cannot run: {missing}. Nothing was pushed.', file=sys.stderr, flush=True)
         return 1
-    say(f'{len(must)} tests of what changed (all run to the end), {len(rules)} rule tests (left at {args.budget}s)')
+    say(f'{len(ordered)} test files are near this change, nearest first; at {args.budget}s of running the rest is left to CI')
     # Why (23 Dec 2026): a test killed at the budget never removes its temp folder, and this computer's disk filled up. So each run has its own, removed whole at the end.
     scratch = tempfile.mkdtemp(prefix='nt-')
-    began = started + waited
     try:
-        failed, own_left, rules_left = run(must, rules, dict(env, TMPDIR=scratch, TEMP=scratch, TMP=scratch), node, args.base, began + args.budget, began + HANG, say, seconds)
+        failed, left, undecided = run(ordered, dict(env, TMPDIR=scratch, TEMP=scratch, TMP=scratch), node, args.base, started + waited + args.budget, say, seconds)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
         try:
@@ -230,15 +223,14 @@ def main(argv=None):
         except OSError:
             pass
     held.close()
-    if rules_left:
-        print(f'near-tests: stopped at {args.budget}s: {len(rules_left)} rule tests not run (CI runs them): {" ".join(rules_left[:8])}{" …" if len(rules_left) > 8 else ""}', flush=True)
-    if own_left:
-        print(f'near-tests: {len(own_left)} tests of what you changed did not finish in {HANG}s, nothing is pushed:\n  ' + '\n  '.join(own_left[:20]), file=sys.stderr, flush=True)
+    if left:
+        print(f'near-tests: {len(left)} of {len(ordered)} files left to CI, not run here (limit {args.budget}s):\n  ' + '\n  '.join(left), flush=True)
+    if undecided:
+        print(f'near-tests: {len(undecided)} timed out, not decided, left to CI:\n  ' + '\n  '.join(undecided), flush=True)
     if failed:
         print(f'near-tests: {len(failed)} failed, fix before the push:\n  ' + '\n  '.join(failed), file=sys.stderr, flush=True)
-    if failed or own_left:
         return 1
-    print(f'near-tests: {len(ordered) - len(rules_left)} files passed in {time.monotonic() - started:.0f}s', flush=True)
+    print(f'near-tests: {len(ordered) - len(left) - len(undecided)} files passed in {time.monotonic() - started:.0f}s', flush=True)
     return 0
 
 

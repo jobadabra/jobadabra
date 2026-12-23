@@ -243,9 +243,9 @@ run_checks() {  # [why]
   [ "$check_code" = 0 ] || exit "$check_code"
   step "the push checks passed"
   # Why (23 Dec 2026, owner: "Can we detect/prevent red checks earlier in the loop ?"; yes to a small set on this Mac): 6 of the last 10 named failures were rule tests a session heard of only from CI, at the end.
-  # A PR push only: the near tests (tools/affected_near.py), one run at a time: the tests of what changed always to the end, the rule tests until the budget; CI runs everything as before. NEAR_TESTS=0 skips it.
+  # A PR push only: the near tests (tools/affected_near.py), one run at a time: nearest first, at most 5 minutes of running; what is left is named and CI runs it. NEAR_TESTS=0 skips it.
   if [ "$mode" = pr ] && [ -z "$external" ] && [ "${NEAR_TESTS:-1}" != 0 ] && [ -f "$here/tools/near-tests.py" ]; then
-    step "running the near tests (all tests of what changed, then rule tests)"
+    step "running the near tests (nearest first, at most 5 minutes of running)"
     python3 "$here/tools/near-tests.py" || { fail_reason="near tests failed, nothing was pushed (the list is above)"; exit 1; }
   fi
 }
