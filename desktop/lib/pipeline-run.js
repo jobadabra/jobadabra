@@ -33,7 +33,7 @@ import {errorLineOf, UNSAID_EXIT} from './run-failure.js';
 const children = new Set();
 /** True while any engine child (a task or an untracked read) has not yet emitted 'exit'; the quit asks it before leaving. Takes nothing, reads `children`. */
 /** A failed private run: `willAskAgain`, the caller asks once more, so only the last try is reported; `silent`, who did not answer (a fixed word). */
-const unanswered = (errorKind, stdout, asksAgain) => ({willAskAgain: !!errorKind && asksAgain.includes(errorKind), silent: errorKind === 'NoAnswer' && /NoAnswer: Notion did not answer/.test(stdout) ? 'Notion' : ''});
+const unanswered = (errorKind, stdout, asksAgain) => ({willAskAgain: !!errorKind && asksAgain.includes(errorKind), silent: errorKind === 'NoAnswer' && /NoAnswer: Notion did not answer/.test(stdout) ? 'Notion' : ''});   // about Notion
 
 export const hasChildren = () => children.size > 0;
 const stopping = new WeakMap();   // child → its one stop: a reaper that calls stopRunning() again and again adds no listener and no timer

@@ -119,7 +119,7 @@ export function registerTelemetryHandlers(ctx) {
       tellWarning(telemetry, {job, seconds}, {code, endedByTime, timedOut, warned, result});
       if (code === 0) return;
       const failure = runFailure({code, timedOut, stopped, tail, errorKind, slept});
-      if (failure) telemetry.record('run_failed', {job, code, seconds, ...failure, error: silent ? `NoAnswer (${silent})` : namelessError(failure.error, errorKind), tail: namelessTail(tail.slice(-5))});
+      if (failure) telemetry.record('run_failed', {job, code, seconds, ...failure, error: namelessError(failure.error, errorKind), ...(silent && {error: `NoAnswer (${silent})`}), tail: namelessTail(tail.slice(-5))});
     });
     server.setFormIssueHandler(fields => {
       // Claude not answering a form's questions is the AI step failing, not one unfilled field: a warning with its reason.
