@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as cv from './cv.js';
 import {keptFormsFor} from './kept-forms.js';
+import {writePrivate} from './private-file.js';
 
 const sentAt = ({submittedAt, humanSubmittedAt, receiptAt} = {}) => submittedAt || humanSubmittedAt || receiptAt || Infinity;
 const unchangedSince = (file, at) => { try { return fs.statSync(file).mtimeMs <= at; } catch { return false; } };
@@ -27,7 +28,7 @@ export function registerFormFile({DEMO = false, ipcMain, storage, shell, item, l
     let file = found.file;
     if (found.own) {   // kept without its name beside the form: opened as a copy under the name the person knows
       file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jobadabra-open-')), path.basename(found.name));
-      fs.writeFileSync(file, Buffer.from(found.data, 'base64'), {mode: 0o600});
+      writePrivate(file, Buffer.from(found.data, 'base64'));
     }
     const failed = await shell.openPath(file);
     log('apply', 'the CV of a form opened from the drawer', {session: String(session).slice(0, 16), ok: !failed, own: !!found.own});
