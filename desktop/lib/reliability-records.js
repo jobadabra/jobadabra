@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 export const FILE = 'reliability.json';
 export const KEEP_DAYS = 120;
 const MAX_JOBS = 2000;
+const MAX_EARLY = 200;   // sessions with a flag but no outcome yet: far more than are ever open at once, so the oldest dropped is one that never reported, not one still running
 /** What can be said of a job. The check kinds (coordinator 27, 23 Dec 2026): false = we asked for a check while none that could be solved was on the page; when it cannot be told, not known. */
 export const FLAGS = ['realCheck', 'falseCheck', 'clearedCheck', 'unknownCheck', 'checkBack', 'refused', 'notTaken', 'held', 'corrected', 'clicksDropped'];
 // The problems of ours that may leave with the technical reports: a real check, or one we cannot tell, is the site's own.
@@ -52,7 +53,7 @@ export function createReliabilityRecords({storage, version = '', now = Date.now}
   function mark(session, flag) {
     if (!session || !FLAGS.includes(flag)) return;
     const attempt = hash(session), job = Object.values(data.jobs).find(one => one.sessions.includes(attempt));
-    if (!job) { early.set(session, [...(early.get(session) || []), flag]); return; }
+    if (!job) { if (early.size >= MAX_EARLY && !early.has(session)) early.delete(early.keys().next().value); early.set(session, [...(early.get(session) || []), flag]); return; }
     if (job.flags.includes(flag)) return;
     add(job, flag);
     save();

@@ -48,6 +48,15 @@ test('a flag that comes before the job is known waits for it', () => {
   assert.deepEqual(records.list()[0].flags, ['corrected']);
 });
 
+test('flags of sessions that never report do not pile up: past 200 the oldest is dropped, a recent one still reaches its job', () => {
+  const {records} = begin();
+  for (let n = 0; n <= 200; n++) records.mark(`s${n}`, 'refused');
+  run(records, 's0', {url: 'https://jobs.example.test/oldest'});
+  run(records, 's1', {url: 'https://jobs.example.test/second'});
+  run(records, 's200', {url: 'https://jobs.example.test/newest'});
+  assert.deepEqual(records.list().map(job => job.flags), [[], ['refused'], ['refused']]);
+});
+
 test('the reason it was held, and a field the form did not take, are read from the hand-over itself', () => {
   const {records} = begin();
   run(records, 's1', {ended: 'handed', reason: 'statement-not-saved', form: {reasons: [{label: 'Country', reason: 'not_kept'}]}});
