@@ -45,6 +45,15 @@ class RunReason(unittest.TestCase):
             code, reason = run_reason.watched([sys.executable, '-c', 'import time; time.sleep(600)'], None, 0.01)
         self.assertNotEqual(code, 0)
         self.assertIn('stopped after', reason)
+        self.assertTrue(run_reason.late(reason))
+
+    def test_a_stopped_run_names_the_last_stage_it_reached_and_nothing_else_it_printed(self):
+        # Why (23 Dec 2026, A228): the 22 Dec run was killed at its limit and its reason named no step, so the cause had to be read from other logs.
+        said = 'print("Timing: +3 s search started (load 1.0 on 4 cores)"); print("Timing: +210 s reading done, scoring what is left"); print("New job: Nurse | Acme"); import time; time.sleep(600)'
+        with contextlib.redirect_stdout(io.StringIO()):
+            _, reason = run_reason.watched([sys.executable, '-u', '-c', said], None, 2)
+        self.assertTrue(reason.endswith('; last stage: reading done, scoring what is left at 210 s'), reason)
+        self.assertNotIn('Acme', reason)
 
     def test_a_search_that_ended_well_but_scored_nothing_says_why(self):
         for said in (NO_PROFILE, none_scored(3, {})[0], 'scoring skipped: ValueError'):
@@ -86,6 +95,20 @@ class PostedReason(unittest.TestCase):
         with mock.patch.object(run_reason, 'watched', return_value=(0, '3 job(s) waiting, none scored this run')):
             body = self.posted(read_matches=mock.Mock(side_effect=[[], [new]]))
         self.assertEqual((body['status'], len(body['matches']), 'error' in body), ('ok', 1, False))
+
+    def test_a_run_stopped_at_its_limit_still_hands_over_the_jobs_it_saved(self):
+        new, kept = {'url': 'https://a/2', 'title': 'New', 'fit': 7}, mock.Mock()
+        with mock.patch.object(run_reason, 'watched', return_value=(-9, 'stopped after 13 min, its time limit; last stage: matches saved at 700 s')):
+            body = self.posted(read_matches=mock.Mock(side_effect=[[], [new]]), push_state=kept)
+        self.assertEqual((body['status'], len(body['matches']), body['error'].startswith('stopped after')), ('failed', 1, True))
+        kept.assert_called_once()   # the next search does not read them again
+
+    def test_the_search_is_stopped_before_the_runner_gives_up_on_it(self):
+        watched = mock.Mock(return_value=(0, ''))
+        with mock.patch.object(run_reason, 'watched', watched):
+            self.posted()
+        limit = watched.call_args.args[2]
+        self.assertTrue(60 <= limit <= 13 * 60, limit)   # the runner Worker waits 14 min from before this process got the run
 
     def test_an_empty_profile_fails_before_the_search_starts(self):
         calls, search = [], mock.Mock()

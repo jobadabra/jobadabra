@@ -10,6 +10,9 @@ from collections import deque
 TAIL = 200   # last lines kept to look for the crash: a traceback and the lines printed after it
 # The engine's own warnings that say no job was scored (src/daily_helpers.py none_scored, NO_PROFILE; src/daily_search_scoring.py).
 UNSCORED = re.compile(r'Warning: (\d+ job\(s\) waiting, none scored this run|scoring skipped: .*)')
+# The engine's own stage lines (src/press/stage_times.py): fixed words of ours, so naming one in the reason says nothing about a job.
+STAGE = re.compile(r'Timing: \+(\d+) s ([a-z][a-z ,]*[a-z])')
+STOPPED = 'stopped after'
 LIMIT = 200   # characters of the reason, as the site keeps it (jobadabra-web shared/hosted.js reasonOf)
 
 
@@ -32,11 +35,16 @@ def reason_of(lines, code):
     return masked(crash) if crash else f'exit {code}, no error line'
 
 
+def late(reason):
+    """Whether `reason` says the run was stopped at its time limit."""
+    return reason.startswith(STOPPED)
+
+
 def watched(command, env, timeout):
     """Runs the engine, passing its output on line by line. -> (exit code, why it failed or ''). Past `timeout` seconds it is killed and the reason says so.
     A search that ended well but scored no job gives its own warning about it with exit code 0.
     Why (14 Dec 2026, run_961e8ac0): a person's search added 390 jobs, scored none for want of a profile, and counted as a good one."""
-    tail, unscored = deque(maxlen=TAIL), []
+    tail, unscored, stage = deque(maxlen=TAIL), [], []
     engine = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
 
     def pass_on():
@@ -45,18 +53,20 @@ def watched(command, env, timeout):
                 tail.append(line)
                 if not unscored and (said := UNSCORED.match(line)):
                     unscored.append(masked(said[1]))
+                if reached := STAGE.match(line):
+                    stage[:] = [f'{reached[2]} at {reached[1]} s']
                 sys.stdout.write(line)
                 sys.stdout.flush()
     reader = threading.Thread(target=pass_on, daemon=True)
     reader.start()
-    late = False
+    over = False
     try:
         code = engine.wait(timeout)
     except subprocess.TimeoutExpired:
-        late = True
+        over = True
         engine.kill()
         code = engine.wait()
     reader.join(5)   # not for ever: a browser the engine left behind can hold the pipe open
-    if late:
-        return code, f'stopped after {timeout / 60:.0f} min, its time limit'
+    if over:
+        return code, f'{STOPPED} {timeout / 60:.0f} min, its time limit' + ''.join(f'; last stage: {said}' for said in stage)
     return code, ''.join(unscored) if code == 0 else reason_of(list(tail), code)
