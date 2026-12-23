@@ -58,12 +58,14 @@ function view(mine, schedule, now, shared, mail) {
     }[schedule.pause_reason] || [t('helperMore.hostedPaused'), 'resume'];
     return {state: `paused-${schedule.pause_reason || 'other'}`, pill: [t('helperMore.hostedPausedPill'), 'warn'], line: why[0], asksEmail: false, button: why[1], off: true, download: true};
   }
+  // How long our servers search while the app stays closed (app-core/src/always-on.js, from main): said only where a scheduled search runs.
+  const away = mine.awayDays ? t('helperMore.hostedAway', {days: mine.awayDays, count: mine.awayDays}) : '';
   const next = schedule?.next_run_at ? t('helperMore.hostedNext', {when: when(schedule.next_run_at, now)}) : '';
   const mailOff = schedule && schedule.email_channel === 0 ? t('helperMore.hostedMailOff') : '';
   if (schedule?.freq_hours === 0) return {state: 'on-asked', pill: [t('helperMore.hostedOnPill'), 'good'], line: t('helperMore.hostedOnlyAsked', {choice: t('screenStaticAutomation.text329'), mailOff}), asksEmail: false, button: null, off: true, download: true};   // owner, 13 Dec 2026: "Only when I ask" holds on our servers too
   const unconfirmed = mail?.reached && !mail.confirmed;   // `mail`: notifyState's answer; the site holds an unconfirmed address's mail, so the matches would not arrive
-  if (unconfirmed) return {state: 'on', pill: [t('helperMore.hostedOnPill'), 'good'], line: t('helperMore.hostedConfirm', {email, next}), asksEmail: false, button: null, off: true, download: true};
-  return {state: 'on', pill: [t('helperMore.hostedOnPill'), 'good'], line: t('helperMore.hostedDaily', {email, next, mailOff}), asksEmail: false, button: null, off: true, download: true};
+  if (unconfirmed) return {state: 'on', pill: [t('helperMore.hostedOnPill'), 'good'], line: t('helperMore.hostedConfirm', {email, next}) + away, asksEmail: false, button: null, off: true, download: true};
+  return {state: 'on', pill: [t('helperMore.hostedOnPill'), 'good'], line: t('helperMore.hostedDaily', {email, next, mailOff}) + away, asksEmail: false, button: null, off: true, download: true};
 }
 
 // The dialog after a scheduled check did not run (lib/always-on-moments.js): the due time on the person's own clock. The app cannot tell asleep from off, so it says both.

@@ -41,20 +41,34 @@ async function pressFill(page, standIn, address, seconds = 25, settleMs = 3000) 
   }, FILL_BUTTON.source).catch(() => false);
 }
 
-// Wait for the fill's record on one job's tab. -> {stopped: the owner stopped it, late: still at work after fillSeconds with nothing filled}; never throws.
+// Wait for the fill's record on one job's tab. -> {stopped: the owner stopped it, late: still at work after fillSeconds with nothing filled, settled: the settle wait is behind it}; never throws.
 // Why (23 Dec 2026, A219, both of the owner's nights "no-record", and two employers' "no-form" the same day): the AI's answer came 13 to 45 s before the form was given up, and a pass on a
 // posting reports "0 filled" while the extension is still on its way to the form or the sign-in page. So progress is counted from the last AI ask, and a record that filled nothing is judged
-// only once the extension says it is idle, twice running; FILL_HANG of fillSeconds is the hang guard for a page that never stops asking.
-async function waitForFill({context, standIn, url, panel, fillSeconds, onStep}) {
-  for (let waited = 0, quiet = 0, idle = 0, empty = 0; panel && !standIn.outcome(url)?.filled && idle < 2; waited++) {
+// only once the extension says it is idle, twice running and again after the settle wait (the 4 vCPU probe the same day: both looks fell in the gap before the form's own page was read); FILL_HANG of fillSeconds is the hang guard for a page that never stops asking.
+async function waitForFill(run) {
+  const spent = {waited: 0, quiet: 0, empty: 0};
+  for (;;) {
+    const ended = await waitForRecord(run, spent);
+    if (!ended.idle) return ended;
+    await wait(run.settleMs);
+    if (run.standIn.outcome(run.url)?.filled || !await atWork(run)) return {settled: true};
+    spent.empty += run.settleMs / 1000;
+  }
+}
+const atWork = async ({context, standIn}) => !!standIn.asking?.() || await extensionBusy(context);
+const sayStep = ({standIn, onStep}) => { const asked = standIn.answered?.() || 0; return onStep(asked ? 'answering' : 'filling', asked || null); };
+// One wait of the above: until the record is there, the time is up, or an empty record and an idle extension (`idle`). `spent`: its seconds, counted on over every wait of the run.
+async function waitForRecord(run, spent) {
+  const {standIn, url, panel, fillSeconds} = run;
+  for (let idle = 0; panel && !standIn.outcome(url)?.filled; spent.waited++) {
+    if (idle >= 2) return {idle: true};
     const record = !!standIn.outcome(url);
-    if (empty >= fillSeconds || waited >= fillSeconds * FILL_HANG) return {late: record && !idle};   // still at work after an empty record: the run's cap, whether or not an ask is under way
-    if (!record && quiet >= fillSeconds) break;
+    if (spent.empty >= fillSeconds || spent.waited >= fillSeconds * FILL_HANG) return {late: record && !idle};   // still at work after an empty record: the run's cap, whether or not an ask is under way
+    if (!record && spent.quiet >= fillSeconds) break;
     await wait(1000);
-    quiet = standIn.asking?.() ? 0 : quiet + 1;
-    if (standIn.outcome(url)) { empty++; idle = standIn.asking?.() || await extensionBusy(context) ? 0 : idle + 1; }
-    const asked = standIn.answered?.() || 0;
-    if (waited % 5 === 4 && await onStep(asked ? 'answering' : 'filling', asked || null)) return {stopped: true};   // every 5 s: the line moves, and a Stop is heard
+    spent.quiet = standIn.asking?.() ? 0 : spent.quiet + 1;
+    if (standIn.outcome(url)) { spent.empty++; idle = await atWork(run) ? 0 : idle + 1; }
+    if (spent.waited % 5 === 4 && await sayStep(run)) return {stopped: true};   // every 5 s: the line moves, and a Stop is heard
   }
   return {};
 }
@@ -72,10 +86,10 @@ export async function fillJob({context, standIn, job, fillSeconds = 120, record 
   try { await page.goto(formUrl(job.url), {waitUntil: 'domcontentloaded', timeout: 30000}); } catch { return {page, state: 'failed', wall: 'unreachable', filled: 0, left: 0, humanCheck: false, ms: Date.now() - started, video: await video()}; }
   if (await onStep('form')) return stopped();
   const panel = await pressFill(page, standIn, job.url, undefined, settleMs);
-  const waited = await waitForFill({context, standIn, url: job.url, panel, fillSeconds, onStep});
+  const waited = await waitForFill({context, standIn, url: job.url, panel, fillSeconds, onStep, settleMs});
   if (waited.stopped) return stopped();
   if (await onStep('reading')) return stopped();
-  await wait(settleMs);   // the record is written once, at the fill's end; the page settles and a later pass or update may follow
+  if (!waited.settled) await wait(settleMs);   // the record is written once, at the fill's end; the page settles and a later pass or update may follow
   const outcome = standIn.outcome(job.url), judged = classify({outcome, panel, role: standIn.role(job.url), stuck: standIn.stuck?.(job.url) ?? null, endedOn: standIn.endedOn?.() || ''});
   const verdict = waited.late && judged.state === 'no-form' ? {state: 'failed', wall: 'timeout'} : judged;
   return {page, ...verdict, filled: outcome?.filled || 0, left: outcome?.left || 0, humanCheck: await humanCheckIn(page), ms: Date.now() - started, video: await video()};

@@ -1,4 +1,4 @@
-// Always on is on already: the one question at start about sending applications to our servers, and its line with one button on Settings' "On our servers" card (a later yes, or taking it back).
+// Always on is on already: the one question at start about sending applications to our servers, and its line with one button on Settings' "On our servers" card (a later yes).
 // Owner, 13 Dec 2026 (relayed): asked once; a no keeps the search ("Search stays on"). Nothing of this shows while the site says the cloud is closed (lib/cloud-consent-site.js). Guard: test/unit/renderer/cloud-consent-ask.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
@@ -33,14 +33,16 @@ export async function drawConsent(on) {
   $('hosted-consent-line').textContent = view.line;
   $('hosted-consent-pill').replaceChildren(pill(word(view.agreed ? 'pillOn' : 'pillOff'), view.refused ? 'warn' : view.agreed ? 'good' : 'neutral', {dot: view.agreed}));
   const button = $('hosted-consent-go');
+  // Why (23 Dec 2026, owner: "keep my cv on my computer doesn't make any sense if he agrees to enable always on"): after a yes there is no button here; "Turn off and delete" on the same card takes the yes back and deletes everything.
+  show(button, !!view.button);
   button.textContent = view.button;
   button.onclick = async () => {
-    const yes = !view.agreed && await askCloudConsent({on: true, copy: consent.copy?.open === true});
-    if (!view.agreed && !yes) return;
+    const yes = await askCloudConsent({on: true, copy: consent.copy?.open === true});
+    if (!yes) return;
     button.disabled = true;
-    const done = await window.pilot.cloudConsent(view.agreed ? 'no' : saidYes(yes)).catch(error => ({ok: false, error: error.message}));
+    const done = await window.pilot.cloudConsent(saidYes(yes)).catch(error => ({ok: false, error: error.message}));
     button.disabled = false;
-    settingDone({...done, error: view.agreed ? word('stopFailed') : done.error}, {done: view.agreed ? word('stopped') : '', body: uncheckedLine(done), target: {card: 'hosted'}});
+    settingDone(done, {done: '', body: uncheckedLine(done), target: {card: 'hosted'}});
     drawConsent(on);
   };
 }

@@ -128,3 +128,10 @@ test('who agreed before is asked once: a yes the site did not keep is asked agai
   assert.deepEqual(kept.bodies, [{copy: 'yes', copyVersion: COPY_VERSION}], 'the main yes is not touched');
   assert.equal((await asked(rig(yes, {GET: {...OPEN, copy: {...OPEN.copy, answer: 'no'}}}))).answered, true, 'answered on this install before');
 });
+
+test('our servers that take only a job the person names run no schedule: Settings must not promise one', async () => {
+  const state = async given => { const {storage, options} = rig({cloudConsent: {version: CONSENT_VERSION, at: AT}}, {GET: {ok: true, open: true, version: CONSENT_VERSION, ...given}}); return (await consentState(storage, options)).refused; };
+  assert.equal(await state({only: true}), 'named');
+  assert.equal(await state({only: true, refused: 'pro'}), 'pro', 'the site\'s own reason comes first');
+  assert.equal(await state({only: false}), '');
+});

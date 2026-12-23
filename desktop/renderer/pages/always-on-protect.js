@@ -41,7 +41,7 @@ export function askCloudConsent({on = false, copy = false} = {}) {
   if (!dialog || dialog.open) return Promise.resolve(false);
   const row = ([id, tone]) => {
     const node = el('li', `aon-measure tone-${tone}`, el('div', 'aon-measure-head', el('b', '', t(`pagesCloudConsent.${id}`))));
-    const words = t(`pagesCloudConsent.${on && id === 'erase' ? 'eraseOn' : id}Text`);
+    const words = t(`pagesCloudConsent.${id}Text`);
     node.append(el('p', 'muted', copy && id === 'long' ? t('pagesHeldCopy.longText', {rest: words}) : words));
     node.dataset.measure = id;
     return node;
