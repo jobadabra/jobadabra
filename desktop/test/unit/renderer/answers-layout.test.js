@@ -97,7 +97,7 @@ test('a saved line the AI judged a Your details fact is not listed, nor counted'
   assert.deepEqual(counts(node), ['All 1', 'To check 1', 'Our guess', 'Confirmed']);
 });
 
-// Why (owner's screen, 23 Dec 2026): "Missing answer" stood beside a Review button with nothing to review, and "CV file" was listed as something learned. Since About you the buttons are Answer, Check and Choose.
+// Why (owner's screen, 23 Dec 2026): "Missing answer" stood beside a Review button with nothing to review, so the button now names what it does (Answer, Check, Choose); and "CV file" was listed as something learned.
 test('a question with nothing saved says Answer, one with an answer to check says Check, two answers say Choose', async () => {
   const of = (kind, question, more = {}) => ({key: question, question, format: {kind: 'text', control: 'text', options: []}, details: {kind}, ...more});
   const node = await open([], [], {learned: [of('open', 'Main language?'), of('missing', 'Notice?'), of('contact', 'Phone?'), of('conflict', 'Office days?', {format: {kind: 'single', control: 'single', options: ['2', '3']}, value: '2'}), of('taught', 'Team size?', {proposal: '5'})]});
