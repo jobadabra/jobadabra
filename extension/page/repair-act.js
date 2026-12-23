@@ -59,9 +59,7 @@
   const spot = n => {
     const el = target(n);
     if (refused(el)) return null;
-    el.scrollIntoView({block: 'center', inline: 'nearest'});
-    const box = (el.getClientRects().length ? el : el.closest('label, [role], div') || el).getBoundingClientRect();
-    return box.width && box.height ? {x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2)} : null;
+    return window.__jobadabraAim.at(el.getClientRects().length ? el : el.closest('label, [role], div') || el);
   };
   // After a trusted click: written in the log, and whether it holds now.
   const clicked = (n, verb, before) => {

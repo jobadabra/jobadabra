@@ -18,9 +18,8 @@
     (globalThis.__jobadabraPress?.(option) || option.click());
     await sleep(200);
     if (selected()) return {selectedAfter: true, trusted: false};
-    option.scrollIntoView({block: 'nearest'});
-    const spot = option.getBoundingClientRect();
-    window.__jobadabraPickSpot = {x: Math.round(spot.left + Math.min(30, spot.width / 2)), y: Math.round(spot.top + spot.height / 2), label: control?.dataset.jobadabraArmed || ''};
+    const spot = window.__jobadabraAim.at(option, {left: 30, block: 'nearest'});
+    window.__jobadabraPickSpot = spot && {...spot, label: control?.dataset.jobadabraArmed || ''};
     for (let waited = 0; waited < 4000; waited += 150) {
       await sleep(150);
       if (selected()) { window.__jobadabraPickSpot = null; return {selectedAfter: true, trusted: true}; }

@@ -176,10 +176,11 @@
     window.__jobadabraPhone = null;
     if (dial && phoneRow && !held.has(phoneRow.field)) {
       const country = form.find(row => row.type === 'combobox' && /^\s*country\b/i.test(row.label || '') && !answered.has(row.field));
-      if (country && armCombo(country.field, DIAL[dial])) {
+      const armedCountry = country && armCombo(country.field, DIAL[dial]);
+      if (armedCountry) {
         armed.push(country.label); answers.push({field: country.field, value: DIAL[dial], source: 'your details (phone prefix)'});
         answered.add(country.field);
-        window.__jobadabraPhone = {field: phoneRow.field, national: String(profile.phone).replace(/\s/g, '').slice(dial.length)};
+        if (armedCountry === true) window.__jobadabraPhone = {field: phoneRow.field, national: String(profile.phone).replace(/\s/g, '').slice(dial.length)};
       }
     }
   };

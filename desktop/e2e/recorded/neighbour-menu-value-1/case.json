@@ -1,0 +1,68 @@
+{
+ "shape": "two menus of one design library side by side: the closed one's shown value is named an option; an open list lies over its own button",
+ "origin": "hand-cut",
+ "why": "23 Dec 2026, a live form filled on our servers: the city menu, empty until typed in, was given the phone's shown country as its choice; that press opened the country list, and the next press, meant for the country button, took the row lying over it: a wrong country, the number cut",
+ "control": {
+  "build": "0.9",
+  "failed": "the city is not chosen (the cut number needs a press on the row over the button: real-press-aim.test.mjs)"
+ },
+ "sample": "a hosted application form built with a design library's select (names and values made up)",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/acme/neighbour-menu/application",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "contact": {
+  "phoneParts": [
+   "+41",
+   "44",
+   "000",
+   "00",
+   "00"
+  ]
+ },
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": [
+    {
+     "field": "city",
+     "question": "Location *",
+     "value": "Zurich, Switzerland",
+     "confidence": "high",
+     "note": "",
+     "category": "contact",
+     "use": "fill"
+    }
+   ]
+  },
+  "/extension/pick-choice": {
+   "ok": true,
+   "choice": "Switzerland +41"
+  }
+ },
+ "expect": {
+  "present": [
+   "#city[data-value=\"Zürich, Zurich, Switzerland\"]",
+   "#phone-country[data-value=\"Switzerland +41\"]"
+  ],
+  "valueHas": [
+   "#phone|440000000"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 45
+ },
+ "start": "panel"
+}

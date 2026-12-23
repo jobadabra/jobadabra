@@ -22,7 +22,7 @@ test('real retyping replaces a different existing phone beside a country selecto
   try {
     await app.context.route(FIXTURE_URL, route => route.fulfill({contentType: 'text/html', body: FORM}));
     await app.page.goto(FIXTURE_URL);
-    await app.page.addScriptTag({path: new URL('../../../extension/page/fill-verify.js', import.meta.url).pathname});
+    for (const file of ['aim.js', 'fill-verify.js']) await app.page.addScriptTag({path: new URL(`../../../extension/page/${file}`, import.meta.url).pathname});   // in the order of page-files.js
     const cdp = await app.context.newCDPSession(app.page);
     for (let pass = 0; pass < 2; pass++) {
       await app.page.evaluate(() => window.__jobadabraNoteNotTaken('phone', '+41795550123'));

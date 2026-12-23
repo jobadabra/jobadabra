@@ -21,8 +21,9 @@ export function keysFor(char) {
 export async function typeNotTakenForReal({page, send}) {
   const spots = (await page(() => window.__jobadabraNotTakenSpots?.() || []).catch(() => [])) || [];
   let taken = 0;
-  for (const spot of spots.slice(0, 8)) {
-    if ((await page((px, py) => globalThis.__jobadabraSubmitPress?.markAt(px, py), [spot.x, spot.y]).catch(() => true)) === false) continue;   // the extension's own press: marked first (page/submit-press.js markAt)
+  for (const listed of spots.slice(0, 8)) {
+    const now = await page(field => window.__jobadabraNotTakenSpotNow?.(field) || null, [listed.field]).catch(() => null), spot = {...listed, ...(now?.x === undefined ? {} : now)};
+    if ((await page((px, py) => globalThis.__jobadabraAim?.hits(px, py) !== false && globalThis.__jobadabraSubmitPress?.markAt(px, py), [spot.x, spot.y]).catch(() => true)) === false) continue;   // the extension's own press: marked first (page/submit-press.js markAt)
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', {type, x: spot.x, y: spot.y, button: 'left', clickCount: 1});
     if (!await selectForReplacement(page, spot.field)) continue;
     for (const char of [...String(spot.text || '')]) for (const key of keysFor(char)) await send('Input.dispatchKeyEvent', key);
