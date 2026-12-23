@@ -2,6 +2,10 @@
 // (lib/learned.js).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {createStorage} from '../../../lib/storage.js';
 import {personalKey, plan, save} from '../../../lib/learned.js';
 
 test('personal facts go to Your details, only when still empty; everything else to What we learned', () => {
@@ -109,4 +113,16 @@ test('Use refreshes cached verdicts missing market scope and requires an explici
 test('a verification challenge submitted as a typed answer is excluded from learning', () => {
   const result = plan([{label: 'Confirm you are not a robot', value: 'Yes'}, {label: 'Notice period', value: '30 days'}]);
   assert.deepEqual(result.answers, [{label: 'Notice period', value: '30 days'}]);
+});
+
+// A254 (23 Dec 2026): "3 to What we learned" was said on a run where all three were judged private or owned and none was written.
+test('an answer the AI kept out of What we learned is not counted or announced as saved', async () => {
+  const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-learned-count-')), {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({store: 'sqlite'});
+  const client = {messages: {create: async () => ({content: [{type: 'text', text: JSON.stringify({verdicts: [
+    {label: 'A private question', verdict: 'private', topic: '', question: '', answer: ''}, {label: 'Main programming language', verdict: 'new', topic: '', question: 'Main programming language?', answer: 'Go'}]})}]})}};
+  const told = [];
+  const result = await save(storage, {items: [{label: 'A private question', value: 'Yes'}, {label: 'Main programming language', value: 'Go'}]}, {client, notify: (...args) => told.push(args)});
+  assert.deepEqual(result, {ok: true, count: 1});
+  assert.equal(told.length, 1);
 });

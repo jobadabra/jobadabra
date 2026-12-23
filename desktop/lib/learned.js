@@ -76,9 +76,11 @@ export async function save(storage, payload, {notify = () => {}, contactSaved = 
       owned: (await factsOf(storage, fetcher).catch(() => [])).map(fact => fact.label), job: {}}).catch(() => null) : null;
     if (learnt) verdicts.noteLearned(storage, learnt.evidence, {url: String(payload?.job || '')});   // payload.job: the job's link (extension/tab-identity.js jobOf)
     for (const {label, value} of answers.filter(each => !learnt?.judged.includes(each.label))) await questions.remember(storage, label, value, fetcher);
-    const count = Object.keys(details).length + answers.length;
+    // What is really in What we learned now: one the AI kept out (private, owned by Your details, this job's) was never written, so it is not counted (A254: "3 to What we learned" with 0 saved).
+    const learned = answers.filter(each => !learnt?.judged.includes(each.label)).length + (learnt ? ['added', 'extended', 'conflicts', 'same'].reduce((sum, key) => sum + learnt.counts[key], 0) : 0);
+    const count = Object.keys(details).length + learned;
     // Decisions, not content: how many, and which kind, never the values (lib/log.js).
-    log('learned', `kept ${count} answer(s) you entered yourself: ${Object.keys(details).length} to your details, ${answers.length} to What we learned`,
+    log('learned', `kept ${count} answer(s) you entered yourself: ${Object.keys(details).length} to your details, ${learned} to What we learned, ${answers.length - learned} not kept there (private, already elsewhere or this job's)`,
       {host: String(payload?.host || '').slice(0, 80), details: Object.keys(details)});
     if (count) notify(activityText('remembered', {count}), activityText('learnedBody'), {view: 'settings', section: 'profile'}, 'good');
     return {ok: true, count};

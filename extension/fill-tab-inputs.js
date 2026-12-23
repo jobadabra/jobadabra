@@ -154,10 +154,13 @@ export async function recordFillForm({tab, debug, inPage}) {
 const keptOf = (config, kept) => (config.reopened === true ? kept?.values || [] : config.fillSession && kept?.session === config.fillSession ? kept.values.filter(each => each.mine || each.cleared) : []);
 const theirsOf = (config, me) => ({keptAnswers: keptOf(config, me?.keptAnswers), ...(me?.ownFiles?.length ? {ownFiles: me.ownFiles} : {}), ...(config.reopened === true && me?.keptBoxes?.length ? {keptBoxes: me.keptBoxes} : {})});
 
+/** One answer as the run record keeps it: what was asked for that field and where it came from. */
+export const recorded = ({field, question, value, source, confidence, note}) => ({field, question, value, source, confidence, note});
+
 // -> the first page summary, or a stop result before any menus or verification.
 export async function fillKnownFields({tab, config, answers, ai, me, coverLetter, useRemembered, debug, inPage, withLetterFile}) {
   useRemembered(answers);
-  debug.answers = answers.map(({field, question, value, source, confidence, note}) => ({field, question, value, source, confidence, note}));
+  debug.answers = answers.map(recorded);
   debug.details = {coverLetterState: me?.coverLetterStatus?.state || 'unknown', coverLetterSource: me?.coverLetterStatus?.source || '', coverLetterFile: !!me?.coverLetterFile, fields: Object.keys(me?.contact || {}), source: me?.contactSource || null, cv: me?.resume?.name || null, tailoredCv: !!me?.resume?.tailored};
   if (me?.contactError) debug.errors.push(`your details: ${me.contactError}`);
   const letter = coverLetter || ai?.cover_letter || me?.coverLetterText || '';
