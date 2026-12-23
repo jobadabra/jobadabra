@@ -25,7 +25,7 @@ before(() => {
     await kit.until(() => rows().length >= 8, 'the eight rows');
     const number = node => Number(/\d+/.exec(node?.textContent || '')?.[0] || 0);
     const sections = [...document.querySelectorAll('#ap-needs-sections > section')].map(section => ({title: section.querySelector('h2').textContent, rows: [...section.querySelectorAll('.ss-row')].map(row => ({
-      company: row.querySelector('.ss-row-top').textContent.split(' · ')[0], line: row.querySelector('.ss-row-next').textContent, buttons: [...row.querySelectorAll('button:not(.ss-row-more)')].map(button => button.textContent), solid: row.querySelector('.ss-row-do').classList.contains('primary')}))}));
+      company: row.querySelector('.ss-row-top').textContent.split(' · ')[0], line: row.querySelector('.step-mark .chip-value')?.textContent || '', tip: (row.querySelector('.step-mark') || row.querySelector('.ss-row-do')).dataset.tipWhole, buttons: [...row.querySelectorAll('button:not(.ss-row-more)')].map(button => button.textContent), solid: row.querySelector('.ss-row-do').classList.contains('primary')}))}));
     const counts = {rows: rows().length, tab: number(document.getElementById('pl-needs-count')), menu: number(document.getElementById('nav-applying-badge')), foot: number(document.getElementById('nav-sessions-text'))};
     const ends = rows().map(row => Math.round(row.querySelector('.ss-row-do').getBoundingClientRect().right)), tags = document.querySelectorAll('#ap-needs-sections .mode-pill').length;
     const pressOf = id => document.querySelector(`#ap-needs-sections .ss-row[data-key="${id}"] .ss-row-do`);
@@ -42,12 +42,17 @@ test('three sections, the easiest first; each row says its one step and has one 
   const [one, answer, restart] = screen.result.sections;
   assert.deepEqual([one.title, answer.title, restart.title], ['2 jobs need just one step from you', 'Answer questions', 'Check or restart']);
   const said = section => section.rows.map(({company, line, buttons}) => [company, line, ...buttons]);
-  assert.deepEqual(said(one).sort(), [['Aurora Grid', 'Solve the check that you are human', 'Solve the check'], ['Boreal Labs', 'Sign in on the site', 'Sign in']]);
-  assert.deepEqual(said(answer), [['Ember Systems', '1 question: “What is your notice period?”', 'Answer'], ['Granite Pay', '3 questions, first: “Expected salary”', 'Answer']], 'fewest questions first');
-  assert.deepEqual(said(restart)[0], ['Harbor Mobility', 'Send was pressed and no confirmation came. Was it sent?', 'Check submission'], 'what may already be sent comes first');
-  assert.deepEqual(said(restart).slice(1).sort(), [['Iris Cloud', 'You stopped it. Your answers are kept and go back into the form.', 'Continue'],
-    ['Juniper Works', 'You stopped it. Goes on with your saved answers and CV.', 'Continue'], ['Kestrel Data', 'The posting is closed', 'Something wrong?', 'Remove']]);   // an application that ended badly also offers its report
+  // Why-changed: each row had a sentence — owner, 23 Dec 2026, on the picture of the new rows: "yes": a mark of two or three words, or none; the sentence is its tooltip, or the button's.
+  assert.deepEqual(said(one).sort(), [['Aurora Grid', 'Robot check', 'Solve the check'], ['Boreal Labs', 'Sign-in needed', 'Sign in']]);
+  assert.deepEqual(said(answer), [['Ember Systems', '1 question', 'Answer'], ['Granite Pay', '3 questions', 'Answer']], 'fewest questions first');
+  assert.deepEqual(said(restart)[0], ['Harbor Mobility', 'Was it sent?', 'Check submission'], 'what may already be sent comes first');
+  assert.deepEqual(said(restart).slice(1).sort(), [['Iris Cloud', '', 'Continue'],
+    ['Juniper Works', '', 'Continue'], ['Kestrel Data', 'Job closed', 'Something wrong?', 'Remove']]);   // an application that ended badly also offers its report
   assert.ok(screen.result.sections.flatMap(section => section.rows).every(row => row.solid));
+  const tips = Object.fromEntries(screen.result.sections.flatMap(section => section.rows).map(row => [row.company, row.tip]));
+  assert.equal(tips['Granite Pay'], '3 questions, first: “Expected salary”');
+  assert.equal(tips['Iris Cloud'], 'You stopped it. Your answers are kept and go back into the form.');
+  assert.equal(tips['Juniper Works'], 'You stopped it. Goes on with your saved answers and CV.');
   assert.equal(screen.result.tags, 0, 'no mode tag beside the step');
 });
 

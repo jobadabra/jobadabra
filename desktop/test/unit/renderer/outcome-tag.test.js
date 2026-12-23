@@ -5,7 +5,7 @@ import {rowChipOf} from '../../../renderer/apply-triage-pick.js';
 import {jobOutcome, sessionOutcome} from '../../../renderer/outcome-tag.js';
 
 const clean = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: true, simple: true, why: ''};
-const line = (read, job) => { const tag = rowChipOf(read, null, job); return tag && [tag.label, tag.short ?? tag.detail].filter(Boolean).join(' · '); };
+const line = (read, job) => { const tag = rowChipOf(read, job); return tag && [tag.label, tag.short ?? tag.detail].filter(Boolean).join(' · '); };
 
 test('no tag before a check, and none when the form could not be opened', () => {
   assert.equal(rowChipOf(null, null), null);

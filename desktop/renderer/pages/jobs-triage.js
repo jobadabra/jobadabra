@@ -3,6 +3,8 @@
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {chip} from '../components.js';
+import {markOf} from '../step-mark.js';
+import {markChip} from '../step-mark-chip.js';
 import {$} from './core.js';
 import {KEEP_TIMINGS, chipOf, estimateOf, pickForTriage, pickWhenFresh, rowChipOf} from '../apply-triage-pick.js';
 import {postingGone, wasSent} from '../open-to-apply.js';
@@ -36,7 +38,8 @@ export function keepStored(jobs = []) {
 
 /** The tag of a job's row: what will happen to it, from its last check (apply-triage-pick.js rowChipOf); '' (nothing is drawn) before any check. */
 export function triageChip(job, {detail: withDetail = true, work = null} = {}) {   // detail false: the value only (a narrow board card); work: the job's application at work, which wins over its last read (rowChipOf)
-  const tag = rowChipOf(readOf(job?.url), work, job);
+  if (work) { const mark = work.step && markOf(work.step); return mark ? markChip(mark) : ''; }   // its status and its button say the rest
+  const tag = rowChipOf(readOf(job?.url), job);
   if (!tag) return '';
   const {label, tone, detail, short} = tag;
   return chip(label, {tone, detail: withDetail ? short ?? detail : '', title: detail || label});   // one short line; the whole detail is the tooltip

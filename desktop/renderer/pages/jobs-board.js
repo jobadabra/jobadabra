@@ -63,7 +63,7 @@ function card(job) {
     if (account) chips.append(account);
     const rights = euRightsChip(job);
     if (rights) chips.append(rights);
-    body.append(chips);
+    if (chips.children.length) body.append(chips);
   }
   item.append(body);
   // Why (18 Dec 2026, QA N07): moving the job to another stage would resolve an unconfirmed send without checking it.

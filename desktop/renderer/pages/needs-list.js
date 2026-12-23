@@ -1,15 +1,16 @@
 // The rows of Needs you and Ready to send, drawn. Needs you: its sections, the easiest first, and one orange button per row that does the row's next step (renderer/next-step.js decides both).
 // Why (owner, 20 Dec 2026, on the renders: "B, every button orange"; via coordinator 27: "guide him with call to action button on what is next step"): these sections replace "Submission needs
 // verification" and "Needs you first", so a job is in one place only. Rows come from session-log.js (applications) and ready-tab.js (checked jobs, not started); nothing here submits.
-import {statusMark} from '../status-mark.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {titleCase} from '../fragment-words.js';
 import {hostOf} from '../form-fills-view.js';
 import {el, moreButton, pill} from '../components.js';
+import {buttonTip, markOf} from '../step-mark.js';
+import {markChip} from '../step-mark-chip.js';
 import {actionButton} from './action-row.js';
 import {endedBadly} from '../report-places.js';
-import {WORKING, buttonOf, lineOf, needSections} from '../next-step.js';
+import {WORKING, buttonOf, needSections} from '../next-step.js';
 import {readyPress} from '../ready-action.js';
 import {reopening} from '../reopening.js';
 
@@ -32,29 +33,19 @@ export function rowMore(items, title, ending = false) {
   more.addEventListener('click', event => event.stopPropagation());
   return more;
 }
-// The drawer's mark before a row's line; a refusal's words are red beside it, as the drawer's band.
-function markStatus(line, status) {
-  if (!status) return;
-  line.prepend(statusMark(status, true));
-  if (status.tone === 'bad') line.classList.add('is-bad');
-}
 /**
  * One row. `identity` holds the Needs you job's company, location and code when available. `menu()` gives its ⋯, `ending`: it is being cancelled or dismissed, so its button says "Cancelling…" and nothing in it can be pressed; `open` is the press on the row itself.
  * The button shows it is busy while its press runs, also across the list's redraws (ready-action.js), and a press that throws calls `failed(reason)` (the window's toast, passed in: importing it here would load the whole window). A step the app does itself has no button.
- * `asked`: a row of Needs you, whose named question is one line with its whole wording in the tooltip.
  */
-export function rowOf({key, step, fit, title, company, identity = company, tell = '', logo, press, menu = null, ending = false, open = null, line = '', current = false, status = null}, failed, asked = false) {
+export function rowOf({key, step, fit, title, company, identity = company, tell = '', logo, press, menu = null, ending = false, open = null, current = false}, failed) {
   const mine = !ending && !WORKING.has(step[0]), li = el('li', `ss-row tone-${mine ? 'warn' : 'info'}${current ? ' is-current' : ''}${open ? '' : ' is-job'}`), words = el('div', 'ss-row-words'), role = el('b', 'ss-row-role', title);
   Object.assign(li.dataset, {stage: 'needs', step: step[0], key});
   role.title = title;   // one line in the list; the whole title on hover
   const opens = reopening(key);   // pressed here or in its drawer: the row stays where it is and says so until the app answers
-  const said = opens ? (step[1]?.fresh ? t('pagesCommon.starting') : word('lineReopening')) : line || lineOf(step), next = el('span', `small ss-row-next ${mine ? 'is-needs' : 'is-filling'}`, said);
-  // Why (owner, 23 Dec 2026, of a long statement shown in the row: "very texty/longy... breaks the UI look and feel"): a named question is one line; hover or keyboard focus says it whole (tooltip.js).
-  if (asked && !opens && !line && step[1]?.question) { next.classList.add('ss-question-line'); next.tabIndex = 0; next.dataset.tipWhole = said; }
-  else next.title = said;
-  markStatus(next, status);
-  words.append(role, el('span', 'muted small ss-row-top', [identity, tell, Number.isFinite(fit) ? t('pagesReadyTab.match', {fit}) : ''].filter(Boolean).join(' · ')),
-    next);
+  // Why-changed: a sentence stood on every row, a named question on one line — owner, 23 Dec 2026: "COnfusing. Let's improve the UI", on the picture "yes": a mark, and the sentence in its tooltip (step-mark.js).
+  const mark = markOf(opens ? ['Reopening', {fresh: !!step[1]?.fresh}] : step);
+  words.append(role, el('span', 'muted small ss-row-top', [identity, tell, Number.isFinite(fit) ? t('pagesReadyTab.match', {fit}) : ''].filter(Boolean).join(' · ')));
+  if (mark) words.append(markChip(mark));
   words.append(...reportLinks(mine, step, key));
   const label = ending ? t('pagesSessionStates.cancelling') : buttonOf(step);
   let button = null;
@@ -62,6 +53,7 @@ export function rowOf({key, step, fit, title, company, identity = company, tell 
     const action = readyPress(`step:${key}:${step[0]}`, async () => { await press(step, button); }, reason => failed(reason, open ? {view: 'sessions', session: key} : {view: 'jobs', job: key}), t('pagesCommon.tryAgain'));
     button = actionButton(label, ending ? 'secondary' : 'primary', event => { event.stopPropagation(); return action.run(); });
     button.classList.add('small-btn', 'ss-row-do');
+    if (!ending && buttonTip(step)) button.dataset.tipWhole = buttonTip(step);
     button.setAttribute('aria-label', [`${label}: ${title}`, step[1]?.question].filter(Boolean).join(', '));
     action.made(button);
     if (opens || ending) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
@@ -104,7 +96,7 @@ export function paintNeeds(box, entries, failed) {
   box.replaceChildren(...needSections(entries).map(({name, rows}) => {
     const card = el('section', 'card ready-group ap-now'), list = el('ol', 'ss-list');
     card.dataset.section = name;
-    list.append(...rows.map(entry => rowOf({...entry, identity: identityOf(entry, names)}, failed, true)));
+    list.append(...rows.map(entry => rowOf({...entry, identity: identityOf(entry, names)}, failed)));
     card.append(...[headOf(name, rows.length), list].filter(Boolean));
     return card;
   }));

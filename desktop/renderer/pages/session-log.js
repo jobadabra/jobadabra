@@ -186,7 +186,7 @@ export function renderSessionPage() {
     const job = sessionJob(entry);
     return {key: entry.id, url: entry.url, step: stepAt(entry, 'needs'), fit: job.fit, title: sessionTitle(entry),
       company: job.company?.trim() || entry.company, location: job.location?.trim() || entry.location, code: job.code || entry.jobCode,
-      logo: sessionLogo(entry), status: rowStatus(entry, sendingSince(entry.id)), open: () => openSession(entry.id), press: (step, button) => shared.doStep(entry, step, button), menu: () => applicationMenu(entry), ending: !!entry.cancelling, current: entry.id === item?.id && drawerOpen()};
+      logo: sessionLogo(entry), open: () => openSession(entry.id), press: (step, button) => shared.doStep(entry, step, button), menu: () => applicationMenu(entry), ending: !!entry.cancelling, current: entry.id === item?.id && drawerOpen()};
   };
   const redraw = () => document.dispatchEvent(new Event('applying-stage'));
   void askHeldPages(sessionList, redraw);

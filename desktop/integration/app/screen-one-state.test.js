@@ -31,7 +31,7 @@ before(() => {
   screen = probeWindow({picture: 'one-state-jobs', files: {'sessions.json': SESSIONS, 'jobs.json': {jobs: JOBS, total: JOBS.length, filtered: JOBS.length}}, timeout: 180000, script: async kit => {
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
     await kit.go('sessions');
-    const applying = {}, tabs = {}, words = row => ({line: row.querySelector('.ss-row-next').textContent, button: row.querySelector('.ss-row-do')?.textContent || ''});
+    const applying = {}, tabs = {}, words = row => ({line: row.querySelector('.step-mark .chip-value')?.textContent || '', button: row.querySelector('.ss-row-do')?.textContent || ''});
     for (const [tab, box] of [['needs', '#ap-needs-sections'], ['ready', '#ap-ready, [data-group=submit]']]) {
       document.querySelector(`[data-applying-tab=${tab}]`)?.click();
       await kit.until(() => document.querySelector(tab === 'needs' ? '#ap-needs-sections .ss-row' : '[data-group=submit] .ss-row'), `the rows of ${tab} (${box})`);
@@ -42,10 +42,10 @@ before(() => {
     await kit.until(() => rows().length >= 1, 'the jobs');
     document.querySelector('[data-view-id=all], [data-jobs-view=all]')?.click();
     const jobs = {};
-    for (const row of rows()) jobs[row.dataset.url.split('/').pop()] = {line: row.querySelector('.role > .chip-tag')?.textContent.trim() || '', button: row.querySelector('.row-main')?.textContent.trim() || ''};
+    for (const row of rows()) jobs[row.dataset.url.split('/').pop()] = {line: row.querySelector('.role > .chip-tag .chip-value')?.textContent.trim() || '', button: row.querySelector('.row-main')?.textContent.trim() || ''};
     document.querySelector('[data-mode=board]').click();
     await kit.until(() => document.querySelector('.board-card'), 'the board');
-    const board = Object.fromEntries([...document.querySelectorAll('.board-card')].map(card => [card.dataset.url.split('/').pop(), card.querySelector('.chip-row > .chip-tag')?.textContent.trim() || '']));
+    const board = Object.fromEntries([...document.querySelectorAll('.board-card')].map(card => [card.dataset.url.split('/').pop(), card.querySelector('.chip-row > .step-mark .chip-value')?.textContent.trim() || '']));
     return {applying, tabs, jobs, board, listed: (window.__jp.shared.allJobs || []).length, severe: kit.severe('jobs')};
   }});
 });
@@ -59,11 +59,12 @@ test('Jobs, its board and Applying say the same line, and the list has the same 
   }
 });
 
-// Why (A69, seen live 21 Dec 2026): a form that stood ready came back from a restart with a required Yes/No open and kept its Ready to send row, asking for "Answer". Owner, the same day:
+// Why (A69, seen live 21 Dec 2026): a form that stood ready came back from a restart with a required Yes/No open and kept its Ready to send row, asking for "Answer"; it belongs in Needs you, with its questions counted. Owner, the same day:
 // "IN ready to send should be only the button "Send"... No further action from the user."
-test('a form that was ready and has a required question open is in Needs you, naming it; Ready to send holds only what is ready', live, () => {
+// Why-changed: its row named the question — owner, 23 Dec 2026, on the picture of the new rows: "yes": it counts them, and the tooltip names the first.
+test('a form that was ready and has a required question open is in Needs you, counting it; Ready to send holds only what is ready', live, () => {
   const {applying, tabs} = screen.result;
-  assert.deepEqual([tabs.fell, applying.fell], ['needs', {line: '1 question: “Do you have the right to work here?”', button: 'Answer'}]);
+  assert.deepEqual([tabs.fell, applying.fell], ['needs', {line: '1 question', button: 'Answer'}]);
   assert.deepEqual(Object.keys(tabs).filter(id => tabs[id] === 'ready'), ['ready']);
 });
 

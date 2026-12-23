@@ -31,9 +31,10 @@ const probe = width => probeWindow({env: {JOBADABRA_SHOT_WIDTH: String(width)}, 
   const read = () => ({
     findCardShown: !document.getElementById('find-card').hidden,
     rows: rows().map(item => {
+      const reason = item.querySelector('.reason').getBoundingClientRect(), lift = reason.top - item.querySelector('.title-line').getBoundingClientRect().bottom;   // what stands between the title and the reason: a mark or nothing
       const box = item.getBoundingClientRect(), actions = item.querySelector('.row-actions .ui-more')?.getBoundingClientRect();
-      return {title: item.querySelector('.title-line a')?.textContent.trim(), text: item.innerText, structure: `${parts(item)} | ${parts(item.querySelector('.role'))}`,
-        height: Math.round(box.height), actionsTop: actions ? Math.round(actions.top - box.top) : -1, actionsLeft: actions ? Math.round(actions.left - box.left) : -1,
+      return {title: item.querySelector('.title-line a')?.textContent.trim(), text: item.innerText, structure: `${parts(item)} | ${parts(item.querySelector('.role')).replace('chip-tag,', '')}`,
+        height: Math.round(box.height - lift), actionsTop: actions ? Math.round(actions.top - box.top) : -1, actionsMid: actions ? Math.round((actions.top + actions.bottom - box.top - box.bottom) / 2) : -1, actionsLeft: actions ? Math.round(actions.left - box.left) : -1,
         actionsGap: actions ? Math.round(box.right - actions.right) : -1,
         ring: item.querySelector('.fit-ring')?.textContent.trim(), roleChips: [...item.querySelectorAll('.role > .chip-tag')].map(chip => chip.textContent.trim()),
         meta: `${item.querySelector('.company')?.innerText} ${item.querySelector('.place')?.innerText}`.replace(/\s+/g, ' ').trim(), blankLogos: item.querySelectorAll('.logo.is-blank').length, logos: [...item.querySelectorAll('.logo')].map(logo => logo.textContent.trim()),
@@ -72,7 +73,7 @@ for (const width of [1280, 780]) {
     for (const item of inbound.rows) {
       assert.equal(item.structure, normal.structure, `${item.title}: its parts differ from a job match's`);
       assert.ok(Math.abs(item.height - normal.height) <= 2, `${item.title}: ${item.height}px high, a job match is ${normal.height}px`);
-      assert.ok(Math.abs(item.actionsTop - normal.actionsTop) <= 2 && Math.abs(item.actionsLeft - normal.actionsLeft) <= 2, `${item.title}: its ⋯ button sits at ${item.actionsLeft},${item.actionsTop}, a job match's at ${normal.actionsLeft},${normal.actionsTop}`);
+      assert.ok((Math.abs(item.actionsTop - normal.actionsTop) <= 2 || Math.abs(item.actionsMid - normal.actionsMid) <= 2) && Math.abs(item.actionsLeft - normal.actionsLeft) <= 2, `${item.title}: its ⋯ button sits at ${item.actionsLeft},${item.actionsTop}, a job match's at ${normal.actionsLeft},${normal.actionsTop}`);
     }
     // The card uses its whole width (owner, 2 Nov 2026: "Why we crowd all the buttons on the left of the card, and on the right is empty"): the ⋯ button ends at the card's right padding.
     for (const item of [...inbound.rows, normal]) assert.ok(item.actionsGap >= 0 && item.actionsGap <= 24, `${item.title}: its ⋯ button ends ${item.actionsGap}px from the card's right edge`);
@@ -81,9 +82,10 @@ for (const width of [1280, 780]) {
 
 test('Inbound: what a job has nothing to say about says N/A, never "Not checked" or "Not scored"', live, () => {
   const {rows, findCardShown} = screens[1280].result.inbound;
+  // Why-changed: the apply read said N/A too, so rows with and without a mark had one height — owner, 23 Dec 2026, on the picture of the new rows, this change named: "yes"; all else is built alike.
   for (const item of rows) {
     assert.equal(item.ring, 'N/A', `${item.title}: its score ring`);
-    assert.deepEqual(item.roleChips, ['N/A'], `${item.title}: its apply read`);
+    assert.deepEqual(item.roleChips, [], `${item.title}: no apply read, nothing drawn`);
     assert.doesNotMatch(item.text, /Not checked|Not scored/, item.title);
   }
   const reply = rows.find(item => item.title.startsWith('Reply from'));
