@@ -1,5 +1,6 @@
 // Guard: data — a form restored after a restart asks the person the same questions as before: its kept answers come back, and no question appears or disappears by itself.
 // Plays the real answer route (app-core/src/extension.js) over the real kept forms (lib/kept-forms.js); only the AI is stood in, with fictional answers.
+import {DEMOGRAPHIC_INSTRUCTIONS} from '../../../../app-core/src/demographic-check.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -34,10 +35,10 @@ async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = 
       return reply({touched: ids});
     }
     // The second reading of who the person is (demographic-check.js): their saved line states it.
-    if (/ask who the applicant is/.test(request.system)) {
+    if (request.system === DEMOGRAPHIC_INSTRUCTIONS) {
       const {answers} = JSON.parse(request.messages[0].content);
       readings.push(...answers);
-      return reply({verdicts: answers.map(each => ({id: each.id, line: 'Survey answers: as saved', says: 'saved'}))});
+      return reply({verdicts: answers.map(each => ({id: each.id, personal: each.question !== 'First name', line: 'Survey answers: as saved', says: 'saved'}))});
     }
     const fields = JSON.parse(request.messages[0].content.match(/<form_fields>\n(.*)\n<\/form_fields>/s)[1]).map(each => each.field);
     asked.push(...fields);

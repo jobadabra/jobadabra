@@ -74,6 +74,19 @@ test('no second call for a form with no such answer', async () => {
   assert.equal(client.seen.length, 0);
 });
 
+test('a trait the first call called "normal" is read too, and left when nothing saved states it', async () => {
+  const normal = (field, value) => ({ ...demo(field, value), category: 'normal' });
+  const { typed, left } = await fill([AGE, { field: 'on', label: 'Can you join on-call?', type: 'radio', options: ['Yes', 'No'] }],
+    ai([normal('age', '30-39'), normal('on', 'Yes')], [{ personal: true }, { personal: false }]));
+  assert.deepEqual(typed, { on: 'Yes' });
+  assert.deepEqual(left, ['age']);
+});
+
+test('with no second reading a guess is shown, never typed', async () => {
+  const { typed, out } = await fill([AGE], ai([{ ...demo('age', '30-39'), category: 'normal' }], null));
+  assert.deepEqual(typed.age && out.answers.find((a) => a.field === 'age').use, 'propose');
+});
+
 test('a restored answer from an earlier fill is checked again; the person’s own is not', async () => {
   const client = ai([], [{ says: 'neither' }]);
   const kept = { answers: [{ ...demo('gender', 'Man') }, { ...demo('age', '30-39'), mine: true }], rest: [] };

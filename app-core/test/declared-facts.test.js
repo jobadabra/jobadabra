@@ -1,6 +1,7 @@
 // Guard: safety — a declaration about the person (public official, conflict of interest, criminal record, sanctions, a relative at the company, an agreement that binds them) is written
 // only when a line the person saved states it: the AI quotes the line, the code finds it, a second short question confirms it says this answer. Anything else is left for the person.
 // Why (20 Dec 2026): a required public-official question was answered on 4 jobs with nothing saved, because any fact name the AI gave was believed. Made-up people and forms; a fake model.
+import { notPersonal } from './helpers/knockout-agrees.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { answerForm } from '../src/extension.js';
@@ -23,6 +24,7 @@ function model(answers, states = 'yes') {
   const calls = { form: 0, formRequests: [], check: [] };
   return { calls, client: { messages: { create: async (request) => {
     if (!request.output_config.format.schema.properties.verdicts) { calls.form++; calls.formRequests.push(request); return reply({ eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], answers }); }
+    if (request.output_config.format.schema.properties.verdicts.items.properties.personal) return notPersonal(request);
     if (request.output_config.format.schema.properties.verdicts.items.properties.says) {   // the reading of a knockout answer has its own test (knockout-check.test.js): here it agrees
       const { saved, answers: given } = JSON.parse(request.messages[0].content);
       return reply({ verdicts: given.map(({ id }) => ({ id, line: saved.find((line) => line.length > 12), place: 'named', says: 'agrees' })) });
