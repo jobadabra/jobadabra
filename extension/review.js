@@ -79,6 +79,9 @@
   const askOpen = () => { yielded = false; autoOpen(true); };   // Why (Claude review on #5132; A137): one fold must not keep a later note or check prompt in the pill, also in the hidden browser
   window.__jobadabraPanelYields?.({card, fold: () => { yielded = true; setOpen(false); }, wake: () => { if (yielded) askOpen(); }, busy: () => filling || stepShowing() || (applyWorking && !stopped)});
   $('.min').onclick = () => { userMoved = true; setOpen(false); openedInModal = false; };   // minimise: back to the pill
+  // Out of the live view while the app's drawer shows this page beside its own list (27, 23 Dec 2026), or while a Send runs (A179); how it looks only.
+  const away = window.__jobadabraPanelAway?.(() => outOfPicture());
+  function outOfPicture() { jp.style.display = owned && (session?.sending || away?.()) ? 'none' : ''; }
   $('.x').onclick = () => { userMoved = true; setOpen(false); host.hidden = true; look(false); if (applyWorking) send({type: 'applyVerdict', verdict: 'your-turn'}).catch(() => {}); };   // close: the panel is out of the way until the page loads again; the overlay goes with it and a later step does not bring it back, as the Stop is on the panel (#1558)
   const stopButtons = [...root.querySelectorAll('.stop-btn, .pill-stop')], stopsBack = () => { for (const button of stopButtons) { button.disabled = false; button.textContent = t("panel.stop", 'Stop'); } };
   for (const button of stopButtons) button.onclick = event => { if (event.isTrusted) { button.disabled = true; button.textContent = t("panel.stopping", 'Stopping…'); const pressed = Date.now(); send({type: 'stop', reason: 'the Stop button in the panel'}).then(answer => { if (answer?.ok) stoppedHere(pressed); else { stopsBack(); note(t("panel.stopFailed", 'Stop did not finish. Press Stop again.')); } }, stopsBack); } };   // the one Stop (stop.js): in the live step row and beside the minimised pill
@@ -103,7 +106,7 @@
     // A179 (owner, 22 Dec 2026: "Yes, and hide it"): in the app's hidden browser the panel is out of the live view while a Send runs; how it looks only. The hiding lasts only while the app keeps
     // saying so: a crash, a hang or an error mid-Send brings the panel back, as not confirmed.
     if (session?.sending && Date.now() - sendingSaid > SENDING_STALE_MS) session = {...session, sending: false, sendTitle: '', resultUnknown: true};
-    jp.style.display = owned && session?.sending ? 'none' : '';
+    outOfPicture();
     const needsNow = document.documentElement.getAttribute('data-jobadabra-needs');
     const account = !!document.querySelector('input[type=password]');
     const manual = account ? [] : list.filter(field => field.required && !field.filled && (field.category === 'legal' || field.el?.type === 'checkbox' && AGREE.test(field.label)));

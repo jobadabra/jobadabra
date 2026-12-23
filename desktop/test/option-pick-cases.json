@@ -9,6 +9,8 @@
     {"id": "scale-cefr-middle", "label": "Level of Spanish", "value": "B1", "choices": ["Ninguna", "Básico (puede leer y escribir documentos con ayuda)", "Intermedio (puede leer y escribir bien, habla con timidez)", "Avanzado (puede leer y escribir bien y habla con naturalidad"], "expect": "Intermedio (puede leer y escribir bien, habla con timidez)"},
     {"id": "scale-years-range", "label": "Years of experience", "value": "4 years", "choices": ["0-2 years", "3-5 years", "6-10 years", "10+ years"], "expect": "3-5 years"},
     {"id": "not-a-scale-yes-no", "label": "Do you hold a driving licence?", "value": "Fluent German", "choices": ["Yes", "No"], "expect": ""},
-    {"id": "not-a-scale-colours", "label": "Favourite colour", "value": "Fluent", "choices": ["Red", "Blue"], "expect": ""}
+    {"id": "not-a-scale-colours", "label": "Favourite colour", "value": "Fluent", "choices": ["Red", "Blue"], "expect": ""},
+    {"id": "catch-all-after-its-own-name", "label": "How did you hear about us?", "value": "A meetup in Lausanne", "tried": ["meetup"], "choices": ["LinkedIn", "Podcast", "Newsletter", "Other"], "expect": "Other", "catchAll": true},
+    {"id": "a-real-match-is-no-catch-all", "label": "Comment nous avez-vous connus ?", "value": "A friend told me", "tried": ["friend"], "choices": ["LinkedIn", "Recommandation d'un proche", "Autre"], "expect": "Recommandation d'un proche", "catchAll": false}
   ]
 }

@@ -3,6 +3,15 @@
 // review.js calls it once with its card; panel-form.js flash() asks it after scrolling. Guarded by desktop/integration/extension/panel-yields.test.mjs.
 /* global window, document, MutationObserver */
 (() => {
+  /** Whether the app's drawer shows this page now (desktop/lib/panel-away.js says so each second; silence ends it): our panel is out of its picture then. `draw()` runs at each change. */
+  const AWAY_MS = 4000;
+  window.__jobadabraPanelAway = draw => {
+    let away = false, timer = null;
+    const set = now => { clearTimeout(timer); if (now) timer = setTimeout(() => set(false), AWAY_MS); if (now !== away) { away = now; draw(); } };
+    document.addEventListener('jobadabra-live-shown', () => set(true));
+    document.addEventListener('jobadabra-live-over', () => set(false));
+    return () => away;
+  };
   window.__jobadabraPanelYields = ({card, fold, wake = () => {}, busy = () => false}) => {
     const covers = el => {
       if (!card.isConnected || card.hidden) return false;

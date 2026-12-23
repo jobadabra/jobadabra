@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
+import {keepPanelAway} from '../../lib/panel-away.js';
 import {PANEL_FILES} from '../../../extension/panel-files.js';
 import {CLOSE_MS, at, clocked, onHang} from '../../e2e/lib/test-clock.mjs';
 import {chromium} from '../../e2e/lib/visit-page.mjs';
@@ -43,10 +44,17 @@ test('A137: the hidden browser\'s panel stays a pill, also when the app shows a 
       const seen = {open: await open()};
       await pill.click();
       seen.afterPress = await open();
+      // 27, 23 Dec 2026: away only while the app's drawer shows this page (lib/panel-away.js); a person's own tab never listens to it.
+      const over = keepPanelAway(await page.context().newCDPSession(page));
+      if (owned) await pill.waitFor({state: 'hidden'}); else await page.evaluate(() => new Promise(done => { document.addEventListener('jobadabra-live-shown', () => done(), {once: true}); }));
+      seen.away = !(await pill.isVisible());
+      if (process.env.PANEL_PICTURE) await page.screenshot({path: `${process.env.PANEL_PICTURE}-${owned ? 'hidden-browser' : 'own-tab'}-away.png`});
+      over();
+      await pill.waitFor({state: 'visible'});
       await page.close();
       return seen;
     };
-    assert.deepEqual(await shown(false), {open: true, afterPress: false}, 'a tab of the person\'s own Chrome: the card opens by itself, the pill folds it');
-    assert.deepEqual(await shown(true), {open: false, afterPress: true}, 'the hidden browser: a pill, which the person can still open');
+    assert.deepEqual(await shown(false), {open: true, afterPress: false, away: false}, 'a tab of the person\'s own Chrome: the card opens by itself, the pill folds it');
+    assert.deepEqual(await shown(true), {open: false, afterPress: true, away: true}, 'the hidden browser: a pill, which the person can still open');
   } finally { await browser.close(); }
 }));
