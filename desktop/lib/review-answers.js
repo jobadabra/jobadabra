@@ -9,6 +9,7 @@ import {ROOT} from './root.js';
 import {openCdpSession} from './cdp-session.js';
 import {openFrameTargets} from './frame-targets.js';
 import {startAttempt} from './flow-health.js';
+import {reportProblem} from './problem-report.js';
 import {ANSWER_MAX} from './held-answer.js';
 import {reliability} from './reliability-records.js';
 
@@ -28,12 +29,12 @@ export function savedRows(kept, rows = []) {
  * `keepFile(session, slot, file)` the person's own file; `handBack(session)`: the form is theirs to finish again (Needs you), never one whose Send may have been pressed.
  * -> {read(session), set(session, {id, label, value}), setFile(session, {id, label}, file), changedBeforeSend(session, cdp, frames, shown)}.
  */
-export function createReviewAnswers({page, kept = () => null, savedAt = () => null, ready = () => false, keepEdit = async () => null, keepFile = () => null, handBack = async () => false, log = () => {}, openCdp = openCdpSession, core = null, start = startAttempt}) {
+export function createReviewAnswers({page, kept = () => null, savedAt = () => null, ready = () => false, keepEdit = async () => null, keepFile = () => null, handBack = async () => false, log = () => {}, openCdp = openCdpSession, core = null, start = startAttempt, report = reportProblem}) {
   const told = new Set();   // session + code: one that stays unreadable is reported once, not at every redraw
   // How we would know on a computer that is not ours: one failed "Apply in the background" attempt at its send step, with a code (lib/flow-health.js); never a question or an answer.
+  const first = key => !told.has(key) && !!told.add(key);
   const tell = (session, reason) => {
-    if (told.has(`${session}\n${reason}`)) return;
-    told.add(`${session}\n${reason}`);
+    if (!first(`${session}\n${reason}`)) return;
     const attempt = start('background', 'review');
     attempt.step('send'); attempt.end('failed', reason);
   };
@@ -54,8 +55,12 @@ export function createReviewAnswers({page, kept = () => null, savedAt = () => nu
   // -> {ok, rows, saved, savedAt, open: [label]}; a closed page: {ok: true, closed: true, rows: [], saved}; {ok: false} when an open page did not answer.
   function shown(session, rows, open) {
     const unread = rows.filter(row => !row.readable).length;
-    log('apply', 'review of a filled form', {session, questions: rows.length, unread, open: open.length});
-    if (!rows.length || rows.some(row => !row.readable && row.required)) tell(session, rows.length ? 'review-answer-unread' : 'review-no-answers');
+    const kinds = rows.filter(row => !row.readable).map(row => `${row.shape || row.kind}${row.required ? ' required' : ''}`);
+    log('apply', 'review of a filled form', {session, questions: rows.length, unread, open: open.length, ...(unread ? {kinds} : {})});
+    // Looking at a form is no send: an unreadable required answer is its own kind of problem, one report per form and shape.
+    const hidden = rows.find(row => !row.readable && row.required);
+    if (hidden && first(`${session}\nunread ${hidden.shape}`)) report({key: session, signal: 'state', check: 'review-unread', code: hidden.shape});
+    if (!rows.length) tell(session, 'review-no-answers');
     return {ok: true, rows, saved: savedRows(kept(session), rows), savedAt: savedAt(session), open};
   }
   // Why (owner's 0.9.85 QA, #5117 part 3): a page can ask something new after the form became Ready to send; it stayed there although it could not be sent. Read in turn: a box is empty for a moment while a

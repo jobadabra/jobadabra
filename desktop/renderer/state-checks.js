@@ -19,6 +19,8 @@ export const CHECKS = {
   'send-refused': ['form-open', 'refused', 'spam'],
   // Three presses in a row in one live view never reached the page (lib/press-log.js; A226: 25 of 25 refused and nobody was told).
   'live-clicks-dropped': ['page-scrolled', 'page-unread', 'picture-unsettled', 'picture-moved', 'no-view'],
+  // The review of a filled form could not read a required answer (lib/review-answers.js): the code is the field's shape.
+  'review-unread': ['menu-input', 'menu-button', 'menu-box', 'file'],
   'kept-missing': ['unread', 'not-saved'],
   'answer-not-asked': ['refused-press'],
   'sent-unknown-long': ['gmail-off', 'gmail-old', 'gmail-never', 'earlier-end', 'not-settled'],   // lib/unknown-settle.js (main process): "Was it sent?" has stood for a day and the app cannot settle it, and why (A159)
