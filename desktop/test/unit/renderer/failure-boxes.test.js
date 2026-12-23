@@ -25,11 +25,11 @@ test('ended while waiting for another run: Couldn’t start, Try again', () => {
 test('no reason recognised: stopped unexpectedly, Run again, View technical log', () => {
   const head = failureHead({kind: 'search', ok: false, log: ['KeyError']}, 'Jobs check');
   assert.equal(head.title, 'The job search stopped unexpectedly');
-  assert.ok(head.viewLog);
   assert.equal(failureHead({kind: 'weekly', ok: false}, 'Search analysis').title, 'Search analysis stopped unexpectedly');
 });
 
-test('the log opens by itself only while a run streams here', () => {
+test('the log never opens by itself: folded on every run, live too, and what you open stays open (owner, 23 Dec 2026)', () => {
   const js = activitySource();
-  assert.match(js, /\$\('activity-log'\)\.open = streamLocal;/);
+  assert.match(js, /if \(run && \$\('activity-log'\)\.dataset\.for !== String\(run\.id\)\) \{[\s\S]{0,120}\$\('activity-log'\)\.open = false;/);
+  assert.doesNotMatch(js, /streamLocal/, 'only your own press opens it');
 });

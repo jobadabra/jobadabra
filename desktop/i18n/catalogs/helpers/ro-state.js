@@ -183,6 +183,8 @@ export const messages = {
   "waitedSummary": "Ultimul pas înregistrat aștepta o altă rulare Jobadabra. Această încercare s-a terminat fără rezultat.",
   "waitedHint": "Încearcă din nou după ce se termină cealaltă rulare.",
   "interrupted": "Întrerupt",
+  "youStoppedTitle": "Ai oprit {name}",
+  "youStoppedSummary": "Datele salvate se păstrează; următoarea rulare continuă de acolo.",
   "interruptedTitle": "{name} a fost întrerupt",
   "interruptedSummary": "Jobadabra a fost închis în timpul rulării. Datele salvate se păstrează; rulează din nou pentru a continua.",
   "unexpectedError": "Eroare neașteptată",

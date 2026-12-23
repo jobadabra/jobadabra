@@ -10,7 +10,9 @@ export function drawBatchRow(row, {when, stop, open}) {
   const button = Object.assign(document.createElement('button'), {type: 'button', className: 'recent-row'});
   button.dataset.state = row.live ? 'busy' : row.pill[1] === 'good' ? 'ok' : 'warn';
   const words = el('span', 'run-words');
-  words.append(el('b', 'run-kind', row.name), el('span', 'muted run-what', row.what));
+  const task = el('span', 'muted run-task');
+  task.append(el('span', 'run-kind', row.name));
+  words.append(el('b', 'run-what', row.what), task);   // what it did first, as every row (pages/activity-row.js)
   const time = el('span', 'run-time', row.at ? when(row.at) : '');
   if (row.stop) {
     const link = Object.assign(el('span', 'run-link', t('helperFlow.stop')), {tabIndex: 0});
@@ -20,7 +22,7 @@ export function drawBatchRow(row, {when, stop, open}) {
     link.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') go(event); });
     time.replaceChildren(link);
   }
-  button.append(el('span', 'run-icon', icon('layers')), words, time, pill(...row.pill));
+  button.append(el('span', `run-icon tone-${row.pill[1]}`, icon('layers')), words, time, pill(...row.pill));
   button.addEventListener('click', open);
   const item = Object.assign(document.createElement('li'), {className: 'recent-batch'});
   item.append(button);

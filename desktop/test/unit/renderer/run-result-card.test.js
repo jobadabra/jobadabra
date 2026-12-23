@@ -59,16 +59,20 @@ test('each kind says its result in one line: its card\'s number, its finding\'s 
     'a Gmail check that left a question: its top offers it, as the Actions banner does');
 });
 
-test('the run panel draws the top, the steps and the bottom inside one frame, with no box of their own', () => {
+test('the run panel: its result is the title in the head, the steps and the kind\'s view one frame, its buttons one footer (owner, 23 Dec 2026)', () => {
   const html = read('index.html');
   const frame = html.slice(html.indexOf('id="run-result"'), html.indexOf('</section>', html.indexOf('id="run-result"')));
-  for (const id of ['activity-warnings', 'activity-phases', 'activity-card', 'activity-partial']) assert.match(frame, new RegExp(`id="${id}"`), `${id} is inside the one card`);
+  const head = html.slice(html.indexOf('class="ap-detail-head"'), html.indexOf('id="run-result"'));
+  for (const id of ['activity-warnings', 'activity-warnings-title', 'activity-warnings-progress']) assert.match(head, new RegExp(`id="${id}"`), `${id} is in the head`);
+  const foot = html.slice(html.indexOf('id="activity-actions"'), html.indexOf('</footer>', html.indexOf('id="activity-actions"')));
+  for (const id of ['activity-next-line', 'activity-warnings-fix', 'activity-warnings-again', 'activity-stop', 'activity-unqueue', 'check-mail', 'activity-report', 'activity-go']) assert.match(foot, new RegExp(`id="${id}"`), `${id} is in the footer`);
+  for (const id of ['activity-phases', 'activity-card', 'activity-partial']) assert.match(frame, new RegExp(`id="${id}"`), `${id} is inside the one card`);
   const css = read('run-result.css');
-  assert.match(css, /\.run-result > :is\(\.activity-warnings, \.ap-card, \.activity-message, \.activity-partial\) \{\s*margin: 0; border: 0; border-radius: 0;/, 'the parts lose their own boxes');
+  assert.match(css, /\.run-result > :is\(\.ap-card, \.activity-message, \.activity-partial\) \{\s*margin: 0; border: 0; border-radius: 0;/, 'the parts lose their own boxes');
   assert.match(html, /<link rel="stylesheet" href="run-result.css">/);
   assert.match(css, /\.run-result :is\(\.mail-email, \.mail-card > \.mail-nochange, \.mail-card > \.mail-notes\) \{\s*background: transparent; border: 0; border-radius: 0; \}/,
     'a Gmail check\'s emails are rows in the card, never cards in the card');
-  assert.match(css, /\.run-result \.alert-actions:not\(:has\(> :not\(\[hidden\]\)\)\) \{ display: none; \}/, 'a top with no button has no empty row');
+  assert.match(read('run-panel.css'), /\.ap-actions:not\(:has\(> :not\(\[hidden\], :empty\)\)\) \{ padding: 0 0 var\(--sp-2\); border: 0; background: none; \}/, 'a run with no next step and no button shows no empty footer');
 });
 
 test('nothing is said twice: the header leaves the reason to the top, the bottom leaves the number and the next step to it', () => {
@@ -79,10 +83,9 @@ test('nothing is said twice: the header leaves the reason to the top, the bottom
   assert.match(card, /view\.hidden = target\.id === 'activity-card';/, 'the bottom\'s View in Jobs is the top\'s button');
   assert.match(card, /runNewCount\(run, card\) === 0 \|\| !rows\.querySelector\('\.run-card-row'\)\)\) \{ target\.replaceChildren\(\); return \{empty: true\}; \}/,
     'a run that added nothing, or lists no rows, has no bottom: never "Nothing new since the last check" under an interrupted run');
-  assert.match(top, /show\(\$\('activity-warnings-log'\), hasLog && \(!run\?\.live \|\| /, 'every ended run\'s top offers its log');
-  assert.match(top, /show\(\$\('activity-warnings-log'\), hasLog\);/, '…only when it has one: never a link to "No log available"');
+  assert.doesNotMatch(top + read('index.html'), /activity-warnings-log/, 'the log is offered once, as its own folded row');
   assert.match(render, /hasLog: lines\.length > 0,/);
-  assert.match(render, /if \(top\.clean\) \$\('activity-sub'\)\.textContent = subLine\(false\);/, 'the top says the result: the header does not');
+  assert.match(render, /if \(top\.shown\) \$\('activity-sub'\)\.textContent = subLine\(false\);/, 'the top says the result: the header does not');
   assert.match(render, /if \(headline\) headline\.hidden = top\.clean;/, 'a finding\'s headline is the top\'s title, not said again in its card');
   const mail = read('pages/activity-mail.js');
   assert.match(mail, /if \(target\.id === 'activity-card'\) \{[\s\S]*?\n  \} else box\.prepend\(status\);/, 'a Gmail check\'s counts are the top\'s, not a strip under it');

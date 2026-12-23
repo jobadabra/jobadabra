@@ -183,6 +183,8 @@ export const messages = {
   "waitedSummary": "L'ultimo passo salvato attendeva un'altra esecuzione Jobadabra. Questo tentativo è terminato senza risultato.",
   "waitedHint": "Riprova al termine dell'altra esecuzione.",
   "interrupted": "Interrotta",
+  "youStoppedTitle": "Hai fermato {name}",
+  "youStoppedSummary": "I dati salvati restano; la prossima esecuzione riprende da lì.",
   "interruptedTitle": "{name} è stato interrotto",
   "interruptedSummary": "Jobadabra è stato chiuso durante l'esecuzione. I dati salvati restano; esegui di nuovo per continuare.",
   "unexpectedError": "Errore imprevisto",

@@ -183,6 +183,8 @@ export const messages = {
   "waitedSummary": "The last recorded step was waiting for another Jobadabra run. This attempt ended without a result.",
   "waitedHint": "Try again when the other run has finished.",
   "interrupted": "Interrupted",
+  "youStoppedTitle": "You stopped {name}",
+  "youStoppedSummary": "What it saved is kept; the next run continues from there.",
   "interruptedTitle": "{name} was interrupted",
   "interruptedSummary": "Jobadabra was closed while this ran. What it saved is kept; run it again to continue.",
   "unexpectedError": "Unexpected error",
