@@ -54,6 +54,7 @@ const WINDOWS = {
   'lib/page-render.js': {count: 1, why: 'hidden: renders an employer page for the engine'},
   'lib/live-window.js': {count: 1, why: 'the form\'s own window: it loads renderer/live-window.html with the app\'s preload, so renderer/os.js runs there and its words come from the catalogs'},
   'lib/linkedin-signin-window.js': {count: 1, why: 'LinkedIn\'s own sign-in page, in LinkedIn\'s words; our only text is the title "Sign in to LinkedIn · Jobadabra", with no Mac key or menu word'},
+  'lib/page-browser/process.js': {count: 1, why: 'hidden: one job\'s own page, in the site\'s words; it has no text of ours and shows nothing'},
 };
 
 test('every window the main process opens is accounted for on Windows', () => {

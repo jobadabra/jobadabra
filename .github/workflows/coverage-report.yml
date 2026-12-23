@@ -72,6 +72,8 @@ jobs:
       - name: A virtual display and Electron's libraries
         timeout-minutes: 5
         run: bash tools/apt-install.sh xvfb libnss3 libgbm1 libasound2t64 libgtk-3-0 libxss1 fonts-noto-color-emoji fonts-dejavu-core
+      - name: Let the engine's sandbox start (integration.yml's app job says why)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Electron's zip from the cache (a GitHub 504 only hits a cold cache)
         timeout-minutes: 5
         uses: ./.github/actions/electron-cache
