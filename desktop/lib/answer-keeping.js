@@ -33,11 +33,11 @@ export async function keepAnswer(storage, question, answer, session, {remember, 
     failed = kept.error || '';
   }
   if (next) {
-    const result = await remember(storage, question, answer, undefined, options).catch(error => ({ok: false, error: String(error?.message || error)}));
-    if (result?.ok !== false) { log('answers', 'drawer answer kept', {scope: 'next'}); return {ok: true, saved: true}; }
-    failed = result.error || 'not saved';
+    const result = await remember(storage, question, answer, undefined, {...options, held: Boolean(session)}).catch(error => ({ok: false, error: String(error?.message || error)}));
+    if (result?.ok !== false && !result?.held) { log('answers', 'drawer answer kept', {scope: 'next'}); return {ok: true, saved: true}; }
+    failed = result.held ? '' : result.error || 'not saved';   // held: the shared check (lib/learn-later.js placeOne) says it is no answer for other forms yet, so it stays with this one
   }
   const here = Boolean(session) && forms.answerMine(session, question, answer) === true;
-  log('answers', failed ? 'drawer answer not saved for next time' : here ? 'drawer answer kept' : 'drawer answer held nowhere', {scope: 'job', why: why || (failed ? 'save failed' : '')});
+  log('answers', failed ? 'drawer answer not saved for next time' : here ? 'drawer answer kept' : 'drawer answer held nowhere', {scope: 'job', why: why || (failed ? 'save failed' : 'not for others yet')});
   return failed ? {ok: true, saved: false, here, error: failed} : {ok: true, saved: false, here};
 }

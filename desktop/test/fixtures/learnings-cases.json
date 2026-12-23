@@ -1,5 +1,5 @@
 {
-  "about": "The fixed case set of lib/learnings.js INSTRUCTIONS (tools/prompt-cases.json set learnings; plan docs/superpowers/plans/2026-10-28-what-we-learned.md PR B2): one filled form judged against kept learnings. Each answer has the verdict it must get (accept: the verdicts also right), the topic it must pick when it names one, and words its new question must hold. Owner, 28 Oct 2026: the AI decides same / extends / conflicts / new; Strategy owns employment type; never right to work, criminal record or demographics; a per-company question is never learned; salary per country. Fictional employer and values.",
+  "about": "The fixed case set of lib/learnings.js INSTRUCTIONS (tools/prompt-cases.json set learnings; plan docs/superpowers/plans/2026-10-28-what-we-learned.md PR B2): one filled form judged against kept learnings. Each answer has the verdict it must get (accept: the verdicts also right), the topic it must pick when it names one, and words its new question must hold. Owner, 28 Oct 2026: the AI decides same / extends / conflicts / new; Strategy owns employment type; never right to work, criminal record or demographics; a per-company question is never learned; salary per country. Fictional employer and values. Owner, 23 Dec 2026: typed words become general knowledge, nothing added; long, mixed-language and two-fact answers, a question too unclear to stand alone.",
   "job": {"company": "Northwind Bank", "place": "Berlin, Germany"},
   "owned": ["First name", "Postal code", "Notice period", "Nationality", "Employment type", "Work modes", "Workload", "Relocation"],
   "learnings": [
@@ -25,6 +25,13 @@
     {"label": "Código postal", "answer": "10115", "verdict": "owned", "topic": "Postal code", "key": "postal_code"},
     {"label": "Have you ever been employed by Northwind Bank before?", "answer": "No", "verdict": "new", "question_has": ["employer", "cv"]},
     {"label": "Have you worked for Northwind Bank before?", "answer": "Yes, 2018-2020 in Frankfurt", "verdict": "one_job"},
-    {"label": "Wie lange ist Ihre Kündigungsfrist?", "answer": "3 Monate", "verdict": "owned", "topic": "Notice period"}
+    {"label": "Wie lange ist Ihre Kündigungsfrist?", "answer": "3 Monate", "verdict": "owned", "topic": "Notice period"},
+    {"label": "Tell us about your experience with teams and shifts", "answer": "I have led teams of up to 12 nurses on a surgical ward for about six years, mostly days, and I also covered weekends when somebody was ill, but I would not want to do permanent nights any more because of my children", "verdict": "new", "accept": ["unsure"]},
+    {"label": "Welche Programmiersprachen nutzen Sie?", "answer": "Go hauptsächlich, un peu de Python, and some SQL", "verdict": "new"},
+    {"label": "Do you have a driving licence and your own car?", "answer": "Licence B yes, no car", "verdict": "new"},
+    {"label": "Would you like to manage people?", "answer": "maybe later", "verdict": "unsure", "accept": ["new"]},
+    {"label": "Are you comfortable with this?", "answer": "ok", "verdict": "one_job", "accept": ["unsure"]},
+    {"label": "Can you lift 25 kg?", "answer": "up to 20", "verdict": "new"},
+    {"label": "Which container tools do you know?", "answer": "Docker", "verdict": "new"}
   ]
 }

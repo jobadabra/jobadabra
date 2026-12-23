@@ -14,7 +14,7 @@ import * as waiting from '../lib/waiting-answers.js';
 import {AI, run} from './helpers/fill-tab.js';
 
 // A254 (23 Dec 2026): the AI's answers come in a second pass, and only the first pass's went into the run record, so a fill never taught anything.
-test('scenario: a Background fill with no kit teaches what the AI answered in its second pass', async () => {
+test('scenario: a Background fill with no kit asks the person about what the AI concluded in its second pass, and saves no record of its own', async () => {
   const ai = {...AI, answers: [{field: 'q', value: 'Go', confidence: 'high', source: ''}, {field: 'p', value: 'Yes', confidence: 'high', source: ''}]};
   const got = await run({}, {ai, form: [{field: 'q', label: 'Main programming language', type: 'text', required: true}, {field: 'p', label: 'A private question', type: 'text', required: true}],
     trace: ['Main programming language', 'A private question'].map(label => ({label, outcome: 'filled', source: 'Claude (on the page)'}))});
@@ -25,7 +25,9 @@ test('scenario: a Background fill with no kit teaches what the AI answered in it
   const client = {messages: {create: async request => { asked.push(request.messages[0].content);
     return {content: [{type: 'text', text: JSON.stringify({verdicts: [{label: 'Main programming language', verdict: 'new', topic: '', question: 'Main programming language?', answer: 'Go'}]})}]}; }}};
   const learnt = await learnings.learn(storage, {answers: learnings.fromFill({...got.run, private: ['A private question']}), client});
-  assert.equal(learnt?.counts.added, 1);
+  assert.equal(learnt?.counts.asked, 1);
+  assert.equal(learnt.counts.added, 0);
+  assert.match(await openStore(storage).page('answers').text(), /Main programming language: Go \(guess\)/);
   assert.doesNotMatch(asked[0], /A private question/, 'a field the fill marked private is never sent to be learned');
 });
 

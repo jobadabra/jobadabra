@@ -134,7 +134,7 @@ test('the drawer\'s Save joins the record it is about, and its question counts a
   assert.deepEqual(waiting.list(s).map(each => [each.label, each.written]), [['Do you own a car?', true]], 'saved at once; only its check waits');
 });
 
-test('an answer the drawer saved while the AI was busy is checked later: a repeat leaves for the record it repeats, anything else stays word for word', async () => {
+test('an answer the drawer saved while the AI was busy is checked later: a repeat leaves for the record it repeats, new knowledge becomes a record in general words, anything else stays word for word', async () => {
   const s = fresh();
   await page(s).write(`## Common questions\n- ${TRAVEL}: Yes\n`);
   const asked = {'Are you happy to travel?': 'Yes', 'Can you travel every week?': 'No', 'Do you own a car?': 'No', 'Do you have a pet?': 'No'};
@@ -144,7 +144,7 @@ test('an answer the drawer saved while the AI was busy is checked later: a repea
   const said = {'Are you happy to travel?': {verdict: 'same', topic: TRAVEL}, 'Can you travel every week?': {verdict: 'conflicts', topic: TRAVEL}, 'Do you own a car?': {verdict: 'new', question: 'Car', answer: 'None'}};
   const ai = fake(each => said[each.label] || {verdict: 'same', topic: TRAVEL});
   await judgeWaiting(s, {client: ai.client});
-  assert.deepEqual((await lines(s)).slice(1), [`${TRAVEL}: Yes`, 'Can you travel every week?: No', 'Do you own a car?: No', 'Do you have a pet?: Yes, a dog']);
+  assert.deepEqual((await lines(s)).slice(1), [`${TRAVEL}: Yes`, 'Can you travel every week?: No', 'Do you have a pet?: Yes, a dog', `## ${learnings.HEADING}`, 'Car: None']);
   assert.ok((await questions.answeredKeys(s)).has('are you happy to travel'), 'still answered, by the record');
   assert.deepEqual(waiting.list(s), []);
 });
