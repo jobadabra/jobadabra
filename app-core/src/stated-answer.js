@@ -4,6 +4,8 @@
 // Guard: app-core/test/stated-answer.test.js.
 import { lineOf } from './declared-facts.js';
 
+/** The extension's tag on an answer its AI gave on the page (extension/answer-chain.js AI_SOURCE, which cannot import this; the test holds them equal). A tag in the run record, never shown. */
+export const ON_PAGE = 'Claude (on the page)';
 const SETTLED = new Set(['work_table', 'notice']);   // counted by the code from the person's own table or notice period (work-answer.js, start-date.js)
 
 /** `answer`: one of the answer call's; `lines`: savedLines of what it was given. */

@@ -6,6 +6,7 @@
 // demographics) or one_job. The code checks the reply's shape and that a picked topic is one of the list, and writes what the verdict says; no word list
 // or string compare decides a merge. An answer never changes a record surer than itself, and what the person typed waits until it is placed (lib/waiting-answers.js). Sources: answers the fill's AI wrote (state new, guess when unsure) and what the person typed at Submit (confirmed).
 // Plan docs/superpowers/plans/2026-10-28-what-we-learned.md (PR B2). Guarded by test/unit/main/learnings.test.js and learn-later.test.js; prompt cases test/fixtures/learnings-cases.json.
+import {ON_PAGE} from '../shared/app-core/stated-answer.js';
 import {KEYS} from '../shared/alias-schema.js';
 import {FIELDS, readProfile} from '../renderer/preferences-model.js';
 import {changeFor, sections, withState} from '../renderer/answers-model.js';
@@ -108,9 +109,8 @@ export function salarySeed(profile, done = '') {
   return minimum && place && sig !== done ? {answers: [{label: SEED_LABEL, value: minimum, state: 'new'}], place, sig} : null;
 }
 
-// How the extension names an answer its AI gave on the page (extension/answer-chain.js AI_SOURCE); one of the kit, the details or the earlier fill has another name.
+// Only an answer the page's AI gave (ON_PAGE) is read; one of the kit or the details has another tag.
 // Why (27, seen live on 0.9.105, 23 Dec 2026): a restart gave six kept forms their answers back, and each was judged again as new: 6 AI calls and 3 records with no new word from anyone.
-const BY_AI = 'Claude (on the page)';
 /**
  * What a fill may ask the person about (extension/flow.js debug.answers): the answers its AI gave with no line of theirs behind them, and that the form took (a trace row of that label "filled").
  * Why (owner, 23 Dec 2026): one with clear evidence in the CV or the profile is not saved, "because that thing we already knew" (`stated`: app-core/src/stated-answer.js, decided by the code); a guess or a weak
@@ -120,7 +120,7 @@ export function fromFill(run) {
   const filled = new Set((run?.trace || []).filter(row => row.outcome === 'filled').map(row => clean(row.label)));
   const labelOf = answer => clean(answer.question || (run?.debug?.form || []).find(field => field.field === answer.field)?.label);
   const hidden = new Set((run?.private || []).map(clean));   // what the fill marked private is never learned from
-  return (run?.debug?.answers || []).filter(answer => answer.source === BY_AI && !answer.stated && filled.has(labelOf(answer)) && !hidden.has(labelOf(answer)) && typeof answer.value === 'string')
+  return (run?.debug?.answers || []).filter(answer => answer.source === ON_PAGE && !answer.stated && filled.has(labelOf(answer)) && !hidden.has(labelOf(answer)) && typeof answer.value === 'string')
     .map(answer => ({label: labelOf(answer), value: answer.value, state: 'guess'}));
 }
 
