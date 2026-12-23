@@ -3,8 +3,7 @@
 // answer is kept per answer and set of choices (option-picks.json). Owner, 8 Oct 2026: a CV's French salutation was typed into an
 // English menu. Claude sees the field's label, the answer and the choices. Guarded by test/unit/main/option-pick.test.js.
 export const MODEL = 'claude-haiku-5-5';
-import {forget, keep, keptValue, readKept} from './kept-decisions.js';
-import {distinct, reasonOf, twins} from './ai/schema.js';
+import {forget, keep, keptValue, readKept, distinct, reasonOf, twins} from './kept-decisions.js';
 export const FILE = 'option-picks.json';
 const norm = text => String(text || '').replace(/\s+/g, ' ').trim().toLowerCase();
 

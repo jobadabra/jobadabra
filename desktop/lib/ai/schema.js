@@ -8,16 +8,6 @@ const LIMITS = ['maxItems', 'minItems'];
 const STRICT_UNSUPPORTED = new Set([...LIMITS, 'maxLength', 'minLength', 'pattern', 'format', 'minimum', 'maximum', 'default']);
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-// A page's choices as a schema's fixed answers (23 Dec 2026, a server run: "data/properties/choice/enum must NOT have duplicate items"): each text once. Two choices with one text
-// cannot be told apart by it (`twins`), so neither is pressed: the question stays the person's.
-/** The list with each value once, in its order: for a schema's enum. */
-export const distinct = values => [...new Set(values)];
-const flat = text => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
-/** Whether two or more of the values read as `text` (case and spacing aside). */
-export const twins = (values, text) => values.filter(value => flat(value) === flat(text)).length > 1;
-/** A failure's reason for a log: cut where it starts quoting, so no form text goes with it. */
-export const reasonOf = error => String(error?.message || error).replace(/"[\s\S]*/, '…').slice(0, 160);
-
 // The schema without maxItems/minItems (the Anthropic API rejects them in structured output, 3 Oct 2026).
 export function withoutLimits(schema) {
   if (Array.isArray(schema)) return schema.map(withoutLimits);

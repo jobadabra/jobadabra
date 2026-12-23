@@ -2,8 +2,7 @@
 // The page's structure finds the popup (extension/popup-page.js); Claude sees its text and its own buttons and answers with one of them, or none:
 // none for a popup that is part of the task (a form, a choice that must be made, a sign-in) or when no button just closes it. The answer is kept per
 // popup text and set of buttons. No AI, or none: nothing is pressed. Guarded by test/unit/main/popup-pick.test.js.
-import {forget, keep, keptValue, readKept} from './kept-decisions.js';
-import {distinct, reasonOf, twins} from './ai/schema.js';
+import {forget, keep, keptValue, readKept, distinct, reasonOf, twins} from './kept-decisions.js';
 export const MODEL = 'claude-haiku-5-5';
 export const FILE = 'popup-picks.json';
 const EFFECTS = ['closes_only', 'accepts_cookies', 'declines_consent', 'deletes_or_leaves', 'other'];
