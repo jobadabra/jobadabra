@@ -40,7 +40,7 @@ test('the merge follows the AI\'s verdict even when the wordings match: no strin
   const ai = fakeAi({'Willing to travel': {verdict: 'conflicts', topic: 'Willing to travel'}, 'Contract type': {verdict: 'same', topic: 'Contract type'}});
   const result = await learn(s, [{label: 'Willing to travel', value: 'Yes', state: ''}, {label: 'Contract type', value: 'Freelance', state: ''}], ai);
   assert.deepEqual(await lines(s), ['## Common questions', 'Willing to travel: Yes (two answers: Yes)', 'Contract type: Permanent'], 'same words, the AI said conflicts; other words, it said same');
-  assert.deepEqual(result.counts, {same: 1, extended: 0, conflicts: 1, added: 0});
+  assert.deepEqual(result.counts, {same: 1, extended: 0, conflicts: 1, added: 0, asked: 0, one_job: 0});
   assert.deepEqual(result.evidence, [{label: 'Willing to travel', topic: 'Willing to travel'}, {label: 'Contract type', topic: 'Contract type'}]);
 });
 
@@ -102,12 +102,13 @@ test('an answer the fill typed as its own guess is learned as a guess, never as 
   assert.deepEqual(learnings.fromFill(run).map(each => each.state), ['guess']);
 });
 
-test('a fill teaches only what its AI wrote and the form took; an unsure answer is a guess', () => {
+test('a fill asks only about what its AI wrote, the form took and no saved line states; the AI\'s own certainty changes nothing (owner, 23 Dec 2026)', () => {
   const run = {trace: [{label: 'Willing to travel', outcome: 'filled'}, {label: 'Notice period', outcome: 'filled'}, {label: 'Salary', outcome: 'left'}, {label: 'Pets', outcome: 'filled'}],
     debug: {form: [{field: 'f4', label: 'Pets'}], answers: [{field: 'f1', question: 'Willing to travel', value: 'Yes', source: 'Claude (on the page)', confidence: 'high'},
       {field: 'f2', question: 'Notice period', value: '3 months', source: 'kit'}, {field: 'f3', question: 'Salary', value: 'CHF 120k', source: 'Claude (on the page)'},
-      {field: 'f4', value: 'None', source: 'Claude (on the page)', confidence: 'low'}]}};
-  assert.deepEqual(learnings.fromFill(run), [{label: 'Willing to travel', value: 'Yes', state: 'new'}, {label: 'Pets', value: 'None', state: 'guess'}]);
+      {field: 'f4', value: 'None', source: 'Claude (on the page)', confidence: 'low'}, {field: 'f5', question: 'Licence', value: 'C', source: 'Claude (on the page)', confidence: 'high', stated: true}]}};
+  run.trace.push({label: 'Licence', outcome: 'filled'});
+  assert.deepEqual(learnings.fromFill(run), [{label: 'Willing to travel', value: 'Yes', state: 'guess'}, {label: 'Pets', value: 'None', state: 'guess'}]);
 });
 
 test('Submit\'s typed answers are judged like a fill\'s, confirmed, and the evidence is kept by label; an unjudged one waits in its own words, not as a record', async () => {

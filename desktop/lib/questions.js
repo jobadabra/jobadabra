@@ -298,7 +298,7 @@ export async function remember(storage, ...given) {
 }
 // place: the one check of What we learned (lib/learn-later.js placeOne, handed in by the app), so a question in new words joins the record it is about instead of standing beside it.
 // Any other word than 'joined': it is written under its own words, because the person pressed Save and a form waits for it. 'unchecked' (a busy AI): that line is checked as soon as the AI answers.
-async function rememberOne(storage, question, value, fetcher, {ai = {}, place = null} = {}) {
+async function rememberOne(storage, question, value, fetcher, {ai = {}, place = null, held = false} = {}) {
   const text = unmarked(question), answerText = String(value || '').trim();
   if (!text || !answerText) return {ok: false, error: 'Write an answer first'};
   if (unanswerable(text)) return {ok: false, error: 'This field cannot be saved as a reusable answer.'};
@@ -311,8 +311,9 @@ async function rememberOne(storage, question, value, fetcher, {ai = {}, place = 
     if (line) await page.remove(line);
     return {ok: true, home, homeName: HOME_NAMES[home]};
   }
-  const check = line || !place ? '' : await place(storage, text, answerText, {ai, fetcher});
+  const check = line || !place ? '' : await place(storage, text, answerText, {ai, fetcher, held});
   if (check === 'joined') return {ok: true};
+  if (check === 'held') return {ok: true, held: true};   // its application keeps the words
   const written = `${text.replace(/[\s:]+$/, '')}: ${answerText}`;   // a question that ends in its own colon gets one, not two
   if (line) await page.setText(line, written);
   else await page.append([written]);

@@ -16,6 +16,9 @@ import {split, wordsKeys} from './question-dismissed.js';
 import {factLabelled} from './answer-home.js';
 import {heldBySource, withoutAnswered} from './ask-sources.js';
 
+// Why (27, 23 Dec 2026: guesses "must not flood the person"): the most asked ones first; the next one comes when one is answered or dismissed.
+const GUESSES_AT_ONCE = 5;
+const fewGuesses = rows => { let guesses = 0; return rows.filter(row => !row.details?.guess || ++guesses <= GUESSES_AT_ONCE); };
 const NOT_LEARNED = new Set(['details', 'one_job', 'consent']);   // lib/question-reuse.js verdicts that are never a learning
 const answeredNow = async (storage, groups, fetcher) => verdicts.answeredOf(storage, groups ?? await questions.standardAnswers(storage, fetcher));
 
@@ -75,7 +78,7 @@ export async function openShown(storage, {fetcher, ai = claudeAi(storage), rows 
   const savedLearned = saved.filter(row => !NOT_LEARNED.has(verdictOf(row)));
   // Why (2 Nov 2026, owner): a dismissed question leaves both lists here, once, so their counts, Jobs' rows and Focus never show it (lib/question-dismissed.js).
   const mine = split(storage, ranked([...facts, ...savedFacts], known)), reusable = split(storage, ranked([...formatted(learned), ...savedLearned], known));
-  return {details: mine.shown, learned: reusable.shown, dismissed: {details: mine.dismissed, learned: reusable.dismissed}, letter: letterQuestion(storage),
+  return {details: mine.shown, learned: fewGuesses(reusable.shown), dismissed: {details: mine.dismissed, learned: reusable.dismissed}, letter: letterQuestion(storage),
     hidden: [...formatted(hidden), ...savedAside],
     salaryFacts: detailsReview.salaryReviewRows(baseFacts), fromDetails: fromDetails.length, usage, consent: hidden.filter(row => known[keyOf(row.question)]?.reuse === 'consent').length, notLearned};
 }

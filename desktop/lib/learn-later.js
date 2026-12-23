@@ -27,16 +27,17 @@ export async function fillFacts(storage, owned, {fetcher, url = '', triesOf = ()
 
 /**
  * The check of one answer saved in the drawer (lib/questions.js remember `place`): 'joined' a record holds it now; 'differs' it says something else than a confirmed record, or belongs to no record;
- * 'unchecked' the AI did not answer; '' no AI is set up. Never puts a second answer beside a confirmed one: the form that waits needs this answer usable.
+ * 'held' it is no answer for other forms yet (a question for the person now, this job's only, private, or beside a confirmed answer); 'unchecked' the AI did not answer; '' no AI is set up.
+ * held: the application keeps the person's words itself (lib/answer-keeping.js). Without that, a second answer never goes beside a confirmed one and nothing becomes a question: the form that waits needs this answer usable.
  */
-export async function placeOne(storage, question, value, {ai = {}, fetcher} = {}) {
+export async function placeOne(storage, question, value, {ai = {}, fetcher, held = false} = {}) {
   const client = ai.client || (ai.apiKey ? anthropicApi(ai.apiKey) : null);
   if (!client) return '';
-  const learnt = await learnings.learn(storage, {answers: [{label: question, value, state: ''}], client, fetcher, wait: false, contest: false}).catch(() => null);
+  const learnt = await learnings.learn(storage, {answers: [{label: question, value, state: ''}], client, fetcher, wait: false, contest: held, asks: held}).catch(() => null);
   if (!learnt?.judged.length) return 'unchecked';
-  if (!learnt.evidence.length) return 'differs';
-  verdicts.noteLearned(storage, learnt.evidence);
-  return 'joined';
+  if (learnt.evidence.length) verdicts.noteLearned(storage, learnt.evidence);
+  if (held && (learnt.questions.length || learnt.counts.conflicts || !learnt.evidence.length)) return 'held';
+  return learnt.evidence.length ? 'joined' : 'differs';
 }
 
 /** One more check of what waits, one form at a time. -> how many answers were asked about. Throws what the store throws; the answers keep waiting. */

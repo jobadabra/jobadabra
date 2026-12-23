@@ -32,6 +32,7 @@ import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './writte
 import { ANSWER_EXAMPLES } from './answer-examples.js';
 import { STAKE_RULE, STAKE_SCHEMA } from './open-choice.js';
 import { DECLARATION_RULE, LEGAL_CHOICE_RULE, CONSENT_RULE, consentKind, legalChoice } from './answer-declarations.js';
+import { isStated } from './stated-answer.js';
 import { settleDemographics } from './demographic-check.js';
 import { JOB_ANSWERS_SECTION, asKitAnswers, jobAnswersOf } from './job-answers.js';
 
@@ -349,7 +350,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
     eligible: result.eligible, eligibility_note: result.eligibility_note,
     // A legal question comes back as a kind only (use "kind", no value): the extension marks it the person's choice in any wording, never "no answer"
     // (11 Oct 2026, Datadog: "I certify ..." was left out by the AI and missed by the English floor). A floored legal proposal says the same.
-    answers: [...raw.filter((a) => known.has(a.field) && a.value !== '').map(settledAnswer), ...waiting.map((a) => ({ field: a.field, value: '', category: 'knockout', use: 'kind', waits_on: a.waits_on })),
+    answers: [...raw.filter((a) => known.has(a.field) && a.value !== '').map((a) => (isStated(a, lines) ? { ...settledAnswer(a), stated: true } : settledAnswer(a))), ...waiting.map((a) => ({ field: a.field, value: '', category: 'knockout', use: 'kind', waits_on: a.waits_on })),
       ...[...new Set(all.filter((a) => a.category === 'legal' && known.has(a.field) && !(a.value !== '' && !floored(a))).map((a) => a.field))]
         .map((field) => { const decision = all.find(a => a.field === field && typeof a.consent === 'boolean'); return {field, value: decision?.value || '', category: 'legal', use: 'kind', ...(all.some(a => a.field === field && a.declares === 'held') ? {declares: 'held'} : {}), ...(decision ? {consent: decision.consent} : typeOf[field] === 'checkbox' ? {consent: false} : {})}; }),
       // An open question in the applicant's own words that nothing given answers (12 Oct 2026, Ashby "why join us?"): the same, as "written" (with its reminders, if any).

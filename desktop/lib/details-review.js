@@ -126,11 +126,12 @@ export async function pending(storage, {fetcher, now = new Date(), ai = {}} = {}
   // (Confirm) or changed (Save change); two answers: pick the right one. Either save writes it without its state: confirmed. -> whether it was one.
   const taught = (line, formats) => {
     const said = stateOf(splitMark(line.value).text);
-    if (said.state !== 'new' && said.state !== 'conflict') return false;   // a guess is shown in place, "Unconfirmed" (18 Oct 2026), not asked
+    if (!said.state) return false;
+    // Why (owner, 23 Dec 2026, replacing "shown in place, not asked" of 18 Oct): our guesses go "to the user for confirmation/completion/approval before staying stable"; a few at a time (lib/question-lists.js).
     const ref = {page: 'answers', label: line.label, value: line.value}, base = {question: line.label, value: said.value, details: {where: PAGES.answers, fact: line.label}};
     if (said.state === 'conflict') out.push(item('conflict', ref, {...base, format: choice([said.value, said.other]), details: {...base.details, line: `Two answers: ${said.value} · ${said.other}`}}));
     else out.push(item('taught', ref, {...base, proposal: said.value, format: formatFor({marked: splitMark(line.value).marked ? splitMark(line.value) : null, kept: formats[keyOf(line.label)]}),
-      details: {...base.details, line: `Learned: ${said.value}`}}));
+      details: {...base.details, line: `Learned: ${said.value}`, ...(said.state === 'guess' ? {guess: true} : {})}}));
     return true;
   };
   const unclear = (line, ref, where, format) => {   // the AI's word on a saved answer (lib/answer-clarity.js): asked when it is not clear
