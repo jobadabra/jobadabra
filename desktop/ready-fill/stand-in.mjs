@@ -9,7 +9,7 @@ const HEADERS = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Heade
 const file = (name, base64) => (base64 ? {data: base64, name, type: 'application/pdf'} : null);
 
 // batch: {contact, jobs: [{id, url, title, company, kit, cv, letterPdf}]}. The read task (read-night.mjs) adds `background(body)`, its answer to the extension's background poll, and `pageKind(body)`, the AI's page kind;
-// a fill night passes neither and both routes answer as before (a refused poll, no kind). The auto night (auto-night.mjs) adds `routes`: {route: body => answer} for the form judge and the confirmation.
+// a fill night passes `pageKind` too (night.mjs) and no `background`, so its poll is refused. The auto night (auto-night.mjs) adds `routes`: {route: body => answer} for the form judge and the confirmation.
 // -> {port, close, outcome(url), asked}
 export async function createStandIn(batch, {answer = null, background = null, pageKind = null, routes = {}} = {}) {
   // A page the extension reports belongs to the job whose form it is (the posting, its form address, or a page below it, the way the app matches):
@@ -18,12 +18,14 @@ export async function createStandIn(batch, {answer = null, background = null, pa
   const jobs = new Map(batch.jobs.map(job => [key(job.url), job]));
   const passes = new Map(), roles = new Map(), stuck = new Map(), started = new Map(), said = new Map(), asked = [];   // said: per job, the AI's answers with the question each was for (the morning's Open in Chrome replays them)
   let answered = 0;   // the AI answers asked since the form now filling started (forms fill one at a time: the live line's count)   // passes: per job, the counts of each fill pass (a second pass fills only what the first left)
+  let asking = 0;   // the AI asks (answers, page kind) not answered yet
+  const open = async ask => { asking++; try { return await ask(); } finally { asking--; } };
   const answers = {
     '/extension/pair': port => ({url: `http://127.0.0.1:${port}`, token: 'night'}),
     '/extension/run': () => ({ok: true, id: 'night-run'}),
     '/extension/answer': async (port, url, body) => {
       answered++;
-      const done = answer ? await answer(body) : {answers: [], usd: 0};
+      const done = answer ? await open(() => answer(body)) : {answers: [], usd: 0};
       if (body?.url && Array.isArray(done?.answers)) keepSaid(body, done.answers);
       return done;
     },   // the night's AI (night-ai.mjs) when the batch has facts; otherwise the questions the kit and the rules do not cover stay open
@@ -32,7 +34,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
       return {contact: batch.contact || {}, contactSource: 'night', ...(file('CV.pdf', job?.cv) ? {resume: file('CV.pdf', job.cv)} : {}), ...(file('Cover letter.pdf', job?.letterPdf) ? {coverLetterFile: file('Cover letter.pdf', job.letterPdf)} : {})};
     },
     '/extension/background-apply': (port, url, body) => (background ? background(body) : {ok: false}),
-    '/extension/page-kind': (port, url, body) => (pageKind ? pageKind(body) : {}),
+    '/extension/page-kind': (port, url, body) => (pageKind ? open(() => pageKind(body)) : {}),
     '/extension/kit': (port, url) => { const job = jobs.get(key(url)); return job ? {job: {title: job.title, company: job.company, url: job.url}, kit: job.kit || null} : {error: 'not tracked'}; },
     ...Object.fromEntries(Object.entries(routes).map(([route, handle]) => [route, (port, url, body) => handle(body)])),
   };
@@ -74,6 +76,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
     role: url => roles.get(key(url)) || '',
     stuck: url => stuck.get(key(url)) || null,
     answered: () => answered,
+    asking: () => asking,
     said: url => said.get(key(url)) || [],
     // A form added to the night while it runs (a 2nd Fill again joins the line): its kit and files are served like the others.
     add: job => { if (!batch.jobs.some(each => each.id === job.id)) batch.jobs.push(job); jobs.set(key(job.url), job); },

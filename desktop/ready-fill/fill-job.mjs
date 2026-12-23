@@ -4,6 +4,7 @@
 import {formUrl} from '../../desktop/lib/form-address.js';   // in the image: /desktop/lib, reached by the same path from /night
 import {startFillVideo} from './fill-video.mjs';
 
+const FILL_HANG = 4;
 const FILL_BUTTON = /^(fill anyway|fill this form|fill again)$/i;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -49,8 +50,11 @@ export async function fillJob({context, standIn, job, fillSeconds = 120, record 
   try { await page.goto(formUrl(job.url), {waitUntil: 'domcontentloaded', timeout: 30000}); } catch { return {page, state: 'failed', wall: 'unreachable', filled: 0, left: 0, humanCheck: false, ms: Date.now() - started, video: await video()}; }
   if (await onStep('form')) return stopped();
   const panel = await pressFill(page, standIn, job.url, undefined, settleMs);
-  for (let waited = 0; panel && waited < fillSeconds && !standIn.outcome(job.url); waited++) {
+  // Why (23 Dec 2026, A219, both of the owner's nights "no-record"): the AI's answer came 13 to 45 s before the form was given up, on a slow page. An ask in flight is progress: the wait is counted from
+  // the last one, not from the press; FILL_HANG of it is the hang guard for a page that never stops asking.
+  for (let waited = 0, quiet = 0; panel && quiet < fillSeconds && waited < fillSeconds * FILL_HANG && !standIn.outcome(job.url); waited++) {
     await wait(1000);
+    quiet = standIn.asking?.() ? 0 : quiet + 1;
     const asked = standIn.answered?.() || 0;
     if (waited % 5 === 4 && await onStep(asked ? 'answering' : 'filling', asked || null)) return stopped();   // every 5 s: the line moves, and a Stop is heard
   }
