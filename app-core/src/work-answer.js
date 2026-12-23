@@ -8,9 +8,9 @@ import { held } from './declared-facts.js';
 export const PERMIT_ASKS_SCHEMA = {
   type: 'array',
   items: { type: 'object', additionalProperties: false, required: ['field', 'asks', 'countries', 'named', 'searched', 'waits_on', 'yes', 'no'],
-    properties: { field: { type: 'string' }, asks: { type: 'string', enum: ['work_right', 'sponsorship', 'other'] }, countries: { type: 'array', items: { type: 'string' } }, named: { type: 'boolean' }, searched: { type: 'boolean' }, waits_on: { type: 'string' }, yes: { type: 'string' }, no: { type: 'string' } } },
+    properties: { field: { type: 'string' }, asks: { type: 'string', enum: ['work_right', 'sponsorship', 'citizen_of', 'other'] }, countries: { type: 'array', items: { type: 'string' } }, named: { type: 'boolean' }, searched: { type: 'boolean' }, waits_on: { type: 'string' }, yes: { type: 'string' }, no: { type: 'string' } } },
 };
-export const PERMIT_RULE = `permit_asks: list every field that asks about the right to work or a visa, in any language; only read the question, the code answers it. asks: "work_right" when yes means the applicant may work there (authorised, eligible, holds a work permit), "sponsorship" when yes means they need an employer's sponsorship or visa, "other" for anything else about it (which permit, citizenship, a question mixing both). countries: the ISO 3166 alpha-2 codes of the countries the question is about (a city or region counts for its country); when it names none, the country of the office or job location the applicant chose on this form for this role (in <filled_fields>; a question about where the applicant lives now, such as their city or country of residence, never counts: it says nothing about where the job is), else those of the job's own place; [] when neither says. named: true when the question itself names those countries or that region, false when they come from the chosen place or the job. waits_on: when the question names no country and this form asks which office or location the applicant wants for this role, never where they live, and nothing answers that question yet, that question's field id; else "". A region such as the EU is every member country. searched: true only when every one of those countries is a country of the places in <search_preferences>. yes and no: the listed option that means yes and the one that means no, copied exactly; "Yes" and "No" in the form's language for a text box.`;
+export const PERMIT_RULE = `permit_asks: list every field that asks about the right to work or a visa, or whether the applicant is a citizen of countries it lists, in any language; only read the question, the code answers it. asks: "work_right" when yes means the applicant may work there (authorised, eligible, holds a work permit), "sponsorship" when yes means they need an employer's sponsorship or visa, "citizen_of" when yes means the applicant is a citizen or national of one of the countries the question lists (never residency and never the right to work; for a question worded in the negative, yes still means they are such a citizen), "other" for anything else about it (which permit, which citizenship, residency, a question mixing them). countries: the ISO 3166 alpha-2 codes of the countries the question is about (a city or region counts for its country); when it names none, the country of the office or job location the applicant chose on this form for this role (in <filled_fields>; a question about where the applicant lives now, such as their city or country of residence, never counts: it says nothing about where the job is), else those of the job's own place; [] when neither says. named: true when the question itself names those countries or that region, false when they come from the chosen place or the job. waits_on: when the question names no country and this form asks which office or location the applicant wants for this role, never where they live, and nothing answers that question yet, that question's field id; else "". A region such as the EU is every member country. searched: true only when every one of those countries is a country of the places in <search_preferences>. yes and no: the listed option that means yes and the one that means no, copied exactly; "Yes" and "No" in the form's language for a text box.`;
 
 const FREELY = 'yes, freely', PERMIT = 'yes, with a permit', NEEDS = 'no, needs sponsorship';
 
@@ -29,9 +29,17 @@ function differ({ countries, named, searched } = {}, table) {
   return rights.size > 1 && !rights.has('');
 }
 
+/** Whether the saved nationality is one of `codes`; null with none saved, or with one citizenship in the list and one outside it ("your most recent" is theirs to say). */
+function citizenOf(codes, table) {
+  const mine = table?.nationality || [], among = mine.filter((code) => codes.includes(code)).length;
+  if (!codes.length || !mine.length || (among && among < mine.length)) return null;
+  return among > 0;
+}
+
 /** Yes (true), No (false) or null when the table cannot say, the question is not one of the two, or its countries do not all agree. */
 export function fromTable({ asks, countries, searched } = {}, table) {
   const codes = Array.isArray(countries) ? countries.map((each) => String(each).trim().toUpperCase()) : [];
+  if (asks === 'citizen_of') return citizenOf(codes, table);
   if (!['work_right', 'sponsorship'].includes(asks) || !codes.length) return null;
   const rights = new Set(codes.map((code) => rightIn(code, table, searched === true)));
   if (rights.size !== 1 || rights.has('')) return null;
@@ -49,8 +57,9 @@ function wordsFor(yes, read, field) {
 }
 
 const FACTS = ['work_permit', 'sponsorship'];
+const PERMIT_FACT = { work_right: 'work_permit', sponsorship: 'sponsorship', citizen_of: 'work_permit' };
 // Why a permit question was left to the person, as fixed words for the log and counts (A101, 21 Dec 2026: a Berlin question was held and nothing said why).
-const whyAsked = (read, yes, type) => (!read ? 'noReading' : !['work_right', 'sponsorship'].includes(read.asks) ? 'other' : !read.countries?.length ? 'noCountry' : yes === null ? 'table' : !yes && type === 'checkbox' ? 'noTick' : 'words');   // noTick: the table says no, so the box stays empty
+const whyAsked = (read, yes, type) => (!read ? 'noReading' : !['work_right', 'sponsorship', 'citizen_of'].includes(read.asks) ? 'other' : !read.countries?.length ? 'noCountry' : yes === null ? 'table' : !yes && type === 'checkbox' ? 'noTick' : 'words');   // noTick: the table says no, so the box stays empty
 // A tick or a typed line that certifies or agrees is the person's own statement, whatever it says about a permit: a known right to work is no leave to sign for them (Codex review on #5098).
 // A choice among options is a question like any other, and the table answers it.
 const attests = (a, type) => ['legal', 'consent'].includes(a.category) && !['select', 'radio', 'combobox'].includes(type);
@@ -77,7 +86,7 @@ export function applyPermits(answers, reads, fields, table, { mine = [], waitabl
       for (const code of read?.countries || []) counts.countries = [...new Set([...(counts.countries || []), String(code).trim().toUpperCase().slice(0, 2)])].slice(0, 30);
       return { ...held(a, field?.type), ...(why === 'table' && differ(read, table) ? { differs: true } : {}), ...(places.has(read?.waits_on) ? { waits_on: read.waits_on } : {}) };
     }
-    return { ...a, value, category: 'knockout', use: 'fill', fact: read.asks === 'sponsorship' ? 'sponsorship' : 'work_permit', confidence: 'high', computed: 'work_table', declares: 'settled', guess: undefined };
+    return { ...a, value, category: 'knockout', use: 'fill', fact: PERMIT_FACT[read.asks], confidence: 'high', computed: 'work_table', declares: 'settled', guess: undefined };
   });
   return { answers: out, counts: counts.answered + counts.asked ? counts : null, unknown: [...unknown] };
 }

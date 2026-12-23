@@ -34,6 +34,13 @@ class FromTheTable(unittest.TestCase):
             self.assertIsNone(work_answer.from_table(read, free), read)
         self.assertIsNone(work_answer.from_table(ask('work_right', ['DE']), None), 'no table')
 
+    def test_citizenship_of_a_listed_country_is_read_from_the_saved_nationality(self):
+        french = table('yes, freely', ['FR'])
+        self.assertFalse(work_answer.from_table(ask('citizen_of', ['CU', 'IR']), french))
+        self.assertTrue(work_answer.from_table(ask('citizen_of', ['FR', 'IR']), french))
+        self.assertIsNone(work_answer.from_table(ask('citizen_of', ['FR']), table('yes, freely', ['FR', 'CH'])), 'one listed, one not')
+        self.assertIsNone(work_answer.from_table(ask('citizen_of', ['CU']), table('yes, freely')), 'no saved nationality')
+
     def test_the_kit_answer_is_replaced_and_what_cannot_be_said_is_left(self):
         answers = [{'field': 'q', 'question': 'Sponsorship?', 'answer': 'Ja', 'needs_review': False, 'category': 'knockout'},
                    {'field': 'c', 'question': 'I certify', 'answer': 'Yes', 'needs_review': True, 'category': 'legal'}]
