@@ -110,7 +110,7 @@ before(async () => {
     if (!(body?.fields || []).some(each => each.label === 'Data Consent')) return {answers: [], usd: 0};
     return {...await answerForm({...engine}, {url: body.url, fields: body.fields, page_text: 'x'}, model(body.fields)), usd: 0};
   };   // the AI knows nothing here; it only says what it was asked
-  standIn = await createStandIn({contact: CONTACT, jobs}, {answer, background: handled, pageKind: () => ({role: 'form', kind: 'form', botCheck: false, by: 'ai'}), routes: {'/extension/pick-choice': body => ({choice: (body?.options || []).find(each => each.startsWith(body.value)) || ''}), '/extension/fill-settings': () => ({ok: true, checkEligibility: true, clickDropdowns: true, acceptConsents, testMode: false}), '/extension/account-judge': judge, '/extension/review': body => { reviews.push(body); return {}; }}});
+  standIn = await createStandIn({contact: {...CONTACT, acceptConsents}, jobs}, {answer, background: handled, pageKind: () => ({role: 'form', kind: 'form', botCheck: false, by: 'ai'}), routes: {'/extension/pick-choice': body => ({choice: (body?.options || []).find(each => each.startsWith(body.value)) || ''}), '/extension/fill-settings': () => ({ok: true, checkEligibility: true, clickDropdowns: true, acceptConsents, testMode: false}), '/extension/account-judge': judge, '/extension/review': body => { reviews.push(body); return {}; }}});
   ({context, worker, profile} = await openNightBrowser({chromium, standIn, extensionDir: EXTENSION_DIR, owned: true, storage: {backgroundOwner: OWNER}}));
   await context.route('https://jobs.example.test/**', route => {   // the fictional employer: nothing reaches a network
     if (route.request().method() === 'POST') posts.push(route.request().url());
