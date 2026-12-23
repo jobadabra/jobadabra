@@ -9,6 +9,7 @@ import {KEEP_DAYS, MAX_JOBS, chainCounts, createAnswerChains, offersOf} from '..
 const JOB = 'https://jobs.example.com/acme/1', DAY = 24 * 60 * 60 * 1000;
 const folder = t => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chain-')); t.after(() => fs.rmSync(dir, {recursive: true, force: true})); return dir; };
 const kit = (value, more = {}) => ({question: 'Day rate', field: 'rate', type: 'text', required: true, looked: [{place: 'kit', result: 'found', value}], won: {place: 'kit', value}, outcome: 'filled', wrote: value, kept: value, ...more});
+const NONE = {details: 0, kit: 0, ai: 0, setting: 0};
 const only = chains => Object.values(chains.read(JOB).fields)[0];
 
 test('a refill keeps the first source and says it was filled again', t => {
@@ -34,11 +35,11 @@ test('what the person changed is linked: at Send, on a refill, and when they cle
   chains.note(JOB, [kit('500')]);
   chains.sent(JOB, [{label: 'Day rate', value: '700'}]);
   assert.equal(only(chains).corrected.value, '700');
-  assert.deepEqual(chainCounts(storage, JOB), {filled: 1, corrected: 1, held: {}});
+  assert.deepEqual(chainCounts(storage, JOB), {filled: 1, corrected: 1, from: {...NONE, kit: 1}, held: {}});
   chains.forget(JOB); chains.note(JOB, [kit('500')]);
   chains.note(JOB, [kit('800', {won: {place: 'you', value: '800'}})]);
   assert.equal(only(chains).corrected.value, '800');
-  assert.deepEqual(chainCounts(storage, JOB), {filled: 1, corrected: 1, held: {}});
+  assert.deepEqual(chainCounts(storage, JOB), {filled: 1, corrected: 1, from: {...NONE, kit: 1}, held: {}});
   chains.forget(JOB); chains.note(JOB, [kit('500')]);
   chains.note(JOB, [{question: 'Day rate', looked: [{place: 'you', result: 'rejected', reason: 'cleared'}], outcome: 'left'}]);
   assert.equal(only(chains).corrected.value, '');
@@ -59,8 +60,18 @@ test('a value we stopped is counted once by its fixed reason; an unknown job is 
   const dir = folder(t), storage = {path: name => path.join(dir, name)}, chains = createAnswerChains(path.join(dir, 'answer-chains'));
   const held = {question: 'Day rate', looked: [{place: 'kit', result: 'rejected', reason: 'our_mark'}], outcome: 'left', reason: 'no answer'};
   chains.note(JOB, [held]); chains.note(JOB, [held]);
-  assert.deepEqual(chainCounts(storage, JOB), {filled: 0, corrected: 0, held: {our_mark: 1}});
+  assert.deepEqual(chainCounts(storage, JOB), {filled: 0, corrected: 0, from: NONE, held: {our_mark: 1}});
   assert.equal(chainCounts(storage, 'https://jobs.example.com/acme/2'), null);
+});
+
+test('where each answer of ours came from is counted in four words; the person\'s own and an unknown source are in none', t => {
+  const dir = folder(t), storage = {path: name => path.join(dir, name)}, chains = createAnswerChains(path.join(dir, 'answer-chains'));
+  const from = (place, at) => kit(`v${at}`, {question: `Question ${at}`, won: {place, value: `v${at}`}});
+  chains.note(JOB, ['your details', 'your CV', 'kit', 'AI', 'standard answer (demographics)', 'your consent setting', 'you', 'the earlier fill', 'a new place'].map(from));
+  const {filled, from: counted} = chainCounts(storage, JOB);
+  assert.deepEqual([filled, counted], [8, {details: 2, kit: 1, ai: 1, setting: 2}]);
+  chains.note(JOB, [from('you', 2)]);
+  assert.deepEqual(chainCounts(storage, JOB).from, {details: 2, kit: 1, ai: 1, setting: 2}, 'an answer the person changed later still came from the kit');
 });
 
 test('a secret and a field named private keep their steps and no value', t => {

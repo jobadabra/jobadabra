@@ -74,11 +74,20 @@ export function atSend(entries, held, at) {
   });
 }
 
-/** Pure: a job's record -> {filled, corrected, held: {<reason>: n}}: fields we filled, those of them the person changed or cleared, and values we stopped, each field counted once however many refills. */
+// Where a filled answer came from, in the four words the /privacy page names (owner, 23 Dec 2026): the CV counts as the saved details. A place not listed here, or a refill whose first source nobody recorded, is in no count.
+const FROM = [['details', /^your (details|CV)/], ['kit', /^kit$/], ['ai', /^(AI|Claude \(on the page\))$/], ['setting', /^(standard answer \(demographics\)|your consent setting)$/]];
+function fromOf(each) {
+  const place = [each.won, ...[...(each.past || [])].reverse()].find(won => won && !byYou(won))?.place || '';
+  return FROM.find(([, named]) => named.test(place))?.[0] || '';
+}
+
+/** Pure: a job's record -> {filled, corrected, from: {details, kit, ai, setting}, held: {<reason>: n}}: fields we filled, those of them the person changed or cleared, where ours came from, and values we stopped, each field counted once however many refills. */
 export function countsOf(record) {
-  const fields = Object.values(record?.fields || {}), held = {};
+  const fields = Object.values(record?.fields || {}), held = {}, from = Object.fromEntries(FROM.map(([word]) => [word, 0]));
   for (const each of fields) for (const reason of new Set([...(each.stopped || [])])) held[reason] = (held[reason] || 0) + 1;
-  return {filled: fields.filter(each => each.everFilled || ours(each)).length, corrected: fields.filter(each => each.corrected).length, held};
+  const filled = fields.filter(each => each.everFilled || ours(each));
+  for (const word of filled.map(fromOf).filter(Boolean)) from[word] += 1;
+  return {filled: filled.length, corrected: fields.filter(each => each.corrected).length, from, held};
 }
 
 /** Pure: a job's record -> {<kind>: {same, other, open}}: the answers we only proposed, by what the person did with them. */
