@@ -47,6 +47,7 @@ async function pasteIntoField(cdp, text) {
 }
 
 const FACTS_MS = 500;
+const SETTLE_MS = 150;   // after a picture whose place could not be proven, a settled one is taken
 // What the viewer draws over the picture, read from the page's structure only (never judged here): how many fields, how many hold a value, the required
 // ones still empty (each a box as a share of the viewport, so any picture size maps it) and the field being typed in. A radio group is one field.
 // Why (28 Oct 2026, owner's live view design): the app's Submit stays off while a required field is empty; this is that floor, ANDed with the form judge's ready.
@@ -298,7 +299,28 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   };
   const factsSoon = () => { if (!factsTimer && !closed) factsTimer = setTimeout(() => readFacts().catch(() => {}), FACTS_MS); };
   // w/h: the page's viewport in CSS pixels, so a viewer maps a press on its picture back to the page (any picture size).
-  cdp.on('Page.screencastFrame', async frame => { send('frame', {at: Date.now(), data: frame.data, w: frame.metadata?.deviceWidth || 0, h: frame.metadata?.deviceHeight || 0, sx: frame.metadata?.scrollOffsetX || 0, sy: frame.metadata?.scrollOffsetY || 0}); factsSoon(); await cdp.send('Page.screencastFrameAck', {sessionId: frame.sessionId}).catch(() => {}); });
+  // Why (A226, owner live on 0.9.101, 23 Dec 2026: 25 of 25 presses on a scrolled page refused): the screencast's own scrollOffsetY stays 0 in the hidden browser while the page stands at 900.
+  // A picture's place is the page's own reading, the one the press is held against, and only when it was the same before the capture (metadata.timestamp) and after it. A170: a picture whose
+  // place cannot be proven carries null, so a press on it goes nowhere and a settled picture follows. Guard: test/unit/ready-fill/live-view.test.js, integration/extension/live-scrolled-click.test.mjs.
+  let stood = null, lane = Promise.resolve(), settleTimer = null;
+  const where = async () => {
+    const {cssVisualViewport: view} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
+    return view ? {x: view.pageX || 0, y: view.pageY || 0, w: view.clientWidth || 0, h: view.clientHeight || 0, at: Date.now() / 1000} : null;
+  };
+  const samePlace = (a, b) => !!a && !!b && Math.abs(a.x - b.x) <= 2 && Math.abs(a.y - b.y) <= 2;
+  const settleSoon = () => { clearTimeout(settleTimer); if (!closed) settleTimer = setTimeout(() => picture().catch(fail), SETTLE_MS); };
+  cdp.on('Page.screencastFrame', frame => {
+    const at = Date.now(), ack = () => cdp.send('Page.screencastFrameAck', {sessionId: frame.sessionId}).catch(() => {});
+    lane = lane.then(async () => {
+      const now = await where(), still = samePlace(stood, now) && frame.metadata?.timestamp > stood.at;
+      stood = now;
+      send('frame', {at, data: frame.data, w: frame.metadata?.deviceWidth || 0, h: frame.metadata?.deviceHeight || 0, sx: still ? now.x : null, sy: still ? now.y : null});
+      if (!still) settleSoon();
+      factsSoon();
+      await ack();
+    }).catch(fail);
+    return lane;
+  });
   cdp.on('Page.fileChooserOpened', ({backendNodeId, mode}) => { const id = ++nextId; choosers.clear(); choosers.set(id, backendNodeId); send('file', {id, multiple: mode === 'selectMultiple'}); });
   await cdp.send('Page.enable').catch(() => {});
   for (const [method, params] of [['Page.addScriptToEvaluateOnNewDocument', {source: BY_HAND}], ['Runtime.evaluate', {expression: BY_HAND}]]) cdp.send(method, params).catch(() => {});   // before the first key can go in; a page slow to answer holds nothing up
@@ -370,23 +392,27 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   // Why (A170, safety, owner live on 0.9.93, 22 Dec 2026): the page scrolled after the picture the person pressed on, and the press hit Submit. A press says where its picture was (sx, sy);
   // a page that stands elsewhere takes nothing, and the viewer is told. -> null when the press may go, else the two places (A226: the log held neither, so no cause could be named).
   const movedSince = async message => {
-    if (message.t !== 'mouse' || !Number.isFinite(message.sx) || !Number.isFinite(message.sy)) return null;
-    const {cssVisualViewport: now} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
-    if (now && Math.abs((now.pageX || 0) - message.sx) <= 2 && Math.abs((now.pageY || 0) - message.sy) <= 2) return null;   // a page that cannot say where it is takes nothing
+    if (message.t !== 'mouse' || message.sx === undefined) return null;
+    const proven = Number.isFinite(message.sx) && Number.isFinite(message.sy), now = await where();
+    if (proven && (!now || samePlace(now, {x: message.sx, y: message.sy}))) return null;   // a page that cannot say where it is takes nothing
     swallowRelease = true;
     send('moved');
     picture().catch(fail);   // A226: what the person sees is brought up to the page at once, never left for the next repaint
-    return {pictureX: message.sx, pictureY: message.sy, ...(now ? {pageX: now.pageX || 0, pageY: now.pageY || 0} : {})};
+    return {why: proven ? 'page-scrolled' : 'picture-unsettled', ...(proven ? {pictureX: message.sx, pictureY: message.sy} : {}), ...(now ? {pageX: now.x, pageY: now.y} : {})};
   };
-  // The page as it stands, with the place in it the guard above reads: the first thing a viewer is shown, and what a dropped press brings.
+  // The page as it stands, with the place in it the guard above reads: the first thing a viewer is shown, and what a dropped press or an unproven frame brings.
   const picture = async () => {
-    const {cssVisualViewport: view = {}} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
-    send('first', {data: (await cdp.send('Page.captureScreenshot', {format: 'jpeg', quality: 60})).data, w: view.clientWidth || 0, h: view.clientHeight || 0, sx: view.pageX || 0, sy: view.pageY || 0});
+    const before = await where();
+    const {data} = await cdp.send('Page.captureScreenshot', {format: 'jpeg', quality: 60});
+    const now = await where(), still = samePlace(before, now);
+    stood = now;
+    send('first', {data, w: now?.w || 0, h: now?.h || 0, sx: still ? now.x : null, sy: still ? now.y : null});
+    if (!still && now) settleSoon();
   };
   const lookFirst = async message => {   // -> whether the press goes no further: dropped, or the viewer drew a list instead
     const said = message.t === 'mouse' ? watchPress?.(cdp, message) : null;   // the Mac app's one log line per click (lib/press-log.js)
     const moved = await movedSince(message);
-    if (moved) { said?.('page-scrolled', moved); return true; }
+    if (moved) { const {why, ...places} = moved; said?.(why, places); return true; }
     if (message.t === 'mouse' && await listUnder(message)) { said?.('list-drawn-here'); return true; }
     await pressSaid(message);
     said?.();
@@ -412,7 +438,7 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   };
   channel.onMessage(message => handle(message).catch(fail));
   const left = onOpen(state => { if (!closed) send('press', state); });
-  channel.onClose(() => { closed = true; left?.(); clearTimeout(factsTimer); cdp.send('Page.stopScreencast').catch(() => {}); cdp.detach().catch(() => {}); });
+  channel.onClose(() => { closed = true; left?.(); clearTimeout(factsTimer); clearTimeout(settleTimer); cdp.send('Page.stopScreencast').catch(() => {}); cdp.detach().catch(() => {}); });
   // Why (21 Dec 2026, the own window's test on a busy Mac): the listening came after the first picture and the read of the page's facts, so a press made as soon as the picture showed was lost.
   await picture();
   await readFacts();

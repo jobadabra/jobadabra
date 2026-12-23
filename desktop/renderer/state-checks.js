@@ -17,6 +17,8 @@ export const CHECKS = {
   'filling-nobody': ['no-work'],
   // The ones that are judged elsewhere: lib/state-checks.js (main process: a Send the page refused, a form with answers that nothing kept) and the press that refused a question (pages/state-watch.js answerRefused).
   'send-refused': ['form-open', 'refused', 'spam'],
+  // Three presses in a row in one live view never reached the page (lib/press-log.js; A226: 25 of 25 refused and nobody was told).
+  'live-clicks-dropped': ['page-scrolled', 'picture-unsettled', 'picture-moved', 'not-taking-input'],
   'kept-missing': ['unread', 'not-saved'],
   'answer-not-asked': ['refused-press'],
   'sent-unknown-long': ['gmail-off', 'gmail-old', 'gmail-never', 'earlier-end', 'not-settled'],   // lib/unknown-settle.js (main process): "Was it sent?" has stood for a day and the app cannot settle it, and why (A159)
