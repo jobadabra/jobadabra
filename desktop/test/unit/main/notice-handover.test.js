@@ -1,19 +1,21 @@
 // A217 and A220 (coordinator 27, 23 Dec 2026): where a notice leads, bell and toast alike, and one notice per hand-over.
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, {mock} from 'node:test';
 import {createAppNotify} from '../../../lib/app-notify.js';
 import {keep, list} from '../../../lib/notice-history.js';
 import {controllerSpeaks, noticeTarget} from '../../../lib/fill-notice.js';
 import * as targets from '../../../renderer/targets.js';
 import '../../../i18n/server-notices.js';
 
+const NOW = Date.parse('2026-12-23T12:00:00Z');
+mock.method(Date, 'now', () => NOW);   // the bell keeps a notice by its age: a pinned clock
 const storage = () => { const files = {}; return {readText: name => files[name] || '', writeText: (name, text) => { files[name] = text; }, settings: () => ({notificationsHintAt: 'x'}), saveSettings: () => {}}; };
 // The real notify with the app in front: what the toast carries and what the bell keeps.
 function said(target, tone) {
   const at = storage(), toasts = [];
   const {notify} = createAppNotify({DEMO: false, Notification: {isSupported: () => false}, app: {}, getStorage: () => at, targets, toWindow: (kind, data) => { if (kind === 'toast') toasts.push(data); }, getWindow: () => ({isFocused: () => true}), showPopup: () => null});
   notify('Application: answers needed', '', target, tone);
-  return {toast: targets.plan(toasts[0].target), bell: targets.plan(list(at, Date.now(), []).items[0].target)};
+  return {toast: targets.plan(toasts[0].target), bell: targets.plan(list(at, NOW, []).items[0].target)};
 }
 
 const APPLYING = {view: 'sessions'}, NEEDS = ['view:sessions', 'tab:needs'];
@@ -30,7 +32,7 @@ for (const [row, target, tone, places] of [
 test('A217 a notice kept by an older version, without its session, opens Needs you from the bell', () => {
   const at = storage();
   keep(at, {title: 'Application: answers needed', body: '', tone: 'warn', target: APPLYING});
-  assert.deepEqual(targets.plan(list(at, Date.now(), []).items[0].target), NEEDS);
+  assert.deepEqual(targets.plan(list(at, NOW, []).items[0].target), NEEDS);
 });
 
 test('A220 the fill notice is silent while the background run speaks for the form, and speaks once the person has taken it', () => {
