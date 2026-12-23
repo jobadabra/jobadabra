@@ -31,6 +31,7 @@ export const tellRefused = (tab, press) => told(tab, press, (config, id) => apiF
 /** The page's refusal of the person's Submit (panel-learn.js refusal): that press no longer holds the automatic send. Never from a sign-in or sign-up page. */
 export function pressRefusedMessages(message, sender, reply) {
   if (message?.type !== 'submitRefused' || !sender.tab) return undefined;
+  if (message.quick) decide('submitted', 'the page refused a second press made a moment after the first', {});   // #5066: such a press used to go unchecked
   onAccountPage(sender.tab, message.account, message.url).then(account => (account ? null : tellRefused(sender.tab, message.press)))
     .catch(error => decide('submitted', `the app did not hear that the page refused the press: ${error.message}`, {}));
   reply({ok: true});

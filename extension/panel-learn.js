@@ -139,20 +139,23 @@
     const before = marked(), filled = held();
     return () => (stoppedAt >= press && stoppedAt - press <= ATONCE_MS && submitAt < press) || ([...marked()].some(el => !before.has(el)) && held() >= filled);
   };
-  let submitNoted = 0;
+  let submitNoted = 0, pressChecked = 0;
   const noteMissed = press => {
-    if (Date.now() - submitNoted < 3000) return;   // a form's submit event and its button's click are one press
-    submitNoted = Date.now();
-    const answered = byYou(fields());
+    if (press - pressChecked < 1000) return;   // a form's submit event and its button's click are one press (the app counts the same second: person-press.js)
+    pressChecked = press;
+    // Every press the app records gets its own look, or a second one a moment later stays "did it go?" for good (#5066); the learning is told once for the burst.
+    const learn = Date.now() - submitNoted >= 3000;
+    if (learn) submitNoted = Date.now();
+    const answered = learn ? byYou(fields()) : [];
     // The fill's record (fill-card.js), so the digest knows this form was submitted and what you answered yourself.
     const fillId = document.documentElement.dataset.jobadabraFillId || '';
-    if (answered.length || fillId) send({type: 'formLearning', url: location.href, byYou: answered, fillId, submitted: true, account: accountNow()}).catch(() => {});
+    if (learn && (answered.length || fillId)) send({type: 'formLearning', url: location.href, byYou: answered, fillId, submitted: true, account: accountNow()}).catch(() => {});
     // Still here a moment later: the page refused the submit; what it flags is what was missed or wrong.
     const refused = refusal(press);
     setTimeout(() => {
       if (!alive()) return;
-      if (refused()) send({type: 'submitRefused', url: location.href, press, account: accountNow()}).catch(() => {});
-      const invalid = flagged();
+      if (refused()) send({type: 'submitRefused', url: location.href, press, quick: !learn, account: accountNow()}).catch(() => {});
+      const invalid = learn ? flagged() : [];
       if (invalid.length) send({type: 'formLearning', url: location.href, invalid, fillId: document.documentElement.dataset.jobadabraFillId || '', account: accountNow()}).catch(() => {});
     }, 2500);
   };
