@@ -39,7 +39,7 @@ test('queued whole for the website, never for Sentry, and not at all with Techni
 
 test('the app counts an application when it ends, not while it is at work', () => {
   const told = [], report = createApplicationReport({track: () => {}, record: facts => ({job: 'abcdefabcdefabcd', step: false, problems: [], asked: facts.ended}), counted: each => told.push([each.facts.asked, each.mode]), soon: run => run()});
-  const view = {id: 's1', kind: 'form', url: URL_A, startedAt: new Date().toISOString(), background: {state: 'filling', mode: 'auto'}};
+  const view = {id: 's1', kind: 'form', url: URL_A, startedAt: '2026-12-23T09:00:00.000Z', background: {state: 'filling', mode: 'auto'}};
   report.session('update', view);
   assert.deepEqual(told, []);
   report.session('update', {...view, background: {state: 'receipt_confirmed', mode: 'auto'}});
