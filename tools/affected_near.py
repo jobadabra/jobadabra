@@ -1,7 +1,8 @@
 """The "near" tests of a change: the few that run on this computer before a PR push and first on CI (tools/affected-tests.py --near). Not the whole reach: CI still runs that.
 
-Near = the changed test files, the tests that import a changed file themselves (one step, not the chain) or name it, and the rule tests that read the repo (guards, ratchets,
-tables of what may import or reach what), which a change breaks without ever importing them."""
+Near = the changed test files, the tests that import a changed file themselves (one step, not the chain) or name it, the tests whose test helper leads to it through any
+number of imports, and the rule tests that read the repo (guards, ratchets, tables of what may import or reach what), which a change breaks without ever importing them.
+Integration tests (desktop/integration) count when they changed or import a changed file: they start a real app or browser, so a name in a comment is not enough."""
 import ast
 import re
 
@@ -58,6 +59,32 @@ def py_imports(path, text, module_name):
     return found
 
 
+def reaches(start, edges, targets):
+    """Does following imports from these files, any number of steps, arrive at one of the targets?"""
+    seen, stack = set(), list(start)
+    while stack:
+        f = stack.pop()
+        if f in targets:
+            return True
+        if f not in seen:
+            seen.add(f)
+            stack += edges.get(f, set())
+    return False
+
+
+def near_integration(tests, changed, edges, root):
+    """The integration tests that changed, or that import a changed file themselves or through a kit file beside them."""
+    changed_paths = {(root / f).resolve() for f in changed}
+    out = []
+    for t in tests:
+        name = t.relative_to(root).as_posix()
+        own = edges.get(t.resolve(), set())
+        kits = {f for f in own if '/integration/' in f.as_posix()}
+        if name in changed or own.union(*(edges.get(f, set()) for f in kits)) & changed_paths:
+            out.append(name)
+    return {'rules': [], 'direct': out}
+
+
 def near_js(tests, changed, edges, read, root):
     """{'rules': [...], 'direct': [...]} of the given JS test files (repo-relative paths). `edges`: each file's own imports; a test's journeys/helper file inside its test folder counts as the test."""
     changed_paths = {(root / f).resolve() for f in changed}
@@ -70,7 +97,9 @@ def near_js(tests, changed, edges, read, root):
         own = edges.get(t.resolve(), set())
         helpers = {f for f in own if '/test/' in f.as_posix()}   # journeys.test.js only imports its journeys-*.js files: they are its body
         imports = own.union(*(edges.get(f, set()) for f in helpers))
-        if name in changed or imports & changed_paths or names_a_file(read(t), changed) or any(names_a_file(read(f), changed) for f in helpers):
+        # Why (23 Dec 2026, #5328): a test that plays a whole flow through a helper (helpers/fill-tab.js imports flow.js) runs files several imports deep that it never names, and went red only on CI.
+        # Only through helpers: following every test's own chain picked 500-700 more files on three of that day's branches; through helpers it was 0 to 35.
+        if name in changed or imports & changed_paths or reaches(helpers, edges, changed_paths) or names_a_file(read(t), changed) or any(names_a_file(read(f), changed) for f in helpers):
             direct.append(name)
     return {'rules': rules, 'direct': direct}
 
@@ -108,6 +137,10 @@ def near(changed, picker):
         out['desktop'] = near_js(picker.desktop_tests(), code, graph, picker.read, root)
     if any(f.startswith(('app-core/', 'extension/')) for f in code):
         out['worker'] = near_js(sorted((root / 'app-core/test').glob('*.test.*')), code, graph, picker.read, root)
+    if any(f.startswith(('desktop/', 'extension/', 'app-core/')) for f in code):
+        # Why (23 Dec 2026, #5331): no integration test was ever near, so a changed one, red, was pushed after green near tests.
+        layers = sorted((root / 'desktop/integration').glob('*/*.test.js')) + sorted((root / 'desktop/integration').glob('*/*.test.mjs'))
+        out['integration'] = near_integration(layers, code, graph, root)
     if any(f.startswith(('src/', 'tools/', 'tests/')) for f in code):
         out['python'] = near_python(picker.python_tests(), code, picker.read, root, picker.py_module_name)
     return out
