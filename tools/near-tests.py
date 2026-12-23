@@ -61,10 +61,11 @@ def command(area, name, node, base):
         return ROOT, [sys.executable, 'tools/arch-check.py', '--base', base]
     if area == 'python':
         return ROOT, [sys.executable, '-m', 'unittest', name[:-3].replace('/', '.')]
-    if area == 'integration':   # as integration.yml starts each layer
-        folder, layer = ROOT / 'desktop', name.split('/')[1]
+    if area == 'integration':   # as integration.yml starts each layer: the app's from desktop/, the browser's and the store's from desktop/e2e/
+        layer = name.split('/')[1]
         flags = {'app': ['--import', './test/no-live-site.mjs'], 'store': ['--import', './test/stdout-to-stderr.mjs', '--test-timeout=180000']}.get(layer, [])
-        return folder, [node, *flags, '--test', f'--test-reporter={ROOT}/desktop/test/reporter-by-file.mjs', name]
+        folder, path = (ROOT / 'desktop', name) if layer == 'app' else (ROOT / 'desktop/e2e', f'../{name}')
+        return folder, [node, *flags, '--test', f'--test-reporter={ROOT}/desktop/test/reporter-by-file.mjs', path]
     folder = ROOT / FOLDERS[area]
     flags = ['--test']
     if area == 'desktop':   # `npm test`'s own flags: every desktop run keeps the no-live-site import
@@ -141,12 +142,13 @@ def run(must, rules, env, node, base, deadline, hang, say, seconds):
 
 
 def cannot_run(must):
-    """The change's own tests this computer cannot run, with why. A skipped test would otherwise read as passed."""
-    if not any(area == 'integration' and name.startswith('integration/app/') for area, name in must):
-        return ''
-    if (ROOT / 'desktop/node_modules/electron/path.txt').exists():
-        return ''
-    return 'the app is not downloaded (run once: cd desktop && node node_modules/electron/install.js)'
+    """The change's own tests this computer cannot run, with why. A skipped or half-installed test would otherwise read as passed or as a red of the change."""
+    layers = {name.split('/')[1] for area, name in must if area == 'integration'}
+    if 'app' in layers and not (ROOT / 'desktop/node_modules/electron/path.txt').exists():
+        return 'the app is not downloaded (run once: cd desktop && node node_modules/electron/install.js)'
+    if layers - {'app'} and not (ROOT / 'desktop/e2e/node_modules/playwright').exists():
+        return 'the browser tests have no packages here (desktop/e2e/node_modules)'
+    return ''
 
 
 def one_at_a_time(say):
