@@ -7,6 +7,9 @@ import {test} from 'node:test';
 import {TRIAL_KEY} from '../../../lib/ai-free.js';
 import {registerCloudHandlers} from '../../../lib/cloud-handlers.js';
 import {logTo} from '../../../lib/log.js';
+import {t} from '../../../i18n/index.js';
+import '../../../i18n/screens-pages.js';
+import {logText} from '../../log-text.mjs';
 import {isOn, keepSettled, settle, turnOff, turnOn, viewOf, ROW} from '../../../lib/phone-telegram.js';
 
 const TOKEN = '123456789:AAstand-in_key_of_nobody_0123456789', OFFERED = {id: ROW, phone: true, telegram: true};
@@ -29,6 +32,11 @@ test('the switch shows only where the site offers it and it can work for this pe
   assert.deepEqual(viewOf(rig({secret: ''}).storage, OFFERED), {});
 });
 
+test('the question names the computer the person has', () => {
+  assert.match(t('pagesExtraLabels.telegramAsk', {}, 'darwin'), /even with your Mac off/);
+  assert.match(t('pagesExtraLabels.telegramAsk', {}, 'win32'), /even with your PC off/);
+});
+
 test('nothing leaves without the yes; the yes sends the key once, in that request only, never in a setting or a log', async () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-phone-telegram-')), r = rig();
   logTo(folder);
@@ -42,7 +50,7 @@ test('nothing leaves without the yes; the yes sends the key once, in that reques
     assert.equal(isOn(r.storage), true);
     await settle(r.storage, r.options);
     assert.equal(r.calls.length, 1, 'nothing to change');
-    const logged = fs.readFileSync(path.join(folder, 'app.log'), 'utf8');
+    const logged = logText(path.join(folder, 'app.log'));
     assert.match(logged, /form link in Telegram: turned on/);
     assert.ok(![JSON.stringify(r.kept), logged].some(text => text.includes(TOKEN) || text.includes('4242424242') && text === logged));
   } finally { fs.rmSync(folder, {recursive: true, force: true}); }
