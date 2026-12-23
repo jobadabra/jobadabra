@@ -6,7 +6,8 @@
 // (background-apply-store.js reserve). Why (Codex on #5008, coordinator 27): each sign of a changed answer we did not know (a mark, a reload, a long text) let a send through. Guard: desktop/test/guards/safety/person-wins.test.js.
 import {MAX_VALUE} from './ready-handoff.js';
 import {keyOf as asKey} from '../renderer/question-filter.js';
-import {APP_WORDS} from '../shared/app-core/declared-facts.js';
+// The same list as app-core/src/declared-facts.js APP_WORDS (a copy: desktop/shared is not staged where app-core's tests load this file; app-core/test/our-marks.test.js keeps them equal).
+const APP_WORDS = /\((?:new|guess|two answers:[^()]*)\)|❓/i;
 
 const MAX_BLANKS = 200, STAMPED = 160;   // the fill's own stamp holds this much of a value (extension/page/fill-report.js markFilled)
 const keyOf = each => `${each.field}\n${each.label}`;

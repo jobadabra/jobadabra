@@ -28,7 +28,7 @@ test('A229: a mark kept from the earlier fill, or typed there by an older build,
 test('A229: every copy of the list of marks is the same one', () => {
   const read = file => fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
   const list = /\/\\\(\(\?:new\|guess\|two answers:\[\^\(\)\]\*\)\\\)\|❓\/i/;
-  for (const file of ['app-core/src/declared-facts.js', 'extension/page/fill-theirs.js', 'extension/background-submit.js', 'extension/our-marks.js']) assert.match(read(file), list, file);
+  for (const file of ['app-core/src/declared-facts.js', 'extension/page/fill-theirs.js', 'extension/background-submit.js', 'extension/our-marks.js', 'desktop/lib/kept-theirs.js']) assert.match(read(file), list, file);
 });
 
 // The Submit gate's own page proof (extension/background-submit.js), run in the page: a box holding a mark is not an answered box (A229).
