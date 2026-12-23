@@ -23,7 +23,7 @@ import { applyPay, payPathOf } from './pay-convert.js';
 import { kitForForm, settleOld } from './kit-dates.js';
 import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
 import { answerRoute, promptMark } from './answer-route.js';
-import { PERMIT_ASKS_SCHEMA, PERMIT_RULE, applyPermits } from './work-answer.js';
+import { PERMIT_ASKS_SCHEMA, PERMIT_RULE, applyPermits, searchText } from './work-answer.js';
 import { filledBlock } from './filled-fields.js';   // what the form already answers: context (A157)
 import { DECLARES_RULE, DECLARES_SCHEMA, heldKinds, savedLines, settleDeclared, holdUnjudged } from './declared-facts.js';
 import { pointersBlock } from './saved-pointers.js';
@@ -237,7 +237,7 @@ export async function answerContext(env, url) {
     env.ANSWERS_TEXT ?? (env.NOTION_ANSWERS_PAGE_ID ? pageText(env, env.NOTION_ANSWERS_PAGE_ID) : ''),
   ]);   // Why (PR B1, owner 28 Oct 2026 "Retire now, no replay"): 🧠 Form knowledge is no longer appended; what you typed is in the standard answers
   // The strategy's search settings (roles, places, what the user aims for): a proposal should serve that, not just the CV.
-  const search = String((await Promise.resolve(env.SEARCH_TEXT).catch(() => '')) || '').slice(0, 4000);
+  const search = await searchText(env);
   const cvFacts = cvFactsBlock(await Promise.resolve(env.CV_FACTS_TEXT).catch(() => ''));   // from the imported CV, never imported by a fill
   const via = String((await Promise.resolve(env.jobSource?.(url)).catch(() => '')) || '');   // how the search found the job (A146): the one source a how-did-you-hear answer may name
   return { found, kit, profile, standard, search, cvFacts, mine, via };
@@ -294,7 +294,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   // A declaration about the person rests on a line they saved, found by the code and confirmed by one short question, or it is left (declared-facts.js); test mode invents by design and is never sent.
   const lines = savedLines({ profile, standard, cvFacts, mine });
   // A right-to-work question is answered from the person's one table, never by the AI (work-answer.js).
-  const permits = test ? { answers: counted } : applyPermits(counted, result.permit_asks, fields, await env.WORK_TABLE, { mine: mine.map((m) => m.question), waitable: [...fields, ...open].map((f) => f.field) });
+  const permits = test ? { answers: counted } : applyPermits(counted, result.permit_asks, fields, await env.WORK_TABLE, { mine: mine.map((m) => m.question), waitable: [...fields, ...open].map((f) => f.field), search });
   const waiting = permits.answers.filter((a) => a.waits_on);   // held until the form's own question is answered: the page asks them again then
   if (permits.unknown?.length) await env.onUnknownCountries?.(permits.unknown);   // the desktop app adds the country's row to Your details, to be answered once
   const declared = test ? { answers: counted } : await settleDeclared(permits.answers, { fields, place: job.location, lines, client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
