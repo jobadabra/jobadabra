@@ -35,15 +35,18 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
    */
   async function snap(item, {byPerson = false, handed = false} = {}) {
     const unknown = () => { kept.unprove?.(item.id); return null; };   // a page we could not read proves nothing, also not what an earlier read had proven (kept-theirs.js)
-    let handoff = null, saved = null;
+    let handoff = null, saved = null, step = 'tab';
     try {
       const address = await capped(page(item.id), readMs);
+      step = 'page';
       handoff = address ? await capped(read(address), readMs) : null;
       if (handed && handoff && !kept.read(item.id) && !holdsAnswers(handoff)) return null;   // nothing filled in it: nothing lost
+      step = 'save';
       if (handoff) kept.files?.seen(item.id, handoff.snapshot?.files);   // the page's own word on which file each slot holds
       saved = handoff ? kept.save(item.id, item.url, handoff, {byPerson}) : unknown();
     } catch (error) {
-      log('apply', 'filled form not kept', {session: item.id, error: String(error?.message || error)});
+      // A265: "fetch failed" alone named no cause, at two quits on one form; the step and the error's own code do.
+      log('apply', 'filled form not kept', {session: item.id, error: String(error?.message || error), step, cause: String(error?.cause?.code || error?.cause?.message || error?.name || '')});
       saved = unknown();
     }
     lost(item, {read: !!handoff, kept: !!saved || !!kept.read(item.id)});
