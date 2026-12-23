@@ -7,16 +7,19 @@ const ONE_PRESS_MS = 1000;   // a button's click and its form's submit event are
 
 const SERVED = new Set(['filled_on_server', 'server_needs_you']), UNKNOWN = 'submission_outcome_unknown';   // words-ok: our own hand-off reason ids
 
+const AFTER = {held_moved: 'moved', held_form: 'form'};
+
 /**
  * A press on the form our server keeps open (lib/held-form.js). 'held_press', written BEFORE the Send leaves: the job is then one whose Submit may have been pressed, so this computer never fills or sends it again, also when the
- * app quits in between. 'held_back': the site's own word that nothing was sent; it is the filled form it was. Pure. -> the new state, or null (not such a form, or the person already said it was not sent).
+ * app quits in between. 'held_moved' and 'held_form': what the page was after it (lib/after-send.js words). 'held_back': the site's own word that nothing was sent; it is the filled form it was. Pure. -> the new state, or null (not such a form, or the person already said it was not sent).
  */
 export function heldPress(state, step, now) {
   const pressed = !!state.heldWas && state.reason === UNKNOWN;
   if (state.state !== 'needs_user_handoff' || state.attempt || state.submittedAt) return null;
-  if (step === 'held_press' && (pressed || SERVED.has(state.reason) && !state.notSentAt)) return {...state, reason: UNKNOWN, heldWas: pressed ? state.heldWas : state.reason, cloudAt: now, humanPressAt: now};
+  const after = AFTER[step];
+  if ((after || step === 'held_press') && (pressed || SERVED.has(state.reason) && !state.notSentAt)) return {...state, ...(after ? {afterPress: after, afterAt: now} : {}), reason: UNKNOWN, heldWas: pressed ? state.heldWas : state.reason, cloudAt: now, humanPressAt: now};
   if (step !== 'held_back' || !pressed) return null;
-  const {heldWas, cloudAt: _at, humanPressAt: _press, ...rest} = state;
+  const {heldWas, cloudAt: _at, humanPressAt: _press, afterPress: _after, afterAt: _read, ...rest} = state;
   return {...rest, reason: heldWas};
 }
 

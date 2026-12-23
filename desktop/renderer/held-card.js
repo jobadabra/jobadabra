@@ -19,10 +19,11 @@ function goOnHere(kind, title, background) {
   return {kind, title, text: saved ? t('pagesCloudConsent.savedFilledNote') : t('activityNotice.reviewSelf'), row: [saved ? 'fillAgain' : 'openBrowser']};
 }
 
+const UNSURE = {ask: 'unsureTitle', moved: 'notConfirmedYet', form: 'formStillTitle'};   // a Send without a confirmation, in the words every form has (ready-groups.js sendTitleKey)
 function pressed({next}) {
   if (next === 'sent') return {kind: 'sent', title: applying('sentTitle')};
   if (next === 'wait') return {kind: 'sending', title: applying('sendingTitle'), text: applying('sendWaiting'), row: ['heldBusy']};
-  if (next === 'ask') return {kind: 'unknown', title: applying('unsureTitle'), text: applying('unsureNote'), row: ['unsure']};
+  if (UNSURE[next]) return {kind: 'unknown', title: applying(UNSURE[next]), text: applying('unsureNote'), row: ['unsure']};
   return next === 'refused' ? {kind: 'refused', title: applying('refusedTitle'), row: ['heldLook']} : null;
 }
 
@@ -44,7 +45,7 @@ function opened({form, press}, facts) {
 }
 
 function choose(held, facts, background) {
-  const {link, form, press, next} = held, after = pressed(held);
+  const {link, form, press, next} = held, after = form.check && form.held && UNSURE[next] ? null : pressed(held);   // while a site's check stands the card shows only the check (owner, 22 Dec 2026, A148)
   if (link === 'offline') return {kind: 'reopening', title: own('offline'), text: own('offlineNote')};
   if (after) return next === 'sent' && press.at ? {...after, text: applying('sentNoteAt', {time: clock(press.at)})} : after;
   if (link === 'ended' || !form.held) return goOnHere(...(ENDINGS[form.ended] || ENDINGS.not_held)(), background);

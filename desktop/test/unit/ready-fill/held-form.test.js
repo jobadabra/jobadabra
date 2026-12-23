@@ -99,7 +99,7 @@ test('each answer has one next step, and "sent" needs the confirmation', () => {
   const next = (state, reason = '', confirmed = false) => nextOf(pressOf({state, reason, confirmed}));
   assert.deepEqual(['', 'not_a_button', 'not_pressed', 'reserve_failed', 'not_taken'].map(each => next('idle', each)), Array(5).fill('send'));
   assert.deepEqual(['other_host', 'other_page', 'send_not_allowed_here', 'ceiling', 'no_submit', 'a word from later'].map(each => next('idle', each)), Array(6).fill('here'));
-  assert.deepEqual([next('asking'), next('sent'), next('sent', 'answered'), next('sent', 'no_answer'), next('sent', 'answered', true)], ['wait', 'wait', 'ask', 'ask', 'sent']);
+  assert.deepEqual([next('asking'), next('sent'), next('sent', 'answered'), next('sent', 'no_answer'), next('sent', 'answered', true), next('sent', 'moved_on'), next('sent', 'form_open')], ['wait', 'wait', 'ask', 'ask', 'sent', 'moved', 'form']);
   assert.deepEqual([next('refused', 'blocked_status'), next('refused', 'attempt_already_reserved'), next('a state from later', '', true)], ['refused', 'ask', 'ask']);
   assert.equal(heldAnswer({form: {held: 'yes'}}).form.ended, 'not_held', 'only the word true holds a form');
 });

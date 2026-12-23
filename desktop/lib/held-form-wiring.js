@@ -5,9 +5,9 @@ import {cloudRunsOf} from './cloud-runs.js';
 import {createHeldForms} from './held-form.js';
 import {heldForm, heldFormsOn, heldSocket} from './ready-site.js';
 
-/** What the store must know now: 'sent' | 'press' (it may have been sent, also by the page's own Submit) | 'back' (nothing was) | '' (nothing new). Pure. */
+/** What the store must know now: 'sent' | 'press' (it may have been sent, also by the page's own Submit) | 'moved' | 'form' (the same, and what the page then was) | 'back' (nothing was) | '' (nothing new). Pure. */
 export function stepOf({link, press, next}) {
-  if (next === 'sent') return 'sent';
+  if (['sent', 'moved', 'form'].includes(next)) return next;
   if (next === 'here') return 'back';
   if (press.state !== 'idle') return 'press';
   return next === 'send' && !press.untold && (press.reason || link === 'ended') ? 'back' : '';

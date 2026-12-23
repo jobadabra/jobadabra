@@ -286,7 +286,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
   async function heldPress(session, step) {
     const found = jobOf(job => job.session === session);
     if (found?.entry.state !== 'filled') return false;
-    const noted = await side.heldPress(session, step === 'back' ? 'held_back' : 'held_press');
+    const noted = await side.heldPress(session, `held_${step === 'sent' ? 'press' : step}`);
     if (step !== 'sent') return !!noted;
     const saved = await side.take(session, {state: 'submitted', attempt: found.entry.run});
     if (!saved || saved.retry) return false;

@@ -81,11 +81,14 @@ export function personRefusal({from, to, pressedAt, status = 0, now = Date.now()
   if (!sendAllowedAt(from, to)) return 'send_not_allowed_here';
   return hostOf(from) === hostOf(to) ? '' : 'other_host';
 }
+export const HOLD_ENDED = ['hold_over', 'consent_withdrawn', 'server_stopped', 'not_held'];   // the site's words (jobadabra-web api/ready-held-state.js whyNot)
 /** The person's press through the gate: the refusal above, then the job's one attempt reserved at the site, the same lock as gateSubmit's. -> {submit: true, attempt} or {submit: false, reason, final}; only an attempt already taken is `final`: after any other refusal nothing was reserved, so the person's next press may ask again. */
 export async function gatePersonPress(input, {reserve}) {
   const reason = personRefusal(input);
   if (reason) return {submit: false, reason, final: false};
   const taken = await Promise.resolve().then(() => reserve(input.job)).catch(() => null);
   if (taken?.ok && taken.attempt) return {submit: true, attempt: String(taken.attempt)};
+  // The hold ended: nothing was reserved or sent, and the site tells the app why (GET /api/ready/form), so no reason of the press is made up for it.
+  if (HOLD_ENDED.includes(taken?.error)) return {submit: false, reason: '', final: false};
   return {submit: false, reason: taken?.error === 'already' ? 'attempt_already_reserved' : taken?.error === 'ceiling' ? 'ceiling' : 'reserve_failed', final: taken?.error === 'already'};
 }

@@ -21,11 +21,12 @@ export function heldAnswer(given) {
 }
 
 const AGAIN = new Set(['', 'not_a_button', 'not_pressed', 'reserve_failed', 'not_taken']);
+const AFTER = {moved_on: 'moved', form_open: 'form'};   // what the page was after the press, without a confirmation: the words of lib/after-send.js
 const HERE = new Set(['other_host', 'other_page', 'send_not_allowed_here', 'ceiling', 'no_submit']);   // our server's own refusals, before any press
-/** What the person can do after `press`: 'send' (Send may be pressed), 'wait', 'sent', 'ask' (did it go?), 'refused' (the employer's site), or 'here' (this computer goes on with it). */
+/** What the person can do after `press`: 'send' (Send may be pressed), 'wait', 'sent', 'moved' (the page went on: Sent, not confirmed yet), 'form' (it still shows the form: the person's turn), 'ask' (did it go?), 'refused' (the employer's site), or 'here' (this computer goes on with it). */
 export function nextOf(press) {
   if (press.state === 'asking') return 'wait';
-  if (press.state === 'sent') return press.confirmed ? 'sent' : press.reason ? 'ask' : 'wait';
+  if (press.state === 'sent') return press.confirmed ? 'sent' : AFTER[press.reason] || (press.reason ? 'ask' : 'wait');
   if (press.state === 'refused') return press.reason === 'blocked_status' ? 'refused' : HERE.has(press.reason) || (press.reason && AGAIN.has(press.reason)) ? 'here' : 'ask';
   return AGAIN.has(press.reason) ? 'send' : 'here';   // idle is the server's own word that nothing left, whatever the reason
 }
