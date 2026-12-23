@@ -14,8 +14,12 @@
     if (!el.dataset.jobadabraKey) el.dataset.jobadabraKey = `${run}-${++next}`;
     return el.dataset.jobadabraKey;
   };
+  // Why (A232, 23 Dec 2026, seen live on 0.9.100): two legal statements, each a field set around ONE real checkbox, were reported as questions that take several answers, so the drawer offered no tick for them.
+  /** A field set around one real checkbox: one box to tick, not a choice of several (page/tick-ask.js asks the same). */
+  window.__jobadabraLoneBox = field => field.group?.options?.length === 1 && field.group.options[0].matches('input[type=checkbox]');
   const typeOf = field => {
     const el = field.control || field.el;
+    if (window.__jobadabraLoneBox(field)) return 'checkbox';
     if (field.group) return el.type === 'radio' ? 'radio' : 'checkbox-group';
     if (el.tagName === 'SELECT') return 'select';
     if (el.tagName === 'TEXTAREA') return 'textarea';

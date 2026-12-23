@@ -58,7 +58,9 @@ const OWN_MENU = `<div id="place"><label id="place-label" for="location">Locatio
   document.getElementById('place').append(popup); search.focus(); }); })();</script>`;
 // A site's check the judge does not see (A195): the widget's hidden response box, empty, in a box of its own.
 const CHECK_BOX = '<div id="robot" style="width:300px;height:70px;border:1px solid"><textarea name="g-recaptcha-response" style="display:none"></textarea></div>';
-Object.assign(BOXES, {'check-auto': CHECK_BOX, menu: OWN_MENU, accepts: RECORDED, asks: RECORDED, several: SEVERAL, most: AT_MOST_TWO, consent: CONSENT, colour: CONSENT.replace('Do you consent to the privacy notice?', 'Which colour do you prefer?')});
+// A statement with its own title over ONE real box, in a field set (A232, 23 Dec 2026: two legal ticks of a real form reached the app this way): a group of one, reported as a several-choice question.
+const TITLED = `<fieldset id="terms"><legend>Applicant agreement *</legend><p>${WORDS}</p><div><input id="certify" name="certify" type="checkbox"><label for="certify">I acknowledge</label></div></fieldset>`;
+Object.assign(BOXES, {titled: TITLED, 'check-auto': CHECK_BOX, menu: OWN_MENU, accepts: RECORDED, asks: RECORDED, several: SEVERAL, most: AT_MOST_TWO, consent: CONSENT, colour: CONSENT.replace('Do you consent to the privacy notice?', 'Which colour do you prefer?')});
 
 let standIn, context, worker, profile, app, acceptConsents = true;
 // Only the AI model's own reply is made up: it reads the consent as one. Everything after it is the app's and the extension's own code.
@@ -219,6 +221,16 @@ test('a tick the page takes off again is not counted as done: the app reads the 
   const {job, held, box} = await heldForm('undone'), [ask] = await askedOn(held.session);
   const given = await answerHeld(await job.item(), [{label: ask.label, key: ask.key, tick: true, text: ask.text}], job.controller.heldParts);
   assert.deepEqual([given.ok, await box.isChecked(), (await job.store.read(job.url)).state, posts], [false, false, held.state, []]);
+}));
+
+test('a titled statement over one real box is a tick of the drawer: its whole text, and only the person\'s press sets it (A232)', {timeout: CAP_MS + 30000}, clocked(CAP_MS, async () => {
+  const {job, box, report} = await heldForm('titled'), item = askedItems(report()).find(one => /^Applicant agreement/.test(one.label));
+  assert.deepEqual([item?.kind, item?.agreement?.text], ['tick', `Applicant agreement *\n${TERMS}\nI acknowledge`], JSON.stringify(report()?.asks));
+  assert.equal(await box.isChecked(), false, 'the run left the box empty');
+  const {key, label, text} = item.agreement, held = await job.item(), give = entry => answerHeld(held, [entry], job.controller.heldParts);
+  assert.deepEqual([(await give({label, key, tick: true, text: `${text} And more.`})).ok, await box.isChecked()], [false, false], 'another text than the page has ticks nothing');
+  const given = await give({label, key, tick: true, text});
+  assert.deepEqual([given.ok, await box.isChecked(), posts], [true, true, []], JSON.stringify(given));
 }));
 
 // Owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)": the picks of the drawer are set exactly as the form names them, all or none.
