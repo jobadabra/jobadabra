@@ -88,7 +88,7 @@ test('no AI, a skip or a failed write: the answer stays on the answers page as t
   assert.match(await answersText(storage), /Need visa sponsorship\? \| — \(leave blank\)/);
   const before = await sections.read(storage);
   const broken = {client: {messages: {create: async () => { throw new Error('busy'); }}}};
-  assert.deepEqual(await questions.remember(storage, 'Salary expectation', 'CHF 150,000', undefined, {ai: broken}), {ok: true}, 'the AI failed');
+  assert.deepEqual(await questions.remember(storage, 'Salary expectation', 'CHF 150,000', undefined, {ai: broken}), {ok: true, record: {question: 'Salary expectation', answer: 'CHF 150,000', fresh: true}}, 'the AI failed');
   assert.match(await answersText(storage), /Salary expectation: CHF 150,000/);
   assert.deepEqual(await sections.read(storage), before);
   assert.equal(await writeHome(storage, 'availability', 'Notice period', '2 months', undefined, async () => []), false, 'a write that did not land reads back false');

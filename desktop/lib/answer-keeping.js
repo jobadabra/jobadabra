@@ -2,6 +2,7 @@
 // Why (owner, 22 Dec 2026: "The saving decision should happen automatically"; the pop-up "Use what you typed for your next applications too?" also came for a question judged one_job and listed nothing): the person is not asked.
 // The verdict is the AI's, kept in settings.questionVerdicts (lib/question-verdicts.js); a question never judged, a sensitive one, an agreement, the person's own words or this role's pay stay with this application.
 import {cached, isJobOnly} from './question-verdicts.js';
+import {learnedNow} from './learned-told.js';
 import {keyOf} from '../renderer/question-filter.js';
 
 /** Whether the app's own verdict lets an answer to `question` be reused on other applications. Never on a guess: no verdict, no saving. */
@@ -16,6 +17,14 @@ function whyNot(storage, question) {
   if (entry.reuse !== 'reusable' || isJobOnly(entry)) return 'one job';
   if (entry.person_only === true) return 'only the person';
   return entry.marketPay === true ? 'this role pay' : '';
+}
+
+// Saved for next time: a record that is new counts for the one "Learned N new things" (lib/learned-told.js); its words go back to the row's line.
+function savedAs(found) {
+  if (!found) return {ok: true, saved: true};
+  const {fresh, ...record} = found;
+  if (fresh) learnedNow(1);
+  return {ok: true, saved: true, record};
 }
 
 /**
@@ -34,7 +43,7 @@ export async function keepAnswer(storage, question, answer, session, {remember, 
   }
   if (next) {
     const result = await remember(storage, question, answer, undefined, {...options, held: Boolean(session)}).catch(error => ({ok: false, error: String(error?.message || error)}));
-    if (result?.ok !== false && !result?.held) { log('answers', 'drawer answer kept', {scope: 'next'}); return {ok: true, saved: true}; }
+    if (result?.ok !== false && !result?.held) { log('answers', 'drawer answer kept', {scope: 'next'}); return savedAs(result.record); }
     failed = result.held ? '' : result.error || 'not saved';   // held: the shared check (lib/learn-later.js placeOne) says it is no answer for other forms yet, so it stays with this one
   }
   const here = Boolean(session) && forms.answerMine(session, question, answer) === true;

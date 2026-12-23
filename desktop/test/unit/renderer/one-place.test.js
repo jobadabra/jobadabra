@@ -12,6 +12,7 @@ doc.getElementById = id => find(id) || (node => { node.id = id; doc.body.append(
 const calls = [];
 let written = {ok: true, written: []}, opens = {ok: true}, page = {open: true};
 globalThis.window.pilot = new Proxy({
+  keepAnswer: async () => ({ok: true, saved: false, here: true}),   // each answer is kept as soon as it is in the page
   state: async () => ({settings: {}}), liveOpen: async (id, options) => { calls.push(['open', options?.keepPlace === true]); return opens; }, livePage: async () => page,
   liveSubmit: async () => { calls.push(['SEND']); return {ok: true}; }, sessionAnswerHeld: async (id, answers) => { calls.push(['write', ...answers.map(one => one.label)]); return written; },
 }, {get: (all, key) => all[key] || (async () => null)});

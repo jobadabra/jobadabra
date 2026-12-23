@@ -8,17 +8,16 @@ import {pressed} from './press-watch.js';
 
 /**
  * After the answers went into the page, with no question to the person (owner, 22 Dec 2026: "The saving decision should happen automatically"): main keeps each one (lib/answer-keeping.js), saved for the next
- * applications when the app's own verdict says reusable, else with this application. One toast informs about what was saved for next time and names it; a failure is one toast too. `given`: [{question, value}].
+ * applications when the app's own verdict says reusable, else with this application. Each answer then says which under its row (`saved`, pages/saved-line.js); only a failure is a toast. `given`: [{question, value}].
  */
 export async function keepAnswers(given, on, item, {inPage = false} = {}) {
-  const saved = [];
   for (const one of given) {
     const kept = await Promise.resolve(window.pilot.keepAnswer(one.question, one.value, item.id)).catch(error => ({ok: false, error: String(error?.message || error)}));
     // A one-job answer of a closed form that no kept copy could hold would be lost at the refill (Claude review on #5147): said, and the drawer keeps what was typed. In the live page it is already there.
     if (!kept?.ok || kept.error || (!inPage && !kept.saved && kept.here === false)) { on.toast?.(t('pagesReadyTab.answerNotSaved'), kept?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); return false; }
-    if (kept.saved) saved.push(one.question);
+    one.saved = kept.record ? {record: kept.record} : kept.saved ? null : {here: true};
+    one.toldSaved?.(one.saved);
   }
-  if (saved.length) on.toast?.(t('pagesReadyTab.answerSaved'), saved.join(' · '), sessionPlace(item), 'good');
   return true;
 }
 
@@ -41,11 +40,11 @@ function afterName(key, question) {
 }
 
 /**
- * `item`: the held session; `given`: [{question, value}] typed in the drawer, {question, key, picks} for the options picked of a several-choice question, or {question, tick, key, text} for an agreement ticked there; `on`: the drawer's callbacks (toast): the keep question (a test answers it);
- * `more`: something else is still asked; `earlier`: what was written before this one, for the one keeping. -> 'done' (written, the run goes on), 'gone' (the page is not held:
+ * `item`: the held session; `given`: [{question, value}] typed in the drawer, {question, key, picks} for the options picked of a several-choice question, or {question, tick, key, text} for an agreement ticked there; `on`: the drawer's callbacks (toast);
+ * `more`: something else is still asked; each answer is kept as soon as it is in, and its `toldSaved(saved)` hears where. -> 'done' (written, the run goes on), 'gone' (the page is not held:
  * fill it again), 'words' (the list took its catch-all and nobody could say which box takes the words: the live preview), 'refused' (the page took none of the answers: said in a toast, the form stays as it was), or 'failed' (the call itself failed, e.g. a browser that did not answer: same toast; a pick stays chosen to be sent again).
  */
-export async function answerInPage(item, given, on, {more = false, earlier = []} = {}) {
+export async function answerInPage(item, given, on, {more = false} = {}) {
   pressed('answer');
   const result = await Promise.resolve(window.pilot.sessionAnswerHeld(item.id, given.map(sent), more)).catch(error => ({ok: false, error: String(error?.message || error)}));
   if (result?.gone) return 'gone';
@@ -57,9 +56,8 @@ export async function answerInPage(item, given, on, {more = false, earlier = []}
     on.toast?.(t('pagesReadyTab.answerNotTaken'), result?.error || notTaken(result, missed, given), sessionPlace(item), 'warn');
     return missed.some(label => given.some(one => one.question === label)) ? 'refused' : 'failed';   // the page's own no to this field, or anything else (A112)
   }
-  for (const one of given) if (result.formOnly?.includes(one.question)) one.formOnly = true;   // remembered on the answer: the keep question may come only after a later one
-  if (more) return 'done';   // questions are left: the run waits, and the keeping comes once, after the last
-  const keep = [...earlier, ...given].filter(one => one.value !== undefined && !one.formOnly);   // an agreement's tick, this form's own options, or a permit question that names no place (A86) are never kept for another application
-  if (keep.length) await keepAnswers(keep, on, item, {inPage: true});   // after the answers went in: the run already goes on in the page
+  for (const one of given) if (result.formOnly?.includes(one.question)) one.formOnly = true;
+  const keep = given.filter(one => one.value !== undefined && !one.formOnly);   // an agreement's tick, this form's own options, or a permit question that names no place (A86) are never kept for another application
+  if (keep.length) void keepAnswers(keep, on, item, {inPage: true});   // not awaited: the run goes on in the page, and the row's line comes when it is known
   return 'done';
 }

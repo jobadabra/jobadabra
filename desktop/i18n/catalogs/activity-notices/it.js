@@ -1,6 +1,7 @@
 // App-owned activity notification copy; raw user/provider text is interpolated once and never translated.
 export default {
-  "learnedBody": "I prossimi moduli con le stesse domande saranno compilati per te. Leggi o correggi le risposte in Profilo → Cosa abbiamo imparato.",
+  "learnedBody": "I prossimi moduli useranno ciò che abbiamo imparato.",
+  "see": "Vedi",
   "transcriptTitle": "Trascrizione pronta",
   "transcriptBody": "{title}: assegna i nomi agli interlocutori, scegli l’offerta, poi premi Salva.",
   "transcriptSaved": "{title}: già salvata; assegna i nomi agli interlocutori, scegli l’offerta, poi premi Salva.",
@@ -24,9 +25,9 @@ export default {
   "postingGone": "Questa offerta non esiste più, quindi non è stato compilato né inviato nulla.",
   "notStarted": "Jobadabra non è riuscita ad avviare questa candidatura. Aprila per riprovare.",
   "remembered": {
-    "one": "{count} risposta memorizzata",
-    "many": "{count} risposte memorizzate",
-    "other": "{count} risposte memorizzate"
+    "one": "{count} cosa nuova imparata",
+    "many": "{count} cose nuove imparate",
+    "other": "{count} cose nuove imparate"
   },
   "overnight": {
     "one": "{count} modulo compilato durante la notte{left}. Apri Azioni per premere Submit (Invia).",

@@ -68,7 +68,7 @@ test('waiting notice retains its once-per-run throttle and exact focus callback'
 test('learned notice plurals and fallback labels never reinterpret interpolated company text',()=>{
   const company='Company {count} <keep> $&';
   for(const locale of SUPPORTED_LOCALES)for(const count of [1,2,5,20]) {
-    setLocale(locale);for(const key of ['rememberedBody','learnedBody','questionBody']) {
+    setLocale(locale);for(const key of ['rememberedBody','questionBody']) {
       const text=t('serverNotice.'+key,{count,company});assert.ok(text.includes(company),locale+'.'+key);assert.ok(text.includes(String(count)));
     }
   }
@@ -85,14 +85,14 @@ test('Applied display location changes only notice copy and keeps job target and
     assert.deepEqual(notice.slice(2),[{view:'jobs',job:'same-code'},'good',{step:t('serverNotice.stepOpen')}]);
   }
 });
-test('learned/salary/question producer branches keep counts, targets and fallback inputs',()=>{
-  const source=read('server-env.js').split('\n').filter(line=>/if \((taught|seeded|added)\) notify\(/.test(line)).join('\n');
-  assert.equal(source.split('\n').length,3);
-  const notices=[],draw=new Function('notify','t','job','taught','seeded','added',source);
-  setLocale('ro');draw((...args)=>notices.push(args),t,{company:'Employer {count} <keep>'},2,1,20);
-  assert.equal(notices.length,3);assert.ok(notices[0][1].includes('Employer {count} <keep>'));assert.ok(notices[2][1].includes('20 de întrebări'));
-  assert.deepEqual(notices.map(notice=>notice.slice(2)),[[{view:'settings',section:'profile'},'good'],[{view:'settings',section:'profile'},'good'],[{view:'jobs'},'warn']]);
-  draw((...args)=>notices.push(args),t,null,0,0,0);assert.equal(notices.length,3,'zero counts retain no-notification behavior');
+test('salary/question producer branches keep counts, targets and fallback inputs',()=>{
+  const source=read('server-env.js').split('\n').filter(line=>/if \((seeded|added)\) notify\(/.test(line)).join('\n');
+  assert.equal(source.split('\n').length,2);
+  const notices=[],draw=new Function('notify','t','job','seeded','added',source);
+  setLocale('ro');draw((...args)=>notices.push(args),t,{company:'Employer {count} <keep>'},1,20);
+  assert.equal(notices.length,2);assert.ok(notices[1][1].includes('20 de întrebări'));
+  assert.deepEqual(notices.map(notice=>notice.slice(2)),[[{view:'settings',section:'profile'},'good'],[{view:'jobs'},'warn']]);
+  draw((...args)=>notices.push(args),t,null,0,0);assert.equal(notices.length,2,'zero counts retain no-notification behavior');
 });
 test('version notices preserve store/folder decisions, exact versions and canonical diagnostic constant',()=>{
   const source=read('server-env.js');

@@ -1,6 +1,7 @@
 // App-owned activity notification copy; raw user/provider text is interpolated once and never translated.
 export default {
-  "learnedBody": "Künftige Formulare mit denselben Fragen werden für dich ausgefüllt. Unter Profil → Was wir gelernt haben kannst du die Antworten lesen oder korrigieren.",
+  "learnedBody": "Deine nächsten Formulare nutzen das Gelernte.",
+  "see": "Ansehen",
   "transcriptTitle": "Transkript fertig",
   "transcriptBody": "{title}: Benenne die Sprecher, wähle die Stelle und klicke auf Speichern.",
   "transcriptSaved": "{title}: bereits gespeichert; benenne die Sprecher, wähle die Stelle und klicke auf Speichern.",
@@ -24,8 +25,8 @@ export default {
   "postingGone": "Diese Stelle gibt es nicht mehr, daher wurde nichts ausgefüllt oder gesendet.",
   "notStarted": "Jobadabra konnte diese Bewerbung nicht starten. Öffne sie, um es erneut zu versuchen.",
   "remembered": {
-    "one": "{count} Antwort gemerkt",
-    "other": "{count} Antworten gemerkt"
+    "one": "{count} neue Sache gelernt",
+    "other": "{count} neue Dinge gelernt"
   },
   "overnight": {
     "one": "{count} Formular über Nacht ausgefüllt{left}. Öffne Aktionen, um auf Submit (Absenden) zu klicken.",
