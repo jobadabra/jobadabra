@@ -8,6 +8,7 @@ import {test} from 'node:test';
 import {keepAnswer} from '../lib/answer-keeping.js';
 import * as declarations from '../lib/declarations.js';
 import * as sections from '../lib/profile-sections.js';
+import {keyOf} from '../renderer/question-filter.js';
 import {createStorage} from '../lib/storage.js';
 import {openStore} from '../lib/store/index.js';
 import {handleExtension} from '../shared/app-core/extension.js';
@@ -19,7 +20,8 @@ const reply = data => ({stop_reason: 'end_turn', usage: {billing: 'subscription'
 
 test('scenario: an office-days answer given once reaches the next form, and a change in Your details counts from the next fill', async () => {
   const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-declared-journey-')), {encrypt: v => v, decrypt: v => v});
-  storage.saveSettings({store: 'sqlite'});
+  // The app's own verdict on the question, as its lists judge it: this job's kind of question, nothing private.
+  storage.saveSettings({store: 'sqlite', questionVerdicts: {[keyOf(FIELD.label)]: {reuse: 'one_job', sensitive: false, person_only: false}}});
   const judge = {messages: {create: async () => reply({kind: 'office_days', label: 'Office 3 days a week, London', value: 'Yes'})}};
   const kept = await keepAnswer(storage, FIELD.label, 'Yes', '', {remember: async () => ({ok: false}), forms: {answerMine: () => false}, log: () => {},
     declare: (where, asked, said) => declarations.remember(where, asked, said, {ai: {client: judge}})});

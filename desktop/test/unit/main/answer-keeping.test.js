@@ -76,3 +76,13 @@ test('an office-days or declaration answer is kept in Your details: saved for ne
   assert.equal((await run({...SURE, reuse: 'consent'})).brought, 0);
   assert.equal((await run({...SURE, sensitive: true})).brought, 0);
 });
+
+// Why (#5285 review): "one job" was read before "sensitive", so a private question that was also one job reached the declarations AI.
+test('a private question, or one never judged, is never brought to Your details, whatever the other verdict is', async () => {
+  for (const entry of [{...SURE, reuse: 'one_job', sensitive: true}, {...SURE, person_only: true, sensitive: true}, {...SURE, marketPay: true, sensitive: true}, {...SURE, onlyJob: true, sensitive: true}, {reuse: 'one_job'}, null]) {
+    let brought = 0;
+    const storage = {settings: () => ({questionVerdicts: entry ? {[keyOf('Q')]: entry} : {}})};
+    const result = await keepAnswer(storage, 'Q', 'a', 's1', {remember: async () => ({ok: true}), forms: {answerMine: () => true}, declare: async () => { brought++; return {kind: 'declaration'}; }, log: () => {}});
+    assert.deepEqual([brought, result.saved], [0, false], JSON.stringify(entry));
+  }
+});
