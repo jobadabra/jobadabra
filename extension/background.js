@@ -4,7 +4,7 @@ import {displayText} from './display-cache.js'; import {stepBox} from './step-bo
 import {NO_APP, api, apiFor, fillTab, settings} from './flow.js';
 import {displayError} from './display-errors.js';
 import {plainWhy,plainWhyDisplay} from './ai-reply.js';
-import {oneFillPerTab, retireFill} from './one-fill.js'; import {busyWhile} from './busy.js';
+import {oneFillPerTab, retireFill} from './one-fill.js'; import {alsoBusy} from './busy.js';
 import {decide, pushDecisions} from './log.js';
 import {PANEL_FILES} from './panel-files.js';
 import {logFieldsLine} from './fill-fields.js';
@@ -18,7 +18,7 @@ import {createReportMessages} from './messages-report.js';
 import {claimAppTab, closePosting, followOpener, noteSource, movedByUs, moveTab} from './tabs.js';
 import {createSettleOpenTabs} from './settle-tabs.js';
 import {createStopMessages} from './stop-messages.js';
-import {consider, initFillFlow} from './fill-flow.js';
+import {considerCounted as consider, initFillFlow} from './fill-flow.js';
 import {closePopupOrLayer} from './consent.js';
 import {closeFillDialogs, holdFill, layerOnTop} from './dialog-after-fill.js';
 import {autoRead, holdBoard, siteUnreachable, startWaiting} from './visit.js';
@@ -335,11 +335,11 @@ const NO_ANSWER = 'no answer in the kit, Profile or your details';
 
 // fast: the page is already there (the panel's Fill): no wait for it to render.
 // Fills running now, by tab: an update waits for them (a reload mid-fill ended Claude's answers and reset the panel, 8 Oct 2026).
-const fillsNow = new Set();
+const fillsNow = new Set(); alsoBusy(() => fillsNow.size > 0);
 async function fillOpenedTab(tab, ...rest) {
   return oneFillPerTab(tab.id, tab.url, async () => {
     fillsNow.add(tab.id);
-    try { return await busyWhile(() => fillOpenedTabNow(tab, ...rest)); } finally { fillsNow.delete(tab.id); }
+    try { return await fillOpenedTabNow(tab, ...rest); } finally { fillsNow.delete(tab.id); }
   }, {onJoin: () => decide('fill', 'a fill is already running on this tab: this ask joins it', {tab: tab.id})});
 }
 async function fillOpenedTabNow(tab, url, force = false, {fast = false, quiet = false, endsRun = true} = {}) {   // endsRun: whether this fill's end is the run's verdict; fillPage says false, it writes the fill's end on its page right after, so the pass only clears its step (#2800)

@@ -266,8 +266,7 @@ async function heldAfterSubmit(tab) {
   return true;
 }
 // Read one armed page through the guards, page decisions, fill and after-fill steps.
-export const consider = (tab, jobUrl) => busyWhile(() => considerPage(tab, jobUrl));
-async function considerPage(tab, jobUrl) {
+export async function consider(tab, jobUrl) {
   if (isStopped()) return;   // stopped by the person: nothing is read, pressed or filled until they press Apply again (stop.js)
   if (!(await backgroundMayFill(tab.id))) return;
   if (await heldAfterSubmit(tab)) return;   // invariant 5: the outcome of the person's Submit is the app's to judge, not a page to fill
@@ -306,6 +305,9 @@ async function considerPage(tab, jobUrl) {
   if (!await fillPage(step)) return;
   await afterFill(step);
 }
+
+// consider() as the worker's own events call it, counted so that the server run can tell a read is under way (busy.js).
+export const considerCounted = (tab, jobUrl) => busyWhile(() => consider(tab, jobUrl));
 
 // Steps borrow these parts; the worker's mutable state and shared callbacks keep their one owner here.
 const fillFlowParts = {
