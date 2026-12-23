@@ -15,21 +15,29 @@ export const PATIENCE = {first: 1500, loading: 5000, option: 4500, deciding: 900
 // budget a menu, and flow.js STEP_MS.combo is built from it (hard + this + one pick), so the outer limit never fires in the middle of a pick.
 export const ASKING_MAX = 90000;
 
+// What only the extension can do for the page: real typing (did it work), or the AI's pick from the options shown ('' = none).
+const answerNeed = (needed, type, choose) => (needed.kind === 'type' ? type?.(needed.text, needed.keys).then(() => true, () => false) : choose?.(needed).catch(() => ''));
+// Why (23 Dec 2026): a search box typed at three times makes its choice at ~14 s of the 15 s ceiling, and on a slower computer the ceiling fell before the page wrote it: the right answer was in
+// the box and the menu was reported as not picked. The ceiling is for a menu that shows nothing; one that has its choice gets the option's own wait, once (`hard` still bounds it).
+const writingTime = (needed, value) => (needed.kind === 'choose' && value ? PATIENCE.option : 0);
+// The page may have written the answer while the menu was being given up: the verdict is what the form holds now, not what it held at the limit.
+const writtenAfterAll = async (page, last, before) => !!last?.selectedAfter && !last.refused && (await page(() => window.__jobadabraArmedCount())) < before;
+
 // type(text): real typing over the box's content. choose({asked, choices, label}): the AI's pick of one choice by meaning, or ''.
 // page(func, args): runs func in the page (MAIN world). click(x, y): a trusted click. spot: the armed menu's spot from __jobadabraNextCombo.
 // Returns {picked, last}: whether the armed count dropped, and what the page observed (__jobadabraLastPick, read once the page is done).
 export async function clickCombo({page, click, spot, skip = 0, type = null, choose = null, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, marks = []}) {
-  let picked = false, last = null, capped = false;
+  let picked = false, last = null, capped = false, before = 0, chosen = 0;   // chosen: the extra ms once a choice of the shown options was made
   const began = now();
   let busy = 0, asking = 0;   // asking: ms inside choose (the AI's pick), left out of `hard` (#4298); busy: ms spent inside calls that answered slowly (the page's main thread was blocked); only the excess over slowCall counts, so there is no cliff at the threshold. Calls are awaited one at a time here: run in parallel they would count twice, `hard` still bounds that
   const timed = fn => async (...args) => { const t = now(); try { return await fn(...args); } finally { const d = now() - t; if (d > PATIENCE.slowCall) busy += d - PATIENCE.slowCall; } };
   page = timed(page); click = timed(click); if (choose) { const ask = timed(choose); choose = async (...args) => { const t = now(); try { return await ask(...args); } finally { asking += now() - t; } }; }   // the AI's pick is the AI's time, not the menu's: a search box asks it more than once (page/fill-menus.js searchFor)
   const sleepFor = sleep;
   sleep = async ms => { const t = now(); await sleepFor(ms); const late = now() - t - ms; if (late > PATIENCE.slowCall) busy += late - PATIENCE.slowCall; };   // a starved worker wakes late too
-  const over = () => now() - began - asking >= PATIENCE.hard || asking >= ASKING_MAX || now() - began - busy >= PATIENCE.ceiling;
+  const over = () => now() - began - asking >= PATIENCE.hard || asking >= ASKING_MAX || now() - began - busy >= PATIENCE.ceiling + chosen;
   const mark = tag => { marks.push(`${tag}@${now() - began}`); if (marks.length > 40) marks.shift(); };   // where the time went, said when a menu is given up (flow.js)   // every wait below is REAL time: counting 100 ms ticks let a busy page (each call taking a second or more) stretch a 1.5 s wait to 30 s
   for (let attempt = 1; attempt <= 2 && !picked; attempt++) {
-    const before = await page(() => window.__jobadabraArmedCount());
+    before = await page(() => window.__jobadabraArmedCount());
     const at = attempt === 1 ? spot : await page(n => window.__jobadabraNextCombo(n), [skip]);
     if (!at) break;
     mark(`click${attempt}`);
@@ -53,7 +61,8 @@ export async function clickCombo({page, click, spot, skip = 0, type = null, choo
       const needed = await page(() => { const need = window.__jobadabraNeed; window.__jobadabraNeed = null; return need || null; });
       if (needed) {
         mark(`need-${needed.kind}`);
-        const value = needed.kind === 'type' ? await type?.(needed.text, needed.keys).then(() => true, () => false) : await choose?.(needed).catch(() => '');
+        const value = await answerNeed(needed, type, choose);
+        chosen = Math.max(chosen, writingTime(needed, value));
         await page(done => { window.__jobadabraNeedDone = done; }, [value ?? false]);
         limit = Math.max(limit, waited + PATIENCE.deciding);
       }
@@ -71,5 +80,5 @@ export async function clickCombo({page, click, spot, skip = 0, type = null, choo
     if (last?.opened || capped) break;
   }
   last = await page(() => { const pick = window.__jobadabraLastPick || null; window.__jobadabraLastPick = null; return pick; }) || last;
-  return {picked, last, capped};
+  return picked || !(await writtenAfterAll(page, last, before)) ? {picked, last, capped} : {picked: true, last, capped: false};
 }

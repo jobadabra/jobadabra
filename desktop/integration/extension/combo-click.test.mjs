@@ -263,3 +263,34 @@ test('a menu that keeps asking the AI (45 s a pick) ends by its own AI budget, n
   assert.ok(t <= PATIENCE.hard + ASKING_MAX + 45000, `took ${t} ms over ${picks} picks`);
   assert.ok(picks <= Math.ceil(ASKING_MAX / 45000) + 1, `${picks} picks`);
 });
+
+// 23 Dec 2026, "extension 2/2" red on a pull request that touches no form code: a search box typed at three times ends at 14.3 s of its 15 s (PATIENCE.ceiling), and on a slower runner the
+// limit fell between the choice and the page writing it: "Geneva, Switzerland" was in the box and the menu was reported as not picked. The clock is ours: the choice at 14.5 s, the page writes at `writesAt`.
+function lateRun({writesAt, choice = 'Geneva, Switzerland'}) {
+  let t = 0;
+  const needs = [[5900, {kind: 'type', text: 'Genève'}], [9000, {kind: 'type', text: 'Genève, Suisse'}], [12100, {kind: 'type', text: 'Gen'}], [14500, {kind: 'choose', choices: ['Geneva, Switzerland']}]];   // as measured
+  const now = () => t, sleep = async ms => { t += ms; };
+  const page = async func => {
+    t += 5; const src = func.toString(), written = t >= writesAt;
+    if (src.includes('ArmedCount')) return written ? 0 : 1;
+    if (src.includes('window.__jobadabraNeed;')) return needs.length && t >= needs[0][0] ? needs.shift()[1] : null;
+    if (src.includes('refused')) return false;
+    if (src.includes('__jobadabraPicking')) return !written;
+    if (src.includes('LastPick')) return {opened: true, found: true, selectedAfter: written};
+    return null;
+  };
+  return clickCombo({page, click: async () => { t += 5; }, spot: {x: 1, y: 1}, type: async () => {}, choose: async () => choice, now, sleep}).then(out => ({...out, t}));
+}
+test('a choice made just before the limit is waited for: the page gets its time to write it', async () => {
+  const out = await lateRun({writesAt: 16500});
+  assert.deepEqual([out.picked, out.capped], [true, false]);
+});
+test('no choice, or a page that never writes it, still ends', async () => {
+  const none = await lateRun({writesAt: Infinity, choice: ''}), never = await lateRun({writesAt: Infinity});
+  assert.deepEqual([none.picked, none.capped, never.picked, never.capped], [false, true, false, true]);
+  assert.ok(none.t < 15500 && never.t < 15500 + PATIENCE.option, `took ${none.t} and ${never.t} ms`);
+});
+test('an answer the page wrote while the menu was being given up counts: the verdict is what the form holds', async () => {
+  const out = await lateRun({writesAt: PATIENCE.ceiling + PATIENCE.option + 60});
+  assert.deepEqual([out.picked, out.last?.selectedAfter, out.capped], [true, true, false]);
+});
