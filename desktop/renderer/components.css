@@ -810,3 +810,7 @@ table.lib-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm
 
 /* A one-line answer that grows to show a long one whole, about eight lines at most, then scrolls (A218). Looks like the input it replaced. */
 textarea.line-box { field-sizing: content; resize: none; font: var(--fs-base) var(--font-sans); min-height: 0; max-height: calc(8 * 1.25em + 18px); overflow-y: auto; }
+
+/* A238: a question under the quit question waits, hidden and unanswered (pages/quit-popup.js). */
+dialog.is-behind { visibility: hidden; }
+dialog.is-behind::backdrop { background: transparent; backdrop-filter: none; }

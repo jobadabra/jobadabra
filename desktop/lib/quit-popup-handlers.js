@@ -7,7 +7,7 @@ import {t} from '../i18n/quit-popup.js';
 import * as alwaysOn from './quit-always-on.js';
 import {startsAgain, startsOver} from './quit-kinds.js';
 
-export const DRAWN_MS = 2000, LOAD_MS = 8000;
+export const DRAWN_MS = 2000, LOAD_MS = 8000, FRESH_MS = 1000;
 const ANSWERS = new Set(['keep', 'quit', 'done', 'stop']);   // stop: every application ended for good, then the quit (lib/stop-before-quit.js)
 const SHOWN = 4;
 const word = (key, values) => t(`quitPopup.${key}`, values);
@@ -40,9 +40,22 @@ export const loaded = (contents, ms) => (contents.isLoading?.() ? new Promise(re
 /** `helps`: Always on does some of this work too (lib/quit-kinds.js); else the pop-up says nothing about it.
  *  deps: {ipcMain, getWindow, toWindow, storage() -> the store, log}. -> {ask({rows, helps}, onAnswer) -> false when no window can show it, tell(state) -> whether the open pop-up took it, close(), open()}.
  *  onAnswer gets 'keep' | 'quit' | 'stop' | 'done' | 'native'; after 'done' the pop-up stays open and a later 'keep' or 'quit' comes the same way. */
-export function createQuitPopup({ipcMain, getWindow, toWindow, storage, log = () => {}, drawnMs = DRAWN_MS, always = alwaysOn}) {
+export function createQuitPopup({ipcMain, getWindow, toWindow, storage, log = () => {}, drawnMs = DRAWN_MS, freshMs = FRESH_MS, always = alwaysOn}) {
   let now = null, last = 0;
-  const end = () => { const was = now; now = null; clearTimeout(was?.timer); return was; };
+  const end = () => { const was = now; now = null; clearTimeout(was?.timer); clearInterval(was?.watch); return was; };
+  // A239: work goes on and ends while the question is open, so its rows are read again and sent when they changed.
+  const watch = (mine, rows, fresh) => {
+    let shown = JSON.stringify(rows);
+    mine.watch = setInterval(() => {
+      if (now !== mine) return;
+      try {
+        const next = fresh(), said = JSON.stringify(next);
+        if (said === shown) return;
+        shown = said; toWindow('quitPopup', {id: mine.id, state: {name: 'rows', rows: next}});
+      } catch (error) { log('window', `quit pop-up rows not read again: ${error.message}`); clearInterval(mine.watch); }
+    }, freshMs);
+    mine.watch.unref?.();
+  };
   const answer = said => {
     const asked = now;
     if (said !== 'done') end();
@@ -62,12 +75,19 @@ export function createQuitPopup({ipcMain, getWindow, toWindow, storage, log = ()
   });
   return {
     open: () => !!now,
-    ask({rows, helps}, onAnswer) {
+    ask({rows, helps, fresh}, onAnswer) {
       if (!alive(getWindow())) return false;
       const mine = now = {id: `quit-${++last}`, onAnswer};
       loaded(getWindow().webContents, LOAD_MS).then(() => { if (now === mine) { mine.timer = setTimeout(fallBack, drawnMs, mine); return helps ? always.offerNow(storage()) : {kind: ''}; } return {kind: ''}; })
         .catch(() => ({kind: ''}))
-        .then(offer => { if (now === mine) toWindow('quitPopup', {id: mine.id, rows, offer}); });
+        .then(offer => {
+          if (now !== mine) return;
+          // Read at the send, and watched only from here: an update sent before the pop-up is there is dropped by the window.
+          let first = rows;
+          try { if (fresh) first = fresh(); } catch (error) { log('window', `quit pop-up rows not read again: ${error.message}`); }
+          toWindow('quitPopup', {id: mine.id, rows: first, offer});
+          if (fresh) watch(mine, first, fresh);
+        });
       return true;
     },
     tell(state) { if (!now || !usable(getWindow())) return false; toWindow('quitPopup', {id: now.id, state}); return true; },
