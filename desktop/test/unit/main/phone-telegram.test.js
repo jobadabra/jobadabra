@@ -85,6 +85,13 @@ test('a taking back the site did not confirm is owed: off here at once, asked ag
   assert.equal(none.kept.phoneTelegram, null, 'no account at the site: nothing is held');
 });
 
+test('a yes to older words is no yes to the new ones: the key goes, and the person is asked again', async () => {
+  const r = rig({settings: {phoneTelegram: {agreed: 0.5, at: '2026-12-24T00:00:00.000Z'}}});
+  assert.deepEqual(viewOf(r.storage, OFFERED), {telegram: {on: false}});
+  await settle(r.storage, r.options);
+  assert.deepEqual([r.methods(), r.kept.phoneTelegram], [['DELETE'], null]);
+});
+
 test('a yes that did not arrive for sure is taken back, and a quick on and off ends off', async () => {
   const lost = rig({answers: {PUT: {ok: false, error: 'timeout'}}});
   assert.deepEqual(await turnOn(lost.storage, yes, lost.options), {ok: false});

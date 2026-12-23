@@ -13,6 +13,8 @@ const isPrivate = chat => /^[1-9]\d*$/.test(String(chat ?? ''));   // a group's 
 
 /** The person said yes to these words and has not taken it back. */
 export const isOn = storage => kept(storage).agreed === WORDS_VERSION;
+/** Our server may hold the key: after a yes to any words, or a taking back it has not confirmed. */
+export const mayHold = storage => !!(kept(storage).agreed || kept(storage).owed);
 
 /** Telegram and e-mail are both ways to tell this person, Always on runs on our servers, and the row's own switch is not off. */
 function possible(storage) {
@@ -46,14 +48,14 @@ async function takeBack(storage, call) {
 
 /** Off: here at once, then at the site. Nothing was ever handed over: no request. Never refuses what the person does. -> {ok: true} */
 export const turnOff = (storage, {call = hosted.call} = {}) => queued(async () => {
-  if (!isOn(storage) && !kept(storage).owed) return {ok: true};
+  if (!mayHold(storage)) return {ok: true};
   storage.saveSettings({phoneTelegram: {owed: true}});
   await takeBack(storage, call);
   return {ok: true};
 });
 
 /** After anything that may have ended it (a channel, the row, Always on): what can no longer work is taken back, and what is owed is asked again. */
-export const settle = (storage, options) => (kept(storage).owed || isOn(storage) && !possible(storage) ? turnOff(storage, options) : Promise.resolve({ok: true}));
+export const settle = (storage, options) => (mayHold(storage) && !(isOn(storage) && possible(storage)) ? turnOff(storage, options) : Promise.resolve({ok: true}));
 
 /** At start and every 5 minutes. A twin's writes are refused by hosted.call. */
 export function keepSettled(storage, {setTimer = setInterval, options} = {}) {
