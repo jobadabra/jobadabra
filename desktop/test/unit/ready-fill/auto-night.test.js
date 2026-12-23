@@ -83,7 +83,7 @@ function fakeChromium(seen, {pageStatus = 200, pressEarly = false, lostReceipt =
   return {launchPersistentContext: async () => context, send: url => send(null, url)};
 }
 const fresh = () => ({commands: [], pages: new Map(), permits: [], receipts: [], sent: [], refused: [], closed: 0});
-const night = (seen, site_, options = {}) => runNight({chromium: fakeChromium(seen, options), site: 'https://site.example', token: 't', task: 'auto', fetchImpl: site_.fetchImpl, log: options.log, egress: options.egress});
+const night = (seen, site_, options = {}) => runNight({chromium: fakeChromium(seen, options), site: 'https://site.example', token: 't', task: 'auto', fetchImpl: site_.fetchImpl, log: options.log, egress: options.egress, takePauses: [1]});
 const floor = () => { const opened = []; return {opened, allowOnce: (page, ms) => opened.push([page, ms])}; };
 
 test('a confirmed item that passes every check is pressed once: the site reserved it first, its own page sent through the net, the receipt confirmed it', async () => {
@@ -197,6 +197,26 @@ test('a job the owner stopped is never reserved, pressed or reported; the next j
   await night(seen, s);
   assert.deepEqual(s.seen.reserved, ['j2']);
   assert.deepEqual(s.seen.results.map(result => [result.job, result.state]), [['j2', 'submitted']]);
+});
+
+// One owner per application (23 Dec 2026, 3/4): the site's lock says who works on a job, and its answer is asked before the form and again before the press.
+const lockSays = (made, job_, answer) => ({...made, fetchImpl: async (url, options = {}) => { const body = options.body ? JSON.parse(options.body) : null; return url.endsWith('/progress') && body.job === job_ ? answer(body.step) : made.fetchImpl(url, options); }});
+const says = stop => ({ok: true, status: 200, json: async () => ({ok: true, stop})});
+
+test('Full automation opens no form without the site\'s yes that this server has the job; the next job still runs', async () => {
+  const seen = fresh(), s = site({jobs: [job('j1'), job('j2')]});
+  await night(seen, lockSays(s, 'j1', () => { throw new Error('offline'); }));
+  assert.deepEqual(seen.commands.map(command => command.session), ['s-j2']);
+  assert.deepEqual([s.seen.reserved, s.seen.results.map(result => [result.job, result.state, result.why])], [['j2'], [['j1', 'failed', 'site_silent'], ['j2', 'submitted', 'receipt']]]);
+});
+
+test('the lock moved on while the server filled: nothing is reserved or pressed; moved on after the press, the Send stays "unknown", never "not sent"', async () => {
+  const before = fresh(), one = site({jobs: [job('j1')]});
+  await night(before, lockSays(one, 'j1', step => says(step === 'submitting')));   // asked right before the reservation
+  assert.deepEqual([one.seen.reserved, before.sent], [[], []]);
+  const after = fresh(), two = site({jobs: [job('j1')]});
+  await night(after, lockSays(two, 'j1', () => says(two.seen.reserved.length > 0)), {lostReceipt: true});
+  assert.deepEqual([after.sent.length, two.seen.results.map(result => [result.state, result.attempt])], [1, [['unknown', 'a-1']]]);
 });
 
 test('a page that answers 401, 403 or 429 ends its job before any press, no retry', async () => {

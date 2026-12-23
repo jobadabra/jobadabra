@@ -1,7 +1,7 @@
 // Ready to send, the app's calls to the site (lib/ready-site.js) and the window's handlers (lib/ready-handlers.js): the card shows only for the owner, a send reaches /api/ready/batch with the install key, and nothing else is sent.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {done, link, owner, ownerSecret, runNow, runSend, send, status, useKeychainReader, video} from '../../../lib/ready-site.js';
+import {stop, done, link, owner, ownerSecret, runNow, runSend, send, status, useKeychainReader, video} from '../../../lib/ready-site.js';
 import {setSiteOff} from '../../../lib/recipes.js';
 import {call as hostedCall} from '../../../lib/hosted-search.js';
 import {DEV_BUILD} from '../../../lib/telemetry.js';
@@ -286,4 +286,12 @@ test('a scheduled handover remembers the size refusal for the body actually post
     assert.equal(result.status, 413);
   }
   assert.equal(fake.seen.length, 1);
+});
+
+test('a Stop names its run on the wire; without one it names the job, or nothing for every form', async () => {
+  const fake = site(200, {ok: true, stopped: 1}), run = {task: 'auto', run: '2026-12-23T18:00'};
+  await stop(storage(), 'J1', {of: run, fetcher: fake.fetcher});
+  await stop(storage(), 'J1', {fetcher: fake.fetcher});
+  await stop(storage(), '', {fetcher: fake.fetcher});
+  assert.deepEqual(fake.seen.map(each => JSON.parse(each.init.body)), [{job: 'J1', ...run}, {job: 'J1'}, {}]);
 });
