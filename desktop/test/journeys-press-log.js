@@ -35,3 +35,19 @@ test('journey: A226: a click dropped as scrolled is logged with where the pictur
   await done('page-scrolled', {pictureX: 0, pictureY: 2041, pageX: 0, pageY: 2137});
   assert.deepEqual([lines[0].why, lines[0].pictureY, lines[0].pageY], ['page-scrolled', 2041, 2137]);
 });
+
+test('journey: A226: three presses dropped in a row raise one alert, a sent one starts the count again', async () => {
+  const {createPressCount} = await import('../lib/press-log.js'), told = [], count = createPressCount(why => told.push(why));
+  const drop = {sent: false, why: 'page-scrolled'};
+  for (const line of [drop, drop, {sent: true}, drop, drop]) count.add(line);
+  assert.deepEqual(told, []);
+  count.add(drop); count.add(drop);
+  assert.deepEqual(told, ['page-scrolled']);
+  assert.deepEqual(count.summary(), {sent: 1, dropped: 6});
+});
+
+test('journey: A226: clicks the app holds on purpose are counted and raise no alert', async () => {
+  const {createPressCount} = await import('../lib/press-log.js'), told = [], count = createPressCount(why => told.push(why));
+  for (const why of ['filling', 'sending', 'not-taking-input', 'filling']) count.add({sent: false, why});
+  assert.deepEqual([told, count.summary()], [[], {sent: 0, dropped: 4}]);
+});

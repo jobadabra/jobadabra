@@ -1,7 +1,8 @@
 // The app screen's thin connection to a hidden-browser session's live view (spec 2026-10-27-background-apply-execution, step B): the core is
 // desktop/ready-fill/live.mjs attachLive (any channel, any CDP session); here the channel is the window's IPC, so a phone viewer later reuses the
 // core with its own channel. Guards: test/guards/rules/ipc.test.js (every call handled), test/unit/ready-fill/live-view-handlers.test.js.
-import {watchPress} from './press-log.js';
+import {createPressCount, watchPress} from './press-log.js';
+import {reportProblem} from './problem-report.js';
 import {t} from '../i18n/native.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -82,7 +83,15 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   });
   const stale = (id, mine) => tokens.get(id) !== mine;
   const retire = id => { const view = views.get(id); views.delete(id); view?.close(); };
-  const close = id => { tokens.set(id, Symbol('live')); pressed.delete(id); there?.close(id); retire(id); };
+  // Why (A226: 25 clicks in a row refused on the owner's Mac and no alert): each view's presses are counted, three dropped in a row are reported, and the count is logged when the view ends.
+  const presses = new Map();
+  const pressLine = (id, line) => {
+    if (!presses.has(id)) presses.set(id, createPressCount(why => reportProblem({key: id, signal: 'state', check: 'live-clicks-dropped', code: why})));
+    presses.get(id).add(line);
+    log('apply', 'live view press', {session: id.slice(0, 16), ...line});
+  };
+  const countEnd = id => { const count = presses.get(id); presses.delete(id); if (count) log('apply', 'live view presses', {session: id, ...count.summary()}); };
+  const close = id => { countEnd(id); tokens.set(id, Symbol('live')); pressed.delete(id); there?.close(id); retire(id); };
   const resolveFile = async choice => {
     if (choice === 'cv') { const file = storage.path('cv.pdf'); return fs.existsSync(file) ? file : null; }
     if (choice !== 'pick') return null;
@@ -125,7 +134,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     try {
       const onEdited = reportEdits(id, keepEdit, channel, () => stale(id, mine), log);
       const firstOpen = !opened.has(id) && options?.keepPlace !== true;   // Open in form scrolled the held page to the asked field: that place is kept (A134); a plain first opening still starts at the first field (A80)
-      const clickLog = (on, message) => watchPress(on, message, line => log('apply', 'live view press', {session: id, ...line}));
+      const clickLog = (on, message) => watchPress(on, message, line => pressLine(id, line));
       await (attach || (await liveModule()).attachLive)(channel, cdp, {resolveFile, frameTargets: frames.list, onEdited, firstOpen, watchPress: clickLog,
         onFile: (slot, file) => { try { keepFile(id, slot, file); } catch (error) { log('apply', 'the chosen file could not be kept', {session: id, error: String(error?.code || 'failed')}); } }});
     } catch (error) {
@@ -146,7 +155,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     if (!(isClick(message) || (message?.t === 'key' && !message.up)) || Date.now() - (actedAt.get(id) || 0) < 3000) return;
     actedAt.set(id, Date.now()); onPerson(id, true);
   };
-  const kept = (id, why) => log('apply', 'live view press', {session: id.slice(0, 16), sent: false, why});   // a click that never reached the page (A207)
+  const kept = (id, why) => pressLine(id, {sent: false, why});   // a click that never reached the page (A207)
   // Why (22 Dec 2026, A207 and A108: a click the window kept back is logged here too, as one line of the press log with its reason; a view froze on the form after a confirmed Send, and nothing said whether its pictures stopped or were dropped): the screen reports each change of its view's
   // state and of the Send's status; main writes it as codes and counts only, checked again here (traceOf), never what the page says.
   ipcMain.handle('liveTrace', (_, session, fact) => { if (['picture-moved', 'not-taking-input'].includes(fact?.press)) { kept(String(session || ''), fact.press); return true; } const line = traceOf(fact || {}); if (line) log('apply', 'live view state', {session: String(session || '').slice(0, 16), ...line}); return true; });
@@ -177,7 +186,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   ipcMain.handle('liveClose', async (event, session) => {
     const id = String(session || ''), view = views.get(id);
     if (viewers.get(id) !== event?.sender) return true;
-    there?.close(id);
+    countEnd(id); there?.close(id);
     tokens.set(id, Symbol('live')); views.delete(id);   // closed from this moment, also for an open under way
     await view?.leave?.();
     view?.close();

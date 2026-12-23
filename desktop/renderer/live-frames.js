@@ -29,7 +29,7 @@ export function createFramePacer(paint, schedule = requestAnimationFrame) {
 export function createPictureSink(img, schedule = requestAnimationFrame, onShown = () => {}) {
   const show = message => { img.src = `data:image/jpeg;base64,${message.data}`; onShown(message); };
   const pacer = createFramePacer(show, schedule);
-  return {first: show, frame: pacer.push, clear: pacer.clear};
+  return {first: message => { pacer.clear(); show(message); }, frame: pacer.push, clear: pacer.clear};   // a still picture is newer than a frame not painted yet
 }
 
 /**

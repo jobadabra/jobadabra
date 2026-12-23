@@ -42,7 +42,10 @@ export function buildStage({id, buttons = [], takes, streams, onPicture = () => 
   view.pictures = createPictureSink(img, requestAnimationFrame, message => {
     if (!streams()) return;   // a picture still in flight after Hide is not shown
     if (message.w && message.h) { view.w = message.w; view.h = message.h; }
-    view.sx = message.sx || 0; view.sy = message.sy || 0; view.place?.();
+    // A226: null is a picture whose place in the page is not proven; a press says so and goes nowhere (ready-fill/live.mjs).
+    view.sx = message.sx ?? null; view.sy = message.sy ?? null; view.kind = message.kind; view.at = message.at;
+    if (view.sx !== null) view.seen = `${view.sx},${view.sy}`;
+    view.place?.();
     onPicture();
     pictured();
     lag.record(message.at);
@@ -56,6 +59,8 @@ function setZoom(view, step) {
   view.page.style.width = `${view.zoom}%`;
   view.zoomText.textContent = `${view.zoom}%`;
 }
+/** What the press log says about the picture pressed on: which kind, how old, how large it was shown. Numbers and a code only. */
+const pictureOf = v => (v.at ? {picture: v.kind === 'first' ? 'still' : 'stream', ageMs: Date.now() - v.at, viewScale: v.img.getBoundingClientRect().width / v.w} : {});
 // The person's mouse, wheel and keys on the picture go to the page as theirs; while the fill runs they wait (the card says so).
 const nativePasteKey = event => !event.altKey && (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v')
   || (event.shiftKey && event.key === 'Insert'));
@@ -71,7 +76,7 @@ export function wireInput(v) {
   // Where the picture stands (its place here, the page's scroll inside it) is looked at all the time; a press within half a second of a change is not sent, nor its release.
   const gate = createSteadyGate();
   const place = () => { const box = v.img.getBoundingClientRect(); if (!box.width) return;   // not laid out yet: no place, so appearing is no move (CI, 22 Dec 2026: the window's first click was dropped)
-    gate.see([box.left, box.top, box.width].map(Math.round).join() + `|${v.sx || 0},${v.sy || 0}`); };
+    gate.see([box.left, box.top, box.width].map(Math.round).join() + `|${v.seen ?? `${v.sx || 0},${v.sy || 0}`}`); };
   // The watch runs only while the picture is on screen: each picture painted, pointer move or press starts it, leaving the page ends it (CI, 22 Dec 2026: a timer that outlived its view kept test runs open).
   let watch = 0;
   const look = () => { if (v.img.isConnected) place(); else { clearInterval(watch); watch = 0; } };
@@ -82,7 +87,7 @@ export function wireInput(v) {
     if (type === 'mousePressed') { v.place(); dropped = !gate.steady(); if (dropped) { if (v.takes()) { noteMoved(v); unsent('picture-moved'); } return; } }
     if (type === 'mouseReleased' && dropped) { dropped = false; return; }
     const at = toPage(event.clientX, event.clientY, v.img.getBoundingClientRect(), v.w, v.h);
-    send({t: 'mouse', type, ...at, ...(type === 'mousePressed' ? {sx: v.sx || 0, sy: v.sy || 0, ...(v.zoom ? {zoom: v.zoom} : {})} : {}), button: type === 'mouseMoved' ? 'none' : 'left', buttons: event.buttons, clickCount: type === 'mouseMoved' ? 0 : 1});
+    send({t: 'mouse', type, ...at, ...(type === 'mousePressed' ? {sx: v.sx === undefined ? 0 : v.sx, sy: v.sy === undefined ? 0 : v.sy, ...(v.zoom ? {zoom: v.zoom} : {}), ...pictureOf(v)} : {}), button: type === 'mouseMoved' ? 'none' : 'left', buttons: event.buttons, clickCount: type === 'mouseMoved' ? 0 : 1});
   };
   let moved = 0;
   v.img.addEventListener('mousedown', event => { v.screen.focus(); mouse('mousePressed')(event); });
