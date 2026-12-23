@@ -26,3 +26,9 @@ test('A231: the tooltip says the whole text of a line that holds it', () => {
   const line = {dataset: {tipWhole: question}, textContent: question, matches: () => false, getAttribute: () => null};
   assert.equal(tipOf(line), question);
 });
+
+test('A231: a short question stands directly in the row', () => {
+  const li = rowOf({key: 'b', step: ['AnswerNamed', {question: 'Which time zone works for you?', count: 0}], title: 'Analyst', company: 'Fabrikam', press: async () => {}}, () => {}, true);
+  assert.match(li.querySelector('.ss-row-next').textContent, /Which time zone works for you\?/);
+  assert.equal(li.querySelector('button[aria-expanded]'), null);
+});
