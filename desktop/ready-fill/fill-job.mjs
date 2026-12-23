@@ -47,6 +47,7 @@ export async function fillJob({context, standIn, job, fillSeconds = 120, record 
   const recording = await Promise.resolve().then(() => record(page)).catch(() => null), video = async () => (await recording?.stop().catch(() => null)) || null;
   const stopped = async () => ({page, stopped: true, state: 'stopped', filled: 0, left: 0, humanCheck: false, ms: Date.now() - started, video: await video()});
   if (await onStep('opening')) return stopped();
+  page.on?.('framenavigated', frame => { if (frame === page.mainFrame()) standIn.landed?.(job.url, frame.url()); });
   try { await page.goto(formUrl(job.url), {waitUntil: 'domcontentloaded', timeout: 30000}); } catch { return {page, state: 'failed', wall: 'unreachable', filled: 0, left: 0, humanCheck: false, ms: Date.now() - started, video: await video()}; }
   if (await onStep('form')) return stopped();
   const panel = await pressFill(page, standIn, job.url, undefined, settleMs);
