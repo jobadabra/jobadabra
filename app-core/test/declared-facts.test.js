@@ -202,3 +202,31 @@ test('a form Ready to send before this check (its answers were never judged) is 
   const judged = await restore({ value: 'No', category: 'knockout', declares: 'stated' }, null);
   assert.deepEqual([typed(judged.answers).length, judged.calls.form], [1, 0]);
 });
+
+// Owner, 23 Dec 2026, asked via AskUserQuestion: "All, never ask": a legal statement is accepted by the Consent boxes setting; one that states a fact about the person only when a saved line states it.
+const CERTIFY = 'I certify that I am not a public official.', SAVED = 'Public official in the last 5 years: No';
+const accepts = (over) => said({ value: 'checked', category: 'consent', fact: 'none', ...over });
+test('a statement to accept that states a fact: with its saved line it is a consent for the setting, without one it is the person\'s', async () => {
+  const read = (done) => done.answers.map((a) => [a.category, a.use, a.consent, a.value]);
+  const stated = await fill('tick', accepts({ source: SAVED }), { label: CERTIFY, env: { ANSWERS_TEXT: SAVED } });
+  assert.deepEqual([read(stated), stated.calls.check.length], [[['legal', 'kind', true, 'checked']], 1]);
+  assert.deepEqual(typed(stated.answers), [], 'never an ordinary typed answer: the setting decides');
+  for (const [over, options] of [[{ source: '' }, {}], [{ source: SAVED }, {}], [{ source: SAVED }, { states: 'no', env: { ANSWERS_TEXT: SAVED } }], [{ source: SAVED }, { states: new Error('busy'), env: { ANSWERS_TEXT: SAVED } }],
+    [{ declares: 'none', fact: 'work_permit' }, {}]]) {   // the last: the reading named a fact and forgot to call it a declaration
+    assert.deepEqual(read(await fill('tick', accepts(over), { label: CERTIFY, ...options })), [['legal', 'kind', false, '']], JSON.stringify(over));
+  }
+});
+
+test('a certification that states no fact, and an arbitration agreement, are consents with no second question', async () => {
+  for (const label of ['I hereby certify that I have not knowingly withheld any information.', 'I agree to the Mutual Arbitration Agreement.']) {
+    const { answers, calls } = await fill('tick', accepts({ declares: 'none' }), { label });
+    assert.deepEqual([answers.map((a) => [a.category, a.consent, a.value]), calls.check.length], [[['legal', true, 'checked']], 0], label);
+  }
+});
+
+test('a signature or a signing date is never typed, whatever the reading calls it', async () => {
+  for (const category of ['legal', 'consent']) {
+    const { answers } = await fill('text', accepts({ value: 'Alex Doe', declares: 'none', category }), { label: 'Signature' });
+    assert.deepEqual([typed(answers), answers.some((a) => a.consent === true)], [[], false], category);
+  }
+});

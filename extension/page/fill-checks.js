@@ -111,7 +111,9 @@
   };
 
   // Tick every visible terms/privacy/consent box and hand Submit to the user (the extension never submits).
-  const ATTESTS = /\b(certif\w*|affirm\w*|attest\w*|declare|under penalty|perjury)\b/i;   // words-ok: a safety floor that only removes a box from ticking, never decides one
+  // Why (owner, 23 Dec 2026, "All, never ask"): certifications and agreements such as arbitration too, for everyone with the setting on; the word floor that refused "certify" is gone, and a statement of
+  // fact arrives here as an agreement only when a saved line states it (app-core/src/declared-facts.js). A text cut at the shared limit (required-mark.js) was not read whole: it stays the person's.
+  const readWhole = text => { const words = clean(text); return !!words && (window.__jobadabraCut || String)(words) === words; };
   const tickConsents = () => {
     window.__jobadabraHandOver?.();
     const ticked = [];
@@ -119,11 +121,10 @@
       const text = `${questionOf(box)} ${labelOf(box)}`;
       // Sites often hide the real checkbox behind a drawn one: then its label is what's on screen.
       const label = box.labels?.[0] || box.closest('label');
-      // The AI's reading of the box decides (any language, page/categories.js marks it): "legal" is a consent or data notice; any other kind (a knockout, a
-      // demographic question) is the person's choice. An unread or rejected control stays for the person. A statement of fact about the
-      // person (certify, affirm, attest) is never ticked either way: a floor that only removes.
+      // The AI's reading of the box decides (any language, page/categories.js marks it): "legal" read as an agreement is a consent, a data notice or a legal statement to accept;
+      // any other kind (a knockout, a demographic question) is the person's choice. An unread or rejected control stays for the person.
       const consent = box.dataset?.jobadabraCategory === 'legal' && box.dataset?.jobadabraConsentReading === 'agreement';
-      if (box.checked || 'jobadabraTheirs' in box.dataset || !consent || ATTESTS.test(text) || !(visible(box) || (label && visible(label)))) continue;
+      if (box.checked || 'jobadabraTheirs' in box.dataset || !consent || !readWhole(text) || !(visible(box) || (label && visible(label)))) continue;
       (globalThis.__jobadabraPress?.((visible(box) ? box : label)) || (visible(box) ? box : label).click());
       if (!box.checked && label && visible(box)) (globalThis.__jobadabraPress?.(label) || label.click());
       if (box.checked) box.dataset.jobadabraTicked = '';   // ours, by the Consent setting: never kept as the person's tick
@@ -139,17 +140,17 @@
     return item.field.startsWith('radio:') && ops.pickRadio(item.field.slice(6), item.value, true) === true;
   };
   // Consent choices use the same saved authorization as tickConsents. Meaning comes only from the validated AI kind, never option count or words.
-  // The row an AI-read agreeing consent belongs to, or null (not an agreement, already answered, a statement of fact, several choices).
+  // The row an AI-read agreeing consent belongs to, or null (not an agreement, already answered, a text not read whole, several choices).
   const consentRowOf = (item, form) => {
     const row = form.find(each => each.field === item.field);
     const agrees = item.category === 'legal' && item.use === 'kind' && item.consent === true && !!item.value;
-    return row && agrees && !row.filled && !ATTESTS.test(row.label || '') && !row.multiple ? row : null;
+    return row && agrees && !row.filled && readWhole(row.label) && !row.multiple ? row : null;
   };
   // A consent shown as a menu or a select; true when it was answered, false when not, null when its control is not there to press.
   const pickConsentMenu = (item, row) => {
     const el = D.byId(item.field) || D.one(`[name="${CSS.escape(item.field)}"]`);
     if (!el || !visible(el) || el.disabled || el.getAttribute('aria-disabled') === 'true') return null;
-    if (row.type === 'combobox' || row.custom) return window.__jobadabraFillKit.armCombo(item.field, 'Accept this privacy notice or application terms', {consent: true}) ? 'armed' : null;
+    if (row.type === 'combobox' || row.custom) return window.__jobadabraFillKit.armCombo(item.field, 'Accept this notice, statement or agreement', {consent: true}) ? 'armed' : null;
     if (row.type !== 'select' || el.tagName !== 'SELECT') return null;
     const choices = Array.from(el.options).filter(option => option.text.trim() === item.value && option.value !== '' && !option.disabled && !option.hidden);
     if (choices.length !== 1) return null;

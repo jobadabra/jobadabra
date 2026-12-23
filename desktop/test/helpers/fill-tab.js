@@ -12,7 +12,8 @@ export const AI = {answers: [{field: 'q', value: 'Soon', confidence: 'high'}], e
 export const CONFIG = {workerUrl: 'https://fake.invalid', token: 'fake', repairAct: false};
 // The app's fill switches (Settings → Apply → Filling), asked first on every fill (extension/fill-settings.js).
 export const FILLING = {ok: true, checkEligibility: true, clickDropdowns: false, acceptConsents: true, testMode: false};
-export const ME = {contact: PROFILE, resume: RESUME};
+// Why-changed: the app always says the Consent boxes setting; a missing value now means the person decides (23 Dec 2026).
+export const ME = {contact: PROFILE, resume: RESUME, acceptConsents: true};
 // The first pass always says what is kept of the person's answers, an empty list too: the page then forgets the last fill's list, so the next job on the same page never gets them (app-core/test/fill-person-wins.test.js).
 export const NOTHING_KEPT = {...RESUME, keptAnswers: []};
 

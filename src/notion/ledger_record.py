@@ -69,7 +69,8 @@ def answers_for(kit, form):
             draft = drafts.get(_key(field.get('label')))
             rows.append({'question': field.get('label', ''), 'answer': field.get('value', ''),
                          'type': field.get('type', ''), 'required': bool(field.get('required')),
-                         'draft': draft['answer'] if draft else None})
+                         'draft': draft['answer'] if draft else None,
+                         **({'accepted': field['accepted']} if field.get('accepted') else {})})   # by the Consent boxes setting: 'sent' = still so at Send, 'filling' = not known
         return rows, 'Form'
     if kit and kit.get('answers'):
         return [{'question': a['question'], 'answer': a['answer'], 'draft': a['answer'],

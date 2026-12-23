@@ -149,14 +149,15 @@ test('consent mode requires an explicit AI agreement reading; no exact-text shor
 });
 
 // A163 (22 Dec 2026, live): a consent to keep the applicant's data for future openings was marked a consent by app-core's rule and refused by this menu's narrower prompt. The two name the same kinds.
-test('a consent menu accepts the kinds app-core marks as consent, and still refuses marketing, eligibility and attestations', async () => {
+// Why-changed: a certification was refused here; the owner chose "All, never ask" on 23 Dec 2026. A statement of fact stays refused.
+test('a consent menu accepts the kinds app-core marks as consent, legal statements too, and still refuses marketing, signatures and facts about the person', async () => {
   const {CONSENT_RULE} = await import('../../../../app-core/src/answer-declarations.js');
   const sent = [], client = {messages: {create: async request => { sent.push(request); return {stop_reason: 'end_turn', content: [{type: 'text', text: '{"choice":"","agreement":false}'}]}; }}};
   await pickOption(memory(), {label: 'May we keep your data?', value: 'Accept this privacy notice or application terms', options: ['Yes, I consent.', 'No, I do not consent.'], consent: true}, {client});
   const [allowed, refused] = sent[0].system.split('Never choose');
-  for (const kind of ['application terms', 'privacy policy', 'data-processing notice', 'future roles', 'talent pool', 'recording of interviews', 'being contacted about this or other roles at this employer']) {
+  for (const kind of ['application terms', 'privacy policy', 'data-processing notice', 'future roles', 'talent pool', 'recording of interviews', 'being contacted about this or other roles at this employer', 'certification or attestation that the application is true, complete or withholds nothing', 'arbitration']) {
     assert.ok(CONSENT_RULE.includes(kind), `app-core: ${kind}`);
     assert.ok(allowed.includes(kind), `this prompt: ${kind}`);
   }
-  for (const kind of ['refusal', 'marketing', 'eligibility', 'sponsorship', 'certification', 'signature', 'attestation']) assert.ok(refused.includes(kind), `still refused: ${kind}`);
+  for (const kind of ['refusal', 'marketing', 'eligibility', 'sponsorship', 'signature', 'a fact about the applicant']) assert.ok(refused.includes(kind), `still refused: ${kind}`);
 });

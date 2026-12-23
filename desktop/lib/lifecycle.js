@@ -151,6 +151,10 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
     onCancel();
     if (onlySessions) { window?.show(); toWindow('session', 'open', {id: sessions[0].id}); }
   };
+  // What a quit would stop, read now: when the quit is asked, and again while its pop-up is open (A239).
+  const atWork = () => ({busy: pipeline.running(), queue: pipeline.queued(),
+    sessions: [...terminals.running().filter(session => session.status === 'running'), ...(terminals.list?.() || []).filter(fillingHidden)],
+    important: critical.labels()});   // an export, a Notion workspace being built…: never cut off without asking
   const beforeQuit = event => {
     const {storage, window, telemetry, demo, smoke} = state();
     const who = takeAsker();
@@ -172,9 +176,7 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
       log('window', 'quit deferred for setup feedback');
       return;
     }
-    const busy = pipeline.running(), queue = pipeline.queued();
-    const sessions = [...terminals.running().filter(session => session.status === 'running'), ...(terminals.list?.() || []).filter(fillingHidden)];
-    const important = critical.labels();   // an export, a Notion workspace being built…: never cut off without asking
+    const {busy, queue, sessions, important} = atWork();
     if (!busy && !queue.length && !important.length) {
       // An update can close these fills without stopping them. Any other active work still goes through the quit question.
       if (who === 'update' && storage) updateRecovery = prepareUpdateRecovery(storage, sessions);
@@ -217,7 +219,8 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
       onScreen(window).then(() => askBox({popup: 'quit-sessions', type: 'question', glyph: 'clock', stay: true, ...sessionsBox(), defaultId: 0, cancelId: 0})).then(({response}) => response, () => 0).then(choice => { asking = false; sessionsSaid(choice); });
       return;
     }
-    if (!popup.ask({rows: rowsOf({busy, queue, sessions, important, label, taskName: pipeline.taskName}), helps: alwaysOnHelps({busy, queue, sessions, important})}, fromPopup({storage, window, sessions, onlySessions, native}))) native();
+    const fresh = () => rowsOf({...atWork(), label, taskName: pipeline.taskName});
+    if (!popup.ask({rows: rowsOf({busy, queue, sessions, important, label, taskName: pipeline.taskName}), fresh, helps: alwaysOnHelps({busy, queue, sessions, important})}, fromPopup({storage, window, sessions, onlySessions, native}))) native();
   }
   // Why (cs 4/4, 10 Nov 2026): the Ready send and the cloud hand-over (lib/ready-auto.js startAutoSend) also listen to before-quit and skip a quit that is already held; this one goes FIRST, so
   // "Keep working" never finds its applications already handed to the cloud, and "Stop and quit" can say so before anything is sent.

@@ -65,7 +65,10 @@ test('every applying setting is on the Apply tab, and nowhere else', () => {
   // Owner, 19 Dec 2026: "make the tick to be a switch like the ones above": Consent boxes uses the shared switch row, its text beside the switch, no "Tick" label.
   const consent = apply.slice(apply.indexOf('id="setting-consent"'), apply.indexOf('id="setting-claude"'));
   assert.match(consent, /<label class="switch-row">\s*<span class="switch"><input type="checkbox" id="consent-tick" aria-describedby="consent-tick-note">/);
-  assert.match(consent, /id="consent-tick-note">Tick every consent about the application for you/);
+  // Why-changed: the setting now also accepts certifications and agreements (owner, 23 Dec 2026: "All, never ask"), and its text must say so plainly, arbitration included.
+  assert.match(consent, /id="consent-tick-note">Accept every consent, declaration and agreement in an application for you/);
+  assert.match(consent, /contracts such as arbitration, where you give up the right to go to court/);
+  assert.match(consent, /Never newsletters or marketing; signatures stay yours\./);
   assert.doesNotMatch(consent, />Tick</);
   assert.match(apply, /Apply to jobs marked not eligible/);
   assert.match(apply, /Include jobs even when the application kit says you are not eligible\./);
