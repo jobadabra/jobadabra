@@ -122,6 +122,19 @@ def stop(process):
     process.wait()
 
 
+def judge(job, text, retry, node, base, say):
+    """What a job that did not pass means: (failed files, files not decided, jobs to run again alone). A time-out with no wrong answer is asked once more, then left to CI."""
+    if TIMEOUT_RE.search(text) and not WRONG_RE.search(text):
+        if retry:
+            say(f'{job["label"]} timed out again: not decided, left to CI')
+            return [], [job['label']], []
+        say(f'{job["label"]}: timed out, it runs once more, alone, after the others')
+        alone = failed_files(job, text) if job['files'] else [(job['area'], job['name'])]
+        return [], [], [dict(one, required=job['required']) for one in jobs([], alone, node, base, False)]
+    say(f'✖ {job["label"]}\n{excerpt(text)}')
+    return [label_of(a, n) for a, n in failed_files(job, text)] if job['files'] else [job['label']], [], []
+
+
 def run(queue, env, node, base, deadline, hang, say, seconds):
     """(failing files, files left to CI, files that timed out twice) over jobs()'s list, two workers. A job that is not required does not start or keep running past `deadline`;
     a required one only stops at `hang`. A file that timed out runs once more, alone, after the others."""
@@ -159,18 +172,10 @@ def run(queue, env, node, base, deadline, hang, say, seconds):
                 seconds[job['label']] = round(time.monotonic() - began, 1)
                 if process.returncode and not (job['area'] == 'python' and process.returncode == 5):   # 5: unittest ran no test
                     output.seek(0)
-                    text = output.read()
-                    timed_out = TIMEOUT_RE.search(text) and not WRONG_RE.search(text)
-                    if timed_out and not retry:
-                        say(f'{job["label"]}: timed out, it runs once more, alone, after the others')
-                        alone = failed_files(job, text) if job['files'] else [(job['area'], job['name'])]
-                        again += [dict(one, required=job['required']) for one in jobs([], alone, node, base, False)]
-                    elif timed_out:
-                        undecided.append(job['label'])
-                        say(f'{job["label"]} timed out again: not decided, left to CI')
-                    else:
-                        failed += [label_of(a, n) for a, n in failed_files(job, text)] if job['files'] else [job['label']]
-                        say(f'✖ {job["label"]}\n{excerpt(text)}')
+                    new_failed, new_undecided, new_again = judge(job, output.read(), retry, node, base, say)
+                    failed += new_failed
+                    undecided += new_undecided
+                    again += new_again
                 elif job['required']:
                     say(f'✔ {job["label"]} {seconds[job["label"]]:.0f}s')
                 output.close()
