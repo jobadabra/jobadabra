@@ -15,6 +15,7 @@ You get "job": its title and place, or the start of its posting when the place i
 - line: first find the one saved line that decides the question, and copy it word for word; "" when none does.
 - says: then judge the answer against that line. "agrees": the line, read plainly, leads to this same answer. "contradicts": the line leads to another answer. "unsure": no line decides it, or it could be read either way.
 A question that names no place ("the country where the job is located") asks about the job's own place; when "job" does not settle that place, say "unsure".
+A saved willingness to work a number of days a week from a place leads to yes for fewer days in that same place; it never decides more days or another place (say "unsure").
 Answer every id.`;
 
 const CHOICES = ['select', 'radio', 'combobox'], PERMIT = ['work_permit', 'sponsorship'];
@@ -28,7 +29,7 @@ const saysOfAMove = (a) => a.use === 'propose' && a.category === 'knockout' && a
 // 'legal' on a choice is a knockout by our own rule (answer-declarations.js legalChoice), applied after this. Left alone: a guess, which is only suggested (answer-facts.js typeGuess), what the code
 // counted itself, a home (its own reading), and the owner's 18 Dec rule (worked here before, from the CV's history).
 const isKnockout = (a, type) => (a.use === 'fill' || saysOfAMove(a)) && String(a.value ?? '') !== '' && a.fact !== 'none' && !['person', 'worked_here', 'held', 'stated'].includes(a.declares) && !a.converted && !a.computed
-  && !['home_location', 'salary', 'employment_history', ...PERMIT].includes(a.fact) && (readsAsKnockout(a) || (a.category === 'legal' && CHOICES.includes(type)) || heardFromSaved(a));
+  && !['home_location', 'salary', 'employment_history', ...PERMIT].includes(a.fact) && (readsAsKnockout(a) || a.category === 'office_commitment' || (a.category === 'legal' && CHOICES.includes(type)) || heardFromSaved(a));
 // How they heard of the job, answered from a saved line (answer-facts.js floorJobSource types it only when this reading agrees).
 const heardFromSaved = (a) => a.first_heard === true && a.fact === 'other_saved';
 const spoken = (a, type) => (type !== 'checkbox' ? a.value : a.value === 'checked' ? 'ticked (yes)' : 'not ticked (no)');

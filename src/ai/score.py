@@ -140,7 +140,7 @@ def input_hash(job, facts, profile):
 
 
 # Profile sections that are about filling forms, not about which jobs fit: editing them must not re-score anything.
-FORM_ONLY = re.compile(r'contact|\blinks?\b|application form answers|📎', re.I)
+FORM_ONLY = re.compile(r'contact|\blinks?\b|application form answers|office days & declarations|📎', re.I)
 # Your details' fact sections (desktop/lib/profile-sections.js SECTIONS, src/desktop_strategy.py DETAILS_SECTIONS): work rights, notice and pay, languages
 # say which jobs fit, so they are read even under a skipped heading (owner's Profile, 18 Oct 2026: they sat under "# Links" and the scorer never saw them).
 FACT_SECTION = re.compile(r'^\W*(work eligibility|availability & compensation|languages)\s*$', re.I)

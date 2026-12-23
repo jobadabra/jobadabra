@@ -11,6 +11,7 @@ export const SECTIONS = {
   eligibility: '🛂 Work eligibility',
   availability: '💶 Availability & compensation',
   languages: '🗣️ Languages',
+  declarations: '🙋 Office days & declarations',
 };
 
 const profile = (storage, fetcher) => openStore(storage, {fetcher}).page('profile');

@@ -59,9 +59,10 @@ export function summaryLines(lines) {
 export const checkCount = lines => summaryLines(lines).filter(line => line.check).length;
 
 // The card's read view: a two-column grid of label over value; the rest folded behind "Show all N".
-export function summaryView(lines, {shown = SHOWN} = {}) {
+// notes: each line's own note shows under its value (the declarations card: when it was confirmed and where it was used), not only on hover.
+export function summaryView(lines, {shown = SHOWN, notes = false} = {}) {
   const items = summaryLines(lines), box = el('div', 'fact-sum');
-  const cell = line => { const node = el('div', 'fact-sum-cell'); node.append(el('span', 'fact-sum-label', line.label), el('span', 'fact-sum-value', line.value)); if (line.title) node.title = line.title; return node; };
+  const cell = line => { const node = el('div', 'fact-sum-cell'); node.append(el('span', 'fact-sum-label', line.label), el('span', 'fact-sum-value', line.value)); if (notes) { const own = lines.find(each => each.label === line.label), note = [own?.note, own?.used ? t('pagesCounts.declUsed', {count: own.used}) : ''].filter(Boolean).join(' '); if (note) node.append(el('span', 'muted small', note)); } if (line.title) node.title = line.title; return node; };
   const grid = el('div', 'fact-sum-grid');
   grid.append(...items.slice(0, shown).map(cell));
   box.append(grid);

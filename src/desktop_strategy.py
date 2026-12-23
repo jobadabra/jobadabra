@@ -109,7 +109,7 @@ def _readable(fragment):
 
 # Your details' sections on the Profile (desktop/lib/profile-sections.js SECTIONS, same titles): facts, not search goals. Strategy shows
 # them read-only and never takes a search value from them (owner, 17 Oct 2026: the minimum salary and the expectation stay apart).
-DETAILS_SECTIONS = (('eligibility', 'Work eligibility'), ('availability', 'Availability & compensation'), ('languages', 'Languages'))
+DETAILS_SECTIONS = (('eligibility', 'Work eligibility'), ('availability', 'Availability & compensation'), ('languages', 'Languages'), ('declarations', 'Office days & declarations'))
 
 
 def _details_key(heading):

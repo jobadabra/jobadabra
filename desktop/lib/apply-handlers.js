@@ -68,6 +68,7 @@ import {openFlow, storeRoute} from './open-flow.js';
 import {shownJobs} from './shown-list.js';
 import {answeredHere} from './placeless-permits.js';
 import {keepAnswer} from './answer-keeping.js';
+import * as declarations from './declarations.js';
 import {keptFormsFor} from './kept-forms.js';
 
 /** One hidden-browser form read for the Jobs page: its flags, {unreadable: true, why} when it could not be made, null after a Cancel. A failure is logged with the job, never swallowed. */
@@ -474,7 +475,8 @@ export function registerApplyHandlers(ctx) {
     try {
       const here = answeredHere(storage, keptFormsFor(storage), String(question || ''), answer, String(session || ''));
       if (here) return {...here, saved: false};
-      return await keepAnswer(storage, String(question || ''), answer, String(session || ''), {remember: (...args) => Promise.resolve(needsNotion('profile') || questions.remember(...args)), forms: keptFormsFor(storage), log: appLog, options: {ai: claudeAi(storage)}});
+      return await keepAnswer(storage, String(question || ''), answer, String(session || ''), {remember: (...args) => Promise.resolve(needsNotion('profile') || questions.remember(...args)), forms: keptFormsFor(storage), log: appLog, options: {ai: claudeAi(storage)},
+        declare: (where, asked, said) => (needsNotion('profile') ? Promise.resolve({kind: 'none'}) : declarations.remember(where, asked, said, {ai: claudeAi(where)}))});
     } catch (error) { return {ok: false, error: `Notion: ${error.message}`}; }
   });
   // Saved keys as dots plus their last 4 characters, so Settings can show which key is stored (never the key).
