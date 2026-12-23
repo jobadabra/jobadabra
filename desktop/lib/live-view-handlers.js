@@ -88,7 +88,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   const pressLine = (id, line) => {
     if (!presses.has(id)) presses.set(id, createPressCount(why => reportProblem({key: id, signal: 'state', check: 'live-clicks-dropped', code: why})));
     presses.get(id).add(line);
-    log('apply', 'live view press', {session: id, ...line});
+    log('apply', 'live view press', {session: id.slice(0, 16), ...line});
   };
   const countEnd = id => { const count = presses.get(id); presses.delete(id); if (count) log('apply', 'live view presses', {session: id, ...count.summary()}); };
   const close = id => { countEnd(id); tokens.set(id, Symbol('live')); pressed.delete(id); there?.close(id); retire(id); };
@@ -155,7 +155,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     if (!(isClick(message) || (message?.t === 'key' && !message.up)) || Date.now() - (actedAt.get(id) || 0) < 3000) return;
     actedAt.set(id, Date.now()); onPerson(id, true);
   };
-  const kept = (id, why) => pressLine(id.slice(0, 16), {sent: false, why});   // a click that never reached the page (A207)
+  const kept = (id, why) => pressLine(id, {sent: false, why});   // a click that never reached the page (A207)
   // Why (22 Dec 2026, A207 and A108: a click the window kept back is logged here too, as one line of the press log with its reason; a view froze on the form after a confirmed Send, and nothing said whether its pictures stopped or were dropped): the screen reports each change of its view's
   // state and of the Send's status; main writes it as codes and counts only, checked again here (traceOf), never what the page says.
   ipcMain.handle('liveTrace', (_, session, fact) => { if (['picture-moved', 'not-taking-input'].includes(fact?.press)) { kept(String(session || ''), fact.press); return true; } const line = traceOf(fact || {}); if (line) log('apply', 'live view state', {session: String(session || '').slice(0, 16), ...line}); return true; });
@@ -186,7 +186,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   ipcMain.handle('liveClose', async (event, session) => {
     const id = String(session || ''), view = views.get(id);
     if (viewers.get(id) !== event?.sender) return true;
-    there?.close(id);
+    countEnd(id); there?.close(id);
     tokens.set(id, Symbol('live')); views.delete(id);   // closed from this moment, also for an open under way
     await view?.leave?.();
     view?.close();

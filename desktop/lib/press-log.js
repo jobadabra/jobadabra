@@ -38,6 +38,7 @@ export function watchPress(cdp, message, report, {wait = ms => new Promise(done 
 }
 
 export const DROPPED_IN_A_ROW = 3;
+const HELD = ['filling', 'sending', 'not-taking-input'];
 /** One live view's presses, sent against dropped. -> {add(line), summary()}; `alert(why)` is called once, at the third drop with no sent press between. Counts and codes only. */
 export function createPressCount(alert = () => {}) {
   let sent = 0, dropped = 0, inARow = 0, told = false;
@@ -45,7 +46,9 @@ export function createPressCount(alert = () => {}) {
     add({sent: went, why}) {
       if (went) { sent += 1; inARow = 0; return; }
       if (why === 'list-drawn-here') return;   // the viewer drew the list itself: nothing was lost
-      dropped += 1; inARow += 1;
+      dropped += 1;
+      if (HELD.includes(why)) return;   // the app holds the page on purpose (a fill or a Send runs, the card says so): counted, never an alarm
+      inARow += 1;
       if (inARow >= DROPPED_IN_A_ROW && !told) { told = true; alert(why); }
     },
     summary: () => ({sent, dropped}),

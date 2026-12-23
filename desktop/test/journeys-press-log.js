@@ -45,3 +45,9 @@ test('journey: A226: three presses dropped in a row raise one alert, a sent one 
   assert.deepEqual(told, ['page-scrolled']);
   assert.deepEqual(count.summary(), {sent: 1, dropped: 6});
 });
+
+test('journey: A226: clicks the app holds on purpose are counted and raise no alert', async () => {
+  const {createPressCount} = await import('../lib/press-log.js'), told = [], count = createPressCount(why => told.push(why));
+  for (const why of ['filling', 'sending', 'not-taking-input', 'filling']) count.add({sent: false, why});
+  assert.deepEqual([told, count.summary()], [[], {sent: 0, dropped: 4}]);
+});
