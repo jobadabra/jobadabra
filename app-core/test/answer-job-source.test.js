@@ -25,6 +25,22 @@ test('the floor keeps an option that names the recorded source and clears every 
   }
 });
 
+test('A242: with no recorded source a saved line answers, once the second reading agreed; it is never a personal trait', () => {
+  const options = fields[0].options, saved = { ...answer('Other', 'other_saved'), category: 'demographic', first_heard: true };
+  assert.deepEqual([floorJobSource({ ...saved, agreed: true }, options, '').value, floorJobSource({ ...saved, agreed: true }, options, '').category], ['Other', 'normal']);
+  assert.equal(floorJobSource(saved, options, '').value, '', 'not agreed: left to the person');
+  assert.equal(floorJobSource(saved, options, '').category, 'normal');
+  assert.equal(floorJobSource({ ...saved, agreed: true }, options, 'Example Board').value, '', 'the recorded source is offered: it wins over the saved line');
+});
+
+test('A242: the whole ask types the saved line\'s option for a how-did-you-hear question', async () => {
+  const { answerForm } = await import('../src/extension.js');
+  const said = { ...answer('Other', 'other_saved'), category: 'demographic', first_heard: true, declares: 'none', source: 'How did you hear about us: the company careers page or another place' };
+  const env = { PROFILE_TEXT: 'Name: Ada', ANSWERS_TEXT: said.source, KNOWLEDGE_TEXT: '', jobSource: async () => '' };
+  const out = await answerForm(env, { url: 'https://example.test/job/3', fields }, agreeing(async () => reply([said])));
+  assert.equal(out.answers.find((a) => a.field === 'heard').value, 'Other');
+});
+
 test('the ask is given the job\'s recorded source and told to answer a how-did-you-hear question only from it', async () => {
   assert.ok(FACT_KEYS.includes('job_source'));
   assert.match(FACT_RULE, /Found via/);

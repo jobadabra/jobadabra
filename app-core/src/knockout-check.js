@@ -28,7 +28,9 @@ const saysOfAMove = (a) => a.use === 'propose' && a.category === 'knockout' && a
 // 'legal' on a choice is a knockout by our own rule (answer-declarations.js legalChoice), applied after this. Left alone: a guess, which is only suggested (answer-facts.js typeGuess), what the code
 // counted itself, a home (its own reading), and the owner's 18 Dec rule (worked here before, from the CV's history).
 const isKnockout = (a, type) => (a.use === 'fill' || saysOfAMove(a)) && String(a.value ?? '') !== '' && a.fact !== 'none' && !['person', 'worked_here', 'held', 'stated'].includes(a.declares) && !a.converted && !a.computed
-  && !['home_location', 'salary', 'employment_history', ...PERMIT].includes(a.fact) && (readsAsKnockout(a) || (a.category === 'legal' && CHOICES.includes(type)));
+  && !['home_location', 'salary', 'employment_history', ...PERMIT].includes(a.fact) && (readsAsKnockout(a) || (a.category === 'legal' && CHOICES.includes(type)) || heardFromSaved(a));
+// How they heard of the job, answered from a saved line (answer-facts.js floorJobSource types it only when this reading agrees).
+const heardFromSaved = (a) => a.first_heard === true && a.fact === 'other_saved';
 const spoken = (a, type) => (type !== 'checkbox' ? a.value : a.value === 'checked' ? 'ticked (yes)' : 'not ticked (no)');
 
 // Where the job is, for a question that only says "where this job is located": its known place, else the start of its posting.
@@ -43,7 +45,7 @@ export async function settleKnockouts(answers, { fields, lines, job, posting, cl
     output_config: { format: { type: 'json_schema', schema: SCHEMA } } }, { headers: { 'x-jp-action': 'answer' } }).catch(() => null);
   const verdictOf = verdictsOf(response, lines), asked = new Set(items.map((item) => item.id)), counts = { agrees: 0, contradicts: 0, unsure: 0, noReply: 0 };
   for (const id of asked) counts[verdictOf(id)] += 1;
-  const shown = (a) => ({ ...a, use: 'propose', guess: undefined }), ask = (a) => held(a, typeOf(a)), settle = { agrees: (a) => (a.use === 'propose' ? { ...a, use: 'fill', guess: undefined } : a), contradicts: ask, unsure: shown, noReply: shown };
+  const shown = (a) => ({ ...a, use: 'propose', guess: undefined }), ask = (a) => held(a, typeOf(a)), settle = { agrees: (a) => (heardFromSaved(a) ? { ...a, agreed: true } : a.use === 'propose' ? { ...a, use: 'fill', guess: undefined } : a), contradicts: ask, unsure: shown, noReply: shown };
   return { answers: answers.map((a, id) => (asked.has(id) ? settle[verdictOf(id)](a) : a)), usage: response?.usage || null, counts };
 }
 
