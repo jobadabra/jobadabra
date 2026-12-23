@@ -2,6 +2,7 @@
 // record, messages, description) and its events, from the active store through the engine (lib/store/engine.js), so it reads the same on
 // every store. "Open in Notion" only when the store has pages to open (caps LINKS). Demo mode: demo/job-pages.json (fictional).
 // Guarded by test/unit/main/job-page-handlers.test.js and test/unit/renderer/job-page-timing.test.js.
+import {whysFor} from './answer-why.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -124,6 +125,8 @@ export function registerJobPageHandlers({ipcMain, storage, DEMO, here, log, dial
     if (DEMO) return demoPage(url).files || [];
     return jobFilesOf(storage, appId, {call});
   }));
+  // Why each answer of a sent form is what it is: from this computer's own record, never from the store (answer-why.js).
+  ipcMain.handle('answerWhys', timed('answer whys', async url => (DEMO ? demoPage(url).whys || [] : whysFor(storage, url))));
   // The whole page at once (callers that want it whole).
   ipcMain.handle('jobPage', async (_, url) => {
     if (DEMO) {
