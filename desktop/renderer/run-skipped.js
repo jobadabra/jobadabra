@@ -22,6 +22,9 @@ export function inAppLanguage(sentence) {
   return String(sentence || '');
 }
 
+/** A stored row of a skipped run (lib/run-rows.js, English), told in the app's language; any other row as it is. */
+export const rowInAppLanguage = row => (row?.skipped ? {...row, skipped: inAppLanguage(row.skipped), result: inAppLanguage(row.result)} : row);
+
 const SKIP_LINE = /^⚠️\s*(Free trial over: .+)$/;
 /** The sentence saying what a run did not do, from its log lines, in the app's language; '' when it ran. */
 export const skippedBy = (log = []) => inAppLanguage(log.reduceRight((found, line) => found || SKIP_LINE.exec(String(line))?.[1] || '', ''));

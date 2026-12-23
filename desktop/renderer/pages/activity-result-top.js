@@ -20,12 +20,13 @@ function detailLines(head, warnings, summary) {
   if (head?.said) return [];
   return newDetails(groupWarnings(head?.delivery ? warnings.filter(line => !head.lines.includes(line)) : warnings), head?.delivery ? head.hint : summary);
 }
+// Only a skipped run's button is Get Pro (renderer/run-result-card.js); every other use of the button clears the flag.
+const proFlag = next => (next?.pro ? '1' : '');
 // `warnings`: the run's warning lines not said elsewhere; `partial`: the sources that did not answer (pages/activity-partial.js); `folded`: its box is folded away;
 // `added`: the jobs the run added (its one number); `title`: its result in one line (pages/activity-result-bottom.js); `asks`: the questions it left you;
 // `links`: the run logged a job (its links are drawn); `hasLog`: it has log lines to open; `summary`: a line under the title; `step` / `count`: a running run's
 // step in words and its count (the sites a browser run read), for its running top. Returns {next, clean}: whether the top offers the run's next step (the header then does not repeat it) and says the result.
 export function drawResultTop({run, warnings, partial, folded, added = 0, title = '', asks = 0, links = false, hasLog = true, summary = '', step = '', count = null}) {
-  delete $('activity-warnings-fix').dataset.pro;   // only a skipped run's button is Get Pro (set below)
   // Warnings (Notion busy, a step skipped…) shown plainly above the log, not buried in it. A run whose row says
   // Warnings — its own verdict — still says so when neither its log nor its report has a line about it: the list's
   // pill and this card never contradict each other.
@@ -52,7 +53,7 @@ export function drawResultTop({run, warnings, partial, folded, added = 0, title 
   show($('activity-warnings-fold'), !clean && !live);   // a clean end or a clean running run has nothing to fold
   show($('activity-warnings-again'), false);
   show($('activity-warnings'), problem || !!clean || !!live);
-  $('activity-warnings-fix').dataset.go = '';
+  Object.assign($('activity-warnings-fix').dataset, {go: '', pro: ''});
   show($('activity-warnings-progress'), !!going);
   if (going) {
     $('activity-warnings-count').textContent = going.count ? t('pagesShortActivity.m47', {"displayNumber": displayNumber(going.count.done), "displayNumber2": displayNumber(going.count.total), "percent": going.count.percent}) : '';
@@ -77,9 +78,8 @@ export function drawResultTop({run, warnings, partial, folded, added = 0, title 
     for (const id of ['activity-warnings-hint', 'activity-warnings-external', 'activity-warnings-limit', 'activity-warnings-more', 'activity-warnings-list']) show($(id), false);
     // Its next step opens the run's new jobs, newest first, as the header's link did (pages/activity.js #activity-go).
     show($('activity-warnings-fix'), !!clean.next);
-    $('activity-warnings-fix').dataset.pro = clean.next?.pro ? '1' : '';
     $('activity-warnings-fix').textContent = clean.next?.label || '';
-    Object.assign($('activity-warnings-fix').dataset, {view: clean.next?.view || '', rerun: '', sites: '', score: '', go: clean.next ? '1' : ''});
+    Object.assign($('activity-warnings-fix').dataset, {view: clean.next?.view || '', rerun: '', sites: '', score: '', go: clean.next ? '1' : '', pro: proFlag(clean.next)});
     show($('activity-warnings-log'), hasLog);   // never a link to "No log available"
     $('activity-warnings').classList.remove('is-folded');
     return {next: !!clean.next, clean: true};
