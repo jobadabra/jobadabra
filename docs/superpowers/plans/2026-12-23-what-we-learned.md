@@ -9,7 +9,6 @@ Never an invented fact. Private answers stay out. An answer typed for one job st
 - [x] 1/6 (#5295) Count what each form taught, and look in everything saved before asking (proof: desktop/test/unit/main/ask-sources.test.js @a45847e9)
 - [x] 2/6 (#5299) The screen: the right button, no file rows, no stray text (proof: desktop/test/unit/renderer/answers-layout.test.js @de0d910)
 - [x] 3/6 Preferences filled as our own guess; a sure guess with no saved fact is asked once more (proof: app-core/test/open-choice.test.js)
-- [ ] For the owner to decide, then in 4/6: fill a suggestion that rests on any saved fact once a second reading agrees. Today only where they live and relocation ("Yes, saved facts only")
 - [ ] 4/6 One check before every write: no duplicate, overlapping or confusing record; an answer nobody could judge waits with its words kept
 - [ ] 5/6 One tab "About you" in place of Your details and What we learned, as drawn; a render to the owner before the commit
 - [ ] 6/6 The questions list, with that screen: optional fields, "it depends", skip for good; an answer reaches the open forms waiting on it
@@ -30,6 +29,7 @@ PRs 1 and 2 were titled n/5; the owner's yes to the screen added one.
 ## Measured for 3/6 (made-up people and forms, on the Claude plan)
 - The preference line: 14 questions, 2 runs, 28 of 28 right. Filled: contact channel, interview language, T-shirt size. Not filled: text messages, talent pool, newsletter, shifts, travel, skills.
 - A stronger model for the second reading: not used. Sonnet 5.5 and Opus 5.5 gave the same verdict on 40 questions, 3 runs each; Opus would cost about 60% more per check.
+- Filling a suggestion that rests on any saved fact: not built. Of 17 such suggestions in two weeks, 11 were home or relocation (already filled once a second reading agrees) and 4 were permits or work history, which stay out.
 
 ## Left, not planned
 - Learning ahead of need (asking before a form does).
