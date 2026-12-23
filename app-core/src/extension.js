@@ -20,6 +20,7 @@ export { BILLED, billedTo, learnings, runData, runRecord };
 import { cvFactsBlock, CV_FACTS_RULE } from './cv-facts.js';
 import { FACT_KEYS, FACT_RULE, LINK_RULE, PRIVATE_RULE, PRIVATE_SCHEMA, floorBoxGuess, floorInventedFigure, floorJobSource, floorLinkKind, floorOfficeCommitment, floorUngrounded, typeGuess } from './answer-facts.js';
 import { applyPay, payPathOf } from './pay-convert.js';
+import { kitForForm, settleOld } from './kit-dates.js';
 import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
 import { answerRoute } from './answer-route.js';
 import { PERMIT_ASKS_SCHEMA, PERMIT_RULE, applyPermits } from './work-answer.js';
@@ -283,7 +284,8 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   // A typed name, e-mail, phone, address or home place must be in what this ask was given, never the signed-in account's (answer-facts.js floorUngrounded).
   const labelOf = Object.fromEntries(fields.map((f) => [f.field, f.label || '']));
   const priced = await applyPay(Array.isArray(result.answers) ? result.answers : [], result.pay_asks, fields, { fetchFn: env.fetchFn || globalThis.fetch });   // a salary in another currency or period, converted by the code
-  const counted = applyStart(priced, result.start_asks, { now: env.now?.() ?? Date.now() });   // an earliest start date counted by the code from the saved notice period
+  const now = env.now?.() ?? Date.now();
+  const counted = settleOld(applyStart(priced, result.start_asks, { now }), kit, { now });   // an earliest start date counted by the code from the saved notice period
   // A declaration about the person rests on a line they saved, found by the code and confirmed by one short question, or it is left (declared-facts.js); test mode invents by design and is never sent.
   const lines = savedLines({ profile, standard, cvFacts, mine });
   // A right-to-work question is answered from the person's one table, never by the AI (work-answer.js).
@@ -394,17 +396,8 @@ export function summary(row) {
   };
 }
 
-// Only what filling a form needs: never the job analysis or the JSON's other internals.
-function kitForForm(kit) {
-  return {
-    answers: (kit.answers || []).filter((a) => a.field).map(({ field, question, answer, needs_review, category, declares }) => ({ field, question, answer, needs_review: !!needs_review, category: category || '', ...(declares ? { declares } : {}) })),
-    cover_letter: kit.cover_letter || '',
-    check_before_sending: kit.check_before_sending || [],
-  };
-}
-
 // The kit route's one reply, from either store: the job without its row id and its place (the place is for the answer call only).
-const kitReply = ({ id, location, ...job }, kit) => json({ job, kit: kit ? kitForForm(kit) : null });
+const kitReply = ({ id, location, ...job }, kit, now) => json({ job, kit: kit ? kitForForm(kit, now) : null });
 
 export async function handleExtension(request, env) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -422,7 +415,7 @@ export async function handleExtension(request, env) {
           if (local) return json({ job: local, kit: null });
         }
         if (!found) return json({ error: 'not tracked', hint: 'Prepare a kit for this job first (📝 Prepare in Telegram).' }, 404);
-        return kitReply(found, await env.store.kit(found.id));
+        return kitReply(found, await env.store.kit(found.id), env.now?.());
       }
       const row = await findRow(env, job);
       if (!row && env.localJob) {
@@ -430,7 +423,7 @@ export async function handleExtension(request, env) {
         if (local) return json({ job: local, kit: null });
       }
       if (!row) return json({ error: 'not tracked', hint: 'Prepare a kit for this job first (📝 Prepare in Telegram).' }, 404);
-      return kitReply(summary(row), await readKit(env, row.id));
+      return kitReply(summary(row), await readKit(env, row.id), env.now?.());
     }
     // "Review my answer" (extension/panel-written.js): one AI read of the person's text, or the draft, for one open question. Never writes into the form.
     if (request.method === 'POST' && url.pathname === '/extension/review-answer') {

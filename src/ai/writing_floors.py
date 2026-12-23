@@ -65,13 +65,16 @@ OUR_MARK = re.compile(r'\((?:new|guess|two answers:[^()]*)\)|❓', re.IGNORECASE
 NOT_A_MATCH = 'Not a match: '
 
 
-def kit_floors(kit, ground):
+def kit_floors(kit, ground, today=None):
     """Applies the floors to a drafted kit (a dict as kit.SCHEMA); returns the kit, changed in place.
     No match: no letter and no drafted free text. Otherwise: no salary figure in the letter (the form asks for it), and no sentence with a figure nothing given supports."""
     checks = kit.setdefault('check_before_sending', [])
     # Why (A229, seen live 22 Dec 2026): the draft copied a "❓" from the standard answers as the day rate, and it was typed into the employer's form. Such an answer is no answer.
     for item in kit.get('answers') or []:
         if OUR_MARK.search(item.get('answer') or ''):
+            item['answer'], item['needs_review'] = '', True
+        # Why (A230, seen live 23 Dec 2026): an availability answer named a start date already past. The writer reads the date out (start_date, 'YYYY-MM-DD'); code only compares it with today.
+        elif today and re.fullmatch(r'\d{4}-\d{2}-\d{2}', item.get('start_date') or '') and item['start_date'] < today:
             item['answer'], item['needs_review'] = '', True
     if kit.get('eligible') is False:
         why = (kit.get('eligibility_note') or '').strip().rstrip('.') or 'the posting rules you out'

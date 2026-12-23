@@ -65,7 +65,7 @@ const isoDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '').trim())
 
 // Why (QA on 0.9.65, 18 Dec 2026, #06: "Your earliest start date" offered as 1 November 2026, a saved date already past): a start date the answer names that is before today is
 // asked again, never typed or offered for Use. The AI reads the date out of its answer (start_asks date); the code only compares it with today (UTC), never a word of the question.
-function passed(date, now) {
+export function passed(date, now) {
   if (!isoDay(date)) return false;
   const day = Date.parse(`${date}T00:00:00Z`);
   return Number.isFinite(day) && day < utcDay(now);

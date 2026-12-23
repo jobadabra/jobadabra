@@ -1,0 +1,26 @@
+// A drafted answer naming a start date that has passed is never typed or sent from the kit: it is asked again (A230). The kit's writer reads the date out of its own answer (start_date, src/ai/kit.py).
+import { passed } from './start-date.js';
+
+// A kit drafted before start_date existed says nothing about dates: any answer of it with a number in it is read again by the answer call, which judges what it means.
+const stale = (each, now) => (typeof each.start_date === 'string' ? passed(each.start_date, now) : /\d/.test(String(each.answer ?? '')));
+
+/** The kit's answers with the stale ones marked `old` (the fill takes their value off the page and asks again). */
+export const markOld = (answers = [], { now = Date.now() } = {}) => answers.map((each) => (stale(each, now) ? { ...each, old: true } : each));
+
+/**
+ * What the answer call says for a field the kit held a stale answer for: the same value, or a date the code counted from the notice period, stands; any other value
+ * is only proposed, so a new number is never typed on the AI's word alone. -> the answers.
+ */
+export function settleOld(answers, kit, { now = Date.now() } = {}) {
+  const old = new Map(markOld(kit?.answers, { now }).filter((each) => each.old && each.field && typeof each.start_date !== 'string').map((each) => [each.field, String(each.answer).trim()]));
+  return answers.map((a) => (old.has(a.field) && a.value !== '' && !a.computed && String(a.value).trim() !== old.get(a.field) ? { ...a, use: 'propose', guess: undefined } : a));
+}
+
+// Only what filling a form needs: never the job analysis or the JSON's other internals.
+export function kitForForm(kit, now) {
+  return {
+    answers: markOld(kit.answers, { now }).filter((a) => a.field).map(({ field, question, answer, needs_review, category, declares, old }) => ({ field, question, answer, needs_review: !!needs_review, category: category || '', ...(declares ? { declares } : {}), ...(old ? { old } : {}) })),
+    cover_letter: kit.cover_letter || '',
+    check_before_sending: kit.check_before_sending || [],
+  };
+}

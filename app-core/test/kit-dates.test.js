@@ -1,0 +1,26 @@
+// A230: a drafted answer naming a start date that has passed is never typed from the kit; an older kit's numbers are read again and never replaced by a new number on their own.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { markOld, settleOld } from '../src/kit-dates.js';
+
+const now = Date.parse('2026-12-23T10:00:00Z');
+const AVAILABLE = "1 month's notice, earliest start date 1st of November 2026";
+const kit = (...answers) => ({ answers: answers.map(([field, answer, start_date]) => ({ field, answer, ...(start_date === undefined ? {} : { start_date }) })) });
+
+test('A230: a new kit marks only a start date that has passed', () => {
+  const marked = markOld(kit(['a', AVAILABLE, '2026-11-01'], ['b', 'From 1 March 2027', '2027-03-01'], ['c', '9 years', '']).answers, { now });
+  assert.deepEqual(marked.map((each) => !!each.old), [true, false, false]);
+});
+
+test('A230: a kit written before start_date marks every answer with a number in it, so the answer call reads it', () => {
+  const marked = markOld(kit(['a', AVAILABLE], ['b', '+41 79 000 00 00'], ['c', '9'], ['d', 'Acme']).answers, { now });
+  assert.deepEqual(marked.map((each) => !!each.old), [true, true, true, false]);
+});
+
+test("A230: an old kit's right salary, phone and years come back unchanged; another number is only proposed, never typed", () => {
+  const old = kit(['pay', 'CHF 130000'], ['phone', '+41 79 000 00 00'], ['years', '9'], ['start', AVAILABLE]);
+  const said = (field, value, more) => ({ field, value, use: 'fill', ...more });
+  const same = [said('pay', 'CHF 130000'), said('phone', '+41 79 000 00 00'), said('years', '9'), said('start', '2027-01-24', { computed: 'notice' })];
+  assert.deepEqual(settleOld(same, old, { now }), same);
+  assert.deepEqual(settleOld([said('pay', 'CHF 150000'), said('years', '12'), said('other', '5'), said('phone', '')], old, { now }).map((a) => a.use), ['propose', 'propose', 'fill', 'fill']);
+});

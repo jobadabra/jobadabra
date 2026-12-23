@@ -1,6 +1,8 @@
 // A held form's desktop field shortcut follows its session's browser and never reopens a posting.
 import assert from 'node:assert/strict';
 import {markedKept, theirsOf} from '../lib/kept-theirs.js';
+import {kitForForm} from '../../app-core/src/kit-dates.js';
+import {oldValues, withoutOurMarks} from '../../extension/tab-pages.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -218,4 +220,12 @@ test('scenario: A229, a kept mark is left out of what a refill puts back, whoeve
   const kept = {answers: [each('q1', 'Expected day rate', '❓'), each('q2', 'Notice', 'One month (guess)', true), each('q3', 'Company', 'Acme', true)], cleared: []};
   assert.deepEqual(theirsOf(kept).map(value => value.field), ['q3']);
   assert.deepEqual(markedKept(kept), ['Expected day rate', 'Notice']);
+});
+
+// A230 (seen live 23 Dec 2026): a kit drafted on 22 Dec still named 1 November 2026 as the earliest start date.
+test('scenario: A230, a drafted start date that has passed is asked again, never typed from the kit', () => {
+  const kit = {answers: [{field: 'q1', question: 'Availability', answer: 'Earliest start date 1st of November 2026'}, {field: 'q2', question: 'Company', answer: 'Acme'}]};
+  const served = kitForForm(kit, Date.parse('2026-12-23T10:00:00Z')).answers, said = [];
+  assert.deepEqual(withoutOurMarks(served, (question, why) => said.push([question, why])).map(each => each.field), ['q2']);
+  assert.deepEqual([oldValues(served), said], [['Earliest start date 1st of November 2026'], [['Availability', 'old date']]]);
 });

@@ -54,3 +54,15 @@ test('A229: the one check names what it held and why, never the value', { skip }
   const { passed, held } = window.__jobadabraFillKit.holdValues([{ field: 'q1', question: 'Expected day rate', value: '❓', source: 'kit' }, { field: 'q2', value: 'Acme', source: 'kit' }]);
   assert.deepEqual(JSON.parse(JSON.stringify([passed.map(each => each.field), held])), [['q2'], [{ field: 'q1', question: 'Expected day rate', source: 'kit', reason: 'our_mark' }]]);
 });
+
+test('A230: a date gone old is taken off the page and the earlier fill never puts it back; what the person typed stays', { skip }, () => {
+  const AVAILABLE = 'Earliest start date 1st of November 2026';
+  const window = open(field('q1', 'Availability') + field('q2', 'Notice'));
+  window.__jobadabraOldValues = [AVAILABLE, '9'];
+  const at = id => window.document.getElementById(id);
+  at('q1').value = AVAILABLE; at('q2').value = '9';
+  window.__jobadabraFillKit.clearOurMarks(window.document);
+  assert.deepEqual([at('q1').value, at('q2').value], ['', '9']);   // "9" is too common to tell apart by value
+  const { held } = window.__jobadabraFillKit.holdValues([{ field: 'q1', value: AVAILABLE, source: 'the earlier fill' }, { field: 'q2', value: AVAILABLE, source: 'you', mine: true }, { field: 'q3', value: AVAILABLE, source: 'AI' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(held.map(each => [each.field, each.reason]))), [['q1', 'old_date']]);
+});
