@@ -11,6 +11,7 @@ import {ROOT} from './root.js';
 import {openCdpSession} from './cdp-session.js';
 import {openFrameTargets} from './frame-targets.js';
 import {leaveField} from './leave-field.js';
+import {keepPanelAway} from './panel-away.js';
 import {CV_FILES} from '../renderer/cv-files.js';
 import {traceOf} from '../renderer/live-trace.js';
 import {watchPictures} from './live-quiet.js';
@@ -127,7 +128,9 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     let input = () => {}, ended = () => {};
     const channel = {send: message => say('liveEvent', {session: id, message}), onMessage: fn => { input = fn; }, onClose: fn => { ended = fn; }};
     const quiet = watchPictures(cdp);
-    const view = {quiet, input: message => input(message), close: () => { quiet.stop(); ended(); frames.close(); },
+    const panelBack = say === toWindow ? keepPanelAway(cdp) : () => {};   // the drawer's view only, before its first picture: the own window, away from the drawer, keeps our panel
+    const over = () => { panelBack(); quiet.stop(); ended(); frames.close(); };
+    const view = {quiet, input: message => input(message), close: over,
       leave: async () => leaveField([cdp, ...(await frames.list().catch(() => [])).map(frame => frame.cdp)])};
     views.set(id, view);
     // Why (2026-10-28, review of the live-view fix): the window that shows the view (the app's or the page's own) marks it open once main says ok; when the page goes away on its own (a restart of the hidden form) it must hear it and ask again.
@@ -140,12 +143,12 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
         onFile: (slot, file) => { try { keepFile(id, slot, file); } catch (error) { log('apply', 'the chosen file could not be kept', {session: id, error: String(error?.code || 'failed')}); } }});
     } catch (error) {
       if (!stale(id, mine)) views.delete(id);
-      quiet.stop(); ended(); frames.close();
+      over();
       await cdp.detach().catch(() => {});
       log('apply', 'the live page could not be opened', {session: id});
       return {ok: false, error: 'The live page could not be opened. Press Watch live to ask again.'};
     }
-    if (stale(id, mine)) { quiet.stop(); ended(); frames.close(); await cdp.detach().catch(() => {}); return dropped; }
+    if (stale(id, mine)) { over(); await cdp.detach().catch(() => {}); return dropped; }
     opened.add(id);
     onPerson(id, false);
     return {ok: true};
