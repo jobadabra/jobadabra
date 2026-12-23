@@ -15,6 +15,8 @@ test('a cookie bar whose only button is "Ok" (a # link) is closed', { skip: !JSD
   const { closeConsent } = await import('../../extension/visit-page.js');
   let pressed = '';
   dom.window.document.getElementById('cn-accept-cookie').addEventListener('click', () => { pressed = 'ok'; });
-  assert.equal(closeConsent({ cookiesOnly: true }), 'Ok');
+  assert.equal(closeConsent({ cookiesOnly: true }), '', 'no word accepts by itself (A253): the app judges a notice with no choice');
+  assert.deepEqual(closeConsent({ list: true, cookiesOnly: true }), ['Ok']);
+  assert.equal(closeConsent({ press: 'Ok', cookiesOnly: true }), 'Ok');
   assert.equal(pressed, 'ok');
 });

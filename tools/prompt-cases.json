@@ -80,6 +80,12 @@
       "cases": ["desktop/test/unit/main/details-review-letter.test.js", "desktop/test/unit/main/profile-meaning.test.js"],
       "prompts": {"desktop/lib/profile-move.js": ["INSTRUCTIONS", "ORGANIZE_INSTRUCTIONS"]}
     },
+    "cookie-buttons": {
+      "live": false,
+      "about": "What each button of a cookie banner does, and that a pop-up closer never accepts cookies (A253, 23 Dec 2026: 'Manage preferences' and 'Allow all' got 'Allow all'): a decline, else the settings, never an accept on a guess. Offline: schema and refusals; the real model answered 20 banners in 9 languages, twice each, right (23 Dec 2026).",
+      "cases": ["desktop/test/unit/main/cookie-buttons.test.js", "desktop/test/unit/main/popup-pick.test.js"],
+      "prompts": {"desktop/lib/popup-pick.js": ["INSTRUCTIONS", "COOKIE_INSTRUCTIONS"]}
+    },
     "consent-choice": {
       "live": false,
       "about": "Exact affirmative consent choices: offline schema and refusal guards; accepts the same consent kinds as app-core CONSENT_RULE (A163: keeping data for future roles; 23 Dec 2026: certifications and agreements such as arbitration too), never a fact about the person, a signature or marketing",

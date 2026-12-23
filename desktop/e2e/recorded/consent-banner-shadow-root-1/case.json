@@ -50,10 +50,7 @@
     }
    }
   ],
-  "/extension/pick-choice": {
-   "ok": true,
-   "choice": "Alles ablehnen"
-  }
+  "/extension/cookie-buttons": {"ok": true, "does": {"Alles ablehnen": "decline", "Alles akzeptieren": "accept"}}
  },
  "expect": {
   "told": [
