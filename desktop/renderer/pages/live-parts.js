@@ -32,6 +32,9 @@ export function paintFold(count) {
   more.hidden = !count;
 }
 
+/** A Chrome session's fold is plain Details; one of Jobadabra's own forms gets its count with its card (session-live.js). */
+export const plainFold = item => { if (!item.background) paintFold(null); };
+
 /**
  * A site's check opens the live view by itself, once each time a check comes: Hide stays hidden. `v`: the open view; `watch(found)`: opens it, `found`: the page scrolled to the check, so the opening keeps that place.
  * It only looks: it never opens a closed form again, takes no focus from a box the person types in, and solves nothing.

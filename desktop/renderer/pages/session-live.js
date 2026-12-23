@@ -340,6 +340,21 @@ function statusOf(v, item, card, form, drafts) {
   return drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id), facts: v.facts, count: oneCount(form), names: openNames(form, {drafts, boxes: (v.facts?.left || []).map(box => box.label), letter: letterDropped(item.background, form) || !!letterLeft(item.id)}),   // A135: the letter counts too
     pageLeft: !!v.asks?.pageLeft()});
 }
+/** The marks on the live picture where fields are left, and the line that names those the list does not. `form`: the form's report. */
+function paintMarks(v, card, form) {
+  // Why (16 Dec 2026, owner approved the render): with fields left the marks are numbered as the banner names them, so the person sees which box is which.
+  const left = card.marks ? (v.facts?.left || []) : [];
+  v.marks.replaceChildren(...left.map((box, at) => {
+    const mark = Object.assign(el('span', 'live-mark'), {title: box.label, style: `left:${box.x * 100}%;top:${box.y * 100}%;width:${box.w * 100}%;height:${box.h * 100}%`});
+    if (card.show) mark.append(el('b', 'live-mark-n', String(at + 1)));
+    return mark;
+  }));
+  // A card that asks in the drawer already lists those fields and ends with Send: the banner names only the others, without "press the page's Submit".
+  const listed = new Set(card.asks || card.names ? askedItems(form).map(one => keyOf(one.label)) : []);
+  const others = left.map((box, at) => ({label: box.label, text: `${at + 1} ${box.label}`})).filter(one => !listed.has(keyOf(one.label))), list = others.map(one => one.text).join(' · ');
+  v.left.hidden = !(card.show && others.length);
+  v.left.replaceChildren(...(v.left.hidden ? [] : [el('span', '', card.asks || card.names ? t('pagesReadyTab.alsoOnPage', {list}) : t('helperFlow.thingsLeft', {count: others.length, list}))]));
+}
 function drawCard(item, on = view?.on) {
   const form = on?.formState?.(item.id) || item.background, drafts = readyDrafts(item.background, form);
   const letter = letterDropped(item.background, form), named = askedItems(form).filter(one => !drafts.includes(one.label)).length + (letter ? 1 : 0);   // what the drawer's one list asks: the number said is the number of its rows
@@ -360,18 +375,7 @@ function drawCard(item, on = view?.on) {
   drawStage(v);
   v.filling.hidden = !card.filling;
   v.filling.replaceChildren(el('span', 'spinner'), el('span', '', t('pagesShortSettings.m306', {"filling": card.filling})));
-  // Why (16 Dec 2026, owner approved the render): with fields left the marks are numbered as the banner names them, so the person sees which box is which.
-  const left = card.marks ? (v.facts?.left || []) : [];
-  v.marks.replaceChildren(...left.map((box, at) => {
-    const mark = Object.assign(el('span', 'live-mark'), {title: box.label, style: `left:${box.x * 100}%;top:${box.y * 100}%;width:${box.w * 100}%;height:${box.h * 100}%`});
-    if (card.show) mark.append(el('b', 'live-mark-n', String(at + 1)));
-    return mark;
-  }));
-  // A card that asks in the drawer already lists those fields and ends with Send: the banner names only the others, without "press the page's Submit".
-  const listed = new Set(card.asks || card.names ? askedItems(on?.formState?.(item.id) || item.background).map(one => keyOf(one.label)) : []);
-  const others = left.map((box, at) => ({label: box.label, text: `${at + 1} ${box.label}`})).filter(one => !listed.has(keyOf(one.label))), list = others.map(one => one.text).join(' · ');
-  v.left.hidden = !(card.show && others.length);
-  v.left.replaceChildren(...(v.left.hidden ? [] : [el('span', '', card.asks || card.names ? t('pagesReadyTab.alsoOnPage', {list}) : t('helperFlow.thingsLeft', {count: others.length, list}))]));
+  paintMarks(v, card, form);
   // A closed form keeps what it still asked the person, with a box to answer each (asked-list.js): the row's "answer 1 question" has its answer here.
   // A field written from here stays said ("Filled in the page") while the same form goes on, is reviewed or is ready (A01); a new question draws a new block.
   keepTyped(v);

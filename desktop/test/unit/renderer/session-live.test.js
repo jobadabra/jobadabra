@@ -156,7 +156,7 @@ test('"Nothing has been sent yet" is never said once Send was pressed or its out
 });
 
 // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling", then "Yes, ship it" on the render; mockup board 4): questions the form still asks are answered in the drawer;
-// one main button is the row (owner, 19 Dec 2026, the drawer render), and what no question can take (a file, a special picker) keeps its way in the ⋯: Show it on a held page.
+// each question has its own button and the footer is the Send that comes after (owner, 23 Dec 2026, on the drawings, "Yes, build it (Recommended)"); what no question can take (a file, a special picker) keeps its way in the ⋯: Show it on a held page.
 test('a form that still asks named questions has one main button, Send (off until nothing is left) or Continue; on a held page Show it and Open in my browser wait in the ⋯', () => {
   const closed = liveCard({state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1}, facts(1), {at, asks: 2});
   assert.deepEqual([closed.kind, closed.asks], ['closed', 2]);

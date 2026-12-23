@@ -223,6 +223,20 @@ function refusedOf(memory, items) {
   return refused;
 }
 
+const blankRow = (id, item) => ({id, item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')});
+/** One open question as a row: its name, its control or its way to the live preview, and its note. `how`: askedList's own options, with `inTurn` (one write at a time) and `refused` (refusedOf). */
+function openRow(row, number, {write, inTurn, namesOnly, pageOnly, showInPage, typed, isLast, keep, inView, only, refused, onRefused}) {
+  const {item} = row, line = el('div', 'ss-ask-line'), takes = pageOnly ? () => {} : inTurn;
+  if (refused.has(item.label)) row.refused = refused.get(item.label);
+  if (onRefused) row.refuse = was => { refused.set(item.label, was); keep?.(item, null, 'refused', was); onRefused(); };
+  if (!namesOnly) line.append(...controls(row, {write: takes, showInPage, typed, isLast, keep, inView, only}));
+  line.append(...knockMark(item));
+  draftHooks(row, line, {write: inTurn, showInPage, isLast, keep});
+  row.body.append(...rowHead(item, write && !namesOnly && row.refused === undefined), line);
+  if (!namesOnly) rowNote(row, line, takes);
+  row.node.append(el('span', 'ss-need-num', String(number)), row.body);
+}
+
 /**
  * `letter`: the form did not keep the cover letter. `pageOnly`: an open page that takes no answer from here: each question has the way to its field. `inView`: the question the live preview stands at. `onRefused()`: the page refused an answer; the list is to be drawn again.
  * `state`: the form's report. `write(item, {value} | {key, picks} | {tick, key, text}, {last})` -> 'done' | 'gone' | 'refused' (the page's own no) | 'failed': puts one answer, or the person's tick of exactly that text, into the held page; null on a closed form, whose answers go
@@ -233,20 +247,11 @@ export function askedList(state, {write = null, namesOnly = false, pageOnly = fa
   const shownItems = [...askedItems(state), ...(letter ? [letterItem()] : [])].map(item => (pageOnly ? {...item, kind: 'page'} : item)), refused = refusedOf(memory, shownItems), merged = memory ? withMemory(shownItems, memory) : shownItems.map(item => ({item}));
   if (!shownItems.length && !merged.some(each => each.shown !== undefined || each.live)) return null;
   const only = merged.length === 1, rows = [], isLast = row => (memory?.list?.rows || rows).every(other => other === row || other.done), list = el('ol', 'ss-asked');
-  const inTurn = writeInTurn(write, memory || {});
+  const how = {write, inTurn: writeInTurn(write, memory || {}), namesOnly, pageOnly, showInPage, typed, isLast, keep, inView, only, refused, onRefused};
   for (const {id, item, shown, live} of merged) {
     if (live) { rows.push(live); list.append(live.node); continue; }
-    const row = {id, item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')};
-    if (shown !== undefined) { renderKept(row, rows.length + 1, shown); rows.push(row); list.append(row.node); continue; }
-    const line = el('div', 'ss-ask-line'), takes = pageOnly ? () => {} : inTurn;
-    if (refused.has(item.label)) row.refused = refused.get(item.label);
-    if (onRefused) row.refuse = was => { refused.set(item.label, was); keep?.(item, null, 'refused', was); onRefused(); };
-    if (!namesOnly) line.append(...controls(row, {write: takes, showInPage, typed, isLast, keep, inView, only}));
-    line.append(...knockMark(item));
-    draftHooks(row, line, {write: inTurn, showInPage, isLast, keep});
-    row.body.append(...rowHead(item, write && !namesOnly && row.refused === undefined), line);
-    if (!namesOnly) rowNote(row, line, takes);
-    row.node.append(el('span', 'ss-need-num', String(rows.length + 1)), row.body);
+    const row = blankRow(id, item), at = rows.length + 1;
+    if (shown !== undefined) renderKept(row, at, shown); else openRow(row, at, how);
     rows.push(row);
     list.append(row.node);
   }

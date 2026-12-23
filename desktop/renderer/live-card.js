@@ -259,6 +259,19 @@ const KIND_BUTTONS = {
   held: card => ({row: card.row, menu: card.status.working ? [] : ['skip']}),   // a form our server keeps open (held-card.js)
 };
 
+/** The action row of a card with no list of its own: the app's Stop, the page's Submit, the one way on named after its step, or the Send that waits. */
+function stepRow(card) {
+  const row = card.kind === 'filling' || card.stop ? ['stop'] : card.submit?.on ? ['submit'] : card.submit?.hint && !card.show ? ['hint'] : [];
+  // The way on named after its step (next-step.js); each opens the live page large. The hint beside it says how it is sent after that.
+  const step = card.kind === 'check' ? 'solveCheck' : card.kind === 'review' ? card.step : '';
+  // Why-changed: the footer said Answer, Finish the form or Solve the check beside the same thing above it — owner, 23 Dec 2026, on the pictures, via coordinator 27, "Yes, build it (Recommended)": each open item has one place and one
+  // button (its row, or the live view a check opens by itself), and the footer is Send, off until nothing is left. A form with fields left that no row names keeps its one way in here: finishForm.
+  if (step === 'signIn') row.length = 0;   // nothing to submit before the sign-in
+  if (step === 'solveCheck' || (step === 'finishForm' && card.names)) row.splice(0, row.length, ...laterRow(card));
+  else if (step) row.unshift(step);
+  return row;
+}
+
 /**
  * Pure: the drawer's buttons for a card, by name, where each one goes: `row` (the action row, the first one primary) or `menu` (the drawer's ⋯). `window`: Show in a window is offered here.
  * Names: removeJob, cancelRun, signIn, finishForm, renewLinkedin, stop, submit, sendLater, hint, showIt, sent, unsure, lookAtForm, wasNotSent, fillAgain, answerHere, continueFilling, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
@@ -268,14 +281,7 @@ export function liveButtons(card, {window = false} = {}) {
   if (card.saved) return {row: ['fillAgain'], menu: ['skip']};
   if (card.asks) return askButtons(card, window);
   if (KIND_BUTTONS[card.kind]) return KIND_BUTTONS[card.kind](card);
-  const row = card.kind === 'filling' || card.stop ? ['stop'] : card.submit?.on ? ['submit'] : card.submit?.hint && !card.show ? ['hint'] : [];
-  // The way on named after its step (next-step.js); each opens the live page large. The hint beside it says how it is sent after that.
-  const step = card.kind === 'check' ? 'solveCheck' : card.kind === 'review' ? card.step : '';
-  // Why-changed: the footer said Answer, Finish the form or Solve the check beside the same thing above it — owner, 23 Dec 2026, on the pictures, via coordinator 27, "Yes, build it (Recommended)": each open item has one place and one
-  // button (its row, or the live view a check opens by itself), and the footer is Send, off until nothing is left. A form with fields left that no row names keeps its one way in here: finishForm.
-  if (step === 'signIn') row.length = 0;   // nothing to submit before the sign-in
-  if (step === 'solveCheck' || (step === 'finishForm' && card.names)) row.splice(0, row.length, ...laterRow(card));
-  else if (step) row.unshift(step);
+  const row = stepRow(card);
   const menu = [];
   // Open in my browser: the one way on of a form our servers filled; for any other card it waits in the ⋯ (owner, 17 Dec 2026: "only the most relevant shows, the rest is hidden").
   (card.kind === 'served' ? row : menu).push('openBrowser');
