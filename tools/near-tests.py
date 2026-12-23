@@ -200,6 +200,8 @@ def main(argv=None):
         node = find_node()[0] if any(area in FOLDERS or area == 'integration' for area, _ in ordered) else None
         env = dict(os.environ, JOBADABRA_DISABLE='mail,notion,telegram,google_jobs')   # as tools/check.py runs a suite
         env.pop('E2E_HEADED', None)   # never a visible browser from a push
+        # Why (23 Dec 2026): ship.sh's own settings reached the tests it ran; with SHIP_MODE=pr a test of ship.sh took the PR path and failed only here.
+        env = {name: value for name, value in env.items() if not name.startswith('SHIP_')}
         waited = time.monotonic()
         held = one_at_a_time(say)
         waited = time.monotonic() - waited   # another run's time is not this one's budget
