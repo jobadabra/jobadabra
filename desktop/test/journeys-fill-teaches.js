@@ -63,3 +63,18 @@ test('scenario: an answer typed at Submit whose line changes each time it is wri
   assert.equal(asked, waiting.MAX_TRIES);
   assert.deepEqual(waiting.list(storage).map(each => each.value), ['Up to 50%'], 'their words are kept');
 });
+
+// Seen live on 0.9.105 (23 Dec 2026): after a restart six kept forms were filled again, and the answers put back were judged as new ones.
+test('scenario: a kept form filled again after a restart teaches nothing and asks the AI nothing; a question new to it still does', async () => {
+  const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-refill-')), {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({store: 'sqlite', telemetry: false});
+  let asked = [];
+  const client = {messages: {create: async request => { asked = JSON.parse(String(request.messages[0].content).split('<answers>\n')[1].split('\n</answers>')[0]).map(each => each.label);
+    return {content: [{type: 'text', text: '{"verdicts": []}'}]}; }}};
+  const labels = ['Main programming language', 'Largest team led'], run = sources => ({trace: labels.map(label => ({label, outcome: 'filled'})),
+    debug: {form: [], answers: labels.map((question, at) => ({field: `q${at}`, question, value: 'Go', source: sources[at]}))}});
+  assert.equal(await learnings.learn(storage, {answers: learnings.fromFill(run(['the earlier fill', 'the earlier fill'])), client}), null);
+  assert.deepEqual(asked, []);
+  await learnings.learn(storage, {answers: learnings.fromFill(run(['the earlier fill', 'Claude (on the page)'])), client});
+  assert.deepEqual(asked, ['Largest team led']);
+});

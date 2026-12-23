@@ -98,15 +98,18 @@ export function salarySeed(profile, done = '') {
   return minimum && place && sig !== done ? {answers: [{label: SEED_LABEL, value: minimum, state: 'new'}], place, sig} : null;
 }
 
+// Why (27, seen live on 0.9.105, 23 Dec 2026): a restart gave six kept forms their answers back, and each was judged again as new: 6 AI calls and 3 records with no new word from anyone.
+// 'the earlier fill': how the extension names an answer the app gave back (extension/answer-chain.js withQuote).
+const GIVEN_BACK = new Set(['kit', 'the earlier fill']);
 /**
- * A fill's answers worth learning from (extension/flow.js debug.answers): the ones the fill's AI wrote, not the kit's (those came from the learnings), and that
+ * A fill's answers worth learning from (extension/flow.js debug.answers): the ones the fill's AI wrote, not the kit's (those came from the learnings) nor those given back from an earlier fill (they were judged then), and that
  * the form took (a trace row of that label "filled"). -> [{label, value, state: 'guess' (typed as our own guess, or the AI said it was unsure) | 'new'}].
  */
 export function fromFill(run) {
   const filled = new Set((run?.trace || []).filter(row => row.outcome === 'filled').map(row => clean(row.label)));
   const labelOf = answer => clean(answer.question || (run?.debug?.form || []).find(field => field.field === answer.field)?.label);
   const hidden = new Set((run?.private || []).map(clean));   // what the fill marked private is never learned from
-  return (run?.debug?.answers || []).filter(answer => answer.source && answer.source !== 'kit' && filled.has(labelOf(answer)) && !hidden.has(labelOf(answer)) && typeof answer.value === 'string')
+  return (run?.debug?.answers || []).filter(answer => answer.source && !GIVEN_BACK.has(answer.source) && filled.has(labelOf(answer)) && !hidden.has(labelOf(answer)) && typeof answer.value === 'string')
     .map(answer => ({label: labelOf(answer), value: answer.value, state: answer.guess || answer.confidence === 'low' ? 'guess' : 'new'}));
 }
 
