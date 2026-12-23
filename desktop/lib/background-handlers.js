@@ -37,6 +37,7 @@ import {isTwin} from './twin.js';
 import {startDailyCounts} from './learning-day.js';
 import {startLearnLater} from './learn-later.js';
 import {mailAfterSendParts, startMailAfterSend} from './mail-after-send.js';
+import {mailPushParts, startMailPush} from './mail-push.js';
 import {watchUnreached} from './unreached-forms.js';
 import {takeUpdateRecovery} from './update-apply-recovery.js';
 import {tellContinuing} from './background-continue-notice.js';
@@ -192,6 +193,7 @@ export function registerBackgroundHandlers(ctx) {
     }, powerMonitor, {covered: () => serversRunSearch(storage), online: networkUp,
       mailBusy: () => !!pipeline.running() || pipeline.queued().length > 0});
     startMailAfterSend(storage, mailAfterSendParts(storage, {pipeline, log, notionGate}));   // one Gmail check soon after applications are sent (A182); never in a twin
+    startMailPush(storage, mailPushParts(storage, {pipeline, log, notionGate}));   // a check soon after Google says the mailbox changed (off until our site switches it on); never in a twin
     setInterval(announceRuns, 5000);
     startScheduledApply(storage, {applyBatch, tailor: tailorFor, powerMonitor});   // Ready to send and Apply for me (off until the person turns one on; never in a twin); after announceRuns, whose first look marks what is already history
     scheduleResume(pipeline, storage, {cloud: !!storage.settings().cloud?.repo, begin: resumeQueue, delayMs: resumeDelay()});  // after the schedule's own catch-up check has queued what's due; the queue is read now, not then

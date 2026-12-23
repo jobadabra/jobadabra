@@ -28,6 +28,7 @@ import {recordsHeld} from './learning-day.js';
 import {chainCounts} from './answer-chain.js';
 import {reportPresses} from './press-line.js';
 import {startKnockoutCounts} from './knockout-counts.js';
+import {startMailPushCounts} from './mail-push.js';
 import {startFactCounts} from './check-facts-counts.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
 import {scheduledKind} from './scheduled-sessions.js';
@@ -100,6 +101,7 @@ export function registerTelemetryHandlers(ctx) {
     onSearchDone(info => { void reportSearch(storage, telemetry, info); });   // one report per finished Find jobs run (lib/search-report.js)
     server.setAppliedHook(info => track('applied', info));
     startKnockoutCounts(track);
+    startMailPushCounts(track);
     startFactCounts(track);
     startReliabilityRecords({storage, version: identity.version});   // one record per job, kept here (lib/reliability-records.js)
     const counted = ({facts, url, mode}) => { const fields = applicationFields({facts, mode, chain: chainCounts(storage, url), form: formCounts(storage, url)}); if (fields) telemetry.record('application', fields); };
