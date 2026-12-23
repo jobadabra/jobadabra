@@ -18,16 +18,21 @@ const toasts = [], on = {toast: (...args) => toasts.push(args)};
 const names = () => calls.map(([name]) => name);
 const reset = () => { calls.length = 0; toasts.length = 0; keepReply = null; reply = {ok: true, written: [], judged: true}; };
 
-test('the answer goes into the page, then main keeps it by its own verdict; the person is asked nothing, one toast names what was saved for next time', async () => {
+const settled = () => new Promise(resolve => setImmediate(resolve));   // the keeping is not awaited by the press
+
+test('the answer goes into the page, then main keeps it by its own verdict; the person is asked nothing, no toast: each answer hears where it was kept', async () => {
   reset();
-  assert.equal(await answerInPage(item, [...given, {question: 'Why this company?', value: 'I like it'}], on), 'done');
+  keepReply = null;
+  const told = [], one = (question, value) => ({question, value, toldSaved: saved => told.push([question, saved])});
+  assert.equal(await answerInPage(item, [one('Notice period', 'One month'), one('Why this company?', 'I like it')], on), 'done');
+  await settled();
   assert.deepEqual(calls, [['inPage', 's1', [{label: 'Notice period', value: 'One month'}, {label: 'Why this company?', value: 'I like it'}]], ['kept', 'Notice period', 'One month', 's1'], ['kept', 'Why this company?', 'I like it', 's1']]);
-  assert.equal(toasts.length, 1, 'one toast informs');
-  assert.equal(toasts[0][0], 'Answer saved');
-  assert.equal(toasts[0][1], 'Notice period', 'it names what was saved for next time, and only that');
-  reset();
-  await answerInPage(item, [{question: 'Why this company?', value: 'I like it'}], on);
-  assert.equal(toasts.length, 0, 'an answer that stays with this application says nothing');
+  assert.deepEqual(told, [['Notice period', null], ['Why this company?', {here: true}]], 'saved without a named record says nothing; the other stays with this application');
+  keepReply = {ok: true, saved: true, record: {question: 'Main programming language', answer: 'Mostly Go'}};
+  await answerInPage(item, [one('Which language do you use most?', 'go mostly')], on);
+  await settled();
+  assert.deepEqual(told.at(-1)[1], {record: keepReply.record}, 'the general words it was saved in');
+  assert.equal(toasts.length, 0);
 });
 
 test('a page that is gone goes back to Fill it again; a page that took nothing says so and keeps nothing', async () => {
@@ -60,15 +65,15 @@ test('one of two answers refused: one notice names that field, nothing is kept, 
   assert.doesNotMatch(toasts[0][1], /Notice period/);
 });
 
-test('several questions: the keeping comes once, after the last answer, about all of them, and one toast names them', async () => {
+test('several questions: each answer is kept as soon as it is in, so a drawer closed before the last one loses none', async () => {
   reset();
-  const salary = {question: 'Salary', value: '90000'};
   assert.equal(await answerInPage(item, given, on, {more: true}), 'done');
-  assert.deepEqual(names(), ['inPage'], 'nothing kept while a question is left');
-  assert.equal(await answerInPage(item, [salary], on, {earlier: given}), 'done');
-  assert.deepEqual(calls.filter(([name]) => name === 'kept').map(([, question]) => question), ['Notice period', 'Salary']);
-  assert.equal(toasts.length, 1);
-  assert.equal(toasts[0][1], 'Notice period · Salary');
+  await settled();
+  assert.deepEqual(names(), ['inPage', 'kept']);
+  assert.equal(await answerInPage(item, [{question: 'Salary', value: '90000'}], on), 'done');
+  await settled();
+  assert.deepEqual(calls.filter(([name]) => name === 'kept').map(([, question]) => question), ['Notice period', 'Salary'], 'each once');
+  assert.equal(toasts.length, 0);
 });
 
 test('an agreement ticked in the drawer goes in with its key and text, and is never kept as an answer', async () => {
@@ -77,8 +82,9 @@ test('an agreement ticked in the drawer goes in with its key and text, and is ne
   assert.equal(await answerInPage(item, [tick], on), 'done');
   assert.deepEqual(calls, [['inPage', 's1', [{label: 'I certify this is accurate', tick: true, key: 'r-1', text: 'Everything here is accurate.'}]]], 'written, nothing kept');
   reset();
-  assert.equal(await answerInPage(item, [tick], on, {earlier: given}), 'done');
-  assert.deepEqual(calls.filter(([name]) => name === 'kept').map(([, question]) => question), ['Notice period'], 'the typed answer before it is still kept, alone');
+  assert.equal(await answerInPage(item, [...given, tick], on), 'done');
+  await settled();
+  assert.deepEqual(calls.filter(([name]) => name === 'kept').map(([, question]) => question), ['Notice period'], 'the typed answer beside it is still kept, alone');
 });
 
 // Codex review on #5020: the drawer's answers carry their control; an element cannot cross Electron's bridge, so the call failed before main could say the page was gone.
@@ -96,7 +102,7 @@ test('the options picked of a several-choice question go in as a list with the f
   assert.deepEqual(calls, [['inPage', 's1', [{label: 'Tools', key: 'g-1', picks}]]]);
 });
 
-test('an answer to a permit question that names no place is written and never kept, also when the keeping comes after a later answer (A86)', async () => {
+test('an answer to a permit question that names no place is written and never kept (A86)', async () => {
   reset();
   const permit = {question: 'Are you authorized to work in the location of the role?', value: 'No'};
   reply = {ok: true, written: [{label: permit.question, found: true, ok: true}], formOnly: [permit.question]};
@@ -104,13 +110,15 @@ test('an answer to a permit question that names no place is written and never ke
   assert.equal(await answerInPage(item, [permit], on), 'done');
   assert.equal(names().includes('kept'), false, 'nothing to keep');
   reply = {ok: true, written: [{label: 'Notice period', found: true, ok: true}], formOnly: []};
-  assert.equal(await answerInPage(item, given, on, {earlier: [permit]}), 'done');
+  assert.equal(await answerInPage(item, given, on), 'done');
+  await settled();
   assert.deepEqual(calls.filter(([name]) => name === 'kept'), [['kept', 'Notice period', 'One month', 's1']]);
 });
 
 test('a keeping that failed says so in one toast and stops; the answer is in the page', async () => {
   reset(); keepReply = {ok: false, error: 'Notion: down'};
   assert.equal(await answerInPage(item, [...given, {question: 'Salary', value: '90000'}], on), 'done');
+  await settled();
   assert.deepEqual(calls.filter(([name]) => name === 'kept').length, 1, 'stopped at the first failure');
   assert.equal(toasts.length, 1);
   assert.deepEqual([toasts[0][0], toasts[0][1], toasts[0].at(-1)], ['Answer not saved', 'Notion: down', 'bad']);

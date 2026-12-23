@@ -123,14 +123,14 @@ test('actual learned save emits a localized notice without AI, network or real p
       setLocale(locale);
       const storage = createStorage(path.join(dir, locale), {encrypt: value => value, decrypt: value => value});
       storage.saveSettings({store: 'sqlite', telemetry: false});
-      const notices = [], raw = '1 Fictional {value} Lane';
+      const told = [], raw = '1 Fictional {value} Lane';
       const result = await save(storage, {items: [{label: 'Street', value: raw}]}, {
-        notify: (...args) => notices.push(args), client: {messages: {create: forbidden}}, fetcher: forbidden});
+        learned: count => told.push(count), client: {messages: {create: forbidden}}, fetcher: forbidden});
       assert.deepEqual(forbiddenCalls, [], 'no attempted network/AI calls, even if production catches their errors');
       assert.deepEqual(result, {ok: true, count: 1});
-      assert.deepEqual(notices, [[activityText('remembered', {count: 1}), activityText('learnedBody'), {view: 'settings', section: 'profile'}, 'good']]);
+      assert.deepEqual(told, [1], 'counted for the one message at the end (lib/learned-told.js)');
       assert.ok(storage.readText('profile.md').includes(raw));
-      if (locale !== 'en') assert.notEqual(notices[0][0], 'Remembered 1 answer');
+      if (locale !== 'en') assert.notEqual(activityText('remembered', {count: 1}), 'Learned 1 new thing');
     }
   } finally {globalThis.fetch = previousFetch; fs.rmSync(dir, {recursive: true, force: true});}
 });

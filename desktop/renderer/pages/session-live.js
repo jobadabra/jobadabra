@@ -20,7 +20,7 @@ import {onLeaveView} from './view-leave.js';
 import {START, step, streaming} from '../live-view-state.js';
 import {plainError} from '../run-warnings.js';
 import {askedList, LETTER} from './asked-list.js';
-import {checkOpens, filledCount, paintFold, sendLater} from './live-parts.js';
+import {checkOpens, filledCount, foldAnswered, paintFold, sendLater} from './live-parts.js';
 import {askedItems, openNames, readyDrafts, spotOf, typedIn} from '../asked-items.js';
 import {keyOf} from '../question-filter.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
@@ -272,13 +272,10 @@ function asksBlock(v, item, card, on) {
   const state = on?.formState?.(item.id) || item.background, letter = letterDropped(item.background, state), inView = streaming(v.state) ? v.finishing || '' : '', key = [item.id, card.kind, !!card.names, JSON.stringify(askedItems(state)), letter, inView, [...v.askedMemory?.refused?.keys() || []].join('|')].join('\n');
   if (v.asks && v.asksKey === key) return v.asks;
   v.asksKey = key;
-  v.given ||= [];   // what was written into this form so far, for the one keep question after the last answer
   // A held page takes each answer as it is given; the run goes on after the last one. A closed form's answers go in with Fill it again.
   const write = answersInPage(item) && card.kind !== 'closed' ? async (asked, answer, {last}) => {
-    const given = [{question: asked.label, ...answer}], earlier = v.given;
-    v.given = last ? [] : answer.value !== undefined ? [...earlier, ...given] : earlier;   // the last answer's keep question is about all of them; a question the form asks later starts a new one (Claude review on #5006). A tick is for this form only: never in the keep question
-    const result = await answerInPage(item, given, on, {more: !last, earlier});
-    if (result !== 'done') v.given = earlier;
+    const given = [{question: asked.label, ...answer, toldSaved: saved => { asked.saved = saved; v.asks?.showSaved?.(asked); }}];
+    const result = await answerInPage(item, given, on, {more: !last});
     asked.landed = given[0].landed;
     if (asked.landed?.details?.ok === false && asked.landed.details.label) v.typed[asked.landed.details.label] ||= answer.value;   // the box is asked next: one press on Use
     return result;
@@ -392,7 +389,9 @@ function drawCard(item, on = view?.on) {
   $('ss-next-title').textContent = status.title;   // the hidden heading says what the band says
   const day = asksIfSent(card) ? (v.day ||= sentDay(item)) : null;   // kept with the view: an edited day survives a redraw
   const review = !status.working && showsReview(item, card) ? answersOf(v) : null;
-  drawInPlace($('ss-question'), [statusBand(status, {id: item.id, watch: watchButton(v, card)}), ...livePart(v, card), ...(review ? [review.root] : []), ...(day ? [day] : []), ...(asks ? [asks] : [])]);
+  const folded = !!asks && asks.left() === 0 && !asks.busyRows().length;   // all answered: the rows move into the Details fold (owner, 23 Dec 2026)
+  drawInPlace($('ss-question'), [statusBand(status, {id: item.id, watch: watchButton(v, card)}), ...livePart(v, card), ...(review ? [review.root] : []), ...(day ? [day] : []), ...(asks && !folded ? [asks] : [])]);
+  foldAnswered(folded ? asks : null);
   focusAsked(item, asks);
   paintFold(review || status.kind === 'ready' ? 0 : filledCount(form));
   checkOpens(v, card, {find: v.on?.findCheck || on?.findCheck, current: () => view === v && !isAway(v.id), watch: found => { keepPlaceFor = found ? v.id : ''; dispatch(v, {type: 'watch'}); keepPlaceFor = ''; }});

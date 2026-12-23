@@ -1,6 +1,7 @@
 // App-owned activity notification copy; raw user/provider text is interpolated once and never translated.
 export default {
-  "learnedBody": "Les prochains formulaires posant les mêmes questions seront remplis pour vous. Consultez ou corrigez les réponses dans Profil → Ce que nous avons appris.",
+  "learnedBody": "Vos prochains formulaires en tiendront compte.",
+  "see": "Voir",
   "transcriptTitle": "Transcription prête",
   "transcriptBody": "{title} : nommez les intervenants, choisissez l’offre, puis cliquez sur Enregistrer.",
   "transcriptSaved": "{title} : déjà enregistré ; nommez les intervenants, choisissez l’offre, puis cliquez sur Enregistrer.",
@@ -24,9 +25,9 @@ export default {
   "postingGone": "Cette offre n’existe plus : rien n’a été rempli ni envoyé.",
   "notStarted": "Jobadabra n’a pas pu lancer cette candidature. Ouvrez-la pour réessayer.",
   "remembered": {
-    "one": "{count} réponse mémorisée",
-    "many": "{count} réponses mémorisées",
-    "other": "{count} réponses mémorisées"
+    "one": "{count} nouvelle chose apprise",
+    "many": "{count} nouvelles choses apprises",
+    "other": "{count} nouvelles choses apprises"
   },
   "overnight": {
     "one": "{count} formulaire rempli pendant la nuit{left}. Ouvrez Actions pour cliquer sur Submit (Envoyer).",

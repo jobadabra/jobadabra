@@ -106,7 +106,7 @@ test('remember: a session\'s ❓ answered with one tick answers the open line, e
     return base(url, init);
   };
   const s = storage();
-  assert.deepEqual(await questions.remember(s, 'Visa sponsorship needed', 'Yes', fetcher), {ok: true});
+  assert.deepEqual(await questions.remember(s, 'Visa sponsorship needed', 'Yes', fetcher), {ok: true, record: {question: 'Visa sponsorship needed', answer: 'Yes', fresh: true}});
   assert.equal(writes.at(-1)[0], 'blocks/line');
   assert.match(writes.at(-1)[1], /Visa sponsorship needed: Yes/);
   await questions.remember(s, "Bachelor's degree result", '8.5 / 10', fetcher);

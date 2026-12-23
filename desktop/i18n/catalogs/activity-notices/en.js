@@ -1,6 +1,7 @@
 // App-owned activity notification copy; raw user/provider text is interpolated once and never translated.
 export default {
-  "learnedBody": "Next forms that ask the same will be filled for you. Read or fix them in Profile → What we learned.",
+  "learnedBody": {"one": "Your next forms will use it.", "other": "Your next forms will use them."},
+  "see": "See",
   "transcriptTitle": "Transcript ready",
   "transcriptBody": "{title}: name the speakers, pick the job, then Save.",
   "transcriptSaved": "{title}: already saved; name the speakers, pick the job, then Save.",
@@ -24,8 +25,8 @@ export default {
   "postingGone": "This posting is gone, so nothing was filled or sent.",
   "notStarted": "Jobadabra could not start this application. Open it to try again.",
   "remembered": {
-    "one": "Remembered {count} answer",
-    "other": "Remembered {count} answers"
+    "one": "Learned {count} new thing",
+    "other": "Learned {count} new things"
   },
   "overnight": {
     "one": "{count} form filled overnight{left}. Open Actions to press Submit.",

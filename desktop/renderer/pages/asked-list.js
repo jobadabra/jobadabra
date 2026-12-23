@@ -8,6 +8,7 @@ import {actionButton} from './action-row.js';
 import {icon} from '../icons.js';
 import {knockoutIcon} from './knockout-mark.js';
 import {answerControl, exactPicks} from '../question-control.js';
+import {savedLine} from './saved-line.js';
 import {askedItems, spotOf} from '../asked-items.js';
 
 const flat = text => String(text || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -204,7 +205,8 @@ function answered(row, shown) {
   const done = el('div', 'ss-ask-done'), chose = choseLine(row.item);
   done.append(...(shown ? [el('b', '', shown)] : []), chose || el('span', 'muted small ss-ask-used', t('pagesReadyTab.usedOne')));   // one or the other: "Filled in the page" beside words that are not in it is not true
   // An agreement's name is said here too: no box is left to carry its text (Codex review on #5091).
-  row.body.replaceChildren(...rowHead(row.item, false), done);
+  const saved = savedLine(row.item.saved);
+  row.body.replaceChildren(...rowHead(row.item, false), done, ...(saved ? [saved] : []));
 }
 
 /** A row that was answered here and is no longer asked by the page: its name, the answer given, "Filled in the page"; nothing to press. */
@@ -294,6 +296,7 @@ export function askedList(state, {write = null, namesOnly = false, pageOnly = fa
   list.rows = rows;   // isLast reads the list on screen: a row moved here by a redraw asks it, not the list it left
   list.busyRows = () => rows.filter(row => row.busy && !row.done);
   list.doneRows = () => rows.filter(row => row.done).map(row => ({id: row.id, item: row.item, shown: row.shown ?? shownOf(row)}));
+  list.showSaved = item => { const row = rows.find(each => each.item === item && each.done); if (row) answered(row, row.shown ?? shownOf(row)); };   // where the answer was kept is known a moment later
   if (memory) memory.list = list;
   list.pageLeft = () => rows.some(row => !row.done && row.onPage);   // something is finished in the live preview: the band then does not say "here"
   list.left = () => rows.filter(row => !row.done).length;

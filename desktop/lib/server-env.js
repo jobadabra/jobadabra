@@ -272,7 +272,6 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       const seeded = await seedSalary().catch(error => { console.error('Salary seed:', error.message); return 0; });
       const taught = learnt ? learnt.counts.added + learnt.counts.extended + learnt.counts.conflicts : 0;   // the seed is Strategy's, never this employer's (Gitar on #2335)
       if (added || taught || seeded || learnt?.counts.asked) tellWindow('moved', ['open questions']);   // the Jobs page reads the answers page again (it is not re-read on every reload, 6 Oct 2026)
-      if (taught) notify(t('serverNotice.learnedTitle'), t('serverNotice.learnedBody',{count:taught,company:job?.company || t('serverNotice.aForm')}), {view: 'settings', section: 'profile'}, 'good');
       if (seeded) notify(t('serverNotice.salaryTitle'), t('serverNotice.salaryBody'), {view: 'settings', section: 'profile'}, 'good');
       if (added) notify(t('serverNotice.questionTitle'), t('serverNotice.questionBody',{count:added,company:job?.company || t('serverNotice.aForm')}), job?.url ? {view: 'jobs', job: job.url} : {view: 'jobs'}, 'warn');
       reports.send(storage, run, undefined, sharedLogger, {latest: latestExtension()}).then(report => {  // each field also shows in the app reports (/telemetry)

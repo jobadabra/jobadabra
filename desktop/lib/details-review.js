@@ -263,7 +263,7 @@ export async function answer(storage, key, value, {fetcher, ai = {}, save = sect
 // A learning confirmed or changed (PR B2): its line written with the answer and no state, its kind mark kept. -> {ok, homeName} | {ok: false, error}.
 async function answerTaught(storage, ref, text, {fetcher}) {
   if (!text) return {ok: false, error: t('detailNotice.typeAnswer')};
-  const line = await lineOn(storage, ref.page, each => same(each.label) === same(ref.label) && same(each.value) === same(ref.value), {fetcher});
+  const line = await lineOn(storage, ref.page, each => same(each.label) === same(ref.label) && [each.value, splitMark(each.value).text].some(value => same(value) === same(ref.value)), {fetcher});   // the drawer's Change knows the words, not the kind mark
   if (!line) return {ok: false, error: t('detailNotice.lineChanged')};
   if (line.table) await line.page.setCell(line.block, 1, text.slice(0, 1900));
   else { const split = splitMark(line.block.text); await line.page.setText(line.block, withMark(`${ref.label}: ${text}`, split.marked ? split : null)); }

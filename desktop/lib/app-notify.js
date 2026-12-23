@@ -59,13 +59,14 @@ export function createAppNotify(ctx) {
    * One notice, said in one place (owner, 13 Dec 2026): the app in front, a toast; behind another app, a system notification; never both.
    * tone: the toast's kind (renderer/toast-tone.js) (every toast goes by itself; the bell keeps it: lib/notice-history.js). system: always a system notification (an interview in 10 minutes).
    * slot: the kind of news (run:search); a newer toast of a slot takes the older one's place (renderer/pages/startup.js toastMessage).
+   * waits: a toast that lets the window's others go first (renderer/toast-place.js whenClear).
    * kind: a run's kind, for its icon in the history (lib/notice-history.js); place: where that history leads when `target` is a function.
    * popup ({yes, no, text, glyph, run, then, atOnce}): it needs the person, so the window shows a pop-up with the action, in front or waiting for their return. `run` is what "yes" does here, `then` what it
    * does in the window (renderer/own-popup.js); atOnce: a click on the notification is that "yes". -> {close()}: the need is over, the pop-up goes.
    */
   // A192: a notice about a session keeps its job's address too, so a click still has somewhere to go once the session is over.
   const withJob = target => { const url = target?.session && !target.job && sessionRecord(target.session)?.url; return url ? {...target, job: url} : target; };
-  function notify(title, body, aim = null, tone = 'info', {system = false, popup = null, kind = '', place = null, slot = '', step = ''} = {}) {
+  function notify(title, body, aim = null, tone = 'info', {system = false, popup = null, kind = '', place = null, slot = '', step = '', waits = false} = {}) {
     const target = forTone(withJob(aim), tone);
     if (process.env.JOBADABRA_SMOKE) return {close() {}};
     if (!DEMO) remember({title, body, target: typeof target === 'function' ? place : target, tone, kind});   // before it is shown in any form
@@ -73,7 +74,7 @@ export function createAppNotify(ctx) {
     asked?.answer.then(said => { if (said === 0) popup.run?.(); });
     const close = () => asked?.close();
     const onClick = asked ? () => { if (popup.atOnce) { close(); popup.run?.(); } } : typeof target === 'function' ? target : () => openTarget(target);
-    const toast = missed => { if (!asked) toWindow('toast', {title, body, hint: missed && firstHint(), notice: true, kept: true, ...(step ? {action: {label: step}} : {}), ...(slot ? {slot} : {}), target: typeof target === 'function' ? null : targets.clean(target), tone: toneOf(tone)}); };
+    const toast = missed => { if (!asked) toWindow('toast', {title, body, hint: missed && firstHint(), notice: true, kept: true, ...(step ? {action: {label: step}} : {}), ...(slot ? {slot} : {}), ...(waits ? {waits} : {}), target: typeof target === 'function' ? null : targets.clean(target), tone: toneOf(tone)}); };
     if (!system && getWindow()?.isFocused()) { appLog('notify', asked ? 'pop-up in the window' : 'toast in the window', {title}); toast(false); return {close}; }
     if (!Notification.isSupported() || notificationsBlocked) { appLog('notify', 'window toast only', {title, blocked: notificationsBlocked}); toast(false); return {close}; }
     // Why (7 Nov 2026, desktop localization): callers format trusted platform templates before inserting personal values; sinks preserve the finished message.

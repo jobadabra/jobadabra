@@ -32,8 +32,15 @@ export function paintFold(count) {
   more.hidden = !count;
 }
 
+/** The answered questions, first in the Details fold; null takes out those of the drawer shown before. */
+export function foldAnswered(asks) {
+  const head = $('ss-details-head');
+  for (const old of head.parentElement?.querySelectorAll?.(':scope > .ss-asked') || []) if (old !== asks) old.remove();
+  if (asks && head.nextElementSibling !== asks) head.after(asks);
+}
+
 /** A Chrome session's fold is plain Details; one of Jobadabra's own forms gets its count with its card (session-live.js). */
-export const plainFold = item => { if (!item.background) paintFold(null); };
+export const plainFold = item => { if (!item.background) { paintFold(null); foldAnswered(null); } };
 
 /** Scrolls a hidden form's page to its site check -> {taken}. Only for Jobadabra's own browser: there is no Chrome tab of the person's to find or open again. */
 export const findCheck = (item, company) => window.pilot.reviewFocus(item.id, '', item.url, company, 'check');

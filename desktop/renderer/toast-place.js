@@ -46,3 +46,10 @@ export function watchPanels() {
   }
   window.addEventListener('resize', () => placeToasts());
 }
+
+/** Shows a toast that can wait (`show`) once no other one is up and the person is not typing in the drawer, so two never come together at a batch's end (owner's picture, 23 Dec 2026). */
+export function whenClear(toasts, show, set = setTimeout) {
+  const typing = document.activeElement?.closest?.('#ss-drawer') && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if (!toasts.children.length && !typing) { show(); return; }
+  set(() => whenClear(toasts, show, set), 1000);
+}

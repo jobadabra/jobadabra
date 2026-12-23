@@ -6,12 +6,12 @@
 //     later fill's AI reads (app-core/src/extension.js answerContext). Why (PR B1, owner 28 Oct 2026 "Retire now, no replay"): the 🧠 Form
 //     knowledge notes it wrote before are retired; old ones stay in the store, unread.
 // Nothing leaves your store. You can read, fix or delete every line there.
-import {activityText} from '../i18n/activity-notices.js';
 import {asksQuestion} from './label-shape.js';
 import {aliasKey} from '../shared/alias-schema.js';
 import * as sharedMeanings from './aliases.js';
 import * as contactDetails from './contact.js';
 import * as questions from './questions.js';
+import {learnedNow} from './learned-told.js';
 import * as learnings from './learnings.js';
 import {fillFacts} from './learn-later.js';
 import * as verdicts from './question-verdicts.js';
@@ -61,7 +61,7 @@ export function plan(items, {contact = {}, answered = new Set(), aliases = []} =
 }
 
 // client: the AI engine (default the user's, lib/ai/index.js); propose: the meanings pack's proposal channel (lib/server-hooks.js proposalReporter).
-export async function save(storage, payload, {notify = () => {}, contactSaved = () => {}, fetcher, client = engineClient(storage), propose = () => {}, fill} = {}) {
+export async function save(storage, payload, {learned: tell = learnedNow, contactSaved = () => {}, fetcher, client = engineClient(storage), propose = () => {}, fill} = {}) {
   try {
     const contact = await contactDetails.read(storage, fetcher).catch(() => ({}));
     const page = await openStore(storage, {fetcher}).page('answers').text();
@@ -85,7 +85,7 @@ export async function save(storage, payload, {notify = () => {}, contactSaved = 
     // Decisions, not content: how many, and which kind, never the values (lib/log.js).
     log('learned', `kept ${count} answer(s) you entered yourself: ${Object.keys(details).length + filled} to your details, ${learned} to What we learned, ${waits} waiting for the AI, ${Math.max(0, answers.length - learned - filled - waits)} not kept there (private, already elsewhere or this job's)`,
       {host: String(payload?.host || '').slice(0, 80), details: Object.keys(details)});
-    if (count) notify(activityText('remembered', {count}), activityText('learnedBody'), {view: 'settings', section: 'profile'}, 'good');
+    tell(Object.keys(details).length + filled + (learnt ? learnt.counts.added + learnt.counts.extended : answers.length));   // what is new, once a batch (lib/learned-told.js); an answer said again is none
     return {ok: true, count};
   } catch (error) {
     log('learned', `could not keep the answers: ${error.message}`);

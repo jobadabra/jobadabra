@@ -122,7 +122,7 @@ test('an answer the AI kept out of What we learned is not counted or announced a
   const client = {messages: {create: async () => ({content: [{type: 'text', text: JSON.stringify({verdicts: [
     {label: 'A private question', verdict: 'private', topic: '', question: '', answer: ''}, {label: 'Main programming language', verdict: 'new', topic: '', question: 'Main programming language?', answer: 'Go'}]})}]})}};
   const told = [];
-  const result = await save(storage, {items: [{label: 'A private question', value: 'Yes'}, {label: 'Main programming language', value: 'Go'}]}, {client, notify: (...args) => told.push(args)});
+  const result = await save(storage, {items: [{label: 'A private question', value: 'Yes'}, {label: 'Main programming language', value: 'Go'}]}, {client, learned: count => told.push(count)});
   assert.deepEqual(result, {ok: true, count: 1});
-  assert.equal(told.length, 1);
+  assert.deepEqual(told, [1], 'one thing for the message at the end');
 });

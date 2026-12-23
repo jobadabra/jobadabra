@@ -304,20 +304,22 @@ async function rememberOne(storage, question, value, fetcher, {ai = {}, place = 
   if (unanswerable(text)) return {ok: false, error: 'This field cannot be saved as a reusable answer.'};
   const page = answersPage(storage, fetcher), wanted = key(text);
   const open = (await list(storage, fetcher)).find(q => key(q.question) === wanted);
-  if (open) return answer(storage, open.key, answerText, fetcher, null, {ai});
+  const said = {question: text, answer: answerText, fresh: true};   // the record the drawer's quiet line names (renderer/pages/saved-line.js)
+  if (open) return answer(storage, open.key, answerText, fetcher, null, {ai}).then(done => (done.ok ? {...done, record: {...said, ...(done.home ? {home: done.homeName} : {})}} : done));
   const line = (await page.blocks()).find(block => /list_item|paragraph/.test(block.type) && key(label(block.text)) === wanted);
   const home = await homeOf(text, answerText, ai);
   if (home && await writeHome(storage, home, text, answerText, fetcher)) {
     if (line) await page.remove(line);
-    return {ok: true, home, homeName: HOME_NAMES[home]};
+    return {ok: true, home, homeName: HOME_NAMES[home], record: {...said, home: HOME_NAMES[home]}};
   }
-  const check = line || !place ? '' : await place(storage, text, answerText, {ai, fetcher, held});
-  if (check === 'joined') return {ok: true};
+  let record = said;
+  const check = line || !place ? '' : await place(storage, text, answerText, {ai, fetcher, held, onRecord: found => { record = {question: found.question, answer: found.answer, fresh: found.fresh}; }});
+  if (check === 'joined') return {ok: true, record};
   if (check === 'held') return {ok: true, held: true};   // its application keeps the words
   const written = `${text.replace(/[\s:]+$/, '')}: ${answerText}`;   // a question that ends in its own colon gets one, not two
   if (line) await page.setText(line, written);
   else await page.append([written]);
   noteLine(storage, text);
   if (check === 'unchecked') waiting.keep(storage, [{label: text, value: answerText}], {written: true});
-  return {ok: true};
+  return {ok: true, record: said};
 }
