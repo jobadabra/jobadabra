@@ -172,6 +172,7 @@ on:
       - 'desktop/renderer/run-warnings.js'
       - 'desktop/renderer/same-job.js'
       - 'desktop/renderer/searches-view.js'
+      - 'desktop/renderer/server-form.js'
       - 'desktop/renderer/session-summary.js'
       - 'desktop/renderer/state-checks.js'
       - 'desktop/renderer/store-name.js'
