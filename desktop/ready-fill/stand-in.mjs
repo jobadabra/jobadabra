@@ -1,6 +1,7 @@
 // The app the night's extension talks to (private spec jobadabra-lab:docs/specs/2026-10-17-ready-to-send.md): a small local server that answers like the Mac's, from the batch only. /extension/me and /extension/kit are keyed by the job's address (its form and the pages below it count as the job);
 // every other call answers {} (no AI judging, no Notion, no Keychain, no site password: phase 1 has no accounts). It keeps what the fill reported: the run record's counts and the page's role (an account or sign-in page is a wall).
 // It holds no secret and no network access beyond 127.0.0.1. Guard: desktop/test/unit/ready-fill/ready-fill.test.js.
+import {UNANSWERED} from './unanswered-routes.mjs';
 import http from 'node:http';
 // The app's own rule for a job's form address (desktop/lib/form-address.js); in the image it sits at /desktop/lib, which this same path reaches from /night.
 import {carriesPosting, isFormOf} from '../../desktop/lib/form-address.js';
@@ -11,7 +12,9 @@ const file = (name, base64) => (base64 ? {data: base64, name, type: 'application
 // batch: {contact, jobs: [{id, url, title, company, kit, cv, letterPdf}]}. The read task (read-night.mjs) adds `background(body)`, its answer to the extension's background poll, and `pageKind(body)`, the AI's page kind;
 // a fill night passes `pageKind` too (night.mjs) and no `background`, so its poll is refused. The auto night (auto-night.mjs) adds `routes`: {route: body => answer} for the form judge and the confirmation.
 // -> {port, close, outcome(url), asked}
-export async function createStandIn(batch, {answer = null, background = null, pageKind = null, pickChoice = null, routes = {}} = {}) {
+const HEARD = ['/extension/event', '/extension/review'];   // read for what they report; nothing to answer
+
+export async function createStandIn(batch, {answer = null, background = null, pageKind = null, pickChoice = null, routes = {}, log = () => {}} = {}) {
   // A page the extension reports belongs to the job whose form it is (the posting, its form address, or a page below it, the way the app matches):
   // every lookup and every count is kept under that job's address, so a press on Apply or a next step stays on the same job.
   // `landed`: the addresses the night's own tab reached for a job (a redirect). A job's own form always wins over another job's landed address.
@@ -23,6 +26,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
   const passes = new Map(), roles = new Map(), stuck = new Map(), started = new Map(), said = new Map(), asked = [];   // said: per job, the AI's answers with the question each was for (the morning's Open in Chrome replays them)
   let answered = 0;   // the AI answers asked since the form now filling started (forms fill one at a time: the live line's count)   // passes: per job, the counts of each fill pass (a second pass fills only what the first left)
   let ended = '';
+  const missed = new Set();   // routes already reported as not answered
   let asking = 0;   // the AI asks (answers, page kind) not answered yet
   const open = async ask => { asking++; try { return await ask(); } finally { asking--; } };
   const answers = {
@@ -40,8 +44,8 @@ export async function createStandIn(batch, {answer = null, background = null, pa
       return {contact: person, ...consent, contactSource: 'night', ...(file('CV.pdf', job?.cv) ? {resume: file('CV.pdf', job.cv)} : {}), ...(file('Cover letter.pdf', job?.letterPdf) ? {coverLetterFile: file('Cover letter.pdf', job.letterPdf)} : {})};
     },
     '/extension/background-apply': (port, url, body) => (background ? background(body) : {ok: false}),
-    '/extension/page-kind': (port, url, body) => (pageKind ? open(() => pageKind(body)) : {}),
-    '/extension/pick-choice': (port, url, body) => (pickChoice ? open(() => pickChoice(body)) : {}),
+    ...(pageKind ? {'/extension/page-kind': (port, url, body) => open(() => pageKind(body))} : {}),
+    ...(pickChoice ? {'/extension/pick-choice': (port, url, body) => open(() => pickChoice(body))} : {}),
     '/extension/kit': (port, url) => { const job = jobs.get(key(url)); return job ? {job: {title: job.title, company: job.company, url: job.url}, kit: job.kit || null} : {error: 'not tracked'}; },
     ...Object.fromEntries(Object.entries(routes).map(([route, handle]) => [route, (port, url, body) => handle(body)])),
   };
@@ -70,6 +74,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
       if (route === '/extension/event' && parsed?.type === 'fill-started' && parsed.url) started.set(key(parsed.url), (started.get(key(parsed.url)) || 0) + 1);
       if (route === '/extension/event' && parsed?.type === 'stuck' && parsed.url) stuck.set(key(parsed.url), {why: String(parsed.why || ''), needs: String(parsed.needs || '')});   // the fill's own dead end: its reason and the fixed sentence, no page text
       if (route === '/extension/review' && parsed?.url) roles.set(key(parsed.url), String(parsed.role || ''));
+      if (!answers[route] && !HEARD.includes(route) && !missed.has(route)) { missed.add(route); log('route not answered', {route, why: UNANSWERED[route] || 'no reason listed'}); }   // never mistaken for the page's fault
       const found = answers[route] ? await answers[route](server.address().port, url, parsed) : {};
       if (route === '/extension/page-kind' && found?.role) ended = found.role;
       response.writeHead(200, HEADERS); response.end(JSON.stringify(found));
