@@ -51,8 +51,8 @@ test('a licence question is read twice in any control', async () => {
     const { options, ...bare } = field;
     assert.equal((await fill(said({ value }), { says: 'contradicts', line: LINE }, { asked: { ...bare, type } })).answer.value, '', type);
   }
-  const { answer, checks } = await fill(said({ value: 'Yes', use: 'propose', fact: 'none' }));
-  assert.deepEqual([answer.use, checks.length], ['propose', 0], 'one suggested with no saved fact is not typed as a guess either');
+  const { answer, checks } = await fill(said({ value: 'Yes', use: 'propose' }));
+  assert.deepEqual([answer.use, checks.length], ['propose', 0], 'one the first reading only suggested is not typed as a guess either');
 });
 
 test('a right-to-work or sponsorship answer is never read here: the code answers it from the table (work-answer.js)', async () => {
@@ -68,8 +68,8 @@ test('the second reading knows where the job is: its place, or the posting when 
   assert.deepEqual(await sent({ page: 'Our office is in Lyon.' }), { title: '', posting: 'Our office is in Lyon.' });
 });
 
-test('an ordinary answer, one suggested with no saved fact, and test mode cost no second reading', async () => {
-  for (const over of [{ category: 'normal' }, { use: 'propose', fact: 'none' }, { fact: 'none' }]) assert.equal((await fill(said(over))).checks.length, 0, JSON.stringify(over));
+test('an ordinary answer, one already only suggested, and test mode cost no second reading', async () => {
+  for (const over of [{ category: 'normal' }, { use: 'propose' }, { fact: 'none' }]) assert.equal((await fill(said(over))).checks.length, 0, JSON.stringify(over));
   assert.equal((await fill(said(), undefined, { test: true })).checks.length, 0, 'test mode invents by design');
 });
 
@@ -126,7 +126,7 @@ test('the person\'s own answer is never questioned or replaced, whatever the sav
 });
 
 // Owner, 23 Dec 2026 ("Yes, saved facts only"): a knock-out on where the person lives or on relocation is typed when a saved fact gives the answer and the second reading agrees, even when the
-// first reading only suggested it. The same day's plan ("ask the user only when we need his input") reads every other suggestion that rests on a saved fact the same way; one with no fact stays a suggestion.
+// first reading only suggested it. Every other suggested knock-out stays a suggestion.
 const MOVE = { field: 'q', label: 'Are you willing to relocate to Exampleville?', type: 'radio', options: ['Yes', 'No'], required: true };
 const MOVE_LINE = 'Open to relocating to Exampleville: yes';
 const HOME = { field: 'q', label: 'Are you currently living in Exampleland?', type: 'radio', options: ['Yes', 'No'], required: true };
@@ -168,18 +168,10 @@ test('residence: a line nobody saved, a reading that does not state it, or no re
   }
 });
 
-test('a suggestion resting on any saved fact is typed only when the second reading agrees on a saved line; the opposite line asks the person', async () => {
-  for (const fact of ['other_saved', 'start_date', 'languages']) {
-    const ask = (verdict) => fill(moved({ fact }), verdict, { asked: MOVE, env: saved(MOVE_LINE) });
-    assert.deepEqual([(await ask({ says: 'agrees', line: MOVE_LINE })).answer.use, (await ask({ says: 'unsure', line: '' })).answer.use, (await ask('silent')).answer.use], ['fill', 'propose', 'propose'], fact);
-    assert.deepEqual((({ answer }) => [answer.value, answer.declares])(await ask({ says: 'contradicts', line: MOVE_LINE })), ['', 'held'], fact);
-  }
-});
-
-test('a suggestion with no saved fact, or one the first reading was unsure of (two saved facts that disagree), is never typed or read again', async () => {
-  for (const over of [{ fact: 'none' }, { fact: 'other_saved', confidence: 'low' }]) {
+test('a guess about home or a move (no saved fact) is never typed, and no other suggested knock-out is promoted', async () => {
+  for (const over of [{ fact: 'none' }, { fact: 'other_saved' }, { fact: 'start_date' }]) {
     const { answer, checks } = await fill(moved(over), { says: 'agrees', line: MOVE_LINE }, { asked: MOVE, env: saved(MOVE_LINE) });
-    assert.deepEqual([answer.use, checks.length], ['propose', 0], JSON.stringify(over));
+    assert.deepEqual([answer.use, checks.length], ['propose', 0], over.fact);
   }
 });
 
