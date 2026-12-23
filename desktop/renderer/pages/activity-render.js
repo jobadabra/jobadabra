@@ -124,8 +124,10 @@ function dayOf(data) {
   const runs = data.runs.filter(run => isToday(run.endedAt)), sum = pick => runs.reduce((total, run) => total + (pick(run) || 0), 0);
   const jobs = sum(run => kindOf(run) === 'search' && run.new), mail = sum(run => run.updates?.length), sent = (shared.allJobs || []).filter(job => isSent(job) && isToday(job.applied_on)).length;
   const last = [latestRefresh(data), data.runs.find(run => kindOf(run) === 'mail')].filter(run => run?.endedAt).sort((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt))[0];
-  return {parts: [jobs && plural(jobs, 'new job'), mail && plural(mail, 'application update'), sent && sentWords(sent)].filter(Boolean), checked: last ? savedAgo(last.endedAt) : '', newSince: isNews(last)};
+  return {parts: [jobs && plural(jobs, 'new job'), mail && plural(mail, 'application update'), sent && sentWords(sent)].filter(Boolean), checked: last ? savedAgo(last.endedAt) : '', newSince: isNews(known(last))};
 }
+// A run as the bar judges it: a kind this app does not know is a search, as everywhere else (kindOf).
+const known = run => run && {...run, kind: kindOf(run)};
 function nextOnBar(data) {
   const [first] = [[KIND.search.name, data.nextSearchAt], [KIND.mail.name, gmailConnected() !== false && data.nextMailAt], ...applySchedules(data).map(([name, , at]) => [name, at])].filter(([, at]) => at).sort((a, b) => new Date(a[1]) - new Date(b[1]));
   return first ? {name: first[0], when: nextWords(first[1])} : null;
@@ -135,7 +137,7 @@ function paintBar(data, picked) {
   const {running, runs} = data, looking = !$('activity-panel').hidden || runsTabShown();
   if (looking && picked && !picked.live && !picked.waiting) markOpened(picked.id);
   const apply = applyBarView(shared);
-  const story = barStory({running: running ? [{...running, live: true}] : [], applying: apply, runs, blocked: blockedNow(runs), opened: openedRuns(), showing: looking ? picked?.id : null, now: Date.now()});
+  const story = barStory({running: running ? [{...running, live: true}] : [], applying: apply, runs: runs.map(known), blocked: blockedNow(runs), opened: openedRuns(), showing: looking ? picked?.id : null, now: Date.now()});
   const paused = shared.state?.settings?.aiPaused;
   const view = barView(story, {row: barRow(story.run, (data.queued || []).length), apply, day: dayOf(data), stop: paused ? stopTitle(paused, getLocale()) : '', next: nextOnBar(data)});
   drawBar({...view, run: story.run?.live ? null : story.run?.id ?? null, applying: story.kind === 'applying'});

@@ -35,10 +35,10 @@ function fade() {
   const words = $('activity-words');
   words.classList.remove('fresh'); void words.offsetWidth; words.classList.add('fresh');
 }
-/** Keep the story for the next start, never a running one: a spinner over nothing. */
+/** Keep the story for the next start, never a running one (a spinner over nothing) nor what runs next ("in 20 min" is wrong by then). */
 export function keepBar(view) {
   if (view.icon === 'spin') return;
-  try { localStorage.setItem(KEPT, JSON.stringify({...view, action: null, more: ''})); } catch {}
+  try { localStorage.setItem(KEPT, JSON.stringify({...view, action: null, more: '', next: null})); } catch {}
 }
 /** At a start, the story from last time until the runs are read; nothing when there is none, or one from an older app. */
 export function showKeptBar() {
