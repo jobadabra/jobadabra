@@ -208,8 +208,8 @@
     return coverLetterStatus;
   };
 
-  // answers: [{field, value, question?, confidence?, note?}] merged by the extension (AI + kit).
-  const fillPage = async (fromFill, profile, resume, coverLetter = '', acceptConsents = false) => {
+  // answers: [{field, value, question?, confidence?, note?}] merged by the extension (AI + kit). `asked`: the fields whose AI answer is still on its way (the first pass of two).
+  const fillPage = async (fromFill, profile, resume, coverLetter = '', acceptConsents = false, asked = []) => {
     if (!('__jobPilottoGuardActive' in window)) return {error: 'The page helpers did not load; nothing was filled.'};
     if (window.__jobadabraStopped) return {error: 'Stopped by you.', stopped: true};
     // The AI's likely answers it was not told (use: "propose", app-core/src/extension.js): shown to you as proposals, never typed.
@@ -230,7 +230,9 @@
     filled = await rearmLostText(contact, plain, typed, rowOf, armed, filled);
     filled += fillAnswerChoices(answers, rowOf, armed, todo, review);
     const answered = new Set([...answers.map(a => a.field), ...theirs]);
-    armDemographics(open, answers, answered, armed);
+    // Why (A277, 23 Dec 2026): a decline clicked before the AI had answered kept the person's own saved answer out; so did one clicked over an answer proposed to them.
+    const undecided = new Set([...asked, ...Object.keys(proposedOf)]);
+    const declinesWait = armDemographics(open, answers, answered, armed, undecided);
     armPhoneCountry(form, profile, answers, answered, armed, theirs);
     armProfileMenus(open, profile, answers, answered, armed);
     if (window.__jobadabraControls && await gate()) filled += await fillControls(answers, todo);
@@ -261,6 +263,7 @@
     markReviewAnswers(answers, rowOf, contactFields, summary);
     const letterBox = letterBoxes()[0];
     if (coverLetter && letterBox?.value) markAttention(letterBox.id || letterBox.name, 'Cover letter');
+    summary.declinesWait = declinesWait;   // voluntary menus left for the AI's answer: the later pass runs for them even when it answered nothing
     summary.held = held;   // a layer the extension could not close: nothing more was typed (flow.js turns it into the held result)
     return summary;
   };

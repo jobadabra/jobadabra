@@ -71,7 +71,7 @@ SCHEMA = {
                     'category': {'type': 'string', 'enum': ['knockout', 'legal', 'demographic', 'contact', 'normal'],
                                  'description': 'What kind of question, in any language (the extension never fills a legal one)'},
                     'start_date': {'type': 'string', 'description': 'YYYY-MM-DD when the answer names a day from which the candidate can start, however it is written; "" otherwise'},
-                    'declares': {'type': 'string', 'enum': ['none', 'person', 'worked_here'],
+                    'declares': {'type': 'string', 'enum': ['none', 'person', 'worked_here', 'first_heard'],
                                  'description': 'Whether the question asks the candidate to declare something about themselves (the extension never fills one from the kit)'},
                     **kit_origins.FIELDS,   # taken off again in draft(): never saved with the kit
                 },
@@ -125,7 +125,8 @@ certification or acknowledgement (the extension never ticks these: the candidate
 veteran or similar voluntary questions; contact = name, email, phone, address; normal = anything else.
 - declares, in whatever language: person = the question asks the candidate to declare something about themselves that only they \
 can state (a public official or close to one, a conflict of interest, a criminal record, sanctions, a relative at the company, an \
-agreement that binds them); worked_here = whether they work or worked for this employer before; none = any other question. For \
+agreement that binds them); worked_here = whether they work or worked for this employer before; first_heard = how or where they heard of this job or employer; \
+none = any other question. For \
 person, answer "" and set needs_review unless the standard answers or the profile state it: silence never means "No".
 {ORIGINS_RULE}
 - With no form given, answer the questions this posting's application most likely asks \

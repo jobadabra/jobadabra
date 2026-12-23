@@ -8,7 +8,7 @@ test('AI off: inject, fill, verify and report in order, preserving arguments and
   const got = await run({useAI: false, jobUrl: 'https://posting.example.test/job#anchor'}, {cache: {[`session:${TAB.id}`]: 'a191'}});   // A191: a tab the app opened knows its session
   assert.ifError(got.error);
   assert.deepEqual(got.calls, ['/extension/fill-settings', '/extension/event', 'sections', 'inject', 'bridge', 'fingerprints', '/extension/aliases', 'upload titles', '/extension/me', 'form', 'fill', 'armed', 'snapshots', 'retype 15000', 'settled form', 'gave up', 'read back', 'drain', 'tries', 'retype 0', 'card id', '/extension/event', '/extension/run']);
-  assert.deepEqual(got.fills, [[[], PROFILE, NOTHING_KEPT, '', true]]);
+  assert.deepEqual(got.fills, [[[], PROFILE, NOTHING_KEPT, '', true, []]]);
   assert.deepEqual(got.steps, ['Reading the form…', 'Filling the form…']);
   const {card, ...result} = got.result;
   assert.deepEqual(result, {filled: 1, unfilledRequired: 0, todo: ['Review'], trace: [], usd: undefined, aiError: null, coverLetter: undefined, aiEligible: null, forced: ''});
@@ -24,7 +24,7 @@ test('no kit: ask before the first fill, await afterwards, then fill only the AI
   const got = await run();
   assert.ifError(got.error);
   assert.deepEqual(got.calls.filter(item => ['fill', '/extension/answer', 'cache', 'page text'].includes(item)), ['cache', 'page text', 'fill', '/extension/answer', 'fill']);
-  assert.deepEqual(got.fills, [[[], PROFILE, NOTHING_KEPT, '', true], [[{...AI.answers[0], question: 'Availability', source: 'Claude (on the page)'}], {}, null, 'AI letter', true]]);
+  assert.deepEqual(got.fills, [[[], PROFILE, NOTHING_KEPT, '', true, ['q']], [[{...AI.answers[0], question: 'Availability', source: 'Claude (on the page)'}], {}, null, 'AI letter', true, []]]);   // the last: the questions whose answer is still on its way, which the page may not decline (A277)
   assert.deepEqual(got.steps, ['Reading the form…', 'Filling the form…', "AI is answering 1 required question and checking you're eligible…"]);
   assert.deepEqual(got.session['fill:719'], {url: 'https://forms.example.test/apply', ai: AI, test: false, asked: ['q']});
   assert.equal(got.result.filled, 3); assert.equal(got.result.usd, 0.02); assert.equal(got.result.coverLetter, 'AI letter');
@@ -51,6 +51,7 @@ test('an older kit: a choice is asked of the AI, and with the AI off, or failing
   assert.deepEqual(off.fills.map(fill => fill[0]), [[offer]]);
   const failed = await run({kitAnswers, hasKit: true}, {form, aiError: true});
   assert.deepEqual(failed.fills.map(fill => fill[0]), [[], [offer]]);
+  assert.equal(failed.fills[1][5].length, 1, 'the AI failed, so a saved answer may exist: the page declines nothing for the person');
   const person = await run({kitAnswers: [{...kitAnswers[0], declares: 'person'}], hasKit: true, useAI: false}, {form});
   assert.deepEqual(person.fills.map(fill => fill[0]), [[]]);
 });
@@ -110,7 +111,7 @@ test('eligibility setting off preserves filling and the verdict', async () => {
 test('explicit cover letter wins and approved PDF and consent setting travel with the resume', async () => {
   const me = {...ME, coverLetterText: 'Saved letter', coverLetterFile: {name: 'letter.pdf'}, coverLetterStatus: {state: 'approved'}, acceptConsents: false};
   const got = await run({coverLetter: 'Explicit letter', me});
-  assert.deepEqual(got.fills[0].slice(1), [PROFILE, {...NOTHING_KEPT, coverLetterFile: me.coverLetterFile, coverLetterStatus: me.coverLetterStatus}, 'Explicit letter', false]);
+  assert.deepEqual(got.fills[0].slice(1), [PROFILE, {...NOTHING_KEPT, coverLetterFile: me.coverLetterFile, coverLetterStatus: me.coverLetterStatus}, 'Explicit letter', false, ['q']]);
   assert.equal(got.fills[1][3], 'Explicit letter'); assert.equal(got.fills[1][4], false);
   assert.equal(got.calls.includes('/extension/me'), false);
 });

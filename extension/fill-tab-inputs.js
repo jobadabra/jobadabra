@@ -155,14 +155,14 @@ const keptOf = (config, kept) => (config.reopened === true ? kept?.values || [] 
 const theirsOf = (config, me) => ({keptAnswers: keptOf(config, me?.keptAnswers), ...(me?.ownFiles?.length ? {ownFiles: me.ownFiles} : {}), ...(config.reopened === true && me?.keptBoxes?.length ? {keptBoxes: me.keptBoxes} : {})});
 
 // -> the first page summary, or a stop result before any menus or verification.
-export async function fillKnownFields({tab, config, answers, ai, me, coverLetter, useRemembered, debug, inPage, withLetterFile}) {
+export async function fillKnownFields({tab, config, answers, ai, later = [], me, coverLetter, useRemembered, debug, inPage, withLetterFile}) {
   useRemembered(answers);
   debug.answers = answers.map(recorded);
   debug.details = {coverLetterState: me?.coverLetterStatus?.state || 'unknown', coverLetterSource: me?.coverLetterStatus?.source || '', coverLetterFile: !!me?.coverLetterFile, fields: Object.keys(me?.contact || {}), source: me?.contactSource || null, cv: me?.resume?.name || null, tailoredCv: !!me?.resume?.tailored};
   if (me?.contactError) debug.errors.push(`your details: ${me.contactError}`);
   const letter = coverLetter || ai?.cover_letter || me?.coverLetterText || '';
-  const summary = await pageStarted(tab.id).then(() => inPage(tab.id, (list, profile, resume, letter, consents) => window.__jobadabraExtensionFill(list, profile, resume, letter, consents),   // pageStarted: a start just now cleared the page's own Stop first (stop.js startTab)
-    [answers, me?.contact || config.profile || {}, withLetterFile(me?.resume || config.resume || null, me?.coverLetterFile, me?.coverLetterStatus, theirsOf(config, me)), letter, mayAcceptConsents(config, me)]));
+  const summary = await pageStarted(tab.id).then(() => inPage(tab.id, (list, profile, resume, letter, consents, asked) => window.__jobadabraExtensionFill(list, profile, resume, letter, consents, asked),   // pageStarted: a start just now cleared the page's own Stop first (stop.js startTab)
+    [answers, me?.contact || config.profile || {}, withLetterFile(me?.resume || config.resume || null, me?.coverLetterFile, me?.coverLetterStatus, theirsOf(config, me)), letter, mayAcceptConsents(config, me), later.map(field => field.field)]));
   // The page fill threw or returned nothing (a control it did not expect, or the page went away): said as it is, never read as a result (page/fill.js reports the error and where).
   if (!summary || summary.error) {
     const why = summary?.error || 'the fill failed on this page: the page returned nothing';

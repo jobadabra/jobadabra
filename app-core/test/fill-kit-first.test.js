@@ -110,7 +110,7 @@ test('Ashby-shaped kit pass asks once per visible open question and counts requi
 test('the kit never types a declaration about the person, and a short answer of an older kit goes to the answer call too', async () => {
   const {fillableKit} = await import('../../extension/tab-pages.js');
   const asked = async declares => (await run({kit: [{field: 'question_15024092008', answer: 'No', declares}]})).calls.find(call => call.path === '/extension/answer')?.body.fields.map(f => f.field) || [];
-  for (const declares of ['person', 'worked_here', '']) assert.ok((await asked(declares)).includes('question_15024092008'), declares);
+  for (const declares of ['person', 'worked_here', 'first_heard', '']) assert.ok((await asked(declares)).includes('question_15024092008'), declares);
   assert.ok(!(await asked('none')).includes('question_15024092008'), 'an ordinary kit answer is typed as before');
   assert.deepEqual(fillableKit([{field: 'a', answer: 'x'.repeat(201)}, {field: 'b', answer: ''}, {field: 'c', answer: 'No', category: 'normal'}]).map(each => each.field), ['a', 'b']);
 });
