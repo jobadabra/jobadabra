@@ -8,7 +8,7 @@ const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
 const FORM = {id: 's1', company: 'Acme', background: {mode: 'fill', state: 'filling'}};
 
 // The real lifecycle and the real channel on fake Electron parts. `native`: the button the system box answers with; `win`: what the window is like.
-function world({native = 2, win = {}, busy = {kind: 'search'}, sessions = [], important = [], drawnMs = 25, runs = [], offer = null, slowMs, box = 0, opens = true} = {}) {
+function world({native = 2, win = {}, busy = {kind: 'search'}, sessions = [], important = [], drawnMs = 25, runs = [], offer = null, slowMs, box = 0, opens = true, freshMs} = {}) {
   const calls = [], sent = [], on = {}, power = {}, contents = {isDestroyed: () => false, isCrashed: () => !!win.crashed};
   const boxes = [], window = {show: () => { win.hidden = false; }, restore: () => { win.minimized = false; }, isDestroyed: () => !!win.destroyed, isVisible: () => !win.hidden, isMinimized: () => !!win.minimized, webContents: contents};
   let handler, idle, working = busy;
@@ -16,7 +16,7 @@ function world({native = 2, win = {}, busy = {kind: 'search'}, sessions = [], im
   const app = {on: (name, fn) => { on[name] = fn; }, quit: () => calls.push('quit'), whenReady: () => Promise.resolve()};
   const storage = {settings: () => ({}), saveSettings: () => {}};
   const getWindow = () => (win.none ? null : window);
-  const popup = createQuitPopup({ipcMain: {handle: (_, fn) => { handler = fn; }}, getWindow, toWindow: (...args) => sent.push(args), storage: () => storage, drawnMs,
+  const popup = createQuitPopup({ipcMain: {handle: (_, fn) => { handler = fn; }}, getWindow, toWindow: (...args) => sent.push(args), storage: () => storage, drawnMs, freshMs,
     always: {offerNow: async () => ({kind: 'off', hours: 24, days: 3}), asked: () => calls.push('asked'), answered: () => calls.push('answered'), check: async () => ({known: false, on: false})}});
   const before = installQuitHandling({app, platform: 'darwin', state: () => ({storage, window: getWindow()}), popup, createWindow: () => { if (opens) win.none = win.destroyed = false; },
     askBox: async options => { boxes.push(options.buttons); assert.equal(options.stay, true, 'Keep working stands out'); return {response: box}; }, powerMonitor: {on: (name, fn) => { power[name] = fn; }}, slowMs,
@@ -169,4 +169,17 @@ test('a tailoring the person pressed can be waited for, and its line says the CV
   const [row] = rowsOf({important: ['Tailoring your CV'], taskName: kind => kind, label: session => session.company});
   assert.deepEqual([row.title, row.waits], ['Tailoring your CV', true]);
   assert.match(row.note, /not saved yet.*tailor it again/);
+});
+
+test('A239: a fill that ends while the pop-up is open leaves its rows', async () => {
+  const sessions = [{...FORM}], w = world({busy: null, sessions, freshMs: 5});
+  w.quit(); await tick(); await w.said('drawn');
+  assert.equal(w.view().rows.length, 1);
+  const rows = () => w.sent.filter(([name, given]) => name === 'quitPopup' && given?.state?.name === 'rows').map(([, given]) => given.state.rows);
+  await tick(30);
+  assert.deepEqual(rows(), [], 'nothing changed: nothing is sent');
+  sessions.length = 0;
+  await tick(30);
+  assert.deepEqual(rows(), [[]]);
+  await w.said('keep');
 });
