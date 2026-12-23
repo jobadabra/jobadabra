@@ -115,8 +115,16 @@
   };
   const drawnMark = el => has(el) || ['::before', '::after'].some(part => String(el.ownerDocument.defaultView.getComputedStyle(el, part).content || '').includes('*'));
   const untiedMarked = el => (title => !!title && drawnMark(title))(untied(el));
-  const marked = el => !!el && (labelMarked(el) || untiedMarked(el) || el.required || el.getAttribute('aria-required') === 'true' || /(^|[\s_\[,-])required([\s_\],-]|$)/i.test(String(el.className?.baseVal ?? el.className ?? '')));
-  window.__jobadabraRequired = {has, clean, read, rowTitle, starred, marked, untied, hiddenIn, reference};
+  // Why (A244, 23 Dec 2026, seen live): a list took its catch-all ("Other") for the person's words, the box for them stayed empty, and the form read as finished. Such a box, marked by page/propose.js
+  // __jobadabraOwe, is required for as long as its list shows that choice; another choice makes it what the site says it is.
+  const alnum = value => String(value || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const owed = el => {
+    if (!el.dataset?.jobadabraOwed) return false;
+    const [key, shows] = JSON.parse(el.dataset.jobadabraOwed), menu = [...el.getRootNode().querySelectorAll('[data-jobadabra-owes]')].find(each => each.dataset.jobadabraOwes === key), chip = menu && window.__jobadabraReadBack?.comboValue(menu);
+    return !menu || alnum(chip?.textContent || menu.value || menu.textContent) === shows;
+  };
+  const marked = el => !!el && (owed(el) || labelMarked(el) || untiedMarked(el) || el.required || el.getAttribute('aria-required') === 'true' || /(^|[\s_\[,-])required([\s_\],-]|$)/i.test(String(el.className?.baseVal ?? el.className ?? '')));
+  window.__jobadabraRequired = {has, clean, read, rowTitle, starred, marked, owed, untied, hiddenIn, reference};
   // The one cut of a question's or statement's wording on its way to the app (desktop/renderer/full-question.js FULL_MAX is the same number; app-core/test/label-cut.test.js).
   // Why (A231, seen live on 0.9.100): cut at 500, a statement the person had to accept ended in "grounds for reje". A statement arrives whole; past the cap it ends at a word with "…".
   window.__jobadabraCut = value => { const whole = String(value); return whole.length <= 8000 ? whole : `${whole.slice(0, 7999).replace(/\s+\S*$/, '')}…`; };

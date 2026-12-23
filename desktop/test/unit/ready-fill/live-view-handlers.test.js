@@ -376,3 +376,20 @@ test('A226: the viewer’s dropped presses are counted with the session’s othe
   handles.get('liveClose')({}, id);
   assert.deepEqual(logs.filter(([, what]) => what === 'live view presses').map(([, , fields]) => fields), [{session: id, sent: 0, dropped: 1}]);
 });
+
+// 27, 23 Dec 2026: "Our page panel is hidden only while our live view shows the form; it comes back in the own window, in Chrome and when the view is hidden or fails".
+test('the page hears that the drawer shows it, until the view is hidden, fails or moves to the own window', async () => {
+  const own = {isDestroyed: () => false, send() {}}, drawer = {}, handles = new Map(), told = [];
+  let fail = false;
+  registerLiveViewHandlers({ipcMain: {handle: (name, fn) => handles.set(name, fn)}, toWindow() {}, page: async () => 'ws://127.0.0.1:9/devtools/page/A', liveWindow: {owns: sender => sender === own},
+    openCdp: async () => ({on() {}, detach: async () => {}, send: async (method, params) => { const said = /jobadabra-live-(\w+)/.exec(params?.expression || ''); if (said) told.push(said[1]); return {}; }}),
+    attach: async channel => { if (fail) throw new Error('attach failed'); channel.onClose(() => {}); }});
+  const call = (name, sender) => handles.get(name)({sender}, 's1'), said = async act => { told.length = 0; await act(); return [...told]; };
+  assert.deepEqual(await said(() => call('liveOpen', drawer)), ['shown']);
+  assert.deepEqual(await said(() => call('liveClose', drawer)), ['over'], 'Hide');
+  await call('liveOpen', drawer);
+  assert.deepEqual(await said(() => call('liveOpen', own)), ['over'], 'the own window takes the picture: the panel is back there');
+  await call('liveClose', own);
+  fail = true;
+  assert.deepEqual(await said(() => call('liveOpen', drawer)), ['shown', 'over'], 'a view that did not open');
+});

@@ -128,6 +128,23 @@
     const clicked = () => el.getAttribute('aria-invalid') !== 'true' && window.__jobadabraReadBack?.ownPick?.(el) === true;
     return !!wanted && (accepts(row, el, wanted) || clicked());
   };
+  /** The empty text boxes that follow a menu, by name, nearest first, at most 5: where the app's AI looks for the one that takes what the menu's catch-all does not say (fill-one.js). */
+  window.__jobadabraBoxesAfter = async label => {
+    const menu = fieldElement(await find(label) || {}), all = (await window.__jobadabraDescribeForm?.()) || [];
+    return !menu ? [] : all.filter(item => ['text', 'textarea'].includes(item.type) && item.label && !item.legal).map(item => ({label: item.label, el: elOf(item.field)}))
+      .filter(({el}) => el && !String(el.value || '').trim() && menu.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).slice(0, 5).map(item => item.label);
+  };
+  /** The box named `box` did not take the words that the menu named `label` could not hold: it stays an open question while that menu shows `chose` (page/required-mark.js owed). `box` '': one of `maybe` takes them, so the menu itself stays open (page/read-back.js unsaid). */
+  window.__jobadabraOwe = async (label, box, chose, maybe = []) => {
+    const at = async name => fieldElement(await find(name) || {}), menu = await at(label), shows = String(chose).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    if (!menu) return false;
+    menu.dataset.jobadabraOwes ||= String(performance.now());
+    const owed = box && await at(box);
+    if (owed) { owed.dataset.jobadabraOwed = JSON.stringify([menu.dataset.jobadabraOwes, shows]); return true; }
+    for (const name of maybe) { const one = await at(name); if (one) one.dataset.jobadabraMaybe = menu.dataset.jobadabraOwes; }
+    menu.dataset.jobadabraUnsaid = shows;
+    return true;
+  };
   // The stage a Use missed at, one fixed code for the log (never the answer).
   const missWhy = (result, current, row, armed) => (result?.error ? 'fill-error' : result?.held ? 'page-held' : current?.field !== row.field ? 'field-moved' : armed ? 'menu-armed' : 'not-held');
   // Which refusal a fill-error was (A216): the page is stopped (a hand-over, Stop), its helpers did not load, or the type of what was thrown.

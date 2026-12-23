@@ -206,3 +206,18 @@ timed('no menu opens while the person types, and one that is open closes when th
     assert.deepEqual([counts.opened, counts.listed, counts.stopped, await page.locator('[aria-expanded=true]').count()], [1, 0, 'the person is typing', 0]);
   });
 });
+
+// A243 (27, 23 Dec 2026, seen live): the choices of a box that searches a list were never read, so the drawer asked for free text the list then refused.
+const search = (id, value, shuts, opens = 'click') => `<p><label for="${id}">${id} *</label><input id="${id}" value="${value}" role="combobox" aria-expanded="false" aria-required="true"></p><script>(() => { const box = document.getElementById("${id}"); let list = null;
+  const shut = () => { list?.remove(); list = null; box.setAttribute("aria-expanded", "false"); };
+  const open = () => { shut(); window.opened = (window.opened || 0) + 1; list = document.createElement("div"); list.id = "${id}-list"; list.setAttribute("role", "listbox"); box.setAttribute("aria-controls", list.id); box.setAttribute("aria-expanded", "true");
+    for (const name of ["LinkedIn", "Podcast", "Other"].filter(each => each.toLowerCase().includes(box.value.toLowerCase()))) { const item = document.createElement("div"); item.setAttribute("role", "option"); item.textContent = name; list.append(item); } document.body.append(list); };
+  box.addEventListener("${opens}", open); box.addEventListener("input", open); ${shuts} })();</script>`;
+for (const [how, shuts, opens] of [['Escape', 'box.addEventListener("keydown", event => { if (event.key === "Escape") shut(); });'], ['leaving the box', 'box.addEventListener("blur", shut);', 'focus'], ['a press elsewhere', 'document.addEventListener("mousedown", event => { if (event.target !== box) shut(); });', 'mousedown']]) {
+  timed(`a search box's list, closed by ${how}, is read once with nothing typed, offered as choices that may not be all, and left closed and empty`, () => on(`<form>${search('Heard', '', shuts, opens)}${search('Source', 'LinkedIn', shuts, opens)}</form>`, async page => {
+    const counts = await readMenus(page);
+    assert.deepEqual([counts.opened, counts.listed, counts.stopped], [1, 1, ''], 'the box that holds words is not opened');
+    const [ask, all, box] = await page.evaluate(() => [window.__jobadabraOpenAsks(window.__jobadabraPanelForm.fields(), () => false).find(each => /Heard/.test(each.label)), window.__jobadabraPanelForm.choicesOf(document.getElementById('Heard'), null), document.getElementById('Heard').value]);
+    assert.deepEqual([ask.options, ask.search, all, box, await page.locator('[role=option]').count()], [['LinkedIn', 'Podcast', 'Other'], true, null, '', 0]);
+  }));
+}

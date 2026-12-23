@@ -24,11 +24,19 @@ const SEARCH_INSTRUCTIONS = `This menu is a search box: the choices shown may be
 When no choice shown means the same, return in "searches" what to type to find one that does, in order, at most 3: the answer's own name (its distinctive words), then the
 word for the list's own choice for answers it does not list (such as "Other"); never anything already tried. Return no searches when the choices shown are clearly the whole list.
 Only when "tried" already holds the answer's own name and no choice means the same: a choice that is the list's own catch-all for answers it does not list (such as "Other" or
-"Not listed") is the right choice; return it.`;
+"Not listed") is the right choice; return it with "catch_all" true. "catch_all" is false for every other choice and for no choice.`;
 const CONSENT_INSTRUCTIONS = `The saved setting authorizes only agreeing to a consent about this application: application terms, a privacy policy or data-processing notice, storing or retaining the applicant's data (also for future roles or a talent pool), the recording of interviews, being contacted about this or other roles at this employer, a certification or attestation that the application is true, complete or withholds nothing, an acknowledgement of a notice or policy, an agreement such as arbitration, confidentiality or at-will employment. Read the question AND every actual option in any language. Return agreement true and the exact affirmative agreement option only when this is unambiguously one of those. Never choose a refusal, placeholder, marketing preference, eligibility/sponsorship/qualification answer, signature, or a statement of a fact about the applicant (their right to work, a licence, a public office, a conflict of interest, their age, whether they used AI), alone or combined with an agreement. Ambiguous, unread or no affirmative option: agreement false and choice "". One option alone is no evidence of agreement.`;
 const keyOf = (value, choices, label = '') => `${norm(label)}|${norm(value)}|${choices.map(norm).sort().join('|')}`;
 // The page contradicted the kept answer (the banner is still there after its button was pressed): dropped, asked again next time.
 export const forgetOption = (storage, {label = '', value = '', options = []}) => forget(storage, FILE, keyOf(value, (options || []).map(String).filter(option => option.trim()), label));
+/** What the AI is told and the shape it must answer in: an agreement, a search box, or a plain list. */
+const askOf = (choices, {consent, searchable}) => {
+  const shape = (system, more) => ({system, schema: {type: 'object', additionalProperties: false, required: ['choice', ...Object.keys(more)], properties: {choice: {type: 'string', enum: [...choices, '']}, ...more}}});
+  if (consent) return shape(CONSENT_INSTRUCTIONS, {agreement: {type: 'boolean'}});
+  return searchable ? shape(`${INSTRUCTIONS}\n${SEARCH_INSTRUCTIONS}`, {catch_all: {type: 'boolean'}, searches: {type: 'array', items: {type: 'string'}}}) : shape(INSTRUCTIONS, {});
+};
+/** What to type next: short texts, none already typed, at most 3 (validated here: the page types them for real). */
+const nextSearches = (said, typed) => [...new Set((Array.isArray(said.searches) ? said.searches : []).map(text => String(text).replace(/\s+/g, ' ').trim()).filter(text => text && text.length <= 60 && !typed.some(done => norm(done) === norm(text))))].slice(0, 3);
 // → {choice, how: 'same' | 'ai' | 'kept' | 'none'}; choice '' when none fits (or no AI to ask).
 // searchable, tried: a search box and what was already typed in it (above); then the answer may carry `searches`, never kept (the list a search shows changes).
 export async function pickOption(storage, {label = '', value, options, searchable = false, tried = [], consent = false}, {client, log = () => {}} = {}) {
@@ -42,19 +50,18 @@ export async function pickOption(storage, {label = '', value, options, searchabl
   if (!client) return {choice: '', how: 'none'};
   const started = Date.now();
   try {
-    const response = await client.messages.create({model: MODEL, max_tokens: 8000, system: consent ? CONSENT_INSTRUCTIONS : searchable ? `${INSTRUCTIONS}\n${SEARCH_INSTRUCTIONS}` : INSTRUCTIONS,
+    const {system, schema} = askOf(choices, {consent, searchable});
+    const response = await client.messages.create({model: MODEL, max_tokens: 8000, system,
       messages: [{role: 'user', content: JSON.stringify({question: String(label).slice(0, 200), answer: String(value).slice(0, 200), choices, ...(searchable ? {tried: typed} : {})})}],
-      output_config: {format: {type: 'json_schema', schema: {type: 'object', additionalProperties: false, required: consent ? ['choice', 'agreement'] : searchable ? ['choice', 'searches'] : ['choice'],
-        properties: {choice: {type: 'string', enum: [...choices, '']}, ...(consent ? {agreement: {type: 'boolean'}} : {}), ...(searchable ? {searches: {type: 'array', items: {type: 'string'}}} : {})}}}}});
+      output_config: {format: {type: 'json_schema', schema}}});
     if (response.stop_reason === 'refusal') throw new Error('AI refused the choice');
     if (response.stop_reason === 'max_tokens') throw new Error('answer cut short');
     const said = JSON.parse(response.content?.find(block => block.type === 'text')?.text || '{}');
     const picked = (!consent || said.agreement === true) && choices.includes(said.choice) ? said.choice : '';
-    // What to type next: short texts, none already typed, at most 3 (validated here: the page types them for real).
-    const searches = searchable && !picked ? [...new Set((Array.isArray(said.searches) ? said.searches : []).map(text => String(text).replace(/\s+/g, ' ').trim()).filter(text => text && text.length <= 60 && !typed.some(done => norm(done) === norm(text))))].slice(0, 3) : [];
+    const searches = searchable && !picked ? nextSearches(said, typed) : [];
     if (!searchable && !consent) keep(storage, FILE, kept, key, picked);
     log('fill', picked ? 'a menu choice picked by meaning' : searches.length ? 'a menu choice to search for' : 'no menu choice means the same', {choices: choices.length, ...(searchable ? {searches: searches.length, tried: typed.length} : {}), ms: Date.now() - started});
-    return {choice: picked, how: 'ai', ...(searchable ? {searches} : {})};
+    return {choice: picked, how: 'ai', ...(searchable && picked && said.catch_all === true ? {catchAll: true} : {}), ...(searchable ? {searches} : {})};   // catchAll: the list does not hold the answer, so its own words belong in the box beside it (A244)
   } catch (error) {
     log('fill', `menu choice not picked: ${String(error?.message || error).slice(0, 160)}`, {choices: choices.length});
     return {choice: '', how: 'none'};

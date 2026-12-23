@@ -23,6 +23,7 @@ export const floorClicks = source => source.split('\n').flatMap((line, i) => {
 export const OPEN = {};
 export const ROUTED = {
   'extension/fill-verify.js': /markAt\([^)]*\)[^\n]*=== false/, 'extension/flow.js': /markAt\([^)]*\)[^\n]*=== false/, 'extension/ladder/fill-climb.js': /markAt\([^)]*\)[^\n]*\.result === false|result === false/,
+  'extension/page/menu-lists.js': /const openSearch = async el => \{\n\s*if \(globalThis\.__jobadabraSubmitPress\?\.refused\(el\)\) return;/,   // its other mouse event goes to the page's body, no control
   'extension/visit-page.js': /^(?=[\s\S]*const searchSubmit = form =>)(?=[\s\S]*__jobadabraSubmitPress\?\.refused\(option\))/,
 };
 const OPEN_PRESS = /Input\.dispatchMouseEvent|dispatchEvent\(new (?:Mouse|Pointer)Event|\.requestSubmit\??\.?\(/;

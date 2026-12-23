@@ -23,7 +23,7 @@ import {clearAnsweredNeed, clearCheckNeed, markCheck} from './page-mark.js';
 
 let runner = null, watcher = () => {}, polling = null, reader = null;
 const owned = () => (runner ||= createBackgroundSession({chrome, parseMark}));
-globalThis.__jobPilottoBackgroundSessions = {reveal: (session, label, what) => owned().reveal(session, label, what), targetsFor: sessions => owned().targetsFor(sessions), closeSession: session => owned().closeSession(session),
+globalThis.__jobPilottoBackgroundSessions = {reveal: (session, label, what, place) => owned().reveal(session, label, what, place), targetsFor: sessions => owned().targetsFor(sessions), closeSession: session => owned().closeSession(session),
   // The app asks for the alarm's ordinary poll now: a Jobs-check read it queued (lib/background-browser.js wake, 10 Nov 2026: reads waited 24-27 s for the 30 s report), and after its e2e clock moved.
   // The poll still checks ownership and every submit guard. Never gate it to e2e: every read would wait for the report again.
   answer: (session, answers, options) => answerHeld(session, answers, options), goOn: session => goOnAfterAnswer(session), checkLook: session => checks.look(session, {pressed: true}), checkTried: (session, options) => checks.tried(session, options), hold: sessions => holdSessions(sessions),
@@ -69,13 +69,15 @@ async function answerHeld(session, answers, {more = false} = {}) {
       tabId = at.tabId;
       if (!opened.has(at.documentId)) { opened.add(at.documentId); await pageGo({tabId: at.tabId, documentIds: [at.documentId]}); }
       const result = await fillOne({tabId: at.tabId, target: {tabId: at.tabId, documentIds: [at.documentId]}, top: at.frameId === 0, label: at.label || label, value, person: true, expires: Date.now() + 60000});
-      done.push({label, found: true, ok: !!result.ok, armed: !!result.armed});
+      done.push(landedAs(label, result));
     }
     whole = done.length > 0 && done.every(each => each.ok);
     if (tabId) await afterAnswers(tabId, done);
   } finally { if (tabId && (more || !whole)) await pageHold(tabId); }   // also when a write threw: an opened page is never left running for the person's next answer
   return done;
 }
+/** What a typed answer came to on the page, as the app is told: what the list took for it, and the box its words belong in (A243, A244). */
+const landedAs = (label, result) => ({label, found: true, ok: !!result.ok, armed: !!result.armed, ...(result.chose ? {pick: result.pick, chose: String(result.chose).slice(0, 200)} : {}), ...(result.details ? {details: result.details} : {})});
 /** The person's own press in the drawer for one answer: a tick (tickHeld), picks (pickHeld) or one option of an agreement (chooseHeld) -> its promise, or null for a typed value. */
 function personsPress(session, each, label) {
   const key = String(each?.key || '');

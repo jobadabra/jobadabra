@@ -123,7 +123,7 @@ test('a search box: the AI may name what to type, in order; never a search alrea
   const ask = {label: 'School', value: 'Example University', options: ['Ash Valley College 1', 'Ash Valley College 2'], searchable: true, tried: ['Other']};
   const found = await pickOption(storage, ask, {client: reply({choice: '', searches: ['Example University', ' other ', 'x'.repeat(61), 'Example University']})});
   assert.deepEqual(found, {choice: '', how: 'ai', searches: ['Example University']}, 'deduplicated, at most 60 characters, never one already tried');
-  assert.deepEqual(sent[0].output_config.format.schema.required, ['choice', 'searches']);
+  assert.deepEqual(sent[0].output_config.format.schema.required, ['choice', 'catch_all', 'searches']);
   assert.deepEqual(JSON.parse(sent[0].messages[0].content).tried, ['Other']);
   assert.match(sent[0].system, /search box[\s\S]*catch-all for answers it does not list/);
   assert.equal(storage.readText('option-picks.json'), null, 'a search box\'s pick is never kept: its list changes with each search');
@@ -132,6 +132,15 @@ test('a search box: the AI may name what to type, in order; never a search alrea
   assert.equal(sent[1].output_config.format.schema.properties.searches, undefined);
   assert.deepEqual(await pickOption(memory(), {label: 'School', value: 'Example University', options: [], searchable: true}, {client: reply({choice: '', searches: ['Other']})}),
     {choice: '', how: 'ai', searches: ['Other']}, 'a search that showed nothing still asks what to type next');
+});
+
+// A243, A244 (23 Dec 2026, seen live): a typed answer went in as the list's "Other" and nothing said so, so the person's own words were lost and the box beside it stayed empty.
+test('a pick that is only the list\'s catch-all says so; one that means the same, or no pick, never does', async () => {
+  const reply = said => ({messages: {create: async () => ({stop_reason: 'end_turn', content: [{type: 'text', text: JSON.stringify(said)}]})}});
+  const ask = {label: 'How did you hear about us?', value: 'Company careers page', options: ['Company website', 'Other'], searchable: true, tried: ['Company careers page']};
+  assert.deepEqual(await pickOption(memory(), ask, {client: reply({choice: 'Other', catch_all: true, searches: []})}), {choice: 'Other', how: 'ai', catchAll: true, searches: []});
+  assert.equal((await pickOption(memory(), ask, {client: reply({choice: 'Company website', catch_all: false, searches: []})})).catchAll, undefined);
+  assert.equal((await pickOption(memory(), ask, {client: reply({choice: '', catch_all: true, searches: []})})).catchAll, undefined, 'nothing picked is no catch-all');
 });
 
 test('consent mode requires an explicit AI agreement reading; no exact-text shortcut, old memo, attestation or refusal', async () => {

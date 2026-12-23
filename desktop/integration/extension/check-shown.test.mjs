@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
+import {askedItems} from '../../renderer/asked-items.js';
 import {createBackgroundSession} from '../../../extension/background-session.mjs';
 import {chromium} from '../../e2e/lib/visit-page.mjs';
 import {CLOSE_MS, at, clocked, onHang} from '../../e2e/lib/test-clock.mjs';
@@ -58,6 +59,22 @@ test('the drawer\'s press brings the check, or the field left, into view and fol
     assert.equal((await run.reveal('held', TERMS)).found, true);
     await page.waitForFunction(() => { const box = document.getElementById('terms').getBoundingClientRect(); return box.top >= 0 && box.bottom <= window.innerHeight; });
     assert.equal((await seen('terms')).cardOpen, false, 'the panel is off the box');
+    // Why (27, 23 Dec 2026): a label finds neither of two fields with one name, nor one with none; the page's own key, its turn among the unnamed, or the letter's mark does.
+    at('fields a label cannot tell apart');
+    const far = (id, extra = '') => `<p style="margin:900px 0 0"><input data-at="${id}" ${extra}></p>`;
+    html = PAGE('').replace('</form>', `<fieldset><legend>Job 1</legend><label style="display:block;margin-top:900px">Employer <input id="one" required></label></fieldset><fieldset><legend>Job 2</legend><label style="display:block;margin-top:900px">Employer <input id="two" required></label></fieldset>${far('blank', 'required')}${far('blank2', 'required')}${far('letter', 'data-jobadabra-letter="1"')}</form>`);
+    await open();
+    const inView = id => page.waitForFunction(wanted => { const box = document.querySelector(`#${wanted}, [data-at=${wanted}]`).getBoundingClientRect(); return box.top >= 0 && box.bottom <= window.innerHeight + 1; }, id);
+    const report = await page.evaluate(() => { const list = window.__jobadabraPanelForm.fields(), open = list.filter(field => field.required && !field.filled); return {pending: open.map(field => field.label || 'A required field'), asks: window.__jobadabraOpenAsks(list, () => false)}; });
+    const items = askedItems(report), named = label => items.filter(each => each.label === label);
+    assert.deepEqual([named('Employer').length, named('A required field').map(each => [each.kind, each.place])], [2, [['page', {unnamed: 1}], ['page', {unnamed: 2}]]]);
+    for (const [item, id] of [[named('Employer')[1], 'two'], [named('Employer')[0], 'one'], [named('A required field')[1], 'blank2'], [named('A required field')[0], 'blank'], [{label: 'Cover letter', place: {letter: true}}, 'letter']]) {
+      assert.deepEqual(await run.reveal('held', item.label, '', item.place), {ok: true, found: true}, id);
+      await inView(id);
+    }
+    assert.equal((await run.reveal('held', 'Employer')).found, false, 'the label alone is never a guess between two');
+    assert.equal((await run.reveal('held', TERMS, '', {key: 'gone-1'})).found, true, 'a field the page drew anew is found by its label');
+    assert.deepEqual(await run.reveal('held', 'Not on this form', '', {key: 'gone-1'}), {ok: true, found: false}, 'nowhere: the view opens all the same and the app says so');
     at('a page with no check');
     html = PAGE('').replace(/<iframe id="film".*?<\/iframe>/, '');
     await open();

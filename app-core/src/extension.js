@@ -26,6 +26,7 @@ import { answerRoute, promptMark } from './answer-route.js';
 import { PERMIT_ASKS_SCHEMA, PERMIT_RULE, applyPermits } from './work-answer.js';
 import { filledBlock } from './filled-fields.js';   // what the form already answers: context (A157)
 import { DECLARES_RULE, DECLARES_SCHEMA, heldKinds, savedLines, settleDeclared, holdUnjudged } from './declared-facts.js';
+import { pointersBlock } from './saved-pointers.js';
 import { settled as settledAnswer, settleKnockouts } from './knockout-check.js';
 import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js';
 import { ANSWER_EXAMPLES } from './answer-examples.js';
@@ -247,6 +248,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   const job = found || { title: '', company: '', url };
   const anthropic = client || anthropicClient(anthropicKey(env));
   const rules = (test ? `${INSTRUCTIONS}\n\n${TEST_MODE}` : INSTRUCTIONS) + (cvFacts ? `\n${CV_FACTS_RULE}` : '');
+  const pointers = await pointersBlock(env, fields, { profile, standard, cvFacts });
   const ask = (list, note = '') => anthropic.messages.create({
     model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL,
     max_tokens: 16000,
@@ -261,7 +263,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
       content: [
         `<job>\n${job.title} at ${job.company}\n${job.location ? `Place: ${job.location}\n` : ''}${via ? `Found via: ${via}\n` : ''}${url}\n${String(page_text || '').slice(0, 12000)}\n</job>`, filledBlock(filled, open),
         kit ? `<drafted_kit>\n${JSON.stringify({ answers: kit.answers, cover_letter: kit.cover_letter })}\n</drafted_kit>` : '',
-        mine.length ? `<applicants_own_answers_for_this_job>\n${JSON.stringify(mine)}\n</applicants_own_answers_for_this_job>` : '', `<form_fields>\n${JSON.stringify(list)}\n</form_fields>`,
+        mine.length ? `<applicants_own_answers_for_this_job>\n${JSON.stringify(mine)}\n</applicants_own_answers_for_this_job>` : '', `<form_fields>\n${JSON.stringify(list)}\n</form_fields>`, pointers,
         note,
       ].filter(Boolean).join('\n\n'),
     }],

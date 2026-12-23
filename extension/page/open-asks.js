@@ -14,8 +14,12 @@
     if (!el.dataset.jobadabraKey) el.dataset.jobadabraKey = `${run}-${++next}`;
     return el.dataset.jobadabraKey;
   };
+  // Why (A232, 23 Dec 2026, seen live on 0.9.100): two legal statements, each a field set around ONE real checkbox, were reported as questions that take several answers, so the drawer offered no tick for them.
+  /** A field set around one real checkbox: one box to tick, not a choice of several (page/tick-ask.js asks the same). */
+  window.__jobadabraLoneBox = field => field.group?.options?.length === 1 && field.group.options[0].matches('input[type=checkbox]');
   const typeOf = field => {
     const el = field.control || field.el;
+    if (window.__jobadabraLoneBox(field)) return 'checkbox';
     if (field.group) return el.type === 'radio' ? 'radio' : 'checkbox-group';
     if (el.tagName === 'SELECT') return 'select';
     if (el.tagName === 'TEXTAREA') return 'textarea';
@@ -65,10 +69,11 @@
   window.__jobadabraOpenAsks = (list, agrees) => list.filter(field => !field.filled && !field.draft && field.el?.isConnected && field.label)
     .sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_PRECEDING ? 1 : -1)).slice(0, 40).map(field => {
       const el = field.control || field.el, type = typeOf(field);
-      const options = window.__jobadabraPanelForm.choicesOf(el, field.group, LIMIT) || field.choices || [];
+      const known = window.__jobadabraPanelForm.choicesOf(el, field.group, LIMIT) || field.choices || [];
+      const searched = !known.length && el.matches('input[role=combobox]') ? window.__jobadabraReadBack.listed(el) : [], options = known.length ? known : searched;
       const agreement = field.category === 'legal' || field.category === 'consent' || agrees(field.label);
       const agreeing = [el, ...(field.group?.options || [])].map(node => node.dataset?.jobadabraAgrees).find(Boolean);   // marked on the radio the answer call named (page/categories.js)
-      return {key: keyOf(el), label: (window.__jobadabraCut || String)(field.label), section: sectionOf(el), required: !!field.required, type, options: [...options],
+      return {key: keyOf(el), label: (window.__jobadabraCut || String)(field.label), section: sectionOf(el), required: !!field.required, type, options: [...options], ...(searched.length ? {search: true} : {}),
         multiple: type === 'checkbox-group' || (el.matches('select') ? el.multiple : !!window.__jobadabraReadBack.takesSeveral(el)), pickable: !agreement && type === 'checkbox-group' && !!window.__jobadabraPickBoxes(field), agreement, ...(agreement && type === 'radio' && field.group?.options?.length === options.length && options.length > 1 ? {chooseable: true, ...(options.length === 2 && [...options].includes(agreeing) ? {agrees: agreeing} : {})} : {}), ...(agreement ? wordingOf(field, el) : {})};
     });
 })();

@@ -15,6 +15,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const asked = globalThis.__jobadabraAsked, nothingOpen = asked?.open().length === 0 && asked.unproven().length === 0;
   // Why (18 Dec 2026, QA N01): an unread required question is unresolved even when the controls the reader recognized are filled.
   const unreadRequired = auto && all('[data-jobadabra-unread]').some(visible);
+  const wordsOut = all('[data-jobadabra-unsaid]').some(el => readBack?.stateOf(el) !== 'committed');   // page/read-back.js unsaid
   const uploads = asked?.uploads?.() || [];
   const fileGiven = el => (auto ? readBack?.fileState(el) === 'committed' : !!el.files?.length || el.hasAttribute?.('data-jobadabra-filled'));
   // Why (18 Dec 2026, Codex review on #4887): a required upload group has no checked state. Its own input or file chip proves the attachment.
@@ -26,9 +27,9 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   };
   // Why (A229, seen live 23 Dec 2026): a day rate of "❓", our own open-question mark, counted as filled. A box holding one is not an answered box.
   const ourMark = fields.some(el => el.matches?.('input, textarea') && /\((?:new|guess|two answers:[^()]*)\)|❓/i.test(el.value || ''));
-  const requiredComplete = !ourMark && nothingOpen && !unreadRequired && (!auto || uploads.every(slot => !slot.required || slot.given)) && fields.length > 0 &&
+  const requiredComplete = !ourMark && nothingOpen && !unreadRequired && !wordsOut && (!auto || uploads.every(slot => !slot.required || slot.given)) && fields.length > 0 &&
     fields.every(el => auto ? el.validity?.valid !== false : typeof el.checkValidity !== 'function' || el.checkValidity()) &&
-    fields.filter(el => el.required || el.getAttribute?.('aria-required') === 'true').every(el => {
+    fields.filter(el => el.required || el.getAttribute?.('aria-required') === 'true' || el.dataset?.jobadabraOwed && globalThis.__jobadabraRequired?.owed(el) !== false).every(el => {
       if (el.type === 'checkbox' || el.type === 'radio') return el.checked || el.type === 'radio' && !!el.name && fields.some(other => other.type === 'radio' && other.name === el.name && other.form === el.form && other.getRootNode?.() === el.getRootNode?.() && other.checked);
       if (el.type === 'file') return fileGiven(el);
       // A menu that is no input: the one proof of page/asked-fields.js menus, never its words, which may be a placeholder.

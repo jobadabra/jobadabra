@@ -304,8 +304,8 @@ export async function showCheck(item) {
 }
 
 // Chrome comes forward on the form tab and the page scrolls to the field. When no page picked the request up, say why.
-export async function showInForm(item, label, button) {
-  const result = await opening(button, () => window.pilot.reviewFocus(item.id, label, item.url, sessionCompany(item)), {held: !!item.background});
+export async function showInForm(item, label, button, place = null) {
+  const result = await opening(button, () => window.pilot.reviewFocus(item.id, label, item.url, sessionCompany(item), '', place), {held: !!item.background});
   if (await showHeldResult(item, result, label)) return;
   if (result?.taken) {
     if (result.found === false) toastMessage(t('pagesSession.notField'), t('pagesDynamicSessionReports.m353', {"label": label}), sessionPlace(item), 'warn');

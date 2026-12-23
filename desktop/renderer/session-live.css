@@ -70,8 +70,10 @@ body:has(.live-view.is-expanded:not([hidden])) .find-bar { top: auto; bottom: va
 .ss-ask-done { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
 .ss-asked > .ss-need.is-used .ss-need-num { background: var(--good-soft); color: var(--good); }
 .ss-ask-done b { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ss-ask-chose { flex-basis: 100%; overflow-wrap: anywhere; }   /* the option the form took, on its own line under the answer */
 .ss-asked .ss-ask-line { gap: var(--sp-2); }
 .ss-asked .ss-ask-input:is(input, select, textarea.line-box) { flex: 1 1 160px; min-width: 0; max-width: none; }
+.ss-asked select.ss-ask-input.is-unlisted { flex-basis: 100%; }
 .ss-asked .ss-ask-input[type=number] { flex: 0 0 140px; }
 .ss-asked .ss-ask-input:is(.segmented, .qa-several) { flex: 0 1 auto; max-width: calc(100% - 72px); }
 .ss-asked .qa-several { min-width: 0; }

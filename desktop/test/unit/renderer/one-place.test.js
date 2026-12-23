@@ -90,6 +90,44 @@ test('an answer refused while another application is shown leaves no stuck row: 
   assert.deepEqual([rows().length, more.length, !!button.disabled, /Putting/i.test(rows()[0].textContent)], [2, 0, false, false], rows()[0].textContent);
 });
 
+// A243, A244 (23 Dec 2026, seen live): the list had no such option, the app took "Other", and the drawer said the form took nothing.
+test('an answer the form\'s list does not hold: the row names the option that was chosen, and where the person\'s words are', async t => {
+  t.after(closeLive);
+  const BOX = 'If other, please say', said = async (id, more, ok = true) => {
+    written = Promise.resolve({ok, more: true, written: [{label: 'How did you hear about us?', found: true, ok, ...more}]});
+    const toasts = [];
+    renderLive(held(id, {pending: ['How did you hear about us?', 'Notice period']}), {toast: (...words) => toasts.push(words)});
+    type(rows()[0].querySelector('.ss-ask-input'), 'Company careers page');
+    rows()[0].querySelector('button').click(); await settle();
+    const words = rows()[0].querySelector('.ss-ask-chose');
+    return {words: words?.textContent ?? null, box: words?.title || '', done: rows()[0].classList.contains('is-used'), live: [...rows()[0].querySelectorAll('button')].map(one => one.textContent.trim()), toasts: toasts.length, filled: /Filled in the page/.test(rows()[0].textContent)};
+  };
+  const closed = {box: '', done: true, live: [], toasts: 0, filled: false};
+  assert.deepEqual(await said('chose-1', {pick: 'meaning', chose: 'Company website'}), {...closed, words: 'Chosen: Company website'});
+  assert.deepEqual(await said('chose-2', {pick: 'catch-all', chose: 'Other', details: {label: BOX, ok: true}}), {...closed, words: 'Chosen: Other, with your words in the box below it.', box: BOX});
+  assert.deepEqual(await said('chose-3', {pick: 'catch-all', chose: 'Other'}), {...closed, words: 'Chosen: Other. The form has no place for your words.'});
+  assert.deepEqual(await said('chose-4', {pick: 'catch-all', chose: 'Other', details: {label: BOX, ok: false}}, false), {...closed, words: 'Chosen: Other. Add your words below.', box: BOX}, 'the box itself is asked by the form now');
+  assert.deepEqual(await said('chose-5', {pick: 'catch-all', chose: 'Other', details: {label: '', ok: false}}, false), {...closed, words: 'Chosen: Other. Type your words in the live preview.', done: false, live: ['Finish in live preview']}, 'a box may be there: the row stays open');
+  assert.deepEqual(await said('chose-6', {}), {...closed, words: null, filled: true}, 'the answer itself went in: nothing more to say');
+});
+
+// 27, 23 Dec 2026: "Add your words below" pointed at another question; and the number at the top must follow what is left.
+test('the box that did not take the words is asked right under its list, with the words in it, and the count follows each report', async t => {
+  t.after(closeLive);
+  const LIST = 'How did you hear about us?', BOX = 'If other, please say', count = () => doc.querySelector('#ss-question .status-title').textContent.trim(), names = () => rows().map(row => row.querySelector('.ss-need-title').textContent);
+  written = Promise.resolve({ok: false, written: [{label: LIST, found: true, ok: false, pick: 'catch-all', chose: 'Other', details: {label: BOX, ok: false}}]});
+  renderLive(held('under-1', {pending: [LIST, 'Notice period', 'City']}), {});
+  assert.equal(count(), '3 questions left');
+  type(rows()[0].querySelector('.ss-ask-input'), 'Company careers page');
+  rows()[0].querySelector('button').click(); await settle();
+  renderLive(held('under-1', {pending: ['Notice period', 'City', BOX]}), {});
+  assert.deepEqual([names(), rows()[1].querySelector('.ss-ask-input').value, count()], [[LIST, BOX, 'Notice period', 'City'], 'Company careers page', '3 questions left'], 'one answered, one new');
+  written = Promise.resolve({ok: true, more: true, written: [{label: BOX, found: true, ok: true}]});
+  rows()[1].querySelector('button').click(); await settle();
+  renderLive(held('under-1', {pending: ['Notice period', 'City']}), {});
+  assert.deepEqual([names(), count()], [[LIST, BOX, 'Notice period', 'City'], '2 questions left']);
+});
+
 test('a browser that did not answer refused nothing: the box and Use stay, with no second button', async t => {
   t.after(closeLive);
   written = {ok: false, busy: true};
@@ -176,7 +214,8 @@ test('the fold says how many answers the form holds, by the one count; Ready to 
 });
 
 // Every state the design kept as it was: its headline and its buttons are pinned, so none is lost to the new footer. Read from the code before this change too (23 Dec 2026): the same, but for Full automation's
-// footer, which said "Answer Salary" beside the question's own Use. The rows of a question are held by asked-list.test.js, a form our server keeps by held-live.test.js, the review by ready-review.test.js.
+// footer, which said "Answer Salary" beside the question's own Use. The rows of a question are held by asked-list.test.js, a form our server keeps by held-live.test.js, the review by ready-review.test.js, the connection off by background-status.test.js,
+// an answer kept during a check by need-pick-redraw.test.js, a letter not set up by letter-applying.test.js.
 const PRESSED = {reason: 'submission_outcome_unknown', submittedAt: 5};
 const KEPT = [
   ['waiting its turn', held('k1', {state: 'queued', reason: ''}), 'Starting…', ['Stop']],
@@ -195,6 +234,7 @@ const KEPT = [
   ['LinkedIn signed out', held('k14', {reason: 'linkedin_signed_out', handoffAt: Date.now()}), 'LinkedIn signed you out', ['Renew LinkedIn sign-in']],   // clock: relative the card compares it with now (LinkedIn's 24 h pause)
   ['the posting is closed', held('k15', {reason: 'posting_gone'}), 'The posting is closed', ['Remove']],
   ['no form found', held('k16', {reason: 'no_form'}), 'The extension can\'t reach this form', ['Open in my browser']],
+  ['the run cannot be read', held('k18', {reason: 'run_unreadable'}), 'It stopped before the form was done', ['Cancel application']],
   ['closed with nothing left', held('k17', {reason: 'app_closed', kept: true}), 'This form was closed', ['Continue']],
 ];
 test('each state the design left alone still shows its headline and its own buttons', async t => {

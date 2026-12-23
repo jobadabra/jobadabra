@@ -57,14 +57,17 @@ const PAGE_FACTS = `(() => {
   const all = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]),select,textarea')].filter(e => !e.disabled && shown(e));
   const units = [], radios = new Map();
   for (const e of all) { if (e.type === 'radio' && e.name) { if (!radios.has(e.name)) { radios.set(e.name, []); units.push(radios.get(e.name)); } radios.get(e.name).push(e); } else units.push([e]); }
-  const required = u => u.some(e => e.required || e.getAttribute('aria-required') === 'true' || (globalThis.__jobadabraRequired?.untied?.(e) && globalThis.__jobadabraRequired.marked(e)));   // a star drawn over a label tied to no box (A145)
-  const filled = u => u.some(e => (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.type === 'file' ? e.files.length > 0 : String(e.value).trim() !== ''));
-  const labelOf = e => { const l = e.labels?.[0]?.cloneNode(true); l?.querySelectorAll('select,option,input,textarea,button').forEach(x => x.remove()); return (l?.textContent || e.getAttribute('aria-label') || e.placeholder || e.name || '').replace(/\\s+/g, ' ').trim().slice(0, 80); };
+  const required = u => u.some(e => e.required || e.getAttribute('aria-required') === 'true' || globalThis.__jobadabraRequired?.owed?.(e) || (globalThis.__jobadabraRequired?.untied?.(e) && globalThis.__jobadabraRequired.marked(e)));   // a star drawn over a label tied to no box (A145)
+  // Why (A244, 23 Dec 2026, seen live: "Ready to submit" beside "Finish the form"): a list may show its choice beside its own empty box, so a list is read as the panel reads it (extension/page/read-back.js);
+  // and a box's grey hint was given as its name ("Start typing..." is not a label on the open form): the title before it is, or none.
+  const read = globalThis.__jobadabraReadBack, listed = e => !!read?.stateOf && e.getAttribute('role') === 'combobox';
+  const filled = u => u.some(e => (listed(e) ? read.stateOf(e) === 'committed' : e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.type === 'file' ? e.files.length > 0 : String(e.value).trim() !== ''));
+  const labelOf = e => { const l = e.labels?.[0]?.cloneNode(true); l?.querySelectorAll('select,option,input,textarea,button').forEach(x => x.remove()); return (l?.textContent || e.getAttribute('aria-label') || globalThis.__jobadabraLabelBefore?.(e) || e.name || '').replace(/\\s+/g, ' ').trim().slice(0, 120); };   // 120: the cut the page's finder knows (background-session.mjs namedField)
   const W = innerWidth || 1, H = innerHeight || 1, r4 = n => Math.round(n * 1e4) / 1e4;
   const box = u => { const rs = u.map(e => e.getBoundingClientRect()), x = Math.min(...rs.map(r => r.left)), y = Math.min(...rs.map(r => r.top));
     return {x: r4(x / W), y: r4(y / H), w: r4((Math.max(...rs.map(r => r.right)) - x) / W), h: r4((Math.max(...rs.map(r => r.bottom)) - y) / H)}; };
   const a = document.activeElement;
-  const unitLabel = u => (u.length > 1 && u[0].closest('fieldset')?.querySelector('legend')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 80)) || labelOf(u[0]);   // a radio group: its question
+  const unitLabel = u => (u.length > 1 && u[0].closest('fieldset')?.querySelector('legend')?.textContent.replace(/\\s+/g, ' ').trim().slice(0, 120)) || labelOf(u[0]);   // a radio group: its question
   return {address: (location.host + location.pathname).slice(0, 200), fields: units.length, filled: units.filter(filled).length, left: units.filter(u => required(u) && !filled(u)).map(u => ({label: unitLabel(u), ...box(u)})), active: a && all.includes(a) ? labelOf(a) : ''};
 })()`;
 /**
@@ -209,7 +212,8 @@ const snapshotExpression = edits => `(() => {
   const changed = e => all(e).some(o => pick(o) && (o.selectedOptions || o.value) ? plain(o.selectedOptions ? o.selectedOptions[0]?.text : o.value).slice(0, 160) !== pick(o) : o.dataset?.jobadabraGave !== undefined && (o.type === 'radio' ? o.dataset.jobadabraGave !== String(o.checked) : same(o.dataset.jobadabraGave) !== same(String(o.value).slice(0, 160))));
   const ours = e => !changed(e) && (e.defaultChecked || all(e).some(o => pick(o) || o.hasAttribute?.('data-jobadabra-filled') || o.hasAttribute?.('data-jobadabra-typed')));
   const typed = e => e.type !== 'checkbox' && e.type !== 'radio', gone = new Set(controls.filter(typed).filter(${EMPTIED}));   // every control is looked at, also one this read leaves out
-  const fields = (${edits} ? controls.filter(usable) : controls).map(e => ({id: e.id, name: e.name, type: e.type, unseen: shows(e) ? undefined : true, emptied: gone.has(e) || undefined, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value,
+  const out = e => safe(() => globalThis.__jobadabraReadBack.wordsOut(e), false);   // a list on "Other" whose words are in no box (page/read-back.js): no answer yet, so a reopened form asks it again
+  const fields = (${edits} ? controls.filter(usable) : controls).map(e => ({id: e.id, name: e.name, type: e.type, unseen: shows(e) ? undefined : true, emptied: gone.has(e) || out(e) || undefined, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : out(e) ? '' : e.value,
       label: e.type === 'radio' ? (e.closest('fieldset')?.querySelector('legend')?.innerText || safe(() => globalThis.__jobadabraFillKit.questionOf(e) || globalThis.__jobadabraRequired.clean(globalThis.__jobadabraRequired.rowTitle(e)), '') || '').trim().slice(0, 300) : said(e),   // a group with no legend: the fill's own reading of its question, so a page that renames its ids is still matched by it (A152)
       ours: ours(e), declares: changed(e) ? '' : all(e).map(o => o.dataset?.jobadabraDeclares || '').find(Boolean) || '', draft: e.dataset?.jobadabraDraft || undefined,   // an answer the AI wrote that nobody has read yet (page/fill-marks.js): a reopened form still says so
       shown: e.tagName === 'SELECT' ? (e.selectedOptions?.[0]?.text || '').trim() : e.type === 'radio' ? said(e) : '',

@@ -19,10 +19,10 @@ const ANSWERS = [
 ];
 
 const LEARNED = [{key: 'q1', question: 'Will you need sponsorship?', company: 'Acme Robotics', format: {kind: 'yes_no', control: 'yes_no', options: ['Yes', 'No']}}];
-async function open(sent = [], notLearned = []) {
+async function open(sent = [], notLearned = [], {learned = LEARNED, answers = ANSWERS} = {}) {
   globalThis.localStorage = {getItem: () => null, setItem: () => {}};
-  globalThis.window.pilot = new Proxy({textOutline: async name => ({ok: true, items: name === 'answers' ? ANSWERS : [], store: 'sqlite', link: null}),
-    openQuestions: async () => ({details: [], learned: LEARNED, letter: null, hidden: [], consent: 0, notLearned}),
+  globalThis.window.pilot = new Proxy({textOutline: async name => ({ok: true, items: name === 'answers' ? answers : [], store: 'sqlite', link: null}),
+    openQuestions: async () => ({details: [], learned, letter: null, hidden: [], consent: 0, notLearned}),
     textEdit: async (name, changes) => { sent.push([name, changes]); return {ok: true, items: ANSWERS}; }}, {get: (all, key) => all[key] || (() => null)});
   const node = globalThis.document.createElement('div');
   node.id = 'answers-body';
@@ -34,7 +34,7 @@ async function open(sent = [], notLearned = []) {
 const view = (node, key) => node.querySelectorAll('.segmented button').find(button => button.dataset.view === key);
 const rowTitles = node => node.querySelectorAll('.qa-learned .qa-row').map(row => row.querySelector('b').textContent);
 
-test('All: the banner, ONE list (New rows, then Confirmed with a header per section), the intro and notes as small text; no Saved box, no site rules', async () => {
+test('All: the banner, ONE list (New rows, then Confirmed with a header per section), notes as small text, no page intro; no Saved box, no site rules', async () => {
   const node = await open();
   assert.deepEqual(node.querySelectorAll('.segmented button').map(button => button.textContent), ['All 3', 'New 1', 'Confirmed 2']);
   assert.match(node.querySelector('.qa-banner').textContent, /1 to check/);
@@ -42,7 +42,7 @@ test('All: the banner, ONE list (New rows, then Confirmed with a header per sect
   assert.deepEqual(node.querySelectorAll('.qa-learned .qa-group').map(head => head.textContent), ['Eligibility', 'Availability and pay']);
   assert.deepEqual(rowTitles(node), ['Will you need sponsorship?', 'Authorised to work in Switzerland?', 'Notice period']);
   assert.deepEqual(node.querySelectorAll('.qa-learned .qa-row .ui-pill').map(chip => chip.textContent).filter(text => /New|Confirmed/.test(text)), ['New', 'Confirmed', 'Confirmed']);
-  assert.equal(node.querySelectorAll('.qa-learned .qa-intro').length, 2, 'the page intro: small text');
+  assert.doesNotMatch(node.textContent, /application kit reads this page/, 'the page\'s own intro is for its reader in Notion, not for this list');
   assert.match(node.querySelector('.qa-learned .qa-note').textContent, /Use the expectation from Your details/);
   assert.doesNotMatch(node.textContent, /Saved answers|Website-specific|Add rule/);
   assert.ok(!node.textContent.includes('❓'));
@@ -87,4 +87,26 @@ test('a saved line the AI judged a Your details fact is not listed, nor counted'
   assert.deepEqual(rowTitles(node), ['Will you need sponsorship?']);
   assert.deepEqual(node.querySelectorAll('.segmented button').map(button => button.textContent), ['All 1', 'New 1', 'Confirmed']);
   assert.ok(!node.querySelectorAll('.qa-learned .qa-group').some(head => head.textContent === 'Eligibility'), 'a section with nothing listed has no header');
+});
+
+// Why (owner's screen, 23 Dec 2026): "Missing answer" stood beside a Review button with nothing to review, and "CV file" was listed as something learned.
+const reread = async () => { await (await import('../../../renderer/pages/jobs-questions.js')).loadQuestions({force: true}); await new Promise(resolve => setTimeout(resolve, 20)); };
+test('a question with nothing saved says Add answer, one with an answer to check says Review', async () => {
+  const of = (kind, question, more = {}) => ({key: question, question, format: {kind: 'text', control: 'text', options: []}, details: {kind}, ...more});
+  const node = await open([], [], {learned: [of('open', 'Main language?'), of('missing', 'Notice?'), of('contact', 'Phone?'), of('conflict', 'Office days?', {details: {kind: 'conflict', line: 'Two answers: 2 · 3'}}), of('taught', 'Team size?', {proposal: '5'})]});
+  await reread();
+  assert.deepEqual(node.querySelectorAll('.qa-learned .qa-add').map(button => button.textContent), ['Add answer', 'Add answer', 'Add answer', 'Review', 'Review']);
+});
+
+test('the CV file is no answer: not listed and not counted', async () => {
+  const node = await open([], [], {answers: [...ANSWERS, {id: 'a2', type: 'bulleted_list_item', text: 'CV file: uploaded from the Profile'}]});
+  await reread();
+  assert.ok(!rowTitles(node).includes('CV file'));
+  assert.equal(view(node, 'confirmed').textContent, 'Confirmed 2');
+});
+
+test('a page that opens with its title: its explanation is no answer, an answer line up there still is', async () => {
+  const node = await open([], [], {answers: [{id: 't', type: 'heading_1', text: 'Standard answers'}, {id: 'p', type: 'paragraph', text: 'Fields to confirm are guesses: replace them.'}, {id: 'b', type: 'bulleted_list_item', text: 'Driving licence: B'}, ...ANSWERS.slice(2)]});
+  await reread();
+  assert.ok(rowTitles(node).includes('Driving licence') && !/replace them/.test(node.textContent), node.textContent.slice(0, 300));
 });
