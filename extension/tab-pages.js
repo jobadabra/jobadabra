@@ -326,7 +326,10 @@ export function readTabs(tabs = [], kept = {}) {
   return {reading, mark};
 }
 
-/** The kit's answers without the ones holding our own mark (A229): such a question is unanswered, so the answer call asks it. Says which, never the value. */
+/** The kit's answers without the ones holding our own mark (A229) or marked `old` by the app (A230, app-core/src/kit-dates.js): such a question is unanswered, so the answer call asks it. Says which and why, never the value. */
+/** What is taken off the page: a date known past, or an unread answer in words. A bare number (a phone, a salary) the person may have typed stays. */
+export const oldValues = (kitAnswers = []) => kitAnswers.filter(each => each.old === 'date' || each.old && /\p{L}/u.test(String(each.answer))).map(each => String(each.answer));
+/** As above: the answers that may still be typed. */
 export function withoutOurMarks(kitAnswers = [], say = () => {}) {
-  return kitAnswers.filter(each => !OUR_MARK.test(String(each.answer ?? '')) || (say(String(each.question || each.field || '').slice(0, 80)), false));
+  return kitAnswers.filter(each => !(each.old || OUR_MARK.test(String(each.answer ?? ''))) || (say(String(each.question || each.field || '').slice(0, 80), each.old ? 'old date' : 'our mark'), false));
 }

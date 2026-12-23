@@ -46,7 +46,7 @@ export const FORMS = {
     title: 'DevOps Engineer', company: 'E2E Recruitee GmbH', host: 'e2e.recruitee.com', path: '/o/devops-engineer',
     kit: [
       {field: 'salary', question: 'Salary expectation (CHF per year)', answer: '140000', needs_review: false, declares: 'none'},
-      {field: 'start_date', question: 'Earliest start date', answer: '1 December 2026', needs_review: false, declares: 'none'},
+      {field: 'start_date', question: 'Earliest start date', answer: '1 December 2030', start_date: '2030-12-01', needs_review: false, declares: 'none'},
       {field: 'consent_data', question: 'I agree to the processing of my personal data (privacy policy)', answer: 'checked', needs_review: false, declares: 'none'},
     ],
     legal: [], consent: ['consent_data'], consentWords: ['personal data'],
