@@ -4,6 +4,9 @@ import {workingTabs} from './apply-state.js';
 let running = 0;
 const more = [];
 
+/** `fn` with every call counted as under way until it ends. */
+export const counted = fn => (...args) => busyWhile(() => fn(...args));
+
 /** Count another owner's own record of work: `probe` answers whether it has any now. */
 export const alsoBusy = probe => { more.push(probe); };
 

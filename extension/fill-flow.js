@@ -18,7 +18,7 @@ import {aiStoppedOn, noteAiAnswer} from './ai-stopped.js';
 import {decide} from './log.js';
 import {ownSpan} from './fill-span.js';
 import {retireFill} from './one-fill.js';
-import {busyWhile} from './busy.js';
+import {counted} from './busy.js';
 import {fillOne} from './fill-one.js';
 import {permits} from './permit-wait-page.js';
 import {handoffKey} from './ready-handoff.js';
@@ -306,8 +306,8 @@ export async function consider(tab, jobUrl) {
   await afterFill(step);
 }
 
-// consider() as the worker's own events call it, counted so that the server run can tell a read is under way (busy.js).
-export const considerCounted = (tab, jobUrl) => busyWhile(() => consider(tab, jobUrl));
+// Why (23 Dec 2026): the server run waits while a read is under way, whoever started it (four files do), so the count is on the function itself, not on its callers.
+consider = counted(consider);
 
 // Steps borrow these parts; the worker's mutable state and shared callbacks keep their one owner here.
 const fillFlowParts = {

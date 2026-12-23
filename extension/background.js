@@ -18,7 +18,7 @@ import {createReportMessages} from './messages-report.js';
 import {claimAppTab, closePosting, followOpener, noteSource, movedByUs, moveTab} from './tabs.js';
 import {createSettleOpenTabs} from './settle-tabs.js';
 import {createStopMessages} from './stop-messages.js';
-import {considerCounted as consider, initFillFlow} from './fill-flow.js';
+import {consider, initFillFlow} from './fill-flow.js';
 import {closePopupOrLayer} from './consent.js';
 import {closeFillDialogs, holdFill, layerOnTop} from './dialog-after-fill.js';
 import {autoRead, holdBoard, siteUnreachable, startWaiting} from './visit.js';
