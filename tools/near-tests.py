@@ -4,7 +4,8 @@ listed at the end.
 
 The order: the import-cycle check; then every rule and guard test, one batch per language, which always runs whole; then the tests the change itself touched; then the ones
 that import a changed file, reach one through a helper or name one. At the time limit (waiting for another run not counted) it stops, names every file left to CI, and lets the
-push go. A test that times out runs once more alone; if it times out again it is not decided and left to CI. CI runs everything it always did.
+push go. A test over the test runner's own time limit runs once more alone; over it again, it is not decided and left to CI (any other
+time-out is a failure). CI runs everything it always did.
 
   python3 tools/near-tests.py [--base origin/main] [--budget 300]     exit 1: a test failed, or one of the change's own tests could not run here
                                                                      exit 0: no failure (some may be left to CI, named), or this tool could not start (said on screen)
@@ -24,12 +25,13 @@ ROOT = Path(__file__).resolve().parent.parent
 BEAT = 5           # seconds between live lines
 FOLDERS = {'desktop': 'desktop', 'worker': 'app-core', 'integration': 'desktop'}
 STAGE = {'desktop': ['scripts/stage.mjs', '--files-only'], 'worker': ['scripts/stage-shared.mjs']}
-HANG = 900         # seconds: the rule batch is never cut by the limit; past this something hangs and it is not decided
+HANG = 900         # seconds: the rule batch is never cut by the limit; past this something hangs and the push is stopped
 SLOW_FILE = 20     # seconds: a file that took longer last time starts after the quick ones
 CYCLES = 'import cycles (tools/arch-check.py)'
-# What a test that ran out of time prints (node:test, Playwright, the app probe's hang guard, Python), and what a real wrong answer prints: the second always counts as a failure.
-TIMEOUT_RE = re.compile(r'test timed out after \d+ms|TimeoutError|TimeoutExpired|Timeout \d+ms exceeded|hung waiting for')
-WRONG_RE = re.compile(r'AssertionError|ERR_ASSERTION')
+# Only the test runner's own time limit counts as "ran out of time" (load). A wait inside a test that never came true (a Playwright or app-probe time-out, a TimeoutError) or any
+# thrown error is a real failure and stops the push.
+TIMEOUT_RE = re.compile(r'test timed out after \d+ms')
+WRONG_RE = re.compile(r'AssertionError|ERR_ASSERTION|TimeoutError|TimeoutExpired|Timeout \d+ms exceeded|hung waiting for|TypeError|ReferenceError|SyntaxError')
 ERROR_RE = re.compile(r'^\s*✖ |^(?:FAIL|ERROR): ')   # where a failing run's own output starts to say why
 SHOWN = 25         # lines of a failure printed
 
@@ -186,21 +188,33 @@ def run(queue, env, node, base, deadline, hang, say, seconds):
             time.sleep(0.05)
     finally:
         for process, (job, output, _, retry) in running.items():
-            (undecided if retry or job['required'] else left).append(job['label'])
+            (undecided if retry else failed if job['required'] else left).append(job['label'])
             stop(process)
-        undecided += [job['label'] for job in again] + [job['label'] for job in queue if job['required']]
+        undecided += [job['label'] for job in again]
+        failed += [job['label'] for job in queue if job['required']]   # past `hang` a rule test that never finished stops the push: it may be the broken one
         left += [job['label'] for job in queue if not job['required']]
     return failed, left, undecided
 
 
-def cannot_run(items, changed_tests):
-    """The change's own tests this computer cannot run, with why. A skipped or half-installed test would otherwise read as passed or as a red of the change."""
-    layers = {name.split('/')[1] for area, name in items if area == 'integration' and label_of(area, name) in changed_tests}
-    if 'app' in layers and not (ROOT / 'desktop/node_modules/electron/path.txt').exists():
-        return 'the app is not downloaded (run once: cd desktop && node node_modules/electron/install.js)'
-    if layers - {'app'} and not (ROOT / 'desktop/e2e/node_modules/playwright').exists():
-        return 'the browser tests have no packages here (desktop/e2e/node_modules)'
-    return ''
+def not_installed():
+    """{integration layer: what is missing to run it here}; empty when everything is installed. A test run without it would skip (read as passed) or fail (read as red)."""
+    out = {}
+    if not (ROOT / 'desktop/node_modules/electron/path.txt').exists():
+        out['app'] = 'the app is not downloaded (run once: cd desktop && node node_modules/electron/install.js)'
+    if not (ROOT / 'desktop/e2e/node_modules/playwright').exists():
+        out['extension'] = out['store'] = 'the browser tests have no packages here (desktop/e2e/node_modules)'
+    return out
+
+
+def cannot_run(items, changed_tests, missing):
+    """(why the push must stop, the items that can run, the labels left to CI). A test the change itself touched must run here; any other that cannot is left to CI, named."""
+    runnable, left = [], []
+    for area, name in items:
+        why = missing.get(name.split('/')[1]) if area == 'integration' else None
+        if why and label_of(area, name) in changed_tests:
+            return why, [], []
+        (left if why else runnable).append(label_of(area, name) if why else (area, name))
+    return '', runnable, left
 
 
 def one_at_a_time(say):
@@ -261,10 +275,14 @@ def main(argv=None):
     if not ordered and not cycles:
         print('near-tests: no test is near this change', flush=True)
         return 0
-    missing = cannot_run(ordered, set(changed))
-    if missing:
-        print(f'near-tests: a test of what you changed cannot run: {missing}. Nothing was pushed.', file=sys.stderr, flush=True)
+    missing = not_installed()
+    stopped, ordered, uninstalled = cannot_run(ordered, set(changed), missing)
+    if stopped:
+        print(f'near-tests: a test of what you changed cannot run: {stopped}. Nothing was pushed.', file=sys.stderr, flush=True)
         return 1
+    others = [item for item in others if item in ordered]
+    if uninstalled:
+        print(f'near-tests: {len(uninstalled)} files left to CI, they cannot run here ({"; ".join(sorted(set(missing.values())))}):\n  ' + '\n  '.join(uninstalled), flush=True)
     say(f'waited {waited:.0f}s for another run; {len(rules)} rule and guard tests (all of them), then {len(others)} tests of the change, nearest first, until {args.budget}s of running')
     # Why (23 Dec 2026): a test killed at the budget never removes its temp folder, and this computer's disk filled up. So each run has its own, removed whole at the end.
     scratch = tempfile.mkdtemp(prefix='nt-')
