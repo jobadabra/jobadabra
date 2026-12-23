@@ -10,6 +10,7 @@ import {renderSteps} from './session-steps.js';
 import {replyOf, splitLabel, unbold} from '../session-message.js';
 import {checkingTabs, chromePaused, chromeSilent, chromeWaiting, dockLinkSession, pageLine, silentPill, tabClosed, tabNotFound, stepShown} from '../session-state.js';
 import {icon} from '../icons.js';
+import {MAIN, asIcon, oneWorded, whileWorking, withGlyph} from '../row-actions.js';
 import {sameQuestion} from '../labels.js';
 import {answerOptions} from '../answer-options.js'; import {clearAnswers, queue, sendAnswer} from './need-send.js'; import {choiceButtons, choiceChips} from './need-choice.js'; import {proposalFor, proposedRow} from './need-proposal.js'; import {markKnockout} from './need-knockout.js';
 import {shared} from './shared.js';
@@ -71,7 +72,6 @@ function openDockLink() {
   const id = dockLinkSession(sessionList, shared.openSessionId);
   if (id) openSession(id); else openView('sessions');
 }
-
 export function titleLine(text) {
   const node = el('b', 'ss-need-title', text);
   node.title = text;
@@ -149,8 +149,8 @@ export function smallButton(text, kind, run, title = '') {
   return button;
 }
 // Enter in a row's answer box presses its button (Use, Fill it in, Send), unless the button is off or an IME is composing.
-// Review in form: always the row's last button, a quiet one (owner, 27 Oct 2026: same-size buttons in one column).
-export const reviewButton = (item, label) => smallButton(t('pagesSession.reviewForm'), 'secondary is-review', event => showInForm(item, label, event.currentTarget));
+// Review in form: always the row's last button; an icon beside another one (row-actions.js).
+export const reviewButton = (item, label) => withGlyph(smallButton(t('pagesSession.reviewForm'), 'secondary is-review', event => showInForm(item, label, event.currentTarget)), 'external');
 export function submitOnEnter(input, button) {
   input.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.isComposing || button.disabled || !button.isConnected) return;
@@ -226,8 +226,8 @@ export function emptyRow(label, item) {
   body.append(titleLine(more ? t('pagesDynamicSessionReports.m350', {unnamed: Number.parseInt(label, 10), count: Number.parseInt(label, 10)}) : shownQuestion(state?.full, name)), el('span', 'ss-need-desc small', more
     ? t('pagesDynamicSessionReports.stillEmpty')
     : manual ? '' : draftNote(state, label) || reasonFor(reviewStates.get(item.id), label, sameQuestion) || t('pagesSession.sectionEmpty')));   // why the fill left it (reason-words.js)
-  actions.append(more ? smallButton(t('pagesSession.openForm'), 'secondary is-review', event => openForm(item, event.currentTarget))
-    : smallButton(t('pagesSession.openInForm'), 'secondary is-review', event => showInForm(item, label, event.currentTarget)));
+  actions.append(more ? smallButton(t('pagesSession.openForm'), `${MAIN} is-review`, event => openForm(item, event.currentTarget))
+    : smallButton(t('pagesSession.openInForm'), `${MAIN} is-review`, event => showInForm(item, label, event.currentTarget)));
   li.append(badge(), body, actions);
   return markKnockout(li, item, label);
 }
@@ -240,15 +240,12 @@ export async function explainExtension(row) {
 }
 // While Chrome is being brought to the form: the button says so at once, then what's taking time.
 export async function opening(button, work, {held = false} = {}) {
-  const words = button?.querySelector('span') || button;
-  const before = words?.textContent;
-  if (button) button.disabled = true;
-  if (words) words.textContent = t('pagesSession.opening');
-  const slow = held ? null : setTimeout(() => { if (words) words.textContent = t('pagesSession.lookingTab'); }, 2000);
+  const {say, done} = whileWorking(button);
+  say(t('pagesSession.opening'));
+  const slow = held ? null : setTimeout(() => say(t('pagesSession.lookingTab')), 2000);
   try { return await work(); } finally {
     clearTimeout(slow);
-    if (words) words.textContent = before;
-    if (button) button.disabled = false;
+    done();
   }
 }
 // Plain "Open in Chrome": one attempt. Chrome comes forward on that job's form tab; when no tab is it, the form opens again.
@@ -257,7 +254,6 @@ export async function openForm(item, button) {
   await showHeldResult(item, result);
   return result?.went === 'none' ? reopenClosedTab(item, button) : result;
 }
-
 // Why (18 Dec 2026, QA N04 and #4894 review): reveal the owned preview (large for a field, in its place for a check, A208), or bring the recovery controls into view when the held tab is gone.
 async function showHeldResult(item, result, label = '', keepPlace = false) {
   if (result?.went === 'window') {
@@ -302,7 +298,6 @@ export async function showCheck(item) {
   const result = await window.pilot.reviewFocus(item.id, '', item.url, sessionCompany(item), 'check');
   if (!await showHeldResult(item, result, '', true) && result?.went === 'none') await reopenClosedTab(item);
 }
-
 // Chrome comes forward on the form tab and the page scrolls to the field. When no page picked the request up, say why.
 export async function showInForm(item, label, button, place = null) {
   const result = await opening(button, () => window.pilot.reviewFocus(item.id, label, item.url, sessionCompany(item), '', place), {held: !!item.background});
@@ -330,7 +325,7 @@ export function needRow(need, item) {
   const name = need.label ? unbold(need.label) : `"${title}"`;
   const reply = need.kind !== 'agree' && replyOf(title);
   if (reply && resumeOffered()) {   // "Reply ok, and I'll click Create an account" (a reply to Claude: only with Claude help on, claude-help.js): one button that sends it, not a field to review
-    actions.append(smallButton(t('pagesShortSettings.m315', {"reply": reply}), 'secondary is-answer', () => { queue(item, key, reply, {last: true}); doneRow(li, key, `To send: ${reply}`); }, offline(item)));
+    actions.append(smallButton(t('pagesShortSettings.m315', {"reply": reply}), `${MAIN} is-answer`, () => { queue(item, key, reply, {last: true}); doneRow(li, key, `To send: ${reply}`); }, offline(item)));
     li.append(badge(), body, actions);
     if (handled.has(key)) doneRow(li, key, handled.get(key));
     return li;
@@ -338,6 +333,7 @@ export function needRow(need, item) {
   if (need.kind === 'agree') {
     // Chrome comes forward on the form and the page scrolls to this field (extension/review.js picks it up).
     actions.append(smallButton(t('pagesCommon.done'), 'secondary is-answer', () => doneRow(li, key, 'Ticked in the form')), reviewButton(item, agreeLabel(need)));
+    oneWorded(actions);
     li.dataset.watch = watchId(need.text);
   } else {
     // A judgement call: the proposal agrees in one click, Change… picks a saved answer or (Claude help on) takes your words (need-choice.js).
@@ -364,19 +360,20 @@ export function needRow(need, item) {
         input = el('input', 'ss-ask-input');
         input.placeholder = t('pagesDynamicSessionReports.m360', {"name": name});
         const send = () => { if (input.value.trim()) answer(input.value.trim()); };
-        const sendButton = smallButton(t('pagesSession.send'), 'secondary is-answer', send, offline(item));
+        const sendButton = smallButton(t('pagesSession.send'), `${MAIN} is-answer`, send, offline(item));
         submitOnEnter(input, sendButton);
         input.addEventListener('keydown', event => { if (event.key === 'Escape') back(); });
         parts.push(input, sendButton);
       }
       li.classList.add('is-asking');   // the picker takes its own line under the text, not a corner of the row
-      actions.replaceChildren(...parts, smallButton(t('pagesCommon.cancel'), 'secondary', back));
+      actions.replaceChildren(...parts, asIcon(smallButton(t('pagesCommon.cancel'), 'secondary', back), 'close'));
       (input || parts[0])?.focus();
     };
-    const button = (text, run, role) => smallButton(text, `secondary is-${role}`, run, offline(item));   // is-answer / is-change: each role its own border
+    const button = (text, run, role) => withGlyph(smallButton(text, `secondary is-${role}`, run, offline(item)), 'edit');
     actions.append(...choiceButtons(choices, {button, pick, change, field: need.label ? field : ''}));   // nothing to pick (Claude help off, nothing saved): Review in form alone
     // On the account step there is no application form yet: Review in form would open the page again in a new tab, without what Claude typed (12 Oct 2026).
     if (item.stage !== 'account') actions.append(reviewButton(item, agreeLabel(need)));
+    oneWorded(actions);
   }
   li.append(badge(), body, actions);
   if (handled.has(key)) doneRow(li, key, handled.get(key));
@@ -407,7 +404,7 @@ export function askRow(need, item) {
   const li = el('li', 'ss-need is-ask');
   const body = el('div', 'ss-need-body');
   body.append(titleLine(need.question));
-  if (need.why) body.append(el('span', 'ss-need-desc small', need.why));
+  if (need.why) body.title = need.why;   // why it is empty ("No source.") says nothing to do: on hover only (owner, 23 Dec 2026: "Hide as many details")
   const input = lineBox('', t('pagesCommon.yourAnswer'));
   input.classList.add('ss-ask-input');
   loadAnswers();
@@ -442,6 +439,7 @@ export function askRow(need, item) {
   submitOnEnter(input, fill);
   actions.append(fill);
   if (item.stage !== 'account') actions.append(reviewButton(item, need.question));
+  oneWorded(actions);
   const line = el('div', 'ss-ask-line');   // the buttons sit on the input's line (owner, 27 Oct 2026)
   line.append(input, actions);
   body.append(line);
@@ -449,7 +447,6 @@ export function askRow(need, item) {
   if (handled.has(key)) { done(handled.get(key)); const note = savedLine(need.question); if (note) body.append(note); }
   return markKnockout(li, item, need.question);
 }
-
 // Run at start-up, in the order the window has always done it (app.js calls each page's init in turn).
 export async function init() {
   // The cards' header bars fold and unfold them: Filled answers' field list, the needs' history.

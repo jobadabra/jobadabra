@@ -21,7 +21,7 @@ before(() => {
     await kit.go('sessions');
     document.querySelector('[data-applying-tab=needs]').click();
     const link = await kit.until(() => document.querySelector('#ap-needs-sections .ss-row-report'), 'the row\'s "Something wrong?"');
-    const linkText = link.textContent;
+    const linkText = link.ariaLabel;   // a flag icon since 23 Dec 2026 (row-actions.js)
     link.click();
     await kit.until(() => dialog().open, 'the window from the row');
     const row = window_();

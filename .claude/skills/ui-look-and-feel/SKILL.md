@@ -106,10 +106,10 @@ Before drawing a review list, an empty state, figures with icons, a "From Your d
 - **Action/item row** (Focus Up next, dock, task cards): round or rounded-square **icon tile** on the left (tinted
   `--surface-2`/`--info-soft`, line icon from `icons.js`), then **headline** (bold, one line, `…` if long) with its
   **badge** beside it (`pill(text, tone, {dot})`), then a **meta line** (muted, small, parts joined with ` · `), then
-  **one primary button** on the right, a secondary (Done, Review) if needed, and **⋯** (`moreButton`) for the rest.
+  **one worded button** on the right with an orange outline (`oneWorded`, `row-actions.js`; never solid: rows are equal), a second one (Done, Review) as an icon, and **⋯** (`moreButton`) for the rest.
 - **Tone = meaning**, the same everywhere: `bad` (red) needs you now / failed, `warn` (amber) soon / waiting for
   you, `info` (blue) next step / running, `good` (green) done / completed, `neutral` later / ended. Rows needing
-  attention get a 4 px left border in that tone, never a tinted fill of the whole row or card (owner, 27 Oct 2026: "too much yellow"; `test/guards/rules/calm-session.test.js`). A to-do row: the answer in words, same-size buttons, Review in form last, agree in one click, no Remember tick; its main button solid amber like primary, never green (`test/unit/renderer/need-choice.test.js`).
+  attention get a 4 px left border in that tone, never a tinted fill of the whole row or card (owner, 27 Oct 2026: "too much yellow"; `test/guards/rules/calm-session.test.js`). A to-do row: the answer in words, same-size buttons, Review in form last, agree in one click, no Remember tick; its main button in words with an orange outline, the others icons with tooltips (`renderer/row-actions.js`; owner, 23 Dec 2026).
 - **Category label** above a card title when cards are grouped: small caps, muted, letter-spaced (DISCOVERY,
   COMMUNICATION, INSIGHTS).
 - **Compact by default**: rows ~56–64 px high, padding `--sp-2 --sp-3`, gaps `--sp-2`. The owner asked for

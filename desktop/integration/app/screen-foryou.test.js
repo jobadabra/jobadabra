@@ -112,9 +112,9 @@ before(() => {
       await kit.until(() => shown('#focus-suggestions-all'), 'Show all');
       if (/Show all/.test($('#focus-suggestions-all').innerText)) $('#focus-suggestions-all').click();
       await kit.until(() => $(row('filters')), 'the search rows on Focus');
-      const buttons = kind => [...document.querySelectorAll(`${row(kind)} .focus-actions > button:not(.ui-more)`)].map(node => node.innerText.trim());
+      const buttons = kind => [...document.querySelectorAll(`${row(kind)} .focus-actions > button:not(.ui-more)`)].map(node => node.innerText.trim() || node.ariaLabel);
       const facts = {places: buttons('places'), filters: buttons('filters')};
-      [...document.querySelectorAll(`${row('filters')} .focus-actions > button`)].find(node => node.innerText.includes('See both')).click();
+      [...document.querySelectorAll(`${row('filters')} .focus-actions > button`)].find(node => (node.innerText.trim() || node.ariaLabel).includes('See both')).click();
       await kit.until(() => shown('#strategy-filters-detail'), 'See both to open the filters row on Strategy');
       await kit.go('focus');
       $(`${row('places')} .ui-more`).click();

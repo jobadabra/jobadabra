@@ -25,7 +25,7 @@ before(() => {
     await kit.until(() => rows().length >= 8, 'the eight rows');
     const number = node => Number(/\d+/.exec(node?.textContent || '')?.[0] || 0);
     const sections = [...document.querySelectorAll('#ap-needs-sections > section')].map(section => ({title: section.querySelector('h2').textContent, rows: [...section.querySelectorAll('.ss-row')].map(row => ({
-      company: row.querySelector('.ss-row-top').textContent.split(' · ')[0], line: row.querySelector('.step-mark .chip-value')?.textContent || '', tip: (row.querySelector('.step-mark') || row.querySelector('.ss-row-do')).dataset.tipWhole, buttons: [...row.querySelectorAll('button:not(.ss-row-more)')].map(button => button.textContent), solid: row.querySelector('.ss-row-do').classList.contains('primary')}))}));
+      company: row.querySelector('.ss-row-top').textContent.split(' · ')[0], line: row.querySelector('.step-mark .chip-value')?.textContent || '', tip: (row.querySelector('.step-mark') || row.querySelector('.ss-row-do')).dataset.tipWhole, buttons: [...row.querySelectorAll('button:not(.ss-row-more)')].map(button => button.textContent || button.ariaLabel), solid: row.querySelector('.ss-row-do').classList.contains('primary'), orange: row.querySelector('.ss-row-do').classList.contains('is-signal')}))}));
     const counts = {rows: rows().length, tab: number(document.getElementById('pl-needs-count')), menu: number(document.getElementById('nav-applying-badge')), foot: number(document.getElementById('nav-sessions-text'))};
     const ends = rows().map(row => Math.round(row.querySelector('.ss-row-do').getBoundingClientRect().right)), tags = document.querySelectorAll('#ap-needs-sections .mode-pill').length;
     const pressOf = id => document.querySelector(`#ap-needs-sections .ss-row[data-key="${id}"] .ss-row-do`);
@@ -48,7 +48,7 @@ test('three sections, the easiest first; each row says its one step and has one 
   assert.deepEqual(said(restart)[0], ['Harbor Mobility', 'Was it sent?', 'Check submission'], 'what may already be sent comes first');
   assert.deepEqual(said(restart).slice(1).sort(), [['Iris Cloud', '', 'Continue'],
     ['Juniper Works', '', 'Continue'], ['Kestrel Data', 'Job closed', 'Something wrong?', 'Remove']]);   // an application that ended badly also offers its report
-  assert.ok(screen.result.sections.flatMap(section => section.rows).every(row => row.solid));
+  assert.ok(screen.result.sections.flatMap(section => section.rows).every(row => row.orange && !row.solid), 'equal rows: the main button is outlined in orange, never filled (owner, 23 Dec 2026)');
   const tips = Object.fromEntries(screen.result.sections.flatMap(section => section.rows).map(row => [row.company, row.tip]));
   assert.equal(tips['Granite Pay'], '3 questions, first: “Expected salary”');
   assert.equal(tips['Iris Cloud'], 'You stopped it. Your answers are kept and go back into the form.');

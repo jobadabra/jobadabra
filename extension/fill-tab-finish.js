@@ -98,11 +98,11 @@ function pendingQuestions(before, form) {
 }
 
 // Send contact corrections to the page planner, which owns the check for user edits.
-function applicableAnswers(answers, questions, contactFields) {
+function applicableAnswers({answers, kept_fields: earlier = []}, questions, contactFields) {
   return answers.flatMap(answer => {
     const field = questions.get(answer.field);
     if (!field || (field.filled && !contactFields?.has(answer.field))) return [];
-    return [withQuote({...answer, field: field.field, question: answer.question || field.label})];
+    return [{...withQuote(answer, earlier), field: field.field, question: answer.question || field.label}];   // `earlier` holds the ids the app was asked with
   });
 }
 
@@ -150,7 +150,7 @@ export async function fillLaterAnswers(run) {
     step('AI answered (after the fill)');
     const stopped = withKit ? null : await finishEligibility(run, ai, form);
     if (stopped) return stopped;
-    const extra = useRemembered(applicableAnswers(ai.answers, questions, run.contactFields));
+    const extra = useRemembered(applicableAnswers(ai, questions, run.contactFields));
     if (extra.length) return await fillExtraAnswers(run, ai, extra);
   } catch (error) {
     if (error.dropped) debug.errors.push(error.message);   // the tab closed or left the page, so no AI warning

@@ -419,12 +419,12 @@ function renderCards(item, {checks, forYou, audit, done, review, asking, gone, r
     show($('ss-audit-more'), !!rest);
   }
   show($('ss-happened-card'), happened.length > 0 || !!audit || !!(review && item.question));
-  // Claude's report, from when it finished, is a part of Details (folded: the list above is today's state); Details opens itself while a problem it hit
-  // still stands (the form isn't ready).
+  // Claude's report, from when it finished, is a part of Details (folded: the list above is today's state); Details stays closed until pressed, also
+  // with a problem in it: the status line and the list say what is left (owner, 23 Dec 2026: "Hide as many details which are not relevant/important/urgent").
   $('ss-happened-when').textContent = `· ${hhmmOf(item.needsYouSince || item.endedAt || item.startedAt)}`;
   if (reportFor !== item.id) {
     reportFor = item.id;
-    $('ss-details-card').classList.toggle('is-open', happened.some(entry => entry.problem) && !formReady(item));
+    $('ss-details-card').classList.remove('is-open');
   }
   initOptional();
   $('ss-details-head').onclick = event => { if (!event.target.closest('a, button')) $('ss-details-card').classList.toggle('is-open'); };

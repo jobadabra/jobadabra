@@ -4,6 +4,7 @@
 // else, for a contact detail you have not given, from your CV (lib/contact-from-cv.js). "Use" fills it in the form through the
 // extension, then can keep a reusable answer after the form verifies it. Guarded by
 // test/unit/renderer/need-proposal.test.js.
+import {oneWorded} from '../row-actions.js';
 import {lineBox} from '../question-control.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
@@ -129,6 +130,7 @@ export function proposedRow(item, label, proposal) {
   submitOnEnter(input, use);
   actions.append(use);
   if (tried?.state === 'failed') actions.append(smallButton(t('pagesSession.openInForm'), 'secondary is-review', event => showInForm(item, label, event.currentTarget)));
+  oneWorded(actions);
   return li;
 }
 export const _used = used, _counted = counted;   // tests

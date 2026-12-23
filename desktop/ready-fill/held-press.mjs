@@ -142,7 +142,7 @@ export function createHeldPress({reserve, report = () => {}, egress = null, tell
       const form = forms.get(page);
       if (!form) return {};
       const onOpen = viewer => { form.viewers.add(viewer); viewer({state: form.state, reason: form.reason, confirmed: form.confirmed, at: form.at}); if (form.check) viewer({check: true}); return () => form.viewers.delete(viewer); };
-      return {beforePress: message => (isPress(message) ? press(form, message) : undefined), onOpen, onSend: () => this.send(page), onEdited: () => lookAgain(form)};
+      return {beforePress: message => (isPress(message) ? press(form, message) : undefined), onOpen, onSend: () => this.send(page), onEdited: () => lookAgain(form), listFields: true};
     },
     /** The person's Send from the app: one click on the page's own sending button, and allow() below does the rest. `idle` is said only when nothing left the browser. */
     async send(page) {

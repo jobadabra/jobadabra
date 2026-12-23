@@ -68,7 +68,7 @@ function card(job) {
   item.append(body);
   // Why (18 Dec 2026, QA N07): moving the job to another stage would resolve an unconfirmed send without checking it.
   if (verify) {
-    const button = el('button', 'primary small-btn', t('pagesApplying.verifyOutcome'));
+    const button = el('button', 'secondary is-signal small-btn', t('pagesApplying.verifyOutcome'));
     button.addEventListener('click', () => openSession(live.id));
     body.append(button);
   } else {

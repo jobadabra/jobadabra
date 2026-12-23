@@ -3,6 +3,7 @@
 // The AI only reads the question: which way it asks, about which countries, and which of the form's words mean yes and no (PERMIT_RULE). The same table gives the same answer on every
 // job and in every mode. What the table cannot say is asked of the person, never guessed. The app builds the table (desktop/lib/work-table.js). Guarded by app-core/test/work-answer.test.js.
 import { held } from './declared-facts.js';
+import { fingerprint } from './kept-open.js';
 
 /** The answer call's permit_asks (extension.js ANSWER_SCHEMA): one per work-right or sponsorship question of the form. */
 export const PERMIT_ASKS_SCHEMA = {
@@ -56,6 +57,11 @@ function wordsFor(yes, read, field) {
   return options.length ? options.find((option) => plain(option) === plain(said)) || '' : said;
 }
 
+// How the AI read one question, as a restart needs it; none for a question that waits on another answer of the form, which a restart may change.
+const readingOf = (read, search) => (!read || !PERMIT_FACT[read.asks] || read.waits_on ? {} : { permit_read: { asks: read.asks, countries: read.countries, named: read.named, searched: read.searched, yes: read.yes, no: read.no, search: fingerprint(search) } });
+/** The person's search settings as the answer call gets them. */
+export const searchText = async (env) => String((await Promise.resolve(env.SEARCH_TEXT).catch(() => '')) || '').slice(0, 4000);
+
 const FACTS = ['work_permit', 'sponsorship'];
 const PERMIT_FACT = { work_right: 'work_permit', sponsorship: 'sponsorship', citizen_of: 'work_permit' };
 // Why a permit question was left to the person, as fixed words for the log and counts (A101, 21 Dec 2026: a Berlin question was held and nothing said why).
@@ -66,9 +72,10 @@ const attests = (a, type) => ['legal', 'consent'].includes(a.category) && !['sel
 /**
  * `answers` with every right-to-work question answered from the table. A question the first reading calls one but did not read, or the table cannot answer, is the person's (never the AI's own answer).
  * An answer the person gave for this very job (`mine`: their lines) stays.
+ * Each such answer keeps how its question was read (`permit_read`), for settledAgain; `search`: the person's search settings that reading rests on.
  * -> {answers, counts: {answered, asked} or null when the form has none, unknown: the country codes of the questions the table had no word on}.
  */
-export function applyPermits(answers, reads, fields, table, { mine = [], waitable = [] } = {}) {
+export function applyPermits(answers, reads, fields, table, { mine = [], waitable = [], search = '' } = {}) {
   const byField = new Map((Array.isArray(reads) ? reads : []).map((read) => [read?.field, read])), fieldOf = new Map(fields.map((f) => [f.field, f]));
   const own = new Set(mine.map(plain)), counts = { answered: 0, asked: 0 }, unknown = new Set(), places = new Set(waitable);
   const out = answers.map((a) => {
@@ -76,7 +83,7 @@ export function applyPermits(answers, reads, fields, table, { mine = [], waitabl
     if ((!read && !FACTS.includes(a.fact)) || own.has(plain(field?.label)) || attests(a, field?.type)) return a;
     const yes = read ? fromTable(read, table) : null, value = yes === null ? '' : wordsFor(yes, read, field);
     counts[value ? 'answered' : 'asked'] += 1;
-    const why = value ? '' : whyAsked(read, yes, field?.type);
+    const how = readingOf(read, search), why = value ? '' : whyAsked(read, yes, field?.type);
     if (why) { counts.why = { ...counts.why, [why]: (counts.why?.[why] || 0) + 1 }; }
     if (!value && ['work_right', 'sponsorship'].includes(read?.asks) && read.countries?.length === 1) {
       const code = String(read.countries[0]).trim().toUpperCase();
@@ -84,9 +91,31 @@ export function applyPermits(answers, reads, fields, table, { mine = [], waitabl
     }
     if (!value) {
       for (const code of read?.countries || []) counts.countries = [...new Set([...(counts.countries || []), String(code).trim().toUpperCase().slice(0, 2)])].slice(0, 30);
-      return { ...held(a, field?.type), ...(why === 'table' && differ(read, table) ? { differs: true } : {}), ...(places.has(read?.waits_on) ? { waits_on: read.waits_on } : {}) };
+      return { ...held(a, field?.type), ...how, ...(why === 'table' && differ(read, table) ? { differs: true } : {}), ...(places.has(read?.waits_on) ? { waits_on: read.waits_on } : {}) };
     }
-    return { ...a, value, category: 'knockout', use: 'fill', fact: PERMIT_FACT[read.asks], confidence: 'high', computed: 'work_table', declares: 'settled', guess: undefined };
+    return { ...a, value, category: 'knockout', use: 'fill', fact: PERMIT_FACT[read.asks], confidence: 'high', computed: 'work_table', declares: 'settled', guess: undefined, ...how };
   });
   return { answers: out, counts: counts.answered + counts.asked ? counts : null, unknown: [...unknown] };
+}
+
+/**
+ * A restored form's right-to-work questions answered again without the AI: how each was read is kept (`permit_read`, desktop/lib/kept-questions.js), and the answer comes from the person's table as it is now.
+ * Why (owner, 23 Dec 2026, met live at an update): the page gives back a "Yes" that no longer says the table gave it, so every reopened form asked the AI the question again.
+ * Invariants: only the reading is reused, never the old answer; other search settings (a permit counts only where the person searches), a table with no word on that country, a field the person emptied or their own answer: left as before (asked).
+ * `known`: {answers, rest, open} (env.nightAnswers). -> known with them settled, `tabled`: the open ones answered now.
+ */
+export async function settledAgain(env, known, fields, url) {
+  const kept = known.answers.filter((a) => a.permit === true && !a.mine && a.permit_read), open = (known.open || []).filter((each) => each.answer?.permit_read && !each.answer.mine && !each.emptied);
+  if (!kept.length && !open.length) return known;
+  const [table, search] = [await env.WORK_TABLE, await searchText(env)], now = new Map();
+  for (const { computed, permit, ...a } of [...kept, ...open.map((each) => ({ ...each.answer, field: each.field }))]) {
+    const { search: was, ...read } = a.permit_read, field = fields.find((each) => each.field === a.field);
+    if (!field || was !== fingerprint(search)) continue;
+    const [said] = applyPermits([a], [{ ...read, field: a.field }], [field], table, { search }).answers;
+    if (said.computed === 'work_table') now.set(a.field, { ...said, recheck: undefined, stated: true });
+  }
+  const done = (list) => list.filter((each) => now.has(each.field)), checked = done(kept).map((a) => ({ field: a.field, key: a.recheck, answer: now.get(a.field) }));
+  if (checked.length) await env.onKeptChecked?.(url, checked);
+  for (const { field, label, facts } of done(open)) await env.onAsked?.(url, { asked: [{ field, label, answer: now.get(field) }], facts });
+  return { ...known, answers: [...known.answers.map((a) => now.get(a.field) || a), ...done(open).map((each) => now.get(each.field))], rest: known.rest.filter((f) => !now.has(f.field)), open: known.open?.filter((each) => !now.has(each.field)), tabled: done(open).map((each) => each.field) };
 }

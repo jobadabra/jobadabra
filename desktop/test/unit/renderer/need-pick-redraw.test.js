@@ -54,7 +54,7 @@ test('Use and Open in form return when a later report says the answer disappeare
   const reopened = proposedRow(job, label, proposal);
   assert.equal(reopened.querySelector('select').disabled, false);
   assert.equal(useOf(reopened)?.disabled, false);
-  assert.ok(reopened.querySelectorAll('button').some(button => button.textContent === 'Open in form'));
+  assert.ok(reopened.querySelectorAll('button').some(button => button.getAttribute('aria-label') === 'Open in form'));
 });
 
 test('a clearing report that arrives while Use is being saved still reopens the row', async () => {
