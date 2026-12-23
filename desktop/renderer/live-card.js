@@ -120,7 +120,7 @@ function reviewCard(background, facts, {left, filled, note, cancelling, count}) 
   const card = {kind: 'review', live: true, ...reviewStep({left, judged, signIn}),
     meta: yours && count ? t('helperState.filledOf', {done: count.total - count.left, total: count.total}) : yours && facts.fields ? t('helperFlow.filledOf', {done: facts.filled ?? facts.fields - left, of: facts.fields}) : filled ? t('helperFlow.filledBrowser', {time: filled}) : t('helperFlow.inBrowser'),
     pill: pillOf(background, cancelling), tone: 'warn', frame: '', note: signIn ? t('pagesReadyTab.signInNote') : judged ? t('helperFlow.livePageEdit') : note || t('helperFlow.applicationNeedsYou'), show: yours,
-    input: true, filling: '', marks: true, submit: {on: false, hint: !judged ? t('helperFlow.usePageSubmit') : left === null ? t('helperFlow.readingPage') : t('helperFlow.requiredLeft', {count: left})}};
+    ...(left === 0 && !judged && !signIn ? {full: true} : {}), input: true, filling: '', marks: true, submit: {on: false, hint: !judged ? t('helperFlow.usePageSubmit') : left === null ? t('helperFlow.readingPage') : t('helperFlow.requiredLeft', {count: left})}};
   return !judged && !signIn ? refusedByThePage(card, background) : card;
 }
 
@@ -216,7 +216,7 @@ function countdownCard(background, now, cancelling) {
 }
 
 function openCard(background, facts, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false, inWindow = false, stuck = '', pageOpen = false, count = null} = {}) {
-  const left = facts ? facts.left.length : null, filled = at(background.readyAt);
+  const left = facts ? facts.left.length : count?.total > 0 && !count.left ? 0 : null, filled = at(background.readyAt);
   // A form filled again after a Submit with no result keeps asking; it has no page yet, so no picture (lib/unsure-restore.js).
   if (background.state === 'queued' && background.unsurePress) return {...unsureCard(background, cancelling), live: false};
   // Why (2026-10-28, owner screenshot: Air France, queued behind GLOCK, drew "Filling" and a broken picture): a queued job has no page yet, so no picture is asked for (waitingCard: live false).

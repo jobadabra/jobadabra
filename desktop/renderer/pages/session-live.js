@@ -445,8 +445,9 @@ export function renderLive(shown, on) {
   const again = () => button(goOnWords, 'primary', async event => { event.currentTarget.disabled = true; noteContinue(item.id); await on.again?.(); });
   // Show it: the same held page, large, the fields left numbered and named (owner, 16 Dec 2026, approved as rendered); the person clicks and types on it as in the small view.
   const onPage = step => () => button(buttonOf([step]), 'primary', () => revealPreview(item.id, true));
-  // Why (A202, 22 Dec 2026): the button opened the form at its top, our panel over the one box left. It goes to that box by name, which folds the panel off it (extension/panel-yield.js).
-  const finishForm = () => button(t('pagesSession.finishLive'), 'primary', () => {
+  // Why (A202, 22 Dec 2026; 23 Dec): the button opened the form at its top. It goes to the one box left by name (that folds our panel off it, extension/panel-yield.js), and with nothing left to the page's sending button.
+  const finishForm = () => button(card.full ? buttonOf(['ReviewSubmit']) : t('pagesSession.finishLive'), 'primary', () => {
+    if (card.full) { revealPreview(item.id, true); window.pilot.liveShowSend?.(item.id); return; }   // nothing left: the page opens at its own sending button
     const items = askedItems(on.formState?.(item.id) || item.background), [left] = items, name = view?.facts?.left?.[0]?.label || left?.label;
     if (name && on.showInPage) on.showInPage(name, items.find(one => one.label === name)?.place); else revealPreview(item.id, true);
   }, 'eye');

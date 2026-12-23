@@ -19,6 +19,7 @@ import {watchPictures} from './live-quiet.js';
 import {reliability} from './reliability-records.js';
 
 const liveModule = () => import(pathToFileURL(path.join(ROOT, 'desktop', 'ready-fill', 'live.mjs')).href);
+const showModule = () => import(pathToFileURL(path.join(ROOT, 'desktop', 'ready-fill', 'live-show.mjs')).href);
 
 const isClick = message => message?.t === 'mouse' && message.type === 'mousePressed';
 
@@ -219,6 +220,13 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   // `shown`: the answers the person read in the review; when the page no longer holds exactly those, nothing is pressed.
   // Why (21 Dec 2026, Codex on #5083): a Send waits for the corrections of the same form already on their way to the page (`turn`), then compares with what the person read: if the correction changed it, nothing is sent.
   // Why (seen live by the owner, 21 Dec 2026, 0.9.84): the checks before the click took many seconds with nothing said; a second press meanwhile answered "Not submitted", while the first was on its way.
+  // "Review and submit" on a full form that is not offered for Send: the open page scrolls to its own sending button; the person presses it there.
+  ipcMain.handle('liveShowSend', async (_, session) => {
+    const address = DEMO ? null : await page(String(session || '')).catch(() => null);
+    if (!address) return {ok: false};
+    const {showSend} = await showModule(), cdp = await openCdp(address), frames = openFrameTargets(address, openCdp);
+    try { return {ok: await showSend(cdp, {targets: frames.list})}; } finally { await frames.close(); await cdp.detach().catch(() => {}); }
+  });
   ipcMain.handle('liveSubmit', (_, session, shown) => {
     const id = String(session || '');
     if (there?.has(id)) return there.send(id);
