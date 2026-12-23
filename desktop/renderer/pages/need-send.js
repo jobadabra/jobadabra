@@ -39,8 +39,6 @@ export function showSendBar(item) {
   button.onclick = () => { say(batchMessage(waiting)); batch.delete(item.id); show(bar, false); };
 }
 
-/** What toastMessage (startup.js) says for an answer that did not go into the form: refused, or kept until the check is done. The caller shows it: an import from here would close a loop. */
-export const unsentToast = (sent, place) => (sent.kept ? [t('pagesSession.keptForCheck'), '', place, 'info'] : [t('pagesSession.fillFailed'), sent.error, place, 'bad']);
 export const clearAnswers = id => batch.delete(id);
 // An answer you typed or picked: the extension puts it in the form's field `label` (owner, 27 Oct 2026: "How the user can change the value?":
 // with the takeover off, a queued line for Claude reached nothing). -> {ok, outcome} for the row, or {ok: false, error}, or {ok: false, kept: true} at a check.
