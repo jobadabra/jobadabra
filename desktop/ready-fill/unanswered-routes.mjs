@@ -13,5 +13,5 @@ export const UNANSWERED = {
   '/extension/visit-done': PERSON, '/extension/visit-filters': PERSON, '/extension/visit-jobpage': PERSON, '/extension/visit-read': PERSON, '/extension/visit-recipe': PERSON,
   '/extension/visit-state': PERSON, '/extension/visit-unblock': PERSON, '/extension/visit-understand': PERSON, '/extension/visit-waiting': PERSON,
   '/extension/answer-chain': LEARNING, '/extension/controls': LEARNING, '/extension/learned': LEARNING, '/extension/misses': LEARNING, '/extension/report-form': LEARNING, '/extension/log': LEARNING,
-  '/extension/aliases': NOT_WIRED, '/extension/recipes': NOT_WIRED, '/extension/escalate': NOT_WIRED, '/extension/dismiss-popup': NOT_WIRED, '/extension/pick-upload': NOT_WIRED,
+  '/extension/aliases': NOT_WIRED, '/extension/recipes': NOT_WIRED, '/extension/escalate': NOT_WIRED, '/extension/pick-upload': NOT_WIRED,
 };

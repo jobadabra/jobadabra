@@ -17,6 +17,18 @@ test('a landed address is the posting only while it still carries what names the
   assert.equal(carriesPosting('https://example.com/jobs/senior-nurse', 'https://example.com/'), false);
 });
 
+test('a posting named by words only follows its own site to another path, and nothing else', () => {
+  const posting = 'https://careers.example.com/o/senior-nurse-bern';
+  assert.equal(carriesPosting('https://careers.example.com/positions/senior-nurse-bern', posting), true);
+  assert.equal(carriesPosting('https://careers.example.com/positions/senior-nurse-bern/apply', posting), true);
+  assert.equal(carriesPosting('https://careers.example.com/positions/senior-nurse-basel', posting), false);   // another posting
+  assert.equal(carriesPosting('https://careers.example.com/positions/senior-nurse-bern-2', posting), false);
+  assert.equal(carriesPosting('https://careers.example.com/positions', posting), false);   // the job list
+  assert.equal(carriesPosting('https://apply.example.net/positions/senior-nurse-bern', posting), false);   // another host
+  assert.equal(carriesPosting('https://careers.example.com/positions/other-job-here/c/new', 'https://careers.example.com/o/senior-nurse-bern/c/new'), false);   // "new" names no job
+  assert.equal(carriesPosting('https://careers.example.com/positions/nurse', 'https://careers.example.com/o/nurse'), false);   // one word could be any page
+});
+
 test('reports from the landed form count for its job, and another job\'s page never does', async () => {
   const app = await createStandIn({contact: {first_name: 'Ada'}, jobs: jobs()});
   const call = async (route, body) => (await fetch(`http://127.0.0.1:${app.port}${route}`, body ? {method: 'POST', body: JSON.stringify(body)} : {})).json();

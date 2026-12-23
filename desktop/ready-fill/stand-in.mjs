@@ -15,10 +15,10 @@ const file = (name, base64) => (base64 ? {data: base64, name, type: 'application
 const HEARD = ['/extension/event', '/extension/review'];   // read for what they report; nothing to answer
 
 /**
- * Start the night's stand-in for the desktop app. -> {port, close, outcome(url), asked, …}; `answer`, `pageKind`, `pickChoice`: the night's AI (night-answering.mjs); `log`: the run's log.
+ * Start the night's stand-in for the desktop app. -> {port, close, outcome(url), asked, …}; `answer`, `pageKind`, `pickChoice`, `dismissPopup`: the night's AI (night-answering.mjs); `log`: the run's log.
  * A route nothing answers gets {} and is logged; `batch` comes from the site and is all the data served.
  */
-export async function createStandIn(batch, {answer = null, background = null, pageKind = null, pickChoice = null, routes = {}, log = () => {}} = {}) {
+export async function createStandIn(batch, {answer = null, background = null, pageKind = null, pickChoice = null, dismissPopup = null, routes = {}, log = () => {}} = {}) {
   // A page the extension reports belongs to the job whose form it is (the posting, its form address, or a page below it, the way the app matches):
   // every lookup and every count is kept under that job's address, so a press on Apply or a next step stays on the same job.
   // `landed`: the addresses the night's own tab reached for a job (a redirect). A job's own form always wins over another job's landed address.
@@ -50,6 +50,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
     '/extension/background-apply': (port, url, body) => (background ? background(body) : {ok: false}),
     ...(pageKind ? {'/extension/page-kind': (port, url, body) => open(() => pageKind(body))} : {}),
     ...(pickChoice ? {'/extension/pick-choice': (port, url, body) => open(() => pickChoice(body))} : {}),
+    ...(dismissPopup ? {'/extension/dismiss-popup': (port, url, body) => open(() => dismissPopup(body))} : {}),
     '/extension/kit': (port, url) => { const job = jobs.get(key(url)); return job ? {job: {title: job.title, company: job.company, url: job.url}, kit: job.kit || null} : {error: 'not tracked'}; },
     ...Object.fromEntries(Object.entries(routes).map(([route, handle]) => [route, (port, url, body) => handle(body)])),
   };
