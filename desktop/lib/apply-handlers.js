@@ -20,6 +20,7 @@ import {queueMissing} from './queue-job-missing.js';
 import * as questionDismissed from './question-dismissed.js';
 import {claudeAi} from './question-ai.js';
 import {answerKey} from './question-answer.js';
+import {placeOne} from './learn-later.js';
 import * as review from './review.js';
 import {noteTabMiss} from './tab-expect.js';
 import * as server from './server.js';
@@ -475,7 +476,7 @@ export function registerApplyHandlers(ctx) {
   // `session`: the closed form it was asked on. A permit question that names no place is answered for that form alone (lib/placeless-permits.js, A86).
   ipcMain.handle('rememberAnswer', async (_, question, answer, session = '') => {
     if (DEMO) return {ok: true};
-    try { return answeredHere(storage, keptFormsFor(storage), question, answer, session) || await (needsNotion('profile') || questions.remember(storage, question, answer, undefined, {ai: claudeAi(storage)})); }
+    try { return answeredHere(storage, keptFormsFor(storage), question, answer, session) || await (needsNotion('profile') || questions.remember(storage, question, answer, undefined, {ai: claudeAi(storage), place: placeOne})); }
     catch (error) { return {ok: false, error: `Notion: ${error.message}`}; }
   });
   // An answer typed in the drawer, after it went into the page: saved for next time by the app's own verdict on the question, else kept with its application (lib/answer-keeping.js; owner, 22 Dec 2026).
@@ -484,7 +485,7 @@ export function registerApplyHandlers(ctx) {
     try {
       const here = answeredHere(storage, keptFormsFor(storage), String(question || ''), answer, String(session || ''));
       if (here) return {...here, saved: false};
-      return await keepAnswer(storage, String(question || ''), answer, String(session || ''), {remember: (...args) => Promise.resolve(needsNotion('profile') || questions.remember(...args)), forms: keptFormsFor(storage), log: appLog, options: {ai: claudeAi(storage)},
+      return await keepAnswer(storage, String(question || ''), answer, String(session || ''), {remember: (...args) => Promise.resolve(needsNotion('profile') || questions.remember(...args)), forms: keptFormsFor(storage), log: appLog, options: {ai: claudeAi(storage), place: placeOne},
         declare: (where, asked, said) => (needsNotion('profile') ? Promise.resolve({kind: 'none'}) : declarations.remember(where, asked, said, {ai: claudeAi(where)}))});
     } catch (error) { return {ok: false, error: `Notion: ${error.message}`}; }
   });

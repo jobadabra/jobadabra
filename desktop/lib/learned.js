@@ -13,6 +13,7 @@ import * as sharedMeanings from './aliases.js';
 import * as contactDetails from './contact.js';
 import * as questions from './questions.js';
 import * as learnings from './learnings.js';
+import {fillFacts} from './learn-later.js';
 import * as verdicts from './question-verdicts.js';
 import {isPermit} from './placeless-permits.js';
 import {factsOf} from './base-facts.js';
@@ -71,16 +72,17 @@ export async function save(storage, payload, {notify = () => {}, contactSaved = 
     if (jobOnly.length) verdicts.noteJobOnly(storage, jobOnly.map(each => each.label), {url: String(payload?.job || '')});
     if (Object.keys(details).length) { const merged = await contactDetails.save(storage, {...contact, ...details}, fetcher); contactSaved(merged); }
     // Why (PR B2, owner 28 Oct 2026): what you typed is judged against What we learned like the fill's answers (lib/learnings.js), confirmed: it is yours. An
-    // answer the AI did not judge (no AI, a busy one) is kept as before, a line under the form's own words.
+    // answer the AI did not judge waits with your words and is asked about again (lib/learn-later.js); with no AI set up it is a line under the form's own words.
     const learnt = answers.length ? await learnings.learn(storage, {answers: answers.map(each => ({...each, state: ''})), client, fetcher, propose,
-      owned: (await factsOf(storage, fetcher).catch(() => [])).map(fact => fact.label), job: {}}).catch(() => null) : null;
+      owned: (await factsOf(storage, fetcher).catch(() => [])).map(fact => fact.label), job: {}, url: String(payload?.job || '')}) : null;
     if (learnt) verdicts.noteLearned(storage, learnt.evidence, {url: String(payload?.job || '')});   // payload.job: the job's link (extension/tab-identity.js jobOf)
-    for (const {label, value} of answers.filter(each => !learnt?.judged.includes(each.label))) await questions.remember(storage, label, value, fetcher);
+    const filled = learnt ? await fillFacts(storage, learnt.owned, {fetcher}) : 0;
+    if (!learnt) for (const {label, value} of answers) await questions.remember(storage, label, value, fetcher);
     // What is really in What we learned now: one the AI kept out (private, owned by Your details, this job's) was never written, so it is not counted (A254: "3 to What we learned" with 0 saved).
-    const learned = answers.filter(each => !learnt?.judged.includes(each.label)).length + (learnt ? ['added', 'extended', 'conflicts', 'same'].reduce((sum, key) => sum + learnt.counts[key], 0) : 0);
-    const count = Object.keys(details).length + learned;
+    const learned = learnt ? ['added', 'extended', 'conflicts', 'same'].reduce((sum, key) => sum + learnt.counts[key], 0) : answers.length, waits = learnt?.waiting || 0;
+    const count = Object.keys(details).length + filled + learned;
     // Decisions, not content: how many, and which kind, never the values (lib/log.js).
-    log('learned', `kept ${count} answer(s) you entered yourself: ${Object.keys(details).length} to your details, ${learned} to What we learned, ${answers.length - learned} not kept there (private, already elsewhere or this job's)`,
+    log('learned', `kept ${count} answer(s) you entered yourself: ${Object.keys(details).length + filled} to your details, ${learned} to What we learned, ${waits} waiting for the AI, ${Math.max(0, answers.length - learned - filled - waits)} not kept there (private, already elsewhere or this job's)`,
       {host: String(payload?.host || '').slice(0, 80), details: Object.keys(details)});
     if (count) notify(activityText('remembered', {count}), activityText('learnedBody'), {view: 'settings', section: 'profile'}, 'good');
     return {ok: true, count};
