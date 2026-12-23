@@ -406,6 +406,7 @@ export const messages = {
   "hostedMailOff": " E-mail is off for this address; matches still appear here.",
   "hostedConfirm": "Searches every day. The matches wait for you to press the link in our e-mail to {email}.{next}",
   "hostedDaily": "Searches every day and e-mails {email}.{next}{mailOff}",
+  "hostedAway": " Your search goes on for {days} days without the app.",
   "hostedOnlyAsked": "No scheduled searches: you chose “{choice}”.{mailOff}",
   "hostedMissed": "Your {clock} check didn't run",
   "hostedMissedBody": "Your Mac was asleep or off. Always on runs it on our servers, even when your Mac is off, and e-mails you the new matches.",
