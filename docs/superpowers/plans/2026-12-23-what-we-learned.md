@@ -9,8 +9,10 @@ Never an invented fact. Private answers stay out. An answer typed for one job st
 - [x] 1/6 (#5295) Count what each form taught, and look in everything saved before asking (proof: desktop/test/unit/main/ask-sources.test.js @a45847e9)
 - [x] 2/6 (#5299) The screen: the right button, no file rows, no stray text (proof: desktop/test/unit/renderer/answers-layout.test.js @de0d910)
 - [x] 3/6 Preferences filled as our own guess; a sure guess with no saved fact is asked once more (proof: app-core/test/open-choice.test.js)
-- [ ] 4/6 One check before every write: no duplicate, overlapping or confusing record; an answer nobody could judge waits with its words kept
-- [ ] 5/6 One tab "About you" in place of Your details and What we learned, as drawn; a render to the owner before the commit
+- [x] 4/6 (#5306) One check before every write: no duplicate, overlapping or confusing record; an answer nobody could judge waits with its words kept (proof: desktop/test/unit/main/learn-later.test.js)
+- [x] The write step: typed words become general knowledge, what is not clear becomes one question, clear evidence is not saved again (proof: desktop/test/unit/main/knowledge-write.test.js)
+- [ ] What the person sees of it: "Saved for next time" under a drawer answer, one toast a batch; a picture to the owner first
+- [ ] 5/6 Two tabs, one row design: Your details (any job) and What we learned (learned through applying); a render to the owner before the commit
 - [ ] 6/6 The questions list, with that screen: optional fields, "it depends", skip for good; an answer reaches the open forms waiting on it
 - [ ] After the count of past applications, with its price: the 51 reusable old questions with no linked answer. The AI step needs the owner's yes
 
@@ -19,12 +21,28 @@ PRs 1 and 2 were titled n/5; the owner's yes to the screen added one.
 ## Decided by the owner (23 Dec 2026)
 - Preferences with no fact at stake: "Yes, fill them in (Recommended)", in Full automation too. Not facts, permits, legal, private, pay, or anything an employer can reject on. In doubt, it is a fact and stays a proposal. A guess enters What we learned as a guess.
 - The drawing of one profile screen: "Yes, build it (Recommended)". One tab "About you"; a line with no real number behind it is left out until there is one; storage does not change, no confirmed answer is lost or changed, every feature of both tabs stays, every link to the old tabs leads to the new one.
+- Later the same day, replacing the one tab: "Two separate tabs". "Your details" is "generally relevant for any profile"; "What we learned" is "custom specific knowledge the application learns about the candidate through applying".
+- What is written, in "How an answer becomes knowledge" below: his words are quoted in the code (`desktop/lib/learnings.js`, `learned-words.js`, `app-core/src/stated-answer.js`).
 - Past fills: "Yes, count and price it (Recommended)": read-only, numbers only, nothing to an AI. The AI step is his next decision.
 
 ## How 1/5 works
 - A question a saved line answers is not asked. The line is named to the next fill (`app-core/src/saved-pointers.js`). A form that still leaves the field empty puts the question to the person.
 - Per form: `formCounts(storage, jobUrl)` (`desktop/lib/learning-counts.js`); records held today: `recordsHeld(storage)` (`desktop/lib/learning-day.js`). Numbers only, on this computer; unknown is absent, never 0.
 - For each answer only proposed: its kind, and whether the person took it as it was (`offersOf`, `desktop/lib/answer-chain.js`).
+
+## How an answer becomes knowledge
+One shared step (`desktop/lib/learnings.js learn`) for what is typed at Submit, typed in the drawer, or waited for the AI. One AI call, as before.
+| What happened | What is written |
+|---|---|
+| Typed, clear | A record in general words; the exact words stay behind it on this computer (`desktop/lib/learned-words.js`) |
+| Typed, not clear, or the wording would add something they did not say | One general question, with a suggestion only when their words hold one |
+| Typed, against a confirmed record | Both shown, the person picks |
+| Typed, about one job, private, a permit or pay owned by Your details | Nothing here; it stays with that application or in its own place |
+| The AI's answer, its line found by the code in the CV, the Profile or a confirmed record | Nothing: known already |
+| The AI's answer without such a line | One question with the suggested answer, 3 a form at most, 5 shown at once, never again after a dismiss |
+
+The form itself always gets the exact words typed. Records written before this step are left as they are; a list of proposed changes goes to the owner first.
+Measured on Haiku with the fixed cases (`desktop/test/fixtures/learnings-cases.json`): 48 of 48 right in two rounds.
 
 ## Measured for 3/6 (made-up people and forms, on the Claude plan)
 - The preference line: 14 questions, 2 runs, 28 of 28 right. Filled: contact channel, interview language, T-shirt size. Not filled: text messages, talent pool, newsletter, shifts, travel, skills.

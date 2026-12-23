@@ -267,11 +267,11 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       const learnt = await learnings.learn(storage, {answers: learnings.fromFill(run), client: engineClient(storage), owned: (await factsOf(storage).catch(() => [])).map(fact => fact.label),
         job: {company: job?.company || '', place: job?.location || ''}, propose: items => proposalReporter(items)}).catch(error => { console.error('Learnings:', error.message); return null; });
       if (learnt) verdicts.noteLearned(storage, learnt.evidence, {url: run.url, company: job?.company || ''});
-      noteForm(storage, jobOfTab(run.pageUrl) || run.url, {...(added === null ? {} : {...counted, asks_added: added}),
+      noteForm(storage, jobOfTab(run.pageUrl) || run.url, {...(added === null ? {} : {...counted, asks_added: added + (learnt?.counts.asked || 0)}),
         ...(learnt ? {learned_gained: learnt.counts.added, learned_widened: learnt.counts.extended, learned_conflict: learnt.counts.conflicts, learned_matched: learnt.counts.same} : {})});
       const seeded = await seedSalary().catch(error => { console.error('Salary seed:', error.message); return 0; });
       const taught = learnt ? learnt.counts.added + learnt.counts.extended + learnt.counts.conflicts : 0;   // the seed is Strategy's, never this employer's (Gitar on #2335)
-      if (added || taught || seeded) tellWindow('moved', ['open questions']);   // the Jobs page reads the answers page again (it is not re-read on every reload, 6 Oct 2026)
+      if (added || taught || seeded || learnt?.counts.asked) tellWindow('moved', ['open questions']);   // the Jobs page reads the answers page again (it is not re-read on every reload, 6 Oct 2026)
       if (taught) notify(t('serverNotice.learnedTitle'), t('serverNotice.learnedBody',{count:taught,company:job?.company || t('serverNotice.aForm')}), {view: 'settings', section: 'profile'}, 'good');
       if (seeded) notify(t('serverNotice.salaryTitle'), t('serverNotice.salaryBody'), {view: 'settings', section: 'profile'}, 'good');
       if (added) notify(t('serverNotice.questionTitle'), t('serverNotice.questionBody',{count:added,company:job?.company || t('serverNotice.aForm')}), job?.url ? {view: 'jobs', job: job.url} : {view: 'jobs'}, 'warn');

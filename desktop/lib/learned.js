@@ -61,7 +61,7 @@ export function plan(items, {contact = {}, answered = new Set(), aliases = []} =
 }
 
 // client: the AI engine (default the user's, lib/ai/index.js); propose: the meanings pack's proposal channel (lib/server-hooks.js proposalReporter).
-export async function save(storage, payload, {notify = () => {}, contactSaved = () => {}, fetcher, client = engineClient(storage), propose = () => {}} = {}) {
+export async function save(storage, payload, {notify = () => {}, contactSaved = () => {}, fetcher, client = engineClient(storage), propose = () => {}, fill} = {}) {
   try {
     const contact = await contactDetails.read(storage, fetcher).catch(() => ({}));
     const page = await openStore(storage, {fetcher}).page('answers').text();
@@ -73,10 +73,11 @@ export async function save(storage, payload, {notify = () => {}, contactSaved = 
     if (Object.keys(details).length) { const merged = await contactDetails.save(storage, {...contact, ...details}, fetcher); contactSaved(merged); }
     // Why (PR B2, owner 28 Oct 2026): what you typed is judged against What we learned like the fill's answers (lib/learnings.js), confirmed: it is yours. An
     // answer the AI did not judge waits with your words and is asked about again (lib/learn-later.js); with no AI set up it is a line under the form's own words.
+    // Why (review of #5306): when the waiting list itself cannot be written, the answers are saved below under the form's own words; the person's Save never fails for it.
     const learnt = answers.length ? await learnings.learn(storage, {answers: answers.map(each => ({...each, state: ''})), client, fetcher, propose,
-      owned: (await factsOf(storage, fetcher).catch(() => [])).map(fact => fact.label), job: {}, url: String(payload?.job || '')}) : null;
+      owned: (await factsOf(storage, fetcher).catch(() => [])).map(fact => fact.label), job: {}, url: String(payload?.job || '')}).catch(error => { log('learned', 'the check could not run', {error: String(error?.message || error).slice(0, 200)}); return null; }) : null;
     if (learnt) verdicts.noteLearned(storage, learnt.evidence, {url: String(payload?.job || '')});   // payload.job: the job's link (extension/tab-identity.js jobOf)
-    const filled = learnt ? await fillFacts(storage, learnt.owned, {fetcher}) : 0;
+    const filled = learnt ? await fillFacts(storage, learnt.owned, {fetcher, fill, url: String(payload?.job || '')}) : 0;
     if (!learnt) for (const {label, value} of answers) await questions.remember(storage, label, value, fetcher);
     // What is really in What we learned now: one the AI kept out (private, owned by Your details, this job's) was never written, so it is not counted (A254: "3 to What we learned" with 0 saved).
     const learned = learnt ? ['added', 'extended', 'conflicts', 'same'].reduce((sum, key) => sum + learnt.counts[key], 0) : answers.length, waits = learnt?.waiting || 0;

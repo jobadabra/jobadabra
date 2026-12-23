@@ -10,29 +10,38 @@ import * as waiting from './waiting-answers.js';
 
 const FIRST_MS = 90 * 1000, EVERY_MS = 30 * 60 * 1000;
 
-/** The typed answers the check sent to a detail of the person that holds nothing yet: written there. -> how many. */
-export async function fillFacts(storage, owned, {fetcher} = {}) {
+/**
+ * The typed answers the check sent to a detail of the person that holds nothing yet: written there. -> how many.
+ * Why (review of #5306): the check has settled them by now, so one whose write fails goes back to wait with its words and one more try; it neither is lost nor fails the person's Save.
+ */
+export async function fillFacts(storage, owned, {fetcher, url = '', triesOf = () => 0, fill = fillFact} = {}) {
   let filled = 0;
-  for (const each of owned || []) if (await fillFact(storage, each.fact, each.value, fetcher)) filled++;
+  for (const each of owned || []) {
+    try { if (await fill(storage, each.fact, each.value, fetcher)) filled++; } catch (error) {
+      waiting.keep(storage, [each], {url, tries: triesOf(each.label) + 1});
+      log('learnings', 'a detail could not be written; the answer waits', {error: String(error?.message || error).slice(0, 200)});
+    }
+  }
   return filled;
 }
 
 /**
  * The check of one answer saved in the drawer (lib/questions.js remember `place`): 'joined' a record holds it now; 'differs' it says something else than a confirmed record, or belongs to no record;
- * 'unchecked' the AI did not answer; '' no AI is set up. Never puts a second answer beside a confirmed one: the form that waits needs this answer usable.
+ * 'held' it is no answer for other forms yet (a question for the person now, this job's only, private, or beside a confirmed answer); 'unchecked' the AI did not answer; '' no AI is set up.
+ * held: the application keeps the person's words itself (lib/answer-keeping.js). Without that, a second answer never goes beside a confirmed one and nothing becomes a question: the form that waits needs this answer usable.
  */
-export async function placeOne(storage, question, value, {ai = {}, fetcher} = {}) {
+export async function placeOne(storage, question, value, {ai = {}, fetcher, held = false} = {}) {
   const client = ai.client || (ai.apiKey ? anthropicApi(ai.apiKey) : null);
   if (!client) return '';
-  const learnt = await learnings.learn(storage, {answers: [{label: question, value, state: ''}], client, fetcher, wait: false, contest: false}).catch(() => null);
+  const learnt = await learnings.learn(storage, {answers: [{label: question, value, state: ''}], client, fetcher, wait: false, contest: held, asks: held}).catch(() => null);
   if (!learnt?.judged.length) return 'unchecked';
-  if (!learnt.evidence.length) return 'differs';
-  verdicts.noteLearned(storage, learnt.evidence);
-  return 'joined';
+  if (learnt.evidence.length) verdicts.noteLearned(storage, learnt.evidence);
+  if (held && (learnt.questions.length || learnt.counts.conflicts || !learnt.evidence.length)) return 'held';
+  return learnt.evidence.length ? 'joined' : 'differs';
 }
 
 /** One more check of what waits, one form at a time. -> how many answers were asked about. Throws what the store throws; the answers keep waiting. */
-export async function judgeWaiting(storage, {client = engineClient(storage), fetcher} = {}) {
+export async function judgeWaiting(storage, {client = engineClient(storage), fetcher, fill} = {}) {
   const due = waiting.list(storage).filter(each => (each.tries || 0) < waiting.MAX_TRIES);
   if (!client || !due.length) return 0;
   const owned = (await factsOf(storage, fetcher)).map(fact => fact.label);
@@ -43,7 +52,7 @@ export async function judgeWaiting(storage, {client = engineClient(storage), fet
     const learnt = await learnings.learn(storage, {answers, client, owned, url, fetcher});
     if (!learnt) continue;
     verdicts.noteLearned(storage, learnt.evidence, {url});
-    await fillFacts(storage, learnt.owned, {fetcher});
+    await fillFacts(storage, learnt.owned, {fetcher, url, fill, triesOf: label => typed.find(each => each.url === url && each.label === label)?.tries || 0});
   }
   return due.length;
 }

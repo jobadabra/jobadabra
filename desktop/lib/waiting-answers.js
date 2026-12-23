@@ -25,13 +25,13 @@ export function list(storage) {
 }
 const save = (storage, answers) => { const file = fileOf(storage); if (file) writePrivate(file, JSON.stringify({answers})); };
 
-/** Keeps `answers` [{label, value}] typed on the form at `url`; a question that waits already takes the newer words. */
-export function keep(storage, answers, {url = '', written = false} = {}) {
+/** Keeps `answers` [{label, value}] typed on the form at `url`; a question that waits already takes the newer words. tries: how often it was asked about before (one that comes back after a failed write). */
+export function keep(storage, answers, {url = '', written = false, tries = 0} = {}) {
   if (!answers.length) return;
   const before = list(storage), mine = new Map(answers.map(each => [keyOf(each.label), each]));
   const same = each => mine.get(keyOf(each.label))?.value === each.value;
   save(storage, [...before.filter(each => !mine.has(keyOf(each.label)) || same(each)),
-    ...[...mine.values()].filter(each => !before.some(old => keyOf(old.label) === keyOf(each.label) && old.value === each.value)).map(({label, value}) => ({label, value, url, tries: 0, ...(written ? {written} : {})}))]);
+    ...[...mine.values()].filter(each => !before.some(old => keyOf(old.label) === keyOf(each.label) && old.value === each.value)).map(({label, value}) => ({label, value, url, tries, ...(written ? {written} : {})}))]);
 }
 
 /** After a check: the `placed` answers leave, the `silent` ones the AI gave no verdict on have been asked once more. Both [{label, value}]: words typed since then stay. */
