@@ -34,7 +34,7 @@ async function open({kind = 'off', rows = [SEARCH, FORMS], on = {ok: true}, widt
       hostedOn: async () => (answer === 'never' ? new Promise(() => {}) : answer), hostedState: async () => ({copiedAt: 'now'}), onQuitPopup: callback => { window.fromApp = callback; }};
     (await import('/renderer/pages/quit-popup.js')).init();
     window.fromApp(view);
-  }, {view: {id: 'quit-1', rows, offer: {kind, hours: 24, days: 3}}, on, locale, under});
+  }, {view: {id: 'quit-1', rows, offer: {kind, hours: 24, days: 14}}, on, locale, under});
   return {page, said: () => page.evaluate(() => window.said), tell: state => page.evaluate(given => window.fromApp({id: 'quit-1', state: given}), state),
     text: () => page.evaluate(() => document.getElementById('quit-dialog')?.innerText || ''), focus: () => page.evaluate(() => document.activeElement?.textContent || ''), press: name => page.getByRole('button', {name, exact: true}).click()};
 }
@@ -52,7 +52,7 @@ test('Enter right after the pop-up opens is Keep working, in every state it can 
 
 test('Turn on Always on: on is said after the answer, the app stays open, and Enter is still Keep working', async () => {
   const {page, said, text, focus, press} = await open();
-  assert.match(await text(), /every day, even when this computer is off[\s\S]*at least every 3 days/);
+  assert.match(await text(), /every day, even when this computer is off[\s\S]*at least every 14 days/);
   await press('Turn on Always on');
   await page.getByRole('heading', {name: 'Always on is on'}).waitFor();
   assert.deepEqual(await said(), ['drawn', 'turning', 'settled']);
