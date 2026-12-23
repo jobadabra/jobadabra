@@ -47,7 +47,7 @@ function refusedToast(result) {
 function phoneWords(row) {
   const said = [el('span', 'muted small', t('pagesExtraLabels.waitingPhone'))];
   if (!row.confirm) return said;
-  const again = Object.assign(el('button', 'link small', t('pagesExtraLabels.waitingConfirmAgain')), {type: 'button'});
+  const again = Object.assign(el('button', 'secondary small-button', t('pagesExtraLabels.waitingConfirmAgain')), {type: 'button'});
   again.addEventListener('click', async () => {
     again.disabled = true;
     const sent = await window.pilot.notifyResend().catch(error => ({ok: false, error: error.message}));   // at most 1 an hour and 3 a day: the site says so in the toast
