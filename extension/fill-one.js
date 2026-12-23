@@ -26,11 +26,6 @@ async function sayInOwnBox({tabId, target, label, value, chose, write}) {
   return {label: box, ok};
 }
 
-/**
- * Fill the field named `label` with `value` in `target` (a chrome.scripting target: {tabId, frameIds} or {tabId, documentIds}), the page scripts loaded first if a reload took them.
- * `top`: the target is the tab's top frame (a menu armed with the choice is then picked at once, as the fill does). `busy()`: this tab's own fill is still running. Logged without the value.
- * -> {ok, armed, picked?, matched?, pick? ('exact' | 'meaning' | 'catch-all'), chose? (the option the menu holds, when it is not the answer's own words), details? (sayInOwnBox), translated?}; {ok: false} once `expires` passed or after a Stop.
- */
 /** What the menu press came to for this field: `mine`, its row of clickCombos, read back from the page; a catch-all's words then go in the box beside it (A244). */
 async function menuTook(result, mine, {tabId, target, own, value, person, write}) {
   const [read] = await chrome.scripting.executeScript({target, world: 'MAIN', args: [own, value],
@@ -40,6 +35,11 @@ async function menuTook(result, mine, {tabId, target, own, value, person, write}
   const details = ok && other && person ? await sayInOwnBox({tabId, target, label: own, value, chose: mine.chose, write}) : null;
   return details ? {...took, details, ok: details.ok} : took;   // words missing from the form: the answer is not in yet, so the run does not go on
 }
+/**
+ * Fill the field named `label` with `value` in `target` (a chrome.scripting target: {tabId, frameIds} or {tabId, documentIds}), the page scripts loaded first if a reload took them.
+ * `top`: the target is the tab's top frame (a menu armed with the choice is then picked at once, as the fill does). `busy()`: this tab's own fill is still running. Logged without the value.
+ * -> {ok, armed, picked?, matched?, pick? ('exact' | 'meaning' | 'catch-all'), chose? (the option the menu holds, when it is not the answer's own words), details? (sayInOwnBox), translated?}; {ok: false} once `expires` passed or after a Stop.
+ */
 export async function fillOne({tabId, target, top = true, label, value, person = false, expires = Infinity, busy = () => false}) {
   const write = (name, words) => Date.now() >= expires || isStopped() ? Promise.resolve({ok: false}) : chrome.scripting.executeScript({target, world: 'MAIN', args: [name, words, person],   // person: their own press, which alone ends a draft's mark (A205)
     func: (l, v, p) => (window.__jobadabraFillOne ? window.__jobadabraFillOne(l, v, p) : {ok: false, missing: true})}).then(([frame]) => frame?.result || {ok: false});
