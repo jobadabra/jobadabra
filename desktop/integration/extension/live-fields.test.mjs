@@ -82,6 +82,18 @@ test('a change to a box that is gone, a value that is no choice, a file or a pas
   await pollUntil(async () => me.heard.filter(m => m.kind === 'set').length >= 10, Boolean, {capMs: 5000, tickMs: 20});
 });
 
+test('an answer the site writes its own way went in; one the site put back did not', {timeout: 60000}, async t => {
+  const me = await opened(t);
+  await me.page.evaluate(() => {
+    const box = document.getElementById('name');
+    box.addEventListener('blur', () => { box.value = box.value.startsWith('07') ? box.value.replace(/(\d{3})(\d{3})(\d{2})/, '$1 $2 $3 ') : 'Alexander'; });
+  });
+  await me.input({t: 'fields'});
+  assert.deepEqual([await me.set('First name', '0791234567'), me.field('First name').value], [true, '079 123 45 67']);
+  assert.equal(await me.set('First name', 'Sam'), false, 'other words stand in the box');
+  assert.equal(await me.set('First name', 'Alex'), false, 'the old answer, which holds these letters, was kept');
+});
+
 test('the form\'s own column is told, and a look scrolls to the check beside the sending button and presses nothing', {timeout: 60000}, async t => {
   const me = await opened(t);
   await me.page.evaluate(() => {

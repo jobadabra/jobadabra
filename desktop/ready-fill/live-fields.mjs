@@ -5,7 +5,6 @@
 //   type: text | long | number | email | tel | url | date | list (value: the option's) | choice (value: the option's place, '' for none) | tick (value: 'yes' or '') | page (answered in the live page: a site's own list, a file, a password).
 // Invariants: a change follows one message of the person and touches one field; it presses no button and no Enter, so nothing can be sent by it (held-press.mjs asks for a press); a password is never read; no answer is logged.
 // Guard: integration/extension/live-fields.test.mjs. TODO(AI): a frame that runs in its own process is not listed, only shown in the picture (2026-12-23)
-import {mainWorlds} from './live.mjs';
 import {CHOOSE, FIELD_UNITS} from './page-fields.mjs';
 
 const MAX_FIELDS = 200, MAX_TEXT = 10000;
@@ -68,18 +67,25 @@ const TAKE = `function (n, value) {
     return e.value === value ? 'done' : '';
   }
   if (!['TEXTAREA', 'INPUT'].includes(e.tagName) || ['file', 'password'].includes(e.type) || e.getAttribute('role') === 'combobox') return '';
+  globalThis.__jobadabraAsked.was = e.value;
   e.focus(); e.select();
   return e.ownerDocument.activeElement === e || e.getRootNode().activeElement === e ? 'type' : '';
 }`;
-// After the typing: the box is left, as a person leaves it, so the page checks it. -> whether it holds the words
-const LEAVE = `function (n, value) { const e = globalThis.__jobadabraAsked?.units.get(n)?.[0]; if (!e) return false; e.blur(); return e.value.trim() === value.trim() || (value.trim() !== '' && e.value.trim() !== ''); }`;
+// After the typing: the box is left, as a person leaves it, so the page checks it. -> whether it holds the words: also written the site's own way ("0791234567" as "079 123 45 67"), never the old answer it kept.
+const LEAVE = `function (n, value) {
+  const asked = globalThis.__jobadabraAsked, e = asked?.units.get(n)?.[0];
+  if (!e) return false;
+  e.blur();
+  const plain = text => text.toLowerCase().replace(/[^\\p{L}\\p{N}]/gu, '');
+  return e.value.trim() === value.trim() || (e.value !== asked.was && plain(value) !== '' && plain(e.value).includes(plain(value)));
+}`;
 
-/** `cdp`: the view's own session; `send(kind, extra)`: to the viewer; `onEdited()`: a field may have changed. -> {read(), handle(message)}; read() sends nothing until the viewer asked for the list. */
-export function createFieldList(cdp, {send, onEdited = () => {}}) {
+/** `cdp`: the view's own session; `worlds(cdp)`: the main world of each frame, by frame id (live.mjs mainWorlds); `send(kind, extra)`: to the viewer; `onEdited()`: a field may have changed. -> {read(), handle(message)}; read() sends nothing until the viewer asked for the list. */
+export function createFieldList(cdp, {send, worlds: worldsOf, onEdited = () => {}}) {
   let asked = false, last = '', turn = Promise.resolve();
   const worlds = async () => [undefined, ...(await others())];   // the page first, then its frames
   const others = async () => {
-    const all = await mainWorlds(cdp), tree = await cdp.send('Page.getFrameTree').catch(() => null);
+    const all = await worldsOf(cdp), tree = await cdp.send('Page.getFrameTree').catch(() => null);
     return (tree?.frameTree?.childFrames || []).map(child => all.get(child.frame.id)).filter(Boolean);
   };
   const run = async (contextId, params) => (await cdp.send('Runtime.evaluate', {returnByValue: true, ...(contextId ? {contextId} : {}), ...params})).result?.value;

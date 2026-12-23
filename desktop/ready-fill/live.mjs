@@ -302,7 +302,7 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   let seq = 0, nextId = 0, swallowRelease = false, lastFacts = '', factsTimer = null, closed = false;
   const selects = new Map(), choosers = new Map();
   const send = (kind, extra) => channel.send({kind, seq: ++seq, at: Date.now(), ...extra});
-  const list = listFields ? createFieldList(cdp, {send, onEdited}) : null;   // a phone's form (live-fields.mjs): only for the person's own view
+  const list = listFields ? createFieldList(cdp, {send, onEdited, worlds: mainWorlds}) : null;   // a phone's form (live-fields.mjs): only for the person's own view
   const fail = error => send('error', {data: String(error?.message || error).slice(0, 200)});
   // The page's facts follow its pictures: read at most every FACTS_MS after a frame (the last change is always read), sent only when they differ.
   const readFacts = async () => {
