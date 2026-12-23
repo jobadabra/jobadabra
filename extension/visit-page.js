@@ -181,9 +181,9 @@ export function nextByRecipe(recipe) {
 
 // Runs inside the page: a small banner while the extension reads it (owner: "otherwise a loading spinner/banner"), or none (text '').
 // A cookie or consent banner over the page (owner, 7 Oct 2026: "the extension doesn't know to accept cookies"; Omega's 6 jobs sat behind one):
-// closed the way a person would, choosing the least consent offered: "reject all" / "technical or necessary only" first, "accept" only when it
-// is the one way on. Only a box that speaks of cookies or consent, never one with a password field. Runs in the page; returns the label pressed.
-export function closeConsent(want = null) {   // want: {list: true} -> the box's button labels; {press: label} -> press that one (visit.js asks the app which)
+// closed the way a person would, choosing the least consent offered: "reject all" / "technical or necessary only" here; the settings way, and "accept" only when
+// it is the one way on, are the app's to judge (consent.js closeCookies, A253). Only a box that speaks of cookies or consent, never one with a password field. Runs in the page; returns the label pressed.
+export function closeConsent(want = null) {   // want: {list: true} -> the box's button labels; {press: label} -> press that one (consent.js asks the app which); {switches: label} -> turn its optional switches off, only in the box that holds this save button
   const visible = node => { const box = node.getBoundingClientRect(); const look = getComputedStyle(node); return box.width > 0 && box.height > 0 && look.visibility !== 'hidden' && look.display !== 'none'; };
   const words = node => (node.innerText || node.value || node.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
   // Also inside open shadow roots: a banner drawn by web components (Usercentrics: div#usercentrics-root) is invisible to document.querySelectorAll (Hornbach, 11 Oct 2026). Same walk as fill-flow.js pageSketchOf.
@@ -195,20 +195,22 @@ export function closeConsent(want = null) {   // want: {list: true} -> the box's
     .filter(node => visible(node) && ABOUT.test(node.innerText || '') && !node.querySelector('input[type=password]')
       && !(want?.cookiesOnly && /(privacy|consent|data protection) statement|datenschutzerkl|déclaration de confidentialité/i.test((node.innerText || '').slice(0, 200))));   // cookiesOnly: a privacy statement of the form is no cookie banner (its Decline led to deleting an account, 15 Oct 2026)
   const least = /^(reject|decline|refuse|deny|necessary|essential|only necessary|use necessary|allow (technical|necessary|essential)|tout refuser|refuser|continuer sans accepter|nur (notwendige|erforderliche|technisch)|ablehnen|alle ablehnen|rifiuta|solo (necessari|tecnici))/i;
-  const any = /^(accept|agree|allow all|got it|ok\b|okay|i understand|accepter|tout accepter|j'accepte|akzeptieren|alle akzeptieren|zustimmen|einverstanden|accetta|accetto)/i;
   // A link to another address, or one that opens a new tab, is no dismiss control (jobs.ch, 10 Oct 2026: "Cookie notice" opened a tab per press, each with the same banner): "#", script and same-page links stay.
   const leavesPage = node => { const link = node.closest && node.closest('a[href]'); if (!link) return false; if (/^(_blank|_top|_parent)$/i.test(link.getAttribute('target') || '')) return true; try { const to = new URL(link.href, location.href); return to.protocol !== 'javascript:' && to.href.split('#')[0] !== location.href.split('#')[0]; } catch { return true; } };   // the shared floor (app-core/test/popup-press-stays.test.js: the same text in popup-page.js, visit-page.js and on-top.js)
   const stays = node => !leavesPage(node);
-  const buttonsOf = box => [...box.querySelectorAll('button, a, [role=button], input[type=button], input[type=submit]')].filter(node => visible(node) && stays(node) && words(node) && words(node).length < 60);
-  if (want?.list) return [...new Set(boxes.flatMap(box => buttonsOf(box).map(words)))].slice(0, 20);
-  if (want?.press) { const button = boxes.flatMap(buttonsOf).find(node => words(node) === want.press); if (button) (globalThis.__jobadabraPress?.(button) || button.click()); return button && !window.__jobadabraRefused ? words(button) : ''; }   // a press the floor refused (page/submit-press.js) is no press
-  for (const pattern of [least, any]) {
-    for (const box of boxes) {
-      const button = [...box.querySelectorAll('button, a, [role=button], input[type=button], input[type=submit]')].find(node => visible(node) && stays(node) && pattern.test(words(node)) && words(node).length < 60);
-      if (button) { (globalThis.__jobadabraPress?.(button) || button.click()); return window.__jobadabraRefused ? '' : words(button); }
-    }
+  const buttonsOf = box => [...box.querySelectorAll('button, a, [role=button], input[type=button], input[type=submit]')].filter(node => visible(node) && stays(node) && words(node) && words(node).length < 60 && !node.matches('[role=switch], [role=checkbox], [role=radio]'));
+  if (want?.list) return [...new Set(boxes.flatMap(box => buttonsOf(box).map(words)))].slice(0, 40);   // a settings layer lists each kind of cookie before its save button
+  const press = match => { const button = boxes.flatMap(buttonsOf).find(match); if (button) (globalThis.__jobadabraPress?.(button) || button.click()); return button && !window.__jobadabraRefused ? words(button) : ''; };   // a press the floor refused (page/submit-press.js) is no press
+  if (want?.press) return press(node => words(node) === want.press);
+  // The switches of the banner's settings: each one on that can be turned off is pressed. `seen`: how many there are; `on`: how many were on; `unread`: radio groups, whose choice nothing here can read. Only a box that holds the save button itself: the form's own consent tick in a small box beside it is the person's (Claude's review of #5307).
+  if (want?.switches) {
+    const own = [...new Set(boxes.filter(box => buttonsOf(box).some(node => words(node) === want.switches)).filter(box => framed.includes(box) || !(box === document.body || box.matches('html, main, form') || box.querySelector('main, textarea, input[type=file], input[type=email], input[type=tel]'))))];
+    const isOn = node => node.matches('input:checked, :not(input)[aria-checked=true]') && !node.matches(':disabled, [aria-disabled=true]');
+    const every = [...new Set(own.flatMap(box => [...box.querySelectorAll('input[type=checkbox], [role=switch], [role=checkbox]')]))], found = every.filter(isOn);
+    found.filter(isOn).forEach(el => { if (isOn(el)) (globalThis.__jobadabraPress?.(el) || el.click()); });   // looked at again: a switch and the box inside it are one
+    return {seen: every.length, on: found.length, unread: own.filter(box => box.querySelector('input[type=radio], [role=radio]')).length};
   }
-  return '';
+  return press(node => least.test(words(node)));
 }
 
 export function pageBanner(text) {

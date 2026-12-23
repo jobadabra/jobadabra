@@ -1,6 +1,6 @@
 // "Which of this menu's choices means the answer?" on our server: the Mac's own picker (lib/option-pick.js) with the night's AI. Without it every such menu was left, "clicked, but no option matched".
 import {forgetOption, pickOption} from '../../desktop/lib/option-pick.js';
-import {forgetDismiss, pickDismiss} from '../../desktop/lib/popup-pick.js';
+import {cookieButtonsAnswer, forgetDismiss, pickDismiss} from '../../desktop/lib/popup-pick.js';
 
 // The pickers keep their answers through a storage: here for this run only.
 const memory = () => { const files = new Map(); return {readText: name => files.get(name) || '', writeText: (name, text) => { files.set(name, text); }}; };
@@ -32,4 +32,10 @@ export function popupAnswer(client) {
     if (body?.forget) return {ok: true, forgotten: forgetDismiss(kept, asked)};
     return {ok: true, button: (await pickDismiss(kept, asked, {client})).button};
   };
+}
+
+/** The night's /extension/cookie-buttons: what each button of a cookie banner does (lib/popup-pick.js). -> (body) => {ok, does, unanswered?}. */
+export function bannerAnswer(client) {
+  const kept = memory();
+  return body => cookieButtonsAnswer(kept, body, {client});
 }

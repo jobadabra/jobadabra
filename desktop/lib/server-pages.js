@@ -222,6 +222,12 @@ export async function pickPopup(storage, body, {client} = {}) {
   return {ok: true, button: found.button};
 }
 
+// What each button of a cookie banner does (lib/popup-pick.js): the banner's own labels in, one fixed effect each out; `unanswered` when the AI did not judge them all.
+export async function pickCookieButtons(storage, body, {client} = {}) {
+  const {cookieButtonsAnswer} = await import('./popup-pick.js');
+  return cookieButtonsAnswer(storage, body, {client: client === undefined ? aiClient(storage, {lane: 'page'}) : client, log: appLog});
+}
+
 // Which upload slot of a form takes the CV as a document, not an "import my details from my CV" feature (lib/upload-pick.js): the slots' titles in, one of them or none out.
 export async function pickUploadSlot(storage, body, {client} = {}) {
   const {pickUpload} = await import('./upload-pick.js');

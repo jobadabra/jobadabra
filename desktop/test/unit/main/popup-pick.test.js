@@ -46,10 +46,20 @@ test('a dialog that would replace what the applicant typed: the prompt tells to 
 
 // The press floor (15 Oct 2026: "Decline" of a Data Privacy Consent Statement opened "Delete All Data"): a pick whose effect is not a plain close is never returned, never kept.
 test('a pick that declines a consent, deletes or leaves is not pressed and not kept', async () => {
-  for (const effect of ['declines_consent', 'deletes_or_leaves', 'other']) {
+  for (const effect of ['accepts_cookies', 'declines_consent', 'deletes_or_leaves', 'other']) {
     const storage = memory();
     const statement = {text: 'Data Privacy Consent Statement', buttons: ['Accept', 'Decline', 'Print']};
     assert.deepEqual(await pickDismiss(storage, statement, {client: claude('Decline', [], effect)}), {button: '', how: 'ai'}, effect);
     assert.equal(storage.readText('popup-picks.json')?.includes('Decline') ?? false, false, `${effect} kept`);
   }
+});
+
+// A253 (23 Dec 2026): a cookie notice with "Manage preferences" and "Allow all" got "Allow all". Cookies are never accepted here; an accept kept before that is asked again.
+test('a cookie notice is never accepted: the prompt says so, and an older kept accept is not trusted', async () => {
+  const sent = [], notice = {text: 'We use cookies', buttons: ['Manage preferences', 'Allow all']}, storage = memory();
+  assert.equal((await pickDismiss(storage, notice, {client: claude('Allow all', sent, 'accepts_cookies')})).button, '');
+  assert.match(sent[0].system, /never one that accepts/);
+  const old = memory(), [[key, {at}]] = Object.entries(JSON.parse(storage.readText('popup-picks.json')));
+  old.writeText('popup-picks.json', JSON.stringify({[key]: {e: 'closes_only', v: 'Allow all', at}}));   // as an app before this one kept it
+  assert.equal((await pickDismiss(old, notice, {client: claude('', sent, 'other')})).button, '');
 });

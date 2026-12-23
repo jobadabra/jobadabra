@@ -4,7 +4,7 @@ import {getLocale} from '../i18n/index.js';
 import * as pageRender from './page-render.js';
 import {extensionToken, issueTicket, checkTicket} from './server-env.js';
 import {me} from './server-contact.js';
-import {judgeConfirmation, decidePageKind, decideAccountJudge, decideEscalation, pickUploadSlot, pickChoice, pickPopup} from './server-pages.js';
+import {judgeConfirmation, decidePageKind, decideAccountJudge, decideEscalation, pickUploadSlot, pickChoice, pickPopup, pickCookieButtons} from './server-pages.js';
 import {notify, renderer, sessionReporter, openHandler, joinHandler, focusHandler, learnedHandler, recipesHandler, rememberHandler,
   aliasesHandler, controlsHandler, missesHandler, visitMore, visitFilters, visitHandler, sitePasswordHandler, reviewHandler,
   accountCodeHandler, stopAsked} from './server-hooks.js';
@@ -188,6 +188,7 @@ async function handleReview(req, res, body, {storage}) {
 function judgmentFor(url, storage, payload) {
   if (url === '/extension/pick-choice') return pickChoice(storage, payload);
   if (url === '/extension/dismiss-popup') return pickPopup(storage, payload);
+  if (url === '/extension/cookie-buttons') return pickCookieButtons(storage, payload);
   if (url === '/extension/pick-upload') return pickUploadSlot(storage, payload);
   if (url === '/extension/account-judge') return decideAccountJudge(storage, payload);
   if (url === '/extension/escalate') return decideEscalation(storage, payload);
@@ -238,7 +239,7 @@ function isVisit(url) { return url === '/extension/visit-read' || url === '/exte
 // -> whether the path answers a secret with extension-only CORS.
 function isSecret(url) { return url === '/extension/site-password' || url === '/extension/account-code'; }
 // -> whether the path asks for a page judgment.
-function isJudgment(url) { return url === '/extension/page-kind' || url === '/extension/pick-choice' || url === '/extension/dismiss-popup' || url === '/extension/pick-upload' || url === '/extension/account-judge' || url === '/extension/escalate'; }
+function isJudgment(url) { return url === '/extension/page-kind' || url === '/extension/pick-choice' || url === '/extension/dismiss-popup' || url === '/extension/cookie-buttons' || url === '/extension/pick-upload' || url === '/extension/account-judge' || url === '/extension/escalate'; }
 // -> whether the contact route matches, with or without its query.
 function isMe(url) { return url === '/extension/me' || url.startsWith('/extension/me?'); }
 
