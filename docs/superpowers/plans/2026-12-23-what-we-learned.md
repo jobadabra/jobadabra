@@ -20,7 +20,7 @@ The first plan had 6 PRs; the counts and the look-up became one.
 
 ## How 1/5 works
 - A question a saved line answers is not asked. The line is named to the next fill (`app-core/src/saved-pointers.js`). A form that still leaves the field empty puts the question to the person.
-- Per form: `formCounts(storage, jobUrl)`; records held today: `recordsHeld(storage)` (`desktop/lib/learning-counts.js`). Numbers only, on this computer; unknown is absent, never 0.
+- Per form: `formCounts(storage, jobUrl)` (`desktop/lib/learning-counts.js`); records held today: `recordsHeld(storage)` (`desktop/lib/learning-day.js`). Numbers only, on this computer; unknown is absent, never 0.
 - For each answer only proposed: its kind, and whether the person took it as it was (`offersOf`, `desktop/lib/answer-chain.js`).
 
 ## Left, not planned

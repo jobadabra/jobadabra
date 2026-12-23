@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {answerChainsFor} from '../../../lib/answer-chain.js';
-import {fieldCounts, formCounts, heldIn, noteForm} from '../../../lib/learning-counts.js';
+import {fieldCounts, formCounts, noteForm} from '../../../lib/learning-counts.js';
+import {heldIn} from '../../../lib/learning-day.js';
 import {createStorage} from '../../../lib/storage.js';
 
 const JOB = 'https://jobs.example.com/acme/1';

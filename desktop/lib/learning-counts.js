@@ -1,15 +1,12 @@
-// What learning brought, in numbers, on this computer only: per form (answered from what is saved, needed the person and why, learned, asked) and the records held today.
+// What learning brought, in numbers, on this computer only, per form: answered from what is saved, needed the person and why, learned, asked. The records held today: lib/learning-day.js.
 // Why (owner, 23 Dec 2026: after a few tens of applications "we should already know how to fill almost 100% of the forms"): without a number per form nobody can see whether that happens.
 // Invariants: numbers and fixed words only, never a question, an answer or an address; a form is counted once however many refills; what is not known is absent, never 0; nothing is sent from here.
 // Guard: test/unit/main/learning-counts.test.js.
 import {createHash} from 'node:crypto';
-import {answerChainsFor, offersOf} from './answer-chain.js';
+import {answerChainsFor} from './answer-chain.js';
 import {addressKey} from './form-address.js';
-import {learningsOf} from './learnings.js';
-import {log} from './log.js';
 import {leftReason} from './question-labels.js';
 import {cached} from './question-verdicts.js';
-import {openStore} from './store/index.js';
 import {keyOf} from '../renderer/question-filter.js';
 
 const ADDED = ['learned_gained', 'learned_widened', 'learned_conflict', 'asks_added'], ONCE = ['learned_matched', 'asks_again', 'asks_source_had'];   // summed over a form's refills; the most one fill said
@@ -62,32 +59,4 @@ export function formCounts(storage, jobUrl) {
   const record = answerChainsFor(storage).read(jobUrl), known = cached(storage), {at: _at, ...events} = storage.settings().learningCounts?.[addressKey(jobUrl) ? idOf(jobUrl) : ''] || {};
   const filled = record && Object.keys(record.fields).length ? fieldCounts(record, question => known[keyOf(question)]) : {};
   return Object.keys(events).length || Object.keys(filled).length ? {...filled, ...events} : null;
-}
-
-/** Pure: the answers page's outline -> how many records it holds by state, and how many questions are open. */
-export function heldIn(outline) {
-  const all = learningsOf(outline), of = state => all.filter(each => each.answer && (each.item.state || '') === state).length;
-  return {records_confirmed: of(''), records_new: of('new'), records_guess: of('guess'), records_conflict: of('conflict'), asks_open: all.filter(each => !each.answer && !each.item.optional).length};
-}
-/** The records held now ({records_…, asks_open}). Throws when the page cannot be read. */
-export const recordsHeld = async (storage, {fetcher} = {}) => heldIn(await openStore(storage, {fetcher}).page('answers').outline());
-
-const sum = (into, from) => { for (const [name, n] of Object.entries(from)) { if (typeof n === 'number') into[name] = (into[name] || 0) + n; else into[name] = sum(into[name] || {}, n); } return into; };
-/** Once a UTC day, one log line: the last 30 days' forms summed, what became of the proposals by kind, and the records held. Never throws. */
-export async function logDay(storage, {fetcher, now = Date.now()} = {}) {
-  const day = new Date(now).toISOString().slice(0, 10);
-  if (storage.settings().learningCountsDay === day) return false;
-  storage.saveSettings({learningCountsDay: day});
-  try {
-    const jobs = answerChainsFor(storage).list().filter(each => Object.keys(each.fields).length);
-    log('learning', `the last 30 days: ${jobs.length} form(s)`, {...jobs.reduce((all, each) => sum(all, formCounts(storage, each.jobUrl) || {}), {}), proposals: jobs.reduce((all, each) => sum(all, offersOf(each)), {}), ...await recordsHeld(storage, {fetcher})});
-  } catch (error) { log('learning', 'the counts could not be made', {error: String(error?.message || error).slice(0, 200)}); }
-  return true;
-}
-
-/** Starts the daily line: a minute after the app start, then looked at every 6 hours. Not in the demo. */
-export function startDailyCounts(storage, {demo = false} = {}) {
-  if (demo) return;
-  setTimeout(() => logDay(storage), 60000);
-  setInterval(() => logDay(storage), 6 * 3600 * 1000);
 }

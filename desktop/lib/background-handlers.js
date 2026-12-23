@@ -31,7 +31,7 @@ import {watchSleep, startHeartbeat} from './awake.js';
 
 import {runState} from './run-state.js';
 import {isTwin} from './twin.js';
-import {startDailyCounts} from './learning-counts.js';
+import {startDailyCounts} from './learning-day.js';
 import {mailAfterSendParts, startMailAfterSend} from './mail-after-send.js';
 import {watchUnreached} from './unreached-forms.js';
 import {takeUpdateRecovery} from './update-apply-recovery.js';

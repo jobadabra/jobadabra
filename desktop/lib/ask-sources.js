@@ -4,9 +4,14 @@
 // Invariants: only what lib/check-facts.js mayLookUp allows is looked up (never a consent, a private trait, a permit or a statement only the person can make); not looked = asked as before; nothing is deleted and no answer is written here; the line is kept as a hash, never its text.
 // Guard: test/unit/main/ask-sources.test.js.
 import {linesAt, mayLookUp} from './check-facts.js';
-import {savedFactsFor} from './check-facts-given.js';
+import {log} from './log.js';
 import {cached} from './question-verdicts.js';
 import {keyOf} from '../renderer/question-filter.js';
+
+// The look-up itself (lib/check-facts-given.js savedFactsFor) is given at the app's start: it reads the extension's whole server side, which imports this file.
+let lookUpSaved = null;
+/** Sets the look-up every list and fill uses. Without one, nothing is looked up and questions are asked as before. */
+export const useSavedFacts = lookUp => { lookUpSaved = lookUp; };
 
 // The line was handed to a fill already and the field stayed empty: on another form than the one asking now, or on one recorded since (lib/question-verdicts.js record).
 const given = (verdict, url) => !!verdict.sourceMissed || (!!url && !!verdict.sourceHad && verdict.sourceHad.url !== url);
@@ -21,9 +26,10 @@ export function savedLinesFor(storage, labels, saved) {
 }
 
 /** Which of `labels` a saved source answers -> {answered: Set, looked}. looked false: no AI, or the person's texts could not be read, so nothing is known. */
-export async function answeredBySources(storage, labels, {url = '', ai = {}, savedFacts = savedFactsFor} = {}) {
+export async function answeredBySources(storage, labels, {url = '', ai = {}, savedFacts = lookUpSaved} = {}) {
   const known = cached(storage), open = labels.filter(label => mayLookUp({kind: 'answer'}, known[keyOf(label)]) && !given(known[keyOf(label)], url)).map(label => ({url, label}));
-  if (!ai.client && !ai.apiKey) return {answered: new Set(), looked: false};
+  if (!savedFacts) log('questions', 'not looked up in what is saved: the look-up was not started');
+  if (!savedFacts || (!ai.client && !ai.apiKey)) return {answered: new Set(), looked: false};
   if (!open.length) return {answered: new Set(), looked: true};
   const found = await savedFacts(storage, open, ai);
   const answered = found ? open.filter(item => found.answered.has(`${url}|${item.label}`)).map(item => item.label) : [], now = {...cached(storage)};
