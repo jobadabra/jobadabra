@@ -10,10 +10,18 @@ import * as waiting from './waiting-answers.js';
 
 const FIRST_MS = 90 * 1000, EVERY_MS = 30 * 60 * 1000;
 
-/** The typed answers the check sent to a detail of the person that holds nothing yet: written there. -> how many. */
-export async function fillFacts(storage, owned, {fetcher} = {}) {
+/**
+ * The typed answers the check sent to a detail of the person that holds nothing yet: written there. -> how many.
+ * Why (review of #5306): the check has settled them by now, so one whose write fails goes back to wait with its words and one more try; it neither is lost nor fails the person's Save.
+ */
+export async function fillFacts(storage, owned, {fetcher, url = '', triesOf = () => 0, fill = fillFact} = {}) {
   let filled = 0;
-  for (const each of owned || []) if (await fillFact(storage, each.fact, each.value, fetcher)) filled++;
+  for (const each of owned || []) {
+    try { if (await fill(storage, each.fact, each.value, fetcher)) filled++; } catch (error) {
+      waiting.keep(storage, [each], {url, tries: triesOf(each.label) + 1});
+      log('learnings', 'a detail could not be written; the answer waits', {error: String(error?.message || error).slice(0, 200)});
+    }
+  }
   return filled;
 }
 
@@ -32,7 +40,7 @@ export async function placeOne(storage, question, value, {ai = {}, fetcher} = {}
 }
 
 /** One more check of what waits, one form at a time. -> how many answers were asked about. Throws what the store throws; the answers keep waiting. */
-export async function judgeWaiting(storage, {client = engineClient(storage), fetcher} = {}) {
+export async function judgeWaiting(storage, {client = engineClient(storage), fetcher, fill} = {}) {
   const due = waiting.list(storage).filter(each => (each.tries || 0) < waiting.MAX_TRIES);
   if (!client || !due.length) return 0;
   const owned = (await factsOf(storage, fetcher)).map(fact => fact.label);
@@ -43,7 +51,7 @@ export async function judgeWaiting(storage, {client = engineClient(storage), fet
     const learnt = await learnings.learn(storage, {answers, client, owned, url, fetcher});
     if (!learnt) continue;
     verdicts.noteLearned(storage, learnt.evidence, {url});
-    await fillFacts(storage, learnt.owned, {fetcher});
+    await fillFacts(storage, learnt.owned, {fetcher, url, fill, triesOf: label => typed.find(each => each.url === url && each.label === label)?.tries || 0});
   }
   return due.length;
 }

@@ -157,3 +157,43 @@ test('a fill reads a line with two answers as open, with neither of them; every 
   assert.ok(read.includes(UNDECIDED) && !/Freelance|A dog/.test(read), read);
   assert.match(await page(s).text(), /Permanent \(two answers: Freelance\)/);
 });
+
+test('an answer whose line keeps changing under the write is asked about a few times, never every half hour for ever', async () => {
+  const s = fresh();
+  await page(s).write(`## Common questions\n- ${TRAVEL}: Yes\n`);
+  let round = 0;
+  // The line is edited while the AI answers, each time: the check's own write then finds other words and is not made.
+  const ai = fake(() => ({verdict: 'extends', topic: TRAVEL, answer: 'Yes, up to 50%'})), create = ai.client.messages.create;
+  ai.client.messages.create = async request => { const said = await create(request); await page(s).write(`## Common questions\n- ${TRAVEL}: No, version ${++round}\n`); return said; };
+  await save(s, {items: [{label: 'Travel share', value: 'Up to 50%'}]}, {client: ai.client});
+  assert.deepEqual(waiting.list(s).map(each => each.value), ['Up to 50%'], 'not written, so it waits (positive control)');
+  for (let at = 0; at < waiting.MAX_TRIES + 3; at++) await judgeWaiting(s, {client: ai.client});
+  assert.equal(ai.calls.length, waiting.MAX_TRIES);
+  assert.deepEqual(waiting.list(s).map(each => each.value), ['Up to 50%'], 'the words are still kept');
+});
+
+test('a detail that could not be written waits with its words: the Save succeeds, and the next check writes it', async () => {
+  const s = fresh(), ai = fake(() => ({verdict: 'owned', topic: 'Notice period'}));
+  const typed = {job: 'https://jobs.example.test/1', items: [{label: 'Kündigungsfrist', value: '2 months'}]};
+  const said = await save(s, typed, {client: ai.client, fill: async () => { throw new Error('the store is away'); }});
+  assert.deepEqual(said, {ok: true, count: 0});
+  assert.deepEqual(waiting.list(s).map(each => [each.label, each.value, each.url, each.tries]), [['Kündigungsfrist', '2 months', typed.job, 1]]);
+  await judgeWaiting(s, {client: ai.client});
+  assert.equal((await sections.read(s)).availability.find(line => line.label === 'Notice period').value, '2 months');
+  assert.deepEqual(waiting.list(s), []);
+});
+
+test('a detail that never gets written is not asked about for ever', async () => {
+  const s = fresh(), ai = fake(() => ({verdict: 'owned', topic: 'Notice period'})), fill = async () => { throw new Error('the store is away'); };
+  await save(s, {items: [{label: 'Kündigungsfrist', value: '2 months'}]}, {client: ai.client, fill});
+  for (let at = 0; at < waiting.MAX_TRIES + 3; at++) await judgeWaiting(s, {client: ai.client, fill});
+  assert.equal(ai.calls.length, waiting.MAX_TRIES);
+  assert.deepEqual(waiting.list(s).map(each => each.value), ['2 months']);
+});
+
+test('the waiting list itself cannot be written: the answer goes on the page under the form\'s own words, and the Save succeeds', async () => {
+  const s = fresh();
+  fs.mkdirSync(s.path('waiting-answers.json'));   // a folder where the file belongs: every read and write of the list fails
+  assert.deepEqual(await save(s, {items: [{label: 'Driving license', value: 'B'}]}, {client: fake(() => null).client}), {ok: true, count: 1});
+  assert.ok((await lines(s)).includes('Driving license: B'));
+});
