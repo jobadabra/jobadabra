@@ -131,3 +131,15 @@ test('a solved check left held by a late hand-over: once its page is gone, Conti
   assert.equal(answer.ok, true);
   assert.deepEqual(went, [['reopen', 'queued']], 'the same run is queued again and its page opened');
 });
+
+// A form already held for the invisible check's corner badge (A221), after the restart its update brings: Continue fills it again in the same run, for the person's own Submit.
+test('a form held at a check in a filled form: once its page is gone, Continue fills it again', async () => {
+  const r = await rig();
+  await r.tell({action: 'manual', reason: 'captcha_runtime'});
+  const item = {id: 's1', url: URL_}, kept = await r.saved(), went = [];
+  assert.deepEqual([kept.manualOverride, kept.reason, kept.maxAutomation], [true, 'captcha_runtime', 'background']);
+  const controller = {canQueue: async () => ({ok: true}), heldParts: {store: r.store, browser: () => ({sessionsWithPage: async () => new Set()}), reopen: async (_, state) => went.push([state.session, state.state, state.mode]),
+    askAgain: other => r.store.afterCheck(other.url, other.id, 'o1', {retry: true})}};
+  assert.equal((await continueApplication(item, {kept, refill: {mode: 'fill', capped: 'captcha'}, controller, fresh: async () => { went.push(['fresh']); return {ok: true}; }})).ok, true);
+  assert.deepEqual(went, [['s1', 'queued', 'fill']]);
+});

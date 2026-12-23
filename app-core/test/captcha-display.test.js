@@ -120,3 +120,21 @@ test('a second injection of the reader still knows the check the first reader li
     assert.equal(window.__jobadabraPanelForm.isSyntheticCaptcha(check), true);
   } finally { window.close(); }
 });
+
+// Why (23 Dec 2026, A221; owner: "Yes, ignore the badge (Recommended)"): an invisible check's corner badge was listed as a check to solve, so a filled form could never be Ready.
+const badge = '<iframe title="Fictional robot check"></iframe><textarea name="g-recaptcha-response" style="display:none"></textarea>';
+test('only an invisible check\'s corner badge is no check: a visible widget, one in a pinned apply dialog and a pinned box that says or asks something all count', () => {
+  const listed = body => {
+    const {window} = openPage(JSDOM, `<form><label for="name">Name</label><input id="name" required></form>${body}`);
+    try {
+      for (const file of ['i18n-format.js', 'panel-i18n.js', 'panel-form.js']) window.eval(read(file));
+      const form = window.__jobadabraPanelForm;
+      return form.fields().filter(form.isSyntheticCaptcha).length;
+    } finally { window.close(); }
+  };
+  assert.equal(listed(`<div style="position: fixed; right: -186px; bottom: 14px"><div></div><div></div>${badge}</div>`), 0, 'the corner badge');
+  assert.equal(listed(`<div>${badge}</div>`), 1, 'a widget in the page');
+  assert.equal(listed(`<div style="position: fixed"><input id="email"><div>${badge}</div></div>`), 1, 'in a pinned apply dialog');
+  assert.equal(listed(`<div style="position: fixed"><div>${badge}</div><button>Continue</button></div>`), 1, 'a pinned box with a button');
+  assert.equal(listed(`<div style="position: fixed"><p>Confirm you are a person</p><div>${badge}</div></div>`), 1, 'a pinned box with words');
+});

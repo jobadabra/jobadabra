@@ -96,11 +96,18 @@
     // response box those widgets keep in the page. Ticked by you, never by us; until then the form is not ready (8 Oct 2026, Migros).
     // The box around a check's response that holds nothing else the person fills: a form or section around it is never the check.
     const checkBox = box => (box.parentElement && !box.parentElement.querySelector('input:not([type="hidden"]), select, textarea:not([name$="captcha-response"]), button') ? box.parentElement : null);   // words-ok: the check's own response box, the selector of the loop below
+    // Why (23 Dec 2026, A221; owner: "Yes, ignore the badge (Recommended)"): an invisible check parks a badge in a corner of the window, its answer empty until the page is sent; listed as a check, a filled form
+    // could never be Ready. A box pinned to the window that holds no field, no button and no words of the page's own is that badge; a pinned apply dialog or a "prove you are a person" box has them, so it counts.
+    const cornerBadge = box => {
+      for (let at = box.parentElement; at && at !== document.body; at = at.parentElement)
+        if (getComputedStyle(at).position === 'fixed') return !at.textContent.trim() && !at.querySelector('input:not([type="hidden"]), select, textarea:not([name$="captcha-response"]), button');   // words-ok: the check's own response box, as above
+      return false;
+    };
     for (const box of document.querySelectorAll('textarea[name$="captcha-response"], input[name="cf-turnstile-response"]')) {
       // Why (A166, owner live on 0.9.89, 22 Dec 2026): a check may draw its frame in a closed shadow root, out of any query's reach; then the
       // visible box that holds it stands for the check, so it is listed and the form is not ready before it is done.
       const frame = box.parentElement?.querySelector('iframe') || box.closest('div')?.querySelector('iframe') || checkBox(box);
-      if (!frame || !visible(frame)) continue;
+      if (!frame || !visible(frame) || cornerBadge(box)) continue;
       const entry = {el: frame, label: 'Confirm you are not a robot', required: true, filled: !!String(box.value || '').trim(), ai: false, byUs: false};
       syntheticCaptchas.add(entry);   // words-ok: private display identity, never page classification
       groups.set(box, entry);
