@@ -41,7 +41,7 @@
     frame.classList.add('jobadabra-review');
     el.title = window.__jobadabraDisplayWords?.writtenByAI || 'Written by AI: read it before submitting';
     el.setAttribute('data-jobadabra-ai', '');
-    attention.set(field, clean(label).slice(0, 500));
+    attention.set(field, (window.__jobadabraCut || String)(clean(label)));
     const clear = event => {
       if (!event.isTrusted) return;
       frame.classList.remove('jobadabra-review');

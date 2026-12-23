@@ -117,4 +117,7 @@
   const untiedMarked = el => (title => !!title && drawnMark(title))(untied(el));
   const marked = el => !!el && (labelMarked(el) || untiedMarked(el) || el.required || el.getAttribute('aria-required') === 'true' || /(^|[\s_\[,-])required([\s_\],-]|$)/i.test(String(el.className?.baseVal ?? el.className ?? '')));
   window.__jobadabraRequired = {has, clean, read, rowTitle, starred, marked, untied, hiddenIn, reference};
+  // The one cut of a question's or statement's wording on its way to the app (desktop/renderer/full-question.js FULL_MAX is the same number; app-core/test/label-cut.test.js).
+  // Why (A231, seen live on 0.9.100): cut at 500, a statement the person had to accept ended in "grounds for reje". A statement arrives whole; past the cap it ends at a word with "…".
+  window.__jobadabraCut = value => { const whole = String(value); return whole.length <= 8000 ? whole : `${whole.slice(0, 7999).replace(/\s+\S*$/, '')}…`; };
 })();

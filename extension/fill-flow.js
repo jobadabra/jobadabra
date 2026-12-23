@@ -61,7 +61,7 @@ export function initFillFlow(shared) {
 function onFillOne(message, sender, reply) {
   if (message?.type !== 'panelFillOne' || !sender.tab) return false;
   // 500: the question's whole wording (A114), matched exactly. 4000: a drafted paragraph the person uses goes in whole (A205).
-  const tabId = sender.tab.id, label = String(message.label || '').slice(0, 500), value = String(message.value || '').slice(0, 4000);
+  const tabId = sender.tab.id, label = String(message.label || '').slice(0, 8000), value = String(message.value || '').slice(0, 4000);
   fillOne({tabId, target: {tabId, frameIds: [sender.frameId ?? 0]}, top: !sender.frameId, label, value, person: true, expires: Number(message.expiresAt) || Infinity, busy: () => fillsNow.has(tabId)})
     .then(async result => { if (result.ok) { await clearAnsweredNeed(tabId, [label]); permits.again(sender.tab).catch(() => {}); } reply({ok: !!result.ok, armed: !!result.armed}); }).catch(error => reply({ok: false, error: String(error?.message || error)}));
   return true;

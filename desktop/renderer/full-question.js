@@ -2,8 +2,8 @@
 // Why (22 Dec 2026, owner's QA on a long question): the cut text was shown as the whole question, and "Use" sent it back, which matched no field.
 // The key stays 120, so answers and reports saved before still match. A key two wordings have shared has none ('' here) and nothing is written for it.
 export const KEY_MAX = 120;
-/** The longest wording carried beside a key: the extension's own cap (page/review-payload.js). */
-export const FULL_MAX = 500;
+/** The longest wording carried beside a key: the extension's own cap (page/required-mark.js, A231). */
+export const FULL_MAX = 8000;
 const LISTS = ['manual', 'missing', 'pending', 'optional', 'filled', 'knockouts', 'personalChoices'];
 const ROWS = ['drafts', 'why', 'proposals', 'choices', 'asks'];
 
