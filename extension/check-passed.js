@@ -49,6 +49,7 @@ export function createCheckPassed({owned, tell, go, write = async () => {}, hold
     if (!atWall(await owned().inspect(session))) return;
     const now = await pageNow(tabId, true);
     await owned().patch(session, {check: {doc: now?.doc || '', judged: !!judged}});
+    return now ? now.widget : undefined;
   }
   // The page after the person's step, by the AI's fresh look: 'wall' (still a check), 'on', or '' (it could not say).
   async function lookAt(tab) {
@@ -60,14 +61,14 @@ export function createCheckPassed({owned, tell, go, write = async () => {}, hold
   // Why (22 Dec 2026, A200; main red, run 51055911216): once the app takes the pass it may hand the job out again as `resumed` while this row is still held; that start was refused as "still at the check" and
   // posted back as a new hand-over, so a solved check was held for good. A start for a session in here waits for the next poll (background-apply.js startCommand).
   const passing = new Set();
-  async function takePass(row, solved) {
+  async function takePass(row, solved, acted) {
     const {session} = row;
     passing.add(session);
-    try { return await liftHold(row, solved); } finally { passing.delete(session); }
+    try { return await liftHold(row, solved, acted); } finally { passing.delete(session); }
   }
   /** Tells the app the check is passed and lifts this row's hold. -> the app's reply (with the answers kept for the page), or false when the app did not take the form back or the row may not go on. */
-  async function liftHold(row, solved) {
-    const {session} = row, told = await tell(session, {action: 'check-passed', solved}).catch(() => null);
+  async function liftHold(row, solved, acted) {
+    const {session} = row, told = await tell(session, {action: 'check-passed', solved, acted}).catch(() => null);
     if (told?.ok !== true) { decide('apply', 'after the check: the app did not take the form back', {session}); return false; }
     if (isStopped() || !(await owned().resumeAfterCheck(session, solved))) {
       // Why (22 Dec 2026, main red, run 50911593582): a held page again after a pass said nothing of which way it came; this names it (a stop, or the row no longer at the check).
@@ -78,7 +79,7 @@ export function createCheckPassed({owned, tell, go, write = async () => {}, hold
     return told;
   }
   async function goOn(row, tab, solved, by) {
-    const {session} = row, told = await takePass(row, solved);
+    const {session} = row, told = await takePass(row, solved, by === 'press' || !!row.check?.actedOn);   // `acted`: the person pressed or typed; else a check gone by itself
     if (!told) return '';
     decide('apply', solved ? 'the check was solved: the fill goes on' : 'the check is behind us: the fill goes on', {session, by});
     await go(tab.id);
