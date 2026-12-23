@@ -17,7 +17,9 @@ async function asTheExtension(batch) {
   try {
     const me = await call(`/extension/me?url=${encodeURIComponent(URL_)}`);
     const values = await readFillSettings({storage: {get: async () => ({}), remove: async () => {}}, ask: call});
-    return {me, config: withValues({}, values), allowed: mayAcceptConsents(withValues({}, values), me)};
+    app.reset(URL_);   // the same form filled again later (Fill again on a held form): the same answer
+    const later = mayAcceptConsents(withValues({}, await readFillSettings({storage: {get: async () => ({}), remove: async () => {}}, ask: call})), await call(`/extension/me?url=${encodeURIComponent(URL_)}`));
+    return {me, later, config: withValues({}, values), allowed: mayAcceptConsents(withValues({}, values), me)};
   } finally { await app.close(); }
 }
 
@@ -26,9 +28,22 @@ test('a server fill ticks consents only when the person\'s switch is on', async 
   assert.equal(off.allowed, false);
   assert.equal(off.config.acceptConsents, false);
   assert.deepEqual(off.me.contact, {first_name: 'Ada'}, 'the switch is not one of the person\'s details on a form');
+  assert.equal(off.later, false);
   for (const settings of [{}, {acceptConsents: true}]) {
     const on = await asTheExtension(await batchWith(settings));
     assert.equal(on.allowed, true);
+    assert.equal(on.later, true);
     assert.equal(on.config.checkEligibility, true);
+  }
+});
+
+test('a batch that does not say (an older app, settings that cannot be read, a damaged value) leaves every consent to the person', async () => {
+  const unread = await batchWith(null);
+  const older = {...await batchWith({}), contact: {first_name: 'Ada'}}, damaged = {...older, contact: {first_name: 'Ada', acceptConsents: 'yes'}};
+  for (const batch of [unread, older, damaged, {jobs: older.jobs}]) {
+    const got = await asTheExtension(batch);
+    assert.equal(got.allowed, false);
+    assert.equal(got.later, false);
+    assert.equal(got.config.acceptConsents, false);
   }
 });

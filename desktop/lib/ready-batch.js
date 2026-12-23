@@ -41,8 +41,9 @@ export async function buildBatch(jobs, deps, {now = new Date(), readyBy = '07:30
       cv: mine.resume.data, letterPdf: mine.coverLetterFile?.data || ''});
   }
   const {night, fillAt} = nightOf(now);
-  // Settings → Apply → "Consent boxes" switched off goes with the batch. It rides in `contact`, the one part our site passes on whole; the night takes it out again (ready-fill/stand-in.mjs).
-  if (deps.settings?.()?.acceptConsents === false) contact = {...contact, acceptConsents: false};
+  // Settings → Apply → "Consent boxes" goes with every batch, on or off: a night told nothing leaves consents to the person. It rides in `contact`, the one part our site passes on whole; the night takes it out again (ready-fill/stand-in.mjs).
+  const settings = deps.settings?.();
+  if (settings) contact = {...contact, acceptConsents: settings.acceptConsents !== false};
   return {batch: {night, fillAt, readyBy, contact, facts: sent.length ? await deps.facts() : {}, jobs: sent}, skipped};
 }
 
