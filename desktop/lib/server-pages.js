@@ -1,5 +1,6 @@
 // Which page the extension is on: the open session of a job, the confirmation-page check that marks an application Applied, and the AI's
 // "what kind of page is this". Re-exported by server.js. Guarded by desktop/test/unit/main/confirmation.test.js, page-kind.test.js and targets.test.js.
+import {sameQueryId} from '../shared/app-core/job-id.js';
 import {startAttempt} from './flow-health.js';
 import {engineOf} from './ai/names.js';
 import {notePausedSafely, pausedNow} from './ai-paused.js';
@@ -62,6 +63,9 @@ function confirmedJob(body, sessions) {
   const own = found && found.kind === 'form' && !found.outcome ? String(found.url || '') : '';
   return /^https?:\/\//.test(job) && !jobPart(own) ? job : own || job;
 }
+// The job a live form session was opened for, or null. And whether two addresses spell one job: each may hold the id in its path or its query.
+const jobOf = (id, sessions) => { const found = id ? sessions.get(String(id)) : null; return found?.kind === 'form' && !found.outcome && /^https?:\/\//.test(found.url || '') ? {url: found.url, title: found.title || '', company: found.company || ''} : null; };
+const sameId = (one, other) => sameQueryId(one, other) || sameQueryId(other, one);
 // The extension saw a submit press and then the page changed (a redirect, or new content where the form was).
 // Read that page; mark Applied only when the read says it is the site's confirmation. `judge` is injectable
 // so a test never calls a model.
@@ -70,6 +74,8 @@ function confirmedJob(body, sessions) {
 export async function judgeConfirmation(storage, body, {judge = judgePage, client, mark, background, sessions = terminals} = {}) {
   const job = confirmedJob(body, sessions);
   if (!/^https?:\/\//.test(job)) return {ok: false, confirmation: false, error: 'job url is required'};
+  // Why (23 Dec 2026, owner live): a confirmed Send is recorded on the job of the session that sent it. Read before the save below, which may end that session.
+  const sender = jobOf(body?.background?.session, sessions), opened = jobOf(body?.session, sessions);
   const verdict = await judge(client === undefined ? aiClient(storage, {lane: 'page'}) : client, {url: body?.page || '', title: body?.title, headings: body?.headings, text: body?.text, inputs: body?.inputs});
   appLog('extension', verdict.confirmation ? 'page after submit read as a confirmation' : `page after submit is not a confirmation${verdict.error ? `: ${verdict.error}` : ''}`,
     {host: verdict.host, path: verdict.path, inputs: verdict.inputs, ...(verdict.after ? {after: verdict.after} : {}), ...(verdict.usd != null ? {usd: verdict.usd} : {})});
@@ -79,9 +85,10 @@ export async function judgeConfirmation(storage, body, {judge = judgePage, clien
   }
   if (!verdict.confirmation) return {ok: true, confirmation: false, error: verdict.error || '', after: verdict.after || '', ...(verdict.missing ? {missing: verdict.missing} : {})};   // missing: page text for this computer's screens, never logged (A169); after: what the page is (form, moved or unknown ''), kept with the hand-over (A63/A65)
   if (body?.background && !(await (background || backgroundApplyFor(storage)).outcome(body.background, true)).ok) return {ok: false, confirmation: false, error: 'No matching submission attempt.'};
-  const marker = mark || (url => localEnv(storage).markApplied(url, `submit, then a page change read as a confirmation (${verdict.host}${verdict.path})`));
+  const marker = mark || ((...given) => localEnv(storage).markApplied(...given));
+  const why = `submit, then a page change read as a confirmation (${verdict.host}${verdict.path})`;
   let result;
-  try { result = await marker(job); }
+  try { result = await marker(sender?.url || job, why, sender ? {job: sender} : opened && sameId(opened.url, job) ? {orElse: opened} : {}); }
   finally { tellReceiptSaveFailed(sessions, body?.background?.session, result); }
   return {ok: !!result?.ok, confirmation: true, error: result?.ok ? '' : (result?.error || 'not marked'), message: result?.message || ''};
 }

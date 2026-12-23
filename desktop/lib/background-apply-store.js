@@ -2,7 +2,7 @@
 import {call as engineCall} from './store/engine.js';
 import {KIT_SECTION, kitOf} from './store/kit-section.js';
 import {randomUUID} from 'node:crypto';
-import {canStart, STARTABLE_STAGES} from './apply-eligibility.js';
+import {asSent, canStart, STARTABLE_STAGES} from './apply-eligibility.js';
 import {backgroundWaitNow} from './background-apply-clock.js';
 import {AUTO_DEFAULTS} from '../renderer/apply-settings-model.js';
 import {kitAllows, linkedinAddress, proofOk, readableAddress, sendAllowedAt} from './submit-proof.js';   // the page's proof and kit eligibility, one definition with the cloud browser's Submit gate (ready-fill/submit-gate.js)
@@ -79,7 +79,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   const pressLines = createPressLines({log, now: realNow});   // one line per Submit and per later result (A90)
   const lane = createStoreLane({now: realNow});   // at most 3 calls at once, the person's job first; what this app last wrote (`known`)
   const ask = (entity, method, args = {}) => lane.run(args, () => call(storage, entity, method, args));
-  const appOf = async (url, known = false) => { const kept = known && lane.app(url); if (kept) return kept; const app = await ask('applications', 'get', {url}); if (!app) throw Object.assign(new Error('This job has no Application record. Press Apply on it first.'), {code: NO_APPLICATION}); lane.noteApp(url, app); return app; };
+  const appOf = async (url, known = false) => { const kept = known && lane.app(url); if (kept) return kept; const app = asSent(storage, await ask('applications', 'get', {url})); if (!app) throw Object.assign(new Error('This job has no Application record. Press Apply on it first.'), {code: NO_APPLICATION}); lane.noteApp(url, app); return app; };
   // One chain per Application record: each step reads a job's state and writes it back with no other step of that job between, while other jobs go on.
   // Why (owner's app.log, 18 Dec 2026, via coordinator 27): one chain for every job reopened the 7 kept forms one at a time (~8 s each, 56 s) and held the browser's poll 78 s behind them.
   // The record is looked up before the chain (a read; its id never changes); the state is read inside it. `reserve` also takes PRESS: the LinkedIn turn counts presses across jobs.

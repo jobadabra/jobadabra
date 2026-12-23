@@ -116,7 +116,7 @@ export function registerReadyHandlers({ipcMain, notify = () => {}, shell, storag
   // Full automation in the cloud (cs 4/4, lib/cloud-auto.js): when the Mac is about to go away, its confirmed items that have not pressed go to the cloud browser; only Always on. The same departure hooks, never the timer.
   const cloudAuto = wireCloudAuto({storage, app, build, jobs: cached, log: (message, extra) => appLog('ready', message, extra)});
   // The next run of each schedule (sa 10/10, lib/cloud-runs.js) goes at the same moments, with a yes only.
-  const cloudRuns = wireCloudRuns({storage, app, powerMonitor, build, jobs: cached, kitInfo: url => kitInfoOf(extensionStore(storage), url), log: (message, extra) => appLog('ready', message, extra), markApplied: markAppliedOf(storage)});
+  const cloudRuns = wireCloudRuns({storage, app, powerMonitor, build, jobs: cached, kitInfo: url => kitInfoOf(extensionStore(storage), url, storage), log: (message, extra) => appLog('ready', message, extra), markApplied: markAppliedOf(storage)});
   // Our servers take only jobs the person names for this install (the site says so with the consent, settings.cloudOnly): nothing is handed over by itself (owner, 23 Dec 2026).
   const named = () => !!storage.settings().cloudOnly;
   startAutoSend((why, leaving) => Promise.all([named() ? null : autoSend.check(why), leaving && !named() ? cloudAuto.handOver(why) : null, leaving ? cloudRuns.leave(why) : null, leaving ? backgroundApplyFor(storage).keepForms().catch(() => 0) : null]), {app, powerMonitor});   // keepForms: the filled forms the hidden browser holds, kept on disk (lib/kept-forms.js)
