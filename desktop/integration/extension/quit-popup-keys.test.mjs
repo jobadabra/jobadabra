@@ -143,6 +143,21 @@ test('A238: a question already open hides under the quit question, unanswered, a
   await page.close();
 });
 
+test('A265: what a quit loses decides the title and the main button; the first focus always stays, so Enter never quits', async () => {
+  const there = {title: '1 application being filled', note: 'Beta.', waits: false, server: true}, here = {title: '1 application being filled', note: 'Acme.', waits: false, goesOn: true};
+  for (const [name, kind, rows, title, main] of [['all on our servers', 'on', [there], 'You can quit safely', 'Quit'], ['some there, some here', 'on', [there, here], 'Jobadabra is still working', 'Keep working'], ['all wait here, Always on is on', 'on', [here], 'Your applications will pause', 'Quit'],
+    ['all wait here, nothing to offer', '', [here], 'Your applications will pause', 'Quit'], ['a search would be lost too', 'on', [SEARCH, here], 'Jobadabra is still working', 'Keep working'], ['Always on is offered', 'off', [here], 'Keep searching with your computer off', 'Turn on Always on']]) {
+    const {page, focus, said} = await open({kind, rows});
+    assert.equal(await page.getByRole('heading').innerText(), title, name);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#quit-dialog .dialog-foot button.primary')].map(node => node.textContent)), [main], name);
+    assert.equal(await focus(), 'Keep working', name);
+    assert.equal(await page.getByRole('button', {name: 'Stop all and quit'}).count(), 1, `${name}: once`);
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await said(), ['drawn', 'keep'], name);
+    await page.close();
+  }
+});
+
 test('A239: work that ends while the question is open leaves it; with nothing left it says so', async () => {
   const {page, said, tell, text, focus} = await open({kind: 'off'});
   await tell({name: 'rows', rows: [SEARCH]});

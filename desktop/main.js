@@ -495,6 +495,6 @@ quitGuard = installQuitHandling({app, platform: process.platform,
   askWhyLeaving: () => toWindow('askWhyLeaving'),
   showDialog: (parent, options) => dialog.showMessageBoxSync(parent, options),
   icon: () => nativeImage.createFromPath(path.join(here, 'assets', 'icon.png')),
-  getWindows: () => BrowserWindow.getAllWindows(), createWindow, askBox: options => dialog.showMessageBox(window, options), toWindow, notify, log: appLog, onCancel: () => restarter.cancel(),
+  getWindows: () => BrowserWindow.getAllWindows(), createWindow, toWindow, notify, log: appLog, onCancel: () => restarter.cancel(),
   popup: createQuitPopup({ipcMain, getWindow: () => window, toWindow, storage: () => storage, log: appLog}), powerMonitor, stopApplications: store => stopBeforeQuit(store, {log: appLog}),
 });

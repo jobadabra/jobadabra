@@ -57,7 +57,7 @@ const goOn = (held, stopped = false) => ['Continue', {...(held.kept === true ? {
  * A pressed Submit with no confirmation wins over everything: any other step could send the application twice.
  */
 export function nextStep(item, facts = {}, now = Date.now()) {
-  const step = stepOf(item, facts, now);
+  const step = filledIfFull(stepOf(item, facts, now), item, facts);
   return namedWhole(pageGone(item, facts.closed) ? closedStep(item.background, step, facts) : step, item, facts);
 }
 // The step's question as a line says it: the whole wording when the report has it, else cut at a word with "…" (A231: the key's 120 letters were printed as if they were the question).
@@ -86,6 +86,9 @@ function wallStep(held, reason, now, facts) {
   if (reason === 'sign_in_required') return ['SignIn', {}];   // words-ok: our own hand-off reason id, not page knowledge
   return checkStands(held, facts) ? ['SolveCheck', {}] : null;
 }
+// "Filled" only on the page's own count of 0 left (owner, 23 Dec 2026: "Yes, ship it (Recommended)"): an unknown count, or one above 0, stays FinishForm.
+const full = (form, facts) => !facts.left && Number(form?.count?.total) > 0 && !form.count.left;
+const filledIfFull = (step, item, facts) => (step[0] === 'FinishForm' && full(facts.form || item.background, facts) ? ['ReviewSubmit', {}] : step);
 /** No page is open for it, whatever it asked before: a copy kept here goes on from it (A118), and one that never left the queue starts. */
 const noPageYet = (held, reason) => keptHere(held) || reason === 'not_started';   // words-ok: our own hand-off reason id, not page knowledge
 function stepOf(item, facts, now) {
