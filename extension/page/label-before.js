@@ -90,7 +90,23 @@
   // words and the control it names, or null. Structure only: the nearest wrapper (up to four up) that holds a label holds exactly one,
   // and no third control: a wider wrapper's one label (a lone consent in a form of captioned boxes) is not theirs.
   const PARTS = 'input:not([type=hidden]), select, textarea, [role=combobox]';
+  // A text box a control opens ("Enter manually", "Add a note") is often labelled with that control's own words, while the question is the name of the
+  // group around both (23 Dec 2026, A224: a letter's box read as a question called "Enter manually" stayed empty). -> {text: the group's name, owner: its
+  // upload or null}, or null. Structure only: the box's own name equals the words of a button in the same named group or fieldset.
+  const plain = words => String(words || '').replace(/[\s*:]+/g, ' ').trim().toLowerCase();
+  window.__jobadabraOpenedTitle = el => {
+    if (!el.matches('textarea, input[type=text], input:not([type])')) return null;
+    const own = plain(Array.from(el.labels || [], text).join(' ') || el.getAttribute('aria-label'));
+    const group = own && el.closest('[role=group][aria-labelledby], [role=group][aria-label], fieldset');
+    if (!group || !Array.from(group.querySelectorAll('button, [role=button]')).some(button => plain(text(button)) === own)) return null;
+    const named = (group.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => id && el.ownerDocument.getElementById(id)).filter(Boolean);
+    const title = named.map(text).join(' ').trim() || group.getAttribute('aria-label') || text(group.querySelector(':scope > legend') || {});
+    const name = window.__jobadabraRequired?.clean(title) || title.trim();
+    return name ? {text: name, owner: group.querySelector('input[type=file]')} : null;
+  };
   window.__jobadabraSharedLabel = el => {
+    const opened = window.__jobadabraOpenedTitle(el);
+    if (opened) return opened.owner ? opened : null;
     if (el.labels?.length || el.getAttribute('aria-label') || el.getAttribute('aria-labelledby')) return null;
     for (let up = el.parentElement, i = 0; up && i < 4; up = up.parentElement, i++) {
       const labels = [...up.querySelectorAll('label')].filter(label => text(label));

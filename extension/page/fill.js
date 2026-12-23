@@ -21,11 +21,12 @@
   };
 
   // Optional cover letter: a textarea labelled Cover letter, or behind an "Enter manually" button.
-  const fillCoverLetter = async letter => {
+  // fileIn: the letter's file is on the form, so no box is opened for a second copy (a box the page already shows is still its own field and is filled).
+  const fillCoverLetter = async (letter, fileIn) => {
     const find = () => letterBoxes()[0];
     let box = find();
     if (!box) {
-      const manual = manualLetterButton();
+      const manual = !fileIn && manualLetterButton();
       if (!manual) return false;
       (globalThis.__jobadabraPress?.(manual) || manual.click());
       for (let i = 0; i < 10 && !box; i++) { await sleep(150); box = find(); }
@@ -230,7 +231,7 @@
     const {given, resumeAttached, letterFileAttached} = recordUploads(uploads, resume);
     if (letterFileAttached) filled += 1;
     await gate();   // after the upload's own waits: a layer the page opened meanwhile
-    if (coverLetter && !held && !theirs.has(letterBoxes()[0]?.id || letterBoxes()[0]?.name) && await fillCoverLetter(coverLetter)) filled += 1;
+    if (coverLetter && !held && !theirs.has(letterBoxes()[0]?.id || letterBoxes()[0]?.name) && await fillCoverLetter(coverLetter, letterFileAttached || !!given.cover_letter)) filled += 1;
     if (resume?.keptBoxes && await gate()) filled += putBackBoxes(resume.keptBoxes);
     await sleep(300);
     const after = auditFields(form, rowOf);
@@ -246,7 +247,9 @@
     const unfilledRequired = after.filter(row => row.required && !row.filled && !(row.field === 'resume' && resumeAttached)).length;
     const trace = buildTrace(after, all, answers, {rowOf, fromCvFields, contactFields, proposedOf, armedFields}, resumeAttached, resume);
     window.__jobadabraValueClass?.mark([...contact, ...answers]);   // each answered control's kind of value, never the value: the fill check and the repair see it (page/value-class.js)
-    const summary = {coverLetterStatus, reach, filled, unfilledRequired, starred: window.__jobadabraRequired.starred(document), contact: contact.length, resumeAttached, trace, operated: window.__jobadabraOperated || [], unknownUploads: window.__jobadabraUnknownUploads || [], todo: [...new Set([...todo, ...review, ...legal])].slice(0, 25)};
+    // What happened with the letter, for the log (fill-tab-inputs.js): no text of it.
+    const letter = {file: letterFileAttached || given.cover_letter ? 'attached' : resume?.coverLetterFile ? 'not attached' : 'none', text: coverLetter ? (letterBoxes().some(el => String(el.value || '').trim()) ? 'in the box' : letterBoxes().length ? 'box empty' : manualLetterButton() ? 'box not opened' : 'no box') : 'none'};
+    const summary = {letter: manualLetterButton() || letterBoxes().length || uploads.some(item => item.meaning === 'cover_letter') ? letter : null, coverLetterStatus, reach, filled, unfilledRequired, starred: window.__jobadabraRequired.starred(document), contact: contact.length, resumeAttached, trace, operated: window.__jobadabraOperated || [], unknownUploads: window.__jobadabraUnknownUploads || [], todo: [...new Set([...todo, ...review, ...legal])].slice(0, 25)};
     markReviewAnswers(answers, rowOf, contactFields, summary);
     const letterBox = letterBoxes()[0];
     if (coverLetter && letterBox?.value) markAttention(letterBox.id || letterBox.name, 'Cover letter');
