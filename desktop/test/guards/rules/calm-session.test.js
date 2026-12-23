@@ -48,5 +48,6 @@ test('a button\'s solid fill is amber, never green (owner, 27 Oct 2026: "let\'s 
   const css = read('style.css') + read('components.css');
   const green = [...css.matchAll(/([^{}]*button[^{}]*)\{([^}]*)\}/g)].filter(([, , body]) => /background:\s*var\(--good\)/.test(body)).map(([, selector]) => selector.trim());
   assert.deepEqual(green, [], 'a button filled green');
-  assert.match(read('style.css'), /\.ss-need-button\.is-answer \{[^}]*background: var\(--signal-solid\);[^}]*color: var\(--on-signal\)/);
+  // Why-changed: a need row's main button was filled amber — owner, 23 Dec 2026: "use orange outlines"; the drawer's one filled button is its footer's.
+  assert.match(read('components.css'), /button\.secondary\.is-signal \{[^}]*border-color: var\(--signal-edge\)/);
 });

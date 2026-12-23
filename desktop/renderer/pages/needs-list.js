@@ -1,5 +1,6 @@
-// The rows of Needs you and Ready to send, drawn. Needs you: its sections, the easiest first, and one orange button per row that does the row's next step (renderer/next-step.js decides both).
-// Why (owner, 20 Dec 2026, on the renders: "B, every button orange"; via coordinator 27: "guide him with call to action button on what is next step"): these sections replace "Submission needs
+// The rows of Needs you and Ready to send, drawn. Needs you: its sections, the easiest first, and one outlined button per row that does the row's next step (renderer/next-step.js decides both).
+// Why-changed: every button was orange (20 Dec 2026) — owner, 23 Dec 2026: "all the rows are equal … where we have too many solid buttons, we should just change all of them to outlien".
+// Why (owner, 20 Dec 2026, via coordinator 27: "guide him with call to action button on what is next step"): these sections replace "Submission needs
 // verification" and "Needs you first", so a job is in one place only. Rows come from session-log.js (applications) and ready-tab.js (checked jobs, not started); nothing here submits.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
@@ -8,6 +9,7 @@ import {hostOf} from '../form-fills-view.js';
 import {el, moreButton, pill} from '../components.js';
 import {buttonTip, markOf} from '../step-mark.js';
 import {markChip} from '../step-mark-chip.js';
+import {MAIN, asIcon} from '../row-actions.js';
 import {actionButton} from './action-row.js';
 import {endedBadly} from '../report-places.js';
 import {WORKING, buttonOf, needSections} from '../next-step.js';
@@ -46,25 +48,24 @@ export function rowOf({key, step, fit, title, company, identity = company, tell 
   const mark = markOf(opens ? ['Reopening', {fresh: !!step[1]?.fresh}] : step);
   words.append(role, el('span', 'muted small ss-row-top', [identity, tell, Number.isFinite(fit) ? t('pagesReadyTab.match', {fit}) : ''].filter(Boolean).join(' · ')));
   if (mark) words.append(markChip(mark));
-  words.append(...reportLinks(mine, step, key));
   const label = ending ? t('pagesSessionStates.cancelling') : buttonOf(step);
   let button = null;
   if (label) {
     const action = readyPress(`step:${key}:${step[0]}`, async () => { await press(step, button); }, reason => failed(reason, open ? {view: 'sessions', session: key} : {view: 'jobs', job: key}), t('pagesCommon.tryAgain'));
-    button = actionButton(label, ending ? 'secondary' : 'primary', event => { event.stopPropagation(); return action.run(); });
+    button = actionButton(label, ending ? 'secondary' : MAIN, event => { event.stopPropagation(); return action.run(); });
     button.classList.add('small-btn', 'ss-row-do');
     if (!ending && buttonTip(step)) button.dataset.tipWhole = buttonTip(step);
     button.setAttribute('aria-label', [`${label}: ${title}`, step[1]?.question].filter(Boolean).join(', '));
     action.made(button);
     if (opens || ending) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
   }
-  li.append(...[logo, words, button, menu && rowMore(menu, title, ending)].filter(Boolean));
+  li.append(...[logo, words, ...reportLinks(mine, step, key), button, menu && rowMore(menu, title, ending)].filter(Boolean));
   if (open) li.addEventListener('click', open);
   return li;
 }
 // A dead end, or a stop of ours: the person can tell us from the row (owner, 21 Dec 2026: "so that we can make it easy for the user to provide as feedback"). report.js listens.
 function reportLink(id) {
-  const link = Object.assign(el('button', 'secondary small ss-row-report', t('pagesReport.somethingWrong')), {type: 'button'});
+  const link = asIcon(Object.assign(el('button', 'secondary ss-row-report', t('pagesReport.somethingWrong')), {type: 'button'}), 'flag');   // the flag, as in the drawer's head
   link.addEventListener('click', event => { event.stopPropagation(); document.dispatchEvent(new CustomEvent('report-application', {detail: {id}})); });
   return link;
 }

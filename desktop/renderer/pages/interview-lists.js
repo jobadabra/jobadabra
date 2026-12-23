@@ -54,7 +54,7 @@ export function renderDrafts(drafts, env) {
     const state = pill(label, tone, {dot: true});
     // The next step for this draft: transcribe it, or review the transcript and save it.
     const needsTranscript = draft.kind === 'audio' && ['new', 'stopped', 'failed'].includes(draft.status);
-    const main = Object.assign(el('button', 'primary iv-main', draft.status === 'ready' ? t('pagesJobs.reviewSave') : needsTranscript ? t('pagesJobs.transcribe') : t('pagesCommon.open')),
+    const main = Object.assign(el('button', 'secondary is-signal iv-main', draft.status === 'ready' ? t('pagesJobs.reviewSave') : needsTranscript ? t('pagesJobs.transcribe') : t('pagesCommon.open')),
       {disabled: busy && draft.id !== env.openId()});
     main.addEventListener('click', () => env.openDraft(draft.id));
     const menu = [{label: t('pagesCommon.open'), run: () => env.openDraft(draft.id)}];

@@ -22,7 +22,7 @@ test('a mail card\'s job and a ready prep kit open the job\'s page', () => {
 test('Focus: a ready prep kit and a reply/booking item open the job\'s page without Notion', () => {
   const focus = read('focus.js');
   assert.match(focus, /run === 'open' \? \(\) => \(openView\('jobs'\), openJobPanel\(jobOf\(\), 'prep'\)\)/);
-  assert.match(focus, /&& item\.job_url\) \{\n    actions\.append\(focusButton\('Open', 'primary', \(\) => \(openView\('jobs'\), openJobPanel\(jobOf\(\)\)\)\)\);/);
+  assert.match(focus, /&& item\.job_url\) \{\n    actions\.append\(focusButton\('Open', 'secondary', \(\) => \(openView\('jobs'\), openJobPanel\(jobOf\(\)\)\)\)\);/);
   assert.match(focus, /primary\.run === 'open' \? \(\) => \(openView\('jobs'\), openJobPanel\(/);
   assert.doesNotMatch(focus, /item\.notion_url|Notion ↗/, 'owner, 3 Dec 2026: Focus cards and history open no Notion page');
 });

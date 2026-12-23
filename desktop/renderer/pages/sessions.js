@@ -164,7 +164,7 @@ export function renderDock() {
     note.title = note.textContent;
     state.append(pill(label, tone, {dot: item.status === 'running'}), note);
     words.append(title, state);
-    const action = el('button', item.status === 'input' ? 'primary' : 'secondary', item.status === 'input' ? t('pagesSessionStates.respond') : item.status === 'done' ? t('pagesCommon.review') : t('pagesSessionStates.openSession'));
+    const action = el('button', item.status === 'input' ? 'secondary is-signal' : 'secondary', item.status === 'input' ? t('pagesSessionStates.respond') : item.status === 'done' ? t('pagesCommon.review') : t('pagesSessionStates.openSession'));
     action.addEventListener('click', () => openSession(item.id));
     card.addEventListener('click', event => { if (!event.target.closest('button')) openSession(item.id); });  // the whole card
     card.append(sessionLogo(item), words, action);  // stop / open posting: on the session page (⋯), keeping cards compact
