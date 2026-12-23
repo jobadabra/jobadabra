@@ -129,6 +129,18 @@ test('the night opens the form the app would open, and the form\'s reports count
   assert.equal(result.state, 'prepared');
 });
 
+// Why (23 Dec 2026, A219, the owner's two nights with 0 fields): the answers came 13 s before the night gave the form up; an ask in flight is progress, not waiting time.
+test('a form is not given up while an AI ask is open, and gets the full wait again after its answer; a form that reports nothing still ends', async () => {
+  const page = {goto: async () => {}, evaluate: async () => false, waitForFunction: async () => {}};
+  const run = async (askedFor, reportsAfter) => { let ticks = 0;
+    const standIn = {started: () => 1, outcome: () => (ticks >= reportsAfter ? {filled: 3, left: 0} : null), role: () => 'form', asking: () => (++ticks <= askedFor ? 1 : 0)};
+    const done = await fillJob({context: {newPage: async () => page}, standIn, job: {id: 'j1', url: POSTING}, fillSeconds: 2, settleMs: 0, record: () => null});
+    return [done.state, done.wall]; };
+  assert.deepEqual(await run(3, 4), ['prepared', ''], 'three seconds of asking, then the record: past the 2 s wait');
+  assert.deepEqual(await run(0, 99), ['failed', 'no-record']);
+  assert.deepEqual(await run(99, 99), ['failed', 'no-record'], 'an ask that never ends is cut off too');
+});
+
 test('the outcome words: prepared needs a fill with nothing required left; an account page is a wall; no panel is no form', () => {
   assert.deepEqual(classify({outcome: {filled: 9, left: 0, role: 'form'}, panel: true}), {state: 'prepared', wall: ''});
   assert.deepEqual(classify({outcome: {filled: 9, left: 2, role: 'form'}, panel: true}), {state: 'partial', wall: ''});

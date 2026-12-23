@@ -2,7 +2,7 @@
 // Apply readiness makes on the Mac (lib/triage-reader.js, read-commands.mjs), with the page kind judged by the same AI rung as on the Mac (lib/ladder/rung2-sketch.js), its calls through the site (night-ai.mjs siteClient: the
 // night token, the night's cost cap). The read goes to the site; nothing is filled, pressed (but a posting's own Apply, the light read's one press) or held, and the no-submit net stays on.
 // A read's flags and questions go to the site only (it keeps them encrypted and removes them once the app has read them: owner, 8 Nov 2026, "Site holds it, encrypted"); the log has words and counts only.
-// Loaded by night.mjs only for a read, so the fill night's image needs none of these imports. Guard: desktop/test/unit/ready-fill/ready-read.test.js.
+// Loaded by night.mjs for a read, and by a fill night for its page judgment (pageKindAnswer). Guard: desktop/test/unit/ready-fill/ready-read.test.js.
 import {pageKind, sketchBody} from '../../desktop/lib/ladder/rung2-sketch.js';   // in the image: /desktop/lib, reached by the same path from /night
 import {createTriageReader} from '../../desktop/lib/triage-reader.js';
 import {endNight, openNightBrowser} from './night-browser.mjs';
@@ -21,7 +21,9 @@ export function readResult(read) {
 
 /** The stand-in's /extension/page-kind for a read night: the Mac's page-kind rung on the extension's sketch, its model calls through `client`. A failed ask answers no kind (the read says "unknown"), never a guess. */
 export function pageKindAnswer(client, cache = new Map()) {
-  return body => pageKind(client, sketchBody(body), cache, {fresh: body?.fresh === true, digest: body?.digest === true}).catch(() => ({}));
+  // The extension reads the reply's `form_frame`, the name the app's route gives it (lib/server-pages.js); without it a form in a frame is never opened.
+  return body => pageKind(client, sketchBody(body), cache, {fresh: body?.fresh === true, digest: body?.digest === true})
+    .then(answer => ({...answer, form_frame: answer.formFrame ?? -1})).catch(() => ({}));
 }
 
 /**
