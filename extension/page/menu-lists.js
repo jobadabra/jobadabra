@@ -10,7 +10,7 @@
   const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)]};   // also inside open shadow roots (page/deep-dom.js)
   const wait = ms => new Promise(resolve => { setTimeout(resolve, ms); });
   const visible = el => !!el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
-  const words = el => String(el.textContent || '').replace(/\s+/g, ' ').trim();
+  const words = el => String((el.tagName === 'INPUT' ? el.value : el.textContent) || '').replace(/\s+/g, ' ').trim();
   const isOpen = el => el.getAttribute('aria-expanded') === 'true';
 
   // The person's own hand on the page: a trusted key or pointer that is not the fill's debugger (input-gap.js marks those).
@@ -40,6 +40,12 @@
   const openable = el => el.getAttribute('aria-expanded') === 'false' && ['', 'listbox', 'true'].includes(el.getAttribute('aria-haspopup') || '')
     && !(el.tagName === 'BUTTON' && el.type !== 'button' && el.form) && !el.closest('a[href]') && !window.__jobadabraControls?.refuses(el);
   const press = el => { globalThis.__jobadabraPress?.(el) || el.click(); };
+  // A search box opens its list when the cursor comes in, at the press or at the click: one after the other, so a second one never closes what the first opened.
+  const openSearch = async el => {
+    const mouse = kind => el.dispatchEvent(new MouseEvent(kind, {bubbles: true, cancelable: true, composed: true}));
+    for (const act of [() => el.focus({preventScroll: true}), () => mouse('mousedown'), () => { mouse('mouseup'); el.click(); }]) { act(); await wait(30); if (isOpen(el)) return; }
+  };
+  const leave = el => { if (el.getRootNode().activeElement === el) el.blur(); else for (const kind of ['blur', 'focusout']) el.dispatchEvent(new FocusEvent(kind, {bubbles: kind === 'focusout'})); };
   const dialogs = () => D.all('[role=dialog], [role=alertdialog], [aria-modal=true], dialog[open]').filter(visible);
 
   // Every choice, whole, or none: a list that says it holds more than it draws, or that scrolls past what it drew, is a list to search in.
@@ -66,10 +72,13 @@
   };
   const closeMenu = async el => {
     const shut = async () => { for (const until = performance.now() + CLOSE_MS; performance.now() < until && isOpen(el);) await wait(20); return !isOpen(el); };
-    if (!isOpen(el)) return true;
-    press(el);
-    if (await shut()) return true;
+    if (!isOpen(el)) { if (el.tagName === 'INPUT') leave(el); return true; }
+    if (el.tagName !== 'INPUT') { press(el); if (await shut()) return true; }   // a press in a search box opens its list again
     for (const at of new Set([document.activeElement, el])) at?.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', code: 'Escape', bubbles: true, cancelable: true}));
+    const closed = await shut();
+    if (el.tagName !== 'INPUT') return closed;
+    leave(el);   // most search boxes close their list when the cursor leaves them
+    document.body.dispatchEvent(new MouseEvent('mousedown', {bubbles: true}));   // others at a press elsewhere
     return shut();
   };
 
@@ -77,7 +86,7 @@
   const readOne = async (el, counts) => {
     const held = words(el), address = location.href, layers = new Set(dialogs());
     el.setAttribute('data-jobadabra-menu-read', '1');
-    press(el);
+    if (el.tagName === 'INPUT') await openSearch(el); else press(el);
     const strange = () => location.href !== address || !el.isConnected;
     const options = await optionsIn(el, () => strange() || personBusy());
     const layer = !options.length && dialogs().some(item => !layers.has(item));
@@ -97,8 +106,8 @@
   window.__jobadabraReadMenus = async () => {
     const started = performance.now(), counts = {opened: 0, listed: 0, unlisted: 0, ms: 0, stopped: ''};
     const read = window.__jobadabraReadBack;
-    for (const el of read.customSelects(visible)) {
-      if (el.hasAttribute('data-jobadabra-menu-read') || read.answered(el) || read.choicesOf(el).length || !openable(el)) continue;
+    for (const el of [...read.customSelects(visible), ...read.searchLists(visible)]) {
+      if (el.hasAttribute('data-jobadabra-menu-read') || words(el) && el.tagName === 'INPUT' || read.answered(el) || read.choicesOf(el).length || !openable(el)) continue;
       counts.stopped = window.__jobadabraStopped ? 'stopped' : personBusy() ? 'the person is typing' : performance.now() - started > TOTAL_MS ? 'out of time' : '';
       if (counts.stopped) break;
       counts.opened += 1;

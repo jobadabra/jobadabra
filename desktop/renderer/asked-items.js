@@ -65,7 +65,7 @@ export function askedItems(state) {
     const asked = named(state.asks, key), drafted = mine ? '' : named(state.drafts, key)?.text || '', options = asked?.options?.length ? asked.options : named(state.choices, key)?.options || proposal?.options || [];   // `asks` holds the list whole, `choices` its first 60
     const kind = twin ? 'page' : kindOf(label, {agreed: manual.has(key), options, asked});
     const waitsFor = named(state.reasons, key)?.waitsFor || '';   // a permit question held until the form's own place is chosen (A157)
-    return {label, shown: shownQuestion(state.full, label), kind, options, ...(waitsFor ? {waitsFor} : {}), ...(several(asked) ? {key: asked.key} : {}), type: asked?.type || '', suggested: drafted || proposal?.value || '', guess: proposal?.guess === true,
+    return {label, shown: shownQuestion(state.full, label), kind, options, ...(waitsFor ? {waitsFor} : {}), ...(several(asked) ? {key: asked.key} : {}), ...(kind === 'choice' && asked?.search ? {search: true} : {}), type: asked?.type || '', suggested: drafted || proposal?.value || '', guess: proposal?.guess === true,
       ...(kind === 'choice' && manual.has(key) ? {consent: true, key: asked.key, ...(options.length === 2 && options.includes(asked.agrees) ? {agrees: asked.agrees, words: asked.text || asked.agrees} : {})} : {}),
       agreement: agreementOf(state, key), knockout: knockouts.has(key), personal: mine, unnamed: Number(label.match(UNNAMED)?.[1]) || 0};
   });

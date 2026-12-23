@@ -73,7 +73,8 @@ const HEARD_FORM = `<div><label for="heard">How did you hear about us? *</label>
     for (const name of ${JSON.stringify(HEARD)}.filter(each => each.toLowerCase().includes(input.value.trim().toLowerCase()))) { const item = document.createElement('li'); item.setAttribute('role', 'option'); item.textContent = name;
       item.addEventListener('click', () => { input.value = name; list.remove(); list = null; input.setAttribute('aria-expanded', 'false'); }); list.append(item); }
     input.parentElement.append(list); };
-  input.addEventListener('mousedown', draw); input.addEventListener('input', draw); })();</script>`;
+  input.addEventListener('mousedown', draw); input.addEventListener('input', draw);
+  document.addEventListener('mousedown', event => { if (list && event.target !== input && !list.contains(event.target)) { list.remove(); list = null; input.setAttribute('aria-expanded', 'false'); } }); })();</script>`;
 // The app's AI for that list: search the answer's own name, then the catch-all, which it names as one; and which box takes the words the list does not hold.
 const pickFor = body => {
   const options = body?.options || [], start = options.find(each => each.startsWith(body.value));
@@ -340,7 +341,9 @@ test('a Use on a menu the page draws itself opens it and picks the option that w
 }));
 
 test('an answer the list does not hold goes in as its catch-all, says so, and the person\'s words go in the box beside it (A243, A244)', {timeout: CAP_MS + 30000}, clocked(CAP_MS, async () => {
-  const {job, page} = await heldForm('heard'), value = id => page.locator(`#${id}`).inputValue();
+  const {job, page, report} = await heldForm('heard'), value = id => page.locator(`#${id}`).inputValue();
+  const [row] = askedItems(report()).filter(each => /^How did you hear/.test(each.label));
+  assert.deepEqual([row.kind, row.options, row.search, await page.locator('[role=option]').count(), await value('heard')], ['choice', HEARD, true, 0, ''], 'the drawer offers the list\'s own choices; the page is left closed and empty');
   const given = await answerHeld(await job.item(), [{label: 'How did you hear about us?', value: 'Company careers page'}], job.controller.heldParts);
   assert.deepEqual([await value('heard'), await value('heard-more'), await value('notes')], ['Other', 'Company careers page', ''], JSON.stringify(given));
   const [written] = given.written;

@@ -114,7 +114,7 @@ test('an answer the form\'s list does not hold: the row names the option that wa
 // 27, 23 Dec 2026: "Add your words below" pointed at another question; and the number at the top must follow what is left.
 test('the box that did not take the words is asked right under its list, with the words in it, and the count follows each report', async t => {
   t.after(closeLive);
-  const LIST = 'How did you hear about us?', BOX = 'If other, please say', count = () => document.querySelector('#ss-question .status-title').textContent.trim(), names = () => rows().map(row => row.querySelector('.ss-need-title').textContent);
+  const LIST = 'How did you hear about us?', BOX = 'If other, please say', count = () => doc.querySelector('#ss-question .status-title').textContent.trim(), names = () => rows().map(row => row.querySelector('.ss-need-title').textContent);
   written = Promise.resolve({ok: false, written: [{label: LIST, found: true, ok: false, pick: 'catch-all', chose: 'Other', details: {label: BOX, ok: false}}]});
   renderLive(held('under-1', {pending: [LIST, 'Notice period', 'City']}), {});
   assert.equal(count(), '3 questions left');
@@ -214,7 +214,8 @@ test('the fold says how many answers the form holds, by the one count; Ready to 
 });
 
 // Every state the design kept as it was: its headline and its buttons are pinned, so none is lost to the new footer. Read from the code before this change too (23 Dec 2026): the same, but for Full automation's
-// footer, which said "Answer Salary" beside the question's own Use. The rows of a question are held by asked-list.test.js, a form our server keeps by held-live.test.js, the review by ready-review.test.js.
+// footer, which said "Answer Salary" beside the question's own Use. The rows of a question are held by asked-list.test.js, a form our server keeps by held-live.test.js, the review by ready-review.test.js, the connection off by background-status.test.js,
+// an answer kept during a check by need-pick-redraw.test.js, a letter not set up by letter-applying.test.js.
 const PRESSED = {reason: 'submission_outcome_unknown', submittedAt: 5};
 const KEPT = [
   ['waiting its turn', held('k1', {state: 'queued', reason: ''}), 'Starting…', ['Stop']],
@@ -233,6 +234,7 @@ const KEPT = [
   ['LinkedIn signed out', held('k14', {reason: 'linkedin_signed_out', handoffAt: Date.now()}), 'LinkedIn signed you out', ['Renew LinkedIn sign-in']],   // clock: relative the card compares it with now (LinkedIn's 24 h pause)
   ['the posting is closed', held('k15', {reason: 'posting_gone'}), 'The posting is closed', ['Remove']],
   ['no form found', held('k16', {reason: 'no_form'}), 'The extension can\'t reach this form', ['Open in my browser']],
+  ['the run cannot be read', held('k18', {reason: 'run_unreadable'}), 'It stopped before the form was done', ['Cancel application']],
   ['closed with nothing left', held('k17', {reason: 'app_closed', kept: true}), 'This form was closed', ['Continue']],
 ];
 test('each state the design left alone still shows its headline and its own buttons', async t => {

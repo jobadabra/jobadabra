@@ -293,3 +293,28 @@ test('a drafted text answer is shown whole, in a box that grows with it and take
   assert.ok(stopped, 'Enter starts no new line');
   assert.deepEqual(calls, [['Additional Information', {value: 'first second'}, true]], 'and presses Use, as before');
 });
+
+// A243 (27, 23 Dec 2026, seen live): a list the page searches was drawn as an empty text box, with none of its choices.
+const HEARD = {pending: ['How did you hear about us?'], asks: [{key: 'h-1', type: 'combobox', label: 'How did you hear about us?', options: ['LinkedIn', 'Podcast', 'A friend of mine', 'Our own newsletter', 'Other'], search: true}]};
+test('a searched list shows its choices; "Not in this list…" opens a box for own words, and a choice can still be picked', async () => {
+  const {calls, write} = recorder('failed'), list = askedList(HEARD, {write}), menu = () => list.querySelector('select');
+  assert.deepEqual([...menu().children].map(option => option.textContent).slice(1), [...HEARD.asks[0].options, 'Not in this list…']);
+  change(menu(), {value: 'Podcast'}, 'change'); await settle();
+  assert.deepEqual(calls.at(-1), ['How did you hear about us?', {value: 'Podcast'}, true]);
+  change(menu(), {value: [...menu().children].at(-1).value}, 'change'); await settle();
+  assert.equal(calls.length, 1, 'that choice is no answer');
+  const box = list.querySelector('textarea');
+  assert.deepEqual([box.value, list.answers().map(each => each.value)], ['', ['']]);
+  change(box, {value: 'Your careers page'}, 'input');
+  button(list, /^Use$/).click(); await settle();
+  assert.deepEqual(calls.at(-1), ['How did you hear about us?', {value: 'Your careers page'}, true]);
+  change(menu(), {value: 'LinkedIn'}, 'change'); await settle();
+  assert.deepEqual([calls.at(-1)[1], list.querySelector('textarea')], [{value: 'LinkedIn'}, null]);
+});
+
+test('"Not in this list…" and the words typed under it stay over a redraw', async () => {
+  const memory = {}, how = {write: async () => 'failed', memory}, list = askedList(HEARD, how), menu = list.querySelector('select');
+  change(menu, {value: [...menu.children].at(-1).value}, 'change');
+  assert.ok(askedList(HEARD, how).querySelector('textarea'), 'open, with nothing typed yet');
+  assert.equal(askedList(HEARD, {...how, typed: {'How did you hear about us?': 'Your careers page'}}).querySelector('textarea').value, 'Your careers page');
+});

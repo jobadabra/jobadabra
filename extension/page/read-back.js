@@ -303,6 +303,9 @@
     const now = optionsOf(el).map(o => String(o.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 80);
     return now.length ? now : listed(el);
   };
+  // A text box that searches a list (an input with role=combobox): its choices are what the fill read with nothing typed (page/menu-lists.js), never what the list shows now, which is what the typed words left of it.
+  // Such a list may hold more than it shows before a search, so its choices are offered to the person and never taken for all there are (panel-form.js choicesOf leaves them out).
+  const searchLists = shown => D.all('input[role=combobox]').filter(el => shown(el) && !el.disabled && !el.readOnly && !hiddenAway(el));
   // The menu says it takes several choices: its list is multi-selectable (now, or when the fill read it).
   const takesSeveral = (el, options = optionsOf(el)) => el.hasAttribute('data-jobadabra-several') || !!(options[0]?.closest('[aria-multiselectable=true]') || listOf(el)?.matches('[aria-multiselectable=true]'));
   // Does this control hold a value our fill wrote, still as we left it? For a declaration left for the person (background-submit.js declared_without_fact). The words it shows are compared with our pick in a
@@ -363,5 +366,5 @@
     if (el.hasAttribute('data-jobadabra-picked')) return severalAt(el) ? oursAmong(el) : !pickedOther(el, String(shown).slice(0, 320)) || chipsOf(el).some(names => minePicks(el).some(pick => names.has(pick)));
     return gave ? gave === alnum(String(shown).slice(0, 160)) : ourMark(el);
   };
-  window.__jobadabraReadBack = {writtenByUs, notePicks, customSelects, choicesOf, optionsOf, takesSeveral, stateOf, MENU, answered, wordsOut, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, siteChrome, comboValue, takes, fileState, fileWhy, fileSilent, besideFile, newWords, shownText, baseline, namesIn, shownSlot, pass, shownFor};
+  window.__jobadabraReadBack = {writtenByUs, notePicks, customSelects, searchLists, listed, choicesOf, optionsOf, takesSeveral, stateOf, MENU, answered, wordsOut, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, siteChrome, comboValue, takes, fileState, fileWhy, fileSilent, besideFile, newWords, shownText, baseline, namesIn, shownSlot, pass, shownFor};
 })();

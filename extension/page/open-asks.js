@@ -69,10 +69,11 @@
   window.__jobadabraOpenAsks = (list, agrees) => list.filter(field => !field.filled && !field.draft && field.el?.isConnected && field.label)
     .sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_PRECEDING ? 1 : -1)).slice(0, 40).map(field => {
       const el = field.control || field.el, type = typeOf(field);
-      const options = window.__jobadabraPanelForm.choicesOf(el, field.group, LIMIT) || field.choices || [];
+      const known = window.__jobadabraPanelForm.choicesOf(el, field.group, LIMIT) || field.choices || [];
+      const searched = !known.length && el.matches('input[role=combobox]') ? window.__jobadabraReadBack.listed(el) : [], options = known.length ? known : searched;
       const agreement = field.category === 'legal' || field.category === 'consent' || agrees(field.label);
       const agreeing = [el, ...(field.group?.options || [])].map(node => node.dataset?.jobadabraAgrees).find(Boolean);   // marked on the radio the answer call named (page/categories.js)
-      return {key: keyOf(el), label: (window.__jobadabraCut || String)(field.label), section: sectionOf(el), required: !!field.required, type, options: [...options],
+      return {key: keyOf(el), label: (window.__jobadabraCut || String)(field.label), section: sectionOf(el), required: !!field.required, type, options: [...options], ...(searched.length ? {search: true} : {}),
         multiple: type === 'checkbox-group' || (el.matches('select') ? el.multiple : !!window.__jobadabraReadBack.takesSeveral(el)), pickable: !agreement && type === 'checkbox-group' && !!window.__jobadabraPickBoxes(field), agreement, ...(agreement && type === 'radio' && field.group?.options?.length === options.length && options.length > 1 ? {chooseable: true, ...(options.length === 2 && [...options].includes(agreeing) ? {agrees: agreeing} : {})} : {}), ...(agreement ? wordingOf(field, el) : {})};
     });
 })();

@@ -98,13 +98,32 @@ function tickPart(row, write, isLast) {
   return [line, ...links];
 }
 
-function answerPart(row, send, typed, keep) {
-  const {item} = row, choice = item.kind === 'choice';
+// A list the page searches (extension/page/open-asks.js `search`) may hold more than it showed: its choices end in "Not in this list…", which opens a box for the person's own words under them. The form then
+// takes what its list has for them (A243). This value only stands for that choice in the control: it is never an answer.
+const UNLISTED = '\u0000not-listed';
+function searchPart(row, send, typed, keep, own) {
+  const {item} = row, given = String(typed[item.label] ?? item.suggested ?? ''), words = own.has(item.label) || !!given && !item.options.some(option => option.toLowerCase() === given.toLowerCase());
+  let nodes = [];
+  const draw = (value = '') => { const old = nodes; nodes = searchPart(row, send, {...typed, [item.label]: value}, keep, own); old[0].before(...nodes); for (const node of old) node.remove(); };
+  const list = {options: [...item.options, UNLISTED], optionLabel: option => (option === UNLISTED ? t('pagesReadyTab.notListed') : option), unlisted: () => { own.add(item.label); draw(); row.input.focus(); }};
+  if (!words) return nodes = answerPart(row, send, typed, keep, item, list);
+  const again = answerControl({control: 'single', options: list.options}, UNLISTED, next => {
+    if (next === UNLISTED || !next) return;
+    own.delete(item.label); draw(next);
+    keep?.(item, next, 'kept');
+    if (send) send({value: next}, [row.input]);
+  }, {ariaLabel: item.shown, optionLabel: list.optionLabel});
+  again.classList.add('ss-ask-input', 'is-unlisted');
+  return nodes = [again, ...answerPart(row, send, typed, keep, {...item, kind: 'text', type: ''})];
+}
+
+function answerPart(row, send, typed, keep, item = row.item, list = null) {
+  const choice = item.kind === 'choice';
   row.value = String(typed[item.label] ?? (item.kind === 'several' ? exactPicks.value(item.options.filter(option => item.suggested.split(' && ').includes(option))) : item.suggested) ?? '');
   const parts = [];
   // The form's own long-text box and date picker get the app's paragraph box and date picker (owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)").
-  const input = answerControl({control: item.kind === 'text' && ['textarea', 'date', 'number'].includes(item.type) ? item.type : item.kind === 'text' ? 'line' : CONTROL[item.kind], options: item.options}, row.value, next => { row.value = next; keep?.(row.item, next, 'kept'); if (choice && next && send) send({value: next}, parts); },
-    {ariaLabel: item.shown, placeholder: t('pagesCommon.yourAnswer'), exact: item.kind === 'several'});
+  const input = answerControl({control: item.kind === 'text' && ['textarea', 'date', 'number'].includes(item.type) ? item.type : item.kind === 'text' ? 'line' : CONTROL[item.kind], options: list?.options || item.options}, row.value, next => { if (next === UNLISTED) { list.unlisted(); return; } row.value = next; keep?.(row.item, next, 'kept'); if (choice && next && send) send({value: next}, parts); },
+    {ariaLabel: item.shown, placeholder: t('pagesCommon.yourAnswer'), exact: item.kind === 'several', ...(list ? {optionLabel: list.optionLabel} : {})});
   if (item.kind === 'several') input.focus = () => input.querySelector('button').focus();   // a group of buttons takes no focus itself
   input.classList.add('ss-ask-input');
   row.input = input;
@@ -122,9 +141,10 @@ function answerPart(row, send, typed, keep) {
 }
 
 /** What a row is answered with: its control, or "Finish in live preview" for what only the page can take or did not take once (`refused`); an agreement whose whole text is not known here is read and ticked on the page. */
-function controls(row, {write, showInPage, typed, isLast, keep, inView = '', only = false}) {
+function controls(row, {write, showInPage, typed, isLast, keep, inView = '', only = false, own}) {
   const {item} = row, here = row.refused === undefined && (item.kind === 'tick' ? write && item.agreement?.text : item.kind === 'several' ? !!write : item.kind !== 'page');
   if (here && item.kind === 'tick') return tickPart(row, write, isLast);
+  if (here && item.search) return searchPart(row, write && writer(row, write, isLast), typed, keep, own);
   if (here) return item.agrees && write ? agreesPart(row, writer(row, write, isLast)) : answerPart(row, write && writer(row, write, isLast), typed, keep);
   row.onPage = true;
   if (!write || inView === item.label) return [];   // in view: the live preview stands at this very field, and Hide brings the button back
@@ -238,13 +258,13 @@ function refusedOf(memory, items) {
 
 const blankRow = (id, item) => ({id, item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')});
 /** One open question as a row: its name, its control or its way to the live preview, and its note. `how`: askedList's own options, with `inTurn` (one write at a time) and `refused` (refusedOf). */
-function openRow(row, number, {write, inTurn, namesOnly, pageOnly, showInPage, typed, isLast, keep, inView, only, refused, onRefused}) {
+function openRow(row, number, {write, inTurn, namesOnly, pageOnly, showInPage, typed, isLast, keep, inView, only, refused, onRefused, own}) {
   const {item} = row, line = el('div', 'ss-ask-line'), takes = pageOnly ? () => {} : inTurn;
   if (refused.has(item.label)) ({was: row.refused, landed: row.landed} = refused.get(item.label));
   if (onRefused) row.refuse = (was, landed) => { refused.set(item.label, {was, landed}); keep?.(item, null, 'refused', was); onRefused(); };
-  if (!namesOnly) line.append(...controls(row, {write: takes, showInPage, typed, isLast, keep, inView, only}));
+  if (!namesOnly) line.append(...controls(row, {write: takes, showInPage, typed, isLast, keep, inView, only, own}));
   line.append(...knockMark(item));
-  draftHooks(row, line, {write: inTurn, showInPage, isLast, keep});
+  draftHooks(row, line, {write: inTurn, showInPage, isLast, keep, own});
   row.body.append(...rowHead(item, write && !namesOnly && row.refused === undefined), line);
   if (!namesOnly) rowNote(row, line, takes);
   row.node.append(el('span', 'ss-need-num', String(number)), row.body);
@@ -260,7 +280,7 @@ export function askedList(state, {write = null, namesOnly = false, pageOnly = fa
   const shownItems = [...askedItems(state), ...(letter ? [letterItem()] : [])].map(item => (pageOnly ? {...item, kind: 'page'} : item)), refused = refusedOf(memory, shownItems), merged = memory ? withMemory(shownItems, memory) : shownItems.map(item => ({item}));
   if (!shownItems.length && !merged.some(each => each.shown !== undefined || each.live)) return null;
   const only = merged.length === 1, rows = [], isLast = row => (memory?.list?.rows || rows).every(other => other === row || other.done), list = el('ol', 'ss-asked');
-  const how = {write, inTurn: writeInTurn(write, memory || {}), namesOnly, pageOnly, showInPage, typed, isLast, keep, inView, only, refused, onRefused};
+  const how = {write, inTurn: writeInTurn(write, memory || {}), namesOnly, pageOnly, showInPage, typed, isLast, keep, inView, only, refused, onRefused, own: memory ? memory.own ||= new Set() : new Set()};   // own: the questions whose "Not in this list…" is open, kept over a redraw
   for (const {id, item, shown, live} of merged) {
     if (live) { rows.push(live); list.append(live.node); continue; }
     const row = blankRow(id, item), at = rows.length + 1;
