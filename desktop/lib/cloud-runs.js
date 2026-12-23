@@ -157,7 +157,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     if (!ended && !['submitted', 'not_submitted', 'failed'].includes(state)) return false;   // an attempt without an answer yet may still get one
     if (!attempt && job.stopped) return true;
     // A confirmed press makes the job Applied also when its application left the list (the person removed it): the fact is never lost.
-    const told = row?.jobs.find(each => each.job === job.code), server = {sentAt: entry.at, endedAt: Date.parse(told?.at) || 0, why: whyOf(told)};
+    const told = row?.jobs.find(each => each.job === job.code), server = {sentAt: entry.at, endedAt: Date.parse(told?.at) || 0, why: whyOf(told), ...(told?.state === 'stopped' && !job.stopped ? {empty: true} : {})};
     if (['submitted', 'unknown'].includes(state)) await side.relist(job);
     const saved = await side.take(job.session, state === 'submitted' ? {state, attempt: entry.run} : state === 'unknown' ? {state} : {state: 'not_submitted', reason: NEEDS}, server);
     if (saved?.retry) return false;
@@ -179,7 +179,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
   }
   // What the server told of one form, as the window draws it (renderer/server-form.js).
   const formFacts = (entry, row, told, reason) => ({sentAt: entry.at, endedAt: Date.parse(told.at) || 0, until: Date.parse(row.at) + COPY_MS, why: reason === NEEDS ? whyOf(told) : '', left: told.left || 0,
-    ...(reason === NEEDS && [undefined, 'failed', 'no-form'].includes(told.state) ? {empty: true} : {})});   // empty: the server filled nothing (A270)
+    ...(reason === NEEDS && [undefined, 'failed', 'no-form', 'stopped'].includes(told.state) ? {empty: true} : {})});   // empty: the server filled nothing (A270); `stopped` with no Stop of the person's says so too (A272)
   // One form of an ended run comes into Applying. -> 'back' (in the list) | 'again' (may be picked again) | 'done' (the person stopped their named job) | 'later' (the store could not be read).
   async function bringBack(entry, row, job) {
     const named = entry.kind === 'one';
