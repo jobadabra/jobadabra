@@ -5,6 +5,9 @@
 /** The version of the words the person agrees to; new words that say more need a new number, and everybody is asked again. The site keeps the same number (jobadabra-web api/ready-consent.js). */
 export const CONSENT_VERSION = 1;
 
+/** The version of the yes to 7 more days for a filled form not sent yet (i18n/catalogs/pages/held-copy.js): a yes of its own, `settings.heldCopy` {version, answer: 'yes' | 'no', at}. No answer = 24 hours. */
+export const COPY_VERSION = 1;
+
 /** Whether the person said yes to the current words. */
 export const cloudYes = storage => {
   const given = storage.settings().cloudConsent;

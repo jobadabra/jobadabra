@@ -139,6 +139,7 @@
       // `why`: one fixed code for the log, never the answer (A164: "could not fill one field asked from the app" named no cause).
       if (!row) return {ok: false, why: 'no-field'};
       if (!value || !window.__jobadabraExtensionFill) return {ok: false, why: value ? 'no-fill' : 'no-value'};
+      if (window.__jobadabraFillKit?.holdValues?.([{value}]).held.length) return {ok: false, why: 'value-refused'};   // A229: our own mark is no answer
       const wanted = valueFor(fieldElement(row), value);
       if (!wanted) return {ok: false, why: 'value-refused'};
       // The person's own press is a new try: what the fill's own tries used up on this control (page/attempts.js) does not refuse it.

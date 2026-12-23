@@ -48,6 +48,7 @@
   // `kept`: what the app kept of this form; page/fill-theirs.js decides from it which answers stand, and `open` are the rows any other source may still fill.
   const describePlan = async (given, kept, profile, keptBoxes) => {
     const {givenBox, untickedBox, boxOf} = window.__jobadabraFillKit;
+    window.__jobadabraFillKit.clearOurMarks?.(document);
     const read = prepareAnswers(given);
     let proposedOf = {};   // built below, once the answers' fields are matched to the rows
     const form = await window.__jobadabraDescribeForm();

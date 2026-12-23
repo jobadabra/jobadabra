@@ -168,6 +168,7 @@ export async function fillKnownFields({tab, config, answers, ai, me, coverLetter
     if (!summary?.stopped && !isStopped()) decide('fill', 'the page fill failed', {error: String(why).slice(0, 200), at: String(summary?.pageError || '').slice(0, 300)}).catch(() => {});
     return {error: why, pageError: summary?.pageError || '', filled: 0, trace: [], todo: [], usd: 0};
   }
+  if (summary.letter) decide('fill', 'cover letter', {...summary.letter, state: me?.coverLetterStatus?.state || 'unknown'}).catch(() => {});
   if (summary?.held) return {held: true, layer: await layerOnTop(tab.id), note: HELD, usd: 0};   // a layer opened mid-fill and nothing closed it: nothing more is typed (page/guard-gate.js)
   return {summary};
 }

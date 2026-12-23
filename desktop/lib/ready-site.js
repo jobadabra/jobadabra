@@ -135,6 +135,8 @@ export async function heldForm(storage, job, options = {}) {
   const got = await callWith(storage, `/api/ready/form?job=${encodeURIComponent(job)}`, {...options, key: await keyFor(storage, options)});
   return got.status === 404 ? none : got;   // the route answers 200 for every form, also one that is over: a 404 is a site that holds no forms (agreed with the site's side, 23 Dec 2026), not a connection to try again
 }
+/** Tells the site its copy of this form can go: `done` 'kept' (it is on this computer) | 'sent' | 'cancelled'. May be told again. -> {ok} or {ok: false, status?, error}; never throws. */
+export const heldDone = async (storage, job, done, options = {}) => (heldFormsOn() ? callWith(storage, '/api/ready/form', {method: 'POST', body: {job, done}, ...options, key: await keyFor(storage, options)}) : {ok: false, error: UNAVAILABLE});
 /** Opens its live view, the key in a header and never in the address -> {send(object), close()}; `closed` is heard once, also for a connection that never opened (then it throws too). */
 export async function heldSocket(storage, job, {message, closed}, {WebSocketClass = globalThis.WebSocket, timeout = 15000, ...options} = {}) {
   const key = heldFormsOn() ? await keyFor(storage, options) : '';

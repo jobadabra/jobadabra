@@ -24,7 +24,9 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
     const slots = uploads.filter(slot => slot.box.closest('[role=group]') === group);
     return slots.length === 1 && slots[0].given;
   };
-  const requiredComplete = nothingOpen && !unreadRequired && (!auto || uploads.every(slot => !slot.required || slot.given)) && fields.length > 0 &&
+  // Why (A229, seen live 23 Dec 2026): a day rate of "❓", our own open-question mark, counted as filled. A box holding one is not an answered box.
+  const ourMark = fields.some(el => el.matches?.('input, textarea') && /\((?:new|guess|two answers:[^()]*)\)|❓/i.test(el.value || ''));
+  const requiredComplete = !ourMark && nothingOpen && !unreadRequired && (!auto || uploads.every(slot => !slot.required || slot.given)) && fields.length > 0 &&
     fields.every(el => auto ? el.validity?.valid !== false : typeof el.checkValidity !== 'function' || el.checkValidity()) &&
     fields.filter(el => el.required || el.getAttribute?.('aria-required') === 'true').every(el => {
       if (el.type === 'checkbox' || el.type === 'radio') return el.checked || el.type === 'radio' && !!el.name && fields.some(other => other.type === 'radio' && other.name === el.name && other.form === el.form && other.getRootNode?.() === el.getRootNode?.() && other.checked);
@@ -68,6 +70,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
     el.type === 'file' && (el.dataset?.jobadabraInputFile || el.files?.length) && readBack?.fileState(el) !== 'committed'));
   // THE place a reason not to send is added: one line each, named. Any true one stops the press, and the names go to the log of the hand-back, never a page word.
   const stops = {
+    our_mark: ourMark,
     letter_pending: letterPending,
     file_not_in: lostUpload,
     password_field: fields.some(el => el.type === 'password'),

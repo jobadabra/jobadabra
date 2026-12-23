@@ -13,7 +13,7 @@ import {askEnded, askStarted} from './ladder/silence.js';
 import {ASKING_MAX, PATIENCE, clickCombo} from './combo-click.js';
 import {selectForReplacement} from './text-replace.js';
 import {keysFor} from './fill-verify.js';
-import {kitForForm, kitStance} from './tab-pages.js';
+import {kitForForm, kitStance, withoutOurMarks} from './tab-pages.js';
 import {driving} from './input-gap.js';
 import {PAGE_FILES} from './page-files.js';
 import {hasEarly, keepEarly} from './early-answers.js';
@@ -349,6 +349,7 @@ export async function fillTab(tab, connection, {useAI = true, force = false, kit
   // matches this form's fields: the form's own questions are only visible now, so Claude answers those after the fill, but the
   // eligibility stop is not asked again (2 Oct 2026: a ready kit still waited 10-30 s and re-checked eligibility).
   const {withKit} = kitStance({kitAnswers, hasKit});
+  kitAnswers = withoutOurMarks(kitAnswers, question => decide('fill', 'kit answer held back: it holds our own mark', {question, tab: tab.id}).catch(() => {}));   // A229
   // Everything about this fill, for debugging and improving the extension (saved with the run in Notion).
   const debug = {version: chrome.runtime.getManifest().version, browser: navigator.userAgent, steps: [], errors: []};
   let stepAt = Date.now();

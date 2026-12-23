@@ -250,6 +250,30 @@ test('A118: a filled form\'s page is kept here; its card outlives our copy, and 
   assert.deepEqual([r.records.has(filled[0].id), r.settings.cloudRuns.entries.filter(entry => entry.state === 'filled')], [false, []]);
 });
 
+test('home after two days: the copy our server still has comes back and may then be deleted; a Cancel deletes the other one', async () => {
+  const kept = new Map(), told = [], open = {ok: true, form: {held: true}, press: {state: 'idle'}};
+  const keeper = {keepServed: (session, at) => !!kept.set(session, at), has: session => kept.has(session), savedAt: session => (kept.has(session) ? 5 : 0)};
+  const r = rig({keeper, jobs: {apply: [], ready: [job(3), job(4)]}});
+  let form = open;
+  Object.assign(r.site.api, {heldFormsOn: () => true, heldForm: async () => form, heldDone: async (_s, code, done) => { told.push(`${code} ${done}`); return {ok: true}; }});
+  await r.runs.leave('lock');
+  r.now = SLOT;
+  const row = r.site.start('fill', ['prepared', 'prepared']);
+  row.state = 'finished';
+  for (const each of row.jobs) each.at = new Date(SLOT).toISOString();
+  r.now = T0 + 48 * HOUR;
+  await r.runs.back({all: true});
+  assert.deepEqual([[...kept.values()], told], [[url(3), url(4)], []], 'saved here, and nothing told while the site still holds it');
+  form = {ok: true, form: {held: false, ended: 'hold_over', copyUntil: T0 + 192 * HOUR}, press: {state: 'idle'}};
+  const [, second] = [...r.records.keys()];
+  await r.store.handoff(url(4), second, '', 'cancelled');   // the controller's Cancel: the store, then the row leaves
+  r.records.delete(second);
+  await r.runs.back({all: true});
+  assert.deepEqual(told.sort(), ['J3 kept', 'J4 cancelled']);
+  await r.runs.back({all: true});
+  assert.equal(told.length, 2);
+});
+
 test('turning it off: results first; what cannot be asked is counted, kept, and written when the site answers again', async () => {
   const r = rig({jobs: {apply: [job(1), job(2)]}});
   await r.runs.leave('lock');
