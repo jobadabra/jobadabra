@@ -68,6 +68,6 @@ test('the place of a quoted line is named, never the line; a short quote names n
 });
 
 test('A265: an answer the app gave back from the earlier fill is named so in the fill, never as the AI\'s', () => {
-  const named = ['kept', 'asked', 'offered'].map((field) => withQuote({ field, value: 'x', use: field === 'offered' ? 'propose' : 'fill' }, ['kept', 'offered']).source);
-  assert.deepEqual(named, ['the earlier fill', AI, AI]);
+  const named = ['kept', 'asked', 'offered', 'plain'].map((field) => withQuote({ field, value: 'x', use: field === 'offered' ? 'propose' : field === 'plain' ? undefined : 'fill' }, ['kept', 'offered', 'plain']).source);
+  assert.deepEqual(named, ['the earlier fill', AI, AI, 'the earlier fill']);   // one with no `use` is typed too (page/fill-plan.js)
 });

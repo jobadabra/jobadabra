@@ -20,7 +20,7 @@ function kitStep({field, question}, kit, hasKit, stopped) {
 }
 
 /** An answer of the answer call, named as the AI's, or as the earlier fill's when the app gave it back to type (`kept`: the call's kept_fields; A265: the report counted those as asked again). The saved line it quoted is kept as `quote`. */
-export const withQuote = ({source, ...answer}, kept = []) => ({...answer, ...(source ? {quote: source} : {}), source: answer.use === 'fill' && kept.includes(answer.field) ? EARLIER : AI_SOURCE});
+export const withQuote = ({source, ...answer}, kept = []) => ({...answer, ...(source ? {quote: source} : {}), source: !['propose', 'kind'].includes(answer.use) && kept.includes(answer.field) ? EARLIER : AI_SOURCE});
 
 /** The AI's word on a question it gave no answer to. */
 function aiStep(field, {useAI, sent, ai, aiError}) {
