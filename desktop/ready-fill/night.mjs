@@ -88,7 +88,7 @@ export async function runNight({chromium, site, token, task = 'fill', fetchImpl 
 async function autoNight({batch, chromium, site, token, fetchImpl, log, told, extraArgs, launchOptions, egress}) {
   const {autoAll} = await import('./auto-night.mjs');
   const over = async () => { const again = await post(fetchImpl, site, token, 'batch').catch(() => ({})); return again.ok === false || !!again.error || !!again.stop; };
-  const tell = {result: body => post(fetchImpl, site, token, 'result', body), stepper: job => stepper({fetchImpl, site, token, job}), costMicro: ms => costMicro(ms), over,
+  const tell = {result: body => post(fetchImpl, site, token, 'result', body), stepper: job => stepper({fetchImpl, site, token, job, takes: true}), costMicro: ms => costMicro(ms), over,
     reserve: job => post(fetchImpl, site, token, 'reserve', {job}),
     stopped: async job => (await post(fetchImpl, site, token, 'progress', {job, step: 'submitting'})).stop === true};
   const client = siteClient({site, token, fetchImpl});
@@ -128,7 +128,7 @@ async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fill
     taken.add(pressOf(job));
     standIn.reset(job.url);
     held.delete(job.id);   // filled again: its earlier tab is no longer held, and stays open (see PAGES above)
-    const onStep = stepper({fetchImpl, site, token, job: job.id});
+    const onStep = stepper({fetchImpl, site, token, job: job.id, takes: true});
     const done = await fillJob({context, standIn, job, fillSeconds, onStep, settleMs, ...(record ? {record} : {})}).catch(error => ({state: 'failed', wall: 'error', filled: 0, left: 0, humanCheck: false, ms: 0, page: null, video: null, error: String(error).slice(0, 80)}));
     if (done.stopped) {   // the owner stopped it: nothing is reported (the site already put the row back), its video goes (its tab stays: PAGES above)
       told.add(job.id); discard(done.video?.path);
@@ -164,13 +164,32 @@ async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fill
   }
 }
 
-// The live line of one form: its step sent to the site when it changes or every 10 s, never page text. -> onStep(step, n): true when the owner stopped this form.
-export function stepper({fetchImpl, site, token, job, now = Date.now}) {
-  let last = '', at = 0;
+/** Our server may not work on this form: the site did not say that it has the job. */
+export class NotTaken extends Error {}
+const TAKE_TRIES = 3, TAKE_PAUSE_MS = 2000;
+const pause = ms => new Promise(done => { setTimeout(done, ms); });
+
+/**
+ * The live line of one form: its step sent to the site when it changes or every 10 s, never page text. -> onStep(step, n): true when the owner stopped this form, or the person's computer has the job.
+ * `takes`: a run that fills. Its first step takes the job (the site's lock, jobadabra-web api/ready-turn.js serverStep), so no form is opened without the site's yes: no answer is asked again, then throws NotTaken.
+ * Why (23 Dec 2026, one owner per application 3/4): a lost answer read as "go on", so a server could fill a form the person's computer was filling too.
+ */
+export function stepper({fetchImpl, site, token, job, now = Date.now, takes = false, pauseMs = TAKE_PAUSE_MS}) {
+  let last = '', at = 0, taken = !takes;
+  const say = (step, n) => post(fetchImpl, site, token, 'progress', {job, step, ...(n == null ? {} : {n})}).catch(() => ({}));
+  async function take(step, n) {
+    for (let tries = 1; ; tries++) {
+      const answer = await say(step, n);
+      if (answer.ok === true || answer.error === 'unauthorized') return answer;
+      if (tries === TAKE_TRIES) throw new NotTaken('the site did not answer who has this job');
+      await pause(pauseMs);
+    }
+  }
   return async (step, n = null) => {
     if (`${step}:${n}` === last && now() - at < 10000) return false;
     last = `${step}:${n}`; at = now();
-    const answer = await post(fetchImpl, site, token, 'progress', {job, step, ...(n == null ? {} : {n})}).catch(() => ({}));
+    const answer = await (taken ? say(step, n) : take(step, n));
+    taken = true;
     return answer.stop === true || answer.error === 'unauthorized';   // stopped, or the night is over (its token refused)
   };
 }

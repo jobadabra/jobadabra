@@ -252,11 +252,10 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     await tellStop(marked, found.job.code);
     return true;
   }
-  // A Stop belongs to one run (A272), and the site's Stop names only the job: whatever run holds it live is stopped. So it is told again only until the site answers, and never once a later run holds the job.
+  // A Stop belongs to one run (A272) and names it, so told late it still ends only that run, never a newer one of the job. It is told again until the site answers. What is left of the queue's own nights (`queue`, afterDelete) has no run the site knows: by the job alone.
   async function tellStop(entry, code) {
     const heard = () => { if (book().entries.some(each => same(each, entry))) put({...fresh(entry), jobs: fresh(entry).jobs.map(job => (job.code === code ? {...job, heard: true} : job))}); };
-    if (book().entries.some(each => each.at > entry.at && each.jobs.some(job => job.code === code && !job.stopped))) { heard(); return; }
-    const told = await site.stop(storage, code).catch(() => ({ok: false}));
+    const told = await site.stop(storage, code, entry.kind === 'queue' ? {} : {of: {task: entry.task, run: entry.run}}).catch(() => ({ok: false}));
     // 404 (no such run) and 409 (already pressed) are the site's answer: nothing is left to tell. Not while the hand-over itself has no answer: it may still arrive.
     const over = [404, 409].includes(told.status) && fresh(entry).state !== 'handing';
     if (told.ok || over) heard(); else log('scheduled run: the Stop did not reach the site', {status: told.status || 0});

@@ -39,7 +39,9 @@ function refusedBy(response, auto) {
  * A press gets its permit's time for the receipt past the deadline; an end that waits for /reserve's answer gets PRESS_WINDOW_MS more, then the job is `unknown`.
  */
 async function untilOutcome({auto, onStep, kick, deadline, tick, now}) {
-  if (await onStep('opening')) { auto.stop(); return; }
+  const first = await onStep('opening').then(stop => (stop ? 'stop' : ''), () => 'silent');   // silent: the site did not say that this server has the job (night.mjs stepper), so its form is never opened
+  if (first === 'silent') { auto.end('failed', 'error'); return; }
+  if (first) { auto.stop(); return; }
   await kick();
   for (let n = 1; !auto.outcome() && now() < Math.max(deadline, auto.until()); n++) {
     await pause(tick);

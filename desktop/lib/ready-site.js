@@ -73,7 +73,8 @@ export async function send(storage, batch, options) {
   return packed.skipped.length ? {...result, skipped: packed.skipped} : result;
 }
 export const again = async (storage, job, options) => words(await call(storage, '/api/ready/again', {method: 'POST', body: {job}, ...options}));   // a row's Fill again, from the night's own copy
-export const stop = async (storage, job, options) => words(await call(storage, '/api/ready/stop', {method: 'POST', body: job ? {job} : {}, ...options}));   // -> {ok, stopped}
+/** Stops one form, or every waiting form without `job`. `of` {task, run}: only in that run, so an old Stop never ends a newer one. -> {ok, stopped} */
+export const stop = async (storage, job, {of = {}, ...options} = {}) => words(await call(storage, '/api/ready/stop', {method: 'POST', body: job ? {job, ...of} : {}, ...options}));
 export const runNow = async (storage, options) => words(await call(storage, '/api/ready/run', {method: 'POST', body: {}, ...options}));
 export const done = async (storage, job, options) => words(await call(storage, '/api/ready/done', {method: 'POST', body: {job}, ...options}));
 export const deleteAll = async (storage, options) => words(await call(storage, '/api/ready/data', {method: 'DELETE', ...options}));
