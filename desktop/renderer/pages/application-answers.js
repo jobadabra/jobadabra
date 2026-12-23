@@ -3,8 +3,8 @@
 // we learned's drawer list itself (pages/jobs-questions.js questionsNow().learned: one count everywhere), each opening the drawer at it; Confirmed rows are the
 // answered lines of the answers page, a small header per section, opened in place ("Editing", the answer control of its kind, "Answer as" under Advanced
 // options). Why (28 Oct 2026, owner: "Saved answers… doesn't make sense at all. It's getting dropped. Same for [Website-specific questions] since we have
-// Form fills"): no Saved answers box and no site rules here; site rules stay in Form knowledge, used by fills. The page's own intro (lines before its first
-// heading) is shown small, never as answers. Never the not-answered mark on screen (renderer/answers-model.js). Same on every store: block edits through
+// Form fills"): no Saved answers box and no site rules here; site rules stay in Form knowledge, used by fills. The page's own intro (the paragraphs at its top)
+// is not shown. Never the not-answered mark on screen (renderer/answers-model.js). Same on every store: block edits through
 // pages/outline-tab.js. Guarded by test/unit/renderer/answers-layout.test.js and test/unit/renderer/profile-tabs-render.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
@@ -15,7 +15,7 @@ import {changeFor, kindChange, lineFor, matches, sections, shown} from '../answe
 import {profileBar} from './profile-save-bar.js';
 import {outlineTab} from './outline-tab.js';
 import {isStyle} from './letter-style.js';
-import {keyOf} from '../question-filter.js';
+import {isFileQuestion, keyOf} from '../question-filter.js';
 import {countText, loadQuestions, questionsNow} from './jobs-questions.js';
 import {fromDetailsLine} from '../answered-from-details.js';
 import {appendDesktopAiOffer, readConnection} from './desktop-ai.js';
@@ -131,8 +131,10 @@ function row(view, {key, title, under, value, needs, field, kind = null, optiona
 }
 
 // Why a drawer row is there (mockup 04, from what the row already holds): an answer to accept, a saved answer to check, or none yet.
+// Why (owner's screen, 23 Dec 2026): a row with nothing saved offered Review, with nothing to review.
+const NOTHING_SAVED = new Set(['open', 'missing', 'contact']);   // lib/details-review.js kinds
 const statusOf = row => (row.proposal ? {label: t('pagesStatus.suggestedAnswer'), tone: 'signal', action: t('pagesCommon.review'), glyph: 'sparkle'}
-  : row.details ? {label: askWords(row.details, t('pagesStatus.reviewSaved')), tone: 'info', action: t('pagesCommon.review'), glyph: 'info'} : {label: t('pagesCommon.missingAnswer'), tone: 'warn', action: t('pagesCommon.addAnswer'), glyph: 'bang-circle'});
+  : row.details && !NOTHING_SAVED.has(row.details.kind) ? {label: askWords(row.details, t('pagesStatus.reviewSaved')), tone: 'info', action: t('pagesCommon.review'), glyph: 'info'} : {label: row.details?.kind === 'contact' ? askWords(row.details) : t('pagesCommon.missingAnswer'), tone: 'warn', action: t('pagesCommon.addAnswer'), glyph: 'bang-circle'});
 // A status pill leads with its icon (mockup 04), so the kind reads before the words.
 const statusPill = (label, tone, glyph) => { const node = pill(label, tone); node.prepend(icon(glyph)); return node; };
 // A question saved by a build before 17 Oct 2026 was cut at 120 characters (#1281): said under it, never guessed back.
@@ -185,11 +187,16 @@ function toolbar(view, into, counts) {
   into.append(bar);
 }
 
+// The page's own words about itself (the paragraphs at its top, before any section, its title aside) are for who reads it in Notion: not shown here (owner's screen, 23 Dec 2026).
+// Only paragraphs: an answer line up there stays an answer. A page with no section is all answers.
+function introOf(items) {
+  const from = items[0]?.type === 'heading_1' ? 1 : 0, end = items.findIndex((item, at) => at >= from && /^heading_/.test(item.type));
+  return new Set(end < 0 ? [] : items.slice(from, end).filter(item => item.type === 'paragraph').map(item => item.id));
+}
+
 function draw(view, into) {
   const all = sections(view.items[TEXT] || []).filter(section => !isStyle(section.title));   // the letter style is the Cover letter tab's (letter-style.js)
-  // The page's own intro (the lines before its first heading) explains the page: shown small, never as answers (a page with no heading is all answers).
-  const intro = all.length > 1 && !all[0].title ? all[0] : null;
-  const list = intro ? all.slice(1) : all;
+  const intro = introOf(view.items[TEXT] || []), list = all.map(section => ({...section, items: section.items.filter(item => !intro.has(item.id))})).filter(section => section.items.length);
 
   // New: What we learned's drawer list itself (one count everywhere: the Jobs card, the tab, the drawer; owner, 28 Oct 2026).
   lastView = view;
@@ -199,8 +206,8 @@ function draw(view, into) {
   // Confirmed: the answered lines (an empty optional or unanswered line is neither: forms ask it again, and it is New once a form asks it). Why (28 Oct 2026,
   // spec AC2): a line the AI judged a Your details fact, one job's or consent (questionsNow().notLearned, lib/question-lists.js) is no learning: not listed.
   const notLearned = new Set((questionsNow().notLearned || []).map(keyOf));
-  // Why (PR B2): a line a form fill wrote that no one checked yet (new, two answers: renderer/answers-model.js) is a New row (lib/details-review.js taught); a guess stays here, Guessed.
-  const confirmed = list.map(section => ({section, items: section.items.filter(item => item.kind !== 'note' && !['new', 'conflict'].includes(item.state) && valueOf(item) && !missing(item) && !notLearned.has(keyOf(item.question))
+  // Why (PR B2): a line a form fill wrote that no one checked yet (new, two answers: renderer/answers-model.js) is a New row (lib/details-review.js taught); a guess stays here, Guessed. The CV file is uploaded from the Profile, never an answer: not listed (owner's screen, 23 Dec 2026).
+  const confirmed = list.map(section => ({section, items: section.items.filter(item => item.kind !== 'note' && !isFileQuestion(item.question) && !['new', 'conflict'].includes(item.state) && valueOf(item) && !missing(item) && !notLearned.has(keyOf(item.question))
     && matches({...item, value: valueOf(item), open: false}, {query: filters.query}))}));
   const confirmedCount = confirmed.reduce((sum, each) => sum + each.items.length, 0);
   toolbar(view, into, {all: learned.length + confirmedCount, new: learned.length, confirmed: confirmedCount});
@@ -229,7 +236,6 @@ function draw(view, into) {
   }
   if (filters.view !== 'new') {
     if (fromDetails) box.append(el('p', 'muted small qa-from-details', t('pagesDynamicSetup.m65', {"fromDetailsLine": fromDetailsLine(fromDetails)})));
-    if (intro && !filters.query) for (const item of intro.items) box.append(el('p', 'muted small qa-intro', shown(item.question ? `${item.question}: ${item.value}` : item.value || item.text)));
     for (const {section, items} of confirmed) {
       const notes = filters.query ? [] : section.items.filter(item => item.kind === 'note');
       if (!items.length && !notes.length) continue;
