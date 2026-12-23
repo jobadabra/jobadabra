@@ -29,6 +29,7 @@ import {sessionCard} from '../live-card.js';
 import {chromeAskIn, chromeSend} from '../ready-groups.js';
 import {bandShown, statusBand} from './drawer-band.js';
 import {closeLive, renderLive} from './session-live.js';
+import {sentList} from './sent-list.js';
 import {showsReview} from './ready-drawer.js';
 import {findCheck} from './live-parts.js';
 import {paintEnding} from './session-ending.js';
@@ -184,7 +185,7 @@ function needLine(item) {
 function sentBand(item) {
   const status = drawerStatus({background: item.background, submitted: true});
   bandShown(status);
-  $('ss-question').replaceChildren(statusBand(status, {id: item.id}));   // nothing of the form that was sent stays under it
+  $('ss-question').replaceChildren(...[statusBand(status, {id: item.id}), sentList(item, {redraw: () => { if (shared.openSessionId === item.id) renderNextStep(item); }, toast: toastMessage})].filter(Boolean));   // nothing of the form stays under it but what was sent
   $('ss-actions').replaceChildren();
 }
 let sentOn = null;   // {key, node}: the day field of the open question, on the day of the press, kept over redraws with what was typed

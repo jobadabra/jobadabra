@@ -2,6 +2,7 @@
 //  - the LIVE VIEW: a CDP screencast of the tab over a WebSocket, the person's mouse and keys coming back as CDP input. He solves a human check and presses Submit in it; nothing here presses anything on its own.
 //  - the HAND-OFF: what his own browser needs to open the same page filled: the address, the browser's storage (cookies, localStorage, sessionStorage) and a snapshot of the page's fields and file slots by identity.
 // Pure parts are exported for the tests; the page-facing ones take a Playwright page. Guard: desktop/test/unit/ready-fill/ready-fill.test.js.
+import {codeGroups} from './code-boxes.mjs';
 import {createFieldList} from './live-fields.mjs';
 import {CHOOSE, FIELD_UNITS} from './page-fields.mjs';
 
@@ -204,7 +205,8 @@ const snapshotExpression = edits => `(() => {
   // same answers back with no AI (desktop/lib/ready-handoff.js answersFromSnapshot); a dropdown shows its option's text, a radio its own label.
   // A label tied to no box names its question too (page/required-mark.js untied); the placeholder is the last resort (A143).
   const said = e => (e.labels?.[0]?.innerText || e.getAttribute('aria-label') || safe(() => globalThis.__jobadabraRequired.untied(e)?.textContent, '') || e.placeholder || '').trim().slice(0, 300);
-  const controls = [...document.querySelectorAll('input:not([type=file]):not([type=password]),select,textarea')];
+  // A code the site sent is on no snapshot: it is not kept with the form and does not go to another browser (code-boxes.mjs).
+  const boxed = [...document.querySelectorAll('input:not([type=file]):not([type=password]),select,textarea')], codes = new Set((${codeGroups.toString()})(boxed).flat()), controls = boxed.filter(e => !codes.has(e));
   const usable = e => !e.disabled && !e.readOnly && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'
     && !e.autocomplete?.split(' ').includes('one-time-code') && !e.validity?.badInput && (e.value === '' || e.validity?.valid !== false);
   // Why (20 Dec 2026, the 70% test): a form of several steps on one page holds its later steps hidden and empty; read as emptied, they took away the person's tick and answers of step 2.

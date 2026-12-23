@@ -11,6 +11,7 @@ import {plainError} from '../run-warnings.js';
 import {readScreenData} from '../feedback-data.js';
 import {countLine} from '../feedback-count.js';
 import {dialogsOnScreen, runOnScreen} from './feedback-run.js';
+import {withoutCode} from '../code-hidden.js';
 import './feedback-screens.js';   // registers each page's data
 import {drawTester, readTester} from './app-feedback-tester.js';
 
@@ -61,7 +62,7 @@ async function profileChanged() {
 async function open() {
   $('app-feedback-message').textContent = '';
   const read = readScreenData();
-  prepared = await window.pilot.feedbackPrepare(read.screen, read.data ? read : null, {run: runOnScreen(), dialogs: dialogsOnScreen()}).catch(() => ({...EMPTY}));
+  prepared = await withoutCode(() => window.pilot.feedbackPrepare(read.screen, read.data ? read : null, {run: runOnScreen(), dialogs: dialogsOnScreen()})).catch(() => ({...EMPTY}));
   $('app-feedback-include-shot').checked = !!prepared.shot;
   $('app-feedback-include-logs').checked = !!prepared.logs;
   $('app-feedback-include-logs').disabled = !prepared.logs;

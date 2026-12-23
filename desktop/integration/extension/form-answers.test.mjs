@@ -1,15 +1,17 @@
 // Guard: safety — the review before Send shows only what stands in the form, and a correction changes only the question it names.
 // A real Chromium (headless, never a window) on a fictional local form, read and corrected by ready-fill/form-answers.mjs over CDP. Nothing here reaches a real site and nothing is sent.
-/* global document */
+/* global document, window */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
+import {fileURLToPath} from 'node:url';
 import {chromium} from '../../e2e/lib/visit-page.mjs';
 import {CLOSE_MS, at, clocked, onHang} from '../../e2e/lib/test-clock.mjs';
 import {PAGE_FILES} from '../../../extension/page-files.js';
+import {oncePerDocument} from '../../renderer/review-rows.js';
 import {changedSince, readAnswers, setAnswer, setFile} from '../../ready-fill/form-answers.mjs';
 
 const TEST_MS = 45000;   // a hang guard: the browser starts in ~1 s, the page is local
@@ -154,6 +156,40 @@ test('a yes/no pair is one question, and our own panel is never read as the form
   // Buttons with no shared name stay the live page's: a click from here would leave both chosen.
   assert.equal((await setAnswer(cdp, {id: rows[1].id, label: rows[1].label, value: 'No'})).why, 'refused');
   assert.equal(await page.evaluate(() => document.querySelectorAll('[name=x2]:checked').length), 0, 'nothing was clicked');
+}));
+
+const recorded = name => fs.readFileSync(new URL(`../../e2e/recorded/${name}/form.html`, import.meta.url), 'utf8');
+async function withKit(t, html) {
+  const browser = await chromium.launch({headless: true});
+  onHang(() => browser.close());
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent(html);
+  for (const file of PAGE_FILES) await page.addScriptTag({path: fileURLToPath(new URL(`../../../extension/${file}`, import.meta.url))});
+  return {page, cdp: await page.context().newCDPSession(page)};
+}
+const documents = async cdp => oncePerDocument((await readAnswers(cdp)).filter(row => row.doc || row.kind === 'file')).map(row => [row.doc, row.value]);
+
+test('a CV and a letter are named by what they are, never by the page\'s own upload buttons', {timeout: TEST_MS + CLOSE_MS + 5000}, clocked(TEST_MS, async t => {
+  at('the letter typed beside the upload buttons');
+  const {page, cdp} = await withKit(t, recorded('letter-box-behind-button-1'));
+  assert.deepEqual(await documents(cdp), [['cv', ''], ['letter', '']], 'nothing is in yet: each is asked once');
+  await page.locator('#resume').setInputFiles({name: 'Ada_CV.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-')});
+  await page.evaluate(() => { [...document.querySelectorAll('.file-upload button')].at(-1).click(); });
+  await page.locator('#cover_letter_text').fill('Dear team');
+  assert.deepEqual(await documents(cdp), [['cv', 'Ada_CV.pdf'], ['letter', 'Dear team']]);
+  const letter = (await readAnswers(cdp)).find(row => row.value === 'Dear team');
+  assert.deepEqual(await setAnswer(cdp, {id: letter.id, label: letter.label, value: 'Dear all'}), {ok: true, value: 'Dear all'}, 'changed in its own box');
+  assert.ok((await page.evaluate(() => window.__jobadabraFieldValues())).some(row => row.value === 'Ada_CV.pdf'), 'the record at Send names the file');
+}));
+
+test('a file the page took, its box gone, is still the CV in the form', {timeout: TEST_MS + CLOSE_MS + 5000}, clocked(TEST_MS, async t => {
+  at('the chip');
+  const {page, cdp} = await withKit(t, recorded('upload-buttons-replaced-by-chip-1'));
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#resume-field [data-act=attach]').click()]);
+  await chooser.setFiles({name: 'Ada_CV.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-')});
+  await page.evaluate(() => { (window.__jobadabraAttached ||= new Set()).add('Ada_CV.pdf'); });   // as the fill's own attach notes it (page/upload.js)
+  assert.deepEqual(await documents(cdp), [['cv', 'Ada_CV.pdf']]);
 }));
 
 // Why (23 Dec 2026, the owner's own send): after a bot check they chose the last dropdowns themselves; the menu keeps the choice beside its empty search box, and the review read nothing there.

@@ -44,6 +44,8 @@ import {setSend} from './send-step.js';
 import {createLiveWindow, sweepOldWindows} from './live-window.js';
 import * as formReview from './review.js';
 import {createReviewAnswers} from './review-answers.js';
+import {registerFormFile} from './form-file-handlers.js';
+import {registerCodeStep} from './code-step-handlers.js';   // the code a site e-mails after Send
 import {handBack, goOnHeld} from './held-answer.js';
 import {createAfterEdit} from './named-refusal.js';
 import {keptFormsFor} from './kept-forms.js';
@@ -89,6 +91,8 @@ export function registerSetupHandlers(ctx) {
     keepEdit, savedAt, liveWindow: ctx.BrowserWindow ? createLiveWindow({BrowserWindow: ctx.BrowserWindow, here: ctx.here, hidden: ctx.HIDDEN, getMain: getWindow, background: ctx.windowBackground, onClosed: (session, owner) => { liveViews?.retireOwnedBy(session, owner); toWindow('liveWindow', {session, open: false}); }}) : null,
     review: createReviewAnswers({page: heldPage, kept: id => keptFormsFor(storage).keptAnswers(id), savedAt, keepEdit, keepFile, handBack: id => handBack(terminals.record(id), backgroundApplyFor(storage).heldParts), log: appLog, ready: id => terminals.record(id)?.background?.state === 'ready_for_review'}),
     keepFile, formDone: id => formReview.allStates().some(state => state.id === id && state.ready === true), filling: id => fillingHidden(terminals.record(id) || {}), beingSent: id => beingSent(terminals.record(id)), sendStep: (id, send) => { setSend(id, send); terminals.report(id, {event: 'note', message: ''}); }});
+  registerFormFile({DEMO, ipcMain, storage, shell, item: id => terminals.record(id), log: appLog});
+  registerCodeStep({DEMO, ipcMain, page: heldPage, background: id => terminals.record(id)?.background, control: id => backgroundApplyFor(storage).sentWith(id), log: appLog});
   handleImportant('notionConnect', 'Connecting Notion', async (_, pasted) => {   // about Notion
     const cleaned = cleanSecret(pasted), {value: token, error} = cleaned;
     if (error) return {ok: false, error: displayText(cleaned, error)};

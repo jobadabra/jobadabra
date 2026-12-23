@@ -20,11 +20,11 @@ ${FIELD_UNITS}
     : (listed(e) && read && (e.id || e.name) && read.shownFor(e.id || e.name)) || String(e.value || ''); } catch { return ''; } };
   kept.units.clear();
   return units.slice(0, ${MAX_FIELDS}).map(u => {
-    const e = u[0], type = typeOf(e);
+    const e = u[0], code = codes.includes(u), type = code ? 'page' : typeOf(e);   // a code the site sent is typed in the live page, and never read here
     if (!kept.ids.has(e)) kept.ids.set(e, kept.next++);
     const n = kept.ids.get(e), full = filled(u);
     kept.units.set(n, u);
-    const value = type === 'choice' ? String(u.findIndex(x => x.checked)).replace('-1', '') : type === 'tick' ? (e.checked ? 'yes' : '') : type === 'page' ? (full ? shownIn(e) : '') : String(e.value || '');
+    const value = type === 'choice' ? String(u.findIndex(x => x.checked)).replace('-1', '') : type === 'tick' ? (e.checked ? 'yes' : '') : type === 'page' ? (full && !code ? shownIn(e) : '') : String(e.value || '');
     const options = type === 'choice' ? u.map((x, i) => ({value: String(i), text: optionText(x)})) : type === 'list' ? [...e.options].filter(o => !o.disabled && !o.hidden).map(o => ({value: o.value, text: o.text.trim().slice(0, 200)})) : null;
     return {n, label: unitLabel(u), type, value: value.slice(0, ${MAX_TEXT}), ...(options ? {options} : {}), required: required(u), left: required(u) && !full, filled: full};
   });

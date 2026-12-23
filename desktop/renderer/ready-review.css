@@ -21,3 +21,11 @@
 .rv-live > .icon { color: var(--muted); }
 .ss-question:has(> .rv) { max-height: none; overflow: visible; display: grid; gap: var(--sp-4); }
 .ss-next:has(.rv) { border: 0; padding: 0; background: none; box-shadow: none; }   /* the lists are the cards: no box around boxes */
+/* The code a site e-mailed after Send (pages/code-step.js): one box, as a card of the same look; blank while a report's picture is taken (code-hidden.js). */
+.code-step { display: grid; gap: var(--sp-1); padding: var(--sp-3); }
+.code-step :is(p, label) { margin: 0; }
+#ss-actions > .code-eye { margin-left: auto; width: 34px; height: 34px; }   /* as the icons beside it (applying-page.css #ss-more) */
+#ss-actions > .code-eye svg { width: 18px; height: 18px; }
+.sent-list { gap: var(--sp-1); }
+.hides-code .code-step input { color: transparent; }
+.hides-code .live-view { visibility: hidden; }

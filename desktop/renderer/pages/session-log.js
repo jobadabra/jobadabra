@@ -29,6 +29,7 @@ import {offerBrowser, startBrowserProgress} from './browser-progress.js';
 import {needsBrowser} from '../apply-settings-model.js';
 import {closeDrawer, drawerOpen, openDrawer, paintApplying, rowsOf as stageRows, unsureOf} from './applying-page.js';
 import {nextLine, pipelineStage} from '../pipeline-stage.js';
+import {sameJob} from '../same-job.js';
 import {stepAt} from './session-step.js';
 import {paintNeeds, rowMore} from './needs-list.js';
 import {applicationMenu, listMenu} from './session-menu.js';
@@ -141,6 +142,12 @@ function drawnSession() {
   if (!item && drawerOpen() && asked && !wanted()) closeDrawer();
   return item;
 }
+// View job: a sent application's job opens here, on its Application tab (owner, 23 Dec 2026); before Send, and for a job not in the list, the employer's page.
+function paintViewJob(item) {
+  const sent = isSubmitted(item) || item.background?.state === 'receipt_confirmed', job = sent && shared.openSentJob ? shared.allJobs.find(each => sameJob(each.url, item.url)) : null;
+  $('ss-view-job').textContent = t(`pagesSessionStates.${job ? 'viewJobHere' : 'viewJob'}`);
+  $('ss-view-job').onclick = event => { event.preventDefault(); if (job) shared.openSentJob(job); else window.pilot.openExternal(item.url); };
+}
 export function renderSessionPage() {
   // The session shown is the open one; after a reload (⌘R) the one open before it, else the first. It becomes the
   // open session, so the log, replies and buttons act on the session you see (with none set, the log stayed empty).
@@ -225,7 +232,7 @@ export function renderSessionPage() {
   const cv = shared.cvLine?.(item) || '';
   if (cv) words.append(el('span', 'muted small', cv));
   // View job sits beside the title (owner via 27, 17 Dec 2026: "company · role, with View job ↗"), not here in Details.
-  $('ss-view-job').onclick = event => { event.preventDefault(); window.pilot.openExternal(item.url); };
+  paintViewJob(item);
   head.append(words);
   $('ss-job').replaceChildren(head);
   renderNextStep(item);

@@ -1,5 +1,6 @@
 // Which page the extension is on: the open session of a job, the confirmation-page check that marks an application Applied, and the AI's
 // "what kind of page is this". Re-exported by server.js. Guarded by desktop/test/unit/main/confirmation.test.js, page-kind.test.js and targets.test.js.
+import {judged} from './code-step.js';   // a code sent from the drawer: did the site take it
 import {sameJobId} from '../shared/app-core/job-id.js';
 import {startAttempt} from './flow-health.js';
 import {engineOf} from './ai/names.js';
@@ -76,6 +77,7 @@ export async function judgeConfirmation(storage, body, {judge = judgePage, clien
   // Why (23 Dec 2026, owner live): a confirmed Send is recorded on the job of the session that sent it. Read before the save below, which may end that session.
   const sender = jobOf(body?.background?.session, sessions), opened = jobOf(body?.session, sessions);
   const verdict = await judge(client === undefined ? aiClient(storage, {lane: 'page'}) : client, {url: body?.page || '', title: body?.title, headings: body?.headings, text: body?.text, inputs: body?.inputs});
+  judged(body?.background?.session || body?.session, verdict, body?.background?.humanAt);
   appLog('extension', verdict.confirmation ? 'page after submit read as a confirmation' : `page after submit is not a confirmation${verdict.error ? `: ${verdict.error}` : ''}`,
     {host: verdict.host, path: verdict.path, inputs: verdict.inputs, ...(verdict.after ? {after: verdict.after} : {}), ...(verdict.usd != null ? {usd: verdict.usd} : {})});
   if (body?.background && verdict.botCheck) {

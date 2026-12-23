@@ -73,6 +73,8 @@ contextBridge.exposeInMainWorld('pilot', {
   officeState: call('officeState'), officeStart: call('officeStart'), officeCancel: call('officeCancel'), onOfficeProgress: callback => ipcRenderer.on('officeProgress', (_, step) => callback(step)),
   livePage: call('livePage'), liveOpen: call('liveOpen'), liveInput: call('liveInput'), liveClose: call('liveClose'), liveTrace: call('liveTrace'), liveQuiet: call('liveQuiet'), liveSubmit: call('liveSubmit'), liveShowSend: call('liveShowSend'), liveStop: call('liveStop'), onLiveEvent: callback => ipcRenderer.on('liveEvent', (_, event) => callback(event)),
   reviewRead: call('reviewRead'), reviewSet: call('reviewSet'), reviewFile: call('reviewFile'),   // the answers of a form in Ready to send (lib/review-answers.js)
+  formFiles: call('formFiles'), formFileOpen: call('formFileOpen'),   // the CV in a form, by its name (lib/form-file-handlers.js)
+  codeLook: call('codeLook'), codeUse: call('codeUse'), codeSend: call('codeSend'),   // the code a site e-mails after Send (lib/code-step.js)
   liveWindowOpen: call('liveWindowOpen'), liveWindowClose: call('liveWindowClose'), liveWindowSession: call('liveWindowSession'), onLiveWindow: callback => ipcRenderer.on('liveWindow', (_, event) => callback(event)),   // the page in its own window (lib/live-window.js)
   backgroundBrowserState: call('backgroundBrowserState'), backgroundBrowserStart: call('backgroundBrowserStart'), backgroundBrowserCancel: call('backgroundBrowserCancel'), onBackgroundBrowserProgress: callback => ipcRenderer.on('backgroundBrowserProgress', (_, step) => callback(step)),
   dataCancel: call('dataCancel'), showFile: call('showFile'), onDataProgress: callback => ipcRenderer.on('dataProgress', (_, progress) => callback(progress)),
