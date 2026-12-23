@@ -192,6 +192,7 @@ def run(site, token, folder, search=None):
         raise
     env = environment(folder, site, token, started=started)
     status, matches, reason = 'failed', [], '' if configured else 'no search settings were pushed for this person'
+    late = False   # stopped at its time limit
     profile = folder / 'config' / 'profile.md'
     if configured and profile.exists() and not profile.read_text().strip():   # nothing can be scored, so nothing would reach the person: no crawl is paid for
         configured, reason = False, 'no profile was sent for this person, so no job could be scored'
@@ -209,7 +210,7 @@ def run(site, token, folder, search=None):
             print(f'hosted run failed: {type(error).__name__}: {error}', file=sys.stderr)
             # a store read that crashed in its own process says why in its output, not in the error about that process
             reason = run_reason.reason_of(error.stderr.splitlines(), error.returncode) if getattr(error, 'stderr', None) else run_reason.masked(f'{type(error).__name__}: {error}')
-    if configured:
+    if configured and not late:   # a stopped run hands over at once: the pass may take MAIL_S, and the next run reads the mail
         read_mail(env, site)
     body = {'status': status, 'matches': matches, **({'error': reason} if status == 'failed' and reason else {})}
     _call(f'{site}/api/hosted/result', token, 'POST', json.dumps(body).encode())

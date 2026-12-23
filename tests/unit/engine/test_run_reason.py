@@ -103,6 +103,16 @@ class PostedReason(unittest.TestCase):
         self.assertEqual((body['status'], len(body['matches']), body['error'].startswith('stopped after')), ('failed', 1, True))
         kept.assert_called_once()   # the next search does not read them again
 
+    def test_a_stopped_run_hands_over_at_once_without_the_gmail_pass(self):
+        # Why (Claude review on #5262): the pass may take 5 min, and the runner gives up 1 min after the search was stopped. The next run reads the mail.
+        mail = mock.Mock()
+        with mock.patch.object(run_reason, 'watched', return_value=(-9, 'stopped after 13 min, its time limit')):
+            self.posted(read_mail=mail)
+        mail.assert_not_called()
+        with mock.patch.object(run_reason, 'watched', return_value=(0, '')):
+            self.posted(read_mail=mail)
+        mail.assert_called_once()
+
     def test_the_search_is_stopped_before_the_runner_gives_up_on_it(self):
         watched = mock.Mock(return_value=(0, ''))
         with mock.patch.object(run_reason, 'watched', watched):
